@@ -15,7 +15,7 @@ async function openContentDialog(
   { heading = "Output", subheading = "", fitContent = false, content = "<p>What the dialog shows.</p>" } = {},
 ) {
   await page.goto("/");
-  await page.evaluate(() => customElements.whenDefined("caffold-task-content-dialog"));
+  await page.evaluate(() => customElements.whenDefined("caffold-content-dialog"));
   await page.evaluate(
     ({ heading, subheading, fitContent, content }) => {
       document.querySelector("#content-dialog-probe")?.remove();
@@ -25,7 +25,7 @@ async function openContentDialog(
       holder.style.cssText = "position: fixed; inset: auto 0 0 auto; z-index: 2147483647";
       const opener = document.createElement("button");
       opener.textContent = "Open";
-      const dialog = document.createElement("caffold-task-content-dialog");
+      const dialog = document.createElement("caffold-content-dialog");
       dialog.heading = heading;
       dialog.subheading = subheading;
       dialog.closeLabel = "Close output";
@@ -39,7 +39,7 @@ async function openContentDialog(
     { heading, subheading, fitContent, content },
   );
   await page.locator("#content-dialog-probe > button").click();
-  const dialog = page.locator("#content-dialog-probe caffold-task-content-dialog > dialog");
+  const dialog = page.locator("#content-dialog-probe caffold-content-dialog > dialog");
   await expect(dialog).toHaveAttribute("open", "");
   await waitForDialogMotion(dialog);
   return dialog;
@@ -213,9 +213,9 @@ test("leaves no content dialog open when going back moves the page", { tag: "@se
   await page.getByRole("button", { name: "Working Tree" }).first().click();
   await expect(page).toHaveURL(/\/review$/);
   await page.getByRole("button", { name: "Conversation" }).first().click();
-  const currentPlan = page.locator("caffold-task-current-plan");
+  const currentPlan = page.locator("caffold-current-plan");
   await currentPlan.getByRole("button", { name: "Open checklist: 5 of 5 complete" }).click();
-  const dialog = currentPlan.locator("caffold-current-plan-document-dialog caffold-task-content-dialog > dialog");
+  const dialog = currentPlan.locator("caffold-current-plan-document-dialog caffold-content-dialog > dialog");
   await expect(dialog).toHaveAttribute("open", "");
 
   await page.goBack();

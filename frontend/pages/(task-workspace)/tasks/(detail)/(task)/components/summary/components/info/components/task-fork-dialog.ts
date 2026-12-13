@@ -26,11 +26,11 @@ import type {
   DirectoryChosenDetail,
 } from "#tasks/components/directory-field.js";
 import "#tasks/components/directory-field.js";
+import { taskDetailId } from "#app/pages/(task-workspace)/task-identity.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { inlineIcon } from "#components/icons.js";
 import type { ServerPaths } from "#tasks/components/directory-path.js";
 import type { TaskCreatedHandoff } from "#tasks/layout.js";
-import { taskDetailId } from "#tasks/task-list-model.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";

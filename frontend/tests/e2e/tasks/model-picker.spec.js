@@ -10,7 +10,7 @@ import {
 test("menus switch between their own anchors and mobile placement when resized", { tag: ["@all-viewports", "@webkit"] }, async ({ page }) => {
   await installCatalog(page);
   await page.goto("/tasks/new?cwd=src");
-  const picker = page.locator(".task-new-form caffold-task-turn-options");
+  const picker = page.locator(".task-new-form caffold-turn-options");
   const viewport = page.viewportSize();
   for (const kind of ["model", "permission"]) {
     const button = picker.locator(`.task-${kind}-button`);
@@ -34,7 +34,7 @@ test("browses providers without changing the selected model or requesting its pe
   const requests = await installCatalog(page);
   await page.goto("/tasks/new?cwd=src");
   const form = page.locator(".task-new-form");
-  const picker = form.locator("caffold-task-turn-options");
+  const picker = form.locator("caffold-turn-options");
   const menu = picker.locator(".task-model-popover");
   const trigger = picker.locator(".task-model-button");
   await expect(form.locator(".task-permission-button")).toContainText("Auto review");
@@ -59,7 +59,7 @@ test("browses providers without changing the selected model or requesting its pe
 test("chooses a model before exposing only that model's settings", { tag: "@server-steady" }, async ({ page }) => {
   const requests = await installCatalog(page);
   await page.goto("/tasks/new?cwd=src");
-  const picker = page.locator(".task-new-form caffold-task-turn-options");
+  const picker = page.locator(".task-new-form caffold-turn-options");
   const menu = picker.locator(".task-model-popover");
   const trigger = picker.locator(".task-model-button");
   await trigger.click();
@@ -119,7 +119,7 @@ test(
     ]);
 
     await page.goto("/tasks/new?cwd=src");
-    const picker = page.locator(".task-new-form caffold-task-turn-options");
+    const picker = page.locator(".task-new-form caffold-turn-options");
     await picker.locator(".task-model-button").click();
     await picker.getByRole("button", { name: "GitHub Copilot", exact: true }).click();
     await picker.locator('[data-model="mai-code-2-flash"]').click();
@@ -319,7 +319,7 @@ test("keeps a Task's own agent in its menu when that agent is not installed", { 
   await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: detail }));
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, detail);
-  const picker = page.locator(".task-follow-up-form caffold-task-turn-options");
+  const picker = page.locator(".task-follow-up-form caffold-turn-options");
   await picker.locator(".task-model-button").click();
   const menu = picker.locator(".task-model-popover");
 
@@ -339,7 +339,7 @@ test("scrolls a long model list in place with readable names, stable selection, 
   models.push({ ...catalog()[3], provider: "copilot" });
   await installCatalog(page, models);
   await page.goto("/tasks/new?cwd=src");
-  const picker = page.locator(".task-new-form caffold-task-turn-options");
+  const picker = page.locator(".task-new-form caffold-turn-options");
   const menu = picker.locator(".task-model-popover");
   const trigger = picker.locator(".task-model-button");
   const list = menu.locator(".task-model-list");
@@ -353,7 +353,7 @@ test("scrolls a long model list in place with readable names, stable selection, 
   const before = await list.evaluate((element) => element.scrollTop);
   expect(before).toBeGreaterThan(0);
   const after = await picker.evaluate(async (element) => {
-    const popover = element.shadowRoot.querySelector("caffold-task-model-picker").shadowRoot
+    const popover = element.shadowRoot.querySelector("caffold-model-picker").shadowRoot
       .querySelector(".task-model-popover");
     const providers = popover.querySelector(".task-provider-options");
     const selected = popover.querySelector('[data-model][aria-pressed="true"]');
@@ -471,7 +471,7 @@ test("opens both menus as a sheet along a portrait phone's bottom edge and as a 
     if (composer.placement === "above") {
       await emitTaskDetailBootstrap(page, detail);
     }
-    const picker = page.locator(`${composer.form} caffold-task-turn-options`);
+    const picker = page.locator(`${composer.form} caffold-turn-options`);
     for (const kind of ["model", "permission"]) {
       const menu = picker.locator(`.task-${kind}-popover`);
       await expect(menu).toHaveAttribute("data-placement", composer.placement);
@@ -504,7 +504,7 @@ test("opening the menu again offers the models the agents answer now", { tag: "@
   const agents = { models: catalog() };
   const asked = await answerModelsFrom(page, agents);
   await page.goto("/tasks/new?cwd=src");
-  const picker = page.locator(".task-new-form caffold-task-turn-options");
+  const picker = page.locator(".task-new-form caffold-turn-options");
   const menu = picker.locator(".task-model-popover");
   await expect(picker.locator(".task-permission-button")).toContainText("Auto review");
   const before = asked.length;
@@ -525,7 +525,7 @@ test("a list that cannot be read again leaves the model unavailable", { tag: "@s
   const agents = { models: catalog() };
   const asked = await answerModelsFrom(page, agents);
   await page.goto("/tasks/new?cwd=src");
-  const picker = page.locator(".task-new-form caffold-task-turn-options");
+  const picker = page.locator(".task-new-form caffold-turn-options");
   const trigger = picker.locator(".task-model-button");
   await expect(picker.locator(".task-permission-button")).toContainText("Auto review");
   const before = asked.length;
@@ -550,7 +550,7 @@ test("keeps the Task's provider boundary when handoff is not available", { tag: 
   await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: detail }));
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, detail);
-  const picker = page.locator(".task-follow-up-form caffold-task-turn-options");
+  const picker = page.locator(".task-follow-up-form caffold-turn-options");
   await picker.locator(".task-model-button").click();
   await expect(picker.locator(".task-provider-option")).toHaveCount(1);
   await expect(picker.locator(".task-provider-option")).toHaveText("Codex");

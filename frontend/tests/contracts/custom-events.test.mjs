@@ -124,6 +124,8 @@ function ownerOf(name, senders, hearers) {
     if (!directories.every((parts) => parts[index] === part)) break;
     common.push(part);
   }
+  // A virtual component group keeps event ownership on the workspace.
+  if (common.at(-2) === "components" && /^\([\w-]+\)$/.test(common.at(-1))) common.pop();
   while (common.at(-1) === "components") common.pop();
   return [...common, `${name.slice("caffold:".length)}-event.ts`].join("/");
 }

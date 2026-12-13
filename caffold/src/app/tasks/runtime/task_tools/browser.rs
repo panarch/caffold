@@ -3,7 +3,7 @@ use crate::{
     agent::{AgentError, browser_tools::BrowserCall},
     app::{
         browser_use::{Delivery, Outcome},
-        tasks::{runtime::SubmissionError, sent_by_agent::SentByAgent},
+        tasks::{bots, runtime::SubmissionError, sent_by_agent::SentByAgent},
     },
 };
 use uuid::Uuid;
@@ -38,7 +38,10 @@ impl TaskRuntime {
             .ok_or("Browser tools are unavailable.")?;
         let first_setup =
             matches!(call, BrowserCall::Setup | BrowserCall::Prepare(_)) && !browser.prepared(task);
-        let outcome = browser.execute(task, call).await;
+        let bot_id = bots::bot_id(&self.task_store, task)
+            .await
+            .map_err(|error| error.to_string())?;
+        let outcome = browser.execute(task, bot_id.as_deref(), call).await;
 
         if self
             .managed_task(task)

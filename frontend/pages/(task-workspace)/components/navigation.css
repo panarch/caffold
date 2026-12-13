@@ -16,7 +16,7 @@
 .task-workspace-navigation {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(max-content, 1fr));
   width: 100%;
 }
 
@@ -127,12 +127,13 @@ button[data-update-available] [data-workspace-navigation-icon]::after {
   /* The tabs stand apart by the panel's own padding. A tab is a little wider
      than it is tall even under a short name. */
   .task-workspace-navigation {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--interface-space-2);
   }
 
   button {
     min-inline-size: 3.5rem;
-    padding: var(--interface-space-2) var(--interface-space-3);
+    padding: var(--interface-space-2) 0;
     border-radius: var(--interface-space-4);
   }
 

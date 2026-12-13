@@ -1,0 +1,280 @@
+/* The Task column sets the edge its text shares with the Current Plan strip
+   and the Composer's panel; the scroller's padding follows it. */
+:host {
+  --task-conversation-block-end-padding: calc(
+    var(--task-detail-column-inset, 0.875rem) +
+    0.25rem +
+    var(--interface-control-hit-size) +
+    var(--interface-space-3)
+  );
+}
+
+.task-file-change p {
+  font-size: var(--conversation-font-size);
+  line-height: var(--conversation-line-height);
+}
+
+.task-message > .task-message-header,
+.task-tool-card header,
+.task-file-change header {
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+}
+
+.task-message > .task-message-header,
+.task-tool-card header,
+.task-file-change header,
+.task-file-change p {
+  color: var(--muted);
+}
+
+/* The bottom is the native scroll origin. Keep the content in reading order
+   and let the conversation restore the visible row when reading back. */
+.task-conversation-scroll {
+  display: flex;
+  flex-direction: column-reverse;
+  min-height: 0;
+  overflow: auto;
+  overflow-anchor: none;
+  padding: calc(var(--task-detail-column-inset, 0.875rem) + 0.125rem)
+    max(
+      var(--task-detail-column-inset, 0.875rem),
+      var(--task-follow-up-composer-panel-padding-inline, 0rem)
+    )
+    var(--task-conversation-block-end-padding);
+  container: task-conversation / inline-size;
+}
+
+/* A reader looking back can use the browser's visible anchor during a row's
+   expansion. At the end that anchor would compete with the bottom origin. */
+.task-conversation-scroll[data-reading-history] {
+  overflow-anchor: auto;
+}
+
+/* The fade sits on the viewport edge, outside the scrollable content. */
+:host::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: 1.5rem;
+  background: linear-gradient(to bottom, transparent, var(--surface));
+  content: "";
+  pointer-events: none;
+}
+
+.task-conversation-column {
+  --task-conversation-entry-gap: 1.375rem;
+  flex: none;
+  width: min(100%, 980px);
+  min-width: 0;
+  margin-inline: auto;
+  margin-block-end: auto;
+}
+
+.task-conversation-history {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.task-conversation-notices {
+  display: contents;
+}
+
+.task-continuation-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+}
+
+.task-conversation,
+.task-approvals {
+  display: grid;
+  gap: var(--task-conversation-entry-gap);
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task-approval-flow {
+  justify-self: start;
+  width: min(100%, 850px);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.task-approval-flow > .task-approvals {
+  gap: 0.625rem;
+}
+
+.task-detail-load-error-inline {
+  display: grid;
+  justify-items: start;
+  justify-self: stretch;
+  align-content: start;
+  gap: 0.5rem;
+  max-width: 680px;
+  margin: 0;
+  padding: 0.5625rem 0.625rem;
+  border: 1px solid var(--warning-border);
+  border-radius: 5px;
+  background: var(--warning-soft);
+  color: var(--text);
+}
+
+.task-detail-load-error-inline > p {
+  margin: 0;
+}
+
+.task-load-error-message {
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+}
+
+.task-event {
+  min-width: 0;
+}
+
+.task-message {
+  display: grid;
+  gap: 0.3125rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.task-turn-work,
+.task-command,
+.task-run-group,
+.task-tool-call,
+.task-tool-card,
+.task-file-change article {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.task-message > .task-message-header {
+  display: flex;
+  align-items: center;
+  min-height: 1rem;
+  color: var(--muted);
+}
+
+.task-tool-card pre {
+  margin: 0;
+  font-size: var(--code-font-size);
+  line-height: var(--code-line-height);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.task-message[data-message-role="assistant"] > caffold-message-attachments {
+  justify-self: start;
+  width: min(100%, 700px);
+}
+
+.task-tool-card,
+.task-file-change article {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+}
+
+.task-tool-card header,
+.task-file-change header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: var(--interface-control-size);
+  padding: 0.4375rem 0.6875rem;
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: default;
+}
+
+.task-tool-card header time,
+.task-file-change header time {
+  margin-inline-start: auto;
+  font-size: var(--interface-meta-font-size);
+}
+
+.task-tool-card pre {
+  overflow-x: auto;
+  padding: 0.625rem;
+}
+
+.task-turn-work {
+  justify-self: start;
+  width: min(100%, 850px);
+  margin-top: 0.125rem;
+}
+
+.task-turn-work > caffold-work-details {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.task-turn-active {
+  width: min(100%, 850px);
+}
+
+.task-conversation-history:has(.task-conversation > li) + .task-turn-active {
+  margin-block-start: var(--task-conversation-entry-gap);
+}
+
+.task-turn-active[inert] {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .task-event[data-arriving-row] {
+    animation: conversation-row-fade 180ms ease-out;
+  }
+
+  .task-event[data-arriving-row]:has(> :only-child) {
+    display: grid;
+    overflow: clip;
+    animation-name: conversation-row-open;
+  }
+
+  @keyframes conversation-row-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes conversation-row-open {
+    from {
+      grid-template-rows: minmax(0, 0fr);
+      opacity: 0;
+    }
+    to {
+      grid-template-rows: minmax(0, 1fr);
+      opacity: 1;
+    }
+  }
+}
+
+.task-tool-card[data-tool-tone="danger"] {
+  border-color: var(--danger-faint-border);
+  background: var(--danger-faint);
+}
+
+.task-file-change p {
+  margin: 0;
+  padding: 0.625rem 0.6875rem;
+}
+
+:host {
+  position: relative;
+  display: block;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.task-conversation-scroll {
+  height: 100%;
+}

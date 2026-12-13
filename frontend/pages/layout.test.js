@@ -439,7 +439,7 @@ test("an unrelated traversal during a Notes list request restores the reached No
   assert.deepEqual(owner.navigationHistory.tabRoutes(), {
     tasks: { route: "/notes/other", taskTrail: ["/tasks/two"] },
     notes: null,
-    settings: null,
+    bots: null, settings: null,
   });
 });
 
@@ -497,7 +497,7 @@ test("keeps where each tab reopens for this browser tab", () => {
   assert.deepEqual(JSON.parse(stored.get("caffold:workspace-tab-routes")), {
     tasks: "/tasks/one",
     notes: "/notes/note-1",
-    settings: null,
+    bots: null, settings: null,
   });
 
   // A browser that cannot keep it still moves.

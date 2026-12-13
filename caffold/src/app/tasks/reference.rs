@@ -16,6 +16,8 @@ pub(in crate::app) struct TaskReference {
 #[serde(tag = "state", rename_all = "camelCase")]
 enum TaskReferenceState {
     Active {
+        #[serde(rename = "botId", skip_serializing_if = "Option::is_none")]
+        bot_id: Option<String>,
         #[serde(rename = "displayName")]
         display_name: String,
     },
@@ -32,6 +34,7 @@ pub(in crate::app) fn task_reference(
 ) -> Result<TaskReference, TaskStoreError> {
     let state = if let Some(task) = tables.managed_task(task_id)? {
         TaskReferenceState::Active {
+            bot_id: tables.bot_for_task(task_id)?.map(|bot| bot.bot_id),
             display_name: task.display_name,
         }
     } else if let Some(task) = tables.archived_managed_task(task_id)? {

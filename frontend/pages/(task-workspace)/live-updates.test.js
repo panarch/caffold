@@ -240,6 +240,50 @@ test("multiplexes Task List, Task Detail, and independent Watch scopes", async (
   browser.liveUpdates.disconnect();
 });
 
+test("a bot list can leave and rejoin without restarting the Task list or detail", async () => {
+  const { liveUpdates, publications, sources } = harness();
+  const changes = [];
+  const task = liveUpdates.subscribeTaskList({});
+  const detail = liveUpdates.subscribeTaskDetail("conversation", {});
+  const first = liveUpdates.subscribeBotList({
+    onEvent: (_type, rows) => changes.push(rows),
+  });
+  liveUpdates.connect();
+  sources[0].emit("gateway-ready", { connectionId: "one" });
+  await settle();
+  assert.deepEqual(publications.at(-1).subscriptions.botList, {
+    generation: first.generation,
+  });
+
+  first.close();
+  await settle();
+  assert.equal(publications.at(-1).subscriptions.botList, undefined);
+  const next = liveUpdates.subscribeBotList({
+    onEvent: (_type, rows) => changes.push(rows),
+  });
+  await settle();
+  sources[0].emit("live-update", {
+    channel: "bot-list",
+    generation: first.generation,
+    type: "bot-list-snapshot",
+    payload: [{ botId: "removed" }],
+  });
+  assert.deepEqual(changes, []);
+  sources[0].emit("live-update", {
+    channel: "bot-list",
+    generation: next.generation,
+    type: "bot-list-snapshot",
+    payload: [{ botId: "current" }],
+  });
+  assert.deepEqual(changes, [[{ botId: "current" }]]);
+  const subscriptions = publications.at(-1).subscriptions;
+  assert.equal(subscriptions.taskList.generation, task.generation);
+  assert.equal(subscriptions.taskDetail.generation, detail.generation);
+  assert.equal(subscriptions.botList.generation, next.generation);
+  assert.equal(sources.length, 1);
+  liveUpdates.disconnect();
+});
+
 test("passes a channel refusal's code to the subscriber with the error", async () => {
   const browser = harness();
   const errors = [];

@@ -18,10 +18,14 @@ import { containsAcrossShadowRoots } from "#app/shadow-roots.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
 import { copy } from "./section.locale.js";
-import "#tasks/components/task-status-chip.js";
-import { type TaskStatusView, taskStatusView } from "#tasks/runtime-state.js";
-import { sectionLabel } from "#tasks/task-format.js";
-import { type ListedTask, taskIdOf } from "#tasks/task-list-model.js";
+import "#app/pages/(task-workspace)/components/(conversation)/conversation-status-chip.js";
+import {
+  type TaskStatusView,
+  taskStatusView,
+} from "#app/pages/(task-workspace)/runtime-state.js";
+import { sectionLabel } from "#app/pages/(task-workspace)/task-format.js";
+import { taskIdOf } from "#app/pages/(task-workspace)/task-identity.js";
+import type { ListedTask } from "#tasks/task-list-model.js";
 import { moveListItemBefore } from "../move-list-item.js";
 import {
   CaffoldActiveTaskRow,
@@ -511,11 +515,11 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     }
     const pressing = mostPressing(section.tasks);
     return pressing
-      ? html`<caffold-task-status-chip
+      ? html`<caffold-conversation-status-chip
           class="task-repository-mark"
           .task=${pressing}
           staggered
-        ></caffold-task-status-chip>`
+        ></caffold-conversation-status-chip>`
       : nothing;
   }
 

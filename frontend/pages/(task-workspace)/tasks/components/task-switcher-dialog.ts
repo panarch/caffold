@@ -10,11 +10,12 @@ import { scopedStyle } from "#app/scoped-style.js";
 import { ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
-import { taskStatusKey, taskStatusView } from "../runtime-state.js";
-import { formatRelativeAgePresentation } from "../task-format.js";
-import { type ListedTask, taskIdOf } from "../task-list-model.js";
+import { taskStatusKey, taskStatusView } from "../../runtime-state.js";
+import { formatRelativeAgePresentation } from "../../task-format.js";
+import { taskIdOf } from "../../task-identity.js";
+import type { ListedTask } from "../task-list-model.js";
 import type { TaskWithSection } from "./active-task-list.js";
-import "./task-status-chip.js";
+import "../../components/(conversation)/conversation-status-chip.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
@@ -353,11 +354,11 @@ function rowMeta(task: ListedTask, open: boolean) {
     ></span>`;
   }
   if (taskStatusView(task)) {
-    return html`<caffold-task-status-chip
+    return html`<caffold-conversation-status-chip
       class="task-switcher-row-meta task-switcher-row-status"
       .task=${task}
       staggered
-    ></caffold-task-status-chip>`;
+    ></caffold-conversation-status-chip>`;
   }
   const ms = taskCompletedMs(task);
   const date = new Date(ms);

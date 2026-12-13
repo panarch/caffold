@@ -55,7 +55,7 @@ async function setup(page) {
   await page.goto("/tasks/thread-1");
   await emitTaskDetailBootstrap(page, detail);
   const composer = page
-    .locator("caffold-task-composer")
+    .locator("caffold-composer")
     .filter({ has: page.locator(".task-follow-up-form") });
   const prompt = composer.locator('textarea[name="prompt"]');
   await expect(prompt).toBeVisible();
@@ -74,7 +74,7 @@ test("ordinary optimistic prompt and uploads stay visible before the request ret
     await response;
     await route.fulfill({ json: { threadId: "thread-1", turnId: "acp:display:turn", userMessageId: "acp:display:turn:prompt", steered: false } });
   });
-  const message = page.locator('caffold-task-conversation .task-message[data-message-role="user"]');
+  const message = page.locator('caffold-conversation .task-message[data-message-role="user"]');
   try {
     await prompt.fill("Inspect this image");
     await pasteImage(prompt);

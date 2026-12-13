@@ -537,6 +537,11 @@ the Caffold-owned archived row remains visible with a
 expose Restore. Task-store and local projection failures still fail the
 request.
 
+For an idle Codex Bot, deletion can start while the thread is still open
+in a viewer. Caffold releases the subscription with `thread/unsubscribe`
+before `thread/delete`. It holds the conversation's mutation lock throughout
+so a prompt cannot start between the idle check and deletion.
+
 For a Codex Task, permanent deletion is an explicit
 `DELETE /api/tasks/{thread_id}` mutation for locally archived Tasks only. It
 calls app-server `thread/delete`, atomically
@@ -745,6 +750,16 @@ a unified diff from the new body to its predecessor in the same transaction as
 the latest Note. Reconstruction verifies SHA-256 over the exact UTF-8 bytes
 before and after each patch. A store upgraded from v18 starts with each Note's
 existing content version and an empty history table.
+
+Schema v20 creates an empty `managed_bots` table. Caffold assigns the primary
+key `bot_id` (UUID v7) before it creates the directory or opens the agent.
+The unique, required `task_id` identifies that conversation in `managed_tasks`.
+The required integer `position` orders Bots independently. The application
+inserts or removes both rows in one transaction.
+Bot membership excludes a conversation from Task placement and recovery.
+For every provider, including Codex, the stored `cwd` of a Bot points at a
+`bots/<bot_id>` directory under the host data directory. A provider's
+reported path cannot change the directory used for attachments and cleanup.
 
 While the store is being prepared, the HTTP server answers `GET /api/task-store/status`
 and the migration retry, and refuses every other request the Tasks app serves,

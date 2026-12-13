@@ -1,5 +1,5 @@
 import { message } from "#app/localization.js";
-import { cleanLogicalPath } from "../task-format.js";
+import { cleanLogicalPath } from "../../task-format.js";
 import { copy } from "./directory-path.locale.js";
 
 // How a working directory reads, and how a typed one is understood.

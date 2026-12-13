@@ -46,12 +46,12 @@ caffold-loading-text {
   min-height: 0;
 }
 
-.task-detail[data-task-detail-view="review"] caffold-task-conversation-pane {
+.task-detail[data-task-detail-view="review"] caffold-conversation-pane {
   display: none;
 }
 
-.task-detail[data-task-detail-view="git"] caffold-task-conversation-pane,
-.task-detail[data-task-detail-view="github"] caffold-task-conversation-pane {
+.task-detail[data-task-detail-view="git"] caffold-conversation-pane,
+.task-detail[data-task-detail-view="github"] caffold-conversation-pane {
   display: none;
 }
 

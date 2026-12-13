@@ -7,7 +7,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::{
-    agent::{Conversation, TurnOptions},
+    agent::{Conversation, TurnOptions, TurnPage},
     app::error::ApiError,
     app::tasks::sessions::{ConversationSettings, RequestLease, TaskSessions},
     app::terminal::TaskTerminals,
@@ -70,6 +70,20 @@ struct TaskSectionIdentity {
     repository: bool,
 }
 
+struct OpenConversation {
+    pub(super) task: TaskRecord,
+    pub(super) managed: ManagedTask,
+    conversation: Conversation,
+    turns_page: Option<TurnPage>,
+    settings: ConversationSettings,
+    pub(super) request: RequestLease,
+}
+
+enum Opening<'a> {
+    Task(&'a CreatePlacement),
+    Bot,
+}
+
 enum CreatePlacement {
     Automatic,
     Section {
@@ -96,11 +110,12 @@ enum LocalPlacementMutation {
 
 #[derive(Clone)]
 pub(in crate::app::tasks) struct TaskLifecycle {
-    fs: Arc<RootedFs>,
+    pub(super) fs: Arc<RootedFs>,
     sessions: TaskSessions,
     list_events: TaskListEvents,
     store: TaskStore,
     worktrees: ManagedWorktrees,
+    pub(super) bot_root: PathBuf,
     terminals: TaskTerminals,
 }
 
@@ -134,6 +149,7 @@ impl TaskLifecycle {
         list_events: TaskListEvents,
         store: TaskStore,
         worktrees: ManagedWorktrees,
+        bot_root: PathBuf,
         terminals: TaskTerminals,
     ) -> Self {
         Self {
@@ -142,6 +158,7 @@ impl TaskLifecycle {
             list_events,
             store,
             worktrees,
+            bot_root,
             terminals,
         }
     }
@@ -178,6 +195,97 @@ impl TaskLifecycle {
         request: CreateTask,
         placement: CreatePlacement,
     ) -> Result<CreatedTask, ApiError> {
+        let opened = self
+            .open_conversation(agent, request, Opening::Task(&placement))
+            .await?;
+        let task = &opened.task;
+        let conversation_id = task.thread_id.clone();
+        let managed = opened.managed.clone();
+        if let CreatePlacement::Handoff(source) = &placement
+            && let Err(error) = self.release_handoff_source(source).await
+        {
+            agent
+                .driver()
+                .discard_unclaimed_conversation(&conversation_id)
+                .await;
+            return Err(error);
+        }
+        let owns_worktree =
+            matches!(&placement, CreatePlacement::Handoff(source) if source.worktree.is_some());
+        let placement_result = match placement {
+            CreatePlacement::Section { section, .. } => {
+                self.claim_in_section_at_top(managed, &task.title, task, &section)
+                    .await
+            }
+            CreatePlacement::Handoff(source) => self.claim_handoff(managed, task, *source).await,
+            CreatePlacement::Automatic => self.claim_at_top(managed, &task.title, task).await,
+        };
+        let placement = match placement_result {
+            Ok(placement) => placement,
+            Err(error) => {
+                agent
+                    .driver()
+                    .discard_unclaimed_conversation(&conversation_id)
+                    .await;
+                return Err(error);
+            }
+        };
+
+        self.register_conversation(agent, &opened).await;
+        // Continuation reuses the source checkout; ordinary creation owns none.
+        let active_task = ActiveTask::of(task, owns_worktree);
+        self.list_events
+            .place(active_task.clone(), placement.clone());
+        Ok(CreatedTask {
+            task: opened.task,
+            active_task,
+            placement,
+            _request: opened.request,
+        })
+    }
+
+    pub(super) async fn create_bot(
+        &self,
+        bot_id: String,
+        agent: &TaskAgent,
+        request: CreateTask,
+    ) -> Result<String, ApiError> {
+        let cwd = request.cwd.clone();
+        let mut opened = self.open_conversation(agent, request, Opening::Bot).await?;
+        let task = &mut opened.managed;
+        task.display_name = opened.task.title.clone();
+        task.claimed_at_ms = now_ms();
+        task.last_opened_at_ms = Some(task.claimed_at_ms);
+        if matches!(task.run_by, RunBy::Codex) {
+            task.codex_cwd = Some(cwd);
+        }
+        let store = self.store.clone();
+        let row = task.clone();
+        let id = task.task_id.clone();
+        let result = tokio::task::spawn_blocking(move || {
+            store.transaction(|tables| {
+                tables.insert_managed_task(&row)?;
+                tables.insert_bot(&bot_id, &row.task_id)
+            })
+        })
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?
+        .map_err(|e| ApiError::Internal(e.to_string()));
+        if let Err(error) = result {
+            agent.driver().discard_unclaimed_conversation(&id).await;
+            return Err(error);
+        }
+        self.register_conversation(agent, &opened).await;
+        self.list_events.refresh_bots();
+        Ok(id)
+    }
+
+    async fn open_conversation(
+        &self,
+        agent: &TaskAgent,
+        request: CreateTask,
+        opening: Opening<'_>,
+    ) -> Result<OpenConversation, ApiError> {
         let CreateTask {
             cwd,
             title_source,
@@ -187,9 +295,15 @@ impl TaskLifecycle {
         // The agent agrees to the options first: a model it never had would
         // otherwise leave a conversation behind before anyone found out.
         let accepted = driver.accept_turn_options(&turn_options).await?;
-        let mut started = driver.start_conversation(&cwd, &accepted).await?;
+        use crate::agent::role::ConversationRole;
+        let role = match opening {
+            Opening::Task(_) => ConversationRole::Task,
+            Opening::Bot => ConversationRole::Bot,
+        };
+        let mut started = driver.start_conversation(role, &cwd, &accepted).await?;
         let conversation_id = started.conversation.id.clone();
-        if matches!(&placement, CreatePlacement::Handoff(source) if source.managed.task_id == conversation_id)
+        if let Opening::Task(CreatePlacement::Handoff(source)) = opening
+            && source.managed.task_id == conversation_id
         {
             return Err(ApiError::Conflict {
                 code: "task_handoff_target_not_new",
@@ -197,8 +311,8 @@ impl TaskLifecycle {
             });
         }
         let request = self.sessions.reserve_request(&conversation_id).await;
-        let initial_name = match &placement {
-            CreatePlacement::Section { title, .. } => title.clone(),
+        let initial_name = match opening {
+            Opening::Task(CreatePlacement::Section { title, .. }) => title.clone(),
             _ => initial_request_name::from_prompt(&title_source),
         }
         .unwrap_or_else(|| format!("Thread {}", short_thread_id(&conversation_id)));
@@ -210,7 +324,10 @@ impl TaskLifecycle {
             )
             .await?;
         started.conversation.title = Some(initial_name);
-        let same_directory = !matches!(placement, CreatePlacement::Handoff(_))
+        if matches!(opening, Opening::Bot) {
+            started.conversation.cwd.clone_from(&cwd);
+        }
+        let same_directory = !matches!(opening, Opening::Task(CreatePlacement::Handoff(_)))
             || matches!(
                 (
                     self.fs.logical_path_for_absolute(Path::new(&cwd)),
@@ -257,58 +374,31 @@ impl TaskLifecycle {
             settled.speed.clone(),
             settled.permission_mode.clone(),
         );
-        if let CreatePlacement::Handoff(source) = &placement
-            && let Err(error) = self.release_handoff_source(source).await
-        {
-            driver
-                .discard_unclaimed_conversation(&conversation_id)
-                .await;
-            return Err(error);
-        }
-        let owns_worktree =
-            matches!(&placement, CreatePlacement::Handoff(source) if source.worktree.is_some());
-        let placement_result = match placement {
-            CreatePlacement::Section { section, .. } => {
-                self.claim_in_section_at_top(managed, &task.title, &task, &section)
-                    .await
-            }
-            CreatePlacement::Handoff(source) => self.claim_handoff(managed, &task, *source).await,
-            CreatePlacement::Automatic => self.claim_at_top(managed, &task.title, &task).await,
-        };
-        let placement = match placement_result {
-            Ok(placement) => placement,
-            Err(error) => {
-                driver
-                    .discard_unclaimed_conversation(&conversation_id)
-                    .await;
-                return Err(error);
-            }
-        };
+        Ok(OpenConversation {
+            task,
+            managed,
+            request,
+            turns_page,
+            conversation: started.conversation,
+            settings: ConversationSettings {
+                permission_mode: settled.permission_mode,
+                model: settled.model,
+                reasoning_effort: settled.effort,
+                speed: settled.speed,
+            },
+        })
+    }
 
+    async fn register_conversation(&self, agent: &TaskAgent, opened: &OpenConversation) {
         self.sessions
             .register_created_thread(
-                &driver,
+                &agent.driver(),
                 agent.generation(),
-                started.conversation.clone(),
-                turns_page,
-                ConversationSettings {
-                    permission_mode: settled.permission_mode.clone(),
-                    model: settled.model.clone(),
-                    reasoning_effort: settled.effort.clone(),
-                    speed: settled.speed.clone(),
-                },
+                opened.conversation.clone(),
+                opened.turns_page.clone(),
+                opened.settings.clone(),
             )
             .await;
-        // Continuation reuses the source checkout; ordinary creation owns none.
-        let active_task = ActiveTask::of(&task, owns_worktree);
-        self.list_events
-            .place(active_task.clone(), placement.clone());
-        Ok(CreatedTask {
-            task,
-            active_task,
-            placement,
-            _request: request,
-        })
     }
 
     pub(in crate::app::tasks) async fn place_active_task(
@@ -681,8 +771,12 @@ impl TaskLifecycle {
         result.map_err(|error| ApiError::Internal(error.to_string()))
     }
 
-    pub(in crate::app::tasks) fn refresh_task_list(&self) {
-        self.list_events.refresh();
+    pub(in crate::app::tasks) fn refresh_conversation_list(&self, thread_id: &str) {
+        match self.store.read(|t| t.is_bot(thread_id)) {
+            Ok(true) => self.list_events.refresh_bots(),
+            Ok(false) => self.list_events.refresh(),
+            Err(error) => eprintln!("Failed to read conversation membership: {error}"),
+        }
     }
 }
 
@@ -788,6 +882,7 @@ mod tests {
                 TaskListEvents::new(),
                 store,
                 worktrees,
+                "bots".into(),
                 TaskTerminals::for_tests(),
             ),
         )

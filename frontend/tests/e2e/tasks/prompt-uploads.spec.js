@@ -98,7 +98,7 @@ test("paints how far each file has gone without drawing the message again", { ta
   await expect(message.locator(".task-user-message-upload-bar")).toHaveCount(2);
   const rendered = await message.elementHandle();
 
-  await page.locator("caffold-task-conversation").evaluate((conversation) => {
+  await page.locator("caffold-conversation").evaluate((conversation) => {
     const eventId = conversation.shadowRoot.querySelector(
       '.task-message[data-message-role="user"]',
     ).dataset.eventId;
@@ -133,7 +133,7 @@ test("keeps every line where it is while bars go and the message is confirmed", 
   await prompt.press("Enter");
   await expect(message.locator('[data-upload-line="0"] .task-user-message-upload-bar')).toHaveCount(0);
   await expect(message.locator('[data-upload-line="1"] .task-user-message-upload-bar')).toHaveCount(1);
-  await page.locator("caffold-task-conversation").evaluate((conversation) => {
+  await page.locator("caffold-conversation").evaluate((conversation) => {
     const eventId = conversation.shadowRoot.querySelector(
       '.task-message[data-message-role="user"]',
     ).dataset.eventId;

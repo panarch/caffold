@@ -104,7 +104,11 @@ async fn task_message(
             let sender = &e["payload"]["sentByAgent"];
             e["type"] == "user_message"
                 && sender["type"] == "task-prompt"
-                && sender["fromTaskId"] == peer
+                && if let Some(id) = other["task"]["botId"].as_str() {
+                    sender["fromBotId"] == id && sender.get("fromTaskId").is_none()
+                } else {
+                    sender["fromTaskId"] == peer && sender.get("fromBotId").is_none()
+                }
                 && sender["replyTo"].as_str() == reply_to
                 && e["payload"]["text"]
                     .as_str()
@@ -153,12 +157,20 @@ async fn allow_test_tool(host: &Backend, task: &str, detail: &Value) {
                 }
                 arg("ToolName")
             }
+            None => request["title"]
+                .as_str()
+                .and_then(|title| title.strip_prefix("Use mcp__caffold__")),
             _ => continue,
         };
         if !matches!(
             name,
             Some(
                 "rename_current_task"
+                    | "rename_current_bot"
+                    | "list_notes"
+                    | "read_note"
+                    | "read_current_bot_name"
+                    | "read_current_bot_agent_settings"
                     | "isolate_current_task"
                     | "read_current_task_name"
                     | "read_current_task_agent_settings"
@@ -169,6 +181,8 @@ async fn allow_test_tool(host: &Backend, task: &str, detail: &Value) {
                     | "list_agent_options"
                     | "create_task"
                     | "send_task_prompt"
+                    | "read_bot_history"
+                    | "send_bot_prompt"
             )
         ) {
             continue;
@@ -426,4 +440,158 @@ async fn every_agent_lists_its_empty_task_before_the_first_prompt() {
         initial_state(&host, &copilot).await,
         ("notes".into(), Value::Null, Value::Null, 0)
     );
+}
+
+async fn new_bot(host: &Backend, provider: &str, model: &str) -> Value {
+    let created = host
+        .post(
+            "/api/bots",
+            json!({"provider":provider,"model":model,"titleSource":"Release checks"}),
+        )
+        .await
+        .expect("bot creation answered");
+    let id = created["detail"]["threadId"]
+        .as_str()
+        .unwrap_or_else(|| panic!("create {provider} bot: {created}"));
+    let bot_id = created["detail"]["task"]["botId"].as_str().unwrap();
+    assert_ne!(id, bot_id);
+    assert_eq!(Uuid::parse_str(bot_id).unwrap().get_version_num(), 7);
+    eprintln!("Created {provider} bot with {model} at {id}");
+    created["detail"].clone()
+}
+
+#[tokio::test]
+#[ignore = "opens the five signed-in CLIs on a disposable host without a model prompt"]
+async fn bot_order_and_private_directories_survive_a_host_restart() {
+    let mut host = Backend::start().await;
+    let created = new_bot(&host, "codex", "gpt-6.2-sol").await;
+    assert_eq!(created["events"], json!([]));
+    let codex_bot = created["task"]["botId"].as_str().unwrap().to_owned();
+    let codex = created["threadId"].as_str().unwrap().to_owned();
+    let created = new_bot(&host, "claude", "sonnet").await;
+    assert_eq!(created["events"], json!([]));
+    let claude = created["threadId"].as_str().unwrap().to_owned();
+    let created = new_bot(&host, "grok", "grok-4.7").await;
+    assert_eq!(created["events"], json!([]));
+    let grok = created["threadId"].as_str().unwrap().to_owned();
+    host.post("/api/antigravity/refresh", json!({}))
+        .await
+        .unwrap();
+    let created = new_bot(&host, "antigravity", "gemini-4-hydrogen").await;
+    assert_eq!(created["events"], json!([]));
+    let agy = created["threadId"].as_str().unwrap().to_owned();
+    let created = new_bot(&host, "copilot", "mai-code-2").await;
+    assert_eq!(created["events"], json!([]));
+    let copilot_bot = created["task"]["botId"].as_str().unwrap().to_owned();
+    let copilot = created["threadId"].as_str().unwrap().to_owned();
+
+    let tasks = host.get("/api/tasks").await.unwrap();
+    assert_eq!(tasks, json!({"sections":[],"unsectioned":[],"pinned":[]}));
+    let list = host.get("/api/bots").await.unwrap();
+    assert_eq!(list[0]["threadId"], copilot);
+    assert_eq!(list[4]["threadId"], codex);
+    let before = host.task(&codex).detail().await;
+    let cwd = before["task"]["cwd"].as_str().unwrap();
+    assert!(cwd.ends_with(&format!("/bots/{codex_bot}")), "{cwd}");
+    assert_ne!(host.task(&claude).detail().await["task"]["cwd"], cwd);
+    let moved = host
+        .post(
+            &format!("/api/bots/{codex_bot}/reorder"),
+            json!({"beforeBotId":copilot_bot}),
+        )
+        .await
+        .unwrap();
+    assert!(moved.is_null(), "{moved}");
+    host.replace().await;
+    let list = host.get("/api/bots").await.unwrap();
+    assert_eq!(list[0]["threadId"], codex, "reopened bot list: {list}");
+    assert_eq!(list[1]["threadId"], copilot);
+    assert_eq!(list[2]["threadId"], agy);
+    assert_eq!(list[3]["threadId"], grok);
+    assert_eq!(list[4]["threadId"], claude);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let reopened = loop {
+        let detail = host.task(&codex).detail().await;
+        if detail["syncState"] != "loading" {
+            break detail;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "Codex detail still loading: {detail}"
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    };
+    assert_eq!(reopened["task"]["cwd"], cwd, "reopened: {reopened}");
+    assert_eq!(reopened["task"]["botId"], codex_bot);
+    let deleted = host
+        .delete(&format!("/api/bots/{codex_bot}"))
+        .await
+        .unwrap();
+    assert!(deleted.is_null(), "{deleted}");
+    assert!(!std::path::Path::new(cwd).exists());
+    assert_eq!(
+        host.get("/api/bots")
+            .await
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+}
+
+#[tokio::test]
+#[ignore = "uses a Claude Sonnet bot and Task on a disposable host"]
+async fn bot_receives_a_delegated_tasks_report() {
+    let mut host = Backend::start().await;
+    let worker = create(&host, "claude", "sonnet", "Release worker").await;
+    let created = new_bot(&host, "claude", "sonnet").await;
+    assert_eq!(created["events"], json!([]));
+    let bot = created["threadId"].as_str().unwrap().to_owned();
+    let marker = Uuid::new_v4().to_string();
+    let instruction = format!(
+        "Use only Caffold MCP tools. Name this bot exactly 📡 Release checks with rename_current_bot. Find the Release worker via list_tasks and use send_task_prompt exactly once to send it this instruction: {} Finish your current turn immediately after dispatch. When you receive its report, use get_task on {worker} to confirm the worker exists and reply to the user with REPORT RECEIVED. Never send another prompt.",
+        format_args!(
+            "Use send_bot_prompt with botId from fromBotId, replyTo from requestId and prompt {marker}. Send once and stop."
+        )
+    );
+    prompt(&host, &bot, "sonnet", &instruction).await;
+    let job = task_message(&host, &worker, &bot, None, &marker).await;
+    assert_eq!(job["sentByAgent"]["fromBotId"], created["task"]["botId"]);
+    let request = request_id(&job).to_string();
+    host.replace().await;
+    let report = task_message(&host, &bot, &worker, Some(&request), &marker).await;
+    assert_eq!(report["sentByAgent"]["fromTaskId"], worker);
+    assert_eq!(report["sentByAgent"]["replyTo"], request);
+    let reference = host
+        .get(&format!("/api/tasks/{bot}/reference"))
+        .await
+        .unwrap();
+    assert_eq!(reference["botId"], created["task"]["botId"]);
+    assert_eq!(reference["displayName"], "📡 Release checks");
+    let until = Instant::now() + Duration::from_secs(90);
+    loop {
+        let detail = host.task(&bot).detail().await;
+        allow_test_tool(&host, &bot, &detail).await;
+        if detail["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .rev()
+            .take_while(|event| event["type"] != "user_message")
+            .any(|event| {
+                event["type"] == "assistant_message"
+                    && event["payload"]["text"]
+                        .as_str()
+                        .is_some_and(|text| text.contains("REPORT RECEIVED"))
+            })
+        {
+            break;
+        }
+        assert!(Instant::now() < until, "waiting for report handling");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    let tasks = host.get("/api/tasks").await.unwrap();
+    assert_eq!(tasks["sections"][0]["tasks"][0]["threadId"], worker);
+    assert_eq!(tasks["sections"][0]["tasks"].as_array().unwrap().len(), 1);
 }

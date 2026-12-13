@@ -1503,9 +1503,9 @@ test("a folded header shows what its hidden Tasks are doing and follows them", {
 
   // An unseen finish comes first, as in a row.
   await expect(beta.locator(".task-repository-end > .task-unseen-complete")).toBeVisible();
-  await expect(beta.locator(".task-repository-end > caffold-task-status-chip")).toHaveCount(0);
+  await expect(beta.locator(".task-repository-end > caffold-conversation-status-chip")).toHaveCount(0);
   await expect(
-    alpha.locator(".task-repository-end > caffold-task-status-chip .task-status-spinner"),
+    alpha.locator(".task-repository-end > caffold-conversation-status-chip .task-status-spinner"),
   ).toBeVisible();
 
   await page.evaluate((update) => {
@@ -1513,12 +1513,12 @@ test("a folded header shows what its hidden Tasks are doing and follows them", {
   }, activeListTask({ ...tasks.betaUnseen, unseen: false }));
   await expect(beta.locator(".task-repository-end > .task-unseen-complete")).toHaveCount(0);
   // Approval comes before anything else a hidden Task is doing.
-  await expect(beta.locator(".task-repository-end > caffold-task-status-chip")).toHaveCount(1);
+  await expect(beta.locator(".task-repository-end > caffold-conversation-status-chip")).toHaveCount(1);
   await expect(
-    beta.locator(".task-repository-end > caffold-task-status-chip"),
+    beta.locator(".task-repository-end > caffold-conversation-status-chip"),
   ).toContainText("approval");
   await expect(
-    beta.locator(".task-repository-end > caffold-task-status-chip .task-status-icon"),
+    beta.locator(".task-repository-end > caffold-conversation-status-chip .task-status-icon"),
   ).toBeVisible();
 
   await page.evaluate((update) => {
@@ -1527,12 +1527,12 @@ test("a folded header shows what its hidden Tasks are doing and follows them", {
     ...tasks.alphaRunning,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
   }));
-  await expect(alpha.locator(".task-repository-end > caffold-task-status-chip")).toHaveCount(0);
+  await expect(alpha.locator(".task-repository-end > caffold-conversation-status-chip")).toHaveCount(0);
   await expect(alpha.locator(".task-repository-end > .task-unseen-complete")).toHaveCount(0);
 
   // Unfolded, the rows speak for themselves.
   await beta.locator(".task-repository-select").click();
-  await expect(beta.locator(".task-repository-end > caffold-task-status-chip")).toHaveCount(0);
+  await expect(beta.locator(".task-repository-end > caffold-conversation-status-chip")).toHaveCount(0);
   await expect(beta.locator(".task-repository-end > .section-open")).toBeVisible();
 });
 
@@ -1781,7 +1781,7 @@ test("stands a phone's Task list on the edge line, with this host's meerkat wher
     .toBeCloseTo(center(await box(alpha.locator(".task-repository-icon"))), 1);
   const open = alpha.locator(".section-open-icon");
   await onEnd(open);
-  expect(center(await box(alpha.locator("caffold-task-status-chip"))))
+  expect(center(await box(alpha.locator("caffold-conversation-status-chip"))))
     .toBeCloseTo(center(await box(open)), 1);
   const archivedList = navigator.locator("caffold-archived-task-list");
   onLine(await textLeft(archivedList.locator(".task-list-section-header > h2")));
@@ -1854,6 +1854,8 @@ test("lines the Archived list up with the active list", { tag: "@all-viewports" 
   await page.goto("/tasks");
   const archivedList = page.locator("caffold-archived-task-list");
   await expect(archivedList.locator(".task-archived-row")).toHaveCount(3);
+  // elementFromPoint measures the buttons only once the startup screen is gone.
+  await expect(page.locator("#app-startup")).toBeHidden();
   const box = (locator) => locator.evaluate((element) => element.getBoundingClientRect().toJSON());
   const textBox = (locator) =>
     locator.evaluate((element) => {
@@ -2998,7 +3000,7 @@ test("archives and restores an idle Caffold task through the grouped Archived se
   // The refreshed GET is held: this row must come from the command response.
   const insertedRow = archivedSection.locator(`[data-thread-id="${activeTask.threadId}"]`);
   await expect(insertedRow.locator("time")).toBeVisible();
-  await expect(insertedRow.locator("caffold-task-status-chip")).toHaveCount(0);
+  await expect(insertedRow.locator("caffold-conversation-status-chip")).toHaveCount(0);
   releaseArchivedRefresh();
   expect(
     await page.evaluate(
@@ -4635,7 +4637,7 @@ test("patches Task rows in place without reordering and preserves a running spin
   await target.evaluate((row) => {
     // The row draws in its own root, and its status chip in another.
     const item = row.getRootNode().host.closest("li");
-    const chip = row.querySelector("caffold-task-status-chip");
+    const chip = row.querySelector("caffold-conversation-status-chip");
     const records = [];
     const observer = new MutationObserver((mutations) => records.push(...mutations));
     for (const node of [item, row.getRootNode(), chip.shadowRoot]) {
@@ -4692,7 +4694,7 @@ test("patches Task rows in place without reordering and preserves a running spin
         spinnerPreserved:
           window.__taskDomProbe.spinner ===
           row
-            .querySelector("caffold-task-status-chip")
+            .querySelector("caffold-conversation-status-chip")
             .shadowRoot.querySelector(".task-status-spinner"),
       };
     }),
@@ -4724,7 +4726,7 @@ test("patches Task rows in place without reordering and preserves a running spin
         spinnerPreserved:
           window.__taskDomProbe.spinner ===
           row
-            .querySelector("caffold-task-status-chip")
+            .querySelector("caffold-conversation-status-chip")
             .shadowRoot.querySelector(".task-status-spinner"),
       };
     }),
@@ -4755,7 +4757,7 @@ test("patches Task rows in place without reordering and preserves a running spin
         spinnerPreserved:
           window.__taskDomProbe.spinner ===
           row
-            .querySelector("caffold-task-status-chip")
+            .querySelector("caffold-conversation-status-chip")
             .shadowRoot.querySelector(".task-status-spinner"),
       };
     }),

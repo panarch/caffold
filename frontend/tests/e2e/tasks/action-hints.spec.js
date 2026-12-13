@@ -996,7 +996,7 @@ test("keeps same-named models distinct by provider through native selection", { 
   );
   await page.goto("/tasks");
 
-  const options = page.locator("caffold-task-new caffold-task-turn-options");
+  const options = page.locator("caffold-task-new caffold-turn-options");
   await options.locator(".task-model-button").click();
   await page.keyboard.press("f");
   const hint = actionHintDialog(page);
@@ -1403,7 +1403,7 @@ test("retires only a changed Conversation owner while preserving codes and the r
   const [task] = actionHintTasks(1);
   await installActionHintFixture(page, [task]);
   await page.goto(`/tasks/${task.threadId}`);
-  const conversation = page.locator("caffold-task-conversation");
+  const conversation = page.locator("caffold-conversation");
   await expect(conversation).toBeVisible();
   await conversation.evaluate((element, { imageUrl, threadId }) => {
     const now = 1_780_000_100_000;
@@ -1672,7 +1672,7 @@ test("retires only a changed Conversation owner while preserving codes and the r
   await page.keyboard.type(survivorCode.toLowerCase());
   await expect(dialog).toBeHidden();
   const previewDialog = page.locator(
-    "caffold-task-image-preview-dialog > caffold-task-content-dialog > dialog:modal",
+    "caffold-image-preview-dialog > caffold-content-dialog > dialog:modal",
   );
   await expect(previewDialog).toBeVisible();
   await expect(previewDialog.locator("header p"))
@@ -1823,7 +1823,7 @@ test("keeps badges aligned and legible at appearance and zoom extremes", { tag: 
     .poll(async () => {
       const taskNew = page.locator("caffold-task-new:not([hidden])");
       return !(await taskNew.count()) ||
-        (await taskNew.locator("caffold-task-turn-options .task-model-name").count()) > 0;
+        (await taskNew.locator("caffold-turn-options .task-model-name").count()) > 0;
     })
     .toBe(true);
   const devtools = await context.newCDPSession(page);
@@ -2197,6 +2197,7 @@ async function captureActionHintVisualState(page) {
     const workspaceNavigation = first("caffold-task-workspace-navigation");
     const workspaceModeNames = {
       tasks: "Tasks",
+      bots: "Bots",
       notes: "Notes",
       settings: "Settings",
     };

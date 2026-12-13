@@ -1,0 +1,934 @@
+import { expect, test } from "@playwright/test";
+import {
+  activateActionHintIntoPopover,
+  actionHintDialog,
+  popoverActionHintDialog,
+} from "./support/action-hints.js";
+import { AGENT_MODELS_ROUTE, fulfillAgentModels } from "./support/agent-catalog-fixture.js";
+import { setPageDisplayLocale } from "./support/display-locale.js";
+import { formDialog, formDialogWindow } from "./support/form-dialog.js";
+import { installBrowserDefaults } from "./support/browser-defaults.js";
+import {
+  AGENT_MODELS_FIXTURE,
+  captureReviewScreenshot,
+  routeTaskUploads,
+  withAttachedFiles,
+  activeListTask,
+  activeTaskProjection,
+  canonicalTaskState,
+  emitTaskDetailBootstrap,
+  installEventSourceMock,
+  mockAgentModels,
+} from "./support/task-fixtures.js";
+
+const botId = "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d91";
+const threadId = "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d93";
+const now = Date.now() - 60_000;
+const task = {
+  botId,
+  threadId,
+  ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
+  title: "📡 CLI 업데이트 확인",
+  cwd: "data/bots/private",
+  cwdPath: "data/bots/private",
+  relativeCwd: "",
+  worktree: null,
+  createdMs: now,
+  updatedMs: now,
+  recencyMs: now,
+  unseen: false,
+};
+
+function event(id, type, offset, payload) {
+  return {
+    id,
+    threadId,
+    type,
+    summary: type.replaceAll("_", " "),
+    payload: { turnId: "turn", itemId: id, ...payload },
+    position: { anchorMs: now + offset, index: 0 },
+    observedMs: now + offset,
+  };
+}
+
+const detail = {
+  threadId,
+  syncState: "ready",
+  revision: 1,
+  eventRevision: 1,
+  task,
+  events: [
+    event("ask", "user_message", 1000, {
+      text: "Antigravity CLI 변경사항 중에서 Caffold에 반영할 게 있는지 확인해 줘. 수정은 별도 작업으로 맡기고, 끝나면 여기로 알려 줘.",
+    }),
+    event("answer", "assistant_message", 2000, {
+      phase: "final",
+      text: "**사용량 표시 오류 한 건을 확인했어요.** 새 버전에서 일부 사용량 구간의 초기화 시각이 빠지면 보고서 전체를 읽지 못했어요.\n\n[Caffold 사용량 표시 수정](/tasks/usage) 작업에 수정을 맡겼어요. 회신이 오면 검증 결과를 알려 드릴게요.",
+    }),
+    event("done", "turn_completed", 3000, { status: "completed" }),
+  ],
+  eventsPage: { nextCursor: null },
+  pendingApprovals: [],
+  eventsRange: { from: null, to: null },
+  historyLoading: false,
+};
+
+test.beforeEach(async ({ page }) => {
+  await installBrowserDefaults(page);
+  await installEventSourceMock(page, {
+    registryKey: "__botSources",
+    autoOpen: true,
+  });
+  await mockAgentModels(page);
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) => route.fulfill({ json: activeTaskProjection([]) }));
+  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+    route.fulfill({ json: detail }),
+  );
+  const bots = [
+    {...activeListTask(task),botId},
+    {
+      ...task,
+      botId:"review-bot",threadId: "review",
+      title: "🔎 코드 리뷰",
+      ...canonicalTaskState("active"),
+    },
+    {
+      ...task,
+      botId:"notes-bot",threadId: "notes",
+      title: "🗂️ 프로젝트 기록",
+      unseen: true,
+    },
+  ];
+  await page.route(/\/api\/bots(?:\?|$)/, (route) => route.fulfill({ json: bots }));
+  await page.route("**/api/bots/*/reorder", (route) => {
+    const id = new URL(route.request().url()).pathname.split("/")[3];
+    const [moved] = bots.splice(
+      bots.findIndex((item) => item.botId === id),
+      1,
+    );
+    const before = route.request().postDataJSON().beforeBotId;
+    bots.splice(before ? bots.findIndex((item) => item.botId === before) : bots.length, 0, moved);
+    return route.fulfill({ json: null });
+  });
+});
+
+test(
+  "a bot has its own list, conversation and deletion confirmation",
+  { tag: ["@all-viewports", "@webkit"] },
+  async ({ page }, testInfo) => {
+    await page.route("**/api/server/settings", (route) =>
+      route.fulfill({
+        json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ko" },
+      }),
+    );
+    await page.goto("/bots");
+    const list = page.locator("caffold-bot-navigator");
+    await expect(list).toBeVisible();
+    await expect(list.locator(".open")).toHaveCount(3);
+    await captureReviewScreenshot(page, testInfo, "bot-list");
+    await list.getByRole("button", { name: "봇 순서 변경" }).click();
+    await list.locator(".handle").first().press("ArrowDown");
+    await expect(list.locator(".row").nth(1)).toContainText(task.title);
+    await expect(list.locator(".handle").nth(1)).toBeEnabled();
+    await captureReviewScreenshot(page, testInfo, "bot-order");
+    await list.getByRole("button", { name: "봇 순서 변경" }).click();
+    await list.getByText(task.title).click();
+    await expect(page).toHaveURL(`/bots/${botId}`);
+    await emitTaskDetailBootstrap(page, detail);
+    const header = page.locator("caffold-bot-header");
+    await expect(header.getByRole("heading")).toHaveText(task.title);
+    await expect(page.getByText("사용량 표시 오류 한 건을 확인했어요.")).toBeVisible();
+    await expect(page.locator("caffold-detail-header")).toBeHidden();
+    await expect(page.getByText(task.cwd)).toBeHidden();
+    await captureReviewScreenshot(page, testInfo, "bot-conversation");
+    await header.getByRole("button", { name: "봇 정보" }).click();
+    await expect(header.getByText(botId)).toBeVisible();
+    await captureReviewScreenshot(page, testInfo, "bot-info");
+    await header.locator(".info").getByRole("button", { name: "봇 삭제" }).click();
+    await expect(header.getByRole("dialog")).toBeVisible();
+    await captureReviewScreenshot(page, testInfo, "bot-delete");
+    await expect(header.getByRole("button", { name: "취소" })).toBeFocused();
+    await header.getByRole("button", { name: "취소" }).click();
+    await expect(header.getByRole("button", { name: "봇 정보" })).toBeFocused();
+    await expect(header.getByRole("dialog")).toBeHidden();
+  },
+);
+
+test(
+  "opens a new bot without a directory or a creation request",
+  { tag: "@all-viewports" },
+  async ({ page }, testInfo) => {
+    let created = false;
+    page.on("request", (request) => {
+      if (request.method() === "POST" && request.url().endsWith("/api/bots")) created = true;
+    });
+    await page.route("**/api/server/settings", (route) =>
+      route.fulfill({
+        json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ko" },
+      }),
+    );
+    await page.goto("/bots");
+    await page.locator("caffold-bot-navigator").getByRole("button", { name: "새 봇" }).click();
+    await expect(page).toHaveURL("/bots/new");
+    await expect(page.getByRole("heading", { name: "새 봇" })).toBeVisible();
+    await expect(page.locator("caffold-bot-new:visible caffold-task-directory-field")).toHaveCount(0);
+    await expect(page.locator("caffold-bot-new:visible caffold-composer")).toBeVisible();
+    expect(created).toBe(false);
+    await captureReviewScreenshot(page, testInfo, "bot-new");
+  },
+);
+
+test("the first message creates one bot and goes to that conversation", { tag: "@all-viewports" }, async ({
+  page,
+}) => {
+  const creations = [];
+  const prompts = [];
+  await page.route("**/api/bots", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    creations.push(route.request().postDataJSON());
+    return route.fulfill({ json: { detail: { ...detail, events: [] } } });
+  });
+  await page.route(`**/api/tasks/${threadId}/prompts`, (route) => {
+    prompts.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        threadId,
+        turnId: "first",
+        userMessageId: "first-message",
+        steered: false,
+      },
+    });
+  });
+  await page.goto("/bots/new");
+  const prompt = page.locator('caffold-bot-new:visible textarea[name="prompt"]');
+  const sent = await routeTaskUploads(page);
+  await prompt.fill("Track Antigravity releases");
+  await page.locator("caffold-bot-new:visible input[data-composer-file-input]").setInputFiles({
+    name: "changes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("sample change"),
+  });
+  await prompt.press("Enter");
+  await expect(page).toHaveURL(`/bots/${botId}`);
+  expect(creations).toHaveLength(1);
+  expect(creations[0]).toMatchObject({
+    titleSource: "Track Antigravity releases",
+  });
+  expect(creations[0]).not.toHaveProperty("cwd");
+  expect(creations[0]).not.toHaveProperty("bot");
+  await expect.poll(() => prompts.length).toBe(1);
+  expect(sent.uploads).toHaveLength(1);
+  expect(sent.uploads[0].threadId).toBe(threadId);
+  expect(prompts[0].prompt).toBe(withAttachedFiles("Track Antigravity releases", [sent.uploads[0].path]));
+  await expect(page.locator("caffold-bot-header")).toBeVisible();
+});
+
+test("deleting a bot confirms the selected ID and returns to Bots", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  let deleted = false;
+  await page.route(`**/api/bots/${botId}`, (route) => {
+    deleted = route.request().method() === "DELETE";
+    return route.fulfill({ json: null });
+  });
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  const header = page.locator("caffold-bot-header");
+  await header.locator(".tool").first().click();
+  await header.locator(".info").getByRole("button", { name: "Delete bot" }).click();
+  expect(deleted).toBe(false);
+  await formDialog(page, { name: "Permanently delete this bot?" })
+    .getByRole("button", { name: "Delete permanently" })
+    .click();
+  await expect(page).toHaveURL("/bots");
+  expect(deleted).toBe(true);
+  await expect(header).toBeHidden();
+});
+
+test("reordering with the keyboard preserves the active bot and draft", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  const prompt = page.locator('caffold-composer:visible textarea[name="prompt"]');
+  await prompt.fill("확인 중인 초안");
+  const list = page.locator("caffold-bot-navigator");
+  await list.getByRole("button", { name: "Reorder bots" }).click();
+  await list.locator(".handle").first().press("ArrowDown");
+  await expect(list.locator(".row").nth(1)).toContainText(task.title);
+  await expect(list.locator(".row[aria-current=page]")).toContainText(task.title);
+  await expect(list.locator(".handle").nth(1)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(list.getByRole("button", { name: "Reorder bots" })).toBeFocused();
+  await expect(list.locator(".open[aria-current=page]")).toContainText(task.title);
+  await expect(prompt).toHaveValue("확인 중인 초안");
+  await expect(page).toHaveURL(`/bots/${botId}`);
+});
+
+test("a long bot name leaves room for controls and is readable in RTL", { tag: "@all-viewports" }, async ({
+  page,
+}) => {
+  const title = "🔍 " + "مراجعة تغييرات أدوات التطوير ".repeat(9).trim();
+  const long = { ...detail, task: { ...task, title } };
+  await page.route("**/api/bots", (route) => route.fulfill({ json: [{...activeListTask(long.task),botId}] }));
+  await page.route("**/api/server/settings", (route) =>
+    route.fulfill({
+      json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
+    }),
+  );
+  await page.goto("/bots");
+  const list = page.locator("caffold-bot-navigator");
+  const name = list.locator(".title");
+  await expect(name).toHaveText(title);
+  expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  await name.click();
+  await emitTaskDetailBootstrap(page, long);
+  const header = page.locator("caffold-bot-header");
+  const info = header.locator("header button");
+  await expect(info).toBeInViewport();
+  await info.click();
+  await expect(header.locator(".info").getByText(title)).toBeVisible();
+  expect(
+    await header
+      .locator(".info")
+      .evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth &&
+          el.getBoundingClientRect().right <= window.innerWidth &&
+          el.getBoundingClientRect().left >= 0,
+      ),
+  ).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(header.locator(".info")).toBeHidden();
+  await info.click();
+  await header.locator('.info [aria-labelledby="delete-label"]').click();
+  const dialog = header.locator("caffold-form-dialog");
+  await expect(formDialogWindow(dialog)).toBeVisible();
+  const fullName = dialog.locator(".bot-name");
+  await expect(fullName).toHaveText(title);
+  expect(
+    await fullName.evaluate(
+      (el) =>
+        el.scrollWidth <= el.clientWidth &&
+        el.scrollHeight <= el.clientHeight &&
+        el.clientHeight > parseFloat(getComputedStyle(el).lineHeight),
+    ),
+  ).toBe(true);
+  await expect(dialog.locator('[data-emphasis="danger"]')).toBeInViewport();
+  await page.keyboard.press("Escape");
+  await expect(info).toBeFocused();
+});
+
+test("an existing Task notification address opens the bot in Bots", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  await page.goto(`/tasks/${threadId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  await expect(page).toHaveURL(`/bots/${botId}`);
+  await expect(page.locator("caffold-bot-header")).toBeVisible();
+  await expect(page.locator("caffold-detail-header")).toBeHidden();
+});
+
+test("an empty Bots tab opens the composer and Back returns to the list", { tag: "@server-steady" }, async ({ page }) => {
+  await page.route("**/api/bots", (route) => route.fulfill({ json: [] }));
+  await page.goto("/bots");
+  const list = page.locator("caffold-bot-navigator");
+  await expect(list.locator(".open")).toHaveCount(0);
+  await list.getByRole("button", { name: "New bot" }).click();
+  await expect(page).toHaveURL("/bots/new");
+  await expect(page.locator("caffold-bot-new:visible textarea[name=prompt]")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL("/bots");
+  await expect(list).toBeVisible();
+});
+
+test("a mouse drag changes only the bot order and survives reload", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  await page.goto("/bots");
+  const list = page.locator("caffold-bot-navigator");
+  await list.getByRole("button", { name: "Reorder bots" }).click();
+  const rows = list.locator(".row");
+  await list
+    .locator(".handle")
+    .first()
+    .dragTo(rows.last(), { targetPosition: { x: 40, y: 29 } });
+  await expect(rows.last()).toContainText(task.title);
+  await page.reload();
+  await expect(rows.last()).toContainText(task.title);
+  await expect(rows.first()).toContainText("코드 리뷰");
+});
+
+test("bot details copy the ID and expose only the prepared browser", { tag: "@server-changes" }, async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  const header = page.locator("caffold-bot-header");
+  const info = header.getByRole("button", { name: "Bot details" });
+  await info.press("Enter");
+  await expect(header.getByRole("link", { name: "View browser" })).toHaveCount(0);
+  await header.getByRole("button", { name: "Copy Bot ID" }).press("Enter");
+  await expect(header.getByRole("button", { name: "Copied" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(botId);
+  await page.keyboard.press("Escape");
+  await expect(header.getByText(botId)).toBeHidden();
+  await page.evaluate(
+    (state) => {
+      window.__caffoldTaskSse.source(state.threadId).emit("task-state", state);
+    },
+    { threadId, task, revision: 2, browserPrepared: true },
+  );
+  await expect.poll(() => header.evaluate((element) => element.browserPrepared)).toBe(true);
+  await info.click();
+  await header.getByRole("link", { name: "View browser" }).click();
+  await expect(page).toHaveURL(`/bots/${botId}/browser`);
+});
+
+test("a failed deletion keeps the active bot in view and can be retried", { tag: "@server-changes" }, async ({ page }) => {
+  await page.route(`**/api/bots/${botId}`, (route) =>
+    route.fulfill({
+      status: 409,
+      json: { error: { code: "bot_busy", message: "Stop the bot before deleting it." } },
+    }),
+  );
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  const header = page.locator("caffold-bot-header");
+  await header.getByRole("button", { name: "Bot details" }).click();
+  await header.locator(".info").getByRole("button", { name: "Delete bot" }).click();
+  const dialog = formDialog(page, { name: "Permanently delete this bot?" });
+  await dialog.getByRole("button", { name: "Delete permanently" }).click();
+  await expect(dialog.getByText("Stop the bot before deleting it.")).toBeVisible();
+  await expect(page).toHaveURL(`/bots/${botId}`);
+  await page.route(`**/api/bots/${botId}`, (route) => route.fulfill({ json: null }));
+  await dialog.getByRole("button", { name: "Delete permanently" }).click();
+  await expect(page).toHaveURL("/bots");
+});
+
+test("a delegated Task link opens a new tab and leaves the bot in place", { tag: "@server-changes" }, async ({ page, context }) => {
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  const link = page.getByRole("link", { name: "Caffold 사용량 표시 수정" });
+  await expect(link).toHaveAttribute("href", "/tasks/usage");
+  const opened = context.waitForEvent("page");
+  await link.click();
+  const worker = await opened;
+  try {
+    await expect(worker).toHaveURL("/tasks/usage");
+    await expect(page).toHaveURL(`/bots/${botId}`);
+    await expect(page.locator("caffold-bot-header")).toBeVisible();
+  } finally {
+    await worker.close();
+  }
+});
+
+test("a failed first upload keeps the message on its single registered bot", { tag: "@server-changes" }, async ({ page }) => {
+  let created = 0;
+  const prompts = [];
+  await page.route("**/api/bots", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    created++;
+    return route.fulfill({ json: { detail: { ...detail, events: [] } } });
+  });
+  await page.route(`**/api/tasks/${threadId}/prompts`, (route) => {
+    prompts.push(route.request().postDataJSON());
+    return route.fulfill({ json: { threadId, turnId: "one", userMessageId: "msg", steered: false } });
+  });
+  const sent = await routeTaskUploads(page);
+  await page.route(
+    `**/api/tasks/${threadId}/uploads/*/*`,
+    (route) =>
+      route.fulfill({
+        status: 409,
+        json: { error: { code: "upload_conflict", message: "The file already exists." } },
+      }),
+    { times: 1 },
+  );
+  await page.goto("/bots/new");
+  const draft = page.locator("caffold-bot-new:visible");
+  await draft.locator("textarea[name=prompt]").fill("Check for changes");
+  await draft.locator("input[data-composer-file-input]").setInputFiles({
+    name: "release.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("release"),
+  });
+  await draft.locator("textarea[name=prompt]").press("Enter");
+  await expect(page).toHaveURL(`/bots/${botId}`);
+  const composer = page.locator("caffold-composer:visible");
+  const prompt = composer.locator("textarea[name=prompt]");
+  await expect(prompt).toHaveValue("Check for changes");
+  await expect(composer.getByRole("alert")).toContainText("Could not upload release.txt");
+  await expect(composer.getByRole("button", { name: "Remove release.txt" })).toBeVisible();
+  expect(prompts).toHaveLength(0);
+  await prompt.press("Enter");
+  await expect.poll(() => prompts.length).toBe(1);
+  expect(created).toBe(1);
+  expect(sent.uploads).toHaveLength(1);
+  expect(sent.uploads[0].threadId).toBe(threadId);
+});
+
+// Render the existing Tasks controls first. The reference follows the person's
+// text size and theme, including the size of the touch targets on a phone.
+test(
+  "bot list, details and deletion match Tasks at maximum interface size",
+  { tag: "@all-viewports" },
+  async ({ page }, testInfo) => {
+    await page.addInitScript(() =>
+      localStorage.setItem(
+        "caffold:settings",
+        JSON.stringify({
+          interfaceScalePercent: 120,
+          conversationTextPx: 20,
+          codeTextPx: 20,
+          themeMode: "dark",
+        }),
+      ),
+    );
+    const worker = {
+      ...task,
+      botId: undefined,
+      id: "worker",
+      threadId: "worker",
+      cwd: "project",
+      cwdPath: "project",
+    };
+    const archived = {
+      ...worker,
+      id: "old",
+      threadId: "old",
+      title: "Release notes",
+      conversationAvailable: true,
+    };
+    await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+      route.fulfill({ json: activeTaskProjection([worker]) }),
+    );
+    await page.route(/\/api\/tasks\/archived(?:\?|$)/, (route) =>
+      route.fulfill({ json: { tasks: [archived], nextCursor: null } }),
+    );
+    const workerDetail = { ...detail, threadId: "worker", task: worker, events: [] };
+    await page.route("**/api/tasks/worker", (route) => route.fulfill({ json: workerDetail }));
+
+    const appearance = (locator, properties) =>
+      locator.evaluate((element, keys) => {
+        const style = getComputedStyle(element);
+        return Object.fromEntries(keys.map((key) => [key, style[key]]));
+      }, properties);
+    const type = ["fontFamily", "fontSize", "fontWeight", "lineHeight"];
+    const row = ["height", "padding", "borderRadius", "width", ...type];
+    const action = ["padding", "borderRadius", "columnGap", ...type];
+    const button = ["height", "padding", "borderRadius", "backgroundColor", "color", "gap", ...type];
+
+    await page.goto("/tasks");
+    const taskRow = page.locator("caffold-active-task-row .task-row").first();
+    await expect(taskRow).toBeVisible();
+    const taskRowLook = await appearance(taskRow, row);
+    const taskTitle = await appearance(taskRow.locator(".task-row-title"), type);
+    const taskHeader = await appearance(page.locator(".task-list-primary-header"), ["height", "padding"]);
+    const taskTools = await appearance(page.locator(".task-list-primary-actions"), [
+      "gap",
+      "marginInlineEnd",
+    ]);
+    await captureReviewScreenshot(page, testInfo, "bot-reference-list-large-dark");
+    await page.getByRole("button", { name: "Delete Release notes", exact: true }).click();
+    const reference = page.locator("caffold-task-archived-delete-dialog caffold-form-dialog");
+    await expect(formDialogWindow(reference)).toBeVisible();
+    await page.mouse.move(0, 0);
+    const frame = ["width", "boxShadow", "borderColor", "borderRadius", "backgroundColor"];
+    const taskFrame = await appearance(formDialogWindow(reference), frame);
+    const taskName = await appearance(reference.locator('[slot="description"]').first(), type);
+    const cancel = await appearance(reference.locator('button[value="cancel"]'), button);
+    const deletion = await appearance(reference.locator('button[data-emphasis="danger"]'), button);
+    await captureReviewScreenshot(page, testInfo, "bot-reference-delete-large-dark");
+    await page.keyboard.press("Escape");
+    await taskRow.click();
+    await emitTaskDetailBootstrap(page, workerDetail);
+    await page.locator(".task-detail-info-button").click();
+    const taskPopover = page.locator(".task-detail-popover");
+    await expect(taskPopover).toBeVisible();
+    const heading = await appearance(taskPopover.locator(".task-detail-popover-title"), type);
+    const id = await appearance(taskPopover.locator('[data-task-info-field="thread"]'), type);
+    const archive = await appearance(taskPopover.locator('[data-task-info-action="archive"]'), action);
+    const description = await appearance(
+      taskPopover.locator('[data-task-info-action="archive"] .task-detail-action-description'),
+      type,
+    );
+
+    await captureReviewScreenshot(page, testInfo, "bot-reference-info-large-dark");
+
+    await page.goto("/bots");
+    const list = page.locator("caffold-bot-navigator");
+    const botRow = list.locator(".open").first();
+    await expect(botRow).toBeVisible();
+    expect(await appearance(botRow, row)).toEqual(taskRowLook);
+    expect(await appearance(botRow.locator(".title"), type)).toEqual(taskTitle);
+    expect(await appearance(list.locator("header"), ["height", "padding"])).toEqual(taskHeader);
+    expect(await appearance(list.locator(".actions"), ["gap", "marginInlineEnd"])).toEqual(taskTools);
+    await captureReviewScreenshot(page, testInfo, "bot-list-large-dark");
+    await botRow.click();
+    await emitTaskDetailBootstrap(page, detail);
+    const header = page.locator("caffold-bot-header");
+    await header.getByRole("button", { name: "Bot details" }).click();
+    const info = header.locator(".info");
+    await expect(info.locator("caffold-copy-value")).toBeVisible();
+    expect(await appearance(info.locator(".title"), type)).toEqual(heading);
+    expect(await appearance(info.locator(".id-value"), type)).toEqual(id);
+    expect(await appearance(info.locator(".action"), action)).toEqual(archive);
+    expect(await appearance(info.locator(".description"), type)).toEqual(description);
+    await captureReviewScreenshot(page, testInfo, "bot-info-large-dark");
+    await info.getByRole("button", { name: "Delete bot" }).click();
+    const dialog = formDialog(page, { name: "Permanently delete this bot?" });
+    await expect(formDialogWindow(dialog)).toBeVisible();
+    await page.mouse.move(0, 0);
+    expect(await appearance(formDialogWindow(dialog), frame)).toEqual(taskFrame);
+    expect(await appearance(dialog.locator('[slot="description"]').first(), type)).toEqual(taskName);
+    expect(await appearance(dialog.locator('button[value="cancel"]'), button)).toEqual(cancel);
+    expect(await appearance(dialog.locator('button[data-emphasis="danger"]'), button)).toEqual(deletion);
+    await captureReviewScreenshot(page, testInfo, "bot-delete-large-dark");
+  },
+);
+
+test("action hints follow the bot into its details and deletion confirmation", { tag: ["@server-steady", "@webkit"] }, async ({ page }) => {
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  await activateActionHintIntoPopover(page, "Bot details");
+  const hints = popoverActionHintDialog(page);
+  await expect(hints.getByLabel("Copy Bot ID")).toBeVisible();
+  const code = await hints.getByLabel("Delete bot").getAttribute("data-action-hint-code");
+  expect(code).toMatch(/^[A-Z]+$/);
+  await page.keyboard.type(code.toLowerCase());
+  const dialog = formDialog(page, { name: "Permanently delete this bot?" });
+  await expect(formDialogWindow(dialog)).toBeVisible();
+  const actions = actionHintDialog(page);
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("f");
+  await expect(actions.getByLabel("Delete permanently")).toBeVisible();
+  const cancel = await actions.getByLabel("Cancel").getAttribute("data-action-hint-code");
+  expect(cancel).toMatch(/^[A-Z]+$/);
+  await page.keyboard.type(cancel.toLowerCase());
+  await expect(formDialogWindow(dialog)).toBeHidden();
+  await expect(page.getByRole("button", { name: "Bot details" })).toBeFocused();
+});
+
+test("on touch screens only the right grip drags a bot", { tag: ["@phone", "@foldable"] }, async ({
+  page,
+}) => {
+  await page.goto("/bots");
+  const list = page.locator("caffold-bot-navigator");
+  await list.getByRole("button", { name: "Reorder bots" }).tap();
+  const rows = list.locator(".row");
+  const grip = list.locator(".handle").first();
+  await expect(grip).toHaveCSS("touch-action", "none");
+  await expect(rows.first().locator(".title")).toHaveCSS("touch-action", "auto");
+  const start = await grip.boundingBox();
+  const end = await rows.last().boundingBox();
+  const x = Math.round(start.x + start.width / 2);
+  const y = Math.round(start.y + start.height / 2);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x, y: Math.round(end.y + end.height - 3) }],
+  });
+  await expect(rows.last()).toHaveAttribute("data-drop", "after");
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(rows.last()).toContainText(task.title);
+  await expect(rows.last().locator(".handle")).toBeEnabled();
+});
+
+test("a bot's status, details and deletion follow the open conversation and display language", { tag: "@server-changes" }, async ({ page }) => {
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  const header = page.locator("caffold-bot-header");
+  const info = header.locator(".info");
+  const trigger = header.getByRole("button", { name: "Bot details" });
+  await trigger.click();
+  await expect(info.getByRole("button", { name: "Copy Bot ID" })).toBeVisible();
+  const running = { ...task, ...canonicalTaskState("active", { turnId: "next", startedAtMs: now }) };
+  await page.evaluate(
+    (state) => {
+      window.__caffoldTaskSse.source(state.threadId).emit("task-state", state);
+    },
+    { threadId, task: running, revision: 2 },
+  );
+  await expect(trigger.locator("caffold-conversation-status-chip")).toBeVisible();
+  await expect(info.getByRole("button", { name: "Delete bot" })).toBeDisabled();
+  await setPageDisplayLocale(page, "ko");
+  await expect(info.getByRole("button", { name: "봇 ID 복사" })).toBeVisible();
+  await expect(info.getByRole("button", { name: "봇 삭제" })).toBeDisabled();
+  await page.evaluate(
+    (state) => {
+      window.__caffoldTaskSse.source(state.threadId).emit("task-state", state);
+    },
+    { threadId, task, revision: 3 },
+  );
+  await info.getByRole("button", { name: "봇 삭제" }).click();
+  const dialog = formDialog(page, { name: "봇을 영구 삭제할까요?" });
+  await expect(dialog.getByRole("button", { name: "영구 삭제" })).toBeEnabled();
+  await expect(dialog).toContainText("노트와 맡긴 작업은 남습니다.");
+  await setPageDisplayLocale(page, "en");
+  await expect(
+    formDialog(page, { name: "Permanently delete this bot?" }).getByRole("button", {
+      name: "Delete permanently",
+    }),
+  ).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+});
+
+test(
+  "a bot hands off only its conversation to a new bot in another agent",
+  { tag: "@all-viewports" },
+  async ({ page }, testInfo) => {
+    await page.route(AGENT_MODELS_ROUTE, (route) =>
+      fulfillAgentModels(route, {
+        json: {
+          models: [
+            AGENT_MODELS_FIXTURE.models[0],
+            { provider: "claude", model: "claude-model", displayName: "Claude", isDefault: true, efforts: [], speeds: [] },
+          ],
+          unavailable: [],
+        },
+      }),
+    );
+    const source = { ...detail, provider: "claude", workspaceAccess: { mode: "readWrite" } };
+    const target = {
+      ...source, threadId: "next-conversation", provider: "codex", events: [],
+      task: { ...task, botId: "next-bot", threadId: "next-conversation", title: "Next bot" },
+    };
+    const creations = [];
+    const prompts = [];
+    await page.route("**/api/bots", (route) => {
+      if (route.request().method() === "POST") {
+        creations.push(route.request().postDataJSON());
+        return route.fulfill({ json: { detail: target } });
+      }
+      return route.fulfill({ json: creations.length ? [target.task, source.task] : [source.task] });
+    });
+    await page.route("**/api/tasks/next-conversation", (route) => route.fulfill({ json: target }));
+    await page.route("**/api/tasks/*/prompts", (route) => {
+      prompts.push({ path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() });
+      return route.fulfill({ json: { threadId: target.threadId, turnId: "preparation", userMessageId: "intro", steered: false } });
+    });
+
+    await page.goto(`/bots/${botId}`);
+    await emitTaskDetailBootstrap(page, source);
+    const composer = page.locator("caffold-bot-detail caffold-composer:visible");
+    const model = composer.getByRole("button", { name: /^Choose model/ });
+    await model.click();
+    const menu = composer.locator(".task-model-popover");
+    await menu.getByRole("button", { name: "Codex", exact: true }).click();
+    await menu.getByRole("button", { name: "Continue with Codex", exact: true }).click();
+    const dialog = formDialog(page, { name: "Continue with another agent", exact: true });
+    await expect(dialog).toContainText("Replies to earlier requests will still go to this bot");
+    await captureReviewScreenshot(page, testInfo, "bot-handoff");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    expect(creations).toHaveLength(0);
+    await model.click();
+    await menu.getByRole("button", { name: "Codex", exact: true }).click();
+    await menu.getByRole("button", { name: "Continue with Codex", exact: true }).click();
+    await dialog.getByRole("button", { name: "Continue with selected agent" }).click();
+    await expect(page).toHaveURL("/bots/next-bot");
+    await expect.poll(() => prompts.length).toBe(1);
+    expect(creations).toHaveLength(1);
+    expect(creations[0].provider).toBe("codex");
+    expect(prompts[0].path).toBe("/api/tasks/next-conversation/prompts");
+    expect(prompts[0].body.prompt).toContain("read_bot_history");
+    expect(prompts[0].body.prompt).toContain(botId);
+    expect(prompts[0].body.prompt).not.toContain(threadId);
+  },
+);
+
+test(
+  "a bot browser uses its conversation stream and preserves the draft when folded",
+  { tag: ["@all-viewports", "@webkit"] },
+  async ({ page, context }, testInfo) => {
+    const site = await context.newPage();
+    await site.setContent("<main style='font:20px sans-serif;padding:36px'><h1>CLI releases</h1><p>Release notes</p></main>");
+    const data = (await site.screenshot({ type: "jpeg" })).toString("base64");
+    await site.close();
+    let connections = 0;
+    await page.routeWebSocket(`**/api/tasks/${threadId}/browser/stream*`, (socket) => {
+      connections++;
+      socket.send(JSON.stringify({ kind: "frame", origin: "https://releases.example", data, request: null }));
+    });
+    await page.goto(`/bots/${botId}/browser`);
+    await emitTaskDetailBootstrap(page, { ...detail, browserPrepared: true });
+    const view = page.locator("caffold-browser-view");
+    await expect(view.locator("img")).toBeVisible();
+    const card = page.locator("caffold-bot-detail caffold-floating-conversation");
+    const open = card.getByRole("button", { name: /Show the conversation/ });
+    await open.click();
+    const draft = card.locator('textarea[name="prompt"]');
+    await draft.fill("Check this changelog");
+    await captureReviewScreenshot(page, testInfo, "bot-browser");
+    await card.getByRole("button", { name: "Fold the conversation" }).click();
+    await open.click();
+    await expect(draft).toHaveValue("Check this changelog");
+    expect(connections).toBe(1);
+    await card.getByRole("button", { name: "Fold the conversation" }).click();
+    await view.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(page).toHaveURL(`/bots/${botId}`);
+    await expect(draft).toHaveValue("Check this changelog");
+  },
+);
+
+test("a bot list update preserves the draft and a deleted bot cannot be opened", { tag: "@server-changes" }, async ({ page }) => {
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  const draft = page.locator('caffold-bot-detail textarea[name="prompt"]:visible');
+  await draft.fill("An unsent follow-up");
+  await page.evaluate((rows) => {
+    window.__botListSource.emit("bot-list-snapshot", rows);
+  }, [{ ...task, title: "Daily changes" }]);
+  await expect(page.locator("caffold-bot-navigator .open")).toContainText("Daily changes");
+  await expect(draft).toHaveValue("An unsent follow-up");
+  await page.evaluate(() => window.__botListSource.emit("bot-list-snapshot", []));
+  await expect(page.locator("caffold-bot-detail").getByRole("alert")).toBeVisible();
+  await expect(draft).toBeHidden();
+  await page.route("**/api/bots", (route) => route.fulfill({ json: [] }));
+  await page.reload();
+  await expect(page.locator("caffold-bot-detail").getByRole("alert")).toBeVisible();
+  await expect(draft).toBeHidden();
+});
+
+test(
+  "a bot shows its own current plan without the private folder",
+  { tag: "@all-viewports" },
+  async ({ page }, testInfo) => {
+    const path = task.cwdPath + "/.caffold/plans/current";
+    await page.route("**/api/current-plan?*", (route) => {
+      if (new URL(route.request().url()).searchParams.get("path") !== task.cwdPath)
+        return route.fallback();
+      return route.fulfill({
+        json: {
+          status: "ready",
+          watchPath: path,
+          plan: {
+            title: "Antigravity CLI 변경사항 확인",
+            completed: 2,
+            total: 3,
+            planDocument: { path: path + "/PLAN.md" },
+            checklistDocument: { path: path + "/CHECKLIST.md" },
+          },
+          problems: [],
+        },
+      });
+    });
+    await page.route("**/api/file?*", (route) => {
+      const file = new URL(route.request().url()).searchParams.get("path");
+      if (file === path + "/PLAN.md") return route.fulfill({ json: { content: "# Review the changelog" } });
+      if (file === path + "/CHECKLIST.md") return route.fulfill({ json: { content: "- [ ] Verify API compatibility" } });
+      return route.fallback();
+    });
+    await page.goto(`/bots/${botId}`);
+    await emitTaskDetailBootstrap(page, detail);
+    const plan = page.locator("caffold-bot-detail caffold-current-plan");
+    await expect(plan.locator("[data-current-plan-title]")).toHaveText("Antigravity CLI 변경사항 확인");
+    await expect(plan.locator("[data-current-plan-progress]")).toHaveText("2 / 3");
+    await expect(plan.locator('[title*="private"]')).toHaveCount(0);
+    await expect(page.locator("caffold-bot-detail")).not.toContainText(task.cwdPath);
+    await captureReviewScreenshot(page, testInfo, "bot-plan");
+    await plan.locator('[data-current-plan-action="plan"]').click();
+    const dialog = plan.getByRole("dialog");
+    await expect(plan.getByText("Review the changelog")).toBeVisible();
+    await expect(dialog.locator("header p")).toHaveText(".caffold/plans/current/PLAN.md");
+    await expect(dialog.locator("header p")).not.toHaveAttribute("title", /private/);
+    await captureReviewScreenshot(page, testInfo, "bot-document");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await plan.locator('[data-current-plan-action="checklist"]').click();
+    await expect(plan.getByText("Verify API compatibility")).toBeVisible();
+    await expect(dialog.locator("header p")).toHaveText(".caffold/plans/current/CHECKLIST.md");
+    await expect(dialog.locator("header p")).not.toHaveAttribute("title", /private/);
+  },
+);
+
+test("a draft belongs to its bot after switching workspace tabs", { tag: "@server-changes" }, async ({ page }) => {
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  const draft = page.locator('caffold-bot-detail textarea[name="prompt"]:visible');
+  await draft.fill("Check the compatibility notes");
+  const tabs = page.getByRole("navigation", { name: "Workspace" });
+  await tabs.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(draft).toBeHidden();
+  await tabs.getByRole("button", { name: "Bots", exact: true }).click();
+  await expect(page).toHaveURL(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  await expect(draft).toHaveValue("Check the compatibility notes");
+});
+
+test("a bot browser removes just the accepted input request and stays with the bot", { tag: "@server-changes" }, async ({ page }) => {
+  const id = "3f9c2a71-5b0e-4d8a-9c41-7e2b6d0f18a3";
+  const origin = "https://releases.example";
+  const request = { id, origin, status: "pending", delivery: { state: "pending" }, keypad: false };
+  const path = `/bots/${botId}/browser`;
+  const stream = `/api/tasks/${threadId}/browser`;
+  const data = (await page.screenshot({ type: "jpeg" })).toString("base64");
+  const frame = { kind: "frame", origin, data };
+  const urls = [];
+  let connection;
+  await page.routeWebSocket(`**${stream}/stream*`, (socket) => {
+    const pending = new URL(socket.url()).searchParams.get("request");
+    urls.push(pending);
+    connection = socket;
+    socket.send(JSON.stringify({ ...frame, request: pending ? request : null }));
+  });
+  const applied = { ...request, status: "applied" };
+  await page.route(`**${stream}/requests/${id}`, (route) => route.fulfill({ json: applied }));
+  await page.goto(path + "?request=" + id);
+  await emitTaskDetailBootstrap(page, { ...detail, browserPrepared: true });
+  const view = page.locator("caffold-browser-view");
+  await view.locator("#password").fill("fixture-only");
+  await view.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(view.locator("main").getByRole("status")).toHaveText("Caffold entered the password on the site.");
+  await expect(page).toHaveURL(path + "?request=" + id);
+  connection.send(JSON.stringify({ ...frame, request: {
+    ...applied, delivery: { state: "accepted", turnId: "first", messageId: "result" },
+  } }));
+  await expect(page).toHaveURL(path);
+  await expect.poll(() => urls).toEqual([id, null]);
+  await expect(view.locator("#password")).toBeHidden();
+});
+
+test(
+  "stopping a bot puts the cancelled message and its uploaded path before the draft once",
+  { tag: "@all-viewports" },
+  async ({ page }, testInfo) => {
+    const running = {
+      ...detail,
+      task: {
+        ...task,
+        ...canonicalTaskState("active", {
+          turnId: "checking",
+          startedAtMs: now,
+          latestTurnStatus: "inProgress",
+        }),
+      },
+    };
+    await page.route(`**/api/tasks/${threadId}`, (route) => route.fulfill({ json: running }));
+    const cancelled = withAttachedFiles("Check these changes first.", [
+      ".caffold/uploads/20260926-153012-a1b2/changes.md",
+    ]);
+    const cancelledResponse = Promise.withResolvers();
+    await page.route(`**/api/tasks/${threadId}/interrupt*`, async (route) => {
+      await cancelledResponse.promise;
+      await route.fulfill({
+        json: { ...detail, revision: 2, cancelledPrompts: [{ prompt: cancelled }] },
+      });
+    });
+    await page.goto(`/bots/${botId}`);
+    await emitTaskDetailBootstrap(page, running);
+    const form = page.locator("caffold-bot-detail .task-follow-up-form");
+    const draft = form.getByRole("textbox", { name: "Follow-up prompt" });
+    await form.getByRole("button", { name: "Stop current turn", exact: true }).click();
+    await draft.fill("Then review the release notes.");
+    cancelledResponse.resolve();
+    await expect(draft).toHaveValue(`${cancelled}\n\nThen review the release notes.`);
+    await expect(form.locator(".task-composer-attachment")).toHaveCount(0);
+    await captureReviewScreenshot(page, testInfo, "bot-restored");
+  },
+);

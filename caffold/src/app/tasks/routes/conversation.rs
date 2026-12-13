@@ -3,6 +3,7 @@ use super::store::task_store_mark_seen;
 use crate::agent::{Conversation, ThreadStatus};
 use crate::app::error::ApiError;
 use crate::app::tasks::active_list::{ActiveTask, runs_in_managed_worktree};
+use crate::app::tasks::bots;
 use crate::app::tasks::generated_images::GeneratedImageError;
 use crate::app::tasks::presence::{active_record, moved_refusal};
 use crate::app::tasks::projection::apply_managed_task_metadata;
@@ -84,8 +85,13 @@ pub(super) async fn mark_task_seen(
     else {
         return Err(moved_refusal(&state.task_store, &thread_id).await);
     };
+    task.bot_id = bots::bot_id(&state.task_store, &thread_id).await?;
     apply_managed_task_metadata(&mut task, &managed);
-    notify_task_updated(&state, ActiveTask::of(&task, worktree));
+    if task.bot_id.is_some() {
+        state.task_list_events.refresh_bots();
+    } else {
+        notify_task_updated(&state, ActiveTask::of(&task, worktree));
+    }
     state.detail.publish_seen(&thread_id).await;
     Ok(Json(task))
 }
@@ -171,6 +177,7 @@ fn unavailable_task_record(managed: &ManagedTask) -> TaskRecord {
         .last_observed_recency_ms
         .unwrap_or(managed.claimed_at_ms);
     TaskRecord {
+        bot_id: None,
         id: managed.task_id.clone(),
         thread_id: managed.task_id.clone(),
         conversation_available: false,

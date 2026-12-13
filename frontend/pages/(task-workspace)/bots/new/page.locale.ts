@@ -1,0 +1,31 @@
+import type { Messages } from "#app/localization.js";
+export const copy = {
+  newBot: {
+    en: "New bot",
+    ko: "새 봇",
+    ja: "新しいボット",
+    es: "Nuevo bot",
+    "zh-Hans": "新建机器人",
+    "zh-Hant": "新增機器人",
+    pt: "Novo bot",
+    fr: "Nouveau bot",
+    de: "Neuer Bot",
+    it: "Nuovo bot",
+    ru: "Новый бот",
+    ar: "روبوت جديد",
+  },
+  prompt: {
+    en: "What should this bot do?",
+    ko: "봇에게 어떤 일을 맡길까요?",
+    ja: "ボットに何を任せますか？",
+    es: "¿Qué le encargas al bot?",
+    "zh-Hans": "想让机器人做什么？",
+    "zh-Hant": "想交給機器人什麼工作？",
+    pt: "O que o bot deve fazer?",
+    fr: "Que confier au bot ?",
+    de: "Was soll der Bot tun?",
+    it: "Cosa deve fare il bot?",
+    ru: "Что поручить боту?",
+    ar: "ما الذي تريد أن يفعله الروبوت؟",
+  },
+} satisfies Messages;

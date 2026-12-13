@@ -78,7 +78,7 @@ impl TaskRuntime {
             _ => return,
         };
         match result {
-            Ok(Some(_)) => self.refresh_persisted_task_list(),
+            Ok(Some(_)) => self.refresh_persisted_task_list(thread_id),
             Ok(None) => {}
             Err(error) => eprintln!("failed to persist turn recency for {thread_id}: {error}"),
         }
@@ -143,9 +143,9 @@ impl TaskRuntime {
         }
     }
 
-    fn refresh_persisted_task_list(&self) {
+    fn refresh_persisted_task_list(&self, thread_id: &str) {
         if let Some(lifecycle) = &self.lifecycle {
-            lifecycle.refresh_task_list();
+            lifecycle.refresh_conversation_list(thread_id);
         }
     }
 }
@@ -214,6 +214,7 @@ mod tests {
             list_events.clone(),
             store.clone(),
             worktrees,
+            "bots".into(),
             TaskTerminals::for_tests(),
         );
         let (shutdown, _) = broadcast::channel(1);

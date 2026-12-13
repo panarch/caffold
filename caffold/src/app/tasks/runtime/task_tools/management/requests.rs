@@ -1,10 +1,10 @@
-use super::task_path;
 use crate::agent::AgentError;
-use crate::agent::task_management_tools::TaskPrompt;
+use crate::agent::task_management_tools::{PromptTarget, TaskPrompt};
 use crate::app::error::ApiError;
+use crate::app::tasks::{bot_path, bots, task_path};
 use crate::app::tasks::{
     runtime::{SubmissionError, TaskRuntime},
-    sent_by_agent::SentByAgent,
+    sent_by_agent::{Sender, SentByAgent},
 };
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -16,27 +16,46 @@ impl TaskRuntime {
         prompt: TaskPrompt,
     ) -> Result<Value, String> {
         let TaskPrompt {
-            task_id,
+            target,
             prompt,
             reply_to,
             selection,
         } = prompt;
+        let sender = match bots::bot_id(&self.task_store, &caller)
+            .await
+            .map_err(|e| e.to_string())?
+        {
+            Some(id) => Sender::Bot(id),
+            None => Sender::Task(caller),
+        };
+        let (task_id, mut response) = match target {
+            PromptTarget::Task(id) => {
+                bots::require_regular(&self.task_store, &id)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                let response = json!({"taskId": id, "taskPath": task_path(&id)});
+                (id, response)
+            }
+            PromptTarget::Bot(id) => {
+                let task_id = bots::task_id(&self.task_store, &id)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                (task_id, json!({"botId": id, "botPath": bot_path(&id)}))
+            }
+        };
         let request_id = Uuid::new_v4().to_string();
+        response["requestId"] = json!(request_id);
+        let (field, id) = sender.field();
+        response[field] = json!(id);
         let message = SentByAgent::TaskPrompt {
-            from_task_id: caller.clone(),
-            request_id: request_id.clone(),
+            sender,
+            request_id,
             reply_to: reply_to.clone(),
         }
         .prompt(&prompt);
         let result = self
             .submit_agent_prompt(&task_id, &message, &selection)
             .await;
-        let mut response = json!({
-            "requestId": request_id,
-            "fromTaskId": caller,
-            "taskId": task_id,
-            "taskPath": task_path(&task_id),
-        });
         if let Some(parent) = reply_to {
             response["replyTo"] = json!(parent);
         }
@@ -257,6 +276,134 @@ Report the version."#
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[tokio::test]
+    async fn a_reply_uses_the_original_bot_id_and_only_resumes_its_conversation() {
+        let root = tempfile::tempdir().unwrap();
+        let bot_id = Uuid::now_v7().to_string();
+        let cwd = root.path().join(".caffold-test/bots").join(&bot_id);
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", resumed_task("original", &cwd)),
+            MockCodexResponse::ok(
+                "turn/start",
+                json!({"turn":{"id":"report","status":"inProgress","items":[]}}),
+            ),
+        ]);
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        let path = state.lifecycle.new_bot_directory(&bot_id).unwrap();
+        let mut original = ManagedTask::new("original", RunBy::Codex, None, None, None);
+        original.codex_cwd = Some(path.to_string_lossy().into_owned());
+        state
+            .task_store
+            .transaction(|tables| {
+                tables.insert_managed_task(&ManagedTask::new(
+                    "worker",
+                    RunBy::Codex,
+                    None,
+                    None,
+                    None,
+                ))?;
+                tables.insert_managed_task(&original)?;
+                tables.insert_bot(&bot_id, "original")
+            })
+            .unwrap();
+
+        let result = state
+            .task_runtime
+            .execute_mcp_tool(
+                "worker",
+                "send_bot_prompt",
+                json!({"botId":bot_id,"prompt":"Version checked.","replyTo":"release-request"}),
+            )
+            .await
+            .unwrap();
+        let receipt: Value = serde_json::from_str(&result).unwrap();
+        assert_eq!(receipt["fromTaskId"], "worker");
+        assert_eq!(receipt["botId"], bot_id);
+        assert_eq!(receipt["botPath"], format!("/bots/{bot_id}"));
+        assert_eq!(receipt["turnId"], "report");
+        assert_eq!(receipt["replyTo"], "release-request");
+        assert!(receipt.get("taskId").is_none());
+        assert!(receipt.get("fromBotId").is_none());
+    }
+
+    #[tokio::test]
+    async fn a_bot_addresses_another_bot_and_a_late_reply_fails_after_the_sender_is_deleted() {
+        let root = tempfile::tempdir().unwrap();
+        let sender = Uuid::now_v7().to_string();
+        let receiver = Uuid::now_v7().to_string();
+        let cwd = root.path().join(".caffold-test/bots").join(&receiver);
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", resumed_task("reviewer", &cwd)),
+            MockCodexResponse::ok(
+                "turn/start",
+                json!({"turn":{"id":"review","status":"inProgress","items":[]}}),
+            ),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        let mut coordinator = ManagedTask::new("coordinator", RunBy::Codex, None, None, None);
+        let mut reviewer = ManagedTask::new("reviewer", RunBy::Codex, None, None, None);
+        let first = state.lifecycle.new_bot_directory(&sender).unwrap();
+        let second = state.lifecycle.new_bot_directory(&receiver).unwrap();
+        coordinator.codex_cwd = Some(first.to_string_lossy().into_owned());
+        reviewer.codex_cwd = Some(second.to_string_lossy().into_owned());
+        state
+            .task_store
+            .transaction(|t| {
+                t.insert_managed_task(&coordinator)?;
+                t.insert_bot(&sender, "coordinator")?;
+                t.insert_managed_task(&reviewer)?;
+                t.insert_bot(&receiver, "reviewer")
+            })
+            .unwrap();
+        let sent = state
+            .task_runtime
+            .execute_mcp_tool(
+                "coordinator",
+                "send_bot_prompt",
+                json!({"botId":receiver,"prompt":"Review the release."}),
+            )
+            .await
+            .unwrap();
+        let receipt: Value = serde_json::from_str(&sent).unwrap();
+        assert_eq!(receipt["fromBotId"], sender);
+        assert_eq!(receipt["botId"], receiver);
+        assert!(receipt.get("fromTaskId").is_none());
+        assert!(receipt.get("taskId").is_none());
+        let request = receipt["requestId"].as_str().unwrap();
+        let calls = client.mock_requests().await;
+        let started = &calls
+            .iter()
+            .find(|(method, _)| method == "turn/start")
+            .unwrap()
+            .1;
+        assert_eq!(started["threadId"], "reviewer");
+        let input = started["input"][0]["text"].as_str().unwrap();
+        assert!(input.contains(&format!(r#"fromBotId = "{sender}""#)));
+        assert!(input.contains(&format!(r#"requestId = "{request}""#)));
+        assert!(!input.contains("fromTaskId"));
+
+        state
+            .task_store
+            .transaction(|t| {
+                assert!(t.delete_bot(&sender)?);
+                assert!(t.delete_active_managed_task("coordinator")?);
+                Ok(())
+            })
+            .unwrap();
+        let late = state
+            .task_runtime
+            .execute_mcp_tool(
+                "reviewer",
+                "send_bot_prompt",
+                json!({"botId":sender,"prompt":"Done.","replyTo":request}),
+            )
+            .await
+            .unwrap_err();
+        assert!(late.contains("Bot not found"), "{late}");
+        assert_eq!(client.mock_requests().await, calls);
     }
 
     #[tokio::test]

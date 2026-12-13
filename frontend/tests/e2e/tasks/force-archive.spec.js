@@ -133,6 +133,6 @@ test("a broken worktree can be explicitly discarded and archived from Task detai
   const row = page.locator(`.task-archived-row[data-thread-id="${id}"]`);
   await expect(row).toContainText(task.title);
   await expect(row.locator("time")).toBeVisible();
-  await expect(row.locator("caffold-task-status-chip")).toHaveCount(0);
+  await expect(row.locator("caffold-conversation-status-chip")).toHaveCount(0);
   releaseArchivedRefresh();
 });

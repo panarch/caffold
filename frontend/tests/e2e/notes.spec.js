@@ -274,16 +274,16 @@ test("Note details keeps compact paint, touch targets and native keyboard disclo
   await captureReviewScreenshot(page, testInfo, "notes-compact-button");
 });
 
-test("the Notes tab sits between Tasks and Settings and reads the server's empty store", { tag: "@server-steady" }, async ({
+test("the Notes tab sits between Bots and Settings and reads the server's empty store", { tag: "@server-steady" }, async ({
   page,
 }) => {
   await page.goto("/");
   const tabs = page.locator("caffold-task-workspace-navigation button[data-workspace-mode]");
-  await expect(tabs).toHaveText(["Tasks", "Notes", "Settings"]);
+  await expect(tabs).toHaveText(["Tasks", "Bots", "Notes", "Settings"]);
 
-  await tabs.nth(1).click();
+  await tabs.nth(2).click();
   await expect(page).toHaveURL(/\/notes$/);
-  await expect(tabs.nth(1)).toHaveAttribute("aria-current", "");
+  await expect(tabs.nth(2)).toHaveAttribute("aria-current", "");
   await expect(notesNavigator(page).locator(".notes-navigator-message"))
     .toHaveText("No notes yet. Ask an agent in a Task to save one.");
   await expect(notesNavigator(page).locator("caffold-file-tree")).toBeHidden();
@@ -400,6 +400,23 @@ test("joins Arabic Notes tree guides to their folders beside an open Note", { ta
   expect(branch.elbowEnd).toBeGreaterThan(noteIcon.x + noteIcon.width / 2);
   expect(branch.elbowEnd).toBeLessThan(noteIcon.x + noteIcon.width);
   await captureReviewScreenshot(page, testInfo, "rtl-notes-tree");
+});
+
+test("a Note links to its bot author and the Task that edited it", { tag: "@server-steady" }, async ({ page }) => {
+  await stubNotes(page, {
+    notes: {
+      ...NOTES,
+      inbox: note("inbox", {
+        createdBy: { threadId: "bot-conversation", state: "active", botId: "bot-author", displayName: "📡 Release checks" },
+      }),
+    },
+  });
+  await page.goto("/notes/inbox");
+  const workspace = primaryDocument(page);
+  await workspace.getByRole("button", { name: "Note details" }).click();
+  const details = workspace.locator(".notes-info-popover");
+  await expect(details.getByRole("link", { name: "📡 Release checks" })).toHaveAttribute("href", "/bots/bot-author");
+  await expect(details.getByRole("link", { name: "Write storage notes" })).toHaveAttribute("href", "/tasks/task-writer");
 });
 
 test("an archived Task that wrote a Note is named without a link", { tag: "@server-steady" }, async ({
@@ -1337,7 +1354,7 @@ test("coming back to Notes reads the top and every opened directory again", { ta
     ],
   };
   const readsBefore = requests.levels.length;
-  await tabs.nth(1).click();
+  await tabs.nth(2).click();
 
   await expect(page).toHaveURL(/\/notes$/);
   await expect(treeEntry(page, "Added by an agent")).toBeVisible();
@@ -1773,7 +1790,7 @@ test("constrained pairs keep long headings and horizontal code inside their pane
   }
 });
 
-test("paired Notes size three equal floating tabs from the selected font and keep that width across viewports", { tag: ["@desktop", "@foldable"] }, async ({ page }, testInfo) => {
+test("paired Notes size four equal floating tabs from the selected font and keep that width across viewports", { tag: ["@desktop", "@foldable"] }, async ({ page }, testInfo) => {
   await stubNotes(page);
   await routeHostFaces(page, ["inter", "pretendard"]);
   await page.goto("/notes/storage?beside=inbox");
@@ -1826,7 +1843,7 @@ test("paired Notes size three equal floating tabs from the selected font and kee
           return {
             inset: rootFontSize * 0.625,
             width: box.width, paneWidth: paneBox.width,
-            neededWidth: largestContentWidth * 3 + Number.parseFloat(getComputedStyle(group).columnGap) * 2 + frameWidth,
+            neededWidth: largestContentWidth * 4 + Number.parseFloat(getComputedStyle(group).columnGap) * 3 + frameWidth,
             buttonWidths: buttons.map((button) => button.getBoundingClientRect().width),
             leftInset: box.left - paneBox.left, bottomInset: paneBox.bottom - box.bottom,
             primaryBottom: primary.bottom, secondaryBottom: secondary.bottom, paneBottom: paneBox.bottom,

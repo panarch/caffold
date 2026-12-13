@@ -683,7 +683,7 @@ test("creates a real Codex task in Fast mode and restores the task setting", asy
 
   await expect(
     tasksPage
-      .locator('caffold-task-assistant-message[data-message-phase="final"]')
+      .locator('caffold-assistant-message[data-message-phase="final"]')
       .filter({ hasText: reply }),
   ).toBeVisible();
   await expectLiveThreadIdle(request, threadId);
@@ -732,10 +732,10 @@ test("creates and resumes a real Codex task through Caffold with Luna", { tag: "
   trackLiveThread(threadId, "task", TASK_MODEL);
 
   const assistantMessages = tasksPage.locator(
-    'caffold-task-assistant-message',
+    'caffold-assistant-message',
   );
   const finalAssistantMessages = tasksPage.locator(
-    'caffold-task-assistant-message[data-message-phase="final"]',
+    'caffold-assistant-message[data-message-phase="final"]',
   );
   await expect(assistantMessages.filter({ hasText: initialReply })).toBeVisible();
   await expectLiveThreadIdle(page.request, threadId);
@@ -750,7 +750,7 @@ test("creates and resumes a real Codex task through Caffold with Luna", { tag: "
   await secondPage.goto(`/tasks/${threadId}`);
   await expect(
     secondPage
-      .locator('caffold-tasks-page caffold-task-assistant-message')
+      .locator('caffold-tasks-page caffold-assistant-message')
       .filter({ hasText: initialReply }),
   ).toBeVisible();
   await expect
@@ -845,7 +845,7 @@ test("creates and resumes a real Codex task through Caffold with Luna", { tag: "
   const completedWork = tasksPage.locator(".task-turn-work").last();
   const finalResponse = finalAssistantMessages.filter({ hasText: steeredReply });
   const completedWorkDetails = completedWork.locator(
-    ":scope > caffold-task-work-details > details",
+    ":scope > caffold-work-details > details",
   );
   await expect(completedWork).toContainText("Worked for");
   await expect(completedWorkDetails).not.toHaveAttribute("open", "");
@@ -871,7 +871,7 @@ test("creates and resumes a real Codex task through Caffold with Luna", { tag: "
   await expect(markdownMessage).toBeVisible();
   await expect(finalResponse).toBeVisible();
   await expect(
-    tasksPage.locator("caffold-task-work-details").last().locator(":scope > details"),
+    tasksPage.locator("caffold-work-details").last().locator(":scope > details"),
   ).not.toHaveAttribute("open", "");
 
   await expect(followUpForm).toHaveAttribute("data-thread-id", threadId);
@@ -936,14 +936,14 @@ test("uses the current plan convention across a real Codex resume", async ({
     trackLiveThread(threadId, "plan", PLAN_MODEL);
 
     const finalMessages = tasksPage.locator(
-      'caffold-task-assistant-message[data-message-phase="final"]',
+      'caffold-assistant-message[data-message-phase="final"]',
     );
     await expect(finalMessages.filter({ hasText: initialReply })).toBeVisible({
       timeout: 120_000,
     });
     await expectLiveThreadIdle(page.request, threadId);
 
-    const currentPlan = tasksPage.locator("caffold-task-current-plan");
+    const currentPlan = tasksPage.locator("caffold-current-plan");
     await expect(currentPlan.locator("[data-current-plan-progress]")).toHaveText(
       "1 / 2",
     );
@@ -1056,7 +1056,7 @@ test("names a new Caffold task at first-turn completion and preserves it", async
   trackLiveThread(threadId, "naming", NAMING_MODEL);
 
   const finalAssistantMessages = tasksPage.locator(
-    'caffold-task-assistant-message[data-message-phase="final"]',
+    'caffold-assistant-message[data-message-phase="final"]',
   );
   // The name Caffold gives the tool it offers Codex for renaming a Task.
   const RENAME_TOOL_NAME = "rename_current_task";
@@ -1198,7 +1198,7 @@ test("moves one dirty Luna task into a worktree and resumes the same thread", as
 
     await expect(
       tasksPage
-        .locator('caffold-task-assistant-message[data-message-phase="final"]')
+        .locator('caffold-assistant-message[data-message-phase="final"]')
         .filter({ hasText: preparedReply }),
     ).toBeVisible({ timeout: 120_000 });
 
@@ -1239,7 +1239,7 @@ test("moves one dirty Luna task into a worktree and resumes the same thread", as
     ).toBe("untracked.txt");
 
     const finalMessages = tasksPage.locator(
-      'caffold-task-assistant-message[data-message-phase="final"]',
+      'caffold-assistant-message[data-message-phase="final"]',
     );
     const followUpForm = tasksPage.locator(
       '.task-follow-up-form[data-task-form="follow-up"]',
@@ -1445,7 +1445,7 @@ test("sends image attachments through Caffold with a multimodal model", async ({
   }
   await expect(
     tasksPage
-      .locator('caffold-task-assistant-message[data-message-phase="final"]')
+      .locator('caffold-assistant-message[data-message-phase="final"]')
       .filter({ hasText: steeredReply }),
   ).toBeVisible({ timeout: 60_000 });
   await expect(activeTurn).toHaveCount(0);
@@ -1478,7 +1478,7 @@ test("reconciles a managed Luna task through a second daemon client", async ({
   trackLiveThread(threadId, "task", TASK_MODEL);
 
   const assistantMessages = tasksPage.locator(
-    'caffold-task-assistant-message[data-message-phase="final"]',
+    'caffold-assistant-message[data-message-phase="final"]',
   );
   const userMessages = tasksPage.locator('.task-message[data-message-role="user"]');
   await expect(assistantMessages.filter({ hasText: initialReply })).toBeVisible();

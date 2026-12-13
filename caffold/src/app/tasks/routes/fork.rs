@@ -9,6 +9,7 @@ use axum::extract::Path as AxumPath;
 use crate::agent::{ItemKind, ThreadStatus, TurnPage, antigravity, codex};
 use crate::app::error::ApiError;
 use crate::app::tasks::TaskState;
+use crate::app::tasks::bots;
 use crate::app::tasks::lifecycle::{ForkTarget, ForkTask, ForkTaskSource};
 use crate::app::tasks::runtime::TaskRuntime;
 use crate::task_store::{ManagedSection, ManagedTask, TaskProvider, TaskStore};
@@ -364,6 +365,7 @@ fn task_fork_source_provider_mismatch() -> ApiError {
 
 async fn fork_source_task(state: &TaskState, thread_id: &str) -> Result<ManagedTask, ApiError> {
     let store = state.task_store.clone();
+    bots::require_regular(&state.task_store, thread_id).await?;
     let wanted = thread_id.to_string();
     let source = tokio::task::spawn_blocking(move || {
         store.read(|tables| {

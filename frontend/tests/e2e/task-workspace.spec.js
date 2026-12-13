@@ -1064,7 +1064,7 @@ test("draws a light divider only between two unselected mobile workspace tabs", 
   const tabs = page.locator(
     "caffold-task-workspace-navigation button[data-workspace-mode]",
   );
-  await expect(tabs).toHaveText(["Tasks", "Notes", "Settings"]);
+  await expect(tabs).toHaveText(["Tasks", "Bots", "Notes", "Settings"]);
   const dividers = () =>
     tabs.evaluateAll((buttons) => {
       const rootFontSize = Number.parseFloat(
@@ -1085,16 +1085,19 @@ test("draws a light divider only between two unselected mobile workspace tabs", 
   const divider = (opacity) => ({ opacity, width: 1, heightRem: 0.875 });
 
   await expect(tabs.nth(0)).toHaveAttribute("aria-current", "");
-  expect(await dividers()).toEqual([null, divider(0), divider(0.72)]);
+  expect(await dividers()).toEqual([null, divider(0), divider(0.72), divider(0.72)]);
   await captureReviewScreenshot(page, testInfo, "workspace-tabs-tasks");
 
   await tabs.nth(1).click();
   await expect(tabs.nth(1)).toHaveAttribute("aria-current", "");
-  expect(await dividers()).toEqual([null, divider(0), divider(0)]);
+  expect(await dividers()).toEqual([null, divider(0), divider(0), divider(0.72)]);
 
   await tabs.nth(2).click();
   await expect(tabs.nth(2)).toHaveAttribute("aria-current", "");
-  expect(await dividers()).toEqual([null, divider(0.72), divider(0)]);
+  expect(await dividers()).toEqual([null, divider(0.72), divider(0), divider(0)]);
+  await tabs.nth(3).click();
+  await expect(tabs.nth(3)).toHaveAttribute("aria-current","");
+  expect(await dividers()).toEqual([null, divider(0.72),divider(0.72),divider(0)]);
   await captureReviewScreenshot(page, testInfo, "workspace-tabs-settings");
 });
 
@@ -1104,7 +1107,7 @@ test("floats the same workspace tabs at the bottom left while resizing the pane"
   const footer = workspace.locator("caffold-task-workspace-navigation");
   const tabs = footer.locator("button[data-workspace-mode]");
   const resizer = workspace.getByRole("separator", { name: "Resize navigation pane" });
-  await expect(tabs).toHaveText(["Tasks", "Notes", "Settings"]);
+  await expect(tabs).toHaveText(["Tasks", "Bots", "Notes", "Settings"]);
   await page.evaluate(() => document.fonts.ready);
   let naturalWidth;
   for (const key of ["End", "Home", "End"]) {
@@ -1118,7 +1121,7 @@ test("floats the same workspace tabs at the bottom left while resizing the pane"
     expect(geometry.contentBottom).toBeCloseTo(geometry.paneBottom, 1);
     expect(geometry.labelsFit).toBe(true);
     expect(geometry.labelsUnderIcons).toBe(true);
-    expect(geometry.iconSizesRem).toEqual([1.25, 1.25, 1.25]);
+    expect(geometry.iconSizesRem).toEqual([1.25, 1.25, 1.25, 1.25]);
     expect(Math.max(...geometry.buttonWidths) - Math.min(...geometry.buttonWidths)).toBeLessThan(0.02);
     expect(geometry.trailingDivider).toBe("none");
     expect(geometry.roundedSelection).toBe(true);
@@ -1126,7 +1129,7 @@ test("floats the same workspace tabs at the bottom left while resizing the pane"
   await captureReviewScreenshot(page, testInfo, "workspace-floating-tasks");
   // Names shorter than the tab's minimum leave it a little wider than tall.
   await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
-  await expect(tabs).toHaveText(["작업", "노트", "설정"]);
+  await expect(tabs).toHaveText(["작업", "봇", "노트", "설정"]);
   const korean = await workspaceNavigationGeometry(footer);
   for (const width of korean.buttonWidthsRem) expect(width).toBeCloseTo(3.5, 2);
   expect(Math.min(...korean.buttonWidths)).toBeGreaterThan(Math.max(...korean.buttonHeights));
@@ -1154,7 +1157,7 @@ test("keeps the full-width mobile tabs and floats them beyond the available-widt
     const geometry = await workspaceNavigationGeometry(footer);
     expect(geometry.labelsFit).toBe(true);
     expect(geometry.labelsUnderIcons).toBe(true);
-    expect(geometry.iconSizesRem).toEqual([1.25, 1.25, 1.25]);
+    expect(geometry.iconSizesRem).toEqual([1.25, 1.25, 1.25, 1.25]);
     expect(Math.max(...geometry.buttonWidths) - Math.min(...geometry.buttonWidths)).toBeLessThan(0.02);
     if (width <= 640) {
       expect(geometry.position).toBe("static");

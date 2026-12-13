@@ -1,4 +1,4 @@
-import { cleanLogicalPath } from "#tasks/task-format.js";
+import { cleanLogicalPath } from "#app/pages/(task-workspace)/task-format.js";
 
 // What Review reads from the Task it reviews.
 export interface ReviewTask {

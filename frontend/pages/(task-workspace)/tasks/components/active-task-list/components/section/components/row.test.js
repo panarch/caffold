@@ -57,7 +57,7 @@ test("draws one thing beside the title: recovery, an unseen finish, the agent's 
     task: listedTask({ threadStatus: { type: "active", activeFlags: [] } }),
   });
   assert.match(running, /aria-busy="true"/);
-  assert.match(running, /<caffold-task-status-chip class="task-row-meta" \.task="" staggered><\/caffold-task-status-chip>/);
+  assert.match(running, /<caffold-conversation-status-chip class="task-row-meta" \.task="" staggered><\/caffold-conversation-status-chip>/);
 
   const unseen = draw({ task: listedTask({ unseen: true }) });
   assert.match(unseen, /class="task-row-meta task-unseen-complete"[^>]*style="--task-unseen-attention-delay: -\d+ms"/);

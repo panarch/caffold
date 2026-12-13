@@ -29,17 +29,18 @@ import { scopedStyle } from "#app/scoped-style.js";
 import { focusedElement } from "#app/shadow-roots.js";
 import type { WorkspaceLiveUpdates } from "../../live-updates.js";
 import {
-  type TaskOperationsPresentation,
-  taskStoreOperationsPresentation,
-} from "../../task-store-status.js";
-import {
   isTaskTransportStale,
   type TaskTransportState,
   taskThreadStatusType,
-} from "../runtime-state.js";
+} from "../../runtime-state.js";
+import { sectionLabel } from "../../task-format.js";
+import { taskIdOf } from "../../task-identity.js";
+import {
+  type TaskOperationsPresentation,
+  taskStoreOperationsPresentation,
+} from "../../task-store-status.js";
 import { TaskStreamLifecycle, type TaskStreamRecovery } from "../stream.js";
-import { sectionLabel } from "../task-format.js";
-import { type ListedTask, taskIdOf } from "../task-list-model.js";
+import type { ListedTask } from "../task-list-model.js";
 import type { ActiveTaskListIntent } from "../task-navigator-intent-event.js";
 import { TASK_NAVIGATOR_INTENT_EVENT } from "../task-navigator-intent-event.js";
 import {

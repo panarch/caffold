@@ -18,7 +18,7 @@ test("closing the browser returns to the same Task screen underneath", () => {
     depth: 2,
   };
 
-  const close = transitionWorkspace(state, { type: "close-task-browser" });
+  const close = transitionWorkspace(state, { type: "close-browser" });
   assert.deepEqual(close.plan, {
     destination: { route: task, tab: "tasks" },
     entries: [{ route: task, action: "traverse", beneath: null }],
@@ -36,7 +36,7 @@ test("closing a direct browser link opens its Task above the Tasks list", () => 
     depth: 0,
   };
 
-  const close = transitionWorkspace(state, { type: "close-task-browser" });
+  const close = transitionWorkspace(state, { type: "close-browser" });
   assert.deepEqual(close.plan, {
     destination: { route: taskRoute, tab: "tasks" },
     entries: [
@@ -48,7 +48,7 @@ test("closing a direct browser link opens its Task above the Tasks list", () => 
 
 test("closing the browser outside its viewer leaves the current route in place", () => {
   const state = { ...initialWorkspace, tab: "tasks", tabs: { tasks: { route: task } } };
-  const close = transitionWorkspace(state, { type: "close-task-browser" });
+  const close = transitionWorkspace(state, { type: "close-browser" });
   assert.deepEqual(close.plan, { destination: null, entries: [] });
 });
 

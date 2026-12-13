@@ -16,7 +16,7 @@
   margin: 0.875rem auto 0;
 }
 
-caffold-task-composer {
+.task-create-directory:not([hidden]) ~ caffold-composer {
   padding-top: 0;
 }
 
@@ -90,7 +90,7 @@ caffold-task-composer {
     width: calc(100% - 2 * var(--task-workspace-edge-line));
   }
 
-  caffold-task-composer {
+  caffold-composer {
     padding-inline: var(--task-workspace-edge-line);
   }
 }

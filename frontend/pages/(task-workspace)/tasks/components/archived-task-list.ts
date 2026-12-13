@@ -25,21 +25,21 @@ import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import {
-  type TaskOperationsPresentation,
-  taskStoreOperationsPresentation,
-} from "../../task-store-status.js";
-import {
   isTaskTransportStale,
   TASK_TRANSPORT_STATE,
   type TaskTransportState,
-} from "../runtime-state.js";
-import { formatRelativeAgePresentation } from "../task-format.js";
+} from "../../runtime-state.js";
+import { formatRelativeAgePresentation } from "../../task-format.js";
+import { taskIdOf } from "../../task-identity.js";
+import {
+  type TaskOperationsPresentation,
+  taskStoreOperationsPresentation,
+} from "../../task-store-status.js";
 import {
   groupTasksByRepository,
   mergeTaskListPage,
   sortTasksByRecency,
   type TaskRepositoryGroup,
-  taskIdOf,
   taskWorktreeLabel,
   upsertTask,
 } from "../task-list-model.js";

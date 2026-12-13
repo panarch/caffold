@@ -3,6 +3,7 @@ use crate::agent::{Conversation, TurnState};
 use crate::app::error::ApiError;
 use crate::app::tasks::{
     active_list::{self, ActiveTask},
+    bots,
     presence::active_record,
     projection::{apply_turn_states_projection, task_record_from_conversation},
     runtime::TaskRuntime,
@@ -39,7 +40,7 @@ impl TaskRuntime {
     ) -> Result<Value, ApiError> {
         let store = self.task_store.clone();
         let (registered, mut rows) = tokio::task::spawn_blocking(move || {
-            store.read(|tables| Ok((tables.managed_sections()?, tables.active_managed_tasks()?)))
+            store.read(|tables| Ok((tables.managed_sections()?, bots::regular_tasks(tables)?)))
         })
         .await
         .map_err(internal)?
@@ -94,6 +95,7 @@ impl TaskRuntime {
     }
 
     pub(super) async fn management_task(&self, id: &str) -> Result<Value, ApiError> {
+        bots::require_regular(&self.task_store, id).await?;
         let row = active_record(&self.task_store, id).await?;
         let store = self.task_store.clone();
         let task = row.task_id.clone();

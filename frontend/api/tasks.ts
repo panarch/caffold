@@ -102,7 +102,12 @@ export async function getTaskReference(taskId: string, signal?: AbortSignal) {
 // A Task another record names by ID, as it stands now. Only an active Task
 // has a page to open, and a Task deleted since then keeps only its ID.
 export type TaskReference =
-  | { threadId: string; state: "active" | "archived"; displayName: string }
+  | {
+      threadId: string;
+      state: "active" | "archived";
+      botId?: string;
+      displayName: string;
+    }
   | { threadId: string; state: "deleted" };
 
 export async function reorderTask(taskId: string, beforeTaskId: string | null) {

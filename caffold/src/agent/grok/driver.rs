@@ -1,6 +1,7 @@
 //! Adapt Grok operations to the conversation lifecycle.
 
 use super::{GrokClient, GrokError, GrokTurnOptions, grok_turn_options};
+use crate::agent::role::ConversationRole;
 use crate::agent::{
     AgentError, ApprovalDecision, Conversation, ConversationItem, ItemKind, NORMAL_SPEED,
     OpenedConversation, PromptImage, TurnOptions, TurnRejected, TurnState,
@@ -110,11 +111,12 @@ impl GrokClient {
 
     pub(in crate::agent) async fn begin_conversation(
         &self,
+        role: ConversationRole,
         cwd: &str,
         agreed: &GrokTurnOptions,
         applied: &TurnOptions,
     ) -> Result<StartedConversation, AgentError> {
-        let conversation = self.start_conversation(cwd, agreed).await?;
+        let conversation = self.start_conversation_for(role, cwd, agreed).await?;
 
         Ok(StartedConversation {
             conversation,

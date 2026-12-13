@@ -1,4 +1,4 @@
-import { taskIdOf } from "#tasks/task-list-model.js";
+import { taskIdOf } from "#app/pages/(task-workspace)/task-identity.js";
 import {
   isFileRepresentation,
   isReviewViewer,

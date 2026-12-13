@@ -19,12 +19,13 @@ import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
 import "../../components/server-mark.js";
 import type { WorkspaceLiveUpdates } from "../../live-updates.js";
+import type { TaskTransportState } from "../../runtime-state.js";
+import { taskIdOf } from "../../task-identity.js";
 import {
   type TaskStoreStatusSnapshot,
   taskStoreOperationsPresentation,
 } from "../../task-store-status.js";
-import type { TaskTransportState } from "../runtime-state.js";
-import { type ListedTask, taskIdOf } from "../task-list-model.js";
+import type { ListedTask } from "../task-list-model.js";
 import "./active-task-list.js";
 import type {
   ActiveTaskListState,

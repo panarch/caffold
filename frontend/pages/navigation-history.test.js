@@ -381,7 +381,7 @@ test("remembers each tab's last screen however it was reached", () => {
   assert.deepEqual(history.tabRoutes(), {
     tasks: "/tasks/thread",
     notes: "/notes/note-1",
-    settings: null,
+    bots: null, settings: null,
   });
 });
 
@@ -393,12 +393,12 @@ test("takes back kept tab screens only for the tab each belongs to", () => {
     settings: "//elsewhere.test/settings/voice",
   });
 
-  assert.deepEqual(history.tabRoutes(), { tasks: null, notes: "/notes/note-2", settings: null });
+  assert.deepEqual(history.tabRoutes(), { tasks: null, notes: "/notes/note-2", bots: null, settings: null });
 
   for (const stored of [null, "text", 3, { tasks: 4 }]) {
     const empty = new NavigationHistory();
     empty.restoreTabRoutes(stored);
-    assert.deepEqual(empty.tabRoutes(), { tasks: null, notes: null, settings: null });
+    assert.deepEqual(empty.tabRoutes(), { tasks: null, notes: null, bots: null, settings: null });
   }
 });
 
@@ -509,7 +509,7 @@ test("Tasks resumes linked Notes with their return path and independent Notes po
   visit.go("/notes/next?beside=other");
   assert.deepEqual(visit.history.tabRoutes(), {
     tasks: { route: "/notes/next?beside=other", taskTrail: ["/tasks/one", "/notes/journal"] },
-    notes: "/notes/draft", settings: null,
+    notes: "/notes/draft", bots: null, settings: null,
   });
   visit.tab("notes", "/notes");
   assert.equal(visit.url, "/notes/draft");
@@ -524,6 +524,18 @@ test("Tasks resumes linked Notes with their return path and independent Notes po
   assert.equal(visit.forward(), "/tasks/one");
   assert.equal(visit.forward(), "/notes/journal");
   assert.equal(visit.selectedTab, "tasks");
+});
+
+test("a bot keeps its own path through Notes and back to its list", () => {
+  const visit = browser("/bots");
+  visit.go("/bots/one");
+  visit.follow("/notes/shared");
+  assert.equal(visit.selectedTab, "bots");
+  visit.tab("tasks", "/");
+  visit.tab("bots", "/bots");
+  assert.equal(visit.url, "/notes/shared");
+  assert.equal(visit.back(), "/bots/one");
+  assert.equal(visit.back(), "/bots");
 });
 
 test("the same Note has separate owners and Back destinations", () => {
@@ -581,7 +593,7 @@ test("restores a Task's linked Note only with a valid same-origin Task return pa
   });
   assert.deepEqual(history.tabRoutes(), {
     tasks: { route: "/notes/log?beside=other", taskTrail: ["/tasks/one", "/notes/references"] },
-    notes: "/notes/draft", settings: null,
+    notes: "/notes/draft", bots: null, settings: null,
   });
   const invalid = new NavigationHistory();
   invalid.restoreTabRoutes({ tasks: { route: "/notes/log", taskTrail: ["https://elsewhere.test/tasks/one"] } });
@@ -615,7 +627,7 @@ test("a failed write only remembers the entries the browser accepted", () => {
   assert.throws(() => history.apply(plan, port), /write rejected/);
   assert.deepEqual(displayed, ["/notes"]);
   assert.equal(history.ready, true);
-  assert.deepEqual(history.tabRoutes(), { tasks: null, notes: "/notes", settings: null });
+  assert.deepEqual(history.tabRoutes(), { tasks: null, notes: "/notes", bots: null, settings: null });
   assert.deepEqual(accepted, { beneath: null, depth: 0 });
 });
 

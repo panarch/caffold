@@ -5,8 +5,9 @@ import {
   type SectionDetailRoute,
   sectionDetailRoute,
 } from "#app/navigation-routes.js";
-import { cleanLogicalPath } from "../../task-format.js";
-import { type ListedTask, taskIdOf } from "../../task-list-model.js";
+import { cleanLogicalPath } from "#app/pages/(task-workspace)/task-format.js";
+import { taskIdOf } from "#app/pages/(task-workspace)/task-identity.js";
+import type { ListedTask } from "../../task-list-model.js";
 import type { DetailSection } from "../(section)/layout.js";
 import type { TaskSubjectSnapshot } from "../(task)/layout.js";
 
@@ -175,6 +176,11 @@ export class DetailSubject {
 
   get route() {
     return this.state.node === "none" ? null : this.state.route;
+  }
+
+  get browserRoute() {
+    const route = this.taskBinding?.route;
+    return route?.browser ? route : null;
   }
 
   get section() {

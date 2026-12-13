@@ -31,9 +31,9 @@ test("previews a composer image without coupling preview and removal", { tag: "@
     name: "Remove composer-preview.png",
   });
   const dialogHost = tasksPage.locator(
-    ":scope > caffold-task-image-preview-dialog",
+    ":scope > caffold-image-preview-dialog",
   );
-  const dialog = dialogHost.locator(":scope > caffold-task-content-dialog > dialog");
+  const dialog = dialogHost.locator(":scope > caffold-content-dialog > dialog");
 
   await expect(previewTrigger).toBeVisible();
   await activateActionHint(page, /Preview composer-preview\.png$/);
@@ -85,9 +85,9 @@ test("keeps one sent-image dialog stable through live conversation updates", { t
 
   const tasksPage = page.locator("caffold-tasks-page");
   const dialogHost = tasksPage.locator(
-    ":scope > caffold-task-image-preview-dialog",
+    ":scope > caffold-image-preview-dialog",
   );
-  const dialog = dialogHost.locator(":scope > caffold-task-content-dialog > dialog");
+  const dialog = dialogHost.locator(":scope > caffold-content-dialog > dialog");
   const sentPreview = tasksPage.getByRole("button", {
     name: "Preview planner-layout.png",
   });
@@ -184,9 +184,9 @@ test("says a sent picture is loading until it is drawn, in the list and in the p
 
   await sentPreview.click();
   const dialogHost = tasksPage.locator(
-    ":scope > caffold-task-image-preview-dialog",
+    ":scope > caffold-image-preview-dialog",
   );
-  const dialog = dialogHost.locator(":scope > caffold-task-content-dialog > dialog");
+  const dialog = dialogHost.locator(":scope > caffold-content-dialog > dialog");
   const previewImage = dialogHost.locator("[data-task-image-preview-image]");
   const previewLoading = dialogHost.locator("[data-task-image-preview-loading]");
   await expect(dialog).toBeVisible();
@@ -249,9 +249,9 @@ test("renders and previews assistant-generated images after history reload", { t
     name: "Preview Generated image.png",
   });
   const dialogHost = tasksPage.locator(
-    ":scope > caffold-task-image-preview-dialog",
+    ":scope > caffold-image-preview-dialog",
   );
-  const dialog = dialogHost.locator(":scope > caffold-task-content-dialog > dialog");
+  const dialog = dialogHost.locator(":scope > caffold-content-dialog > dialog");
 
   await expect(preview).toBeVisible();
   // The picture is fetched from its address and drawn from the fetched copy.
@@ -301,7 +301,7 @@ test("opens as a sheet along a phone's bottom edge and as tall as a desktop wind
     tasksPage.locator(".task-new-form .task-composer-attachment").getByRole("button", { name: "Preview sheet.png" }),
   );
   const dialog = tasksPage.locator(
-    ":scope > caffold-task-image-preview-dialog > caffold-task-content-dialog > dialog",
+    ":scope > caffold-image-preview-dialog > caffold-content-dialog > dialog",
   );
   await expect(dialog).toHaveAttribute("open", "");
 
@@ -364,7 +364,7 @@ async function expectPreviewContained(dialogHost, { portrait = false } = {}) {
     const shown = element.shadowRoot;
     const image = shown.querySelector("[data-task-image-preview-image]");
     const dialogRect = shown
-      .querySelector("caffold-task-content-dialog")
+      .querySelector("caffold-content-dialog")
       .shadowRoot.querySelector("dialog")
       .getBoundingClientRect();
     const imageRect = image.getBoundingClientRect();

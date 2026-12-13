@@ -17,7 +17,7 @@ test("keeps conversation position stable while the follow-up composer grows", { 
   await emitTaskDetailBootstrap(page, detail);
 
   const form = page.locator(
-    'caffold-task-detail:not([hidden]) caffold-task-composer:not([hidden]) .task-follow-up-form[data-task-form="follow-up"]',
+    'caffold-task-detail:not([hidden]) caffold-composer:not([hidden]) .task-follow-up-form[data-task-form="follow-up"]',
   );
   const prompt = form.getByRole("textbox", { name: "Follow-up prompt" });
   const scroller = page.locator(".task-conversation-scroll");
@@ -97,7 +97,7 @@ for (const themeMode of ["light", "dark"]) {
     await emitTaskDetailBootstrap(page, detail);
 
     const form = page.locator(
-      'caffold-task-detail:not([hidden]) caffold-task-composer:not([hidden]) .task-follow-up-form[data-task-form="follow-up"]',
+      'caffold-task-detail:not([hidden]) caffold-composer:not([hidden]) .task-follow-up-form[data-task-form="follow-up"]',
     );
     const scroller = page.locator(".task-conversation-scroll");
     await expect(scroller.locator("table")).toBeVisible();
@@ -239,7 +239,7 @@ async function installScrollableTask(page, { themeMode, trailingText = "" } = {}
 
 function composerReady(form) {
   return form.evaluate((element) => {
-    const turnOptions = element.querySelector("caffold-task-turn-options");
+    const turnOptions = element.querySelector("caffold-turn-options");
     return Boolean(
       turnOptions?.isConnected && turnOptions.readyForSubmission(),
     );
@@ -405,7 +405,7 @@ function taskColumn(page) {
       }
       return null;
     };
-    const conversation = find(document, "caffold-task-conversation");
+    const conversation = find(document, "caffold-conversation");
     const form = find(document, ".task-follow-up-form");
     const permission = form && find(form, ".task-permission-label");
     // The Composer draws its turn options once the Task's settings arrive.
@@ -429,7 +429,7 @@ function taskColumn(page) {
 
 test("sets the Task column's edge from the column's width", { tag: "@desktop" }, async ({ page }) => {
   await openCompletedTaskForReview(page);
-  await expect(page.locator("caffold-task-conversation")).toBeVisible();
+  await expect(page.locator("caffold-conversation")).toBeVisible();
 
   await page.setViewportSize({ width: 1400, height: 800 });
   await expect.poll(() => taskColumn(page)).toMatchObject({
@@ -455,7 +455,7 @@ test("draws the floating card's Composer as a narrow panel and a phone's sheet a
   await taskReview
     .locator('caffold-git-diff-changes-tree button[data-file-tree-relative-path="planner.rs"]')
     .click();
-  const floating = page.locator("caffold-task-detail-floating-conversation");
+  const floating = page.locator("caffold-floating-conversation");
   await floating.getByRole("button", { name: "Show the conversation" }).click();
   await expect(floating.locator(".floating-conversation-card")).toBeVisible();
 

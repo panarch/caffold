@@ -301,7 +301,7 @@ test("moves an already-Codex-archived recovery Task into Caffold Archived", { ta
   ).toBeVisible();
   const row = page.locator(`.task-archived-row[data-thread-id="${threadId}"]`);
   await expect(row.locator("time")).toBeVisible();
-  await expect(row.locator("caffold-task-status-chip")).toHaveCount(0);
+  await expect(row.locator("caffold-conversation-status-chip")).toHaveCount(0);
   releaseArchivedRefresh();
 });
 

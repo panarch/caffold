@@ -1,4 +1,5 @@
 mod active_list;
+mod bots;
 mod composer_settings;
 mod detail;
 mod events;
@@ -57,13 +58,21 @@ use sync::TaskSync;
 use worktrees::ManagedWorktrees;
 
 pub(super) fn task_path(id: &str) -> String {
+    conversation_path("tasks", id)
+}
+
+pub(super) fn bot_path(id: &str) -> String {
+    conversation_path("bots", id)
+}
+
+fn conversation_path(root: &str, id: &str) -> String {
     use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
     const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
         .remove(b'-')
         .remove(b'_')
         .remove(b'.')
         .remove(b'~');
-    format!("/tasks/{}", utf8_percent_encode(id, SEGMENT))
+    format!("/{root}/{}", utf8_percent_encode(id, SEGMENT))
 }
 
 #[derive(Clone)]
@@ -109,6 +118,7 @@ impl TaskState {
             default_cwd_path,
             shutdown,
             task_store,
+            worktree_root.with_file_name("bots"),
             worktree_root,
             push,
             AgentRuntimeDependencies {
@@ -131,6 +141,7 @@ impl TaskState {
         default_cwd_path: String,
         shutdown: broadcast::Sender<()>,
         task_store: TaskStore,
+        bot_root: PathBuf,
         worktree_root: PathBuf,
         push: PushService,
         agents: AgentRuntimeDependencies,
@@ -155,6 +166,7 @@ impl TaskState {
             task_list_events.clone(),
             task_store.clone(),
             managed_worktrees.clone(),
+            bot_root,
             terminals.clone(),
         );
         let task_runtime = TaskRuntime::new(
@@ -175,7 +187,7 @@ impl TaskState {
         };
         let task_runtime_signals = task_runtime.subscribe();
         let task_sync = TaskSync::new();
-        let refresh_events = task_list_events.clone();
+        let refresh = lifecycle.clone();
         let detail = DetailContext::new(
             fs.clone(),
             task_store.clone(),
@@ -186,7 +198,7 @@ impl TaskState {
             task_events.clone(),
             task_sync.clone(),
             shutdown.clone(),
-            move || refresh_events.refresh(),
+            move |id| refresh.refresh_conversation_list(id),
         );
         Ok(Self {
             fs,
@@ -224,6 +236,7 @@ impl TasksApp {
         default_cwd_path: String,
         shutdown: broadcast::Sender<()>,
         task_store: TaskStore,
+        bot_root: PathBuf,
         worktree_root: PathBuf,
         browser: BrowserUse,
         claude: ClaudeClient,
@@ -243,6 +256,22 @@ impl TasksApp {
     ) -> anyhow::Result<Self> {
         let push = PushRuntime::new(task_store.clone(), locale.clone())?;
         let notes_router = notes::router(task_store.clone());
+        // Restore the discovery role before any surviving native session reconnects.
+        task_store.read(|tables| {
+            use crate::task_store::TaskProvider;
+            for (_, task) in bots::registered(tables)? {
+                let id = &task.task_id;
+                match task.run_by.provider() {
+                    TaskProvider::Codex => codex_mcp.bindings().bots.register(id),
+                    TaskProvider::Claude => claude.bots.register(id),
+                    TaskProvider::Grok => grok_mcp.bindings().bots.register(id),
+                    TaskProvider::Antigravity => antigravity_mcp.bindings().bots.register(id),
+                    TaskProvider::Copilot => copilot_mcp.bindings().bots.register(id),
+                    TaskProvider::Muse => muse_mcp.bindings().bots.register(id),
+                }
+            }
+            Ok(())
+        })?;
         grok.attach_mcp(grok_mcp.bindings(), grok_mcp.endpoint());
         antigravity.attach_mcp(
             antigravity_mcp.bindings(),
@@ -256,6 +285,7 @@ impl TasksApp {
             default_cwd_path,
             shutdown.clone(),
             task_store,
+            bot_root,
             worktree_root,
             push.service(),
             AgentRuntimeDependencies {
@@ -329,6 +359,7 @@ impl TasksApp {
             default_cwd_path,
             shutdown,
             TaskStore::redb(database_path)?,
+            data_dir.join("bots"),
             worktree_root,
             BrowserUse::new(&data_dir)?,
             ClaudeClient::in_data_dir(&data_dir),
@@ -373,6 +404,7 @@ impl TasksApp {
             default_cwd_path,
             shutdown,
             TaskStore::memory()?,
+            data_dir.join("bots"),
             worktree_root,
             BrowserUse::new(&data_dir)?,
             ClaudeClient::in_data_dir(&data_dir),
@@ -524,6 +556,7 @@ pub(in crate::app::tasks) mod test_support {
             String::new(),
             shutdown,
             TaskStore::memory().expect("in-memory task store"),
+            worktree_root.with_file_name("bots"),
             worktree_root,
             push,
             AgentRuntimeDependencies {
@@ -574,6 +607,7 @@ pub(in crate::app::tasks) mod test_support {
             String::new(),
             shutdown,
             task_store,
+            worktree_root.with_file_name("bots"),
             worktree_root,
             push,
             AgentRuntimeDependencies {

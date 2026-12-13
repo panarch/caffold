@@ -432,6 +432,8 @@ export async function installExternalModuleDefaults(page) {
         export const Copy = [["rect", { width: "14", height: "14", x: "8", y: "8", rx: "2", ry: "2" }], ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" }]];
         export const CornerDownRight = [["path", { d: "m15 10 5 5-5 5" }], ["path", { d: "M4 4v7a4 4 0 0 0 4 4h12" }]];
         export const Eye = [["path", { d: "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" }], ["circle", { cx: "12", cy: "12", r: "3" }]];
+        export const ChevronUp = [["path",{ d: "m18 15-6-6-6 6" }]];
+        export const GripVertical = [["path",{d:"M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01","stroke-width":"3"}]];
         export const ChevronDown = [["path", { d: "m6 9 6 6 6-6" }]];
         export const FilePlus = [
           ["path", { d: "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" }],

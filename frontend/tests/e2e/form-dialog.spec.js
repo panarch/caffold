@@ -59,18 +59,18 @@ function nativeDialog(page) {
 // The content dialog's header with a title alone, the height a divided form
 // dialog's header shares.
 async function contentDialogHeaderHeight(page) {
-  await page.evaluate(() => customElements.whenDefined("caffold-task-content-dialog"));
+  await page.evaluate(() => customElements.whenDefined("caffold-content-dialog"));
   await page.evaluate(() => {
-    const dialog = document.createElement("caffold-task-content-dialog");
+    const dialog = document.createElement("caffold-content-dialog");
     dialog.heading = "Output";
     dialog.closeLabel = "Close";
     document.body.append(dialog);
     dialog.show();
   });
   const height = await page
-    .locator("body > caffold-task-content-dialog header")
+    .locator("body > caffold-content-dialog header")
     .evaluate((element) => element.offsetHeight);
-  await page.evaluate(() => document.querySelector("body > caffold-task-content-dialog").remove());
+  await page.evaluate(() => document.querySelector("body > caffold-content-dialog").remove());
   return height;
 }
 

@@ -27,6 +27,13 @@ rendered by one current screen. Page-specific helpers may live in that page's
 their owner. A reusable component does not become a page merely because it
 occupies most of a surface.
 
+Tasks, Bots, Notes and Settings remain sibling pages. The workspace groups
+conversation components shared by Tasks and Bots under
+`components/(conversation)/`. This optional single level groups files only.
+A component still owns its same-stem directory. The browser viewer lives
+directly under the workspace's `components/` because it also works without
+an open conversation panel.
+
 An expanded non-page module uses a same-stem file and directory pair. The root
 `name.ts` is its public feature entry point; `name/` owns private model and
 lifecycle implementation, plus a `components/` directory for Web Components
@@ -66,7 +73,7 @@ Shared imports can use three native aliases:
 | --- | --- | --- |
 | `#app/` | `./` | `#app/api.js` |
 | `#components/` | `components/` | `#components/icons.js` |
-| `#tasks/` | `pages/(task-workspace)/tasks/` | `#tasks/task-format.js` |
+| `#tasks/` | `pages/(task-workspace)/tasks/` | `#tasks/task-list-model.js` |
 
 `frontend/index.html` declares the browser import map before the app module.
 `frontend/package.json` declares matching `imports` patterns for Node unit
@@ -421,7 +428,7 @@ shows changes nothing. A changed one dispatches
 `caffold:server-identity-change` on `window`, which `caffold-server-mark`
 follows through `ServerIdentityController`, reading the head again when it
 connects. The mark (`pages/(task-workspace)/components/server-mark.ts`), which
-the Tasks, Notes, and Settings navigators place in their headers on a phone and
+the Tasks, Bots, Notes, and Settings navigators place in their headers on a phone and
 About Caffold beside its description, shows only the part of `caffold.png` the
 meerkat is drawn in, at the height its owner gives it. The meerkat faces right,
 and a right-to-left document mirrors it so it faces what follows it there too. Other
@@ -511,7 +518,7 @@ active Task or Section subject; its common Detail owns shared child instances
 and context binding. Git and GitHub own repository reconciliation and
 domain-specific Back behavior after activation.
 
-The Rust shell fallback serves only the known Tasks, Notes, and Settings
+The Rust shell fallback serves only the known Tasks, Bots, Notes, and Settings
 frontend routes. Every other frontend path receives the general unknown-route
 response.
 
@@ -520,14 +527,14 @@ response.
 Workspace navigation belongs to the workspace, not to either pane: it is a child
 of the master-detail grid after the master and detail panes. Up to 640px of
 available workspace width it takes a separate bottom row of that grid under
-whichever pane is shown, and it is hidden only while Tasks has its detail open.
+whichever pane is shown, and it is hidden while a Task or Bot detail is open.
 Above that boundary, the layout places it as a bounded floating panel at the
 bottom inline start of the master pane's column and gives content the full pane
 height. As an absolutely positioned grid child, the panel takes that column as
 its containing block, and it is hidden whenever the master pane is.
-The panel uses intrinsic `max-content` width and three equal Grid tracks. Each
+The panel uses intrinsic `max-content` width and four equal Grid tracks. Each
 button stacks its icon over its label, as in the bottom row, and is at least
-`3.5rem` wide. The selected font and widest label determine all three button
+`3.5rem` wide. The selected font and widest label determine all four button
 widths; the column only limits the panel to its available width after insets
 and the master pane's end border, whose width
 `--task-workspace-master-pane-border-width` gives both. Window resizing does
@@ -547,9 +554,9 @@ and preserves the same buttons, input paths, and semantic selection.
 owns:
 
 - the shared master/detail presentation;
-- Tasks, Notes, and Settings content for the current route and the bottom tab
+- Tasks, Bots, Notes, and Settings content for the current route and the bottom tab
   selected by the App Shell
-- Task, Notes, and Settings navigators;
+- Task, Bot, Notes, and Settings navigators;
 - the user-resizable desktop navigation pane;
 - the side pane toggle in the top-left corner;
 - the compact top-level Back for a Task, Section, or New Task, and the Task
@@ -557,7 +564,19 @@ owns:
 - the one physical live-update connection for this browser tab;
 - public Action Hint, Scroll, editing-Escape, post-activation, and registered
   product-overlay context providers for the App Shell coordinator;
-- forwarding routes to Tasks, Notes, or Settings.
+- forwarding routes to Tasks, Bots, Notes, or Settings.
+
+The Bot navigator reads the ordered list from `GET /api/bots` and accepts
+`bot-list-snapshot` events through the workspace live gateway. Its selection,
+reorder target, links and deletion use `botId`. The Bots page resolves the
+selected row to a `threadId` for the detail subscription, browser stream,
+attachments and prompt submission. New Bot owns a separate Composer draft.
+
+Each detail owns a `TaskDetailSession`. It passes updates to its conversation
+pane, which retains history, pending approvals, submissions and interrupted
+input. The page decides whether the pane is visible. Opening the floating
+conversation over the browser uses the same pane and keeps the browser
+connected. Each page owns its handoff dialog and adopts the first input once.
 
 The workspace consumes the semantic presentation snapshot published by Tasks:
 `reading` or `code`, current Task target, Task-detail child, whether the
@@ -601,7 +620,7 @@ Task switcher opener stands at the title row's end, and the workspace
 publishes the room both controls take as `--task-header-leading-space` and
 `--task-header-trailing-space` for the Tasks headers under them, and
 `--task-workspace-title-line`, where a title behind that Back starts. The
-Tasks, Notes, and Settings navigator headers show no Back on a phone; each
+Tasks, Bots, Notes, and Settings navigator headers show no Back on a phone; each
 lays out `caffold-server-mark` and its title in grid columns, the mark on the
 [edge line](#git) and standing on the header's bottom border, the title on the
 title line or half a rem past a wider mark. A Note's and a Settings page's
@@ -1544,7 +1563,7 @@ Summary components send intents upward and do not own repository requests.
 
 ### Conversation
 
-The conversation pane (`caffold-task-conversation-pane`) mounts Conversation
+The conversation pane (`caffold-conversation-pane`) mounts Conversation
 above the follow-up Composer dock. It supplies
 the Current Plan strip to the dock, appends a suggested prompt to the active
 input, and asks the transcript to reconcile its scroll when the input grows.
@@ -1573,7 +1592,7 @@ editing and transport work with the mounted Composer and its draft in place.
 The dock hands a follow-up Composer the commands its Task's agent lists (see
 [Agent Runtimes](agent-runtimes.md#runtime-comparison)); New Task has none. The
 Composer passes them, with its prompt and whether the prompt has focus, to two
-children. `caffold-task-command-menu` is a manual popover the Composer places
+children. `caffold-command-menu` is a manual popover the Composer places
 with an anchor on its panel, since a popover in the menu's own root could not
 reach that anchor. It stands above the panel at its width and opens itself
 while the prompt is `/` and the start of a name it matches. It owns the
@@ -1586,7 +1605,7 @@ highlighted, with its place among the matches, for the Composer's status line to
 announce. The name column is a grid column shared through subgrid with a hidden
 row of every name, so it fits the longest name the agent lists whatever is
 matched, up to 40% of the menu, and a longer name wraps.
-`caffold-task-command-hint` is a line of its own right above the panel that
+`caffold-command-hint` is a line of its own right above the panel that
 shows a command's argument hint once the prompt names it in full followed by a
 space, starting at the prompt's text in the prompt's own typeface and size. The
 line is part of the Composer's height, so the Current Plan strip stands above
@@ -1703,7 +1722,7 @@ close when the Task changes or its conversation is deactivated.
 
 Command Output, Tool Call Details, Agent Message, the Markdown and Mermaid
 previews, the Current Plan document, and the image preview show their content
-inside the shared `caffold-task-content-dialog`, which owns the frame. The
+inside the shared `caffold-content-dialog`, which owns the frame. The
 owner gives it a title, an optional line under the title such as a status, a
 file name, or a path, and the close button's label, and puts what it shows in
 its slot. On a wide screen it is a window in the middle, 56rem wide, 72rem for
@@ -1876,7 +1895,7 @@ provider subscription state remain with their existing owners.
 
 ### Current plan
 
-`caffold-task-current-plan` is mounted by the conversation pane in the dock's
+`caffold-current-plan` is mounted by the conversation pane in the dock's
 Current Plan slot. The Composer and any notice above it determine the dock's
 height. The plan sits above both and can appear or disappear with the input
 still in place. Conversation keeps a projection-independent bottom
@@ -1924,7 +1943,7 @@ to [Product Workflows](../product/workflows.md#current-plan-documents).
 
 ### Floating conversation
 
-`caffold-task-detail-floating-conversation` frames Task Detail in Detail's
+`caffold-floating-conversation` frames Task Detail in Detail's
 subject slot. As the Conversation screen it steps aside and Task Detail fills
 the body. In Browser view and on file screens, the slot becomes a layer over the
 Detail body that takes the pointer only on the component's button, card, and
@@ -2867,7 +2886,7 @@ following it, by pointer or Action Hint, is the App Shell's native-link
 navigation under the [History policy](navigation.md#history-policy). A link in
 either pane of a pair opens that Note alone. The code-block Markdown preview
 and Current Plan document dialogs close when Task Detail is left, so a link
-followed from either leaves no dialog open. Task Markdown counts `/notes` paths
+followed from either leaves no dialog open. Task Markdown counts `/notes` and `/bots` paths
 among the Caffold paths it never treats as files, as the server's file-link
 resolution does. Links to Notes and [Browser view](#browser-view) stay in the
 current tab. Task Markdown opens other Caffold paths in a new tab. The Markdown
@@ -2888,7 +2907,7 @@ On/Off control; Off closes any active keyboard-navigation mode and leaves its
 keys unhandled. Settings Codex renders the shared status, runtime-restart, and
 update request snapshots, repair guidance, diagnostics, and intents for
 Refresh, restart, or update. The workspace Codex status lifecycle remains
-active across Tasks, Notes, and Settings route changes and owns the generations
+active across Tasks, Bots, Notes, and Settings route changes and owns the generations
 of those requests. The Codex page itself reads the update report, only while it
 is shown: on entry or foreground return, on Refresh, and after a restart or
 update finishes. Its request generation rejects reports invalidated by hiding

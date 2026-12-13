@@ -45,9 +45,9 @@ test("a finished command folds into the group beside it and only its frame chang
   });
   await openTask(page, task, [started(), prompt(), fmt, clippy]);
 
-  const conversation = page.locator("caffold-task-conversation");
+  const conversation = page.locator("caffold-conversation");
   const standalone = conversation.locator(
-    '.task-command > caffold-task-command[data-command-status="completed"]',
+    '.task-command > caffold-command[data-command-status="completed"]',
   );
   await expect(standalone).toHaveCount(1);
   const card = await rowGeometry(standalone);
@@ -57,7 +57,7 @@ test("a finished command folds into the group beside it and only its frame chang
     payload: { ...clippy.payload, status: "completed", exitCode: 0, durationMs: 3_400 },
   }, 2);
   const group = conversation.locator(
-    ".task-run-group > caffold-task-run-group",
+    ".task-run-group > caffold-run-group",
   );
   const summary = group.locator(".task-run-group-summary");
   await expect(group).toHaveCount(1);
@@ -77,7 +77,7 @@ test("a finished command folds into the group beside it and only its frame chang
   });
   await emitTaskEvent(page, cargoTest, 3);
   await expect(
-    conversation.locator('.task-command > caffold-task-command[data-command-status="inProgress"]'),
+    conversation.locator('.task-command > caffold-command[data-command-status="inProgress"]'),
   ).toHaveCount(1);
   await expect(summary).toContainText("Ran 2 commands");
   await emitTaskEvent(page, {
@@ -93,7 +93,7 @@ test("a finished command folds into the group beside it and only its frame chang
 
   await summary.click();
   await expect(group.locator(":scope > details")).toHaveAttribute("open", "");
-  const rows = group.locator(".task-run-group-item > caffold-task-command");
+  const rows = group.locator(".task-run-group-item > caffold-command");
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText("cargo fmt --check");
   await expect(rows.nth(2)).toContainText("Failed");
@@ -127,13 +127,13 @@ test("the empty thinking around commands folds in as rows as tall as a command",
   });
   await openTask(page, task, [started(), prompt(), opening, status, between, diff]);
 
-  const conversation = page.locator("caffold-task-conversation");
+  const conversation = page.locator("caffold-conversation");
   // One finished command is not a group yet: the thinking reads as it did.
   await expect(conversation.locator(".task-event-status")).toHaveCount(2);
   await expect(conversation.locator(".task-run-group")).toHaveCount(0);
   // A command with no duration still ends its View output at the row's edge.
   const card = conversation.locator(
-    '.task-command > caffold-task-command[data-command-status="completed"]',
+    '.task-command > caffold-command[data-command-status="completed"]',
   );
   expect(
     await card.evaluate((element) => {
@@ -151,7 +151,7 @@ test("the empty thinking around commands folds in as rows as tall as a command",
   }, 2);
   await emitTaskEvent(page, emptyThinking("t3", now + 2_500), 3);
   const group = conversation.locator(
-    ".task-run-group > caffold-task-run-group",
+    ".task-run-group > caffold-run-group",
   );
   await expect(group).toHaveCount(1);
   await expect(conversation.locator(".task-event-status")).toHaveCount(0);
@@ -217,9 +217,9 @@ test("an open group stays open when its finished turn folds into work details", 
     emptyThinking("closing", now + 2_500),
   ];
   await openTask(page, task, [started(), prompt(), ...work]);
-  const conversation = page.locator("caffold-task-conversation");
+  const conversation = page.locator("caffold-conversation");
   const activeGroup = conversation.locator(
-    ".task-run-group > caffold-task-run-group",
+    ".task-run-group > caffold-run-group",
   );
   await activeGroup.locator(".task-run-group-summary").click();
   await expect(activeGroup.locator(":scope > details")).toHaveAttribute("open", "");
@@ -242,16 +242,16 @@ test("an open group stays open when its finished turn folds into work details", 
     5,
   );
   await expect(conversation.locator(".task-run-group")).toHaveCount(0);
-  const workDetails = conversation.locator("caffold-task-work-details > details");
+  const workDetails = conversation.locator("caffold-work-details > details");
   await expect(workDetails.locator(".task-work-details-count")).toHaveText("1 update");
   await workDetails.locator(":scope > summary").click();
   await expect(workDetails.locator(".task-work-details-item")).toHaveCount(1);
   const group = workDetails.locator(
-    ".task-work-details-run-group > caffold-task-run-group",
+    ".task-work-details-run-group > caffold-run-group",
   );
   await expect(group.locator(":scope > details")).toHaveAttribute("open", "");
   await expect(
-    group.locator(".task-run-group-item > caffold-task-command"),
+    group.locator(".task-run-group-item > caffold-command"),
   ).toHaveCount(2);
 });
 
@@ -288,9 +288,9 @@ test("steering stays between command runs when a turn finishes and its history i
   const history = [...events, finalMessage(now + 5_000), turnCompleted(now + 6_000)];
   await emitTaskSync(page, taskDetail(completedTask, history, 2), 2);
 
-  const work = rows.locator("caffold-task-work-details");
+  const work = rows.locator("caffold-work-details");
   const summary = work.locator(":scope > details > summary");
-  const steer = work.locator("caffold-task-user-message");
+  const steer = work.locator("caffold-user-message");
   await expect(rows).toHaveCount(3);
   await expect(rows).toContainText(["Run the checks.", "3 updates", "The checks ran."]);
   await expect(steer).toBeHidden();
@@ -300,7 +300,7 @@ test("steering stays between command runs when a turn finishes and its history i
   const preview = steer.getByRole("button", { name: "Preview screen.png" });
   await preview.scrollIntoViewIfNeeded();
   await activateActionHint(page, /Preview screen\.png$/);
-  const dialog = page.locator("caffold-task-image-preview-dialog > caffold-task-content-dialog > dialog:modal");
+  const dialog = page.locator("caffold-image-preview-dialog > caffold-content-dialog > dialog:modal");
   await expect(dialog.locator("header p")).toHaveText("screen.png");
 
   await openTask(page, completedTask, history);
@@ -352,18 +352,18 @@ test("work details offer a folded group's rows to the keyboard only while it is 
   ];
   await openTask(page, task, events);
 
-  const conversation = page.locator("caffold-task-conversation");
-  const workDetails = conversation.locator("caffold-task-work-details > details");
+  const conversation = page.locator("caffold-conversation");
+  const workDetails = conversation.locator("caffold-work-details > details");
   await expect(workDetails.locator(".task-work-details-count")).toHaveText("3 updates");
   await activateActionHint(page, /Expand (?:Worked for|Work details)/);
   await expect(workDetails).toHaveAttribute("open", "");
   const group = workDetails.locator(
-    ".task-work-details-run-group > caffold-task-run-group",
+    ".task-work-details-run-group > caffold-run-group",
   );
   await expect(group).toContainText("Ran 3 commands");
   await expect(group).toContainText("1 failed");
   await expect(
-    workDetails.locator(".task-work-details-command > caffold-task-command"),
+    workDetails.locator(".task-work-details-command > caffold-command"),
   ).toHaveCount(1);
 
   let hints = await enterActionHints(page);
@@ -383,7 +383,7 @@ test("work details offer a folded group's rows to the keyboard only while it is 
     .nth(2)
     .getByRole("button", { name: "View output" })
     .click();
-  const commandOutput = page.locator("caffold-task-command-dialog > caffold-task-content-dialog");
+  const commandOutput = page.locator("caffold-command-dialog > caffold-content-dialog");
   await expect(commandOutput.locator(":scope > dialog")).toHaveAttribute("open", "");
   await expect(commandOutput).toContainText("intentionally-missing");
 });
@@ -426,13 +426,13 @@ test("a reader anchored on a command keeps their place when it folds into a grou
   ];
   await openTask(page, task, events);
 
-  const conversation = page.locator("caffold-task-conversation");
+  const conversation = page.locator("caffold-conversation");
   const scroller = conversation.locator(".task-conversation-scroll");
   await expect(conversation.locator(".task-assistant-message")).toHaveCount(16);
   await expect
     .poll(() =>
       conversation
-        .locator("caffold-task-markdown")
+        .locator("caffold-markdown")
         .evaluateAll((elements) =>
           elements.every((element) => element.dataset.renderState !== "loading")
         ),
@@ -455,7 +455,7 @@ test("a reader anchored on a command keeps their place when it folds into a grou
     payload: { ...build.payload, status: "completed", exitCode: 0 },
   }, 2);
   const groupEntry = conversation.locator(".task-run-group");
-  await expect(groupEntry.locator("caffold-task-run-group")).toContainText(
+  await expect(groupEntry.locator("caffold-run-group")).toContainText(
     "Ran 3 commands",
   );
   await expect(docsEntry).toHaveCount(0);
@@ -468,7 +468,7 @@ test("a reader anchored on a command keeps their place when it folds into a grou
   const summary = groupEntry.locator(".task-run-group-summary");
   await summary.click();
   await expect(
-    groupEntry.locator("caffold-task-run-group > details"),
+    groupEntry.locator("caffold-run-group > details"),
   ).toHaveAttribute("open", "");
   await expect.poll(offsetFromReading).toBeLessThan(1);
 });
@@ -496,11 +496,11 @@ test("finished tool calls fold into a group that reads as a group of commands do
     running,
   ]);
 
-  const conversation = page.locator("caffold-task-conversation");
+  const conversation = page.locator("caffold-conversation");
   const commandGroup = conversation
-    .locator(".task-run-group > caffold-task-run-group")
+    .locator(".task-run-group > caffold-run-group")
     .filter({ hasText: "Ran 2 commands" });
-  const standalone = conversation.locator(".task-tool-call > caffold-task-tool-call");
+  const standalone = conversation.locator(".task-tool-call > caffold-tool-call");
   await expect(commandGroup).toHaveCount(1);
   // One finished call is not a group yet, and a running one stays on its own.
   await expect(standalone).toHaveCount(2);
@@ -511,7 +511,7 @@ test("finished tool calls fold into a group that reads as a group of commands do
     payload: { ...running.payload, ...TOOL_CALLS.grokFinished },
   }, 2);
   const group = conversation
-    .locator(".task-run-group > caffold-task-run-group")
+    .locator(".task-run-group > caffold-run-group")
     .filter({ hasText: "Called" });
   const summary = group.locator(".task-run-group-summary");
   await expect(summary).toContainText("Called 2 tools");
@@ -534,14 +534,14 @@ test("finished tool calls fold into a group that reads as a group of commands do
   await commandGroup.locator(".task-run-group-summary").click();
   await summary.click();
   await expect(group.locator(":scope > details")).toHaveAttribute("open", "");
-  const rows = group.locator(".task-run-group-item > caffold-task-tool-call");
+  const rows = group.locator(".task-run-group-item > caffold-tool-call");
   await expect(rows).toHaveCount(4);
   await expect(rows.nth(0)).toContainText("create_note");
   await expect(rows.nth(2)).toHaveAttribute("data-tool-call-tone", "danger");
   // A call's row in the group reads as a command's row in its group: no frame
   // of its own, the same height, and the same edges.
   const commandRow = await rowGeometry(
-    commandGroup.locator(".task-run-group-item > caffold-task-command").first(),
+    commandGroup.locator(".task-run-group-item > caffold-command").first(),
   );
   for (let index = 0; index < 4; index += 1) {
     const row = await rowGeometry(rows.nth(index), "tool-call");
@@ -581,7 +581,7 @@ test("a command or other work between tool calls keeps them apart", { tag: "@ser
     toolCall("antigravityMcp", now + 6_000),
   ]);
 
-  const conversation = page.locator("caffold-task-conversation");
+  const conversation = page.locator("caffold-conversation");
   const entries = conversation.locator(".task-conversation > li");
   await expect(conversation.locator(".task-run-group")).toHaveCount(1);
   expect(
@@ -613,9 +613,9 @@ test("an open group of tool calls stays open in work details and offers each cal
   const read = toolCall("claudeRead", now + 1_000);
   const mcp = toolCall("claudeMcp", now + 2_000);
   await openTask(page, task, [started(), prompt(), read, mcp]);
-  const conversation = page.locator("caffold-task-conversation");
+  const conversation = page.locator("caffold-conversation");
   const activeGroup = conversation.locator(
-    ".task-run-group > caffold-task-run-group",
+    ".task-run-group > caffold-run-group",
   );
   await activeGroup.locator(".task-run-group-summary").click();
   await expect(activeGroup.locator(":scope > details")).toHaveAttribute("open", "");
@@ -639,11 +639,11 @@ test("an open group of tool calls stays open in work details and offers each cal
     5,
   );
   await expect(conversation.locator(".task-run-group")).toHaveCount(0);
-  const workDetails = conversation.locator("caffold-task-work-details > details");
+  const workDetails = conversation.locator("caffold-work-details > details");
   await expect(workDetails.locator(".task-work-details-count")).toHaveText("1 update");
   await activateActionHint(page, /Expand (?:Worked for|Work details)/);
   const group = workDetails.locator(
-    ".task-work-details-run-group > caffold-task-run-group",
+    ".task-work-details-run-group > caffold-run-group",
   );
   await expect(group.locator(":scope > details")).toHaveAttribute("open", "");
 
@@ -654,16 +654,16 @@ test("an open group of tool calls stays open in work details and offers each cal
   const code = await viewDetails.first().getAttribute("data-action-hint-code");
   await page.keyboard.type(code.toLowerCase());
 
-  const dialog = page.locator("caffold-task-tool-call-dialog > caffold-task-content-dialog > dialog");
+  const dialog = page.locator("caffold-tool-call-dialog > caffold-content-dialog > dialog");
   await expect(dialog).toBeVisible();
-  await expect(page.locator('caffold-task-tool-call-dialog [data-tool-call-dialog-section="input"] pre')).toHaveText(
+  await expect(page.locator('caffold-tool-call-dialog [data-tool-call-dialog-section="input"] pre')).toHaveText(
     JSON.stringify(TOOL_CALLS.claudeRead.input, null, 2),
   );
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(
     group
-      .locator(".task-run-group-item > caffold-task-tool-call")
+      .locator(".task-run-group-item > caffold-tool-call")
       .first()
       .getByRole("button", { name: "View details" }),
   ).toBeFocused();

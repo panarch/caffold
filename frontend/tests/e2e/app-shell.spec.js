@@ -232,7 +232,7 @@ test("Tasks and Notes resume their own documents and Back destinations", { tag: 
   await expect(heading).toHaveText("Inbox");
   await tasks.click();
   await page.locator(`.task-row[data-thread-id="${source.threadId}"]`).click();
-  const link = page.locator("caffold-task-conversation").getByRole("link", { name: "Storage beside Inbox" });
+  const link = page.locator("caffold-conversation").getByRole("link", { name: "Storage beside Inbox" });
   await link.click();
   await expect(page).toHaveURL("/notes/storage?beside=inbox");
   await expect(heading).toHaveText("Storage");
@@ -286,7 +286,7 @@ test("the Note Back button retraces Task links and preserves the Notes tab", { t
   const tasks = page.locator('.task-workspace-navigation button[data-workspace-mode="tasks"]');
   const notes = page.locator('.task-workspace-navigation button[data-workspace-mode="notes"]');
   const document = page.locator('caffold-note-document[data-note-side="primary"]');
-  const link = page.locator("caffold-task-conversation").getByRole("link", { name: "Storage decision" });
+  const link = page.locator("caffold-conversation").getByRole("link", { name: "Storage decision" });
 
   await page.goto("/notes/inbox");
   await expect(document.getByRole("button", { name: "Back to notes" })).toBeVisible();
@@ -336,7 +336,7 @@ test("the History API restores the same Note URL in either tab", { tag: ["@all-v
   await expect(heading).toHaveText("Storage");
   await tasks.click();
   await page.locator(`.task-row[data-thread-id="${source.threadId}"]`).click();
-  const link = page.locator("caffold-task-conversation").getByRole("link", { name: "Storage decision" });
+  const link = page.locator("caffold-conversation").getByRole("link", { name: "Storage decision" });
   await link.click();
   await expect(page).toHaveURL("/notes/storage");
   await expect(heading).toHaveText("Storage");
@@ -593,7 +593,7 @@ test("restores a Conversation above the visit's list from older History API entr
   }, conversation);
 
   await page.goto("/settings");
-  const link = page.locator("caffold-task-conversation").getByRole("link", { name: "Storage decision" });
+  const link = page.locator("caffold-conversation").getByRole("link", { name: "Storage decision" });
   await expect(link).toBeVisible();
   await expect(page).toHaveURL(conversation);
   await page.reload();

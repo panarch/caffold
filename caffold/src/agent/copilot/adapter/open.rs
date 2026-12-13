@@ -1,6 +1,7 @@
 //! Establish the native session, subscribing before create or resume emits its first event.
 
 use super::{Adapter, Live, native_mode};
+use crate::agent::role::bot_instructions;
 use crate::agent::{
     CAFFOLD_CLARIFICATION_FEEDBACK, CAFFOLD_SESSION_INSTRUCTIONS,
     copilot::{
@@ -120,7 +121,13 @@ impl Adapter {
 fn options(open: &OpenSession) -> CreateSessionOptions {
     let mut instructions =
         format!("{CAFFOLD_SESSION_INSTRUCTIONS}\n\n{CAFFOLD_CLARIFICATION_FEEDBACK}");
-    if open.first {
+    if open.bot {
+        instructions = format!(
+            "{}\n\n{}",
+            bot_instructions(open.first),
+            CAFFOLD_CLARIFICATION_FEEDBACK
+        );
+    } else if open.first {
         instructions.push_str(
             "\n\nOn the first ordinary user request, use the Caffold MCP server's rename_current_task \
              tool to give this Task a concise name for that work. Do this once, then continue the \

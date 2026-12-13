@@ -3664,7 +3664,7 @@ test("updates independent ranges live without replacing their DOM", { tag: "@all
   ).toBeVisible();
 
   const semanticProbe = await page.evaluate(async () => {
-    await customElements.whenDefined("caffold-task-composer");
+    await customElements.whenDefined("caffold-composer");
     const github = document.createElement("caffold-github-markdown");
     github.html = "<p>Conversation <code>code</code></p>";
     document.body.append(github);
@@ -3672,14 +3672,14 @@ test("updates independent ranges live without replacing their DOM", { tag: "@all
     const githubBody = github.shadowRoot.querySelector("p");
     const githubCode = github.shadowRoot.querySelector("code");
 
-    const composer = document.createElement("caffold-task-composer");
+    const composer = document.createElement("caffold-composer");
     composer.setContext({ mode: "create", cwd: "." });
     document.body.append(composer);
     // The Composer draws in its root, and its turn options in theirs.
     const textarea = composer.shadowRoot.querySelector("textarea");
     const modelButton = composer.shadowRoot
-      .querySelector("caffold-task-turn-options")
-      .shadowRoot.querySelector("caffold-task-model-picker")
+      .querySelector("caffold-turn-options")
+      .shadowRoot.querySelector("caffold-model-picker")
       .shadowRoot.querySelector(".task-model-button");
 
     const result = {
@@ -3862,13 +3862,13 @@ test("keeps mixed surfaces reflowed across appearance extremes", { tag: "@all-vi
   await setRange(range(settingsPage, "conversationTextPx"), 24);
   await setRange(range(settingsPage, "codeTextPx"), 24);
   const mixedMetrics = await page.evaluate(async () => {
-    await customElements.whenDefined("caffold-task-composer");
+    await customElements.whenDefined("caffold-composer");
     const host = document.createElement("section");
     host.style.cssText =
       "position:fixed;inset:0;z-index:100;background:var(--surface);overflow:auto;padding:1rem";
     document.body.append(host);
 
-    const approval = document.createElement("caffold-task-approval");
+    const approval = document.createElement("caffold-approval");
     approval.threadId = "appearance-preview";
     approval.request = {
       approvalId: "appearance-approval",
@@ -3879,7 +3879,7 @@ test("keeps mixed surfaces reflowed across appearance extremes", { tag: "@all-vi
     };
     host.append(approval);
 
-    const composer = document.createElement("caffold-task-composer");
+    const composer = document.createElement("caffold-composer");
     composer.setContext({ mode: "create", cwd: "." });
     host.append(composer);
 
@@ -3958,19 +3958,19 @@ test("keeps model picker chrome compact and scales it only with Interface", { ta
   const codeRange = range(settingsPage, "codeTextPx");
 
   await page.evaluate(async () => {
-    await customElements.whenDefined("caffold-task-composer");
+    await customElements.whenDefined("caffold-composer");
     const host = document.createElement("section");
     host.dataset.appearancePickerProbe = "";
     host.style.cssText =
       "position:fixed;inset:0;z-index:100;background:var(--surface);overflow:auto";
-    const composer = document.createElement("caffold-task-composer");
+    const composer = document.createElement("caffold-composer");
     composer.setContext({ mode: "create", cwd: "." });
     host.append(composer);
     document.body.append(host);
   });
 
   const composer = page.locator(
-    "[data-appearance-picker-probe] caffold-task-composer",
+    "[data-appearance-picker-probe] caffold-composer",
   );
   const modelButton = composer.getByRole("button", {
     name: /Choose model/,
@@ -4265,9 +4265,9 @@ async function modelPickerMetrics(composer) {
   return composer.evaluate((host) => {
     // The Composer draws in its root, and its turn options in theirs.
     const element = host.shadowRoot;
-    const turnOptions = element.querySelector("caffold-task-turn-options").shadowRoot;
-    const modelPicker = turnOptions.querySelector("caffold-task-model-picker").shadowRoot;
-    const permissionPicker = turnOptions.querySelector("caffold-task-permission-picker").shadowRoot;
+    const turnOptions = element.querySelector("caffold-turn-options").shadowRoot;
+    const modelPicker = turnOptions.querySelector("caffold-model-picker").shadowRoot;
+    const permissionPicker = turnOptions.querySelector("caffold-permission-picker").shadowRoot;
     const rootStyle = getComputedStyle(document.documentElement);
     const toolbar = element.querySelector(".task-composer-toolbar");
     const modelButton = modelPicker.querySelector(".task-model-button");

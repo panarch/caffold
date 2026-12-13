@@ -5,6 +5,7 @@ use super::{
     codex_permission_mode_name, codex_permission_modes, codex_turn_options, service_tier_for_speed,
     speed_from_service_tier,
 };
+use crate::agent::role::ConversationRole;
 use crate::agent::{
     AgentError, ApprovalDecision, Conversation, ConversationItem, Driver, NORMAL_SPEED,
     OpenedConversation, PermissionModes, PromptImage, TurnOptions, TurnPage, TurnRejected,
@@ -117,11 +118,13 @@ impl CodexThreadClient {
 
     pub(in crate::agent) async fn begin_conversation(
         &self,
+        role: ConversationRole,
         cwd: &str,
         agreed: &CodexTurnOptions,
     ) -> Result<StartedConversation, AgentError> {
         let started = self
-            .start_thread(
+            .start_thread_for(
+                role,
                 cwd,
                 agreed.permission_mode,
                 agreed

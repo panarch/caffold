@@ -12,28 +12,31 @@ import {
 } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
+import { cleanLogicalPath } from "../../task-format.js";
 import {
   type TaskStoreStatusSnapshot,
   taskStoreBlocksTaskOperations,
 } from "../../task-store-status.js";
-import { cleanLogicalPath } from "../task-format.js";
 import { copy } from "./task-create.locale.js";
-import "./composer.js";
-import type { CaffoldTaskComposer, ComposerSubmitDetail } from "./composer.js";
+import "../../components/(conversation)/composer.js";
+import type {
+  CaffoldComposer,
+  ComposerSubmitDetail,
+} from "../../components/(conversation)/composer.js";
 import "./directory-field.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import type { ComposerIntentDetail } from "../../components/(conversation)/composer.js";
+import { NORMAL_SPEED } from "../../components/(conversation)/turn-options.js";
 import type {
   TaskCreateIntentDetail,
   TaskStartIntent,
 } from "../../task-create-intent-event.js";
 import { TASK_CREATE_INTENT_EVENT } from "../../task-create-intent-event.js";
-import type { ComposerIntentDetail } from "./composer.js";
 import type {
   CaffoldTaskDirectoryField,
   DirectoryChosenDetail,
 } from "./directory-field.js";
 import { directoryPathDisplay, type ServerPaths } from "./directory-path.js";
-import { NORMAL_SPEED } from "./task-turn-options.js";
 
 import styles from "./task-create.css.js";
 
@@ -75,7 +78,7 @@ export class CaffoldTaskCreate extends CaffoldElement {
   private error: Error | null = null;
   private activeSubmissionId = "";
   private readonly hints = new ActionHints(this);
-  private readonly composerElement = new DrawnRef<CaffoldTaskComposer>(this);
+  private readonly composerElement = new DrawnRef<CaffoldComposer>(this);
   private readonly directoryElement = new DrawnRef<CaffoldTaskDirectoryField>(
     this,
   );
@@ -222,11 +225,11 @@ export class CaffoldTaskCreate extends CaffoldElement {
             </div>`
           : nothing
       }</div>
-      <caffold-task-composer
+      <caffold-composer
         ${drawn(this.composerElement)}
-        @caffold:task-composer-intent=${this.composerIntent}
-        @caffold:task-composer-submit=${this.composerSubmit}
-      ></caffold-task-composer>
+        @caffold:composer-intent=${this.composerIntent}
+        @caffold:composer-submit=${this.composerSubmit}
+      ></caffold-composer>
     `;
   }
 

@@ -1,0 +1,54 @@
+:host {
+  --task-detail-header-padding-inline: var(--interface-space-7);
+  --task-detail-header-title-size: var(--workspace-header-title-size);
+  display: grid;
+  min-height: 0;
+  height: 100%;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+:host([hidden]),
+[hidden] {
+  display: none;
+}
+.body {
+  grid-row: 2;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+  overflow: hidden;
+}
+caffold-conversation-pane {
+  height: 100%;
+}
+.body[data-browser] {
+  grid-row: 1 / -1;
+  --task-detail-floating-inset: var(--interface-space-6);
+  --task-detail-floating-button-size: 2.75rem;
+  --task-detail-floating-card-width: 25rem;
+  --task-detail-floating-card-height: 32.5rem;
+  --task-detail-floating-clearance: calc(
+    var(--task-detail-floating-button-size) +
+    2 *
+    var(--task-detail-floating-inset) +
+    env(safe-area-inset-bottom)
+  );
+}
+.body[data-browser] > caffold-floating-conversation {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+caffold-loading-text,
+[role="alert"] {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  font-size: var(--interface-meta-font-size);
+}
+[role="alert"] {
+  color: var(--danger);
+}

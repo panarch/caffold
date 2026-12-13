@@ -31,7 +31,7 @@ test("offers each suggested request as a button of its own under the answer", { 
   await seedSuggestedPromptTask(page, "thread_suggested_layout_" + testInfo.project.name);
   const answer = finalAnswer(page);
   const buttons = answer.locator(
-    ":scope > caffold-task-assistant-message-suggested-prompts > button",
+    ":scope > caffold-assistant-message-suggested-prompts > button",
   );
 
   await expect(buttons).toHaveText(SUGGESTED.map(({ label }) => label));
@@ -44,7 +44,7 @@ test("offers each suggested request as a button of its own under the answer", { 
     // The message draws in its own root, and the requests in theirs.
     const body = message.shadowRoot.querySelector(".task-assistant-message-body");
     const controls = [...message.shadowRoot
-      .querySelector("caffold-task-assistant-message-suggested-prompts")
+      .querySelector("caffold-assistant-message-suggested-prompts")
       .shadowRoot.querySelectorAll("button")];
     // The approval card's button in the same conversation, from its tokens.
     const reference = document.createElement("span");
@@ -162,10 +162,10 @@ test("locks the buttons while the Task cannot be reached", { tag: "@server-chang
 }) => {
   await seedSuggestedPromptTask(page, "thread_suggested_locked");
   const buttons = finalAnswer(page).locator(
-    "caffold-task-assistant-message-suggested-prompts > button",
+    "caffold-assistant-message-suggested-prompts > button",
   );
   const setTransport = (transportState) =>
-    page.locator("caffold-task-conversation").evaluate(
+    page.locator("caffold-conversation").evaluate(
       (conversation, state) =>
         conversation.setSnapshot({ ...conversation.snapshot, transportState: state }),
       transportState,
@@ -190,14 +190,14 @@ test("keeps a message that holds only suggestions", { tag: "@server-steady" }, a
   const answer = finalAnswer(page);
 
   await expect(
-    answer.locator("caffold-task-assistant-message-suggested-prompts > button"),
+    answer.locator("caffold-assistant-message-suggested-prompts > button"),
   ).toHaveText(SUGGESTED.map(({ label }) => label));
   await expect(answer.getByRole("button", { name: "Copy message" })).toBeHidden();
 });
 
 function finalAnswer(page) {
   return page.locator(
-    'caffold-tasks-page caffold-task-assistant-message[data-message-phase="final"]',
+    'caffold-tasks-page caffold-assistant-message[data-message-phase="final"]',
   );
 }
 
@@ -222,10 +222,10 @@ async function seedSuggestedPromptTask(page, threadId, { text = ANSWER } = {}) {
   );
   await page.goto("/tasks/" + scenario.threadId);
   await expect(
-    finalAnswer(page).locator("caffold-task-assistant-message-suggested-prompts"),
+    finalAnswer(page).locator("caffold-assistant-message-suggested-prompts"),
   ).toBeVisible();
   // The conversation settles its scroll once the answer's Markdown is drawn.
-  await expect(finalAnswer(page).locator("caffold-task-markdown")).toHaveAttribute(
+  await expect(finalAnswer(page).locator("caffold-markdown")).toHaveAttribute(
     "data-render-state",
     "markdown",
   );

@@ -3,6 +3,7 @@
 //! Each endpoint owns a separate binding map. Signed sessions retain the
 //! installation-local key contract across backend replacement.
 
+use crate::agent::role::{BotSessions, ConversationRole};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex as StdMutex, MutexGuard},
@@ -15,6 +16,7 @@ use super::{
 /// Bindings declared before a native session exists, each naming its Task.
 #[derive(Clone)]
 pub(crate) struct TaskMcpBindings {
+    pub(crate) bots: BotSessions,
     inner: Arc<TaskMcpBindingsInner>,
 }
 
@@ -27,6 +29,7 @@ struct TaskMcpBindingsInner {
 impl TaskMcpBindings {
     pub(crate) fn new(signer: McpSessionSigner) -> Self {
         Self {
+            bots: Default::default(),
             inner: Arc::new(TaskMcpBindingsInner {
                 bound: StdMutex::new(HashMap::new()),
                 signer,
@@ -77,6 +80,17 @@ impl TaskMcpBindings {
 }
 
 impl McpBindings for TaskMcpBindings {
+    fn conversation_role(&self, binding: &str, id: Option<&str>) -> ConversationRole {
+        match id {
+            Some(id) => self.bots.role(id),
+            None => self
+                .bound()
+                .get(binding)
+                .map(|id| self.bots.role(id))
+                .unwrap_or_default(),
+        }
+    }
+
     const RESOURCES: &'static [McpResource] = &[];
 
     /// The session an MCP `initialize` answers with, while the binding is bound.

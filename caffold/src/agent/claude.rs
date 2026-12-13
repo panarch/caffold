@@ -57,6 +57,7 @@ pub(crate) mod translate;
 
 use super::history::RecordedPage;
 use crate::agent::BackgroundWork;
+use crate::agent::role::{BotSessions, ConversationRole};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -140,6 +141,7 @@ pub(crate) enum ClaudeError {
 /// The agent Caffold drives when a Task belongs to Claude.
 #[derive(Clone)]
 pub(crate) struct ClaudeClient {
+    pub(crate) bots: BotSessions,
     inner: Arc<ClaudeClientInner>,
 }
 
@@ -602,6 +604,7 @@ impl ClaudeClient {
             starts
         };
         Self {
+            bots: Default::default(),
             inner: Arc::new(ClaudeClientInner {
                 runner,
                 starts,
@@ -691,16 +694,32 @@ impl ClaudeClient {
     /// the first prompt rather than preceding it — so a conversation is open the
     /// moment its session is attached, and what the agent says about itself
     /// arrives later as a settings report.
+    #[cfg(test)]
     pub(crate) async fn start_conversation(
         &self,
         cwd: &str,
         config_dir: Option<&str>,
         options: &ClaudeTurnOptions,
     ) -> Result<Conversation, ClaudeError> {
+        self.start_conversation_for(ConversationRole::Task, cwd, config_dir, options)
+            .await
+    }
+
+    pub(crate) async fn start_conversation_for(
+        &self,
+        role: ConversationRole,
+        cwd: &str,
+        config_dir: Option<&str>,
+        options: &ClaudeTurnOptions,
+    ) -> Result<Conversation, ClaudeError> {
         let id = uuid::Uuid::new_v4().to_string();
+        if role == ConversationRole::Bot {
+            self.bots.register(&id);
+        }
         let session = self
             .open_session(&id, cwd, config_dir, SessionStart::Fresh, options)
-            .await?;
+            .await
+            .inspect_err(|_| self.bots.forget(&id))?;
         Ok(self.conversation_of(&session).await)
     }
 

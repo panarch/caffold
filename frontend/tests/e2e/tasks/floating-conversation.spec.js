@@ -27,7 +27,7 @@ async function openWorkingTreeFile(page, options = {}) {
     .click();
   const viewer = taskReview.locator("caffold-review-file-viewer");
   await expect(viewer).toContainText("new planner behavior");
-  const floating = page.locator("caffold-task-detail-floating-conversation");
+  const floating = page.locator("caffold-floating-conversation");
   return {
     ...opened,
     viewer,
@@ -171,7 +171,7 @@ test("shows the conversation button only on screens that show a file", { tag: "@
   await tasksPage.getByRole("button", { name: "Conversation", exact: true }).click();
   await expect(openButton).toBeHidden();
   await expect(floating).toHaveAttribute("data-presentation", "docked");
-  await expect(page.locator("caffold-task-conversation")).toBeVisible();
+  await expect(page.locator("caffold-conversation")).toBeVisible();
 });
 
 test("opens the Task's own conversation over the file without moving the code", { tag: "@all-viewports" }, async ({
@@ -195,8 +195,8 @@ test("opens the Task's own conversation over the file without moving the code", 
   await expect(floating).toHaveAttribute("data-open", "");
   // The same Task area shows in the card, with its conversation awake.
   await expect(taskDetail).toHaveAttribute("data-floating-probe", "kept");
-  await expect(taskDetail.locator("caffold-task-conversation")).toBeVisible();
-  await expect(taskDetail.locator("caffold-task-composer")).toBeVisible();
+  await expect(taskDetail.locator("caffold-conversation")).toBeVisible();
+  await expect(taskDetail.locator("caffold-composer")).toBeVisible();
   // The person opened it to read, so their focus waits on its header, whose
   // title carries the conversation's icon.
   await expect(header).toBeFocused();
@@ -222,10 +222,10 @@ test("opens the Task's own conversation over the file without moving the code", 
     await expect(floating.locator(".floating-conversation-resize")).toHaveCount(0);
     // It covers the Detail header and the workspace's corner controls.
     expect(await hitTags(page, viewport.width / 2, cardBox.y + 30)).toContain(
-      "CAFFOLD-TASK-DETAIL-FLOATING-CONVERSATION",
+      "CAFFOLD-FLOATING-CONVERSATION",
     );
     expect(await hitTags(page, 24, cardBox.y + 30)).toContain(
-      "CAFFOLD-TASK-DETAIL-FLOATING-CONVERSATION",
+      "CAFFOLD-FLOATING-CONVERSATION",
     );
   } else {
     // A card at the bottom right of the Detail body. Until the person
@@ -274,7 +274,7 @@ test("opens at the end of the conversation, telling Task Detail once the card sh
       ]);
     });
   });
-  const scroller = page.locator("caffold-task-conversation .task-conversation-scroll");
+  const scroller = page.locator("caffold-conversation .task-conversation-scroll");
 
   await openButton.click();
   await expect(card).toBeVisible();
@@ -299,13 +299,13 @@ test("keeps the end of an open card when returning to the Conversation screen", 
   await page.getByRole("button", { name: "Show the conversation" }).click();
   const scroller = page.locator(".task-conversation-scroll");
   await expect(page.locator(".floating-conversation-card")).toBeVisible();
-  const answer = scroller.locator(".task-assistant-message caffold-task-markdown");
+  const answer = scroller.locator(".task-assistant-message caffold-markdown");
   await expect(answer).toHaveAttribute("data-render-state", "markdown");
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
 
   await page.getByRole("button", { name: "Conversation", exact: true }).click();
   await expect(page).toHaveURL(`/tasks/${task.threadId}`);
-  await expect(page.locator("caffold-task-detail-floating-conversation")).toHaveAttribute("data-presentation", "docked");
+  await expect(page.locator("caffold-floating-conversation")).toHaveAttribute("data-presentation", "docked");
   expect(await scroller.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(100);
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
 });
@@ -354,7 +354,7 @@ test("leaves Escape to a menu open in the card", { tag: "@server-steady" }, asyn
 
   await openButton.click();
   await expect(card).toBeVisible();
-  const options = taskDetail.locator(".task-follow-up-form caffold-task-turn-options");
+  const options = taskDetail.locator(".task-follow-up-form caffold-turn-options");
   await options.locator(".task-model-button").click();
   const menu = options.locator(".task-model-popover");
   await expect(menu).toBeVisible();
@@ -467,7 +467,7 @@ test("keeps the end of a phone's file list clear of the button", { tag: "@phone"
     scrollport.scrollTop = scrollport.scrollHeight;
   });
   const openButton = page
-    .locator("caffold-task-detail-floating-conversation")
+    .locator("caffold-floating-conversation")
     .getByRole("button", { name: "Show the conversation" });
   await expect(openButton).toBeVisible();
   const [lastBox, buttonBox] = await Promise.all([
@@ -483,7 +483,7 @@ async function cardOnTop(page, box) {
   const tags = await hitTags(page, box.x + box.width / 2, box.y + box.height / 2);
   const inDetail = tags[tags.indexOf("CAFFOLD-DETAIL-LAYOUT") + 1];
   return [
-    "CAFFOLD-TASK-DETAIL-FLOATING-CONVERSATION",
+    "CAFFOLD-FLOATING-CONVERSATION",
     "CAFFOLD-TASK-DETAIL",
   ].includes(inDetail);
 }

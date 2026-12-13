@@ -281,6 +281,9 @@ impl TaskRuntime {
             }
             AskedTool::ReadTaskName => self.current_task_name(thread_id).await,
             AskedTool::ReadTaskAgentSettings => self.current_task_agent_settings(thread_id).await,
+            AskedTool::ReadBotHistory(arguments) => {
+                self.read_bot_history(thread_id, arguments).await
+            }
             AskedTool::ReadTaskHistory(arguments) => {
                 self.read_task_history(thread_id, arguments).await
             }
@@ -428,7 +431,7 @@ impl TaskRuntime {
             ));
         }
         if let Some(lifecycle) = &self.lifecycle {
-            lifecycle.refresh_task_list();
+            lifecycle.refresh_conversation_list(thread_id);
         }
         Ok(format!("Renamed the current Caffold task to `{name}`."))
     }

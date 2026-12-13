@@ -813,11 +813,11 @@ test("draws its header the way the content dialogs draw theirs", { tag: "@all-vi
   await emitTaskDetailBootstrap(page, switcherTaskDetail(tasks[2]));
   await expect(page.locator(".task-conversation-pane")).toBeVisible();
 
-  const preview = page.locator("caffold-task-markdown-preview-dialog");
+  const preview = page.locator("caffold-markdown-preview-dialog");
   await preview.evaluate((element) =>
     element.openMarkdown({ markdown: "# Reference" }));
   const previewDialog = page.locator(
-    "caffold-task-markdown-preview-dialog > caffold-task-content-dialog > dialog",
+    "caffold-markdown-preview-dialog > caffold-content-dialog > dialog",
   );
   await expect(previewDialog).toBeVisible();
   const reference = await dialogHeaderGeometry(previewDialog, CONTENT_DIALOG_HEADER);
@@ -895,10 +895,10 @@ test("keeps the close button at the left edge of Arabic title-and-X dialogs", { 
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.locator(".task-conversation-pane")).toBeVisible();
 
-  const markdown = page.locator("caffold-task-markdown-preview-dialog");
+  const markdown = page.locator("caffold-markdown-preview-dialog");
   await markdown.evaluate((element) => element.openMarkdown({ markdown: "# Reference" }));
   const markdownDialog = page.locator(
-    "caffold-task-markdown-preview-dialog > caffold-task-content-dialog > dialog",
+    "caffold-markdown-preview-dialog > caffold-content-dialog > dialog",
   );
   await expect(markdownDialog).toBeVisible();
   const markdownHeader = await dialogHeaderGeometry(markdownDialog, CONTENT_DIALOG_HEADER);

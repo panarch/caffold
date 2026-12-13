@@ -22,15 +22,19 @@ import {
   directoryPathDisplay,
   type ServerPaths,
 } from "#tasks/components/directory-path.js";
-import "#tasks/components/task-status-chip.js";
-import type { ForceArchiveConfirmation } from "#tasks/(detail)/(task)/layout.js";
-import { formatTaskStatus, taskStatusView } from "#tasks/runtime-state.js";
+import "#app/pages/(task-workspace)/components/(conversation)/conversation-status-chip.js";
+import {
+  formatTaskStatus,
+  taskStatusView,
+} from "#app/pages/(task-workspace)/runtime-state.js";
 import {
   cleanRelativeTaskPath,
   sectionLabel,
   shortId,
-} from "#tasks/task-format.js";
-import { taskIdOf, taskRepositoryPath } from "#tasks/task-list-model.js";
+} from "#app/pages/(task-workspace)/task-format.js";
+import { taskIdOf } from "#app/pages/(task-workspace)/task-identity.js";
+import type { ForceArchiveConfirmation } from "#tasks/(detail)/(task)/layout.js";
+import { taskRepositoryPath } from "#tasks/task-list-model.js";
 import "./info/components/force-archive-dialog.js";
 import "./info/components/task-fork-dialog.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -185,10 +189,10 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
         title=${message(copy.statusLabel, { status: statusLabel })}
       >${
         showsStatus
-          ? html`<caffold-task-status-chip
+          ? html`<caffold-conversation-status-chip
               class="task-detail-status"
               .task=${task}
-            ></caffold-task-status-chip>`
+            ></caffold-conversation-status-chip>`
           : inlineIcon("Info", message(copy.taskDetails), "task-action-icon")
       }</button>
       <div

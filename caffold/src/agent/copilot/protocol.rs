@@ -22,6 +22,8 @@ pub(super) struct OpenSession {
     #[serde(default)]
     pub persist: bool,
     pub first: bool,
+    #[serde(default)]
+    pub bot: bool,
     pub binding: String,
     pub endpoint: String,
     pub settings: TurnOptions,

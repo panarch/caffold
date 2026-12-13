@@ -58,7 +58,7 @@ test("keeps mixed-direction Markdown list markers inside the conversation", { ta
   await fixture.seedCompletedTask();
   await page.goto(`/tasks/${fixture.threadId}`);
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  const markdown = page.locator(".task-assistant-message caffold-task-markdown");
+  const markdown = page.locator(".task-assistant-message caffold-markdown");
   const numbered = markdown.locator("ol");
   await expect(numbered).toBeVisible();
   const scroller = page.locator(".task-conversation-scroll");
@@ -93,7 +93,7 @@ test("places each Markdown quote border on its reading start", { tag: ["@all-vie
   const fixture = await installTaskLoopFixture(page, { completedAssistantResponse: source });
   await fixture.seedCompletedTask();
   await page.goto(`/tasks/${fixture.threadId}`);
-  const markdown = page.locator(".task-assistant-message caffold-task-markdown");
+  const markdown = page.locator(".task-assistant-message caffold-markdown");
   const arabic = markdown.locator("blockquote").filter({ hasText: "أحيانًا تكشف نافذة" });
   await expect(arabic).toHaveCSS("border-right-width", "3px");
   await expect(arabic).toHaveCSS("border-left-width", "0px");
@@ -130,7 +130,7 @@ test("keeps folded work before the final answer after a late unbound permission 
     { ...terminal, position: { anchorMs: answer.position.anchorMs + 2, index: 0 } },
   ];
   await page.goto(`/tasks/${scenario.threadId}`);
-  const conversation = page.locator("caffold-task-conversation");
+  const conversation = page.locator("caffold-conversation");
   const work = conversation.locator(".task-turn-work");
   const final = conversation.locator(".task-assistant-message").last();
   await expect(work).toHaveCount(1);
@@ -239,7 +239,7 @@ test("opens resolved Markdown file links through Task Review with native link se
   await expect(browserLink).not.toHaveAttribute("target", /.+/);
 
   const markdown = page.locator(
-    '.task-assistant-message caffold-task-markdown',
+    '.task-assistant-message caffold-markdown',
   ).filter({ hasText: "Planner line" });
   await expect(markdown).toHaveAttribute("data-render-state", "markdown");
   const planner = markdown.getByRole("link", { name: "Planner line" });
@@ -305,7 +305,7 @@ test("opens resolved Markdown file links through Task Review with native link se
   await markdown.evaluate((element) => {
     element.dataset.reconnectProbe = "preserved";
   });
-  await page.locator("caffold-task-conversation").evaluate((conversation) => {
+  await page.locator("caffold-conversation").evaluate((conversation) => {
     conversation.setSnapshot({
       ...conversation.snapshot,
       transportState: "reconnecting",
@@ -342,7 +342,7 @@ test("opens resolved Markdown file links through Task Review with native link se
   }, { threadId: scenario.threadId, liveFileLinks, liveMarkdownSource });
   await expect(markdown).toHaveAttribute("data-reconnect-probe", "preserved");
   const liveMarkdown = page.locator(
-    '.task-assistant-message caffold-task-markdown',
+    '.task-assistant-message caffold-markdown',
   ).filter({ hasText: "Live file" });
   await expect(liveMarkdown.getByRole("link", { name: "Live file" })).toHaveAttribute(
     "href",
@@ -518,7 +518,7 @@ test("owns final Markdown links without guessing fragments or stale bindings", {
   await page.goto(`/tasks/${scenario.threadId}`);
 
   const markdown = page.locator(
-    ".task-assistant-message caffold-task-markdown",
+    ".task-assistant-message caffold-markdown",
   ).filter({ hasText: "External docs" });
   await expect(markdown).toHaveAttribute("data-render-state", "markdown");
   const linkTargets = await page.locator("caffold-app-shell").evaluate(
@@ -759,7 +759,7 @@ function sourceLineIsVisible(row) {
 }
 
 function noteLinkMarkdown(page) {
-  return page.locator(".task-assistant-message caffold-task-markdown").filter({
+  return page.locator(".task-assistant-message caffold-markdown").filter({
     hasText: "Saved it as",
   });
 }
@@ -785,7 +785,7 @@ test("preserves ordered-list starts through Task Markdown sanitization", { tag: 
 
   const tasksPage = page.locator("caffold-tasks-page");
   const assistantMarkdown = tasksPage.locator(
-    '.task-assistant-message caffold-task-markdown',
+    '.task-assistant-message caffold-markdown',
   );
   await expect(assistantMarkdown).toHaveAttribute("data-render-state", "markdown");
   await expect(assistantMarkdown.locator("ol")).toHaveCount(3);
@@ -842,7 +842,7 @@ test("preserves ordered-list starts through Task Markdown sanitization", { tag: 
     ];
 
     for (const { id, markdown } of probes) {
-      const probe = document.createElement("caffold-task-markdown");
+      const probe = document.createElement("caffold-markdown");
       probe.dataset.testProbe = id;
       probe.hidden = true;
       probe.markdown = markdown;
@@ -850,12 +850,12 @@ test("preserves ordered-list starts through Task Markdown sanitization", { tag: 
     }
   });
 
-  const fifth = page.locator('caffold-task-markdown[data-test-probe="fifth"]');
+  const fifth = page.locator('caffold-markdown[data-test-probe="fifth"]');
   await expect(fifth).toHaveAttribute("data-render-state", "markdown");
   await expect(fifth.locator("ol")).toHaveAttribute("start", "5");
   expect(await fifth.locator("ol").evaluate((list) => list.start)).toBe(5);
 
-  const attributes = page.locator('caffold-task-markdown[data-test-probe="attributes"]');
+  const attributes = page.locator('caffold-markdown[data-test-probe="attributes"]');
   await expect(attributes).toHaveAttribute("data-render-state", "markdown");
   expect(
     await attributes.locator("ol").evaluateAll((lists) =>
@@ -884,7 +884,7 @@ test("preserves ordered-list starts through Task Markdown sanitization", { tag: 
   ).toEqual(["dir"]);
 
   const listFeatures = page.locator(
-    'caffold-task-markdown[data-test-probe="list-features"]',
+    'caffold-markdown[data-test-probe="list-features"]',
   );
   await expect(listFeatures).toHaveAttribute("data-render-state", "markdown");
   await expect(listFeatures.locator("ol > li")).toHaveCount(2);
@@ -937,7 +937,7 @@ test("names the work an agent did that Caffold draws no surface for", { tag: "@a
   await page.goto(`/tasks/${scenario.threadId}`);
   const tasksPage = page.locator("caffold-tasks-page");
   const workSummary = tasksPage.locator(
-    "caffold-task-work-details > details > summary",
+    "caffold-work-details > details > summary",
   );
   await workSummary.scrollIntoViewIfNeeded();
   await page.mouse.move(0, 0);
@@ -980,7 +980,7 @@ test("names the work an agent did that Caffold draws no surface for", { tag: "@a
 
   // Each printed output of the open work scrolls as a surface of its own.
   const surfaceLabels = await tasksPage
-    .locator("caffold-task-conversation")
+    .locator("caffold-conversation")
     .evaluate((conversation) =>
       conversation.scrollSurfaceScope().surfaces.map(({ label }) => label),
     );
@@ -1023,10 +1023,10 @@ test("shows a prompt as the characters a person typed", { tag: "@all-viewports" 
   const bubble = userMessage.locator(".task-user-message-content");
   const promptText = userMessage.locator(".task-user-message-text");
   await expect(
-    tasksPage.locator('.task-assistant-message caffold-task-markdown'),
+    tasksPage.locator('.task-assistant-message caffold-markdown'),
   ).toHaveAttribute("data-render-state", "markdown");
 
-  await expect(userMessage.locator("caffold-task-markdown")).toHaveCount(0);
+  await expect(userMessage.locator("caffold-markdown")).toHaveCount(0);
   expect(await promptText.evaluate((element) => element.textContent)).toBe(prompt);
   expect(
     await promptText.evaluate((element) => ({
@@ -1072,7 +1072,7 @@ test("renders an agent message that ends where its text ends", { tag: "@all-view
   await page.goto(`/tasks/${scenario.threadId}`);
   const tasksPage = page.locator("caffold-tasks-page");
   await expect(
-    tasksPage.locator('.task-assistant-message caffold-task-markdown'),
+    tasksPage.locator('.task-assistant-message caffold-markdown'),
   ).toHaveAttribute("data-render-state", "markdown");
 
   const edges = await tasksPage.locator(
@@ -1103,7 +1103,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
     "The planner changes are ready to review.",
   );
   const assistantMarkdown = tasksPage.locator(
-    '.task-assistant-message caffold-task-markdown',
+    '.task-assistant-message caffold-markdown',
   );
   await expect(assistantMarkdown).toHaveAttribute("data-render-state", "markdown");
   await expect(assistantMarkdown.locator("h2")).toHaveText("Review ready");
@@ -1125,7 +1125,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
     )
     .toBe(true);
   await tasksPage.evaluate(() => {
-    const probe = document.createElement("caffold-task-markdown");
+    const probe = document.createElement("caffold-markdown");
     probe.id = "unsafe-markdown-probe";
     probe.hidden = true;
     probe.markdown = "[unsafe](javascript:alert(1))";
@@ -1137,7 +1137,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
   await expect(tasksPage.locator(".task-assistant-message")).toHaveCount(1);
   await expect(
     tasksPage.locator(
-      '.task-assistant-message caffold-task-assistant-message[data-message-phase="final"]',
+      '.task-assistant-message caffold-assistant-message[data-message-phase="final"]',
     ),
   ).toHaveCount(1);
   await expect(tasksPage.locator(".task-assistant-message")).not.toContainText(
@@ -1147,11 +1147,11 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
   // The two commands in a row fold into one group, which counts as one.
   await expect(tasksPage.locator(".task-turn-work")).toContainText("6 updates");
   await expect(
-    tasksPage.locator("caffold-task-work-details > details"),
+    tasksPage.locator("caffold-work-details > details"),
   ).not.toHaveAttribute("open", "");
   await expect
     .poll(() =>
-      page.locator("caffold-task-conversation").evaluate((conversation) => {
+      page.locator("caffold-conversation").evaluate((conversation) => {
         const work = conversation.shadowRoot.querySelector(".task-turn-work");
         const assistant = conversation.shadowRoot.querySelector(".task-assistant-message");
         const position = work && assistant ? work.compareDocumentPosition(assistant) : 0;
@@ -1161,7 +1161,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
     .toBe(true);
   await expect(tasksPage.locator(".task-work-details-item")).toHaveCount(6);
   await expect(tasksPage.locator(".task-work-details-item").first()).not.toBeVisible();
-  const workDetails = tasksPage.locator("caffold-task-work-details > details");
+  const workDetails = tasksPage.locator("caffold-work-details > details");
   const workSummary = workDetails.locator(":scope > summary");
   await workSummary.scrollIntoViewIfNeeded();
   const conversationScroller = await page.locator(".task-conversation-scroll").elementHandle();
@@ -1183,15 +1183,15 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
     "Run focused tests",
   );
   const commandGroup = tasksPage.locator(
-    ".task-work-details-run-group > caffold-task-run-group > details",
+    ".task-work-details-run-group > caffold-run-group > details",
   );
   await commandGroup.locator(":scope > summary").click();
   await expect(commandGroup).toHaveAttribute("open", "");
   const completedCommand = commandGroup.locator(
-    '.task-run-group-item:has(> caffold-task-command[data-command-status="completed"])',
+    '.task-run-group-item:has(> caffold-command[data-command-status="completed"])',
   );
   const completedCommandRow = completedCommand.locator(
-    "caffold-task-command",
+    "caffold-command",
   );
   const completedCommandAction = completedCommandRow.getByRole("button", {
     name: "View output",
@@ -1212,7 +1212,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
     (element) => element.getBoundingClientRect().height,
   );
   await completedCommandAction.click();
-  const commandOutput = tasksPage.locator("caffold-task-command-dialog > caffold-task-content-dialog");
+  const commandOutput = tasksPage.locator("caffold-command-dialog > caffold-content-dialog");
   const commandDialog = commandOutput.locator(":scope > dialog");
   const commandDialogClose = commandDialog.getByRole("button", {
     name: "Close command output",
@@ -1320,10 +1320,10 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
   });
 
   const failedCommand = commandGroup.locator(
-    '.task-run-group-item:has(> caffold-task-command[data-command-status="failed"])',
+    '.task-run-group-item:has(> caffold-command[data-command-status="failed"])',
   );
   const failedCommandRow = failedCommand.locator(
-    "caffold-task-command",
+    "caffold-command",
   );
   const failedCommandAction = failedCommandRow.getByRole("button", {
     name: "View output",
@@ -1382,9 +1382,9 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
   );
   await stabilizeDynamicText(page);
   await captureReviewScreenshot(page, testInfo, "tasks-work-details");
-  await tasksPage.locator("caffold-task-work-details > details > summary").click();
+  await tasksPage.locator("caffold-work-details > details > summary").click();
   await expect(
-    tasksPage.locator("caffold-task-work-details > details"),
+    tasksPage.locator("caffold-work-details > details"),
   ).not.toHaveAttribute("open", "");
   await expect(tasksPage.locator(".task-approval-card")).toHaveCount(0);
   await expect(tasksPage.locator(".task-follow-up-form")).toBeVisible();
@@ -1744,7 +1744,7 @@ test("shows the turn's time on an answer the provider did not time", { tag: "@se
   await page.goto(`/tasks/${scenario.threadId}`);
 
   const answer = page.locator(
-    "li.task-assistant-message caffold-task-assistant-message",
+    "li.task-assistant-message caffold-assistant-message",
   );
 
   await expect(
@@ -1787,12 +1787,12 @@ async function openTaskForStreaming(page, threadId) {
   await scenario.seedCompletedTask();
   await page.goto(`/tasks/${threadId}`);
   await expect(
-    page.locator('.task-assistant-message caffold-task-markdown').first(),
+    page.locator('.task-assistant-message caffold-markdown').first(),
   ).toHaveAttribute("data-render-state", "markdown");
   const message = page
     .locator("li.task-assistant-message")
     .filter({ hasText: "Growing answer" });
-  return message.locator("caffold-task-markdown");
+  return message.locator("caffold-markdown");
 }
 
 test("keeps the blocks an agent message has finished while the rest is still written", { tag: "@server-changes" }, async ({
@@ -1816,7 +1816,7 @@ test("keeps the blocks an agent message has finished while the rest is still wri
     window.__growingMarkdownNodes = {
       paragraph: body.querySelector("p"),
       link: body.querySelector("a"),
-      codeBlock: body.querySelector("caffold-task-code-block"),
+      codeBlock: body.querySelector("caffold-code-block"),
     };
     return Object.values(window.__growingMarkdownNodes).every(Boolean);
   });
@@ -1834,13 +1834,13 @@ test("keeps the blocks an agent message has finished while the rest is still wri
     return {
       paragraph: body.querySelector("p") === nodes.paragraph,
       link: body.querySelector("a") === nodes.link,
-      codeBlock: body.querySelector("caffold-task-code-block") === nodes.codeBlock,
+      codeBlock: body.querySelector("caffold-code-block") === nodes.codeBlock,
     };
   })).toEqual({ paragraph: true, link: true, codeBlock: true });
   // What was drawn piece by piece is what the whole text draws at once, apart
   // from the pieces added text arrives in and the line breaks between blocks.
   expect(await markdown.evaluate(async (element, text) => {
-    const whole = document.createElement("caffold-task-markdown");
+    const whole = document.createElement("caffold-markdown");
     whole.setAttribute("thread-id", element.getAttribute("thread-id"));
     whole.setAttribute("code-block-controls", "");
     whole.markdown = text;
@@ -1897,8 +1897,8 @@ async function recordArrivals(markdown) {
               text: arriving.textContent,
               animation: getComputedStyle(arriving).animationName,
               code: Boolean(
-                arriving.closest("pre, caffold-task-code-block")
-                  || arriving.querySelector("pre, caffold-task-code-block"),
+                arriving.closest("pre, caffold-code-block")
+                  || arriving.querySelector("pre, caffold-code-block"),
               ),
             });
           }
@@ -2003,7 +2003,7 @@ test("keeps code and finished messages from fading", { tag: "@server-changes" },
   const markdown = await openTaskForStreaming(page, threadId);
   // A finished message is drawn whole, without fading.
   expect(await page
-    .locator(".task-assistant-message caffold-task-markdown")
+    .locator(".task-assistant-message caffold-markdown")
     .first()
     .evaluate((element) => element.shadowRoot.querySelectorAll("[data-piece], [data-arriving]").length),
   ).toBe(0);
@@ -2014,7 +2014,7 @@ test("keeps code and finished messages from fading", { tag: "@server-changes" },
   await expect(markdown).toContainText("Growing answer with code:");
   const arrivals = await recordArrivals(markdown);
   await write(`${intro}\`\`\`rust\nfn one() {}\n`);
-  await expect(markdown.locator("caffold-task-code-block pre code")).toHaveText("fn one() {}\n");
+  await expect(markdown.locator("caffold-code-block pre code")).toHaveText("fn one() {}\n");
   await write(`${intro}\`\`\`rust\nfn one() {}\nfn two() {}\n\`\`\`\n\nAfter the code.`);
   await expect(markdown).toContainText("After the code.");
   const arrived = await arrivals();
@@ -2053,7 +2053,7 @@ test("keeps writing into the same code block while its fence is open", { tag: "@
   const { write } = await streamAgentMessage(page, threadId);
   const opening = "Growing answer with code:\n\n```rust\nfn one() {}\n";
   await write(opening);
-  const codeBlock = markdown.locator("caffold-task-code-block");
+  const codeBlock = markdown.locator("caffold-code-block");
   await expect(codeBlock).toHaveCount(1);
   await expect(codeBlock.locator("pre code")).toHaveText("fn one() {}\n");
   await codeBlock.locator('button[data-code-action="wrap"]').click();
@@ -2109,7 +2109,7 @@ test("draws Korean emphasis and the unfinished emphasis that ends a message", { 
   });
   await scenario.seedCompletedTask();
   await page.goto(`/tasks/${scenario.threadId}`);
-  const markdown = page.locator(".task-assistant-message caffold-task-markdown");
+  const markdown = page.locator(".task-assistant-message caffold-markdown");
   await expect(markdown).toHaveAttribute("data-render-state", "markdown");
 
   await expect(markdown.locator("strong")).toHaveText(["중요.", "cargo test", "참고"]);
@@ -2147,7 +2147,7 @@ test("passes only the raw HTML Task Markdown keeps", { tag: "@server-steady" }, 
   });
   await scenario.seedCompletedTask();
   await page.goto(`/tasks/${scenario.threadId}`);
-  const markdown = page.locator(".task-assistant-message caffold-task-markdown");
+  const markdown = page.locator(".task-assistant-message caffold-markdown");
   await expect(markdown).toHaveAttribute("data-render-state", "markdown");
 
   await expect(markdown.locator("td br")).toHaveCount(1);
@@ -2181,7 +2181,7 @@ test("shows the loading notice plainly until the Markdown renderer arrives", { t
   });
   await scenario.seedCompletedTask();
   await page.goto(`/tasks/${scenario.threadId}`);
-  const markdown = page.locator(".task-assistant-message caffold-task-markdown");
+  const markdown = page.locator(".task-assistant-message caffold-markdown");
   await expect(markdown).toHaveAttribute("data-render-state", "loading");
   expect(await markdown.evaluate((element) => {
     const style = getComputedStyle(
@@ -2222,7 +2222,7 @@ test("keeps its end when Markdown replaces the loading notice there", { tag: ["@
   await scenario.seedCompletedTask();
   await page.goto(`/tasks/${scenario.threadId}`);
   const scroller = page.locator(".task-conversation-scroll");
-  const answer = page.locator(".task-assistant-message caffold-task-markdown");
+  const answer = page.locator(".task-assistant-message caffold-markdown");
   await expect(answer).toHaveAttribute("data-render-state", "loading");
   await expect.poll(() => picturesDrawn(scroller)).toBe(true);
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
@@ -2249,7 +2249,7 @@ test("keeps the reader's newer position when prepended Markdown finishes", { tag
   });
   try {
     await page.goto(`/tasks/${scenario.threadId}`);
-    const transcript = page.locator("caffold-task-conversation");
+    const transcript = page.locator("caffold-conversation");
     const row = (id) => transcript.locator(`.task-event[data-event-id="${id}"]`);
     const readRow = (anchor) => anchor.evaluate((element) => {
       const scroller = element.closest(".task-conversation-scroll");
@@ -2267,7 +2267,7 @@ test("keeps the reader's newer position when prepended Markdown finishes", { tag
     await transcript.evaluate((element, event) => element.setSnapshot({
       ...element.snapshot, events: [event, ...element.snapshot.events], updateKind: "prepend",
     }), older);
-    const markdown = transcript.locator("caffold-task-markdown");
+    const markdown = transcript.locator("caffold-markdown");
     await expect(markdown).toHaveAttribute("data-render-state", "loading");
     expect(Math.abs(await offset(row("read-6")) - firstOffset)).toBeLessThan(1);
 
@@ -2308,8 +2308,8 @@ test("keeps a visible prompt still when an earlier answer grows and shrinks", { 
     scenario.eventRecord("later", "user_message", "Latest prompt", { text: "The prompt I am reading." }, 3),
   ];
   await page.goto(`/tasks/${scenario.threadId}`);
-  const conversation = page.locator("caffold-task-conversation");
-  await expect(conversation.locator("caffold-task-markdown")).toHaveAttribute("data-render-state", "markdown");
+  const conversation = page.locator("caffold-conversation");
+  await expect(conversation.locator("caffold-markdown")).toHaveAttribute("data-render-state", "markdown");
   const later = conversation.locator('[data-event-id="later"]');
   await expect(later).toBeInViewport();
   await page.evaluate(() => document.fonts.ready);
@@ -2373,7 +2373,7 @@ test("opens only rows appended to the same history and respects reduced motion",
   const second = message("second", 2);
   scenario.events = [first, second];
   await page.goto(`/tasks/${scenario.threadId}`);
-  const conversation = page.locator("caffold-task-conversation");
+  const conversation = page.locator("caffold-conversation");
   await expect(conversation.locator(".task-event").last()).toHaveText(/second/);
   const arrivals = (events) => conversation.evaluate((owner, events) => {
     owner.setSnapshot({ ...owner.snapshot, events, updateKind: "live" });
@@ -2498,23 +2498,23 @@ test("narrows its rows by the conversation column's width, not the window's", { 
   await page.goto(`/tasks/${threadId}?cwd=src`);
   await emitTaskDetailBootstrap(page, detail);
 
-  const conversation = page.locator("caffold-task-conversation");
+  const conversation = page.locator("caffold-conversation");
   const workDetails = conversation.locator(
-    `.task-turn-work[data-turn-id="${doneTurnId}"] caffold-task-work-details > details`,
+    `.task-turn-work[data-turn-id="${doneTurnId}"] caffold-work-details > details`,
   );
   await workDetails.locator(":scope > summary").click();
   const group = workDetails.locator(
-    ".task-work-details-run-group > caffold-task-run-group > details",
+    ".task-work-details-run-group > caffold-run-group > details",
   );
   await group.locator(":scope > summary").click();
   const rowMeta = conversation
-    .locator(".task-command > caffold-task-command")
+    .locator(".task-command > caffold-command")
     .locator(".task-command-summary-meta");
   const groupMeta = group
-    .locator(".task-run-group-item caffold-task-command")
+    .locator(".task-run-group-item caffold-command")
     .first()
     .locator(".task-command-summary-meta");
-  const working = conversation.locator("caffold-task-active-turn");
+  const working = conversation.locator("caffold-active-turn");
   await expect(rowMeta).toBeVisible();
   await expect(groupMeta).toBeVisible();
   await expect(working).toBeVisible();
@@ -2530,7 +2530,7 @@ test("narrows its rows by the conversation column's width, not the window's", { 
         );
       }),
     bubble: await conversation
-      .locator("caffold-task-user-message .task-user-message-content")
+      .locator("caffold-user-message .task-user-message-content")
       .first()
       .evaluate((content) => getComputedStyle(content).maxWidth),
     rowMeta: await rowMeta.isVisible(),
@@ -2581,7 +2581,7 @@ test("stacks a prompt's pictures one under another at every column width", { tag
 }) => {
   await openCompletedTaskForReview(page);
   const pictures = page
-    .locator("caffold-task-conversation caffold-task-user-message caffold-task-message-attachments")
+    .locator("caffold-conversation caffold-user-message caffold-message-attachments")
     .first();
   await expect(pictures.locator(".task-message-attachment")).toHaveCount(2);
   const layout = () => pictures.evaluate((host) => {

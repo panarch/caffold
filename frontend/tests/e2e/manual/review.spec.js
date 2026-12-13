@@ -57,10 +57,10 @@ for (const theme of ["light", "dark"]) {
         .click();
       await review.getByRole("button", { name: "Source", exact: true }).click();
       await expect(review.locator("caffold-code-viewer")).toContainText("box-sizing: border-box;");
-      const conversation = page.locator("caffold-task-detail-floating-conversation");
+      const conversation = page.locator("caffold-floating-conversation");
       await conversation.getByRole("button", { name: "Show the conversation" }).click();
       await expect(conversation.locator(".floating-conversation-card")).toBeVisible();
-      await expect(page.locator("caffold-task-detail caffold-task-conversation"))
+      await expect(page.locator("caffold-task-detail caffold-conversation"))
         .toContainText("Dark theme is ready to review");
       await expect(review.locator("caffold-code-viewer")).toBeVisible();
       const prompt = page.locator("caffold-task-detail .task-follow-up-form textarea");

@@ -15,6 +15,7 @@ use file_links::{TaskFileLink, TaskFileLinkResolver};
 
 use super::runtime::WorktreeContinuationStatus;
 use super::{
+    bots,
     events::{
         TaskEventPosition, TaskEventPublication, TaskEventRecord, TaskEvents, TaskHistoryCursor,
         TaskHistoryPage, compose_pending_approval_events, sort_task_events, task_event_turn_id,
@@ -23,7 +24,7 @@ use super::{
     presence::{active_record, moved_refusal},
     projection::{
         ResolvedTaskCwd, TaskRecord, apply_managed_task_metadata, apply_turn_states_projection,
-        project_managed_worktree_cwd, task_record_from_conversation,
+        project_managed_worktree_cwd, resolve_conversation_cwd, task_record_from_conversation,
     },
     runtime::{TaskAgent, TaskRuntime, TaskRuntimeSignal},
     sync::TaskSync,
@@ -46,7 +47,7 @@ pub(super) const TASK_DETAIL_TURNS_PAGE_SIZE: usize = 8;
 /// The most events one Task Detail answer carries, whatever a turn holds.
 pub(super) const TASK_DETAIL_EVENT_LIMIT: usize = 100;
 
-type RefreshTaskList = Arc<dyn Fn() + Send + Sync>;
+type RefreshTaskList = Arc<dyn Fn(&str) + Send + Sync>;
 
 #[derive(Clone)]
 pub(in crate::app::tasks) struct DetailContext {
@@ -276,7 +277,7 @@ impl DetailContext {
         events: TaskEvents,
         sync: TaskSync<TaskDetailPublication>,
         shutdown: broadcast::Sender<()>,
-        refresh_task_list: impl Fn() + Send + Sync + 'static,
+        refresh_task_list: impl Fn(&str) + Send + Sync + 'static,
     ) -> Self {
         Self {
             file_links: TaskFileLinkResolver::new(fs.clone()),
@@ -525,7 +526,7 @@ impl DetailContext {
                 self.broadcast_error(thread_id, ApiError::from(error).into_error_body())
                     .await;
                 if gone {
-                    (self.refresh_task_list)();
+                    (self.refresh_task_list)(thread_id);
                 }
                 return;
             }
@@ -542,7 +543,7 @@ impl DetailContext {
                 self.broadcast_error(thread_id, ApiError::from(error).into_error_body())
                     .await;
                 if gone {
-                    (self.refresh_task_list)();
+                    (self.refresh_task_list)(thread_id);
                 }
                 return;
             }
@@ -587,11 +588,21 @@ impl DetailContext {
         let mut events = page.map(|page| page.events).unwrap_or_default();
         let owned_extent = (owns_extent && !history_loading && (!older_page || !events.is_empty()))
             .then(|| history_extent(&events, older_page));
-        let conversation = snapshot
+        let mut conversation = snapshot
             .conversation
             .expect("conversation metadata was checked above");
-        self.check_worktree(&thread_id).await?;
-        let (conversation, resolved_cwd) = self.project_managed_worktree_cwd(conversation)?;
+        let managed = self.store_get(&thread_id).await?;
+        let bot_id = bots::bot_id(&self.store, &thread_id).await?;
+        let (conversation, resolved_cwd) = if bot_id.is_some()
+            && let Some(row) = &managed
+        {
+            conversation.cwd = self.runtime.working_directory(row).await?;
+            let cwd = resolve_conversation_cwd(&self.fs, &conversation);
+            (conversation, cwd)
+        } else {
+            self.check_worktree(&thread_id).await?;
+            self.project_managed_worktree_cwd(conversation)?
+        };
         let pending_approvals = self.runtime.approval_events(&thread_id).await;
         events = compose_pending_approval_events(events, pending_approvals.clone());
         sort_task_events(&mut events);
@@ -604,8 +615,8 @@ impl DetailContext {
         apply_turn_states_projection(&mut task, &turn_states);
         let (mut events, events_range, next_cursor) =
             window_detail_events(events, owned_extent, &cursor, older_turns);
-        let managed = self.store_get(&thread_id).await?;
         if let Some(current) = managed {
+            task.bot_id = bot_id;
             apply_managed_task_metadata(&mut task, &current);
             let (projected_events, file_links) = self.file_links.project_task(&task, &events).await;
             events = projected_events;
@@ -3773,6 +3784,7 @@ mod request_tests {
             event_reset_revision: 0,
             event_epoch: None,
             task: Some(TaskRecord {
+                bot_id: None,
                 id: thread_id.to_string(),
                 thread_id: thread_id.to_string(),
                 conversation_available: true,

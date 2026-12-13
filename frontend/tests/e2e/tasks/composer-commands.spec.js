@@ -274,7 +274,7 @@ test("stands the Current Plan strip above the hint, which takes a line of its ow
   const { form, prompt, hint } = await openTask(page);
   const panel = form.locator(".task-composer-panel");
   const strip = page.locator(
-    "caffold-task-detail:not([hidden]) caffold-task-current-plan .task-current-plan-strip",
+    "caffold-task-detail:not([hidden]) caffold-current-plan .task-current-plan-strip",
   );
   await expect(strip).toBeVisible();
 
@@ -413,7 +413,7 @@ test("puts each description under its name on a phone", { tag: "@phone" }, async
   expect(placement).toEqual({ below: true, sameStart: true });
   const menuBox = await menu.boundingBox();
   const panelBox = await page
-    .locator("caffold-task-detail:not([hidden]) caffold-task-composer:not([hidden]) .task-composer-panel")
+    .locator("caffold-task-detail:not([hidden]) caffold-composer:not([hidden]) .task-composer-panel")
     .boundingBox();
   expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(panelBox.y);
 });
@@ -465,7 +465,7 @@ async function openTask(page, commands = COMMANDS) {
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, detail);
   const composer = page.locator(
-    "caffold-task-detail:not([hidden]) caffold-task-composer:not([hidden])",
+    "caffold-task-detail:not([hidden]) caffold-composer:not([hidden])",
   );
   const form = composer.locator('form[data-task-form="follow-up"]');
   await expect(form).toBeVisible();
@@ -475,8 +475,8 @@ async function openTask(page, commands = COMMANDS) {
     detail,
     form,
     prompt,
-    menu: composer.locator("caffold-task-command-menu"),
-    hint: composer.locator("caffold-task-command-hint"),
+    menu: composer.locator("caffold-command-menu"),
+    hint: composer.locator("caffold-command-hint"),
     status: composer.locator(".task-composer-command-status"),
   };
 }

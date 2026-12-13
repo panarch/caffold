@@ -64,6 +64,7 @@
 .task-workspace-master-pane,
 .task-workspace-detail-pane,
 .task-workspace-detail-pane > caffold-tasks-page,
+.task-workspace-detail-pane > caffold-bots-page,
 .task-workspace-detail-pane > caffold-notes-workspace,
 .task-workspace-detail-pane > caffold-settings-workspace {
   min-width: 0;
@@ -111,6 +112,7 @@
 }
 
 .task-workspace-master-pane > caffold-task-navigator,
+.task-workspace-master-pane > caffold-bot-navigator,
 .task-workspace-master-pane > caffold-notes-navigator,
 .task-workspace-master-pane > caffold-settings-navigator {
   min-height: 0;
@@ -386,6 +388,9 @@
   }
 
   /* A Task screen keeps the bottom edge for its own controls. */
+  :host([data-workspace-mode="bots"][data-workspace-detail-open])
+    .task-workspace-master-detail
+    > caffold-task-workspace-navigation,
   :host([data-workspace-mode="tasks"][data-workspace-detail-open])
     .task-workspace-master-detail
     > caffold-task-workspace-navigation {
@@ -522,4 +527,8 @@
   .task-workspace-master-pane
   > caffold-notes-navigator[hidden] {
   display: none;
+}
+
+:host([data-workspace-mode="bots"][data-workspace-route-control-visible]) {
+  --task-header-trailing-space: 0rem;
 }

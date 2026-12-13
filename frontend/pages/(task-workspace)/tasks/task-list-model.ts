@@ -9,7 +9,8 @@ import {
   cleanLogicalPath,
   cleanRelativeTaskPath,
   shortId,
-} from "./task-format.js";
+} from "../task-format.js";
+import { taskIdOf } from "../task-identity.js";
 import { copy } from "./task-list-model.locale.js";
 
 // A Task as the Task list holds it: the Active list's own listing, one the
@@ -25,25 +26,6 @@ export interface TaskRepositoryGroup {
   repository: boolean;
   updatedMs: number;
   tasks: ArchivedTask[];
-}
-
-export function taskIdOf(
-  task: { threadId?: string | null; id?: string | null } | null | undefined,
-) {
-  return `${task?.threadId ?? task?.id ?? ""}`;
-}
-
-// The Task a Task detail answers for.
-export function taskDetailId(
-  detail:
-    | {
-        threadId?: string | null;
-        task?: { threadId?: string | null } | null;
-      }
-    | null
-    | undefined,
-) {
-  return `${detail?.threadId ?? taskIdOf(detail?.task)}`;
 }
 
 export function taskUpdatedMs(task: ArchivedTask) {

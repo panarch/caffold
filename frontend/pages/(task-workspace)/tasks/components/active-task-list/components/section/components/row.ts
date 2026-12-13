@@ -14,12 +14,16 @@ import {
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
 import { copy } from "./row.locale.js";
-import "#tasks/components/task-status-chip.js";
+import "#app/pages/(task-workspace)/components/(conversation)/conversation-status-chip.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import {
+  taskStatusView,
+  taskThreadStatusType,
+} from "#app/pages/(task-workspace)/runtime-state.js";
+import { formatRelativeAgePresentation } from "#app/pages/(task-workspace)/task-format.js";
+import { taskIdOf } from "#app/pages/(task-workspace)/task-identity.js";
 import { scopedStyle } from "#app/scoped-style.js";
-import { taskStatusView, taskThreadStatusType } from "#tasks/runtime-state.js";
-import { formatRelativeAgePresentation } from "#tasks/task-format.js";
-import { type ListedTask, taskIdOf } from "#tasks/task-list-model.js";
+import type { ListedTask } from "#tasks/task-list-model.js";
 import { unseenCompleteMark } from "../unseen-complete.js";
 
 import unseenComplete from "../component-styles/unseen-complete.css.js";
@@ -247,11 +251,11 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
       return unseenCompleteMark(threadId, "task-row-meta");
     }
     if (taskStatusView(task)) {
-      return html`<caffold-task-status-chip
+      return html`<caffold-conversation-status-chip
         class="task-row-meta"
         .task=${task}
         staggered
-      ></caffold-task-status-chip>`;
+      ></caffold-conversation-status-chip>`;
     }
     const ms = task.lastCompletedMs ?? task.recencyMs ?? task.updatedMs;
     const date = new Date(ms);

@@ -213,7 +213,7 @@ test("uses one SSE snapshot for initial detail, reconnect, and cursor history", 
   await expect
     .poll(() =>
       tasksPage.locator("caffold-task-detail").evaluate((detail) => ({
-        cursor: detail.eventsPage?.nextCursor,
+        cursor: detail.conversation.eventsPage?.nextCursor,
         speed: detail.currentDetail()?.speed,
         model: detail.currentDetail()?.model,
         permissionMode: detail.currentDetail()?.permissionMode,
@@ -672,7 +672,7 @@ test("one retained phrase stands for an opening conversation until its history a
     eventsRange: null,
     historyLoading: true,
   });
-  const composer = tasksPage.locator("caffold-task-follow-up-composer-dock");
+  const composer = tasksPage.locator("caffold-follow-up-composer-dock");
   await expect(composer).toBeVisible();
   await expect(phrase).toHaveAttribute("data-opening-phrase", "first");
   expect(
@@ -686,7 +686,7 @@ test("one retained phrase stands for an opening conversation until its history a
   const composerBox = await composer.boundingBox();
   expect(phraseBox.y + phraseBox.height).toBeLessThanOrEqual(composerBox.y);
   await expect(
-    tasksPage.locator("caffold-task-conversation caffold-loading-text"),
+    tasksPage.locator("caffold-conversation caffold-loading-text"),
   ).toHaveCount(0);
 
   await emitSync("session-bootstrap", taskDetail(task, "History arrived.", 3));
@@ -933,7 +933,7 @@ test("replacing all entry identities opens the new page at its end", { tag: "@se
   });
   await expect(tasksPage).toContainText("Entry 20.");
   await expect(
-    tasksPage.locator('caffold-task-markdown[data-render-state="loading"]'),
+    tasksPage.locator('caffold-markdown[data-render-state="loading"]'),
   ).toHaveCount(0);
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
 

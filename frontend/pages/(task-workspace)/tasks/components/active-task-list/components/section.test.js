@@ -174,7 +174,7 @@ test("a folded header shows the first unseen finish, or else the most pressing s
   assert.match(draw(tasks), /<span class="task-repository-end"><span class="task-repository-mark task-unseen-complete"/);
   assert.match(
     draw(tasks, { selectedTaskId: "thread-b" }),
-    /<span class="task-repository-end"><caffold-task-status-chip class="task-repository-mark" \.task="" staggered>/,
+    /<span class="task-repository-end"><caffold-conversation-status-chip class="task-repository-mark" \.task="" staggered>/,
     "the open Task has been seen",
   );
   const pressing = sectionHost({

@@ -142,31 +142,31 @@ test("limits terminal command output activation to View output", { tag: "@all-vi
   await emitTaskDetailBootstrap(page, detail);
   const tasksPage = page.locator("caffold-tasks-page");
   const workDetails = tasksPage.locator(
-    `.task-turn-work[data-turn-id="${completedTurnId}"] caffold-task-work-details > details`,
+    `.task-turn-work[data-turn-id="${completedTurnId}"] caffold-work-details > details`,
   );
   await expect(workDetails).toHaveCount(1);
   await workDetails.locator(":scope > summary").click();
   await expect(workDetails).toHaveAttribute("open", "");
   const workCommandGroup = workDetails.locator(
-    ".task-work-details-run-group > caffold-task-run-group > details",
+    ".task-work-details-run-group > caffold-run-group > details",
   );
   await workCommandGroup.locator(":scope > summary").click();
   await expect(workCommandGroup).toHaveAttribute("open", "");
 
   const dialog = tasksPage.locator(
-    "caffold-task-command-dialog > caffold-task-content-dialog > dialog",
+    "caffold-command-dialog > caffold-content-dialog > dialog",
   );
   const surfaces = [
     commandSurface(
       "timeline",
       tasksPage.locator(
-        ".task-command:has(> caffold-task-command[data-command-status])",
+        ".task-command:has(> caffold-command[data-command-status])",
       ),
       {
         action: ".task-command-summary-action",
         label: ".task-command-summary-label",
         meta: ".task-command-summary-meta",
-        row: "caffold-task-command",
+        row: "caffold-command",
         status: ".task-command-summary-status",
       },
     ),
@@ -177,7 +177,7 @@ test("limits terminal command output activation to View output", { tag: "@all-vi
         action: ".task-command-summary-action",
         label: ".task-command-summary-label",
         meta: ".task-command-summary-meta",
-        row: "caffold-task-command",
+        row: "caffold-command",
         status: ".task-command-summary-status",
       },
     ),
@@ -188,7 +188,7 @@ test("limits terminal command output activation to View output", { tag: "@all-vi
     for (const entry of [surface.completed, surface.failed]) {
       await expect(entry.row).toBeVisible();
       expect(await entry.row.evaluate((element) => element.localName)).toBe(
-        "caffold-task-command",
+        "caffold-command",
       );
       await expect(entry.row.locator("button")).toHaveCount(1);
       await expect(entry.action).toHaveAttribute("aria-haspopup", "dialog");
@@ -261,10 +261,10 @@ test("limits terminal command output activation to View output", { tag: "@all-vi
   await keyboardOpener.click();
   await waitForDialogMotion(dialog);
   const commandBody = tasksPage.locator(
-    "caffold-task-command-dialog .task-command-dialog-body",
+    "caffold-command-dialog .task-command-dialog-body",
   );
   const commandOutput = commandBody.locator(
-    ":scope > .task-command-dialog-output > caffold-task-code-block pre",
+    ":scope > .task-command-dialog-output > caffold-code-block pre",
   );
   await commandBody.evaluate((element) => {
     element.style.height = "220px";

@@ -8,6 +8,7 @@
 //! call, so trusting a model-supplied thread id would let a call name another
 //! Task.
 
+use crate::agent::role::{BotSessions, ConversationRole, bot_tools};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex as StdMutex},
@@ -65,6 +66,7 @@ enum BootstrapPhase {
 struct CodexMcpBindingsInner {
     endpoint: String,
     tools_digest: String,
+    bot_tools_digest: String,
     state: StdMutex<BindingState>,
     signer: McpSessionSigner,
 }
@@ -79,6 +81,7 @@ struct CodexMcpBindingsInner {
 /// is written to Caffold storage.
 #[derive(Clone)]
 pub(crate) struct CodexMcpBindings {
+    pub(crate) bots: BotSessions,
     inner: Arc<CodexMcpBindingsInner>,
 }
 
@@ -86,7 +89,9 @@ impl CodexMcpBindings {
     /// `endpoint` is the address Codex is told to reach Caffold's MCP server at.
     pub(crate) fn new(endpoint: String, signer: McpSessionSigner, tools: &[Value]) -> Self {
         Self {
+            bots: Default::default(),
             inner: Arc::new(CodexMcpBindingsInner {
+                bot_tools_digest: caffold_tools_digest(&bot_tools(tools)),
                 endpoint,
                 tools_digest: caffold_tools_digest(tools),
                 state: StdMutex::new(BindingState::default()),
@@ -102,7 +107,11 @@ impl CodexMcpBindings {
 
     /// Reserve an identity before Codex has returned the new thread id.
     pub(crate) async fn begin_pending(&self) -> Result<String, String> {
-        Ok(self.begin_bootstrap(BootstrapPhase::PendingStart))
+        self.begin_for(ConversationRole::Task).await
+    }
+
+    pub(crate) async fn begin_for(&self, role: ConversationRole) -> Result<String, String> {
+        Ok(self.begin_bootstrap(BootstrapPhase::PendingStart, role))
     }
 
     /// Make a successful `thread/start` bootstrap ready for session promotion.
@@ -115,6 +124,11 @@ impl CodexMcpBindings {
             return Err("Codex MCP binding is no longer pending.".to_string());
         }
         bootstrap.phase = BootstrapPhase::Ready(thread_id.to_string());
+        if self.inner.bot_tools_digest != self.inner.tools_digest
+            && stamped_binding_digest(token) == Some(&self.inner.bot_tools_digest)
+        {
+            self.bots.register(thread_id);
+        }
         Ok(())
     }
 
@@ -123,7 +137,10 @@ impl CodexMcpBindings {
     /// A loaded thread can ignore this candidate and keep its original
     /// header. The previous capability remains valid throughout.
     pub(crate) async fn begin_reattach(&self, thread_id: &str) -> Result<String, String> {
-        Ok(self.begin_bootstrap(BootstrapPhase::Reattaching(thread_id.to_string())))
+        Ok(self.begin_bootstrap(
+            BootstrapPhase::Reattaching(thread_id.to_string()),
+            self.bots.role(thread_id),
+        ))
     }
 
     /// Make a successful `thread/resume` bootstrap ready for promotion.
@@ -219,10 +236,15 @@ impl CodexMcpBindings {
         )])
     }
 
-    fn begin_bootstrap(&self, phase: BootstrapPhase) -> String {
+    fn begin_bootstrap(&self, phase: BootstrapPhase, role: ConversationRole) -> String {
         // The session signer authenticates the entire binding, including the
         // catalog this MCP client was configured to discover.
-        let binding = format!("{}.{}", new_binding_value(), self.inner.tools_digest);
+        let digest = if role == ConversationRole::Bot {
+            &self.inner.bot_tools_digest
+        } else {
+            &self.inner.tools_digest
+        };
+        let binding = format!("{}.{}", new_binding_value(), digest);
         let bootstrap = BootstrapBinding {
             provisional_session: format!(
                 "b1.{}{}",
@@ -244,13 +266,30 @@ impl CodexMcpBindings {
 }
 
 impl McpBindings for CodexMcpBindings {
+    fn conversation_role(&self, binding: &str, id: Option<&str>) -> ConversationRole {
+        if let Some(id) = id {
+            return self.bots.role(id);
+        }
+        if self.inner.bot_tools_digest != self.inner.tools_digest
+            && stamped_binding_digest(binding) == Some(&self.inner.bot_tools_digest)
+        {
+            ConversationRole::Bot
+        } else {
+            ConversationRole::Task
+        }
+    }
+
     const RESOURCES: &'static [McpResource] = &[SESSION_READY];
 
-    fn read_resource(&self, binding: &str, resource: &McpResource) -> Value {
+    fn read_resource(&self, binding: &str, task: Option<&str>, resource: &McpResource) -> Value {
         let mut result = resource.read();
         // The readiness request uses the thread's actual MCP client. A
         // legacy binding has no catalog stamp and needs one refresh too.
-        if stamped_binding_digest(binding) != Some(self.inner.tools_digest.as_str()) {
+        let digest = match self.conversation_role(binding, task) {
+            ConversationRole::Task => &self.inner.tools_digest,
+            ConversationRole::Bot => &self.inner.bot_tools_digest,
+        };
+        if stamped_binding_digest(binding) != Some(digest.as_str()) {
             result["contents"][0]["_meta"] = json!({ STALE_TOOLS: true });
         }
         result
@@ -371,6 +410,7 @@ fn stamped_binding_digest(binding: &str) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
+    use crate::agent::http_mcp::caffold_mcp_tools;
     use std::path::PathBuf;
 
     use super::*;
@@ -494,6 +534,33 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn bot_bootstrap_and_promotion_keep_the_same_catalog() {
+        let tools = caffold_mcp_tools();
+        let bindings = CodexMcpBindings::new("endpoint".into(), McpSessionSigner::memory(), &tools);
+        let binding = bindings.begin_for(ConversationRole::Bot).await.unwrap();
+        assert_eq!(
+            bindings.conversation_role(&binding, None),
+            ConversationRole::Bot
+        );
+        promote_started_binding(&bindings, &binding, "bot_1").await;
+        assert_eq!(
+            bindings.conversation_role(&binding, Some("bot_1")),
+            ConversationRole::Bot
+        );
+        assert_eq!(
+            bindings.read_resource(&binding, Some("bot_1"), &SESSION_READY),
+            SESSION_READY.read()
+        );
+        let stale = bindings.read_resource(&binding, Some("task_1"), &SESSION_READY);
+        assert_eq!(stale["contents"][0]["_meta"][STALE_TOOLS], true);
+        bindings.bots.forget("bot_1");
+        assert_eq!(
+            bindings.conversation_role(&binding, Some("bot_1")),
+            ConversationRole::Task
+        );
+    }
+
+    #[tokio::test]
     async fn readiness_compares_the_catalog_of_the_authenticated_binding() {
         let signer = McpSessionSigner::memory();
         let tools = [json!({"name": "lookup", "inputSchema": {"type": "object"}})];
@@ -503,7 +570,7 @@ mod tests {
 
         let same = CodexMcpBindings::new("endpoint".into(), signer.clone(), &tools);
         assert_eq!(
-            same.read_resource(&binding, &SESSION_READY),
+            same.read_resource(&binding, None, &SESSION_READY),
             SESSION_READY.read()
         );
 
@@ -516,7 +583,7 @@ mod tests {
             replacement.authorize_session(&binding, &session).await,
             McpSessionAuthorization::Task("thread_1".into())
         );
-        let ready = replacement.read_resource(&binding, &SESSION_READY);
+        let ready = replacement.read_resource(&binding, None, &SESSION_READY);
         assert_eq!(ready["contents"][0]["text"], "ready");
         assert_eq!(ready["contents"][0]["_meta"][STALE_TOOLS], true);
 
@@ -542,7 +609,7 @@ mod tests {
             bindings.authorize_session(&legacy, &session).await,
             McpSessionAuthorization::Task("thread_1".into())
         );
-        let ready = bindings.read_resource(&legacy, &SESSION_READY);
+        let ready = bindings.read_resource(&legacy, None, &SESSION_READY);
         assert_eq!(ready["contents"][0]["_meta"][STALE_TOOLS], true);
     }
 

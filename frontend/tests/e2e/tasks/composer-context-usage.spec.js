@@ -195,18 +195,18 @@ test("has no pie before a Task has a conversation", { tag: "@server-steady" }, a
   const scenario = await installTaskLoopFixture(page);
   await page.goto(`/tasks/new?cwd=${scenario.contextPath}`);
   const form = page.locator(
-    'caffold-task-new caffold-task-composer form[data-task-form="create"]',
+    'caffold-task-new caffold-composer form[data-task-form="create"]',
   );
   await expect(form.locator(".task-voice-button")).toBeVisible();
 
-  await expect(form.locator("caffold-task-context-usage")).toBeHidden();
+  await expect(form.locator("caffold-context-usage")).toBeHidden();
 });
 
 test("steps aside while voice input runs", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
   const { form } = await openTask(page);
-  const pie = form.locator("caffold-task-context-usage");
+  const pie = form.locator("caffold-context-usage");
   const attach = form.locator(".task-composer-attach-button");
   await expect(pie).toBeVisible();
 
@@ -239,7 +239,7 @@ async function openTask(page, context = COUNTED) {
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, detail);
   const form = page.locator(
-    'caffold-task-detail:not([hidden]) caffold-task-composer:not([hidden]) form[data-task-form="follow-up"]',
+    'caffold-task-detail:not([hidden]) caffold-composer:not([hidden]) form[data-task-form="follow-up"]',
   );
   await expect(form).toBeVisible();
   return { detail, form };

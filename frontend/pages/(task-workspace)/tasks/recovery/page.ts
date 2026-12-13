@@ -28,11 +28,11 @@ import "#components/loading-text.js";
 import "../components/task-absence.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
+import { taskIdOf } from "../../task-identity.js";
 import type {
   CaffoldTaskAbsence,
   TaskAbsenceIntent,
 } from "../components/task-absence.js";
-import { taskIdOf } from "../task-list-model.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";

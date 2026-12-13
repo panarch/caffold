@@ -67,7 +67,7 @@ test("a message an agent sent is outlined and says so before its time", { tag: "
   ]);
 
   const messages = page.locator(
-    '.task-message[data-message-role="user"] > caffold-task-user-message',
+    '.task-message[data-message-role="user"] > caffold-user-message',
   );
   await expect(messages).toHaveCount(2);
   const person = messages.nth(0);
@@ -124,8 +124,8 @@ test("a message an agent sent is outlined and says so before its time", { tag: "
 
   const time = await agent.locator("time").textContent();
   await sentBy.click();
-  const agentDialog = page.locator("caffold-task-agent-message-dialog");
-  const dialog = agentDialog.locator("caffold-task-content-dialog > dialog");
+  const agentDialog = page.locator("caffold-agent-message-dialog");
+  const dialog = agentDialog.locator("caffold-content-dialog > dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog.locator("h2")).toHaveText("Message from an agent");
   await expect(dialog.locator(".content-dialog-titles p")).toHaveText("Task reply");
@@ -139,7 +139,7 @@ test("a message an agent sent is outlined and says so before its time", { tag: "
     "href",
     `/tasks/${senderId}`,
   );
-  const block = agentDialog.locator("caffold-task-code-block");
+  const block = agentDialog.locator("caffold-code-block");
   await expect(block.locator(".code-block-label")).toHaveText("Plain text");
   await expect(block.locator("pre")).toHaveText(taskPrompt({ replyTo: repliedId }).header);
   await waitForDialogMotion(dialog);
@@ -183,25 +183,25 @@ test("a message an agent sent reads as Markdown that stays inside its bubble", {
   ]);
 
   const messages = page.locator(
-    '.task-message[data-message-role="user"] > caffold-task-user-message',
+    '.task-message[data-message-role="user"] > caffold-user-message',
   );
   await expect(messages).toHaveCount(3);
   const [person, agent, reply] = [messages.nth(0), messages.nth(1), messages.nth(2)];
-  const markdown = agent.locator("caffold-task-markdown");
+  const markdown = agent.locator("caffold-markdown");
   await expect(markdown).toHaveAttribute("data-render-state", "markdown");
-  await expect(reply.locator("caffold-task-markdown")).toHaveAttribute(
+  await expect(reply.locator("caffold-markdown")).toHaveAttribute(
     "data-render-state",
     "markdown",
   );
 
-  await expect(person.locator("caffold-task-markdown")).toHaveCount(0);
+  await expect(person.locator("caffold-markdown")).toHaveCount(0);
   await expect(person.locator(".task-user-message-text")).toHaveText(PLAN_MARKDOWN);
 
   await expect(markdown.locator("h2")).toHaveText("Plan");
   await expect(markdown.locator("strong")).toHaveText("every bucket");
   await expect(markdown.locator("li")).toHaveCount(2);
   await expect(markdown.locator("table tr")).toHaveCount(3);
-  const block = markdown.locator("caffold-task-code-block");
+  const block = markdown.locator("caffold-code-block");
   await expect(block.locator(".code-block-label")).toHaveText("sh");
   await expect(block.getByRole("button", { name: "Wrap code lines" })).toBeVisible();
   await expect(block.getByRole("button", { name: "Copy code" })).toBeVisible();
@@ -212,9 +212,9 @@ test("a message an agent sent reads as Markdown that stays inside its bubble", {
   await expect(markdown.locator("li").nth(1)).toContainText("Fix usage.rs and check");
   await expect(markdown.getByRole("link", { name: "usage.rs" })).toHaveCount(0);
 
-  await page.locator("caffold-task-work-details > details > summary").first().click();
-  const folded = page.locator("caffold-task-work-details caffold-task-user-message");
-  await expect(folded.locator("caffold-task-markdown")).toHaveAttribute(
+  await page.locator("caffold-work-details > details > summary").first().click();
+  const folded = page.locator("caffold-work-details caffold-user-message");
+  await expect(folded.locator("caffold-markdown")).toHaveAttribute(
     "data-render-state",
     "markdown",
   );
@@ -226,9 +226,9 @@ test("a message an agent sent reads as Markdown that stays inside its bubble", {
         rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
       const bubble = (host) => host.shadowRoot.querySelector(".task-user-message-content");
       const body = agentHost.shadowRoot
-        .querySelector("caffold-task-markdown")
+        .querySelector("caffold-markdown")
         .shadowRoot.querySelector(".markdown-body");
-      const code = body.querySelector("caffold-task-code-block").shadowRoot.querySelector("pre");
+      const code = body.querySelector("caffold-code-block").shadowRoot.querySelector("pre");
       const table = body.querySelector(".markdown-table-scroll");
       const path = [...body.querySelectorAll("code")].find((element) =>
         element.textContent.endsWith("_fixture.json"),
@@ -296,15 +296,15 @@ test("a message an agent steered in with folds into work details and opens by ke
     ]),
   ]);
 
-  await page.locator("caffold-task-work-details > details > summary").click();
-  const folded = page.locator("caffold-task-work-details caffold-task-user-message");
+  await page.locator("caffold-work-details > details > summary").click();
+  const folded = page.locator("caffold-work-details caffold-user-message");
   await expect(folded).toHaveCount(1);
   await expect(folded.getByRole("button", { name: "Sent by an agent" })).toBeVisible();
-  await expect(folded.locator("caffold-task-markdown")).toHaveText("Also check the changelog.");
+  await expect(folded.locator("caffold-markdown")).toHaveText("Also check the changelog.");
 
   await activateActionHint(page, "Sent by an agent");
-  const agentDialog = page.locator("caffold-task-agent-message-dialog");
-  const dialog = agentDialog.locator("caffold-task-content-dialog > dialog");
+  const agentDialog = page.locator("caffold-agent-message-dialog");
+  const dialog = agentDialog.locator("caffold-content-dialog > dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog.locator(".content-dialog-titles p")).toHaveText("Task request");
   await expect.poll(() => detailRows(agentDialog)).toEqual([
@@ -326,13 +326,13 @@ test("a folded message an agent sent offers its code block to Scroll and Action 
     ]),
   ]);
 
-  await page.locator("caffold-task-work-details > details > summary").click();
-  const folded = page.locator("caffold-task-work-details caffold-task-user-message");
-  await expect(folded.locator("caffold-task-markdown")).toHaveAttribute(
+  await page.locator("caffold-work-details > details > summary").click();
+  const folded = page.locator("caffold-work-details caffold-user-message");
+  await expect(folded.locator("caffold-markdown")).toHaveAttribute(
     "data-render-state",
     "markdown",
   );
-  const block = folded.locator("caffold-task-code-block");
+  const block = folded.locator("caffold-code-block");
   const code = block.locator("pre");
   await expect.poll(() => code.evaluate(
     (element) => element.scrollWidth > element.clientWidth + 1,
@@ -373,8 +373,8 @@ test("the sending Task opens from the dialog, which closes as that Task does", {
   ]);
 
   await page.getByRole("button", { name: "Sent by an agent" }).click();
-  const agentDialog = page.locator("caffold-task-agent-message-dialog");
-  const dialog = agentDialog.locator("caffold-task-content-dialog > dialog");
+  const agentDialog = page.locator("caffold-agent-message-dialog");
+  const dialog = agentDialog.locator("caffold-content-dialog > dialog");
   await agentDialog.getByRole("link", { name: "Release check" }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${senderId}$`));
   await expect(dialog).toBeHidden();
@@ -400,14 +400,14 @@ test("Caffold moving a Task into its worktree gives the instruction and asks for
   ]);
 
   await page.getByRole("button", { name: "Sent by an agent" }).click();
-  const agentDialog = page.locator("caffold-task-agent-message-dialog");
+  const agentDialog = page.locator("caffold-agent-message-dialog");
   await expect(agentDialog.locator(".content-dialog-titles p")).toHaveText(
     "Worktree continuation",
   );
   const rows = await detailRows(agentDialog);
   expect(rows.map(([name]) => name)).toEqual(["Instruction", "Received"]);
   expect(rows[0][1]).toBe(instruction);
-  await expect(agentDialog.locator("caffold-task-code-block pre")).toHaveText(header);
+  await expect(agentDialog.locator("caffold-code-block pre")).toHaveText(header);
   expect(lookups).toEqual([]);
 });
 
@@ -451,14 +451,14 @@ test(
     );
 
     const row = page
-      .locator("caffold-task-user-message")
+      .locator("caffold-user-message")
       .filter({ hasText: "Caffold가 사이트에 비밀번호를 입력했습니다." });
     await expect(row).toBeVisible();
     await captureReviewScreenshot(page, testInfo, "browser-result");
 
     await row.locator(".task-user-message-sent-by-agent").click();
-    const dialog = page.locator("caffold-task-agent-message-dialog");
-    await expect(dialog.locator("caffold-task-code-block pre")).toHaveText(
+    const dialog = page.locator("caffold-agent-message-dialog");
+    await expect(dialog.locator("caffold-code-block pre")).toHaveText(
       header + "\n\n" + body,
     );
     await captureReviewScreenshot(page, testInfo, "browser-original");
@@ -506,7 +506,7 @@ test("the same four browser input receipts follow the display language", { tag: 
   ]);
 
   await openTask(page, events);
-  const messages = page.locator("caffold-task-user-message");
+  const messages = page.locator("caffold-user-message");
   await expect(
     messages.filter({ hasText: "Caffold가 사이트에 비밀번호를 입력했습니다." }),
   ).toHaveCount(1);
@@ -665,3 +665,24 @@ async function detailRows(agentDialog) {
       ]),
     );
 }
+
+test("a message sent by a bot opens its public bot address", { tag: "@server-steady" }, async ({ page }) => {
+  const lookups = await routeSender(page, { state: "deleted" });
+  const sentByAgent = {
+    type: "task-prompt",
+    fromBotId: senderId,
+    requestId,
+    header: taskPrompt().header.replace("fromTaskId", "fromBotId"),
+  };
+  await page.route("**/api/bots", (route) => route.fulfill({ json: [] }));
+  await openTask(page, finishedTurn("turn-1", now, [
+    userMessage("request", "Check the version", { sentByAgent }),
+  ]));
+  await page.getByRole("button", { name: "Sent by an agent" }).click();
+  const dialog = page.locator("caffold-agent-message-dialog");
+  await expect(dialog).toContainText("Sending bot");
+  await dialog.getByRole("link", { name: senderId }).click();
+  await expect(page).toHaveURL(`/bots/${senderId}`);
+  await expect(page.locator("caffold-bot-detail").getByRole("alert")).toBeVisible();
+  expect(lookups).toEqual([]);
+});

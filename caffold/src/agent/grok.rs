@@ -34,6 +34,7 @@ pub(crate) use super::http_mcp::TaskMcpBindings as GrokMcpBindings;
 
 use super::history::RecordedPage;
 use crate::agent::BackgroundWork;
+use crate::agent::role::{ConversationRole, bot_instructions};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     env, fs,
@@ -228,6 +229,18 @@ fn session_directory_name(cwd: &str) -> String {
 }
 
 impl GrokClient {
+    pub(super) fn forget_role(&self, id: &str) {
+        if let Some(mcp) = self
+            .inner
+            .mcp
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .as_ref()
+        {
+            mcp.bindings.bots.forget(id);
+        }
+    }
+
     /// The agent as reached through Caffold's own leader.
     ///
     /// Bindings live under the data directory; the leader socket lives where
@@ -412,8 +425,19 @@ impl GrokClient {
     /// cannot find again would be a conversation lost, so the address exists
     /// before the thing it addresses. A session the leader creates under any
     /// other name is closed and deleted rather than adopted.
+    #[cfg(test)]
     pub(crate) async fn start_conversation(
         &self,
+        cwd: &str,
+        options: &GrokTurnOptions,
+    ) -> Result<Conversation, GrokError> {
+        self.start_conversation_for(ConversationRole::Task, cwd, options)
+            .await
+    }
+
+    pub(crate) async fn start_conversation_for(
+        &self,
+        role: ConversationRole,
         cwd: &str,
         options: &GrokTurnOptions,
     ) -> Result<Conversation, GrokError> {
@@ -430,11 +454,22 @@ impl GrokClient {
             .unwrap_or(PermissionMode::Ask);
         let bridge = self.inner.transport.bridge().await?;
         self.inner.bindings.create(&id, &id, cwd).await?;
+        if role == ConversationRole::Bot
+            && let Some(mcp) = self
+                .inner
+                .mcp
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_ref()
+        {
+            mcp.bindings.bots.register(&id);
+        }
         let (mcp_servers, offered) = self.mcp_servers_for(&id).await;
-        let rules = format!(
-            "{}\n\n{}",
-            CAFFOLD_SESSION_INSTRUCTIONS, CAFFOLD_FIRST_TURN_NAMING_INSTRUCTIONS
-        );
+        let rules = if role == ConversationRole::Bot {
+            bot_instructions(true)
+        } else {
+            format!("{CAFFOLD_SESSION_INSTRUCTIONS}\n\n{CAFFOLD_FIRST_TURN_NAMING_INSTRUCTIONS}")
+        };
         let created = self
             .inner
             .transport
@@ -459,6 +494,7 @@ impl GrokClient {
             }
             Err(error) => {
                 self.settle_mcp_binding(offered, &id, false).await;
+                self.forget_role(&id);
                 let _ = self.inner.bindings.remove(&id).await;
                 return Err(error);
             }
@@ -475,6 +511,7 @@ impl GrokClient {
                 .transport
                 .call("_x.ai/session/delete", protocol::session_params(&stray))
                 .await;
+            self.forget_role(&id);
             let _ = self.inner.bindings.remove(&id).await;
             return Err(GrokError::Protocol(format!(
                 "Grok created session {stray} when Caffold asked for {id}"
@@ -511,6 +548,7 @@ impl GrokClient {
                 .transport
                 .call("_x.ai/session/delete", protocol::session_params(&id))
                 .await;
+            self.forget_role(&id);
             let _ = self.inner.bindings.remove(&id).await;
             self.forget(&id).await;
             return Err(error);

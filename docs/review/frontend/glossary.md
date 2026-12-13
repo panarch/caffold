@@ -3,8 +3,10 @@
 | English | 한국어 | 日本語 | Español | 简体中文 | 繁體中文 | Português | Français | Deutsch | Italiano | Русский | العربية | Usage |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Task | 작업 | タスク | Tarea | 任务 | 任務 | Tarefa | Tâche | Aufgabe | Attività | Задача | مهمة | One agent conversation and its workspace. |
+| Bot | 봇 | ボット | Bot | 机器人 | 機器人 | Bot | Bot | Bot | Bot | Бот | روبوت | An ongoing conversation that can coordinate Tasks across projects. |
 | Fork | 복제 | 複製 | Duplicar | 复制 | 複製 | Duplicar | Dupliquer | Duplizieren | Duplica | Дублировать | إنشاء نسخة | Start a new Task with an existing conversation's history. |
-| Turn | 턴 | ターン | Turno | 轮次 | 回合 | Turno | Tour | Durchlauf | Turno | Ход | جولة | One exchange within a Task. |
+| Conversation | 대화 | 会話 | Conversación | 对话 | 對話 | Conversa | Conversation | Unterhaltung | Conversazione | Беседа | محادثة | The messages and actions exchanged in a Task or with a Bot. |
+| Turn | 턴 | ターン | Turno | 轮次 | 回合 | Turno | Tour | Durchlauf | Turno | Ход | جولة | One exchange in a conversation. |
 | Section | 섹션 | セクション | Sección | 分组 | 群組 | Seção | Section | Abschnitt | Sezione | Раздел | قسم | A group of Tasks. |
 | Note | 노트 | ノート | Nota | 笔记 | 筆記 | Nota | Note | Notiz | Nota | Заметка | ملاحظة | A Markdown document kept in Caffold. |
 | Diff | Diff | Diff | Diff | Diff | Diff | Diff | Diff | Diff | Diff | Diff | Diff | A view of changes to a file or commit. |

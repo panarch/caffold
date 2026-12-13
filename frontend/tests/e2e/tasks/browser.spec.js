@@ -232,7 +232,7 @@ test(
     const browserCode = await browser.getAttribute("data-action-hint-code");
     await page.keyboard.type(browserCode.toLowerCase());
     await expect(page).toHaveURL(new RegExp(browserPath + "$"));
-    await expect(page.locator("caffold-task-browser-page img")).toBeVisible();
+    await expect(page.locator("caffold-browser-view img")).toBeVisible();
     expect(lookups).toEqual([]);
   },
 );
@@ -290,7 +290,7 @@ test(
     await info.click();
     await link.click();
 
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     const status = view.locator("main").getByRole("status");
     await expect(status).toHaveText("현재 열린 탭이 없습니다.");
     await expect(
@@ -350,7 +350,7 @@ test(
 
     await link.click();
     await expect(page).toHaveURL(new RegExp(browserPath + "$"));
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     await expect(view.locator("img")).toBeVisible();
     const workspace = page.locator("caffold-task-workspace");
     await expect(workspace.locator(".task-workspace-master-pane")).toBeHidden();
@@ -394,7 +394,7 @@ test(
 
     await page.goto(browserPath);
     await emitTaskDetailBootstrap(page, detail);
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     const image = view.locator("img");
     await expect(image).toBeVisible();
     const before = await image.boundingBox();
@@ -489,7 +489,7 @@ test(
     await expect(prompt).toBeFocused();
 
     stream.publish({ ...frame, request });
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     const lock = view.getByRole("button", { name: "비밀번호 입력" });
     await expect(lock).toBeVisible();
     const dialog = formDialog(page, { name: "비밀번호 입력" });
@@ -544,7 +544,7 @@ test(
     const toggle = page.locator(".task-workspace-side-pane-toggle");
     const info = page.locator("caffold-task-detail-info:visible .task-detail-info-button");
     const link = page.getByRole("link", { name: "브라우저 보기" });
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     await expect(list).toBeVisible();
     await divider.press("Home");
     await expect(divider).toHaveAttribute("aria-valuenow", "280");
@@ -599,7 +599,7 @@ test(
     await info.click();
     await page.getByRole("link", { name: "브라우저 보기" }).click();
     const socket = await connected.promise;
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     const address = view.locator(".address");
     const text = address.locator(".origin");
     await expect(address).toBeVisible();
@@ -663,7 +663,7 @@ test(
     await page.goto(browserPath);
     await emitTaskDetailBootstrap(page, detail);
 
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     const title = view.locator(".heading h2");
     const address = view.locator(".address");
     await expect(address.locator(".origin")).toHaveText(origin);
@@ -708,7 +708,7 @@ test(
     await info.click();
     await page.getByRole("link", { name: "브라우저 보기" }).click();
 
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     const lock = view.getByRole("button", { name: "비밀번호 입력" });
     const icon = lock.locator("svg");
     await expect(icon).toHaveCSS("animation-duration", "2s");
@@ -761,7 +761,7 @@ test(
 
     await page.goto(browserPath);
     await emitTaskDetailBootstrap(page, detail);
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     const address = view.locator(".address");
     const text = address.locator(".origin");
     await expect(text).toHaveText(origin);
@@ -812,7 +812,7 @@ test(
     await page.goto(browserPath);
     await emitTaskDetailBootstrap(page, detail);
 
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     const text = view.locator(".origin");
     const copy = view.getByRole("button", { name: "사이트 주소 복사" });
     const scroll = page.locator(
@@ -874,7 +874,7 @@ test(
     await page.goto(browserPath);
     await emitTaskDetailBootstrap(page, detail);
 
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     const address = view.locator(".origin");
     await expect(address).toHaveText(longOrigin);
     const offset = await address.evaluate((element) => {
@@ -928,7 +928,7 @@ test(
 
     await page.goto(browserPath);
     await emitTaskDetailBootstrap(page, detail);
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     await expect(view.locator("img")).toBeVisible();
     const address = view.locator(".address");
     const bounds = await address.boundingBox();
@@ -1008,7 +1008,7 @@ test(
 
     await page.goto(browserPath + "?request=" + id);
     await emitTaskDetailBootstrap(page, detail);
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     const field = view.locator("#password");
     await field.fill("fixture");
     await field.press("Enter");
@@ -1061,7 +1061,7 @@ test(
 
     await page.goto(browserPath + "?request=" + id);
     await emitTaskDetailBootstrap(page, detail);
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     const address = view.locator(".origin");
     await expect(address).toHaveText(origin);
     await view.locator("#password").fill("Caffold!42");
@@ -1225,7 +1225,7 @@ test(
     await page.goto(browserPath + "?request=" + id);
     await emitTaskDetailBootstrap(page, detail);
 
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     const field = view.locator("#password");
     await field.fill("fixture");
     await view.getByRole("button", { name: "Later" }).click();
@@ -1255,7 +1255,7 @@ test(
     await page.goto(browserPath + "?request=" + id);
     await emitTaskDetailBootstrap(page, detail);
 
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     const field = view.locator("#password");
     await field.fill("fixture");
     await view.getByRole("button", { name: "Show password" }).click();
@@ -1337,7 +1337,7 @@ test(
     await page.goto(browserPath + "?request=" + id);
     await emitTaskDetailBootstrap(page, detail);
 
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     await view.locator("#password").fill("fixture");
     await view.getByRole("button", { name: "Submit" }).click();
     const status = view.locator("main").getByRole("status");
@@ -1407,7 +1407,7 @@ test(
 
     await page.goto(browserPath + "?request=" + id);
     await emitTaskDetailBootstrap(page, detail);
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     const field = view.locator("#password");
     await field.fill("fixture");
 
@@ -1465,7 +1465,7 @@ test(
     await page.goto(browserPath + "?request=" + id);
     await emitTaskDetailBootstrap(page, detail);
 
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     const field = view.locator("#password");
     await field.fill("fixture");
     await field.press("Enter");
@@ -1504,7 +1504,7 @@ test(
 
     await page.goto(browserPath + "?request=" + id);
     await emitTaskDetailBootstrap(page, detail);
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     await expect(view.locator("img")).toBeVisible();
 
     stream.close();
@@ -1534,7 +1534,7 @@ test(
 
     await page.goto(browserPath + "?request=" + id);
     await emitTaskDetailBootstrap(page, detail);
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     const field = view.locator("#password");
     await expect(field).toHaveAttribute("inputmode", "numeric");
 
@@ -1571,7 +1571,7 @@ test(
 
     await page.goto(browserPath);
     await emitTaskDetailBootstrap(page, detail);
-    const view = page.locator("caffold-task-browser-page");
+    const view = page.locator("caffold-browser-view");
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
     const address = view.locator(".address");
     const text = address.locator(".origin");

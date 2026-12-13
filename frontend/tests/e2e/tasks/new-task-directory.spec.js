@@ -219,7 +219,7 @@ test("Section New shows its fixed directory where New Task shows the field", { t
         create = create.parentNode ?? create.host;
       }
       const panel = create.shadowRoot
-        .querySelector("caffold-task-composer")
+        .querySelector("caffold-composer")
         .shadowRoot.querySelector(".task-composer-panel")
         .getBoundingClientRect();
       const box = row.getBoundingClientRect();

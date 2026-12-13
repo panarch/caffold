@@ -7,6 +7,7 @@
 mod task_binding;
 pub(crate) use task_binding::{TaskMcpBindings, valid_binding};
 
+use crate::agent::role::ConversationRole;
 use std::{
     path::PathBuf,
     sync::{Arc, OnceLock},
@@ -49,7 +50,9 @@ const SUPPORTED_MCP_PROTOCOL_VERSIONS: [&str; 2] = ["2025-06-18", "2025-03-26"];
 pub(crate) trait McpBindings: Clone + Send + Sync + 'static {
     const RESOURCES: &'static [McpResource];
 
-    fn read_resource(&self, _binding: &str, resource: &McpResource) -> Value {
+    fn conversation_role(&self, binding: &str, id: Option<&str>) -> ConversationRole;
+
+    fn read_resource(&self, _binding: &str, _task: Option<&str>, resource: &McpResource) -> Value {
         resource.read()
     }
 

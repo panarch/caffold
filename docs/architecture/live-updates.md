@@ -3,7 +3,7 @@
 Caffold multiplexes backend-owned live observations through one physical SSE
 connection per visible Task Workspace tab. REST remains the canonical boundary
 for reads and mutations; live events invalidate or advance the projections
-owned by Task List, Task Detail, and filesystem Watch consumers. Terminal input
+owned by Task List, Bot List, Task Detail, and filesystem Watch consumers. Terminal input
 and output do not use this gateway: a shown terminal has its own WebSocket
 ([Terminals](terminal.md#http-and-websocket)).
 
@@ -18,6 +18,7 @@ the complete desired logical subscription snapshot to
 {
   "controlRevision": 4,
   "taskList": { "generation": 1 },
+  "botList": { "generation": 2 },
   "taskDetail": { "generation": 3, "threadId": "thread-id" },
   "watches": [
     {
@@ -84,6 +85,20 @@ a changed host language has been saved. Each client reads the current host
 setting on that event and on `gateway-ready`, including after reconnecting.
 A later read supersedes earlier responses. Applying the locale updates the
 mounted components in place.
+
+## Bot List
+
+The first visit to Bots subscribes to `bot-list`. This subscription can coexist
+with `task-list` and remains open when another workspace tab is selected.
+Its generation is independent. A `bot-list-snapshot` carries the ordered rows
+returned by `GET /api/bots`. Each row includes the public `botId` and the
+conversation's `threadId`. Membership and order come from the store. The
+server observes changes before the first read, coalesces refreshes and
+publishes only changed snapshots. It omits Bot rows from Task List events.
+
+The selected Bot uses the same single `task-detail` channel as a selected Task.
+Switching the detail or retrying the Bot list leaves the other list subscribed.
+Deleting a Bot ends its open detail and refreshes Bot List.
 
 ## Task channels
 

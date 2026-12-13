@@ -11,6 +11,7 @@ use thiserror::Error;
 
 use crate::agent::NORMAL_SPEED;
 
+mod managed_bot;
 mod managed_section;
 mod managed_task;
 mod managed_worktree;
@@ -22,6 +23,7 @@ mod push_installation;
 mod push_vapid_key;
 mod schema_migration;
 
+pub(crate) use managed_bot::ManagedBot;
 pub(crate) use managed_section::{ManagedSection, SectionComposerSettings};
 pub(crate) use managed_task::{ManagedTask, RecentPrompt, RunBy, TaskProvider};
 pub(crate) use managed_worktree::{CheckoutAnchor, ManagedWorktree, ManagedWorktreeState};
@@ -137,6 +139,59 @@ pub(crate) enum TaskStoreTables<'a> {
 }
 
 impl TaskStoreTables<'_> {
+    pub(crate) fn managed_bots(&mut self) -> Result<Vec<ManagedBot>> {
+        match self {
+            Self::Memory(glue) => managed_bot::list(glue),
+            Self::Redb(glue) => managed_bot::list(glue),
+        }
+    }
+
+    pub(crate) fn managed_bot(&mut self, id: &str) -> Result<Option<ManagedBot>> {
+        match self {
+            Self::Memory(glue) => managed_bot::by_id(glue, id),
+            Self::Redb(glue) => managed_bot::by_id(glue, id),
+        }
+    }
+
+    pub(crate) fn bot_for_task(&mut self, task_id: &str) -> Result<Option<ManagedBot>> {
+        match self {
+            Self::Memory(glue) => managed_bot::for_task(glue, task_id),
+            Self::Redb(glue) => managed_bot::for_task(glue, task_id),
+        }
+    }
+
+    pub(crate) fn is_bot(&mut self, task_id: &str) -> Result<bool> {
+        Ok(self.bot_for_task(task_id)?.is_some())
+    }
+
+    pub(crate) fn insert_bot(&mut self, bot_id: &str, task_id: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => managed_bot::insert_at_top(glue, bot_id, task_id),
+            Self::Redb(glue) => managed_bot::insert_at_top(glue, bot_id, task_id),
+        }
+    }
+
+    pub(crate) fn move_bot_before(&mut self, id: &str, before: Option<&str>) -> Result<()> {
+        match self {
+            Self::Memory(glue) => managed_bot::move_before(glue, id, before),
+            Self::Redb(glue) => managed_bot::move_before(glue, id, before),
+        }
+    }
+
+    pub(crate) fn delete_bot(&mut self, id: &str) -> Result<bool> {
+        match self {
+            Self::Memory(glue) => managed_bot::delete(glue, id),
+            Self::Redb(glue) => managed_bot::delete(glue, id),
+        }
+    }
+
+    pub(crate) fn insert_managed_task(&mut self, task: &ManagedTask) -> Result<()> {
+        match self {
+            Self::Memory(glue) => managed_task::insert(glue, task),
+            Self::Redb(glue) => managed_task::insert(glue, task),
+        }
+    }
+
     pub(crate) fn managed_section(&mut self, id: &str) -> Result<Option<ManagedSection>> {
         match self {
             Self::Memory(glue) => managed_section::get(glue, id),

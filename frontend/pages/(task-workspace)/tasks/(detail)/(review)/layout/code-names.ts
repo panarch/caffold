@@ -1,6 +1,6 @@
 import type { LanguageServerRepository } from "#app/api.js";
+import { cleanLogicalPath } from "#app/pages/(task-workspace)/task-format.js";
 import type { CodeNamesState } from "#components/file-viewer.js";
-import { cleanLogicalPath } from "#tasks/task-format.js";
 
 // Whether the names in the file at logical `path` can be pressed, from its
 // repository's language servers: only inside a repository that has them on,

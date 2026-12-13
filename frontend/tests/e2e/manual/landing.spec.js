@@ -24,10 +24,10 @@ for (const theme of ["light", "dark"]) {
 
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await expect(page.locator(".task-detail-heading")).toContainText(MANUAL_TASKS.darkTheme.title);
-    await expect(page.locator('caffold-task-assistant-message[data-message-phase="final"]')).toContainText(
+    await expect(page.locator('caffold-assistant-message[data-message-phase="final"]')).toContainText(
       "Settings now has an Appearance choice",
     );
-    const plan = page.locator("caffold-task-current-plan .task-current-plan-strip");
+    const plan = page.locator("caffold-current-plan .task-current-plan-strip");
     await expect(plan).toHaveAttribute("data-presentation", "ready");
     await expect(plan).toContainText("5 / 5");
 
@@ -59,7 +59,7 @@ for (const theme of ["light", "dark"]) {
       await installManualTasks(page, { runningCheckout: true });
       await page.goto(`/tasks/${MANUAL_TASKS.flakyCheckout.threadId}`);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-      const conversation = page.locator("caffold-task-conversation");
+      const conversation = page.locator("caffold-conversation");
       await expect(conversation).toContainText("Run it in WebKit too before you finish.");
       await expect(conversation).toContainText("tests/e2e/checkout.spec.ts");
       await expect(page.getByRole("button", { name: "Stop current turn", exact: true })).toBeVisible();
@@ -95,7 +95,7 @@ for (const theme of ["light", "dark"]) {
       await installManualTasks(page);
       await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-      await expect(page.locator("caffold-task-conversation")).toContainText("Dark theme is ready to review");
+      await expect(page.locator("caffold-conversation")).toContainText("Dark theme is ready to review");
       await page.locator(".task-workspace-surface").focus();
       await page.keyboard.press("t");
       const dialog = page.locator("caffold-task-switcher-dialog > dialog");

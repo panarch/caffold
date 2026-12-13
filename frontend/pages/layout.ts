@@ -40,12 +40,12 @@ import { inlineIcon } from "#components/icons.js";
 import "./(task-workspace)/layout.js";
 import type { CaffoldTaskWorkspace } from "./(task-workspace)/layout.js";
 import { LIVE_CONNECTION_REPORT_EVENT } from "./(task-workspace)/live-updates.js";
+import { OPEN_SETTINGS_EVENT } from "./(task-workspace)/open-settings-event.js";
 import {
   ABOUT_STATUS_REFRESH_REQUEST_EVENT,
   CAFFOLD_UPDATE_CHECK_REQUEST_EVENT,
   type CaffoldUpdateSnapshot,
 } from "./(task-workspace)/settings/about/page.js";
-import { OPEN_SETTINGS_EVENT } from "./(task-workspace)/tasks/open-settings-event.js";
 import {
   CAFFOLD_BUILD_MISMATCH_RELOAD_EVENT,
   type CaffoldBuildMismatchAlert,
@@ -292,8 +292,8 @@ export class CaffoldAppShell extends CaffoldElement {
     this.addEventListener("caffold:request-workspace-route", (event) => {
       this.navigateToRoute(event.detail?.route);
     });
-    this.addEventListener("caffold:task-browser-leave", () => {
-      this.navigate({ type: "close-task-browser" });
+    this.addEventListener("caffold:browser-leave", () => {
+      this.navigate({ type: "close-browser" });
     });
     this.addEventListener("caffold:request-note-back", () => {
       this.navigate({ type: "note-back" });
@@ -1126,7 +1126,10 @@ function notificationActivationRoute(value: unknown) {
     return null;
   }
   const route = parseRoute(url.href);
-  if (!route?.threadId || routeUrl(route) !== url.pathname + url.search) {
+  if (
+    !(route?.threadId || route?.botId) ||
+    routeUrl(route) !== url.pathname + url.search
+  ) {
     return null;
   }
   return route;

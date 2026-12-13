@@ -7,6 +7,7 @@ mod permission;
 mod reading;
 mod state;
 
+use crate::agent::{CAFFOLD_CLARIFICATION_FEEDBACK, role::bot_instructions};
 use caffold_runner::protocol::{ErrorCode as RunnerErrorCode, SpawnRequest};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, value::RawValue};
@@ -57,7 +58,9 @@ pub(super) enum SessionStart<'a> {
     Fork { source: &'a str },
 }
 
+#[derive(Clone)]
 pub(super) struct Environment {
+    pub(super) bot: bool,
     pub(super) runner: RunnerClient,
     pub(super) authentication: Authentication,
     pub(super) bindings: Bindings,
@@ -201,6 +204,13 @@ impl Session {
             let first = matches!(start, SessionStart::New { first: true });
             let mut params =
                 json!({"cwd":cwd,"mcpServers":mcp_servers,"_meta":protocol::session_meta(first)});
+            if self.environment.bot {
+                params["_meta"]["antigravity"]["systemPrompt"]["append"] = json!(format!(
+                    "{}\n\n{}",
+                    bot_instructions(first),
+                    CAFFOLD_CLARIFICATION_FEEDBACK
+                ));
+            }
             if let Some(binding) = binding {
                 params["sessionId"] = json!(binding.native_id);
                 self.rpc(
@@ -1045,6 +1055,7 @@ mod tests {
                 records: Records::new(directory.path().join("records")),
                 events,
                 mcp_endpoint: "http://127.0.0.1:1/api/antigravity/mcp".into(),
+                bot: false,
                 caffold_tools_digest: Some("served tools".into()),
             });
             let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -1126,6 +1137,7 @@ mod tests {
                 records: Records::new(directory.join("records")),
                 events: self.environment.events.clone(),
                 mcp_endpoint: self.environment.mcp_endpoint.clone(),
+                bot: false,
                 caffold_tools_digest: Some("other tools".into()),
             });
         }

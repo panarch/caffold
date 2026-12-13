@@ -687,7 +687,7 @@ test("preserves and clears New Task options with their meaningful draft", { tag:
     "approveForMe",
   );
   expect(
-    await form.locator("caffold-task-turn-options").evaluate((element) =>
+    await form.locator("caffold-turn-options").evaluate((element) =>
       element.snapshot(),
     ),
   ).toMatchObject({
@@ -748,7 +748,7 @@ test("reconciles an option-only follow-up to canonical Normal after Task switchi
   await form.locator('[data-speed="priority"]').click();
   await expect(form.locator('input[name="speed"]')).toHaveValue("priority");
 
-  const originalComposer = await tasksPage.locator("caffold-task-follow-up-composer-dock caffold-task-composer").elementHandle();
+  const originalComposer = await tasksPage.locator("caffold-follow-up-composer-dock caffold-composer").elementHandle();
   const navigator = page.locator("caffold-task-navigator");
   await navigator
     .locator('.task-row[data-thread-id="thread_option_b"]')
@@ -1236,7 +1236,7 @@ test("new task submission stays single-flight and restores local input after rej
   const sent = await routeTaskUploads(page);
 
   await page.goto("/tasks/new?cwd=src");
-  const composer = page.locator("caffold-task-composer");
+  const composer = page.locator("caffold-composer");
   const form = composer.locator('.task-new-form[data-task-form="create"]');
   const prompt = form.getByRole("textbox", { name: "New task prompt" });
   await composer.evaluate((element) => {
@@ -1717,7 +1717,7 @@ test("send button does not return focus to the prompt after submission", { tag: 
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, detail);
   const form = page.locator(
-    'caffold-task-detail:not([hidden]) caffold-task-composer:not([hidden]) .task-follow-up-form[data-task-form="follow-up"]',
+    'caffold-task-detail:not([hidden]) caffold-composer:not([hidden]) .task-follow-up-form[data-task-form="follow-up"]',
   );
   const prompt = form.getByRole("textbox", { name: "Follow-up prompt" });
   await prompt.fill("Continue without reopening the keyboard");
@@ -1767,7 +1767,7 @@ test("Enter submission releases editing ownership while the request is pending",
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, detail);
   const form = page.locator(
-    'caffold-task-detail:not([hidden]) caffold-task-composer:not([hidden]) .task-follow-up-form[data-task-form="follow-up"]',
+    'caffold-task-detail:not([hidden]) caffold-composer:not([hidden]) .task-follow-up-form[data-task-form="follow-up"]',
   );
   const prompt = form.getByRole("textbox", { name: "Follow-up prompt" });
   await prompt.fill("Submit and use another keyboard action");
@@ -1802,7 +1802,7 @@ test("keeps an idle follow-up composer compact, as a bar along a portrait phone'
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, detail);
   const form = page.locator(
-    'caffold-task-detail:not([hidden]) caffold-task-composer:not([hidden]) .task-follow-up-form[data-task-form="follow-up"]',
+    'caffold-task-detail:not([hidden]) caffold-composer:not([hidden]) .task-follow-up-form[data-task-form="follow-up"]',
   );
   const prompt = form.getByRole("textbox", { name: "Follow-up prompt" });
   const send = form.getByRole("button", { name: "Send prompt" });
@@ -1810,7 +1810,7 @@ test("keeps an idle follow-up composer compact, as a bar along a portrait phone'
   await expect
     .poll(() =>
       form.evaluate((element) => {
-        const turnOptions = element.querySelector("caffold-task-turn-options");
+        const turnOptions = element.querySelector("caffold-turn-options");
         return Boolean(
           turnOptions?.isConnected && turnOptions.readyForSubmission(),
         );
@@ -1822,9 +1822,9 @@ test("keeps an idle follow-up composer compact, as a bar along a portrait phone'
       const panel = element.querySelector(".task-composer-panel");
       const textarea = element.querySelector("textarea[name='prompt']");
       const sendButton = element.querySelector(".task-primary-action-button");
-      const turnOptions = element.querySelector("caffold-task-turn-options").shadowRoot;
-      const modelPicker = turnOptions.querySelector("caffold-task-model-picker").shadowRoot;
-      const permissionPicker = turnOptions.querySelector("caffold-task-permission-picker").shadowRoot;
+      const turnOptions = element.querySelector("caffold-turn-options").shadowRoot;
+      const modelPicker = turnOptions.querySelector("caffold-model-picker").shadowRoot;
+      const permissionPicker = turnOptions.querySelector("caffold-permission-picker").shadowRoot;
       const modelButton = modelPicker.querySelector(".task-model-button");
       const modelName = modelPicker.querySelector(".task-model-name");
       const permissionButton = permissionPicker.querySelector(".task-permission-button");
@@ -1972,7 +1972,7 @@ test("shows a mode that gives up a protection as a danger-colored shield that op
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, detail);
   const form = page.locator(
-    'caffold-task-detail:not([hidden]) caffold-task-composer:not([hidden]) .task-follow-up-form[data-task-form="follow-up"]',
+    'caffold-task-detail:not([hidden]) caffold-composer:not([hidden]) .task-follow-up-form[data-task-form="follow-up"]',
   );
   const permission = form.locator(".task-permission-button");
   const shield = permission.locator("svg.task-permission-icon");
@@ -2212,7 +2212,7 @@ test("a follow-up keeps the model it was sent with until the Task's settings cat
   expect(submitted[0]).toMatchObject({ model: "haiku" });
 
   await emitSentModelPrompt(page);
-  await expect(page.locator("caffold-task-user-message").filter({ hasText: "Continue" })).toContainText("Sending");
+  await expect(page.locator("caffold-user-message").filter({ hasText: "Continue" })).toContainText("Sending");
   releasePrompt();
   await expect(page.locator('[data-event-id="event-sent-model-prompt"]')).toBeVisible();
   await expect(form).toHaveAttribute("aria-busy", "false");
@@ -2329,7 +2329,7 @@ test("a steer replacing an accepted prompt keeps the chosen model as both messag
     index: 1,
   });
   await expect(page.locator('[data-event-id="event-steer"]')).toBeVisible();
-  await expect(page.locator("caffold-task-user-message").filter({ hasText: "Continue" })).toHaveCount(2);
+  await expect(page.locator("caffold-user-message").filter({ hasText: "Continue" })).toHaveCount(2);
   await expect(picker).toBeEnabled();
   await expect(picker.locator(".task-model-name")).toHaveText("Haiku");
 });
@@ -2358,7 +2358,7 @@ test("a Task read again after a reconnect lets the sent model go", { tag: "@serv
   await prompt.press("Enter");
   await expect.poll(() => submitted.length).toBe(1);
   await emitSentModelPrompt(page);
-  await expect(page.locator("caffold-task-user-message").filter({ hasText: "Continue" })).toContainText("Sending");
+  await expect(page.locator("caffold-user-message").filter({ hasText: "Continue" })).toContainText("Sending");
   releasePrompt();
   await expect(page.locator('[data-event-id="event-sent-model-prompt"]')).toBeVisible();
   await expect(form).toHaveAttribute("aria-busy", "false");

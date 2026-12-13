@@ -8,6 +8,7 @@ use crate::agent::task_management_tools::{
     AgentOptionsTarget, TaskManagementCall, TaskTurnSelection,
 };
 use crate::app::error::ApiError;
+use crate::app::tasks::bots;
 use crate::app::tasks::task_path;
 use crate::app::tasks::{lifecycle::CreateTask, presence::active_record, runtime::TaskRuntime};
 use crate::fs::RootedFs;
@@ -32,6 +33,13 @@ impl TaskRuntime {
                 self.management_tasks(section_id, query).await
             }
             TaskManagementCall::GetTask { task_id } => {
+                if task_id.is_none()
+                    && bots::is_bot(&self.task_store, caller)
+                        .await
+                        .map_err(tool_error)?
+                {
+                    return Err("get_task requires the ID of a regular Task.".into());
+                }
                 self.management_task(task_id.as_deref().unwrap_or(caller))
                     .await
             }
@@ -103,6 +111,7 @@ impl TaskRuntime {
                 )
             }
             Some(AgentOptionsTarget::Task(id)) => {
+                bots::require_regular(&self.task_store, &id).await?;
                 let task = active_record(&self.task_store, &id).await?;
                 let owner = task.run_by.provider();
                 if provider.is_some_and(|requested| requested != owner) {

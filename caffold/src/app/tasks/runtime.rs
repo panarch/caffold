@@ -11,7 +11,7 @@ use tokio::sync::{Mutex, broadcast};
 use tokio::sync::{MutexGuard, oneshot};
 
 use super::{
-    events::TaskEvents, lifecycle::TaskLifecycle, push::PushService,
+    bots, events::TaskEvents, lifecycle::TaskLifecycle, push::PushService,
     workspace_access::WorkspaceAccess,
 };
 use crate::agent::{AgentError, driver::CommandOutput};
@@ -234,6 +234,12 @@ impl TaskRuntime {
         &self,
         managed: &ManagedTask,
     ) -> Result<String, AgentError> {
+        if let Some(cwd) = bots::fixed_cwd(&self.task_store, self.lifecycle.as_ref(), managed)
+            .await
+            .map_err(|e| AgentError::Failed(e.to_string()))?
+        {
+            return Ok(cwd);
+        }
         let store = self.task_store.clone();
         let id = managed.task_id.clone();
         let owned = tokio::task::spawn_blocking(move || store.worktree_for_task(&id))

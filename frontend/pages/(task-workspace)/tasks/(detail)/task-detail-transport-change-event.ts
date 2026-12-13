@@ -1,4 +1,4 @@
-import type { TaskTransportState } from "../runtime-state.js";
+import type { TaskTransportState } from "../../runtime-state.js";
 
 export const TASK_DETAIL_TRANSPORT_CHANGE_EVENT =
   "caffold:task-detail-transport-change";

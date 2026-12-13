@@ -13,6 +13,10 @@ import {
   type TerminalSubject,
 } from "#app/api.js";
 import { localizedError, message } from "#app/localization.js";
+import {
+  TASK_TRANSPORT_STATE,
+  type TaskTransportState,
+} from "#app/pages/(task-workspace)/runtime-state.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
 import {
@@ -20,10 +24,6 @@ import {
   type TerminalSize,
   terminalInputBytes,
 } from "#components/terminal-view.js";
-import {
-  TASK_TRANSPORT_STATE,
-  type TaskTransportState,
-} from "../../runtime-state.js";
 import { copy } from "./page.locale.js";
 import "./components/special-keys.js";
 import { CaffoldElement } from "#app/caffold-element.js";

@@ -1,6 +1,6 @@
 import { reorderSection, reorderTask } from "#app/api.js";
-import { sectionLabel } from "#tasks/task-format.js";
-import { taskIdOf } from "#tasks/task-list-model.js";
+import { sectionLabel } from "#app/pages/(task-workspace)/task-format.js";
+import { taskIdOf } from "#app/pages/(task-workspace)/task-identity.js";
 import type { ListedSection, ReorderMode } from "./components/section.js";
 
 export interface ListMove {

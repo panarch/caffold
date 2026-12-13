@@ -601,7 +601,7 @@ test("asks an agent to install every missing server on the host from the home fo
     ],
     { useInnerText: true },
   );
-  await expect(dialog.locator("caffold-task-turn-options")).toBeVisible();
+  await expect(dialog.locator("caffold-turn-options")).toBeVisible();
   // The row has the dialog's width: on a phone only the shield fits beside
   // the model, on a desktop the approval mode's name does.
   const permission = dialog.locator(".task-permission-button");

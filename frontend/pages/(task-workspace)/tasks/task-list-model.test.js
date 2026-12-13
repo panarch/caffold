@@ -1,14 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  groupTasksByRepository,
-  mergeTaskListPage,
-  sortTasksByRecency,
-  taskDetailId,
-  taskIdOf,
-  upsertTask,
-} from "./task-list-model.js";
+import { taskDetailId } from "../task-identity.js";
+import { groupTasksByRepository, mergeTaskListPage, sortTasksByRecency, upsertTask } from "./task-list-model.js";
 
 function task(threadId, recencyMs, overrides = {}) {
   return {
@@ -19,15 +13,6 @@ function task(threadId, recencyMs, overrides = {}) {
     ...overrides,
   };
 }
-
-test("list and detail helpers read the existing Task ID fields", () => {
-  assert.equal(taskIdOf({ threadId: "listed", id: "other" }), "listed");
-  assert.equal(taskIdOf({ id: "fallback" }), "fallback");
-  assert.equal(taskIdOf({ threadId: "", id: "other" }), "");
-  assert.equal(taskIdOf(null), "");
-  assert.equal(taskDetailId({ task: { threadId: "nested" } }), "nested");
-  assert.equal(taskDetailId(undefined), "");
-});
 
 test("incoming canonical list records replace cached page records by task ID", () => {
   const stale = task("thread-1", 200, { title: "Stale" });

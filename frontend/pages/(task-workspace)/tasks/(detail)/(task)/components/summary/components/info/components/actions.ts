@@ -16,16 +16,17 @@ import { CaffoldElement } from "#app/caffold-element.js";
 import { directionalValue, message } from "#app/localization.js";
 import type { LanguageServerInstall } from "#app/pages/(task-workspace)/components/language-server-install-dialog.js";
 import { languageServerMemory } from "#app/pages/(task-workspace)/language-servers.js";
-import { scopedStyle } from "#app/scoped-style.js";
-import { type DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
-import { inlineIcon } from "#components/icons.js";
-import type { TaskSubjectSnapshot } from "#tasks/(detail)/(task)/layout.js";
 import {
   isTaskTransportStale,
   type TaskTransportState,
   taskThreadStatusType,
-} from "#tasks/runtime-state.js";
-import { type ListedTask, taskIdOf } from "#tasks/task-list-model.js";
+} from "#app/pages/(task-workspace)/runtime-state.js";
+import { taskIdOf } from "#app/pages/(task-workspace)/task-identity.js";
+import { scopedStyle } from "#app/scoped-style.js";
+import { type DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
+import { inlineIcon } from "#components/icons.js";
+import type { TaskSubjectSnapshot } from "#tasks/(detail)/(task)/layout.js";
+import type { ListedTask } from "#tasks/task-list-model.js";
 import {
   LanguageServersLifecycle,
   type LanguageServersSnapshot,

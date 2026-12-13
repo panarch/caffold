@@ -15,13 +15,31 @@ const CLOSING_FENCE: &str = "```";
 const WORKTREE_INSTRUCTION: &str = "Caffold moved this Task into its managed worktree. Continue the request below in this directory.";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub(in crate::app::tasks) enum Sender {
+    #[serde(rename = "fromTaskId")]
+    Task(String),
+    #[serde(rename = "fromBotId")]
+    Bot(String),
+}
+
+impl Sender {
+    pub(in crate::app::tasks) fn field(&self) -> (&'static str, &str) {
+        match self {
+            Self::Task(id) => ("fromTaskId", id),
+            Self::Bot(id) => ("fromBotId", id),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub(in crate::app::tasks) enum SentByAgent {
-    /// What `send_task_prompt` delivers, a reply when it names the request it
+    /// A Task or bot prompt is a reply when it names the request it
     /// answers.
     #[serde(rename_all = "camelCase")]
     TaskPrompt {
-        from_task_id: String,
+        #[serde(flatten)]
+        sender: Sender,
         request_id: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         reply_to: Option<String>,
@@ -57,13 +75,13 @@ impl SentByAgent {
     fn fields(&self) -> Vec<(&'static str, &str)> {
         match self {
             Self::TaskPrompt {
-                from_task_id,
+                sender,
                 request_id,
                 reply_to,
             } => {
                 let mut fields = vec![
                     ("type", "task-prompt"),
-                    ("fromTaskId", from_task_id.as_str()),
+                    sender.field(),
                     ("requestId", request_id.as_str()),
                 ];
                 if let Some(reply_to) = reply_to {
@@ -87,7 +105,11 @@ impl SentByAgent {
     fn from_fields(fields: &mut HashMap<&str, String>) -> Option<Self> {
         match fields.remove("type")?.as_str() {
             "task-prompt" => Some(Self::TaskPrompt {
-                from_task_id: fields.remove("fromTaskId")?,
+                sender: match (fields.remove("fromTaskId"), fields.remove("fromBotId")) {
+                    (Some(id), None) => Sender::Task(id),
+                    (None, Some(id)) => Sender::Bot(id),
+                    _ => return None,
+                },
                 request_id: fields.remove("requestId")?,
                 reply_to: fields.remove("replyTo"),
             }),
@@ -220,7 +242,7 @@ mod tests {
 
     fn request(reply_to: Option<&str>) -> SentByAgent {
         SentByAgent::TaskPrompt {
-            from_task_id: "T2".into(),
+            sender: Sender::Task("T2".into()),
             request_id: "R2".into(),
             reply_to: reply_to.map(str::to_owned),
         }
@@ -264,6 +286,24 @@ requestId = "R2"
                 "header": read.header,
             })
         );
+    }
+
+    #[test]
+    fn a_bot_sender_is_not_the_id_of_its_backing_conversation() {
+        let sender = SentByAgent::TaskPrompt {
+            sender: Sender::Bot("B".into()),
+            request_id: "R2".into(),
+            reply_to: Some("R1".into()),
+        };
+        let prompt = sender.prompt("Done");
+        let read = SentPrompt::read(&prompt).unwrap();
+        assert_eq!(read.sender, sender);
+        assert_eq!(read.body, "Done");
+        assert_eq!(json!(read)["fromBotId"], "B");
+        assert!(json!(read).get("fromTaskId").is_none());
+
+        let ambiguous = block(&[TYPE, FROM, r#"fromBotId = "B""#, REQUEST_ID]);
+        assert!(SentPrompt::read(&ambiguous).is_none());
     }
 
     #[test]
@@ -323,7 +363,7 @@ Hello"#,
         assert_eq!(
             read.sender,
             SentByAgent::TaskPrompt {
-                from_task_id: "Té2😀".into(),
+                sender: Sender::Task("Té2😀".into()),
                 request_id: "R\u{8}\t\u{c}".into(),
                 reply_to: None,
             }

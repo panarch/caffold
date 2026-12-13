@@ -22,17 +22,18 @@ import {
 } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import type { FilePlace } from "#components/file-viewer-presentation.js";
-import type { ComposerSubmission } from "../components/composer.js";
+import type { ComposerSubmission } from "../../components/(conversation)/composer.js";
+import {
+  type TaskTransportState,
+  taskWorkBlocksArchive,
+} from "../../runtime-state.js";
+import { sectionLabel } from "../../task-format.js";
+import { taskDetailId, taskIdOf } from "../../task-identity.js";
 import {
   directoryPathDisplay,
   type ServerPaths,
 } from "../components/directory-path.js";
-import {
-  type TaskTransportState,
-  taskWorkBlocksArchive,
-} from "../runtime-state.js";
-import { sectionLabel } from "../task-format.js";
-import { type ListedTask, taskDetailId, taskIdOf } from "../task-list-model.js";
+import type { ListedTask } from "../task-list-model.js";
 import { copy } from "./layout.locale.js";
 import "./(section)/layout.js";
 import type {
@@ -45,20 +46,20 @@ import type {
   CaffoldTaskDetail,
   TaskSubjectSnapshot,
 } from "./(task)/layout.js";
-import "./components/floating-conversation.js";
+import "../../components/(conversation)/floating-conversation.js";
 import type {
-  CaffoldTaskDetailFloatingConversation,
+  CaffoldFloatingConversation,
   FloatingConversationChangeDetail,
   FloatingConversationPresentation,
-} from "./components/floating-conversation.js";
+} from "../../components/(conversation)/floating-conversation.js";
 import type { GitMenuIntent } from "./components/git-menu.js";
 import "./components/header.js";
 import type {
   CaffoldDetailHeader,
   DetailHeaderSnapshot,
 } from "./components/header.js";
-import "./browser/page.js";
-import type { CaffoldTaskBrowserPage } from "./browser/page.js";
+import "../../components/browser-view.js";
+import type { CaffoldBrowserView } from "../../components/browser-view.js";
 import "./terminal/page.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import type { SegmentedControlIntentDetail } from "#components/segmented-control.js";
@@ -129,7 +130,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
   private readonly header = new DrawnRef<CaffoldDetailHeader>(this);
   private readonly taskDetail = new DrawnRef<CaffoldTaskDetail>(this);
   private readonly floatingConversation =
-    new DrawnRef<CaffoldTaskDetailFloatingConversation>(this);
+    new DrawnRef<CaffoldFloatingConversation>(this);
   private readonly sectionDetail = new DrawnRef<CaffoldSectionDetail>(this);
   private readonly reviewSlot = new DrawnRef<HTMLDivElement>(this);
   private readonly reviews = new ReviewCache(this.reviewSlot);
@@ -139,7 +140,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     this.gitSlot,
     this.githubSlot,
   );
-  private readonly browserPage = new DrawnRef<CaffoldTaskBrowserPage>(this);
+  private readonly browserPage = new DrawnRef<CaffoldBrowserView>(this);
   private readonly terminalPage = new DrawnRef<CaffoldTerminalPage>(this);
 
   override connectedCallback() {
@@ -629,6 +630,27 @@ export class CaffoldDetailLayout extends CaffoldElement {
     this.taskDetail.value?.setLiveUpdates(this.liveUpdates);
   }
 
+  private browserAccepted(
+    event: HTMLElementEventMap["caffold:browser-request-accepted"],
+  ) {
+    const { threadId, requestId } = event.detail;
+    if (
+      this.subject.browserRoute?.threadId !== threadId ||
+      this.subject.browserRoute.request !== requestId
+    )
+      return;
+    this.dispatchEvent(
+      new CustomEvent("caffold:request-tasks-route", {
+        bubbles: true,
+        composed: true,
+        detail: {
+          route: { kind: "tasks", threadId, browser: true },
+          correction: true,
+        },
+      }),
+    );
+  }
+
   override render() {
     const kind = this.subjectKind;
     const surface = this.subject.presentedSurface;
@@ -654,7 +676,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
             class="detail-subject-slot"
             ?hidden=${surface !== subjectSurface && !floating}
           >
-            <caffold-task-detail-floating-conversation
+            <caffold-floating-conversation
               ${drawn(this.floatingConversation)}
               @caffold:floating-conversation-change=${this.floatingConversationChange}
             >
@@ -664,7 +686,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
                 @caffold:task-subject-snapshot=${this.taskSubjectSnapshot}
                 @caffold:task-detail-transport-change=${this.taskTransportChange}
               ></caffold-task-detail>
-            </caffold-task-detail-floating-conversation>
+            </caffold-floating-conversation>
             <caffold-section-detail
               ${drawn(this.sectionDetail)}
               ?hidden=${kind !== "section" || surface !== subjectSurface}
@@ -690,12 +712,13 @@ export class CaffoldDetailLayout extends CaffoldElement {
             @caffold:request-github-route=${this.handleGithubRouteIntent}
           ></div>
           ${
-            surface === "browser" && this.subject.route?.threadId
+            surface === "browser" && this.subject.browserRoute
               ? html`
-                  <caffold-task-browser-page
+                  <caffold-browser-view
                     ${drawn(this.browserPage)}
-                    .route=${this.subject.route}
-                  ></caffold-task-browser-page>
+                    .session=${this.subject.browserRoute}
+                    @caffold:browser-request-accepted=${this.browserAccepted}
+                  ></caffold-browser-view>
                 `
               : nothing
           }
@@ -788,6 +811,20 @@ export class CaffoldDetailLayout extends CaffoldElement {
     }
     event.stopPropagation();
     if (!this.subject.observeTask(event.detail)) return;
+    const task = this.subject.canonicalTask;
+    const route = this.subject.route;
+    if (task?.botId && route) {
+      this.requestRoute(
+        {
+          kind: "bots",
+          botId: task.botId,
+          ...("browser" in route &&
+            route.browser && { browser: true, request: route.request }),
+        },
+        { correction: true },
+      );
+      return;
+    }
     this.syncTaskPresentation();
     void this.activateSharedSurface();
   }
