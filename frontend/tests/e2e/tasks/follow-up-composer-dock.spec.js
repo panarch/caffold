@@ -78,7 +78,7 @@ test("keeps one Composer and its image draft per thread with a bounded clean ina
   });
   expect(imageDraft.id).not.toBe("");
   expect(imageDraft.src).toMatch(/^data:image\/png;base64,/);
-  const mounted = tasksPage.locator("caffold-task-follow-up-composer-dock caffold-task-composer");
+  const mounted = tasksPage.locator("caffold-follow-up-composer-dock caffold-composer");
   const originalComposer = await mounted.elementHandle();
   const originalInput = await prompt.elementHandle();
   const originalAttachment = await attachment.elementHandle();
@@ -127,8 +127,8 @@ test("keeps one Composer and its image draft per thread with a bounded clean ina
   await expect(previewImage).toHaveAttribute("data-attachment-id", imageDraft.id);
   await expect(attachment.locator("img")).toHaveAttribute("src", imageDraft.src);
   await expect(removeImage).toBeVisible();
-  const previewHost = tasksPage.locator(":scope > caffold-task-image-preview-dialog");
-  const previewDialog = previewHost.locator(":scope > caffold-task-content-dialog > dialog");
+  const previewHost = tasksPage.locator(":scope > caffold-image-preview-dialog");
+  const previewDialog = previewHost.locator(":scope > caffold-content-dialog > dialog");
   await previewImage.click();
   await expect(previewDialog).toBeVisible();
   await expect(
@@ -175,13 +175,13 @@ test("a late rejection restores the original Task's input while another Task is 
 
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, a);
-  const dock = page.locator("caffold-task-follow-up-composer-dock");
+  const dock = page.locator("caffold-follow-up-composer-dock");
   const prompt = dock.getByRole("textbox", { name: "Follow-up prompt" });
-  const originalComposer = await dock.locator("caffold-task-composer").elementHandle();
+  const originalComposer = await dock.locator("caffold-composer").elementHandle();
   await prompt.fill("First Task draft");
   await prompt.press("Enter");
   expect(await requested.promise).toBe("First Task draft");
-  const transcript = page.locator("caffold-task-conversation");
+  const transcript = page.locator("caffold-conversation");
   const pending = transcript.locator('.task-message[data-message-role="user"]').filter({ hasText: "First Task draft" });
   await expect(pending).toBeVisible();
 
@@ -203,7 +203,7 @@ test("a late rejection restores the original Task's input while another Task is 
 
   await navigator.locator('.task-row[data-thread-id="thread-1"]').click();
   await emitTaskDetailBootstrap(page, a);
-  expect(await dock.locator("caffold-task-composer").evaluate((element, original) => element === original, originalComposer)).toBe(true);
+  expect(await dock.locator("caffold-composer").evaluate((element, original) => element === original, originalComposer)).toBe(true);
   await expect(prompt).toHaveValue("First Task draft");
   await expect(dock.getByRole("alert")).toHaveText("Request A was rejected.");
   await expect(pending).toHaveCount(0);

@@ -63,7 +63,7 @@ for (const scopes of [[], ["allowForSession"], ["allowForSession", "allowAlways"
     await expect(card).not.toContainText("Deny and Stop");
     const argument = card.getByLabel("Document", { exact: true });
     await expect(argument).toHaveText(JSON.stringify(longValue));
-    await expect.poll(() => page.locator("caffold-task-conversation").evaluate(
+    await expect.poll(() => page.locator("caffold-conversation").evaluate(
       (conversation) => conversation.scrollSurfaceScope().surfaces
         .map(({ label, axes }) => [label, (axes ?? []).join()]),
     )).toEqual(expect.arrayContaining([
@@ -154,7 +154,7 @@ test("approval owner retains native state through refresh, errors, and lifecycle
     return route.fulfill({ status: 409, json: { error: { code: "approval_failed", message: "Approval reply failed." } } });
   });
   await page.goto(`/tasks/${scenario.threadId}`);
-  const owner = page.locator("caffold-task-approval");
+  const owner = page.locator("caffold-approval");
   const argument = owner.getByLabel("Document", { exact: true });
   await expect(owner.getByRole("button")).toHaveCount(3);
   await argument.scrollIntoViewIfNeeded();
@@ -190,42 +190,42 @@ test("approval owner retains native state through refresh, errors, and lifecycle
       threadId: detail.threadId, revision: detail.revision, detail, reason: "canonical-sync",
     });
   }, scenario.detailResponse({ revision: 2 }));
-  await expect(page.locator("caffold-task-conversation")).toContainText("Still inspecting");
+  await expect(page.locator("caffold-conversation")).toContainText("Still inspecting");
   await expect(owner.getByRole("alert")).toHaveText("Approval reply failed.");
   await expect(argument).toBeFocused();
   expect(await argument.evaluate((node) => node === window.__approvalNode && node.scrollLeft === 80)).toBe(true);
   expect(await page.evaluate(() => window.getSelection().toString())).toBe(JSON.stringify(approval.payload.tool.arguments[0].value));
 
   // Exercise the same public lifecycle boundary used by Task transport and activation.
-  await page.locator("caffold-task-conversation").evaluate((conversation) => {
+  await page.locator("caffold-conversation").evaluate((conversation) => {
     window.__approvalTargets = conversation.actionHintScope().targets.filter((target) => target.invalidationOwner === window.__approvalOwner);
     conversation.setSnapshot({ ...conversation.snapshot, transportState: "reconnecting" });
   });
   await expect(owner.getByRole("button", { name: "Allow", exact: true })).toBeDisabled();
   expect(await page.evaluate(() => window.__approvalTargets.length)).toBe(3);
-  expect(await page.locator("caffold-task-conversation").evaluate((conversation) =>
+  expect(await page.locator("caffold-conversation").evaluate((conversation) =>
     conversation.actionHintScope().targets.filter((target) => target.invalidationOwner === window.__approvalOwner).length,
   )).toBe(0);
   expect(await argument.evaluate((node) => node === window.__approvalNode && node.scrollLeft === 80)).toBe(true);
-  await page.locator("caffold-task-conversation").evaluate((conversation) => {
+  await page.locator("caffold-conversation").evaluate((conversation) => {
     conversation.setSnapshot({ ...conversation.snapshot, transportState: "live" });
     conversation.setActive(false);
   });
   await expect(owner.getByRole("button", { name: "Allow", exact: true })).toBeDisabled();
-  await page.locator("caffold-task-conversation").evaluate((conversation) => conversation.setActive(true));
+  await page.locator("caffold-conversation").evaluate((conversation) => conversation.setActive(true));
   await expect(owner.getByRole("button", { name: "Allow", exact: true })).toBeEnabled();
 
   // A different Task may reuse a provider request ID; its local error and DOM
   // must belong to the new Task, and the old card offers no keyboard actions.
-  await page.locator("caffold-task-conversation").evaluate((conversation) => {
+  await page.locator("caffold-conversation").evaluate((conversation) => {
     conversation.setSnapshot({ ...conversation.snapshot, threadId: "different-task" });
   });
   await expect(owner.getByRole("alert")).toBeHidden();
   expect(await owner.evaluate((node) => node !== window.__approvalOwner)).toBe(true);
-  expect(await page.locator("caffold-task-conversation").evaluate((conversation) =>
+  expect(await page.locator("caffold-conversation").evaluate((conversation) =>
     conversation.actionHintScope().targets.filter((target) => target.invalidationOwner === window.__approvalOwner).length,
   )).toBe(0);
-  await page.locator("caffold-task-conversation").evaluate((conversation) => conversation.setSnapshot({ ...conversation.snapshot, events: [] }));
+  await page.locator("caffold-conversation").evaluate((conversation) => conversation.setSnapshot({ ...conversation.snapshot, events: [] }));
   await expect(owner).toHaveCount(0);
   expect(scenario.pageErrors).toEqual([]);
 });
@@ -265,8 +265,8 @@ test("two approval cards show their own errors when the second reply arrives fir
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, detail);
 
-  const readCard = page.locator('caffold-task-approval[data-approval-id="read"]');
-  const writeCard = page.locator('caffold-task-approval[data-approval-id="write"]');
+  const readCard = page.locator('caffold-approval[data-approval-id="read"]');
+  const writeCard = page.locator('caffold-approval[data-approval-id="write"]');
   const readRequested = page.waitForRequest("**/approvals/read");
   await readCard.getByRole("button", { name: "Allow", exact: true }).click();
   await readRequested;

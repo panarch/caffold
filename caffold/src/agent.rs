@@ -36,6 +36,7 @@ pub(crate) mod http_mcp;
 mod mcp_content;
 pub(crate) mod muse;
 pub(crate) mod notes_tools;
+pub(crate) mod role;
 pub(crate) mod runner;
 pub(crate) mod task_management_tools;
 

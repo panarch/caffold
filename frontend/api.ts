@@ -49,6 +49,13 @@ export {
   updateCodexRuntime,
 } from "./api/agents.js";
 export {
+  type ActiveBot,
+  createBot,
+  deleteBot,
+  getBots,
+  reorderBot,
+} from "./api/bots.js";
+export {
   getDecisionModelSettings,
   removeDecisionModelKey,
   saveDecisionModelCriteria,

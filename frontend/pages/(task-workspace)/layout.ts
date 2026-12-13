@@ -87,9 +87,13 @@ import type {
   TaskSwitcherSelectDetail,
 } from "./tasks/components/task-switcher-dialog.js";
 import "./tasks/layout.js";
+import "./bots/layout.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import type { PaneResizeDetail } from "../../components/pane-resizer.js";
+import type { CaffoldBotNavigator } from "./bots/components/navigator.js";
+import type { CaffoldBotsPage } from "./bots/layout.js";
+import "./bots/components/navigator.js";
 import type { ParsedRoute } from "../../navigation-routes.js";
 import type { RequestTasksRouteDetail } from "../layout.js";
 import type { NoteBackTarget, WorkspaceTab } from "../navigation-history.js";
@@ -341,6 +345,10 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     this.codexStatusLifecycle.disconnect();
   }
 
+  get botsPage() {
+    return this.child<CaffoldBotsPage>("bots-page");
+  }
+
   get tasksPage() {
     return this.child<CaffoldTasksPage>("tasks-page");
   }
@@ -361,16 +369,18 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     this.route = route;
     this.mode = routeTab(route);
     this.selectedTab = options.selectedTab ?? this.mode;
-    if (previousMode === "tasks" && this.mode !== "tasks") {
+    if (previousMode === "tasks" && this.mode !== "tasks")
       this.tasksPage.deactivate();
-    }
+    if (previousMode === "bots" && this.mode !== "bots")
+      this.botsPage.deactivate();
     if (previousMode === "notes" && this.mode !== "notes") {
       this.notesWorkspace.deactivate();
     }
     if (previousMode === "settings" && this.mode !== "settings") {
       this.settingsWorkspace.deactivate();
     }
-    if (this.mode === "tasks") {
+    if (this.mode === "bots") this.botsPage.prepareRoute(route);
+    else if (this.mode === "tasks") {
       this.tasksPage.prepareRoute(route, options);
     } else if (this.mode === "notes") {
       this.notesWorkspace.prepareRoute(
@@ -400,6 +410,10 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
       this.notesWorkspace.activate();
       return null;
     }
+    if (this.mode === "bots") {
+      this.botsPage.openRoute(route);
+      return null;
+    }
     void this.taskNavigator.activate();
     const result = await this.tasksPage.openRoute(route, options);
     this.updateChrome();
@@ -411,6 +425,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     this.taskStoreStatusLifecycle.suspend();
     this.codexStatusLifecycle.suspend();
     this.tasksPage.suspendForeground();
+    this.botsPage.suspendForeground();
     this.settingsWorkspace.suspendForeground();
   }
 
@@ -460,6 +475,13 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     this.liveUpdates.resume();
     this.liveUpdates.retry();
     const tasks = await tasksRecovery;
+    if (!initialActivation && this.mode === "bots" && isCurrentRoute()) {
+      try {
+        await this.botsPage.recoverForeground();
+      } catch (error) {
+        return { retry: true, error };
+      }
+    }
     if (!isCurrent()) {
       return { stale: true, retry: false };
     }
@@ -496,6 +518,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     this.performUpdate();
     this.taskStoreStatusSnapshot =
       snapshot ?? this.taskStoreStatusLifecycle.snapshot();
+    this.botsPage.setStore(this.taskStoreStatusSnapshot);
     this.tasksPage.setTaskStoreStatusSnapshot(this.taskStoreStatusSnapshot);
     this.taskStoreTakeover = this.tasksPage.taskStoreRecoveryVisible();
     this.syncNavigationPane();
@@ -535,9 +558,24 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     }
     const navigationClipRoots = [this, this.masterPane];
     const detailClipRoots = [this, this.detailPane];
+    const navigator =
+      this.mode === "bots"
+        ? this.child<CaffoldBotNavigator>("bot-navigator")
+        : null;
     const modeScope =
-      this.mode === "tasks"
-        ? this.tasksPage.actionHintScope()
+      this.mode === "tasks" || this.mode === "bots"
+        ? mergeActionHintScopes(
+            (this.mode === "bots"
+              ? this.botsPage
+              : this.tasksPage
+            ).actionHintScope(),
+            navigator && hasActionHintLayoutBox(navigator)
+              ? navigator.actionHintScope({
+                  scopeId: "bots",
+                  clipRoots: navigationClipRoots,
+                })
+              : null,
+          )
         : this.mode === "notes"
           ? this.notesWorkspace.actionHintScope({
               scopeId: "notes",
@@ -582,8 +620,11 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   keyboardNavigationContexts() {
     const childContexts = this.hidden
       ? []
-      : this.mode === "tasks"
-        ? this.tasksPage.keyboardNavigationContexts()
+      : this.mode === "tasks" || this.mode === "bots"
+        ? (this.mode === "bots"
+            ? this.botsPage
+            : this.tasksPage
+          ).keyboardNavigationContexts()
         : this.mode === "notes"
           ? this.notesWorkspace.keyboardNavigationContexts()
           : this.settingsWorkspace.keyboardNavigationContexts();
@@ -603,8 +644,23 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     if (this.hidden) {
       return emptyScrollSurfaceScope();
     }
-    if (this.mode === "tasks") {
-      return this.tasksPage.scrollSurfaceScope();
+    if (this.mode === "tasks" || this.mode === "bots") {
+      const navigator =
+        this.mode === "bots"
+          ? this.child<CaffoldBotNavigator>("bot-navigator")
+          : null;
+      return mergeScrollSurfaceScopes(
+        (this.mode === "bots"
+          ? this.botsPage
+          : this.tasksPage
+        ).scrollSurfaceScope(),
+        navigator && hasScrollLayoutBox(navigator)
+          ? navigator.scrollSurfaceScope({
+              scopeId: "bots",
+              clipRoots: [this.masterPane, this.workspaceSurface],
+            })
+          : null,
+      );
     }
     const surface = this.workspaceSurface;
     if (this.mode === "notes") {
@@ -639,6 +695,11 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     ) {
       return null;
     }
+    if (
+      this.mode === "bots" &&
+      containsAcrossShadowRoots(this.botsPage, editable)
+    )
+      return this.botsPage.editingEscapeTarget(editable);
     if (containsAcrossShadowRoots(this.tasksPage, editable)) {
       return this.tasksPage.editingEscapeTarget(editable);
     }
@@ -712,6 +773,10 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   // Each tab's screen is handed what it shares with the others once it
   // exists.
   protected override firstUpdated() {
+    this.botsPage.connect(
+      this.child<CaffoldBotNavigator>("bot-navigator"),
+      this.liveUpdates,
+    );
     this.taskNavigator.setLiveUpdates(this.liveUpdates);
     this.tasksPage.setLiveUpdates(this.liveUpdates);
     this.tasksPage.connectTaskNavigator(this.taskNavigator);
@@ -826,7 +891,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
           class="task-workspace-route-control task-workspace-switcher"
           aria-label=${translate(copy.switchTask)}
           title=${translate(copy.switchTask)}
-          ?hidden=${!this.showBack}
+          ?hidden=${!this.showBack || mode === "bots"}
           @click=${this.openTaskSwitcher}
         >${inlineIcon("History", translate(copy.switchTask), ROUTE_CONTROL_ICON)}</button>
       </div>
@@ -852,6 +917,12 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
               @caffold:task-navigator-intent=${this.taskNavigatorIntent}
               @caffold:active-task-list-state=${this.activeTasksChange}
             ></caffold-task-navigator>
+            <caffold-bot-navigator
+              ${drawn(this.parts.of("bot-navigator"))}
+              ?hidden=${mode !== "bots"}
+              @caffold:bot-list-change=${this.botListChange}
+              .route=${mode === "bots" ? this.route : null}
+            ></caffold-bot-navigator>
             <caffold-notes-navigator
               ${drawn(this.parts.of("notes-navigator"))}
               ?hidden=${mode !== "notes"}
@@ -885,6 +956,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
               ?hidden=${mode !== "tasks"}
               @caffold:tasks-presentation-change=${this.presentationChange}
             ></caffold-tasks-page>
+            <caffold-bots-page ${drawn(this.parts.of("bots-page"))} ?hidden=${mode !== "bots"}></caffold-bots-page>
             <caffold-notes-workspace
               ${drawn(this.parts.of("notes-workspace"))}
               ?hidden=${mode !== "notes"}
@@ -952,6 +1024,10 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     }
   }
 
+  private botListChange(event: CustomEvent<import("#app/api.js").ActiveBot[]>) {
+    this.botsPage.listChanged(event.detail);
+  }
+
   private activeTasksChange() {
     this.taskSwitcherDialog.updateTasks(
       this.taskNavigator.activeTaskSnapshot(),
@@ -980,6 +1056,8 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
           this.notesNavigator.scrollToTop();
         } else if (tab === "settings") {
           this.settingsNavigator.scrollToTop();
+        } else if (tab === "bots") {
+          this.child<CaffoldBotNavigator>("bot-navigator").scrollToTop();
         } else if (tab === "tasks") {
           this.taskNavigator.scrollToTop();
         }
@@ -993,7 +1071,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
         ? { kind: "notes", noteId: "" }
         : tab === "settings"
           ? { kind: "settings", section: "" }
-          : { kind: "tasks" };
+          : { kind: tab === "bots" ? "bots" : "tasks" };
     this.dispatchEvent(
       new CustomEvent<RequestWorkspaceTabDetail>(
         "caffold:request-workspace-tab",
@@ -1188,7 +1266,8 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   }
 
   private updateChrome() {
-    const taskRoute = this.mode === "tasks" ? this.route : null;
+    const taskRoute =
+      this.mode === "tasks" || this.mode === "bots" ? this.route : null;
     const target = taskRoute ? routeTarget(taskRoute) : null;
     const domain = routeDomain(taskRoute);
     // One Back stands at the top while the Task list is out of sight: a
@@ -1197,7 +1276,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     this.showBack =
       target === "new" ||
       Boolean(
-        (taskRoute?.threadId || taskRoute?.sectionId) &&
+        (taskRoute?.threadId || taskRoute?.botId || taskRoute?.sectionId) &&
           (domain
             ? target === "list" || this.backToLog
             : target !== "review-file"),
@@ -1210,7 +1289,14 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     const tasks = this.tasksPage;
     const notes = this.notesWorkspace.dataset;
     this.presentation = {
-      tasksView: tasks.dataset.tasksView ?? "home",
+      tasksView:
+        this.mode === "bots"
+          ? this.route?.botId
+            ? "detail"
+            : this.route?.new
+              ? "new"
+              : "home"
+          : (tasks.dataset.tasksView ?? "home"),
       taskListState: tasks.dataset.taskListState ?? "loading",
       taskDetailView: tasks.dataset.taskDetailView ?? "conversation",
       taskDetailPresentation: tasks.dataset.taskDetailPresentation ?? "reading",
@@ -1261,7 +1347,9 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
             tasksView === "new" ||
             tasksView === "detail" ||
             tasksView === "recovery" ||
-            (tasksView === "home" && presentation.taskListState === "empty");
+            (this.mode === "tasks" &&
+              tasksView === "home" &&
+              presentation.taskListState === "empty");
     this.navigationPaneCollapsed =
       this.detailOpen &&
       this.masterResizer.collapsed &&

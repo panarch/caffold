@@ -35,10 +35,10 @@ for (const theme of ["light", "dark"]) {
       await expect(tasksPage).toHaveAttribute("data-tasks-view", "detail");
       await expect(tasksPage.locator(".task-detail-heading")).toContainText(task.title);
       await expect(
-        tasksPage.locator('caffold-task-assistant-message[data-message-phase="final"]'),
+        tasksPage.locator('caffold-assistant-message[data-message-phase="final"]'),
       ).toContainText("Dark theme is ready to review");
       await expect(
-        tasksPage.locator("caffold-task-current-plan .task-current-plan-strip"),
+        tasksPage.locator("caffold-current-plan .task-current-plan-strip"),
       ).toHaveAttribute("data-presentation", "ready");
       if (testInfo.project.name === "desktop") {
         const navigator = page.locator("caffold-task-navigator");
@@ -58,7 +58,7 @@ for (const theme of ["light", "dark"]) {
     test("work details list the command and the changed files", { tag: "@desktop" }, async ({ page }, testInfo) => {
       await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
 
-      const conversation = page.locator("caffold-task-conversation");
+      const conversation = page.locator("caffold-conversation");
       await conversation.getByText("3 updates").click();
       await expect(conversation).toContainText("npm test -- settings");
       await expect(conversation).toContainText("src/settings/ThemePicker.tsx");
@@ -116,14 +116,14 @@ for (const theme of ["light", "dark"]) {
     test("a sent prompt shows its pictures and lists its attached files", { tag: "@desktop" }, async ({ page }, testInfo) => {
       await page.goto(`/tasks/${MANUAL_TASKS.uploadsReview.threadId}`);
 
-      const message = page.locator("caffold-task-user-message").first();
+      const message = page.locator("caffold-user-message").first();
       await expect(message).toContainText("Attached files:");
       await expect(message).toContainText(".caffold/uploads/20260924-134012-k3v9/upload.log");
       await expect(message.locator(".task-message-attachment")).toHaveCount(1);
       await expect(
-        page.locator('caffold-task-assistant-message[data-message-phase="final"]'),
+        page.locator('caffold-assistant-message[data-message-phase="final"]'),
       ).toContainText("The last chunk is never acknowledged");
-      await page.locator("caffold-task-conversation > .task-conversation-scroll").evaluate((scroller) => {
+      await page.locator("caffold-conversation > .task-conversation-scroll").evaluate((scroller) => {
         scroller.scrollTop = -scroller.scrollHeight;
       });
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
@@ -158,13 +158,13 @@ for (const theme of ["light", "dark"]) {
       await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
 
       await expect(
-        page.locator('caffold-task-assistant-message[data-message-phase="final"]'),
+        page.locator('caffold-assistant-message[data-message-phase="final"]'),
       ).toContainText("Open Working Tree to review the four changed files.");
-      const strip = page.locator("caffold-task-current-plan .task-current-plan-strip");
+      const strip = page.locator("caffold-current-plan .task-current-plan-strip");
       await expect(strip).toHaveAttribute("data-presentation", "ready");
       await expect(strip).toContainText("Dark theme for Settings");
       await expect(strip).toContainText("5 / 5");
-      const pane = await page.locator("caffold-task-conversation").boundingBox();
+      const pane = await page.locator("caffold-conversation").boundingBox();
       const plan = await strip.boundingBox();
       const composer = await page.locator('.task-follow-up-form[data-task-form="follow-up"]').boundingBox();
       const top = plan.y - 16;
@@ -182,10 +182,10 @@ for (const theme of ["light", "dark"]) {
     test("the Checklist opens from the plan above the Composer", { tag: "@desktop" }, async ({ page }, testInfo) => {
       await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
 
-      const currentPlan = page.locator("caffold-task-current-plan");
+      const currentPlan = page.locator("caffold-current-plan");
       await currentPlan.getByRole("button", { name: "Open checklist: 5 of 5 complete" }).click();
       const documentDialog = currentPlan.locator("caffold-current-plan-document-dialog");
-      await expect(documentDialog.locator("caffold-task-content-dialog > dialog")).toHaveAttribute("open", "");
+      await expect(documentDialog.locator("caffold-content-dialog > dialog")).toHaveAttribute("open", "");
       await expect(documentDialog.locator("caffold-markdown-preview")).toHaveAttribute(
         "data-render-state",
         "markdown",
@@ -233,7 +233,7 @@ for (const theme of ["light", "dark"]) {
       await expect(archived.locator(".task-archived-row").getByRole("button", { name: /^Delete / })).toHaveCount(2);
       await expect(archived.getByRole("button", { name: /^Delete loaded archived tasks in / })).toHaveCount(2);
       await expect(archived.locator("time")).toHaveCount(2);
-      await expect(archived.locator("caffold-task-status-chip")).toHaveCount(0);
+      await expect(archived.locator("caffold-conversation-status-chip")).toHaveCount(0);
 
       await page.getByRole("button", { name: /^Task details/ }).click();
       const details = page.locator(".task-detail-popover");

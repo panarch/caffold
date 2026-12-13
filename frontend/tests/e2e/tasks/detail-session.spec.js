@@ -107,7 +107,7 @@ test("takes a Task state change without rebuilding the conversation", { tag: "@s
   );
   await expect(
     page.locator(
-      'caffold-task-detail:not([hidden]) caffold-task-composer:not([hidden]) .task-context-usage-button',
+      'caffold-task-detail:not([hidden]) caffold-composer:not([hidden]) .task-context-usage-button',
     ),
   ).toHaveAccessibleName("Context usage: 25%");
   await expect(answer).toHaveAttribute("data-identity-marker", "kept");
@@ -131,7 +131,7 @@ test("a later conversation update preserves newer Task settings and workspace ac
     provider: detail.provider, permissionMode: detail.permissionMode,
   });
   const title = page.getByRole("heading", { name: "Task with read-only access" });
-  const ownerLink = page.locator("caffold-task-follow-up-composer-dock").getByRole("link", { name: "Open the current Task" });
+  const ownerLink = page.locator("caffold-follow-up-composer-dock").getByRole("link", { name: "Open the current Task" });
   await expect(title).toBeVisible();
   await expect(ownerLink).toHaveAttribute("href", "/tasks/owner");
 
@@ -237,7 +237,7 @@ test("work details show only direct item times instead of repeating the turn anc
 
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, detail);
-  const workDetails = page.locator("caffold-task-work-details");
+  const workDetails = page.locator("caffold-work-details");
   await workDetails.locator("summary").click();
   const itemTimes = workDetails.locator(".task-work-details-item time");
 
@@ -518,7 +518,7 @@ test("returning to a Task retires the Stop from its earlier visit", { tag: "@ser
   const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
   await expect(form.getByRole("button", { name: "Stop current turn", exact: true })).toBeEnabled();
   // Await the completed action before checking that its reply had no effect.
-  const finished = page.locator("caffold-task-detail").evaluate((detail) => detail.interruptSelectedTask());
+  const finished = page.locator("caffold-task-detail").evaluate((detail) => detail.conversation.interruptSelectedTask());
   await started;
   await expect(form).toHaveAttribute("aria-busy", "true");
   const list = page.locator("caffold-task-navigator");
@@ -826,7 +826,7 @@ test("updates stable detail regions and preserves an active IME composition", { 
     tasksPage.getByRole("button", { name: "Task details, idle" }),
   ).toBeVisible();
   const followUpComposer = page.locator(
-    "caffold-task-detail .task-follow-up-composer-slot > caffold-task-composer",
+    "caffold-task-detail .task-follow-up-composer-slot > caffold-composer",
   );
   expect(
     await followUpComposer.evaluate((composer) => ({
@@ -894,7 +894,7 @@ test("keeps a growing agent message inside the element already rendering it", { 
   const growingAnswer = () =>
     elementHandles(tasksPage, [
       '.task-assistant-message[data-event-id="event-growing-answer"]',
-      '.task-assistant-message[data-event-id="event-growing-answer"] caffold-task-markdown',
+      '.task-assistant-message[data-event-id="event-growing-answer"] caffold-markdown',
     ]);
   await page.evaluate(([row, markdown]) => {
     window.__growingAnswerNodes = { row, markdown };
@@ -985,7 +985,7 @@ test("keeps a folded agent message inside the element already rendering it", { t
   await emitTaskDetailBootstrap(page, detail);
   const tasksPage = page.locator("caffold-tasks-page");
   const foldedMarkdown =
-    '.task-work-details-item[data-event-type="assistant_message"] caffold-task-markdown';
+    '.task-work-details-item[data-event-type="assistant_message"] caffold-markdown';
   await expect(tasksPage.locator(foldedMarkdown)).toHaveCount(1);
   await expect
     .poll(() => page.evaluate(() => Boolean(window.__taskDetailSource)))
@@ -1562,17 +1562,17 @@ test("preserves stable detail children through another task load failure", { tag
   await expect(review).toBeVisible();
   const retainedReview = await review.elementHandle();
   await tasksPage.getByRole("button", { name: "Conversation", exact: true }).click();
-  await tasksPage.locator("caffold-task-conversation").evaluate((element) => {
+  await tasksPage.locator("caffold-conversation").evaluate((element) => {
     element.dataset.stableChild = "conversation";
   });
-  const retainedComposer = await tasksPage.locator("caffold-task-follow-up-composer-dock caffold-task-composer").elementHandle();
+  const retainedComposer = await tasksPage.locator("caffold-follow-up-composer-dock caffold-composer").elementHandle();
   await retainedComposer.evaluate((element) => { element.dataset.stableChild = "composer"; });
   const conversation = tasksPage.locator(
     '[data-stable-child="conversation"]',
   );
   await conversation.evaluate((element) => {
     window.__stableTaskActiveTurn = element.shadowRoot.querySelector(
-      "caffold-task-active-turn",
+      "caffold-active-turn",
     );
   });
   await expect
@@ -1729,12 +1729,12 @@ test("keeps prompt, interrupt, and approval request errors with their owning con
       summaryOwnsInterruptError: Object.hasOwn(summary, "interruptError"),
       interrupt: composer.context.interruptError,
       conversationOwnsApprovalErrors: Object.hasOwn(conversation, "approvalErrors"),
-      approval: conversation.shadowRoot.querySelector("caffold-task-approval").errorMessage,
+      approval: conversation.shadowRoot.querySelector("caffold-approval").errorMessage,
       prompt: composer.context.requestError.message,
     };
   }, await elementHandles(tasksPage, [
-    "caffold-task-detail-summary", "caffold-task-conversation",
-    "caffold-task-follow-up-composer-dock caffold-task-composer",
+    "caffold-task-detail-summary", "caffold-conversation",
+    "caffold-follow-up-composer-dock caffold-composer",
   ]));
   expect(ownedErrors).toEqual({
     detailErrorFields: [],
@@ -1803,7 +1803,7 @@ test("canonical stream sync clears errors but waits for the prompt response iden
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, initialDetail);
   const tasksPage = page.locator("caffold-tasks-page");
-  const pendingMessage = tasksPage.locator('caffold-task-user-message[data-delivery-state="sending"]');
+  const pendingMessage = tasksPage.locator('caffold-user-message[data-delivery-state="sending"]');
   const composer = tasksPage.locator(".task-follow-up-form");
   await composer
     .getByRole("textbox", { name: "Follow-up prompt" })
@@ -1868,7 +1868,7 @@ test("canonical stream sync clears errors but waits for the prompt response iden
   await expect(composer).toHaveAttribute("aria-busy", "true");
 
   releasePrompt();
-  await expect(tasksPage.locator("caffold-task-user-message[data-delivery-state]")).toHaveCount(0);
+  await expect(tasksPage.locator("caffold-user-message[data-delivery-state]")).toHaveCount(0);
   await expect(tasksPage.locator('[data-event-id="event-refresh-canonical-prompt"]')).toBeVisible();
   await expect(composer).toHaveAttribute("aria-busy", "false");
 });
@@ -2267,7 +2267,7 @@ test("reconciles a canonical final answer over a retained transient item after r
     "The canonical final answer survived the reconnect.",
   );
   await expect(transientStatus).toHaveCount(0);
-  expect(await finalAnswer.locator("caffold-task-assistant-message").evaluate(
+  expect(await finalAnswer.locator("caffold-assistant-message").evaluate(
     (message) => message.event.position,
   )).toEqual(canonicalAnswer.position);
 });
@@ -2582,7 +2582,7 @@ test("makes disconnected task state unavailable and preserves an unidentifiable 
   }, threadId);
 
   const uncertainPrompt = tasksPage
-    .locator("caffold-task-user-message")
+    .locator("caffold-user-message")
     .filter({ hasText: promptText });
   await expect(uncertainPrompt).toHaveAttribute(
     "data-delivery-state",
@@ -2646,12 +2646,12 @@ test("makes disconnected task state unavailable and preserves an unidentifiable 
   await expect(canonicalPrompt).toHaveCount(2);
   await expect(
     tasksPage
-      .locator('caffold-task-user-message[data-delivery-state="outcomeUnknown"]')
+      .locator('caffold-user-message[data-delivery-state="outcomeUnknown"]')
       .filter({ hasText: promptText }),
   ).toHaveCount(1);
   await expect(
     tasksPage
-      .locator("caffold-task-user-message:not([data-delivery-state])")
+      .locator("caffold-user-message:not([data-delivery-state])")
       .filter({ hasText: promptText }),
   ).toHaveCount(1);
   await expect(page.locator(".app-foreground-recovery")).toBeHidden();

@@ -171,7 +171,8 @@ mod tests {
         let origin = format!("http://{}", listen.local_addr()?);
         let serving = tokio::spawn(async move { axum::serve(listen, site).await });
 
-        let setup: Value = serde_json::from_str(&host.execute(&task, BrowserCall::Setup).await?.0)?;
+        let setup: Value =
+            serde_json::from_str(&host.execute(&task, None, BrowserCall::Setup).await?.0)?;
         let session = &setup["session"];
         let start = tokio::process::Command::new("playwright-cli")
             .current_dir(session["directory"].as_str().unwrap())

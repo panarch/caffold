@@ -47,7 +47,7 @@ test("keeps shell commands and paths left to right in an Arabic conversation", {
 
   await page.goto(`/tasks/${threadId}`);
   await emitTaskDetailBootstrap(page, detail);
-  const row = page.locator("caffold-task-command .task-command-summary");
+  const row = page.locator("caffold-command .task-command-summary");
   await expect(row).toHaveCSS("direction", "rtl");
   const label = row.locator("code");
   await expect(label).toHaveText(script);
@@ -57,7 +57,7 @@ test("keeps shell commands and paths left to right in an Arabic conversation", {
   await captureReviewScreenshot(page, testInfo, "arabic-command-summary");
 
   await row.locator("button").click();
-  const fields = page.locator("caffold-task-command-dialog .task-command-dialog-details code");
+  const fields = page.locator("caffold-command-dialog .task-command-dialog-details code");
   const command = fields.filter({ hasText: script });
   await expect(command).toBeVisible();
   await expect(command).toHaveCSS("direction", "ltr");
@@ -97,7 +97,7 @@ test("a running command is the row it ends as, so its ending moves nothing", { t
 
   await page.goto(`/tasks/${threadId}`);
   await emitTaskDetailBootstrap(page, taskDetail(task, events, 1));
-  const command = page.locator(".task-command > caffold-task-command");
+  const command = page.locator(".task-command > caffold-command");
   const status = command.locator(".task-command-summary-status");
   await expect(command).toHaveAttribute("data-command-status", "inProgress");
   await expect(command).toHaveAttribute("data-command-tone", "active");
@@ -166,11 +166,11 @@ test("a running command is the row it ends as, so its ending moves nothing", { t
     4,
   );
   await expect(page.locator(".task-command")).toHaveCount(0);
-  const workDetails = page.locator("caffold-task-work-details > details");
+  const workDetails = page.locator("caffold-work-details > details");
   await activateActionHint(page, /Expand (?:Worked for|Work details)/);
   await expect(workDetails).toHaveAttribute("open", "");
   const completedCommand = workDetails.locator(
-    ".task-work-details-command > caffold-task-command",
+    ".task-work-details-command > caffold-command",
   );
   await expect(completedCommand).toHaveAttribute("data-command-status", "completed");
   await expect(completedCommand).toContainText("Completed");
@@ -204,20 +204,20 @@ test("a dialog opened on a running command follows it to its end where the reade
   await page.goto(`/tasks/${threadId}`);
   await emitTaskDetailBootstrap(page, taskDetail(task, [started, running], 1));
 
-  const commandDialog = page.locator("caffold-task-command-dialog");
-  const dialog = commandDialog.locator("caffold-task-content-dialog > dialog");
+  const commandDialog = page.locator("caffold-command-dialog");
+  const dialog = commandDialog.locator("caffold-content-dialog > dialog");
   const body = commandDialog.locator(".task-command-dialog-body");
   const status = dialog.locator("header p");
   const details = commandDialog.locator(".task-command-dialog-details dt");
   const outputSection = commandDialog.locator(".task-command-dialog-output");
-  const block = outputSection.locator(":scope > caffold-task-code-block");
+  const block = outputSection.locator(":scope > caffold-code-block");
   const scrollTop = () => body.evaluate((element) => element.scrollTop);
   const scrollTo = (top) => body.evaluate((element, top) => {
     element.scrollTop = top;
   }, top);
 
   await page
-    .locator(".task-command > caffold-task-command")
+    .locator(".task-command > caffold-command")
     .getByRole("button", { name: "View output" })
     .click();
   await expect(dialog).toHaveAttribute("open", "");
@@ -297,14 +297,14 @@ test("JSON a running command prints is formatted once the command ends", { tag: 
   await page.goto(`/tasks/${threadId}`);
   await emitTaskDetailBootstrap(page, taskDetail(task, [started, running], 1));
 
-  const dialog = page.locator("caffold-task-command-dialog > caffold-task-content-dialog > dialog");
+  const dialog = page.locator("caffold-command-dialog > caffold-content-dialog > dialog");
   const status = dialog.locator("header p");
   const block = page.locator(
-    "caffold-task-command-dialog .task-command-dialog-output > caffold-task-code-block",
+    "caffold-command-dialog .task-command-dialog-output > caffold-code-block",
   );
   const shown = () => block.locator("pre").evaluate((element) => element.textContent);
   await page
-    .locator(".task-command > caffold-task-command")
+    .locator(".task-command > caffold-command")
     .getByRole("button", { name: "View output" })
     .click();
   await expect(status).toHaveText("In progress");
@@ -365,7 +365,7 @@ test("a multi-line script reads as one line in the row and as its lines in the d
     taskDetail(task, [started, scriptCompleted], 1),
   );
 
-  const command = page.locator(".task-command > caffold-task-command");
+  const command = page.locator(".task-command > caffold-command");
   await expect(command).toHaveAttribute("data-command-status", "completed");
   const label = command.locator(".task-command-summary-label");
   await expect(label).toHaveText(
@@ -378,10 +378,10 @@ test("a multi-line script reads as one line in the row and as its lines in the d
   ).toBe(false);
 
   await activateActionHint(page, /View output$/);
-  const dialog = page.locator("caffold-task-command-dialog > caffold-task-content-dialog > dialog");
+  const dialog = page.locator("caffold-command-dialog > caffold-content-dialog > dialog");
   await expect(dialog).toHaveAttribute("open", "");
   const commandField = page
-    .locator("caffold-task-command-dialog .task-command-dialog-details > div")
+    .locator("caffold-command-dialog .task-command-dialog-details > div")
     .filter({ has: page.getByText("Command", { exact: true }) })
     .locator("code");
   expect(await commandField.evaluate((element) => element.textContent)).toBe(
@@ -425,11 +425,11 @@ test("reads stored command output on demand and keeps the preview if it is gone"
   });
   await page.goto(`/tasks/${threadId}`);
   await emitTaskDetailBootstrap(page, detail);
-  const open = page.locator("caffold-task-command").getByRole("button", { name: "View output" });
+  const open = page.locator("caffold-command").getByRole("button", { name: "View output" });
   await expect(open).toBeVisible();
   expect(reads).toEqual([]);
-  const dialog = page.locator("caffold-task-command-dialog > caffold-task-content-dialog > dialog");
-  const result = page.locator("caffold-task-command-dialog .task-command-dialog-output");
+  const dialog = page.locator("caffold-command-dialog > caffold-content-dialog > dialog");
+  const result = page.locator("caffold-command-dialog .task-command-dialog-output");
   await open.click();
   const notice = result.locator(':scope > [role="status"]');
   await expect(notice).toHaveText("Loading full output…");
@@ -511,11 +511,11 @@ test("the output is a code block whose Copy and Wrap act on the output alone", {
     });
   });
 
-  const commands = page.locator(".task-command > caffold-task-command");
+  const commands = page.locator(".task-command > caffold-command");
   await expect(commands).toHaveCount(2);
-  const dialog = page.locator("caffold-task-command-dialog > caffold-task-content-dialog > dialog");
-  const outputSection = page.locator("caffold-task-command-dialog .task-command-dialog-output");
-  const block = outputSection.locator(":scope > caffold-task-code-block");
+  const dialog = page.locator("caffold-command-dialog > caffold-content-dialog > dialog");
+  const outputSection = page.locator("caffold-command-dialog .task-command-dialog-output");
+  const block = outputSection.locator(":scope > caffold-code-block");
   const pre = block.locator("pre");
 
   await commands.nth(0).getByRole("button", { name: "View output" }).click();
@@ -584,11 +584,11 @@ test("a short output sits right under the command's details and leaves the rest 
   await emitTaskDetailBootstrap(page, taskDetail(task, events, 1));
 
   await page.getByRole("button", { name: "View output" }).click();
-  const dialog = page.locator("caffold-task-command-dialog > caffold-task-content-dialog > dialog");
+  const dialog = page.locator("caffold-command-dialog > caffold-content-dialog > dialog");
   await expect(dialog).toHaveAttribute("open", "");
   await waitForDialogMotion(dialog);
   const roomAfter = await page
-    .locator("caffold-task-command-dialog .task-command-dialog-body")
+    .locator("caffold-command-dialog .task-command-dialog-body")
     .evaluate((body) => {
       const output = body.querySelector(".task-command-dialog-output").getBoundingClientRect();
       return body.getBoundingClientRect().bottom - parseFloat(getComputedStyle(body).paddingBottom) - output.bottom;
@@ -620,10 +620,10 @@ test("the output dialog opens as a sheet along a phone's bottom edge", { tag: "@
   );
   await page.goto(`/tasks/${threadId}`);
   await emitTaskDetailBootstrap(page, taskDetail(task, events, 1));
-  await expect(page.locator(".task-command > caffold-task-command")).toHaveAttribute("data-command-status", "completed");
+  await expect(page.locator(".task-command > caffold-command")).toHaveAttribute("data-command-status", "completed");
 
   await activateActionHint(page, /View output$/);
-  const dialog = page.locator("caffold-task-command-dialog > caffold-task-content-dialog > dialog");
+  const dialog = page.locator("caffold-command-dialog > caffold-content-dialog > dialog");
   await expect(dialog).toHaveAttribute("open", "");
   const frame = await dialog.evaluate(dialogFrame, { end: ".task-command-dialog-body" });
   expect(frame).toMatchObject({

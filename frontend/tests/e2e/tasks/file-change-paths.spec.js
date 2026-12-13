@@ -34,7 +34,7 @@ test("starts every wrapped changed-file path at the left in an Arabic conversati
   await page.goto(`/tasks/${fixture.threadId}`);
   const card = page.locator(".task-file-change");
   await expect(card.locator("header")).toHaveCSS("direction", "rtl");
-  const paths = card.locator("caffold-task-changed-files code");
+  const paths = card.locator("caffold-changed-files code");
   await expect(paths).toHaveText([longPath, "/tmp/مشروع.ts"]);
   await expect(paths.first()).toHaveCSS("direction", "ltr");
   const lines = await paths.first().evaluate((code) => {
@@ -143,7 +143,7 @@ test("renders managed Task file changes relative in live cards and Work details"
   const tasksPage = page.locator("caffold-tasks-page");
   const standalone = tasksPage.locator(".task-file-change");
   await expect(standalone).toHaveCount(1);
-  const standaloneFiles = standalone.locator("caffold-task-changed-files");
+  const standaloneFiles = standalone.locator("caffold-changed-files");
   await expect(standaloneFiles.locator("code")).toHaveText([
     "tests/css-ownership.test.mjs",
     `${rootPath}-copy/tests/css-ownership.test.mjs`,
@@ -158,9 +158,9 @@ test("renders managed Task file changes relative in live cards and Work details"
     localAbsolutePath,
   );
 
-  const workDetails = tasksPage.locator("caffold-task-work-details > details");
+  const workDetails = tasksPage.locator("caffold-work-details > details");
   await workDetails.locator(":scope > summary").click();
-  const completedFiles = workDetails.locator("caffold-task-changed-files");
+  const completedFiles = workDetails.locator("caffold-changed-files");
   const completedPaths = completedFiles.locator("code");
   await expect(completedPaths).toHaveText([
     "src/render.js",
@@ -173,10 +173,10 @@ test("renders managed Task file changes relative in live cards and Work details"
 
   // Each list draws its rows in its own root.
   const standaloneOwner = page
-    .locator(".task-file-change caffold-task-changed-files")
+    .locator(".task-file-change caffold-changed-files")
     .first();
   const completedOwner = page
-    .locator("caffold-task-work-details caffold-task-changed-files")
+    .locator("caffold-work-details caffold-changed-files")
     .first();
   const changedFileParts = async () => [
     await standaloneOwner.elementHandle(),

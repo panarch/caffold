@@ -210,7 +210,7 @@ export class CaffoldNotesInfo extends CaffoldElement {
     });
   }
 
-  // Only an active Task has a page to open.
+  // Only an active conversation has a page to open.
   private taskValue(field: string, task: TaskReference) {
     if (task.state === "deleted") {
       return message(copy.deletedTask);
@@ -226,7 +226,7 @@ export class CaffoldNotesInfo extends CaffoldElement {
         label: task.displayName,
         action: ACTION_HINT_ACTION.LINK_OPEN,
       })}
-      href=${`/tasks/${encodeURIComponent(task.threadId)}`}
+      href=${`/${task.botId ? "bots" : "tasks"}/${encodeURIComponent(task.botId ?? task.threadId)}`}
     >${task.displayName}</a>`;
   }
 }

@@ -17,8 +17,10 @@ mod view;
 pub(super) use history::Revision;
 
 use super::{
-    AgentError, ApprovalOutcome, ApprovalRequest, Driver, SessionEvent,
+    AgentError, ApprovalOutcome, ApprovalRequest, CAFFOLD_SESSION_INSTRUCTIONS, Driver,
+    SessionEvent,
     http_mcp::{CAFFOLD_MCP_BINDING_HEADER, TaskMcpBindings, caffold_tools_digest},
+    role::{ConversationRole, bot_instructions, bot_tools},
 };
 use binding::{Binding, Bindings};
 use serde::de::DeserializeOwned;
@@ -56,9 +58,14 @@ struct Inner {
 // function calls. This name is local to the Muse session's tool namespace.
 const MCP_SERVER_NAME: &str = "task_tools";
 
-struct Tools {
+struct Catalog {
     digest: String,
     names: Vec<String>,
+}
+
+struct Tools {
+    task: Catalog,
+    bot: Catalog,
     bindings: TaskMcpBindings,
     url: String,
 }
@@ -114,17 +121,18 @@ impl MuseClient {
     }
 
     pub(crate) fn attach_mcp(&self, bindings: TaskMcpBindings, url: String, catalog: &[Value]) {
-        let mut names: Vec<_> = catalog
-            .iter()
-            .map(|tool| tool["name"].as_str().expect("Caffold tool name").to_owned())
-            .collect();
-        names.sort_unstable();
         let _ = self.0.tools.set(Tools {
             bindings,
             url,
-            digest: format!("{MCP_SERVER_NAME}:{}", caffold_tools_digest(catalog)),
-            names,
+            task: Catalog::new(catalog),
+            bot: Catalog::new(&bot_tools(catalog)),
         });
+    }
+
+    pub(super) fn forget_role(&self, id: &str) {
+        if let Some(tools) = self.0.tools.get() {
+            tools.bindings.bots.forget(id);
+        }
     }
 
     pub(crate) fn subscribe(&self) -> broadcast::Receiver<MuseEvent> {
@@ -239,14 +247,41 @@ impl MuseClient {
     }
 }
 
+impl Catalog {
+    fn new(tools: &[Value]) -> Self {
+        let mut names: Vec<_> = tools
+            .iter()
+            .map(|tool| tool["name"].as_str().expect("Caffold tool name").to_owned())
+            .collect();
+        names.sort_unstable();
+
+        Self {
+            names,
+            digest: format!("{MCP_SERVER_NAME}:{}", caffold_tools_digest(tools)),
+        }
+    }
+}
+
 impl Tools {
-    fn config(&self, key: &str, first: bool) -> Value {
+    fn catalog(&self, task: &str) -> &Catalog {
+        match self.bindings.bots.role(task) {
+            ConversationRole::Bot => &self.bot,
+            ConversationRole::Task => &self.task,
+        }
+    }
+
+    fn config(&self, task: &str, key: &str, first: bool) -> Value {
+        let role = self.bindings.bots.role(task);
+        let instructions = match role {
+            ConversationRole::Task => CAFFOLD_SESSION_INSTRUCTIONS.to_owned(),
+            ConversationRole::Bot => bot_instructions(first),
+        };
         let mut prompt = format!(
             "{}\n\n{}\n\nCaffold tools are in the `mcp__{MCP_SERVER_NAME}` namespace.",
-            super::CAFFOLD_SESSION_INSTRUCTIONS,
+            instructions,
             super::CAFFOLD_CLARIFICATION_FEEDBACK
         );
-        if first {
+        if first && role == ConversationRole::Task {
             prompt.push_str(&format!(
                 "\n\nOn the first ordinary user request, including a greeting, call \
                  `mcp__{MCP_SERVER_NAME}__rename_current_task` once before replying. \
@@ -295,6 +330,46 @@ fn unavailable(e: impl Display) -> AgentError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn muse_inventory_and_first_request_follow_the_bound_conversation() {
+        use crate::agent::http_mcp::{McpSessionSigner, caffold_mcp_tools};
+
+        let client = MuseClient::uninstalled();
+        let bindings = TaskMcpBindings::new(McpSessionSigner::memory());
+        let catalog = caffold_mcp_tools();
+        client.attach_mcp(bindings.clone(), "http://localhost".into(), &catalog);
+        let tools = client.tools().unwrap();
+        let task_key = bindings.bind("task");
+        let task = tools.catalog("task");
+        assert!(task.names.iter().any(|name| name == "isolate_current_task"));
+        let first = tools.config("task", &task_key, true);
+        assert!(
+            first["developerPrompt"]
+                .as_str()
+                .unwrap()
+                .contains("__rename_current_task")
+        );
+
+        bindings.bots.register("assistant");
+        let key = bindings.bind("assistant");
+        let bot = tools.catalog("assistant");
+        assert_ne!(bot.digest, task.digest);
+        assert!(bot.names.iter().any(|name| name == "rename_current_bot"));
+        assert!(!bot.names.iter().any(|name| name == "isolate_current_task"));
+        let first = tools.config("assistant", &key, true);
+        assert!(
+            first["developerPrompt"]
+                .as_str()
+                .unwrap()
+                .contains("rename_current_bot")
+        );
+        let resumed = tools.config("assistant", &key, false);
+        let prompt = resumed["developerPrompt"].as_str().unwrap();
+        assert!(prompt.contains("Caffold bot"));
+        assert!(!prompt.contains("rename_current_bot"));
+        assert_eq!(tools.catalog("task").digest, task.digest);
+    }
 
     #[test]
     fn malformed_fields_do_not_echo_provider_values() {

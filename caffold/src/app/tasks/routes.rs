@@ -19,6 +19,7 @@ use axum::extract::State;
 mod agent;
 mod antigravity;
 mod archived;
+mod bots;
 mod browser;
 mod claude;
 mod codex;
@@ -73,6 +74,7 @@ pub(super) fn router(state: TaskState) -> Router {
     Router::new()
         .merge(push::router())
         .merge(browser::routes())
+        .merge(bots::routes())
         .merge(fork::routes())
         .merge(codex::router())
         .merge(claude::router())

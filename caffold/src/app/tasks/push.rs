@@ -1000,6 +1000,7 @@ mod tests {
             String::new(),
             shutdown,
             store.clone(),
+            root.path().join("bots"),
             root.path().join("worktrees"),
             push_runtime.service(),
             AgentRuntimeDependencies {

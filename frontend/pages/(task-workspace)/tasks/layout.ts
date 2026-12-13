@@ -27,16 +27,16 @@ import {
 } from "../task-store-status.js";
 import { copy } from "./layout.locale.js";
 import "./(detail)/layout.js";
+import type { ComposerSubmission } from "../components/(conversation)/composer.js";
+import {
+  type CaffoldImagePreviewDialog,
+  TASK_IMAGE_PREVIEW_EVENT,
+} from "../components/(conversation)/image-preview-dialog.js";
 import type {
   CaffoldDetailLayout,
   DetailPresentation,
 } from "./(detail)/layout.js";
 import { TERMINAL_PAGE_FOCUS_RELEASE_EVENT } from "./(detail)/terminal/page.js";
-import type { ComposerSubmission } from "./components/composer.js";
-import {
-  type CaffoldTaskImagePreviewDialog,
-  TASK_IMAGE_PREVIEW_EVENT,
-} from "./components/image-preview-dialog.js";
 import type {
   CaffoldTaskNavigator,
   TaskNavigatorListState,
@@ -48,8 +48,11 @@ import type { CaffoldTaskNew } from "./new/page.js";
 import "./recovery/page.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import type { RequestTasksRouteDetail } from "../../layout.js";
+import type { TaskTransportState } from "../runtime-state.js";
+import { TASK_TRANSPORT_STATE } from "../runtime-state.js";
 import type { TaskStartIntent } from "../task-create-intent-event.js";
 import { TASK_CREATE_INTENT_EVENT } from "../task-create-intent-event.js";
+import { taskDetailId } from "../task-identity.js";
 import type { TaskDetailIntent } from "./(detail)/task-detail-intent-event.js";
 import type { TaskDetailTransportChangeDetail } from "./(detail)/task-detail-transport-change-event.js";
 import type { TaskNavigatorTransportChangeDetail } from "./components/active-task-list.js";
@@ -58,9 +61,6 @@ import type {
   CaffoldTaskRecovery,
   TaskRecoveryIntent,
 } from "./recovery/page.js";
-import type { TaskTransportState } from "./runtime-state.js";
-import { TASK_TRANSPORT_STATE } from "./runtime-state.js";
-import { taskDetailId } from "./task-list-model.js";
 import type { TaskNavigatorIntentDetail } from "./task-navigator-intent-event.js";
 import { TASK_NAVIGATOR_INTENT_EVENT } from "./task-navigator-intent-event.js";
 
@@ -113,7 +113,7 @@ export interface TaskCreatedHandoff {
 // The Task being created, by the submission that asked for it.
 interface PendingTaskCreation {
   submissionId: string;
-  completion: Promise<CreatedTask> | null;
+  completion: Promise<Pick<CreatedTask, "detail">> | null;
 }
 
 // Which transports a foreground return is still checking.
@@ -154,8 +154,9 @@ export class CaffoldTasksPage extends CaffoldElement {
   private readonly taskNew = new DrawnRef<CaffoldTaskNew>(this);
   private readonly detail = new DrawnRef<CaffoldDetailLayout>(this);
   private readonly taskRecovery = new DrawnRef<CaffoldTaskRecovery>(this);
-  private readonly imagePreviewDialog =
-    new DrawnRef<CaffoldTaskImagePreviewDialog>(this);
+  private readonly imagePreviewDialog = new DrawnRef<CaffoldImagePreviewDialog>(
+    this,
+  );
   private readonly navigatorIntent = (
     event: CustomEvent<TaskNavigatorIntentDetail>,
   ) => {
@@ -387,6 +388,7 @@ export class CaffoldTasksPage extends CaffoldElement {
   prepareRoute(route: TasksRoute, options: RouteOptions = {}) {
     this.performUpdate();
     this.taskNavigator()?.exitReorderMode({ restoreFocus: false });
+    if (this.currentRoute.kind !== route.kind) this.taskNew.value?.deactivate();
     this.currentRoute = { ...route };
     const target = routeTarget(route);
     const domain = routeDomain(route);
@@ -745,9 +747,9 @@ export class CaffoldTasksPage extends CaffoldElement {
           ></caffold-task-recovery>
         </div>
       </section>
-      <caffold-task-image-preview-dialog
+      <caffold-image-preview-dialog
         ${drawn(this.imagePreviewDialog)}
-      ></caffold-task-image-preview-dialog>
+      ></caffold-image-preview-dialog>
     `;
   }
 

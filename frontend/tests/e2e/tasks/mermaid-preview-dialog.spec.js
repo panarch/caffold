@@ -91,7 +91,7 @@ test("previews a Mermaid fence in a modal with labels inside their boxes", { tag
     "```rust\nfn main() {}\n```",
     mermaidFence(KOREAN_SOURCE),
   ]);
-  const blocks = finalMarkdown(page).locator("caffold-task-code-block");
+  const blocks = finalMarkdown(page).locator("caffold-code-block");
   const previewButton = blocks.nth(0).getByRole("button", { name: "Preview Mermaid" });
   const dialog = mermaidDialog(page);
   const diagram = mermaidDiagram(page);
@@ -161,7 +161,7 @@ test("draws the common diagram types with labels inside their boxes", { tag: "@s
     "thread_mermaid_preview_types",
     diagrams.map(([, source]) => mermaidFence(source)),
   );
-  const blocks = finalMarkdown(page).locator("caffold-task-code-block");
+  const blocks = finalMarkdown(page).locator("caffold-code-block");
   const dialog = mermaidDialog(page);
   const diagram = mermaidDiagram(page);
 
@@ -190,8 +190,8 @@ test("keeps a wide diagram at its natural size inside the Markdown preview's fra
     "```markdown\n# Reference\n```",
     mermaidFence(WIDE_SOURCE),
   ]);
-  const blocks = finalMarkdown(page).locator("caffold-task-code-block");
-  const markdownDialog = page.locator("caffold-task-markdown-preview-dialog > caffold-task-content-dialog > dialog");
+  const blocks = finalMarkdown(page).locator("caffold-code-block");
+  const markdownDialog = page.locator("caffold-markdown-preview-dialog > caffold-content-dialog > dialog");
   const dialog = mermaidDialog(page);
   const diagram = mermaidDiagram(page);
 
@@ -421,14 +421,14 @@ test("opens as a sheet along a phone's bottom edge and as tall as a desktop wind
   ]);
   const dialog = mermaidDialog(page);
   await finalMarkdown(page)
-    .locator("caffold-task-code-block")
+    .locator("caffold-code-block")
     .getByRole("button", { name: "Preview Mermaid" })
     .click();
   await expect(dialog).toHaveAttribute("open", "");
   await expect(mermaidDiagram(page)).toHaveAttribute("data-render-state", "ready");
 
   const frame = await dialog.evaluate(dialogFrame, {
-    end: "caffold-task-mermaid-diagram",
+    end: "caffold-mermaid-diagram",
     inShadow: ".diagram",
   });
   if (phone) {
@@ -448,16 +448,16 @@ function mermaidFence(source) {
 }
 
 function mermaidDialog(page) {
-  return page.locator("caffold-task-mermaid-preview-dialog > caffold-task-content-dialog > dialog");
+  return page.locator("caffold-mermaid-preview-dialog > caffold-content-dialog > dialog");
 }
 
 function mermaidDiagram(page) {
-  return page.locator("caffold-task-mermaid-preview-dialog caffold-task-mermaid-diagram");
+  return page.locator("caffold-mermaid-preview-dialog caffold-mermaid-diagram");
 }
 
 function finalMarkdown(page) {
   return page.locator(
-    'caffold-task-assistant-message[data-message-phase="final"] caffold-task-markdown',
+    'caffold-assistant-message[data-message-phase="final"] caffold-markdown',
   );
 }
 

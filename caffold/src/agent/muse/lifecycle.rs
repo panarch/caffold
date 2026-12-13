@@ -1,6 +1,7 @@
 //! Session identities, subscriptions and drive ownership. Creating an empty
 //! conversation deliberately does not submit a turn.
 
+use super::ConversationRole;
 use super::{
     AgentError, Binding, Connection, MuseClient, MuseEvent, Result, Subscription, View, Watch,
     command_id, failed, field,
@@ -45,8 +46,9 @@ impl MuseClient {
         sessions.remove(&b.native_id)
     }
 
-    pub(crate) async fn start_conversation(
+    pub(crate) async fn start_conversation_for(
         &self,
+        role: ConversationRole,
         cwd: &str,
         options: &TurnOptions,
     ) -> Result<StartedConversation> {
@@ -55,10 +57,14 @@ impl MuseClient {
 
         let task = command_id();
         let tools = self.tools()?;
+        if role == ConversationRole::Bot {
+            tools.bindings.bots.register(&task);
+        }
         let key = tools.bindings.bind(&task);
         let result = self.create(&c, &task, cwd, options, &key).await;
         if result.is_err() {
-            tools.bindings.release(&key)
+            tools.bindings.bots.forget(&task);
+            tools.bindings.release(&key);
         }
 
         result
@@ -80,7 +86,7 @@ impl MuseClient {
             "commandId": command_id(),
             "workspaceRoot": root,
             "permissionProfile": mode,
-            "config": tools.config(key, true),
+            "config": tools.config(task, key, true),
             "limits": { "workspaceTrusted": true },
         });
 
@@ -118,7 +124,7 @@ impl MuseClient {
             first_attempted: false,
             log,
             endpoint: tools.url.clone(),
-            tools_digest: tools.digest.clone(),
+            tools_digest: tools.catalog(task).digest.clone(),
         };
 
         self.bindings()?.write(&binding)?;
@@ -186,8 +192,8 @@ impl MuseClient {
         // Changing MCP servers on a loaded runtime is rejected. Reattach
         // with its current tools until the next idle prompt can reload them.
         let tools = self.tools()?;
-        let config = (!loaded || binding.tools_digest == tools.digest)
-            .then(|| tools.config(&binding.mcp_binding, !binding.first_attempted));
+        let config = (!loaded || binding.tools_digest == tools.catalog(task).digest)
+            .then(|| tools.config(task, &binding.mcp_binding, !binding.first_attempted));
 
         self.resume_subscription(&c, &binding, with_turns, config)
             .await
@@ -200,7 +206,9 @@ impl MuseClient {
         self.restore_binding(&b.task_id)?;
         self.leave(c, b).await?;
 
-        let config = self.tools()?.config(&b.mcp_binding, !b.first_attempted);
+        let config = self
+            .tools()?
+            .config(&b.task_id, &b.mcp_binding, !b.first_attempted);
         if let Err(error) = self.resume_subscription(c, b, false, Some(config)).await {
             self.emit(MuseEvent::Lost(b.task_id.clone()));
             return Err(error);
@@ -446,7 +454,7 @@ impl MuseClient {
             "sessionId": b.native_id,
             "commandId": command_id(),
             "workspaceRoots": [root],
-            "config": self.tools()?.config(&b.mcp_binding, false),
+            "config": self.tools()?.config(&b.task_id, &b.mcp_binding, false),
         });
         if let Some(profile) = permission {
             params["permissionProfile"] = json!(profile);
@@ -519,7 +527,7 @@ impl MuseClient {
             let config = if external {
                 json!({})
             } else {
-                tools.config(&key, false)
+                tools.config(&task, &key, false)
             };
 
             let request = json!({
@@ -559,7 +567,7 @@ impl MuseClient {
                 first_attempted: true,
                 log,
                 endpoint: tools.url.clone(),
-                tools_digest: tools.digest.clone(),
+                tools_digest: tools.catalog(&task).digest.clone(),
             };
 
             self.bindings()?.write(&b)?;

@@ -6,6 +6,7 @@ use crate::agent::{
 };
 use crate::app::error::ApiError;
 use crate::app::tasks::{
+    bots,
     presence::active_record,
     sessions::{PromptTarget, RequestLease, SessionSnapshot},
     worktrees::managed_prompt_cwd,
@@ -135,7 +136,11 @@ impl TaskRuntime {
             .await
             .map_err(|e| ApiError::Internal(e.to_string()))?
             .map_err(|e| ApiError::Internal(e.to_string()))?;
-        let cwd = managed_prompt_cwd(worktree.as_ref())?;
+        let cwd = match bots::fixed_cwd(&self.task_store, self.lifecycle.as_ref(), &managed).await?
+        {
+            Some(cwd) => Some(cwd),
+            None => managed_prompt_cwd(worktree.as_ref())?,
+        };
         self.require_workspace_write(&managed).await?;
         Ok(ReservedPrompt {
             managed,

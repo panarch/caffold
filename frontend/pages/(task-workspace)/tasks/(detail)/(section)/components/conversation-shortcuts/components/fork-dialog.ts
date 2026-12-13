@@ -25,11 +25,11 @@ import type { CaffoldFormDialog } from "#components/form-dialog.js";
 import "#components/loading-text.js";
 import "#components/select.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { formatTaskStatus } from "#app/pages/(task-workspace)/runtime-state.js";
+import { formatDate } from "#app/pages/(task-workspace)/task-format.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { inlineIcon } from "#components/icons.js";
 import type { TaskCreatedHandoff } from "#tasks/layout.js";
-import { formatTaskStatus } from "#tasks/runtime-state.js";
-import { formatDate } from "#tasks/task-format.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";

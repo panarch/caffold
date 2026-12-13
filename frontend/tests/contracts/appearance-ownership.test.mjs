@@ -9,20 +9,20 @@ const e2eSupportRoot = fileURLToPath(new URL("../e2e/support/", import.meta.url)
 
 const conversationOwners = new Set([
   "components/markdown-preview.css",
-  "pages/(task-workspace)/tasks/components/composer.css",
+  "pages/(task-workspace)/components/(conversation)/composer.css",
   // A command's arguments sit over the prompt in its size.
-  "pages/(task-workspace)/tasks/components/composer/components/command-hint.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/approval.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/thinking.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/work-details.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/user-message.css",
+  "pages/(task-workspace)/components/(conversation)/composer/components/command-hint.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/approval.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/assistant-message.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/markdown.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/thinking.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/user-message.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/work-details.css",
+  "pages/(task-workspace)/settings/appearance/page.css",
   "pages/(task-workspace)/tasks/(detail)/(github)/(issues)/detail/page.css",
   "pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/detail/page.css",
   "pages/(task-workspace)/tasks/(detail)/(github)/components/markdown.css",
-  "pages/(task-workspace)/settings/appearance/page.css",
   "settings.ts",
   "styles.css",
 ]);
@@ -32,23 +32,23 @@ const codeOwners = new Set([
   "components/file-viewer/components/diff-viewer.css",
   "components/markdown-preview.css",
   "components/terminal-view.ts",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/approval.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/changed-files.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/run-group.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/command-dialog.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call-dialog.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/agent-message-dialog.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/tool-call.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/code-block.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/work-details.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/agent-message-dialog.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/approval.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/changed-files.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/code-block.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/command-dialog.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/command.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/markdown.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/run-group.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/tool-call-dialog.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/tool-call.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/work-details.css",
+  "pages/(task-workspace)/settings/appearance/page.css",
   "pages/(task-workspace)/tasks/(detail)/(github)/components/markdown.css",
   "pages/(task-workspace)/tasks/(detail)/(github)/components/task-start-dialog/components/github-pull.css",
   "pages/(task-workspace)/tasks/(detail)/(review)/components/places.css",
-  "pages/(task-workspace)/settings/appearance/page.css",
   "settings.ts",
   "styles.css",
 ]);
@@ -56,26 +56,26 @@ const codeOwners = new Set([
 const typefaceOwners = new Set([
   "action-hints/components/dialog.css",
   "caffold-element/base.css",
-  "components/file-viewer/components/code-viewer.css",
-  "components/file-viewer/components/diff-viewer.css",
   "components/docx-viewer/components/document.css",
   "components/file-tree.css",
+  "components/file-viewer/components/code-viewer.css",
+  "components/file-viewer/components/diff-viewer.css",
   "components/markdown-preview.css",
   "components/pptx-viewer/components/document.css",
   "components/terminal-view.ts",
   "components/xlsx-viewer.css",
   "fonts.ts",
   "keyboard-navigation/components/selector.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/markdown.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/code-block.css",
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/code-block.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/markdown.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.css",
   // Mermaid draws its labels with the interface font this browser applied.
-  "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.ts",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.ts",
   "pages/(task-workspace)/tasks/(detail)/(github)/components/markdown.css",
   // An agent command: the prompt that runs it, its name, and its arguments.
-  "pages/(task-workspace)/tasks/components/composer.css",
-  "pages/(task-workspace)/tasks/components/composer/components/command-hint.css",
-  "pages/(task-workspace)/tasks/components/composer/components/command-menu.css",
+  "pages/(task-workspace)/components/(conversation)/composer.css",
+  "pages/(task-workspace)/components/(conversation)/composer/components/command-hint.css",
+  "pages/(task-workspace)/components/(conversation)/composer/components/command-menu.css",
   "pages/(task-workspace)/settings/appearance/page.css",
   "pages/(task-workspace)/settings/fonts/page.css",
   "styles.css",
@@ -224,7 +224,7 @@ test("color roles keep neutral chrome, interactions, and semantic feedback separ
     "Progress spinners must use neutral control color rather than a green activity role",
   );
   assert.match(
-    readFrontend("pages/(task-workspace)/tasks/components/task-status-chip.css"),
+    readFrontend("pages/(task-workspace)/components/(conversation)/conversation-status-chip.css"),
     /\[data-status="running"\][\s\S]*color: var\(--control-fg\)/,
     "Task status chips must keep progress spinners neutral",
   );
@@ -300,22 +300,25 @@ test("structural shadows separate fixed regions from floating elevation", () => 
   assert.deepEqual(
     tokenConsumers(sources, /var\(--structural-shadow-panel\)/),
     [
-      "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan.css",
-      "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan/components/document-dialog.css",
-      "pages/(task-workspace)/tasks/components/composer.css",
+      "pages/(task-workspace)/components/(conversation)/composer.css",
+      "pages/(task-workspace)/components/(conversation)/conversation-pane/components/current-plan.css",
+      "pages/(task-workspace)/components/(conversation)/conversation-pane/components/current-plan/components/document-dialog.css",
       "pages/layout.css",
     ],
   );
   assert.deepEqual(
     tokenConsumers(sources, /var\(--floating-shadow-panel\)/),
     [
+      "pages/(task-workspace)/components/(conversation)/floating-conversation.css",
       "pages/(task-workspace)/components/navigation.css",
-      "pages/(task-workspace)/tasks/(detail)/components/floating-conversation.css",
     ],
   );
   assert.deepEqual(
     tokenConsumers(sources, /var\(--structural-shadow-block-end\)/),
     [
+      "pages/(task-workspace)/bots/(detail)/components/bot-header.css",
+      "pages/(task-workspace)/bots/components/navigator.css",
+      "pages/(task-workspace)/bots/new/page.css",
       "pages/(task-workspace)/notes/components/document.css",
       "pages/(task-workspace)/notes/components/navigator.css",
       "pages/(task-workspace)/settings/components/navigator.css",
@@ -329,7 +332,7 @@ test("structural shadows separate fixed regions from floating elevation", () => 
   );
   assert.deepEqual(
     tokenConsumers(sources, /var\(--structural-shadow-block-start\)/),
-    ["pages/(task-workspace)/tasks/components/composer.css"],
+    ["pages/(task-workspace)/components/(conversation)/composer.css"],
   );
   assert.deepEqual(
     tokenConsumers(sources, /var\(--structural-shadow-inline-end\)/),
@@ -366,7 +369,7 @@ test("structural shadows separate fixed regions from floating elevation", () => 
   );
   assert.doesNotMatch(taskWorkspace, /border-right-color/);
 
-  const composer = readFrontend("pages/(task-workspace)/tasks/components/composer.css");
+  const composer = readFrontend("pages/(task-workspace)/components/(conversation)/composer.css");
   cssBlockMatching(composer, ".task-composer-panel", [
     /--task-composer-panel-shadow: var\(--structural-shadow-panel\)/,
     /box-shadow: var\(--task-composer-panel-shadow\)/,
@@ -425,15 +428,15 @@ test("busy elements turn through one registered spin with reduced-motion fallbac
   // Each component names the target in its own root.
   assert.deepEqual(declarations.sort(), [
     "components/file-viewer/components/code-name-menu .code-name-menu-spinner",
+    "pages/(task-workspace)/components/(conversation)/composer .task-primary-action-button.is-busy > .task-primary-action-icon",
+    "pages/(task-workspace)/components/(conversation)/composer .task-voice-button.is-busy > .task-voice-icon",
+    "pages/(task-workspace)/components/(conversation)/conversation-status-chip .task-status-spinner",
+    "pages/(task-workspace)/components/(conversation)/turn-options/components/model-picker .task-picker-spinner",
+    "pages/(task-workspace)/components/(conversation)/turn-options/components/permission-picker .task-picker-spinner",
     "pages/(task-workspace)/settings/components/refresh-button button.is-refreshing > span > .settings-button-icon",
     "pages/(task-workspace)/tasks/(detail)/(git)/(log)/list/page .log-fetch-button.is-fetching > .log-fetch-icon",
     "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/actions .task-detail-action-icon.is-busy",
     "pages/(task-workspace)/tasks/components/archived-task-list .task-archived-action-button.is-loading > .task-archived-action-icon",
-    "pages/(task-workspace)/tasks/components/composer .task-primary-action-button.is-busy > .task-primary-action-icon",
-    "pages/(task-workspace)/tasks/components/composer .task-voice-button.is-busy > .task-voice-icon",
-    "pages/(task-workspace)/tasks/components/task-status-chip .task-status-spinner",
-    "pages/(task-workspace)/tasks/components/task-turn-options/components/model-picker .task-picker-spinner",
-    "pages/(task-workspace)/tasks/components/task-turn-options/components/permission-picker .task-picker-spinner",
     "pages/layout .app-foreground-recovery > .app-foreground-recovery-spinner",
   ]);
 
@@ -577,7 +580,7 @@ test("App Shell foreground recovery notice owns viewport-wide connection chrome"
     /border-bottom: 1px solid var\(--border\)/,
     /box-shadow: var\(--structural-shadow-block-end\)/,
   ]);
-  cssBlockMatching(readFrontend("pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane.css"), ".task-conversation-pane", [
+  cssBlockMatching(readFrontend("pages/(task-workspace)/components/(conversation)/conversation-pane.css"), ".task-conversation-pane", [
     /position: relative/,
     /grid-template-rows: minmax\(0, 1fr\) auto/,
   ]);
@@ -782,7 +785,7 @@ test("visible inline icons have explicit block geometry from their UI owner", ()
     ["pages/(task-workspace)/layout.css", ".task-workspace-route-control-icon", "--interface-icon-size"],
     ["pages/(task-workspace)/components/navigation.css", ".task-workspace-navigation-icon", "--interface-icon-slot-size"],
     ["component-styles/action-icon.css", ":scope", "--interface-icon-size"],
-    ["pages/(task-workspace)/tasks/components/composer.css", ".task-primary-action-icon", "--interface-icon-size"],
+    ["pages/(task-workspace)/components/(conversation)/composer.css", ".task-primary-action-icon", "--interface-icon-size"],
     ["pages/(task-workspace)/tasks/components/active-task-list/components/section.css", ".task-repository-icon", "--task-list-icon-size"],
     ["pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.css", ".task-row-worktree-icon", "--task-list-icon-size"],
     ["pages/(task-workspace)/tasks/components/archived-task-list.css", ".task-repository-icon", "--task-list-icon-size"],
@@ -850,14 +853,14 @@ test("icon-only controls use square slots from their semantic control tier", () 
       "--interface-control-hit-size",
     ],
     [
-      "pages/(task-workspace)/tasks/components/composer.css",
+      "pages/(task-workspace)/components/(conversation)/composer.css",
       ".task-primary-action-button",
       "--interface-control-hit-size",
     ],
   ];
   const contextualControls = [
     [
-      "pages/(task-workspace)/tasks/components/composer/components/attachments.css",
+      "pages/(task-workspace)/components/(conversation)/composer/components/attachments.css",
       ".task-composer-attachment-remove",
       "--interface-compact-hit-size",
     ],
@@ -1030,10 +1033,10 @@ test("visible controls separate responsive geometry from coarse-pointer hit area
       ".settings-workspace-detail-header button::before",
       "--interface-control-hit-outset",
     ],
-    ["pages/(task-workspace)/tasks/components/composer.css", ".task-primary-action-button::before", "--interface-control-hit-outset"],
-    ["pages/(task-workspace)/tasks/components/composer/components/attachments.css", ".task-composer-attachment-remove::before", "--interface-compact-hit-outset"],
-    ["pages/(task-workspace)/tasks/components/task-turn-options/component-styles/picker-button.css", ":scope::before", "--interface-compact-hit-outset"],
-    ["pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/suggested-prompts.css", ".task-suggested-prompt::before", "--interface-compact-hit-outset"],
+    ["pages/(task-workspace)/components/(conversation)/composer.css", ".task-primary-action-button::before", "--interface-control-hit-outset"],
+    ["pages/(task-workspace)/components/(conversation)/composer/components/attachments.css", ".task-composer-attachment-remove::before", "--interface-compact-hit-outset"],
+    ["pages/(task-workspace)/components/(conversation)/turn-options/component-styles/picker-button.css", ":scope::before", "--interface-compact-hit-outset"],
+    ["pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/assistant-message/components/suggested-prompts.css", ".task-suggested-prompt::before", "--interface-compact-hit-outset"],
     ["component-styles/button.css", ":scope::before", "--interface-control-hit-outset"],
     ["component-styles/compact-icon-button.css", ":scope::before", "--interface-compact-hit-outset"],
     ["pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/actions.css", ".task-detail-follow-up::before", "--interface-compact-hit-outset"],
@@ -1054,12 +1057,12 @@ test("contextual and inline actions stay compact while page and primary actions 
       "--interface-compact-visual-size",
     ],
     [
-      "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/approval.css",
+      "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/approval.css",
       ".task-approval-actions .task-secondary-button",
       "--interface-compact-visual-size",
     ],
     [
-      "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/assistant-message/components/suggested-prompts.css",
+      "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/assistant-message/components/suggested-prompts.css",
       "\n.task-suggested-prompt {",
       "--interface-compact-visual-size",
     ],
@@ -1264,9 +1267,9 @@ test("text actions use the shared Interface metadata scale instead of root body 
 
 test("mixed surfaces keep content and controls on separate axes", () => {
   const composer = readFrontend(
-    "pages/(task-workspace)/tasks/components/composer.css",
+    "pages/(task-workspace)/components/(conversation)/composer.css",
   );
-  const owner = "pages/(task-workspace)/tasks/components/task-turn-options";
+  const owner = "pages/(task-workspace)/components/(conversation)/turn-options";
   const model = readFrontend(`${owner}/components/model-picker.css`);
   const permission = readFrontend(`${owner}/components/permission-picker.css`);
   const pickerButton = readFrontend(`${owner}/component-styles/picker-button.css`);
@@ -1326,7 +1329,7 @@ test("mixed surfaces keep content and controls on separate axes", () => {
   );
 
   const approval = readFrontend(
-    "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/approval.css",
+    "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/approval.css",
   );
   assert.match(
     approval,
@@ -1336,7 +1339,7 @@ test("mixed surfaces keep content and controls on separate axes", () => {
     approval,
     /\.task-approval-card pre[\s\S]*font-size: var\(--code-font-size\)/,
   );
-  const olderHistory = readFrontend("pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation/components/older-history.css");
+  const olderHistory = readFrontend("pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/older-history.css");
   assert.match(
     olderHistory,
     /\.task-load-older button \{[^}]*min-height: var\(--interface-compact-visual-size\)/,

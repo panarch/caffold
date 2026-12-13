@@ -129,7 +129,7 @@ test("a Task archived elsewhere while open shows the archived notice, and Restor
   await expect(notice.getByRole("heading", { level: 2 })).toHaveText(task.title);
   await expect(page.locator(".detail-layout-summary")).toBeHidden();
   await expect(tasksPage.getByText("Conversation before the archive.")).toBeHidden();
-  await expect(tasksPage.locator("caffold-task-composer")).toBeHidden();
+  await expect(tasksPage.locator("caffold-composer")).toBeHidden();
   await expect(page.locator(".app-foreground-recovery")).toBeHidden();
 
   await notice.getByRole("button", { name: "Restore" }).click();
@@ -298,7 +298,7 @@ test("a prompt refused because its Task was archived elsewhere turns the convers
   await expect(tasksPage.locator("caffold-task-absence")).toContainText(
     "Task archived",
   );
-  await expect(tasksPage.locator("caffold-task-composer")).toBeHidden();
+  await expect(tasksPage.locator("caffold-composer")).toBeHidden();
 });
 
 test("the notice is laid out like Task Recovery and keeps a long title inside its header", { tag: "@all-viewports" }, async ({

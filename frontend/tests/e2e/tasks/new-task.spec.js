@@ -490,7 +490,7 @@ test("creates a task with responsive composer controls and canonical approval st
         borderWidth: "0px",
         display: "grid",
         minHeight: touchInterface ? "40px" : "30px",
-        padding: `${rootFontSize * 0.25}px ${rootFontSize * 0.375}px`,
+        padding: `${rootFontSize * 0.25}px 0px`,
       }),
     );
   });
@@ -501,8 +501,8 @@ test("creates a task with responsive composer controls and canonical approval st
   await expect(modelPopover).toBeVisible();
   const modelPopoverMetrics = await newTaskComposer.evaluate((form) => {
     // Both measurements come from the model picker's own root.
-    const picker = form.querySelector("caffold-task-turn-options").shadowRoot
-      .querySelector("caffold-task-model-picker").shadowRoot;
+    const picker = form.querySelector("caffold-turn-options").shadowRoot
+      .querySelector("caffold-model-picker").shadowRoot;
     let paneElement = form;
     while (!paneElement.matches?.(".tasks-detail-pane")) {
       paneElement = paneElement.parentNode ?? paneElement.host;
@@ -1066,7 +1066,7 @@ test("does not carry an older-history cursor into a newly created task", { tag: 
   await expect
     .poll(() =>
       tasksPage.locator("caffold-task-detail").evaluate(
-        (detail) => detail.eventsPage?.nextCursor,
+        (detail) => detail.conversation.eventsPage?.nextCursor,
       ),
     )
     .toBe(previousCursor);
@@ -1094,9 +1094,9 @@ test("does not carry an older-history cursor into a newly created task", { tag: 
     scroller.scrollTop = -scroller.scrollHeight;
     scroller.dispatchEvent(new Event("scroll"));
     return {
-      cursor: detail.eventsPage?.nextCursor ?? null,
-      historyError: detail.historyLoadError?.message ?? null,
-      loadingOlder: detail.loadingOlderEvents,
+      cursor: detail.conversation.eventsPage?.nextCursor ?? null,
+      historyError: detail.conversation.historyLoadError?.message ?? null,
+      loadingOlder: detail.conversation.loadingOlderEvents,
       selectedThreadId: detail.selectedThreadId,
     };
   }, await tasksPage.locator(".task-conversation-scroll").elementHandle());

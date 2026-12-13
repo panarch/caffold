@@ -5,6 +5,7 @@
 //! true answer; a tool call is published for the application to do and to
 //! answer back through [`ClaudeClient::answer_tool_ask`].
 
+use crate::agent::role::{ConversationRole, bot_tools};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -13,7 +14,9 @@ use super::{
     ClaudeClient, ClaudeError, ClaudeRuntimeEvent, ControlRequestFrame, Session, protocol,
 };
 use crate::agent::browser_tools::{self, BrowserCall};
-use crate::agent::history::{HistoryArguments, READ_TASK_HISTORY_TOOL_NAME};
+use crate::agent::history::{
+    BotHistoryArguments, HistoryArguments, READ_BOT_HISTORY_TOOL_NAME, READ_TASK_HISTORY_TOOL_NAME,
+};
 use crate::agent::http_mcp::{
     IsolateCurrentTaskArguments, READ_CURRENT_TASK_AGENT_SETTINGS_TOOL_NAME,
 };
@@ -42,6 +45,7 @@ pub(crate) enum AskedTool {
     ReadTaskName,
     ReadTaskAgentSettings,
     ReadTaskHistory(HistoryArguments),
+    ReadBotHistory(BotHistoryArguments),
     Notes(NotesToolCall),
     Browser(BrowserCall),
     ManageTask(Box<TaskManagementCall>),
@@ -112,6 +116,7 @@ impl ClaudeClient {
                 .await;
             return;
         };
+        let role = self.bots.role(&session.id);
         let answered = match method {
             "initialize" => protocol::mcp_result(
                 &request_id,
@@ -119,9 +124,15 @@ impl ClaudeClient {
                 protocol::mcp_initialize_result(&message),
             ),
             "tools/list" => {
-                protocol::mcp_result(&request_id, &mcp_id, protocol::mcp_tool_listing())
+                let mut listing = protocol::mcp_tool_listing();
+                if role == ConversationRole::Bot {
+                    listing["tools"] = json!(bot_tools(
+                        listing["tools"].as_array().expect("Claude tool catalog")
+                    ));
+                }
+                protocol::mcp_result(&request_id, &mcp_id, listing)
             }
-            "tools/call" => match tool_ask(&message, &request_id, &mcp_id) {
+            "tools/call" => match tool_ask_for(role, &message, &request_id, &mcp_id) {
                 Ok(ask) => {
                     self.publish(ClaudeRuntimeEvent::ToolAsked {
                         conversation_id: session.id.clone(),
@@ -142,12 +153,23 @@ impl ClaudeClient {
 /// The shape is checked here — a call to a tool Caffold serves, with the
 /// arguments its schema promises — and what the ask means is judged where it
 /// is done, by the application.
+#[cfg(test)]
 fn tool_ask(message: &Value, request_id: &str, mcp_id: &Value) -> Result<ToolAsk, String> {
+    tool_ask_for(ConversationRole::Task, message, request_id, mcp_id)
+}
+
+fn tool_ask_for(
+    role: ConversationRole,
+    message: &Value,
+    request_id: &str,
+    mcp_id: &Value,
+) -> Result<ToolAsk, String> {
     let params = message.get("params").cloned().unwrap_or(Value::Null);
     let tool = params
         .get("name")
         .and_then(Value::as_str)
         .unwrap_or_default();
+    let tool = role.resolve(tool)?;
     if let Some(call) = browser_tools::parse(tool, params.get("arguments").unwrap_or(&json!({}))) {
         return Ok(ToolAsk {
             request_id: request_id.to_owned(),
@@ -171,6 +193,9 @@ fn tool_ask(message: &Value, request_id: &str, mcp_id: &Value) -> Result<ToolAsk
         });
     }
     let asked = match tool {
+        READ_BOT_HISTORY_TOOL_NAME => AskedTool::ReadBotHistory(BotHistoryArguments::parse(
+            params.get("arguments").cloned().unwrap_or(Value::Null),
+        )?),
         READ_TASK_HISTORY_TOOL_NAME => AskedTool::ReadTaskHistory(HistoryArguments::parse(
             params.get("arguments").cloned().unwrap_or(Value::Null),
         )?),
@@ -232,6 +257,7 @@ fn tool_ask(message: &Value, request_id: &str, mcp_id: &Value) -> Result<ToolAsk
 #[cfg(test)]
 mod tests {
     use crate::agent::notes_tools::NoteContent;
+    use crate::agent::task_management_tools::PromptTarget;
 
     use serde_json::json;
 
@@ -278,6 +304,36 @@ mod tests {
             mcp_response_in(&listed)["result"]["tools"][0]["name"],
             "rename_current_task"
         );
+    }
+
+    #[tokio::test]
+    async fn a_bot_lists_its_own_tools_and_cannot_call_task_only_names() {
+        let (client, runner, _events) = watching().await;
+        client.bots.register(SESSION);
+        runner
+            .say(SESSION, mcp_frame(1, "tools/list", json!({})))
+            .await;
+        let reply = wrote(&runner, |frame| mcp_response_in(frame)["id"] == 1).await;
+        let tools = mcp_response_in(&reply)["result"]["tools"]
+            .as_array()
+            .unwrap();
+        let rename = tools
+            .iter()
+            .find(|t| t["name"] == "rename_current_bot")
+            .unwrap();
+        assert_eq!(rename["_meta"]["anthropic/alwaysLoad"], true);
+        assert!(!tools.iter().any(|t| t["name"] == "isolate_current_task"));
+
+        let message = json!({"params": {"name": "read_current_bot_name"}});
+        let ask = tool_ask_for(ConversationRole::Bot, &message, "agent-2", &json!(2)).unwrap();
+        assert!(matches!(ask.asked, AskedTool::ReadTaskName));
+
+        let message = json!({"params": {"name": "isolate_current_task", "arguments": {}}});
+        assert!(tool_ask_for(ConversationRole::Bot, &message, "agent-3", &json!(3)).is_err());
+
+        let message =
+            json!({"params": {"name": "rename_current_task", "arguments":{"name":"ignored"}}});
+        assert!(tool_ask_for(ConversationRole::Bot, &message, "agent-4", &json!(4)).is_err());
     }
 
     #[tokio::test]
@@ -354,7 +410,7 @@ mod tests {
         .unwrap();
         assert_eq!(ask.0, SESSION);
         assert!(
-            matches!(ask.1.asked, AskedTool::ManageTask(call) if matches!(*call, TaskManagementCall::SendTaskPrompt(ref prompt) if prompt.task_id == "target" && prompt.selection.permission_mode.as_deref() == Some("caffold:decides")))
+            matches!(ask.1.asked, AskedTool::ManageTask(call) if matches!(*call, TaskManagementCall::SendTaskPrompt(ref prompt) if prompt.target == PromptTarget::Task("target".into()) && prompt.selection.permission_mode.as_deref() == Some("caffold:decides")))
         );
         runner
             .say(

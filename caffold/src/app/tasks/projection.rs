@@ -15,6 +15,8 @@ use crate::{
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::app) struct TaskRecord {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(in crate::app::tasks) bot_id: Option<String>,
     pub(in crate::app::tasks) id: String,
     pub(in crate::app::tasks) thread_id: String,
     pub(in crate::app::tasks) conversation_available: bool,
@@ -84,6 +86,7 @@ pub(in crate::app::tasks) fn task_record_from_conversation(
         .map(|event| event.summary.clone())
         .or_else(|| non_empty_string(Some(&preview)));
     TaskRecord {
+        bot_id: None,
         id: thread_id.to_string(),
         thread_id: thread_id.to_string(),
         conversation_available: true,

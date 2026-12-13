@@ -1,5 +1,5 @@
-import type { ComposerSubmission } from "./tasks/components/composer.js";
-import type { TurnSubmissionOptions } from "./tasks/components/task-turn-options.js";
+import type { ComposerSubmission } from "./components/(conversation)/composer.js";
+import type { TurnSubmissionOptions } from "./components/(conversation)/turn-options.js";
 
 export const TASK_CREATE_INTENT_EVENT = "caffold:task-create-intent";
 

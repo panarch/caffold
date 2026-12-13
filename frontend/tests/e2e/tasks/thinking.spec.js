@@ -23,10 +23,10 @@ test("owns Thinking disclosure state, anchor, and exact target boundary", { tag:
   page,
 }, testInfo) => {
   const scenario = await seedActiveThinkingTask(page);
-  const thinkingDisclosure = page.locator("caffold-task-thinking > details");
+  const thinkingDisclosure = page.locator("caffold-thinking > details");
   const thinkingSummary = thinkingDisclosure.locator(":scope > summary");
   const thinking = thinkingDisclosure.locator(
-    ":scope > .task-thinking-content > caffold-task-markdown",
+    ":scope > .task-thinking-content > caffold-markdown",
   );
   const thinkingSeam = () =>
     thinkingDisclosure.evaluate((element) => {
@@ -58,7 +58,7 @@ test("owns Thinking disclosure state, anchor, and exact target boundary", { tag:
   await page.keyboard.press("Escape");
 
   const conversationScroll = page.locator(
-    "caffold-task-conversation > .task-conversation-scroll",
+    "caffold-conversation > .task-conversation-scroll",
   );
   const collapseHeight = await thinkingDisclosure.evaluate((element) =>
     element.getBoundingClientRect().height -
@@ -124,7 +124,7 @@ test("owns Thinking disclosure state, anchor, and exact target boundary", { tag:
   await expect(thinking).not.toHaveAttribute("code-block-controls", "");
   await expect(thinking.locator("pre > code")).toHaveText("thinking-only\n");
   await expect(
-    thinking.locator("caffold-task-code-block"),
+    thinking.locator("caffold-code-block"),
   ).toHaveCount(0);
   await expect(thinking.locator("[data-code-action]")).toHaveCount(0);
   expect(scenario.pageErrors).toEqual([]);
@@ -151,10 +151,10 @@ test("remembers a folded Thinking row through live text changes and Task switche
 
   await page.goto(`/tasks/${a.threadId}`);
   await emitTaskDetailBootstrap(page, a);
-  const row = page.locator("caffold-task-thinking");
+  const row = page.locator("caffold-thinking");
   const disclosure = row.locator("details");
   const summary = disclosure.locator("summary");
-  const body = row.locator("caffold-task-markdown p");
+  const body = row.locator("caffold-markdown p");
   await expect(body).toHaveText("First Task reasoning");
   await expect(disclosure).toHaveAttribute("open", "");
   await summary.press("Enter");
@@ -203,8 +203,8 @@ test("exposes the Markdown link and scrollable table of an open Thinking row", {
   await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: detail }));
   await page.goto(`/tasks/${detail.threadId}`);
   await emitTaskDetailBootstrap(page, detail);
-  const transcript = page.locator("caffold-task-conversation");
-  const row = transcript.locator("caffold-task-thinking");
+  const transcript = page.locator("caffold-conversation");
+  const row = transcript.locator("caffold-thinking");
   const disclosure = row.locator("details");
   const summary = row.locator("summary");
   const table = row.locator(".markdown-table-scroll");

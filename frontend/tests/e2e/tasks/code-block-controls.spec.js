@@ -70,12 +70,12 @@ test("keeps the code-block toolbar dense and usable across Task viewports", { ta
   const tasksPage = page.locator("caffold-tasks-page");
   const userMessage = tasksPage.locator('.task-message[data-message-role="user"]');
   const finalMarkdown = tasksPage.locator(
-    'caffold-task-assistant-message[data-message-phase="final"] caffold-task-markdown',
+    'caffold-assistant-message[data-message-phase="final"] caffold-markdown',
   );
-  const blocks = finalMarkdown.locator("caffold-task-code-block");
+  const blocks = finalMarkdown.locator("caffold-code-block");
 
   await expect(finalMarkdown).toHaveAttribute("code-block-controls", "");
-  await expect(userMessage.locator("caffold-task-code-block")).toHaveCount(0);
+  await expect(userMessage.locator("caffold-code-block")).toHaveCount(0);
   await expect(userMessage.locator(".task-user-message-text")).toContainText("```sh");
   await expect(blocks).toHaveCount(4);
   await expect(finalMarkdown.locator(".code-block-label")).toHaveText([
@@ -102,7 +102,7 @@ test("keeps the code-block toolbar dense and usable across Task viewports", { ta
   ).toHaveCount(0);
   expect(
     await finalMarkdown.evaluate((markdown) => {
-      const codeBlock = markdown.shadowRoot?.querySelector("caffold-task-code-block");
+      const codeBlock = markdown.shadowRoot?.querySelector("caffold-code-block");
       return {
         codeBlockHasShadowRoot: Boolean(codeBlock?.shadowRoot),
         inlineStyles: [markdown, markdown.shadowRoot, codeBlock?.shadowRoot]
@@ -230,9 +230,9 @@ test("copies each block exactly with bounded success and retryable failure", { t
 }) => {
   const scenario = await seedCodeBlockTask(page, "thread_code_copy");
   const finalMarkdown = page.locator(
-    'caffold-task-assistant-message[data-message-phase="final"] caffold-task-markdown',
+    'caffold-assistant-message[data-message-phase="final"] caffold-markdown',
   );
-  const blocks = finalMarkdown.locator("caffold-task-code-block");
+  const blocks = finalMarkdown.locator("caffold-code-block");
   const firstBlock = blocks.nth(0);
   const secondBlock = blocks.nth(1);
   const firstCopy = firstBlock.locator('button[data-code-action="copy"]');
@@ -343,9 +343,9 @@ test("shows complete JSON formatted, and as written a press away", { tag: "@serv
 }) => {
   const scenario = await seedCodeBlockTask(page, "thread_code_json", { jsonBlock: true });
   const finalMarkdown = page.locator(
-    'caffold-task-assistant-message[data-message-phase="final"] caffold-task-markdown',
+    'caffold-assistant-message[data-message-phase="final"] caffold-markdown',
   );
-  const jsonBlock = finalMarkdown.locator("caffold-task-code-block").last();
+  const jsonBlock = finalMarkdown.locator("caffold-code-block").last();
   const format = jsonBlock.locator('button[data-code-action="format"]');
   const copy = jsonBlock.locator('button[data-code-action="copy"]');
   const shown = () => jsonBlock.locator("pre > code").evaluate((code) => code.textContent);
@@ -400,7 +400,7 @@ test("judges a fence by its whole text once the fence closes", { tag: "@server-s
     const shell = document.createElement("div");
     shell.id = "json-fence-probe-shell";
     shell.style.cssText = "position:fixed;left:-1000px;top:0;width:480px";
-    const markdown = document.createElement("caffold-task-markdown");
+    const markdown = document.createElement("caffold-markdown");
     markdown.id = "json-fence-probe";
     markdown.setAttribute("code-block-controls", "");
     markdown.markdown = '```json\n{"name":"Note",';
@@ -408,14 +408,14 @@ test("judges a fence by its whole text once the fence closes", { tag: "@server-s
     document.body.append(shell);
   });
   const probe = page.locator("#json-fence-probe");
-  const blocks = probe.locator("caffold-task-code-block");
+  const blocks = probe.locator("caffold-code-block");
   const shown = (block) => block.locator("pre > code").evaluate((code) => code.textContent);
   await expect(probe).toHaveAttribute("data-render-state", "markdown");
   await expect.poll(() => shown(blocks.first())).toContain('{"name":"Note",');
 
   // Whole JSON in a fence still being written stays as it arrives.
   await probe.evaluate((markdown) => {
-    window.__jsonFenceBlock = markdown.shadowRoot.querySelector("caffold-task-code-block");
+    window.__jsonFenceBlock = markdown.shadowRoot.querySelector("caffold-code-block");
     markdown.markdown += '"id":12345678901234567890}';
   });
   await expect
@@ -433,7 +433,7 @@ test("judges a fence by its whole text once the fence closes", { tag: "@server-s
     .toHaveAttribute("aria-pressed", "true");
   expect(
     await probe.evaluate((markdown) =>
-      markdown.shadowRoot.querySelector("caffold-task-code-block") === window.__jsonFenceBlock
+      markdown.shadowRoot.querySelector("caffold-code-block") === window.__jsonFenceBlock
     ),
   ).toBe(true);
 
@@ -445,13 +445,13 @@ test("judges a fence by its whole text once the fence closes", { tag: "@server-s
   await expect.poll(() => shown(blocks.first())).toBe('{"notes":[]}\n');
   await expect(blocks.first().locator('[data-code-action="format"]')).toHaveCount(0);
   await probe.evaluate((markdown) => {
-    window.__jsonFenceBlock = markdown.shadowRoot.querySelector("caffold-task-code-block");
+    window.__jsonFenceBlock = markdown.shadowRoot.querySelector("caffold-code-block");
     markdown.markdown += "   ```\n";
   });
   await expect.poll(() => shown(blocks.first())).toBe('{\n  "notes": []\n}');
   expect(
     await probe.evaluate((markdown) =>
-      markdown.shadowRoot.querySelector("caffold-task-code-block") === window.__jsonFenceBlock
+      markdown.shadowRoot.querySelector("caffold-code-block") === window.__jsonFenceBlock
     ),
   ).toBe(true);
 
@@ -484,27 +484,27 @@ test("keeps excluded conversation surfaces plain", { tag: "@server-steady" }, as
   const scenario = await seedCodeBlockTask(page, "thread_code_exclusions", {
     activeThinking: true,
   });
-  const thinking = page.locator(".task-thinking caffold-task-markdown");
+  const thinking = page.locator(".task-thinking caffold-markdown");
   await expect(thinking).toHaveAttribute("data-render-state", "markdown");
   await expect(thinking).not.toHaveAttribute("code-block-controls", "");
   await expect(thinking.locator("pre > code")).toHaveText("thinking-only\n");
-  await expect(thinking.locator("caffold-task-code-block")).toHaveCount(0);
+  await expect(thinking.locator("caffold-code-block")).toHaveCount(0);
   // A message the agent wrote mid-turn is the same excluded surface whether the
   // conversation lists it or a finished turn folds it into its work details.
   const interim = page.locator(
-    'caffold-task-assistant-message[data-message-phase="progress"] caffold-task-markdown',
+    'caffold-assistant-message[data-message-phase="progress"] caffold-markdown',
   );
   await expect(interim).toHaveCount(2);
   await expect(
     page.locator(
-      'caffold-task-assistant-message[data-message-phase="progress"] caffold-task-markdown[code-block-controls]',
+      'caffold-assistant-message[data-message-phase="progress"] caffold-markdown[code-block-controls]',
     ),
   ).toHaveCount(0);
   await expect(interim.locator("pre > code")).toHaveText([
     "interim-only\n",
     "interim-only\n",
   ]);
-  await expect(interim.locator("caffold-task-code-block")).toHaveCount(0);
+  await expect(interim.locator("caffold-code-block")).toHaveCount(0);
   await expect(page.locator(".task-turn-work [data-code-action]")).toHaveCount(0);
   await expect(page.locator(".task-command [data-code-action]")).toHaveCount(0);
   expect(scenario.pageErrors).toEqual([]);
@@ -534,7 +534,7 @@ test("keeps Markdown fallback text plain", { tag: "@server-changes" }, async ({ 
   await page.reload();
   const source = "```rust\nfn fallback() {}\n```";
   await page.evaluate((markdown) => {
-    const fallback = document.createElement("caffold-task-markdown");
+    const fallback = document.createElement("caffold-markdown");
     fallback.id = "markdown-fallback-probe";
     fallback.setAttribute("code-block-controls", "");
     fallback.markdown = markdown;
@@ -543,7 +543,7 @@ test("keeps Markdown fallback text plain", { tag: "@server-changes" }, async ({ 
   const fallback = page.locator("#markdown-fallback-probe");
   await expect(fallback).toHaveAttribute("data-render-state", "plain");
   await expect(fallback.locator(".markdown-fallback")).toHaveText(source);
-  await expect(fallback.locator("caffold-task-code-block, [data-code-action]"))
+  await expect(fallback.locator("caffold-code-block, [data-code-action]"))
     .toHaveCount(0);
   expect(scenario.pageErrors).toEqual([]);
 });
@@ -557,7 +557,7 @@ test("keeps opt-in code blocks current across rerenders", { tag: "@server-steady
     const shell = document.createElement("div");
     shell.id = "standalone-code-block-probe";
     shell.style.cssText = "position:fixed;left:-1000px;top:0;width:128px";
-    const markdown = document.createElement("caffold-task-markdown");
+    const markdown = document.createElement("caffold-markdown");
     markdown.id = "standalone-markdown-probe";
     markdown.setAttribute("code-block-controls", "");
     markdown.markdown = "```text\nstale\n```";
@@ -569,14 +569,14 @@ test("keeps opt-in code blocks current across rerenders", { tag: "@server-steady
 
   const probe = page.locator("#standalone-markdown-probe");
   await expect(probe).toHaveAttribute("data-render-state", "markdown");
-  await expect(probe.locator("caffold-task-code-block")).toHaveCount(1);
+  await expect(probe.locator("caffold-code-block")).toHaveCount(1);
   await expect(probe.locator(".code-block-label")).toHaveText(RAW_LABEL);
   await expect(probe.locator("pre > code")).toHaveText("fresh\n");
   await expect(probe.getByRole("button", { name: "Copy code" })).toHaveCount(1);
   await expect(probe.getByRole("button", { name: "Wrap code lines" })).toHaveCount(1);
   const standaloneGeometry = await probe.evaluate((markdown) => {
     const wrapper = markdown.shadowRoot.querySelector(
-      "caffold-task-code-block",
+      "caffold-code-block",
     );
     const header = wrapper.shadowRoot.querySelector(".code-block-header");
     const actions = header.querySelector(":scope > .code-block-actions");
@@ -620,7 +620,7 @@ test("keeps opt-in code blocks current across rerenders", { tag: "@server-steady
   await page.evaluate(() => window.__releaseCodeCopy());
   await expect(probe.getByRole("button", { name: "Copy code" })).toBeEnabled();
   await expect(probe.locator(".code-block-label")).toHaveText("text");
-  await expect(probe.locator("caffold-task-code-block")).toHaveCount(1);
+  await expect(probe.locator("caffold-code-block")).toHaveCount(1);
   await expect.poll(() => page.evaluate(() => window.__standaloneCopyCalls)).toBe(1);
 
   const previewButton = probe.getByRole("button", { name: "Preview Markdown" });
@@ -725,9 +725,9 @@ async function seedCodeBlockTask(
         : []),
       ...(jsonBlock ? ["```json", COMPACT_JSON, "```", ""] : []),
       '<button aria-label="Injected control">Untrusted control</button>',
-      '<caffold-task-code-block data-code-wrap="on">',
+      '<caffold-code-block data-code-wrap="on">',
       '<button aria-label="Injected component control">Untrusted component</button>',
-      "</caffold-task-code-block>",
+      "</caffold-code-block>",
     ].join("\n"),
   });
   await scenario.seedCompletedTask();
@@ -809,7 +809,7 @@ async function seedCodeBlockTask(
   await page.goto("/tasks/" + scenario.threadId);
   await expect(
     page.locator(
-      'caffold-task-assistant-message[data-message-phase="final"] caffold-task-markdown',
+      'caffold-assistant-message[data-message-phase="final"] caffold-markdown',
     ),
   ).toHaveAttribute("data-render-state", "markdown");
   return scenario;

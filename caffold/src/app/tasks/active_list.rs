@@ -23,7 +23,7 @@ use crate::{
 
 use super::sections::DirectoryObservation;
 use super::{
-    TaskRecord,
+    TaskRecord, bots,
     recovery::{self, ActiveTaskRecovery, ActiveTaskRecoveryReason},
 };
 use crate::agent::Conversation;
@@ -128,7 +128,7 @@ pub(in crate::app::tasks) async fn load_cached(
         store.read(|tables| {
             Ok((
                 tables.managed_sections()?,
-                tables.active_managed_tasks()?,
+                bots::regular_tasks(tables)?,
                 tables.managed_worktrees()?,
             ))
         })
@@ -245,7 +245,7 @@ pub(in crate::app::tasks) async fn load_runtime_snapshot(
     grok: &GrokClient,
 ) -> Result<ActiveTaskRuntimeProjection, ApiError> {
     let (managed, worktrees) = tokio::task::spawn_blocking(move || {
-        store.read(|tables| Ok((tables.active_managed_tasks()?, tables.managed_worktrees()?)))
+        store.read(|tables| Ok((bots::regular_tasks(tables)?, tables.managed_worktrees()?)))
     })
     .await
     .map_err(|error| ApiError::Internal(format!("task store worker failed: {error}")))?

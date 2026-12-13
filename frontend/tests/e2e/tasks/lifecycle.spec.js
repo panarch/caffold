@@ -970,7 +970,7 @@ test("fresh origin reachability recovers a foreground offline pause without an o
   const appShell = page.locator("caffold-app-shell");
   const tasksPage = page.locator("caffold-tasks-page");
   const composer = tasksPage.locator(
-    'caffold-task-composer[data-composer-mode="follow-up"] textarea',
+    'caffold-composer[data-composer-mode="follow-up"] textarea',
   );
   await expect(tasksPage).toContainText("Conversation stays available while offline.");
   await composer.fill("Keep this foreground offline draft");
@@ -1143,7 +1143,7 @@ test("connection snapshots pause on missed offline and coalesce restored hints",
   const appShell = page.locator("caffold-app-shell");
   const tasksPage = page.locator("caffold-tasks-page");
   const composer = tasksPage.locator(
-    'caffold-task-composer[data-composer-mode="follow-up"] textarea',
+    'caffold-composer[data-composer-mode="follow-up"] textarea',
   );
   await expect(tasksPage).toContainText(
     "Conversation remains useful before connection loss.",
@@ -1283,7 +1283,7 @@ test("a late failed disconnect probe yields to a newer reconnect signal", { tag:
   const appShell = page.locator("caffold-app-shell");
   const tasksPage = page.locator("caffold-tasks-page");
   const composer = tasksPage.locator(
-    'caffold-task-composer[data-composer-mode="follow-up"] textarea',
+    'caffold-composer[data-composer-mode="follow-up"] textarea',
   );
   await expect(tasksPage).toContainText(
     "Conversation remains useful before the late failure.",
@@ -1405,7 +1405,7 @@ test("failed server recovery keeps useful Task UI behind one bounded global fall
   const appShell = page.locator("caffold-app-shell");
   const tasksPage = page.locator("caffold-tasks-page");
   const composer = tasksPage.locator(
-    'caffold-task-composer[data-composer-mode="follow-up"] textarea',
+    'caffold-composer[data-composer-mode="follow-up"] textarea',
   );
   await expect(tasksPage).toContainText("Conversation stays available during recovery.");
   await composer.fill("Keep this offline recovery draft");
@@ -2276,9 +2276,9 @@ test("shows one viewport recovery notice without moving Task surfaces", { tag: "
   await page.clock.resume();
   await page.goto(`/tasks/${threadId}`);
   const tasksPage = page.locator("caffold-tasks-page");
-  const conversation = tasksPage.locator("caffold-task-conversation");
+  const conversation = tasksPage.locator("caffold-conversation");
   const composer = tasksPage.locator(
-    'caffold-task-composer[data-composer-mode="follow-up"]',
+    'caffold-composer[data-composer-mode="follow-up"]',
   );
   const initialConversation = await elementGeometry(conversation);
   const initialComposer = await elementGeometry(composer);
@@ -2415,7 +2415,7 @@ test("reattaches Tasks component lifecycles without rebuilding stable children",
   await expect
     .poll(() =>
       tasksPage
-        .locator("caffold-task-new caffold-task-turn-options")
+        .locator("caffold-task-new caffold-turn-options")
         .evaluate((element) => element.readyForSubmission()),
     )
     .toBe(true);
@@ -2435,8 +2435,8 @@ test("reattaches Tasks component lifecycles without rebuilding stable children",
     // New Task draws Task creation, which draws the Composer, each in its root.
     const composer = taskNew.shadowRoot
       .querySelector("caffold-task-create")
-      .shadowRoot.querySelector("caffold-task-composer");
-    const turnOptions = composer.shadowRoot.querySelector("caffold-task-turn-options");
+      .shadowRoot.querySelector("caffold-composer");
+    const turnOptions = composer.shadowRoot.querySelector("caffold-turn-options");
     turnOptions.agentLists.find((list) => list.provider === "codex").requestId = 1;
     turnOptions.permissionRequest = { key: "still-on-its-way" };
     turnOptions.modelLoadingFeedback.visible = true;
@@ -2843,7 +2843,7 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
   await emitTaskDetailBootstrap(page, detailFor(taskA));
   await expect(tasksPage).toContainText("Thread A response 20.");
   await expect(
-    tasksPage.locator('caffold-task-markdown[data-render-state="markdown"]'),
+    tasksPage.locator('caffold-markdown[data-render-state="markdown"]'),
   ).toHaveCount(20);
   await expect(followUpPrompt).toHaveValue("");
   await expect(
@@ -2899,7 +2899,7 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
     followUp.getByRole("button", { name: "Choose approval mode" }),
   ).toContainText("Ask approval");
   await expect(
-    tasksPage.locator('caffold-task-markdown[data-render-state="markdown"]'),
+    tasksPage.locator('caffold-markdown[data-render-state="markdown"]'),
   ).toHaveCount(20);
   await expect
     .poll(() =>

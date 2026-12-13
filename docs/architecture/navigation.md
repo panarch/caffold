@@ -45,6 +45,10 @@ canonical query route; Task URLs use path routes:
 /tasks/:threadId/github/pulls?page=...
 /tasks/:threadId/github/pulls/:number?page=...
 /tasks/:threadId/github/pulls/:number/files?page=...&file=...
+/bots
+/bots/new
+/bots/:botId
+/bots/:botId/browser?request=<request-id>
 /notes
 /notes/:noteId
 /settings
@@ -291,19 +295,19 @@ can display a journal while Tasks remains selected.
 
 The App Shell saves each tab's last position in this browser tab's
 `sessionStorage` under `caffold:workspace-tab-routes`. An ordinary position
-is a route URL. A Task-owned Note also stores its return path from the Task.
+is a route URL. A Note opened from a Task or Bot also stores its path back to that conversation.
 The bottom tab bar supplies the respective workspace list for a first visit.
 
 ## History policy
 
-Browser and system Back share the browser's history. The Tasks, Notes, and
-Settings lists (`/`, `/notes`, and `/settings`) occupy the first retained
+Browser and system Back share the browser's history. The Tasks, Bots, Notes, and
+Settings lists (`/`, `/bots`, `/notes`, and `/settings`) occupy the first retained
 Caffold entry of the current visit. Back from any of them leaves the visit in
 one action. A browser tab can return to the preceding site. An installed app
 hands Back to the platform. Scroll position and the panes visible beside the
 active route do not change where Back goes.
 
-A Conversation occupies the entry immediately above the Tasks list. Back from
+A Conversation occupies the entry immediately above its Tasks or Bots list. Back from
 the Conversation opens the list, and Forward from that list restores the
 Conversation. A linked Note or Review opened from the Conversation can sit above
 it and follow its own return path.

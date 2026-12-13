@@ -57,7 +57,7 @@ test("records without focusing the prompt and inserts a host transcript at the s
 
   await page.goto(`/tasks/new?cwd=${scenario.contextPath}`);
   const composer = page.locator(
-    'caffold-task-new caffold-task-composer form[data-task-form="create"]',
+    'caffold-task-new caffold-composer form[data-task-form="create"]',
   );
   const prompt = composer.locator('textarea[name="prompt"]');
   await expect(composer).toHaveAttribute("data-voice-state", "idle");
@@ -158,8 +158,8 @@ test("records without focusing the prompt and inserts a host transcript at the s
   await expect(composer.locator(".task-model-name")).toHaveCount(1);
   const toolLayout = await composer.evaluate((form) => {
     const modelName = form
-      .querySelector("caffold-task-turn-options")
-      .shadowRoot.querySelector("caffold-task-model-picker")
+      .querySelector("caffold-turn-options")
+      .shadowRoot.querySelector("caffold-model-picker")
       .shadowRoot.querySelector(".task-model-name");
     const items = Array.from(
       form.querySelectorAll(".task-composer-tools > *"),
@@ -167,7 +167,7 @@ test("records without focusing the prompt and inserts a host transcript at the s
     ).filter((rect) => rect.width > 0 && rect.height > 0);
     const actions = Array.from(
       form.querySelectorAll(
-        ".task-composer-actions > caffold-task-context-usage, .task-composer-actions > [data-composer-region='actions'] > *",
+        ".task-composer-actions > caffold-context-usage, .task-composer-actions > [data-composer-region='actions'] > *",
       ),
       (element) => element.getBoundingClientRect(),
     ).filter((rect) => rect.width > 0 && rect.height > 0);
@@ -269,7 +269,7 @@ test("keeps live input feedback visible without transitions in reduced motion", 
   await page.goto("/tasks/new?cwd=src");
 
   const composer = page.locator(
-    'caffold-task-new caffold-task-composer form[data-task-form="create"]',
+    'caffold-task-new caffold-composer form[data-task-form="create"]',
   );
   await composer.getByRole("button", { name: "Start voice input" }).click();
   await expect(composer).toHaveAttribute("data-voice-state", "recording");
@@ -308,7 +308,7 @@ test("shows the level meter only after microphone permission resolves", { tag: "
   await page.goto("/tasks/new?cwd=src");
 
   const composer = page.locator(
-    'caffold-task-new caffold-task-composer form[data-task-form="create"]',
+    'caffold-task-new caffold-composer form[data-task-form="create"]',
   );
   await composer.getByRole("button", { name: "Start voice input" }).click();
   await expect(composer).toHaveAttribute("data-voice-state", "requesting");
@@ -334,7 +334,7 @@ test("does not show a stale meter when microphone capture is unavailable", { tag
   await page.goto("/tasks/new?cwd=src");
 
   const composer = page.locator(
-    'caffold-task-new caffold-task-composer form[data-task-form="create"]',
+    'caffold-task-new caffold-composer form[data-task-form="create"]',
   );
   await expect(composer).toHaveAttribute("data-voice-state", "unavailable");
   await expect(composer.locator("caffold-voice-level-meter")).toBeHidden();
@@ -366,7 +366,7 @@ test("shows the elapsed duration and automatically transcribes at the recording 
 
   await page.goto("/tasks/new?cwd=src");
   const composer = page.locator(
-    'caffold-task-new caffold-task-composer form[data-task-form="create"]',
+    'caffold-task-new caffold-composer form[data-task-form="create"]',
   );
   const prompt = composer.locator('textarea[name="prompt"]');
   await composer.getByRole("button", { name: "Start voice input" }).click();
@@ -404,7 +404,7 @@ test("sends voice input that is not ready to Voice Input settings without downlo
 
   await page.goto("/tasks/new?cwd=src");
   const composer = page.locator(
-    'caffold-task-new caffold-task-composer form[data-task-form="create"]',
+    'caffold-task-new caffold-composer form[data-task-form="create"]',
   );
   await expect(composer).toHaveAttribute("data-voice-state", "notReady");
   await composer.getByRole("button", { name: "Set up voice input" }).click();
@@ -435,7 +435,7 @@ test("returns to Voice Input settings when the provider rejects its setup during
 
   await page.goto("/tasks/new?cwd=src");
   const composer = page.locator(
-    'caffold-task-new caffold-task-composer form[data-task-form="create"]',
+    'caffold-task-new caffold-composer form[data-task-form="create"]',
   );
   const prompt = composer.locator('textarea[name="prompt"]');
   await prompt.fill("보존할 초안");
@@ -497,7 +497,7 @@ test("offers voice input again once Voice Input settings finish its setup", { ta
 
   await page.goto("/tasks/new?cwd=src");
   const composer = page.locator(
-    'caffold-task-new caffold-task-composer form[data-task-form="create"]',
+    'caffold-task-new caffold-composer form[data-task-form="create"]',
   );
   await composer.getByRole("button", { name: "Set up voice input" }).click();
   const voicePage = page.locator("caffold-settings-voice-page");
@@ -544,7 +544,7 @@ test("finishes transcription before sending when Send is tapped during recording
 
   await page.goto(`/tasks/new?cwd=${scenario.contextPath}`);
   const composer = page.locator(
-    'caffold-task-new caffold-task-composer form[data-task-form="create"]',
+    'caffold-task-new caffold-composer form[data-task-form="create"]',
   );
   const prompt = composer.locator('textarea[name="prompt"]');
   await composer.evaluate((form) => {
@@ -552,7 +552,7 @@ test("finishes transcription before sending when Send is tapped during recording
     // Caught on its way down, before New Task's own listener on the Composer
     // starts a Task with it.
     form.getRootNode().host.getRootNode().host.addEventListener(
-      "caffold:task-composer-submit",
+      "caffold:composer-submit",
       (event) => {
         event.stopPropagation();
         window.__caffoldVoiceSubmissions.push(event.detail);
@@ -663,7 +663,7 @@ test("keeps the draft unsent when send-triggered transcription fails", { tag: "@
 
   await page.goto(`/tasks/new?cwd=${scenario.contextPath}`);
   const composer = page.locator(
-    'caffold-task-new caffold-task-composer form[data-task-form="create"]',
+    'caffold-task-new caffold-composer form[data-task-form="create"]',
   );
   const prompt = composer.locator('textarea[name="prompt"]');
   await composer.evaluate((form) => {
@@ -671,7 +671,7 @@ test("keeps the draft unsent when send-triggered transcription fails", { tag: "@
     // Caught on its way down, before New Task's own listener on the Composer
     // starts a Task with it.
     form.getRootNode().host.getRootNode().host.addEventListener(
-      "caffold:task-composer-submit",
+      "caffold:composer-submit",
       (event) => {
         event.stopPropagation();
         window.__caffoldVoiceSubmissions.push(event.detail);
@@ -740,7 +740,7 @@ test("keeps attached pictures and the Composer's buttons in place through voice 
 
   await page.goto(`/tasks/new?cwd=${scenario.contextPath}`);
   const composer = page.locator(
-    'caffold-task-new caffold-task-composer form[data-task-form="create"]',
+    'caffold-task-new caffold-composer form[data-task-form="create"]',
   );
   const prompt = composer.locator('textarea[name="prompt"]');
   const pictures = composer.locator(".task-composer-attachment");
@@ -751,7 +751,7 @@ test("keeps attached pictures and the Composer's buttons in place through voice 
   // A node drawn again loses its mark.
   const marked = composer.locator("[data-test-shown-before]");
   await composer.evaluate((form) => {
-    const strip = form.querySelector("caffold-task-composer-attachments").shadowRoot;
+    const strip = form.querySelector("caffold-composer-attachments").shadowRoot;
     for (const node of [
       ...strip.querySelectorAll(".task-composer-attachment img"),
       ...form.querySelectorAll(".task-voice-button, .task-primary-action-button"),
@@ -879,7 +879,7 @@ test("leaves a voice error on screen as it is while the Composer is drawn again"
 
   await page.goto(`/tasks/new?cwd=${scenario.contextPath}`);
   const composer = page.locator(
-    'caffold-task-new caffold-task-composer form[data-task-form="create"]',
+    'caffold-task-new caffold-composer form[data-task-form="create"]',
   );
   await composer.getByRole("button", { name: "Start voice input" }).click();
   await expect(composer).toHaveAttribute("data-voice-state", "recording");
@@ -972,7 +972,7 @@ test("reads voice status again when Voice Input settings change, but not while r
 
   await page.goto("/tasks/new?cwd=src");
   const composer = page.locator(
-    'caffold-task-new caffold-task-composer form[data-task-form="create"]',
+    'caffold-task-new caffold-composer form[data-task-form="create"]',
   );
   await expect(composer).toHaveAttribute("data-voice-state", "error");
   await expect(composer.getByRole("alert")).toContainText(
@@ -1038,7 +1038,7 @@ test("cancels voice input while microphone permission is still pending", { tag: 
   await page.goto("/tasks/new?cwd=src");
 
   const composer = page.locator(
-    'caffold-task-new caffold-task-composer form[data-task-form="create"]',
+    'caffold-task-new caffold-composer form[data-task-form="create"]',
   );
   await composer.getByRole("button", { name: "Start voice input" }).click();
   await expect(composer).toHaveAttribute("data-voice-state", "requesting");
@@ -1071,7 +1071,7 @@ test("returns to idle and releases the microphone when the composer is moved whi
   await page.goto("/tasks/new?cwd=src");
 
   const composer = page.locator(
-    'caffold-task-new caffold-task-composer form[data-task-form="create"]',
+    'caffold-task-new caffold-composer form[data-task-form="create"]',
   );
   await composer.getByRole("button", { name: "Start voice input" }).click();
   await expect(composer).toHaveAttribute("data-voice-state", "recording");
@@ -1117,7 +1117,7 @@ test("reports microphone permission denial without changing the draft and record
   await page.goto("/tasks/new?cwd=src");
 
   const composer = page.locator(
-    'caffold-task-new caffold-task-composer form[data-task-form="create"]',
+    'caffold-task-new caffold-composer form[data-task-form="create"]',
   );
   const prompt = composer.locator('textarea[name="prompt"]');
   await prompt.fill("보존할 초안");

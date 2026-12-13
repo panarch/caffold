@@ -53,23 +53,23 @@ test("offers Copy beside every message time without growing the meta line", { ta
   );
   const tasksPage = page.locator("caffold-tasks-page");
   const finalMessage = tasksPage.locator(
-    'caffold-task-assistant-message[data-message-phase="final"]',
+    'caffold-assistant-message[data-message-phase="final"]',
   );
   const inlineMessage = tasksPage.locator(
-    '.task-assistant-message > caffold-task-assistant-message[data-message-phase="progress"]',
+    '.task-assistant-message > caffold-assistant-message[data-message-phase="progress"]',
   );
   const personPrompt = tasksPage.locator(
-    '.task-message[data-message-role="user"] > caffold-task-user-message:not([data-sent-by-agent])',
+    '.task-message[data-message-role="user"] > caffold-user-message:not([data-sent-by-agent])',
   );
   const agentPrompt = tasksPage.locator(
-    '.task-message[data-message-role="user"] > caffold-task-user-message[data-sent-by-agent]',
+    '.task-message[data-message-role="user"] > caffold-user-message[data-sent-by-agent]',
   );
-  const workDetails = tasksPage.locator("caffold-task-work-details");
+  const workDetails = tasksPage.locator("caffold-work-details");
   const foldedMessage = workDetails.locator(
-    ".task-work-details-message > caffold-task-assistant-message",
+    ".task-work-details-message > caffold-assistant-message",
   );
   const foldedPrompt = workDetails.locator(
-    ".task-work-details-message > caffold-task-user-message",
+    ".task-work-details-message > caffold-user-message",
   );
   const copyButtons = (message) =>
     message.getByRole("button", { name: "Copy message" });
@@ -200,7 +200,7 @@ test("offers each message's Copy, the Thinking disclosure, and the conversation'
   const scenario = await seedMessageCopyTask(page, "thread_message_copy_hints", {
     activeTurn: true,
   });
-  const conversation = page.locator("caffold-task-conversation");
+  const conversation = page.locator("caffold-conversation");
   await expect(conversation.locator(".task-thinking")).toHaveCount(1);
   const copies = async () =>
     (await workspaceTargets(page, "task:thread_message_copy_hints:conversation:"))
@@ -236,21 +236,21 @@ test("copies each message's text exactly, showing the outcome on the icon alone,
 }) => {
   const scenario = await seedMessageCopyTask(page, "thread_message_copy");
   const finalMessage = page.locator(
-    'caffold-task-assistant-message[data-message-phase="final"]',
+    'caffold-assistant-message[data-message-phase="final"]',
   );
   const finalCopy = finalMessage.locator(".copy-value-button");
   const finalStatus = finalMessage.locator(".copy-value-status");
   const personPrompt = page.locator(
-    '.task-message[data-message-role="user"] > caffold-task-user-message',
+    '.task-message[data-message-role="user"] > caffold-user-message',
   );
   const personCopy = personPrompt.locator(".copy-value-button");
-  const workDetails = page.locator("caffold-task-work-details");
+  const workDetails = page.locator("caffold-work-details");
   const foldedMessage = workDetails.locator(
-    ".task-work-details-message > caffold-task-assistant-message",
+    ".task-work-details-message > caffold-assistant-message",
   );
   const foldedCopy = foldedMessage.locator(".copy-value-button");
   const foldedPrompt = workDetails.locator(
-    ".task-work-details-message > caffold-task-user-message",
+    ".task-work-details-message > caffold-user-message",
   );
   const foldedPromptCopy = foldedPrompt.locator(".copy-value-button");
 
@@ -412,7 +412,7 @@ test("drops a copy of text the message no longer holds", { tag: "@server-steady"
     });
     const shell = document.createElement("div");
     shell.style.cssText = "position:fixed;left:-1000px;top:0;width:320px";
-    const message = document.createElement("caffold-task-assistant-message");
+    const message = document.createElement("caffold-assistant-message");
     message.id = "standalone-message-probe";
     shell.append(message);
     document.body.append(shell);
@@ -560,7 +560,7 @@ async function seedMessageCopyTask(page, threadId, { activeTurn = false } = {}) 
   await page.goto("/tasks/" + scenario.threadId);
   await expect(
     page.locator(
-      'caffold-task-assistant-message[data-message-phase="final"] caffold-task-markdown',
+      'caffold-assistant-message[data-message-phase="final"] caffold-markdown',
     ),
   ).toHaveAttribute("data-render-state", "markdown");
   return scenario;

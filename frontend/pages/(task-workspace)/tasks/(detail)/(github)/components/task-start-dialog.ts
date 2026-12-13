@@ -22,11 +22,11 @@ import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./task-start-dialog.locale.js";
 import "#components/form-dialog.js";
 import type { CaffoldFormDialog } from "#components/form-dialog.js";
-import "#tasks/components/task-turn-options.js";
+import "#app/pages/(task-workspace)/components/(conversation)/turn-options.js";
 import type {
-  CaffoldTaskTurnOptions,
+  CaffoldTurnOptions,
   TurnOptionsSelection,
-} from "#tasks/components/task-turn-options.js";
+} from "#app/pages/(task-workspace)/components/(conversation)/turn-options.js";
 import "./task-start-dialog/components/github-issue.js";
 import type { CaffoldGithubIssueTaskSource } from "./task-start-dialog/components/github-issue.js";
 import "./task-start-dialog/components/github-pull.js";
@@ -83,7 +83,7 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
   private readonly modal = new DrawnRef<CaffoldFormDialog>(this);
   private readonly issue = new DrawnRef<CaffoldGithubIssueTaskSource>(this);
   private readonly pull = new DrawnRef<CaffoldGithubPullTaskSource>(this);
-  private readonly options = new DrawnRef<CaffoldTaskTurnOptions>(this);
+  private readonly options = new DrawnRef<CaffoldTurnOptions>(this);
   private readonly cancelButton = new DrawnRef<HTMLButtonElement>(this);
 
   override render() {
@@ -114,10 +114,10 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
           ?hidden=${this.sourceKind !== "pull"}
           @caffold:github-task-source-change=${this.followSource}
         ></caffold-github-pull-task-source>
-        <caffold-task-turn-options
+        <caffold-turn-options
           ${drawn(this.options)}
-          @caffold:task-turn-options-change=${this.updateSetup}
-        ></caffold-task-turn-options>
+          @caffold:turn-options-change=${this.updateSetup}
+        ></caffold-turn-options>
         <div class="github-task-start-error" aria-live="assertive">${
           this.error ? html`<p role="alert">${this.error.message}</p>` : nothing
         }</div>
@@ -413,7 +413,7 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
 
   private get turnOptions() {
     this.performUpdate();
-    return this.options.value as CaffoldTaskTurnOptions;
+    return this.options.value as CaffoldTurnOptions;
   }
 }
 

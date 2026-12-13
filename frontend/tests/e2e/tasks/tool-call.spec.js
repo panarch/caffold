@@ -47,11 +47,11 @@ test("a tool call is one line that measures as a finished command's", { tag: "@a
     toolCall("longName", now + 5_000),
   ]);
 
-  const conversation = page.locator("caffold-task-conversation");
+  const conversation = page.locator("caffold-conversation");
   const command = conversation.locator(
-    '.task-command > caffold-task-command[data-command-status="completed"]',
+    '.task-command > caffold-command[data-command-status="completed"]',
   );
-  const rows = conversation.locator(".task-tool-call > caffold-task-tool-call");
+  const rows = conversation.locator(".task-tool-call > caffold-tool-call");
   await expect(rows).toHaveCount(4);
   const commandRow = await rowGeometry(command, "command");
   for (let index = 0; index < 4; index += 1) {
@@ -119,9 +119,9 @@ test("View details shows what a call was given and what came back, piece by piec
     toolCall("claudeToolSearch", now + 3_000),
   ]);
 
-  const rows = page.locator(".task-tool-call > caffold-task-tool-call");
-  const toolCallDialog = page.locator("caffold-task-tool-call-dialog");
-  const dialog = toolCallDialog.locator("caffold-task-content-dialog > dialog");
+  const rows = page.locator(".task-tool-call > caffold-tool-call");
+  const toolCallDialog = page.locator("caffold-tool-call-dialog");
+  const dialog = toolCallDialog.locator("caffold-content-dialog > dialog");
   const parts = toolCallDialog.locator('[data-tool-call-dialog-section="result"] pre');
   const viewDetails = rows.nth(0).getByRole("button", { name: "View details" });
   await viewDetails.click();
@@ -176,11 +176,11 @@ test("a dialog opened on a running call shows its result once the call ends", { 
   const running = toolCall("grokRunning", now + 1_000);
   await openTask(page, activeTask(), [started(), prompt(), running]);
 
-  const toolCallDialog = page.locator("caffold-task-tool-call-dialog");
-  const dialog = toolCallDialog.locator("caffold-task-content-dialog > dialog");
+  const toolCallDialog = page.locator("caffold-tool-call-dialog");
+  const dialog = toolCallDialog.locator("caffold-content-dialog > dialog");
   const parts = toolCallDialog.locator('[data-tool-call-dialog-section="result"] pre');
   await page
-    .locator(".task-tool-call > caffold-task-tool-call")
+    .locator(".task-tool-call > caffold-tool-call")
     .getByRole("button", { name: "View details" })
     .click();
   await expect(parts).toHaveText(["(No result yet)"]);
@@ -224,9 +224,9 @@ test("a call says when it had no input or no result", { tag: "@server-steady" },
     toolCall("antigravitySearchReloaded", now + 2_000),
   ]);
 
-  const rows = page.locator(".task-tool-call > caffold-task-tool-call");
-  const toolCallDialog = page.locator("caffold-task-tool-call-dialog");
-  const dialog = toolCallDialog.locator("caffold-task-content-dialog > dialog");
+  const rows = page.locator(".task-tool-call > caffold-tool-call");
+  const toolCallDialog = page.locator("caffold-tool-call-dialog");
+  const dialog = toolCallDialog.locator("caffold-content-dialog > dialog");
   const input = toolCallDialog.locator('[data-tool-call-dialog-section="input"] pre');
   const parts = toolCallDialog.locator('[data-tool-call-dialog-section="result"] pre');
 
@@ -259,18 +259,18 @@ test("a finished turn's work details hold the call's row and other work's card",
     turnCompleted(now + 4_000),
   ]);
 
-  const workDetails = page.locator("caffold-task-work-details > details");
+  const workDetails = page.locator("caffold-work-details > details");
   await activateActionHint(page, /Expand (?:Worked for|Work details)/);
   await expect(workDetails).toHaveAttribute("open", "");
-  const row = workDetails.locator(".task-work-details-tool-call > caffold-task-tool-call");
+  const row = workDetails.locator(".task-work-details-tool-call > caffold-tool-call");
   await expect(row.locator(".task-tool-call-summary-label")).toHaveText("rename_current_task");
   const card = workDetails.locator('.task-work-details-item[data-event-type="other_work"]');
   await expect(card.locator("header strong")).toHaveText("Viewing an image");
   await expect(card).toContainText("Status: completed");
   await captureReviewScreenshot(page, testInfo, "tool-call-work-details");
 
-  const toolCallDialog = page.locator("caffold-task-tool-call-dialog");
-  const dialog = toolCallDialog.locator("caffold-task-content-dialog > dialog");
+  const toolCallDialog = page.locator("caffold-tool-call-dialog");
+  const dialog = toolCallDialog.locator("caffold-content-dialog > dialog");
   await activateActionHint(page, "View details");
   await expect(dialog).toBeVisible();
   await expect(toolCallDialog.locator('[data-tool-call-dialog-section="input"] pre')).toHaveText(
@@ -307,17 +307,17 @@ test("the input and each piece with text in it are code blocks to copy and wrap"
     });
   });
 
-  const rows = page.locator(".task-tool-call > caffold-task-tool-call");
-  const toolCallDialog = page.locator("caffold-task-tool-call-dialog");
-  const dialog = toolCallDialog.locator("caffold-task-content-dialog > dialog");
+  const rows = page.locator(".task-tool-call > caffold-tool-call");
+  const toolCallDialog = page.locator("caffold-tool-call-dialog");
+  const dialog = toolCallDialog.locator("caffold-content-dialog > dialog");
   const inputSection = toolCallDialog.locator('[data-tool-call-dialog-section="input"]');
   const resultSection = toolCallDialog.locator('[data-tool-call-dialog-section="result"]');
-  const inputBlock = inputSection.locator("caffold-task-code-block");
+  const inputBlock = inputSection.locator("caffold-code-block");
   const inputPre = inputBlock.locator("pre");
 
   await rows.nth(0).getByRole("button", { name: "View details" }).click();
   await expect(inputBlock.locator(".code-block-label")).toHaveText("JSON");
-  await expect(resultSection.locator("caffold-task-code-block .code-block-label")).toHaveText([
+  await expect(resultSection.locator("caffold-code-block .code-block-label")).toHaveText([
     "Plain text",
     "JSON",
   ]);
@@ -349,7 +349,7 @@ test("the input and each piece with text in it are code blocks to copy and wrap"
 
   // Pictures and a missing input leave notes, not code blocks.
   await rows.nth(1).getByRole("button", { name: "View details" }).click();
-  await expect(resultSection.locator("caffold-task-code-block")).toHaveCount(0);
+  await expect(resultSection.locator("caffold-code-block")).toHaveCount(0);
   await expect(resultSection.locator(':scope > pre[data-tool-call-result-part="binary"]')).toHaveText([
     "(image/png not shown)",
     "(Binary content not shown)",
@@ -384,18 +384,18 @@ test("a dialog's code block measures as the conversation's", { tag: ["@desktop",
     turnCompleted(now + 3_000),
   ]);
 
-  const conversationBlock = page.locator("caffold-task-assistant-message caffold-task-code-block");
+  const conversationBlock = page.locator("caffold-assistant-message caffold-code-block");
   await expect(conversationBlock.locator(".code-block-label")).toHaveText("json");
   const reference = await blockGeometry(conversationBlock);
 
-  await page.locator("caffold-task-work-details > details > summary").click();
+  await page.locator("caffold-work-details > details > summary").click();
   await page
-    .locator(".task-work-details-tool-call > caffold-task-tool-call")
+    .locator(".task-work-details-tool-call > caffold-tool-call")
     .getByRole("button", { name: "View details" })
     .click();
-  const toolCallDialog = page.locator("caffold-task-tool-call-dialog");
-  const dialog = toolCallDialog.locator("caffold-task-content-dialog > dialog");
-  const blocks = toolCallDialog.locator("caffold-task-code-block");
+  const toolCallDialog = page.locator("caffold-tool-call-dialog");
+  const dialog = toolCallDialog.locator("caffold-content-dialog > dialog");
+  const blocks = toolCallDialog.locator("caffold-code-block");
   await expect(blocks).toHaveCount(3);
   await waitForDialogMotion(dialog);
   // The section's gap spaces the blocks, not the margin a block keeps in prose.
@@ -444,11 +444,11 @@ test("each code block's Wrap, Copy, and scrolling are in the dialog's keyboard m
     });
   });
 
-  const toolCallDialog = page.locator("caffold-task-tool-call-dialog");
-  const dialog = toolCallDialog.locator("caffold-task-content-dialog > dialog");
-  const blocks = toolCallDialog.locator("caffold-task-code-block");
+  const toolCallDialog = page.locator("caffold-tool-call-dialog");
+  const dialog = toolCallDialog.locator("caffold-content-dialog > dialog");
+  const blocks = toolCallDialog.locator("caffold-code-block");
   const viewDetails = page
-    .locator(".task-tool-call > caffold-task-tool-call")
+    .locator(".task-tool-call > caffold-tool-call")
     .getByRole("button", { name: "View details" });
   const close = dialog.getByRole("button", { name: "Close tool call details", exact: true });
   const typeHint = async (label) => {
@@ -468,7 +468,7 @@ test("each code block's Wrap, Copy, and scrolling are in the dialog's keyboard m
   await expect.poll(() => page.evaluate(() => window.__copiedCode.length)).toBe(1);
   await expect(blocks.locator(".code-block-label")).toContainText(["Copied"]);
   await typeHint("Wrap code lines");
-  await expect(toolCallDialog.locator('caffold-task-code-block[data-code-wrap="on"]')).toHaveCount(1);
+  await expect(toolCallDialog.locator('caffold-code-block[data-code-wrap="on"]')).toHaveCount(1);
 
   // Opening the same call again starts every block over, so each scrolls
   // sideways again.
@@ -476,7 +476,7 @@ test("each code block's Wrap, Copy, and scrolling are in the dialog's keyboard m
   await expect(dialog).toBeHidden();
   await viewDetails.click();
   await expect(close).toBeFocused();
-  await expect(toolCallDialog.locator('caffold-task-code-block[data-code-wrap="on"]')).toHaveCount(0);
+  await expect(toolCallDialog.locator('caffold-code-block[data-code-wrap="on"]')).toHaveCount(0);
   await waitForDialogMotion(dialog);
   await page.keyboard.press("s");
   const selector = dialog.locator(
@@ -495,11 +495,11 @@ test("each code block's Wrap, Copy, and scrolling are in the dialog's keyboard m
 test("the details dialog opens as a sheet along a phone's bottom edge", { tag: "@phone" }, async ({ page }) => {
   await openTask(page, activeTask(), [started(), prompt(), toolCall("codexMcp", now + 1_000)]);
   await page
-    .locator(".task-tool-call > caffold-task-tool-call")
+    .locator(".task-tool-call > caffold-tool-call")
     .getByRole("button", { name: "View details" })
     .click();
-  const toolCallDialog = page.locator("caffold-task-tool-call-dialog");
-  const dialog = toolCallDialog.locator("caffold-task-content-dialog > dialog");
+  const toolCallDialog = page.locator("caffold-tool-call-dialog");
+  const dialog = toolCallDialog.locator("caffold-content-dialog > dialog");
   await expect(dialog).toBeVisible();
 
   const frame = await dialog.evaluate(dialogFrame, { end: ".task-tool-call-dialog-body" });

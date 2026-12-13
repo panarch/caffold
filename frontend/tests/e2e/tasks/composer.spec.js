@@ -493,7 +493,7 @@ test("submits completed task follow-ups and reloads canonical messages", { tag: 
   await expect(prompt).not.toBeFocused();
   await expect(tasksPage).toContainText("Codex app-server request timed out.");
   await expect(
-    tasksPage.locator("caffold-task-user-message").filter({
+    tasksPage.locator("caffold-user-message").filter({
       hasText: "Timed out prompt",
     }),
   ).toHaveAttribute("data-delivery-state", "outcomeUnknown");
@@ -647,7 +647,7 @@ test("keeps exact prompt order when Detail or live content arrives before the pr
   const messages = tasksPage.locator(
     ".task-message, .task-assistant-message",
   );
-  await expect(tasksPage.locator("caffold-task-user-message").filter({ hasText: "Canonical item prompt" })).toContainText("Sending");
+  await expect(tasksPage.locator("caffold-user-message").filter({ hasText: "Canonical item prompt" })).toContainText("Sending");
   await expect(messages.filter({ hasText: "Canonical item answer" })).toBeVisible();
   await expect(form).toHaveAttribute("aria-busy", "true");
   releaseFirstPrompt();
@@ -718,7 +718,7 @@ test("keeps exact prompt order when Detail or live content arrives before the pr
   });
 
   // The answer is live while the local prompt still awaits its exact identity.
-  await expect(tasksPage.locator("caffold-task-user-message").filter({
+  await expect(tasksPage.locator("caffold-user-message").filter({
     hasText: "Submitted after canonical item acknowledgement",
   })).toContainText("Sending");
   await expect(
@@ -1012,7 +1012,7 @@ test("waits to send while the Task archives, saying why above the Composer", { t
   await emitTaskDetailBootstrap(page, detail);
 
   const composer = page.locator(
-    "caffold-task-detail:not([hidden]) caffold-task-composer:not([hidden])",
+    "caffold-task-detail:not([hidden]) caffold-composer:not([hidden])",
   );
   const prompt = composer.getByRole("textbox", { name: "Follow-up prompt" });
   const send = composer.getByRole("button", { name: "Send prompt" });
@@ -1257,7 +1257,7 @@ test("keeps each attachment on screen while others come and go", { tag: "@server
   const marked = form.locator("[data-test-shown-before]");
   await form.evaluate((element) => {
     // The strip draws the pictures and files in its own root.
-    const strip = element.querySelector("caffold-task-composer-attachments").shadowRoot;
+    const strip = element.querySelector("caffold-composer-attachments").shadowRoot;
     for (const node of strip.querySelectorAll(
       ".task-composer-attachment img, .task-composer-file",
     )) {
@@ -1308,7 +1308,7 @@ test("draws a large picture's thumbnail from a reduced copy and previews the ori
 
   await form.getByRole("button", { name: "Preview tall.png" }).click();
   const preview = page.locator(
-    "caffold-task-image-preview-dialog [data-task-image-preview-image]",
+    "caffold-image-preview-dialog [data-task-image-preview-image]",
   );
   await expect
     .poll(() => preview.evaluate((image) => image.naturalWidth))

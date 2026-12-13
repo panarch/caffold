@@ -3,7 +3,7 @@ import {
   routeMode,
   sectionDetailRoute,
 } from "#app/navigation-routes.js";
-import { cleanLogicalPath } from "../../task-format.js";
+import { cleanLogicalPath } from "#app/pages/(task-workspace)/task-format.js";
 import type { DetailSubject } from "./subject.js";
 
 type RouteSubject = Pick<

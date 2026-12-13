@@ -1,3 +1,4 @@
+use crate::agent::role::{ConversationRole, bot_instructions};
 #[cfg(test)]
 use std::collections::VecDeque;
 use std::{
@@ -445,6 +446,12 @@ impl CodexThreadError {
 }
 
 impl CodexThreadClient {
+    pub(super) fn forget_role(&self, id: &str) {
+        if let Some(mcp) = &self.mcp {
+            mcp.bots.forget(id);
+        }
+    }
+
     pub(crate) async fn start_with_installation(
         installation: &CodexInstallation,
     ) -> Result<Self, CodexThreadError> {
@@ -941,8 +948,20 @@ impl CodexThreadClient {
         Ok(page)
     }
 
+    #[cfg(test)]
     pub(crate) async fn start_thread(
         &self,
+        cwd: &str,
+        permission_mode: Option<CodexPermissionMode>,
+        service_tier: &str,
+    ) -> Result<CodexThreadStart, CodexThreadError> {
+        self.start_thread_for(ConversationRole::Task, cwd, permission_mode, service_tier)
+            .await
+    }
+
+    pub(crate) async fn start_thread_for(
+        &self,
+        role: ConversationRole,
         cwd: &str,
         permission_mode: Option<CodexPermissionMode>,
         service_tier: &str,
@@ -950,7 +969,7 @@ impl CodexThreadClient {
         let pending_binding = match &self.mcp {
             Some(bindings) => Some(
                 bindings
-                    .begin_pending()
+                    .begin_for(role)
                     .await
                     .map_err(CodexThreadError::Protocol)?,
             ),
@@ -1064,10 +1083,18 @@ impl CodexThreadClient {
     ) -> Result<ThreadResumeResponse, CodexThreadError> {
         let result = async {
             self.set_thread_name(thread_id, name).await?;
-            self.request_typed::<EmptyResponse, _>(
-                THREAD_INJECT_ITEMS,
-                thread_naming_instructions_params(thread_id),
-            )
+            self.request_typed::<EmptyResponse, _>(THREAD_INJECT_ITEMS, {
+                let mut params = thread_naming_instructions_params(thread_id);
+                if self
+                    .mcp
+                    .as_ref()
+                    .is_some_and(|mcp| mcp.bots.role(thread_id) == ConversationRole::Bot)
+                {
+                    params.items[0]["content"][0]["text"] =
+                        serde_json::json!(bot_instructions(true));
+                }
+                params
+            })
             .await?;
             self.initialize_thread_history(thread_id, service_tier_for_speed(speed))
                 .await
@@ -1241,6 +1268,7 @@ impl CodexThreadClient {
     }
 
     async fn delete_unclaimed_thread(&self, thread_id: &str, operation: &str) {
+        self.forget_role(thread_id);
         if let Err(error) = self
             .request_typed::<EmptyResponse, _>(THREAD_DELETE, thread_delete_params(thread_id))
             .await

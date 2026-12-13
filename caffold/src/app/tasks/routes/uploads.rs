@@ -22,6 +22,7 @@ use super::commands::working_directory;
 use super::store::task_store_worktree_for_task;
 use crate::app::error::ApiError;
 use crate::app::tasks::TaskState;
+use crate::app::tasks::bots;
 use crate::app::tasks::presence::active_record;
 use crate::app::tasks::worktrees::managed_prompt_cwd;
 
@@ -154,9 +155,13 @@ fn parse_upload_path(relative: &str) -> Result<(&str, &str), ApiError> {
 }
 
 async fn task_working_directory(state: &TaskState, thread_id: &str) -> Result<PathBuf, ApiError> {
-    active_record(&state.task_store, thread_id).await?;
+    let managed = active_record(&state.task_store, thread_id).await?;
     let worktree = task_store_worktree_for_task(state, thread_id).await?;
-    let managed_cwd = managed_prompt_cwd(worktree.as_ref())?;
+    let managed_cwd =
+        match bots::fixed_cwd(&state.task_store, Some(&state.lifecycle), &managed).await? {
+            Some(cwd) => Some(cwd),
+            None => managed_prompt_cwd(worktree.as_ref())?,
+        };
     let cwd = working_directory(
         managed_cwd.as_deref(),
         state.task_sessions.snapshot(thread_id).await.as_ref(),

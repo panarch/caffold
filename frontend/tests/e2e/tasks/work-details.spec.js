@@ -21,7 +21,7 @@ test("owns disclosure presentation and preserves its identity across canonical u
   await scenario.seedCompletedTask();
   await page.goto(`/tasks/${scenario.threadId}`);
 
-  const owner = page.locator("caffold-task-work-details");
+  const owner = page.locator("caffold-work-details");
   const disclosure = owner.locator(":scope > details");
   const summary = disclosure.locator(":scope > summary");
   const count = summary.locator(".task-work-details-count");
@@ -118,7 +118,7 @@ test("owns disclosure presentation and preserves its identity across canonical u
 
   // The turn's two commands ran one after another, so the retained child that
   // offers an action is their folded group.
-  const childGroup = owner.locator("caffold-task-run-group");
+  const childGroup = owner.locator("caffold-run-group");
   await childGroup.scrollIntoViewIfNeeded();
   await page.evaluate(() => new Promise((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(resolve))

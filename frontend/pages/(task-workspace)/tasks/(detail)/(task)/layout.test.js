@@ -6,9 +6,7 @@ import {
 } from "../../../../../tests/support/custom-element-unit.js";
 import { templateHtml } from "../../../../../tests/support/lit-template.js";
 import { TaskArchive } from "./layout/archive.js";
-import { TaskConversations } from "./layout/conversation.js";
-import { HeldTurnChoices } from "./layout/held-turn-choices.js";
-import { TaskMetadataState } from "./layout/task-metadata.js";
+import { TaskConversations } from "#app/pages/(task-workspace)/components/(conversation)/conversation-pane/conversation.js";
 
 const registry = installCustomElementUnitRegistry();
 await import("./layout.js");
@@ -16,23 +14,21 @@ const TaskDetail = registry.element("caffold-task-detail");
 const taskDetail = TaskDetail.prototype;
 after(() => registry.restore());
 
-// A Task screen with only the state its drawing reads, and no conversation.
-function screen({ taskDetail, ...state } = {}) {
-  const metadata = new TaskMetadataState();
-  if (taskDetail) metadata.applyDetail(taskDetail);
-  return Object.create(TaskDetail.prototype, Object.getOwnPropertyDescriptors({
-    reviewView: "conversation",
+// Exercise the real page and its retained conversation with transport stubs.
+function screen({ taskDetail, conversations, seenRequestKeys, markDisplayedTaskSeen, ...state } = {}) {
+  const owner = new TaskDetail();
+  Object.assign(owner, {
     selectedThreadId: "thread-a",
-    metadata,
-    detailLoadError: null,
-    loading: false,
-    conversations: new TaskConversations(),
-    detailSession: { absence: null, state: "ready" },
-    archive: new TaskArchive(),
-    pane: null,
-    presentation: "waiting",
+    detailSession: {absence:null,state:"ready"},
     ...state,
-  }));
+  });
+  const conversation=owner.conversation;
+  conversation.selectedThreadId=owner.selectedThreadId;
+  if(taskDetail)owner.metadata.applyDetail(taskDetail);
+  if(conversations)conversation.conversations=conversations;
+  if(seenRequestKeys)conversation.seenRequestKeys=seenRequestKeys;
+  if(markDisplayedTaskSeen)conversation.markDisplayedTaskSeen=markDisplayedTaskSeen;
+  return owner;
 }
 
 function drawn(owner) {
@@ -50,7 +46,7 @@ test("the conversation pane stays once drawn, hidden under what shows in its pla
   const shown = drawn(owner);
   assert.match(shown, /class="task-detail" data-thread-id="thread-a" data-task-detail-view="conversation" \?hidden="false"/);
   assert.doesNotMatch(shown, /task-detail-placeholder/);
-  assert.match(shown, /<caffold-task-conversation-pane /);
+  assert.match(shown, /<caffold-conversation-pane /);
 
   owner.selectedThreadId = "thread-b";
   owner.metadata.retainFor("thread-b");
@@ -129,7 +125,8 @@ test("the covering notice supplies its modal context and the visible conversatio
   });
   assert.deepEqual(owner.keyboardNavigationContexts(), [{ id: "broken-delete" }]);
   owner.detailNotice.value = undefined;
-  assert.deepEqual(owner.keyboardNavigationContexts(), [{ id: "pane" }]);
+  owner.handoffDialog={value:{keyboardNavigationContexts:()=>[{id:"handoff"}]}};
+  assert.deepEqual(owner.keyboardNavigationContexts(), [{id:"handoff"}, { id: "pane" }]);
   owner.reviewView = "review";
   assert.deepEqual(owner.keyboardNavigationContexts(), []);
 });
@@ -203,7 +200,7 @@ test("holds the Task's own requests while an archive runs", async () => {
   owner.archive.start("thread-a");
   await owner.pinSelectedTask(true);
   assert.equal(owner.pinStateValue.loading, false);
-  await owner.sendFollowUpSubmission({
+  await owner.conversation.sendFollowUpSubmission({
     submissionId: "follow-up:1",
     threadId: "thread-a",
     prompt: "Keep going",
@@ -215,8 +212,8 @@ test("holds the Task's own requests while an archive runs", async () => {
 
 test("a late reply for another approval can supply the next Task revision", async (t) => {
   const { owner, replies } = approvalScreen(t);
-  const read = owner.resolveApproval("read", "allow");
-  const write = owner.resolveApproval("write", "deny");
+  const read = owner.conversation.resolveApproval("read", "allow");
+  const write = owner.conversation.resolveApproval("write", "deny");
   const detail = { task: { threadId: "thread-a" }, events: [] };
 
   replies[1].resolve(Response.json({ ...detail, revision: 2, eventRevision: 2 }));
@@ -230,8 +227,8 @@ test("a late reply for another approval can supply the next Task revision", asyn
 
 test("answering the same approval again supersedes only its previous decision", async (t) => {
   const { owner, replies } = approvalScreen(t);
-  const first = owner.resolveApproval("read", "allow");
-  const retry = owner.resolveApproval("read", "deny");
+  const first = owner.conversation.resolveApproval("read", "allow");
+  const retry = owner.conversation.resolveApproval("read", "deny");
   const detail = { task: { threadId: "thread-a" }, events: [] };
 
   replies[0].resolve(Response.json({ ...detail, revision: 2, eventRevision: 2 }));
@@ -245,7 +242,7 @@ test("answering the same approval again supersedes only its previous decision", 
 
 test("an approval from an earlier visit cannot report the reopened Task as archived", async (t) => {
   const { owner, replies } = approvalScreen(t);
-  const previous = owner.resolveApproval("read", "allow");
+  const previous = owner.conversation.resolveApproval("read", "allow");
   owner.prepare("thread-b");
   owner.prepare("thread-a");
   const subjectGone = t.mock.method(owner.detailSession, "subjectGone");
@@ -260,8 +257,8 @@ test("an approval that finds the Task missing invalidates its other pending repl
   owner.dispatchEvent = () => true;
   owner.setLiveUpdates({ subscribeTaskDetail: () => ({ close() {}, retry: () => false }) });
   const session = owner.detailSession.attach("thread-a");
-  const read = owner.resolveApproval("read", "allow");
-  const write = owner.resolveApproval("write", "deny");
+  const read = owner.conversation.resolveApproval("read", "allow");
+  const write = owner.conversation.resolveApproval("write", "deny");
 
   replies[0].resolve(Response.json({ error: { code: "task_not_found" } }, { status: 404 }));
   await read;
@@ -299,7 +296,7 @@ test("rejects a prompt whose Task is no longer selected", async () => {
     taskDetail: { task: { threadId: "thread-b" } },
   });
   let result;
-  await owner.sendFollowUpSubmission(
+  await owner.conversation.sendFollowUpSubmission(
     { threadId: "thread-a", submissionId: "from-a", prompt: "Still A" },
     (answer) => { result = answer; },
   );
@@ -337,15 +334,15 @@ test("background work leaves an ordinary directory available for handoff", () =>
 test("stops the first prompt handoff if another Task is selected during creation", () => {
   const owner = screen({
     prepare(threadId) { this.selectedThreadId = threadId; },
-    applyCanonicalTaskDetail() {
-      this.selectedThreadId = "thread-b";
-      return true;
-    },
     conversationPane: { value: {
       adoptSubmission() { assert.fail("input must belong to the selected Task"); },
     } },
     detailSession: { attach() { assert.fail("superseded Task cannot attach"); } },
   });
+  owner.conversation.applyCanonicalTaskDetail=()=>{
+    owner.selectedThreadId="thread-b";
+    return true;
+  };
   assert.equal(owner.adoptCreatedDetail(
     { task: { threadId: "thread-a" } },
     { prompt: "First prompt" },
@@ -357,26 +354,24 @@ test("a rejected bootstrap preserves the Task revision and held Composer setting
   const task = { threadId, title: "Current title" };
   const owner = screen({
     taskDetail: { task, revision: 12 },
-    heldTurnChoices: new HeldTurnChoices(),
-    history: { activate() {} },
   });
-  owner.heldTurnChoices.hold(threadId, 15);
+  owner.conversation.heldTurnChoices.hold(threadId, 15);
 
   const loading = { threadId, task: null };
-  assert.equal(owner.applyTaskStreamSync({
+  assert.equal(owner.conversation.applyTaskStreamSync({
     threadId, reason: "stream-bootstrap", revision: 1, detail: loading,
   }), false);
   assert.equal(owner.metadata.revisionFor(threadId), 12);
-  assert.equal(owner.heldTurnChoices.forSettings(threadId, 12), "hold");
+  assert.equal(owner.conversation.heldTurnChoices.forSettings(threadId, 12), "hold");
 
   const readable = { threadId, task: { threadId, title: "Stale title" } };
-  assert.equal(owner.applyTaskStreamSync({
+  assert.equal(owner.conversation.applyTaskStreamSync({
     threadId, reason: "stream-bootstrap", revision: 2, detail: readable,
   }), false);
   assert.equal(owner.metadata.revisionFor(threadId), 12);
   assert.equal(owner.currentDetail().task.title, "Current title");
-  assert.equal(owner.heldTurnChoices.forSettings(threadId, 12), "hold");
-  assert.equal(owner.applyTaskStreamState({
+  assert.equal(owner.conversation.heldTurnChoices.forSettings(threadId, 12), "hold");
+  assert.equal(owner.conversation.applyTaskStreamState({
     threadId, revision: 11, task: { threadId, title: "Late title" },
   }), false);
   assert.equal(owner.currentDetail().task.title, "Current title");
@@ -436,7 +431,7 @@ test("markDisplayedTaskSeen delays marking seen when the document is hidden", ()
   const previousState = document.visibilityState;
   try {
     document.visibilityState = "hidden";
-    taskDetail.markDisplayedTaskSeen.call(owner, "thread-a", {
+    owner.conversation.markDisplayedTaskSeen("thread-a", {
       threadId: "thread-a",
       unseen: true,
       lastCompletedMs: 100,
@@ -444,7 +439,7 @@ test("markDisplayedTaskSeen delays marking seen when the document is hidden", ()
     assert.equal(seenRequestKeys.size, 0, "hidden document must not mark seen or capture request keys");
 
     document.visibilityState = "visible";
-    taskDetail.markDisplayedTaskSeen.call(owner, "thread-a", {
+    owner.conversation.markDisplayedTaskSeen("thread-a", {
       threadId: "thread-a",
       unseen: true,
       lastCompletedMs: 100,
@@ -483,14 +478,14 @@ test("Browser view pauses reading until the conversation opens over it", () => {
   });
 
   whileVisible(() => {
-    owner.markDisplayedTaskSeen(task.threadId, task);
+    owner.conversation.markDisplayedTaskSeen(task.threadId, task);
     assert.equal(seenRequestKeys.size, 0);
 
     owner.setFloatingConversationShown(true);
     assert.deepEqual([...seenRequestKeys], ["thread-a:100"]);
 
     owner.setFloatingConversationShown(false);
-    owner.markDisplayedTaskSeen(task.threadId, { ...task, lastCompletedMs: 200 });
+    owner.conversation.markDisplayedTaskSeen(task.threadId, { ...task, lastCompletedMs: 200 });
     assert.deepEqual([...seenRequestKeys], ["thread-a:100"]);
   });
 });
@@ -503,11 +498,11 @@ test("markDisplayedTaskSeen marks a Task seen only while its conversation shows"
   whileVisible(() => {
     for (const view of ["review", "git", "github", "terminal"]) {
       owner.reviewView = view;
-      taskDetail.markDisplayedTaskSeen.call(owner, "thread-a", unseenTask);
+      owner.conversation.markDisplayedTaskSeen("thread-a", unseenTask);
       assert.equal(seenRequestKeys.size, 0, `${view} hides the conversation`);
     }
     owner.floatingConversationShown = true;
-    taskDetail.markDisplayedTaskSeen.call(owner, "thread-a", unseenTask);
+    owner.conversation.markDisplayedTaskSeen("thread-a", unseenTask);
   });
 
   assert.deepEqual([...seenRequestKeys], ["thread-a:100"], "the open card shows it");

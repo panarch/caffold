@@ -32,6 +32,7 @@ use super::{
     MessageContent, SessionEvent, ThreadStatus, TokenCount, Turn, TurnPage, TurnState, TurnStatus,
 };
 use crate::agent::driver::{loaded_handoff_source, unknown_writer};
+use crate::agent::role::{ConversationRole, bot_tools};
 use authentication::{AuthStatus, Authentication};
 use binding::{Binding, Bindings};
 use installation::{Cli, InstallationStatus};
@@ -78,6 +79,7 @@ struct Inner {
     events: broadcast::Sender<AntigravityRuntimeEvent>,
     sessions: Mutex<HashMap<String, Arc<Mutex<Slot>>>>,
     environment: OnceLock<Arc<Environment>>,
+    bot_environment: OnceLock<Arc<Environment>>,
     mcp: OnceLock<TaskMcpBindings>,
     catalog: Mutex<Option<Catalog>>,
     refresh_job: Mutex<()>,
@@ -125,6 +127,12 @@ impl AntigravityClient {
 
         self.retain_closed_directory(task, cwd).await?;
         Ok(())
+    }
+
+    pub(super) fn forget_role(&self, id: &str) {
+        if let Some(mcp) = self.inner.mcp.get() {
+            mcp.bots.forget(id);
+        }
     }
 
     pub(crate) async fn introspect(&self) -> AntigravityStatus {
@@ -188,6 +196,7 @@ impl AntigravityClient {
                 events,
                 sessions: Mutex::new(HashMap::new()),
                 environment: OnceLock::new(),
+                bot_environment: OnceLock::new(),
                 mcp: OnceLock::new(),
                 catalog: Mutex::new(catalog),
                 refresh_job: Mutex::new(()),
@@ -203,15 +212,22 @@ impl AntigravityClient {
     /// list it answers `tools/list` with.
     pub(crate) fn attach_mcp(&self, bindings: TaskMcpBindings, endpoint: String, tools: &[Value]) {
         let _ = self.inner.mcp.set(bindings);
-        let _ = self.inner.environment.set(Arc::new(Environment {
+        let environment = Environment {
             runner: self.inner.runner.clone(),
             authentication: self.inner.authentication.clone(),
             bindings: self.inner.bindings.clone(),
             records: self.inner.records.clone(),
             events: self.inner.events.clone(),
             mcp_endpoint: endpoint,
+            bot: false,
             caffold_tools_digest: Some(caffold_tools_digest(tools)),
+        };
+        let _ = self.inner.bot_environment.set(Arc::new(Environment {
+            bot: true,
+            caffold_tools_digest: Some(caffold_tools_digest(&bot_tools(tools))),
+            ..environment.clone()
         }));
+        let _ = self.inner.environment.set(Arc::new(environment));
     }
     pub(crate) fn subscribe(&self) -> broadcast::Receiver<AntigravityRuntimeEvent> {
         self.inner.events.subscribe()
@@ -342,12 +358,14 @@ impl AntigravityClient {
             self.inner.mcp.get().ok_or_else(|| {
                 AntigravityError::Unreachable("Caffold MCP is not attached".into())
             })?;
-        let environment = self
-            .inner
-            .environment
-            .get()
-            .ok_or_else(|| AntigravityError::Unreachable("Caffold MCP is not attached".into()))?
-            .clone();
+        let environment = if mcp.bots.role(task) == ConversationRole::Bot {
+            &self.inner.bot_environment
+        } else {
+            &self.inner.environment
+        }
+        .get()
+        .ok_or_else(|| AntigravityError::Unreachable("Caffold MCP is not attached".into()))?
+        .clone();
         // The explicit catalog probe owns a short-lived native session, not
         // an application Task, MCP binding or runtime publication stream.
         let environment = if observe {
@@ -360,6 +378,7 @@ impl AntigravityClient {
                 records: self.inner.records.clone(),
                 events: broadcast::channel(16).0,
                 mcp_endpoint: String::new(),
+                bot: false,
                 caffold_tools_digest: None,
             })
         };
@@ -472,12 +491,18 @@ impl AntigravityClient {
             })
     }
 
-    pub(crate) async fn start_conversation(
+    pub(crate) async fn start_conversation_for(
         &self,
+        role: ConversationRole,
         cwd: &str,
         options: &TurnOptions,
     ) -> Result<StartedConversation, AntigravityError> {
         let task = Uuid::new_v4().to_string();
+        if role == ConversationRole::Bot
+            && let Some(mcp) = self.inner.mcp.get()
+        {
+            mcp.bots.register(&task);
+        }
         let result = async {
             let session = self
                 .open_for(
@@ -497,6 +522,7 @@ impl AntigravityClient {
         }
         .await;
         if result.is_err() {
+            self.forget_role(&task);
             self.erase(&task).await?;
         }
         result

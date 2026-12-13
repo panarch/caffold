@@ -17,7 +17,7 @@ export interface WorkspaceNavigationIntentDetail {
   mode: WorkspaceMode | undefined;
 }
 
-type WorkspaceMode = "tasks" | "notes" | "settings";
+type WorkspaceMode = "tasks" | "bots" | "notes" | "settings";
 
 const MODES: readonly { mode: WorkspaceMode; label: string; icon: string }[] = [
   {
@@ -26,6 +26,13 @@ const MODES: readonly { mode: WorkspaceMode; label: string; icon: string }[] = [
       return message(copy.tasks);
     },
     icon: "ListTodo",
+  },
+  {
+    mode: "bots",
+    get label() {
+      return message(copy.bots);
+    },
+    icon: "Bot",
   },
   {
     mode: "notes",
@@ -44,7 +51,7 @@ const MODES: readonly { mode: WorkspaceMode; label: string; icon: string }[] = [
 ];
 
 /**
- * The workspace's Tasks, Notes, and Settings buttons, with the one shown
+ * The workspace's Tasks, Bots, Notes, and Settings buttons, with the one shown
  * marked current and Settings marked while an update waits.
  */
 @customElement("caffold-task-workspace-navigation")

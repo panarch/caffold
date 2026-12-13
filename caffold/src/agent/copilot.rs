@@ -26,6 +26,7 @@ use super::{
     http_mcp::{TaskMcpBindings, new_binding_value},
     runner::RunnerClient,
 };
+use crate::agent::role::ConversationRole;
 use binding::{Binding, Bindings, validate_session};
 use copilot_sdk::{
     CliProgram, Client, ClientMode, ClientOptions, RuntimeConnection, SpawnedProcessOptions,
@@ -86,6 +87,12 @@ struct Inner {
 }
 
 impl CopilotClient {
+    pub(super) fn forget_role(&self, id: &str) {
+        if let Some((mcp, _)) = self.inner.mcp.get() {
+            mcp.bots.forget(id);
+        }
+    }
+
     pub(crate) fn in_data_dir(data: &Path) -> Self {
         Self::new(&data.join("copilot"), true)
     }
@@ -319,6 +326,9 @@ impl CopilotClient {
                 create,
                 persist: !binding.saved,
                 first: !binding.first_attempted,
+                bot: self.inner.mcp.get().is_some_and(|(mcp, _)| {
+                    mcp.bots.role(&binding.task_id) == ConversationRole::Bot
+                }),
                 binding: binding.mcp_binding.clone(),
                 endpoint: endpoint.to_owned(),
                 settings: binding.settings.clone(),
@@ -385,17 +395,34 @@ impl CopilotClient {
         Ok(binding)
     }
 
+    #[cfg(test)]
     pub(crate) async fn start_conversation(
         &self,
+        cwd: &str,
+        settings: &TurnOptions,
+    ) -> Result<StartedConversation, AgentError> {
+        self.start_conversation_for(ConversationRole::Task, cwd, settings)
+            .await
+    }
+
+    pub(crate) async fn start_conversation_for(
+        &self,
+        role: ConversationRole,
         cwd: &str,
         settings: &TurnOptions,
     ) -> Result<StartedConversation, AgentError> {
         let _runtime = self.runtime_access()?;
         self.program()?;
         let binding = self.reserve(cwd, settings, None)?;
+        if role == ConversationRole::Bot
+            && let Some((mcp, _)) = self.inner.mcp.get()
+        {
+            mcp.bots.register(&binding.task_id);
+        }
         let opened = match self.open_conversation(&binding.task_id, false).await {
             Ok(opened) => opened,
             Err(error) => {
+                self.forget_role(&binding.task_id);
                 if let Err(cleanup) = self.erase(&binding.task_id).await {
                     tracing::warn!(%cleanup, "Copilot could not clean up the unclaimed Task");
                 }

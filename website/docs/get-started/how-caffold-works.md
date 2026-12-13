@@ -49,6 +49,23 @@ You write to the agent in the **Composer**, the prompt box at the bottom of the
 Task. A **turn** is one stretch of the agent's work: it starts when you send a
 prompt and ends when the agent answers.
 
+## Coordinate work across projects
+
+Open **Bots** and start a conversation without choosing a project folder.
+For example, ask "Find the Task that checks CLI releases. Ask it what changed
+and have it report back here." You can also ask the Bot to start a Task in a
+project. Open **Tasks** to follow that work directly.
+
+Bots share memory in [Notes](../notes/index.md). They can add, edit, merge
+and delete content in **any top-level folder named Bots**, including folders
+you created before using a Bot. Keep other notes outside those folders.
+You can read and correct what Bots remember there.
+
+Continuing with another agent creates a new Bot that summarizes the conversation
+and waits for your instructions. Replies to earlier requests still go to the
+original Bot. Deleting a Bot removes its conversation and attachments.
+Shared Notes and the Tasks it started stay on the host.
+
 ## Ask the agent to make changes
 
 Caffold shows you the conversation as it happens, brings you the agent's

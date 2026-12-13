@@ -71,7 +71,7 @@ test("shows a failed worktree follow-up and keeps the conversation available", {
   });
   await page.goto(`/tasks/${threadId}`);
   await emitTaskDetailBootstrap(page, detail);
-  const conversation = page.locator("caffold-task-conversation");
+  const conversation = page.locator("caffold-conversation");
   await expect(conversation.getByText("Starting the follow-up in the worktree…")).toBeVisible();
   await expect(page.getByRole("button", { name: "Stop current turn" })).toBeEnabled();
 
@@ -165,7 +165,7 @@ test("keeps a large task usable while conversation history is loading", { tag: "
   await expect(loadingText).toHaveText("Loading conversation…");
   await expect(loadingText).toBeVisible();
   await expect(
-    tasksPage.locator("caffold-task-conversation caffold-loading-text"),
+    tasksPage.locator("caffold-conversation caffold-loading-text"),
   ).toHaveCount(0);
 
   const composer = tasksPage.locator(
@@ -331,7 +331,7 @@ for (const delivery of [
     ).toBeEnabled();
     await composer.press("Enter");
     await started;
-    const bubble = page.locator("caffold-task-user-message").filter({ hasText: question.payload.text });
+    const bubble = page.locator("caffold-user-message").filter({ hasText: question.payload.text });
     await expect(bubble).toContainText("Sending");
     const sentRow = await bubble.elementHandle();
     // The answer can arrive while the POST still has not supplied prompt identity.
@@ -596,20 +596,20 @@ test("loads older collapsed work without a scrollbar and waits for each requeste
   try {
     await page.goto(`/tasks/${threadId}?cwd=src`);
     await emitTaskDetailBootstrap(page, latestDetail);
-    const conversation = page.locator("caffold-task-conversation");
-    const history = conversation.locator("caffold-task-older-history");
+    const conversation = page.locator("caffold-conversation");
+    const history = conversation.locator("caffold-older-history");
     const scroller = conversation.locator(".task-conversation-scroll");
-    const work = conversation.locator("caffold-task-work-details > details");
+    const work = conversation.locator("caffold-work-details > details");
     const loadOlder = conversation.getByRole("button", { name: "Load older messages", exact: true });
     const expectNoOverflow = async () => {
       expect(await scroller.evaluate((element) => element.scrollHeight <= element.clientHeight)).toBe(true);
     };
     const historyLayout = () => scroller.evaluate((element) => ({
       noticeHeight: element
-        .querySelector("caffold-task-older-history")
+        .querySelector("caffold-older-history")
         .shadowRoot.querySelector(".task-load-older")
         .getBoundingClientRect().height,
-      workTop: element.querySelector("caffold-task-work-details").getBoundingClientRect().top,
+      workTop: element.querySelector("caffold-work-details").getBoundingClientRect().top,
     }));
     await expect(conversation).toContainText("Done.");
     await expect(work).toHaveCount(1);
@@ -927,12 +927,12 @@ test("keeps the visible conversation anchor while loading older events by cursor
   await expect(tasksPage.locator(".task-load-older")).toHaveCount(1);
   await expect(
     tasksPage.locator(
-      '.task-event[data-event-id="event_older_answer"] caffold-task-markdown',
+      '.task-event[data-event-id="event_older_answer"] caffold-markdown',
     ),
   ).toHaveAttribute("data-render-state", "markdown");
   await expect(
     tasksPage
-      .locator('.task-event[data-event-id="event_older_answer"] caffold-task-markdown')
+      .locator('.task-event[data-event-id="event_older_answer"] caffold-markdown')
       .getByRole("link", { name: "Older source" }),
   ).toHaveAttribute(
     "href",
@@ -989,7 +989,7 @@ test("keeps the visible conversation anchor while loading older events by cursor
   await expect(tasksPage.locator(".task-load-older")).toHaveCount(0);
   await expect(
     tasksPage.locator(
-      '.task-event[data-event-id="event_ancient"] caffold-task-markdown',
+      '.task-event[data-event-id="event_ancient"] caffold-markdown',
     ),
   ).toHaveAttribute("data-render-state", "markdown");
   await expect
@@ -1477,7 +1477,7 @@ test("keeps cross-turn work chronological and the active status at the timeline 
   ]);
   // The plan's card scrolls its text sideways as a surface of its own.
   expect(
-    await tasksPage.locator("caffold-task-conversation").evaluate(
+    await tasksPage.locator("caffold-conversation").evaluate(
       (conversation) =>
         conversation.scrollSurfaceScope().surfaces.map(({ label }) => label),
     ),
@@ -1822,7 +1822,7 @@ test("keeps task event chronology stable through approval, completion, and reloa
     detailRevision,
   );
   await expect(tasksPage.locator(".task-turn-work")).toHaveCount(1);
-  const completedWorkOwner = tasksPage.locator("caffold-task-work-details");
+  const completedWorkOwner = tasksPage.locator("caffold-work-details");
   const completedWorkDetails = completedWorkOwner.locator(":scope > details");
   const completedWorkSummary = completedWorkDetails.locator(":scope > summary");
   const conversationScroller = tasksPage.locator(".task-conversation-scroll");
@@ -1872,14 +1872,14 @@ test("keeps task event chronology stable through approval, completion, and reloa
   await expect.poll(async () => Math.abs(await summaryOffset() - disclosureOffsetBeforeLive)).toBeLessThanOrEqual(1);
   await expect.poll(() => isScrolledToBottom(conversationScroller)).toBe(false);
   const completedCommandRow = tasksPage.locator(
-    '.task-work-details-item[data-event-type="command_execution"] > caffold-task-command',
+    '.task-work-details-item[data-event-type="command_execution"] > caffold-command',
   );
   const completedCommandAction = completedCommandRow.getByRole("button", {
     name: "View output",
   });
   await expect(completedCommandRow).toContainText("Completed");
   await completedCommandAction.click();
-  const commandOutput = tasksPage.locator("caffold-task-command-dialog > caffold-task-content-dialog");
+  const commandOutput = tasksPage.locator("caffold-command-dialog > caffold-content-dialog");
   const commandDialog = commandOutput.locator(":scope > dialog");
   await expect(completedWorkDetails).toHaveAttribute("open", "");
   await expect(commandDialog).toHaveAttribute("open", "");
@@ -1896,7 +1896,7 @@ test("keeps task event chronology stable through approval, completion, and reloa
   await expect(completedCommandAction).toBeFocused();
   const finalRow = tasksPage.locator(`.task-assistant-message[data-event-id="${canonicalFinal.id}"]`);
   await expect(finalRow).toContainText("The event order is stable.");
-  expect(await finalRow.locator("caffold-task-assistant-message").evaluate(
+  expect(await finalRow.locator("caffold-assistant-message").evaluate(
     (message) => message.event.position,
   )).toEqual(canonicalFinal.position);
   await expect(
@@ -1909,7 +1909,7 @@ test("keeps task event chronology stable through approval, completion, and reloa
   await emitTaskDetailBootstrap(page, currentDetail());
   await expect(tasksPage).toContainText("The event order is stable.");
   await expect(tasksPage.locator(".task-turn-work")).toHaveCount(1);
-  await tasksPage.locator("caffold-task-work-details > details > summary").click();
+  await tasksPage.locator("caffold-work-details > details > summary").click();
   expect(await completedWorkOrder()).toEqual([
     "assistant_message",
     "reasoning",

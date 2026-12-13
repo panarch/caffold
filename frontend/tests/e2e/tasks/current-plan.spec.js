@@ -53,7 +53,7 @@ test("floats ignored current documents above the stable composer and updates the
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
   expect((await (await absentResponse).json()).status).toBe("absent");
 
-  const currentPlan = page.locator("caffold-task-current-plan");
+  const currentPlan = page.locator("caffold-current-plan");
   const strip = currentPlan.locator(".task-current-plan-strip");
   await expect(strip).toBeHidden();
   await expect
@@ -63,7 +63,7 @@ test("floats ignored current documents above the stable composer and updates the
     .toBe(0);
 
   const composer = page.locator(
-    'caffold-task-detail:not([hidden]) caffold-task-composer:not([hidden])',
+    'caffold-task-detail:not([hidden]) caffold-composer:not([hidden])',
   );
   const prompt = composer.getByRole("textbox", { name: "Follow-up prompt" });
   await expect(prompt).toBeVisible();
@@ -135,7 +135,7 @@ test("floats ignored current documents above the stable composer and updates the
     const title = element.shadowRoot.querySelector("[data-current-plan-title]");
     const progress = element.shadowRoot.querySelector("[data-current-plan-progress]");
     const composerPanel = composer.shadowRoot.querySelector(".task-composer-panel");
-    const composerDock = element.closest("caffold-task-follow-up-composer-dock");
+    const composerDock = element.closest("caffold-follow-up-composer-dock");
     const stripBox = strip.getBoundingClientRect();
     const planBox = plan.getBoundingClientRect();
     const checklistBox = checklist.getBoundingClientRect();
@@ -238,7 +238,7 @@ test("floats ignored current documents above the stable composer and updates the
   await planButton.click();
   await planFileResponse;
   const documentDialog = currentPlan.locator("caffold-current-plan-document-dialog");
-  const dialog = documentDialog.locator("caffold-task-content-dialog > dialog");
+  const dialog = documentDialog.locator("caffold-content-dialog > dialog");
   await expect(dialog).toHaveAttribute("open", "");
   await waitForDialogMotion(dialog);
   const dialogPath = dialog.locator("header p");
@@ -514,7 +514,7 @@ test("shows a partial active-turn plan on one strip line with its detail in the 
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
   expect((await (await problemResponse).json()).status).toBe("problem");
 
-  const currentPlan = page.locator("caffold-task-current-plan");
+  const currentPlan = page.locator("caffold-current-plan");
   const strip = currentPlan.locator(".task-current-plan-strip");
   const status = currentPlan.locator('[data-current-plan-action="status"]');
   await expect(strip).toHaveAttribute("data-presentation", "problem");
@@ -632,7 +632,7 @@ test("keeps paused plan updates visible after Refresh until the Watch recovers",
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
   expect((await (await readyResponse).json()).status).toBe("ready");
 
-  const currentPlan = page.locator("caffold-task-current-plan");
+  const currentPlan = page.locator("caffold-current-plan");
   const strip = currentPlan.locator(".task-current-plan-strip");
   const status = currentPlan.locator('[data-current-plan-action="status"]');
   await expect(currentPlan.locator("[data-current-plan-progress]")).toHaveText(
@@ -719,7 +719,7 @@ test("clears a failed plan read after Refresh succeeds", { tag: "@server-changes
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
   expect((await (await readyResponse).json()).status).toBe("ready");
 
-  const currentPlan = page.locator("caffold-task-current-plan");
+  const currentPlan = page.locator("caffold-current-plan");
   const status = currentPlan.locator('[data-current-plan-action="status"]');
   failReads = true;
   const failedResponse = currentPlanResponse(page, workspace.logicalPath);
@@ -769,7 +769,7 @@ test("shows keyboard focus on a strip segment the way it shows hover", { tag: "@
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
   expect((await (await projection).json()).status).toBe("ready");
 
-  const currentPlan = page.locator("caffold-task-current-plan");
+  const currentPlan = page.locator("caffold-current-plan");
   for (const name of [/^Open plan:/, /^Open checklist:/]) {
     const segment = currentPlan.getByRole("button", { name });
     await page.mouse.move(0, 0);
@@ -825,7 +825,7 @@ test("keeps the plan control above the notice over the Composer", { tag: "@serve
   const projection = currentPlanResponse(page, workspace.logicalPath);
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
   expect((await (await projection).json()).status).toBe("ready");
-  const strip = page.locator("caffold-task-current-plan .task-current-plan-strip");
+  const strip = page.locator("caffold-current-plan .task-current-plan-strip");
   await expect(strip).toBeVisible();
 
   await page
@@ -843,7 +843,7 @@ test("keeps the plan control above the notice over the Composer", { tag: "@serve
   // The plan control rides up with the notice, which sits above the
   // Composer's panel.
   const panel = page.locator(
-    "caffold-task-detail:not([hidden]) caffold-task-composer:not([hidden]) .task-composer-panel",
+    "caffold-task-detail:not([hidden]) caffold-composer:not([hidden]) .task-composer-panel",
   );
   const [stripBox, noticeBox, panelBox] = await Promise.all([
     strip.boundingBox(),
@@ -870,7 +870,7 @@ test("keeps a Task without a plan free of the strip while its updates pause", { 
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
   expect((await (await absentResponse).json()).status).toBe("absent");
 
-  const currentPlan = page.locator("caffold-task-current-plan");
+  const currentPlan = page.locator("caffold-current-plan");
   const strip = currentPlan.locator(".task-current-plan-strip");
   await expect(strip).toBeHidden();
   await emitWatchError(page, workspace.logicalPath);
@@ -921,7 +921,7 @@ test("rereads a plan whose first read failed once the Task cwd Watch is ready", 
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
   expect((await failedResponse).status()).toBe(503);
 
-  const currentPlan = page.locator("caffold-task-current-plan");
+  const currentPlan = page.locator("caffold-current-plan");
   await expect.poll(() => watchSourceState(page, workspace.logicalPath)).not.toBe(null);
   await expect(currentPlan.locator(".task-current-plan-strip")).toBeHidden();
 
@@ -966,7 +966,7 @@ test("uses the Task cwd instead of its managed worktree root", { tag: "@server-s
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
   expect((await (await cwdProjection).json()).status).toBe("ready");
 
-  const currentPlan = page.locator("caffold-task-current-plan");
+  const currentPlan = page.locator("caffold-current-plan");
   await expect(currentPlan.locator("[data-current-plan-title]")).toHaveText(
     "Nested Task plan",
   );
@@ -978,7 +978,7 @@ test("uses the Task cwd instead of its managed worktree root", { tag: "@server-s
   await currentPlan.getByRole("button", { name: /^Open plan:/ }).click();
   await planResponse;
   const dialog = currentPlan.locator(
-    "caffold-current-plan-document-dialog > caffold-task-content-dialog > dialog",
+    "caffold-current-plan-document-dialog > caffold-content-dialog > dialog",
   );
   await expect(dialog.locator("header p")).toHaveText(
     "packages/app/.caffold/plans/current/PLAN.md",
@@ -1006,7 +1006,7 @@ test("closes the plan document when a Note link in it opens the Note", { tag: "@
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
   expect((await (await projection).json()).status).toBe("ready");
 
-  const currentPlan = page.locator("caffold-task-current-plan");
+  const currentPlan = page.locator("caffold-current-plan");
   const planResponse = fileResponse(
     page,
     `${workspace.logicalPath}/.caffold/plans/current/PLAN.md`,
@@ -1014,7 +1014,7 @@ test("closes the plan document when a Note link in it opens the Note", { tag: "@
   await currentPlan.getByRole("button", { name: /^Open plan:/ }).click();
   await planResponse;
   const dialog = currentPlan.locator(
-    "caffold-current-plan-document-dialog > caffold-task-content-dialog > dialog",
+    "caffold-current-plan-document-dialog > caffold-content-dialog > dialog",
   );
   await expect(dialog).toHaveAttribute("open", "");
   const note = currentPlan
@@ -1155,7 +1155,7 @@ test("rejects a stale plan refresh when Task context changes", { tag: "@server-c
 
   await page.goto(`/tasks/thread-1?cwd=${encodeURIComponent(firstCwd)}`);
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), firstDetail);
-  const currentPlan = page.locator("caffold-task-current-plan");
+  const currentPlan = page.locator("caffold-current-plan");
   await expect(currentPlan.locator("[data-current-plan-title]")).toHaveText(
     "First plan",
   );
@@ -1228,10 +1228,10 @@ async function openPlanDocument(page, workspace) {
   const projection = currentPlanResponse(page, workspace.logicalPath);
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
   expect((await (await projection).json()).status).toBe("ready");
-  const currentPlan = page.locator("caffold-task-current-plan");
+  const currentPlan = page.locator("caffold-current-plan");
   await currentPlan.getByRole("button", { name: /^Open plan:/ }).click();
   const dialog = currentPlan.locator(
-    "caffold-current-plan-document-dialog > caffold-task-content-dialog > dialog",
+    "caffold-current-plan-document-dialog > caffold-content-dialog > dialog",
   );
   await expect(dialog).toHaveAttribute("open", "");
   return dialog;

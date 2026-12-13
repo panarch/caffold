@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { TASK_TRANSPORT_STATE } from "../runtime-state.js";
+import { TASK_TRANSPORT_STATE } from "../../runtime-state.js";
 import {
   TASK_STREAM_EDGES,
   TASK_STREAM_EVENT,

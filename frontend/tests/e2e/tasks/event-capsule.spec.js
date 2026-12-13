@@ -39,7 +39,7 @@ test("a capsule reads the same in a running turn and in its folded work details"
   ];
 
   await openTask(page, task("active"), [started(), prompt(), ...work]);
-  const running = page.locator(".task-event-status caffold-task-event-capsule");
+  const running = page.locator(".task-event-status caffold-event-capsule");
   await expect(running.locator(".task-event-capsule")).toHaveText(said);
   const runningLines = await capsuleLines(running);
 
@@ -51,7 +51,7 @@ test("a capsule reads the same in a running turn and in its folded work details"
     turnCompleted(now + 5_000),
   ]);
   await activateActionHint(page, /Expand (?:Worked for|Work details)/);
-  const folded = page.locator(".task-work-details-capsule caffold-task-event-capsule");
+  const folded = page.locator(".task-work-details-capsule caffold-event-capsule");
   await expect(folded.locator(".task-event-capsule")).toHaveText(said);
   const foldedLines = await capsuleLines(folded);
 
@@ -88,7 +88,7 @@ test("a capsule and its time stay centered and inside the line however narrow it
   ]);
   await setPageDisplayLocale(page, "it");
   const row = page.locator('.task-event-status[data-event-type="context_compaction"]');
-  const capsule = row.locator("caffold-task-event-capsule");
+  const capsule = row.locator("caffold-event-capsule");
   await expect(capsule.locator(".task-event-capsule")).toHaveText(
     "Compattazione del contesto non riuscita",
   );

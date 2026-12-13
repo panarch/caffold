@@ -58,7 +58,7 @@ test("shows archived time without execution status", { tag: "@server-steady" }, 
   await page.goto("/tasks");
   const row = page.locator('.task-archived-row[data-thread-id="thread_archived"]');
   await expect(row.locator("time")).toHaveAttribute("datetime", "2026-01-01T00:00:00.000Z");
-  await expect(row.locator("caffold-task-status-chip")).toHaveCount(0);
+  await expect(row.locator("caffold-conversation-status-chip")).toHaveCount(0);
   await expect(row.getByRole("button", { name: "Restore Archived task", exact: true })).toBeEnabled();
 });
 

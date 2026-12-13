@@ -7,15 +7,15 @@ the stable context for local work.
 ## Task workspace
 
 The Task workspace is the only routed application workspace. It contains the
-Task navigator, Global New, Task/Section Detail, Notes, and Settings. The
-workspace navigation switches among Tasks, Notes, and Settings. Each returns to
-the screen it last showed. From the Tasks, Notes, or Settings list, system
+Task navigator, Global New, Task/Section Detail, Bots, Notes, and Settings. The
+workspace navigation switches among Tasks, Bots, Notes, and Settings. Each returns to
+the screen it last showed. From the Tasks, Bots, Notes, or Settings list, system
 Back leaves Caffold in one action. From a Conversation, browser and system
-Back return to the Tasks list, and Forward restores that Conversation. Other
+Back return to the corresponding list, and Forward restores that Conversation. Other
 details opened by a link keep the screen containing the link as their browser
 Back destination. A screen's own Back opens its parent within the selected
 tab. Reselecting the tab also opens that parent when a detail fills its
-list's place or when Tasks is showing a linked Note.
+list's place or when Tasks or Bots is showing a linked Note.
 With the list visible, reselecting its tab scrolls it to the top. A Notes
 pair displayed side by side stays in place.
 
@@ -27,9 +27,9 @@ Task's unseen-completion dot; their accessible names say which.
 Each workspace navigation button shows its label under its icon. At workspace
 widths up to 640px, the navigation fills a separate bar at the bottom of the
 workspace. The bar stays under an open Note or Settings page and is absent
-while Tasks shows anything other than its list. At wider widths, the same three
+while Tasks or Bots shows a detail or creation page. At wider widths, the four
 buttons float at the bottom of the navigation pane and are hidden whenever the
-pane is. The floating panel's three equal buttons use the width needed by the
+pane is. The floating panel's equal buttons use the width needed by the
 widest label with padding in the selected interface font, and stay a little
 wider than tall when every label is short. Widening the pane leaves that width
 unchanged. The content fills the pane's height, and its scroll area leaves
@@ -43,13 +43,13 @@ master-detail system and show one contextual Back appropriate to the deepest
 visible route. On a phone, a button that shows only an icon draws no square
 around it, and headers, list rows, the conversation, and boxes start and end
 on the line where the first and last of those icons stand. Every header's
-title starts on one line too: behind Back, or on the Tasks, Notes, and
+title starts on one line too: behind Back, or on the Tasks, Bots, Notes, and
 Settings lists behind the host's meerkat, which stands on the header's bottom
 edge where Back would be. A Note's or a Settings page's header is as tall as
 its list's.
 
 Split panes remember the width the user last chose in this browser, one width
-for each kind of pane: the navigation pane shared by Tasks, Notes, and Settings,
+for each kind of pane: the navigation pane shared by Tasks, Bots, Notes, and Settings,
 Integrated Review for every Task and Section, Git Compare, Git Log commits, and
 GitHub Pull Request files. A window too narrow for that width narrows the pane,
 and the chosen width returns when the window widens again.
@@ -62,7 +62,7 @@ takes the full width. The button shows the list again at the width it had. The l
 has something open: a Task, New Task, a Note, a Settings page, or a file.
 Otherwise the button stays in its place but is unavailable. Each kind of pane
 remembers whether it was hidden, the same way it remembers its width. Beside
-that button, the navigation pane's header names its tab: Tasks, Notes, or
+that button, the navigation pane's header names its tab: Tasks, Bots, Notes, or
 Settings.
 
 The review file screens, Integrated Review, Git Compare, a Git Log commit, and
@@ -79,6 +79,23 @@ or the corner button opens the list over the file as a drawer, between 320 px
 and 70% of the screen at the list's remembered width; choosing a file, the
 darkened file, Escape, or the corner button closes it, and no screen remembers
 it open. Wider, the list sits beside the file as described above.
+
+## Bots
+
+A Bot is one ongoing conversation that can coordinate Tasks across projects on
+the host. Open **Bots** and send a first prompt to create one. Caffold supplies
+its working directory. Its name and activity appear in a single ordered list.
+A reply can start another turn without changing its position. The activity
+indicator describes the Bot itself, even when a Task it contacted is busy.
+
+The header opens the Bot's name, state, ID, and deletion controls. A prepared
+browser is available there too. A Bot has no project picker, Git, terminal,
+worktree or archive controls. Deleting an idle Bot removes its conversation
+and managed directory, including attachments. Notes and delegated Tasks remain.
+
+A Bot can hand off conversation context to another agent. The new Bot reads
+the original conversation, summarizes it and waits. Existing requests still
+report to the original Bot. The two Bots have separate working directories.
 
 ## Task Navigator
 
@@ -968,7 +985,7 @@ Settings includes:
   (**Default**) or that meerkat in one of eleven colors of the same lightness,
   shown as a grid of twelve. Browser tabs, the name and icon a browser installs
   Caffold with, notifications, and About show them, and a phone shows the icon
-  at the start of the Tasks, Notes, and Settings headers. Any browser that
+  at the start of the Tasks, Bots, Notes, and Settings headers. Any browser that
   reaches the host can change them: an icon is saved when it is picked and a
   name with **Save**. An app installed earlier keeps the name and icon it was
   installed with;

@@ -186,7 +186,7 @@ test("a Task under Caffold decides keeps no record to read from its details", { 
   // that could change what the details offer.
   await expect(
     page
-      .locator("caffold-task-composer")
+      .locator("caffold-composer")
       .getByRole("button", { name: "Choose approval mode" }),
   ).toContainText("Caffold decides");
 

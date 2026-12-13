@@ -59,6 +59,7 @@ test("merges the header with only the active direct-child surface", () => {
       get identityKey() { return owner.subjectKind + ":subject-a"; },
       get presentedSurface() { return surface; },
     },
+    botHeader: { value: null },
     header: { value: {
       actionHintScope(options) {
         assert.equal(options.scopeId, `detail:${owner.subjectKind}:subject-a`);
@@ -170,6 +171,7 @@ test("delegates Scroll and keyboard contexts only to the active direct owner", (
     subject: { identityKey: "task:thread-a", get presentedSurface() { return surface; } },
     taskDetail: { value: task },
     browserPage: { value: { scrollSurfaceScope: () => browserScope } },
+    botHeader: { value: null },
     header: { value: null },
     reviews: { active: null },
     floatingConversation: { value: null },
@@ -211,6 +213,7 @@ test("Section New supplies its own keyboard and Scroll scopes while a retained T
   };
   const owner = elementStandIn(detailLayout, {
     subject,
+    botHeader: { value: null },
     header: { value: { keyboardNavigationContexts: () => [headerContext] } },
     taskDetail: { value: { loading: true } },
     sectionDetail: { value: section },
@@ -249,6 +252,7 @@ test("keeps the open conversation scrollable while Review attaches and excludes 
 test("deactivation closes the shared header and active surfaces", () => {
   const calls = [];
   const owner = {
+    botHeader: { value: null },
     header: { value: { deactivate: () => calls.push("header") } },
     terminalPage: { value: { deactivate: () => calls.push("terminal") } },
     reviews: { deactivate: () => calls.push("review") },
@@ -361,6 +365,7 @@ test("merges the floating conversation beside a file, and its conversation only 
     hidden: false,
     performUpdate() {},
     subject: { identityKey: "task:thread-a", presentedSurface: "review" },
+    botHeader: { value: null },
     header: { value: {
       actionHintScope: () => ({ targets: [viewTarget] }),
       keyboardNavigationContexts: () => [headerContext],
@@ -432,6 +437,7 @@ test("opening a Task presents its published snapshot once before activating Revi
     performUpdate() {},
     taskDetail: { value: child },
     floatingConversation: { value: null },
+    botHeader: { value: null },
     header: { value: null },
     terminalPage: { value: null },
     repositories: new RepositorySurfaces({ value: null }, { value: null }),
@@ -476,6 +482,7 @@ test("a Section activates with its own data and stays active when the previous T
       },
     } },
     floatingConversation: { value: null },
+    botHeader: { value: null },
     header: { value: null },
     terminalPage: { value: null },
     reviews: { deactivate() {} },

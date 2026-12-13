@@ -9,7 +9,10 @@ use uuid::Uuid;
 
 use super::TaskRuntime;
 use crate::agent::browser_tools;
-use crate::agent::history::{HistoryArguments, READ_TASK_HISTORY_TOOL_NAME};
+use crate::agent::history::{
+    BotHistoryArguments, HistoryArguments, HistoryPage, READ_BOT_HISTORY_TOOL_NAME,
+    READ_TASK_HISTORY_TOOL_NAME,
+};
 use crate::agent::http_mcp::{
     ISOLATE_CURRENT_TASK_TOOL_NAME, IsolateCurrentTaskArguments,
     READ_CURRENT_TASK_AGENT_SETTINGS_TOOL_NAME, READ_CURRENT_TASK_NAME_TOOL_NAME,
@@ -18,6 +21,7 @@ use crate::agent::http_mcp::{
 use crate::agent::notes_tools::{NotesToolCall, notes_tool_call};
 use crate::agent::task_management_tools::task_management_call;
 use crate::app::notes;
+use crate::app::tasks::bots;
 use crate::app::tasks::worktrees::{IsolateOutcome, inspect_ready_worktree};
 use crate::task_store::{ManagedTask, ManagedWorktreeState, RunBy, TaskProvider};
 
@@ -29,6 +33,16 @@ impl TaskRuntime {
         tool: &str,
         arguments: JsonValue,
     ) -> Result<String, String> {
+        use crate::agent::role::ConversationRole;
+        let role = if bots::is_bot(&self.task_store, task)
+            .await
+            .map_err(|e| e.to_string())?
+        {
+            ConversationRole::Bot
+        } else {
+            ConversationRole::Task
+        };
+        let tool = role.resolve(tool)?;
         let origin = if tool == ISOLATE_CURRENT_TASK_TOOL_NAME {
             self.continuation_origin(task)
         } else {
@@ -89,6 +103,11 @@ impl TaskRuntime {
         if let Some(call) = task_management_call(tool, &arguments) {
             return self.execute_task_management(thread_id, call?).await;
         }
+        if tool == READ_BOT_HISTORY_TOOL_NAME {
+            return self
+                .read_bot_history(thread_id, &BotHistoryArguments::parse(arguments)?)
+                .await;
+        }
         if tool == READ_TASK_HISTORY_TOOL_NAME {
             return self
                 .read_task_history(thread_id, &HistoryArguments::parse(arguments)?)
@@ -130,7 +149,7 @@ impl TaskRuntime {
                         .await);
                 }
                 if let Some(lifecycle) = &self.lifecycle {
-                    lifecycle.refresh_task_list();
+                    lifecycle.refresh_conversation_list(thread_id);
                 }
                 Ok(format!("Renamed the current Caffold task to `{name}`."))
             }
@@ -217,6 +236,9 @@ impl TaskRuntime {
             );
         };
         serde_json::to_string(&TaskAgentSettings {
+            bot_id: bots::bot_id(&self.task_store, thread_id)
+                .await
+                .map_err(|e| e.to_string())?,
             agent: managed.run_by.provider().as_str(),
             model: managed.model,
             reasoning_effort: managed.reasoning_effort,
@@ -224,6 +246,31 @@ impl TaskRuntime {
             permission_mode: managed.permission_mode,
         })
         .map_err(|error| error.to_string())
+    }
+
+    pub(super) async fn read_bot_history(
+        &self,
+        caller: &str,
+        arguments: &BotHistoryArguments,
+    ) -> Result<String, String> {
+        if !bots::is_bot(&self.task_store, caller)
+            .await
+            .map_err(|e| e.to_string())?
+        {
+            return Err("Only bots can read bot history.".into());
+        }
+        let task_id = bots::task_id(&self.task_store, &arguments.bot_id)
+            .await
+            .map_err(|e| e.to_string())?;
+        let page = self
+            .history_page(&HistoryArguments {
+                task_id,
+                cursor: arguments.cursor.clone(),
+                limit: arguments.limit,
+            })
+            .await?;
+        serde_json::to_string(&page.with_bot_source(arguments.bot_id.clone()))
+            .map_err(|e| e.to_string())
     }
 
     /// Read the requested managed source, without opening its conversation.
@@ -235,6 +282,14 @@ impl TaskRuntime {
         if self.managed_task(caller).await?.is_none() {
             return Err("Caffold only serves history to a Task it manages.".into());
         }
+        bots::require_regular(&self.task_store, &arguments.task_id)
+            .await
+            .map_err(|e| e.to_string())?;
+        let page = self.history_page(arguments).await?;
+        serde_json::to_string(&page).map_err(|error| error.to_string())
+    }
+
+    async fn history_page(&self, arguments: &HistoryArguments) -> Result<HistoryPage, String> {
         let store = self.task_store.clone();
         let source = arguments.task_id.clone();
         let managed = tokio::task::spawn_blocking(move || store.find(&source))
@@ -246,12 +301,11 @@ impl TaskRuntime {
             .agent_for(&managed)
             .await
             .map_err(|error| error.to_string())?;
-        let history = agent
+        agent
             .driver()
             .read_history(arguments)
             .await
-            .map_err(|error| error.to_string())?;
-        serde_json::to_string(&history).map_err(|error| error.to_string())
+            .map_err(|error| error.to_string())
     }
 
     /// Carry out a Notes tool call. Notes belong to no agent, so every agent's
@@ -279,9 +333,16 @@ impl TaskRuntime {
         .await
     }
 
-    /// Relative Note input follows the Task's effective cwd, while RootedFs
-    /// separately owns the server-wide file access boundary.
+    /// A relative input belongs to the bot's managed directory, a ready
+    /// worktree, or the live Task. RootedFs still checks the server boundary.
     async fn notes_working_directory(&self, managed: &ManagedTask) -> Result<PathBuf, String> {
+        if let Some(cwd) = bots::fixed_cwd(&self.task_store, self.lifecycle.as_ref(), managed)
+            .await
+            .map_err(notes_cwd_unavailable)?
+        {
+            return Ok(PathBuf::from(cwd));
+        }
+
         let store = self.task_store.clone();
         let thread_id = managed.task_id.clone();
         let worktree = tokio::task::spawn_blocking(move || {
@@ -426,6 +487,8 @@ pub(super) fn isolated_answer(
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct TaskAgentSettings {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bot_id: Option<String>,
     agent: &'static str,
     model: Option<String>,
     reasoning_effort: Option<String>,
@@ -828,6 +891,7 @@ mod tests {
             TaskListEvents::new(),
             store.clone(),
             worktrees,
+            "bots".into(),
             TaskTerminals::for_tests(),
         );
         let (shutdown, _) = broadcast::channel(1);
@@ -1136,6 +1200,47 @@ mod tests {
             2
         );
         assert_eq!(client.mock_requests().await.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_bot_reads_note_input_in_its_own_folder_without_asking_the_driver() {
+        use crate::app::tasks::test_support::task_state_with_codex_client;
+
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(vec![]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        let bot_id = Uuid::now_v7().to_string();
+        let folder = state.lifecycle.new_bot_directory(&bot_id).unwrap();
+        fs::write(root.path().join("result.md"), "server root").unwrap();
+        fs::write(folder.join("result.md"), "bot result").unwrap();
+        let mut row = ManagedTask::new("notes-bot", RunBy::Codex, None, None, None);
+        row.codex_cwd = Some(folder.to_string_lossy().into_owned());
+        state
+            .task_store
+            .transaction(|t| {
+                t.insert_managed_task(&row)?;
+                t.insert_bot(&bot_id, "notes-bot")
+            })
+            .unwrap();
+
+        let created = state
+            .task_runtime
+            .execute_mcp_tool(
+                "notes-bot",
+                "create_note",
+                json!({"name":"Result","contentPath":"result.md"}),
+            )
+            .await
+            .unwrap();
+        let result: JsonValue = serde_json::from_str(&created).unwrap();
+        let note = state
+            .task_store
+            .read(|t| t.note(result["noteId"].as_str().unwrap()))
+            .unwrap()
+            .unwrap();
+        assert_eq!(note.content, "bot result");
+        assert!(client.mock_requests().await.is_empty());
     }
 
     #[tokio::test]

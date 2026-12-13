@@ -28,7 +28,7 @@ export {
   type WorkspaceTab,
 } from "./navigation-history/policy.js";
 
-const WORKSPACE_TABS = ["tasks", "notes", "settings"] as const;
+const WORKSPACE_TABS = ["tasks", "bots", "notes", "settings"] as const;
 
 export type NoteBackTarget = "task" | "note" | "list";
 
@@ -224,6 +224,7 @@ export class NavigationHistory {
   tabRoutes() {
     const stored: Record<WorkspaceTab, StoredPosition> = {
       tasks: null,
+      bots: null,
       notes: null,
       settings: null,
     };
@@ -244,7 +245,7 @@ export class NavigationHistory {
     for (const tab of WORKSPACE_TABS) {
       const value = (stored as Record<string, unknown>)[tab];
       if (
-        tab === "tasks" &&
+        (tab === "tasks" || tab === "bots") &&
         value &&
         typeof value === "object" &&
         "route" in value &&
@@ -252,7 +253,8 @@ export class NavigationHistory {
       ) {
         const route = routeAt(value.route);
         const taskTrail = route && readTaskTrail(value.taskTrail, route);
-        if (route && taskTrail) tabs.tasks = { route, taskTrail };
+        if (route && taskTrail?.[0] && routeTab(taskTrail[0]) === tab)
+          tabs[tab] = { route, taskTrail };
       } else {
         const route = routeAt(value);
         if (route && routeTab(route) === tab) tabs[tab] = { route };

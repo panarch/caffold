@@ -13,7 +13,7 @@ export type WorkspaceTab = ReturnType<typeof routeTab>;
 
 export interface TabPosition {
   route: ParsedRoute;
-  // Screens followed from a Task to this Note, oldest first.
+  // Screens followed from a conversation to this Note, oldest first.
   taskTrail?: readonly ParsedRoute[];
 }
 
@@ -61,7 +61,7 @@ export interface Rewind {
 export type WorkspaceIntent =
   | { type: "open-route"; route: ParsedRoute }
   | { type: "note-back" }
-  | { type: "close-task-browser" }
+  | { type: "close-browser" }
   | {
       type: "select-tab";
       tab: WorkspaceTab;
@@ -114,11 +114,14 @@ export function transitionWorkspace(
   switch (event.type) {
     case "open-route":
       return plan(state, openRoute(state, current, event.route));
-    case "close-task-browser": {
+    case "close-browser": {
       if (!current?.route.browser) return plan(state, []);
       if (
         state.beneath &&
-        state.beneath.threadId === current.route.threadId &&
+        state.beneath.kind === current.route.kind &&
+        (current.route.kind === "bots"
+          ? state.beneath.botId === current.route.botId
+          : state.beneath.threadId === current.route.threadId) &&
         !state.beneath.browser
       ) {
         return plan(state, [rewind(state.beneath)]);
@@ -435,8 +438,8 @@ function openAboveList(
 }
 
 function conversationList(route: ParsedRoute) {
-  return route.kind === "tasks" &&
-    route.threadId &&
+  return (route.kind === "tasks" || route.kind === "bots") &&
+    (route.kind === "bots" ? route.botId : route.threadId) &&
     routeTarget(route) === "detail"
     ? parentRoute(route)
     : null;
@@ -454,7 +457,7 @@ function plan(
 }
 
 function tabOf(position: TabPosition) {
-  return position.taskTrail ? "tasks" : routeTab(position.route);
+  return routeTab(position.taskTrail?.[0] ?? position.route);
 }
 
 function step(route: ParsedRoute, beneath: ParsedRoute | null): HistoryEntry {
@@ -477,5 +480,8 @@ export function isNote(route: ParsedRoute) {
 }
 
 export function isTask(route: ParsedRoute) {
-  return routeTab(route) === "tasks" && Boolean(route.threadId);
+  return (
+    (routeTab(route) === "tasks" || routeTab(route) === "bots") &&
+    Boolean(route.botId || route.threadId)
+  );
 }

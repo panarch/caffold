@@ -7,7 +7,7 @@ import type {
 import {
   TASK_TRANSPORT_STATE,
   type TaskTransportState,
-} from "./runtime-state.js";
+} from "../runtime-state.js";
 import {
   presentTaskStream,
   TASK_STREAM_EVENT,

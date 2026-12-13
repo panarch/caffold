@@ -194,10 +194,10 @@ test("App Shell owns one global keyboard listener over explicit Scroll providers
     "pages/(task-workspace)/tasks/components/navigator.ts",
   );
   const conversation = readFrontend(
-    "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/conversation.ts",
+    "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation.ts",
   );
   const currentPlanDialog = readFrontend(
-    "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/current-plan/components/document-dialog.ts",
+    "pages/(task-workspace)/components/(conversation)/conversation-pane/components/current-plan/components/document-dialog.ts",
   );
 
   assert.doesNotMatch(
@@ -271,7 +271,7 @@ test("registered dialog contexts stay owned and compose through public providers
 
   const taskComponents = "pages/(task-workspace)/tasks/(detail)/(task)/components";
   const info = readFrontend(`${taskComponents}/summary/components/info.ts`);
-  const pane = readFrontend(`${taskComponents}/conversation-pane.ts`);
+  const pane = readFrontend("pages/(task-workspace)/components/(conversation)/conversation-pane.ts");
 
   for (const source of [appShell, workspace, tasks, section, info, pane, github]) {
     assert.match(source, /mergeKeyboardNavigationContexts\(/);
@@ -299,7 +299,7 @@ test("registered product dialogs retain one context-local keyboard presentation"
   const frames = [
     "components/form-dialog.ts",
     "pages/(task-workspace)/tasks/components/task-switcher-dialog.ts",
-    "pages/(task-workspace)/tasks/components/content-dialog.ts",
+    "pages/(task-workspace)/components/(conversation)/content-dialog.ts",
   ];
   for (const path of frames) {
     const source = readFrontend(path);
@@ -327,7 +327,7 @@ test("registered product dialogs retain one context-local keyboard presentation"
     "pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice/components/broken-delete-dialog.ts",
     "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/force-archive-dialog.ts",
     "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/task-fork-dialog.ts",
-    "pages/(task-workspace)/tasks/(detail)/(task)/components/conversation-pane/components/handoff-dialog.ts",
+    "pages/(task-workspace)/tasks/(detail)/(task)/components/handoff-dialog.ts",
     "pages/(task-workspace)/tasks/(detail)/(github)/components/task-start-dialog.ts",
   ];
   for (const path of formDialogs) {
@@ -342,7 +342,7 @@ test("product dialog CSS does not style nested keyboard presentation dialogs", (
   const styles = [
     "components/form-dialog.css",
     "pages/(task-workspace)/tasks/components/task-switcher-dialog.css",
-    "pages/(task-workspace)/tasks/components/content-dialog.css",
+    "pages/(task-workspace)/components/(conversation)/content-dialog.css",
   ];
 
   for (const path of styles) {
@@ -456,8 +456,8 @@ test("common Detail owns shared surfaces while Task and Section keep subject wor
   assert.match(tasksLayout, /reconcileSelectedSection/);
   assert.match(activeTaskList, /selectedSection: this\.sectionFor/);
 
-  assert.match(taskLayout, /import "\.\/components\/conversation-pane\.js"/);
-  assert.match(taskLayout, /<caffold-task-conversation-pane\s/);
+  assert.match(taskLayout, /import "#app\/pages\/\(task-workspace\)\/components\/\(conversation\)\/conversation-pane\.js"/);
+  assert.match(taskLayout, /<caffold-conversation-pane\s/);
   assert.doesNotMatch(taskLayout, /\(review\)|\(git\)|\(github\)/);
   assert.doesNotMatch(
     taskLayout,
@@ -507,7 +507,8 @@ test("custom elements use routed owners or the nearest components namespace", ()
       const segments = path.split("/");
       const fileName = segments.at(-1);
       return !["page.js", "page.ts", "layout.js", "layout.ts"].includes(fileName) &&
-        segments.at(-2) !== "components";
+        segments.at(-2) !== "components" &&
+        !(segments.at(-3) === "components" && /^\([\w-]+\)$/.test(segments.at(-2)));
     })
     .map(([path]) => path);
 
@@ -576,7 +577,7 @@ test("App Shell owns one foreground recovery UI and retry intent", () => {
     "pages/(task-workspace)/tasks/(detail)/(task)/layout.ts",
   );
   const taskStatus = readFrontend(
-    "pages/(task-workspace)/tasks/components/task-status-chip.css",
+    "pages/(task-workspace)/components/(conversation)/conversation-status-chip.css",
   );
   const tasksPage = readFrontend("pages/(task-workspace)/tasks/layout.ts");
 

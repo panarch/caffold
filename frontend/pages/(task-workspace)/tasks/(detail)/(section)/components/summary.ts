@@ -1,7 +1,7 @@
 import { html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import { sectionLabel } from "#tasks/task-format.js";
+import { sectionLabel } from "#app/pages/(task-workspace)/task-format.js";
 
 import styles from "./summary.css.js";
 

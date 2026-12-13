@@ -6,6 +6,7 @@
 //! with a past is greeted, which is where the agent says what it was doing
 //! and hands over every question it is still held up by.
 
+use crate::agent::role::{ConversationRole, bot_instructions, bot_tools};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::Arc;
@@ -47,6 +48,18 @@ pub(super) enum SessionStart<'a> {
 }
 
 impl ClaudeClient {
+    fn session_hello(&self, id: &str, first: bool) -> Value {
+        if self.bots.role(id) == ConversationRole::Bot {
+            let mut hello = protocol::initialize_request();
+            hello["appendSystemPrompt"] = serde_json::json!(bot_instructions(first));
+            hello
+        } else if first {
+            protocol::initialize_request_for_a_new_task()
+        } else {
+            protocol::initialize_request()
+        }
+    }
+
     pub(super) async fn open_session(
         &self,
         id: &str,
@@ -73,7 +86,7 @@ impl ClaudeClient {
         options: &ClaudeTurnOptions,
     ) -> Result<(Arc<Session>, bool), ClaudeError> {
         let spawn = caffold_runner::protocol::SpawnRequest {
-            argv: session_argv(id, start, options),
+            argv: session_argv(id, self.bots.role(id), start, options),
             cwd: spawn_cwd.to_string(),
             env: session_environment(config_dir),
         };
@@ -161,7 +174,7 @@ impl ClaudeClient {
                 if let Err(error) = session
                     .send(protocol::control_request(
                         protocol::NEW_TASK_HELLO_ID,
-                        protocol::initialize_request_for_a_new_task(),
+                        self.session_hello(&session.id, true),
                     ))
                     .await
                 {
@@ -182,7 +195,9 @@ impl ClaudeClient {
                 // A fork has inherited history but no turn to take over.
                 // Wait for initialization before asking the local rename that
                 // commits Claude's pending fork to its own transcript.
-                let hello = session.control(protocol::initialize_request()).await?;
+                let hello = session
+                    .control(self.session_hello(&session.id, false))
+                    .await?;
                 self.remember_commands(&session, &hello.payload).await;
             }
         }
@@ -389,7 +404,10 @@ impl ClaudeClient {
     /// has nothing outstanding by construction, and asking anyway would put the
     /// wait for an agent to come up in front of every Task somebody creates.
     async fn take_up_what_was_already_happening(&self, session: &Arc<Session>) {
-        let hello = match session.control(protocol::initialize_request()).await {
+        let hello = match session
+            .control(self.session_hello(&session.id, false))
+            .await
+        {
             Ok(hello) => hello,
             Err(error) => {
                 self.publish(ClaudeRuntimeEvent::Diagnostic {
@@ -440,9 +458,31 @@ impl ClaudeClient {
 }
 
 /// The command that starts one session.
-fn session_argv(id: &str, start: SessionStart<'_>, options: &ClaudeTurnOptions) -> Vec<String> {
+fn session_argv(
+    id: &str,
+    role: ConversationRole,
+    start: SessionStart<'_>,
+    options: &ClaudeTurnOptions,
+) -> Vec<String> {
     let mut argv = vec!["claude".to_string()];
-    argv.extend(BASE_ARGUMENTS.iter().map(|argument| argument.to_string()));
+    if role == ConversationRole::Bot {
+        argv.extend(
+            BASE_ARGUMENTS
+                .iter()
+                .take_while(|arg| **arg != "--allowedTools")
+                .map(|arg| arg.to_string()),
+        );
+        let listing = protocol::mcp_tool_listing();
+        for tool in bot_tools(listing["tools"].as_array().expect("Claude tool catalog")) {
+            argv.push("--allowedTools".to_string());
+            argv.push(format!(
+                "mcp__caffold__{}",
+                tool["name"].as_str().expect("Caffold tool name")
+            ));
+        }
+    } else {
+        argv.extend(BASE_ARGUMENTS.iter().map(|argument| argument.to_string()));
+    }
     match start {
         SessionStart::Fresh => {
             argv.push("--session-id".to_string());

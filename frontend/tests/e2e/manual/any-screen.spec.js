@@ -28,7 +28,7 @@ for (const theme of ["light", "dark"]) {
 
     test("F puts a code on every action", { tag: "@desktop" }, async ({ page }, testInfo) => {
       await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
-      await expect(page.locator("caffold-task-conversation")).toContainText(
+      await expect(page.locator("caffold-conversation")).toContainText(
         "Dark theme is ready to review",
       );
 
@@ -44,7 +44,7 @@ for (const theme of ["light", "dark"]) {
 
     test("T opens the Task Switcher, unfinished Tasks first", { tag: "@desktop" }, async ({ page }, testInfo) => {
       await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
-      await expect(page.locator("caffold-task-conversation")).toContainText(
+      await expect(page.locator("caffold-conversation")).toContainText(
         "Dark theme is ready to review",
       );
 
@@ -65,7 +65,7 @@ for (const theme of ["light", "dark"]) {
 
     test("? lists the keyboard shortcuts", { tag: "@desktop" }, async ({ page }, testInfo) => {
       await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
-      await expect(page.locator("caffold-task-conversation")).toContainText(
+      await expect(page.locator("caffold-conversation")).toContainText(
         "Dark theme is ready to review",
       );
 

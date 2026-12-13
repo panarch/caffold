@@ -475,8 +475,8 @@ impl TaskSessions {
     }
 
     /// Release an active Task's provider observation while retaining its
-    /// mutation lock. A workspace transfer must not replace the lock while
-    /// requests are waiting on it.
+    /// mutation lock. Moving a workspace or deleting a bot must not replace
+    /// the lock while requests are waiting on it.
     pub(in crate::app::tasks) async fn end_observation(&self, thread_id: &str) {
         if let Some(entry) = self.existing_entry(thread_id).await {
             let mut state = entry.state.lock().await;

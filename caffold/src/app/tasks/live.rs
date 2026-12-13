@@ -4,13 +4,14 @@ use std::sync::Arc;
 
 use futures_util::{Stream, StreamExt, stream};
 use serde::Serialize;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 
 use super::{
     TaskState,
     active_list::{
         ActiveTask, ActiveTaskComposerSettings, ActiveTaskRuntimeSnapshot, runs_in_managed_worktree,
     },
+    bots,
     detail::{DetailContext, DetailLiveEvent, DetailLiveStream},
     lifecycle::ActiveTaskTopPlacement,
     presence::active_record,
@@ -59,6 +60,16 @@ impl TaskLiveSource {
 
     pub(in crate::app) async fn task_list(&self) -> Result<TaskListLiveStream, ApiError> {
         self.list.stream().await
+    }
+
+    pub(in crate::app) fn bot_list(&self) -> impl Stream<Item = bots::BotListEvent> + Send + use<> {
+        bots::bot_list(
+            self.list.store.clone(),
+            self.list.sessions.clone(),
+            self.list.events.bots.subscribe(),
+            self.list.sync.subscribe_updates(),
+            self.list.shutdown.subscribe(),
+        )
     }
 
     pub(in crate::app) async fn task_detail(
@@ -154,6 +165,8 @@ pub(in crate::app) struct ActiveTaskSectionComposerSettingsUpdate {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::app) struct TaskListRemoval {
+    #[serde(skip)]
+    bot: bool,
     pub(super) thread_id: String,
     pub(super) reason: &'static str,
 }
@@ -168,6 +181,7 @@ pub(super) enum TaskListUpdate {
 
 #[derive(Clone)]
 pub(super) struct TaskListEvents {
+    bots: watch::Sender<()>,
     removals: broadcast::Sender<TaskListRemoval>,
     updates: broadcast::Sender<TaskListUpdate>,
     #[cfg(test)]
@@ -179,6 +193,7 @@ impl TaskListEvents {
         let (removals, _) = broadcast::channel(64);
         let (updates, _) = broadcast::channel(64);
         Self {
+            bots: watch::channel(()).0,
             removals,
             updates,
             #[cfg(test)]
@@ -188,9 +203,23 @@ impl TaskListEvents {
 
     pub(super) fn remove(&self, thread_id: &str, reason: &'static str) {
         let _ = self.removals.send(TaskListRemoval {
+            bot: false,
             thread_id: thread_id.to_string(),
             reason,
         });
+    }
+
+    pub(super) fn remove_bot(&self, thread_id: &str) {
+        let _ = self.removals.send(TaskListRemoval {
+            bot: true,
+            thread_id: thread_id.to_owned(),
+            reason: "deleted",
+        });
+        self.refresh_bots();
+    }
+
+    pub(super) fn refresh_bots(&self) {
+        self.bots.send_replace(());
     }
 
     pub(super) fn update(&self, task: ActiveTask) {
@@ -353,21 +382,38 @@ fn task_list_event_stream(
                     (snapshot, receivers, store),
                 ));
             }
-            let event = tokio::select! {
-                _ = receivers.shutdown.recv() => return None,
-                message = receivers.removals.recv() => TaskListLiveEvent::Removed(message.ok()?),
-                message = receivers.updates.recv() => match message.ok()? {
-                    TaskListUpdate::Task(task) => TaskListLiveEvent::Updated(task),
-                    TaskListUpdate::Placement(update) => TaskListLiveEvent::Placed(update),
-                    TaskListUpdate::SectionComposerSettings(update) => {
-                        TaskListLiveEvent::SectionComposerSettings(update)
+            let event = loop {
+                let event = tokio::select! {
+                    _ = receivers.shutdown.recv() => return None,
+                    message = receivers.removals.recv() => {
+                        let removed = message.ok()?;
+                        if removed.bot {
+                            continue;
+                        }
+                        TaskListLiveEvent::Removed(removed)
+                    },
+                    message = receivers.updates.recv() => match message.ok()? {
+                        TaskListUpdate::Task(task) => TaskListLiveEvent::Updated(task),
+                        TaskListUpdate::Placement(update) => TaskListLiveEvent::Placed(update),
+                        TaskListUpdate::SectionComposerSettings(update) => {
+                            TaskListLiveEvent::SectionComposerSettings(update)
+                        }
+                        TaskListUpdate::Refresh => TaskListLiveEvent::Refresh,
+                    },
+                    message = receivers.sync.recv() => {
+                        let publication = message.ok()?;
+                        if let Some(task) = publication.task() {
+                            if task.bot_id.is_some() {
+                                continue;
+                            }
+                        } else if bots::is_bot(&store, publication.thread_id()).await.ok()? {
+                            continue;
+                        }
+                        let sync = TaskListSync::of(&store, publication).await.ok()?;
+                        TaskListLiveEvent::Sync(Box::new(sync))
                     }
-                    TaskListUpdate::Refresh => TaskListLiveEvent::Refresh,
-                },
-                message = receivers.sync.recv() => {
-                    let sync = TaskListSync::of(&store, message.ok()?).await.ok()?;
-                    TaskListLiveEvent::Sync(Box::new(sync))
-                }
+                };
+                break event;
             };
             Some((event, (snapshot, receivers, store)))
         },
@@ -380,6 +426,7 @@ mod tests {
     use crate::agent;
     use futures_util::StreamExt;
     use serde_json::{Value as JsonValue, json};
+    use uuid::Uuid;
 
     use std::{collections::BTreeSet, time::Duration};
 
@@ -445,6 +492,7 @@ mod tests {
 
     fn removal(thread_id: &str, reason: &'static str) -> TaskListRemoval {
         TaskListRemoval {
+            bot: false,
             thread_id: thread_id.to_string(),
             reason,
         }
@@ -510,6 +558,44 @@ mod tests {
                 ..
             }))
         ));
+    }
+
+    #[tokio::test]
+    async fn deleting_a_bot_ends_its_detail_even_without_a_list_subscriber() {
+        let store = TaskStore::memory().unwrap();
+        let bot_id = Uuid::now_v7().to_string();
+        let task = ManagedTask::new("conversation", RunBy::Codex, None, None, None);
+        store
+            .transaction(|t| {
+                t.insert_managed_task(&task)?;
+                t.insert_bot(&bot_id, "conversation")
+            })
+            .unwrap();
+        let events = TaskListEvents::new();
+        let mut detail = detail_until_removed(
+            Box::pin(stream::pending()),
+            events.removals.subscribe(),
+            store.clone(),
+            "conversation".into(),
+        );
+
+        store
+            .transaction(|t| {
+                assert!(t.delete_bot(&bot_id)?);
+                assert!(t.delete_active_managed_task("conversation")?);
+                Ok(())
+            })
+            .unwrap();
+        events.remove_bot("conversation");
+
+        assert!(matches!(
+            decided(&mut detail).await,
+            Some(Err(ApiError::NotFound {
+                code: "task_not_found",
+                ..
+            }))
+        ));
+        assert!(decided(&mut detail).await.is_none());
     }
 
     #[tokio::test]

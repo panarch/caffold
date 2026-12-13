@@ -291,11 +291,11 @@ test("selects nested Conversation code and table scrollports and cancels a lost 
   const entryOwner = page.locator(".task-workspace-surface");
   const conversation = page.locator(".task-conversation-scroll");
   const codeBlock = page.locator(
-    "caffold-task-assistant-message caffold-task-code-block",
+    "caffold-assistant-message caffold-code-block",
   ).last();
   const code = codeBlock.locator("pre");
   const table = page.locator(
-    "caffold-task-assistant-message .markdown-table-scroll",
+    "caffold-assistant-message .markdown-table-scroll",
   ).last();
   const selector = scrollSelector(page);
   const hud = scrollHud(page);
@@ -417,7 +417,7 @@ test("reselects active Scroll with S using newly visible surfaces and keeps sele
   const owner = page.locator(".task-workspace-surface");
   const conversation = page.locator(".task-conversation-scroll");
   const code = page.locator(
-    "caffold-task-assistant-message caffold-task-code-block pre",
+    "caffold-assistant-message caffold-code-block pre",
   ).last();
   const selector = scrollSelector(page);
   const hud = scrollHud(page);
@@ -795,7 +795,7 @@ test("scrolls the Current Plan preview inside its modal and preserves native Esc
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
   await projection;
 
-  const currentPlan = page.locator("caffold-task-current-plan");
+  const currentPlan = page.locator("caffold-current-plan");
   const checklistButton = currentPlan.getByRole("button", {
     name: /^Open checklist:/,
   });
@@ -808,7 +808,7 @@ test("scrolls the Current Plan preview inside its modal and preserves native Esc
   await openCurrentPlanDocumentWithHint(page, /Open checklist:/);
   await initialFile;
   const documentDialog = currentPlan.locator("caffold-current-plan-document-dialog");
-  const dialog = documentDialog.locator("caffold-task-content-dialog > dialog");
+  const dialog = documentDialog.locator("caffold-content-dialog > dialog");
   const preview = documentDialog.locator("caffold-markdown-preview");
   const modalHud = dialog.locator(
     ":scope > caffold-keyboard-navigation-presentation caffold-scroll-mode-hud .scroll-mode-status",
@@ -1102,13 +1102,13 @@ test("draws the Scroll outline on the Current Plan preview inside its modal", { 
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
   await projection;
 
-  const currentPlan = page.locator("caffold-task-current-plan");
+  const currentPlan = page.locator("caffold-current-plan");
   const checklistPath = `${workspace.logicalPath}/.caffold/plans/current/CHECKLIST.md`;
   const checklistFile = fileResponse(page, checklistPath);
   await currentPlan.getByRole("button", { name: /^Open checklist:/ }).click();
   await checklistFile;
   const documentDialog = currentPlan.locator("caffold-current-plan-document-dialog");
-  const dialog = documentDialog.locator("caffold-task-content-dialog > dialog");
+  const dialog = documentDialog.locator("caffold-content-dialog > dialog");
   const preview = documentDialog.locator("caffold-markdown-preview");
   const modalHud = dialog.locator(
     ":scope > caffold-keyboard-navigation-presentation caffold-scroll-mode-hud .scroll-mode-status",
@@ -1440,7 +1440,7 @@ async function scrollSelectorBadgeGeometry(selector) {
 
 async function openCurrentPlanDocumentWithHint(page, label) {
   const currentPlanButton = page.locator(
-    "caffold-task-current-plan button:not([disabled])",
+    "caffold-current-plan button:not([disabled])",
   ).first();
   await currentPlanButton.focus();
   await expect(currentPlanButton).toBeFocused();

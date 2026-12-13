@@ -35,16 +35,16 @@ test("scales visible Task controls without shrinking their touch targets", { tag
   await emitTaskDetailBootstrap(page, detail);
   await expect(
     page.locator(
-      "caffold-task-detail:not([hidden]) caffold-task-composer:not([hidden])",
+      "caffold-task-detail:not([hidden]) caffold-composer:not([hidden])",
     ),
   ).toBeVisible();
   await expect(
     page.locator(
-      "caffold-task-detail:not([hidden]) caffold-task-composer:not([hidden]) .task-model-name",
+      "caffold-task-detail:not([hidden]) caffold-composer:not([hidden]) .task-model-name",
     ),
   ).toHaveCount(1);
   await page.locator(
-    "caffold-task-detail:not([hidden]) caffold-task-composer:not([hidden])",
+    "caffold-task-detail:not([hidden]) caffold-composer:not([hidden])",
   ).evaluate(async (composer) => {
     composer.state.attachments = [
       {
@@ -276,9 +276,9 @@ async function taskInterfaceMetrics(page) {
       number(rootStyle.getPropertyValue(name)) * rootFontSize;
     // The Composer draws in its own root, and its turn options in theirs.
     const composer = activeComposer.shadowRoot;
-    const turnOptions = composer.querySelector("caffold-task-turn-options").shadowRoot;
-    const modelPicker = turnOptions.querySelector("caffold-task-model-picker").shadowRoot;
-    const permissionPicker = turnOptions.querySelector("caffold-task-permission-picker").shadowRoot;
+    const turnOptions = composer.querySelector("caffold-turn-options").shadowRoot;
+    const modelPicker = turnOptions.querySelector("caffold-model-picker").shadowRoot;
+    const permissionPicker = turnOptions.querySelector("caffold-permission-picker").shadowRoot;
     const controls = {
       close,
       info,
@@ -457,7 +457,7 @@ async function taskInterfaceMetrics(page) {
       },
     };
   }, await elementHandles(page.locator("caffold-detail-layout"), [
-    "caffold-task-detail:not([hidden]) caffold-task-composer:not([hidden])",
+    "caffold-task-detail:not([hidden]) caffold-composer:not([hidden])",
     ".task-detail-info-button",
     ".task-git-button",
     ".task-terminal-button",

@@ -16,14 +16,14 @@ import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./language-server-install-dialog.locale.js";
 import "#components/form-dialog.js";
 import type { CaffoldFormDialog } from "#components/form-dialog.js";
-import "#tasks/components/task-turn-options.js";
+import "#app/pages/(task-workspace)/components/(conversation)/turn-options.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import type {
+  CaffoldTurnOptions,
+  TurnOptionsSelection,
+} from "#app/pages/(task-workspace)/components/(conversation)/turn-options.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { inlineIcon } from "#components/icons.js";
-import type {
-  CaffoldTaskTurnOptions,
-  TurnOptionsSelection,
-} from "#tasks/components/task-turn-options.js";
 import type { TaskStartIntent } from "../task-create-intent-event.js";
 import { TASK_CREATE_INTENT_EVENT } from "../task-create-intent-event.js";
 
@@ -71,7 +71,7 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
   private createRequestId = 0;
   private readonly hints = new ActionHints(this);
   private readonly dialog = new DrawnRef<CaffoldFormDialog>(this);
-  private readonly turnOptions = new DrawnRef<CaffoldTaskTurnOptions>(this);
+  private readonly turnOptions = new DrawnRef<CaffoldTurnOptions>(this);
 
   /**
    * Opens for the servers to install, in a Task at the home folder `path`.
@@ -162,11 +162,11 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
         </ul>
         ${
           this.choosing
-            ? html`<caffold-task-turn-options
+            ? html`<caffold-turn-options
                 ${drawn(this.turnOptions)}
-                @caffold:task-turn-options-change=${this.updateSetup}
+                @caffold:turn-options-change=${this.updateSetup}
                 @caffold:open-settings=${this.leaveForSettings}
-              ></caffold-task-turn-options>`
+              ></caffold-turn-options>`
             : nothing
         }
         <div class="language-server-install-error" aria-live="assertive">${

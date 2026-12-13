@@ -4,6 +4,7 @@ export interface ParsedRoute {
   kind: string;
   new?: boolean;
   threadId?: string;
+  botId?: string;
   cwd?: string;
   sectionId?: string;
   sectionSurface?: string;
@@ -441,6 +442,57 @@ const ROUTE_DEFINITIONS = [
     parent: (route) => sectionParentRoute(route),
   }),
   routeDefinition({
+    id: "bots-home",
+    kind: "bots",
+    pattern: "/bots",
+    surface: "task-workspace",
+    target: "home",
+    toRoute: () => ({ kind: "bots" }),
+    matchesRoute: (route) =>
+      route?.kind === "bots" && !route.new && !route.botId,
+    parent: () => null,
+  }),
+  routeDefinition({
+    id: "bots-new",
+    kind: "bots",
+    pattern: "/bots/new",
+    surface: "task-workspace",
+    target: "new",
+    toRoute: () => ({ kind: "bots", new: true }),
+    matchesRoute: (route) => route?.kind === "bots" && Boolean(route.new),
+    parent: () => ({ kind: "bots" }),
+  }),
+  routeDefinition({
+    id: "bots-browser",
+    kind: "bots",
+    pattern: "/bots/[botId]/browser",
+    surface: "task-workspace",
+    target: "browser",
+    params: { botId: "string" },
+    query: [{ name: "request", key: "request", defaultValue: "" }],
+    toRoute: ({ botId }, query) => ({
+      kind: "bots",
+      botId,
+      ...query,
+      browser: true,
+    }),
+    matchesRoute: (route) =>
+      route?.kind === "bots" && Boolean(route.botId && route.browser),
+    parent: (route) => ({ kind: "bots", botId: route.botId }),
+  }),
+  routeDefinition({
+    id: "bots-detail",
+    kind: "bots",
+    pattern: "/bots/[botId]",
+    target: "detail",
+    surface: "task-workspace",
+    params: { botId: "string" },
+    toRoute: ({ botId }) => ({ kind: "bots", botId }),
+    matchesRoute: (route) =>
+      route?.kind === "bots" && Boolean(route.botId) && !route.browser,
+    parent: () => ({ kind: "bots" }),
+  }),
+  routeDefinition({
     id: "global-tasks-home",
     kind: "tasks",
     pattern: "/",
@@ -748,7 +800,10 @@ export function parentRoute(route: ParsedRoute | null | undefined) {
 export function isWorkspaceList(route: ParsedRoute | null | undefined) {
   const id = route && routeDefinitionFor(route)?.id;
   return (
-    id === "global-tasks-home" || id === "notes-home" || id === "settings-home"
+    id === "global-tasks-home" ||
+    id === "bots-home" ||
+    id === "notes-home" ||
+    id === "settings-home"
   );
 }
 
@@ -798,9 +853,13 @@ export function routeSurface(route: RouteInput) {
 
 // Which bottom-tab surface a route belongs to. Notes and Settings own their
 // own tabs; every Task, Section, Git, and GitHub route belongs to Tasks.
-export function routeTab(route: RouteInput): "tasks" | "notes" | "settings" {
+export function routeTab(
+  route: RouteInput,
+): "tasks" | "bots" | "notes" | "settings" {
   const kind = routeDefinitionFor(route as ParsedRoute)?.kind;
-  return kind === "notes" || kind === "settings" ? kind : "tasks";
+  return kind === "bots" || kind === "notes" || kind === "settings"
+    ? kind
+    : "tasks";
 }
 
 export function routeDomain(input: RouteInput) {

@@ -3,6 +3,7 @@
 //! Each address can answer discovery requests before the Task runtime is
 //! attached. Tool calls require the runtime.
 
+use crate::agent::role::{ConversationRole, bot_instructions, bot_tools};
 use std::sync::{Arc, Mutex as StdMutex};
 
 use axum::{
@@ -205,7 +206,18 @@ async fn serve_mcp<Bindings: McpBindings>(
         McpRequest::Notification => return StatusCode::ACCEPTED.into_response(),
         McpRequest::Initialize { .. } => unreachable!("initialize returned above"),
         McpRequest::Ping { id } => mcp_result(id, json!({})),
-        McpRequest::ListTools { id } => mcp_result(id, json!({ "tools": *host.tools })),
+        McpRequest::ListTools { id } => {
+            let role = host
+                .bindings
+                .conversation_role(binding, task.as_deref().ok());
+            let tools = match role {
+                ConversationRole::Task => json!(*host.tools),
+                ConversationRole::Bot => {
+                    json!(bot_tools(&host.tools))
+                }
+            };
+            mcp_result(id, json!({"tools":tools}))
+        }
         McpRequest::ListResources { id } if Bindings::RESOURCES.is_empty() => {
             mcp_method_not_found(id, "resources/list")
         }
@@ -220,7 +232,11 @@ async fn serve_mcp<Bindings: McpBindings>(
                 .iter()
                 .find(|resource| resource.uri == uri)
             {
-                Some(resource) => mcp_result(id, host.bindings.read_resource(binding, resource)),
+                Some(resource) => mcp_result(
+                    id,
+                    host.bindings
+                        .read_resource(binding, task.as_deref().ok(), resource),
+                ),
                 None => mcp_error(id, -32602, "Caffold does not serve that MCP resource."),
             }
         }
@@ -242,11 +258,11 @@ impl<Bindings: McpBindings> HttpMcpHost<Bindings> {
         let Some(session) = self.bindings.initialize_session(binding).await else {
             return StatusCode::UNAUTHORIZED.into_response();
         };
-        let mut response = Json(mcp_result(
-            id,
-            mcp_initialize_result(protocol_version, Bindings::RESOURCES),
-        ))
-        .into_response();
+        let mut result = mcp_initialize_result(protocol_version, Bindings::RESOURCES);
+        if self.bindings.conversation_role(binding, None) == ConversationRole::Bot {
+            result["instructions"] = json!(bot_instructions(false));
+        }
+        let mut response = Json(mcp_result(id, result)).into_response();
         response.headers_mut().insert(
             HeaderName::from_static(MCP_SESSION_ID_HEADER),
             HeaderValue::from_str(&session)

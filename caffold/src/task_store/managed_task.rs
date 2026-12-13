@@ -321,6 +321,9 @@ pub(crate) struct ManagedTask {
     /// Known before the agent is woken, because the Task list has to decide who
     /// to ask about a Task without asking anyone.
     pub run_by: RunBy,
+    /// Codex normally owns its cwd. Keep a host-managed directory when the
+    /// conversation was created with one. Bot membership lives separately.
+    pub codex_cwd: Option<String>,
     pub display_name: String,
     pub placement: Option<Placement>,
     pub archived_at_ms: Option<u64>,
@@ -349,6 +352,7 @@ impl ManagedTask {
             display_name: fallback_display_name(&task_id),
             task_id,
             run_by,
+            codex_cwd: None,
             placement: None,
             archived_at_ms: None,
             last_observed_recency_ms,
@@ -443,7 +447,11 @@ impl TryFrom<&ManagedTask> for ManagedTaskRow {
         Ok(Self {
             task_id: task.task_id.clone(),
             provider: task.run_by.provider().as_str().to_string(),
-            cwd: task.run_by.cwd().map(str::to_string),
+            cwd: task
+                .run_by
+                .cwd()
+                .map(str::to_string)
+                .or_else(|| task.codex_cwd.clone()),
             claude_config_dir: task.run_by.claude_config_dir().map(str::to_string),
             display_name: validate_display_name(&task.display_name)?.to_string(),
             section_id,
@@ -482,6 +490,11 @@ impl TryFrom<ManagedTaskRow> for ManagedTask {
     fn try_from(row: ManagedTaskRow) -> Result<Self> {
         Ok(Self {
             task_id: row.task_id,
+            codex_cwd: if row.provider == "codex" {
+                row.cwd.clone()
+            } else {
+                None
+            },
             run_by: RunBy::from_row(&row.provider, row.cwd, row.claude_config_dir)?,
             display_name: validate_display_name(&row.display_name)?.to_string(),
             placement: Placement::from_row(
@@ -571,6 +584,7 @@ where
         // taking it here would let a Task change agent — and lose the working
         // directory its agent is started in.
         task.run_by = existing.run_by;
+        task.codex_cwd = existing.codex_cwd;
         task.display_name = existing.display_name;
         task.placement = existing.placement;
         task.claimed_at_ms = existing.claimed_at_ms;
@@ -1163,7 +1177,7 @@ where
     }
 }
 
-fn insert<S>(glue: &mut Glue<S>, task: &ManagedTask) -> Result<()>
+pub(super) fn insert<S>(glue: &mut Glue<S>, task: &ManagedTask) -> Result<()>
 where
     S: GStore + GStoreMut + Planner,
 {
@@ -1944,6 +1958,7 @@ mod tests {
     fn row_conversion_round_trips_all_persisted_fields() {
         let task = ManagedTask {
             task_id: "fully-populated".to_string(),
+            codex_cwd: None,
             run_by: RunBy::Claude {
                 cwd: "/Users/example/project".to_string(),
                 config_dir: Some("/Users/example/.claude-work".to_string()),

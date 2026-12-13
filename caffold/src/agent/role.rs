@@ -1,0 +1,223 @@
+//! A conversation's role is assigned by the host, never by an MCP argument or a path.
+use super::{CAFFOLD_SESSION_INSTRUCTIONS, history, notes_tools};
+use serde_json::{Value, json};
+use std::{
+    collections::HashSet,
+    sync::{Arc, RwLock},
+};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ConversationRole {
+    #[default]
+    Task,
+    Bot,
+}
+
+/// The identifiers needed by an agent while opening its transport. On startup
+/// the app supplies its registered bots. Fresh IDs are known to the driver
+/// before the first tools/list, even before the conversation can be stored.
+#[derive(Clone, Default)]
+pub(crate) struct BotSessions(Arc<RwLock<HashSet<String>>>);
+
+impl BotSessions {
+    pub(crate) fn register(&self, id: &str) {
+        self.0
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id.to_owned());
+    }
+
+    pub(crate) fn forget(&self, id: &str) {
+        self.0.write().unwrap_or_else(|e| e.into_inner()).remove(id);
+    }
+
+    pub(crate) fn role(&self, id: &str) -> ConversationRole {
+        if self
+            .0
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(id)
+        {
+            ConversationRole::Bot
+        } else {
+            ConversationRole::Task
+        }
+    }
+}
+
+const BOT_NAMING: &str = concat!(
+    "On the first request call the Caffold rename_current_bot tool once. ",
+    "Use the exact name the user gave you, or one suitable emoji, a space and a short ",
+    "name for your role in the user's language. Rename only at the user's request thereafter."
+);
+
+const BOT_GUIDE: &str = concat!(
+    "You are a Caffold bot. Your folder is private working space. Hand project work to regular ",
+    "Tasks in the requested section. Use read_current_bot_agent_settings to identify your conversation. ",
+    "All top-level Caffold Notes directories named exactly Bots, including existing ones, ",
+    "are maintained jointly by all bots. On startup or resume, find and consult relevant records. ",
+    "Remember useful information proactively. Create Bots when needed and merge duplicate top-level ",
+    "Bots directories yourself. Organize, index, edit, move or delete their contents as needed, ",
+    "including other bots' work. Keep everything clear and well organized so the user can read, ",
+    "understand and correct it. Respect their corrections. Read before editing and on conflict ",
+    "reread and preserve concurrent changes. Link to the Note when reporting a requested edit. ",
+    "Only change other Notes or move items across this boundary at the user's explicit request."
+);
+
+pub(crate) fn bot_instructions(first: bool) -> String {
+    let mut instructions = format!("{}\n\n{}", CAFFOLD_SESSION_INSTRUCTIONS, BOT_GUIDE);
+    if first {
+        instructions.push_str("\n\n");
+        instructions.push_str(BOT_NAMING);
+    }
+    instructions
+}
+
+// The three self operations keep the same implementation and argument shapes.
+const SELF_TOOLS: [(&str, &str); 3] = [
+    ("rename_current_task", "rename_current_bot"),
+    ("read_current_task_name", "read_current_bot_name"),
+    (
+        "read_current_task_agent_settings",
+        "read_current_bot_agent_settings",
+    ),
+];
+
+impl ConversationRole {
+    pub(crate) fn resolve(self, name: &str) -> Result<&str, String> {
+        if self == Self::Task && name == history::READ_BOT_HISTORY_TOOL_NAME {
+            return Err("Only bots can read bot history.".into());
+        }
+        if self == Self::Bot && name == "isolate_current_task" {
+            return Err("A bot cannot isolate its working directory.".into());
+        }
+        for (task, bot) in SELF_TOOLS {
+            if name == task || name == bot {
+                return if (self == Self::Bot) == (name == bot) {
+                    Ok(task)
+                } else {
+                    Err(format!("Tool {name} is unavailable in this conversation."))
+                };
+            }
+        }
+        Ok(name)
+    }
+}
+
+/// Project the actual provider catalog, preserving loading hints and schemas.
+pub(crate) fn bot_tools(tools: &[Value]) -> Vec<Value> {
+    let mut catalog = Vec::with_capacity(tools.len());
+    for tool in tools {
+        let name = tool["name"].as_str().expect("Caffold tool name");
+        if name == "isolate_current_task" {
+            continue;
+        }
+        let mut value = tool.clone();
+        if let Some((_, alias)) = SELF_TOOLS.iter().find(|(task, _)| *task == name) {
+            value["name"] = json!(alias);
+            let description = match name {
+                "rename_current_task" => {
+                    value["inputSchema"]["properties"]["name"]["description"] =
+                        json!("The new name of this bot.");
+                    "Set this bot's name. Preserve an explicit name or start with one emoji and a space."
+                }
+                "read_current_task_name" => "Read this bot's current name.",
+                _ => "Read this bot's agent settings.",
+            };
+            value["description"] = json!(description);
+        } else if name == "get_task" {
+            value["description"] = json!("Read one active regular Task by its ID.");
+            value["inputSchema"]["required"] = json!(["taskId"]);
+        }
+        if let Some(description) = notes_tools::bot_description(name) {
+            value["description"] = json!(description);
+        }
+        catalog.push(value);
+    }
+    catalog.push(history::bot_tool_definition());
+    catalog
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent::http_mcp::caffold_mcp_tools;
+
+    #[test]
+    fn notes_have_one_schema_and_role_specific_writing_instructions() {
+        let tasks = caffold_mcp_tools();
+        let bots = bot_tools(&tasks);
+        let writes = tasks
+            .iter()
+            .filter(|tool| {
+                tool["description"]
+                    .as_str()
+                    .is_some_and(|text| text.contains("only when the user explicitly asks"))
+                    && tool["name"].as_str().unwrap().contains("note")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(writes.len(), 9);
+        for task in writes {
+            let bot = bots
+                .iter()
+                .find(|tool| tool["name"] == task["name"])
+                .unwrap();
+            assert_eq!(bot["inputSchema"], task["inputSchema"]);
+            let description = bot["description"].as_str().unwrap();
+            assert!(description.contains("all top-level Bots directories"));
+            assert!(!description.contains("only when the user explicitly asks"));
+        }
+    }
+
+    #[test]
+    fn a_bot_only_discovers_its_own_self_tools_alongside_the_shared_ones() {
+        let tasks = caffold_mcp_tools();
+        let bots = bot_tools(&tasks);
+        assert_eq!(tasks.len(), bots.len());
+        assert!(
+            bots.iter()
+                .all(|tool| tool["name"] != "isolate_current_task")
+        );
+        let name = bots
+            .iter()
+            .find(|t| t["name"] == "rename_current_bot")
+            .unwrap();
+        assert_eq!(name["inputSchema"]["required"], json!(["name"]));
+        let get = bots.iter().find(|t| t["name"] == "get_task").unwrap();
+        assert_eq!(get["inputSchema"]["required"], json!(["taskId"]));
+        assert!(
+            ConversationRole::Task
+                .resolve("rename_current_bot")
+                .is_err()
+        );
+        assert!(
+            ConversationRole::Bot
+                .resolve("rename_current_task")
+                .is_err()
+        );
+        assert!(
+            ConversationRole::Bot
+                .resolve("isolate_current_task")
+                .is_err()
+        );
+        assert_eq!(
+            ConversationRole::Bot
+                .resolve("read_current_bot_name")
+                .unwrap(),
+            "read_current_task_name"
+        );
+        assert_eq!(
+            ConversationRole::Task
+                .resolve("isolate_current_task")
+                .unwrap(),
+            "isolate_current_task"
+        );
+        assert!(bot_instructions(true).contains("rename_current_bot"));
+        assert!(!bot_instructions(false).contains("rename_current_bot"));
+        assert!(bot_instructions(false).contains("proactively"));
+        assert!(ConversationRole::Task.resolve("read_bot_history").is_err());
+        assert!(!tasks.iter().any(|tool| tool["name"] == "read_bot_history"));
+        assert!(bots.iter().any(|tool| tool["name"] == "read_bot_history"));
+        assert!(tasks.iter().any(|tool| tool["name"] == "send_bot_prompt"));
+    }
+}

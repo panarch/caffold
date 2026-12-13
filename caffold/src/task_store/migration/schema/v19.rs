@@ -166,14 +166,15 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::task_store::{TaskStoreError, migration::create_latest_schema};
-    use chrono::Utc;
-    use gluesql::prelude::MemoryStorage;
+    use crate::task_store::{TaskStoreError, migration::tests::write_v19};
+    use gluesql::prelude::RedbStorage;
 
     #[test]
     fn a_history_table_with_a_missing_hash_column_is_rejected() {
-        let mut glue = Glue::new(MemoryStorage::default());
-        create_latest_schema(&mut glue, Utc::now().naive_utc()).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("history.redb");
+        write_v19(&path);
+        let mut glue = Glue::new(RedbStorage::new(&path).unwrap());
         glue.execute(
             "ALTER TABLE note_content_changes RENAME COLUMN previous_sha256 TO unknown_hash",
         )

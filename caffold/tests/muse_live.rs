@@ -151,6 +151,8 @@ async fn fixture_response(
         ))
     } else if input.contains("Prepare the test browser") {
         Some(("get_browser_setup", json!({})))
+    } else if input.contains("Name the release bot") {
+        Some(("rename_current_bot", json!({"name": "📡 Releases"})))
     } else if input.contains("Name A") {
         Some(("rename_current_task", json!({"name": "Apple"})))
     } else if input.contains("Name B") {
@@ -917,6 +919,77 @@ async fn a_running_model_call_survives_both_kinds_of_backend_replacement() {
 
     assert!(!events.iter().any(|e| e["type"] == "tool_call"));
     assert!(detail["events"].to_string().contains("Fixture complete"));
+}
+
+#[tokio::test]
+#[ignore = "requires the installed Muse CLI, loopback model only"]
+async fn a_bot_keeps_its_own_tools_alongside_a_task_after_restart() {
+    let temp = tempfile::tempdir_in("/tmp").unwrap();
+    let data = temp.path().to_str().unwrap();
+    local_provider(temp.path()).await;
+
+    let _host = listen(temp.path(), true).await;
+    let mut app = Backend::start_with_environment(&[
+        ("XDG_DATA_HOME", data),
+        ("XDG_CONFIG_HOME", data),
+        ("HOME", data),
+        ("META_API_KEY", "local-test-only"),
+        ("MUSE_NO_AUTO_UPDATE", "1"),
+    ])
+    .await;
+
+    let created = app
+        .post(
+            "/api/tasks",
+            json!({"provider": "muse", "cwd":"notes", "titleSource":"Task", "permissionMode":":ask-me"}),
+        )
+        .await.unwrap();
+    let task_id = created["detail"]["threadId"].as_str().unwrap();
+    let created = app
+        .post(
+            "/api/bots",
+            json!({"provider":"muse", "titleSource":"Bot", "permissionMode":":ask-me"}),
+        )
+        .await
+        .unwrap();
+    let thread = created["detail"]["threadId"]
+        .as_str()
+        .unwrap_or_else(|| panic!("create bot: {created}"));
+    let bot_id = created["detail"]["task"]["botId"].as_str().unwrap();
+    assert_ne!(thread, bot_id);
+
+    let bindings = app.data_dir().join("muse-bindings");
+    let task_binding: Value =
+        serde_json::from_slice(&fs::read(bindings.join(format!("{task_id}.json"))).unwrap())
+            .unwrap();
+    let bot_binding: Value =
+        serde_json::from_slice(&fs::read(bindings.join(format!("{thread}.json"))).unwrap())
+            .unwrap();
+    assert_ne!(bot_binding["toolsDigest"], task_binding["toolsDigest"]);
+
+    let task = app.task(task_id);
+    task.say("Name A").await;
+    let question = task.wait_for_a_question(Duration::from_secs(25)).await;
+    task.answer(&question, "allow").await;
+    task.wait_for(TurnState::Idle, Duration::from_secs(25))
+        .await;
+    assert_eq!(task.detail().await["task"]["title"], "Apple");
+
+    app.shutdown_backend().await;
+    app.spawn().await;
+    let bot = app.task(thread);
+    bot.say("Name the release bot").await;
+    let question = bot.wait_for_a_question(Duration::from_secs(25)).await;
+    bot.answer(&question, "allow").await;
+    bot.wait_for(TurnState::Idle, Duration::from_secs(25)).await;
+    let detail = bot.detail().await;
+    assert_eq!(detail["task"]["title"], "📡 Releases");
+    assert_eq!(detail["task"]["botId"], bot_id);
+
+    // This is the first read of the Task since the backend restarted.
+    task.wait_for(TurnState::Idle, Duration::from_secs(25))
+        .await;
+    assert_eq!(task.detail().await["task"]["title"], "Apple");
 }
 
 #[tokio::test]

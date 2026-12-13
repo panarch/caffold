@@ -381,7 +381,7 @@ async function installFollowUpTask(page) {
 
 function followUpForm(page) {
   return page.locator(
-    'caffold-task-detail:not([hidden]) caffold-task-composer:not([hidden]) .task-follow-up-form[data-task-form="follow-up"]',
+    'caffold-task-detail:not([hidden]) caffold-composer:not([hidden]) .task-follow-up-form[data-task-form="follow-up"]',
   );
 }
 
@@ -402,7 +402,7 @@ function pickerLocators(form) {
 
 function turnOptionsState(form) {
   return form.evaluate((element) => {
-    const turnOptions = element.querySelector("caffold-task-turn-options");
+    const turnOptions = element.querySelector("caffold-turn-options");
     return {
       modelsAnswered: turnOptions.agentLists.every((list) => list.answer !== null),
       permissionAsked: Boolean(

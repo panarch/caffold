@@ -262,19 +262,7 @@ pub(crate) fn notes_tool_specs() -> [NotesToolSpec; 13] {
         },
         NotesToolSpec {
             name: CREATE_NOTE,
-            description: concat!(
-                "Create a Caffold Note only when the user explicitly asks to save something as a note. ",
-                "Notes are durable records shared by every Caffold task; ",
-                "keep the current task's own plan in .caffold/plans/current instead. ",
-                "Omit directoryId to place the Note at the top of the Notes tree. ",
-                "Supply exactly one of content or contentPath. ",
-                "Use contentPath when the content is an existing file, such as a finished plan. ",
-                "Relative paths start in this Task's working directory; absolute paths are accepted. ",
-                "After following symlinks, the file must be inside the server's filesystem root, ",
-                "which may include files outside this Task's directory. ",
-                "The file must be regular, UTF-8, and at most 1 MiB (1,048,576 bytes); ",
-                "its content is stored unchanged.",
-            ),
+            description: CREATE_NOTE_DESCRIPTION.task,
             input_schema: note_content_schema(
                 json!({
                     "name": text_schema("The Note's name."),
@@ -293,22 +281,7 @@ pub(crate) fn notes_tool_specs() -> [NotesToolSpec; 13] {
         },
         NotesToolSpec {
             name: UPDATE_NOTE_CONTENT,
-            description: concat!(
-                "Replace a Caffold Note's entire Markdown content ",
-                "only when the user explicitly asks to change that Note. ",
-                "A changed body creates a new version; identical content keeps the current version. ",
-                "Pass the contentVersion read_note returned: ",
-                "if the Note changed since then nothing is written ",
-                "and the result gives the current contentVersion, ",
-                "so read the Note again, reapply the change, and retry. ",
-                "Supply exactly one of content or contentPath. ",
-                "Use contentPath when the complete new content is an existing file. ",
-                "Relative paths start in this Task's working directory; absolute paths are accepted. ",
-                "After following symlinks, the file must be inside the server's filesystem root, ",
-                "which may include files outside this Task's directory. ",
-                "The file must be regular, UTF-8, and at most 1 MiB (1,048,576 bytes); ",
-                "its content is stored unchanged.",
-            ),
+            description: UPDATE_NOTE_CONTENT_DESCRIPTION.task,
             input_schema: note_content_schema(
                 json!({
                     "noteId": text_schema("The id of the Note to change."),
@@ -331,7 +304,7 @@ pub(crate) fn notes_tool_specs() -> [NotesToolSpec; 13] {
         },
         NotesToolSpec {
             name: RENAME_NOTE,
-            description: "Rename a Caffold Note only when the user explicitly asks.",
+            description: RENAME_NOTE_DESCRIPTION.task,
             input_schema: object_schema(
                 json!({
                     "noteId": text_schema("The id of the Note to rename."),
@@ -342,10 +315,7 @@ pub(crate) fn notes_tool_specs() -> [NotesToolSpec; 13] {
         },
         NotesToolSpec {
             name: MOVE_NOTE,
-            description: concat!(
-                "Move a Caffold Note into another Note directory only when the user explicitly asks. ",
-                "Omit directoryId to move it to the top of the Notes tree.",
-            ),
+            description: MOVE_NOTE_DESCRIPTION.task,
             input_schema: object_schema(
                 json!({
                     "noteId": text_schema("The id of the Note to move."),
@@ -356,10 +326,7 @@ pub(crate) fn notes_tool_specs() -> [NotesToolSpec; 13] {
         },
         NotesToolSpec {
             name: DELETE_NOTE,
-            description: concat!(
-                "Delete a Caffold Note only when the user explicitly asks. ",
-                "Deleting a Note permanently removes its current body and all its body versions.",
-            ),
+            description: DELETE_NOTE_DESCRIPTION.task,
             input_schema: object_schema(
                 json!({ "noteId": text_schema("The id of the Note to delete.") }),
                 &["noteId"],
@@ -367,11 +334,7 @@ pub(crate) fn notes_tool_specs() -> [NotesToolSpec; 13] {
         },
         NotesToolSpec {
             name: CREATE_NOTE_DIRECTORY,
-            description: concat!(
-                "Create a directory in the Caffold Notes tree ",
-                "only when the user explicitly asks to create or organize Notes. ",
-                "Omit parentDirectoryId to create it at the top of the Notes tree.",
-            ),
+            description: CREATE_NOTE_DIRECTORY_DESCRIPTION.task,
             input_schema: object_schema(
                 json!({
                     "name": text_schema("The directory's name."),
@@ -382,7 +345,7 @@ pub(crate) fn notes_tool_specs() -> [NotesToolSpec; 13] {
         },
         NotesToolSpec {
             name: RENAME_NOTE_DIRECTORY,
-            description: "Rename a directory in the Caffold Notes tree only when the user explicitly asks.",
+            description: RENAME_NOTE_DIRECTORY_DESCRIPTION.task,
             input_schema: object_schema(
                 json!({
                     "directoryId": text_schema("The id of the Note directory to rename."),
@@ -393,12 +356,7 @@ pub(crate) fn notes_tool_specs() -> [NotesToolSpec; 13] {
         },
         NotesToolSpec {
             name: MOVE_NOTE_DIRECTORY,
-            description: concat!(
-                "Move a directory in the Caffold Notes tree, with everything in it, ",
-                "only when the user explicitly asks. ",
-                "A directory cannot move into itself or one of its subdirectories. ",
-                "Omit parentDirectoryId to move it to the top of the Notes tree.",
-            ),
+            description: MOVE_NOTE_DIRECTORY_DESCRIPTION.task,
             input_schema: object_schema(
                 json!({
                     "directoryId": text_schema("The id of the Note directory to move."),
@@ -409,13 +367,7 @@ pub(crate) fn notes_tool_specs() -> [NotesToolSpec; 13] {
         },
         NotesToolSpec {
             name: DELETE_NOTE_DIRECTORY,
-            description: concat!(
-                "Delete an empty directory from the Caffold Notes tree ",
-                "only when the user explicitly asks. ",
-                "A directory that still holds Notes or directories is not deleted; ",
-                "delete or move what it holds first. ",
-                "Deleting the empty directory is permanent.",
-            ),
+            description: DELETE_NOTE_DIRECTORY_DESCRIPTION.task,
             input_schema: object_schema(
                 json!({ "directoryId": text_schema("The id of the empty Note directory to delete.") }),
                 &["directoryId"],
@@ -423,6 +375,101 @@ pub(crate) fn notes_tool_specs() -> [NotesToolSpec; 13] {
         },
     ]
 }
+
+// Both roles use the same operation, arguments and version checks. Only the
+// scope in which they can organize Notes on their own changes.
+struct WriteDescription {
+    task: &'static str,
+    bot: &'static str,
+}
+
+macro_rules! write_description {
+    ($action:literal, $condition:literal, $($detail:literal,)*) => {
+        WriteDescription {
+            task: concat!($action, " only when the user explicitly asks", $condition, ".", $($detail,)*),
+            bot: concat!($action, ". You may create a top-level Bots directory and manage and merge all top-level Bots directories and their contents autonomously. Other changes and moves across this boundary require the user's explicit request.", $($detail,)*),
+        }
+    };
+}
+
+pub(super) fn bot_description(name: &str) -> Option<&'static str> {
+    match name {
+        CREATE_NOTE => Some(CREATE_NOTE_DESCRIPTION.bot),
+        UPDATE_NOTE_CONTENT => Some(UPDATE_NOTE_CONTENT_DESCRIPTION.bot),
+        RENAME_NOTE => Some(RENAME_NOTE_DESCRIPTION.bot),
+        MOVE_NOTE => Some(MOVE_NOTE_DESCRIPTION.bot),
+        DELETE_NOTE => Some(DELETE_NOTE_DESCRIPTION.bot),
+        CREATE_NOTE_DIRECTORY => Some(CREATE_NOTE_DIRECTORY_DESCRIPTION.bot),
+        RENAME_NOTE_DIRECTORY => Some(RENAME_NOTE_DIRECTORY_DESCRIPTION.bot),
+        MOVE_NOTE_DIRECTORY => Some(MOVE_NOTE_DIRECTORY_DESCRIPTION.bot),
+        DELETE_NOTE_DIRECTORY => Some(DELETE_NOTE_DIRECTORY_DESCRIPTION.bot),
+        _ => None,
+    }
+}
+
+const CREATE_NOTE_DESCRIPTION: WriteDescription = write_description!(
+    "Create a Caffold Note",
+    " to save something as a note",
+    " Notes are durable records shared by every Caffold task; keep the current task's own",
+    " plan in .caffold/plans/current instead. Omit directoryId to place the Note at the top",
+    " of the Notes tree. Supply exactly one of content or contentPath. Use contentPath when",
+    " the content is an existing file, such as a finished plan. Relative paths start in this",
+    " Task's working directory; absolute paths are accepted. After following symlinks, the",
+    " file must be inside the server's filesystem root, which may include files outside this",
+    " Task's directory. The file must be regular, UTF-8, and at most 1 MiB (1,048,576 bytes);",
+    " its content is stored unchanged.",
+);
+
+const UPDATE_NOTE_CONTENT_DESCRIPTION: WriteDescription = write_description!(
+    "Replace a Caffold Note's entire Markdown content",
+    " to change that Note",
+    " A changed body creates a new version; identical content keeps the current version. Pass",
+    " the contentVersion read_note returned: if the Note changed since then nothing is",
+    " written and the result gives the current contentVersion, so read the Note again,",
+    " reapply the change, and retry. Supply exactly one of content or contentPath. Use",
+    " contentPath when the complete new content is an existing file. Relative paths start in",
+    " this Task's working directory; absolute paths are accepted. After following symlinks,",
+    " the file must be inside the server's filesystem root, which may include files outside",
+    " this Task's directory. The file must be regular, UTF-8, and at most 1 MiB (1,048,576",
+    " bytes); its content is stored unchanged.",
+);
+
+const RENAME_NOTE_DESCRIPTION: WriteDescription = write_description!("Rename a Caffold Note", "",);
+
+const MOVE_NOTE_DESCRIPTION: WriteDescription = write_description!(
+    "Move a Caffold Note into another Note directory",
+    "",
+    " Omit directoryId to move it to the top of the Notes tree.",
+);
+
+const DELETE_NOTE_DESCRIPTION: WriteDescription = write_description!(
+    "Delete a Caffold Note",
+    "",
+    " Deleting a Note permanently removes its current body and all its body versions.",
+);
+
+const CREATE_NOTE_DIRECTORY_DESCRIPTION: WriteDescription = write_description!(
+    "Create a directory in the Caffold Notes tree",
+    " to create or organize Notes",
+    " Omit parentDirectoryId to create it at the top of the Notes tree.",
+);
+
+const RENAME_NOTE_DIRECTORY_DESCRIPTION: WriteDescription =
+    write_description!("Rename a directory in the Caffold Notes tree", "",);
+
+const MOVE_NOTE_DIRECTORY_DESCRIPTION: WriteDescription = write_description!(
+    "Move a directory in the Caffold Notes tree, with everything in it,",
+    "",
+    " A directory cannot move into itself or one of its subdirectories. Omit",
+    " parentDirectoryId to move it to the top of the Notes tree.",
+);
+
+const DELETE_NOTE_DIRECTORY_DESCRIPTION: WriteDescription = write_description!(
+    "Delete an empty directory from the Caffold Notes tree",
+    "",
+    " A directory that still holds Notes or directories is not deleted; delete or move what",
+    " it holds first. Deleting the empty directory is permanent.",
+);
 
 const LIST_NOTES: &str = "list_notes";
 const READ_NOTE: &str = "read_note";

@@ -11,8 +11,14 @@ pub(crate) struct TaskTurnSelection {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PromptTarget {
+    Task(String),
+    Bot(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TaskPrompt {
-    pub task_id: String,
+    pub target: PromptTarget,
     pub prompt: String,
     pub reply_to: Option<String>,
     pub selection: TaskTurnSelection,
@@ -56,6 +62,7 @@ enum Tool {
     ListAgentOptions,
     CreateTask,
     SendTaskPrompt,
+    SendBotPrompt,
 }
 
 struct Spec {
@@ -112,8 +119,15 @@ const SPECS: &[Spec] = &[
     Spec {
         tool: Tool::SendTaskPrompt,
         name: "send_task_prompt",
-        description: "Send a prompt to a Task. An idle Task starts a turn. A running Task receives the prompt in its current turn. Model, effort, speed and permissionMode apply only when a new turn starts. Omit them to use the recipient's settings. To report back, address the original caller and optionally reference its requestId with replyTo. Acceptance gives a requestId, turnId and userMessageId. Check history after an unconfirmed submission before retrying.",
+        description: "Send a prompt to a Task. An idle Task starts a turn. A running Task receives the prompt in its current turn. Model, effort, speed and permissionMode apply only when a new turn starts. Omit them to use the recipient's settings. For replies use send_task_prompt for fromTaskId or send_bot_prompt for fromBotId, optionally referencing requestId with replyTo. Acceptance gives a requestId, turnId and userMessageId. Check history after an unconfirmed submission before retrying.",
         required: &["taskId", "prompt"],
+        optional: &["replyTo", "model", "effort", "speed", "permissionMode"],
+    },
+    Spec {
+        tool: Tool::SendBotPrompt,
+        name: "send_bot_prompt",
+        description: "Send a prompt to a Caffold bot by its botId. To answer a bot, use its fromBotId as botId and optionally identify the original request with replyTo. An idle bot starts a turn. A running bot receives the prompt in its current turn. Model, effort, speed and permissionMode apply only to a new turn. Omit them to use the bot's settings.",
+        required: &["botId", "prompt"],
         optional: &["replyTo", "model", "effort", "speed", "permissionMode"],
     },
 ];
@@ -189,12 +203,18 @@ impl Spec {
                 provider: field("provider"),
                 selection: selection(),
             },
-            Tool::SendTaskPrompt => TaskManagementCall::SendTaskPrompt(TaskPrompt {
-                task_id: required("taskId")?,
-                prompt: required("prompt")?,
-                reply_to: field("replyTo"),
-                selection: selection(),
-            }),
+            Tool::SendTaskPrompt | Tool::SendBotPrompt => {
+                TaskManagementCall::SendTaskPrompt(TaskPrompt {
+                    target: if matches!(self.tool, Tool::SendBotPrompt) {
+                        PromptTarget::Bot(required("botId")?)
+                    } else {
+                        PromptTarget::Task(required("taskId")?)
+                    },
+                    prompt: required("prompt")?,
+                    reply_to: field("replyTo"),
+                    selection: selection(),
+                })
+            }
         })
     }
 }
@@ -262,7 +282,7 @@ mod tests {
         assert_eq!(
             call,
             TaskManagementCall::SendTaskPrompt(TaskPrompt {
-                task_id: "A".into(),
+                target: PromptTarget::Task("A".into()),
                 prompt: "Done".into(),
                 reply_to: Some("r1".into()),
                 selection: TaskTurnSelection {
@@ -272,6 +292,30 @@ mod tests {
                 }
             })
         );
+    }
+
+    #[test]
+    fn a_bot_prompt_requires_the_public_bot_id() {
+        let call = task_management_call(
+            "send_bot_prompt",
+            &json!({"botId":"B","prompt":"Report","replyTo":"R"}),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            call,
+            TaskManagementCall::SendTaskPrompt(TaskPrompt {
+                target: PromptTarget::Bot("B".into()),
+                prompt: "Report".into(),
+                reply_to: Some("R".into()),
+                selection: TaskTurnSelection::default(),
+            })
+        );
+
+        let wrong =
+            task_management_call("send_bot_prompt", &json!({"taskId":"C","prompt":"Report"}))
+                .unwrap();
+        assert!(wrong.is_err());
     }
 
     #[test]

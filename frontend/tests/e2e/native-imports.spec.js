@@ -20,7 +20,7 @@ test("native import aliases share module identity with asset URLs and register t
       ["#app/api.js", "/assets/api.js"],
       ["#app/scoped-style.js", "/assets/scoped-style.js"],
       ["#components/dom.js", "/assets/components/dom.js"],
-      ["#tasks/task-format.js", "/assets/pages/(task-workspace)/tasks/task-format.js"],
+      ["#tasks/task-list-model.js", "/assets/pages/(task-workspace)/tasks/task-list-model.js"],
     ];
     const identities = await Promise.all(modules.map(async ([alias, url]) => {
       const [aliased, direct] = await Promise.all([import(alias), import(url)]);
@@ -42,7 +42,7 @@ test("native import aliases share module identity with asset URLs and register t
     { alias: "#app/api.js", sameModule: true },
     { alias: "#app/scoped-style.js", sameModule: true },
     { alias: "#components/dom.js", sameModule: true },
-    { alias: "#tasks/task-format.js", sameModule: true },
+    { alias: "#tasks/task-list-model.js", sameModule: true },
   ]);
   expect(result.registrations.every(({ registered }) => registered)).toBe(true);
   expect(errors).toEqual([]);

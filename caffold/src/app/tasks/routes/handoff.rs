@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::{CreatedTaskResponse, commands::new_task_agent};
 use crate::agent::TurnOptions;
 use crate::app::error::{ApiError, ErrorBody};
+use crate::app::tasks::bots;
 use crate::app::tasks::{TaskState, lifecycle::CreateTask, presence::active_record};
 
 #[derive(Deserialize)]
@@ -47,6 +48,7 @@ async fn create_owned(
     source: String,
     request: HandoffRequest,
 ) -> Result<Json<HandoffResponse>, ApiError> {
+    bots::require_regular(&state.task_store, &source).await?;
     let managed = active_record(&state.task_store, &source).await?;
     state.task_runtime.require_workspace_write(&managed).await?;
     let cwd = state.task_runtime.working_directory(&managed).await?;

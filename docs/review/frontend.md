@@ -216,8 +216,11 @@ inventories rather than runtime feature consumers.
 
 A routed `page.js` or `layout.js` may define and register exactly the custom
 element that represents that page or layout owner. Every other Web Component
-entry point must live directly under the nearest owner's `components/`
-directory, and every such entry point must define or register a custom element.
+entry point belongs directly under the nearest owner's `components/`
+directory or one virtual group such as `components/(conversation)/`. Use
+a group only for related components shared by sibling pages. It owns no
+route, layout, state or entry point. Each component entry point must define
+or register a custom element and keeps its same-stem directory private.
 Page and layout owners import child component entry points; they must not define
 or register those child elements themselves. Production modules in every other
 location, including a component's same-stem private directory, must not define

@@ -30,7 +30,11 @@ use self::{
     secret::Requests,
     store::{Profile, Store},
 };
-use super::{error::ApiError, origin::same_origin_host, tasks::task_path};
+use super::{
+    error::ApiError,
+    origin::same_origin_host,
+    tasks::{bot_path, task_path},
+};
 use crate::agent::browser_tools::BrowserCall;
 
 #[derive(Clone)]
@@ -64,10 +68,14 @@ impl BrowserUse {
     pub(super) async fn execute(
         &self,
         task: &str,
+        bot_id: Option<&str>,
         call: BrowserCall,
     ) -> Result<(String, Option<Arc<Request>>), ApiError> {
         let mut notice = None;
-        let path = format!("{}/browser", task_path(task));
+        // The session and pending input belong to the native conversation.
+        // Only the link shown to the user uses the public bot ID.
+        let owner = bot_id.map(bot_path).unwrap_or_else(|| task_path(task));
+        let path = format!("{owner}/browser");
         let value = match call {
             BrowserCall::Setup | BrowserCall::Prepare(_) => {
                 let report = self.readiness().await;
@@ -353,7 +361,7 @@ mod tests {
             let task = &site.task;
             let peer = &site.peer;
 
-            let (setup, _) = host.execute(&task.id, BrowserCall::Setup).await?;
+            let (setup, _) = host.execute(&task.id, None, BrowserCall::Setup).await?;
             let setup: Value = serde_json::from_str(&setup)?;
             assert_eq!(
                 setup["browserViewPath"],
@@ -382,8 +390,12 @@ mod tests {
                 "portal=fixture"
             );
 
-            host.execute(&task.id, BrowserCall::Prepare(site.profile_id.clone()))
-                .await?;
+            host.execute(
+                &task.id,
+                None,
+                BrowserCall::Prepare(site.profile_id.clone()),
+            )
+            .await?;
             assert_eq!(
                 task.session.current(&browser).await?.unwrap().page,
                 original.page
@@ -392,6 +404,7 @@ mod tests {
             let (other, _) = host
                 .execute(
                     &task.id,
+                    None,
                     BrowserCall::Save(ProfileInput {
                         name: "Other".into(),
                         purpose: String::new(),
@@ -402,7 +415,7 @@ mod tests {
             let other: Value = serde_json::from_str(&other)?;
             let other_id = other["id"].as_str().unwrap().to_owned();
             assert!(
-                host.execute(&task.id, BrowserCall::Prepare(other_id))
+                host.execute(&task.id, None, BrowserCall::Prepare(other_id))
                     .await
                     .is_err()
             );
@@ -471,7 +484,11 @@ mod tests {
             assert!(inspector.pages().await?.is_empty());
 
             site.host
-                .execute(&site.task.id, BrowserCall::Prepare(site.profile_id.clone()))
+                .execute(
+                    &site.task.id,
+                    None,
+                    BrowserCall::Prepare(site.profile_id.clone()),
+                )
                 .await?;
             assert_eq!(inspector.pages().await?.len(), 1);
             assert!(site.task.session.live().await?.is_some());
@@ -488,6 +505,7 @@ mod tests {
         let (saved, _) = host
             .execute(
                 "task",
+                None,
                 BrowserCall::Save(ProfileInput {
                     name: "Work".into(),
                     purpose: "Fixture".into(),
@@ -510,7 +528,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         assert!(!directory.exists());
 
-        let (setup, _) = host.execute("task", BrowserCall::Setup).await?;
+        let (setup, _) = host.execute("task", None, BrowserCall::Setup).await?;
         let setup: Value = serde_json::from_str(&setup)?;
         assert_eq!(setup["profiles"], json!([]));
         Ok(())
@@ -600,6 +618,7 @@ mod tests {
         let (profile, _) = host
             .execute(
                 &task.id,
+                None,
                 BrowserCall::Save(ProfileInput {
                     name: "Portal".into(),
                     purpose: "Test login".into(),
@@ -661,7 +680,11 @@ mod tests {
     impl Portal {
         pub(super) async fn open(&self, task: &BrowserTask, query: &str) -> Result<()> {
             self.host
-                .execute(&task.id, BrowserCall::Prepare(self.profile_id.clone()))
+                .execute(
+                    &task.id,
+                    None,
+                    BrowserCall::Prepare(self.profile_id.clone()),
+                )
                 .await?;
 
             task.session
@@ -690,7 +713,7 @@ mod tests {
         pub(super) async fn request(&self, input: SecretInput) -> Result<Arc<Request>> {
             let (_, request) = self
                 .host
-                .execute(&self.task.id, BrowserCall::Request(input))
+                .execute(&self.task.id, None, BrowserCall::Request(input))
                 .await?;
             request.context("Expected a new browser input request")
         }

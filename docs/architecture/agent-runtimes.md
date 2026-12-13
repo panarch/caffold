@@ -1041,7 +1041,7 @@ bindings also support a temporary session while the native thread starts or
 reattaches. Caffold opens the key when issuing or checking a signed session,
 so a Claude-only service can start without it.
 
-All six agent tool catalogs use the Task-owned base names `rename_current_task`,
+For Tasks, all six agent tool catalogs use the base names `rename_current_task`,
 `isolate_current_task`, `read_current_task_name`, `read_current_task_agent_settings`, and
 `read_task_history`. Claude qualifies them as `mcp__caffold__...`, Grok as
 `caffold__...` and Muse as `mcp__task_tools__...`. Codex presents the base
@@ -1098,10 +1098,36 @@ Claude model can be an alias such as `opus`; `null` means Caffold holds no
 record of that setting. No agent is consulted, so a setting changed after the turn started is
 not reflected and an unreachable agent does not change the answer.
 
+### Bot conversations
+
+A Bot uses the same agent and turn submission path as a Task. Its role is
+known before the first tool discovery and restored from `managed_bots` on
+startup. HTTP MCP and Claude expose `rename_current_bot`, `read_current_bot_name`
+and `read_current_bot_agent_settings` for the caller. The settings include
+`botId`. The role check also applies to direct calls. A Bot cannot isolate its
+working directory. Shared tools keep their existing names and loading hints.
+
+On its first turn a Bot chooses a name with a leading emoji unless the user
+specified a name. On startup and resume the Bot is instructed to consult
+relevant Caffold Notes. Every top-level directory named exactly `Bots` is
+shared memory. Bots can create, merge, reorganize and delete entries there
+without waiting for a save request. They keep the records readable and reread
+on version conflicts. Edits elsewhere or moves across that boundary need an
+explicit user request. These are agent instructions. The existing Notes tools
+and their version checks still perform the operations.
+
+Only Bots can call `read_bot_history`. Its `botId` resolves to the registered
+conversation for the same history reader and cursor checks as `read_task_history`.
+The result identifies the source by `botId`. A handoff creates another Bot and
+asks it to read this history, summarize decisions and wait for instructions.
+Requests already sent still address the original Bot.
+
 ### Working with other Tasks on the host
 
-The MCP session identifies the caller. An active managed Task can use these
-tools on the same Caffold host.
+The MCP session identifies the calling Task or Bot. Task discovery, detail,
+history and target settings refer to ordinary Tasks. A Bot must supply a Task
+ID for `get_task`. Both roles can send prompts to either kind of recipient.
+Task tools reject a Bot's underlying conversation ID.
 
 | Tool | Arguments | Result |
 | --- | --- | --- |
@@ -1110,6 +1136,7 @@ tools on the same Caffold host.
 | `get_task` | Optional `taskId`, defaults to the caller | Task summary, workspace, saved agent settings, active turn and latest observed turn status. Dormant Tasks can have unknown state. |
 | `list_agent_options` | Optional `provider`, `model`, and either `sectionId` or `taskId` | With no arguments, agent installations. With a selection, models, efforts, speeds and the Composer's permission modes for the target workspace and model. |
 | `create_task` | `sectionId`, optional `title`, `provider`, `model`, `effort`, `speed`, `permissionMode` | A new, empty Task and its applied selection. The Section's settings supply defaults. With no Section selection, the caller's agent and model are preferred. |
+| `send_bot_prompt` | `botId`, `prompt`, optional `replyTo` and new-turn settings | Delivery details with `botId` and `botPath`. |
 | `send_task_prompt` | `taskId`, `prompt`, optional `replyTo`, `model`, `effort`, `speed`, `permissionMode` | The request ID, sender, recipient and accepted turn and message IDs. A new turn also returns the applied settings. |
 
 Use a Section ID to inspect the choices before creating a Task, or a Task ID to
@@ -1148,7 +1175,8 @@ replyTo = "<request answered>"
 <message>
 ````
 
-A `send_task_prompt` message is `task-prompt`, and `replyTo` appears only when
+Both prompt tools use `task-prompt`. The header has exactly one of `fromTaskId` or
+`fromBotId`, based on the sender. The field `replyTo` appears only when
 the call gives one. The recipient's ID is left out; the call already names it.
 The follow-up from `isolate_current_task` is `worktree-continuation` with an
 `instruction` key. Values are escaped TOML basic strings, so any `replyTo`
@@ -1159,7 +1187,8 @@ the block's keys and text as `sentByAgent`, and keys added later are ignored.
 A block that is malformed, repeats a key, lacks a required key, names an
 unknown type, or has no message after it leaves the prompt as written.
 
-To report back, the recipient addresses the original sender by Task ID. It can
+To report back, use `send_task_prompt` for `fromTaskId` or `send_bot_prompt` for
+`fromBotId`. The recipient can
 include the original `requestId` as `replyTo` so the agent reading the message
 can associate it with the request. The MCP session supplies the actual sender
 of each message. The reference and message live in the conversation history.
@@ -1218,11 +1247,11 @@ a Note it creates or changes.
 
 `create_note` and `update_note_content` accept exactly one of `content` or
 `contentPath`. Existing files use `contentPath` so the agent need not send their
-text back through the tool. Relative paths start in the calling Task's effective
-working directory: its ready managed worktree, or the current directory owned
-by its agent. An unavailable relative-path base fails without a fallback.
-Absolute filesystem paths require no Task cwd lookup. Both forms allow files
-outside the Task directory when their resolved targets remain inside the
+text back through the tool. For a Bot, relative paths start in its fixed
+directory. For a Task, they start in its ready managed worktree or the
+current directory owned by its agent. An unavailable base fails without a
+fallback. Absolute paths require no working directory lookup. Both forms
+allow files outside the working directory when their resolved targets remain inside the
 server's configured `RootedFs` root, including the default `/` root.
 
 File input accepts regular UTF-8 files up to 1 MiB (1,048,576 bytes), including
@@ -1328,7 +1357,7 @@ caffold/src/app/tasks/detail.rs          canonical Detail and history membership
 caffold/src/app/tasks/events.rs          observation reconciliation and publication
 frontend/pages/(task-workspace)/tasks/task-events.ts
                                         exact-identity projection operations
-frontend/pages/(task-workspace)/tasks/(detail)/(task)/layout/conversation.ts
+frontend/pages/(task-workspace)/components/(conversation)/conversation-pane/conversation.ts
                                         per-Task event lists and snapshot/delta application
 runners/caffold/                         transport-only runner crate
 ```

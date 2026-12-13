@@ -22,8 +22,8 @@ import {
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./layout.locale.js";
 import "../../components/task-create.js";
+import { cleanLogicalPath } from "#app/pages/(task-workspace)/task-format.js";
 import type { CaffoldTaskCreate } from "../../components/task-create.js";
-import { cleanLogicalPath } from "../../task-format.js";
 import "./components/conversation-shortcuts.js";
 import type { CaffoldSectionConversationShortcuts } from "./components/conversation-shortcuts.js";
 import "./components/github-shortcuts.js";

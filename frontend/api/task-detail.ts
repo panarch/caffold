@@ -91,6 +91,7 @@ export interface TaskDetail {
 
 // A Task as the Task API reports it, as far as TypeScript callers read it.
 export interface Task {
+  botId?: string;
   threadId: string;
   conversationAvailable: boolean;
   title: string;
@@ -226,19 +227,18 @@ export interface TaskEventPayload {
 // A prompt Caffold delivered on an agent's behalf: what the block above the
 // message said, and the block as the receiving agent read it.
 export type SentByAgent =
-  | {
+  | ({
       type: "task-prompt";
-      fromTaskId: string;
       requestId: string;
       replyTo?: string;
       header: string;
-    }
-  | {
+    } & ({ fromTaskId: string } | { fromBotId: string }))
+  | ({
       type: "browser-secret-result";
       requestId: string;
       status: "applied" | "expired" | "failed" | "incomplete";
       header: string;
-    }
+    } & ({ fromTaskId: string } | { fromBotId: string }))
   | { type: "worktree-continuation"; instruction: string; header: string };
 
 // One piece of what a tool returned, in the order the agent reported it.

@@ -13,6 +13,7 @@ use crate::agent;
 use crate::agent::{Conversation, Driver};
 use crate::app::error::ApiError;
 use crate::app::tasks::active_list::{ActiveTask, isolates_task, runs_in_managed_worktree};
+use crate::app::tasks::bots;
 use crate::app::tasks::presence::{active_record, archived_record, moved_refusal, refusal};
 use crate::app::tasks::projection::{apply_managed_task_metadata, conversation_from_row};
 use crate::app::tasks::recovery::{
@@ -30,6 +31,7 @@ pub(super) async fn task_delete(
     AxumPath(thread_id): AxumPath<String>,
     request: Option<Json<TaskDeleteRequest>>,
 ) -> Result<Json<TaskDeleteResponse>, ApiError> {
+    bots::require_regular(&state.task_store, &thread_id).await?;
     let _mutation = state.task_sessions.reserve_mutation(&thread_id).await;
     let request = request.map(|Json(request)| request).unwrap_or_default();
     if let Some(managed) = task_store_get(&state, &thread_id).await? {
@@ -158,6 +160,7 @@ pub(super) async fn task_archive(
     State(state): State<TaskState>,
     AxumPath(thread_id): AxumPath<String>,
 ) -> Result<Json<ArchivedTaskRecord>, ApiError> {
+    bots::require_regular(&state.task_store, &thread_id).await?;
     let result = archive_task(&state, &thread_id).await;
     match result {
         Ok(task) => Ok(task),
@@ -265,6 +268,7 @@ pub(super) async fn task_force_archive(
     AxumPath(thread_id): AxumPath<String>,
     Json(request): Json<TaskForceArchiveRequest>,
 ) -> Result<Json<ArchivedTaskRecord>, ApiError> {
+    bots::require_regular(&state.task_store, &thread_id).await?;
     // Own an accepted destructive request even if its browser leaves.
     tokio::spawn(force_archive_task(state, thread_id, request))
         .await
@@ -443,6 +447,7 @@ pub(super) async fn task_restore(
     State(state): State<TaskState>,
     AxumPath(thread_id): AxumPath<String>,
 ) -> Result<Json<TaskRestoreResponse>, ApiError> {
+    bots::require_regular(&state.task_store, &thread_id).await?;
     let _mutation = state.task_sessions.reserve_mutation(&thread_id).await;
     let archived = archived_record(&state.task_store, &thread_id).await?;
     let agent = state.task_runtime.agent_for(&archived).await?;
@@ -499,6 +504,7 @@ pub(super) async fn task_reorder(
     AxumPath(thread_id): AxumPath<String>,
     Json(request): Json<TaskReorderRequest>,
 ) -> Result<Json<TaskReorderResponse>, ApiError> {
+    bots::require_regular(&state.task_store, &thread_id).await?;
     let before_thread_id = request
         .before_thread_id
         .map(|thread_id| thread_id.trim().to_string());
@@ -534,6 +540,7 @@ pub(super) async fn task_pin(
     State(state): State<TaskState>,
     AxumPath(thread_id): AxumPath<String>,
 ) -> Result<Json<TaskPinResponse>, ApiError> {
+    bots::require_regular(&state.task_store, &thread_id).await?;
     change_pin(state, thread_id, true).await
 }
 
@@ -541,6 +548,7 @@ pub(super) async fn task_unpin(
     State(state): State<TaskState>,
     AxumPath(thread_id): AxumPath<String>,
 ) -> Result<Json<TaskPinResponse>, ApiError> {
+    bots::require_regular(&state.task_store, &thread_id).await?;
     change_pin(state, thread_id, false).await
 }
 
@@ -617,6 +625,7 @@ pub(super) async fn task_recovery_recheck(
     State(state): State<TaskState>,
     AxumPath(thread_id): AxumPath<String>,
 ) -> Result<Json<ActiveTaskRecovery>, ApiError> {
+    bots::require_regular(&state.task_store, &thread_id).await?;
     let managed = active_record(&state.task_store, &thread_id).await?;
     let worktree = runs_in_managed_worktree(&state.task_store, &thread_id).await?;
     let connection = require_codex_thread_connection(&state).await?;
@@ -670,6 +679,7 @@ pub(super) async fn task_recovery_restore(
     State(state): State<TaskState>,
     AxumPath(thread_id): AxumPath<String>,
 ) -> Result<Json<TaskRestoreResponse>, ApiError> {
+    bots::require_regular(&state.task_store, &thread_id).await?;
     let managed = active_record(&state.task_store, &thread_id).await?;
     let worktree = runs_in_managed_worktree(&state.task_store, &thread_id).await?;
     let connection = require_codex_thread_connection(&state).await?;
@@ -727,6 +737,7 @@ pub(super) async fn task_recovery_archive(
     State(state): State<TaskState>,
     AxumPath(thread_id): AxumPath<String>,
 ) -> Result<Json<ArchivedTaskRecord>, ApiError> {
+    bots::require_regular(&state.task_store, &thread_id).await?;
     let managed = active_record(&state.task_store, &thread_id).await?;
     let connection = require_codex_thread_connection(&state).await?;
     let thread = match recovery::locate_thread(&connection.client, &thread_id).await? {
@@ -774,6 +785,7 @@ pub(super) async fn task_recovery_remove(
     State(state): State<TaskState>,
     AxumPath(thread_id): AxumPath<String>,
 ) -> Result<Json<TaskDeleteResponse>, ApiError> {
+    bots::require_regular(&state.task_store, &thread_id).await?;
     active_record(&state.task_store, &thread_id).await?;
     let connection = require_codex_thread_connection(&state).await?;
     if !matches!(

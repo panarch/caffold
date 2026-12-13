@@ -359,6 +359,7 @@ test("Escape in a terminal or New Task's directory path gets no editing destinat
   const directoryInput = { id: "directory-input" };
   const composer = { id: "composer" };
   const owner = {
+    mode: "tasks",
     tasksPage: {
       ownsTerminalInput: (element) => element === terminalInput,
       ownsEditingEscape: (element) => element === directoryInput,

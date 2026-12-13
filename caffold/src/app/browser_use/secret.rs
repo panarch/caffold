@@ -300,7 +300,7 @@ mod tests {
             let request = site.request(spec.clone()).await?;
             let (duplicate, notice) = site
                 .host
-                .execute(&site.task.id, BrowserCall::Request(spec))
+                .execute(&site.task.id, None, BrowserCall::Request(spec))
                 .await?;
             let duplicate: serde_json::Value = serde_json::from_str(&duplicate)?;
             assert!(notice.is_none());

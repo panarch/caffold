@@ -243,11 +243,11 @@ test("automatic gap repair preserves selection, scroll anchor, and the composer 
   await client.emit([syncPacket(fixture.latest)]);
   await started.promise;
   try {
-    await page.locator("caffold-task-work-details > details > summary").click();
+    await page.locator("caffold-work-details > details > summary").click();
     // The long turn is one run of commands; folded, it would fit the viewport
     // and leave no scroll offset to preserve.
     const commandRun = page.locator(
-      "caffold-task-work-details caffold-task-run-group > details",
+      "caffold-work-details caffold-run-group > details",
     );
     await commandRun.locator(":scope > summary").click();
     await expect(commandRun).toHaveAttribute("open", "");

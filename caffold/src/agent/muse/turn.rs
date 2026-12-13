@@ -30,7 +30,7 @@ impl MuseClient {
 
     pub(crate) async fn refresh_stale_caffold_tools(&self, task: &str) -> Result<()> {
         let mut b = self.binding(task)?;
-        if b.tools_digest == self.tools()?.digest {
+        if b.tools_digest == self.tools()?.catalog(&b.task_id).digest {
             return Ok(());
         }
 
@@ -46,7 +46,7 @@ impl MuseClient {
     }
 
     async fn reload_tools(&self, c: &Arc<Connection>, b: &mut Binding) -> Result<()> {
-        let tools = self.tools()?;
+        let tools = self.tools()?.catalog(&b.task_id);
         self.reload_tool_session(c, b).await?;
         if !c.tools_connected(b, Some(&tools.names)).await? {
             return Err(tools_unavailable());
@@ -96,7 +96,9 @@ impl MuseClient {
         if !c.tools_connected(&b, None).await? {
             // A stale catalog already had its one refresh attempt before
             // turn admission. Never release a session with background work.
-            if b.tools_digest != self.tools()?.digest || c.background_work(&session).await? {
+            if b.tools_digest != self.tools()?.catalog(&b.task_id).digest
+                || c.background_work(&session).await?
+            {
                 return Err(tools_unavailable());
             }
 

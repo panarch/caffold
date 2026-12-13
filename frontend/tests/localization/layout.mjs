@@ -128,6 +128,7 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
   });
   assert.deepEqual(await navigationLabels(), [
     { label: "Tareas", lines: 1, fits: true },
+    { label: "Bots", lines: 1, fits: true },
     { label: "Notas", lines: 1, fits: true },
     { label: "Ajustes", lines: 1, fits: true },
   ]);

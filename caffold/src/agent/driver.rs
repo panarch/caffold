@@ -16,6 +16,7 @@
 //! application in [`AgentError`], which says only what the application has
 //! ever asked of a failure.
 
+use crate::agent::role::ConversationRole;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 #[cfg(test)]
@@ -568,6 +569,7 @@ impl Driver {
     /// Begin a conversation for work in `cwd`.
     pub(crate) async fn start_conversation(
         &self,
+        role: ConversationRole,
         cwd: &str,
         options: &AcceptedTurnOptions,
     ) -> Result<StartedConversation, AgentError> {
@@ -576,14 +578,14 @@ impl Driver {
                 let AgreedTurnOptions::Codex(agreed) = &options.agreed else {
                     return Err(mismatched_agent());
                 };
-                client.begin_conversation(cwd, agreed).await
+                client.begin_conversation(role, cwd, agreed).await
             }
             Self::Claude(client) => {
                 let AgreedTurnOptions::Claude(agreed) = &options.agreed else {
                     return Err(mismatched_agent());
                 };
                 client
-                    .begin_conversation(cwd, agreed, &options.applied)
+                    .begin_conversation(role, cwd, agreed, &options.applied)
                     .await
             }
             Self::Grok(client) => {
@@ -591,7 +593,7 @@ impl Driver {
                     return Err(mismatched_agent());
                 };
                 client
-                    .begin_conversation(cwd, agreed, &options.applied)
+                    .begin_conversation(role, cwd, agreed, &options.applied)
                     .await
             }
             Self::Antigravity(client) => {
@@ -599,19 +601,19 @@ impl Driver {
                     return Err(mismatched_agent());
                 };
 
-                Ok(client.start_conversation(cwd, agreed).await?)
+                Ok(client.start_conversation_for(role, cwd, agreed).await?)
             }
             Self::Copilot(client) => {
                 let AgreedTurnOptions::Copilot(agreed) = &options.agreed else {
                     return Err(mismatched_agent());
                 };
-                client.start_conversation(cwd, agreed).await
+                client.start_conversation_for(role, cwd, agreed).await
             }
             Self::Muse(client) => {
                 let AgreedTurnOptions::Muse(agreed) = &options.agreed else {
                     return Err(mismatched_agent());
                 };
-                client.start_conversation(cwd, agreed).await
+                client.start_conversation_for(role, cwd, agreed).await
             }
         }
     }
@@ -638,6 +640,7 @@ impl Driver {
 
     /// Clean up a failed creation without hiding the error that prevented the claim.
     pub(crate) async fn discard_unclaimed_conversation(&self, id: &str) {
+        self.forget_role(id);
         let result = match self {
             Self::Codex(client) => client.archive_thread(id).await.map_err(AgentError::from),
             Self::Claude(claude) => claude
@@ -1337,6 +1340,17 @@ impl Driver {
         }
     }
 
+    pub(crate) fn forget_role(&self, id: &str) {
+        match self {
+            Self::Codex(client) => client.forget_role(id),
+            Self::Copilot(client) => client.forget_role(id),
+            Self::Antigravity(client) => client.forget_role(id),
+            Self::Claude(client) => client.client.bots.forget(id),
+            Self::Grok(client) => client.forget_role(id),
+            Self::Muse(client) => client.forget_role(id),
+        }
+    }
+
     pub(crate) async fn forget_deleted_conversation(
         &self,
         conversation_id: &str,
@@ -1531,7 +1545,7 @@ mod tests {
 
         let error = client
             .driver()
-            .start_conversation("/tmp", &accepted)
+            .start_conversation(ConversationRole::Task, "/tmp", &accepted)
             .await
             .err()
             .unwrap();

@@ -4,6 +4,7 @@ use super::{
     ClaudeClient, ClaudeError, ClaudeTurnOptions, WorkingDirectoryMove, claude_runs_fast,
     claude_speed, claude_turn_options,
 };
+use crate::agent::role::ConversationRole;
 use crate::agent::{
     AgentError, ApprovalDecision, Conversation, ConversationItem, ItemKind, OpenedConversation,
     PromptImage, ThreadStatus, TurnOptions, TurnRejected, TurnState,
@@ -81,13 +82,14 @@ impl ClaudeConversation {
 
     pub(in crate::agent) async fn begin_conversation(
         &self,
+        role: ConversationRole,
         cwd: &str,
         agreed: &ClaudeTurnOptions,
         applied: &TurnOptions,
     ) -> Result<StartedConversation, AgentError> {
         let conversation = self
             .client
-            .start_conversation(cwd, self.config_dir.as_deref(), agreed)
+            .start_conversation_for(role, cwd, self.config_dir.as_deref(), agreed)
             .await?;
 
         Ok(StartedConversation {

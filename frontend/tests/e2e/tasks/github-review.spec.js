@@ -1981,7 +1981,7 @@ test("starts a Task from a Section-scoped GitHub Issue", { tag: "@server-steady"
   const dialog = page.locator("caffold-github-task-start-dialog caffold-form-dialog");
   await expect(dialog).toBeVisible();
   await expect.poll(() =>
-    dialog.locator("caffold-task-turn-options").evaluate((options) =>
+    dialog.locator("caffold-turn-options").evaluate((options) =>
       options.submissionOptions()
     )
   ).toMatchObject({
@@ -2053,7 +2053,7 @@ test("names the tools a Claude Task actually has in its issue setup prompt", { t
   const dialog = page.locator("caffold-github-task-start-dialog caffold-form-dialog");
   await expect(dialog).toBeVisible();
   await expect.poll(() =>
-    dialog.locator("caffold-task-turn-options").evaluate((options) =>
+    dialog.locator("caffold-turn-options").evaluate((options) =>
       options.submissionOptions()
     )
   ).toMatchObject({ model: "claude-opus-5", provider: "claude" });
@@ -2116,7 +2116,7 @@ test("names the tools a Grok Task actually has in its issue setup prompt", { tag
   const dialog = page.locator("caffold-github-task-start-dialog caffold-form-dialog");
   await expect(dialog).toBeVisible();
   await expect.poll(() =>
-    dialog.locator("caffold-task-turn-options").evaluate((options) =>
+    dialog.locator("caffold-turn-options").evaluate((options) =>
       options.submissionOptions()
     )
   ).toMatchObject({ model: "grok-4.5", provider: "grok" });

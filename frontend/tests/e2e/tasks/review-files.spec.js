@@ -1623,7 +1623,7 @@ test("reveals a conversation link's corrected file in Files after Review showed 
     await taskScenario.seedCompletedTask();
     await page.goto(`/tasks/${taskScenario.threadId}`);
     const tasksPage = page.locator("caffold-tasks-page");
-    const answer = tasksPage.locator(".task-assistant-message caffold-task-markdown");
+    const answer = tasksPage.locator(".task-assistant-message caffold-markdown");
     const navigator = tasksPage.locator("caffold-task-review caffold-file-navigator");
 
     await answer.getByRole("link", { name: "Planner source", exact: true }).click();
