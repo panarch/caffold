@@ -457,12 +457,8 @@ export class CaffoldMarkdown extends CaffoldElement {
     const fragment = document.createDocumentFragment();
     fragment.append(raw);
     const codeBlocks = collectCodeBlocks(fragment);
-    const internalLinks = applyLocalFileLinks(
-      fragment,
-      this.threadId,
-      this.fileLinks,
-    );
-    sanitizeChildren(fragment, internalLinks);
+    applyLocalFileLinks(fragment, this.threadId, this.fileLinks);
+    sanitizeChildren(fragment);
     setMarkdownDirection(fragment);
     decorateCodeElements(fragment);
     wrapTables(fragment);
@@ -901,10 +897,7 @@ function sameShell(before: Element, after: Element) {
   );
 }
 
-function sanitizeChildren(
-  parent: Element | DocumentFragment,
-  internalLinks = new Set<Element>(),
-) {
+function sanitizeChildren(parent: Element | DocumentFragment) {
   for (const element of [...parent.children]) {
     const tagName = element.localName;
     if (FORBIDDEN_ELEMENTS.has(tagName)) {
@@ -912,7 +905,7 @@ function sanitizeChildren(
       continue;
     }
 
-    sanitizeChildren(element, internalLinks);
+    sanitizeChildren(element);
     if (!ALLOWED_ELEMENTS.has(tagName)) {
       element.replaceWith(...element.childNodes);
       continue;
@@ -925,7 +918,7 @@ function sanitizeChildren(
 
     sanitizeAttributes(element);
     if (tagName === "a") {
-      sanitizeLink(element, internalLinks.has(element));
+      sanitizeLink(element);
     }
   }
 }
@@ -960,7 +953,7 @@ function sanitizeAttributes(element: Element) {
   }
 }
 
-function sanitizeLink(element: Element, internal = false) {
+function sanitizeLink(element: Element) {
   const href = element.getAttribute("href") ?? "";
   if (!isSafeUrl(href)) {
     element.removeAttribute("href");
@@ -968,15 +961,10 @@ function sanitizeLink(element: Element, internal = false) {
     return;
   }
 
-  const route = parseLinkRoute(href);
-  if (internal || route?.kind === "notes" || route?.browser) {
-    element.removeAttribute("target");
-    element.removeAttribute("rel");
-    return;
+  if (!parseLinkRoute(href)) {
+    element.setAttribute("target", "_blank");
+    element.setAttribute("rel", "noreferrer");
   }
-
-  element.setAttribute("target", "_blank");
-  element.setAttribute("rel", "noreferrer");
 }
 
 function applyLocalFileLinks(
@@ -986,19 +974,18 @@ function applyLocalFileLinks(
 ) {
   const normalizedThreadId = threadId.trim();
   if (!normalizedThreadId) {
-    return new Set<Element>();
+    return;
   }
   const candidates = [...parent.querySelectorAll("a[href]")]
     .map((element) => ({ element, target: element.getAttribute("href") ?? "" }))
     .filter(({ target }) => isLocalFileCandidate(target));
   if (!candidates.length) {
-    return new Set<Element>();
+    return;
   }
 
   const resultByTarget = new Map(
     resolvedLinks.map((result) => [result.target, result]),
   );
-  const internalLinks = new Set<Element>();
   for (const { element, target } of candidates) {
     const result = resultByTarget.get(target);
     if (!result?.taskRelativePath) {
@@ -1019,9 +1006,7 @@ function applyLocalFileLinks(
         baseRef: "",
       }),
     );
-    internalLinks.add(element);
   }
-  return internalLinks;
 }
 
 function isLocalFileCandidate(value: string) {

@@ -1847,6 +1847,16 @@ HTML reaches Markdown's sanitizer only as the elements it keeps or unwraps,
 with the attributes it keeps; Words drops other raw HTML elements, and the
 text of an HTML block made of them goes with them.
 
+Task and Bot conversations use the same Markdown renderer. Like the server,
+it excludes Caffold paths such as `/tasks`, `/bots`, and `/notes` from file
+resolution. It leaves native links without `target` when `parseLinkRoute`
+recognizes a root-relative path, including links to other conversations, Review,
+[Browser view](#browser-view), Notes, and Settings.
+The App Shell handles a click or Action Hint in the current document under
+the [History policy](navigation.md#history-policy). Resolved file links
+follow the same rule after Markdown turns them into Review paths. External
+web links and paths such as `/api/health` open in a new tab.
+
 Conversation mounts `conversation/components/approval.ts` for each pending
 normalized approval. Approval owns its card DOM, request-error presentation,
 styles, decision intents, Action Hint scope, and command/argument scroll
@@ -2879,18 +2889,12 @@ name. That route reads the Note from the store and answers its Markdown as a
 and `.md` added, so the server alone names the file. For an empty Note the
 link has no address and is marked as a disabled link.
 
-A link to a Note opens in place wherever Caffold renders Markdown. Task
-Markdown and the shared Markdown Preview keep a link whose href
-`parseLinkRoute` reads as a Notes route as a native link without `target`, so
-following it, by pointer or Action Hint, is the App Shell's native-link
-navigation under the [History policy](navigation.md#history-policy). A link in
+A link to a Note opens in place in a [conversation](#conversation) or
+the shared Markdown Preview. Of relative links, the preview keeps only
+those that `parseLinkRoute` reads as Notes routes. A link in
 either pane of a pair opens that Note alone. The code-block Markdown preview
 and Current Plan document dialogs close when Task Detail is left, so a link
-followed from either leaves no dialog open. Task Markdown counts `/notes` and `/bots` paths
-among the Caffold paths it never treats as files, as the server's file-link
-resolution does. Links to Notes and [Browser view](#browser-view) stay in the
-current tab. Task Markdown opens other Caffold paths in a new tab. The Markdown
-Preview keeps no other relative link.
+followed from either leaves no dialog open.
 
 ## Settings
 
@@ -3156,6 +3160,25 @@ frontend/
 |       |-- codex-status/...
 |       |-- task-store-status.ts
 |       |-- task-store-status/...
+|       |-- components/(conversation)/
+|       |   |-- conversation-pane.ts
+|       |   `-- conversation-pane/components/
+|       |       |-- conversation.ts
+|       |       |-- conversation/reading-position.ts
+|       |       |-- conversation/components/
+|       |       |   |-- thinking.ts
+|       |       |   |-- markdown.ts
+|       |       |   |-- command-dialog.ts
+|       |       |   |-- tool-call-dialog.ts
+|       |       |   |-- agent-message-dialog.ts
+|       |       |   |-- markdown-preview-dialog.ts
+|       |       |   |-- mermaid-preview-dialog.ts
+|       |       |   `-- code-block.ts
+|       |       |-- follow-up-composer-dock.ts
+|       |       |-- current-plan.ts
+|       |       `-- current-plan/
+|       |           |-- model.ts
+|       |           `-- components/document-dialog.ts
 |       |-- notes/
 |       |   |-- layout.ts
 |       |   |-- layout/selection.ts
@@ -3212,27 +3235,9 @@ frontend/
 |               |       |-- summary.ts
 |               |       |-- summary/components/info/components/task-fork-dialog.ts
 |               |       |-- summary/components/info/components/force-archive-dialog.ts
+|               |       |-- handoff-dialog.ts
 |               |       |-- task-detail-notice.ts
-|               |       |-- task-detail-notice/components/broken-delete-dialog.ts
-|               |       |-- conversation-pane.ts
-|               |       `-- conversation-pane/components/
-|               |           |-- conversation.ts
-|               |           |-- conversation/reading-position.ts
-|               |           |-- conversation/components/
-|               |           |   |-- thinking.ts
-|               |           |   |-- markdown.ts
-|               |           |   |-- command-dialog.ts
-|               |           |   |-- tool-call-dialog.ts
-|               |           |   |-- agent-message-dialog.ts
-|               |           |   |-- markdown-preview-dialog.ts
-|               |           |   |-- mermaid-preview-dialog.ts
-|               |           |   `-- code-block.ts
-|               |           |-- follow-up-composer-dock.ts
-|               |           |-- handoff-dialog.ts
-|               |           |-- current-plan.ts
-|               |           `-- current-plan/
-|               |               |-- model.ts
-|               |               `-- components/document-dialog.ts
+|               |       `-- task-detail-notice/components/broken-delete-dialog.ts
 |               |-- (section)/
 |               |   |-- layout.ts
 |               |   `-- components/
@@ -3288,9 +3293,9 @@ Parenthesized directories are pathless ownership nodes. A directory with its
 own `page.ts`, such as Global New or Git Compare, remains a leaf surface.
 Routed `page.ts` and `layout.ts` files register the page or layout owner they
 represent; child Web Components use the nearest `components/` namespace. Names
-describe the current owner and role: Task-only Conversation and Command stay
-below `(task)`; shared review and repository domains are siblings below
-`(detail)`; reusable leaves stay outside `pages`.
+describe the current owner and role. Tasks and Bots share Conversation and
+Command under `components/(conversation)`. Shared review and repository
+domains are siblings below `(detail)`. Reusable leaves stay outside `pages`.
 
 Within the Task navigator, `caffold-task-navigator` owns the header's Task list
 actions menu, which opens New Task or selects the exclusive Task or Section
