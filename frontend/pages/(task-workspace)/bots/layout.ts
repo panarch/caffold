@@ -61,6 +61,11 @@ export class CaffoldBotsPage extends CaffoldElement {
       this.fresh.value?.open(this.blocked);
   }
 
+  // A browser URL alone does not guarantee that the bot is still available.
+  get browserOpen() {
+    return this.detail.value?.browserOpen ?? false;
+  }
+
   prepareRoute(route: ParsedRoute) {
     if (this.selected?.botId !== route.botId) this.preview.value?.dismiss();
     this.selected = route;

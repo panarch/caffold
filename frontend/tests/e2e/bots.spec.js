@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   activateActionHintIntoPopover,
   actionHintDialog,
+  enterActionHints,
   popoverActionHintDialog,
 } from "./support/action-hints.js";
 import { AGENT_MODELS_ROUTE, fulfillAgentModels } from "./support/agent-catalog-fixture.js";
@@ -754,7 +755,7 @@ test(
 );
 
 test(
-  "a bot browser uses its conversation stream and preserves the draft when folded",
+  "a bot browser fills the workspace and preserves the conversation draft when folded",
   { tag: ["@all-viewports", "@webkit"] },
   async ({ page, context }, testInfo) => {
     const site = await context.newPage();
@@ -770,6 +771,15 @@ test(
     await emitTaskDetailBootstrap(page, { ...detail, browserPrepared: true });
     const view = page.locator("caffold-browser-view");
     await expect(view.locator("img")).toBeVisible();
+    const workspace = page.locator("caffold-task-workspace");
+    await captureReviewScreenshot(page, testInfo, "bot-browser-watch");
+    expect(await view.boundingBox()).toEqual(await workspace.boundingBox());
+    await expect(workspace.locator(".task-workspace-master-pane")).toBeHidden();
+    await expect(workspace.locator(".task-workspace-master-detail > caffold-pane-resizer")).toBeHidden();
+    await expect(workspace.locator("caffold-task-workspace-navigation")).toBeHidden();
+    await expect(workspace.locator(".task-workspace-route-controls")).toBeHidden();
+    await expect(workspace.locator("caffold-bot-header")).toBeHidden();
+
     const card = page.locator("caffold-bot-detail caffold-floating-conversation");
     const open = card.getByRole("button", { name: /Show the conversation/ });
     await open.click();
@@ -783,7 +793,78 @@ test(
     await card.getByRole("button", { name: "Fold the conversation" }).click();
     await view.getByRole("button", { name: "Close", exact: true }).click();
     await expect(page).toHaveURL(`/bots/${botId}`);
+    await expect(workspace.locator("caffold-bot-header")).toBeVisible();
     await expect(draft).toHaveValue("Check this changelog");
+  },
+);
+
+test(
+  "opening the browser from Bot details preserves the list width and collapse choice",
+  { tag: ["@desktop", "@foldable"] },
+  async ({ page }) => {
+    await page.routeWebSocket(`**/api/tasks/${threadId}/browser/stream*`, (socket) => {
+      socket.send(JSON.stringify({ kind: "empty", request: null }));
+    });
+    await page.goto(`/bots/${botId}`);
+    await emitTaskDetailBootstrap(page, { ...detail, browserPrepared: true });
+    const list = page.locator(".task-workspace-master-pane");
+    const divider = page.locator(".task-workspace-master-detail > caffold-pane-resizer");
+    const toggle = page.locator(".task-workspace-side-pane-toggle");
+    const info = page.getByRole("button", { name: "Bot details" });
+    const link = page.getByRole("link", { name: "View browser" });
+    const view = page.locator("caffold-browser-view");
+    await divider.press("Home");
+    await expect(divider).toHaveAttribute("aria-valuenow", "280");
+    const size = await list.boundingBox();
+
+    await info.click();
+    await link.click();
+    await expect(view.getByText("There are no open tabs.")).toBeVisible();
+    await expect(list).toBeHidden();
+    const hints = await enterActionHints(page);
+    await expect(hints.getByRole("button", { name: / — Close$/ })).toBeVisible();
+    await expect(hints.getByRole("button", { name: /navigation pane/ })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".task-workspace-surface")).toBeFocused();
+    await page.keyboard.press("Meta+KeyB");
+    await view.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(await list.boundingBox()).toEqual(size);
+
+    await toggle.click();
+    await expect(list).toBeHidden();
+    await info.click();
+    await link.click();
+    await expect(view).toBeVisible();
+    await expect(toggle).toBeHidden();
+    await page.keyboard.press("Control+Shift+KeyB");
+    await page.goBack();
+    await expect(info).toBeVisible();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(list).toBeHidden();
+  },
+);
+
+test(
+  "removing the bot while watching its browser restores workspace navigation",
+  { tag: ["@desktop", "@phone"] },
+  async ({ page }, testInfo) => {
+    await page.routeWebSocket(`**/api/tasks/${threadId}/browser/stream*`, (socket) => {
+      socket.send(JSON.stringify({ kind: "empty", request: null }));
+    });
+    await page.goto(`/bots/${botId}/browser`);
+    await emitTaskDetailBootstrap(page, { ...detail, browserPrepared: true });
+    const view = page.locator("caffold-browser-view");
+    await expect(view).toBeVisible();
+    await page.evaluate(() => window.__botListSource.emit("bot-list-snapshot", []));
+    await expect(page.locator("caffold-bot-detail").getByRole("alert")).toBeVisible();
+    await expect(view).toBeHidden();
+    if (testInfo.project.name === "phone") {
+      await page.locator(".task-workspace-back").click();
+      await expect(page).toHaveURL(`/bots/${botId}`);
+      await page.locator(".task-workspace-back").click();
+    }
+    await expect(page.locator("caffold-bot-navigator")).toBeVisible();
   },
 );
 

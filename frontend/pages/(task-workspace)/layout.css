@@ -152,30 +152,13 @@
   user-select: none;
 }
 
-:host(
-    [data-workspace-mode="tasks"][data-tasks-view="detail"][data-task-detail-presentation="code"]
-  )
-  .task-workspace-master-pane,
-:host(
-    [data-workspace-mode="tasks"][data-tasks-view="detail"][data-task-detail-presentation="code"]
-  )
+:host([data-workspace-detail-full-width])
+  .task-workspace-master-detail
+  > caffold-task-workspace-navigation,
+:host([data-workspace-detail-full-width]) .task-workspace-master-pane,
+:host([data-workspace-detail-full-width])
   .task-workspace-master-detail
   > caffold-pane-resizer,
-:host(
-    [data-workspace-mode="tasks"][data-tasks-view="detail"][data-task-detail-presentation="code"]
-  )
-  .task-workspace-master-detail
-  > caffold-task-workspace-navigation {
-  display: none;
-}
-
-:host(
-    [data-workspace-mode="tasks"][data-tasks-view="detail"][data-task-detail-presentation="code"]
-  )
-  .task-workspace-master-detail {
-  grid-template-columns: minmax(0, 1fr);
-}
-
 :host([data-side-pane-collapsed]) .task-workspace-master-pane,
 :host([data-side-pane-collapsed])
   .task-workspace-master-detail
@@ -183,6 +166,7 @@
   display: none;
 }
 
+:host([data-workspace-detail-full-width]) .task-workspace-master-detail,
 :host([data-side-pane-collapsed]) .task-workspace-master-detail {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -225,10 +209,8 @@
   gap: var(--task-workspace-route-control-gap);
 }
 
-/* They stand on the Detail header, so they leave when the terminal takes its
-   height. */
-:host([data-workspace-mode="tasks"][data-task-detail-header-hidden])
-  > .task-workspace-route-controls {
+/* Browser view has its own header. The terminal can also hide Detail's. */
+:host([data-workspace-detail-header-hidden]) > .task-workspace-route-controls {
   display: none;
 }
 
