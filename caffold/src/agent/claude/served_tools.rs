@@ -257,7 +257,7 @@ fn tool_ask_for(
 #[cfg(test)]
 mod tests {
     use crate::agent::notes_tools::NoteContent;
-    use crate::agent::task_management_tools::PromptTarget;
+    use crate::agent::task_management_tools::{MembershipAction, PromptTarget};
 
     use serde_json::json;
 
@@ -304,6 +304,11 @@ mod tests {
             mcp_response_in(&listed)["result"]["tools"][0]["name"],
             "rename_current_task"
         );
+        let tools = mcp_response_in(&listed)["result"]["tools"]
+            .as_array()
+            .unwrap();
+        assert!(!tools.iter().any(|t| t["name"] == "archive_task"));
+        assert!(!tools.iter().any(|t| t["name"] == "restore_task"));
     }
 
     #[tokio::test]
@@ -323,6 +328,8 @@ mod tests {
             .unwrap();
         assert_eq!(rename["_meta"]["anthropic/alwaysLoad"], true);
         assert!(!tools.iter().any(|t| t["name"] == "isolate_current_task"));
+        assert!(tools.iter().any(|t| t["name"] == "archive_task"));
+        assert!(tools.iter().any(|t| t["name"] == "restore_task"));
 
         let message = json!({"params": {"name": "read_current_bot_name"}});
         let ask = tool_ask_for(ConversationRole::Bot, &message, "agent-2", &json!(2)).unwrap();
@@ -334,6 +341,39 @@ mod tests {
         let message =
             json!({"params": {"name": "rename_current_task", "arguments":{"name":"ignored"}}});
         assert!(tool_ask_for(ConversationRole::Bot, &message, "agent-4", &json!(4)).is_err());
+    }
+
+    #[test]
+    fn only_a_bot_can_request_membership_changes_through_claude() {
+        let archive = json!({"params":{"name":"archive_task","arguments":{"taskId":"T"}}});
+        let denied = tool_ask_for(ConversationRole::Task, &archive, "a", &json!(1));
+        assert!(denied.is_err());
+        let ask = tool_ask_for(ConversationRole::Bot, &archive, "b", &json!(2)).unwrap();
+        let AskedTool::ManageTask(call) = ask.asked else {
+            panic!("expected an archive request");
+        };
+        assert_eq!(
+            *call,
+            TaskManagementCall::ChangeMembership {
+                action: MembershipAction::Archive,
+                task_id: "T".into(),
+            }
+        );
+
+        let restore = json!({"params":{"name":"restore_task","arguments":{"taskId":"T"}}});
+        let denied = tool_ask_for(ConversationRole::Task, &restore, "c", &json!(3));
+        assert!(denied.is_err());
+        let ask = tool_ask_for(ConversationRole::Bot, &restore, "d", &json!(4)).unwrap();
+        let AskedTool::ManageTask(call) = ask.asked else {
+            panic!("expected a restore request");
+        };
+        assert_eq!(
+            *call,
+            TaskManagementCall::ChangeMembership {
+                action: MembershipAction::Restore,
+                task_id: "T".into(),
+            }
+        );
     }
 
     #[tokio::test]

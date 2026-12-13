@@ -123,12 +123,7 @@ pub(super) async fn task_store_archive(
     state: &TaskState,
     thread_id: &str,
 ) -> Result<Option<ManagedTask>, ApiError> {
-    let store = state.task_store.clone();
-    let thread_id = thread_id.to_string();
-    tokio::task::spawn_blocking(move || store.archive(&thread_id, now_ms()))
-        .await
-        .map_err(task_store_join_error)?
-        .map_err(task_store_api_error)
+    state.lifecycle.archive_record(thread_id).await
 }
 
 #[derive(Clone, Copy)]

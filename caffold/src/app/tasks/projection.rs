@@ -192,6 +192,19 @@ pub(in crate::app::tasks) fn task_activity_ms(task: &TaskRecord) -> u64 {
         .unwrap_or_else(|| task.updated_ms.max(task.created_ms))
 }
 
+pub(in crate::app::tasks) fn managed_task_record(
+    fs: &RootedFs,
+    store: &TaskStore,
+    conversation: Conversation,
+) -> Result<TaskRecord, ApiError> {
+    let (conversation, resolved) = project_managed_worktree_cwd(fs, store, conversation)?;
+    Ok(task_record_from_conversation(
+        &conversation,
+        &[],
+        resolved.as_ref(),
+    ))
+}
+
 /// Point a conversation at the worktree Caffold moved it into.
 ///
 /// An agent reports the directory it was started in, which is no longer where

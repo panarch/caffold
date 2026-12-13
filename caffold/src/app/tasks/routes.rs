@@ -18,7 +18,6 @@ use axum::extract::Query;
 use axum::extract::State;
 mod agent;
 mod antigravity;
-mod archived;
 mod bots;
 mod browser;
 mod claude;
@@ -36,8 +35,8 @@ mod sections;
 mod store;
 mod uploads;
 
+use super::archived::ArchivedTaskRecord;
 use agent::{agent_installations, agent_models, agent_permissions};
-use archived::ArchivedTaskRecord;
 #[cfg(test)]
 use commands::managed_task_from_task_record;
 use commands::{create_task, task_approval, task_interrupt, task_prompt};

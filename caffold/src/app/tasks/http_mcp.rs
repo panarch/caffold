@@ -325,7 +325,10 @@ mod tests {
             events::TaskEvents,
             routes::router,
             sessions::TaskSessions,
-            test_support::{task_state_with_codex_client, task_state_with_grok},
+            test_support::{
+                manage_test_thread, task_state_with_codex_client, task_state_with_grok,
+                task_thread_list,
+            },
         },
         fs::RootedFs,
         task_store::{ManagedTask, RunBy, TaskStore},
@@ -2085,6 +2088,107 @@ mod tests {
         let call = json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}});
         let result = response_json(bound_request(&host, &session, call).await).await;
         assert_eq!(result["result"]["isError"], true);
+    }
+
+    #[tokio::test]
+    async fn a_regular_session_cannot_discover_or_call_archive_and_restore() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(vec![]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, "caller", root.path()).await;
+        let host = memory_host("http://127.0.0.1:5177".into());
+        host.attach_runtime(state.task_runtime);
+        let session = bind_thread(&host, "caller").await;
+
+        let list = json!({"jsonrpc":"2.0","id":1,"method":"tools/list"});
+        let result = response_json(bound_request(&host, &session, list).await).await;
+        let tools = result["result"]["tools"].as_array().unwrap();
+        assert!(!tools.iter().any(|tool| tool["name"] == "archive_task"));
+        assert!(!tools.iter().any(|tool| tool["name"] == "restore_task"));
+
+        let archive = json!({"jsonrpc":"2.0","id":2,"method":"tools/call",
+            "params":{"name":"archive_task","arguments":{"taskId":"caller"}}});
+        let result = response_json(bound_request(&host, &session, archive).await).await;
+        assert_eq!(result["result"]["isError"], true);
+        assert_eq!(
+            result["result"]["content"][0]["text"],
+            "Only bots can call archive_task."
+        );
+
+        let restore = json!({"jsonrpc":"2.0","id":3,"method":"tools/call",
+            "params":{"name":"restore_task","arguments":{"taskId":"caller"}}});
+        let result = response_json(bound_request(&host, &session, restore).await).await;
+        assert_eq!(result["result"]["isError"], true);
+        assert_eq!(
+            result["result"]["content"][0]["text"],
+            "Only bots can call restore_task."
+        );
+        assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_bot_archives_and_restores_the_same_task_by_id_over_mcp() {
+        let root = tempfile::tempdir().unwrap();
+        let list = task_thread_list("worker", root.path());
+        let thread = &list["data"][0];
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/read", json!({"thread":thread})),
+            MockCodexResponse::ok("thread/archive", json!({})),
+            MockCodexResponse::ok("thread/unarchive", json!({"thread":thread})),
+            MockCodexResponse::ok("thread/list", list),
+        ]);
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        manage_test_thread(&state, "worker", root.path()).await;
+        let bot = ManagedTask::new("bot-session", RunBy::Codex, None, None, None);
+        state
+            .task_store
+            .transaction(|tables| {
+                tables.insert_managed_task(&bot)?;
+                tables.insert_bot("bot", "bot-session")
+            })
+            .unwrap();
+        let host = memory_host("http://127.0.0.1:5177".into());
+        host.bindings.bots.register("bot-session");
+        host.attach_runtime(state.task_runtime);
+        let session = bind_thread(&host, "bot-session").await;
+
+        let list = json!({"jsonrpc":"2.0","id":1,"method":"tools/list"});
+        let result = response_json(bound_request(&host, &session, list).await).await;
+        let tools = result["result"]["tools"].as_array().unwrap();
+        let archive = tools.iter().find(|t| t["name"] == "archive_task").unwrap();
+        assert_eq!(
+            archive["inputSchema"],
+            json!({
+                "type":"object","required":["taskId"],"additionalProperties":false,
+                "properties":{"taskId":{"type":"string","minLength":1}}
+            })
+        );
+        let restore = tools.iter().find(|t| t["name"] == "restore_task").unwrap();
+        assert_eq!(restore["inputSchema"], archive["inputSchema"]);
+
+        let call = async |id: u64, name: &str, arguments: Value| -> Value {
+            let request = json!({"jsonrpc":"2.0","id":id,"method":"tools/call",
+                "params":{"name":name,"arguments":arguments}});
+            let response = response_json(bound_request(&host, &session, request).await).await;
+            assert_eq!(response["result"]["isError"], false, "{response}");
+            serde_json::from_str(response["result"]["content"][0]["text"].as_str().unwrap())
+                .unwrap()
+        };
+        let archived = call(2, "archive_task", json!({"taskId":"worker"})).await;
+        assert_eq!(archived, json!({"taskId":"worker","archived":true}));
+        assert!(state.task_store.get_archived("worker").unwrap().is_some());
+
+        let active = call(3, "list_tasks", json!({})).await;
+        assert_eq!(active["tasks"], json!([]));
+
+        let restored = call(4, "restore_task", json!({"taskId":"worker"})).await;
+        assert_eq!(restored, json!({"taskId":"worker","archived":false}));
+        assert!(state.task_store.get_archived("worker").unwrap().is_none());
+
+        let active = call(5, "list_tasks", json!({})).await;
+        assert_eq!(active["tasks"].as_array().unwrap().len(), 1);
+        assert_eq!(active["tasks"][0]["taskId"], "worker");
     }
 
     #[tokio::test]

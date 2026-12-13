@@ -537,7 +537,7 @@ fn session_environment(config_dir: Option<&str>) -> BTreeMap<String, String> {
 #[cfg(test)]
 mod tests {
     use super::super::{ClaudeClient, ClaudeRuntimeEvent, ClaudeTurnOptions, protocol, status_of};
-    use super::WorkingDirectoryMove;
+    use super::{ConversationRole, SessionStart, WorkingDirectoryMove, session_argv};
     use crate::agent::CAFFOLD_SESSION_INSTRUCTIONS;
     use crate::agent::{
         AgentCommand, SessionEventKind, ThreadActiveFlag, ThreadStatus, TurnStatus,
@@ -549,6 +549,32 @@ mod tests {
     use super::super::test_support::*;
 
     use super::super::test_support::written_conversation;
+
+    #[test]
+    fn only_bot_sessions_grant_archive_and_restore_tools() {
+        let bot = session_argv(
+            SESSION,
+            ConversationRole::Bot,
+            SessionStart::Fresh,
+            &options("opus"),
+        );
+        let grants = bot
+            .windows(2)
+            .filter(|pair| pair[0] == "--allowedTools")
+            .map(|pair| pair[1].as_str())
+            .collect::<Vec<_>>();
+        assert!(grants.contains(&"mcp__caffold__archive_task"));
+        assert!(grants.contains(&"mcp__caffold__restore_task"));
+
+        let task = session_argv(
+            SESSION,
+            ConversationRole::Task,
+            SessionStart::Fresh,
+            &options("opus"),
+        );
+        assert!(!task.iter().any(|arg| arg == "mcp__caffold__archive_task"));
+        assert!(!task.iter().any(|arg| arg == "mcp__caffold__restore_task"));
+    }
 
     #[tokio::test]
     async fn a_session_asks_claude_to_report_activity_changes() {

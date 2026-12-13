@@ -1138,6 +1138,11 @@ Task tools reject a Bot's underlying conversation ID.
 | `create_task` | `sectionId`, optional `title`, `provider`, `model`, `effort`, `speed`, `permissionMode` | A new, empty Task and its applied selection. The Section's settings supply defaults. With no Section selection, the caller's agent and model are preferred. |
 | `send_bot_prompt` | `botId`, `prompt`, optional `replyTo` and new-turn settings | Delivery details with `botId` and `botPath`. |
 | `send_task_prompt` | `taskId`, `prompt`, optional `replyTo`, `model`, `effort`, `speed`, `permissionMode` | The request ID, sender, recipient and accepted turn and message IDs. A new turn also returns the applied settings. |
+| `archive_task` (Bots only) | `taskId` | Archives one regular Task and returns `{taskId, archived: true}`. |
+| `restore_task` (Bots only) | `taskId` | Returns the Task to the active list with `{taskId, archived: false}`. |
+
+Both tools use the [ordinary archive and restore rules](#archive-and-permanent-deletion).
+A Bot can restore a Task by its original ID regardless of who archived it.
 
 Use a Section ID to inspect the choices before creating a Task, or a Task ID to
 use its provider and working directory. A provider-only query uses the caller's

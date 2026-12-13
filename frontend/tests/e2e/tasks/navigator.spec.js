@@ -961,6 +961,60 @@ test("hydrates a cached Task with the task-list stream bootstrap snapshot", { ta
   expect(reads).toBe(1);
 });
 
+test("a Task restored elsewhere leaves the loaded Archived list", { tag: "@server-changes" }, async ({ page }) => {
+  await installEventSourceMock(page, { sourceKey: "__placements", autoOpen: true });
+  await mockAgentModels(page);
+  const task = initialNavigatorTask("restored", "Restored by a Bot");
+  await installTaskLists(page, { archived: [task] });
+  await page.goto("/tasks");
+  const archived = page.locator('.task-archived-row[data-thread-id="restored"]');
+  await expect(archived).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Boolean(window.__placements))).toBe(true);
+
+  await page.evaluate((task) => {
+    window.__placements.emit("task-placed-at-top", {
+      task,
+      placement: {
+        section: { id: "home", name: "Home", repository: false },
+        beforeThreadId: null,
+        beforeSectionId: null,
+      },
+    });
+  }, activeListTask(task));
+  await expect(page.locator('.task-row[data-thread-id="restored"]')).toBeVisible();
+  await expect(archived).toHaveCount(0);
+});
+
+test("an earlier Archived response cannot bring back a restored Task", { tag: "@server-changes" }, async ({ page }) => {
+  await installEventSourceMock(page, { sourceKey: "__placements", autoOpen: true });
+  await mockAgentModels(page);
+  const task = initialNavigatorTask("restored", "Restored by a Bot");
+  const retained = initialNavigatorTask("retained", "Still archived");
+  const gates = await installInitialTaskListGates(page);
+  await page.goto("/tasks");
+  await gates.started;
+  gates.settleActive({ tasks: [], nextCursor: null });
+  await expect.poll(() => page.evaluate(() => Boolean(window.__placements))).toBe(true);
+
+  await page.evaluate((task) => {
+    window.__placements.emit("task-placed-at-top", {
+      task,
+      placement: {
+        section: { id: "home", name: "Home", repository: false },
+        beforeThreadId: null,
+        beforeSectionId: null,
+      },
+    });
+  }, activeListTask(task));
+  await expect(page.locator('.task-row[data-thread-id="restored"]')).toBeVisible();
+  gates.settleArchived({
+    tasks: [archivedListTask(task), archivedListTask(retained)],
+    nextCursor: null,
+  });
+  await expect(page.locator('.task-archived-row[data-thread-id="retained"]')).toBeVisible();
+  await expect(page.locator('.task-archived-row[data-thread-id="restored"]')).toHaveCount(0);
+});
+
 test("applies canonical top placements without list refetches or duplicate reordering", { tag: "@server-changes" }, async ({
   page,
 }) => {

@@ -1,4 +1,3 @@
-use super::archived::ArchivedTaskRecord;
 use super::commands::require_codex_thread_connection;
 use super::store::{
     ManagedTaskMembership, task_store_api_error, task_store_archive, task_store_delete_task_rows,
@@ -12,15 +11,16 @@ use super::{
 use crate::agent;
 use crate::agent::{Conversation, Driver};
 use crate::app::error::ApiError;
-use crate::app::tasks::active_list::{ActiveTask, isolates_task, runs_in_managed_worktree};
+use crate::app::tasks::active_list::{ActiveTask, runs_in_managed_worktree};
+use crate::app::tasks::archived::ArchivedTaskRecord;
 use crate::app::tasks::bots;
+use crate::app::tasks::lifecycle::blocks_archive;
 use crate::app::tasks::presence::{active_record, archived_record, moved_refusal, refusal};
-use crate::app::tasks::projection::{apply_managed_task_metadata, conversation_from_row};
+use crate::app::tasks::projection::apply_managed_task_metadata;
 use crate::app::tasks::recovery::{
     ActiveTaskRecovery, ActiveTaskRecoveryReason, ManagedCodexThreadLocation,
 };
-use crate::app::tasks::{TaskRecord, TaskState};
-use crate::app::tasks::{recovery, worktrees};
+use crate::app::tasks::{TaskState, recovery};
 use crate::task_store::{ManagedTask, ManagedWorktreeState};
 use axum::Json;
 use axum::extract::Path as AxumPath;
@@ -153,114 +153,24 @@ async fn finish_deletion(state: &TaskState, thread_id: &str, retained: Option<&D
         eprintln!("failed to forget provider references for deleted Task {thread_id}: {error}");
     }
     state.lifecycle.delete_task_resources(thread_id).await;
-    notify_task_removed(state, thread_id, "deleted").await;
+    state
+        .lifecycle
+        .notify_task_removed(&state.task_runtime, thread_id, "deleted")
+        .await;
 }
 
 pub(super) async fn task_archive(
     State(state): State<TaskState>,
     AxumPath(thread_id): AxumPath<String>,
 ) -> Result<Json<ArchivedTaskRecord>, ApiError> {
-    bots::require_regular(&state.task_store, &thread_id).await?;
-    let result = archive_task(&state, &thread_id).await;
-    match result {
-        Ok(task) => Ok(task),
+    match state
+        .lifecycle
+        .archive_task(&state.task_runtime, &thread_id)
+        .await
+    {
+        Ok(task) => Ok(Json(task)),
         Err(error) => Err(archive_failure(&state, &thread_id, error).await),
     }
-}
-
-async fn archive_task(
-    state: &TaskState,
-    thread_id: &str,
-) -> Result<Json<ArchivedTaskRecord>, ApiError> {
-    let thread_id = thread_id.to_string();
-    active_record(&state.task_store, &thread_id).await?;
-    let _mutation = state.task_sessions.reserve_mutation(&thread_id).await;
-    let managed = active_record(&state.task_store, &thread_id).await?;
-    state
-        .lifecycle
-        .preflight_archive_worktree(thread_id.clone())
-        .await?;
-    let driver = match task_provider_driver(state, &managed).await? {
-        Ok(driver) => Some(driver),
-        Err(error) => {
-            eprintln!(
-                "failed to acquire the provider while archiving Task {thread_id}; continuing with Caffold archive: {error}"
-            );
-            None
-        }
-    };
-    let task = match &driver {
-        Some(driver) => match driver.describe(&managed.task_id).await {
-            Ok(described) => {
-                let active = described.as_ref().is_some_and(blocks_archive);
-                let task = ArchivedTaskRecord::described(
-                    &state.fs,
-                    &state.task_store,
-                    driver,
-                    &managed,
-                    described,
-                )
-                .await?;
-                if active {
-                    return Err(ApiError::BadRequest {
-                        code: "task_active",
-                        message: "active tasks cannot be archived".to_string(),
-                    });
-                }
-                Some(task)
-            }
-            Err(error) => {
-                eprintln!(
-                    "failed to describe the provider conversation while archiving Task {thread_id}; continuing with Caffold archive: {error}"
-                );
-                None
-            }
-        },
-        None => None,
-    };
-    state
-        .lifecycle
-        .preflight_archive_worktree(thread_id.clone())
-        .await?;
-    state.lifecycle.close_terminal(&thread_id);
-    let provider_archived = archive_provider(driver.as_ref(), &thread_id).await?;
-    let worktree = match state.lifecycle.archive_worktree(thread_id.clone()).await {
-        Ok(worktree) => worktree,
-        Err(error) => {
-            rollback_provider_archive(driver.as_ref(), &thread_id, provider_archived).await;
-            return Err(error);
-        }
-    };
-    let archived = match task_store_archive(state, &thread_id).await {
-        Ok(Some(archived)) => archived,
-        Ok(None) => {
-            rollback_task_archive(
-                state,
-                driver.as_ref(),
-                &thread_id,
-                provider_archived,
-                &worktree,
-            )
-            .await;
-            return Err(moved_refusal(&state.task_store, &thread_id).await);
-        }
-        Err(error) => {
-            rollback_task_archive(
-                state,
-                driver.as_ref(),
-                &thread_id,
-                provider_archived,
-                &worktree,
-            )
-            .await;
-            return Err(error);
-        }
-    };
-    state.task_sessions.forget_thread(&thread_id).await;
-    notify_task_removed(state, &thread_id, "archived").await;
-    Ok(Json(task.unwrap_or_else(|| {
-        ArchivedTaskRecord::unavailable(&archived)
-    })))
 }
 
 pub(super) async fn task_force_archive(
@@ -325,7 +235,10 @@ async fn force_archive_task(
             message: "The Task changed while archiving. Reload its current state.".to_string(),
         })?;
     state.task_sessions.forget_thread(&thread_id).await;
-    notify_task_removed(&state, &thread_id, "archived").await;
+    state
+        .lifecycle
+        .notify_task_removed(&state.task_runtime, &thread_id, "archived")
+        .await;
     // Git may be unavailable, so the retained Task row owns this response.
     // Never recreate the discarded checkout as a rollback after removal.
     Ok(Json(ArchivedTaskRecord::unavailable(&archived)))
@@ -375,127 +288,17 @@ pub(super) async fn task_provider_driver(
         .map(|agent| agent.driver()))
 }
 
-fn blocks_archive(conversation: &Conversation) -> bool {
-    matches!(conversation.status, agent::ThreadStatus::Active { .. })
-        || conversation.background_work.blocks_archive()
-}
-
-async fn archive_provider(driver: Option<&Driver>, thread_id: &str) -> Result<bool, ApiError> {
-    let Some(driver) = driver else {
-        return Ok(false);
-    };
-    match driver.archive_conversation(thread_id).await {
-        Ok(()) => Ok(true),
-        Err(error) if driver.requires_confirmed_archive() => Err(error.into()),
-        Err(error) => {
-            eprintln!(
-                "failed to archive the provider conversation for Task {thread_id}; continuing with Caffold archive: {error}"
-            );
-            Ok(false)
-        }
-    }
-}
-
-async fn rollback_provider_archive(
-    driver: Option<&Driver>,
-    thread_id: &str,
-    provider_archived: bool,
-) {
-    if !provider_archived {
-        return;
-    }
-    let Some(driver) = driver else {
-        return;
-    };
-    if let Err(error) = driver.restore_conversation(thread_id).await {
-        eprintln!("failed to take a conversation back out while rolling back archive: {error}");
-    }
-}
-
-/// A Task as its agent describes it, or as Caffold's own row does when the
-/// agent cannot say without being started.
-///
-/// The fallback is not a lesser answer, it is the true one: a Claude session
-/// nobody is watching has no status to report, and whether the Task can be
-/// gone back to is whether the agent still has the conversation written down.
-///
-/// The row describes it well enough because a Claude Task's row carries where
-/// it works, and where it works is what a Section placement and a worktree are
-/// worked out from. So the row becomes a conversation and goes through the same
-/// reading as one the agent answered with.
-pub(super) async fn described_task(
-    state: &TaskState,
-    driver: &Driver,
-    managed: &ManagedTask,
-) -> Result<TaskRecord, ApiError> {
-    let described = driver.describe(&managed.task_id).await?;
-    let mut task = match described {
-        Some(conversation) => state.detail.record_from_conversation(&conversation)?,
-        None => {
-            let mut task = state
-                .detail
-                .record_from_conversation(&conversation_from_row(managed)?)?;
-            task.conversation_available = driver.conversation_exists(&managed.task_id).await?;
-            task
-        }
-    };
-    apply_managed_task_metadata(&mut task, managed);
-    Ok(task)
-}
-
 pub(super) async fn task_restore(
     State(state): State<TaskState>,
     AxumPath(thread_id): AxumPath<String>,
 ) -> Result<Json<TaskRestoreResponse>, ApiError> {
-    bots::require_regular(&state.task_store, &thread_id).await?;
-    let _mutation = state.task_sessions.reserve_mutation(&thread_id).await;
-    let archived = archived_record(&state.task_store, &thread_id).await?;
-    let agent = state.task_runtime.agent_for(&archived).await?;
-    let driver = agent.driver();
-    let restored = driver.restore_conversation(&thread_id).await?;
-    let took_it_back_out = restored.is_some();
-    let worktree = match state.lifecycle.restore_worktree(thread_id.clone()).await {
-        Ok(worktree) => worktree,
-        Err(error) => {
-            rollback_restored_conversation(&driver, &thread_id, took_it_back_out).await;
-            return Err(error);
-        }
-    };
-    let task = match restored {
-        Some(conversation) => {
-            state
-                .task_sessions
-                .observe_thread_metadata(conversation.clone())
-                .await;
-            let mut task = state.detail.record_from_conversation(&conversation)?;
-            apply_managed_task_metadata(&mut task, &archived);
-            task
-        }
-        // An agent that had nothing to take back out has nothing to describe
-        // either: the session resumes by name when the Task is next opened, and
-        // until then the row is all there is to say.
-        None => described_task(&state, &driver, &archived).await?,
-    };
-    let placement = match state.lifecycle.restore_active_task(&task).await {
-        Ok(Some(placement)) => placement,
-        Ok(None) => {
-            rollback_task_restore(&state, &driver, &thread_id, took_it_back_out, &worktree).await;
-            return Err(moved_refusal(&state.task_store, &thread_id).await);
-        }
-        Err(error) => {
-            rollback_task_restore(&state, &driver, &thread_id, took_it_back_out, &worktree).await;
-            return Err(error);
-        }
-    };
-    let isolated =
-        matches!(&worktree, worktrees::RestoreOutcome::Restored(record) if isolates_task(record));
-    let task = ActiveTask::of(&task, isolated);
-    state
-        .task_list_events
-        .place(task.clone(), placement.clone());
+    let (task, active_top_placement) = state
+        .lifecycle
+        .restore_task(&state.task_runtime, &thread_id)
+        .await?;
     Ok(Json(TaskRestoreResponse {
         task,
-        active_top_placement: placement,
+        active_top_placement,
     }))
 }
 
@@ -777,7 +580,10 @@ pub(super) async fn task_recovery_archive(
         }
     }
     state.task_sessions.forget_thread(&thread_id).await;
-    notify_task_removed(&state, &thread_id, "archived").await;
+    state
+        .lifecycle
+        .notify_task_removed(&state.task_runtime, &thread_id, "archived")
+        .await;
     Ok(Json(task))
 }
 
@@ -829,60 +635,11 @@ pub(super) async fn task_recovery_remove(
         }
     }
     state.lifecycle.delete_task_resources(&thread_id).await;
-    notify_task_removed(&state, &thread_id, "deleted").await;
+    state
+        .lifecycle
+        .notify_task_removed(&state.task_runtime, &thread_id, "deleted")
+        .await;
     Ok(Json(TaskDeleteResponse { thread_id }))
-}
-
-pub(super) async fn rollback_task_archive(
-    state: &TaskState,
-    driver: Option<&Driver>,
-    thread_id: &str,
-    provider_archived: bool,
-    worktree: &worktrees::ArchiveOutcome,
-) {
-    rollback_provider_archive(driver, thread_id, provider_archived).await;
-    state
-        .lifecycle
-        .rollback_archived_worktree(thread_id, worktree)
-        .await;
-}
-
-pub(super) async fn rollback_task_restore(
-    state: &TaskState,
-    driver: &Driver,
-    thread_id: &str,
-    took_it_back_out: bool,
-    worktree: &worktrees::RestoreOutcome,
-) {
-    rollback_restored_conversation(driver, thread_id, took_it_back_out).await;
-    state
-        .lifecycle
-        .rollback_restored_worktree(thread_id, worktree)
-        .await;
-}
-
-/// Put back a conversation a restore took out, and leave alone one it did not.
-///
-/// Only an agent that has an archive of its own took anything out. For one that
-/// has none the restore did nothing to the agent, and undoing it by closing the
-/// session would end a process the restore never started — a destructive undo
-/// of something inert.
-async fn rollback_restored_conversation(driver: &Driver, thread_id: &str, took_it_back_out: bool) {
-    if !took_it_back_out {
-        return;
-    }
-    if let Err(error) = driver.archive_conversation(thread_id).await {
-        eprintln!("failed to put a conversation back while rolling back restore: {error}");
-    }
-}
-
-pub(super) async fn notify_task_removed(state: &TaskState, thread_id: &str, reason: &'static str) {
-    if let Some(browser) = &state.task_runtime.browser {
-        browser.retire(thread_id).await;
-    }
-
-    state.task_runtime.forget_worktree_continuation(thread_id);
-    state.task_list_events.remove(thread_id, reason);
 }
 
 pub(super) fn task_recovery_changed_error() -> ApiError {
@@ -2074,54 +1831,41 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn provider_rollback_runs_only_after_provider_archive_succeeds() {
-        let thread_id = "thread-provider-archive-rollback";
-        let failed_client = CodexThreadClient::mock(vec![MockCodexResponse::error(
-            "thread/archive",
-            CodexThreadError::ProcessUnavailable,
-        )]);
-        let failed_driver = failed_client.driver();
-
-        let provider_archived = archive_provider(Some(&failed_driver), thread_id)
-            .await
-            .unwrap();
-        rollback_provider_archive(Some(&failed_driver), thread_id, provider_archived).await;
-
-        assert!(!provider_archived);
-        assert_eq!(
-            failed_client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            ["thread/archive"],
-            "a failed provider archive has nothing to unarchive"
-        );
-
+    async fn edits_during_provider_archive_survive_and_roll_back_the_provider() {
         let root = tempfile::tempdir().unwrap();
-        let thread = task_thread_list(thread_id, root.path())["data"][0].clone();
-        let successful_client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok("thread/archive", json!({})),
-            MockCodexResponse::ok("thread/unarchive", json!({ "thread": thread })),
+        let source = root.path().join("source");
+        initialize_git_repository(&source);
+        let id = "editing";
+        let thread = task_thread_list(id, &source)["data"][0].clone();
+        let (archive, release) = MockCodexResponse::gated_ok("thread/archive", json!({}));
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/read", json!({"thread":thread})),
+            archive,
+            MockCodexResponse::ok("thread/unarchive", json!({"thread":thread})),
         ]);
-        let successful_driver = successful_client.driver();
-
-        let provider_archived = archive_provider(Some(&successful_driver), thread_id)
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, id, &source).await;
+        state
+            .lifecycle
+            .isolate_current_task(source, id.into(), "Editing".into(), None, None, false)
             .await
             .unwrap();
-        rollback_provider_archive(Some(&successful_driver), thread_id, provider_archived).await;
+        let worktree = state.task_store.worktree_for_task(id).unwrap().unwrap();
+        let edit = Path::new(&worktree.worktree_path).join("draft");
 
-        assert!(provider_archived);
-        assert_eq!(
-            successful_client
-                .mock_requests()
-                .await
-                .into_iter()
-                .map(|(method, _)| method)
-                .collect::<Vec<_>>(),
-            ["thread/archive", "thread/unarchive"]
-        );
+        let pending = tokio::spawn(task_archive(State(state.clone()), AxumPath(id.into())));
+        wait_for_mock_method(&client, "thread/archive").await;
+        fs::write(&edit, "keep").unwrap();
+        release.send(()).unwrap();
+        let error = pending.await.unwrap().unwrap_err();
+
+        assert_eq!(error.into_error_body().code, "managed_worktree_dirty");
+        assert_eq!(fs::read_to_string(edit).unwrap(), "keep");
+        assert!(state.task_store.get(id).unwrap().is_some());
+        let requests = client.mock_requests().await;
+        assert_eq!(requests[2].0, "thread/unarchive");
+        assert_eq!(requests[2].1["threadId"], id);
     }
 
     #[tokio::test]

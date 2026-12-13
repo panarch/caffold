@@ -1,5 +1,5 @@
 //! A conversation's role is assigned by the host, never by an MCP argument or a path.
-use super::{CAFFOLD_SESSION_INSTRUCTIONS, history, notes_tools};
+use super::{CAFFOLD_SESSION_INSTRUCTIONS, history, notes_tools, task_management_tools};
 use serde_json::{Value, json};
 use std::{
     collections::HashSet,
@@ -88,6 +88,9 @@ impl ConversationRole {
         if self == Self::Task && name == history::READ_BOT_HISTORY_TOOL_NAME {
             return Err("Only bots can read bot history.".into());
         }
+        if self == Self::Task && task_management_tools::bot_only(name) {
+            return Err(format!("Only bots can call {name}."));
+        }
         if self == Self::Bot && name == "isolate_current_task" {
             return Err("A bot cannot isolate its working directory.".into());
         }
@@ -135,6 +138,7 @@ pub(crate) fn bot_tools(tools: &[Value]) -> Vec<Value> {
         catalog.push(value);
     }
     catalog.push(history::bot_tool_definition());
+    catalog.extend(task_management_tools::bot_tool_definitions());
     catalog
 }
 
@@ -173,7 +177,7 @@ mod tests {
     fn a_bot_only_discovers_its_own_self_tools_alongside_the_shared_ones() {
         let tasks = caffold_mcp_tools();
         let bots = bot_tools(&tasks);
-        assert_eq!(tasks.len(), bots.len());
+        assert_eq!(tasks.len() + 2, bots.len());
         assert!(
             bots.iter()
                 .all(|tool| tool["name"] != "isolate_current_task")

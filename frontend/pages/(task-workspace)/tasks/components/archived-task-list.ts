@@ -105,7 +105,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
   private loadMoreError: Error | null = null;
   private nextCursor: string | null = null;
   private requestId = 0;
-  private readonly deletedDuringRead = new Set<string>();
+  private readonly removedDuringRead = new Set<string>();
   private loadPromise: Promise<{
     tasks: ArchivedTask[];
     nextCursor: string | null;
@@ -191,6 +191,9 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
     if (!threadId) {
       return;
     }
+    if (this.loading || this.loadingMore) {
+      this.removedDuringRead.add(threadId);
+    }
     const remaining = this.archivedTasks.filter(
       (candidate) => taskIdOf(candidate) !== threadId,
     );
@@ -217,10 +220,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
       if (!task) {
         throw localizedError(copy.restoredTaskResponseMissingCanonicalTask);
       }
-      this.archivedTasks = this.archivedTasks.filter(
-        (candidate) => taskIdOf(candidate) !== threadId,
-      );
-      this.draw();
+      this.removeTask(threadId);
       this.dispatchEvent(
         new CustomEvent<ArchivedTaskRestoredDetail>(
           ARCHIVED_TASK_RESTORED_EVENT,
@@ -263,9 +263,6 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
     this.draw();
     try {
       await deleteTask(threadId);
-      if (this.loading || this.loadingMore) {
-        this.deletedDuringRead.add(threadId);
-      }
       this.removeTask(threadId);
     } catch (error) {
       this.deleteErrors.set(threadId, asError(error));
@@ -652,7 +649,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
 
   private async performLoad() {
     const requestId = ++this.requestId;
-    this.deletedDuringRead.clear();
+    this.removedDuringRead.clear();
     this.loading = true;
     this.loadingMore = false;
     this.error = null;
@@ -693,7 +690,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
       return null;
     }
     const requestId = ++this.requestId;
-    this.deletedDuringRead.clear();
+    this.removedDuringRead.clear();
     this.loadingMore = true;
     this.loadMoreError = null;
     this.draw();
@@ -721,9 +718,9 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
     }
   }
 
-  // A read started before DELETE succeeded can still include the deleted Task.
+  // A read started before a restore or deletion can still include that Task.
   private survivingTasks(tasks: ArchivedTask[]) {
-    return tasks.filter((task) => !this.deletedDuringRead.has(taskIdOf(task)));
+    return tasks.filter((task) => !this.removedDuringRead.has(taskIdOf(task)));
   }
 
   // The first answer, either way, is announced once after drawing it.

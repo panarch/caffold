@@ -27,11 +27,13 @@ use super::{
     },
 };
 
+mod archive;
 mod fork;
 mod handoff;
 mod initial_request_name;
 
 use crate::git;
+pub(in crate::app::tasks) use archive::blocks_archive;
 pub(in crate::app::tasks) use fork::{ForkTarget, ForkTask, ForkTaskSource};
 
 pub(in crate::app::tasks) struct CreateTask {

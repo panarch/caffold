@@ -5,7 +5,7 @@ mod requests;
 
 use crate::agent::driver::AgentInstallation;
 use crate::agent::task_management_tools::{
-    AgentOptionsTarget, TaskManagementCall, TaskTurnSelection,
+    AgentOptionsTarget, MembershipAction, TaskManagementCall, TaskTurnSelection,
 };
 use crate::app::error::ApiError;
 use crate::app::tasks::bots;
@@ -75,6 +75,34 @@ impl TaskRuntime {
                 .await
                 .map_err(|e| e.to_string())?
                 .map(|v| v.to_string());
+            }
+            TaskManagementCall::ChangeMembership { action, task_id } => {
+                if !bots::is_bot(&self.task_store, caller)
+                    .await
+                    .map_err(tool_error)?
+                {
+                    return Err("Only bots can archive or restore Tasks.".into());
+                }
+                let runtime = self.clone();
+                // Complete the provider and worktree changes even if the caller disconnects.
+                tokio::spawn(async move {
+                    let lifecycle = runtime
+                        .lifecycle
+                        .as_ref()
+                        .ok_or_else(|| internal("Task lifecycle unavailable."))?;
+                    match action {
+                        MembershipAction::Archive => {
+                            lifecycle.archive_task(&runtime, &task_id).await?;
+                            Ok(json!({"taskId": task_id, "archived": true}))
+                        }
+                        MembershipAction::Restore => {
+                            lifecycle.restore_task(&runtime, &task_id).await?;
+                            Ok(json!({"taskId": task_id, "archived": false}))
+                        }
+                    }
+                })
+                .await
+                .map_err(|error| error.to_string())?
             }
         };
         answer.map(|v| v.to_string()).map_err(tool_error)
@@ -288,11 +316,13 @@ fn tool_error(error: ApiError) -> String {
 mod tests {
     use super::*;
     use crate::agent::NORMAL_SPEED;
-    use crate::agent::codex::CodexThreadClient;
+    use crate::agent::codex::{CodexThreadClient, MockCodexResponse};
     use crate::agent::driver::{ModelOption, REVIEWED_PERMISSION_MODE};
     use crate::app::decision_model::test_reviewer;
-    use crate::app::tasks::test_support::task_state_with_grok;
-    use crate::app::tasks::test_support::task_state_with_reviewer;
+    use crate::app::tasks::test_support::{
+        manage_test_thread, task_state_with_codex_client, task_state_with_grok,
+        task_state_with_reviewer, task_thread_list,
+    };
     use crate::task_store::RunBy;
 
     #[tokio::test]
@@ -805,5 +835,144 @@ mod tests {
             serde_json::from_str::<Value>(&unknown).unwrap()["code"],
             "unsupported_agent_option"
         );
+    }
+
+    #[tokio::test]
+    async fn membership_changes_recheck_the_callers_registered_role_after_tool_discovery() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(vec![]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, "regular", root.path()).await;
+
+        let call = TaskManagementCall::ChangeMembership {
+            action: MembershipAction::Archive,
+            task_id: "regular".into(),
+        };
+        let error = state
+            .task_runtime
+            .execute_task_management("regular", call)
+            .await
+            .unwrap_err();
+        assert_eq!(error, "Only bots can archive or restore Tasks.");
+        assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn membership_changes_reject_bot_conversations_and_unknown_task_ids() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(vec![]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        let bot = ManagedTask::new("session", RunBy::Codex, None, None, None);
+        state
+            .task_store
+            .transaction(|tables| {
+                tables.insert_managed_task(&bot)?;
+                tables.insert_bot("bot", "session")
+            })
+            .unwrap();
+        let runtime = &state.task_runtime;
+
+        let error = runtime
+            .execute_mcp_tool("session", "archive_task", json!({"taskId":"session"}))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            serde_json::from_str::<Value>(&error).unwrap()["code"],
+            "not_regular_task"
+        );
+
+        let error = runtime
+            .execute_mcp_tool("session", "archive_task", json!({"taskId":"bot"}))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            serde_json::from_str::<Value>(&error).unwrap()["code"],
+            "task_not_found"
+        );
+
+        let error = runtime
+            .execute_mcp_tool("session", "restore_task", json!({"taskId":"session"}))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            serde_json::from_str::<Value>(&error).unwrap()["code"],
+            "not_regular_task"
+        );
+
+        let error = runtime
+            .execute_mcp_tool("session", "restore_task", json!({"taskId":"missing"}))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            serde_json::from_str::<Value>(&error).unwrap()["code"],
+            "task_not_found"
+        );
+        assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_bot_respects_running_and_archived_state_and_can_restore_an_existing_archive() {
+        let root = tempfile::tempdir().unwrap();
+        let mut running = task_thread_list("running", root.path())["data"][0].clone();
+        running["status"] = json!({"type":"active","activeFlags":[]});
+        let idle = task_thread_list("saved", root.path())["data"][0].clone();
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/read", json!({"thread":running})),
+            MockCodexResponse::ok("thread/unarchive", json!({"thread":idle})),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        let bot = ManagedTask::new("session", RunBy::Codex, None, None, None);
+        state
+            .task_store
+            .transaction(|tables| {
+                tables.insert_managed_task(&bot)?;
+                tables.insert_bot("bot", "session")
+            })
+            .unwrap();
+        manage_test_thread(&state, "running", root.path()).await;
+        manage_test_thread(&state, "saved", root.path()).await;
+        state.task_store.archive("saved", 2).unwrap().unwrap();
+        let runtime = &state.task_runtime;
+
+        let error = runtime
+            .execute_mcp_tool("session", "archive_task", json!({"taskId":"saved"}))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            serde_json::from_str::<Value>(&error).unwrap()["code"],
+            "task_archived"
+        );
+
+        let error = runtime
+            .execute_mcp_tool("session", "archive_task", json!({"taskId":"running"}))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            serde_json::from_str::<Value>(&error).unwrap()["code"],
+            "task_active"
+        );
+        assert!(state.task_store.get("running").unwrap().is_some());
+
+        let result = runtime
+            .execute_mcp_tool("session", "restore_task", json!({"taskId":"saved"}))
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&result).unwrap(),
+            json!({"taskId":"saved","archived":false})
+        );
+
+        let error = runtime
+            .execute_mcp_tool("session", "restore_task", json!({"taskId":"saved"}))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            serde_json::from_str::<Value>(&error).unwrap()["code"],
+            "task_not_archived"
+        );
+        assert_eq!(client.mock_requests().await.len(), 2);
     }
 }
