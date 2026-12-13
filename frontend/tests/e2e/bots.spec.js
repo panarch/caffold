@@ -408,21 +408,32 @@ test("a failed deletion keeps the active bot in view and can be retried", { tag:
   await expect(page).toHaveURL("/bots");
 });
 
-test("a delegated Task link opens a new tab and leaves the bot in place", { tag: "@server-changes" }, async ({ page, context }) => {
+test("a delegated Task link opens its conversation in the same document", { tag: "@server-changes" }, async ({ page, context }) => {
+  const worker = {
+    ...task,
+    botId: undefined,
+    threadId: "usage",
+    title: "Caffold 사용량 표시 수정",
+    cwd: "project",
+    cwdPath: "project",
+  };
+  const workerDetail = { ...detail, threadId: worker.threadId, task: worker, events: [] };
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({ json: activeTaskProjection([worker]) }),
+  );
+  await page.route("**/api/tasks/usage", (route) => route.fulfill({ json: workerDetail }));
+
   await page.goto(`/bots/${botId}`);
   await emitTaskDetailBootstrap(page, detail);
-  const link = page.getByRole("link", { name: "Caffold 사용량 표시 수정" });
+  const link = page.getByRole("link", { name: worker.title });
   await expect(link).toHaveAttribute("href", "/tasks/usage");
-  const opened = context.waitForEvent("page");
+  const timeOrigin = await page.evaluate(() => performance.timeOrigin);
   await link.click();
-  const worker = await opened;
-  try {
-    await expect(worker).toHaveURL("/tasks/usage");
-    await expect(page).toHaveURL(`/bots/${botId}`);
-    await expect(page.locator("caffold-bot-header")).toBeVisible();
-  } finally {
-    await worker.close();
-  }
+  await expect(page).toHaveURL("/tasks/usage");
+  await emitTaskDetailBootstrap(page, workerDetail);
+  await expect(page.getByRole("heading", { name: worker.title, exact: true })).toBeVisible();
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
+  expect(context.pages()).toHaveLength(1);
 });
 
 test("a failed first upload keeps the message on its single registered bot", { tag: "@server-changes" }, async ({ page }) => {

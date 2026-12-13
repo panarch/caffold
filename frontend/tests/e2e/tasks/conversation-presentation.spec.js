@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
 import { elementHandles } from "../support/element-handles.js";
 import { focusLook, pointerHovers } from "../support/focus-look.js";
+import { taskDetailFixture } from "../support/task-api-fixture.js";
 import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
 import { seedNoteLinkTask } from "../support/task-note-link-fixture.js";
 import { installTaskReviewFixture } from "../support/task-review-fixture.js";
@@ -197,7 +198,7 @@ test("opens resolved Markdown file links through Task Review with native link se
     "[External](https://example.com/docs)",
     "[Mail](mailto:reviewer@example.com)",
     "[Section](#review-ready)",
-    "[Settings](/settings)",
+    "[Server health](/api/health)",
     "[Browser view](/tasks/thread_local_file_links/browser)",
   ].join("\n\n");
   await installTaskReviewFixture(page);
@@ -296,7 +297,7 @@ test("opens resolved Markdown file links through Task Review with native link se
     "href",
     "#review-ready",
   );
-  await expect(markdown.getByRole("link", { name: "Settings" })).toHaveAttribute(
+  await expect(markdown.getByRole("link", { name: "Server health" })).toHaveAttribute(
     "target",
     "_blank",
   );
@@ -407,6 +408,60 @@ test("opens resolved Markdown file links through Task Review with native link se
   );
 });
 
+test("keeps only recognized Caffold routes in the current tab", { tag: "@server-steady" }, async ({ page }) => {
+  const scenario = await installTaskLoopFixture(page, {
+    completedAssistantResponse: [
+      "[Review](/tasks/next/review?nav=files)",
+      "[Coordinator](/bots/coordinator)",
+      "[Unknown](/tasks/next/unknown)",
+      "[External](https://example.com/tasks/next)",
+    ].join("\n\n"),
+  });
+  await scenario.seedCompletedTask();
+  await page.goto(`/tasks/${scenario.threadId}`);
+
+  const markdown = page.locator(".task-assistant-message caffold-markdown");
+  const review = markdown.getByRole("link", { name: "Review", exact: true });
+  await expect(review).toHaveAttribute("href", "/tasks/next/review?nav=files");
+  await expect(review).not.toHaveAttribute("target");
+
+  const bot = markdown.getByRole("link", { name: "Coordinator" });
+  await expect(bot).toHaveAttribute("href", "/bots/coordinator");
+  await expect(bot).not.toHaveAttribute("target");
+
+  const unknown = markdown.getByRole("link", { name: "Unknown" });
+  await expect(unknown).toHaveAttribute("target", "_blank");
+
+  const external = markdown.getByRole("link", { name: "External" });
+  await expect(external).toHaveAttribute("target", "_blank");
+  await expect(external).toHaveAttribute("rel", "noreferrer");
+});
+
+test("opens another Task from a conversation in the same document", { tag: "@server-changes" }, async ({ page }) => {
+  const destination = taskDetailFixture();
+  const address = `/tasks/${destination.threadId}`;
+  const scenario = await installTaskLoopFixture(page, {
+    completedAssistantResponse: `[Next task](${address})`,
+  });
+  await scenario.seedCompletedTask();
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({ json: activeTaskProjection([scenario.task, destination.task]) }),
+  );
+  await page.route(`**/api${address}`, (route) => route.fulfill({ json: destination }));
+  await page.goto(`/tasks/${scenario.threadId}`);
+
+  const link = page.getByRole("link", { name: "Next task" });
+  await expect(link).not.toHaveAttribute("target");
+  await expect(link).not.toHaveAttribute("rel");
+  const timeOrigin = await page.evaluate(() => performance.timeOrigin);
+  await link.click();
+  await expect(page).toHaveURL(address);
+  await emitTaskDetailBootstrap(page, destination);
+  const heading = page.getByRole("heading", { name: destination.task.title, exact: true });
+  await expect(heading).toBeVisible();
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
+});
+
 test("opens a Note an agent message links in place, keeping Tasks selected", { tag: "@server-steady" }, async ({
   page,
 }) => {
@@ -420,10 +475,7 @@ test("opens a Note an agent message links in place, keeping Tasks selected", { t
   for (const link of [note, pair]) {
     await expect(link).not.toHaveAttribute("target", /.+/);
   }
-  await expect(markdown.getByRole("link", { name: "Settings" })).toHaveAttribute(
-    "target",
-    "_blank",
-  );
+  await expect(markdown.getByRole("link", { name: "Settings" })).not.toHaveAttribute("target");
 
   const tabs = page.locator("caffold-task-workspace-navigation");
   const primaryNote = page.locator('caffold-note-document[data-note-side="primary"]');
@@ -492,7 +544,7 @@ test("owns final Markdown links without guessing fragments or stale bindings", {
     "",
     "[Mail](mailto:reviewer@example.com)",
     "",
-    "[Settings](/settings?from=hint#keyboard)",
+    "[App preferences](/settings?from=hint#keyboard)",
     "",
     "[Section](#review-ready)",
     "",
@@ -534,7 +586,7 @@ test("owns final Markdown links without guessing fragments or stale bindings", {
   expect(linkTargets.some(({ label }) => label.includes("Section"))).toBe(false);
   expect(linkTargets.some(({ label }) => label.includes("unnamed"))).toBe(false);
   expect(linkTargets.some(
-    ({ label }) => label === "Open Settings in a new tab",
+    ({ label }) => label === "Open App preferences",
   )).toBe(true);
   expect(linkTargets.some(
     ({ label }) => label === "Open Title-only destination in a new tab",
@@ -588,14 +640,6 @@ test("owns final Markdown links without guessing fragments or stale bindings", {
   await expect.poll(() => page.evaluate(
     () => window.__caffoldMailHintClicks,
   )).toBe(1);
-
-  const settings = markdown.getByRole("link", { name: "Settings" });
-  await revealActionHintControl(settings);
-  const settingsPopupPromise = page.waitForEvent("popup");
-  await activateActionHint(page, /Open Settings in a new tab$/);
-  const settingsPopup = await settingsPopupPromise;
-  await expect(settingsPopup).toHaveURL(/\/settings\?from=hint#keyboard$/);
-  await settingsPopup.close();
 
   const duplicates = markdown.getByRole("link", {
     name: "Duplicate",
@@ -688,6 +732,11 @@ test("owns final Markdown links without guessing fragments or stale bindings", {
   hint = await enterActionHints(page);
   await expect(hint.getByLabel(/Open Table docs in a new tab$/)).toBeVisible();
   await page.keyboard.press("Escape");
+
+  const settings = markdown.getByRole("link", { name: "App preferences" });
+  await revealActionHintControl(settings);
+  await activateActionHint(page, /Open App preferences$/);
+  await expect(page).toHaveURL("/settings");
 });
 
 function resolvedLink(label, target, taskRelativePath, line = null) {
