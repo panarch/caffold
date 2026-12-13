@@ -24,7 +24,8 @@ use super::{
     presence::{active_record, moved_refusal},
     projection::{
         ResolvedTaskCwd, TaskRecord, apply_managed_task_metadata, apply_turn_states_projection,
-        project_managed_worktree_cwd, resolve_conversation_cwd, task_record_from_conversation,
+        managed_task_record, project_managed_worktree_cwd, resolve_conversation_cwd,
+        task_record_from_conversation,
     },
     runtime::{TaskAgent, TaskRuntime, TaskRuntimeSignal},
     sync::TaskSync,
@@ -668,12 +669,7 @@ impl DetailContext {
         &self,
         conversation: &Conversation,
     ) -> Result<TaskRecord, ApiError> {
-        let (conversation, resolved) = self.project_managed_worktree_cwd(conversation.clone())?;
-        Ok(task_record_from_conversation(
-            &conversation,
-            &[],
-            resolved.as_ref(),
-        ))
+        managed_task_record(&self.fs, &self.store, conversation.clone())
     }
 
     fn project_managed_worktree_cwd(

@@ -30,6 +30,12 @@ pub(crate) enum AgentOptionsTarget {
     Task(String),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MembershipAction {
+    Archive,
+    Restore,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum TaskManagementCall {
     ListSections,
@@ -52,6 +58,10 @@ pub(crate) enum TaskManagementCall {
         selection: TaskTurnSelection,
     },
     SendTaskPrompt(TaskPrompt),
+    ChangeMembership {
+        action: MembershipAction,
+        task_id: String,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -63,6 +73,7 @@ enum Tool {
     CreateTask,
     SendTaskPrompt,
     SendBotPrompt,
+    ChangeMembership(MembershipAction),
 }
 
 struct Spec {
@@ -132,24 +143,66 @@ const SPECS: &[Spec] = &[
     },
 ];
 
+const BOT_SPECS: &[Spec] = &[
+    Spec {
+        tool: Tool::ChangeMembership(MembershipAction::Archive),
+        name: "archive_task",
+        description: "Archive one regular Task by ID. Running Tasks and uncommitted changes in a managed worktree block archive. Keep the Task ID to restore it later.",
+        required: &["taskId"],
+        optional: &[],
+    },
+    Spec {
+        tool: Tool::ChangeMembership(MembershipAction::Restore),
+        name: "restore_task",
+        description: "Restore one archived regular Task by its original ID, whoever archived it. Use an ID from the conversation or Notes. list_tasks only shows active Tasks.",
+        required: &["taskId"],
+        optional: &[],
+    },
+];
+
 pub(crate) fn tool_definitions() -> impl Iterator<Item = Value> {
-    SPECS.iter().map(|spec| {
-        let properties: Map<String, Value> = spec.required.iter().chain(spec.optional).map(|&key|
-            (key.to_owned(), json!({"type": "string", "minLength": 1}))).collect();
-        let schema = json!({"type":"object", "additionalProperties":false, "properties":properties, "required":spec.required});
-        json!({"name":spec.name, "description":spec.description, "inputSchema":schema})
-    })
+    SPECS.iter().map(Spec::definition)
+}
+
+pub(super) fn bot_tool_definitions() -> impl Iterator<Item = Value> {
+    BOT_SPECS.iter().map(Spec::definition)
+}
+
+pub(super) fn bot_only(name: &str) -> bool {
+    BOT_SPECS.iter().any(|spec| spec.name == name)
 }
 
 pub(crate) fn task_management_call(
     name: &str,
     arguments: &Value,
 ) -> Option<Result<TaskManagementCall, String>> {
-    let spec = SPECS.iter().find(|spec| spec.name == name)?;
+    let spec = SPECS
+        .iter()
+        .chain(BOT_SPECS)
+        .find(|spec| spec.name == name)?;
     Some(spec.parse(arguments))
 }
 
 impl Spec {
+    fn definition(&self) -> Value {
+        let properties: Map<String, Value> = self
+            .required
+            .iter()
+            .chain(self.optional)
+            .map(|&key| (key.to_owned(), json!({"type": "string", "minLength": 1})))
+            .collect();
+        json!({
+            "name": self.name,
+            "description": self.description,
+            "inputSchema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": properties,
+                "required": self.required,
+            },
+        })
+    }
+
     fn parse(&self, arguments: &Value) -> Result<TaskManagementCall, String> {
         let empty = Map::new();
         let args = match arguments {
@@ -215,6 +268,10 @@ impl Spec {
                     selection: selection(),
                 })
             }
+            Tool::ChangeMembership(action) => TaskManagementCall::ChangeMembership {
+                action,
+                task_id: required("taskId")?,
+            },
         })
     }
 }
@@ -342,5 +399,23 @@ mod tests {
         .unwrap()
         .unwrap_err();
         assert_eq!(error, "replyTo must be a non-empty string.");
+    }
+
+    #[test]
+    fn membership_changes_require_only_a_task_id() {
+        let extra = task_management_call("archive_task", &json!({"taskId":"T","force":true}))
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(extra, "archive_task does not accept force.");
+
+        let blank = task_management_call("restore_task", &json!({"taskId":" "}))
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(blank, "taskId must be a non-empty string.");
+
+        let missing = task_management_call("restore_task", &json!({}))
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(missing, "restore_task requires taskId.");
     }
 }

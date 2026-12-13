@@ -1396,8 +1396,11 @@ export class CaffoldActiveTaskList extends CaffoldElement {
         task: ActiveTask;
         placement: ActiveTaskTopPlacement;
       }>(data);
-      if (update?.task && update.placement) {
-        this.placeCanonicalTaskAtTop(update.task, update.placement);
+      if (
+        update?.task &&
+        this.placeCanonicalTaskAtTop(update.task, update.placement)
+      ) {
+        this.dispatchArchiveSync("remove", taskIdOf(update.task));
         this.dispatchListRead(LIST_READ_EVENT.CHANGED);
       }
       return;
