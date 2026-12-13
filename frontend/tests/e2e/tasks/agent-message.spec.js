@@ -683,6 +683,11 @@ test("a message sent by a bot opens its public bot address", { tag: "@server-ste
   await expect(dialog).toContainText("Sending bot");
   await dialog.getByRole("link", { name: senderId }).click();
   await expect(page).toHaveURL(`/bots/${senderId}`);
-  await expect(page.locator("caffold-bot-detail").getByRole("alert")).toBeVisible();
+  await expect(
+    page
+      .locator("caffold-bot-detail")
+      .getByRole("status")
+      .getByRole("heading", { level: 3, name: "Bot not found", exact: true }),
+  ).toBeVisible();
   expect(lookups).toEqual([]);
 });
