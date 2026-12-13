@@ -225,6 +225,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     taskDetailPresentation: "reading",
     taskDetailHeaderHidden: false,
     taskDetailFileOpen: false,
+    botBrowserOpen: false,
     notesView: "list",
     notesPicker: "",
     settingsView: "list",
@@ -822,7 +823,12 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     }
     const flags: Record<string, boolean> = {
       "data-workspace-route-control-visible": this.showBack,
-      "data-task-detail-header-hidden": presentation.taskDetailHeaderHidden,
+      "data-workspace-detail-full-width":
+        presentation.botBrowserOpen ||
+        (presentation.tasksView === "detail" && this.showsCodeSurface()),
+      "data-workspace-detail-header-hidden":
+        presentation.botBrowserOpen ||
+        (this.mode === "tasks" && presentation.taskDetailHeaderHidden),
       "data-task-detail-file-open": presentation.taskDetailFileOpen,
       "data-task-store-takeover": this.taskStoreTakeover,
       "data-workspace-detail-open": this.detailOpen,
@@ -956,7 +962,11 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
               ?hidden=${mode !== "tasks"}
               @caffold:tasks-presentation-change=${this.presentationChange}
             ></caffold-tasks-page>
-            <caffold-bots-page ${drawn(this.parts.of("bots-page"))} ?hidden=${mode !== "bots"}></caffold-bots-page>
+            <caffold-bots-page
+              ${drawn(this.parts.of("bots-page"))}
+              ?hidden=${mode !== "bots"}
+              @caffold:bots-presentation-change=${this.presentationChange}
+            ></caffold-bots-page>
             <caffold-notes-workspace
               ${drawn(this.parts.of("notes-workspace"))}
               ?hidden=${mode !== "notes"}
@@ -1304,6 +1314,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
         "data-task-detail-header-hidden",
       ),
       taskDetailFileOpen: tasks.hasAttribute("data-task-detail-file-open"),
+      botBrowserOpen: this.mode === "bots" && this.botsPage.browserOpen,
       notesView: notes.notesView ?? "list",
       notesPicker: notes.notesPicker ?? "",
       settingsView: this.settingsWorkspace.dataset.settingsView ?? "list",
@@ -1393,6 +1404,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   }
 
   private currentSidePane(): SidePane | null {
+    if (this.presentation.botBrowserOpen) return null;
     return this.showsCodeSurface()
       ? this.tasksPage.sidePane()
       : this.navigationSidePane();

@@ -1,5 +1,5 @@
-import { html, nothing } from "lit";
-import { customElement } from "lit/decorators.js";
+import { html, nothing, type PropertyValues } from "lit";
+import { customElement, state } from "lit/decorators.js";
 import {
   ACTION_HINT_ACTION,
   ActionHints,
@@ -55,7 +55,7 @@ export class CaffoldBotDetail extends CaffoldElement {
   private readonly handoff = new DrawnRef<CaffoldBotHandoffDialog>(this);
   private readonly hints = new ActionHints(this);
   private bot: ActiveBot | null = null;
-  private browser = false;
+  @state() private accessor browser = false;
   private request = "";
   private error: TaskResponseError | null = null;
   live!: WorkspaceLiveUpdates;
@@ -117,6 +117,10 @@ export class CaffoldBotDetail extends CaffoldElement {
       detail.task.threadId === this.bot.threadId
       ? detail
       : null;
+  }
+
+  get browserOpen() {
+    return this.browser;
   }
 
   private get visible(): boolean {
@@ -325,6 +329,17 @@ export class CaffoldBotDetail extends CaffoldElement {
         },
       }),
     );
+  }
+
+  protected override updated(changed: PropertyValues) {
+    if (changed.has("browser")) {
+      this.dispatchEvent(
+        new CustomEvent("caffold:bots-presentation-change", {
+          bubbles: true,
+          composed: true,
+        }),
+      );
+    }
   }
 
   override render() {
