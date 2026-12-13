@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { activateActionHint } from "./support/action-hints.js";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
+import { setPageDisplayLocale } from "./support/display-locale.js";
 import {
   activeListTask,
   activeTaskProjection,
@@ -1186,9 +1187,7 @@ test("phone tabs fit every language's names under their icons", { tag: "@phone" 
   for (const width of [360, 390]) {
     await page.setViewportSize({ width, height: 844 });
     for (const locale of locales) {
-      await page.evaluate(async (locale) =>
-        (await import("/assets/localization.js")).applyDisplayLocale(locale), locale);
-      await expect(page.locator("html")).toHaveAttribute("lang", locale);
+      await setPageDisplayLocale(page, locale);
       await footer.evaluate(async (element) => {
         await element.updateComplete;
         await document.fonts.ready;
