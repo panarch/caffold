@@ -33,6 +33,21 @@ density, stability, and repeated use.
 - Check that labels, buttons, and headers do not clip text.
 - Use visual evidence when layout or scrolling behavior is affected.
 
+Before implementing a UI change, look for examples in Caffold that match
+each affected element by role and state, even on a new page.
+Inspect feature-specific screens and their DOM, CSS, and interaction logic
+alongside shared components, styles, and design tokens.
+
+Follow established visual and interaction patterns even when component
+boundaries differ. Decide separately how much code to share. Depending on
+ownership, reuse a component, share only CSS, or reproduce the pattern locally.
+Visual similarity alone does not require a shared abstraction.
+
+In review, compare the result's appearance and behavior with the specific
+examples you used. For any new pattern, new token, or departure from
+established practice, briefly record what you examined and which requirement
+prompted the choice.
+
 When changing layout, define the visual contract before accepting the
 implementation. The contract should describe how the surface uses space, not
 only which elements exist.
