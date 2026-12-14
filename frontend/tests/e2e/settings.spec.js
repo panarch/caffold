@@ -323,7 +323,7 @@ test("draws Settings sections at the Task list's row height and title weight, an
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({
       json: activeTaskProjection([
-        { threadId: "thread-row-reference", title: "Row reference", updatedMs: Date.now() },
+        { taskId: "thread-row-reference", title: "Row reference", updatedMs: Date.now() },
       ]),
     })
   );
@@ -381,7 +381,7 @@ test("groups Settings sections under names lettered like the Task list's Archive
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({
       json: activeTaskProjection([
-        { threadId: "thread-active-reference", title: "Active reference", updatedMs: Date.now() },
+        { taskId: "thread-active-reference", title: "Active reference", updatedMs: Date.now() },
       ]),
     })
   );
@@ -390,7 +390,7 @@ test("groups Settings sections under names lettered like the Task list's Archive
       json: {
         tasks: [
           archivedListTask({
-            threadId: "thread-archived-reference",
+            taskId: "thread-archived-reference",
             title: "Archived reference",
             updatedMs: Date.now(),
           }),
@@ -3869,7 +3869,7 @@ test("keeps mixed surfaces reflowed across appearance extremes", { tag: "@all-vi
     document.body.append(host);
 
     const approval = document.createElement("caffold-approval");
-    approval.threadId = "appearance-preview";
+    approval.taskId = "appearance-preview";
     approval.request = {
       approvalId: "appearance-approval",
       title: "Approval",

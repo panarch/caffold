@@ -62,7 +62,7 @@ import styles from "./composer.css.js";
 // New Task surface last ran under.
 export interface ComposerContext {
   mode: "create" | "follow-up";
-  threadId: string;
+  taskId: string;
   className?: string;
   cwd: string;
   placeholder: string | LocalizedText;
@@ -92,7 +92,7 @@ export interface ComposerContext {
 // A prompt sent from here and not yet accepted or handed over.
 export interface ComposerSubmission {
   submissionId: string;
-  threadId: string;
+  taskId: string;
   prompt: string;
   attachments: ComposerAttachment[];
   options: Partial<TurnSubmissionOptions> & { setupOnly?: boolean };
@@ -199,7 +199,7 @@ export class CaffoldComposer extends CaffoldElement {
 
   context: ComposerContext = {
     mode: "create",
-    threadId: "",
+    taskId: "",
     cwd: ".",
     placeholder: "",
     ariaLabel: copy.taskPrompt,
@@ -285,7 +285,7 @@ export class CaffoldComposer extends CaffoldElement {
 
   setContext(context: Partial<ComposerContext> = {}) {
     const nextMode = context.mode ?? this.context.mode;
-    const nextTaskId = (context.threadId ?? this.context.threadId).trim();
+    const nextTaskId = (context.taskId ?? this.context.taskId).trim();
     if (nextMode === "follow-up" && nextTaskId) {
       if (this.boundTaskId && this.boundTaskId !== nextTaskId) {
         throw new Error(
@@ -299,7 +299,7 @@ export class CaffoldComposer extends CaffoldElement {
       ...this.context,
       ...context,
       mode: nextMode,
-      threadId: nextTaskId,
+      taskId: nextTaskId,
       cwd: cleanLogicalPath(context.cwd ?? this.context.cwd),
       disabled: Boolean(context.disabled),
       readOnly: Boolean(context.readOnly ?? this.context.readOnly),
@@ -403,13 +403,13 @@ export class CaffoldComposer extends CaffoldElement {
     }
     this.context.requestError = "";
     this.draw();
-    return submissionDetail(submission, this.context.threadId);
+    return submissionDetail(submission, this.context.taskId);
   }
 
   submissionSnapshot(submissionId: string) {
     const submission = this.activeSubmissions.get(submissionId);
     return submission
-      ? submissionDetail(submission, this.context.threadId)
+      ? submissionDetail(submission, this.context.taskId)
       : null;
   }
 
@@ -442,7 +442,7 @@ export class CaffoldComposer extends CaffoldElement {
     });
     this.turnOptions()?.holdSubmissionOptions(submission.options);
     this.draw();
-    return submissionDetail(submission, this.context.threadId);
+    return submissionDetail(submission, this.context.taskId);
   }
 
   resetOverrides() {
@@ -660,7 +660,7 @@ export class CaffoldComposer extends CaffoldElement {
         class=${`task-composer ${context.className ?? ""}`.trim()}
         data-task-form=${context.mode}
         data-voice-state=${voice.phase}
-        data-thread-id=${context.threadId || nothing}
+        data-task-id=${context.taskId || nothing}
         aria-busy=${busy ? "true" : "false"}
         @submit=${this.handleSubmit}
       >
@@ -1473,7 +1473,7 @@ export class CaffoldComposer extends CaffoldElement {
         composed: true,
         detail: {
           submissionId,
-          threadId: this.context.threadId,
+          taskId: this.context.taskId,
           prompt,
           attachments: [...submission.attachments],
           options,
@@ -1603,7 +1603,7 @@ function submissionDetail(
 ): ComposerSubmission {
   return {
     submissionId: submission.id,
-    threadId: taskId,
+    taskId,
     prompt: submission.prompt,
     attachments: [...submission.attachments],
     options: { ...submission.options },

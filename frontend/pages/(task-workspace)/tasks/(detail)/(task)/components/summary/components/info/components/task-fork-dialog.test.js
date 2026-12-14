@@ -75,10 +75,10 @@ function choosing(folder = SOURCE.folder, source = SOURCE) {
   return { phase: "choosing", source, folder, error: null };
 }
 
-function created(threadId = "child") {
+function created(taskId = "child") {
   return {
-    detail: { threadId, task: { threadId, title: "Fork of Source" } },
-    activeTask: { threadId },
+    detail: { taskId, task: { taskId, title: "Fork of Source" } },
+    activeTask: { taskId },
     activeTopPlacement: { section: { id: "section-other" } },
   };
 }
@@ -192,7 +192,7 @@ test("a child the screen could not open is opened again without forking again", 
   await dialog.fork.call(host);
   assert.equal(host.state.phase, "choosing");
   assert.match(host.state.error.message, /Retry to open the same Task/);
-  assert.equal(host.created.activeTask.threadId, "child");
+  assert.equal(host.created.activeTask.taskId, "child");
 
   host.adopts = true;
   await dialog.fork.call(host);

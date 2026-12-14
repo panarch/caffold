@@ -103,7 +103,7 @@ import styles from "./conversation.css.js";
 // only if they were there, kept in place above what was prepended, or where
 // they were.
 export interface ConversationSnapshot {
-  threadId: string;
+  taskId: string;
   task: Task | null;
   events: TaskEvent[];
   eventsPage: { nextCursor: string | null };
@@ -175,7 +175,7 @@ export class CaffoldConversation extends CaffoldElement {
   ];
 
   snapshot: ConversationSnapshot = {
-    threadId: "",
+    taskId: "",
     task: null,
     events: [],
     eventsPage: { nextCursor: null },
@@ -242,11 +242,11 @@ export class CaffoldConversation extends CaffoldElement {
 
   setSnapshot(snapshot: Partial<ConversationSnapshot> = {}) {
     const previousSnapshot = this.snapshot;
-    const previousTaskId = previousSnapshot.threadId;
+    const previousTaskId = previousSnapshot.taskId;
     const nextSnapshot: ConversationSnapshot = {
       ...previousSnapshot,
       ...snapshot,
-      threadId: snapshot.threadId ?? "",
+      taskId: snapshot.taskId ?? "",
       task: snapshot.task ?? null,
       events: [...(snapshot.events ?? [])],
       eventsPage: snapshot.eventsPage ?? { nextCursor: null },
@@ -267,7 +267,7 @@ export class CaffoldConversation extends CaffoldElement {
       }
       return false;
     }
-    if (previousTaskId !== nextSnapshot.threadId || !nextSnapshot.task) {
+    if (previousTaskId !== nextSnapshot.taskId || !nextSnapshot.task) {
       this.dismissDialogs();
     }
     this.snapshot = nextSnapshot;
@@ -322,23 +322,23 @@ export class CaffoldConversation extends CaffoldElement {
   }
 
   override render() {
-    const { threadId: taskId } = this.snapshot;
+    const { taskId } = this.snapshot;
     return html`
       ${this.renderTranscript()}
       <caffold-command-dialog
-        ${drawn(this.commandDialog)} .threadId=${taskId}
+        ${drawn(this.commandDialog)} .taskId=${taskId}
       ></caffold-command-dialog>
       <caffold-tool-call-dialog
-        ${drawn(this.toolCallDialog)} .threadId=${taskId}
+        ${drawn(this.toolCallDialog)} .taskId=${taskId}
       ></caffold-tool-call-dialog>
       <caffold-agent-message-dialog
-        ${drawn(this.agentMessageDialog)} .threadId=${taskId}
+        ${drawn(this.agentMessageDialog)} .taskId=${taskId}
       ></caffold-agent-message-dialog>
       <caffold-markdown-preview-dialog
-        ${drawn(this.markdownPreviewDialog)} .threadId=${taskId}
+        ${drawn(this.markdownPreviewDialog)} .taskId=${taskId}
       ></caffold-markdown-preview-dialog>
       <caffold-mermaid-preview-dialog
-        ${drawn(this.mermaidPreviewDialog)} .threadId=${taskId}
+        ${drawn(this.mermaidPreviewDialog)} .taskId=${taskId}
       ></caffold-mermaid-preview-dialog>
     `;
   }
@@ -402,12 +402,8 @@ export class CaffoldConversation extends CaffoldElement {
     entries: ConversationEntry[],
     controlsDisabled: boolean,
   ) {
-    const {
-      threadId: taskId,
-      historyError,
-      detailError,
-      worktreeContinuation,
-    } = this.snapshot;
+    const { taskId, historyError, detailError, worktreeContinuation } =
+      this.snapshot;
     return html`
       <div ${drawn(this.history)} class="task-conversation-history">
         <div class="task-conversation-notices">${
@@ -444,7 +440,7 @@ export class CaffoldConversation extends CaffoldElement {
         }</div>
         <caffold-older-history
           ${drawn(this.olderHistoryElement)}
-          .threadId=${taskId}
+          .taskId=${taskId}
           .hasOlder=${Boolean(this.snapshot.eventsPage.nextCursor)}
           .loading=${this.snapshot.loadingOlder}
           .error=${historyError?.message ?? null}
@@ -484,7 +480,7 @@ export class CaffoldConversation extends CaffoldElement {
     clipRoots = [],
     ...pull
   }: ActionHintPull = {}) {
-    const target = scopeId || `task:${this.snapshot.threadId}:conversation`;
+    const target = scopeId || `task:${this.snapshot.taskId}:conversation`;
     const own = this.hints.scope({ ...pull, scopeId: target, clipRoots });
     if (!this.active || !this.snapshot.task) {
       return emptyActionHintScope();
@@ -517,7 +513,7 @@ export class CaffoldConversation extends CaffoldElement {
     clipRoots = [],
     ...pull
   }: ScrollSurfacePull = {}) {
-    const target = scopeId || `task:${this.snapshot.threadId}:conversation`;
+    const target = scopeId || `task:${this.snapshot.taskId}:conversation`;
     const own = this.surfaces.scope({
       ...pull,
       scopeId: target,
@@ -610,7 +606,7 @@ export class CaffoldConversation extends CaffoldElement {
   }
 
   private entryTemplate(entry: ConversationEntry, controlsDisabled: boolean) {
-    const { threadId: taskId, task } = this.snapshot;
+    const { taskId, task } = this.snapshot;
     // The workspace root has an empty logical path. Only null means unknown.
     const taskRoot = task?.worktree?.rootPath ?? task?.cwdPath ?? null;
     switch (entry.kind) {
@@ -641,7 +637,7 @@ export class CaffoldConversation extends CaffoldElement {
             .deliveryState=${entry.deliveryState}
             .time=${entry.time}
             .sentByAgent=${entry.sentByAgent}
-            .threadId=${entry.threadId}
+            .taskId=${entry.taskId}
             .fileLinks=${entry.fileLinks}
             .uploadLines=${entry.uploadLines}
             .uploadProgress=${
@@ -806,7 +802,7 @@ export class CaffoldConversation extends CaffoldElement {
             (request) => html`<caffold-approval
               ${drawn(this.approvals.of(request.approvalId ?? ""))}
               data-approval-id=${request.approvalId ?? ""}
-              .threadId=${taskId}
+              .taskId=${taskId}
               .request=${request}
               .disabled=${controlsDisabled}
               .active=${this.active}
@@ -819,7 +815,7 @@ export class CaffoldConversation extends CaffoldElement {
   private draw(kind: ConversationUpdateKind) {
     const taskId =
       this.isConnected && this.active && this.snapshot.task
-        ? this.snapshot.threadId
+        ? this.snapshot.taskId
         : null;
     this.readingPosition.redraw(taskId, kind, (followingLive) => {
       const previous = this.shownEntries;
@@ -885,7 +881,7 @@ export class CaffoldConversation extends CaffoldElement {
     const owner = event.composedPath()[0];
     if (!(owner instanceof CaffoldThinking)) return;
     const entry = owner.entry;
-    const taskId = this.snapshot.threadId;
+    const taskId = this.snapshot.taskId;
     if (!taskId || !entry?.disclosureKey) return;
     const row = this.parts.of(`thinking:${entry.identity}`);
     if (row.value !== owner) return;
@@ -918,11 +914,11 @@ export class CaffoldConversation extends CaffoldElement {
       return;
     }
     event.stopPropagation();
-    const { threadId: taskId, approvalId, decision } = event.detail;
+    const { taskId, approvalId, decision } = event.detail;
     if (
       !this.active ||
       isTaskTransportStale(this.snapshot.transportState) ||
-      taskId !== this.snapshot.threadId ||
+      taskId !== this.snapshot.taskId ||
       owner.approvalId !== approvalId
     ) {
       return;
@@ -941,11 +937,11 @@ export class CaffoldConversation extends CaffoldElement {
       return;
     }
     event.stopPropagation();
-    const { threadId: taskId, prompt } = event.detail;
+    const { taskId, prompt } = event.detail;
     if (
       !this.active ||
       isTaskTransportStale(this.snapshot.transportState) ||
-      taskId !== this.snapshot.threadId ||
+      taskId !== this.snapshot.taskId ||
       !prompt.trim()
     ) {
       return;
@@ -956,7 +952,7 @@ export class CaffoldConversation extends CaffoldElement {
   private requestOlderHistory(event: CustomEvent<OlderHistoryIntentDetail>) {
     if (
       event.target !== this.olderHistory() ||
-      event.detail.threadId !== this.snapshot.threadId ||
+      event.detail.taskId !== this.snapshot.taskId ||
       !this.active
     ) {
       return;
@@ -1227,7 +1223,7 @@ function sameConversationSnapshot(
   right: ConversationSnapshot,
 ) {
   return (
-    left.threadId === right.threadId &&
+    left.taskId === right.taskId &&
     left.task === right.task &&
     left.events.length === right.events.length &&
     left.events.every((event, index) => event === right.events[index]) &&

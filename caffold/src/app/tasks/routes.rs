@@ -81,7 +81,7 @@ pub(super) fn router(state: TaskState) -> Router {
         .merge(copilot::router())
         .merge(muse::router())
         .merge(antigravity::router())
-        .route("/api/tasks/{thread_id}/handoff", post(handoff::create))
+        .route("/api/tasks/{task_id}/handoff", post(handoff::create))
         .route("/api/agent/models", get(agent_models))
         .route("/api/agent/permissions", get(agent_permissions))
         .route("/api/agent/installations", get(agent_installations))
@@ -92,35 +92,29 @@ pub(super) fn router(state: TaskState) -> Router {
                 .layer(DefaultBodyLimit::max(MAX_TASK_REQUEST_BYTES)),
         )
         .route("/api/tasks/archived", get(list_archived_tasks))
+        .route("/api/tasks/{task_id}", get(task_detail).delete(task_delete))
+        .route("/api/tasks/{task_id}/reference", get(task_reference_detail))
         .route(
-            "/api/tasks/{thread_id}",
-            get(task_detail).delete(task_delete),
-        )
-        .route(
-            "/api/tasks/{thread_id}/reference",
-            get(task_reference_detail),
-        )
-        .route(
-            "/api/tasks/{thread_id}/seen",
+            "/api/tasks/{task_id}/seen",
             axum::routing::put(mark_task_seen),
         )
         .route(
-            "/api/tasks/{thread_id}/generated-images/{item_id}",
+            "/api/tasks/{task_id}/generated-images/{item_id}",
             get(task_generated_image),
         )
         .route(
-            "/api/tasks/{thread_id}/commands/{item_id}/output",
+            "/api/tasks/{task_id}/commands/{item_id}/output",
             get(task_command_output),
         )
-        .route("/api/tasks/{thread_id}/archive", post(task_archive))
+        .route("/api/tasks/{task_id}/archive", post(task_archive))
         .route(
-            "/api/tasks/{thread_id}/archive/force",
+            "/api/tasks/{task_id}/archive/force",
             post(task_force_archive),
         )
-        .route("/api/tasks/{thread_id}/restore", post(task_restore))
-        .route("/api/tasks/{thread_id}/reorder", post(task_reorder))
-        .route("/api/tasks/{thread_id}/pin", post(task_pin))
-        .route("/api/tasks/{thread_id}/unpin", post(task_unpin))
+        .route("/api/tasks/{task_id}/restore", post(task_restore))
+        .route("/api/tasks/{task_id}/reorder", post(task_reorder))
+        .route("/api/tasks/{task_id}/pin", post(task_pin))
+        .route("/api/tasks/{task_id}/unpin", post(task_unpin))
         .route(
             "/api/tasks/sections/{section_id}/reorder",
             post(section_reorder),
@@ -134,36 +128,36 @@ pub(super) fn router(state: TaskState) -> Router {
             post(sections::reconnect),
         )
         .route(
-            "/api/tasks/{thread_id}/recovery/recheck",
+            "/api/tasks/{task_id}/recovery/recheck",
             post(task_recovery_recheck),
         )
         .route(
-            "/api/tasks/{thread_id}/recovery/restore",
+            "/api/tasks/{task_id}/recovery/restore",
             post(task_recovery_restore),
         )
         .route(
-            "/api/tasks/{thread_id}/recovery/archive",
+            "/api/tasks/{task_id}/recovery/archive",
             post(task_recovery_archive),
         )
         .route(
-            "/api/tasks/{thread_id}/recovery/remove",
+            "/api/tasks/{task_id}/recovery/remove",
             post(task_recovery_remove),
         )
         .route(
-            "/api/tasks/{thread_id}/prompts",
+            "/api/tasks/{task_id}/prompts",
             post(task_prompt).layer(DefaultBodyLimit::max(MAX_TASK_REQUEST_BYTES)),
         )
         .route(
-            "/api/tasks/{thread_id}/uploads/{folder}",
+            "/api/tasks/{task_id}/uploads/{folder}",
             axum::routing::delete(task_upload_discard),
         )
         .route(
-            "/api/tasks/{thread_id}/uploads/{folder}/{name}",
+            "/api/tasks/{task_id}/uploads/{folder}/{name}",
             axum::routing::put(task_upload).layer(DefaultBodyLimit::disable()),
         )
-        .route("/api/tasks/{thread_id}/interrupt", post(task_interrupt))
+        .route("/api/tasks/{task_id}/interrupt", post(task_interrupt))
         .route(
-            "/api/tasks/{thread_id}/approvals/{approval_id}",
+            "/api/tasks/{task_id}/approvals/{approval_id}",
             post(task_approval),
         )
         .with_state(state)
@@ -231,7 +225,7 @@ fn normal_speed() -> String {
 struct TaskPromptResponse {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     queued: bool,
-    thread_id: String,
+    task_id: String,
     turn_id: String,
     user_message_id: String,
     steered: bool,
@@ -276,7 +270,7 @@ struct TaskListResponse {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct TaskDeleteResponse {
-    thread_id: String,
+    task_id: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -296,21 +290,21 @@ struct TaskForceArchiveRequest {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TaskReorderRequest {
-    before_thread_id: Option<String>,
+    before_task_id: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct TaskReorderResponse {
-    thread_id: String,
-    before_thread_id: Option<String>,
+    task_id: String,
+    before_task_id: Option<String>,
     changed: bool,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct TaskPinResponse {
-    thread_id: String,
+    task_id: String,
     pinned: bool,
     changed: bool,
 }

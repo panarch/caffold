@@ -20,7 +20,7 @@ import styles from "./mermaid-preview-dialog.css.js";
 @customElement("caffold-mermaid-preview-dialog")
 export class CaffoldMermaidPreviewDialog extends CaffoldElement {
   @property({ attribute: false })
-  accessor threadId = "";
+  accessor taskId = "";
 
   static override styles = styles;
 
@@ -66,8 +66,8 @@ export class CaffoldMermaidPreviewDialog extends CaffoldElement {
       .heading=${message(copy.mermaidPreview)}
       .closeLabel=${message(copy.closeMermaidPreview)}
       .keyboardId=${
-        this.threadId
-          ? `task-mermaid-preview:${encodeURIComponent(this.threadId)}`
+        this.taskId
+          ? `task-mermaid-preview:${encodeURIComponent(this.taskId)}`
           : "task-mermaid-preview"
       }
       @close=${this.handleClose}

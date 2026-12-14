@@ -21,7 +21,7 @@ interface ListedTaskHeader {
 // confirm a record, withdraw it, or report the Task absent. A Section comes
 // with its record from the navigator, so it needs no pending state.
 type TaskBinding = {
-  route: ParsedRoute & { threadId: string };
+  route: ParsedRoute & { taskId: string };
   listed: ListedTaskHeader | null;
 };
 type TaskState =
@@ -64,13 +64,13 @@ export class DetailSubject {
     const id = taskId.trim();
     if (!id) return false;
     const current = this.taskBinding;
-    if (current?.route.threadId === id) {
-      if (route) current.route = { ...route, threadId: id };
+    if (current?.route.taskId === id) {
+      if (route) current.route = { ...route, taskId: id };
       return true;
     }
     return this.transition({
       node: "taskPending",
-      route: { kind: "tasks", ...route, threadId: id },
+      route: { kind: "tasks", ...route, taskId: id },
       listed: null,
       snapshot: null,
     });
@@ -78,9 +78,9 @@ export class DetailSubject {
 
   observeTask(snapshot: TaskSubjectSnapshot) {
     const current = this.taskBinding;
-    if (!current || current.route.threadId !== snapshot.threadId) return false;
+    if (!current || current.route.taskId !== snapshot.taskId) return false;
     const task = snapshot.task;
-    if (task && taskIdOf(task) !== snapshot.threadId) return false;
+    if (task && taskIdOf(task) !== snapshot.taskId) return false;
     if (snapshot.absent) {
       return this.transition({ ...current, node: "taskAbsent", snapshot });
     }
@@ -98,7 +98,7 @@ export class DetailSubject {
     const current = this.taskBinding;
     if (
       !current ||
-      (listed && taskIdOf(listed.task) !== current.route.threadId)
+      (listed && taskIdOf(listed.task) !== current.route.taskId)
     ) {
       return false;
     }
@@ -166,7 +166,7 @@ export class DetailSubject {
     if (state.node === "none") return null;
     return state.node === "section"
       ? { kind: "section" as const, id: state.section.id }
-      : { kind: "task" as const, id: state.route.threadId };
+      : { kind: "task" as const, id: state.route.taskId };
   }
 
   get identityKey() {

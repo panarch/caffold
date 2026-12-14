@@ -81,7 +81,7 @@ async fn create_owned(
         .detail
         .publish_recorded_detail(&source, "workspace-ownership-changed")
         .await;
-    let id = &created.task.thread_id;
+    let id = &created.task.task_id;
     let detail = state
         .detail
         .read(&target, id, None)
@@ -300,7 +300,7 @@ mod tests {
             serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
                 .unwrap();
         assert_eq!(status, 200, "{body}");
-        assert_eq!(body["activeTask"]["threadId"], target);
+        assert_eq!(body["activeTask"]["taskId"], target);
         assert!(body["prompt"].as_str().unwrap().contains(&source));
         let mut expected = original.clone();
         expected.task_id = Some(target.into());
@@ -366,7 +366,7 @@ mod tests {
                 .await
                 .expect("being seen reaches the source's viewers")
                 .expect("the viewers' channel stays open");
-            if publication.thread_id() == source {
+            if publication.task_id() == source {
                 break publication;
             }
         };

@@ -108,7 +108,7 @@ function dialogHost(properties) {
   return Object.create(PreviewDialog.prototype, {
     ...Object.getOwnPropertyDescriptors({
       isConnected: true,
-      threadId: "thread/1",
+      taskId: "thread/1",
       content: { value: undefined },
       diagram: { value: undefined },
     }),

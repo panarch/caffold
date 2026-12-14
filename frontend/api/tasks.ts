@@ -25,7 +25,7 @@ export interface ActiveTaskSection {
 // A Task as the Active list shows it. `worktree` says whether it runs in a
 // worktree Caffold made for it.
 export interface ActiveTask {
-  threadId: string;
+  taskId: string;
   title: string;
   threadStatus: TaskThreadStatus;
   backgroundWork: boolean;
@@ -77,7 +77,7 @@ export async function getArchivedTasks(cursor: string | null = null) {
 // The Archived listing can name the original repository after its worktree
 // directory is removed. Archive completion responses leave it null.
 export interface ArchivedTask {
-  threadId: string;
+  taskId: string;
   conversationAvailable: boolean;
   title: string;
   cwd: string;
@@ -103,12 +103,12 @@ export async function getTaskReference(taskId: string, signal?: AbortSignal) {
 // has a page to open, and a Task deleted since then keeps only its ID.
 export type TaskReference =
   | {
-      threadId: string;
+      taskId: string;
       state: "active" | "archived";
       botId?: string;
       displayName: string;
     }
-  | { threadId: string; state: "deleted" };
+  | { taskId: string; state: "deleted" };
 
 export async function reorderTask(taskId: string, beforeTaskId: string | null) {
   return requestJson(
@@ -116,7 +116,7 @@ export async function reorderTask(taskId: string, beforeTaskId: string | null) {
     {},
     {
       method: "POST",
-      body: { beforeThreadId: beforeTaskId ?? null },
+      body: { beforeTaskId: beforeTaskId ?? null },
     },
   );
 }
@@ -153,7 +153,7 @@ export async function unpinTask(taskId: string) {
 
 // What a pin or unpin request did.
 export interface TaskPinChange {
-  threadId: string;
+  taskId: string;
   pinned: boolean;
   changed: boolean;
 }
@@ -258,7 +258,7 @@ export interface CreatedTask {
 export interface ActiveTaskTopPlacement {
   section: { id: string; name: string; repository: boolean };
   beforeSectionId: string | null;
-  beforeThreadId?: string;
+  beforeTaskId?: string;
 }
 
 export async function archiveTask(taskId: string) {

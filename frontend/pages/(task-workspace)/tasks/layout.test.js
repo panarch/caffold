@@ -263,7 +263,7 @@ test("selects the store takeover or the visible page owner", () => {
 });
 
 test("passes only the selected managed Task to Detail and clears it off-route", () => {
-  const task = { threadId: "thread-a", title: "Cached task" };
+  const task = { taskId: "thread-a", title: "Cached task" };
   const received = [];
   const owner = {
     view: "detail",
@@ -271,14 +271,14 @@ test("passes only the selected managed Task to Detail and clears it off-route", 
     selectedSectionId: "",
     taskNavigator: () => ({
       recoveryFor: () => null,
-      taskFor(threadId) {
-        return threadId === task.threadId ? task : null;
+      taskFor(taskId) {
+        return taskId === task.taskId ? task : null;
       },
-      sectionForTask(threadId) {
-        return threadId === task.threadId ? { id: "app", repository: true } : null;
+      sectionForTask(taskId) {
+        return taskId === task.taskId ? { id: "app", repository: true } : null;
       },
-      isPinned(threadId) {
-        return threadId === task.threadId;
+      isPinned(taskId) {
+        return taskId === task.taskId;
       },
     }),
     taskDetail: () => ({
@@ -304,7 +304,7 @@ test("passes only the selected managed Task to Detail and clears it off-route", 
 
 test("reopens the selected route after a store takeover through ordinary route preparation", () => {
   const calls = [];
-  const route = { kind: "tasks", threadId: "thread-a" };
+  const route = { kind: "tasks", taskId: "thread-a" };
   const owner = {
     view: "detail",
     currentRoute: route,
@@ -338,7 +338,7 @@ test("a late navigator read for a Section cannot bind over the next route", asyn
     taskStoreRecoveryVisible: () => false,
   };
   const opening = tasksPage.openRoute.call(owner, { kind: "tasks", sectionId: "old" });
-  owner.prepareRoute({ kind: "tasks", threadId: "next" });
+  owner.prepareRoute({ kind: "tasks", taskId: "next" });
   navigatorReady.resolve();
   assert.equal(await opening, null);
   assert.deepEqual(calls, []);
@@ -368,7 +368,7 @@ test("the terminal toggle and its input belong to an open Task or Section", () =
 
 test("delivers the Recovery projection only after the route refresh completes", async () => {
   const recovery = {
-    threadId: "thread-recovery",
+    taskId: "thread-recovery",
     title: "Recovery Task",
     recovery: { reason: "temporarilyUnavailable", actions: ["recheck"] },
   };
@@ -394,7 +394,7 @@ test("delivers the Recovery projection only after the route refresh completes", 
     draw() {},
   };
   const opened = tasksPage.openRoute.call(owner, {
-    kind: "tasks", threadId: recovery.threadId, recovery: true,
+    kind: "tasks", taskId: recovery.taskId, recovery: true,
   });
   await started.promise;
   assert.deepEqual(updates, []);

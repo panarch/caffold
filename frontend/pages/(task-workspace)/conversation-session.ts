@@ -129,7 +129,7 @@ const TASK_DETAIL_SESSION_TRANSITIONS: Readonly<
 // The Task's conversation as a whole: its bootstrap, a later readable sync,
 // or a source error that says what may still be done with the Task.
 export interface TaskSyncMessage {
-  threadId: string;
+  taskId: string;
   reason?: string;
   revision?: number;
   detail?: TaskDetail | null;
@@ -141,7 +141,7 @@ export interface TaskStateMessage {
   browserPrepared?: boolean;
   worktreeContinuation?: TaskDetail["worktreeContinuation"];
   workspaceAccess?: TaskDetail["workspaceAccess"];
-  threadId: string;
+  taskId: string;
   revision?: number;
   task?: Task | null;
   provider?: string;
@@ -155,7 +155,7 @@ export interface TaskStateMessage {
 
 // One conversation item that changed.
 export interface TaskEventMessage {
-  threadId: string;
+  taskId: string;
   event?: TaskEvent | null;
   fileLinks?: TaskFileLink[];
   eventRevision?: number;
@@ -175,7 +175,7 @@ export interface TaskDetailOutcome {
 }
 
 interface Attempt {
-  threadId: string;
+  taskId: string;
   readable: boolean;
   promise: Promise<TaskDetailOutcome>;
   resolve: (outcome: TaskDetailOutcome) => void;
@@ -183,7 +183,7 @@ interface Attempt {
 
 interface Bootstrap {
   source: LiveSubscription;
-  threadId: string;
+  taskId: string;
   isCurrent: () => boolean;
   pendingEvents: TaskEventMessage[];
   pendingState: TaskStateMessage | null;
@@ -202,7 +202,7 @@ export class TaskDetailSession {
   private readonly onTaskEvent: (message: TaskEventMessage) => unknown;
   private readonly onFallbackDetail: (
     detail: TaskDetail,
-    context: { threadId: string; recovery: boolean },
+    context: { taskId: string; recovery: boolean },
   ) => unknown;
   private readonly onStateChange: (
     state: TaskTransportState,
@@ -229,7 +229,7 @@ export class TaskDetailSession {
       // False refuses the detail.
       onFallbackDetail?: (
         detail: TaskDetail,
-        context: { threadId: string; recovery: boolean },
+        context: { taskId: string; recovery: boolean },
       ) => unknown;
       onStateChange?: (
         state: TaskTransportState,
@@ -268,7 +268,7 @@ export class TaskDetailSession {
     });
   }
 
-  get threadId() {
+  get taskId() {
     return this.transport.contextKey;
   }
 
@@ -281,14 +281,14 @@ export class TaskDetailSession {
   }
 
   attach(taskId: string | null | undefined): Promise<TaskDetailOutcome> {
-    const nextTaskId = normalizeThreadId(taskId);
+    const nextTaskId = normalizeTaskId(taskId);
     if (!nextTaskId) {
       this.deactivate();
       return Promise.resolve({ ok: false, stale: true });
     }
     this.readable = true;
     if (
-      this.threadId === nextTaskId &&
+      this.taskId === nextTaskId &&
       this.phase !== PHASE.INACTIVE &&
       this.phase !== PHASE.UNAVAILABLE
     ) {
@@ -302,17 +302,17 @@ export class TaskDetailSession {
   }
 
   retry() {
-    return this.startAttempt(this.threadId, { readable: this.readable });
+    return this.startAttempt(this.taskId, { readable: this.readable });
   }
 
   recover(): Promise<TaskDetailOutcome> {
-    if (!this.threadId || document.visibilityState !== "visible") {
+    if (!this.taskId || document.visibilityState !== "visible") {
       return Promise.resolve({ ok: false, stale: true });
     }
     if (!this.accepts(EVENT.RECOVER)) {
       return Promise.resolve({ ok: true, skipped: true });
     }
-    return this.startAttempt(this.threadId, {
+    return this.startAttempt(this.taskId, {
       readable: this.readable,
       validating: true,
       event: EVENT.RECOVER,
@@ -330,7 +330,7 @@ export class TaskDetailSession {
   // stream hears it first, and its end reaches this session as for a refused
   // channel.
   subjectGone(taskId: string | null | undefined, absence: TaskAbsence) {
-    if (normalizeThreadId(taskId) === this.threadId) {
+    if (normalizeTaskId(taskId) === this.taskId) {
       this.transport.subjectGone(absence);
     }
   }
@@ -355,7 +355,7 @@ export class TaskDetailSession {
       event?: TaskDetailSessionEvent;
     },
   ): Promise<TaskDetailOutcome> {
-    const nextTaskId = normalizeThreadId(taskId);
+    const nextTaskId = normalizeTaskId(taskId);
     if (!nextTaskId) {
       this.deactivate();
       return Promise.resolve({ ok: false, stale: true });
@@ -380,7 +380,7 @@ export class TaskDetailSession {
       resolveAttempt = resolve;
     });
     const attempt: Attempt = {
-      threadId: taskId,
+      taskId,
       readable: Boolean(readable),
       promise,
       resolve: resolveAttempt,
@@ -400,7 +400,7 @@ export class TaskDetailSession {
     if (!source || !isCurrent()) {
       return Promise.resolve(false);
     }
-    if (!this.attempt || this.attempt.threadId !== taskId) {
+    if (!this.attempt || this.attempt.taskId !== taskId) {
       this.createAttempt(taskId, this.readable);
     }
     this.transition(EVENT.ACTIVATE);
@@ -413,7 +413,7 @@ export class TaskDetailSession {
     });
     const bootstrap: Bootstrap = {
       source,
-      threadId: taskId,
+      taskId,
       isCurrent,
       pendingEvents: [],
       pendingState: null,
@@ -456,13 +456,13 @@ export class TaskDetailSession {
     taskId: string,
     { source }: { source?: LiveSubscription } = {},
   ) {
-    const message = parseJson(event.data) as { threadId?: unknown } | null;
+    const message = parseJson(event.data) as { taskId?: unknown } | null;
     const bootstrap = this.bootstrap;
     if (
-      message?.threadId !== taskId ||
+      message?.taskId !== taskId ||
       !bootstrap ||
       bootstrap.source !== source ||
-      bootstrap.threadId !== taskId ||
+      bootstrap.taskId !== taskId ||
       !bootstrap.isCurrent()
     ) {
       return;
@@ -564,7 +564,7 @@ export class TaskDetailSession {
   }
 
   private handleSubjectGone(absence: TaskAbsence, taskId: string) {
-    if (taskId !== this.threadId) {
+    if (taskId !== this.taskId) {
       return;
     }
     this.closeBootstrap();
@@ -583,9 +583,9 @@ export class TaskDetailSession {
     if (
       state === TASK_TRANSPORT_STATE.RECONNECTING &&
       this.phase === PHASE.STREAMING &&
-      this.threadId
+      this.taskId
     ) {
-      this.createAttempt(this.threadId, true);
+      this.createAttempt(this.taskId, true);
     }
     if (state === TASK_TRANSPORT_STATE.UNAVAILABLE) {
       this.startFallback();
@@ -611,13 +611,13 @@ export class TaskDetailSession {
     let detail: TaskDetail | null = null;
     let error: unknown = null;
     try {
-      detail = await this.loadDetail(attempt.threadId);
+      detail = await this.loadDetail(attempt.taskId);
       if (!detail?.task) {
         error = localizedError(copy.taskDetailFallbackDidNotReturnReadableTask);
       } else if (
         this.isCurrentFallback(attempt) &&
         this.onFallbackDetail(detail, {
-          threadId: attempt.threadId,
+          taskId: attempt.taskId,
           recovery: attempt.readable,
         }) === false
       ) {
@@ -652,7 +652,7 @@ export class TaskDetailSession {
     return (
       this.attempt === attempt &&
       this.phase === PHASE.REST_FALLBACK &&
-      this.threadId === attempt.threadId
+      this.taskId === attempt.taskId
     );
   }
 
@@ -694,7 +694,7 @@ function readyBootstrap(bootstrap: Bootstrap) {
   bootstrap.resolve(true);
 }
 
-function normalizeThreadId(taskId: string | null | undefined) {
+function normalizeTaskId(taskId: string | null | undefined) {
   return `${taskId ?? ""}`.trim();
 }
 

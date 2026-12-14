@@ -63,7 +63,7 @@ pub(in crate::app::tasks) struct ActiveTaskTopPlacement {
     pub(in crate::app::tasks) section: ActiveTaskSectionIdentity,
     pub(in crate::app::tasks) before_section_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(in crate::app::tasks) before_thread_id: Option<String>,
+    pub(in crate::app::tasks) before_task_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -201,7 +201,7 @@ impl TaskLifecycle {
             .open_conversation(agent, request, Opening::Task(&placement))
             .await?;
         let task = &opened.task;
-        let conversation_id = task.thread_id.clone();
+        let conversation_id = task.task_id.clone();
         let managed = opened.managed.clone();
         if let CreatePlacement::Handoff(source) = &placement
             && let Err(error) = self.release_handoff_source(source).await
@@ -655,11 +655,11 @@ impl TaskLifecycle {
         let identity = task_section_identity(task).ok_or_else(|| {
             ApiError::Internal(format!(
                 "failed to resolve the active Section path for Task {}",
-                task.thread_id
+                task.task_id
             ))
         })?;
         let store = self.store.clone();
-        let task_id = task.thread_id.clone();
+        let task_id = task.task_id.clone();
         let result = tokio::task::spawn_blocking(move || {
             store.transaction(|tables| {
                 let requested_section_id = match &mutation {
@@ -766,7 +766,7 @@ impl TaskLifecycle {
                         repository: identity.repository,
                     },
                     before_section_id,
-                    before_thread_id: before_task_id,
+                    before_task_id,
                 }))
             })
         })
@@ -810,7 +810,7 @@ fn managed_task_from_task_record(
     permission_mode: Option<String>,
 ) -> ManagedTask {
     let mut managed = ManagedTask::new(
-        task.thread_id.clone(),
+        task.task_id.clone(),
         run_by,
         Some(task_activity_ms(task)),
         model,
@@ -951,7 +951,7 @@ mod tests {
         assert_eq!(first_placement.before_section_id, None);
         assert_eq!(second_placement.before_section_id, None);
         assert_eq!(
-            second_placement.before_thread_id.as_deref(),
+            second_placement.before_task_id.as_deref(),
             Some("thread-first")
         );
         let (sections, mut threads) = lifecycle

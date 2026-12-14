@@ -244,5 +244,5 @@ function thinking(itemId, { summary = [], content = [""] } = {}) {
 }
 
 function event(id, type) {
-  return { id, threadId: "thread-1", type, payload: { turnId: "turn-1" } };
+  return { id, taskId: "thread-1", type, payload: { turnId: "turn-1" } };
 }

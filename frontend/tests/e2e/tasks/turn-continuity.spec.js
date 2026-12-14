@@ -12,7 +12,7 @@ import { emitTaskDetailBootstrap } from "../support/task-fixtures.js";
 test("a reconnect containing all three short turns restores continuity", { tag: "@server-changes" }, async ({ page }) => {
   const fixture = turnGapFixture();
   const client = await installTurnGapFixture(page, fixture);
-  await page.goto(`/tasks/${fixture.threadId}?cwd=src`);
+  await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, fixture.first);
   await expect(page.getByText("Answer for turn 1", { exact: true })).toBeVisible();
   await client.disconnect();
@@ -24,24 +24,24 @@ test("a reconnect containing all three short turns restores continuity", { tag: 
 test("a Detail channel error resubscribes and restores turns on the same physical connection", { tag: "@server-changes" }, async ({ page }) => {
   const fixture = turnGapFixture();
   const client = await installTurnGapFixture(page, fixture);
-  await page.goto(`/tasks/${fixture.threadId}?cwd=src`);
+  await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, fixture.first);
   await expect(page.getByText("Answer for turn 1", { exact: true })).toBeVisible();
   const previous = await client.failDetailChannel();
-  await expect.poll(() => page.evaluate((threadId) =>
-    window.__caffoldTaskSse.source(threadId)?.generation ?? 0,
-  fixture.threadId)).toBeGreaterThan(previous.generation);
+  await expect.poll(() => page.evaluate((taskId) =>
+    window.__caffoldTaskSse.source(taskId)?.generation ?? 0,
+  fixture.taskId)).toBeGreaterThan(previous.generation);
   await emitTaskDetailBootstrap(page, fixture.complete);
   await expectAllTurns(page);
-  const current = await page.evaluate((threadId) => {
-    const source = window.__caffoldTaskSse.source(threadId);
+  const current = await page.evaluate((taskId) => {
+    const source = window.__caffoldTaskSse.source(taskId);
     return {
       connectionId: source.physical.connectionId,
       physicalSources: window.__caffoldMockLiveEventSources.length,
       taskListGeneration: source.physical.virtuals.get("task-list")?.generation,
       physicalReadyState: source.physical.readyState,
     };
-  }, fixture.threadId);
+  }, fixture.taskId);
   expect(current).toEqual({
     connectionId: previous.connectionId,
     physicalSources: previous.physicalSources,
@@ -57,7 +57,7 @@ for (const initial of ["authoritative", "unscoped"]) {
   test(`a bounded reconnect fills the gap after an ${initial} first response without scrolling`, { tag: "@server-changes" }, async ({ page }) => {
     const fixture = turnGapFixture({ longThirdTurn: true });
     const client = await installTurnGapFixture(page, fixture);
-    await page.goto(`/tasks/${fixture.threadId}?cwd=src`);
+    await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
     await emitTaskDetailBootstrap(page, initial === "unscoped"
       ? { ...fixture.first, eventsRange: null, historyLoading: true }
       : fixture.first);
@@ -87,9 +87,9 @@ test("two clients converge when a bounded snapshot overtakes queued turn events"
     const otherPage = await otherContext.newPage();
     const firstClient = await installTurnGapFixture(page, fixture);
     const secondClient = await installTurnGapFixture(otherPage, fixture);
-    await page.goto(`/tasks/${fixture.threadId}?cwd=src`);
+    await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
     await emitTaskDetailBootstrap(page, fixture.first);
-    await otherPage.goto(`/tasks/${fixture.threadId}?cwd=src`);
+    await otherPage.goto(`/tasks/${fixture.taskId}?cwd=src`);
     await emitTaskDetailBootstrap(otherPage, fixture.first);
     const turn2 = turnPackets(fixture.turns[1], 20);
     const latest = syncPacket(fixture.latest);
@@ -107,7 +107,7 @@ test("two clients converge when a bounded snapshot overtakes queued turn events"
 test("a new live turn cannot discard the missing turn in a delayed recovery snapshot", { tag: "@server-changes" }, async ({ page }) => {
   const fixture = turnGapFixture();
   const client = await installTurnGapFixture(page, fixture);
-  await page.goto(`/tasks/${fixture.threadId}?cwd=src`);
+  await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, fixture.first);
   await expect(page.getByText("Answer for turn 1", { exact: true })).toBeVisible();
   // A readable cached bootstrap still has only turn 1. The canonical recovery
@@ -138,7 +138,7 @@ test("an in-flight history page survives a newer task revision", { tag: "@server
     await historyGate;
     return fixture.history;
   });
-  await page.goto(`/tasks/${fixture.threadId}?cwd=src`);
+  await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, fixture.first);
   await expect(page.getByText("Answer for turn 1", { exact: true })).toBeVisible();
   await client.emit([syncPacket(fixture.latest)]);
@@ -180,7 +180,7 @@ for (const earlierEntry of [false, true]) {
       },
     };
     const client = await installTurnGapFixture(page, fixture);
-    await page.goto(`/tasks/${fixture.threadId}?cwd=src`);
+    await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
     // A retained entry can offer a native-page continuation while its mixed
     // live/history records do not yet authorize a membership extent.
     if (earlierEntry) {
@@ -212,7 +212,7 @@ for (const earlierEntry of [false, true]) {
 test("reloading recovers a client that missed the middle turn", { tag: "@server-changes" }, async ({ page }) => {
   const fixture = turnGapFixture();
   const client = await installTurnGapFixture(page, fixture);
-  await page.goto(`/tasks/${fixture.threadId}?cwd=src`);
+  await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, fixture.first);
   await expect(page.getByText("Answer for turn 1", { exact: true })).toBeVisible();
   await client.emit([
@@ -236,7 +236,7 @@ test("automatic gap repair preserves selection, scroll anchor, and the composer 
     await historyGate.promise;
     return fixture.history;
   });
-  await page.goto(`/tasks/${fixture.threadId}?cwd=src`);
+  await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, fixture.first);
   const composer = page.locator('.task-follow-up-form textarea[name="prompt"]');
   await composer.fill("Draft survives automatic repair");
@@ -310,7 +310,7 @@ test("a page with a new cursor but no new history stops and retries the original
   client.setHistoryResponse(async () => ({
     ...fixture.latest, eventRevision: 203, eventsPage: { nextCursor: "unrelated-next-cursor" },
   }));
-  await page.goto(`/tasks/${fixture.threadId}?cwd=src`);
+  await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, fixture.first);
   await client.emit([syncPacket(fixture.latest)]);
   const error = page.locator(".task-history-error");
@@ -355,7 +355,7 @@ test("opening an idle Task clears first-load progress when resumed history arriv
     return fixture.history;
   });
   try {
-    await page.goto(`/tasks/${fixture.threadId}?cwd=src`);
+    await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
     await emitTaskDetailBootstrap(page, fixture.latest);
     await page.getByRole("button", { name: "Load older messages", exact: true }).click();
     await started.promise;
@@ -378,7 +378,7 @@ test("opening an idle Task clears first-load progress when resumed history arriv
 test("idle entry shows an incomplete initial history even when no continuation was supplied", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
   const fixture = turnGapFixture();
   const client = await installTurnGapFixture(page, fixture);
-  await page.goto(`/tasks/${fixture.threadId}?cwd=src`);
+  await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, { ...fixture.first, eventsRange: null });
   await expect(page.getByText("Answer for turn 1", { exact: true })).toBeVisible();
   await client.emit([syncPacket({ ...fixture.latest, eventsPage: { nextCursor: null } }, "session-bootstrap")]);
@@ -407,7 +407,7 @@ test("backgrounding during idle entry retires its first history request before r
     return fixture.history;
   });
   try {
-    await page.goto(`/tasks/${fixture.threadId}?cwd=src`);
+    await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
     await emitTaskDetailBootstrap(page, fixture.latest);
     await expect.poll(() => page.locator("caffold-app-shell").evaluate((shell) => {
       const runtime = shell.foregroundRecoveryLifecycle.runtime.runtime;
@@ -432,14 +432,14 @@ test("backgrounding during idle entry retires its first history request before r
     });
     // The bootstrap belongs to the subscription foreground recovery opens, not
     // the one hiding retired, which can still look open here.
-    await expect.poll(() => page.locator("caffold-task-detail").evaluate((detail, threadId) => {
+    await expect.poll(() => page.locator("caffold-task-detail").evaluate((detail, taskId) => {
       const session = detail.detailSession;
-      const source = window.__caffoldTaskSse.source(threadId);
+      const source = window.__caffoldTaskSse.source(taskId);
       return {
         phase: session.phase,
         current: Boolean(source) && session.bootstrap?.source.generation === source.generation,
       };
-    }, fixture.threadId)).toEqual({ phase: "waiting-bootstrap", current: true });
+    }, fixture.taskId)).toEqual({ phase: "waiting-bootstrap", current: true });
     await emitTaskDetailBootstrap(page, fixture.complete);
     response.resolve();
     await expectAllTurns(page);

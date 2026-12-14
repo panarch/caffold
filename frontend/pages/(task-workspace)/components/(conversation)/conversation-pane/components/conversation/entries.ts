@@ -88,7 +88,7 @@ export interface UserMessageEntry extends EventEntry {
   deliveryState: PromptSubmissionState | null;
   uploadLines: TaskUploadLine[];
   sentByAgent: SentByAgent | null;
-  threadId: string;
+  taskId: string;
   fileLinks: TaskFileLink[];
 }
 
@@ -109,7 +109,7 @@ export interface ThinkingEntry extends EventEntry {
   state: "active" | "complete";
   disclosureKey: string;
   text: string;
-  threadId: string;
+  taskId: string;
   fileLinks: TaskFileLink[];
 }
 
@@ -257,7 +257,7 @@ export function conversationEntries(
   return {
     entries,
     activeTurn: {
-      identity: `active-turn:${task?.threadId ?? ""}:${turnId}`,
+      identity: `active-turn:${task?.taskId ?? ""}:${turnId}`,
       turnId,
       ...activeTurnPresentation(turn?.events, task),
     },
@@ -588,7 +588,7 @@ export function userMessageEntry(
     deliveryState: promptSubmissionState(event),
     uploadLines: event.payload?.upload?.lines ?? [],
     sentByAgent: event.payload?.sentByAgent ?? null,
-    threadId: event.threadId,
+    taskId: event.taskId,
     fileLinks: event.fileLinks ?? [],
   };
 }
@@ -646,7 +646,7 @@ function thinkingEntry(
     state: (active ?? isTaskActivelyWorking(task)) ? "active" : "complete",
     disclosureKey: identity ? `thinking:${identity}` : "",
     text: value,
-    threadId: event.threadId,
+    taskId: event.taskId,
     fileLinks: event.fileLinks ?? [],
   };
 }
@@ -697,7 +697,7 @@ function fileChangeEntry(
     eventIdentityKey(event) ||
     [
       "file-change",
-      event.threadId,
+      event.taskId,
       taskEventAnchorMs(event),
       taskEventPositionIndex(event),
     ].join(":");
@@ -718,7 +718,7 @@ function turnWorkEntry(
   filePathPresentationBase: string,
 ): TurnWorkEntry {
   const duration = turnDurationLabel(group.events, terminalEvent);
-  const taskId = task?.threadId ?? workEvents[0]?.threadId ?? "";
+  const taskId = task?.taskId ?? workEvents[0]?.taskId ?? "";
   const identity = `${taskId}:turn-work:${turnGroupDisclosureIdentity(group)}`;
   return {
     kind: "turn-work",
@@ -793,7 +793,7 @@ function userMessagePresentation(payload: TaskEventPayload) {
 
 function generatedImagePresentation(event: TaskEvent): MessageAttachment {
   const payload = event.payload ?? {};
-  const { threadId: taskId } = event;
+  const { taskId } = event;
   const itemId = `${payload.itemId ?? ""}`.trim();
   const src =
     taskId && itemId

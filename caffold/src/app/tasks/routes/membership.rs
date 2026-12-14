@@ -78,7 +78,7 @@ pub(super) async fn task_delete(
         return Err(moved_refusal(&state.task_store, &task_id).await);
     }
     finish_deletion(&state, &task_id, retained).await;
-    Ok(Json(TaskDeleteResponse { thread_id: task_id }))
+    Ok(Json(TaskDeleteResponse { task_id }))
 }
 
 async fn delete_broken_task(
@@ -141,7 +141,7 @@ async fn delete_broken_task(
     }
     finish_deletion(state, &task_id, Some(&driver)).await;
 
-    Ok(Json(TaskDeleteResponse { thread_id: task_id }))
+    Ok(Json(TaskDeleteResponse { task_id }))
 }
 
 async fn finish_deletion(state: &TaskState, task_id: &str, retained: Option<&Driver>) {
@@ -310,12 +310,12 @@ pub(super) async fn task_reorder(
 ) -> Result<Json<TaskReorderResponse>, ApiError> {
     bots::require_regular(&state.task_store, &task_id).await?;
     let before_task_id = request
-        .before_thread_id
+        .before_task_id
         .map(|task_id| task_id.trim().to_string());
     if before_task_id.as_deref() == Some("") {
         return Err(ApiError::BadRequest {
             code: "task_reorder_anchor_invalid",
-            message: "beforeThreadId must be a non-empty Thread ID or null".to_string(),
+            message: "beforeTaskId must be a non-empty Task ID or null".to_string(),
         });
     }
 
@@ -334,8 +334,8 @@ pub(super) async fn task_reorder(
         state.task_list_events.refresh();
     }
     Ok(Json(TaskReorderResponse {
-        thread_id: task_id,
-        before_thread_id: before_task_id,
+        task_id,
+        before_task_id,
         changed,
     }))
 }
@@ -379,7 +379,7 @@ async fn change_pin(
         state.task_list_events.refresh();
     }
     Ok(Json(TaskPinResponse {
-        thread_id: task_id,
+        task_id,
         pinned,
         changed,
     }))
@@ -639,7 +639,7 @@ pub(super) async fn task_recovery_remove(
         .lifecycle
         .notify_task_removed(&state.task_runtime, &task_id, "deleted")
         .await;
-    Ok(Json(TaskDeleteResponse { thread_id: task_id }))
+    Ok(Json(TaskDeleteResponse { task_id }))
 }
 
 pub(super) fn task_recovery_changed_error() -> ApiError {
@@ -999,7 +999,7 @@ mod tests {
             .await
             .unwrap()
             .0;
-        assert_eq!(deleted.thread_id, id);
+        assert_eq!(deleted.task_id, id);
         assert!(!checkout.path.exists());
         assert!(state.task_store.get(id).unwrap().is_none());
         assert!(state.task_store.worktree_for_task(id).unwrap().is_none());
@@ -1113,7 +1113,7 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        let id = created["detail"]["threadId"].as_str().unwrap();
+        let id = created["detail"]["taskId"].as_str().unwrap();
         let worktree = isolate_broken_fixture(&state, id, &source).await;
         let checkout = inspect_ready_worktree(&worktree).unwrap();
         fs::remove_dir_all(&checkout.git_dir).unwrap();
@@ -1170,7 +1170,7 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        let id = created["detail"]["threadId"].as_str().unwrap();
+        let id = created["detail"]["taskId"].as_str().unwrap();
         let worktree = isolate_broken_fixture(&state, id, &source).await;
         let checkout = inspect_ready_worktree(&worktree).unwrap();
         fs::remove_dir_all(&checkout.git_dir).unwrap();
@@ -1188,9 +1188,9 @@ mod tests {
         )
         .await;
         fs::set_permissions(&bindings, original).unwrap();
-        assert_eq!(result.unwrap().0.thread_id, id);
+        assert_eq!(result.unwrap().0.task_id, id);
         let removal = removals.try_recv().unwrap();
-        assert_eq!(removal.thread_id, id);
+        assert_eq!(removal.task_id, id);
         assert_eq!(removal.reason, "deleted");
         assert!(state.task_store.get(id).unwrap().is_none());
         assert!(state.task_store.worktree_for_task(id).unwrap().is_none());
@@ -1291,7 +1291,7 @@ mod tests {
             .await
             .expect("delete succeeds");
 
-        assert_eq!(response.0.thread_id, thread_id);
+        assert_eq!(response.0.task_id, thread_id);
         assert!(state.task_store.get_archived(thread_id).unwrap().is_none());
         assert!(
             state
@@ -1328,7 +1328,7 @@ mod tests {
             .expect("a Claude Task can be deleted")
             .0;
 
-        assert_eq!(deleted.thread_id, thread_id);
+        assert_eq!(deleted.task_id, thread_id);
         assert!(
             task_store_get_archived(&state, thread_id)
                 .await
@@ -1391,12 +1391,12 @@ mod tests {
                 .await
                 .expect("unavailable conversation remains listable");
         assert_eq!(archived.0.tasks.len(), 1);
-        assert_eq!(archived.0.tasks[0].thread_id, thread_id);
+        assert_eq!(archived.0.tasks[0].task_id, thread_id);
         assert!(!archived.0.tasks[0].conversation_available);
 
         state.task_events.publish_local(TaskEventRecord {
             id: "cached-event".to_string(),
-            thread_id: thread_id.to_string(),
+            task_id: thread_id.to_string(),
             event_type: "agent_message".to_string(),
             summary: "cached".to_string(),
             payload: None,
@@ -1423,7 +1423,7 @@ mod tests {
             .await
             .expect("delete body");
         let body: JsonValue = serde_json::from_slice(&body).expect("delete response json");
-        assert_eq!(body["threadId"], thread_id);
+        assert_eq!(body["taskId"], thread_id);
         assert!(state.task_store.get_archived(thread_id).unwrap().is_none());
         assert!(state.task_events.for_thread(thread_id).is_empty());
         assert_eq!(state.task_sessions.diagnostics().await.tracked_sessions, 0);
@@ -1590,7 +1590,7 @@ mod tests {
             .expect("provider acquisition failure does not block Caffold archive")
             .0;
 
-        assert_eq!(archived.thread_id, thread_id);
+        assert_eq!(archived.task_id, thread_id);
         assert!(!archived.conversation_available);
         assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
         assert!(
@@ -1673,7 +1673,7 @@ mod tests {
             .expect("provider failures do not block Caffold archive")
             .0;
 
-        assert_eq!(archived.thread_id, thread_id);
+        assert_eq!(archived.task_id, thread_id);
         assert_eq!(archived.title, "Cached task name");
         assert!(!archived.conversation_available);
         assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
@@ -1716,7 +1716,7 @@ mod tests {
             .expect("provider archive failure does not block Caffold archive")
             .0;
 
-        assert_eq!(archived.thread_id, thread_id);
+        assert_eq!(archived.task_id, thread_id);
         assert_eq!(archived.title, cached_title);
         assert!(archived.conversation_available);
         assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
@@ -1775,7 +1775,7 @@ mod tests {
             .expect("provider archive failure does not block Caffold archive")
             .0;
 
-        assert_eq!(archived.thread_id, thread_id);
+        assert_eq!(archived.task_id, thread_id);
         assert!(state.task_store.get(thread_id).unwrap().is_none());
         assert!(state.task_store.get_archived(thread_id).unwrap().is_some());
         assert_eq!(
@@ -2078,7 +2078,7 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(restored["task"]["threadId"], id);
+        assert_eq!(restored["task"]["taskId"], id);
         assert_eq!(restored["task"]["worktree"], true);
         assert!(state.task_store.get_archived("other").unwrap().is_some());
         assert_eq!(inspect_ready_worktree(&record).unwrap(), checkout);
@@ -2111,7 +2111,7 @@ mod tests {
             .await
             .unwrap()
             .0;
-        assert_eq!(restored.task.thread_id, id);
+        assert_eq!(restored.task.task_id, id);
         assert!(restored.task.worktree);
         assert_eq!(inspect_ready_worktree(&record).unwrap(), checkout);
     }
@@ -2286,7 +2286,7 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(body["threadId"], id);
+        assert_eq!(body["taskId"], id);
         assert_eq!(body["conversationAvailable"], true);
         assert!(state.task_store.get(id).unwrap().is_none());
         assert!(state.task_store.get_archived(id).unwrap().is_some());
@@ -2418,7 +2418,7 @@ mod tests {
             .expect("a Claude Task can be archived")
             .0;
 
-        assert_eq!(archived.thread_id, thread_id);
+        assert_eq!(archived.task_id, thread_id);
         assert_eq!(archived.title, "A Claude Task");
         assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
         assert!(
@@ -2434,14 +2434,14 @@ mod tests {
             .expect("the archived list does not ask Codex either")
             .0;
         assert_eq!(listed.tasks.len(), 1);
-        assert_eq!(listed.tasks[0].thread_id, thread_id);
+        assert_eq!(listed.tasks[0].task_id, thread_id);
 
         let restored = task_restore(State(state.clone()), AxumPath(thread_id.to_string()))
             .await
             .expect("a Claude Task can be restored")
             .0;
 
-        assert_eq!(restored.task.thread_id, thread_id);
+        assert_eq!(restored.task.task_id, thread_id);
         assert!(
             task_store_get(&state, thread_id).await.unwrap().is_some(),
             "and the row comes back to the active list"
@@ -2469,7 +2469,7 @@ mod tests {
             .await
             .expect("archive succeeds")
             .0;
-        assert_eq!(archived.thread_id, thread_id);
+        assert_eq!(archived.task_id, thread_id);
         assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
         assert!(
             task_store_get_archived(&state, thread_id)
@@ -2482,16 +2482,16 @@ mod tests {
             list_archived_tasks(State(state.clone()), Query(TasksQuery { cursor: None }))
                 .await
                 .expect("archived list succeeds");
-        assert_eq!(archived_page.0.tasks[0].thread_id, thread_id);
+        assert_eq!(archived_page.0.tasks[0].task_id, thread_id);
 
         let restored = task_restore(State(state.clone()), AxumPath(thread_id.to_string()))
             .await
             .expect("restore succeeds")
             .0;
-        assert_eq!(restored.task.thread_id, thread_id);
+        assert_eq!(restored.task.task_id, thread_id);
         assert_eq!(restored.active_top_placement.section.id, "section-root");
         assert_eq!(
-            restored.active_top_placement.before_thread_id.as_deref(),
+            restored.active_top_placement.before_task_id.as_deref(),
             Some("other-thread")
         );
         assert!(task_store_get(&state, thread_id).await.unwrap().is_some());
@@ -2505,10 +2505,7 @@ mod tests {
         let active_page = list_managed_tasks(State(state), Query(TasksQuery { cursor: None }))
             .await
             .expect("active list succeeds");
-        assert_eq!(
-            projected_active_tasks(&active_page.0)[0].thread_id,
-            thread_id
-        );
+        assert_eq!(projected_active_tasks(&active_page.0)[0].task_id, thread_id);
         assert_eq!(
             client
                 .mock_requests()
@@ -2608,7 +2605,7 @@ mod tests {
                     .unwrap(),
             )
             .unwrap();
-            assert_eq!(body["threadId"], id);
+            assert_eq!(body["taskId"], id);
             assert_eq!(body["conversationAvailable"], false);
             assert_eq!(body.as_object().unwrap().len(), 12);
             for key in [
@@ -2912,7 +2909,7 @@ mod tests {
                     .method("POST")
                     .uri("/api/tasks/thread-c/reorder")
                     .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(r#"{"beforeThreadId":"thread-a"}"#))
+                    .body(Body::from(r#"{"beforeTaskId":"thread-a"}"#))
                     .unwrap(),
             )
             .await
@@ -2923,8 +2920,8 @@ mod tests {
             .await
             .unwrap();
         let body: JsonValue = serde_json::from_slice(&body).unwrap();
-        assert_eq!(body["threadId"], "thread-c");
-        assert_eq!(body["beforeThreadId"], "thread-a");
+        assert_eq!(body["taskId"], "thread-c");
+        assert_eq!(body["beforeTaskId"], "thread-a");
         assert_eq!(body["changed"], true);
         assert_eq!(state.task_list_events.refresh_count(), 1);
         let (_, mut threads) = cached_projection_rows(&state);
@@ -2944,7 +2941,7 @@ mod tests {
                     .method("POST")
                     .uri("/api/tasks/thread-c/reorder")
                     .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(r#"{"beforeThreadId":"thread-a"}"#))
+                    .body(Body::from(r#"{"beforeTaskId":"thread-a"}"#))
                     .unwrap(),
             )
             .await
@@ -2980,17 +2977,17 @@ mod tests {
 
         for (body, expected_status, expected_code) in [
             (
-                r#"{"beforeThreadId":"missing"}"#,
+                r#"{"beforeTaskId":"missing"}"#,
                 axum::http::StatusCode::CONFLICT,
                 "task_reorder_conflict",
             ),
             (
-                r#"{"beforeThreadId":"thread-two"}"#,
+                r#"{"beforeTaskId":"thread-two"}"#,
                 axum::http::StatusCode::CONFLICT,
                 "task_reorder_conflict",
             ),
             (
-                r#"{"beforeThreadId":""}"#,
+                r#"{"beforeTaskId":""}"#,
                 axum::http::StatusCode::BAD_REQUEST,
                 "task_reorder_anchor_invalid",
             ),
@@ -3059,7 +3056,7 @@ mod tests {
         assert_eq!(status, axum::http::StatusCode::OK);
         assert_eq!(
             body,
-            serde_json::json!({ "threadId": "thread-b", "pinned": true, "changed": true })
+            serde_json::json!({ "taskId": "thread-b", "pinned": true, "changed": true })
         );
         assert_eq!(state.task_list_events.refresh_count(), 1);
         let (_, threads) = cached_projection_rows(&state);
@@ -3079,7 +3076,7 @@ mod tests {
         assert_eq!(status, axum::http::StatusCode::OK);
         assert_eq!(
             body,
-            serde_json::json!({ "threadId": "thread-b", "pinned": false, "changed": true })
+            serde_json::json!({ "taskId": "thread-b", "pinned": false, "changed": true })
         );
         assert_eq!(state.task_list_events.refresh_count(), 2);
         let (_, mut threads) = cached_projection_rows(&state);
@@ -3404,7 +3401,7 @@ mod tests {
             .expect("recovery restore succeeds")
             .0;
 
-        assert_eq!(restored.task.thread_id, thread_id);
+        assert_eq!(restored.task.task_id, thread_id);
         assert_eq!(restored.active_top_placement.section.id, "section-root");
         assert!(task_store_get(&state, thread_id).await.unwrap().is_some());
         assert!(
@@ -3595,7 +3592,7 @@ mod tests {
         }
 
         assert!(!terminals.is_open(thread_id));
-        assert_eq!(archived["threadId"], thread_id);
+        assert_eq!(archived["taskId"], thread_id);
         assert_eq!(archived["conversationAvailable"], false);
         assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
         assert!(
@@ -3732,7 +3729,7 @@ mod tests {
             .0;
 
         assert!(!terminals.is_open(thread_id));
-        assert_eq!(removed.thread_id, thread_id);
+        assert_eq!(removed.task_id, thread_id);
         assert!(task_store_get(&state, thread_id).await.unwrap().is_none());
         assert!(
             task_store_get_archived(&state, thread_id)
@@ -3820,7 +3817,7 @@ mod tests {
             .expect("the Task list sends its snapshot")
             .expect("the Task list remains open");
         let snapshot = serde_json::to_value(snapshot).unwrap();
-        assert_eq!(snapshot["payload"]["tasks"][0]["threadId"], thread_id);
+        assert_eq!(snapshot["payload"]["tasks"][0]["taskId"], thread_id);
         assert_eq!(snapshot["payload"]["tasks"][0]["worktree"], false);
 
         state
@@ -3849,7 +3846,7 @@ mod tests {
         state
             .task_sync
             .publish(TaskDetailPublication::Sync(Box::new(TaskDetailSync {
-                thread_id: thread_id.to_string(),
+                task_id: thread_id.to_string(),
                 revision: 2,
                 detail,
                 reason: "app-server-notification",

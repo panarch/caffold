@@ -577,7 +577,7 @@ export class CaffoldTaskNavigator extends CaffoldElement {
 
   private syncArchived(event: CustomEvent<ArchiveSyncDetail>) {
     event.stopPropagation();
-    const { action, threadId: taskId } = event.detail;
+    const { action, taskId } = event.detail;
     if (action === "refresh") {
       void this.archivedTaskList.loadArchived({ force: true });
     } else {

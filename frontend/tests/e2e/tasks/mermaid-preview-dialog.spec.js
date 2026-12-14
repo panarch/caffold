@@ -403,7 +403,7 @@ test("closes the preview when another Task opens", { tag: "@server-steady" }, as
   await expect(dialog).toHaveAttribute("open", "");
 
   await page.locator("caffold-tasks-page").evaluate((element) => {
-    element.prepareRoute({ kind: "tasks", threadId: "thread_mermaid_preview_other" });
+    element.prepareRoute({ kind: "tasks", taskId: "thread_mermaid_preview_other" });
   });
   await expect(dialog).not.toHaveAttribute("open", "");
   expect(scenario.pageErrors).toEqual([]);
@@ -461,13 +461,13 @@ function finalMarkdown(page) {
   );
 }
 
-async function seedMermaidTask(page, threadId, fences) {
+async function seedMermaidTask(page, taskId, fences) {
   const scenario = await installTaskLoopFixture(page, {
-    threadId,
+    taskId,
     completedAssistantResponse: ["Here is the diagram.", ...fences].join("\n\n"),
   });
   await scenario.seedCompletedTask();
-  await page.goto("/tasks/" + scenario.threadId);
+  await page.goto("/tasks/" + scenario.taskId);
   await expect(finalMarkdown(page)).toHaveAttribute("data-render-state", "markdown");
   return scenario;
 }

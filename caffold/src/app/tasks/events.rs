@@ -43,7 +43,7 @@ impl TaskEventPosition {
 #[serde(rename_all = "camelCase")]
 pub(in crate::app::tasks) struct TaskEventRecord {
     pub(in crate::app::tasks) id: String,
-    pub(in crate::app::tasks) thread_id: String,
+    pub(in crate::app::tasks) task_id: String,
     #[serde(rename = "type")]
     pub(in crate::app::tasks) event_type: String,
     pub(in crate::app::tasks) summary: String,
@@ -166,15 +166,15 @@ impl TaskEvents {
         revision: u64,
         observation_epoch: u64,
     ) {
-        let thread_id = event.thread_id.as_str();
+        let task_id = event.thread_id.as_str();
         let record = match &event.kind {
             SessionEventKind::TurnStarted { turn } => Some(turn_started_event(
-                thread_id,
+                task_id,
                 turn,
                 turn.started_at_ms.unwrap_or_else(now_ms),
             )),
             SessionEventKind::TurnEnded { turn } => Some(turn_completed_event(
-                thread_id,
+                task_id,
                 turn,
                 turn.completed_at_ms.unwrap_or_else(now_ms),
             )),
@@ -183,7 +183,7 @@ impl TaskEvents {
                 item,
                 at_ms,
             } => task_event_from_item(
-                thread_id,
+                task_id,
                 turn_id,
                 if *at_ms == 0 { now_ms() } else { *at_ms },
                 item,
@@ -196,20 +196,20 @@ impl TaskEvents {
                     ThreadStatus::SystemError => ("failed", "Thread failed"),
                 };
                 Some(task_event_record(
-                    thread_id,
+                    task_id,
                     "thread_status_changed",
                     "thread_status_changed",
                     summary,
-                    Some(json!({ "threadId": thread_id, "status": status })),
+                    Some(json!({ "taskId": task_id, "status": status })),
                     now_ms(),
                 ))
             }
             SessionEventKind::DiffChanged => Some(task_event_record(
-                thread_id,
+                task_id,
                 "diff_updated",
                 "diff_updated",
                 "Diff updated",
-                Some(json!({ "threadId": thread_id })),
+                Some(json!({ "taskId": task_id })),
                 now_ms(),
             )),
             SessionEventKind::ConversationStarted { .. }
@@ -582,7 +582,7 @@ pub(in crate::app::tasks) fn sort_task_events(events: &mut [TaskEventRecord]) {
 /// so a turn watched as it ran and the same turn read back later are one
 /// timeline rather than two.
 pub(in crate::app::tasks) fn thread_events(conversation: &Conversation) -> Vec<TaskEventRecord> {
-    let thread_id = conversation.id.as_str();
+    let task_id = conversation.id.as_str();
     let mut events = Vec::new();
     let conversation_activity_ms = conversation
         .recency_at_ms
@@ -614,13 +614,13 @@ pub(in crate::app::tasks) fn thread_events(conversation: &Conversation) -> Vec<T
             .unwrap_or(inferred_ms);
         if turn.started_at_ms.is_some() {
             events.push(turn_started_event(
-                thread_id,
+                task_id,
                 &TurnState::from(turn),
                 timeline_ms,
             ));
         }
         for item in &turn.items {
-            if let Some(mut event) = task_event_from_item(thread_id, turn_id, timeline_ms, item) {
+            if let Some(mut event) = task_event_from_item(task_id, turn_id, timeline_ms, item) {
                 // Provider order owns placement. An item-level provider clock,
                 // when present, is separate display evidence; without one the
                 // turn anchor must not be presented as every item's time.
@@ -633,8 +633,7 @@ pub(in crate::app::tasks) fn thread_events(conversation: &Conversation) -> Vec<T
         if turn.status != TurnStatus::InProgress {
             let completed_ms = turn.completed_at_ms.unwrap_or(timeline_ms).max(timeline_ms);
 
-            let mut completed =
-                turn_completed_event(thread_id, &TurnState::from(turn), completed_ms);
+            let mut completed = turn_completed_event(task_id, &TurnState::from(turn), completed_ms);
             if turn.completed_at_ms.is_none() {
                 completed.observed_ms = None;
             }
@@ -665,18 +664,18 @@ fn assign_anchor_indexes_in_current_order(events: &mut [TaskEventRecord]) {
 /// Both paths build the same identity and the same payload, so the two records
 /// are one record however the turn was observed.
 pub(in crate::app::tasks) fn turn_started_event(
-    thread_id: &str,
+    task_id: &str,
     turn: &TurnState,
     started_ms: u64,
 ) -> TaskEventRecord {
     let turn_id = turn.id.as_str();
     let mut event = task_event_record(
-        thread_id,
+        task_id,
         &format!("{turn_id}:started"),
         "turn_started",
         "Turn started",
         Some(json!({
-            "threadId": thread_id,
+            "taskId": task_id,
             "turnId": turn_id,
             "origin": turn_origin_payload(&turn.origin),
         })),
@@ -688,7 +687,7 @@ pub(in crate::app::tasks) fn turn_started_event(
 }
 
 pub(in crate::app::tasks) fn turn_completed_event(
-    thread_id: &str,
+    task_id: &str,
     turn: &TurnState,
     completed_ms: u64,
 ) -> TaskEventRecord {
@@ -699,12 +698,12 @@ pub(in crate::app::tasks) fn turn_completed_event(
         TurnStatus::InProgress => "Turn updated",
     };
     task_event_record(
-        thread_id,
+        task_id,
         &format!("{}:completed", turn.id),
         "turn_completed",
         summary,
         Some(json!({
-            "threadId": thread_id,
+            "taskId": task_id,
             "turnId": turn.id,
             "status": turn.status,
             "origin": turn_origin_payload(&turn.origin),
@@ -723,13 +722,13 @@ pub(in crate::app::tasks) fn turn_completed_event(
 /// piece of reasoning before writing any of it, and an empty bubble is worse
 /// than waiting for the words.
 pub(in crate::app::tasks) fn task_event_from_item(
-    thread_id: &str,
+    task_id: &str,
     turn_id: &str,
     anchor_ms: u64,
     item: &ConversationItem,
 ) -> Option<TaskEventRecord> {
     let identity = json!({
-        "threadId": thread_id,
+        "taskId": task_id,
         "turnId": turn_id,
         "itemId": item.id,
         "status": item.status,
@@ -894,7 +893,7 @@ pub(in crate::app::tasks) fn task_event_from_item(
         ),
     };
     let mut event = task_event_record(
-        thread_id,
+        task_id,
         &format!("{turn_id}:{}", item.id),
         event_type,
         &summary,
@@ -949,19 +948,19 @@ fn background_task_payload(task: &BackgroundTask) -> JsonValue {
 /// its answer was not sure enough to stand in for a person's. A person cannot
 /// improve rules they cannot see the effect of.
 pub(in crate::app::tasks) fn approval_requested_event(
-    thread_id: &str,
+    task_id: &str,
     request: &ApprovalRequest,
     anchor_ms: u64,
     reviewed: Option<&Judgement>,
 ) -> TaskEventRecord {
     let detail = &request.detail;
     task_event_record(
-        thread_id,
+        task_id,
         &format!("approval_requested:{}", request.id),
         "approval_requested",
         &request.title,
         Some(json!({
-            "threadId": thread_id,
+            "taskId": task_id,
             "turnId": request.turn_id,
             "itemId": request.item_id,
             "approvalId": request.id,
@@ -990,7 +989,7 @@ pub(in crate::app::tasks) fn approval_requested_event(
 /// `reviewed` is present only when Caffold's reviewer answered instead of a
 /// person, which is the one thing a reader cannot tell from the outcome alone.
 pub(in crate::app::tasks) fn approval_resolved_event(
-    thread_id: &str,
+    task_id: &str,
     request: &ApprovalRequest,
     outcome: ApprovalOutcome,
     reviewed: Option<&Judgement>,
@@ -1012,12 +1011,12 @@ pub(in crate::app::tasks) fn approval_resolved_event(
         (ApprovalOutcome::Unavailable, _) => "Approval unavailable".to_string(),
     };
     task_event_record(
-        thread_id,
+        task_id,
         &format!("approval_resolved:{}", request.id),
         "approval_resolved",
         &summary,
         Some(json!({
-            "threadId": thread_id,
+            "taskId": task_id,
             "turnId": request.turn_id,
             "approvalId": request.id,
             "outcome": outcome.as_str(),
@@ -1038,12 +1037,12 @@ pub(in crate::app::tasks) fn approval_resolved_event(
 /// Its provisional position is when Caffold observed the submission; waiting
 /// for the adapter to return its identity must not move it behind the answer.
 pub(in crate::app::tasks) fn accepted_user_message_event(
-    thread_id: &str,
+    task_id: &str,
     turn_id: &str,
     item: &ConversationItem,
     observed_ms: u64,
 ) -> TaskEventRecord {
-    task_event_from_item(thread_id, turn_id, observed_ms, item)
+    task_event_from_item(task_id, turn_id, observed_ms, item)
         .expect("an accepted prompt is a displayable user message")
 }
 
@@ -1052,7 +1051,7 @@ pub(in crate::app::tasks) fn accepted_user_message_event(
 /// The identifier is scoped to its thread so that events from two Tasks cannot
 /// collide in a cache or a merge.
 pub(in crate::app::tasks) fn task_event_record(
-    thread_id: &str,
+    task_id: &str,
     event_id: &str,
     event_type: &str,
     summary: &str,
@@ -1060,8 +1059,8 @@ pub(in crate::app::tasks) fn task_event_record(
     anchor_ms: u64,
 ) -> TaskEventRecord {
     TaskEventRecord {
-        id: format!("{thread_id}:{event_id}"),
-        thread_id: thread_id.to_string(),
+        id: format!("{task_id}:{event_id}"),
+        task_id: task_id.to_string(),
         event_type: event_type.to_string(),
         summary: summary.to_string(),
         payload,
@@ -1267,10 +1266,12 @@ mod tests {
             1,
         );
         let started = receiver.try_recv().unwrap().event;
-        assert_eq!(started.thread_id, "thread_1");
+        assert_eq!(started.task_id, "thread_1");
         assert_eq!(started.event_type, "turn_started");
         assert_eq!(started.position.anchor_ms, 1_750_000_000_250);
-        assert_eq!(started.payload.as_ref().unwrap()["turnId"], "turn_1");
+        let payload = started.payload.as_ref().unwrap();
+        assert_eq!(payload["taskId"], "thread_1");
+        assert_eq!(payload["turnId"], "turn_1");
 
         events.publish_session_event(
             &codex_report(
@@ -1372,7 +1373,7 @@ mod tests {
             1,
         );
         let status = receiver.try_recv().unwrap().event;
-        assert_eq!(status.thread_id, "thread_1");
+        assert_eq!(status.task_id, "thread_1");
         assert_eq!(status.event_type, "thread_status_changed");
         assert_eq!(status.payload.as_ref().unwrap()["status"], "running");
 
@@ -1416,7 +1417,7 @@ mod tests {
         );
 
         let status = receiver.try_recv().expect("published status").event;
-        assert_eq!(status.thread_id, "claude-thread");
+        assert_eq!(status.task_id, "claude-thread");
         assert_eq!(status.event_type, "thread_status_changed");
         assert_eq!(status.payload.expect("status payload")["status"], "running");
     }
@@ -1662,7 +1663,7 @@ mod tests {
             "user_message",
             "User prompt",
             Some(json!({
-                "threadId": "thread_1",
+                "taskId": "thread_1",
                 "turnId": "turn_1",
                 "itemId": "message_1",
                 "text": "Test the ordering",
@@ -1677,7 +1678,7 @@ mod tests {
             "assistant_message",
             "Assistant message",
             Some(json!({
-                "threadId": "thread_1",
+                "taskId": "thread_1",
                 "turnId": "turn_1",
                 "itemId": "answer_1",
                 "text": "The answer"
@@ -1691,7 +1692,7 @@ mod tests {
             "user_message",
             "User prompt accepted",
             Some(json!({
-                "threadId": "thread_1",
+                "taskId": "thread_1",
                 "turnId": "turn_1",
                 "itemId": "message_1",
                 "text": "Test the ordering",
@@ -1777,7 +1778,7 @@ mod tests {
                 event_type,
                 event_type,
                 Some(json!({
-                    "threadId": "thread_1",
+                    "taskId": "thread_1",
                     "turnId": turn_id,
                     "itemId": id.rsplit(':').next().unwrap(),
                     "text": text,
@@ -1807,7 +1808,7 @@ mod tests {
                 event_type,
                 event_type,
                 Some(json!({
-                    "threadId": "thread_1",
+                    "taskId": "thread_1",
                     "turnId": turn_id,
                     "itemId": id.rsplit(':').next().unwrap(),
                     "text": text,
@@ -1891,7 +1892,7 @@ mod tests {
             "assistant_message",
             "Assistant response",
             Some(json!({
-                "threadId": "thread_1",
+                "taskId": "thread_1",
                 "turnId": "turn_1",
                 "itemId": "item-2",
                 "text": "Same presentation",
@@ -1904,7 +1905,7 @@ mod tests {
             "assistant_message",
             "Assistant response",
             Some(json!({
-                "threadId": "thread_1",
+                "taskId": "thread_1",
                 "turnId": "turn_1",
                 "itemId": "msg_response_1",
                 "text": "Same presentation",
@@ -2222,7 +2223,7 @@ mod tests {
             "turn_started",
             "Local projection",
             Some(json!({
-                "threadId": "thread_1",
+                "taskId": "thread_1",
                 "turnId": "turn_1"
             })),
             100,
@@ -2240,7 +2241,7 @@ mod tests {
             "turn_started",
             "Turn started",
             Some(json!({
-                "threadId": "thread_1",
+                "taskId": "thread_1",
                 "turnId": "turn_1",
             })),
             100,
@@ -2251,7 +2252,7 @@ mod tests {
             "assistant_message",
             "Assistant response",
             Some(json!({
-                "threadId": "thread_1",
+                "taskId": "thread_1",
                 "turnId": "turn_1",
                 "itemId": "live-item",
                 "text": "Visible live evidence",
@@ -2278,7 +2279,7 @@ mod tests {
             "assistant_message",
             "Assistant response",
             Some(json!({
-                "threadId": "thread_1",
+                "taskId": "thread_1",
                 "turnId": "turn_1",
                 "itemId": "history-item",
                 "text": "Provider history evidence",

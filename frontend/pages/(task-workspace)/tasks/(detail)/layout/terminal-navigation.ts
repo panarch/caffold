@@ -32,7 +32,7 @@ export class TerminalNavigation {
     const stillOpening =
       pending.kind === "section"
         ? route?.sectionSurface === "terminal" && route.sectionId === pending.id
-        : route?.terminal && route.threadId === pending.id;
+        : route?.terminal && route.taskId === pending.id;
     if (!stillOpening) this.pendingTake = null;
   }
 
@@ -48,5 +48,5 @@ export class TerminalNavigation {
 function homeRoute(subject: TerminalSubject): ParsedRoute {
   return subject.kind === "section"
     ? { kind: "tasks", sectionId: subject.id }
-    : { kind: "tasks", threadId: subject.id };
+    : { kind: "tasks", taskId: subject.id };
 }

@@ -109,10 +109,10 @@ export async function installTaskApiFixture(page, overrides = {}) {
     route.fulfill({ json: activeTaskProjection() }),
   );
   await page.route("**/api/tasks/*/prompts", (route) => {
-    const threadId = new URL(route.request().url()).pathname.split("/")[3];
+    const taskId = new URL(route.request().url()).pathname.split("/")[3];
     return route.fulfill({
       json: {
-        threadId,
+        taskId,
         turnId: "turn-created-1",
         userMessageId: "message-created-1",
         steered: false,
@@ -135,13 +135,13 @@ export function taskDetailFixture({
 } = {}) {
   return {
     provider: "codex",
-    threadId: "thread-1",
+    taskId: "thread-1",
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
     task: {
       id: "thread-1",
-      threadId: "thread-1",
+      taskId: "thread-1",
       title: running ? "Running task" : "New task",
       preview: running ? "Working" : "Ready",
       threadStatus: { type: running ? "active" : "idle", activeFlags: [] },

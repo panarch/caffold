@@ -62,7 +62,7 @@ test("fits local Markdown images between the headings and keeps ordinary file li
     await fixture.seedCompletedTask();
     fixture.events = fixture.events.filter((event) => event.id !== "event_11_duplicate");
     fixture.updateTask({ cwdPath: "src/nested" });
-    await page.goto(`/tasks/${fixture.threadId}`);
+    await page.goto(`/tasks/${fixture.taskId}`);
     const markdown = page.locator(".task-assistant-message caffold-markdown");
     const wide = markdown.locator('img[alt="Desktop"]');
     await expect(wide).toBeVisible();
@@ -79,10 +79,10 @@ test("fits local Markdown images between the headings and keeps ordinary file li
     await expect(markdown.getByRole("link", { name: "Phone file" })).toHaveAttribute("href", /review\?.*file=\.\.%2Fpreview-image\.svg$/);
     await captureReviewScreenshot(page, testInfo, "conversation-local-images");
     await markdown.getByRole("link", { name: "Desktop file" }).click();
-    await expect(page).toHaveURL(reviewRoute(fixture.threadId, links[0].taskRelativePath));
+    await expect(page).toHaveURL(reviewRoute(fixture.taskId, links[0].taskRelativePath));
     await page.goBack();
     await markdown.getByRole("link", { name: "Phone file" }).click();
-    await expect(page).toHaveURL(reviewRoute(fixture.threadId, links[1].taskRelativePath));
+    await expect(page).toHaveURL(reviewRoute(fixture.taskId, links[1].taskRelativePath));
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -97,7 +97,7 @@ test("distinguishes the workspace root from an unknown image base", { tag: "@ser
     worktree: { ...fixture.task.worktree, rootPath: "" },
     cwdPath: "src",
   });
-  await page.goto(`/tasks/${fixture.threadId}`);
+  await page.goto(`/tasks/${fixture.taskId}`);
   const markdown = page.locator(".task-assistant-message caffold-markdown");
   const image = markdown.getByRole("img", { name: "Sketch" });
   await expect(image).toHaveJSProperty("naturalWidth", 80);
@@ -160,7 +160,7 @@ test("reads conversation pictures only through the workspace image routes and de
         responses.set(url.searchParams.get("path"), response.ok());
       }
     });
-    await page.goto(`/tasks/${fixture.threadId}`);
+    await page.goto(`/tasks/${fixture.taskId}`);
     const markdown = page.locator(".task-assistant-message caffold-markdown");
     await expect(markdown.getByRole("button", { name: "Preview Relative" })).toBeVisible();
     await expect(markdown.getByRole("button", { name: "Preview Absolute" })).toBeVisible();
@@ -206,7 +206,7 @@ test("keeps mixed-direction Markdown list markers inside the conversation", { ta
   ].join("\n");
   const fixture = await installTaskLoopFixture(page, { completedAssistantResponse: source });
   await fixture.seedCompletedTask();
-  await page.goto(`/tasks/${fixture.threadId}`);
+  await page.goto(`/tasks/${fixture.taskId}`);
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   const markdown = page.locator(".task-assistant-message caffold-markdown");
   const numbered = markdown.locator("ol");
@@ -242,7 +242,7 @@ test("places each Markdown quote border on its reading start", { tag: ["@all-vie
   ].join("\n");
   const fixture = await installTaskLoopFixture(page, { completedAssistantResponse: source });
   await fixture.seedCompletedTask();
-  await page.goto(`/tasks/${fixture.threadId}`);
+  await page.goto(`/tasks/${fixture.taskId}`);
   const markdown = page.locator(".task-assistant-message caffold-markdown");
   const arabic = markdown.locator("blockquote").filter({ hasText: "أحيانًا تكشف نافذة" });
   await expect(arabic).toHaveCSS("border-right-width", "3px");
@@ -262,7 +262,7 @@ test("places each Markdown quote border on its reading start", { tag: ["@all-vie
 test("keeps folded work before the final answer after a late unbound permission settlement", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
   const scenario = await installTaskLoopFixture(page, {
     completedAssistantResponse: "Implemented the planner changes and verified the tests.",
-    threadId: "late-native-permission",
+    taskId: "late-native-permission",
   });
   await scenario.seedCompletedTask();
   const answer = scenario.events.findLast((event) => event.type === "assistant_message");
@@ -272,14 +272,14 @@ test("keeps folded work before the final answer after a late unbound permission 
   scenario.events = [
     ...scenario.events.filter((event) => event.id !== terminal.id),
     {
-      id: "native-permission:resolved", threadId: scenario.threadId,
+      id: "native-permission:resolved", taskId: scenario.taskId,
       type: "approval_resolved", summary: "Allowed",
       position: { anchorMs: answer.position.anchorMs + 1, index: 0 },
       payload: { approvalId: "native-permission", outcome: "accepted" },
     },
     { ...terminal, position: { anchorMs: answer.position.anchorMs + 2, index: 0 } },
   ];
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
   const conversation = page.locator("caffold-conversation");
   const work = conversation.locator(".task-turn-work");
   const final = conversation.locator(".task-assistant-message").last();
@@ -363,7 +363,7 @@ test("opens resolved Markdown file links through Task Review with native link se
   const scenario = await installTaskLoopFixture(page, {
     completedAssistantResponse,
     fileLinks,
-    threadId: "thread_local_file_links",
+    taskId: "thread_local_file_links",
   });
   let deleteResolvedFile = false;
   await page.route(/\/api\/file(?:\?|$)/, (route) => {
@@ -383,7 +383,7 @@ test("opens resolved Markdown file links through Task Review with native link se
     });
   });
   await scenario.seedCompletedTask();
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
   const browserLink = page.getByRole("link", { name: "Browser view" }).first();
   await expect(browserLink).toHaveAttribute("href", "/tasks/thread_local_file_links/browser");
   await expect(browserLink).not.toHaveAttribute("target", /.+/);
@@ -397,7 +397,7 @@ test("opens resolved Markdown file links through Task Review with native link se
   const deleted = markdown.getByRole("link", { name: "Deleted after render" });
   await expect(planner).toHaveAttribute(
     "href",
-    `/tasks/${scenario.threadId}/review?nav=files&view=source&file=planner.rs&line=60`,
+    `/tasks/${scenario.taskId}/review?nav=files&view=source&file=planner.rs&line=60`,
   );
   await expect(planner).not.toHaveAttribute("target", /.+/);
   for (const { label, line } of localLinks.filter(
@@ -405,28 +405,28 @@ test("opens resolved Markdown file links through Task Review with native link se
   )) {
     await expect(markdown.getByRole("link", { name: label, exact: true })).toHaveAttribute(
       "href",
-      `/tasks/${scenario.threadId}/review?nav=files&view=source&file=planner.rs${line ? `&line=${line}` : ""}`,
+      `/tasks/${scenario.taskId}/review?nav=files&view=source&file=planner.rs${line ? `&line=${line}` : ""}`,
     );
   }
   await expect(outside).toHaveAttribute(
     "href",
-    `/tasks/${scenario.threadId}/review?nav=files&view=source&file=..%2FREADME.md`,
+    `/tasks/${scenario.taskId}/review?nav=files&view=source&file=..%2FREADME.md`,
   );
   await expect(
     markdown.getByRole("link", { name: "Literal hash filename" }),
   ).toHaveAttribute(
     "href",
-    `/tasks/${scenario.threadId}/review?nav=files&view=source&file=notes%23L12`,
+    `/tasks/${scenario.taskId}/review?nav=files&view=source&file=notes%23L12`,
   );
   await expect(markdown.getByRole("link", { name: "Encoded space" })).toHaveAttribute(
     "href",
-    reviewRoute(scenario.threadId, "space name.rs", 60),
+    reviewRoute(scenario.taskId, "space name.rs", 60),
   );
   await expect(
     markdown.getByRole("link", { name: "Parentheses Unicode" }),
   ).toHaveAttribute(
     "href",
-    reviewRoute(scenario.threadId, "괄호 (초안).rs", 60),
+    reviewRoute(scenario.taskId, "괄호 (초안).rs", 60),
   );
   for (const { label } of localLinks.filter(
     (link) => link.status === "rejected",
@@ -468,17 +468,17 @@ test("opens resolved Markdown file links through Task Review with native link se
   const liveLink = resolvedLink("Live file", "live.rs:9", "live.rs", 9);
   const liveFileLinks = projectedFileLinks("event_live_file_link", [liveLink]);
   const liveMarkdownSource = projectedLinkMarkdown(liveLink);
-  await page.evaluate(({ threadId, liveFileLinks, liveMarkdownSource }) => {
+  await page.evaluate(({ taskId, liveFileLinks, liveMarkdownSource }) => {
     const source = window.__caffoldMockEventSources.find((candidate) =>
-      candidate.url.includes(`/api/tasks/${threadId}/stream`),
+      candidate.url.includes(`/api/tasks/${taskId}/stream`),
     );
     source.emit("task-event", {
-      threadId,
+      taskId,
       revision: 2,
       eventRevision: 2,
       event: {
         id: "event_live_file_link",
-        threadId,
+        taskId,
         type: "assistant_message",
         summary: "Live assistant response",
         payload: {
@@ -489,14 +489,14 @@ test("opens resolved Markdown file links through Task Review with native link se
       },
       fileLinks: liveFileLinks,
     });
-  }, { threadId: scenario.threadId, liveFileLinks, liveMarkdownSource });
+  }, { taskId: scenario.taskId, liveFileLinks, liveMarkdownSource });
   await expect(markdown).toHaveAttribute("data-reconnect-probe", "preserved");
   const liveMarkdown = page.locator(
     '.task-assistant-message caffold-markdown',
   ).filter({ hasText: "Live file" });
   await expect(liveMarkdown.getByRole("link", { name: "Live file" })).toHaveAttribute(
     "href",
-    `/tasks/${scenario.threadId}/review?nav=files&view=source&file=live.rs&line=9`,
+    `/tasks/${scenario.taskId}/review?nav=files&view=source&file=live.rs&line=9`,
   );
   expect(resolverRequests).toEqual([]);
 
@@ -505,7 +505,7 @@ test("opens resolved Markdown file links through Task Review with native link se
     await planner.click({ modifiers: ["ControlOrMeta"] });
     const popup = await popupPromise;
     await expect(popup).toHaveURL(
-      `/tasks/${scenario.threadId}/review?nav=files&view=source&file=planner.rs&line=60`,
+      `/tasks/${scenario.taskId}/review?nav=files&view=source&file=planner.rs&line=60`,
     );
     await popup.close();
   }
@@ -513,7 +513,7 @@ test("opens resolved Markdown file links through Task Review with native link se
   await revealActionHintControl(planner);
   await activateActionHint(page, /Open Planner line$/);
   await expect(page).toHaveURL(
-    `/tasks/${scenario.threadId}/review?nav=files&view=source&file=planner.rs&line=60`,
+    `/tasks/${scenario.taskId}/review?nav=files&view=source&file=planner.rs&line=60`,
   );
   const review = page.locator("caffold-task-review");
   const fileNavigator = review.locator("caffold-file-navigator");
@@ -528,17 +528,17 @@ test("opens resolved Markdown file links through Task Review with native link se
 
   await page.reload();
   await expect(page).toHaveURL(
-    `/tasks/${scenario.threadId}/review?nav=files&view=source&file=planner.rs&line=60`,
+    `/tasks/${scenario.taskId}/review?nav=files&view=source&file=planner.rs&line=60`,
   );
   await expect
     .poll(() => viewer.locator('.code-row[data-line-number="60"]').evaluate(sourceLineIsVisible))
     .toBe(true);
   await page.goBack();
-  await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${scenario.taskId}`);
 
   await outside.click();
   await expect(page).toHaveURL(
-    `/tasks/${scenario.threadId}/review?nav=files&view=source&file=..%2FREADME.md`,
+    `/tasks/${scenario.taskId}/review?nav=files&view=source&file=..%2FREADME.md`,
   );
   await expect(
     fileNavigator.locator('button[data-file-tree-path="README.md"]'),
@@ -546,11 +546,11 @@ test("opens resolved Markdown file links through Task Review with native link se
   await expect(viewer).toContainText("Fixture Home");
 
   await page.goBack();
-  await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${scenario.taskId}`);
   deleteResolvedFile = true;
   await deleted.click();
   await expect(page).toHaveURL(
-    `/tasks/${scenario.threadId}/review?nav=files&view=source&file=delta.rs`,
+    `/tasks/${scenario.taskId}/review?nav=files&view=source&file=delta.rs`,
   );
   await expect(viewer.locator(".error-panel")).toContainText(
     "The selected file is no longer available.",
@@ -567,7 +567,7 @@ test("keeps only recognized Caffold routes in the current tab", { tag: "@server-
     ].join("\n\n"),
   });
   await scenario.seedCompletedTask();
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
 
   const markdown = page.locator(".task-assistant-message caffold-markdown");
   const review = markdown.getByRole("link", { name: "Review", exact: true });
@@ -588,7 +588,7 @@ test("keeps only recognized Caffold routes in the current tab", { tag: "@server-
 
 test("opens another Task from a conversation in the same document", { tag: "@server-changes" }, async ({ page }) => {
   const destination = taskDetailFixture();
-  const address = `/tasks/${destination.threadId}`;
+  const address = `/tasks/${destination.taskId}`;
   const scenario = await installTaskLoopFixture(page, {
     completedAssistantResponse: `[Next task](${address})`,
   });
@@ -597,7 +597,7 @@ test("opens another Task from a conversation in the same document", { tag: "@ser
     route.fulfill({ json: activeTaskProjection([scenario.task, destination.task]) }),
   );
   await page.route(`**/api${address}`, (route) => route.fulfill({ json: destination }));
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
 
   const link = page.getByRole("link", { name: "Next task" });
   await expect(link).not.toHaveAttribute("target");
@@ -615,7 +615,7 @@ test("opens a Note an agent message links in place, keeping Tasks selected", { t
   page,
 }) => {
   const scenario = await seedNoteLinkTask(page, "thread_note_links");
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
   const markdown = noteLinkMarkdown(page);
   const note = markdown.getByRole("link", { name: "Storage decision" });
   const pair = markdown.getByRole("link", { name: "Storage beside Inbox" });
@@ -636,7 +636,7 @@ test("opens a Note an agent message links in place, keeping Tasks selected", { t
   );
   await expect(primaryNote.locator("caffold-markdown-preview h1")).toHaveText("Storage");
   await page.goBack();
-  await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${scenario.taskId}`);
 
   await page.goForward();
   await expect(page).toHaveURL("/notes/storage");
@@ -649,7 +649,7 @@ test("opens a Note an agent message links in place, keeping Tasks selected", { t
   await expect(page).toHaveURL("/notes/storage");
   await expect(tasksTab).toHaveAttribute("aria-current", "");
   await tasksTab.click();
-  await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${scenario.taskId}`);
 
   await revealActionHintControl(pair);
   await activateActionHint(page, /Open Storage beside Inbox$/);
@@ -662,7 +662,7 @@ test("returns to the conversation from its linked Note pair on a phone", { tag: 
   page,
 }) => {
   const scenario = await seedNoteLinkTask(page, "thread_note_links_phone");
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
   const primaryNote = page.locator('caffold-note-document[data-note-side="primary"]');
 
   const pair = noteLinkMarkdown(page).getByRole("link", { name: "Storage beside Inbox" });
@@ -671,7 +671,7 @@ test("returns to the conversation from its linked Note pair on a phone", { tag: 
   await expect(primaryNote.locator("caffold-markdown-preview h1")).toHaveText("Storage");
   await expect(page.locator('caffold-note-document[data-note-side="secondary"]')).toBeHidden();
   await primaryNote.getByRole("button", { name: "Back to task" }).click();
-  await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${scenario.taskId}`);
   await expect(pair).toBeVisible();
   await page.goForward();
   await expect(page).toHaveURL("/notes/storage?beside=inbox");
@@ -707,7 +707,7 @@ test("owns final Markdown links without guessing fragments or stale bindings", {
   ].join("\n");
   const scenario = await installTaskLoopFixture(page, {
     completedAssistantResponse: markdownSource,
-    threadId: "thread_action_hint_markdown_links",
+    taskId: "thread_action_hint_markdown_links",
   });
   await context.route("https://example.com/**", (route) =>
     route.fulfill({
@@ -716,7 +716,7 @@ test("owns final Markdown links without guessing fragments or stale bindings", {
     }),
   );
   await scenario.seedCompletedTask();
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
 
   const markdown = page.locator(
     ".task-assistant-message caffold-markdown",
@@ -938,12 +938,12 @@ function canonicalTarget(path, line) {
   return `${encodedPath}${line ? `#L${line}` : ""}`;
 }
 
-function reviewRoute(threadId, path, line = null) {
+function reviewRoute(taskId, path, line = null) {
   const query = new URLSearchParams({ nav: "files", view: "source", file: path });
   if (line) {
     query.set("line", `${line}`);
   }
-  return `/tasks/${threadId}/review?${query}`;
+  return `/tasks/${taskId}/review?${query}`;
 }
 
 function sourceLineIsVisible(row) {
@@ -976,10 +976,10 @@ test("preserves ordered-list starts through Task Markdown sanitization", { tag: 
   ].join("\n");
   const scenario = await installTaskLoopFixture(page, {
     completedAssistantResponse,
-    threadId: "thread_ordered_list_starts",
+    taskId: "thread_ordered_list_starts",
   });
   await scenario.seedCompletedTask();
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
 
   const tasksPage = page.locator("caffold-tasks-page");
   const assistantMarkdown = tasksPage.locator(
@@ -1100,7 +1100,7 @@ test("names the work an agent did that Caffold draws no surface for", { tag: "@a
   page,
 }) => {
   const scenario = await installTaskLoopFixture(page, {
-    threadId: "019fd747-1247-7bb0-998b-9aec53bdf7f3",
+    taskId: "019fd747-1247-7bb0-998b-9aec53bdf7f3",
   });
   await scenario.seedCompletedTask();
   scenario.events = scenario.events.concat([
@@ -1109,7 +1109,7 @@ test("names the work an agent did that Caffold draws no surface for", { tag: "@a
       "other_work",
       "web_search: completed",
       {
-        threadId: scenario.threadId,
+        taskId: scenario.taskId,
         turnId: "turn_1",
         itemId: "tool_web_search",
         name: "web_search",
@@ -1122,7 +1122,7 @@ test("names the work an agent did that Caffold draws no surface for", { tag: "@a
       "other_work",
       "inspector.probe: failed",
       {
-        threadId: scenario.threadId,
+        taskId: scenario.taskId,
         turnId: "turn_1",
         itemId: "tool_mcp_probe",
         name: "inspector.probe",
@@ -1132,7 +1132,7 @@ test("names the work an agent did that Caffold draws no surface for", { tag: "@a
     ),
   ]);
 
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
   const tasksPage = page.locator("caffold-tasks-page");
   const workSummary = tasksPage.locator(
     "caffold-work-details > details > summary",
@@ -1206,7 +1206,7 @@ test("shows a prompt as the characters a person typed", { tag: "@all-viewports" 
     `unbroken-${"segment".repeat(24)}`,
   ].join("\n");
   const scenario = await installTaskLoopFixture(page, {
-    threadId: "thread_plain_prompt",
+    taskId: "thread_plain_prompt",
   });
   await scenario.seedCompletedTask();
   scenario.events = scenario.events.map((event) =>
@@ -1214,7 +1214,7 @@ test("shows a prompt as the characters a person typed", { tag: "@all-viewports" 
       ? { ...event, payload: { ...event.payload, content: [], text: prompt } }
       : event,
   );
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
 
   const tasksPage = page.locator("caffold-tasks-page");
   const userMessage = tasksPage.locator('.task-message[data-message-role="user"]');
@@ -1264,10 +1264,10 @@ test("renders an agent message that ends where its text ends", { tag: "@all-view
   // blocks stand apart. The outermost two must give theirs back, or the message
   // reads as though the writer left a blank line at the end they never typed.
   const scenario = await installTaskLoopFixture(page, {
-    threadId: "019fd747-1247-7bb0-998b-9aec53bdf7f4",
+    taskId: "019fd747-1247-7bb0-998b-9aec53bdf7f4",
   });
   await scenario.seedCompletedTask();
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
   const tasksPage = page.locator("caffold-tasks-page");
   await expect(
     tasksPage.locator('.task-assistant-message caffold-markdown'),
@@ -1291,11 +1291,11 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
   const contextPath = "Users/taehoon/Workspace/rust/codger";
   const scenario = await installTaskLoopFixture(page, {
     contextPath,
-    threadId: "019fd747-1247-7bb0-998b-9aec53bdf7f2",
+    taskId: "019fd747-1247-7bb0-998b-9aec53bdf7f2",
   });
-  const { threadId } = scenario;
+  const { taskId } = scenario;
   await scenario.seedCompletedTask();
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   const tasksPage = page.locator("caffold-tasks-page");
   await expect(tasksPage.locator('.task-assistant-message')).toContainText(
     "The planner changes are ready to review.",
@@ -1599,7 +1599,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
   await expect(taskDetailsPopover).toContainText("idle");
   await expect(
     taskDetailsPopover.locator('[data-task-info-field="thread"]'),
-  ).toHaveText(threadId);
+  ).toHaveText(taskId);
   const location = taskDetailsPopover.locator('[data-task-info-field="location"]');
   await expect(location.locator(".task-detail-location-repository")).toHaveText(
     contextPath.split("/").at(-1),
@@ -1931,7 +1931,7 @@ test("shows the turn's time on an answer the provider did not time", { tag: "@se
   // history it returns afterwards, so a reread conversation has an untimed
   // answer inside a turn that kept its own completion time.
   const scenario = await installTaskLoopFixture(page, {
-    threadId: "thread_answer_turn_time",
+    taskId: "thread_answer_turn_time",
   });
   await scenario.seedCompletedTask();
   scenario.events = scenario.events.map((event) =>
@@ -1939,7 +1939,7 @@ test("shows the turn's time on an answer the provider did not time", { tag: "@se
       ? { ...event, observedMs: Date.UTC(2026, 8, 8, 4, 20) }
       : event,
   );
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
 
   const answer = page.locator(
     "li.task-assistant-message caffold-assistant-message",
@@ -1952,38 +1952,38 @@ test("shows the turn's time on an answer the provider did not time", { tag: "@se
 
 // Sends one agent message to an opened Task as its text grows, the way a
 // streamed answer arrives.
-async function streamAgentMessage(page, threadId) {
+async function streamAgentMessage(page, taskId) {
   let revision = 1;
   const write = async (text) => {
     revision += 1;
-    await page.evaluate(({ threadId, revision, text }) => {
+    await page.evaluate(({ taskId, revision, text }) => {
       const source = window.__caffoldMockEventSources.find((candidate) =>
-        candidate.url.includes(`/api/tasks/${threadId}/stream`),
+        candidate.url.includes(`/api/tasks/${taskId}/stream`),
       );
       source.emit("task-event", {
-        threadId,
+        taskId,
         revision,
         eventRevision: revision,
         event: {
           id: "event_growing_markdown",
-          threadId,
+          taskId,
           type: "assistant_message",
           summary: "Live assistant response",
           payload: { phase: "final", text },
           position: { anchorMs: Date.now(), index: 0 },
         },
       });
-    }, { threadId, revision, text });
+    }, { taskId, revision, text });
   };
   return { write };
 }
 
 // Opens a finished Task whose Markdown has drawn, and returns the Markdown of
 // the message streamAgentMessage writes, which starts "Growing answer".
-async function openTaskForStreaming(page, threadId) {
-  const scenario = await installTaskLoopFixture(page, { threadId });
+async function openTaskForStreaming(page, taskId) {
+  const scenario = await installTaskLoopFixture(page, { taskId });
   await scenario.seedCompletedTask();
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await expect(
     page.locator('.task-assistant-message caffold-markdown').first(),
   ).toHaveAttribute("data-render-state", "markdown");
@@ -1994,9 +1994,9 @@ async function openTaskForStreaming(page, threadId) {
 }
 
 test("keeps the same picture and request as a streamed paragraph grows", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
-  const threadId = "thread_growing_markdown_image";
-  const markdown = await openTaskForStreaming(page, threadId);
-  const { write } = await streamAgentMessage(page, threadId);
+  const taskId = "thread_growing_markdown_image";
+  const markdown = await openTaskForStreaming(page, taskId);
+  const { write } = await streamAgentMessage(page, taskId);
   const requests = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
@@ -2031,7 +2031,7 @@ test("updates Markdown image labels and descriptions in place when the language 
     completedAssistantResponse: "![](../preview-image.svg) ![Draft](https://example.invalid/image.png)",
   });
   await scenario.seedCompletedTask();
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
   const markdown = page.locator(".task-assistant-message caffold-markdown");
   const button = markdown.getByRole("button");
   await expect(button).toHaveAccessibleName("Preview preview-image.svg");
@@ -2062,7 +2062,7 @@ test("stops pending pictures while the conversation is hidden and resumes them o
     await route.abort().catch(() => {});
   }, { times: 1 });
   try {
-    await page.goto(`/tasks/${fixture.threadId}`);
+    await page.goto(`/tasks/${fixture.taskId}`);
     const picture = page.locator('.task-assistant-message img[alt="Ready"]');
     await expect(picture).toBeVisible();
     const source = await picture.getAttribute("src");
@@ -2076,9 +2076,9 @@ test("stops pending pictures while the conversation is hidden and resumes them o
       contentType: "image/svg+xml",
       path: repositoryPath("frontend/tests/e2e/fixtures/home/preview-image.svg"),
     }));
-    await tasksPage.evaluate((tasks, threadId) => {
-      tasks.prepareRoute({ kind: "tasks", threadId }, { preserveLoadedTask: true });
-    }, fixture.threadId);
+    await tasksPage.evaluate((tasks, taskId) => {
+      tasks.prepareRoute({ kind: "tasks", taskId }, { preserveLoadedTask: true });
+    }, fixture.taskId);
     await expect(page.locator('.task-assistant-message img[alt="Pending"]')).toBeVisible();
     await expect(picture).toHaveAttribute("src", source);
   } finally {
@@ -2102,12 +2102,12 @@ test("releases a Markdown image when its Task leaves during a read", { tag: "@se
     await route.fallback().catch(() => {});
   });
   try {
-    await page.goto(`/tasks/${fixture.threadId}`);
+    await page.goto(`/tasks/${fixture.taskId}`);
     await pending.promise;
     const picture = page.locator('.task-assistant-message img[alt="Held"]');
     const original = await picture.elementHandle();
     await page.locator("caffold-tasks-page").evaluate((tasks) => {
-      tasks.prepareRoute({ kind: "tasks", threadId: "thread_after_held_image" });
+      tasks.prepareRoute({ kind: "tasks", taskId: "thread_after_held_image" });
     });
     await expect(picture).toHaveCount(0);
     await aborted;
@@ -2121,9 +2121,9 @@ test("releases a Markdown image when its Task leaves during a read", { tag: "@se
 test("keeps the blocks an agent message has finished while the rest is still written", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const threadId = "thread_growing_markdown_blocks";
-  const markdown = await openTaskForStreaming(page, threadId);
-  const { write } = await streamAgentMessage(page, threadId);
+  const taskId = "thread_growing_markdown_blocks";
+  const markdown = await openTaskForStreaming(page, taskId);
+  const { write } = await streamAgentMessage(page, taskId);
   const finished = [
     "Growing answer with [a kept link](https://example.com/kept).",
     "",
@@ -2164,7 +2164,7 @@ test("keeps the blocks an agent message has finished while the rest is still wri
   // from the pieces added text arrives in and the line breaks between blocks.
   expect(await markdown.evaluate(async (element, text) => {
     const whole = document.createElement("caffold-markdown");
-    whole.setAttribute("thread-id", element.getAttribute("thread-id"));
+    whole.setAttribute("task-id", element.getAttribute("task-id"));
     whole.setAttribute("code-block-controls", "");
     whole.markdown = text;
     document.body.append(whole);
@@ -2235,9 +2235,9 @@ async function recordArrivals(markdown) {
 test("keeps writing into the paragraph an agent message is still writing", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const threadId = "thread_growing_markdown_paragraph";
-  const markdown = await openTaskForStreaming(page, threadId);
-  const { write } = await streamAgentMessage(page, threadId);
+  const taskId = "thread_growing_markdown_paragraph";
+  const markdown = await openTaskForStreaming(page, taskId);
+  const { write } = await streamAgentMessage(page, taskId);
   const start = "Growing answer: the first words of a paragraph";
   await write(start);
   await expect(markdown).toContainText(start);
@@ -2281,9 +2281,9 @@ test("keeps writing into the paragraph an agent message is still writing", { tag
 test("grows a table an agent message is still writing in place", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const threadId = "thread_growing_markdown_table";
-  const markdown = await openTaskForStreaming(page, threadId);
-  const { write } = await streamAgentMessage(page, threadId);
+  const taskId = "thread_growing_markdown_table";
+  const markdown = await openTaskForStreaming(page, taskId);
+  const { write } = await streamAgentMessage(page, taskId);
   const header = "Growing answer table:\n\n| Name | Note |\n| --- | --- |\n";
   await write(`${header}| first | starts`);
   const table = markdown.locator("table");
@@ -2322,8 +2322,8 @@ test("grows a table an agent message is still writing in place", { tag: "@server
 test("keeps code and finished messages from fading", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const threadId = "thread_growing_markdown_code";
-  const markdown = await openTaskForStreaming(page, threadId);
+  const taskId = "thread_growing_markdown_code";
+  const markdown = await openTaskForStreaming(page, taskId);
   // A finished message is drawn whole, without fading.
   expect(await page
     .locator(".task-assistant-message caffold-markdown")
@@ -2331,7 +2331,7 @@ test("keeps code and finished messages from fading", { tag: "@server-changes" },
     .evaluate((element) => element.shadowRoot.querySelectorAll("[data-piece], [data-arriving]").length),
   ).toBe(0);
 
-  const { write } = await streamAgentMessage(page, threadId);
+  const { write } = await streamAgentMessage(page, taskId);
   const intro = "Growing answer with code:\n\n";
   await write(intro);
   await expect(markdown).toContainText("Growing answer with code:");
@@ -2349,9 +2349,9 @@ test("draws arriving text without motion when motion is reduced", { tag: "@serve
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const threadId = "thread_growing_markdown_reduced_motion";
-  const markdown = await openTaskForStreaming(page, threadId);
-  const { write } = await streamAgentMessage(page, threadId);
+  const taskId = "thread_growing_markdown_reduced_motion";
+  const markdown = await openTaskForStreaming(page, taskId);
+  const { write } = await streamAgentMessage(page, taskId);
   await write("Growing answer that keeps");
   await expect(markdown).toContainText("Growing answer that keeps");
   const arrivals = await recordArrivals(markdown);
@@ -2371,9 +2371,9 @@ test("draws arriving text without motion when motion is reduced", { tag: "@serve
 test("keeps writing into the same code block while its fence is open", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const threadId = "thread_growing_markdown_fence";
-  const markdown = await openTaskForStreaming(page, threadId);
-  const { write } = await streamAgentMessage(page, threadId);
+  const taskId = "thread_growing_markdown_fence";
+  const markdown = await openTaskForStreaming(page, taskId);
+  const { write } = await streamAgentMessage(page, taskId);
   const opening = "Growing answer with code:\n\n```rust\nfn one() {}\n";
   await write(opening);
   const codeBlock = markdown.locator("caffold-code-block");
@@ -2399,9 +2399,9 @@ test("keeps writing into the same code block while its fence is open", { tag: "@
 test("draws a late link definition once it arrives", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const threadId = "thread_growing_markdown_definition";
-  const markdown = await openTaskForStreaming(page, threadId);
-  const { write } = await streamAgentMessage(page, threadId);
+  const taskId = "thread_growing_markdown_definition";
+  const markdown = await openTaskForStreaming(page, taskId);
+  const { write } = await streamAgentMessage(page, taskId);
   const text = "Growing answer: see [the docs][docs] first.\n\nMore follows.";
   await write(text);
   await expect(markdown).toContainText("[the docs][docs]");
@@ -2428,10 +2428,10 @@ test("draws Korean emphasis and the unfinished emphasis that ends a message", { 
       "",
       "마지막 문단에서 **참고",
     ].join("\n"),
-    threadId: "thread_markdown_korean_emphasis",
+    taskId: "thread_markdown_korean_emphasis",
   });
   await scenario.seedCompletedTask();
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
   const markdown = page.locator(".task-assistant-message caffold-markdown");
   await expect(markdown).toHaveAttribute("data-render-state", "markdown");
 
@@ -2466,10 +2466,10 @@ test("passes only the raw HTML Task Markdown keeps", { tag: "@server-steady" }, 
       "",
       "[unsafe](javascript:alert(1))",
     ].join("\n"),
-    threadId: "thread_markdown_raw_html",
+    taskId: "thread_markdown_raw_html",
   });
   await scenario.seedCompletedTask();
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
   const markdown = page.locator(".task-assistant-message caffold-markdown");
   await expect(markdown).toHaveAttribute("data-render-state", "markdown");
 
@@ -2492,7 +2492,7 @@ test("shows the loading notice plainly until the Markdown renderer arrives", { t
   page,
 }) => {
   const scenario = await installTaskLoopFixture(page, {
-    threadId: "thread_markdown_loading_notice",
+    taskId: "thread_markdown_loading_notice",
   });
   let releaseWords;
   const wordsHeld = new Promise((resolve) => {
@@ -2503,7 +2503,7 @@ test("shows the loading notice plainly until the Markdown renderer arrives", { t
     await route.fallback();
   });
   await scenario.seedCompletedTask();
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
   const markdown = page.locator(".task-assistant-message caffold-markdown");
   await expect(markdown).toHaveAttribute("data-render-state", "loading");
   expect(await markdown.evaluate((element) => {
@@ -2532,7 +2532,7 @@ test("keeps its end when Markdown replaces the loading notice there", { tag: ["@
   page,
 }) => {
   const scenario = await installTaskLoopFixture(page, {
-    threadId: "thread_markdown_replaces_notice_at_end",
+    taskId: "thread_markdown_replaces_notice_at_end",
   });
   let releaseWords;
   const wordsHeld = new Promise((resolve) => {
@@ -2543,7 +2543,7 @@ test("keeps its end when Markdown replaces the loading notice there", { tag: ["@
     await route.fallback();
   });
   await scenario.seedCompletedTask();
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
   const scroller = page.locator(".task-conversation-scroll");
   const answer = page.locator(".task-assistant-message caffold-markdown");
   await expect(answer).toHaveAttribute("data-render-state", "loading");
@@ -2575,7 +2575,7 @@ test("keeps the reader in place when a tall Markdown image arrives in earlier hi
     });
   });
   try {
-    await page.goto(`/tasks/${scenario.threadId}`);
+    await page.goto(`/tasks/${scenario.taskId}`);
     const conversation = page.locator("caffold-conversation");
     const anchor = conversation.locator('[data-event-id="prompt-3"]');
     await anchor.scrollIntoViewIfNeeded();
@@ -2601,7 +2601,7 @@ test("keeps the reader in place when a tall Markdown image arrives in earlier hi
 });
 
 test("keeps the reader's newer position when prepended Markdown finishes", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
-  const scenario = await installTaskLoopFixture(page, { threadId: "thread_read_during_markdown" });
+  const scenario = await installTaskLoopFixture(page, { taskId: "thread_read_during_markdown" });
   await scenario.seedCompletedTask();
   scenario.events = Array.from({ length: 32 }, (_, index) =>
     scenario.eventRecord(`read-${index}`, "user_message", "User prompt", {
@@ -2615,7 +2615,7 @@ test("keeps the reader's newer position when prepended Markdown finishes", { tag
     await route.fallback();
   });
   try {
-    await page.goto(`/tasks/${scenario.threadId}`);
+    await page.goto(`/tasks/${scenario.taskId}`);
     const transcript = page.locator("caffold-conversation");
     const row = (id) => transcript.locator(`.task-event[data-event-id="${id}"]`);
     const readRow = (anchor) => anchor.evaluate((element) => {
@@ -2666,7 +2666,7 @@ function picturesDrawn(scroller) {
 }
 
 test("keeps a visible prompt still when an earlier answer grows and shrinks", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
-  const scenario = await installTaskLoopFixture(page, { threadId: "thread_earlier_answer" });
+  const scenario = await installTaskLoopFixture(page, { taskId: "thread_earlier_answer" });
   await scenario.seedCompletedTask();
   const original = "Earlier answer. ".repeat(300);
   scenario.events = [
@@ -2674,7 +2674,7 @@ test("keeps a visible prompt still when an earlier answer grows and shrinks", { 
     scenario.eventRecord("middle", "user_message", "Middle prompt", { text: "Middle paragraph. ".repeat(400) }, 2),
     scenario.eventRecord("later", "user_message", "Latest prompt", { text: "The prompt I am reading." }, 3),
   ];
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
   const conversation = page.locator("caffold-conversation");
   await expect(conversation.locator("caffold-markdown")).toHaveAttribute("data-render-state", "markdown");
   const later = conversation.locator('[data-event-id="later"]');
@@ -2703,11 +2703,11 @@ test("keeps a visible prompt still when an earlier answer grows and shrinks", { 
 });
 
 test("keeps an earlier message in place through consecutive live appends", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
-  const scenario = await installTaskLoopFixture(page, { threadId: "thread_reading_during_appends" });
+  const scenario = await installTaskLoopFixture(page, { taskId: "thread_reading_during_appends" });
   await scenario.seedCompletedTask();
   const prompt = (index) => scenario.eventRecord(`prompt-${index}`, "user_message", "Prompt", { text: `Message ${index}` }, index);
   scenario.events = Array.from({ length: 16 }, (_, index) => prompt(index));
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
   const reading = page.locator('.task-conversation [data-event-id="prompt-6"]');
   await expect(reading).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
@@ -2733,13 +2733,13 @@ test("keeps an earlier message in place through consecutive live appends", { tag
 });
 
 test("opens only rows appended to the same history and respects reduced motion", { tag: "@server-changes" }, async ({ page }) => {
-  const scenario = await installTaskLoopFixture(page, { threadId: "thread_live_row_arrival" });
+  const scenario = await installTaskLoopFixture(page, { taskId: "thread_live_row_arrival" });
   await scenario.seedCompletedTask();
   const message = (id, index) => scenario.eventRecord(id, "user_message", "Prompt", { text: id }, index);
   const first = message("first", 1);
   const second = message("second", 2);
   scenario.events = [first, second];
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
   const conversation = page.locator("caffold-conversation");
   await expect(conversation.locator(".task-event").last()).toHaveText(/second/);
   const arrivals = (events) => conversation.evaluate((owner, events) => {
@@ -2761,9 +2761,9 @@ test("opens only rows appended to the same history and respects reduced motion",
 });
 
 test("follows the first overflowing streamed answer and its subsequent edits", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
-  const threadId = "thread_first_overflow";
-  const markdown = await openTaskForStreaming(page, threadId);
-  const { write } = await streamAgentMessage(page, threadId);
+  const taskId = "thread_first_overflow";
+  const markdown = await openTaskForStreaming(page, taskId);
+  const { write } = await streamAgentMessage(page, taskId);
   const scroller = page.locator(".task-conversation-scroll");
   const long = "Growing answer. " + "First overflowing answer. ".repeat(450);
   await write(long);
@@ -2786,13 +2786,13 @@ test("narrows its rows by the conversation column's width, not the window's", { 
     autoOpen: true,
   });
   await mockAgentModels(page);
-  const threadId = "thread_narrow_rows";
+  const taskId = "thread_narrow_rows";
   const doneTurnId = "turn_done";
   const activeTurnId = "turn_active";
   const now = Date.now() - 60_000;
   const task = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("active", {
       turnId: activeTurnId,
       startedAtMs: now + 10_000,
@@ -2810,10 +2810,10 @@ test("narrows its rows by the conversation column's width, not the window's", { 
   };
   const event = (id, type, anchorMs, turnId, payload = {}) => ({
     id,
-    threadId,
+    taskId,
     type,
     summary: type,
-    payload: { threadId, turnId, ...payload },
+    payload: { taskId, turnId, ...payload },
     position: { anchorMs, index: 0 },
   });
   const command = (id, anchorMs, turnId) =>
@@ -2858,11 +2858,11 @@ test("narrows its rows by the conversation column's width, not the window's", { 
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: detail }),
   );
   await page.setViewportSize({ width: 1400, height: 800 });
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, detail);
 
   const conversation = page.locator("caffold-conversation");

@@ -2,7 +2,7 @@ import { cleanLogicalPath } from "#app/pages/(task-workspace)/task-format.js";
 
 // What Review reads from the Task it reviews.
 export interface ReviewTask {
-  threadId?: string | null;
+  taskId?: string | null;
   cwdPath?: string | null;
   cwd?: string | null;
   worktree?: {

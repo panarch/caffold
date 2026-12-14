@@ -122,7 +122,7 @@ export class CaffoldBotDetail extends CaffoldElement {
     const detail = this.conversation.metadata.current;
     return this.bot &&
       detail?.task?.botId === this.bot.botId &&
-      detail.task.threadId === this.bot.threadId
+      detail.task.taskId === this.bot.taskId
       ? detail
       : null;
   }
@@ -148,7 +148,7 @@ export class CaffoldBotDetail extends CaffoldElement {
 
   async open(bot: ActiveBot, browser: boolean, request: string) {
     const same =
-      bot.botId === this.bot?.botId && bot.threadId === this.bot?.threadId;
+      bot.botId === this.bot?.botId && bot.taskId === this.bot?.taskId;
     if (!same) this.deactivate();
     this.bot = bot;
     this.browser = browser;
@@ -158,7 +158,7 @@ export class CaffoldBotDetail extends CaffoldElement {
       this.visibleChanged();
       return;
     }
-    this.conversation.activate(bot.threadId);
+    this.conversation.activate(bot.taskId);
     await this.load(bot);
   }
 
@@ -171,15 +171,15 @@ export class CaffoldBotDetail extends CaffoldElement {
 
   private async load(bot: ActiveBot) {
     this.error = null;
-    this.conversation.beginRead(bot.threadId);
+    this.conversation.beginRead(bot.taskId);
     this.draw();
-    const outcome = await this.session.open(bot.threadId);
+    const outcome = await this.session.open(bot.taskId);
     if (outcome.stale || this.bot?.botId !== bot.botId || outcome.absence)
       return;
     if (!outcome.ok) this.error = taskResponseError(outcome.error);
     else if (!this.detail) this.error = BOT_MISSING;
     if (!this.detail?.historyLoading)
-      this.conversation.finishInitialConversationLoad(bot.threadId);
+      this.conversation.finishInitialConversationLoad(bot.taskId);
     this.draw();
   }
 
@@ -190,17 +190,16 @@ export class CaffoldBotDetail extends CaffoldElement {
   ) {
     this.deactivate();
     this.bot = bot;
-    this.conversation.activate(bot.threadId);
+    this.conversation.activate(bot.taskId);
     if (
-      !this.conversation.applyCanonicalTaskDetail(bot.threadId, detail, {
+      !this.conversation.applyCanonicalTaskDetail(bot.taskId, detail, {
         resetRevision: true,
         updateKind: "bottom",
       })
     )
       return false;
-    if (!this.pane.value?.adoptSubmission(bot.threadId, submission))
-      return false;
-    void this.session.attach(bot.threadId);
+    if (!this.pane.value?.adoptSubmission(bot.taskId, submission)) return false;
+    void this.session.attach(bot.taskId);
     return true;
   }
 
@@ -245,10 +244,7 @@ export class CaffoldBotDetail extends CaffoldElement {
     this.draw();
     if (!this.visible || !this.bot) return;
     this.pane.value?.reconcileViewportResize();
-    this.conversation.markDisplayedTaskSeen(
-      this.bot.threadId,
-      this.detail?.task,
-    );
+    this.conversation.markDisplayedTaskSeen(this.bot.taskId, this.detail?.task);
   }
 
   private paneIntent(event: CustomEvent<ConversationPaneIntent>) {
@@ -319,10 +315,10 @@ export class CaffoldBotDetail extends CaffoldElement {
   private browserAccepted(
     event: HTMLElementEventMap["caffold:browser-request-accepted"],
   ) {
-    const { threadId: taskId, requestId } = event.detail;
+    const { taskId, requestId } = event.detail;
     if (
       !this.browser ||
-      this.bot?.threadId !== taskId ||
+      this.bot?.taskId !== taskId ||
       this.request !== requestId
     )
       return;
@@ -392,7 +388,7 @@ export class CaffoldBotDetail extends CaffoldElement {
     return html`
       ${header}
       <div class="body" ?data-browser=${this.browser}>
-        ${this.browser && bot ? html`<caffold-browser-view ${drawn(this.viewer)} .session=${{ threadId: bot.threadId, request: this.request }} @caffold:browser-request-accepted=${this.browserAccepted}></caffold-browser-view>` : nothing}
+        ${this.browser && bot ? html`<caffold-browser-view ${drawn(this.viewer)} .session=${{ taskId: bot.taskId, request: this.request }} @caffold:browser-request-accepted=${this.browserAccepted}></caffold-browser-view>` : nothing}
         <caffold-floating-conversation ${drawn(this.card)} @caffold:floating-conversation-change=${this.visibleChanged}>
           <caffold-conversation-pane ${drawn(this.pane)} ?hidden=${!detail}
             @caffold:conversation-pane-intent=${this.paneIntent}

@@ -186,7 +186,7 @@ impl Backend {
         let created=self.post("/api/tasks",json!({"provider":"antigravity","cwd":cwd,"titleSource":"ACP live check","model":model["model"],"effort":"low","permissionMode":"default"})).await;
         assert!(created["detail"].get("inputOperation").is_none());
         assert!(created["detail"].get("supportsSteering").is_none());
-        created["detail"]["threadId"].as_str().unwrap().into()
+        created["detail"]["taskId"].as_str().unwrap().into()
     }
     async fn erase(&self, task: &str) {
         self.post(&format!("/api/tasks/{task}/archive"), json!({}))
@@ -300,7 +300,7 @@ async fn cli_managed_fork_keeps_history_and_gives_the_child_its_own_tools() {
             json!({"cwd":"fork-target"}),
         )
         .await;
-    let child = response["detail"]["threadId"].as_str().unwrap();
+    let child = response["detail"]["taskId"].as_str().unwrap();
     assert_ne!(child, parent);
     let child_native = backend.native_id(child);
     assert_ne!(child_native, parent_native);
@@ -380,7 +380,7 @@ async fn cli_native_id_forks_into_the_selected_section_without_reopening_its_sou
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|item| item["threadId"] == anchor)
+                .any(|item| item["taskId"] == anchor)
         })
         .unwrap()["id"]
         .as_str()
@@ -412,7 +412,7 @@ async fn cli_native_id_forks_into_the_selected_section_without_reopening_its_sou
             }),
         )
         .await;
-    let child = response["detail"]["threadId"].as_str().unwrap();
+    let child = response["detail"]["taskId"].as_str().unwrap();
     assert_ne!(backend.native_id(child), parent_native);
     assert_eq!(response["activeTopPlacement"]["section"]["id"], section);
     assert_eq!(
@@ -456,7 +456,7 @@ async fn cli_folder_reconnection_loads_the_same_native_conversation_at_its_new_c
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|item| item["threadId"] == task)
+                .any(|item| item["taskId"] == task)
         })
         .expect("the Task has a Section")["id"]
         .as_str()
@@ -827,7 +827,7 @@ async fn cli_catalog_and_empty_task_lifecycle() {
         );
         tokio::time::sleep(Duration::from_millis(50)).await;
     };
-    assert_eq!(reopened["threadId"], task);
+    assert_eq!(reopened["taskId"], task);
     assert_eq!(reopened["events"], json!([]));
     assert_eq!(
         fs::read(&binding_file).unwrap(),
@@ -846,7 +846,7 @@ async fn cli_catalog_and_empty_task_lifecycle() {
         .post(&format!("/api/tasks/{task}/restore"), json!({}))
         .await;
     let reopened = backend.get(&format!("/api/tasks/{task}")).await;
-    assert_eq!(reopened["threadId"], task);
+    assert_eq!(reopened["taskId"], task);
     assert_eq!(reopened["events"], json!([]));
     backend.erase(&task).await;
     assert!(

@@ -194,7 +194,7 @@ export class CaffoldTaskHandoffDialog extends CaffoldElement {
       const handoff: TaskCreatedHandoff = {
         created,
         submission: {
-          submissionId: `handoff:${created.activeTask.threadId}`,
+          submissionId: `handoff:${created.activeTask.taskId}`,
           prompt: created.prompt,
           attachments: [],
           options,

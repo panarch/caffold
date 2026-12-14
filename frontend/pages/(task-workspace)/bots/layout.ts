@@ -165,11 +165,11 @@ export class CaffoldBotsPage extends CaffoldElement {
       ...submission.options,
     });
     const task = detail.task;
-    if (!task?.botId || !task.threadId || this.selected !== route)
+    if (!task?.botId || !task.taskId || this.selected !== route)
       throw localizedError(copy.checkList);
     const bot: ActiveBot = {
       botId: task.botId,
-      threadId: task.threadId,
+      taskId: task.taskId,
       title: task.title ?? "",
       threadStatus: task.threadStatus,
       backgroundWork: Boolean(task.backgroundWork),

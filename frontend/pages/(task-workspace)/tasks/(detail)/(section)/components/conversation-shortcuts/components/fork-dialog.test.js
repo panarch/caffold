@@ -33,7 +33,7 @@ test("a failed handoff retries the same child and cannot issue another fork", as
   try {
     const owner = forkOwner();
     owner.node = "ready"; owner.preview = preview("grok"); owner.provider = "grok";
-    const created = { detail: {threadId: "child"}, activeTopPlacement: {section: {id: "section-a"}} };
+    const created = { detail: {taskId: "child"}, activeTopPlacement: {section: {id: "section-a"}} };
     let handoffs = 0;
     owner.dispatchEvent = (event) => { event.detail.adopted = ++handoffs === 2; };
     const pending = owner.forkTask();
@@ -61,7 +61,7 @@ test("deactivation discards a late creation response without deleting the server
     let handoffs = 0; owner.dispatchEvent = () => { handoffs++; };
     const pending = owner.forkTask();
     owner.deactivate();
-    requests[0].answer({detail: {threadId:"child"}, activeTopPlacement:{section:{id:"section-a"}}});
+    requests[0].answer({detail: {taskId:"child"}, activeTopPlacement:{section:{id:"section-a"}}});
     await pending;
     assert.equal(owner.node, "closed");
     assert.equal(handoffs, 0);

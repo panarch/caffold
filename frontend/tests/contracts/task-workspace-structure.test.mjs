@@ -806,7 +806,7 @@ test("active and archived Task lists own distinct state and lifecycle boundaries
   assert.match(activeRow, /@customElement\("caffold-active-task-row"\)/);
   assert.doesNotMatch(
     active,
-    /ACTIVE_TASK_ROW_INTENT_EVENT|caffold-active-task-row|li\[data-thread-id/,
+    /ACTIVE_TASK_ROW_INTENT_EVENT|caffold-active-task-row|li\[data-task-id/,
   );
   assert.match(section, /new CaffoldActiveTaskRow\(\)/);
   assert.match(section, /\.\/section\/components\/row\.js/);
@@ -891,7 +891,7 @@ test("Task and Section reordering keep navigation, ordering, and row presentatio
   );
 
   assert.match(api, /export async function reorderTask\(\s*taskId: string,\s*beforeTaskId: string \| null,?\s*\)/);
-  assert.match(api, /body: \{ beforeThreadId: beforeTaskId \?\? null \}/);
+  assert.match(api, /body: \{ beforeTaskId: beforeTaskId \?\? null \}/);
   assert.match(api, /export async function reorderSection\(\s*sectionId: string,\s*beforeSectionId: string \| null,\s*\)/);
   assert.match(api, /body: \{ beforeSectionId: beforeSectionId \?\? null \}/);
   const switcherControl = navigator.indexOf(
@@ -935,7 +935,7 @@ test("Task and Section reordering keep navigation, ordering, and row presentatio
   );
   assert.doesNotMatch(
     active,
-    /ACTIVE_TASK_ROW_INTENT_EVENT|caffold-active-task-row|li\[data-thread-id/,
+    /ACTIVE_TASK_ROW_INTENT_EVENT|caffold-active-task-row|li\[data-task-id/,
   );
   assert.match(active, /@caffold:active-task-section-intent=/);
   assert.match(active, /new CaffoldActiveTaskSection\(\)/);

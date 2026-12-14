@@ -29,7 +29,7 @@ function event(id, type, anchorMs, payload = {}, overrides = {}) {
   const { positionIndex = 0, ...recordOverrides } = overrides;
   return {
     id,
-    threadId: "thread-1",
+    taskId: "thread-1",
     type,
     summary: type,
     payload,
@@ -310,7 +310,7 @@ test("equal sparse and structured messages remain separate without exact identit
     "assistant_message",
     90,
     {
-      threadId: "thread-1",
+      taskId: "thread-1",
       turnId: "turn-1",
       itemId: "item-1",
       text: "Finished",
@@ -328,14 +328,14 @@ test("equal sparse and structured messages remain separate without exact identit
 
 test("distinct structured messages survive even when their text is identical", () => {
   const first = event("canonical-1", "assistant_message", 100, {
-    threadId: "thread-1",
+    taskId: "thread-1",
     turnId: "turn-1",
     itemId: "message-1",
     text: "Same words",
     phase: "progress",
   });
   const second = event("canonical-2", "assistant_message", 101, {
-    threadId: "thread-1",
+    taskId: "thread-1",
     turnId: "turn-1",
     itemId: "message-2",
     text: "Same words",
@@ -436,7 +436,7 @@ test("a backend-selected background ledger stays once across refreshes", () => {
 });
 
 test("an approval and the command it asks about are separate entries", () => {
-  const identity = { threadId: "thread-1", turnId: "turn-1", itemId: "item-1" };
+  const identity = { taskId: "thread-1", turnId: "turn-1", itemId: "item-1" };
   const command = event("thread-1:turn-1:item-1", "command_execution", 100, {
     ...identity,
     status: "inProgress",
@@ -463,7 +463,7 @@ test("an approval and the command it asks about are separate entries", () => {
 });
 
 test("an item's start and its finish stay one conversation entry", () => {
-  const identity = { threadId: "thread-1", turnId: "turn-1", itemId: "item-1" };
+  const identity = { taskId: "thread-1", turnId: "turn-1", itemId: "item-1" };
   const started = event("thread-1:turn-1:item-1", "command_execution", 100, {
     ...identity,
     status: "inProgress",
@@ -509,7 +509,7 @@ test("a canonical snapshot owns item fields and position without browser enrichm
     "user_message",
     100,
     {
-      threadId: "thread-1",
+      taskId: "thread-1",
       turnId: "turn-1",
       itemId: "message-1",
       text: "Test the ordering",
@@ -522,7 +522,7 @@ test("a canonical snapshot owns item fields and position without browser enrichm
     "assistant_message",
     100,
     {
-      threadId: "thread-1",
+      taskId: "thread-1",
       turnId: "turn-1",
       itemId: "answer-1",
       text: "The answer",
@@ -551,7 +551,7 @@ test("an older Detail page owns only its span and leaves the current boundary it
     "tool_call",
     100,
     {
-      threadId: "thread-1",
+      taskId: "thread-1",
       turnId: "turn-1",
       itemId: "command-1",
       status: "inProgress",
@@ -565,7 +565,7 @@ test("an older Detail page owns only its span and leaves the current boundary it
     "command_execution",
     200,
     {
-      threadId: "thread-1",
+      taskId: "thread-1",
       turnId: "turn-1",
       itemId: "command-1",
       status: "completed",
@@ -721,7 +721,7 @@ test("canonical Detail requires no retained-live conflict arbitration", () => {
     "tool_call",
     200,
     {
-      threadId: "thread-1",
+      taskId: "thread-1",
       turnId: "turn-1",
       itemId: "command-1",
       status: "inProgress",
@@ -736,7 +736,7 @@ test("canonical Detail requires no retained-live conflict arbitration", () => {
     "command_execution",
     100,
     {
-      threadId: "thread-1",
+      taskId: "thread-1",
       turnId: "turn-1",
       itemId: "command-1",
       status: "completed",
@@ -771,7 +771,7 @@ test("an exact submission handoff adopts server order before Detail arrives", ()
     "assistant_message",
     100,
     {
-      threadId: "thread-1",
+      taskId: "thread-1",
       turnId: "turn-1",
       itemId: "answer-1",
       text: "The answer",
@@ -783,7 +783,7 @@ test("an exact submission handoff adopts server order before Detail arrives", ()
     "user_message",
     100,
     {
-      threadId: "thread-1",
+      taskId: "thread-1",
       turnId: "turn-1",
       itemId: "message-1",
       text: "Test the ordering",
@@ -818,7 +818,7 @@ test("an exact submission handoff adopts server order before Detail arrives", ()
     "user_message",
     120,
     {
-      threadId: "thread-1",
+      taskId: "thread-1",
       turnId: "turn-1",
       itemId: "message-1",
       text: "Test the ordering",
@@ -830,7 +830,7 @@ test("an exact submission handoff adopts server order before Detail arrives", ()
     "assistant_message",
     120,
     {
-      threadId: "thread-1",
+      taskId: "thread-1",
       turnId: "turn-1",
       itemId: "answer-1",
       text: "The answer",

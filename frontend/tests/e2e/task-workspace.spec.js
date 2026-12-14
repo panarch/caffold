@@ -632,7 +632,7 @@ test("collapses the navigation pane from the corner toggle only while a Task is 
     0,
   );
 
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await expect(title).toHaveText("Workspace state");
   await expect(toggle).toBeEnabled();
   expect(await toggle.boundingBox()).toEqual(toggleBox);
@@ -682,7 +682,7 @@ test("collapses the navigation pane from the corner toggle only while a Task is 
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   expect(await left(listTitle)).toBe(homeListTitleLeft);
 
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await expect(title).toHaveText("Workspace state");
   await expect(navigationPane).toBeHidden();
   await toggle.click();
@@ -734,7 +734,7 @@ test("keeps the corner toggle out of single-pane Task layouts", { tag: "@phone" 
   await expect(taskWorkspace.locator("caffold-task-navigator")).toBeVisible();
   await expect(toggle).toBeHidden();
 
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await expect(taskWorkspace.locator(".task-workspace-back")).toBeVisible();
   await expect(taskWorkspace.locator(".task-workspace-switcher")).toBeVisible();
   await expect(toggle).toBeHidden();
@@ -749,7 +749,7 @@ test("places the corner toggle exactly where the compact Back sits", { tag: "@de
   await page.addInitScript(() => {
     window.localStorage.setItem("caffold:pane-collapsed:task-workspace", "true");
   });
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
 
   const taskWorkspace = page.locator("caffold-task-workspace");
   const toggle = taskWorkspace.locator(".task-workspace-side-pane-toggle");
@@ -1036,7 +1036,7 @@ test("keeps bottom navigation responsive in Conversation and hides it throughout
   }
 
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
-  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}/review`);
+  await expect(page).toHaveURL(`/tasks/${taskScenario.taskId}/review`);
   await expect(navigation).toBeHidden();
   await expect(navigationPane).toBeHidden();
   await expect(separator).toBeHidden();
@@ -1044,7 +1044,7 @@ test("keeps bottom navigation responsive in Conversation and hides it throughout
   await tasksPage
     .getByRole("button", { name: "Conversation", exact: true })
     .click();
-  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${taskScenario.taskId}`);
   if (testInfo.project.name === "phone") {
     await expect(navigation).toBeHidden();
     await expect(separator).toBeHidden();
@@ -1227,7 +1227,7 @@ test("the floating workspace tabs leave with the navigation pane, while the phon
 test("the last Task stays above the floating tabs and can be opened", { tag: ["@desktop", "@foldable"] }, async ({ page }) => {
   await installEventSourceMock(page);
   const tasks = Array.from({ length: 40 }, (_, index) => ({
-    ...workspaceTask(), id: `floating_task_${index}`, threadId: `floating_task_${index}`,
+    ...workspaceTask(), id: `floating_task_${index}`, taskId: `floating_task_${index}`,
     title: `Floating task ${index}`, preview: `Floating task ${index}`,
     updatedMs: 100_000 - index * 1_000, recencyMs: 100_000 - index * 1_000,
   }));
@@ -1241,7 +1241,7 @@ test("the last Task stays above the floating tabs and can be opened", { tag: ["@
   const panel = await page.locator("caffold-task-workspace-navigation").boundingBox();
   expect(lastBox.y + lastBox.height).toBeLessThan(panel.y);
   await last.click();
-  await expect(page).toHaveURL(`/tasks/${tasks[39].threadId}`);
+  await expect(page).toHaveURL(`/tasks/${tasks[39].taskId}`);
 });
 
 test("the last Settings entry stays above the floating tabs at short heights", { tag: ["@desktop", "@foldable"] }, async ({ page }) => {
@@ -1268,7 +1268,7 @@ test("choosing the Tasks tab again brings the Task list back to the top", { tag:
     return {
       ...task,
       id: `thread_workspace_${index}`,
-      threadId: `thread_workspace_${index}`,
+      taskId: `thread_workspace_${index}`,
       title: `Workspace task ${index}`,
       preview: `Workspace task ${index}`,
       updatedMs: task.updatedMs - index * 1_000,
@@ -1280,7 +1280,7 @@ test("choosing the Tasks tab again brings the Task list back to the top", { tag:
   // open Task too, and choosing Tasks again must leave that Task open.
   const route = testInfo.project.name === "phone"
     ? "/"
-    : `/tasks/${tasks[0].threadId}`;
+    : `/tasks/${tasks[0].taskId}`;
   await page.goto(route);
 
   const taskWorkspace = page.locator("caffold-task-workspace");
@@ -1346,11 +1346,11 @@ async function installTaskRoutes(page, task, listed = [task]) {
         body: JSON.stringify({ tasks: [], nextCursor: null }),
       });
     }
-    if (url.pathname === `/api/tasks/${task.threadId}`) {
+    if (url.pathname === `/api/tasks/${task.taskId}`) {
       return route.fulfill({
         contentType: "application/json",
         body: JSON.stringify({
-          threadId: task.threadId,
+          taskId: task.taskId,
           syncState: "ready",
           revision: 1,
           eventRevision: 1,
@@ -1412,10 +1412,10 @@ async function workspaceNavigationGeometry(footer) {
 
 function workspaceTask() {
   const now = Date.now();
-  const threadId = "thread_workspace_state";
+  const taskId = "thread_workspace_state";
   return {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Workspace state",
     preview: "Workspace state",

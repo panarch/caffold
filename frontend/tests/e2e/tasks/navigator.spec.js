@@ -37,11 +37,11 @@ function deferred() {
   return { promise, resolve };
 }
 
-function initialNavigatorTask(threadId, title, state = null) {
+function initialNavigatorTask(taskId, title, state = null) {
   const now = Date.now();
   return {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...(state ?? canonicalTaskState("idle", { latestTurnStatus: "completed" })),
     title,
     preview: `${title} preview`,
@@ -96,22 +96,22 @@ test("selects a second Task from the visible list with one Back to Tasks", { tag
     route.fulfill({ json: activeTaskProjection([first, second]) }),
   );
   await page.route(/\/api\/tasks\/thread_back_(?:first|second)(?:\?|$)/, (route) => {
-    const task = new URL(route.request().url()).pathname.endsWith(first.threadId) ? first : second;
+    const task = new URL(route.request().url()).pathname.endsWith(first.taskId) ? first : second;
     return route.fulfill({ json: {
       task, events: [], eventsPage: { nextCursor: null }, pendingApprovals: [],
     } });
   });
   await page.goto("/");
-  await page.locator(`.task-row[data-thread-id="${first.threadId}"]`).click();
-  await expect(page).toHaveURL(`/tasks/${first.threadId}`);
-  const row = page.locator(`.task-row[data-thread-id="${second.threadId}"]`);
+  await page.locator(`.task-row[data-task-id="${first.taskId}"]`).click();
+  await expect(page).toHaveURL(`/tasks/${first.taskId}`);
+  const row = page.locator(`.task-row[data-task-id="${second.taskId}"]`);
   await row.click();
-  await expect(page).toHaveURL(`/tasks/${second.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${second.taskId}`);
   await page.goBack();
   await expect(page).toHaveURL("/");
   await expect(row).toBeVisible();
   await page.goForward();
-  await expect(page).toHaveURL(`/tasks/${second.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${second.taskId}`);
 });
 
 test("mounts initial loading once and preserves settled Task DOM across refresh", { tag: "@server-changes" }, async ({
@@ -179,7 +179,7 @@ test("mounts initial loading once and preserves settled Task DOM across refresh"
 
   const list = page.locator("caffold-active-task-list");
   await expect(
-    list.locator('.task-row[data-thread-id="thread_initial_dom_a"]'),
+    list.locator('.task-row[data-task-id="thread_initial_dom_a"]'),
   ).toBeVisible();
   await list.evaluate((element) => {
     const group = element.shadowRoot.querySelector(
@@ -305,7 +305,7 @@ test("shows active Tasks first and appends a settled Archived section without re
   const navigator = page.locator("caffold-task-navigator");
   gates.settleActive({ tasks: [activeTask], nextCursor: null });
   const activeRow = navigator.locator(
-    '.task-row[data-thread-id="thread_active_first"]',
+    '.task-row[data-task-id="thread_active_first"]',
   );
   await expect(activeRow).toBeVisible();
   await expect(activeRow.locator(".task-status-spinner")).toBeVisible();
@@ -706,9 +706,9 @@ test("renders the backend-exhausted Active projection without cursor paging", { 
   await installEventSourceMock(page);
   await mockAgentModels(page);
 
-  const task = (threadId, title, updatedMs, worktree = null) => ({
-    id: threadId,
-    threadId,
+  const task = (taskId, title, updatedMs, worktree = null) => ({
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title,
     preview: `${title} preview`,
@@ -791,18 +791,18 @@ test("refreshes persisted identity and order without replacing runtime status", 
 
   await page.goto("/tasks");
   const rows = page.locator(
-    'caffold-task-navigator .task-row[data-thread-id]',
+    'caffold-task-navigator .task-row[data-task-id]',
   );
-  await expect(rows.nth(0)).toHaveAttribute("data-thread-id", first.threadId);
+  await expect(rows.nth(0)).toHaveAttribute("data-task-id", first.taskId);
 
   await page.evaluate(() => {
     window.__taskListRefreshSource.emit("task-list-refresh", {});
   });
 
   await expect.poll(() => reads).toBe(2);
-  await expect(rows.nth(0)).toHaveAttribute("data-thread-id", second.threadId);
+  await expect(rows.nth(0)).toHaveAttribute("data-task-id", second.taskId);
   const firstRow = page.locator(
-    `caffold-task-navigator .task-row[data-thread-id="${first.threadId}"]`,
+    `caffold-task-navigator .task-row[data-task-id="${first.taskId}"]`,
   );
   await expect(firstRow.locator(".task-row-title")).toHaveText(
     "Renamed first Task",
@@ -811,7 +811,7 @@ test("refreshes persisted identity and order without replacing runtime status", 
   await expect(firstRow.locator(".task-status-spinner")).toBeVisible();
   await expect(
     page.locator(
-      `caffold-task-navigator .task-row[data-thread-id="${second.threadId}"]`,
+      `caffold-task-navigator .task-row[data-task-id="${second.taskId}"]`,
     ),
   ).toHaveAttribute("data-task-status", "idle");
 });
@@ -846,7 +846,7 @@ test("keeps a resting Task's background work when the list reads its stored rows
 
   await page.goto("/tasks");
   const row = page.locator(
-    'caffold-task-navigator .task-row[data-thread-id="thread_background_refresh"]',
+    'caffold-task-navigator .task-row[data-task-id="thread_background_refresh"]',
   );
   await expect(row).toHaveAttribute("data-task-status", "background");
 
@@ -892,7 +892,7 @@ test("hydrates a cached Task with the task-list stream bootstrap snapshot", { ta
 
   await page.goto("/tasks");
   const row = page.locator(
-    'caffold-task-navigator .task-row[data-thread-id="thread_list_bootstrap"]',
+    'caffold-task-navigator .task-row[data-task-id="thread_list_bootstrap"]',
   );
   await expect(row).toBeVisible();
   await expect(row).not.toHaveAttribute("data-task-status", "running");
@@ -917,7 +917,7 @@ test("hydrates a cached Task with the task-list stream bootstrap snapshot", { ta
       tasks: [
         task,
         idleSecond,
-        { ...task, threadId: "unmanaged-thread" },
+        { ...task, taskId: "unmanaged-thread" },
       ],
     });
   }, { task: activeListTask(running), idleSecond: activeListTask(idleSecond) });
@@ -928,7 +928,7 @@ test("hydrates a cached Task with the task-list stream bootstrap snapshot", { ta
     "Persisted navigator name",
   );
   const secondRow = page.locator(
-    'caffold-task-navigator .task-row[data-thread-id="thread_list_bootstrap_second"]',
+    'caffold-task-navigator .task-row[data-task-id="thread_list_bootstrap_second"]',
   );
   await expect(secondRow).toHaveAttribute("data-task-status", "idle");
   await expect(secondRow.locator(".task-row-title")).toHaveText(
@@ -936,7 +936,7 @@ test("hydrates a cached Task with the task-list stream bootstrap snapshot", { ta
   );
   await expect(
     page.locator(
-      'caffold-task-navigator .task-row[data-thread-id="unmanaged-thread"]',
+      'caffold-task-navigator .task-row[data-task-id="unmanaged-thread"]',
     ),
   ).toHaveCount(0);
 
@@ -967,7 +967,7 @@ test("a Task restored elsewhere leaves the loaded Archived list", { tag: "@serve
   const task = initialNavigatorTask("restored", "Restored by a Bot");
   await installTaskLists(page, { archived: [task] });
   await page.goto("/tasks");
-  const archived = page.locator('.task-archived-row[data-thread-id="restored"]');
+  const archived = page.locator('.task-archived-row[data-task-id="restored"]');
   await expect(archived).toBeVisible();
   await expect.poll(() => page.evaluate(() => Boolean(window.__placements))).toBe(true);
 
@@ -976,12 +976,12 @@ test("a Task restored elsewhere leaves the loaded Archived list", { tag: "@serve
       task,
       placement: {
         section: { id: "home", name: "Home", repository: false },
-        beforeThreadId: null,
+        beforeTaskId: null,
         beforeSectionId: null,
       },
     });
   }, activeListTask(task));
-  await expect(page.locator('.task-row[data-thread-id="restored"]')).toBeVisible();
+  await expect(page.locator('.task-row[data-task-id="restored"]')).toBeVisible();
   await expect(archived).toHaveCount(0);
 });
 
@@ -1001,18 +1001,18 @@ test("an earlier Archived response cannot bring back a restored Task", { tag: "@
       task,
       placement: {
         section: { id: "home", name: "Home", repository: false },
-        beforeThreadId: null,
+        beforeTaskId: null,
         beforeSectionId: null,
       },
     });
   }, activeListTask(task));
-  await expect(page.locator('.task-row[data-thread-id="restored"]')).toBeVisible();
+  await expect(page.locator('.task-row[data-task-id="restored"]')).toBeVisible();
   gates.settleArchived({
     tasks: [archivedListTask(task), archivedListTask(retained)],
     nextCursor: null,
   });
-  await expect(page.locator('.task-archived-row[data-thread-id="retained"]')).toBeVisible();
-  await expect(page.locator('.task-archived-row[data-thread-id="restored"]')).toHaveCount(0);
+  await expect(page.locator('.task-archived-row[data-task-id="retained"]')).toBeVisible();
+  await expect(page.locator('.task-archived-row[data-task-id="restored"]')).toHaveCount(0);
 });
 
 test("applies canonical top placements without list refetches or duplicate reordering", { tag: "@server-changes" }, async ({
@@ -1063,7 +1063,7 @@ test("applies canonical top placements without list refetches or duplicate reord
 
   await page.goto("/tasks");
   const rows = page.locator(
-    'caffold-task-navigator .task-row[data-thread-id]',
+    'caffold-task-navigator .task-row[data-task-id]',
   );
   await expect(rows).toHaveCount(2);
   // Rendered rows only prove the list response arrived. The events below need
@@ -1075,7 +1075,7 @@ test("applies canonical top placements without list refetches or duplicate reord
 
   await page.evaluate((unknown) => {
     window.__activePlacementSource.emit("task-sync", {
-      threadId: unknown.threadId,
+      taskId: unknown.taskId,
       revision: 1,
       task: unknown,
     });
@@ -1089,7 +1089,7 @@ test("applies canonical top placements without list refetches or duplicate reord
       name: "frontend/tests/e2e/fixtures/home",
       repository: false,
     },
-    beforeThreadId: existing.threadId,
+    beforeTaskId: existing.taskId,
     beforeSectionId: "fixture-section-2",
   };
   await page.evaluate(({ first, firstPlacement }) => {
@@ -1099,11 +1099,11 @@ test("applies canonical top placements without list refetches or duplicate reord
     });
   }, { first: activeListTask(first), firstPlacement });
   await expect(rows).toHaveCount(3);
-  await expect(rows.nth(0)).toHaveAttribute("data-thread-id", first.threadId);
+  await expect(rows.nth(0)).toHaveAttribute("data-task-id", first.taskId);
 
   await page.evaluate(({ first, second, firstPlacement }) => {
     window.__activePlacementSource.emit("task-sync", {
-      threadId: first.threadId,
+      taskId: first.taskId,
       revision: 2,
       task: { ...first, title: "First placed Task updated" },
     });
@@ -1111,7 +1111,7 @@ test("applies canonical top placements without list refetches or duplicate reord
       task: second,
       placement: {
         ...firstPlacement,
-        beforeThreadId: first.threadId,
+        beforeTaskId: first.taskId,
       },
     });
     window.__activePlacementSource.emit("task-placed-at-top", {
@@ -1125,8 +1125,8 @@ test("applies canonical top placements without list refetches or duplicate reord
   });
 
   await expect(rows).toHaveCount(4);
-  await expect(rows.nth(0)).toHaveAttribute("data-thread-id", second.threadId);
-  await expect(rows.nth(1)).toHaveAttribute("data-thread-id", first.threadId);
+  await expect(rows.nth(0)).toHaveAttribute("data-task-id", second.taskId);
+  await expect(rows.nth(1)).toHaveAttribute("data-task-id", first.taskId);
   await expect(rows.nth(1)).toContainText("First placed Task");
   await page.evaluate((task) => {
     window.__activePlacementSource.emit("task-placed-at-top", {
@@ -1137,7 +1137,7 @@ test("applies canonical top placements without list refetches or duplicate reord
           name: "frontend/tests/e2e/fixtures/new-section",
           repository: false,
         },
-        beforeThreadId: null,
+        beforeTaskId: null,
         beforeSectionId: "fixture-section-2",
       },
     });
@@ -1155,7 +1155,7 @@ test("applies canonical top placements without list refetches or duplicate reord
     "fixture-section-2",
   ]);
   const transferred = page.locator(
-    `caffold-active-task-list li[data-thread-id="${existingOther.threadId}"]`,
+    `caffold-active-task-list li[data-task-id="${existingOther.taskId}"]`,
   );
   await transferred.evaluate((item) => {
     window.__transferredTaskItem = item;
@@ -1169,7 +1169,7 @@ test("applies canonical top placements without list refetches or duplicate reord
           name: "frontend/tests/e2e/fixtures/home",
           repository: false,
         },
-        beforeThreadId: null,
+        beforeTaskId: null,
         beforeSectionId: "fixture-section-new",
       },
     });
@@ -1197,7 +1197,7 @@ test("shows relative age from the latest completion instead of thread recency", 
   const lastCompletedMs = now - 5 * 60 * 1_000;
   const task = {
     id: "thread-completion-age",
-    threadId: "thread-completion-age",
+    taskId: "thread-completion-age",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Completion age",
     preview: "Completion age",
@@ -1222,7 +1222,7 @@ test("shows relative age from the latest completion instead of thread recency", 
   await page.goto("/tasks");
 
   const time = page.locator(
-    '.task-row[data-thread-id="thread-completion-age"] .task-row-time',
+    '.task-row[data-task-id="thread-completion-age"] .task-row-time',
   );
   await expect(time).toHaveText("5m");
   await expect(time).toHaveAttribute("datetime", new Date(lastCompletedMs).toISOString());
@@ -1253,10 +1253,10 @@ test("shows the worktree mark from the first Task list response", { tag: "@serve
   await page.goto("/tasks");
   await expect(page.locator("caffold-active-task-list .task-row")).toHaveCount(2);
   await expect(
-    page.locator('[data-thread-id="thread_worktree_mark"] .task-row-worktree'),
+    page.locator('[data-task-id="thread_worktree_mark"] .task-row-worktree'),
   ).toBeVisible();
   await expect(
-    page.locator('[data-thread-id="thread_checkout_mark"] .task-row-worktree'),
+    page.locator('[data-task-id="thread_checkout_mark"] .task-row-worktree'),
   ).toHaveCount(0);
   expect(
     await page.evaluate(() => window.__taskListSource?.readyState ?? 0),
@@ -1331,8 +1331,8 @@ test("keeps a Section whose Tasks are all pinned and draws pinned rows as Sectio
   await expect(emptySection.locator(".task-repository-chevron")).toHaveCount(0);
   await expect(emptySection.locator(".section-open")).toBeVisible();
 
-  const rowShape = (threadId) =>
-    list.locator(`[data-thread-id="${threadId}"] .task-row`).evaluate((row) => {
+  const rowShape = (taskId) =>
+    list.locator(`[data-task-id="${taskId}"] .task-row`).evaluate((row) => {
       const title = row.querySelector(".task-row-title");
       const indicators = row.querySelector(".task-row-indicators");
       return {
@@ -1451,22 +1451,22 @@ async function installFoldFixture(page, {
     route.fulfill({ json: { tasks: [], nextCursor: null } }),
   );
   // An opened Task shows its empty conversation.
-  const byThread = new Map(Object.values(tasks).map((task) => [task.threadId, task]));
+  const byThread = new Map(Object.values(tasks).map((task) => [task.taskId, task]));
   await page.route(/\/api\/agent\/permissions(?:\?|$)/, (route) =>
     route.fulfill({ json: TASK_PERMISSION_FIXTURE }),
   );
   await page.route(/\/api\/tasks\/([^/?]+)\/seen(?:\?|$)/, (route) => {
-    const threadId = new URL(route.request().url()).pathname.split("/").at(-2);
-    return route.fulfill({ json: { ...byThread.get(threadId), unseen: false } });
+    const taskId = new URL(route.request().url()).pathname.split("/").at(-2);
+    return route.fulfill({ json: { ...byThread.get(taskId), unseen: false } });
   });
   await page.route(/\/api\/tasks\/(?!archived(?:[/?]|$))([^/?]+)(?:\?|$)/, (route) => {
-    const threadId = new URL(route.request().url()).pathname.split("/").at(-1);
-    const task = byThread.get(threadId);
+    const taskId = new URL(route.request().url()).pathname.split("/").at(-1);
+    const task = byThread.get(taskId);
     return route.fulfill({
       status: task ? 200 : 404,
       json: task
         ? {
-            threadId,
+            taskId,
             syncState: "ready",
             revision: 1,
             eventRevision: 1,
@@ -1622,7 +1622,7 @@ test("a folded group unfolds when its Task is selected from outside the list", {
   const alpha = foldGroup(page, "section-alpha");
   const beta = foldGroup(page, "section-beta");
   const betaHeader = beta.locator(".task-repository-select");
-  const betaRow = beta.locator('.task-row[data-thread-id="thread_fold_beta_unseen"]');
+  const betaRow = beta.locator('.task-row[data-task-id="thread_fold_beta_unseen"]');
   await expect(betaHeader).toHaveAttribute("aria-expanded", "true");
   await expect(betaRow).toBeVisible();
   await expect(betaRow).toHaveAttribute("aria-current", "true");
@@ -1785,7 +1785,7 @@ test("stands a phone's Task list on the edge line, with this host's meerkat wher
 
   // A Task's Back draws its icon on the edge line, Switch task ends its icon
   // there, and the title starts on the line every screen's title shares.
-  await page.goto(`/tasks/${tasks.alphaIdle.threadId}`);
+  await page.goto(`/tasks/${tasks.alphaIdle.taskId}`);
   const back = page.locator(".task-workspace-back");
   await expect(back).toBeVisible();
   const line = (await box(back.locator("svg"))).left;
@@ -1886,9 +1886,9 @@ test("lines the Archived list up with the active list", { tag: "@all-viewports" 
   page,
 }, testInfo) => {
   await installFoldFixture(page);
-  const archived = (threadId, title, repositoryPath, conversationAvailable = true) =>
+  const archived = (taskId, title, repositoryPath, conversationAvailable = true) =>
     archivedListTask({
-      ...initialNavigatorTask(threadId, title),
+      ...initialNavigatorTask(taskId, title),
       repositoryPath,
       conversationAvailable,
     });
@@ -1974,7 +1974,7 @@ test("lines the Archived list up with the active list", { tag: "@all-viewports" 
   const titleRoom = async (titled) =>
     (await box(titled.locator(".task-row-indicators"))).left -
     (await box(titled.locator(".task-row-title"))).right;
-  const row = first.locator('.task-archived-row[data-thread-id="thread_archived_first"]');
+  const row = first.locator('.task-archived-row[data-task-id="thread_archived_first"]');
   expect(await titleRoom(row)).toBeCloseTo(await titleRoom(alpha.locator(".task-row").first()), 1);
   expect((await box(groups.nth(1))).top - (await box(groups.nth(0))).bottom).toBeCloseTo(
     (await box(beta)).top - (await box(alpha)).bottom,
@@ -2206,15 +2206,15 @@ test("keeps Task row indicator columns aligned across worktree and meta states",
     linked: true,
   };
   const task = ({
-    threadId,
+    taskId,
     title,
     elapsed,
     state = canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     linked = true,
     unseen = false,
   }) => ({
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...state,
     title,
     preview: `${title} preview`,
@@ -2231,17 +2231,17 @@ test("keeps Task row indicator columns aligned across worktree and meta states",
   });
   const tasks = [
     task({
-      threadId: "thread_indicator_11_months",
+      taskId: "thread_indicator_11_months",
       title: "Three-character month age",
       elapsed: 11 * month,
     }),
     task({
-      threadId: "thread_indicator_1_hour",
+      taskId: "thread_indicator_1_hour",
       title: "Short hour age",
       elapsed: hour,
     }),
     task({
-      threadId: "thread_indicator_running",
+      taskId: "thread_indicator_running",
       title: "Running status",
       elapsed: minute,
       state: canonicalTaskState("active", {
@@ -2251,13 +2251,13 @@ test("keeps Task row indicator columns aligned across worktree and meta states",
       }),
     }),
     task({
-      threadId: "thread_indicator_unseen",
+      taskId: "thread_indicator_unseen",
       title: "Unseen completion",
       elapsed: 2 * hour,
       unseen: true,
     }),
     task({
-      threadId: "thread_indicator_approval",
+      taskId: "thread_indicator_approval",
       title: "Approval status",
       elapsed: 3 * hour,
       state: canonicalTaskState("active", {
@@ -2266,13 +2266,13 @@ test("keeps Task row indicator columns aligned across worktree and meta states",
       }),
     }),
     task({
-      threadId: "thread_indicator_failed",
+      taskId: "thread_indicator_failed",
       title: "Failed status",
       elapsed: 4 * hour,
       state: canonicalTaskState("systemError", { latestTurnStatus: "failed" }),
     }),
     task({
-      threadId: "thread_indicator_unlinked",
+      taskId: "thread_indicator_unlinked",
       title: "Unlinked worktree",
       elapsed: 23 * hour,
       linked: false,
@@ -2280,7 +2280,7 @@ test("keeps Task row indicator columns aligned across worktree and meta states",
   ];
   const recoveryTask = {
     ...task({
-      threadId: "thread_indicator_recovery",
+      taskId: "thread_indicator_recovery",
       title: "Recovery status",
       elapsed: 5 * hour,
     }),
@@ -2306,17 +2306,17 @@ test("keeps Task row indicator columns aligned across worktree and meta states",
   await expect(rows).toHaveCount(8);
   await expect(
     page.locator(
-      '[data-thread-id="thread_indicator_11_months"] .task-row-time',
+      '[data-task-id="thread_indicator_11_months"] .task-row-time',
     ),
   ).toHaveText("11M");
   await expect(
     page.locator(
-      '[data-thread-id="thread_indicator_11_months"] .task-row-time',
+      '[data-task-id="thread_indicator_11_months"] .task-row-time',
     ),
   ).toHaveAttribute("aria-label", "11 months ago");
   await expect(
     page.locator(
-      '[data-thread-id="thread_indicator_unlinked"] .task-row-worktree',
+      '[data-task-id="thread_indicator_unlinked"] .task-row-worktree',
     ),
   ).toHaveCount(0);
 
@@ -2344,7 +2344,7 @@ test("keeps Task row indicator columns aligned across worktree and meta states",
         hasHorizontalOverflow: row.scrollWidth > row.clientWidth,
         indicatorWidth: indicatorBounds.width,
         metaCenter: metaBounds.left + metaBounds.width / 2,
-        threadId: row.dataset.threadId,
+        taskId: row.dataset.taskId,
         titleWidth: row.querySelector(".task-row-title").getBoundingClientRect().width,
         worktreeLeft: worktreeBounds?.left ?? null,
         worktreeOutsideRow:
@@ -2357,7 +2357,7 @@ test("keeps Task row indicator columns aligned across worktree and meta states",
     Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
   );
   const baseline = layout.find(
-    ({ threadId }) => threadId === "thread_indicator_11_months",
+    ({ taskId }) => taskId === "thread_indicator_11_months",
   );
   expect(baseline.worktreeLeft).not.toBeNull();
   expect(baseline.openCenter).not.toBeNull();
@@ -2384,7 +2384,7 @@ test("keeps Task row indicator columns aligned across worktree and meta states",
     lastCompletedMs: now - month,
   };
   const updatedTime = page.locator(
-    '[data-thread-id="thread_indicator_11_months"] .task-row-time',
+    '[data-task-id="thread_indicator_11_months"] .task-row-time',
   );
   await updatedTime.evaluate((element) => {
     window.__indicatorAgeNode = element;
@@ -2421,8 +2421,8 @@ test("keeps Archived Task indicator columns aligned with unavailable warning act
     relativeCwd: "",
     linked: true,
   };
-  const archivedTask = (threadId, title, elapsed, overrides = {}) => ({
-    threadId,
+  const archivedTask = (taskId, title, elapsed, overrides = {}) => ({
+    taskId,
     conversationAvailable: overrides.conversationAvailable ?? true,
     title,
     cwd: worktree.rootPath,
@@ -2480,13 +2480,13 @@ test("keeps Archived Task indicator columns aligned with unavailable warning act
   await expect(archivedRows).toHaveCount(4);
   await expect(
     page.locator(
-      '[data-thread-id="thread_archived_indicator_11_months"] .task-row-time',
+      '[data-task-id="thread_archived_indicator_11_months"] .task-row-time',
     ),
   ).toHaveText("11M");
 
   await expect(
     page.locator(
-      '[data-thread-id="thread_archived_indicator_unavailable"] .task-row-time',
+      '[data-task-id="thread_archived_indicator_unavailable"] .task-row-time',
     ),
   ).toHaveText("2h");
 
@@ -2507,7 +2507,7 @@ test("keeps Archived Task indicator columns aligned with unavailable warning act
         hasHorizontalOverflow: row.scrollWidth > row.clientWidth,
         indicatorWidth: indicators.getBoundingClientRect().width,
         metaCenter: metaBounds.left + metaBounds.width / 2,
-        threadId: row.dataset.threadId,
+        taskId: row.dataset.taskId,
         titleWidth: row
           .querySelector(".task-row-title")
           .getBoundingClientRect().width,
@@ -2519,7 +2519,7 @@ test("keeps Archived Task indicator columns aligned with unavailable warning act
     Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
   );
   const baseline = layout.find(
-    ({ threadId }) => threadId === "thread_archived_indicator_11_months",
+    ({ taskId }) => taskId === "thread_archived_indicator_11_months",
   );
   expect(baseline.worktreeLeft).not.toBeNull();
   for (const metrics of layout) {
@@ -2534,7 +2534,7 @@ test("keeps Archived Task indicator columns aligned with unavailable warning act
   expect(new Set(layout.map(({ actionWidth }) => actionWidth)).size).toBe(1);
   expect(new Set(layout.map(({ titleWidth }) => Math.round(titleWidth))).size).toBe(1);
   const unavailableRow = page.locator(
-    '[data-thread-id="thread_archived_indicator_unavailable"]',
+    '[data-task-id="thread_archived_indicator_unavailable"]',
   );
   await expect(
     unavailableRow.getByRole("img", {
@@ -2546,7 +2546,7 @@ test("keeps Archived Task indicator columns aligned with unavailable warning act
   ).toHaveCount(0);
   await captureReviewScreenshot(page, testInfo, "tasks-archived-indicator-columns");
   await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
-  const age = page.locator('[data-thread-id="thread_archived_indicator_11_months"] .task-row-time');
+  const age = page.locator('[data-task-id="thread_archived_indicator_11_months"] .task-row-time');
   await expect(age).toHaveText("11M");
   await expect(age).toHaveAttribute("aria-label", "11개월 전");
 });
@@ -2559,7 +2559,7 @@ test("starts active Task navigator spinners at independent phases", { tag: "@all
   const now = Date.now();
   const tasks = ["alpha", "bravo", "charlie"].map((suffix, index) => ({
     id: `thread_spinner_${suffix}`,
-    threadId: `thread_spinner_${suffix}`,
+    taskId: `thread_spinner_${suffix}`,
     ...canonicalTaskState("active", {
       turnId: `turn_spinner_${suffix}`,
       startedAtMs: now - index * 1_000,
@@ -2589,7 +2589,7 @@ test("starts active Task navigator spinners at independent phases", { tag: "@all
       body: JSON.stringify({
         revision: 1,
         eventRevision: 1,
-        threadId: tasks[0].threadId,
+        taskId: tasks[0].taskId,
         syncState: "ready",
         task: tasks[0],
         events: [],
@@ -2604,7 +2604,7 @@ test("starts active Task navigator spinners at independent phases", { tag: "@all
   await emitTaskDetailBootstrap(page, {
     revision: 1,
     eventRevision: 1,
-    threadId: tasks[0].threadId,
+    taskId: tasks[0].taskId,
     syncState: "ready",
     task: tasks[0],
     events: [],
@@ -2626,10 +2626,10 @@ test("starts active Task navigator spinners at independent phases", { tag: "@all
           animationDuration: style.animationDuration,
           animationName: style.animationName,
           phase: spinner.style.animationDelay,
-          threadId: row.dataset.threadId,
+          taskId: row.dataset.taskId,
         };
       })
-      .sort((left, right) => left.threadId.localeCompare(right.threadId)),
+      .sort((left, right) => left.taskId.localeCompare(right.taskId)),
   );
 
   await expect(navigatorSpinners).toHaveCount(3);
@@ -2659,7 +2659,7 @@ test("shows a resting Task with background work as a still circle, and a working
   const now = Date.now();
   const task = (suffix, state) => ({
     id: `thread_background_${suffix}`,
-    threadId: `thread_background_${suffix}`,
+    taskId: `thread_background_${suffix}`,
     ...state,
     backgroundWork: true,
     title: `Background work ${suffix}`,
@@ -2683,7 +2683,7 @@ test("shows a resting Task with background work as a still circle, and a working
   const detail = {
     revision: 1,
     eventRevision: 1,
-    threadId: resting.threadId,
+    taskId: resting.taskId,
     syncState: "ready",
     task: resting,
     events: [],
@@ -2701,7 +2701,7 @@ test("shows a resting Task with background work as a still circle, and a working
   await page.goto("/tasks");
 
   const restingRow = page.locator(
-    'caffold-task-navigator .task-row[data-thread-id="thread_background_resting"]',
+    'caffold-task-navigator .task-row[data-task-id="thread_background_resting"]',
   );
   await expect(restingRow).toHaveAttribute("data-task-status", "background");
   await expect(restingRow).not.toHaveAttribute("aria-busy", "true");
@@ -2712,7 +2712,7 @@ test("shows a resting Task with background work as a still circle, and a working
   await expect(restingRow.locator(".task-row-time")).toHaveCount(0);
 
   const workingRow = page.locator(
-    'caffold-task-navigator .task-row[data-thread-id="thread_background_working"]',
+    'caffold-task-navigator .task-row[data-task-id="thread_background_working"]',
   );
   await expect(workingRow).toHaveAttribute("data-task-status", "running");
   await expect(workingRow.locator(".task-status-spinner")).toBeVisible();
@@ -2746,7 +2746,7 @@ test("paints the Task details status icon over the button's surface", { tag: "@a
   const now = Date.now();
   const task = {
     id: "thread_waiting_icon",
-    threadId: "thread_waiting_icon",
+    taskId: "thread_waiting_icon",
     ...canonicalTaskState("active", { activeFlags: ["waitingOnApproval"] }),
     title: "Waiting for approval",
     preview: "Waiting for approval",
@@ -2763,7 +2763,7 @@ test("paints the Task details status icon over the button's surface", { tag: "@a
   const detail = {
     revision: 1,
     eventRevision: 1,
-    threadId: task.threadId,
+    taskId: task.taskId,
     syncState: "ready",
     task,
     events: [],
@@ -2801,7 +2801,7 @@ test("keeps unseen completion markers blinking, phase-shifted, and motion-safe",
   const now = Date.now();
   const tasks = ["alpha", "bravo", "charlie"].map((suffix, index) => ({
     id: `thread-unseen-${suffix}`,
-    threadId: `thread-unseen-${suffix}`,
+    taskId: `thread-unseen-${suffix}`,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: `Unseen completion ${suffix}`,
     preview: `Unseen completion ${suffix}`,
@@ -2883,9 +2883,9 @@ test("archives and restores an idle Caffold task through the grouped Archived se
   page.on("request", (request) => {
     requestedPaths.push(new URL(request.url()).pathname);
   });
-  const task = (threadId, title, updatedMs) => ({
-    id: threadId,
-    threadId,
+  const task = (taskId, title, updatedMs) => ({
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title,
     preview: `${title} preview`,
@@ -2923,7 +2923,7 @@ test("archives and restores an idle Caffold task through the grouped Archived se
     releaseRestore = resolve;
   });
   const activeDetail = {
-    threadId: activeTask.threadId,
+    taskId: activeTask.taskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -3052,7 +3052,7 @@ test("archives and restores an idle Caffold task through the grouped Archived se
   );
   await expect(archivedSection).toContainText("Archive round trip");
   // The refreshed GET is held: this row must come from the command response.
-  const insertedRow = archivedSection.locator(`[data-thread-id="${activeTask.threadId}"]`);
+  const insertedRow = archivedSection.locator(`[data-task-id="${activeTask.taskId}"]`);
   await expect(insertedRow.locator("time")).toBeVisible();
   await expect(insertedRow.locator("caffold-conversation-status-chip")).toHaveCount(0);
   releaseArchivedRefresh();
@@ -3130,7 +3130,7 @@ test("keeps an idle task active when the archive request fails", { tag: "@server
   await mockAgentModels(page);
   const task = {
     id: "thread_archive_failure",
-    threadId: "thread_archive_failure",
+    taskId: "thread_archive_failure",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Archive failure stays active",
     preview: "Archive failure fixture",
@@ -3145,7 +3145,7 @@ test("keeps an idle task active when the archive request fails", { tag: "@server
     unseen: false,
   };
   const detail = {
-    threadId: task.threadId,
+    taskId: task.taskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -3199,7 +3199,7 @@ test("keeps an idle task active when the archive request fails", { tag: "@server
   ).toContainText("Archive failure stays active");
   await expect(
     page.locator(
-      'caffold-task-navigator .task-archived-row[data-thread-id="thread_archive_failure"]',
+      'caffold-task-navigator .task-archived-row[data-task-id="thread_archive_failure"]',
     ),
   ).toHaveCount(0);
 });
@@ -3208,7 +3208,7 @@ test("keeps a task archived when restore fails", { tag: "@server-steady" }, asyn
   await installEventSourceMock(page);
   await mockAgentModels(page);
   const task = {
-    threadId: "thread_restore_failure",
+    taskId: "thread_restore_failure",
     conversationAvailable: true,
     title: "Restore failure stays archived",
     cwd: "frontend/tests/e2e/fixtures/home/project",
@@ -3273,7 +3273,7 @@ test("does not offer archive while the canonical task is active", { tag: "@serve
   await mockAgentModels(page);
   const task = {
     id: "thread_active_archive",
-    threadId: "thread_active_archive",
+    taskId: "thread_active_archive",
     ...canonicalTaskState("active", {
       turnId: "turn_active_archive",
       startedAtMs: 20,
@@ -3292,7 +3292,7 @@ test("does not offer archive while the canonical task is active", { tag: "@serve
     unseen: false,
   };
   const detail = {
-    threadId: task.threadId,
+    taskId: task.taskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -3332,7 +3332,7 @@ test("keeps cached task rows visible when a list refresh fails", { tag: "@server
 
   const task = {
     id: "thread_stale_list",
-    threadId: "thread_stale_list",
+    taskId: "thread_stale_list",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Must survive failed reload",
     preview: "Stale projection",
@@ -3389,7 +3389,7 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
   await mockAgentModels(page);
   const now = 1_767_300_000_000;
   const taskRecord = (overrides) => ({
-    id: overrides.threadId,
+    id: overrides.taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: overrides.title,
     preview: `${overrides.title} preview`,
@@ -3413,14 +3413,14 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
   };
   const tasks = [
     taskRecord({
-      threadId: "thread_main_root",
+      taskId: "thread_main_root",
       title: "Main root task",
       cwd: "src",
       worktree: mainWorktree,
       updatedMs: now + 300,
     }),
     taskRecord({
-      threadId: "thread_main_core",
+      taskId: "thread_main_core",
       title: "Main core task",
       cwd: "src/core",
       relativeCwd: "core",
@@ -3428,7 +3428,7 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
       updatedMs: now + 200,
     }),
     taskRecord({
-      threadId: "thread_feature",
+      taskId: "thread_feature",
       title: "Feature worktree task",
       cwd: "worktrees/feature",
       ...canonicalTaskState("active", {
@@ -3446,7 +3446,7 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
       updatedMs: now + 400,
     }),
     taskRecord({
-      threadId: "thread_docs",
+      taskId: "thread_docs",
       title: "Documentation directory task with an intentionally long title",
       cwd: "docs",
       ...canonicalTaskState("active", {
@@ -3457,15 +3457,15 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
     }),
   ];
   const detailFor = (task) => ({
-    threadId: task.threadId,
+    taskId: task.taskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
     task,
     events: [
       {
-        id: `event_${task.threadId}`,
-        threadId: task.threadId,
+        id: `event_${task.taskId}`,
+        taskId: task.taskId,
         type: "assistant_message",
         summary: "Assistant response",
         payload: { text: `${task.title} detail response` },
@@ -3478,8 +3478,8 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
   });
   await page.exposeFunction(
     "__groupedNavigatorDetailBootstrap",
-    (threadId) => {
-      const task = tasks.find((candidate) => candidate.threadId === threadId);
+    (taskId) => {
+      const task = tasks.find((candidate) => candidate.taskId === taskId);
       return task ? detailFor(task) : null;
     },
   );
@@ -3494,8 +3494,8 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
   });
   await page.route(/\/api\/tasks\/thread_[^/?]+(?:\?|$)/, (route) => {
     const url = new URL(route.request().url());
-    const threadId = url.pathname.split("/").at(-1);
-    const task = tasks.find((candidate) => candidate.threadId === threadId);
+    const taskId = url.pathname.split("/").at(-1);
+    const task = tasks.find((candidate) => candidate.taskId === taskId);
     expect(task).toBeTruthy();
     expect(url.searchParams.get("cwd")).toBeNull();
     return route.fulfill({
@@ -3559,26 +3559,26 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
   );
   await expect(tasksPage.locator(".task-row-summary")).toHaveCount(0);
   await expect(
-    tasksPage.locator('.task-row[data-thread-id="thread_feature"] .task-row-worktree'),
+    tasksPage.locator('.task-row[data-task-id="thread_feature"] .task-row-worktree'),
   ).toHaveCount(1);
   await expect(
-    tasksPage.locator('.task-row[data-thread-id="thread_main_root"] .task-row-worktree'),
+    tasksPage.locator('.task-row[data-task-id="thread_main_root"] .task-row-worktree'),
   ).toHaveCount(0);
   await expect(
-    tasksPage.locator('.task-row[data-thread-id="thread_feature"] .task-status-spinner'),
+    tasksPage.locator('.task-row[data-task-id="thread_feature"] .task-status-spinner'),
   ).toBeVisible();
   await expect(
-    tasksPage.locator('.task-row[data-thread-id="thread_feature"]'),
+    tasksPage.locator('.task-row[data-task-id="thread_feature"]'),
   ).toHaveAttribute("data-task-status", "running");
   await expect(
-    tasksPage.locator('.task-row[data-thread-id="thread_feature"]'),
+    tasksPage.locator('.task-row[data-task-id="thread_feature"]'),
   ).toHaveAttribute("aria-busy", "true");
   await expect(
-    tasksPage.locator('.task-row[data-thread-id="thread_main_root"] .task-row-time'),
+    tasksPage.locator('.task-row[data-task-id="thread_main_root"] .task-row-time'),
   ).toBeVisible();
   await expect(
     tasksPage.locator(
-      '.task-row[data-thread-id="thread_docs"] [data-status="waiting_for_approval"]',
+      '.task-row[data-task-id="thread_docs"] [data-status="waiting_for_approval"]',
     ),
   ).toBeVisible();
   await expect(tasksPage.locator('.task-row .task-status-label')).toHaveCount(0);
@@ -3589,10 +3589,10 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
     const expectedSlotSize = Math.round(rootFontSize * 1.25);
     const expectedIconSize = rootFontSize * 0.875;
     const runningChip = tasksPage.locator(
-      '.task-row[data-thread-id="thread_feature"] .task-status-chip',
+      '.task-row[data-task-id="thread_feature"] .task-status-chip',
     );
     const waitingChip = tasksPage.locator(
-      '.task-row[data-thread-id="thread_docs"] .task-status-chip',
+      '.task-row[data-task-id="thread_docs"] .task-status-chip',
     );
     expect(await taskPresentation(runningChip)).toEqual(
       expect.objectContaining({
@@ -3683,7 +3683,7 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
   );
   expect(rowLayout.every(({ hasHorizontalOverflow }) => !hasHorizontalOverflow)).toBe(true);
   const longTitleLayout = await tasksPage
-    .locator('.task-row[data-thread-id="thread_docs"] .task-row-title')
+    .locator('.task-row[data-task-id="thread_docs"] .task-row-title')
     .evaluate((element) => {
       const style = getComputedStyle(element);
       return {
@@ -3808,8 +3808,8 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
     const managedList = tasksPage
       .locator('.task-list-section[data-task-section="managed"] .task-list')
       .first();
-    const coreRow = tasksPage.locator('.task-row[data-thread-id="thread_main_core"]');
-    const rootRow = tasksPage.locator('.task-row[data-thread-id="thread_main_root"]');
+    const coreRow = tasksPage.locator('.task-row[data-task-id="thread_main_core"]');
+    const rootRow = tasksPage.locator('.task-row[data-task-id="thread_main_root"]');
     const listScrollBeforeSelection = await tasksPage
       .locator("caffold-task-navigator .task-list-scroll")
       .evaluate((scroller) => {
@@ -3831,7 +3831,7 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
     await expect(listPane).toBeVisible();
     await expect(detailPane).toContainText("Main root task detail response");
     await expect(
-      tasksPage.locator('.task-row[data-thread-id="thread_main_root"]'),
+      tasksPage.locator('.task-row[data-task-id="thread_main_root"]'),
     ).toHaveAttribute("aria-current", "true");
     const selectedRowLayout = await rootRow.evaluate((selected, [peer, navigator]) => {
       const navigatorRect = navigator.getBoundingClientRect();
@@ -3862,10 +3862,10 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
         .first(),
     ).toHaveAttribute("data-dom-probe", "preserved");
     await expect(
-      tasksPage.locator('li[data-thread-id="thread_main_core"]'),
+      tasksPage.locator('li[data-task-id="thread_main_core"]'),
     ).toHaveAttribute("data-dom-probe", "preserved");
     await expect(
-      tasksPage.locator('.task-row[data-thread-id="thread_main_core"]'),
+      tasksPage.locator('.task-row[data-task-id="thread_main_core"]'),
     ).toHaveAttribute("data-dom-probe", "preserved");
     await expect
       .poll(() =>
@@ -3877,12 +3877,12 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
     });
     await captureReviewScreenshot(page, testInfo, "tasks-master-detail-selected");
 
-    await tasksPage.locator('.task-row[data-thread-id="thread_main_core"]').click();
+    await tasksPage.locator('.task-row[data-task-id="thread_main_core"]').click();
     await expect(page).toHaveURL("/tasks/thread_main_core");
     await expect(detailPane).toContainText("Main core task detail response");
     await expect(detailPane).not.toContainText("Main root task detail response");
 
-    await tasksPage.locator('.task-row[data-thread-id="thread_main_root"]').click();
+    await tasksPage.locator('.task-row[data-task-id="thread_main_root"]').click();
     await expect(page).toHaveURL("/tasks/thread_main_root");
     await expect(detailPane).toContainText("Main root task detail response");
     await expect(detailPane).not.toContainText("Main core task detail response");
@@ -3911,7 +3911,7 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
     await expect(listPane).toBeVisible();
     await expect(detailPane).toBeHidden();
     await expect(resizer).toBeHidden();
-    await tasksPage.locator('.task-row[data-thread-id="thread_main_root"]').click();
+    await tasksPage.locator('.task-row[data-task-id="thread_main_root"]').click();
     await expect(page).toHaveURL("/tasks/thread_main_root");
     await expect(listPane).toBeHidden();
     await expect(detailPane).toBeVisible();
@@ -4021,7 +4021,7 @@ test("switches Tasks to master-detail at the Fold8 landscape boundary", { tag: "
   const now = 1_767_300_000_000;
   const task = {
     id: "thread-fold8-boundary",
-    threadId: "thread-fold8-boundary",
+    taskId: "thread-fold8-boundary",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Fold8 landscape task",
     preview: "Fold8 landscape task preview",
@@ -4045,7 +4045,7 @@ test("switches Tasks to master-detail at the Fold8 landscape boundary", { tag: "
       contentType: "application/json",
       body: JSON.stringify({
         revision: 1,
-        threadId: task.threadId,
+        taskId: task.taskId,
         task,
         model: "gpt-test",
         reasoningEffort: "medium",
@@ -4059,7 +4059,7 @@ test("switches Tasks to master-detail at the Fold8 landscape boundary", { tag: "
   );
 
   await page.setViewportSize({ width: 899, height: 704 });
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   const tasksPage = page.locator("caffold-task-workspace");
   const listPane = tasksPage.locator(".task-workspace-master-pane");
   const detailPane = tasksPage.locator(".tasks-detail-pane");
@@ -4103,7 +4103,7 @@ test("keeps the Tasks list DOM stable while opening a managed task", { tag: "@se
   const tasks = [
     {
       id: "thread_dom_stability",
-      threadId: "thread_dom_stability",
+      taskId: "thread_dom_stability",
       ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
       title: "DOM stability task",
       preview: "DOM stability task preview",
@@ -4119,7 +4119,7 @@ test("keeps the Tasks list DOM stable while opening a managed task", { tag: "@se
     },
     {
       id: "thread_dom_sibling",
-      threadId: "thread_dom_sibling",
+      taskId: "thread_dom_sibling",
       ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
       title: "DOM sibling task",
       preview: "DOM sibling task preview",
@@ -4137,7 +4137,7 @@ test("keeps the Tasks list DOM stable while opening a managed task", { tag: "@se
   let seenRequests = 0;
   const selectedTask = { ...tasks[0], unseen: false };
   const selectedDetail = {
-    threadId: selectedTask.threadId,
+    taskId: selectedTask.taskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -4145,7 +4145,7 @@ test("keeps the Tasks list DOM stable while opening a managed task", { tag: "@se
     events: [
       {
         id: "event_dom_stability",
-        threadId: selectedTask.threadId,
+        taskId: selectedTask.taskId,
         type: "assistant_message",
         summary: "Assistant response",
         payload: { text: "DOM stability detail response" },
@@ -4183,7 +4183,7 @@ test("keeps the Tasks list DOM stable while opening a managed task", { tag: "@se
   await page.goto("/tasks");
   const tasksPage = page.locator("caffold-task-workspace");
   const target = tasksPage.locator(
-    '.task-row[data-thread-id="thread_dom_stability"]',
+    '.task-row[data-task-id="thread_dom_stability"]',
   );
   await expect(target.locator(".task-unseen-complete")).toBeVisible();
   await target.evaluate((row, scroller) => {
@@ -4249,9 +4249,9 @@ test("keeps a seen Task seen when a list read taken before the seen mark answers
   });
   await mockAgentModels(page);
   const now = 1_767_300_000_000;
-  const listedTask = (threadId, title, recencyMs, unseen) => ({
-    id: threadId,
-    threadId,
+  const listedTask = (taskId, title, recencyMs, unseen) => ({
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title,
     preview: `${title} preview`,
@@ -4284,14 +4284,14 @@ test("keeps a seen Task seen when a list read taken before the seen mark answers
     route.fulfill({ json: { ...tasks[0], unseen: false } }),
   );
   await page.route(/\/api\/tasks\/(thread_seen_finished|thread_seen_other)(?:\?|$)/, (route) => {
-    const threadId = new URL(route.request().url()).pathname.split("/").at(-1);
+    const taskId = new URL(route.request().url()).pathname.split("/").at(-1);
     return route.fulfill({
       json: {
-        threadId,
+        taskId,
         syncState: "ready",
         revision: 1,
         eventRevision: 1,
-        task: tasks.find((task) => task.threadId === threadId),
+        task: tasks.find((task) => task.taskId === taskId),
         events: [],
         eventsPage: { nextCursor: null },
         eventsRange: { from: null, to: null },
@@ -4302,7 +4302,7 @@ test("keeps a seen Task seen when a list read taken before the seen mark answers
 
   await page.goto("/tasks/thread_seen_finished");
   await expect(page.locator("caffold-task-detail")).toBeVisible();
-  const finished = page.locator('.task-row[data-thread-id="thread_seen_finished"]');
+  const finished = page.locator('.task-row[data-task-id="thread_seen_finished"]');
   await expect(finished).toBeVisible();
 
   holding = true;
@@ -4314,7 +4314,7 @@ test("keeps a seen Task seen when a list read taken before the seen mark answers
   await page.evaluate((updated) => {
     window.__taskListEventSource.emit("task-updated", updated);
   }, activeListTask(tasks[0]));
-  await page.locator('.task-row[data-thread-id="thread_seen_other"]').click();
+  await page.locator('.task-row[data-task-id="thread_seen_other"]').click();
   await expect(page).toHaveURL("/tasks/thread_seen_other");
 
   heldReads[0]();
@@ -4351,13 +4351,13 @@ test("keeps a Task placed while a list read taken before it is in flight", { tag
 
   await page.goto("/tasks");
   await expect(
-    page.locator(`.task-row[data-thread-id="${existing.threadId}"]`),
+    page.locator(`.task-row[data-task-id="${existing.taskId}"]`),
   ).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => Boolean(window.__taskListEventSource)))
     .toBe(true);
   const placedRow = page.locator(
-    `.task-row[data-thread-id="${placed.threadId}"]`,
+    `.task-row[data-task-id="${placed.taskId}"]`,
   );
 
   holding = true;
@@ -4382,7 +4382,7 @@ test("keeps a Task placed while a list read taken before it is in flight", { tag
           name: "frontend/tests/e2e/fixtures/home",
           repository: false,
         },
-        beforeThreadId: existing.threadId,
+        beforeTaskId: existing.taskId,
         beforeSectionId: null,
       },
     },
@@ -4433,13 +4433,13 @@ test("shows a pin stored while a list read taken before it is in flight", { tag:
 
   await page.goto("/tasks");
   await expect(
-    page.locator(`.task-row[data-thread-id="${target.threadId}"]`),
+    page.locator(`.task-row[data-task-id="${target.taskId}"]`),
   ).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => Boolean(window.__taskListEventSource)))
     .toBe(true);
   const pinnedRow = page.locator(
-    `caffold-active-task-list .task-repository-group[data-task-pinned] .task-row[data-thread-id="${target.threadId}"]`,
+    `caffold-active-task-list .task-repository-group[data-task-pinned] .task-row[data-task-id="${target.taskId}"]`,
   );
   await expect(pinnedRow).toHaveCount(0);
 
@@ -4491,7 +4491,7 @@ test("keeps an archived Task out when a list read taken before the archive answe
 
   await page.goto("/tasks");
   const archivedRow = page.locator(
-    `.task-row[data-thread-id="${archived.threadId}"]`,
+    `.task-row[data-task-id="${archived.taskId}"]`,
   );
   await expect(archivedRow).toBeVisible();
   await expect
@@ -4505,12 +4505,12 @@ test("keeps an archived Task out when a list read taken before the archive answe
   });
   await expect.poll(() => heldReads.length).toBe(1);
   stored = [kept];
-  await page.evaluate((threadId) => {
+  await page.evaluate((taskId) => {
     window.__taskListEventSource.emit("task-removed", {
-      threadId,
+      taskId,
       reason: "archived",
     });
-  }, archived.threadId);
+  }, archived.taskId);
   await expect(archivedRow).toHaveCount(0);
 
   heldReads[0]();
@@ -4557,7 +4557,7 @@ test("brings the Archived section in once the first Task archived elsewhere is r
   const navigator = page.locator("caffold-task-navigator");
   const archivedList = navigator.locator("caffold-archived-task-list");
   const activeRow = navigator.locator(
-    `.task-row[data-thread-id="${archived.threadId}"]`,
+    `.task-row[data-task-id="${archived.taskId}"]`,
   );
   await expect(activeRow).toBeVisible();
   await expect
@@ -4570,12 +4570,12 @@ test("brings the Archived section in once the first Task archived elsewhere is r
 
   activeTasks = [kept];
   archivedTasks = [archived];
-  await page.evaluate((threadId) => {
+  await page.evaluate((taskId) => {
     window.__taskListEventSource.emit("task-removed", {
-      threadId,
+      taskId,
       reason: "archived",
     });
-  }, archived.threadId);
+  }, archived.taskId);
   await refreshStarted.promise;
   await expect(activeRow).toHaveCount(0);
   await expect(archivedList).toBeHidden();
@@ -4586,7 +4586,7 @@ test("brings the Archived section in once the first Task archived elsewhere is r
     '.task-list-section[data-task-section="archived"]',
   );
   await expect(
-    archivedSection.locator(`.task-archived-row[data-thread-id="${archived.threadId}"]`),
+    archivedSection.locator(`.task-archived-row[data-task-id="${archived.taskId}"]`),
   ).toBeVisible();
   await expect(archivedSection.locator(".task-archived-row")).toHaveCount(1);
 });
@@ -4611,7 +4611,7 @@ test("patches Task rows in place without reordering and preserves a running spin
   };
   const runningTask = {
     id: "thread_spinner_stability",
-    threadId: "thread_spinner_stability",
+    taskId: "thread_spinner_stability",
     ...canonicalTaskState("active", {
       turnId: "turn_spinner_stability",
       startedAtMs: now,
@@ -4631,7 +4631,7 @@ test("patches Task rows in place without reordering and preserves a running spin
   };
   const siblingTask = {
     id: "thread_spinner_sibling",
-    threadId: "thread_spinner_sibling",
+    taskId: "thread_spinner_sibling",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Spinner sibling",
     preview: "Spinner sibling preview",
@@ -4660,7 +4660,7 @@ test("patches Task rows in place without reordering and preserves a running spin
       body: JSON.stringify({
         revision: 1,
         eventRevision: 1,
-        threadId: runningTask.threadId,
+        taskId: runningTask.taskId,
         syncState: "ready",
         task: runningTask,
         events: [],
@@ -4675,7 +4675,7 @@ test("patches Task rows in place without reordering and preserves a running spin
   await emitTaskDetailBootstrap(page, {
     revision: 1,
     eventRevision: 1,
-    threadId: runningTask.threadId,
+    taskId: runningTask.taskId,
     syncState: "ready",
     task: runningTask,
     events: [],
@@ -4685,7 +4685,7 @@ test("patches Task rows in place without reordering and preserves a running spin
   });
   const tasksPage = page.locator("caffold-task-workspace");
   const target = tasksPage.locator(
-    '.task-row[data-thread-id="thread_spinner_stability"]',
+    '.task-row[data-task-id="thread_spinner_stability"]',
   );
   await expect(target.locator(".task-status-spinner")).toHaveCount(1);
   await target.evaluate((row) => {
@@ -4720,12 +4720,12 @@ test("patches Task rows in place without reordering and preserves a running spin
       url.includes("/api/tasks/stream"),
     );
     detailSource.emit("task-sync", {
-      threadId: task.threadId,
+      taskId: task.taskId,
       revision: 2,
       detail: {
         revision: 2,
         eventRevision: 2,
-        threadId: task.threadId,
+        taskId: task.taskId,
         syncState: "ready",
         task,
         events: [],
@@ -4770,7 +4770,7 @@ test("patches Task rows in place without reordering and preserves a running spin
   }, activeListTask(siblingTask));
   await expect(
     tasksPage.locator(
-      '.task-row[data-thread-id="thread_spinner_sibling"] .task-row-title',
+      '.task-row[data-task-id="thread_spinner_sibling"] .task-row-title',
     ),
   ).toHaveText("Updated sibling");
   expect(
@@ -4802,8 +4802,8 @@ test("patches Task rows in place without reordering and preserves a running spin
   await expect(target).toHaveAttribute("title", "Updated spinner stability");
   await expect(target.locator(".task-row-worktree")).toHaveCount(1);
   await expect(
-    tasksPage.locator('.task-list .task-row[data-thread-id]').first(),
-  ).toHaveAttribute("data-thread-id", "thread_spinner_sibling");
+    tasksPage.locator('.task-list .task-row[data-task-id]').first(),
+  ).toHaveAttribute("data-task-id", "thread_spinner_sibling");
   expect(
     await target.evaluate((row) => {
       return {
@@ -4847,9 +4847,9 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
   });
   await mockAgentModels(page);
   const now = 1_767_300_000_000;
-  const task = (threadId, title, worktree, updatedMs) => ({
-    id: threadId,
-    threadId,
+  const task = (taskId, title, worktree, updatedMs) => ({
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title,
     preview: `${title} preview`,
@@ -4944,20 +4944,20 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
   await expect(groups.nth(2).locator(".task-repository-header")).toContainText("notes");
   await expect(tasksPage.locator('[data-task-action="toggle-task-group"]')).toHaveCount(0);
   await expect(
-    groups.nth(0).locator('.task-row[data-thread-id="thread_gluesql_feature"] .task-row-worktree'),
+    groups.nth(0).locator('.task-row[data-task-id="thread_gluesql_feature"] .task-row-worktree'),
   ).toHaveCount(1);
   const featureTask = groups.nth(0).locator(
-    '.task-row[data-thread-id="thread_gluesql_feature"]',
+    '.task-row[data-task-id="thread_gluesql_feature"]',
   );
   await expect(featureTask).toHaveAttribute("data-task-status", "idle");
   await expect(featureTask.locator(".task-status-spinner")).toHaveCount(0);
   await page.evaluate(() => {
     window.__taskListEventSource.emit("task-event", {
-      threadId: "thread_gluesql_feature",
+      taskId: "thread_gluesql_feature",
       revision: 2,
       event: {
         id: "live-running",
-        threadId: "thread_gluesql_feature",
+        taskId: "thread_gluesql_feature",
         type: "thread_status_changed",
         payload: { status: "running" },
         position: { anchorMs: Date.now(), index: 0 },
@@ -4976,7 +4976,7 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
   };
   await page.evaluate((task) => {
     window.__taskListEventSource.emit("task-sync", {
-      threadId: task.threadId,
+      taskId: task.taskId,
       revision: 3,
       task,
     });
@@ -4986,7 +4986,7 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
   detailEvents.push(
     {
       id: "external-user",
-      threadId: "thread_gluesql_feature",
+      taskId: "thread_gluesql_feature",
       type: "user_message",
       summary: "User prompt",
       payload: { text: "Continue this task from Codex desktop" },
@@ -4994,7 +4994,7 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
     },
     {
       id: "external-reasoning",
-      threadId: "thread_gluesql_feature",
+      taskId: "thread_gluesql_feature",
       type: "reasoning",
       summary: "Reasoning",
       payload: { summary: [], content: [] },
@@ -5003,11 +5003,11 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
   );
   await page.evaluate(() => {
     window.__taskListEventSource.emit("task-event", {
-      threadId: "thread_gluesql_feature",
+      taskId: "thread_gluesql_feature",
       revision: 4,
       event: {
         id: "live-idle",
-        threadId: "thread_gluesql_feature",
+        taskId: "thread_gluesql_feature",
         type: "thread_status_changed",
         payload: { status: "idle" },
         position: { anchorMs: Date.now(), index: 0 },
@@ -5022,7 +5022,7 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
   };
   await page.evaluate((task) => {
     window.__taskListEventSource.emit("task-sync", {
-      threadId: task.threadId,
+      taskId: task.taskId,
       revision: 5,
       task,
     });
@@ -5034,7 +5034,7 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
   await captureReviewScreenshot(page, testInfo, "tasks-completed-unseen");
   await featureTask.click();
   await emitTaskDetailBootstrap(page, {
-    threadId: "thread_gluesql_feature",
+    taskId: "thread_gluesql_feature",
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -5066,7 +5066,7 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
   await page.goto("/tasks");
   await expect(
     tasksPage.locator(
-      '.task-row[data-thread-id="thread_gluesql_feature"] .task-unseen-complete',
+      '.task-row[data-task-id="thread_gluesql_feature"] .task-unseen-complete',
     ),
   ).toHaveCount(0);
   await expect(tasksPage.locator('.task-row .task-status-label')).toHaveCount(0);
@@ -5145,12 +5145,12 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
   await captureReviewScreenshot(page, testInfo, "tasks-all-repository-groups");
   await page.evaluate(() => {
     window.__taskListEventSource.emit("task-removed", {
-      threadId: "thread_notes",
+      taskId: "thread_notes",
       reason: "archived",
     });
   });
   await expect(
-    tasksPage.locator('.task-row[data-thread-id="thread_notes"]'),
+    tasksPage.locator('.task-row[data-task-id="thread_notes"]'),
   ).toHaveCount(0);
   await expect(groups).toHaveCount(2);
   await expect(

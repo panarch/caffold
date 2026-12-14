@@ -20,14 +20,14 @@ test("closes and reports the chosen Task", () => {
   const dispatched = [];
   switcher.dispatchEvent = (event) => dispatched.push(event);
 
-  switcher.select({ threadId: "thread/1", recovery: true });
+  switcher.select({ taskId: "thread/1", recovery: true });
 
   assert.equal(switcher.dialog.open, false);
   assert.deepEqual(dispatched.map(({ type }) => type), [
     TASK_SWITCHER_SELECT_EVENT,
   ]);
   assert.deepEqual(dispatched[0].detail, {
-    threadId: "thread/1",
+    taskId: "thread/1",
     recovery: true,
   });
 });
@@ -50,7 +50,7 @@ test("orders by when a Task last finished, not by when it was last looked at", (
 
   assert.equal(switcher.dialog.open, true);
   assert.equal(switcher.scrollport.value.scrollTop, 0);
-  assert.deepEqual(threadIds(switcher), ["finished-last", "looked-at"]);
+  assert.deepEqual(taskIds(switcher), ["finished-last", "looked-at"]);
   assert.equal(switcher.open({ rows: [] }), false, "an open dialog stays as it is");
 });
 
@@ -68,7 +68,7 @@ test("leads each part with the Tasks that have not finished a turn", () => {
     ],
   });
 
-  assert.deepEqual(threadIds(switcher), [
+  assert.deepEqual(taskIds(switcher), [
     "pinned-started",
     "pinned-finished",
     "started-later",
@@ -90,7 +90,7 @@ test("puts the pinned Tasks first, each part by when it last finished", () => {
     ],
   });
 
-  assert.deepEqual(threadIds(switcher), [
+  assert.deepEqual(taskIds(switcher), [
     "pinned-later",
     "pinned-earlier",
     "finished-last",
@@ -98,7 +98,7 @@ test("puts the pinned Tasks first, each part by when it last finished", () => {
   ]);
   assert.match(
     html(switcher),
-    /data-thread-id="pinned-earlier".*?<\/li><li class="task-switcher-divider" role="separator"><\/li><li[^>]*data-thread-id="finished-last"/,
+    /data-task-id="pinned-earlier".*?<\/li><li class="task-switcher-divider" role="separator"><\/li><li[^>]*data-task-id="finished-last"/,
   );
 
   for (const pinned of [true, false]) {
@@ -118,7 +118,7 @@ test("takes its order from the first loaded list when it opened without one", ()
     rows: [entry("older", { lastCompletedMs: 1 }), entry("newer", { lastCompletedMs: 2 })],
     loaded: true,
   });
-  assert.deepEqual(threadIds(switcher), ["newer", "older"]);
+  assert.deepEqual(taskIds(switcher), ["newer", "older"]);
 
   switcher.updateTasks({
     rows: [
@@ -127,7 +127,7 @@ test("takes its order from the first loaded list when it opened without one", ()
     ],
     loaded: true,
   });
-  assert.deepEqual(threadIds(switcher), ["newer", "older"], "an open list holds its order");
+  assert.deepEqual(taskIds(switcher), ["newer", "older"], "an open list holds its order");
 });
 
 test("drops the Tasks a newer snapshot no longer has and says why the list is empty", () => {
@@ -136,7 +136,7 @@ test("drops the Tasks a newer snapshot no longer has and says why the list is em
   switcher.open({ rows: [entry("thread-1"), entry("thread-2")] });
 
   assert.equal(switcher.updateTasks({ rows: [entry("thread-2")] }), true);
-  assert.deepEqual(threadIds(switcher), ["thread-2"]);
+  assert.deepEqual(taskIds(switcher), ["thread-2"]);
 
   switcher.updateTasks({ rows: [] });
   assert.match(html(switcher), /<p class="task-switcher-empty" \?hidden="false">No active tasks.<\/p>/);
@@ -168,7 +168,7 @@ test("draws each row's title, Section, and the one thing it says about the Task"
   });
 
   const drawn = html(switcher);
-  assert.match(drawn, /<li class="task-switcher-item" data-thread-id="thread-1" data-task-recovery="true"><button type="button" class="task-switcher-row" data-task-status="idle" title="Recovering task" aria-label="Open task: Recovering task in caffold"/);
+  assert.match(drawn, /<li class="task-switcher-item" data-task-id="thread-1" data-task-recovery="true"><button type="button" class="task-switcher-row" data-task-status="idle" title="Recovering task" aria-label="Open task: Recovering task in caffold"/);
   assert.match(drawn, /<span class="task-switcher-row-context" title="caffold">caffold<\/span>/);
   assert.match(drawn, /<span class="task-switcher-row-meta task-switcher-row-unseen" title="Completed - not viewed"/);
   assert.match(drawn, /data-task-recovery="false"><button type="button" class="task-switcher-row" data-task-status="running" title="Running task" aria-label="Open task: Running task"/);
@@ -182,8 +182,8 @@ test("draws no unviewed completion on the Task open now", () => {
     entry("thread-open", { unseen: true, lastCompletedMs: 2_000 }),
     entry("thread-other", { unseen: true, lastCompletedMs: 1_000 }),
   ];
-  const row = (threadId) =>
-    html(switcher).match(new RegExp(`data-thread-id="${threadId}".*?</li>`))[0];
+  const row = (taskId) =>
+    html(switcher).match(new RegExp(`data-task-id="${taskId}".*?</li>`))[0];
 
   switcher.open({ rows, selectedTaskId: "thread-open" });
   assert.doesNotMatch(row("thread-open"), /task-switcher-row-unseen/);
@@ -200,7 +200,7 @@ test("takes no snapshot while it is closed", () => {
   switcher.dialog.open = false;
 
   assert.equal(switcher.updateTasks({ rows: [entry("thread-1")] }), false);
-  assert.deepEqual(threadIds(switcher), []);
+  assert.deepEqual(taskIds(switcher), []);
 });
 
 // A switcher whose dialog is open.
@@ -234,11 +234,11 @@ function openedSwitcher() {
   return switcher;
 }
 
-function entry(threadId, task = {}, pinned = false) {
+function entry(taskId, task = {}, pinned = false) {
   return {
     task: {
-      threadId,
-      title: threadId,
+      taskId,
+      title: taskId,
       threadStatus: { type: "idle" },
       unseen: false,
       lastCompletedMs: null,
@@ -252,9 +252,9 @@ function entry(threadId, task = {}, pinned = false) {
   };
 }
 
-function threadIds(switcher) {
-  return [...html(switcher).matchAll(/data-thread-id="([^"]+)"/g)].map(
-    ([, threadId]) => threadId,
+function taskIds(switcher) {
+  return [...html(switcher).matchAll(/data-task-id="([^"]+)"/g)].map(
+    ([, taskId]) => taskId,
   );
 }
 

@@ -41,7 +41,7 @@ test("pruning keeps the mounted input, drafts, pending requests and unknown outc
     mount: { value: { firstElementChild: composers.get("active") } },
     composers,
     submissionState: (id) => submissions.get(id) ?? null,
-    dispatchEvent: (event) => released.push(event.detail.threadId),
+    dispatchEvent: (event) => released.push(event.detail.taskId),
   });
   dock.prune();
   assert.deepEqual([...dock.composers.keys()], ["active", "draft", "sending", "unknown", "a", "b", "c", "d", "e", "f"]);
@@ -57,9 +57,9 @@ test("pruning keeps the mounted input, drafts, pending requests and unknown outc
 test("finishing a submission ends only its own inactive input's editing lifetime", () => {
   const ended = [];
   const released = [];
-  const active = { context: { threadId: "b" } };
+  const active = { context: { taskId: "b" } };
   const waiting = {
-    context: { threadId: "a" },
+    context: { taskId: "a" },
     hasRestorableState: () => false,
     endEditingLifetime({ preserveOptions }) {
       ended.push(preserveOptions);
@@ -71,9 +71,9 @@ test("finishing a submission ends only its own inactive input's editing lifetime
     mount: { value: { firstElementChild: active } },
     composers: new Map([["a", waiting], ["b", active]]),
     submissionState: () => pending ? "pending" : null,
-    dispatchEvent: (event) => released.push(event.detail.threadId),
+    dispatchEvent: (event) => released.push(event.detail.taskId),
   });
-  dock.submissionFinished({ context: { threadId: "a" } });
+  dock.submissionFinished({ context: { taskId: "a" } });
   assert.deepEqual(ended, []);
   dock.submissionFinished(active);
   assert.deepEqual(ended, []);

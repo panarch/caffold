@@ -25,10 +25,10 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("keeps shell commands and paths left to right in an Arabic conversation", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
-  const threadId = "thread_command_component";
+  const taskId = "thread_command_component";
   const turnId = "turn_command_rtl";
   const now = 1_767_450_000_000;
-  const task = activeTask(threadId, turnId, now);
+  const task = activeTask(taskId, turnId, now);
   const cwd = "/tmp/مشروع";
   const script = `/bin/zsh -lc 'git status --short --branch ${"docs/long-directory/".repeat(12)}file.md | head -n 12'`;
   const detail = taskDetail(task, [
@@ -41,11 +41,11 @@ test("keeps shell commands and paths left to right in an Arabic conversation", {
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: detail }),
   );
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, detail);
   const row = page.locator("caffold-command .task-command-summary");
   await expect(row).toHaveCSS("direction", "rtl");
@@ -68,10 +68,10 @@ test("keeps shell commands and paths left to right in an Arabic conversation", {
 test("a running command is the row it ends as, so its ending moves nothing", { tag: ["@all-viewports", "@webkit"] }, async ({
   page,
 }, testInfo) => {
-  const threadId = "thread_command_component";
+  const taskId = "thread_command_component";
   const turnId = "turn_command_component";
   const now = 1_767_450_000_000;
-  const task = activeTask(threadId, turnId, now);
+  const task = activeTask(taskId, turnId, now);
   const started = turnEvent(
     "event_turn_started",
     "turn_started",
@@ -91,11 +91,11 @@ test("a running command is the row it ends as, so its ending moves nothing", { t
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: taskDetail(task, events, 1) }),
   );
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, taskDetail(task, events, 1));
   const command = page.locator(".task-command > caffold-command");
   const status = command.locator(".task-command-summary-status");
@@ -130,7 +130,7 @@ test("a running command is the row it ends as, so its ending moves nothing", { t
     durationMs: 1_600,
     output: "test result: ok",
   });
-  await emitTaskEvent(page, threadId, commandCompleted, 2);
+  await emitTaskEvent(page, taskId, commandCompleted, 2);
   await expect(command).toHaveAttribute("data-command-status", "completed");
   await expect(command).toHaveAttribute("data-command-tone", "neutral");
   await expect(status).toHaveText("Completed");
@@ -157,7 +157,7 @@ test("a running command is the row it ends as, so its ending moves nothing", { t
   };
   await emitTaskSync(
     page,
-    threadId,
+    taskId,
     taskDetail(
       completedTask,
       [started, prompt, commandCompleted, completed],
@@ -179,7 +179,7 @@ test("a running command is the row it ends as, so its ending moves nothing", { t
 test("a dialog opened on a running command follows it to its end where the reader left it", { tag: ["@server-changes", "@webkit"] }, async ({
   page,
 }, testInfo) => {
-  const threadId = "thread_command_component";
+  const taskId = "thread_command_component";
   const turnId = "turn_command_follow";
   const now = 1_767_450_000_000;
   // A script long enough for the dialog to scroll.
@@ -187,7 +187,7 @@ test("a dialog opened on a running command follows it to its end where the reade
     { length: 60 },
     (_, index) => `cargo test --package crate_${index}`,
   ).join("\n");
-  const task = activeTask(threadId, turnId, now);
+  const task = activeTask(taskId, turnId, now);
   const started = turnEvent("event_turn_started", "turn_started", now, turnId, {
     status: "inProgress",
   });
@@ -198,10 +198,10 @@ test("a dialog opened on a running command follows it to its end where the reade
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: taskDetail(task, [started, running], 1) }),
   );
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, taskDetail(task, [started, running], 1));
 
   const commandDialog = page.locator("caffold-command-dialog");
@@ -229,7 +229,7 @@ test("a dialog opened on a running command follows it to its end where the reade
   // Some agents report what a running command has printed so far.
   await scrollTo(240);
   await expect.poll(scrollTop).toBe(240);
-  await emitTaskEvent(page, threadId, {
+  await emitTaskEvent(page, taskId, {
     ...running,
     payload: { ...running.payload, output: "Compiling caffold v0.30.0" },
   }, 2);
@@ -245,7 +245,7 @@ test("a dialog opened on a running command follows it to its end where the reade
     "Compiling caffold v0.30.0",
     "test result: ok. 412 passed; 0 failed",
   ].join("\n");
-  await emitTaskEvent(page, threadId, commandEvent(now + 3_000, turnId, {
+  await emitTaskEvent(page, taskId, commandEvent(now + 3_000, turnId, {
     command: script,
     status: "completed",
     exitCode: 0,
@@ -272,14 +272,14 @@ test("a dialog opened on a running command follows it to its end where the reade
 test("JSON a running command prints is formatted once the command ends", { tag: "@server-changes" }, async ({
   page,
 }, testInfo) => {
-  const threadId = "thread_command_component";
+  const taskId = "thread_command_component";
   const turnId = "turn_command_json";
   const now = 1_767_450_000_000;
   const printed = JSON.stringify([
     { number: 711, title: "Prevent stalled shell responses from blocking updates" },
     { number: 710, title: "Hide agents that are not installed from the model menu" },
   ]);
-  const task = activeTask(threadId, turnId, now);
+  const task = activeTask(taskId, turnId, now);
   const started = turnEvent("event_turn_started", "turn_started", now, turnId, {
     status: "inProgress",
   });
@@ -291,10 +291,10 @@ test("JSON a running command prints is formatted once the command ends", { tag: 
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: taskDetail(task, [started, running], 1) }),
   );
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, taskDetail(task, [started, running], 1));
 
   const dialog = page.locator("caffold-command-dialog > caffold-content-dialog > dialog");
@@ -313,7 +313,7 @@ test("JSON a running command prints is formatted once the command ends", { tag: 
   await expect(block.locator("[data-code-action]")).toHaveCount(2);
   await expect(block.getByRole("button", { name: /JSON/ })).toHaveCount(0);
 
-  await emitTaskEvent(page, threadId, {
+  await emitTaskEvent(page, taskId, {
     ...running,
     payload: { ...running.payload, status: "completed", exitCode: 0, durationMs: 900 },
   }, 2);
@@ -331,12 +331,12 @@ test("a multi-line script reads as one line in the row and as its lines in the d
   // commandPresentation's to say); the dialog shows the script's own lines.
   // The long first line is deliberate: it forces the ellipsis in the row and
   // wrapped lines in the dialog, the inconvenient halves of both contracts.
-  const threadId = "thread_command_component";
+  const taskId = "thread_command_component";
   const turnId = "turn_command_script";
   const now = 1_767_450_000_000;
   const script =
     "sed -n '1,180p' docs/development/deeply/nested/runbooks/for-review-surfaces/macos-local-application-development-runbook-notes.md\nprintf 'x'\ngit status --short --branch";
-  const task = activeTask(threadId, turnId, now);
+  const task = activeTask(taskId, turnId, now);
   const started = turnEvent(
     "event_turn_started",
     "turn_started",
@@ -355,11 +355,11 @@ test("a multi-line script reads as one line in the row and as its lines in the d
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: taskDetail(task, [started, scriptCompleted], 1) }),
   );
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(
     page,
     taskDetail(task, [started, scriptCompleted], 1),
@@ -396,10 +396,10 @@ test("a multi-line script reads as one line in the row and as its lines in the d
 });
 
 test("reads stored command output on demand and keeps the preview if it is gone", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
-  const threadId = "thread_command_component";
+  const taskId = "thread_command_component";
   const turnId = "stored_output";
   const now = 1_767_450_000_000;
-  const task = activeTask(threadId, turnId, now);
+  const task = activeTask(taskId, turnId, now);
   const preview = "start ... end";
   const detail = taskDetail(task, [
     turnEvent("event_turn_started", "turn_started", now, turnId, { status: "inProgress" }),
@@ -412,10 +412,10 @@ test("reads stored command output on demand and keeps the preview if it is gone"
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: detail }),
   );
-  await page.route(`**/api/tasks/${threadId}/commands/command_item/output`, async (route) => {
+  await page.route(`**/api/tasks/${taskId}/commands/command_item/output`, async (route) => {
     reads.push(route.request().method());
     if (reads.length === 1) {
       await first.promise;
@@ -423,7 +423,7 @@ test("reads stored command output on demand and keeps the preview if it is gone"
     }
     return route.fulfill({ status: 404 });
   });
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, detail);
   const open = page.locator("caffold-command").getByRole("button", { name: "View output" });
   await expect(open).toBeVisible();
@@ -458,7 +458,7 @@ test("reads stored command output on demand and keeps the preview if it is gone"
 test("the output is a code block whose Copy and Wrap act on the output alone", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  const threadId = "thread_command_component";
+  const taskId = "thread_command_component";
   const turnId = "turn_command_output_block";
   const now = 1_767_450_000_000;
   const output = [
@@ -466,7 +466,7 @@ test("the output is a code block whose Copy and Wrap act on the output alone", {
     "  --> Cargo.toml:12:1",
     "help: remove the entry or restore the package",
   ].join("\n");
-  const task = activeTask(threadId, turnId, now);
+  const task = activeTask(taskId, turnId, now);
   const events = [
     turnEvent("event_turn_started", "turn_started", now, turnId, {
       status: "inProgress",
@@ -496,10 +496,10 @@ test("the output is a code block whose Copy and Wrap act on the output alone", {
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: taskDetail(task, events, 1) }),
   );
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, taskDetail(task, events, 1));
   await page.evaluate(() => {
     window.__copiedCode = [];
@@ -560,10 +560,10 @@ test("the output is a code block whose Copy and Wrap act on the output alone", {
 test("a short output sits right under the command's details and leaves the rest of the dialog empty", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  const threadId = "thread_command_short";
+  const taskId = "thread_command_short";
   const turnId = "turn_command_short";
   const now = 1_767_450_000_000;
-  const task = activeTask(threadId, turnId, now);
+  const task = activeTask(taskId, turnId, now);
   const events = [
     turnEvent("event_turn_started", "turn_started", now, turnId, { status: "inProgress" }),
     commandEvent(now + 1_000, turnId, {
@@ -577,10 +577,10 @@ test("a short output sits right under the command's details and leaves the rest 
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: taskDetail(task, events, 1) }),
   );
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, taskDetail(task, events, 1));
 
   await page.getByRole("button", { name: "View output" }).click();
@@ -598,10 +598,10 @@ test("a short output sits right under the command's details and leaves the rest 
 });
 
 test("the output dialog opens as a sheet along a phone's bottom edge", { tag: "@phone" }, async ({ page }) => {
-  const threadId = "thread_command_sheet";
+  const taskId = "thread_command_sheet";
   const turnId = "turn_command_sheet";
   const now = 1_767_450_000_000;
-  const task = activeTask(threadId, turnId, now);
+  const task = activeTask(taskId, turnId, now);
   const events = [
     turnEvent("event_turn_started", "turn_started", now, turnId, { status: "inProgress" }),
     commandEvent(now + 1_000, turnId, {
@@ -615,10 +615,10 @@ test("the output dialog opens as a sheet along a phone's bottom edge", { tag: "@
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: taskDetail(task, events, 1) }),
   );
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, taskDetail(task, events, 1));
   await expect(page.locator(".task-command > caffold-command")).toHaveAttribute("data-command-status", "completed");
 
@@ -634,10 +634,10 @@ test("the output dialog opens as a sheet along a phone's bottom edge", { tag: "@
   });
 });
 
-function activeTask(threadId, turnId, startedAtMs) {
+function activeTask(taskId, turnId, startedAtMs) {
   return {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("active", {
       turnId,
       startedAtMs,
@@ -675,7 +675,7 @@ function commandEvent(anchorMs, turnId, payload) {
 function turnEvent(id, type, anchorMs, turnId, payload = {}) {
   return {
     id,
-    threadId: "thread_command_component",
+    taskId: "thread_command_component",
     type,
     summary: type.replaceAll("_", " "),
     payload: { turnId, ...payload },
@@ -685,7 +685,7 @@ function turnEvent(id, type, anchorMs, turnId, payload = {}) {
 
 function taskDetail(task, events, revision) {
   return {
-    threadId: task.threadId,
+    taskId: task.taskId,
     syncState: "ready",
     revision,
     eventRevision: revision,
@@ -698,27 +698,27 @@ function taskDetail(task, events, revision) {
   };
 }
 
-async function emitTaskEvent(page, threadId, event, revision) {
-  await page.evaluate(({ threadId, event, revision }) => {
+async function emitTaskEvent(page, taskId, event, revision) {
+  await page.evaluate(({ taskId, event, revision }) => {
     const source = window.__commandEventSources.find((candidate) =>
-      candidate.url.includes(`/api/tasks/${threadId}/stream`),
+      candidate.url.includes(`/api/tasks/${taskId}/stream`),
     );
     source.emit("task-event", {
-      threadId,
+      taskId,
       revision,
       eventRevision: revision,
       event,
     });
-  }, { threadId, event, revision });
+  }, { taskId, event, revision });
 }
 
-async function emitTaskSync(page, threadId, detail, revision) {
-  await page.evaluate(({ threadId, detail, revision }) => {
+async function emitTaskSync(page, taskId, detail, revision) {
+  await page.evaluate(({ taskId, detail, revision }) => {
     const source = window.__commandEventSources.find((candidate) =>
-      candidate.url.includes(`/api/tasks/${threadId}/stream`),
+      candidate.url.includes(`/api/tasks/${taskId}/stream`),
     );
-    source.emit("task-sync", { threadId, revision, detail });
-  }, { threadId, detail, revision });
+    source.emit("task-sync", { taskId, revision, detail });
+  }, { taskId, detail, revision });
 }
 
 // Where a row stands on screen, and where the conversation holding it is

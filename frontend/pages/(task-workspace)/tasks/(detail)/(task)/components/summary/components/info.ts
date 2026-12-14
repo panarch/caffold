@@ -438,12 +438,12 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
       );
     } else if (type === "force-archive") {
       const { forceTarget, loading } = snapshot.archiveState;
-      if (loading || !forceTarget || forceTarget.threadId !== taskIdOf(task))
+      if (loading || !forceTarget || forceTarget.taskId !== taskIdOf(task))
         return;
       this.forceArchiveDialog.value?.openTask(
         {
           ...forceTarget,
-          title: task.title || forceTarget.threadId,
+          title: task.title || forceTarget.taskId,
         },
         this.infoButton.value,
       );

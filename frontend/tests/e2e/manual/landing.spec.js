@@ -20,7 +20,7 @@ for (const theme of ["light", "dark"]) {
     await installManualDefaults(page, theme);
     await installManualTasks(page);
     await installManualRepository(page);
-    await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
+    await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}`);
 
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await expect(page.locator(".task-detail-heading")).toContainText(MANUAL_TASKS.darkTheme.title);
@@ -57,7 +57,7 @@ for (const theme of ["light", "dark"]) {
 
     test("work with the agent during a running turn", { tag: ["@desktop", "@phone"] }, async ({ page }, testInfo) => {
       await installManualTasks(page, { runningCheckout: true });
-      await page.goto(`/tasks/${MANUAL_TASKS.flakyCheckout.threadId}`);
+      await page.goto(`/tasks/${MANUAL_TASKS.flakyCheckout.taskId}`);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       const conversation = page.locator("caffold-conversation");
       await expect(conversation).toContainText("Run it in WebKit too before you finish.");
@@ -74,7 +74,7 @@ for (const theme of ["light", "dark"]) {
         await page.setViewportSize({ width: 1080, height: 720 });
       }
       await installManualTasks(page);
-      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
+      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}`);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await page.getByRole("button", { name: "Working Tree", exact: true }).click();
       const review = page.locator("caffold-task-review");
@@ -93,7 +93,7 @@ for (const theme of ["light", "dark"]) {
 
     test("move between Tasks with the Task Switcher", { tag: ["@desktop", "@phone"] }, async ({ page }, testInfo) => {
       await installManualTasks(page);
-      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
+      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}`);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await expect(page.locator("caffold-conversation")).toContainText("Dark theme is ready to review");
       await page.locator(".task-workspace-surface").focus();

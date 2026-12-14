@@ -271,11 +271,11 @@ test("sends the Task reorder target under the existing API key", async () => {
   await reorderTask("task/one", "task two");
   assert.deepEqual(request, {
     url: "http://127.0.0.1/api/tasks/task%2Fone/reorder",
-    body: { beforeThreadId: "task two" },
+    body: { beforeTaskId: "task two" },
   });
 
   await reorderTask("task/one", null);
-  assert.deepEqual(request.body, { beforeThreadId: null });
+  assert.deepEqual(request.body, { beforeTaskId: null });
 });
 
 test("serializes Section reorder intent at the API owner", async () => {
@@ -347,12 +347,12 @@ test("forks the encoded managed Task id into the chosen directory", async () => 
   const requests = [];
   installBrowserHarness(async (url, options) => {
     requests.push({ url: `${url}`, options });
-    return jsonResponse({ threadId: "child" });
+    return jsonResponse({ taskId: "child" });
   });
 
   assert.deepEqual(
     await forkTask("source/thread", { cwd: "Users/me/other" }),
-    { threadId: "child" },
+    { taskId: "child" },
   );
   assert.deepEqual(requests, [
     {
@@ -370,7 +370,7 @@ test("keeps external fork preview and creation on their dedicated API boundary",
   const requests = [];
   installBrowserHarness(async (url, options) => {
     requests.push({ url: `${url}`, options });
-    return jsonResponse({ sourceId: "source", threadId: "child" });
+    return jsonResponse({ sourceId: "source", taskId: "child" });
   });
   const controller = new AbortController();
 
@@ -488,7 +488,7 @@ test("a prompt names its uploaded pictures by path, and a discarded send removes
   const received = [];
   installBrowserHarness((url, options) => {
     received.push({ url, method: options.method, body: options.body });
-    return Promise.resolve(jsonResponse({ threadId: "task" }));
+    return Promise.resolve(jsonResponse({ taskId: "task" }));
   });
 
   await sendTaskPrompt("task", "Look", { model: "m" }, [".caffold/uploads/f/a.png"]);

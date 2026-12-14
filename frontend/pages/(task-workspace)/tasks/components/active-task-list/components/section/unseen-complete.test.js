@@ -5,12 +5,12 @@ import { templateHtml } from "../../../../../../../tests/support/lit-template.js
 import { unseenCompleteMark } from "./unseen-complete.js";
 
 test("marks an unseen finish where its owner places it, blinking at its Task's own phase", () => {
-  const mark = (threadId) =>
-    templateHtml(unseenCompleteMark(threadId, "task-row-meta"))
+  const mark = (taskId) =>
+    templateHtml(unseenCompleteMark(taskId, "task-row-meta"))
       .replace(/\s+/g, " ")
       .replaceAll(" >", ">");
-  const delay = (threadId) =>
-    Number(/--task-unseen-attention-delay: (-?\d+)ms/.exec(mark(threadId))[1]);
+  const delay = (taskId) =>
+    Number(/--task-unseen-attention-delay: (-?\d+)ms/.exec(mark(taskId))[1]);
 
   assert.match(
     mark("thread-a"),

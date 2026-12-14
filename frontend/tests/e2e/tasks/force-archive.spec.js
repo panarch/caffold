@@ -18,7 +18,7 @@ test("a broken worktree can be explicitly discarded and archived from Task detai
   const id = "force_archive_task";
   const worktreeId = "a04ae845-e3a5-4d4d-83d2-9a03780ec114";
   const task = {
-    id, threadId: id, title: "Recover a Task after moving its project folder",
+    id, taskId: id, title: "Recover a Task after moving its project folder",
     cwd: "project", cwdPath: "project", worktree: true,
     ...canonicalTaskState("idle"), updatedMs: 20, recencyMs: 20,
   };
@@ -62,8 +62,8 @@ test("a broken worktree can be explicitly discarded and archived from Task detai
   await expect.poll(() => page.evaluate((id) => Boolean(window.__caffoldTaskSse.source(id)), id)).toBe(true);
   await page.evaluate(({ id, diagnosis }) => {
     window.__caffoldTaskSse.source(id).emit("task-sync", {
-      threadId: id, revision: 0, reason: "stream-bootstrap",
-      detail: { threadId: id, revision: 0, eventRevision: 0, syncState: "loading", task: null, events: [], eventsPage: { nextCursor: null } },
+      taskId: id, revision: 0, reason: "stream-bootstrap",
+      detail: { taskId: id, revision: 0, eventRevision: 0, syncState: "loading", task: null, events: [], eventsPage: { nextCursor: null } },
       error: diagnosis,
     });
   }, { id, diagnosis });
@@ -129,8 +129,8 @@ test("a broken worktree can be explicitly discarded and archived from Task detai
   await expect(discard).toBeDisabled();
   release();
   await expect(page).toHaveURL("/");
-  await expect(page.locator(`.task-row[data-thread-id="${id}"]`)).toHaveCount(0);
-  const row = page.locator(`.task-archived-row[data-thread-id="${id}"]`);
+  await expect(page.locator(`.task-row[data-task-id="${id}"]`)).toHaveCount(0);
+  const row = page.locator(`.task-archived-row[data-task-id="${id}"]`);
   await expect(row).toContainText(task.title);
   await expect(row.locator("time")).toBeVisible();
   await expect(row.locator("caffold-conversation-status-chip")).toHaveCount(0);

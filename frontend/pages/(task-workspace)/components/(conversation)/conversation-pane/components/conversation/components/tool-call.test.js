@@ -17,7 +17,7 @@ after(() => registry.restore());
 
 const event = {
   id: "event_tool",
-  threadId: "thread_tool",
+  taskId: "thread_tool",
   type: "tool_call",
   payload: {
     itemId: "tool_item",

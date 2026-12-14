@@ -11,7 +11,7 @@ use serde::Serialize;
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ArchivedTaskRecord {
-    pub(super) thread_id: String,
+    pub(super) task_id: String,
     pub(super) conversation_available: bool,
     pub(super) title: String,
     pub(super) cwd: String,
@@ -53,7 +53,7 @@ impl ArchivedTaskRecord {
         let (conversation, resolved) = project_managed_worktree_cwd(fs, store, conversation)?;
         let cwd_path = resolved.as_ref().and_then(|cwd| cwd.logical_cwd.clone());
         Ok(Self {
-            thread_id: managed.task_id.clone(),
+            task_id: managed.task_id.clone(),
             conversation_available: true,
             title: managed.display_name.clone(),
             relative_cwd: cwd_path.clone().unwrap_or_else(|| conversation.cwd.clone()),
@@ -75,7 +75,7 @@ impl ArchivedTaskRecord {
             .or(managed.archived_at_ms)
             .unwrap_or(managed.claimed_at_ms);
         Self {
-            thread_id: managed.task_id.clone(),
+            task_id: managed.task_id.clone(),
             conversation_available: false,
             title: managed.display_name.clone(),
             cwd: String::new(),
@@ -123,7 +123,7 @@ mod tests {
             .unwrap();
 
         assert!(!row.conversation_available);
-        assert_eq!(row.thread_id, managed.task_id);
+        assert_eq!(row.task_id, managed.task_id);
         assert_eq!(row.recency_ms, Some(42));
     }
 

@@ -132,7 +132,7 @@ window.
 
 A finished turn's encrypted payload contains:
 
-- one destination ID, `threadId` for a Task or `botId` for a Bot;
+- one destination ID, `taskId` for a Task or `botId` for a Bot;
 - the turn ID;
 - terminal status;
 - the host display language when saved;
@@ -159,7 +159,7 @@ A missing Task name uses Caffold as the title. Notifications are shown even
 when a foreground Caffold client is open.
 
 The service worker requires exactly one destination ID. Click handling accepts
-only the canonical path `/tasks/<threadId>` or `/bots/<botId>` without a query
+only the canonical path `/tasks/<taskId>` or `/bots/<botId>` without a query
 or fragment. It focuses one open Caffold window, preferring a window already
 showing that conversation, and posts the path for that window to apply. It
 opens a new window only when no open window can be focused.

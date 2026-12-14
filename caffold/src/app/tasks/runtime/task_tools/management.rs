@@ -232,7 +232,7 @@ impl TaskRuntime {
                 title,
             )
             .await?;
-        let task = &created.task.thread_id;
+        let task = &created.task.task_id;
         let row = active_record(&self.task_store, task).await?;
         Ok(json!({
             "taskId": task,

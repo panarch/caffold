@@ -389,7 +389,7 @@ test("explicit approval mode is sent with a new task prompt", { tag: "@server-st
     promptBody = route.request().postDataJSON();
     return route.fulfill({
       json: {
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-created-permission",
         userMessageId: "message-created-permission",
         steered: false,
@@ -437,7 +437,7 @@ test("new tasks start in Normal mode and submit an explicit Fast choice", { tag:
     promptBody = route.request().postDataJSON();
     return route.fulfill({
       json: {
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-created-1",
         userMessageId: "message-created-1",
         steered: false,
@@ -561,7 +561,7 @@ test("a model's Ultrafast is chosen and sent like Fast and drawn as a rocket", {
     promptBody = route.request().postDataJSON();
     return route.fulfill({
       json: {
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-created-1",
         userMessageId: "message-created-1",
         steered: false,
@@ -701,17 +701,17 @@ test("reconciles an option-only follow-up to canonical Normal after Task switchi
   page,
 }, testInfo) => {
   await installTaskApiFixture(page);
-  const makeDetail = (threadId, title) => {
+  const makeDetail = (taskId, title) => {
     const detail = taskDetailFixture({
       model: "gpt-test",
       reasoningEffort: "medium",
       speed: "default",
     });
-    detail.threadId = threadId;
+    detail.taskId = taskId;
     detail.task = {
       ...detail.task,
-      id: threadId,
-      threadId,
+      id: taskId,
+      taskId,
       title,
       preview: `${title} preview`,
     };
@@ -720,8 +720,8 @@ test("reconciles an option-only follow-up to canonical Normal after Task switchi
   const detailA = makeDetail("thread_option_a", "Option Task A");
   const detailB = makeDetail("thread_option_b", "Option Task B");
   const details = new Map([
-    [detailA.threadId, detailA],
-    [detailB.threadId, detailB],
+    [detailA.taskId, detailA],
+    [detailB.taskId, detailB],
   ]);
   await page.unroute("**/api/tasks");
   await page.route("**/api/tasks", (route) =>
@@ -730,8 +730,8 @@ test("reconciles an option-only follow-up to canonical Normal after Task switchi
     }),
   );
   await page.route(/\/api\/tasks\/thread_option_[ab](?:\?|$)/, (route) => {
-    const threadId = new URL(route.request().url()).pathname.split("/").at(-1);
-    return route.fulfill({ json: details.get(threadId) });
+    const taskId = new URL(route.request().url()).pathname.split("/").at(-1);
+    return route.fulfill({ json: details.get(taskId) });
   });
   await page.route(/\/api\/tasks\/thread_option_[ab]\/stream(?:\?|$)/, (route) =>
     route.fulfill({ contentType: "text/event-stream", body: ": ready\n\n" }),
@@ -751,7 +751,7 @@ test("reconciles an option-only follow-up to canonical Normal after Task switchi
   const originalComposer = await tasksPage.locator("caffold-follow-up-composer-dock caffold-composer").elementHandle();
   const navigator = page.locator("caffold-task-navigator");
   await navigator
-    .locator('.task-row[data-thread-id="thread_option_b"]')
+    .locator('.task-row[data-task-id="thread_option_b"]')
     .click();
   await emitTaskDetailBootstrap(page, detailB);
   await expect(page).toHaveURL("/tasks/thread_option_b");
@@ -776,7 +776,7 @@ test("reconciles an option-only follow-up to canonical Normal after Task switchi
   });
 
   await navigator
-    .locator('.task-row[data-thread-id="thread_option_a"]')
+    .locator('.task-row[data-task-id="thread_option_a"]')
     .click();
   await emitTaskDetailBootstrap(page, detailA);
   await expect(page).toHaveURL("/tasks/thread_option_a");
@@ -1226,7 +1226,7 @@ test("new task submission stays single-flight and restores local input after rej
     initialPromptBody = route.request().postDataJSON();
     return route.fulfill({
       json: {
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-created-retry",
         userMessageId: "message-created-retry",
         steered: false,
@@ -1275,8 +1275,8 @@ test("new task submission stays single-flight and restores local input after rej
   await expect.poll(() => initialPromptBody).not.toBeNull();
   // Creation carries no file; the created Task receives it through its own
   // upload, before the ordinary prompt names it.
-  expect(sent.uploads.map(({ threadId, name }) => ({ threadId, name }))).toEqual([
-    { threadId: "thread-1", name: "create-retry.png" },
+  expect(sent.uploads.map(({ taskId, name }) => ({ taskId, name }))).toEqual([
+    { taskId: "thread-1", name: "create-retry.png" },
   ]);
   expect(initialPromptBody).toMatchObject({
     prompt: withAttachedFiles("Retry this exact task", [sent.uploads[0].path]),
@@ -1307,7 +1307,7 @@ test("explicit approval mode is sent with a follow-up prompt", { tag: "@server-s
     submittedBody = route.request().postDataJSON();
     return route.fulfill({
       json: {
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-2",
         userMessageId: "message-permission-1",
         steered: false,
@@ -1411,7 +1411,7 @@ test("a Grok follow-up still submits the current approval mode", { tag: "@server
     submittedBody = route.request().postDataJSON();
     return route.fulfill({
       json: {
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-2",
         userMessageId: "message-permission-grok",
         steered: false,
@@ -1462,7 +1462,7 @@ test("a Claude follow-up can still change approval mode between turns", { tag: "
     submittedBody = route.request().postDataJSON();
     return route.fulfill({
       json: {
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-2",
         userMessageId: "message-permission-claude",
         steered: false,
@@ -1519,7 +1519,7 @@ test("a remembered mode the chosen model cannot use is replaced rather than sent
     submittedBody = route.request().postDataJSON();
     return route.fulfill({
       json: {
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-2",
         userMessageId: "message-permission-2",
         steered: false,
@@ -1581,7 +1581,7 @@ test("a follow-up waits for the chosen model's mode list before it is sent", { t
     submittedBody = route.request().postDataJSON();
     return route.fulfill({
       json: {
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-2",
         userMessageId: "message-permission-held",
         steered: false,
@@ -1706,7 +1706,7 @@ test("send button does not return focus to the prompt after submission", { tag: 
     });
     return route.fulfill({
       json: {
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-2",
         userMessageId: "message-permission-3",
         steered: false,
@@ -1756,7 +1756,7 @@ test("Enter submission releases editing ownership while the request is pending",
     });
     return route.fulfill({
       json: {
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-2",
         userMessageId: "message-permission-4",
         steered: false,
@@ -2019,7 +2019,7 @@ test("managed tasks restore their last applied model, reasoning, and speed", { t
     submittedBody = route.request().postDataJSON();
     return route.fulfill({
       json: {
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-2",
         userMessageId: "message-permission-4",
         steered: false,
@@ -2067,7 +2067,7 @@ test("managed tasks restore their last applied model, reasoning, and speed", { t
   normalizedDetail.events = [
     {
       id: "event-normal-follow-up",
-      threadId: "thread-1",
+      taskId: "thread-1",
       type: "user_message",
       summary: "User prompt",
       payload: { turnId: "turn-2", text: "Continue" },
@@ -2076,7 +2076,7 @@ test("managed tasks restore their last applied model, reasoning, and speed", { t
   ];
   await page.evaluate((detail) => {
     window.__taskDetailSource.emit("task-sync", {
-      threadId: detail.threadId,
+      taskId: detail.taskId,
       revision: detail.revision,
       detail,
       reason: "canonical-refresh",
@@ -2117,7 +2117,7 @@ async function routeSentModelTask(page) {
     await promptGate;
     await route.fulfill({
       json: {
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-2",
         userMessageId: "message-sent-model",
         steered: false,
@@ -2136,14 +2136,14 @@ function emitSentModelPrompt(page, message = {
   index: 0,
 }) {
   return page.evaluate(
-    ({ threadId, id, itemId, revision, eventRevision, index }) => {
-      window.__caffoldTaskSse.source(threadId).emit("task-event", {
-        threadId,
+    ({ taskId, id, itemId, revision, eventRevision, index }) => {
+      window.__caffoldTaskSse.source(taskId).emit("task-event", {
+        taskId,
         revision,
         eventRevision,
         event: {
           id,
-          threadId,
+          taskId,
           type: "user_message",
           summary: "User prompt",
           payload: { turnId: "turn-2", itemId, text: "Continue" },
@@ -2151,17 +2151,17 @@ function emitSentModelPrompt(page, message = {
         },
       });
     },
-    { threadId: SENT_MODEL_DETAIL.threadId, ...message },
+    { taskId: SENT_MODEL_DETAIL.taskId, ...message },
   );
 }
 
 function emitSentModelState(page, revision, model) {
   return page.evaluate(
     (state) => {
-      window.__caffoldTaskSse.source(state.threadId).emit("task-state", state);
+      window.__caffoldTaskSse.source(state.taskId).emit("task-state", state);
     },
     {
-      threadId: SENT_MODEL_DETAIL.threadId,
+      taskId: SENT_MODEL_DETAIL.taskId,
       revision,
       task: SENT_MODEL_DETAIL.task,
       provider: "claude",
@@ -2301,7 +2301,7 @@ test("a steer replacing an accepted prompt keeps the chosen model as both messag
     "**/api/tasks/thread-1/prompts",
     (route) => route.fulfill({
       json: {
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-2",
         userMessageId: "message-steer",
         steered: true,
@@ -2367,9 +2367,9 @@ test("a Task read again after a reconnect lets the sent model go", { tag: "@serv
   // A reconnect reads the Task from the start. Session revisions start again
   // with the server, so that read is the Task's settings whatever revision it
   // carries.
-  await page.evaluate((threadId) => {
-    window.__caffoldTaskSse.source(threadId).emitError();
-  }, SENT_MODEL_DETAIL.threadId);
+  await page.evaluate((taskId) => {
+    window.__caffoldTaskSse.source(taskId).emitError();
+  }, SENT_MODEL_DETAIL.taskId);
   await expect(
     page.locator('.app-foreground-recovery[data-recovery-state="reconnecting"]'),
   ).toContainText("Reconnecting to Caffold server");
@@ -2420,7 +2420,7 @@ test("canonical task sync preserves an open follow-up model picker", { tag: "@se
   };
   await page.evaluate((detail) => {
     window.__taskDetailSource.emit("task-sync", {
-      threadId: detail.threadId,
+      taskId: detail.taskId,
       revision: detail.revision,
       detail,
       reason: "canonical-refresh",
@@ -2515,7 +2515,7 @@ test("active turns lock the approval mode until the next turn", { tag: "@all-vie
     submittedBody = route.request().postDataJSON();
     return route.fulfill({
       json: {
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-1",
         userMessageId: "message-permission-5",
         steered: true,
@@ -2584,7 +2584,7 @@ test("steering an active turn preserves its existing work clock", { tag: "@serve
   detail.events = [
     {
       id: "turn-1:started",
-      threadId: "thread-1",
+      taskId: "thread-1",
       type: "turn_started",
       summary: "Turn started",
       payload: { turnId: "turn-1" },
@@ -2614,7 +2614,7 @@ test("steering an active turn preserves its existing work clock", { tag: "@serve
     });
     return route.fulfill({
       json: {
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-1",
         userMessageId: "message-permission-6",
         steered: true,

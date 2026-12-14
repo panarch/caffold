@@ -40,11 +40,11 @@ async function advanceClockUntil(page, predicate, {
   ).toBe(true);
 }
 
-function transportOverlayTask(threadId) {
+function transportOverlayTask(taskId) {
   const now = 1_767_190_475_000;
   return {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Transport overlay stability",
     preview: "Stable conversation geometry",
@@ -60,21 +60,21 @@ function transportOverlayTask(threadId) {
   };
 }
 
-async function installTransportOverlayFixture(page, threadId, registryKey) {
-  const task = transportOverlayTask(threadId);
+async function installTransportOverlayFixture(page, taskId, registryKey) {
+  const task = transportOverlayTask(taskId);
   const tasks = [
     task,
     ...Array.from({ length: 24 }, (_, index) => ({
       ...task,
-      id: `${threadId}_${index + 1}`,
-      threadId: `${threadId}_${index + 1}`,
+      id: `${taskId}_${index + 1}`,
+      taskId: `${taskId}_${index + 1}`,
       title: `Scrollable transport task ${index + 1}`,
       updatedMs: task.updatedMs - index - 1,
       recencyMs: task.recencyMs - index - 1,
     })),
   ];
   const detail = {
-    threadId,
+    taskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -82,7 +82,7 @@ async function installTransportOverlayFixture(page, threadId, registryKey) {
     events: [
       {
         id: "event_transport_overlay",
-        threadId,
+        taskId,
         type: "assistant_message",
         summary: "Assistant response",
         payload: {
@@ -102,8 +102,8 @@ async function installTransportOverlayFixture(page, threadId, registryKey) {
     autoOpen: true,
     bootstrapFunctionKey,
   });
-  await page.exposeFunction(bootstrapFunctionKey, (requestedThreadId) =>
-    requestedThreadId === threadId ? detail : null,
+  await page.exposeFunction(bootstrapFunctionKey, (requestedTaskId) =>
+    requestedTaskId === taskId ? detail : null,
   );
   await mockAgentModels(page);
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
@@ -112,7 +112,7 @@ async function installTransportOverlayFixture(page, threadId, registryKey) {
       body: JSON.stringify(activeTaskProjection(tasks)),
     }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({
       contentType: "application/json",
       body: JSON.stringify(detail),
@@ -174,11 +174,11 @@ test("background Task tabs release list and detail streams", { tag: "@server-cha
   });
   await mockAgentModels(page);
 
-  const threadId = "thread_background_stream_lifecycle";
+  const taskId = "thread_background_stream_lifecycle";
   const now = 1_767_190_400_000;
   const task = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Background stream lifecycle",
     preview: "Canonical detail loaded",
@@ -191,7 +191,7 @@ test("background Task tabs release list and detail streams", { tag: "@server-cha
     lastEventSummary: "Canonical detail loaded",
   };
   const detail = {
-    threadId,
+    taskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -211,7 +211,7 @@ test("background Task tabs release list and detail streams", { tag: "@server-cha
       body: JSON.stringify(activeTaskProjection([task])),
     });
   });
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) => {
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) => {
     detailReads += 1;
     return route.fulfill({
       contentType: "application/json",
@@ -219,7 +219,7 @@ test("background Task tabs release list and detail streams", { tag: "@server-cha
     });
   });
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, detail);
   await expect(page.locator("caffold-detail-layout")).toContainText(
     "Background stream lifecycle",
@@ -272,11 +272,11 @@ test("foreground recovery refreshes status and reconciles the Task ledger and tr
   });
   await mockAgentModels(page);
 
-  const threadId = "thread_foreground_recovery";
+  const taskId = "thread_foreground_recovery";
   const now = 1_767_190_450_000;
   const runtimeTask = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("active", {
       turnId: "turn_foreground_recovery",
       startedAtMs: now,
@@ -299,7 +299,7 @@ test("foreground recovery refreshes status and reconciles the Task ledger and tr
   let listReads = 0;
   let detailReads = 0;
   const detail = () => ({
-    threadId,
+    taskId,
     syncState: "ready",
     revision: foregroundState ? 2 : 1,
     eventRevision: foregroundState ? 2 : 1,
@@ -308,7 +308,7 @@ test("foreground recovery refreshes status and reconciles the Task ledger and tr
       : runtimeTask,
     events: [{
       id: foregroundState ? "event_recovered" : "event_initial",
-      threadId,
+      taskId,
       type: "assistant_message",
       summary: "Assistant response",
       payload: {
@@ -323,8 +323,8 @@ test("foreground recovery refreshes status and reconciles the Task ledger and tr
     eventsRange: { from: null, to: null },
     pendingApprovals: [],
   });
-  await page.exposeFunction("__foregroundRecoveryBootstrap", (requestedThreadId) =>
-    requestedThreadId === threadId ? detail() : null,
+  await page.exposeFunction("__foregroundRecoveryBootstrap", (requestedTaskId) =>
+    requestedTaskId === taskId ? detail() : null,
   );
 
   await page.route(/\/api\/task-store\/status(?:\?|$)/, (route) => {
@@ -352,14 +352,14 @@ test("foreground recovery refreshes status and reconciles the Task ledger and tr
       },
     });
   });
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) => {
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) => {
     detailReads += 1;
     return route.fulfill({ json: detail() });
   });
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   const workspace = page.locator("caffold-task-workspace");
-  const row = workspace.locator(`.task-row[data-thread-id="${threadId}"]`);
+  const row = workspace.locator(`.task-row[data-task-id="${taskId}"]`);
   const composer = workspace.locator('.task-follow-up-form textarea[name="prompt"]');
   await expect(row).toHaveAttribute("data-task-status", "running");
   await expect(workspace).toContainText("Detail loaded before backgrounding.");
@@ -406,7 +406,7 @@ test("foreground recovery refreshes status and reconciles the Task ledger and tr
     "Detail reconciled after foreground recovery.",
   );
   await expect(composer).toHaveValue("Keep this foreground recovery draft");
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}(?:\\?|$)`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}(?:\\?|$)`));
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
     .toEqual(["task-detail", "task-list", "watch"]);
@@ -445,11 +445,11 @@ test("a return reconciles Tasks and asks Codex nothing", { tag: "@server-changes
   });
   await mockAgentModels(page);
 
-  const threadId = "thread_codex_held_return";
+  const taskId = "thread_codex_held_return";
   const now = 1_767_190_455_000;
   const task = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Before the return",
     preview: "Initial projection",
@@ -469,14 +469,14 @@ test("a return reconciles Tasks and asks Codex nothing", { tag: "@server-changes
   const currentTask = () =>
     returned ? { ...task, title: "Renamed while away" } : task;
   const detail = () => ({
-    threadId,
+    taskId,
     syncState: "ready",
     revision: returned ? 2 : 1,
     eventRevision: returned ? 2 : 1,
     task: currentTask(),
     events: [{
       id: returned ? "event_after_return" : "event_before_return",
-      threadId,
+      taskId,
       type: "assistant_message",
       summary: "Assistant response",
       payload: {
@@ -490,8 +490,8 @@ test("a return reconciles Tasks and asks Codex nothing", { tag: "@server-changes
     eventsRange: { from: null, to: null },
     pendingApprovals: [],
   });
-  await page.exposeFunction("__codexHeldReturnBootstrap", (requestedThreadId) =>
-    requestedThreadId === threadId ? detail() : null,
+  await page.exposeFunction("__codexHeldReturnBootstrap", (requestedTaskId) =>
+    requestedTaskId === taskId ? detail() : null,
   );
   await page.route(/\/api\/codex\/status(?:\?|$)/, async (route) => {
     if (returned) {
@@ -503,14 +503,14 @@ test("a return reconciles Tasks and asks Codex nothing", { tag: "@server-changes
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([currentTask()]) })
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: detail() }),
   );
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   const workspace = page.locator("caffold-task-workspace");
   const rowTitle = workspace.locator(
-    `.task-row[data-thread-id="${threadId}"] .task-row-title`,
+    `.task-row[data-task-id="${taskId}"] .task-row-title`,
   );
   await expect(rowTitle).toHaveText("Before the return");
   await expect(workspace).toContainText("Detail loaded before leaving.");
@@ -561,10 +561,10 @@ test("a return whose live connection stays silent reopens a fresh one and record
     bootstrapFunctionKey: "__silentReturnBootstrap",
   });
   await mockAgentModels(page);
-  const threadId = "thread_silent_return";
-  const task = transportOverlayTask(threadId);
+  const taskId = "thread_silent_return";
+  const task = transportOverlayTask(taskId);
   const detail = () => ({
-    threadId,
+    taskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -574,13 +574,13 @@ test("a return whose live connection stays silent reopens a fresh one and record
     eventsRange: { from: null, to: null },
     pendingApprovals: [],
   });
-  await page.exposeFunction("__silentReturnBootstrap", (requestedThreadId) =>
-    requestedThreadId === threadId ? detail() : null,
+  await page.exposeFunction("__silentReturnBootstrap", (requestedTaskId) =>
+    requestedTaskId === taskId ? detail() : null,
   );
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) })
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: detail() }),
   );
   const records = [];
@@ -591,7 +591,7 @@ test("a return whose live connection stays silent reopens a fresh one and record
   const physicalConnections = () =>
     page.evaluate(() => window.__caffoldMockLiveEventSources.length);
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
     .toEqual(["task-detail", "task-list", "watch"]);
@@ -658,10 +658,10 @@ test("BFCache pageshow and top-level focus use the shared foreground recovery", 
     autoOpen: true,
   });
   await mockAgentModels(page);
-  const threadId = "thread_foreground_signals";
+  const taskId = "thread_foreground_signals";
   const task = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Foreground signal recovery",
     preview: "Visible Task projection",
@@ -687,7 +687,7 @@ test("BFCache pageshow and top-level focus use the shared foreground recovery", 
 
   await page.goto("/tasks");
   await expect(
-    page.locator(`.task-row[data-thread-id="${threadId}"]`),
+    page.locator(`.task-row[data-task-id="${taskId}"]`),
   ).toBeVisible();
   expect(storeReads).toBe(1);
   expect(listReads).toBe(1);
@@ -727,11 +727,11 @@ test("notification activation recovers and opens its Task above the Tasks list",
     bootstrapFunctionKey: "__notificationRecoveryBootstrap",
   });
   await mockAgentModels(page);
-  const threadId = "thread_notification_pending_route";
+  const taskId = "thread_notification_pending_route";
   const now = 1_767_190_470_000;
   const task = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("notLoaded"),
     title: "Notification pending Task",
     preview: "",
@@ -747,7 +747,7 @@ test("notification activation recovers and opens its Task above the Tasks list",
   let ready = false;
   let storeReads = 0;
   const detail = {
-    threadId,
+    taskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -758,7 +758,7 @@ test("notification activation recovers and opens its Task above the Tasks list",
     },
     events: [{
       id: "event_notification_recovered",
-      threadId,
+      taskId,
       type: "assistant_message",
       summary: "Assistant response",
       payload: {
@@ -770,8 +770,8 @@ test("notification activation recovers and opens its Task above the Tasks list",
     eventsRange: { from: null, to: null },
     pendingApprovals: [],
   };
-  await page.exposeFunction("__notificationRecoveryBootstrap", (requestedThreadId) =>
-    ready && requestedThreadId === threadId ? detail : null,
+  await page.exposeFunction("__notificationRecoveryBootstrap", (requestedTaskId) =>
+    ready && requestedTaskId === taskId ? detail : null,
   );
   await page.route(/\/api\/task-store\/status(?:\?|$)/, (route) => {
     storeReads += 1;
@@ -780,7 +780,7 @@ test("notification activation recovers and opens its Task above the Tasks list",
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) })
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: detail }),
   );
 
@@ -788,7 +788,7 @@ test("notification activation recovers and opens its Task above the Tasks list",
   // The notification below opens its Task route directly while the return
   // reconciles the Task store.
   await expect(
-    page.locator(`caffold-active-task-list .task-row[data-thread-id="${threadId}"]`),
+    page.locator(`caffold-active-task-list .task-row[data-task-id="${taskId}"]`),
   ).toBeVisible();
   const tabs = page.getByRole("navigation", { name: "Workspace" });
   await tabs.getByRole("button", { name: "Settings", exact: true }).click();
@@ -807,13 +807,13 @@ test("notification activation recovers and opens its Task above the Tasks list",
         route,
       },
     }));
-  }, `/tasks/${threadId}`);
+  }, `/tasks/${taskId}`);
 
   await expect.poll(() => storeReads).toBeGreaterThan(readsBeforeActivation);
   await expect(page.locator("caffold-task-detail")).toContainText(
     "Pending Task opened after notification foreground recovery.",
   );
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}(?:\\?|$)`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}(?:\\?|$)`));
   await expect(page.locator("caffold-app-shell")).toHaveAttribute(
     "data-foreground-recovery-trigger",
     "notification",
@@ -825,12 +825,12 @@ test("notification activation recovers and opens its Task above the Tasks list",
   await page.goBack();
   await expect(page).toHaveURL("/");
   const notifiedRow = page.locator(
-    `caffold-active-task-list .task-row[data-thread-id="${threadId}"]`,
+    `caffold-active-task-list .task-row[data-task-id="${taskId}"]`,
   );
   await expect(notifiedRow).toBeVisible();
   await expect(notifiedRow).not.toHaveAttribute("aria-current", "true");
   await page.goForward();
-  await expect(page).toHaveURL(`/tasks/${threadId}`);
+  await expect(page).toHaveURL(`/tasks/${taskId}`);
 });
 
 test("foreground recovery retries a blocking Task-store snapshot with bounded backoff", { tag: "@server-changes" }, async ({
@@ -914,14 +914,14 @@ test("fresh origin reachability recovers a foreground offline pause without an o
     bootstrapFunctionKey: "__foregroundOfflineBootstrap",
   });
   await mockAgentModels(page);
-  const threadId = "thread_foreground_offline";
-  const task = transportOverlayTask(threadId);
+  const taskId = "thread_foreground_offline";
+  const task = transportOverlayTask(taskId);
   let recovered = false;
   let storeReads = 0;
   let listReads = 0;
   let detailReads = 0;
   const detail = () => ({
-    threadId,
+    taskId,
     syncState: "ready",
     revision: recovered ? 2 : 1,
     eventRevision: recovered ? 2 : 1,
@@ -929,7 +929,7 @@ test("fresh origin reachability recovers a foreground offline pause without an o
     events: [
       {
         id: "event_foreground_offline",
-        threadId,
+        taskId,
         type: "assistant_message",
         summary: "Assistant response",
         payload: {
@@ -945,8 +945,8 @@ test("fresh origin reachability recovers a foreground offline pause without an o
     eventsRange: { from: null, to: null },
     pendingApprovals: [],
   });
-  await page.exposeFunction("__foregroundOfflineBootstrap", (requestedThreadId) =>
-    requestedThreadId === threadId ? detail() : null,
+  await page.exposeFunction("__foregroundOfflineBootstrap", (requestedTaskId) =>
+    requestedTaskId === taskId ? detail() : null,
   );
 
   await page.route(/\/api\/task-store\/status(?:\?|$)/, (route) => {
@@ -957,7 +957,7 @@ test("fresh origin reachability recovers a foreground offline pause without an o
     listReads += 1;
     return route.fulfill({ json: activeTaskProjection([task]) });
   });
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) => {
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) => {
     detailReads += 1;
     return route.fulfill({ json: detail() });
   });
@@ -966,7 +966,7 @@ test("fresh origin reachability recovers a foreground offline pause without an o
     (route) => route.fulfill({ json: { path: "src", enabled: false, servers: [] } }),
   );
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   const appShell = page.locator("caffold-app-shell");
   const tasksPage = page.locator("caffold-tasks-page");
   const composer = tasksPage.locator(
@@ -1066,15 +1066,15 @@ test("connection snapshots pause on missed offline and coalesce restored hints",
     bootstrapFunctionKey: "__connectionChangeBootstrap",
   });
   await mockAgentModels(page);
-  const threadId = "thread_connection_change";
-  const task = transportOverlayTask(threadId);
+  const taskId = "thread_connection_change";
+  const task = transportOverlayTask(taskId);
   let disconnected = false;
   let recovered = false;
   let storeReads = 0;
   let listReads = 0;
   let detailReads = 0;
   const detail = () => ({
-    threadId,
+    taskId,
     syncState: "ready",
     revision: recovered ? 2 : 1,
     eventRevision: recovered ? 2 : 1,
@@ -1082,7 +1082,7 @@ test("connection snapshots pause on missed offline and coalesce restored hints",
     events: [
       {
         id: "event_connection_change",
-        threadId,
+        taskId,
         type: "assistant_message",
         summary: "Assistant response",
         payload: {
@@ -1098,8 +1098,8 @@ test("connection snapshots pause on missed offline and coalesce restored hints",
     eventsRange: { from: null, to: null },
     pendingApprovals: [],
   });
-  await page.exposeFunction("__connectionChangeBootstrap", (requestedThreadId) =>
-    !disconnected && requestedThreadId === threadId ? detail() : null,
+  await page.exposeFunction("__connectionChangeBootstrap", (requestedTaskId) =>
+    !disconnected && requestedTaskId === taskId ? detail() : null,
   );
 
   await page.route(/\/api\/task-store\/status(?:\?|$)/, (route) => {
@@ -1114,7 +1114,7 @@ test("connection snapshots pause on missed offline and coalesce restored hints",
       ? route.abort("internetdisconnected")
       : route.fulfill({ json: activeTaskProjection([task]) });
   });
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) => {
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) => {
     detailReads += 1;
     return disconnected
       ? route.abort("internetdisconnected")
@@ -1124,7 +1124,7 @@ test("connection snapshots pause on missed offline and coalesce restored hints",
   // tell the page the server is reachable and end its pause. So while
   // disconnected every request fails, the three above counting their own, and
   // the cut waits until no request sent before it is still on its way.
-  const counted = ["/api/task-store/status", "/api/tasks", `/api/tasks/${threadId}`];
+  const counted = ["/api/task-store/status", "/api/tasks", `/api/tasks/${taskId}`];
   await page.route(/\/api\//, (route) =>
     disconnected && !counted.includes(new URL(route.request().url()).pathname)
       ? route.abort("internetdisconnected")
@@ -1139,7 +1139,7 @@ test("connection snapshots pause on missed offline and coalesce restored hints",
   page.on("requestfinished", (request) => pending.delete(request));
   page.on("requestfailed", (request) => pending.delete(request));
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   const appShell = page.locator("caffold-app-shell");
   const tasksPage = page.locator("caffold-tasks-page");
   const composer = tasksPage.locator(
@@ -1207,8 +1207,8 @@ test("a late failed disconnect probe yields to a newer reconnect signal", { tag:
     bootstrapFunctionKey: "__lateDisconnectProbeBootstrap",
   });
   await mockAgentModels(page);
-  const threadId = "thread_late_disconnect_probe";
-  const task = transportOverlayTask(threadId);
+  const taskId = "thread_late_disconnect_probe";
+  const task = transportOverlayTask(taskId);
   let recovered = false;
   let holdProbe = false;
   let heldProbe = false;
@@ -1229,7 +1229,7 @@ test("a late failed disconnect probe yields to a newer reconnect signal", { tag:
   let detailReads = 0;
   let readsBeforeProbe = null;
   const detail = () => ({
-    threadId,
+    taskId,
     syncState: "ready",
     revision: recovered ? 2 : 1,
     eventRevision: recovered ? 2 : 1,
@@ -1237,7 +1237,7 @@ test("a late failed disconnect probe yields to a newer reconnect signal", { tag:
     events: [
       {
         id: "event_late_disconnect_probe",
-        threadId,
+        taskId,
         type: "assistant_message",
         summary: "Assistant response",
         payload: {
@@ -1253,8 +1253,8 @@ test("a late failed disconnect probe yields to a newer reconnect signal", { tag:
     eventsRange: { from: null, to: null },
     pendingApprovals: [],
   });
-  await page.exposeFunction("__lateDisconnectProbeBootstrap", (requestedThreadId) =>
-    requestedThreadId === threadId ? detail() : null,
+  await page.exposeFunction("__lateDisconnectProbeBootstrap", (requestedTaskId) =>
+    requestedTaskId === taskId ? detail() : null,
   );
 
   await page.route(/\/api\/task-store\/status(?:\?|$)/, async (route) => {
@@ -1274,12 +1274,12 @@ test("a late failed disconnect probe yields to a newer reconnect signal", { tag:
     listReads += 1;
     return route.fulfill({ json: activeTaskProjection([task]) });
   });
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) => {
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) => {
     detailReads += 1;
     return route.fulfill({ json: detail() });
   });
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   const appShell = page.locator("caffold-app-shell");
   const tasksPage = page.locator("caffold-tasks-page");
   const composer = tasksPage.locator(
@@ -1333,13 +1333,13 @@ test("failed server recovery keeps useful Task UI behind one bounded global fall
     bootstrapFunctionKey: "__offlineForegroundBootstrap",
   });
   await mockAgentModels(page);
-  const threadId = "thread_offline_foreground";
-  const task = transportOverlayTask(threadId);
+  const taskId = "thread_offline_foreground";
+  const task = transportOverlayTask(taskId);
   let unavailable = false;
   let recovered = false;
   let storeReads = 0;
   const detail = () => ({
-    threadId,
+    taskId,
     syncState: "ready",
     revision: recovered ? 2 : 1,
     eventRevision: recovered ? 2 : 1,
@@ -1347,7 +1347,7 @@ test("failed server recovery keeps useful Task UI behind one bounded global fall
     events: [
       {
         id: "event_offline_foreground",
-        threadId,
+        taskId,
         type: "assistant_message",
         summary: "Assistant response",
         payload: {
@@ -1363,8 +1363,8 @@ test("failed server recovery keeps useful Task UI behind one bounded global fall
     eventsRange: { from: null, to: null },
     pendingApprovals: [],
   });
-  await page.exposeFunction("__offlineForegroundBootstrap", (requestedThreadId) =>
-    requestedThreadId === threadId ? detail() : null,
+  await page.exposeFunction("__offlineForegroundBootstrap", (requestedTaskId) =>
+    requestedTaskId === taskId ? detail() : null,
   );
 
   await page.route(/\/api\/task-store\/status(?:\?|$)/, (route) => {
@@ -1392,7 +1392,7 @@ test("failed server recovery keeps useful Task UI behind one bounded global fall
         })
       : route.fulfill({ json: activeTaskProjection([task]) })
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     unavailable
       ? route.fulfill({
           status: 502,
@@ -1401,7 +1401,7 @@ test("failed server recovery keeps useful Task UI behind one bounded global fall
       : route.fulfill({ json: detail() })
   );
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   const appShell = page.locator("caffold-app-shell");
   const tasksPage = page.locator("caffold-tasks-page");
   const composer = tasksPage.locator(
@@ -1473,13 +1473,13 @@ test("reopened Task detail waits for a readable stream bootstrap", { tag: "@serv
   await installEventSourceMock(page, { registryKey, autoOpen: true });
   await mockAgentModels(page);
 
-  const threadId = "thread_detail_stream_reconnect";
+  const taskId = "thread_detail_stream_reconnect";
   const task = {
-    ...transportOverlayTask(threadId),
+    ...transportOverlayTask(taskId),
     title: "Task detail stream reconnect",
   };
   const detail = (text, revision) => ({
-    threadId,
+    taskId,
     syncState: "ready",
     revision,
     eventRevision: revision,
@@ -1487,7 +1487,7 @@ test("reopened Task detail waits for a readable stream bootstrap", { tag: "@serv
     events: [
       {
         id: `event_detail_reconnect_${revision}`,
-        threadId,
+        taskId,
         type: "assistant_message",
         summary: "Assistant response",
         payload: { turnId: `turn_detail_reconnect_${revision}`, text },
@@ -1505,12 +1505,12 @@ test("reopened Task detail waits for a readable stream bootstrap", { tag: "@serv
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) => {
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) => {
     detailReads += 1;
     return route.fulfill({ json: initialDetail });
   });
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, initialDetail);
   const tasksPage = page.locator("caffold-tasks-page");
   const notice = page.locator(".app-foreground-recovery");
@@ -1518,30 +1518,30 @@ test("reopened Task detail waits for a readable stream bootstrap", { tag: "@serv
   await expect(notice).toBeHidden();
   expect(detailReads).toBe(0);
 
-  await page.evaluate((requestedThreadId) => {
-    window.__caffoldTaskSse.source(requestedThreadId).emitError();
-  }, threadId);
+  await page.evaluate((requestedTaskId) => {
+    window.__caffoldTaskSse.source(requestedTaskId).emitError();
+  }, taskId);
   await expect(notice).toHaveAttribute("data-recovery-state", "reconnecting");
 
-  await page.evaluate((requestedThreadId) => {
+  await page.evaluate((requestedTaskId) => {
     window.__caffoldTaskSse.open(
-      window.__caffoldTaskSse.source(requestedThreadId),
+      window.__caffoldTaskSse.source(requestedTaskId),
     );
-  }, threadId);
+  }, taskId);
   await expect.poll(() => tasksPage.evaluate((element) => {
     const session = element.taskDetail().taskDetail.value.detailSession;
     return { phase: session.phase, state: session.state };
   })).toEqual({ phase: "waiting-bootstrap", state: "reconnecting" });
   await expect(notice).toHaveAttribute("data-recovery-state", "reconnecting");
 
-  await page.evaluate(({ requestedThreadId, bootstrapDetail }) => {
-    window.__caffoldTaskSse.source(requestedThreadId).emit("task-sync", {
-      threadId: requestedThreadId,
+  await page.evaluate(({ requestedTaskId, bootstrapDetail }) => {
+    window.__caffoldTaskSse.source(requestedTaskId).emit("task-sync", {
+      taskId: requestedTaskId,
       revision: bootstrapDetail.revision,
       detail: bootstrapDetail,
       reason: "stream-bootstrap",
     });
-  }, { requestedThreadId: threadId, bootstrapDetail: recoveredDetail });
+  }, { requestedTaskId: taskId, bootstrapDetail: recoveredDetail });
   await expect(notice).toBeHidden();
   await expect(tasksPage).toContainText("Conversation after stream reconnect.");
   expect(detailReads).toBe(0);
@@ -1610,11 +1610,11 @@ test("replaces terminal Task streams and reconciles list and detail", { tag: "@s
   });
   await mockAgentModels(page);
 
-  const threadId = "thread_terminal_stream_recovery";
+  const taskId = "thread_terminal_stream_recovery";
   const now = 1_767_190_450_000;
   const initialTask = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("active", {
       turnId: "turn_before_terminal_disconnect",
       startedAtMs: now,
@@ -1643,12 +1643,12 @@ test("replaces terminal Task streams and reconciles list and detail", { tag: "@s
   const archivedTask = {
     ...recoveredTask,
     id: "thread_archived_terminal_recovery",
-    threadId: "thread_archived_terminal_recovery",
+    taskId: "thread_archived_terminal_recovery",
     title: "Archived terminal recovery",
     conversationAvailable: true,
   };
   const detail = (task, text, revision) => ({
-    threadId,
+    taskId,
     syncState: "ready",
     revision,
     eventRevision: revision,
@@ -1656,7 +1656,7 @@ test("replaces terminal Task streams and reconciles list and detail", { tag: "@s
     events: [
       {
         id: `event_${revision}`,
-        threadId,
+        taskId,
         type: "assistant_message",
         summary: "Assistant response",
         payload: { turnId: `turn_${revision}`, text },
@@ -1685,7 +1685,7 @@ test("replaces terminal Task streams and reconciles list and detail", { tag: "@s
       body: JSON.stringify(activeTaskProjection([canonicalTask])),
     });
   });
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), async (route) => {
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), async (route) => {
     detailReads += 1;
     return route.fulfill({
       contentType: "application/json",
@@ -1693,11 +1693,11 @@ test("replaces terminal Task streams and reconciles list and detail", { tag: "@s
     });
   });
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, canonicalDetail);
   const navigator = page.locator("caffold-task-navigator");
   const tasksPage = page.locator("caffold-tasks-page");
-  const taskRow = navigator.locator(`.task-row[data-thread-id="${threadId}"]`);
+  const taskRow = navigator.locator(`.task-row[data-task-id="${taskId}"]`);
   const restoreButton = navigator.locator(
     '[data-task-action="restore-archived-task"]',
   );
@@ -1748,19 +1748,19 @@ test("replaces terminal Task streams and reconciles list and detail", { tag: "@s
     "Recovered without a page reload.",
     2,
   );
-  await page.evaluate(({ threadId, detail }) => {
+  await page.evaluate(({ taskId, detail }) => {
     const source = window.__taskRecoveryEventSources.findLast(
       (candidate) =>
-        candidate.url.includes(`/api/tasks/${threadId}/stream`) &&
+        candidate.url.includes(`/api/tasks/${taskId}/stream`) &&
         !candidate.closed,
     );
     source.emit("task-sync", {
-      threadId,
+      taskId,
       revision: detail.revision,
       reason: "stream-bootstrap",
       detail,
     });
-  }, { threadId, detail: replacementDetail });
+  }, { taskId, detail: replacementDetail });
   await expect(taskRow).toHaveAttribute("data-task-status", "idle");
   await expect(tasksPage).toContainText("Recovered without a page reload.");
   await expect(tasksPage).not.toContainText("Recovered canonical baseline.");
@@ -1771,20 +1771,20 @@ test("replaces terminal Task streams and reconciles list and detail", { tag: "@s
     .toEqual(["task-detail", "task-list", "watch"]);
 
   await page.evaluate(
-    ({ threadId, staleTask, staleRow }) => {
+    ({ taskId, staleTask, staleRow }) => {
       const oldListSource = window.__taskRecoveryEventSources.find((source) =>
         source.url.startsWith("/api/tasks/stream"),
       );
       const oldDetailSource = window.__taskRecoveryEventSources.find((source) =>
-        source.url.includes(`/api/tasks/${threadId}/stream`),
+        source.url.includes(`/api/tasks/${taskId}/stream`),
       );
       oldListSource.emit("task-updated", staleRow);
       oldDetailSource.emit("task-sync", {
-        threadId,
+        taskId,
         revision: 999,
         reason: "stale-generation",
         detail: {
-          threadId,
+          taskId,
           syncState: "ready",
           revision: 999,
           eventRevision: 999,
@@ -1792,7 +1792,7 @@ test("replaces terminal Task streams and reconciles list and detail", { tag: "@s
           events: [
             {
               id: "event_stale_generation",
-              threadId,
+              taskId,
               type: "assistant_message",
               summary: "Assistant response",
               payload: {
@@ -1808,7 +1808,7 @@ test("replaces terminal Task streams and reconciles list and detail", { tag: "@s
         },
       });
     },
-    { threadId, staleTask: initialTask, staleRow: activeListTask(initialTask) },
+    { taskId, staleTask: initialTask, staleRow: activeListTask(initialTask) },
   );
   await expect(taskRow).toHaveAttribute("data-task-status", "idle");
   await expect(tasksPage).not.toContainText("Stale generation must stay hidden.");
@@ -1828,9 +1828,9 @@ test("replaces a connection that stopped delivering instead of leaving the Task 
   page,
 }) => {
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
-  const threadId = "thread_undelivered_connection";
+  const taskId = "thread_undelivered_connection";
   const registryKey = "__undeliveredSources";
-  await installTransportOverlayFixture(page, threadId, registryKey);
+  await installTransportOverlayFixture(page, taskId, registryKey);
   const physicalConnections = () =>
     page.evaluate(() => window.__caffoldMockLiveEventSources.length);
   const listSubscriptions = () =>
@@ -1846,7 +1846,7 @@ test("replaces a connection that stopped delivering instead of leaving the Task 
     );
   const notice = page.locator(".app-foreground-recovery");
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
     .toEqual(["task-detail", "task-list", "watch"]);
@@ -1886,9 +1886,9 @@ test("gives up on a Task list reading that never answers and reads again", { tag
   page,
 }) => {
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
-  const threadId = "thread_unanswered_list_read";
+  const taskId = "thread_unanswered_list_read";
   const registryKey = "__unansweredListSources";
-  await installTransportOverlayFixture(page, threadId, registryKey);
+  await installTransportOverlayFixture(page, taskId, registryKey);
   let holdListReads = false;
   const heldListReads = [];
   await page.route(/\/api\/tasks(?:\?|$)/, (route) => {
@@ -1904,7 +1904,7 @@ test("gives up on a Task list reading that never answers and reads again", { tag
     );
   const notice = page.locator(".app-foreground-recovery");
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
     .toEqual(["task-detail", "task-list", "watch"]);
@@ -1937,9 +1937,9 @@ test("backs off instead of waiting or pausing offline when a return's Task-store
       get: () => window.__caffoldVisibilityState,
     });
   });
-  const threadId = "thread_unanswered_store_check";
+  const taskId = "thread_unanswered_store_check";
   const registryKey = "__unansweredStoreSources";
-  await installTransportOverlayFixture(page, threadId, registryKey);
+  await installTransportOverlayFixture(page, taskId, registryKey);
   let holdStoreReads = false;
   const heldStoreReads = [];
   await page.route(/\/api\/task-store\/status(?:\?|$)/, (route) => {
@@ -1951,7 +1951,7 @@ test("backs off instead of waiting or pausing offline when a return's Task-store
   });
   const notice = page.locator(".app-foreground-recovery");
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
     .toEqual(["task-detail", "task-list", "watch"]);
@@ -1999,9 +1999,9 @@ test("a return subscribes the Task list and Detail once each", { tag: "@server-c
       get: () => window.__caffoldVisibilityState,
     });
   });
-  const threadId = "thread_single_return_subscription";
+  const taskId = "thread_single_return_subscription";
   const registryKey = "__singleReturnSources";
-  await installTransportOverlayFixture(page, threadId, registryKey);
+  await installTransportOverlayFixture(page, taskId, registryKey);
   let holdStoreReads = false;
   const heldStoreReads = [];
   await page.route(/\/api\/task-store\/status(?:\?|$)/, (route) => {
@@ -2016,7 +2016,7 @@ test("a return subscribes the Task list and Detail once each", { tag: "@server-c
       window[key].filter((source) => source.channel === name).length,
     { key: registryKey, name: channel });
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
     .toEqual(["task-detail", "task-list", "watch"]);
@@ -2065,8 +2065,8 @@ test("switching Tasks during a foreground store check still recovers the Task li
   }));
   const [a, b, c] = tasks;
   const details = new Map([a, b].map((task) => [
-    task.threadId,
-    { ...taskDetailFixture(), threadId: task.threadId, task },
+    task.taskId,
+    { ...taskDetailFixture(), taskId: task.taskId, task },
   ]));
   await installEventSourceMock(page, {
     autoOpen: true,
@@ -2090,10 +2090,10 @@ test("switching Tasks during a foreground store check still recovers the Task li
     window.__caffoldMockEventSources.filter((source) => source.channel === "task-list").length,
   );
   const row = (task) => page.locator(
-    `caffold-active-task-list .task-row[data-thread-id="${task.threadId}"]`,
+    `caffold-active-task-list .task-row[data-task-id="${task.taskId}"]`,
   );
   const heading = page.locator("caffold-task-detail-summary .task-detail-heading > h2");
-  await page.goto(`/tasks/${a.threadId}`);
+  await page.goto(`/tasks/${a.taskId}`);
   await expect(heading).toHaveText(a.title);
   await expect.poll(listSubscriptions).toBe(1);
   await expect.poll(() => foregroundRecoverySettled(page)).toBe(true);
@@ -2109,7 +2109,7 @@ test("switching Tasks during a foreground store check still recovers the Task li
   await setVisibility("visible");
   const held = await storeCheck.promise;
   await row(b).click();
-  await expect(page).toHaveURL(new RegExp(`/tasks/${b.threadId}(?:\\?|$)`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${b.taskId}(?:\\?|$)`));
   await held.fulfill({ json: mockTaskStoreStatus() });
   await expect(heading).toHaveText(b.title);
   await expect.poll(() => foregroundRecoverySettled(page)).toBe(true);
@@ -2125,7 +2125,7 @@ test("switching Tasks during a foreground store check still recovers the Task li
   );
   await expect(row(c)).toHaveAttribute("data-task-status", "running");
   await expect(heading).toHaveText(b.title);
-  expect(bootstraps).toEqual([a.threadId, b.threadId]);
+  expect(bootstraps).toEqual([a.taskId, b.taskId]);
 });
 
 test("a return outside Tasks resumes the Task list for when Tasks shows again", { tag: "@server-changes" }, async ({
@@ -2138,11 +2138,11 @@ test("a return outside Tasks resumes the Task list for when Tasks shows again", 
       get: () => window.__caffoldVisibilityState,
     });
   });
-  const threadId = "thread_return_outside_tasks";
+  const taskId = "thread_return_outside_tasks";
   const registryKey = "__returnOutsideTasksSources";
-  await installTransportOverlayFixture(page, threadId, registryKey);
+  await installTransportOverlayFixture(page, taskId, registryKey);
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
     .toEqual(["task-detail", "task-list", "watch"]);
@@ -2163,9 +2163,9 @@ test("a return outside Tasks resumes the Task list for when Tasks shows again", 
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
     .toContain("task-list");
 
-  await followLink(page, `/tasks/${threadId}`);
+  await followLink(page, `/tasks/${taskId}`);
   const row = page.locator(
-    `caffold-task-navigator .task-row[data-thread-id="${threadId}"]`,
+    `caffold-task-navigator .task-row[data-task-id="${taskId}"]`,
   );
   await expect(row).toBeVisible();
   await page.evaluate(({ key, renamed }) => {
@@ -2176,7 +2176,7 @@ test("a return outside Tasks resumes the Task list for when Tasks shows again", 
   }, {
     key: registryKey,
     renamed: activeListTask({
-      ...transportOverlayTask(threadId),
+      ...transportOverlayTask(taskId),
       title: "Renamed while outside Tasks",
     }),
   });
@@ -2201,10 +2201,10 @@ test("shows one viewport recovery notice without moving Task surfaces", { tag: "
   page,
 }, testInfo) => {
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
-  const threadId = "thread_transport_overlay_geometry";
+  const taskId = "thread_transport_overlay_geometry";
   await installTransportOverlayFixture(
     page,
-    threadId,
+    taskId,
     "__taskOverlayEventSources",
   );
   const notice = page.locator("caffold-app-shell > .app-foreground-recovery");
@@ -2231,7 +2231,7 @@ test("shows one viewport recovery notice without moving Task surfaces", { tag: "
   const navigator = page.locator("caffold-task-navigator");
   const primaryHeader = navigator.locator(":scope > .task-list-primary-header");
   const scroller = navigator.locator(":scope > .task-list-scroll");
-  const taskRow = navigator.locator(`.task-row[data-thread-id="${threadId}"]`);
+  const taskRow = navigator.locator(`.task-row[data-task-id="${taskId}"]`);
   const initialHeader = await elementGeometry(primaryHeader);
   const initialTaskRow = await elementGeometry(taskRow);
   await expect(notice).toHaveCount(1);
@@ -2274,7 +2274,7 @@ test("shows one viewport recovery notice without moving Task surfaces", { tag: "
   expect(await elementGeometry(taskRow)).toEqual(initialTaskRow);
 
   await page.clock.resume();
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   const tasksPage = page.locator("caffold-tasks-page");
   const conversation = tasksPage.locator("caffold-conversation");
   const composer = tasksPage.locator(
@@ -2316,9 +2316,9 @@ test("routes the single viewport Retry through app-shell foreground recovery", {
   page,
 }, testInfo) => {
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
-  const threadId = "thread_parent_owned_transport_retry";
+  const taskId = "thread_parent_owned_transport_retry";
   const registryKey = "__taskRetryEventSources";
-  await installTransportOverlayFixture(page, threadId, registryKey);
+  await installTransportOverlayFixture(page, taskId, registryKey);
   let storeReads = 0;
   await page.route(/\/api\/task-store\/status(?:\?|$)/, (route) => {
     storeReads += 1;
@@ -2334,7 +2334,7 @@ test("routes the single viewport Retry through app-shell foreground recovery", {
         })
       : route.fallback(),
   );
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
 
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
@@ -2343,7 +2343,7 @@ test("routes the single viewport Retry through app-shell foreground recovery", {
 
   const sourceCounts = () =>
     page.evaluate(
-      ({ key, threadId: selectedTaskId }) => ({
+      ({ key, taskId: selectedTaskId }) => ({
         list: window[key].filter((source) =>
           source.url.startsWith("/api/tasks/stream"),
         ).length,
@@ -2351,7 +2351,7 @@ test("routes the single viewport Retry through app-shell foreground recovery", {
           source.url.includes(`/api/tasks/${selectedTaskId}/stream`),
         ).length,
       }),
-      { key: registryKey, threadId },
+      { key: registryKey, taskId },
     );
   const streamStates = () =>
     page.locator("caffold-task-workspace").evaluate((workspace) => {
@@ -2486,11 +2486,11 @@ test("keeps task list and detail revisions independent", { tag: "@server-changes
   });
   await mockAgentModels(page);
 
-  const threadId = "thread_independent_stream_revisions";
+  const taskId = "thread_independent_stream_revisions";
   const now = 1_767_190_500_000;
   const task = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Independent task stream revisions",
     preview: "Initial answer",
@@ -2505,7 +2505,7 @@ test("keeps task list and detail revisions independent", { tag: "@server-changes
   const initialEvents = [
     {
       id: "event_normalized_user_prompt",
-      threadId,
+      taskId,
       type: "user_message",
       summary: "User prompt",
       payload: {
@@ -2517,7 +2517,7 @@ test("keeps task list and detail revisions independent", { tag: "@server-changes
     },
     {
       id: "event_initial_answer",
-      threadId,
+      taskId,
       type: "assistant_message",
       summary: "Assistant response",
       payload: { turnId: "turn_initial", text: "Initial answer" },
@@ -2541,15 +2541,15 @@ test("keeps task list and detail revisions independent", { tag: "@server-changes
       body: JSON.stringify(activeTaskProjection([task])),
     }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(detail(1)) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}/prompts(?:\\?|$)`), async (route) => {
+  await page.route(new RegExp(`/api/tasks/${taskId}/prompts(?:\\?|$)`), async (route) => {
     submittedPrompts.push(route.request().postDataJSON().prompt);
     return route.fulfill({
       contentType: "application/json",
       body: JSON.stringify({
-        threadId,
+        taskId,
         turnId: "turn_follow_up",
         userMessageId: "message_follow_up",
         steered: false,
@@ -2557,7 +2557,7 @@ test("keeps task list and detail revisions independent", { tag: "@server-changes
     });
   });
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, detail(1));
   const tasksPage = page.locator("caffold-tasks-page");
   await expect(tasksPage).toContainText("Only this request should be visible.");
@@ -2565,35 +2565,35 @@ test("keeps task list and detail revisions independent", { tag: "@server-changes
   await expect
     .poll(() => page.evaluate(() => window.__taskEventSources.length))
     .toBeGreaterThanOrEqual(2);
-  await page.evaluate(({ threadId, task }) => {
+  await page.evaluate(({ taskId, task }) => {
     const listSource = window.__taskEventSources.find(
       (source) => source.url.startsWith("/api/tasks/stream"),
     );
-    listSource.emit("task-sync", { threadId, revision: 100, task });
+    listSource.emit("task-sync", { taskId, revision: 100, task });
   }, {
-    threadId,
+    taskId,
     task: activeListTask({ ...task, updatedMs: task.updatedMs + 100 }),
   });
 
   const externalEvent = {
     id: "event_external_detail_update",
-    threadId,
+    taskId,
     type: "assistant_message",
     summary: "Assistant response",
     payload: { turnId: "turn_external", text: "Detail stream update is visible." },
     position: { anchorMs: now + 2, index: 0 },
   };
-  await page.evaluate(({ threadId, detail }) => {
+  await page.evaluate(({ taskId, detail }) => {
     const detailSource = window.__taskEventSources.find((source) =>
-      source.url.includes(`/api/tasks/${threadId}/stream`),
+      source.url.includes(`/api/tasks/${taskId}/stream`),
     );
     detailSource.emit("task-sync", {
-      threadId,
+      taskId,
       revision: detail.revision,
       detail,
       reason: "external-update",
     });
-  }, { threadId, detail: detail(2, [...initialEvents, externalEvent]) });
+  }, { taskId, detail: detail(2, [...initialEvents, externalEvent]) });
   await expect(tasksPage).toContainText("Detail stream update is visible.");
 
   const runningTask = {
@@ -2601,18 +2601,18 @@ test("keeps task list and detail revisions independent", { tag: "@server-changes
     ...canonicalTaskState("active", { latestTurnStatus: "inProgress" }),
     lastEventSummary: "Running command",
   };
-  await page.evaluate(({ threadId, detail }) => {
+  await page.evaluate(({ taskId, detail }) => {
     const detailSource = window.__taskEventSources.find((source) =>
-      source.url.includes(`/api/tasks/${threadId}/stream`),
+      source.url.includes(`/api/tasks/${taskId}/stream`),
     );
     detailSource.emit("task-sync", {
-      threadId,
+      taskId,
       revision: detail.revision,
       detail,
       reason: "canonical-status-sync",
     });
   }, {
-    threadId,
+    taskId,
     detail: {
       ...detail(3, [...initialEvents, externalEvent]),
       task: runningTask,
@@ -2624,24 +2624,24 @@ test("keeps task list and detail revisions independent", { tag: "@server-changes
 
   const historyEvent = {
     id: "event_history_after_status",
-    threadId,
+    taskId,
     type: "assistant_message",
     summary: "Assistant progress",
     payload: { turnId: "turn_external", text: "History synchronized after status." },
     position: { anchorMs: now + 3, index: 0 },
   };
-  await page.evaluate(({ threadId, detail }) => {
+  await page.evaluate(({ taskId, detail }) => {
     const detailSource = window.__taskEventSources.find((source) =>
-      source.url.includes(`/api/tasks/${threadId}/stream`),
+      source.url.includes(`/api/tasks/${taskId}/stream`),
     );
     detailSource.emit("task-sync", {
-      threadId,
+      taskId,
       revision: detail.revision,
       detail,
       reason: "canonical-sync",
     });
   }, {
-    threadId,
+    taskId,
     detail: {
       ...detail(4, [...initialEvents, externalEvent, historyEvent]),
       task: runningTask,
@@ -2652,18 +2652,18 @@ test("keeps task list and detail revisions independent", { tag: "@server-changes
     tasksPage.locator('.task-detail-summary .task-status-chip[data-status="running"]'),
   ).toBeVisible();
 
-  await page.evaluate(({ threadId, detail }) => {
+  await page.evaluate(({ taskId, detail }) => {
     const detailSource = window.__taskEventSources.find((source) =>
-      source.url.includes(`/api/tasks/${threadId}/stream`),
+      source.url.includes(`/api/tasks/${taskId}/stream`),
     );
     detailSource.emit("task-sync", {
-      threadId,
+      taskId,
       revision: detail.revision,
       detail,
       reason: "canonical-status-sync",
     });
   }, {
-    threadId,
+    taskId,
     detail: detail(5, [...initialEvents, externalEvent, historyEvent]),
   });
   await expect(
@@ -2685,9 +2685,9 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
   await mockAgentModels(page);
 
   const now = 1_767_191_000_000;
-  const makeTask = (threadId, title, offset) => ({
-    id: threadId,
-    threadId,
+  const makeTask = (taskId, title, offset) => ({
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title,
     preview: `${title} preview`,
@@ -2699,8 +2699,8 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
     recencyMs: now + offset,
     lastEventSummary: `${title} preview`,
     worktree: {
-      rootPath: `${threadId}-worktree`,
-      branch: `${threadId}-branch`,
+      rootPath: `${taskId}-worktree`,
+      branch: `${taskId}-branch`,
       headSha: "0123456789abcdef",
       relativeCwd: "",
       linked: false,
@@ -2714,18 +2714,18 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
     eventRevision: 1,
     task,
     model: "gpt-5.6-sol",
-    reasoningEffort: task.threadId === taskA.threadId ? "xhigh" : "low",
+    reasoningEffort: task.taskId === taskA.taskId ? "xhigh" : "low",
     permissionMode:
-      task.threadId === taskA.threadId
+      task.taskId === taskA.taskId
         ? "askForApproval"
         : "approveForMe",
     events: Array.from({ length: 20 }, (_, index) => ({
-      id: `${task.threadId}_event_${index}`,
-      threadId: task.threadId,
+      id: `${task.taskId}_event_${index}`,
+      taskId: task.taskId,
       type: "assistant_message",
       summary: "Assistant response",
       payload: {
-        turnId: `${task.threadId}_turn_${index}`,
+        turnId: `${task.taskId}_turn_${index}`,
         text: `${task.title} response ${index + 1}.\n\n${"Thread-specific scroll content. ".repeat(16)}`,
       },
       position: { anchorMs: now + index, index: 0 },
@@ -2746,8 +2746,8 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
     }),
   );
   await page.route(/\/api\/tasks\/thread_scroll_[ab](?:\?|$)/, async (route) => {
-    const threadId = new URL(route.request().url()).pathname.split("/").at(-1);
-    const task = threadId === taskA.threadId ? taskA : taskB;
+    const taskId = new URL(route.request().url()).pathname.split("/").at(-1);
+    const task = taskId === taskA.taskId ? taskA : taskB;
     return route.fulfill({
       contentType: "application/json",
       body: JSON.stringify(detailFor(task)),
@@ -2759,7 +2759,7 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
       await threadAGitStatusGate;
     }
     const task = rootPath === taskA.worktree.rootPath ? taskA : taskB;
-    const marker = task.threadId === taskA.threadId ? "thread-a.rs" : "thread-b.rs";
+    const marker = task.taskId === taskA.taskId ? "thread-a.rs" : "thread-b.rs";
     return route.fulfill({
       contentType: "application/json",
       body: JSON.stringify({
@@ -2785,7 +2785,7 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
     });
   });
 
-  await page.goto(`/tasks/${taskB.threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskB.taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, detailFor(taskB));
   const tasksPage = page.locator("caffold-tasks-page");
   const taskNavigator = page.locator("caffold-task-navigator");
@@ -2810,36 +2810,36 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
     element.dispatchEvent(new Event("scroll"));
   });
 
-  await taskNavigator.locator(`.task-row[data-thread-id="${taskA.threadId}"]`).click();
+  await taskNavigator.locator(`.task-row[data-task-id="${taskA.taskId}"]`).click();
   await expect
     .poll(() =>
-      page.evaluate((threadId) =>
+      page.evaluate((taskId) =>
         window.__isolatedTaskDetailSources.some((source) =>
-          source.url.includes(`/api/tasks/${threadId}/stream`),
-        ), taskA.threadId),
+          source.url.includes(`/api/tasks/${taskId}/stream`),
+        ), taskA.taskId),
     )
     .toBe(true);
-  await taskNavigator.locator(`.task-row[data-thread-id="${taskB.threadId}"]`).click();
+  await taskNavigator.locator(`.task-row[data-task-id="${taskB.taskId}"]`).click();
   await emitTaskDetailBootstrap(page, detailFor(taskB));
-  await page.evaluate(({ threadId, detail }) => {
+  await page.evaluate(({ taskId, detail }) => {
     const source = window.__isolatedTaskDetailSources.find((candidate) =>
-      candidate.url.includes(`/api/tasks/${threadId}/stream`),
+      candidate.url.includes(`/api/tasks/${taskId}/stream`),
     );
     source.emit("task-sync", {
-      threadId,
+      taskId,
       revision: detail.revision,
       detail,
       reason: "stream-bootstrap",
     });
-  }, { threadId: taskA.threadId, detail: detailFor(taskA) });
-  await expect(page).toHaveURL(`/tasks/${taskB.threadId}`);
+  }, { taskId: taskA.taskId, detail: detailFor(taskA) });
+  await expect(page).toHaveURL(`/tasks/${taskB.taskId}`);
   await expect(tasksPage).toContainText("Thread B response 20.");
   await expect(tasksPage).not.toContainText("Thread A response 20.");
   await expect
     .poll(() => scroller.evaluate((element) => Math.round(element.scrollTop)))
     .toBe(-140);
 
-  await taskNavigator.locator(`.task-row[data-thread-id="${taskA.threadId}"]`).click();
+  await taskNavigator.locator(`.task-row[data-task-id="${taskA.taskId}"]`).click();
   await emitTaskDetailBootstrap(page, detailFor(taskA));
   await expect(tasksPage).toContainText("Thread A response 20.");
   await expect(
@@ -2873,7 +2873,7 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
     };
   });
   expect(taskAAnchor.eventId).not.toBe("");
-  await taskNavigator.locator(`.task-row[data-thread-id="${taskB.threadId}"]`).click();
+  await taskNavigator.locator(`.task-row[data-task-id="${taskB.taskId}"]`).click();
   await emitTaskDetailBootstrap(page, detailFor(taskB));
   await expect(tasksPage).toContainText("Thread B response 20.");
   await expect(followUpPrompt).toHaveValue("Draft for thread B");
@@ -2887,7 +2887,7 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
   await expect
     .poll(() => scroller.evaluate((element) => Math.round(element.scrollTop)))
     .toBe(-140);
-  await taskNavigator.locator(`.task-row[data-thread-id="${taskA.threadId}"]`).click();
+  await taskNavigator.locator(`.task-row[data-task-id="${taskA.taskId}"]`).click();
   await emitTaskDetailBootstrap(page, detailFor(taskA));
   await expect(tasksPage).toContainText("Thread A response 20.");
   await expect(followUpPrompt).toHaveValue("Draft for thread A");
@@ -2929,7 +2929,7 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
     "review",
   );
   await tasksPage.getByRole("button", { name: "Conversation", exact: true }).click();
-  await taskNavigator.locator(`.task-row[data-thread-id="${taskB.threadId}"]`).click();
+  await taskNavigator.locator(`.task-row[data-task-id="${taskB.taskId}"]`).click();
   await emitTaskDetailBootstrap(page, detailFor(taskB));
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
   const reviewTree = tasksPage.locator(

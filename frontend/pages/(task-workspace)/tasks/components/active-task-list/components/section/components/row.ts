@@ -44,14 +44,14 @@ export interface TaskRowSnapshot {
 }
 
 export type TaskRowIntent =
-  | { type: "select-task" | "select-task-recovery"; threadId: string }
-  | { type: "move"; threadId: string; direction: "up" | "down" }
+  | { type: "select-task" | "select-task-recovery"; taskId: string }
+  | { type: "move"; taskId: string; direction: "up" | "down" }
   | {
       type: "drag-start" | "drag-move" | "drag-end";
-      threadId: string;
+      taskId: string;
       clientY: number;
     }
-  | { type: "drag-cancel"; threadId: string };
+  | { type: "drag-cancel"; taskId: string };
 
 const POINTER_DRAG_THRESHOLD_PX = 5;
 
@@ -155,7 +155,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
       });
       return html`<div
         class="task-row task-row-reorder-mode"
-        data-thread-id=${taskId}
+        data-task-id=${taskId}
         data-task-status=${status}
         title=${task.title}
         aria-current=${selected}
@@ -209,7 +209,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
       type="button"
       class="task-row"
       data-active-task-row-action=${action}
-      data-thread-id=${taskId}
+      data-task-id=${taskId}
       data-task-status=${status}
       data-task-recovery-reason=${
         "recovery" in task ? task.recovery.reason : nothing
@@ -277,7 +277,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
     }
     this.emitIntent({
       type: "recovery" in task ? "select-task-recovery" : "select-task",
-      threadId: taskId,
+      taskId,
     });
   }
 
@@ -295,7 +295,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
     event.stopPropagation();
     this.emitIntent({
       type: "move",
-      threadId: taskIdOf(this.snapshot.task),
+      taskId: taskIdOf(this.snapshot.task),
       direction,
     });
   }
@@ -343,14 +343,14 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
       this.toggleAttribute("data-dragging", true);
       this.emitIntent({
         type: "drag-start",
-        threadId: taskId,
+        taskId,
         clientY: event.clientY,
       });
     }
     event.preventDefault();
     this.emitIntent({
       type: "drag-move",
-      threadId: taskId,
+      taskId,
       clientY: event.clientY,
     });
   }
@@ -366,7 +366,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
       event.preventDefault();
       this.emitIntent({
         type: "drag-end",
-        threadId: taskIdOf(this.snapshot.task),
+        taskId: taskIdOf(this.snapshot.task),
         clientY: event.clientY,
       });
     }
@@ -384,7 +384,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
     if (dragging && announce) {
       this.emitIntent({
         type: "drag-cancel",
-        threadId: taskIdOf(this.snapshot.task),
+        taskId: taskIdOf(this.snapshot.task),
       });
     }
   }

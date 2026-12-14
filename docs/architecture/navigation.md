@@ -33,18 +33,18 @@ canonical query route; Task URLs use path routes:
 /?section=<managed-section-id>&surface=github&tool=pulls&page=...&number=...&files=true&file=...
 /?section=<managed-section-id>&surface=terminal
 /tasks/new?cwd=...
-/tasks/:threadId
-/tasks/:threadId/terminal
-/tasks/:threadId/browser
-/tasks/:threadId/browser?request=<request-id>
-/tasks/:threadId/review?scope=...&nav=...&view=...&file=...&base=...&find=...&at=...
-/tasks/:threadId/git/compare?base=...&head=...&file=...
-/tasks/:threadId/git/log?page=...&sha=...&file=...
-/tasks/:threadId/github/issues?page=...
-/tasks/:threadId/github/issues/:number?page=...
-/tasks/:threadId/github/pulls?page=...
-/tasks/:threadId/github/pulls/:number?page=...
-/tasks/:threadId/github/pulls/:number/files?page=...&file=...
+/tasks/:taskId
+/tasks/:taskId/terminal
+/tasks/:taskId/browser
+/tasks/:taskId/browser?request=<request-id>
+/tasks/:taskId/review?scope=...&nav=...&view=...&file=...&base=...&find=...&at=...
+/tasks/:taskId/git/compare?base=...&head=...&file=...
+/tasks/:taskId/git/log?page=...&sha=...&file=...
+/tasks/:taskId/github/issues?page=...
+/tasks/:taskId/github/issues/:number?page=...
+/tasks/:taskId/github/pulls?page=...
+/tasks/:taskId/github/pulls/:number?page=...
+/tasks/:taskId/github/pulls/:number/files?page=...&file=...
 /bots
 /bots/new
 /bots/:botId
@@ -114,7 +114,7 @@ Workspace tab history retains the pair URL.
 
 ## Canonical Task context
 
-Every Git and GitHub route includes the selected Task's `threadId`. The field
+Every Git and GitHub route includes the selected Task's `taskId`. The field
 name is the stable browser/API name for the Task's agent conversation ID; it
 does not imply that every Task is a Codex thread. Task Detail loads that
 canonical Task independently of navigator pagination and derives the
@@ -156,18 +156,18 @@ folder's files. A capability change for the selected Section follows the same
 rule and clears retained repository context before navigation settles.
 
 The root query carries durable semantic state because Managed Section IDs and
-ordering are locally owned. It never carries a synthetic `threadId`, and shared
+ordering are locally owned. It never carries a synthetic `taskId`, and shared
 child route intents are translated back to the Section query schema by the
 common Detail layout.
 
 ## Task Detail routes
 
-`/tasks/:threadId` selects Conversation. Task Detail also exposes these routes.
+`/tasks/:taskId` selects Conversation. Task Detail also exposes these routes.
 
 - Integrated Review owns Working Tree and current Task Branch review.
 - Git owns arbitrary-ref Compare and bounded Log/commit inspection.
 - GitHub owns Issues and Pull Requests.
-- Terminal (`/tasks/:threadId/terminal`) shows the Task's shell
+- Terminal (`/tasks/:taskId/terminal`) shows the Task's shell
   ([Terminals](terminal.md)). The route names only the screen; the backend owns
   which terminal it shows.
 - [Browser view](frontend.md#browser-view) follows the Task's selected tab.
@@ -232,7 +232,7 @@ under. Both read only the route definitions, so they stay independent of
 browser history and component state.
 
 Git and GitHub route objects preserve their domain-local `kind` (`compare`,
-`log`, `issues`, or `pulls`) and add the mandatory `threadId`; they are not
+`log`, `issues`, or `pulls`) and add the mandatory `taskId`; they are not
 flattened into synthetic `kind: "tasks"` objects. Every canonical definition
 reports `task-workspace` as its surface.
 
@@ -247,7 +247,7 @@ Route handling is deliberately split:
 1. parse the URL;
 2. synchronously prepare the requested subject/domain/list/detail/file shell;
 3. resolve a Section from the loaded local projection, or load a canonical Task
-   by `threadId`;
+   by `taskId`;
 4. derive repository context from that subject;
 5. activate the requested shared child and reconcile canonical domain data.
 

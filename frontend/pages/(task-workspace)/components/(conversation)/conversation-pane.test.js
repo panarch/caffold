@@ -27,28 +27,28 @@ test("reads Current Plan without a follow-up input and keeps the bot root privat
     setLiveUpdates() {},
   };
   pane.setSnapshot.call(owner, {
-    transcript: { threadId: "task-a", task: { cwdPath: "repo/./subdir" } },
+    transcript: { taskId: "task-a", task: { cwdPath: "repo/./subdir" } },
     workspaceRoot: "repo",
     composer: null,
   });
   assert.deepEqual(contexts, [
-    { threadId: "task-a", cwd: "repo/subdir", rootPath: "repo", showRootPath: true },
+    { taskId: "task-a", cwd: "repo/subdir", rootPath: "repo", showRootPath: true },
   ]);
 
   pane.setSnapshot.call(owner, {
     transcript: null,
     workspaceRoot: "repo",
-    composer: { threadId: "task-a" },
+    composer: { taskId: "task-a" },
   });
   assert.equal(contexts[1], null);
 
   pane.setSnapshot.call(owner, {
-    transcript: { threadId: "conversation-b", task: { botId: "b", cwdPath: "data/bots/b" } },
+    transcript: { taskId: "conversation-b", task: { botId: "b", cwdPath: "data/bots/b" } },
     workspaceRoot: "",
     composer: null,
   });
   assert.deepEqual(contexts[2], {
-    threadId: "conversation-b",
+    taskId: "conversation-b",
     cwd: "data/bots/b",
     rootPath: "data/bots/b",
     showRootPath: false,
@@ -97,14 +97,14 @@ test("offers its input, plan, and transcript contexts", () => {
 test("only the mounted input can submit for its Task", () => {
   const rejected = [];
   const composer = {
-    context: { threadId: "a" },
+    context: { taskId: "a" },
     resolveSubmission(id, result) { rejected.push([id, result.status, result.error.message]); },
   };
   const owner = { dock: { value: { activeComposer: composer } } };
-  pane.submit.call(owner, composer, { threadId: "b", submissionId: "wrong-task" });
+  pane.submit.call(owner, composer, { taskId: "b", submissionId: "wrong-task" });
   assert.deepEqual(rejected[0], ["wrong-task", "rejected", "This prompt belongs to a task that is no longer selected."]);
 
-  owner.dock.value.activeComposer = { context: { threadId: "a" } };
-  pane.submit.call(owner, composer, { threadId: "a", submissionId: "previous-input" });
+  owner.dock.value.activeComposer = { context: { taskId: "a" } };
+  pane.submit.call(owner, composer, { taskId: "a", submissionId: "previous-input" });
   assert.deepEqual(rejected[1], ["previous-input", "rejected", "This prompt belongs to a task that is no longer selected."]);
 });

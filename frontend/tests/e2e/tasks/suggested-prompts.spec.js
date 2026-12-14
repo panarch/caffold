@@ -209,9 +209,9 @@ async function caretAtEnd(prompt) {
   );
 }
 
-async function seedSuggestedPromptTask(page, threadId, { text = ANSWER } = {}) {
+async function seedSuggestedPromptTask(page, taskId, { text = ANSWER } = {}) {
   const scenario = await installTaskLoopFixture(page, {
-    threadId,
+    taskId,
     completedAssistantResponse: text,
   });
   await scenario.seedCompletedTask();
@@ -220,7 +220,7 @@ async function seedSuggestedPromptTask(page, threadId, { text = ANSWER } = {}) {
       ? { ...event, payload: { ...event.payload, suggestedPrompts: SUGGESTED } }
       : event
   );
-  await page.goto("/tasks/" + scenario.threadId);
+  await page.goto("/tasks/" + scenario.taskId);
   await expect(
     finalAnswer(page).locator("caffold-assistant-message-suggested-prompts"),
   ).toBeVisible();

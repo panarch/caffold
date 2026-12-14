@@ -27,7 +27,7 @@ export function routeForChild({
   if (route.sectionSurface === "review") {
     return {
       kind: "tasks",
-      threadId: taskId,
+      taskId,
       review: true,
       reviewScope: route.reviewScope,
       reviewNavigator: route.reviewNavigator,
@@ -41,7 +41,7 @@ export function routeForChild({
   }
   return {
     kind: routeMode(route) ?? "tasks",
-    threadId: taskId,
+    taskId,
     ...repositoryFields(route),
   };
 }
@@ -70,12 +70,12 @@ export function routeForView(
   }
 
   const taskId = identity.id;
-  if (view === "conversation") return { kind: "tasks", threadId: taskId };
+  if (view === "conversation") return { kind: "tasks", taskId };
   const worktree = subject.canonicalTask?.worktree;
   return {
     ...savedReview,
     kind: "tasks",
-    threadId: taskId,
+    taskId,
     review: true,
     reviewScope,
     reviewNavigator:
@@ -116,7 +116,7 @@ export function routeFromRepository(
       }
     : route;
   if (identity.kind === "task") {
-    return { ...relativeRoute, threadId: identity.id };
+    return { ...relativeRoute, taskId: identity.id };
   }
   return sectionDetailRoute({
     // Changing Compare refs keeps the Section's Review choices.

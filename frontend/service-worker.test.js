@@ -630,7 +630,7 @@ test("shows status-only terminal notifications even while clients are open", asy
   await harness.dispatchExtendable("push", {
     data: {
       json: () => ({
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-1",
         status: "completed",
         taskName: "Review Web Push",
@@ -670,7 +670,7 @@ test("a completed Bot turn opens its Bot address from the notification", async (
 test("uses the host language for a terminal turn with no open windows", async () => {
   const harness = createHarness();
   await harness.dispatchExtendable("push", { data: { json: () => ({
-    displayLocale: "ko", threadId: "thread-1", turnId: "turn-1", status: "failed",
+    displayLocale: "ko", taskId: "thread-1", turnId: "turn-1", status: "failed",
     taskName: "Original title", tag: "topic_123",
   }) } });
   const [title, options] = harness.notifications[0];
@@ -682,7 +682,7 @@ test("uses the host language for a terminal turn with no open windows", async ()
 test("uses a completed turn's original answer as the body", async () => {
   const harness = createHarness();
   await harness.dispatchExtendable("push", { data: { json: () => ({
-    displayLocale: "ko", threadId: "thread-1", turnId: "turn-1", status: "completed",
+    displayLocale: "ko", taskId: "thread-1", turnId: "turn-1", status: "completed",
     taskName: "Task", answerPreview: "The checks passed.", tag: "topic_123",
   }) } });
 
@@ -696,7 +696,7 @@ test("keeps a completed body of exactly 100 visible characters", async () => {
   const harness = createHarness();
   const answer = "가".repeat(100);
   await harness.dispatchExtendable("push", { data: { json: () => ({
-    displayLocale: "ko", threadId: "thread-1", turnId: "turn-1", status: "completed",
+    displayLocale: "ko", taskId: "thread-1", turnId: "turn-1", status: "completed",
     taskName: "Task", answerPreview: answer, tag: "topic_123",
   }) } });
 
@@ -707,7 +707,7 @@ test("favors a nearby word end in a preview whose Task has no name", async () =>
   const harness = createHarness();
   const firstWords = "The review found two follow-up items and two old paths. All other changes are ready for review.";
   await harness.dispatchExtendable("push", { data: { json: () => ({
-    threadId: "thread-1", turnId: "turn-1", status: "completed",
+    taskId: "thread-1", turnId: "turn-1", status: "completed",
     answerPreview: `${firstWords} Details are in the conversation.`, tag: "topic_123",
   }) } });
 
@@ -720,7 +720,7 @@ test("respects a nearby word boundary without spaces in a Japanese answer", asyn
   const harness = createHarness();
   const beginning = "あ".repeat(92) + "明日の予定を";
   await harness.dispatchExtendable("push", { data: { json: () => ({
-    displayLocale: "ja", threadId: "thread-1", turnId: "turn-1", status: "completed",
+    displayLocale: "ja", taskId: "thread-1", turnId: "turn-1", status: "completed",
     taskName: "Task", answerPreview: beginning + "確認します。", tag: "topic_123",
   }) } });
 
@@ -732,7 +732,7 @@ test("cuts an unbroken answer at a grapheme boundary", async () => {
   const emoji = "👩‍💻";
   const syllable = "한";
   await harness.dispatchExtendable("push", { data: { json: () => ({
-    displayLocale: "ko", threadId: "thread-1", turnId: "turn-1", status: "completed",
+    displayLocale: "ko", taskId: "thread-1", turnId: "turn-1", status: "completed",
     taskName: "Task", answerPreview: (emoji + syllable).repeat(50) + "…", tag: "topic_123",
   }) } });
 
@@ -742,7 +742,7 @@ test("cuts an unbroken answer at a grapheme boundary", async () => {
 test("keeps the completion status when its answer preview is empty", async () => {
   const harness = createHarness();
   await harness.dispatchExtendable("push", { data: { json: () => ({
-    threadId: "thread-1", turnId: "turn-1", status: "completed",
+    taskId: "thread-1", turnId: "turn-1", status: "completed",
     taskName: "Task", answerPreview: " \t ", tag: "topic_123",
   }) } });
 
@@ -752,7 +752,7 @@ test("keeps the completion status when its answer preview is empty", async () =>
 test("shows only the failure status even if the payload has an answer", async () => {
   const harness = createHarness();
   await harness.dispatchExtendable("push", { data: { json: () => ({
-    threadId: "thread-1", turnId: "turn-1", status: "failed",
+    taskId: "thread-1", turnId: "turn-1", status: "failed",
     taskName: "Task", answerPreview: "An answer", tag: "topic_123",
   }) } });
 
@@ -762,7 +762,7 @@ test("shows only the failure status even if the payload has an answer", async ()
 test("shows only the interrupted status even if the payload has an answer", async () => {
   const harness = createHarness();
   await harness.dispatchExtendable("push", { data: { json: () => ({
-    threadId: "thread-1", turnId: "turn-1", status: "interrupted",
+    taskId: "thread-1", turnId: "turn-1", status: "interrupted",
     taskName: "Task", answerPreview: "An answer", tag: "topic_123",
   }) } });
 
@@ -772,7 +772,7 @@ test("shows only the interrupted status even if the payload has an answer", asyn
 test("isolates an inserted answer in an Arabic completion notice", async () => {
   const harness = createHarness();
   await harness.dispatchExtendable("push", { data: { json: () => ({
-    displayLocale: "ar", threadId: "thread-1", turnId: "turn-1", status: "completed",
+    displayLocale: "ar", taskId: "thread-1", turnId: "turn-1", status: "completed",
     taskName: "Task", answerPreview: "Tests passed.", tag: "topic_123",
   }) } });
 
@@ -789,7 +789,7 @@ test("the classic worker has copy for every supported app language", () => {
 test("keeps a mixed-direction task title readable in an Arabic notification", async () => {
   const harness = createHarness();
   await harness.dispatchExtendable("push", { data: { json: () => ({
-    displayLocale: "ar", kind: "actionRequired", threadId: "thread-1",
+    displayLocale: "ar", kind: "actionRequired", taskId: "thread-1",
     taskName: "Review src/main.ts:147", tag: "topic_123",
   }) } });
   const [title, options] = harness.notifications[0];
@@ -803,7 +803,7 @@ test("keeps a mixed-direction task title readable in an Arabic notification", as
 test("shows a Korean approval notification when the task has no name", async () => {
   const harness = createHarness();
   await harness.dispatchExtendable("push", { data: { json: () => ({
-    displayLocale: "ko", kind: "actionRequired", threadId: "thread-1", taskName: null, tag: "topic_123",
+    displayLocale: "ko", kind: "actionRequired", taskId: "thread-1", taskName: null, tag: "topic_123",
   }) } });
   const [title, options] = harness.notifications[0];
   assert.equal(title, "Caffold");
@@ -813,7 +813,7 @@ test("shows a Korean approval notification when the task has no name", async () 
 test("shows an approval notification in Japanese without a window", async () => {
   const harness = createHarness();
   await harness.dispatchExtendable("push", { data: { json: () => ({
-    displayLocale: "ja", kind: "actionRequired", threadId: "thread-1", taskName: "Original title", tag: "topic_123",
+    displayLocale: "ja", kind: "actionRequired", taskId: "thread-1", taskName: "Original title", tag: "topic_123",
   }) } });
   const [title, options] = harness.notifications[0];
   assert.equal(title, "Original title");
@@ -824,7 +824,7 @@ test("shows an approval notification in Japanese without a window", async () => 
 test("shows an approval notification in Spanish without a window", async () => {
   const harness = createHarness();
   await harness.dispatchExtendable("push", { data: { json: () => ({
-    displayLocale: "es", kind: "actionRequired", threadId: "thread-1", taskName: "Original title", tag: "topic_123",
+    displayLocale: "es", kind: "actionRequired", taskId: "thread-1", taskName: "Original title", tag: "topic_123",
   }) } });
   const [title, options] = harness.notifications[0];
   assert.equal(title, "Original title");
@@ -835,7 +835,7 @@ test("shows an approval notification in Spanish without a window", async () => {
 test("shows an approval notification in Simplified Chinese without a window", async () => {
   const harness = createHarness();
   await harness.dispatchExtendable("push", { data: { json: () => ({
-    displayLocale: "zh-Hans", kind: "actionRequired", threadId: "thread-1", taskName: "Original title", tag: "topic_123",
+    displayLocale: "zh-Hans", kind: "actionRequired", taskId: "thread-1", taskName: "Original title", tag: "topic_123",
   }) } });
   const [title, options] = harness.notifications[0];
   assert.equal(title, "Original title");
@@ -846,7 +846,7 @@ test("shows an approval notification in Simplified Chinese without a window", as
 test("shows an approval notification in Traditional Chinese without a window", async () => {
   const harness = createHarness();
   await harness.dispatchExtendable("push", { data: { json: () => ({
-    displayLocale: "zh-Hant", kind: "actionRequired", threadId: "thread-1", taskName: "Original title", tag: "topic_123",
+    displayLocale: "zh-Hant", kind: "actionRequired", taskId: "thread-1", taskName: "Original title", tag: "topic_123",
   }) } });
   const [title, options] = harness.notifications[0];
   assert.equal(title, "Original title");
@@ -864,7 +864,7 @@ for (const [displayLocale, body] of [
   test(`shows an approval notification in ${displayLocale} without a window`, async () => {
     const harness = createHarness();
     await harness.dispatchExtendable("push", { data: { json: () => ({
-      displayLocale, kind: "actionRequired", threadId: "thread-1", taskName: "Original title", tag: "topic_123",
+      displayLocale, kind: "actionRequired", taskId: "thread-1", taskName: "Original title", tag: "topic_123",
     }) } });
     const [title, options] = harness.notifications[0];
     assert.equal(title, "Original title");
@@ -878,7 +878,7 @@ test("falls back to Caffold and status-only copy when the task name is unavailab
   await harness.dispatchExtendable("push", {
     data: {
       json: () => ({
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-1",
         status: "failed",
         taskName: null,
@@ -902,7 +902,7 @@ test("shows a waiting task under its own name and generic copy", async () => {
     data: {
       json: () => ({
         kind: "actionRequired",
-        threadId: "thread-1",
+        taskId: "thread-1",
         taskName: "Review Web Push",
         tag: "topic_456",
       }),
@@ -912,7 +912,7 @@ test("shows a waiting task under its own name and generic copy", async () => {
     data: {
       json: () => ({
         kind: "actionRequired",
-        threadId: "thread-2",
+        taskId: "thread-2",
         taskName: null,
         tag: "topic_789",
       }),
@@ -969,15 +969,15 @@ test("a waiting Bot notification focuses its open Bot and passes the Bot route",
 test("drops malformed, content-bearing, and unsafe-route waiting payloads", async () => {
   const harness = createHarness();
   for (const payload of [
-    { kind: "actionRequired", threadId: "thread", botId: "owner", tag: "tag" },
+    { kind: "actionRequired", taskId: "thread", botId: "owner", tag: "tag" },
     { kind: "actionRequired", botId: "", tag: "tag" },
     { kind: "actionRequired", botId: "../settings", tag: "tag" },
     { kind: "actionRequired", botId: "new", tag: "tag" },
     { kind: "actionRequired", botId: 12, tag: "tag" },
-    { kind: "actionRequired", threadId: "../settings", tag: "tag" },
-    { kind: "actionRequired", threadId: "thread", tag: "not a tag" },
-    { kind: "actionRequired", threadId: "thread", taskName: "unsafe\nname", tag: "tag" },
-    { kind: "unknownNotice", threadId: "thread", tag: "tag" },
+    { kind: "actionRequired", taskId: "../settings", tag: "tag" },
+    { kind: "actionRequired", taskId: "thread", tag: "not a tag" },
+    { kind: "actionRequired", taskId: "thread", taskName: "unsafe\nname", tag: "tag" },
+    { kind: "unknownNotice", taskId: "thread", tag: "tag" },
     { kind: "actionRequired", tag: "tag" },
   ]) {
     await harness.dispatchExtendable("push", {
@@ -990,16 +990,16 @@ test("drops malformed, content-bearing, and unsafe-route waiting payloads", asyn
 test("drops malformed, content-bearing, and unsafe-route Push payloads", async () => {
   const harness = createHarness();
   for (const payload of [
-    { threadId: "thread", botId: "owner", turnId: "turn", status: "completed", tag: "tag" },
+    { taskId: "thread", botId: "owner", turnId: "turn", status: "completed", tag: "tag" },
     { botId: null, turnId: "turn", status: "completed", tag: "tag" },
     { botId: "a/b", turnId: "turn", status: "completed", tag: "tag" },
     { botId: "\ud800", turnId: "turn", status: "completed", tag: "tag" },
     null,
-    { threadId: "../settings", turnId: "turn", status: "completed", tag: "tag" },
-    { threadId: "thread", turnId: "turn", status: "running", tag: "tag" },
-    { threadId: "thread", turnId: "turn", status: "failed", tag: "not a topic" },
+    { taskId: "../settings", turnId: "turn", status: "completed", tag: "tag" },
+    { taskId: "thread", turnId: "turn", status: "running", tag: "tag" },
+    { taskId: "thread", turnId: "turn", status: "failed", tag: "not a topic" },
     {
-      threadId: "thread",
+      taskId: "thread",
       turnId: "turn",
       status: "failed",
       taskName: "unsafe\nname",

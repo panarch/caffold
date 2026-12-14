@@ -98,7 +98,7 @@ async function openDocument(page, testInfo, view = "preview", { beforeOpen } = {
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
   await beforeOpen?.();
   await page.goto(
-    `/tasks/${taskScenario.threadId}/review?nav=files&view=${view}` +
+    `/tasks/${taskScenario.taskId}/review?nav=files&view=${view}` +
       `&file=${encodeURIComponent(documentRoute(testInfo))}`,
   );
   return { taskScenario, taskReview };
@@ -208,7 +208,7 @@ test("renders a PowerPoint deck as the only representation its file supports", {
   // A deck has no source text, so a Source route normalizes to Preview.
   const { taskScenario, taskReview } = await openDocument(page, testInfo, "source");
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?nav=files&view=preview` +
+    `/tasks/${taskScenario.taskId}/review?nav=files&view=preview` +
       `&file=${encodeURIComponent(documentRoute(testInfo))}`,
   );
   await expect(taskReview.getByRole("button", { name: "Source", exact: true }))
@@ -321,10 +321,10 @@ test("reaches a link on a whole picture from the keyboard", { tag: ["@server-cha
 
   await jump.focus();
   displayLocale = "ko";
-  await page.evaluate((threadId) => {
+  await page.evaluate((taskId) => {
     const gateway = window.__caffoldTaskSse;
-    gateway.nativeEmit(gateway.source(threadId).physical, "display-locale-changed", {});
-  }, taskScenario.threadId);
+    gateway.nativeEmit(gateway.source(taskId).physical, "display-locale-changed", {});
+  }, taskScenario.taskId);
   const koreanJump = viewer.getByRole("link", { name: "3번 슬라이드로 이동", exact: true });
   await expect(koreanJump).toHaveAttribute("title", "3번 슬라이드로 이동");
   await expect(koreanJump).toBeFocused();

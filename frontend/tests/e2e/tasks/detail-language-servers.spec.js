@@ -45,10 +45,10 @@ test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
 });
 
-function summaryTask(threadId, rootPath) {
+function summaryTask(taskId, rootPath) {
   return {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Inspect the planner changes",
     preview: "Inspect the planner changes",
@@ -73,7 +73,7 @@ function summaryTask(threadId, rootPath) {
 function summaryDetail(task) {
   return {
     provider: "codex",
-    threadId: task.threadId,
+    taskId: task.taskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -150,7 +150,7 @@ async function openTask(page, repository, { servers, enabled = false }) {
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${task.threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${task.taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: summaryDetail(task) }),
   );
   await page.route(/\/api\/language-servers\/repository(?:\?|$)/, (route) => {
@@ -175,7 +175,7 @@ async function openTask(page, repository, { servers, enabled = false }) {
     return route.fulfill({ json: answer() });
   });
 
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const summary = page.locator("caffold-task-detail-summary");
   return {
@@ -358,7 +358,7 @@ test("holds the Language servers switch and install while the Task archives", { 
   const archiveGate = new Promise((resolve) => {
     refuseArchive = resolve;
   });
-  await page.route(`**/api/tasks/${task.threadId}/archive`, async (route) => {
+  await page.route(`**/api/tasks/${task.taskId}/archive`, async (route) => {
     observeArchive();
     await archiveGate;
     await route.fulfill({
@@ -571,7 +571,7 @@ test("asks an agent to install every missing server on the host from the home fo
   await page.route(/\/api\/tasks\/thread_install\/prompts(?:\?|$)/, (route) =>
     route.fulfill({
       json: {
-        threadId: "thread_install",
+        taskId: "thread_install",
         turnId: "turn-install",
         userMessageId: "message-install",
         steered: false,

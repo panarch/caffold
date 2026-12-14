@@ -78,16 +78,16 @@ test("links a sender still open, and says what became of one that is not", () =>
     ).match(/<dt>Sending Task<\/dt><dd>(.*?)<\/dd>/)[1];
 
   assert.equal(
-    shown({ threadId: "T2", state: "active", displayName: "Release check" }),
+    shown({ taskId: "T2", state: "active", displayName: "Release check" }),
     '<a href="/tasks/T2">Release check</a>',
   );
   assert.equal(
-    shown({ threadId: "T2", state: "archived", displayName: "Release check" }),
+    shown({ taskId: "T2", state: "archived", displayName: "Release check" }),
     "Release check (archived)",
   );
-  assert.equal(shown({ threadId: "T2", state: "deleted" }), "a deleted task");
+  assert.equal(shown({ taskId: "T2", state: "deleted" }), "a deleted task");
   assert.equal(
-    shown({ threadId: "T9", state: "active", displayName: "Another Task" }),
+    shown({ taskId: "T9", state: "active", displayName: "Another Task" }),
     '<code dir="ltr">T2</code>',
     "an answer about another Task is not this sender",
   );
@@ -120,12 +120,12 @@ test("keeps the sender of the message opened last when answers arrive out of ord
     ]);
 
     answers.get("/api/tasks/T3/reference")({
-      threadId: "T3",
+      taskId: "T3",
       state: "active",
       displayName: "Opened last",
     });
     answers.get("/api/tasks/T2/reference")({
-      threadId: "T2",
+      taskId: "T2",
       state: "active",
       displayName: "Opened first",
     });
@@ -162,7 +162,7 @@ function dialogHost(properties) {
   const host = Object.create(AgentMessageDialog.prototype, {
     ...Object.getOwnPropertyDescriptors({
       isConnected: true,
-      threadId: "thread-1",
+      taskId: "thread-1",
       agentMessage: null,
       sender: null,
       openings: 1,

@@ -23,7 +23,7 @@ test("keeps a clean working tree explicit and offers branch review", { tag: "@al
     },
   });
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
-  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}/review`);
+  await expect(page).toHaveURL(`/tasks/${taskScenario.taskId}/review`);
   await expect(taskReview).toContainText("No changes.");
   await expect(taskReview).toContainText(
     "Review committed changes against the branch base.",
@@ -32,7 +32,7 @@ test("keeps a clean working tree explicit and offers branch review", { tag: "@al
   await captureReviewScreenshot(page, testInfo, "tasks-review-clean-working-tree");
   await taskReview.getByRole("button", { name: "Review branch changes" }).click();
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?scope=branch&base=origin%2Fmain`,
+    `/tasks/${taskScenario.taskId}/review?scope=branch&base=origin%2Fmain`,
   );
 });
 
@@ -47,7 +47,7 @@ test("names the selected base when a branch comparison is clean", { tag: "@all-v
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
   await selectTaskReviewScope(tasksPage, "branch");
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?scope=branch&base=origin%2Fmain`,
+    `/tasks/${taskScenario.taskId}/review?scope=branch&base=origin%2Fmain`,
   );
   await expect(
     taskReview.getByText("No changes compared with origin/main.", { exact: true }),
@@ -65,7 +65,7 @@ test("normalizes a non-Git task to Files and Source", { tag: "@all-viewports" },
   await page.reload();
   await tasksPage.getByRole("button", { name: "Review", exact: true }).click();
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?nav=files&view=source`,
+    `/tasks/${taskScenario.taskId}/review?nav=files&view=source`,
   );
   await expect(
     tasksPage.locator(
@@ -154,7 +154,7 @@ test("keeps unchanged and deleted file representations explicit", { tag: "@all-v
   await taskReview.locator('button[data-file-tree-relative-path="deleted.rs"]').click();
   await taskReview.getByRole("button", { name: "Source", exact: true }).click();
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?view=source&file=deleted.rs`,
+    `/tasks/${taskScenario.taskId}/review?view=source&file=deleted.rs`,
   );
   await expect(taskReview).toContainText("This file was deleted in the selected scope.");
   if (test.info().project.name === "phone") {

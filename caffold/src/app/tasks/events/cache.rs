@@ -123,7 +123,7 @@ impl TurnEventCache {
         observation_epoch: Option<u64>,
     ) -> TaskEventPublication {
         let mut state = self.state.lock().expect("conversation cache lock");
-        let thread = state.entry(event.thread_id.clone()).or_default();
+        let thread = state.entry(event.task_id.clone()).or_default();
         thread.revision = thread.revision.saturating_add(1);
         thread.access = thread.access.saturating_add(1);
         let revision = thread.revision;
@@ -1060,7 +1060,7 @@ mod tests {
         let events = TaskEvents::default();
         for i in 0..140 {
             let mut event = start("turn", 100);
-            event.thread_id = format!("thread-{i}");
+            event.task_id = format!("thread-{i}");
             events.publish_provider_lifecycle(event, 1);
         }
         for i in 0..140 {

@@ -261,7 +261,7 @@ async fn the_selected_effort_is_checked_per_model_and_sent_only_to_the_shared_se
         "provider": "muse", "cwd": "notes", "titleSource": "Effort", "model": "muse-ember-1.1", "effort": "max"
     })).await.unwrap();
 
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     assert_eq!(created["detail"]["reasoningEffort"], "max");
     let rejected = peer
         .app
@@ -349,7 +349,7 @@ async fn a_legacy_default_reports_the_session_model_and_a_switch_must_reach_the_
         .await
         .unwrap();
 
-    let id = created["detail"]["threadId"]
+    let id = created["detail"]["taskId"]
         .as_str()
         .unwrap_or_else(|| panic!("{created}"));
     assert_eq!(created["detail"]["model"], "muse-spark-1.3-contributor");
@@ -432,7 +432,7 @@ async fn an_acknowledged_but_ineffective_model_switch_never_submits_the_prompt()
         )
         .await
         .unwrap();
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     assert_eq!(created["detail"]["model"], "muse-ember-1.0");
     let receipt = peer
         .app
@@ -523,7 +523,7 @@ async fn a_daemon_that_cannot_trust_the_workspace_is_left_untouched() {
 async fn queue_admission_is_not_a_steer_and_reclaim_never_stops_the_other_turn() {
     let peer = Peer::start("race").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"]
+    let id = created["detail"]["taskId"]
         .as_str()
         .unwrap_or_else(|| panic!("{created}"));
 
@@ -612,7 +612,7 @@ async fn queue_admission_is_not_a_steer_and_reclaim_never_stops_the_other_turn()
 async fn a_lost_receipt_is_recovered_by_command_without_replaying_the_prompt() {
     let peer = Peer::start("lostAck").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"]
+    let id = created["detail"]["taskId"]
         .as_str()
         .unwrap_or_else(|| panic!("{created}"));
 
@@ -660,10 +660,10 @@ async fn a_lost_receipt_is_recovered_by_command_without_replaying_the_prompt() {
 async fn a_catalog_change_refreshes_only_the_affected_tasks_tools_before_the_next_input() {
     let mut peer = Peer::start("catalog").await;
     let first = peer.create().await;
-    let id = first["detail"]["threadId"].as_str().unwrap();
+    let id = first["detail"]["taskId"].as_str().unwrap();
     let other = peer.create().await;
 
-    let other_id = other["detail"]["threadId"].as_str().unwrap();
+    let other_id = other["detail"]["taskId"].as_str().unwrap();
     let task = peer.app.task(id);
     task.say("Before the update").await;
     task.wait_for(TurnState::Idle, Duration::from_secs(8)).await;
@@ -778,7 +778,7 @@ async fn a_catalog_change_refreshes_only_the_affected_tasks_tools_before_the_nex
 async fn background_work_defers_the_catalog_refresh_until_a_later_prompt() {
     let peer = Peer::start("catalog").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     let task = peer.app.task(id);
     let original = peer.binding(id);
     let log = original["log"].as_str().unwrap();
@@ -819,7 +819,7 @@ async fn background_work_defers_the_catalog_refresh_until_a_later_prompt() {
 async fn another_client_holding_the_session_leaves_the_old_catalog_usable() {
     let peer = Peer::start("catalogBusy").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     let task = peer.app.task(id);
     let original = peer.binding(id);
     peer.set_tools_digest(id, "old");
@@ -860,7 +860,7 @@ async fn another_client_holding_the_session_leaves_the_old_catalog_usable() {
 async fn a_release_for_another_command_cannot_complete_a_failed_catalog_refresh() {
     let peer = Peer::start("catalogRejected").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     let task = peer.app.task(id);
     peer.set_tools_digest(id, "old");
     let before = peer.requests().len();
@@ -888,7 +888,7 @@ async fn a_release_for_another_command_cannot_complete_a_failed_catalog_refresh(
 async fn an_unrelated_admission_cannot_acknowledge_a_catalog_release() {
     let peer = Peer::start("catalogWrongAck").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     peer.set_tools_digest(id, "old");
     let answer = peer
         .app
@@ -908,7 +908,7 @@ async fn an_unrelated_admission_cannot_acknowledge_a_catalog_release() {
 async fn an_unknown_release_outcome_cannot_authorize_input_or_a_new_digest() {
     let peer = Peer::start("catalogUnknown").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     peer.set_tools_digest(id, "old");
     let answer = peer
         .app
@@ -928,7 +928,7 @@ async fn an_unknown_release_outcome_cannot_authorize_input_or_a_new_digest() {
 async fn a_failed_resume_does_not_send_input_through_a_released_subscription() {
     let peer = Peer::start("catalogResumeError").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     let task = peer.app.task(id);
     let original = peer.binding(id);
     peer.set_tools_digest(id, "old");
@@ -963,7 +963,7 @@ async fn a_failed_resume_does_not_send_input_through_a_released_subscription() {
 async fn a_connected_catalog_with_the_wrong_names_is_not_recorded_as_current() {
     let peer = Peer::start("catalogMismatch").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     let task = peer.app.task(id);
     let original = peer.binding(id);
     peer.set_tools_digest(id, "old");
@@ -997,7 +997,7 @@ async fn a_connected_catalog_with_the_wrong_names_is_not_recorded_as_current() {
 async fn a_disconnected_http_server_reloads_once_before_submitting_input() {
     let peer = Peer::start("catalogDisconnected").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     let task = peer.app.task(id);
     task.say("Recover the HTTP connection").await;
     task.wait_for(TurnState::Idle, Duration::from_secs(8)).await;
@@ -1030,7 +1030,7 @@ async fn a_disconnected_http_server_reloads_once_before_submitting_input() {
 async fn a_failed_http_inventory_prevents_submission_without_a_second_release() {
     let peer = Peer::start("catalogUnavailable").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     peer.set_tools_digest(id, "old");
     let answer = peer
         .app
@@ -1059,7 +1059,7 @@ async fn a_failed_http_inventory_prevents_submission_without_a_second_release() 
 async fn another_connected_server_cannot_stand_in_for_an_unknown_caffold_state() {
     let peer = Peer::start("catalogUnknownState").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     let answer = peer
         .app
         .post(
@@ -1088,7 +1088,7 @@ async fn another_connected_server_cannot_stand_in_for_an_unknown_caffold_state()
 async fn a_retry_finishes_a_quarantined_directory_before_forgetting_the_task() {
     let mut peer = Peer::start("erase").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     let archived = peer
         .app
         .post(&format!("/api/tasks/{id}/archive"), json!({}))
@@ -1114,7 +1114,7 @@ async fn a_retry_finishes_a_quarantined_directory_before_forgetting_the_task() {
     peer.app.spawn().await;
 
     let deleted = peer.app.delete(&format!("/api/tasks/{id}")).await.unwrap();
-    assert_eq!(deleted["threadId"], id, "{deleted}");
+    assert_eq!(deleted["taskId"], id, "{deleted}");
     assert!(!parked.exists());
     assert!(!path.exists());
 }
@@ -1123,7 +1123,7 @@ async fn a_retry_finishes_a_quarantined_directory_before_forgetting_the_task() {
 async fn questions_return_to_the_conversation_without_an_approval_card() {
     let peer = Peer::start("question").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     let sent = peer
         .app
         .post(
@@ -1183,7 +1183,7 @@ async fn native_options_are_validated_before_session_creation() {
 async fn a_reopened_session_keeps_its_tools_and_drops_the_first_prompt_naming_hint() {
     let mut peer = Peer::start("catalog").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     let sent = peer
         .app
         .post(
@@ -1292,7 +1292,7 @@ async fn losing_the_creation_receipt_does_not_repeat_the_start() {
 async fn a_gap_recovers_a_completed_turn_and_deduplicates_overlap_during_resume() {
     let peer = Peer::start("gap").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     let sent = peer
         .app
         .post(
@@ -1341,7 +1341,7 @@ async fn a_gap_recovers_a_completed_turn_and_deduplicates_overlap_during_resume(
 async fn a_handoff_in_an_ordinary_directory_keeps_both_sessions_usable() {
     let peer = Peer::start("handoff").await;
     let source = peer.create().await;
-    let id = source["detail"]["threadId"].as_str().unwrap();
+    let id = source["detail"]["taskId"].as_str().unwrap();
     let sent = peer
         .app
         .post(
@@ -1366,7 +1366,7 @@ async fn a_handoff_in_an_ordinary_directory_keeps_both_sessions_usable() {
         .await
         .unwrap();
 
-    let next = created["detail"]["threadId"]
+    let next = created["detail"]["taskId"]
         .as_str()
         .unwrap_or_else(|| panic!("{created}"));
     assert_ne!(id, next);
@@ -1671,7 +1671,7 @@ async fn a_busy_external_fork_retries_only_its_release_and_binds_only_the_child(
         "provider": "muse", "sourceId": source, "sectionId": anchor["activeTopPlacement"]["section"]["id"]
     })).await.unwrap();
 
-    let task = result["detail"]["threadId"]
+    let task = result["detail"]["taskId"]
         .as_str()
         .unwrap_or_else(|| panic!("{result}"));
     let bindings = peer.app.data_dir().join("muse-bindings");
@@ -1739,14 +1739,14 @@ async fn a_busy_external_fork_retries_only_its_release_and_binds_only_the_child(
 async fn the_native_id_of_a_relocated_fork_resolves_to_its_managed_directory() {
     let peer = Peer::start("managedFork").await;
     let anchor = peer.create().await;
-    let parent = anchor["detail"]["threadId"].as_str().unwrap();
+    let parent = anchor["detail"]["taskId"].as_str().unwrap();
     let result = peer
         .app
         .post(&format!("/api/tasks/{parent}/fork"), json!({"cwd": ""}))
         .await
         .unwrap();
 
-    let task = result["detail"]["threadId"]
+    let task = result["detail"]["taskId"]
         .as_str()
         .unwrap_or_else(|| panic!("{result}"));
     let binding: Value = serde_json::from_slice(
@@ -1790,7 +1790,7 @@ async fn the_native_id_of_a_relocated_fork_resolves_to_its_managed_directory() {
 async fn a_failed_fork_discards_only_its_new_child_and_a_retry_has_its_own_binding() {
     let peer = Peer::start("forkFail").await;
     let original = peer.create().await;
-    let id = original["detail"]["threadId"].as_str().unwrap();
+    let id = original["detail"]["taskId"].as_str().unwrap();
     let request = json!({
         "provider": "muse",
         "sourceId": id,
@@ -1812,7 +1812,7 @@ async fn a_failed_fork_discards_only_its_new_child_and_a_retry_has_its_own_bindi
     assert_eq!(fs::read_dir(&bindings).unwrap().count(), 1);
 
     let created = peer.app.post("/api/task-forks", request).await.unwrap();
-    let child = created["detail"]["threadId"]
+    let child = created["detail"]["taskId"]
         .as_str()
         .unwrap_or_else(|| panic!("{created}"));
     assert_ne!(child, id);
@@ -1825,7 +1825,7 @@ async fn a_failed_fork_discards_only_its_new_child_and_a_retry_has_its_own_bindi
 async fn a_failed_absence_check_keeps_the_task_until_the_daemon_confirms_deletion() {
     let mut peer = Peer::start("verifyDelete").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     let archived = peer
         .app
         .post(&format!("/api/tasks/{id}/archive"), json!({}))
@@ -1847,7 +1847,7 @@ async fn a_failed_absence_check_keeps_the_task_until_the_daemon_confirms_deletio
     peer.app.replace().await;
 
     let finished = peer.app.delete(&format!("/api/tasks/{id}")).await.unwrap();
-    assert_eq!(finished["threadId"], id, "{finished}");
+    assert_eq!(finished["taskId"], id, "{finished}");
     assert!(!path.exists());
 }
 
@@ -1857,7 +1857,7 @@ async fn a_committed_deletion_leaves_the_list_even_when_the_binding_cannot_be_un
 
     let mut peer = Peer::start("verifyDelete").await;
     let task = peer.create().await;
-    let id = task["detail"]["threadId"].as_str().unwrap();
+    let id = task["detail"]["taskId"].as_str().unwrap();
     let archived = peer
         .app
         .post(&format!("/api/tasks/{id}/archive"), json!({}))
@@ -1876,7 +1876,7 @@ async fn a_committed_deletion_leaves_the_list_even_when_the_binding_cannot_be_un
     let response = peer.app.delete(&format!("/api/tasks/{id}")).await;
     fs::set_permissions(&directory, permissions).unwrap();
 
-    assert_eq!(response.unwrap()["threadId"], id);
+    assert_eq!(response.unwrap()["taskId"], id);
     assert!(directory.join(format!("{id}.json")).is_file());
     let after = peer.app.get("/api/tasks/archived").await.unwrap();
     assert_eq!(after["tasks"], json!([]), "{after}");
@@ -1890,7 +1890,7 @@ async fn a_committed_deletion_leaves_the_list_even_when_the_binding_cannot_be_un
 async fn an_unconfirmed_decision_waits_for_a_person_to_retry_the_same_pending_stage() {
     let peer = Peer::start("approval").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     let task = peer.app.task(id);
     let sent = peer
         .app
@@ -2002,7 +2002,7 @@ async fn without_a_reviewer_the_permission_list_explains_why_caffold_cannot_deci
 async fn a_context_report_replaces_the_meter_independently_of_spending() {
     let peer = Peer::start("context").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     let task = peer.app.task(id);
     let path = format!("/api/tasks/{id}/prompts");
     let first = peer
@@ -2045,7 +2045,7 @@ async fn a_context_report_replaces_the_meter_independently_of_spending() {
 async fn prior_terminal_outcomes_and_context_survive_reopening_inline_history() {
     let mut peer = Peer::start("outcomes").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     peer.app.stop_backend().await;
 
     let path = peer
@@ -2223,7 +2223,7 @@ async fn prior_terminal_outcomes_and_context_survive_reopening_inline_history() 
 async fn the_command_dialog_reads_only_its_tasks_full_output_in_short_byte_ranges() {
     let peer = Peer::start("output").await;
     let source = peer.create().await;
-    let id = source["detail"]["threadId"].as_str().unwrap();
+    let id = source["detail"]["taskId"].as_str().unwrap();
     let sent = peer
         .app
         .post(
@@ -2255,7 +2255,7 @@ async fn the_command_dialog_reads_only_its_tasks_full_output_in_short_byte_range
     );
 
     let other = peer.create().await;
-    let other_id = other["detail"]["threadId"].as_str().unwrap();
+    let other_id = other["detail"]["taskId"].as_str().unwrap();
     let absent = reqwest::get(
         peer.app
             .url(&format!("/api/tasks/{other_id}/commands/command/output")),
@@ -2296,7 +2296,7 @@ async fn the_command_dialog_reads_only_its_tasks_full_output_in_short_byte_range
 async fn a_background_workload_blocks_fork_and_archive_until_the_last_tool_finishes() {
     let mut peer = Peer::start("background").await;
     let created = peer.create().await;
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     let sent = peer
         .app
         .post(

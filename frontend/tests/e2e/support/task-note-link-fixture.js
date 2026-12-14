@@ -1,6 +1,6 @@
 import { installTaskLoopFixture } from "./task-loop-fixture.js";
 
-export async function seedNoteLinkTask(page, threadId) {
+export async function seedNoteLinkTask(page, taskId) {
   await stubLinkedNotes(page);
   const scenario = await installTaskLoopFixture(page, {
     completedAssistantResponse: [
@@ -8,14 +8,14 @@ export async function seedNoteLinkTask(page, threadId) {
       "Compare it with [Storage beside Inbox](/notes/storage?beside=inbox).",
       "[Settings](/settings)",
     ].join("\n\n"),
-    threadId,
+    taskId,
   });
   await scenario.seedCompletedTask();
   return scenario;
 }
 
 async function stubLinkedNotes(page) {
-  const writer = { threadId: "task-writer", state: "active", displayName: "Write storage notes" };
+  const writer = { taskId: "task-writer", state: "active", displayName: "Write storage notes" };
   const notes = {
     storage: { id: "storage", name: "Storage decision", content: "# Storage\n\nKeep one copy. See [Inbox](/notes/inbox).\n" },
     inbox: { id: "inbox", name: "Inbox", content: "# Inbox\n" },

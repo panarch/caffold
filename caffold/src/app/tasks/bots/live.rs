@@ -37,7 +37,7 @@ pub(in crate::app::tasks) fn bot_list(
                             changed = changes.changed() => changed.ok()?,
                             event = publications.recv() => {
                                 let publication = event.ok()?;
-                                if !rows.iter().any(|row| row.thread_id == publication.thread_id()) {
+                                if !rows.iter().any(|row| row.task_id == publication.task_id()) {
                                     continue;
                                 }
                             }

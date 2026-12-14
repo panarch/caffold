@@ -75,7 +75,7 @@ test("keeps the order it opened with while Tasks keep moving", { tag: "@server-c
     "Oldest task",
     "Working task, finished long ago",
   ]);
-  const middle = dialog.locator('[data-thread-id="switcher_middle"]');
+  const middle = dialog.locator('[data-task-id="switcher_middle"]');
   await expect(middle.locator(".task-switcher-row-status")).toHaveCount(0);
 
   await page.evaluate((updated) => {
@@ -108,13 +108,13 @@ test("draws no unviewed completion on the Task open now", { tag: "@server-steady
 
   const dialog = await openSwitcher(page);
   await expect(
-    dialog.locator('[data-thread-id="switcher_middle"] .task-switcher-row-unseen'),
+    dialog.locator('[data-task-id="switcher_middle"] .task-switcher-row-unseen'),
   ).toHaveCount(1);
   await expect(
-    dialog.locator('[data-thread-id="switcher_oldest"] .task-switcher-row-unseen'),
+    dialog.locator('[data-task-id="switcher_oldest"] .task-switcher-row-unseen'),
   ).toHaveCount(0);
   await expect(
-    dialog.locator('[data-thread-id="switcher_oldest"] .task-switcher-row-time'),
+    dialog.locator('[data-task-id="switcher_oldest"] .task-switcher-row-time'),
   ).toHaveCount(1);
 });
 
@@ -150,7 +150,7 @@ test("keeps running spinner phases through updates and reopening", { tag: "@serv
     expect(Number.parseFloat(phase.delay)).toBeGreaterThanOrEqual(-0.8);
   }
 
-  const row = dialog.locator('[data-thread-id="switcher_middle"]');
+  const row = dialog.locator('[data-task-id="switcher_middle"]');
   const retainedSpinner = await row.locator(".task-status-spinner").elementHandle();
   const updated = { ...tasks[1], title: "Renamed running task" };
   await page.evaluate((task) => {
@@ -512,15 +512,15 @@ test("lists pinned Tasks first, above a divider, each part by when it finished",
   await installSwitcherFixture(page, tasks);
   await page.route(/\/api\/tasks(?:\?|$)/, (route) => {
     const projection = activeTaskProjection(
-      tasks.filter((task) => !pinnedIds.includes(task.threadId)),
+      tasks.filter((task) => !pinnedIds.includes(task.taskId)),
     );
     return route.fulfill({
       json: {
         ...projection,
-        pinned: pinnedIds.map((threadId) => ({
+        pinned: pinnedIds.map((taskId) => ({
           sectionId: projection.sections[0].id,
           task: activeListTask(
-            tasks.find((task) => task.threadId === threadId),
+            tasks.find((task) => task.taskId === taskId),
           ),
         })),
       },
@@ -542,7 +542,7 @@ test("lists pinned Tasks first, above a divider, each part by when it finished",
         items.map((item) =>
           item.classList.contains("task-switcher-divider")
             ? "divider"
-            : item.dataset.threadId,
+            : item.dataset.taskId,
         )
       ),
   ).toEqual([
@@ -1159,7 +1159,7 @@ function switcherScrollSelector(page) {
   );
 }
 
-function switcherTask(threadId, title, {
+function switcherTask(taskId, title, {
   recencyMs,
   lastCompletedMs,
   state = canonicalTaskState("idle", { latestTurnStatus: "completed" }),
@@ -1167,8 +1167,8 @@ function switcherTask(threadId, title, {
   unseen = false,
 } = {}) {
   return {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...state,
     title,
     preview: `${title} preview`,
@@ -1223,15 +1223,15 @@ async function installSwitcherFixture(page, tasks, {
   });
   // Opening an unseen Task marks it seen, as the server does for a Task it has.
   await page.route(/\/api\/tasks\/([^/?]+)\/seen(?:\?|$)/, (route) => {
-    const threadId = new URL(route.request().url()).pathname.split("/").at(-2);
-    const task = tasks.find((candidate) => candidate.threadId === threadId);
+    const taskId = new URL(route.request().url()).pathname.split("/").at(-2);
+    const task = tasks.find((candidate) => candidate.taskId === taskId);
     return route.fulfill({ json: { ...task, unseen: false } });
   });
   await page.route(
     /\/api\/tasks\/(?!archived(?:[/?]|$))([^/?]+)(?:\?|$)/,
     (route) => {
-      const threadId = new URL(route.request().url()).pathname.split("/").at(-1);
-      const task = tasks.find((candidate) => candidate.threadId === threadId);
+      const taskId = new URL(route.request().url()).pathname.split("/").at(-1);
+      const task = tasks.find((candidate) => candidate.taskId === taskId);
       return route.fulfill({
         status: task ? 200 : 404,
         contentType: "application/json",
@@ -1245,7 +1245,7 @@ async function installSwitcherFixture(page, tasks, {
 
 function switcherTaskDetail(task) {
   return {
-    threadId: task.threadId,
+    taskId: task.taskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,

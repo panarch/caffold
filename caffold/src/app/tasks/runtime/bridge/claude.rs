@@ -648,7 +648,7 @@ mod tests {
                 else {
                     continue;
                 };
-                if sync.thread_id == SESSION
+                if sync.task_id == SESSION
                     && sync.detail.events.iter().any(|event| {
                         event.event_type == "assistant_message"
                             && event

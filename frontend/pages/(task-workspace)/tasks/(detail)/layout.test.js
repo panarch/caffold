@@ -242,7 +242,7 @@ test("keeps the open conversation scrollable while Review attaches and excludes 
   });
 
   owner.subject.selectTask("thread-a", { kind: "tasks", review: true });
-  owner.subject.observeTask({ threadId: "thread-a", task: { threadId: "thread-a" } });
+  owner.subject.observeTask({ taskId: "thread-a", task: { taskId: "thread-a" } });
   assert.deepEqual(owner.scrollSurfaceScope().surfaces, [conversationScroll]);
 
   owner.subject.selectTask("thread-a", { kind: "tasks", terminal: true });
@@ -286,7 +286,7 @@ test("delegates Scroll to the presented layout across Task and Section routes", 
   owner.subject.selectTask("thread-a", { kind: "tasks", review: true });
   assert.deepEqual(owner.scrollSurfaceScope().surfaces, []);
 
-  owner.subject.observeTask({ threadId: "thread-a", task: { threadId: "thread-a" } });
+  owner.subject.observeTask({ taskId: "thread-a", task: { taskId: "thread-a" } });
   owner.taskDetail.value.loading = false;
   assert.deepEqual(owner.scrollSurfaceScope().surfaces, [{ id: "review-tree" }]);
 
@@ -424,8 +424,8 @@ function taskOwner(state) {
 
 test("opening a Task presents its published snapshot once before activating Review", async () => {
   const calls = [];
-  const detail = { task: { threadId: "thread-a", title: "Loaded A", cwdPath: "src" } };
-  const snapshot = { threadId: "thread-a", task: detail.task };
+  const detail = { task: { taskId: "thread-a", title: "Loaded A", cwdPath: "src" } };
+  const snapshot = { taskId: "thread-a", task: detail.task };
   const child = {
     async open() {
       owner.taskSubjectSnapshot({ target: this, detail: snapshot, stopPropagation() {} });
@@ -451,7 +451,7 @@ test("opening a Task presents its published snapshot once before activating Revi
   });
 
   const result = await owner.open("thread-a", {
-    route: { kind: "tasks", threadId: "thread-a", review: true },
+    route: { kind: "tasks", taskId: "thread-a", review: true },
   });
   assert.equal(result, detail);
   assert.deepEqual(calls, ["Loaded A", "viewport", ["thread-a", "src"]]);
@@ -468,7 +468,7 @@ test("a Section activates with its own data and stays active when the previous T
     taskDetail: { value: {
       open: () => pendingTask.promise,
       deactivate() {
-        owner.taskSubjectSnapshot({ target: this, detail: { threadId: "thread-a", task: null }, stopPropagation() {} });
+        owner.taskSubjectSnapshot({ target: this, detail: { taskId: "thread-a", task: null }, stopPropagation() {} });
       },
       reconcileVisibleSurface: () => calls.push("departing Task"),
     } },
@@ -500,7 +500,7 @@ test("a Section activates with its own data and stays active when the previous T
 });
 
 test("binds the created Task before handing off its first prompt and keeps it when the URL opens", () => {
-  const created = { threadId: "new", task: { threadId: "new", title: "Created" } };
+  const created = { taskId: "new", task: { taskId: "new", title: "Created" } };
   const submission = { submissionId: "first", prompt: "Start here" };
   const calls = [];
   const child = {
@@ -521,11 +521,11 @@ test("binds the created Task before handing off its first prompt and keeps it wh
     activateSharedSurface() { calls.push(this.subject.presentedSurface); },
   });
   owner.subject.selectTask("previous", { kind: "tasks", review: true });
-  assert.equal(owner.adoptCreatedDetail({ threadId: "other", task: created.task }, submission), false);
+  assert.equal(owner.adoptCreatedDetail({ taskId: "other", task: created.task }, submission), false);
   assert.equal(owner.subject.identityKey, "task:previous");
   assert.equal(owner.adoptCreatedDetail(created, submission), true);
   assert.deepEqual(calls, ["Created", "conversation"]);
-  owner.prepare("new", { route: { kind: "tasks", threadId: "new", review: true } });
+  owner.prepare("new", { route: { kind: "tasks", taskId: "new", review: true } });
   assert.equal(owner.subject.canonicalTask, created.task);
   assert.equal(owner.subject.presentedSurface, "review");
   assert.deepEqual(calls, ["Created", "conversation", "prepare"]);
@@ -536,7 +536,7 @@ test("releasing a Task rejects the snapshot its child publishes during deactivat
   const child = {
     deactivate(options) {
       assert.equal(options.retainComposerDom, true);
-      owner.taskSubjectSnapshot({ target: this, detail: { threadId: "a", task: null }, stopPropagation() {} });
+      owner.taskSubjectSnapshot({ target: this, detail: { taskId: "a", task: null }, stopPropagation() {} });
     },
   };
   const owner = taskOwner({
@@ -549,7 +549,7 @@ test("releasing a Task rejects the snapshot its child publishes during deactivat
     activateSharedSurface() { calls.push("activate"); },
   });
   owner.subject.selectTask("a", { kind: "compare" });
-  owner.subject.observeTask({ threadId: "a", task: { threadId: "a" } });
+  owner.subject.observeTask({ taskId: "a", task: { taskId: "a" } });
   owner.deactivate({ retainComposerDom: true });
   assert.deepEqual(calls, ["deactivate"]);
   assert.equal(owner.subject.identity, null);
@@ -558,7 +558,7 @@ test("releasing a Task rejects the snapshot its child publishes during deactivat
 
 test("uses managed identity only as a header fallback and prefers canonical Detail", () => {
   const managed = {
-    threadId: "thread-a",
+    taskId: "thread-a",
     title: "Cached title",
     threadStatus: { type: "active", activeFlags: [] },
     worktree: { rootPath: "cached-worktree" },
@@ -571,7 +571,7 @@ test("uses managed identity only as a header fallback and prefers canonical Deta
   };
   const owner = taskOwner();
   owner.subject.selectTask("thread-a", { kind: "tasks", review: true });
-  owner.subject.observeTask({ threadId: "thread-a", task: null, transportState: "unavailable" });
+  owner.subject.observeTask({ taskId: "thread-a", task: null, transportState: "unavailable" });
   owner.subject.setListedTask({ task: managed, repository: true, pinned: true });
   const listedHeader = owner.headerSnapshot(owner.subject.presentedSurface);
   assert.equal(listedHeader.surface, "conversation");
@@ -583,7 +583,7 @@ test("uses managed identity only as a header fallback and prefers canonical Deta
   assert.equal(listedHeader.repositoryAvailable, false);
   assert.equal(listedHeader.terminalAvailable, false);
 
-  owner.subject.observeTask({ threadId: "thread-a", task: canonical });
+  owner.subject.observeTask({ taskId: "thread-a", task: canonical });
   const loadedHeader = owner.headerSnapshot(owner.subject.presentedSurface);
   assert.equal(loadedHeader.surface, "review");
   assert.equal(loadedHeader.summary.task, canonical);
@@ -594,7 +594,7 @@ test("uses managed identity only as a header fallback and prefers canonical Deta
 });
 
 test("only uses a listed Task while the route still identifies it and the Task is present", () => {
-  const managed = { threadId: "thread-a", title: "Notes" };
+  const managed = { taskId: "thread-a", title: "Notes" };
   const owner = taskOwner();
   owner.subject.selectTask("thread-a");
   owner.subject.setListedTask({ task: managed, repository: false, pinned: false });
@@ -602,10 +602,10 @@ test("only uses a listed Task while the route still identifies it and the Task i
   assert.equal(listed.summary.task, managed);
   assert.equal(listed.listedRepository, false);
 
-  owner.subject.observeTask({ threadId: "thread-a", absent: true, task: null });
+  owner.subject.observeTask({ taskId: "thread-a", absent: true, task: null });
   assert.equal(owner.headerSnapshot(owner.subject.presentedSurface), null);
 
-  owner.subject.observeTask({ threadId: "thread-a", absent: false, task: { ...managed, cwdPath: "Documents/notes", worktree: null } });
+  owner.subject.observeTask({ taskId: "thread-a", absent: false, task: { ...managed, cwdPath: "Documents/notes", worktree: null } });
   const loaded = owner.headerSnapshot(owner.subject.presentedSurface);
   assert.equal(loaded.repositoryAvailable, false);
   assert.equal(loaded.terminalAvailable, true);
@@ -628,14 +628,14 @@ test("tells the floating conversation whether Task Detail's record has the Task 
   // Task Detail's record decides, as it does for the header; the list's row
   // does not.
   owner.subject.selectTask("thread-a", { kind: "tasks", review: true });
-  owner.subject.observeTask({ threadId: "thread-a", task: { threadId: "thread-a", unseen: true } });
-  owner.subject.setListedTask({ task: { threadId: "thread-a", unseen: false }, repository: false, pinned: false });
+  owner.subject.observeTask({ taskId: "thread-a", task: { taskId: "thread-a", unseen: true } });
+  owner.subject.setListedTask({ task: { taskId: "thread-a", unseen: false }, repository: false, pinned: false });
   detailLayout.syncTaskPresentation.call(owner);
-  owner.subject.observeTask({ threadId: "thread-a", task: { threadId: "thread-a", unseen: false } });
-  owner.subject.setListedTask({ task: { threadId: "thread-a", unseen: true }, repository: false, pinned: false });
+  owner.subject.observeTask({ taskId: "thread-a", task: { taskId: "thread-a", unseen: false } });
+  owner.subject.setListedTask({ task: { taskId: "thread-a", unseen: true }, repository: false, pinned: false });
   detailLayout.syncTaskPresentation.call(owner);
   // Another Task's record says nothing about the Task now open.
-  owner.subject.observeTask({ threadId: "thread-b", task: { threadId: "thread-b", unseen: true } });
+  owner.subject.observeTask({ taskId: "thread-b", task: { taskId: "thread-b", unseen: true } });
   detailLayout.syncTaskPresentation.call(owner);
 
   assert.deepEqual(
@@ -687,7 +687,7 @@ test("a retained Section shortcut cannot open GitHub for a Task with the same ID
 test("the header toggle requests the Task terminal and the page returns Detail to its Review", () => {
   const requested = [];
   const activations = [];
-  const reviewRoute = { kind: "tasks", threadId: "thread-a", review: true, path: "planner.rs" };
+  const reviewRoute = { kind: "tasks", taskId: "thread-a", review: true, path: "planner.rs" };
   const page = { activate: (options) => activations.push(options) };
   const owner = taskOwner({
     hidden: false,
@@ -699,9 +699,9 @@ test("the header toggle requests the Task terminal and the page returns Detail t
   });
 
   owner.subject.selectTask("thread-a", reviewRoute);
-  owner.subject.observeTask({ threadId: "thread-a", task: { threadId: "thread-a", cwdPath: "projects/app" } });
+  owner.subject.observeTask({ taskId: "thread-a", task: { taskId: "thread-a", cwdPath: "projects/app" } });
   assert.equal(owner.toggleTerminal(), true);
-  assert.deepEqual(requested, [{ kind: "tasks", threadId: "thread-a", terminal: true }]);
+  assert.deepEqual(requested, [{ kind: "tasks", taskId: "thread-a", terminal: true }]);
   owner.prepare("thread-a", { route: requested[0] });
   owner.activateTerminal();
   assert.deepEqual(activations, [{
@@ -731,7 +731,7 @@ test("leaving Detail before the terminal opens lets a later visit resume it", ()
   });
 
   owner.subject.selectTask("thread-a");
-  const snapshot = { threadId: "thread-a", task: { threadId: "thread-a", cwdPath: "projects/app" } };
+  const snapshot = { taskId: "thread-a", task: { taskId: "thread-a", cwdPath: "projects/app" } };
   owner.subject.observeTask(snapshot);
   owner.toggleTerminal();
   owner.deactivate();
@@ -750,13 +750,13 @@ test("a hidden Detail or a Task without a writable directory cannot open its ter
   });
 
   owner.subject.selectTask("thread-a");
-  const task = { threadId: "thread-a", cwdPath: "projects/app" };
-  owner.subject.observeTask({ threadId: "thread-a", task });
+  const task = { taskId: "thread-a", cwdPath: "projects/app" };
+  owner.subject.observeTask({ taskId: "thread-a", task });
   assert.equal(owner.toggleTerminal(), false);
   owner.hidden = false;
-  owner.subject.observeTask({ threadId: "thread-a", task, workspaceAccess: { mode: "readOnly" } });
+  owner.subject.observeTask({ taskId: "thread-a", task, workspaceAccess: { mode: "readOnly" } });
   assert.equal(owner.toggleTerminal(), false);
-  owner.subject.observeTask({ threadId: "thread-a", task: { ...task, cwdPath: "" } });
+  owner.subject.observeTask({ taskId: "thread-a", task: { ...task, cwdPath: "" } });
   assert.equal(owner.toggleTerminal(), false);
   assert.deepEqual(requested, []);
 });

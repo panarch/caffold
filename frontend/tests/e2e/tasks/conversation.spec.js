@@ -30,11 +30,11 @@ test("shows a failed worktree follow-up and keeps the conversation available", {
   await installEventSourceMock(page);
   await mockAgentModels(page);
 
-  const threadId = "thread_worktree_follow_up";
+  const taskId = "thread_worktree_follow_up";
   const now = 1_767_300_000_000;
   const task = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Prepare the planning workspace",
     cwd: "frontend/tests/e2e/fixtures/home/.caffold-worktrees/plan",
@@ -44,10 +44,10 @@ test("shows a failed worktree follow-up and keeps the conversation available", {
     updatedMs: now + 1,
     recencyMs: now + 1,
   };
-  const prepared = extentEvent(threadId, now, 0, "The worktree is ready.");
+  const prepared = extentEvent(taskId, now, 0, "The worktree is ready.");
   const detail = {
     task,
-    threadId,
+    taskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -64,27 +64,27 @@ test("shows a failed worktree follow-up and keeps the conversation available", {
     if (request.method() === "GET" && segments.length === 2) {
       return route.fulfill({ json: activeTaskProjection([task]) });
     }
-    if (request.method() === "GET" && segments.length === 3 && segments[2] === threadId) {
+    if (request.method() === "GET" && segments.length === 3 && segments[2] === taskId) {
       return route.fulfill({ json: detail });
     }
     return route.continue();
   });
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, detail);
   const conversation = page.locator("caffold-conversation");
   await expect(conversation.getByText("Starting the follow-up in the worktree…")).toBeVisible();
   await expect(page.getByRole("button", { name: "Stop current turn" })).toBeEnabled();
 
-  await page.evaluate(({ threadId, task }) => {
-    const source = window.__caffoldTaskSse.source(threadId);
+  await page.evaluate(({ taskId, task }) => {
+    const source = window.__caffoldTaskSse.source(taskId);
     source.emit("task-state", {
       task,
-      threadId,
+      taskId,
       revision: 2,
       workspaceAccess: { mode: "readWrite" },
       worktreeContinuation: { status: "failed", message: "The agent did not confirm the new directory." },
     });
-  }, { threadId, task });
+  }, { taskId, task });
   await expect(conversation.getByRole("alert")).toContainText(
     "The agent did not confirm the new directory.",
   );
@@ -104,11 +104,11 @@ test("keeps a large task usable while conversation history is loading", { tag: "
   await installEventSourceMock(page);
   await mockAgentModels(page);
 
-  const threadId = "thread_large_history";
+  const taskId = "thread_large_history";
   const now = 1_767_300_000_000;
   const task = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Large task history",
     preview: "Most recent response",
@@ -145,7 +145,7 @@ test("keeps a large task usable while conversation history is loading", { tag: "
     if (
       request.method() === "GET" &&
       segments.length === 3 &&
-      segments[2] === threadId
+      segments[2] === taskId
     ) {
       return route.fulfill({
         contentType: "application/json",
@@ -155,7 +155,7 @@ test("keeps a large task usable while conversation history is loading", { tag: "
     return route.continue();
   });
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, pendingDetail);
   const tasksPage = page.locator("caffold-tasks-page");
   await expect(tasksPage.locator(".task-detail-heading h2")).toContainText(
@@ -187,7 +187,7 @@ test("keeps a large task usable while conversation history is loading", { tag: "
     events: [
       {
         id: "event_user",
-        threadId,
+        taskId,
         type: "user_message",
         summary: "User prompt",
         payload: { text: "Load the recent history" },
@@ -195,7 +195,7 @@ test("keeps a large task usable while conversation history is loading", { tag: "
       },
       {
         id: "event_assistant",
-        threadId,
+        taskId,
         type: "assistant_message",
         summary: "Assistant response",
         payload: { text: "Recent history is ready." },
@@ -203,28 +203,28 @@ test("keeps a large task usable while conversation history is loading", { tag: "
       },
     ],
   };
-  await page.evaluate(({ threadId, canonicalDetail }) => {
+  await page.evaluate(({ taskId, canonicalDetail }) => {
     const source = window.__caffoldMockEventSources.find((candidate) =>
-      candidate.url.includes(`/api/tasks/${threadId}/stream`),
+      candidate.url.includes(`/api/tasks/${taskId}/stream`),
     );
     source.emit("task-sync", {
-      threadId,
+      taskId,
       revision: canonicalDetail.revision,
       detail: canonicalDetail,
       reason: "initial",
     });
-  }, { threadId, canonicalDetail });
+  }, { taskId, canonicalDetail });
 
   await expect(loadingText).toBeHidden();
   await expect(tasksPage.getByText("Recent history is ready.")).toBeVisible();
   await expect(composer).toHaveValue("Keep this draft while history arrives");
 });
-async function openBoundedExtentTask(page, { threadId, title, now, events }) {
+async function openBoundedExtentTask(page, { taskId, title, now, events }) {
   await installEventSourceMock(page);
   await mockAgentModels(page);
   const task = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("active", { latestTurnStatus: "inProgress" }),
     title,
     preview: "Working",
@@ -238,7 +238,7 @@ async function openBoundedExtentTask(page, { threadId, title, now, events }) {
     lastEventSummary: "Assistant response",
   };
   const detail = {
-    threadId,
+    taskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -258,12 +258,12 @@ async function openBoundedExtentTask(page, { threadId, title, now, events }) {
         body: JSON.stringify(activeTaskProjection([task])),
       });
     }
-    if (request.method() === "GET" && segments.length === 3 && segments[2] === threadId) {
+    if (request.method() === "GET" && segments.length === 3 && segments[2] === taskId) {
       return route.fulfill({ contentType: "application/json", body: JSON.stringify(detail) });
     }
     return route.continue();
   });
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, detail);
   await expect
     .poll(() => page.evaluate(() => window.__caffoldMockEventSources.length))
@@ -271,10 +271,10 @@ async function openBoundedExtentTask(page, { threadId, title, now, events }) {
   return { task, detail };
 }
 
-function extentEvent(threadId, now, offset, text) {
+function extentEvent(taskId, now, offset, text) {
   return {
     id: `event_extent_${offset}`,
-    threadId,
+    taskId,
     type: "assistant_message",
     summary: "Assistant response",
     payload: { turnId: "turn-extent", itemId: `item-${offset}`, text, phase: "final" },
@@ -282,15 +282,15 @@ function extentEvent(threadId, now, offset, text) {
   };
 }
 
-async function emitTaskStream(page, threadId, name, payload) {
+async function emitTaskStream(page, taskId, name, payload) {
   await page.evaluate(
-    ({ threadId, name, payload }) => {
+    ({ taskId, name, payload }) => {
       const source = window.__caffoldMockEventSources.find((candidate) =>
-        candidate.url.includes(`/api/tasks/${threadId}/stream`),
+        candidate.url.includes(`/api/tasks/${taskId}/stream`),
       );
       source.emit(name, payload);
     },
-    { threadId, name, payload },
+    { taskId, name, payload },
   );
 }
 
@@ -300,15 +300,15 @@ for (const delivery of [
   ["Detail", "POST", "SSE"], ["Detail", "SSE", "POST"],
 ]) {
   test(`keeps a confirmed question before its answer with ${delivery.join(" / ")}`, { tag: "@server-changes" }, async ({ page }, testInfo) => {
-    const threadId = "thread-confirmed-order";
+    const taskId = "thread-confirmed-order";
     const now = Date.now() - 10_000;
     const question = {
-      id: "confirmed-question", threadId, type: "user_message", summary: "User prompt",
+      id: "confirmed-question", taskId, type: "user_message", summary: "User prompt",
       payload: { turnId: "turn-extent", itemId: "question", text: "A question while working" },
       position: { anchorMs: now, index: 2 }, observedMs: now + 2,
     };
     const answer = {
-      id: "final-answer", threadId, type: "assistant_message", summary: "Final answer",
+      id: "final-answer", taskId, type: "assistant_message", summary: "Final answer",
       payload: { turnId: "turn-extent", itemId: "answer", text: "The answer to that question", phase: "final" },
       position: { anchorMs: now, index: 3 }, observedMs: now + 3,
     };
@@ -317,12 +317,12 @@ for (const delivery of [
     let requestStarted;
     const started = new Promise((resolve) => { requestStarted = resolve; });
     const { detail } = await openBoundedExtentTask(page, {
-      threadId, now, title: "Question and answer ordering", events: [],
+      taskId, now, title: "Question and answer ordering", events: [],
     });
-    await page.route(`**/api/tasks/${threadId}/prompts`, async (route) => {
+    await page.route(`**/api/tasks/${taskId}/prompts`, async (route) => {
       requestStarted();
       await postGate;
-      await route.fulfill({ json: { threadId, turnId: "turn-extent", userMessageId: "question", steered: true } });
+      await route.fulfill({ json: { taskId, turnId: "turn-extent", userMessageId: "question", steered: true } });
     });
     const composer = page.locator('.task-follow-up-form textarea[name="prompt"]');
     await composer.fill(question.payload.text);
@@ -335,17 +335,17 @@ for (const delivery of [
     await expect(bubble).toContainText("Sending");
     const sentRow = await bubble.elementHandle();
     // The answer can arrive while the POST still has not supplied prompt identity.
-    await emitTaskStream(page, threadId, "task-event", { threadId, revision: 2, eventRevision: 2, event: answer });
+    await emitTaskStream(page, taskId, "task-event", { taskId, revision: 2, eventRevision: 2, event: answer });
     for (const source of delivery) {
       if (source === "POST") {
-        const response = page.waitForResponse((response) => response.url().endsWith(`/api/tasks/${threadId}/prompts`));
+        const response = page.waitForResponse((response) => response.url().endsWith(`/api/tasks/${taskId}/prompts`));
         releasePost();
         await response;
       } else if (source === "SSE") {
-        await emitTaskStream(page, threadId, "task-event", { threadId, revision: 3, eventRevision: 3, event: question });
+        await emitTaskStream(page, taskId, "task-event", { taskId, revision: 3, eventRevision: 3, event: question });
       } else {
-        await emitTaskStream(page, threadId, "task-sync", {
-          threadId, revision: 4, reason: "canonical", detail: {
+        await emitTaskStream(page, taskId, "task-sync", {
+          taskId, revision: 4, reason: "canonical", detail: {
             ...detail, revision: 4, eventRevision: 4, events: [question, answer],
             eventsRange: positionSpan([question, answer], { open: true }),
           },
@@ -368,18 +368,18 @@ for (const delivery of [
 }
 
 test("an older page can confirm a sent prompt in its existing row", { tag: "@server-changes" }, async ({ page }) => {
-  const threadId = "thread-paged-prompt";
+  const taskId = "thread-paged-prompt";
   const now = 1_767_310_000_000;
   const { detail } = await openBoundedExtentTask(page, {
-    threadId, title: "Paged prompt", now, events: [],
+    taskId, title: "Paged prompt", now, events: [],
   });
   const question = {
-    id: "paged-prompt", threadId, type: "user_message",
+    id: "paged-prompt", taskId, type: "user_message",
     payload: { turnId: "turn-extent", itemId: "question", text: "Continue working" },
     position: { anchorMs: now, index: 0 },
   };
-  await page.route(`**/api/tasks/${threadId}/prompts`, (route) => route.fulfill({
-    json: { threadId, turnId: "turn-extent", userMessageId: "question", steered: true },
+  await page.route(`**/api/tasks/${taskId}/prompts`, (route) => route.fulfill({
+    json: { taskId, turnId: "turn-extent", userMessageId: "question", steered: true },
   }));
   const prompt = page.getByRole("textbox", { name: "Follow-up prompt" });
   await prompt.fill(question.payload.text);
@@ -387,15 +387,15 @@ test("an older page can confirm a sent prompt in its existing row", { tag: "@ser
   const syncing = page.getByText("Accepted - syncing...", { exact: true });
   await expect(syncing).toBeVisible();
 
-  const answer = extentEvent(threadId, now, 1, "The answer arrived first.");
-  await page.route(`**/api/tasks/${threadId}?cursor=before-answer`, (route) => route.fulfill({
+  const answer = extentEvent(taskId, now, 1, "The answer arrived first.");
+  await page.route(`**/api/tasks/${taskId}?cursor=before-answer`, (route) => route.fulfill({
     json: {
       ...detail, revision: 3, eventRevision: 3, events: [question],
       eventsRange: { from: null, to: question.position },
     },
   }));
-  await emitTaskStream(page, threadId, "task-sync", {
-    threadId, revision: 2, reason: "canonical", detail: {
+  await emitTaskStream(page, taskId, "task-sync", {
+    taskId, revision: 2, reason: "canonical", detail: {
       ...detail, revision: 2, eventRevision: 2, events: [answer],
       eventsRange: { from: answer.position, to: null }, eventsPage: { nextCursor: "before-answer" },
     },
@@ -405,8 +405,8 @@ test("an older page can confirm a sent prompt in its existing row", { tag: "@ser
   await expect(syncing).toBeHidden();
   await expect(page.getByRole("listitem").filter({ hasText: question.payload.text })).toHaveCount(1);
 
-  await emitTaskStream(page, threadId, "task-sync", {
-    threadId, revision: 4, reason: "canonical", detail: {
+  await emitTaskStream(page, taskId, "task-sync", {
+    taskId, revision: 4, reason: "canonical", detail: {
       ...detail, revision: 4, eventRevision: 4, events: [question, answer],
       eventsRange: { from: question.position, to: null },
     },
@@ -418,15 +418,15 @@ test("an older page can confirm a sent prompt in its existing row", { tag: "@ser
 test("keeps events seen before a bounded snapshot's extent when that snapshot arrives", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const threadId = "thread_bounded_extent";
+  const taskId = "thread_bounded_extent";
   const now = 1_767_310_000_000;
   const [first, second, third] = [
-    extentEvent(threadId, now, 0, "Start the long turn"),
-    extentEvent(threadId, now, 1, "Step one done"),
-    extentEvent(threadId, now, 2, "Step two done"),
+    extentEvent(taskId, now, 0, "Start the long turn"),
+    extentEvent(taskId, now, 1, "Step one done"),
+    extentEvent(taskId, now, 2, "Step two done"),
   ];
   const { task } = await openBoundedExtentTask(page, {
-    threadId,
+    taskId,
     title: "Bounded extent",
     now,
     events: [first, second, third],
@@ -434,16 +434,16 @@ test("keeps events seen before a bounded snapshot's extent when that snapshot ar
   const tasksPage = page.locator("caffold-tasks-page");
   await expect(tasksPage).toContainText("Step two done");
 
-  const fourth = extentEvent(threadId, now, 3, "Step three done");
-  const fifth = extentEvent(threadId, now, 4, "Step four done");
-  await emitTaskStream(page, threadId, "task-event", {
-    threadId,
+  const fourth = extentEvent(taskId, now, 3, "Step three done");
+  const fifth = extentEvent(taskId, now, 4, "Step four done");
+  await emitTaskStream(page, taskId, "task-event", {
+    taskId,
     revision: 2,
     eventRevision: 2,
     event: fourth,
   });
-  await emitTaskStream(page, threadId, "task-event", {
-    threadId,
+  await emitTaskStream(page, taskId, "task-event", {
+    taskId,
     revision: 3,
     eventRevision: 3,
     event: fifth,
@@ -453,13 +453,13 @@ test("keeps events seen before a bounded snapshot's extent when that snapshot ar
   // The backend bounds this snapshot to the newest events: it owns the
   // projection from the fourth event onward and says nothing about the rest.
   const fourthFinal = { ...fourth, payload: { ...fourth.payload, text: "Step three done, final" } };
-  const sixth = extentEvent(threadId, now, 5, "Step five done");
-  await emitTaskStream(page, threadId, "task-sync", {
-    threadId,
+  const sixth = extentEvent(taskId, now, 5, "Step five done");
+  await emitTaskStream(page, taskId, "task-sync", {
+    taskId,
     revision: 4,
     reason: "app-server-notification",
     detail: {
-      threadId,
+      taskId,
       syncState: "ready",
       revision: 4,
       eventRevision: 4,
@@ -482,15 +482,15 @@ test("keeps events seen before a bounded snapshot's extent when that snapshot ar
 test("drops a retained event that a snapshot omits inside its extent", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const threadId = "thread_extent_deletion";
+  const taskId = "thread_extent_deletion";
   const now = 1_767_320_000_000;
   const [first, second, third] = [
-    extentEvent(threadId, now, 0, "Start the turn"),
-    extentEvent(threadId, now, 1, "Kept step"),
-    extentEvent(threadId, now, 2, "Withdrawn step"),
+    extentEvent(taskId, now, 0, "Start the turn"),
+    extentEvent(taskId, now, 1, "Kept step"),
+    extentEvent(taskId, now, 2, "Withdrawn step"),
   ];
   const { task } = await openBoundedExtentTask(page, {
-    threadId,
+    taskId,
     title: "Extent deletion",
     now,
     events: [first, second, third],
@@ -498,13 +498,13 @@ test("drops a retained event that a snapshot omits inside its extent", { tag: "@
   const tasksPage = page.locator("caffold-tasks-page");
   await expect(tasksPage).toContainText("Withdrawn step");
 
-  const fourth = extentEvent(threadId, now, 3, "Newest step");
-  await emitTaskStream(page, threadId, "task-sync", {
-    threadId,
+  const fourth = extentEvent(taskId, now, 3, "Newest step");
+  await emitTaskStream(page, taskId, "task-sync", {
+    taskId,
     revision: 2,
     reason: "app-server-notification",
     detail: {
-      threadId,
+      taskId,
       syncState: "ready",
       revision: 2,
       eventRevision: 2,
@@ -527,11 +527,11 @@ test("loads older collapsed work without a scrollbar and waits for each requeste
 }, testInfo) => {
   await installEventSourceMock(page, { autoOpen: true });
   await mockAgentModels(page);
-  const threadId = "thread_short_collapsed_history";
+  const taskId = "thread_short_collapsed_history";
   const now = 1_767_100_000_000;
   const task = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Collapsed history",
     preview: "Done.",
@@ -544,7 +544,7 @@ test("loads older collapsed work without a scrollbar and waits for each requeste
   };
   const event = (index, type, payload) => ({
     id: `short_history_${index}`,
-    threadId,
+    taskId,
     type,
     summary: type,
     payload: { turnId: "short-history-turn", ...payload },
@@ -563,7 +563,7 @@ test("loads older collapsed work without a scrollbar and waits for each requeste
     event(101, "turn_completed", { status: "completed" }),
   ];
   const detail = (events, nextCursor, revision) => ({
-    threadId,
+    taskId,
     task,
     revision,
     eventRevision: revision,
@@ -594,7 +594,7 @@ test("loads older collapsed work without a scrollbar and waits for each requeste
   });
 
   try {
-    await page.goto(`/tasks/${threadId}?cwd=src`);
+    await page.goto(`/tasks/${taskId}?cwd=src`);
     await emitTaskDetailBootstrap(page, latestDetail);
     const conversation = page.locator("caffold-conversation");
     const history = conversation.locator("caffold-older-history");
@@ -623,8 +623,8 @@ test("loads older collapsed work without a scrollbar and waits for each requeste
       const events = latestEvents.map((entry) => entry.type === "assistant_message"
         ? { ...entry, payload: { ...entry.payload, text: `Done. Updated ${revision}.` } }
         : entry);
-      await emitTaskStream(page, threadId, "task-sync", {
-        threadId,
+      await emitTaskStream(page, taskId, "task-sync", {
+        taskId,
         revision,
         reason: "canonical-sync",
         detail: detail(events, "older-1", revision),
@@ -700,12 +700,12 @@ test("keeps the visible conversation anchor while loading older events by cursor
     registryKey: "__taskEventSources",
   });
   await mockAgentModels(page);
-  const threadId = "thread_cursor_fixture";
+  const taskId = "thread_cursor_fixture";
   const detailCursors = [];
   const now = 1_767_100_000_000;
   const task = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("notLoaded"),
     title: "Long running thread",
     preview: "Latest answer",
@@ -718,7 +718,7 @@ test("keeps the visible conversation anchor while loading older events by cursor
   };
   const eventRecord = (id, type, summary, payload, offset) => ({
     id,
-    threadId,
+    taskId,
     type,
     summary,
     payload,
@@ -848,7 +848,7 @@ test("keeps the visible conversation anchor while loading older events by cursor
   await expect(taskRow).not.toContainText("notLoaded");
   await taskRow.click();
   await emitTaskDetailBootstrap(page, {
-    threadId,
+    taskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -866,12 +866,12 @@ test("keeps the visible conversation anchor while loading older events by cursor
     .poll(() => page.evaluate(() => window.__taskEventSources.length))
     .toBeGreaterThan(0);
   await page.evaluate(
-    ({ threadId, task }) => {
+    ({ taskId, task }) => {
       const source = window.__taskEventSources.find((candidate) =>
-        candidate.url.includes(`/api/tasks/${threadId}/stream`),
+        candidate.url.includes(`/api/tasks/${taskId}/stream`),
       );
       source.emit("task-sync", {
-        threadId,
+        taskId,
         revision: 2,
         reason: "session-bootstrap",
         detail: {
@@ -888,7 +888,7 @@ test("keeps the visible conversation anchor while loading older events by cursor
         },
       });
     },
-    { threadId, task },
+    { taskId, task },
   );
   await expect(tasksPage.locator(".task-load-older")).toHaveCount(1);
   await expect
@@ -936,7 +936,7 @@ test("keeps the visible conversation anchor while loading older events by cursor
       .getByRole("link", { name: "Older source" }),
   ).toHaveAttribute(
     "href",
-    `/tasks/${threadId}/review?nav=files&view=source&file=older.rs&line=7`,
+    `/tasks/${taskId}/review?nav=files&view=source&file=older.rs&line=7`,
   );
   await expect
     .poll(async () => {
@@ -1009,11 +1009,11 @@ test("keeps the latest conversation when older history times out", { tag: "@all-
 }) => {
   await installEventSourceMock(page, { autoOpen: true });
   await mockAgentModels(page);
-  const threadId = "thread_history_timeout_fixture";
+  const taskId = "thread_history_timeout_fixture";
   const now = 1_767_300_000_000;
   const task = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle"),
     title: "Preserve latest task history",
     preview: "Latest canonical response",
@@ -1026,7 +1026,7 @@ test("keeps the latest conversation when older history times out", { tag: "@all-
   };
   const latestEvents = Array.from({ length: 12 }, (_, index) => ({
     id: `event_latest_timeout_${index}`,
-    threadId,
+    taskId,
     type: index % 2 === 0 ? "user_message" : "assistant_message",
     summary: index % 2 === 0 ? "User prompt" : "Assistant response",
     payload: {
@@ -1035,7 +1035,7 @@ test("keeps the latest conversation when older history times out", { tag: "@all-
     position: { anchorMs: now + index, index: 0 },
   }));
   const latestDetail = {
-    threadId,
+    taskId,
     revision: 1,
     eventRevision: 1,
     task,
@@ -1072,7 +1072,7 @@ test("keeps the latest conversation when older history times out", { tag: "@all-
           events: [
             {
               id: "event_older_recovered",
-              threadId,
+              taskId,
               type: "user_message",
               summary: "User prompt",
               payload: { text: "Recovered older prompt." },
@@ -1091,7 +1091,7 @@ test("keeps the latest conversation when older history times out", { tag: "@all-
     });
   });
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, latestDetail);
   const tasksPage = page.locator("caffold-tasks-page");
   const conversation = tasksPage.locator(".task-conversation-scroll");
@@ -1124,11 +1124,11 @@ test("renders normalized Codex user messages instead of raw ambient context", { 
   await installEventSourceMock(page, { autoOpen: true });
   await mockAgentModels(page);
 
-  const threadId = "thread_normalized_user_message";
+  const taskId = "thread_normalized_user_message";
   const now = 1_767_190_400_000;
   const task = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Normalized user message",
     preview: "Only this request should be visible.",
@@ -1160,7 +1160,7 @@ test("renders normalized Codex user messages instead of raw ambient context", { 
     events: [
       {
         id: "event_normalized_user_prompt",
-        threadId,
+        taskId,
         type: "user_message",
         summary: "User prompt",
         payload: {
@@ -1183,11 +1183,11 @@ test("renders normalized Codex user messages instead of raw ambient context", { 
       body: JSON.stringify(activeTaskProjection([task])),
     }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(detail) }),
   );
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, detail);
   const tasksPage = page.locator("caffold-tasks-page");
   await expect(tasksPage).toContainText("Only this request should be visible.");
@@ -1200,12 +1200,12 @@ test("orders separate turns by message chronology when a newer start marker is s
   await installEventSourceMock(page, { autoOpen: true });
   await mockAgentModels(page);
 
-  const threadId = "thread_cross_turn_chronology";
+  const taskId = "thread_cross_turn_chronology";
   const oldMs = 1_767_192_000_000;
   const newMs = oldMs + 7 * 24 * 60 * 60 * 1_000;
   const task = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Cross-turn chronology",
     preview: "New answer",
@@ -1219,11 +1219,11 @@ test("orders separate turns by message chronology when a newer start marker is s
   };
   const event = (id, type, anchorMs, turnId, text = null, index = 0) => ({
     id,
-    threadId,
+    taskId,
     type,
     summary: type,
     payload: {
-      threadId,
+      taskId,
       turnId,
       ...(text === null ? {} : { text }),
       ...(type === "turn_completed" ? { status: "completed" } : {}),
@@ -1255,7 +1255,7 @@ test("orders separate turns by message chronology when a newer start marker is s
     event("new-completed", "turn_completed", newMs + 1_000, "turn-new"),
   ];
   const detail = {
-    threadId,
+    taskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -1276,14 +1276,14 @@ test("orders separate turns by message chronology when a newer start marker is s
       body: JSON.stringify(activeTaskProjection([task])),
     }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({
       contentType: "application/json",
       body: JSON.stringify(detail),
     }),
   );
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, detail);
   const messages = page.locator(
     ".task-conversation .task-message, .task-conversation .task-assistant-message",
@@ -1305,13 +1305,13 @@ test("keeps cross-turn work chronological and the active status at the timeline 
   });
   await mockAgentModels(page);
 
-  const threadId = "thread_cross_turn_work_chronology";
+  const taskId = "thread_cross_turn_work_chronology";
   const activeTurnId = "turn-A";
   const foreignTurnId = "turn-B";
   const now = 1_767_192_000_000;
   const activeTask = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("active", {
       turnId: activeTurnId,
       startedAtMs: now,
@@ -1329,10 +1329,10 @@ test("keeps cross-turn work chronological and the active status at the timeline 
   };
   const event = (id, type, anchorMs, turnId, payload = {}) => ({
     id,
-    threadId,
+    taskId,
     type,
     summary: type,
-    payload: { threadId, turnId, ...payload },
+    payload: { taskId, turnId, ...payload },
     position: { anchorMs, index: 0 },
   });
   const user = event("event_user_a", "user_message", now, activeTurnId, {
@@ -1388,14 +1388,14 @@ test("keeps cross-turn work chronological and the active status at the timeline 
       body: JSON.stringify(activeTaskProjection([activeTask])),
     }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({
       contentType: "application/json",
       body: JSON.stringify(activeDetail),
     }),
   );
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, activeDetail);
   const tasksPage = page.locator("caffold-tasks-page");
   await expect(tasksPage).toContainText("Keep cross-turn work in order.");
@@ -1416,24 +1416,24 @@ test("keeps cross-turn work chronological and the active status at the timeline 
       }),
     );
   const emitTaskSync = (detail, revision) =>
-    page.evaluate(({ threadId, detail, revision }) => {
+    page.evaluate(({ taskId, detail, revision }) => {
       const source = window.__crossTurnChronologySources.find((candidate) =>
-        candidate.url.includes(`/api/tasks/${threadId}/stream`),
+        candidate.url.includes(`/api/tasks/${taskId}/stream`),
       );
-      source.emit("task-sync", { threadId, revision, detail });
-    }, { threadId, detail, revision });
+      source.emit("task-sync", { taskId, revision, detail });
+    }, { taskId, detail, revision });
   const emitTaskEvent = (entry, revision) =>
-    page.evaluate(({ threadId, entry, revision }) => {
+    page.evaluate(({ taskId, entry, revision }) => {
       const source = window.__crossTurnChronologySources.find((candidate) =>
-        candidate.url.includes(`/api/tasks/${threadId}/stream`),
+        candidate.url.includes(`/api/tasks/${taskId}/stream`),
       );
       source.emit("task-event", {
-        threadId,
+        taskId,
         revision,
         eventRevision: revision,
         event: entry,
       });
-    }, { threadId, entry, revision });
+    }, { taskId, entry, revision });
 
   expect(await visibleTimelineOrder()).toEqual([
     "event_user_a",
@@ -1547,12 +1547,12 @@ test("keeps task event chronology stable through approval, completion, and reloa
   });
   await mockAgentModels(page);
 
-  const threadId = "thread_event_chronology";
+  const taskId = "thread_event_chronology";
   const turnId = "turn_event_chronology";
   const now = 1_767_192_000_000;
   const task = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("active", {
       turnId,
       startedAtMs: now,
@@ -1570,10 +1570,10 @@ test("keeps task event chronology stable through approval, completion, and reloa
   };
   const event = (id, type, anchorMs, payload = {}) => ({
     id,
-    threadId,
+    taskId,
     type,
     summary: type,
-    payload: { threadId, turnId, ...payload },
+    payload: { taskId, turnId, ...payload },
     position: { anchorMs, index: 0 },
   });
   const user = event("event_user", "user_message", now, {
@@ -1671,7 +1671,7 @@ test("keeps task event chronology stable through approval, completion, and reloa
   let detailTask = task;
   let detailRevision = 1;
   const currentDetail = () => ({
-    threadId,
+    taskId,
     revision: detailRevision,
     eventRevision: detailRevision,
     task: detailTask,
@@ -1681,14 +1681,14 @@ test("keeps task event chronology stable through approval, completion, and reloa
     pendingApprovals: [],
   });
 
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({
       contentType: "application/json",
       body: JSON.stringify(currentDetail()),
     }),
   );
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, currentDetail());
   const tasksPage = page.locator("caffold-tasks-page");
   await expect(tasksPage).toContainText("I found the ordering boundary.");
@@ -1697,24 +1697,24 @@ test("keeps task event chronology stable through approval, completion, and reloa
     .toBeGreaterThan(0);
 
   const emitTaskEvent = (entry, revision) =>
-    page.evaluate(({ threadId, entry, revision }) => {
+    page.evaluate(({ taskId, entry, revision }) => {
       const source = window.__taskEventSources.find((candidate) =>
-        candidate.url.includes(`/api/tasks/${threadId}/stream`),
+        candidate.url.includes(`/api/tasks/${taskId}/stream`),
       );
       source.emit("task-event", {
-        threadId,
+        taskId,
         revision,
         eventRevision: revision,
         event: entry,
       });
-    }, { threadId, entry, revision });
+    }, { taskId, entry, revision });
   const emitTaskSync = (detail, revision) =>
-    page.evaluate(({ threadId, detail, revision }) => {
+    page.evaluate(({ taskId, detail, revision }) => {
       const source = window.__taskEventSources.find((candidate) =>
-        candidate.url.includes(`/api/tasks/${threadId}/stream`),
+        candidate.url.includes(`/api/tasks/${taskId}/stream`),
       );
-      source.emit("task-sync", { threadId, revision, detail });
-    }, { threadId, detail, revision });
+      source.emit("task-sync", { taskId, revision, detail });
+    }, { taskId, detail, revision });
   const visibleEventOrder = () =>
     tasksPage.locator(".task-conversation").evaluate((conversation) =>
       [...conversation.children]
@@ -1925,11 +1925,11 @@ test("keeps task conversation scroll anchored during live updates", { tag: ["@al
   });
 
   await mockAgentModels(page);
-  const threadId = "thread_scroll_fixture";
+  const taskId = "thread_scroll_fixture";
   const now = 1_767_200_000_000;
   const task = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("active", { latestTurnStatus: "inProgress" }),
     title: "Scroll fixture",
     preview: "Latest answer",
@@ -1942,7 +1942,7 @@ test("keeps task conversation scroll anchored during live updates", { tag: ["@al
   };
   const eventRecord = (id, type, summary, payload, offset) => ({
     id,
-    threadId,
+    taskId,
     type,
     summary,
     payload,
@@ -1961,7 +1961,7 @@ test("keeps task conversation scroll anchored during live updates", { tag: ["@al
     ),
   );
   const taskDetail = {
-    threadId,
+    taskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -2008,7 +2008,7 @@ test("keeps task conversation scroll anchored during live updates", { tag: ["@al
     });
   });
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, taskDetail);
   const tasksPage = page.locator("caffold-tasks-page");
   const scroller = tasksPage.locator(".task-conversation-scroll");
@@ -2021,17 +2021,17 @@ test("keeps task conversation scroll anchored during live updates", { tag: ["@al
   expect(taskDetailReadRequests).toBe(0);
 
   await page.evaluate(
-    ({ threadId, now }) => {
+    ({ taskId, now }) => {
       const taskSource = window.__taskEventSources.find((source) =>
-        source.url.includes(`/api/tasks/${threadId}/stream`),
+        source.url.includes(`/api/tasks/${taskId}/stream`),
       );
       taskSource.emit("task-event", {
-        threadId,
+        taskId,
         revision: 2,
         eventRevision: 2,
         event: {
           id: "event_live_bottom",
-          threadId,
+          taskId,
           type: "assistant_message",
           summary: "Assistant response",
           payload: {
@@ -2042,7 +2042,7 @@ test("keeps task conversation scroll anchored during live updates", { tag: ["@al
         },
       });
     },
-    { threadId, now },
+    { taskId, now },
   );
   const liveAnswer = scroller.locator('[data-event-id="event_live_bottom"]');
   await expect(liveAnswer).toContainText("Live answer at the bottom.");
@@ -2058,17 +2058,17 @@ test("keeps task conversation scroll anchored during live updates", { tag: ["@al
     return row.getBoundingClientRect().top;
   });
   await page.evaluate(
-    ({ threadId, now }) => {
+    ({ taskId, now }) => {
       const taskSource = window.__taskEventSources.find((source) =>
-        source.url.includes(`/api/tasks/${threadId}/stream`),
+        source.url.includes(`/api/tasks/${taskId}/stream`),
       );
       taskSource.emit("task-event", {
-        threadId,
+        taskId,
         revision: 3,
         eventRevision: 3,
         event: {
           id: "event_live_preserve",
-          threadId,
+          taskId,
           type: "assistant_message",
           summary: "Assistant response",
           payload: {
@@ -2079,24 +2079,24 @@ test("keeps task conversation scroll anchored during live updates", { tag: ["@al
         },
       });
     },
-    { threadId, now },
+    { taskId, now },
   );
   await expect(tasksPage).toContainText("Live answer while reading older content.");
   await expect.poll(async () => Math.abs(await topOfFirstRow() - firstRowBeforeAppend)).toBeLessThanOrEqual(1);
   const readsBeforeBurst = taskDetailReadRequests;
   await page.evaluate(
-    ({ threadId, now }) => {
+    ({ taskId, now }) => {
       const taskSource = window.__taskEventSources.find((source) =>
-        source.url.includes(`/api/tasks/${threadId}/stream`),
+        source.url.includes(`/api/tasks/${taskId}/stream`),
       );
       for (let index = 0; index < 3; index += 1) {
         taskSource.emit("task-event", {
-          threadId,
+          taskId,
           revision: 4 + index,
           eventRevision: 4 + index,
           event: {
             id: `event_burst_${index}`,
-            threadId,
+            taskId,
             type: "assistant_message",
             summary: "Assistant response",
             payload: {
@@ -2108,7 +2108,7 @@ test("keeps task conversation scroll anchored during live updates", { tag: ["@al
         });
       }
     },
-    { threadId, now },
+    { taskId, now },
   );
   await expect(tasksPage).toContainText("Burst update 3");
   await page.waitForTimeout(100);
@@ -2124,12 +2124,12 @@ test("keeps task conversation scroll anchored during live updates", { tag: ["@al
     },
     400,
   );
-  await page.evaluate(({ threadId, taskDetail, canonicalEvent }) => {
+  await page.evaluate(({ taskId, taskDetail, canonicalEvent }) => {
     const taskSource = window.__taskEventSources.find((source) =>
-      source.url.includes(`/api/tasks/${threadId}/stream`),
+      source.url.includes(`/api/tasks/${taskId}/stream`),
     );
     taskSource.emit("task-sync", {
-      threadId,
+      taskId,
       revision: 7,
       reason: "external-update",
       detail: {
@@ -2139,21 +2139,21 @@ test("keeps task conversation scroll anchored during live updates", { tag: ["@al
         events: [...taskDetail.events, canonicalEvent],
       },
     });
-  }, { threadId, taskDetail, canonicalEvent });
+  }, { taskId, taskDetail, canonicalEvent });
   await expect(tasksPage).toContainText("Synced from an external Codex process.");
   expect(taskDetailReadRequests).toBe(readsBeforeBurst);
 
-  await page.evaluate(({ threadId, taskDetail }) => {
+  await page.evaluate(({ taskId, taskDetail }) => {
     const taskSource = window.__taskEventSources.find((source) =>
-      source.url.includes(`/api/tasks/${threadId}/stream`),
+      source.url.includes(`/api/tasks/${taskId}/stream`),
     );
     taskSource.emit("task-event", {
-      threadId,
+      taskId,
       revision: 6,
       eventRevision: 6,
       event: {
         id: "event_stale_revision",
-        threadId,
+        taskId,
         type: "assistant_message",
         summary: "Assistant response",
         payload: { turnId: "turn_stale", text: "Stale event must stay hidden." },
@@ -2161,7 +2161,7 @@ test("keeps task conversation scroll anchored during live updates", { tag: ["@al
       },
     });
     taskSource.emit("task-sync", {
-      threadId,
+      taskId,
       revision: 6,
       reason: "stale-test",
       detail: {
@@ -2172,7 +2172,7 @@ test("keeps task conversation scroll anchored during live updates", { tag: ["@al
           ...taskDetail.events,
           {
             id: "snapshot_stale_revision",
-            threadId,
+            taskId,
             type: "assistant_message",
             summary: "Assistant response",
             payload: {
@@ -2184,7 +2184,7 @@ test("keeps task conversation scroll anchored during live updates", { tag: ["@al
         ],
       },
     });
-  }, { threadId, taskDetail });
+  }, { taskId, taskDetail });
   await expect(tasksPage).not.toContainText("Stale event must stay hidden.");
   await expect(tasksPage).not.toContainText("Stale snapshot must stay hidden.");
 });

@@ -27,7 +27,7 @@ function snapshot(overrides = {}) {
       name: "/repo/alpha",
       repository: true,
       recovery: false,
-      tasks: [{ threadId: "thread-a" }, { threadId: "thread-b" }],
+      tasks: [{ taskId: "thread-a" }, { taskId: "thread-b" }],
     },
     selectedSectionId: "",
     selectedTaskId: "",
@@ -106,7 +106,7 @@ test("draws a header that folds the Section, a New Task button that opens it and
     html(sectionHost({
       snapshot: snapshot({
         reorderMode: "tasks",
-        section: { ...snapshot().section, tasks: [{ threadId: "thread-a", unseen: true }] },
+        section: { ...snapshot().section, tasks: [{ taskId: "thread-a", unseen: true }] },
       }),
       folded: true,
     })),
@@ -144,7 +144,7 @@ test("draws a header that folds the Section, a New Task button that opens it and
         id: "pinned",
         repository: false,
         pinned: true,
-        tasks: [{ threadId: "thread-a" }],
+        tasks: [{ taskId: "thread-a" }],
       },
     }),
   }));
@@ -155,10 +155,10 @@ test("draws a header that folds the Section, a New Task button that opens it and
 
 test("a folded header shows the first unseen finish, or else the most pressing state", () => {
   const tasks = [
-    { threadId: "thread-a", threadStatus: { type: "active", activeFlags: [] } },
-    { threadId: "thread-b", threadStatus: { type: "idle" }, unseen: true },
+    { taskId: "thread-a", threadStatus: { type: "active", activeFlags: [] } },
+    { taskId: "thread-b", threadStatus: { type: "idle" }, unseen: true },
     {
-      threadId: "thread-c",
+      taskId: "thread-c",
       threadStatus: { type: "active", activeFlags: ["waitingOnApproval"] },
     },
   ];
@@ -186,7 +186,7 @@ test("a folded header shows the first unseen finish, or else the most pressing s
   });
   assert.equal(pressing.foldedMark(pressing.snapshot.section).values[0], tasks[2], "approval comes before running");
   assert.doesNotMatch(
-    draw([{ threadId: "thread-a", threadStatus: { type: "idle" } }]),
+    draw([{ taskId: "thread-a", threadStatus: { type: "idle" } }]),
     /task-repository-mark/,
   );
   assert.doesNotMatch(
@@ -231,7 +231,7 @@ test("takes the fold this browser stored, and unfolds when the selected Task com
     ...moved,
     section: {
       ...moved.section,
-      tasks: [...moved.section.tasks, { threadId: "thread-z" }],
+      tasks: [...moved.section.tasks, { taskId: "thread-z" }],
     },
   });
   assert.equal(section.folded, false, "the selected Task moved in");

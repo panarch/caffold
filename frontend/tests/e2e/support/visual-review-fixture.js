@@ -68,11 +68,11 @@ export async function openVisualReview(
   const scenario = await installVisualChanges(page, failingBlobs);
   const taskScenario = await installTaskLoopFixture(page);
   await taskScenario.seedCompletedTask();
-  await page.goto(`/tasks/${taskScenario.threadId}`);
+  await page.goto(`/tasks/${taskScenario.taskId}`);
   const tasksPage = page.locator("caffold-tasks-page");
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
   await page.goto(
-    `/tasks/${taskScenario.threadId}/review?view=${view}&file=${encodeURIComponent(file)}`,
+    `/tasks/${taskScenario.taskId}/review?view=${view}&file=${encodeURIComponent(file)}`,
   );
   return {
     ...scenario,

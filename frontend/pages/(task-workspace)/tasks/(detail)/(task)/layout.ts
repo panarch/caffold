@@ -105,7 +105,7 @@ type TaskPanePresentation =
 // The route Detail opened a Task on.
 interface TaskRoute {
   kind: string;
-  threadId?: string;
+  taskId?: string;
   review?: unknown;
   browser?: boolean;
   terminal?: unknown;
@@ -121,7 +121,7 @@ interface ActionState {
 // read, its live connection, whether it is absent, where it works, and its
 // Archive and pin requests.
 export interface TaskSubjectSnapshot {
-  threadId: string;
+  taskId: string;
   browserPrepared: boolean;
   workspaceAccess?: TaskDetail["workspaceAccess"];
   task: Task | null;
@@ -182,7 +182,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   loading = false;
   private selectedTaskId = "";
   private liveUpdates: WorkspaceLiveUpdates | null = null;
-  private managedTask: { threadId: string; title?: string } | null = null;
+  private managedTask: { taskId: string; title?: string } | null = null;
   private missingSectionId = "";
   private readonly detailSession: TaskDetailSession = new TaskDetailSession({
     subscribe: (taskId, listener) => {
@@ -207,7 +207,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   private restoreStateValue: ActionState = { loading: false, error: null };
   private absentTaskTitle = "";
   // The conversation pane once drawn: the Task and surface it last showed.
-  private pane: { threadId: string; view: TaskDetailView } | null = null;
+  private pane: { taskId: string; view: TaskDetailView } | null = null;
   private presentation: TaskPanePresentation = "waiting";
   private readonly conversationPane = new DrawnRef<CaffoldConversationPane>(
     this,
@@ -357,7 +357,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   detailSnapshot(): TaskSubjectSnapshot {
     const task = this.metadata.current?.task ?? null;
     return {
-      threadId: this.selectedTaskId,
+      taskId: this.selectedTaskId,
       task: task && taskIdOf(task) === this.selectedTaskId ? task : null,
       transportState: this.detailSession.state,
       absent: Boolean(this.detailSession.absence),
@@ -646,7 +646,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     if (taskWorkBlocksArchive(this.metadata.current?.task)) return;
     const request = this.archive.start(this.selectedTaskId, confirmation);
     if (!request) return;
-    const { threadId: taskId, expectedWorktreeId } = request;
+    const { taskId, expectedWorktreeId } = request;
     this.draw();
     let task: ArchivedTask;
     try {
@@ -785,7 +785,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     this.requestUpdate();
   }
 
-  setManagedTask(task: { threadId: string; title?: string } | null) {
+  setManagedTask(task: { taskId: string; title?: string } | null) {
     this.managedTask = task;
     this.requestUpdate();
   }
@@ -819,7 +819,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   hasSelectedTaskDetail() {
     return Boolean(
       this.selectedTaskId &&
-        this.metadata.current?.task?.threadId === this.selectedTaskId,
+        this.metadata.current?.task?.taskId === this.selectedTaskId,
     );
   }
 
@@ -834,7 +834,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     this.presentation = this.panePresentation();
     const task = this.metadata.current?.task;
     if (this.presentation === "pane" && task) {
-      this.pane = { threadId: taskIdOf(task), view: this.shownView };
+      this.pane = { taskId: taskIdOf(task), view: this.shownView };
     }
   }
 
@@ -852,7 +852,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       pane &&
       html`<div
         class="task-detail"
-        data-thread-id=${pane.threadId}
+        data-task-id=${pane.taskId}
         data-task-detail-view=${pane.view}
         ?hidden=${!showPane}
       >
@@ -895,7 +895,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       const archive = this.archive.snapshot;
       return {
         kind: "load-error",
-        threadId: this.selectedTaskId,
+        taskId: this.selectedTaskId,
         title:
           taskIdOf(this.managedTask) === this.selectedTaskId
             ? this.managedTask?.title
@@ -997,7 +997,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       return;
     }
     event.stopPropagation();
-    if (event.detail.threadId !== this.selectedTaskId) return;
+    if (event.detail.taskId !== this.selectedTaskId) return;
     this.detailLoadError = event.detail.error as TaskResponseError;
     this.loading = false;
     this.draw();
@@ -1017,7 +1017,7 @@ function taskDetailSurface(
   route: TaskRoute | null | undefined,
   taskId: string,
 ): TaskDetailView {
-  if (route?.threadId !== taskId) {
+  if (route?.taskId !== taskId) {
     return "conversation";
   }
   const domain = routeDomain(route);

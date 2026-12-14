@@ -245,7 +245,7 @@ test("Section New shows its fixed directory where New Task shows the field", { t
 
   const task = {
     id: "thread_directory_section",
-    threadId: "thread_directory_section",
+    taskId: "thread_directory_section",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Section Task",
     cwd: `${HOME}/Workspace/rust/codger`,

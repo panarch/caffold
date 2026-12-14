@@ -13,7 +13,7 @@ import { inlineIcon } from "#components/icons.js";
 import styles from "./suggested-prompts.css.js";
 
 export interface SuggestedPromptIntentDetail {
-  threadId: string;
+  taskId: string;
   prompt: string;
 }
 
@@ -33,7 +33,7 @@ interface SuggestedPrompt {
 @customElement("caffold-assistant-message-suggested-prompts")
 export class CaffoldAssistantMessageSuggestedPrompts extends CaffoldElement {
   @property({ attribute: false })
-  accessor threadId = "";
+  accessor taskId = "";
   @property({ attribute: false })
   accessor prompts: TaskEventPayload["suggestedPrompts"] = [];
   @property({ attribute: false })
@@ -103,7 +103,7 @@ export class CaffoldAssistantMessageSuggestedPrompts extends CaffoldElement {
         {
           bubbles: true,
           composed: true,
-          detail: { threadId: this.threadId, prompt: chosen.prompt },
+          detail: { taskId: this.taskId, prompt: chosen.prompt },
         },
       ),
     );

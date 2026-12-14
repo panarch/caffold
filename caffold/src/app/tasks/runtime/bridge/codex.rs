@@ -281,7 +281,7 @@ mod tests {
             .expect("item notification publishes a Task event")
             .expect("Task event channel remains open")
             .event;
-        assert_eq!(event.thread_id, thread_id);
+        assert_eq!(event.task_id, thread_id);
         assert_eq!(event.event_type, "reasoning");
 
         let signal = tokio::time::timeout(Duration::from_secs(1), signals.recv())

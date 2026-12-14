@@ -230,7 +230,7 @@ caffold-app-shell
 ```
 
 Task Workspace stays mounted while Tasks switches among home, Global New, Task
-Detail, and Section Detail. A Task `threadId` or Managed Section ID is the
+Detail, and Section Detail. A Task `taskId` or Managed Section ID is the
 subject identity throughout shared child transitions.
 
 ## App Shell
@@ -569,7 +569,7 @@ owns:
 The Bot navigator reads the ordered list from `GET /api/bots` and accepts
 `bot-list-snapshot` events through the workspace live gateway. Its selection,
 reorder target, links and deletion use `botId`. The Bots page resolves the
-selected row to a `threadId` for the detail subscription, browser stream,
+selected row to a `taskId` for the detail subscription, browser stream,
 attachments and prompt submission. New Bot owns a separate Composer draft.
 
 Each detail owns a `TaskDetailSession`. It passes updates to its conversation
@@ -1533,7 +1533,7 @@ infer source ownership, status, cwd, or conversation lineage.
 
 Common Detail's private `layout/subject.ts` owns the selection. It distinguishes
 no selection, a pending Task, a Task with canonical detail, an absent Task,
-and a Section. Every Task snapshot carries the selected thread ID, including
+and a Section. Every Task snapshot carries the selected Task ID, including
 an empty or absent snapshot. A matching list entry can supply a pending
 Task's header. Only its own session can supply detail or confirm absence.
 Creation binds the new ID before handing its detail and first prompt to the
@@ -2486,7 +2486,7 @@ Task's Playwright CLI configuration file. The first setup publishes the
 change to viewers of the Task. The popover takes this value when it opens so
 the link and its Action Hint have a stable place for that opening.
 
-`/tasks/{threadId}/browser` opens the viewer inside Task Detail. The viewer
+`/tasks/{taskId}/browser` opens the viewer inside Task Detail. The viewer
 replaces the shared header and has no side pane. The workspace keeps the
 person's saved navigator width and collapse choice. The viewer shows the
 current frame's origin as selectable text. Only the Copy button in the
@@ -2626,7 +2626,7 @@ the subject or shared child, and Git and GitHub select their domain-local
 modes and leaves. Each screen requests a route and leaves the history
 decision to the App Shell's navigation owner.
 
-Task-scoped Git/GitHub routes always carry `threadId` and never route `cwd`.
+Task-scoped Git/GitHub routes always carry `taskId` and never route `cwd`.
 Section routes carry a Managed Section ID in the root query and resolve
 repository context from the navigator projection. See
 [Navigation Routing](navigation.md) for exact route and Back contracts.

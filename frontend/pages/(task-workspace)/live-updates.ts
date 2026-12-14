@@ -419,7 +419,7 @@ export class WorkspaceLiveUpdates {
       taskDetail: taskDetail
         ? {
             generation: taskDetail.generation,
-            threadId: taskDetail.context,
+            taskId: taskDetail.context,
           }
         : null,
       watches: [...this.watchBindings.values()]

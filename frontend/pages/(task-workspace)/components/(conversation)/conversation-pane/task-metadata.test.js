@@ -4,10 +4,10 @@ import { TaskMetadataState } from "./task-metadata.js";
 
 test("current detail and streamed settings follow the same Task revision", () => {
   const metadata = new TaskMetadataState();
-  const task = { threadId: "a", title: "Original", activeTurn: null };
+  const task = { taskId: "a", title: "Original", activeTurn: null };
   const access = { mode: "readWrite" };
   const detail = { task, revision: 3, browserPrepared: false, workspaceAccess: access, model: "first", historyLoading: true };
-  assert.equal(metadata.applyState({ threadId: "a", task, revision: 8 }), false);
+  assert.equal(metadata.applyState({ taskId: "a", task, revision: 8 }), false);
   assert.equal(metadata.current, null);
   assert.equal(metadata.revisionFor("a"), 0);
 
@@ -16,17 +16,17 @@ test("current detail and streamed settings follow the same Task revision", () =>
   assert.equal(metadata.revisionFor("a"), 3);
 
   const first = metadata.current;
-  assert.equal(metadata.applyState({ threadId: "b", task: { threadId: "b" }, revision: 7 }), false);
+  assert.equal(metadata.applyState({ taskId: "b", task: { taskId: "b" }, revision: 7 }), false);
   assert.equal(metadata.current, first);
   assert.equal(metadata.revisionFor("b"), 0);
-  assert.equal(metadata.applyState({ threadId: "a", task: null, revision: 8 }), false);
+  assert.equal(metadata.applyState({ taskId: "a", task: null, revision: 8 }), false);
   assert.equal(metadata.current, first);
   assert.equal(metadata.revisionFor("a"), 3);
 
   const active = { ...task, title: "Running", activeTurn: { id: "turn" } };
   const state = {
     browserPrepared: true,
-    threadId: "a", revision: 5, task: active, provider: "codex", permissionMode: "alwaysAsk",
+    taskId: "a", revision: 5, task: active, provider: "codex", permissionMode: "alwaysAsk",
     model: "second", reasoningEffort: "high", speed: "fast", context: { usedTokens: 25, windowTokens: 100 },
     commands: [{ name: "compact", description: "Free up context", argumentHint: null }],
   };
@@ -62,12 +62,12 @@ test("current detail and streamed settings follow the same Task revision", () =>
 
 test("an unversioned response can update the detail without lowering its revision", () => {
   const metadata = new TaskMetadataState();
-  const task = { threadId: "a", title: "Read" };
+  const task = { taskId: "a", title: "Read" };
   metadata.applyDetail({ task, revision: 2 }, 10);
   assert.equal(metadata.revisionFor("a"), 10);
   assert.equal(metadata.current.revision, 2);
 
-  assert.equal(metadata.applyState({ threadId: "a", task, model: "stream" }), true);
+  assert.equal(metadata.applyState({ taskId: "a", task, model: "stream" }), true);
   assert.equal(metadata.current.model, "stream");
   assert.equal(metadata.revisionFor("a"), 10);
   assert.equal(metadata.applyDetail({ task, revision: 0, model: "read" }), true);
@@ -79,12 +79,12 @@ test("an unversioned response can update the detail without lowering its revisio
 
 test("a history page or an older read seeds a missing detail without replacing current settings", () => {
   const metadata = new TaskMetadataState();
-  const detail = { task: { threadId: "a", title: "Previous title" }, revision: 20 };
+  const detail = { task: { taskId: "a", title: "Previous title" }, revision: 20 };
   metadata.seedIfMissing(detail);
   assert.deepEqual(metadata.current, detail);
   assert.equal(metadata.revisionFor("a"), 0);
 
-  const latest = { task: { threadId: "a", title: "Current title" }, revision: 5 };
+  const latest = { task: { taskId: "a", title: "Current title" }, revision: 5 };
   assert.equal(metadata.applyDetail(latest), true);
   const current = metadata.current;
   metadata.seedIfMissing(detail);
@@ -95,12 +95,12 @@ test("a history page or an older read seeds a missing detail without replacing c
   assert.equal(metadata.current, current);
   metadata.retainFor("b");
   assert.equal(metadata.current, null);
-  const taskB = { task: { threadId: "b" }, revision: 2 };
+  const taskB = { task: { taskId: "b" }, revision: 2 };
   assert.equal(metadata.applyDetail(taskB), true);
   assert.equal(metadata.revisionFor("b"), 2);
   metadata.retainFor("a");
   assert.equal(metadata.current, null);
-  const oldRead = { task: { threadId: "a", title: "Older read" }, revision: 4 };
+  const oldRead = { task: { taskId: "a", title: "Older read" }, revision: 4 };
   assert.equal(metadata.applyDetail(oldRead), false);
   assert.deepEqual(metadata.current, oldRead);
   assert.equal(metadata.revisionFor("a"), 5);
@@ -111,15 +111,15 @@ test("a history page or an older read seeds a missing detail without replacing c
 
 test("a loading reconnect keeps the readable Task while its revision starts again", () => {
   const metadata = new TaskMetadataState();
-  metadata.applyDetail({ task: { threadId: "b" }, revision: 15 });
+  metadata.applyDetail({ task: { taskId: "b" }, revision: 15 });
   metadata.retainFor("a");
-  const loading = { threadId: "a", task: null, revision: 2 };
+  const loading = { taskId: "a", task: null, revision: 2 };
   assert.equal(metadata.keepsReadableOnBootstrap("a", loading), false);
-  const readable = { task: { threadId: "a", title: "Readable" }, revision: 12 };
+  const readable = { task: { taskId: "a", title: "Readable" }, revision: 12 };
   metadata.applyDetail(readable);
   const current = metadata.current;
   assert.equal(metadata.keepsReadableOnBootstrap("a", readable), false);
-  assert.equal(metadata.keepsReadableOnBootstrap("b", { threadId: "b", task: null }), false);
+  assert.equal(metadata.keepsReadableOnBootstrap("b", { taskId: "b", task: null }), false);
   assert.equal(metadata.keepsReadableOnBootstrap("a", loading), true);
 
   metadata.restartRevision("a", loading.revision);

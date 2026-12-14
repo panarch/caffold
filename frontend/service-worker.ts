@@ -1205,11 +1205,11 @@ async function showTaskNotification(
   if (!notice) {
     return;
   }
-  const { threadId, botId } = payload;
-  if (threadId !== undefined && botId !== undefined) return;
+  const { taskId, botId } = payload;
+  if (taskId !== undefined && botId !== undefined) return;
   const route =
     botId === undefined
-      ? conversationRoute("tasks", threadId)
+      ? conversationRoute("tasks", taskId)
       : conversationRoute("bots", botId);
   if (!route) {
     return;

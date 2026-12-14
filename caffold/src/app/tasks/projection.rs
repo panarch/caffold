@@ -18,7 +18,7 @@ pub(in crate::app) struct TaskRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(in crate::app::tasks) bot_id: Option<String>,
     pub(in crate::app::tasks) id: String,
-    pub(in crate::app::tasks) thread_id: String,
+    pub(in crate::app::tasks) task_id: String,
     pub(in crate::app::tasks) conversation_available: bool,
     pub(in crate::app::tasks) title: String,
     pub(in crate::app::tasks) preview: String,
@@ -76,7 +76,7 @@ pub(in crate::app::tasks) fn task_record_from_conversation(
     events: &[TaskEventRecord],
     resolved_cwd: Option<&ResolvedTaskCwd>,
 ) -> TaskRecord {
-    let thread_id = conversation.id.as_str();
+    let task_id = conversation.id.as_str();
     let cwd = conversation.cwd.clone();
     let title = conversation_display_name(conversation);
     let preview = conversation.preview.clone();
@@ -87,8 +87,8 @@ pub(in crate::app::tasks) fn task_record_from_conversation(
         .or_else(|| non_empty_string(Some(&preview)));
     TaskRecord {
         bot_id: None,
-        id: thread_id.to_string(),
-        thread_id: thread_id.to_string(),
+        id: task_id.to_string(),
+        task_id: task_id.to_string(),
         conversation_available: true,
         title,
         preview,
@@ -954,7 +954,7 @@ mod tests {
                 "turn_completed",
                 "Turn completed",
                 Some(json!({
-                    "threadId": "thread_1",
+                    "taskId": "thread_1",
                     "turnId": "turn_1",
                     "status": "completed"
                 })),
@@ -965,7 +965,7 @@ mod tests {
                 "thread_status_changed",
                 "thread_status_changed",
                 "Thread idle",
-                Some(json!({ "threadId": "thread_1", "status": "idle" })),
+                Some(json!({ "taskId": "thread_1", "status": "idle" })),
                 4,
             ),
         ];
@@ -1003,7 +1003,7 @@ mod tests {
                 "turn_completed",
                 "Turn completed",
                 Some(json!({
-                    "threadId": "thread_1",
+                    "taskId": "thread_1",
                     "turnId": "turn_1",
                     "status": "completed"
                 })),
@@ -1014,7 +1014,7 @@ mod tests {
                 "thread_status_changed",
                 "thread_status_changed",
                 "Thread idle",
-                Some(json!({ "threadId": "thread_1", "status": "idle" })),
+                Some(json!({ "taskId": "thread_1", "status": "idle" })),
                 3,
             ),
         ];

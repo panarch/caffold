@@ -25,7 +25,7 @@ test("previews only standalone Markdown pictures and follows links around the ot
   });
   await scenario.seedCompletedTask();
   scenario.events = scenario.events.filter((event) => event.id !== "event_11_duplicate");
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
   const markdown = page.locator(".task-assistant-message caffold-markdown");
   const button = markdown.getByRole("button", { name: "Preview Sketch" });
   const host = page.locator("caffold-tasks-page > caffold-image-preview-dialog");
@@ -67,7 +67,7 @@ test("previews only standalone Markdown pictures and follows links around the ot
   await expect(source).not.toHaveAttribute("target");
   const start = await page.evaluate(() => performance.timeOrigin);
   await activateActionHint(page, /Open Source$/);
-  await expect(page).toHaveURL(`/tasks/${scenario.threadId}/review?nav=files&view=source&file=planner.rs`);
+  await expect(page).toHaveURL(`/tasks/${scenario.taskId}/review?nav=files&view=source&file=planner.rs`);
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(start);
   await expect(dialog).toBeHidden();
 });
@@ -142,7 +142,7 @@ test("keeps one sent-image dialog stable through live conversation updates", { t
 }) => {
   const scenario = await installTaskLoopFixture(page);
   await scenario.seedCompletedTask();
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
 
   const tasksPage = page.locator("caffold-tasks-page");
   const dialogHost = tasksPage.locator(
@@ -229,7 +229,7 @@ test("says a sent picture is loading until it is drawn, in the list and in the p
     await pictureGate;
     return route.fallback();
   });
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
 
   const tasksPage = page.locator("caffold-tasks-page");
   // The prompt's second picture is a file the server holds; the first is
@@ -278,7 +278,7 @@ test("renders and previews assistant-generated images after history reload", { t
       "generated_image",
       "Image generated",
       {
-        threadId: scenario.threadId,
+        taskId: scenario.taskId,
         turnId: "turn_1",
         itemId: "image_1",
         status: "completed",
@@ -291,7 +291,7 @@ test("renders and previews assistant-generated images after history reload", { t
   ];
   let generatedImageRequests = 0;
   await page.route(
-    `/api/tasks/${scenario.threadId}/generated-images/image_1`,
+    `/api/tasks/${scenario.taskId}/generated-images/image_1`,
     (route) => {
       generatedImageRequests += 1;
       return route.fulfill({
@@ -304,7 +304,7 @@ test("renders and previews assistant-generated images after history reload", { t
     },
   );
 
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
   const tasksPage = page.locator("caffold-tasks-page");
   const preview = tasksPage.getByRole("button", {
     name: "Preview Generated image.png",
@@ -477,24 +477,24 @@ async function expectPreviewContained(dialogHost, { portrait = false } = {}) {
 
 async function emitTaskSync(page, scenario, revision) {
   await page.evaluate(
-    ({ detail, threadId, revision }) => {
+    ({ detail, taskId, revision }) => {
       const source = window.__caffoldMockEventSources.find(
         (candidate) =>
-          candidate.url === `/api/tasks/${threadId}/stream` &&
+          candidate.url === `/api/tasks/${taskId}/stream` &&
           candidate.readyState !== 2,
       );
       if (!source) {
-        throw new Error(`Task detail stream not found for ${threadId}`);
+        throw new Error(`Task detail stream not found for ${taskId}`);
       }
       source.emit("task-sync", {
-        threadId,
+        taskId,
         revision,
         reason: "image-preview-stability",
         detail,
       });
     },
     {
-      threadId: scenario.threadId,
+      taskId: scenario.taskId,
       revision,
       detail: scenario.detailResponse({ revision }),
     },

@@ -465,7 +465,7 @@ export function optimisticUserMessageEvent(
   ];
   return {
     id: `local:user:${taskId}:${requestId}:${anchorMs}`,
-    threadId: taskId,
+    taskId,
     type: "user_message",
     summary: translate(copy.userPrompt),
     payload: {
@@ -494,7 +494,7 @@ export function eventIdentityKey(event: TaskEvent | null | undefined) {
   }
 
   const payload = event.payload ?? {};
-  const taskId = event.threadId ?? payload.threadId ?? "";
+  const taskId = event.taskId ?? payload.taskId ?? "";
 
   // An approval names the item it is asking about, but it is not that item:
   // the question and the work are two entries, and answering one of them is

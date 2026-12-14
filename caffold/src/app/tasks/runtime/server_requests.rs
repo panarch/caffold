@@ -951,7 +951,7 @@ mod tests {
         .await;
 
         let event = receiver.recv().await.unwrap().event;
-        assert_eq!(event.thread_id, "thread_1");
+        assert_eq!(event.task_id, "thread_1");
         assert_eq!(event.event_type, "approval_requested");
         assert_eq!(
             event.payload.as_ref().unwrap()["turnId"],
@@ -1057,7 +1057,7 @@ mod tests {
             payload,
             json!({
                 "kind": "actionRequired",
-                "threadId": "thread_1",
+                "taskId": "thread_1",
                 "taskName": "Review Web Push",
                 "tag": payload["tag"],
             }),

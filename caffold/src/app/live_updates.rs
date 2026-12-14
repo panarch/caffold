@@ -155,11 +155,11 @@ impl SubscriptionSnapshot {
             ));
         }
         if self.task_detail.as_ref().is_some_and(|subscription| {
-            subscription.thread_id.trim().is_empty()
-                || subscription.thread_id.trim() != subscription.thread_id
+            subscription.task_id.trim().is_empty()
+                || subscription.task_id.trim() != subscription.task_id
         }) {
             return Err(invalid_subscriptions(
-                "Task Detail requires a canonical thread ID",
+                "Task Detail requires a canonical Task ID",
             ));
         }
         if self.watches.len() > MAX_WATCH_SUBSCRIPTIONS {
@@ -189,7 +189,7 @@ struct ChannelSubscription {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct TaskDetailSubscription {
     generation: u64,
-    thread_id: String,
+    task_id: String,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -326,7 +326,7 @@ impl LiveSession {
                 self.spawn(spawn_task_detail(
                     self.task_source.clone(),
                     subscription.generation,
-                    subscription.thread_id.trim().to_string(),
+                    subscription.task_id.trim().to_string(),
                 ))
             });
             self.desired_task_detail = subscriptions.task_detail;
@@ -1152,7 +1152,7 @@ mod tests {
             bot_list: None,
             task_detail: Some(TaskDetailSubscription {
                 generation: 7,
-                thread_id: "thread-a".to_string(),
+                task_id: "thread-a".to_string(),
             }),
             watches: vec![
                 WatchSubscription {
@@ -1172,7 +1172,7 @@ mod tests {
             .expect("complete subscription state is valid");
 
         let mut invalid = valid.clone();
-        invalid.task_detail.as_mut().unwrap().thread_id.clear();
+        invalid.task_detail.as_mut().unwrap().task_id.clear();
         assert!(invalid.validate().is_err());
         invalid = valid.clone();
         invalid.control_revision = 0;
@@ -1214,7 +1214,7 @@ mod tests {
             bot_list: None,
             task_detail: Some(TaskDetailSubscription {
                 generation: 1,
-                thread_id: " thread-a".to_string(),
+                task_id: " thread-a".to_string(),
             }),
             watches: vec![WatchSubscription {
                 subscription_id: "watch".to_string(),

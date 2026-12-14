@@ -15,17 +15,17 @@ globalThis.window = { location: { origin: "http://caffold.test" } };
 test("the Task header opens its conversation or chooses a first Review from its worktree", () => {
   const subject = new DetailSubject();
   subject.selectTask("alpha");
-  assert.deepEqual(routeForView(subject, "conversation"), { kind: "tasks", threadId: "alpha" });
+  assert.deepEqual(routeForView(subject, "conversation"), { kind: "tasks", taskId: "alpha" });
 
-  subject.observeTask({ threadId: "alpha", task: { threadId: "alpha", cwdPath: "src" } });
+  subject.observeTask({ taskId: "alpha", task: { taskId: "alpha", cwdPath: "src" } });
   assert.deepEqual(routeForView(subject, "working"), {
-    kind: "tasks", threadId: "alpha", review: true, reviewScope: "working",
+    kind: "tasks", taskId: "alpha", review: true, reviewScope: "working",
     reviewNavigator: "files", reviewViewer: "source", path: "", baseRef: "",
   });
 
-  subject.observeTask({ threadId: "alpha", task: { threadId: "alpha", worktree: { rootPath: "work/alpha" } } });
+  subject.observeTask({ taskId: "alpha", task: { taskId: "alpha", worktree: { rootPath: "work/alpha" } } });
   assert.deepEqual(routeForView(subject, "branch"), {
-    kind: "tasks", threadId: "alpha", review: true, reviewScope: "branch",
+    kind: "tasks", taskId: "alpha", review: true, reviewScope: "branch",
     reviewNavigator: "changes", reviewViewer: "diff", path: "", baseRef: "",
   });
 });
@@ -34,7 +34,7 @@ test("a Task reopens its cached Review file, line and search when the header cha
   const subject = new DetailSubject();
   subject.selectTask("alpha");
   const saved = {
-    kind: "tasks", threadId: "alpha", review: true, reviewScope: "branch",
+    kind: "tasks", taskId: "alpha", review: true, reviewScope: "branch",
     reviewNavigator: "files", reviewViewer: "source", path: "../shared.rs",
     line: 17, baseRef: "origin/main", reviewFind: "definitions", reviewFindAt: "lib.rs:5:2",
   };
@@ -50,14 +50,14 @@ test("a Section Review file and name search round trip through the Section addre
   const subject = new DetailSubject();
   subject.selectSection({ id: "alpha", name: "repo", repository: true });
   const chosen = {
-    kind: "tasks", threadId: "section:alpha", review: true, reviewScope: "branch",
+    kind: "tasks", taskId: "section:alpha", review: true, reviewScope: "branch",
     reviewNavigator: "files", reviewViewer: "source", path: "/shared/lib.rs",
     line: 11, baseRef: "origin/main", reviewFind: "references", reviewFindAt: "src/a.rs:7:3",
   };
   const address = routeFromReview(subject, chosen);
   assert.equal(address.sectionId, "alpha");
   assert.equal(address.sectionSurface, "review");
-  assert.equal(address.threadId, "");
+  assert.equal(address.taskId, "");
   const reloaded = parseRoute(routeUrl(address));
   subject.selectSection(subject.section, reloaded);
   assert.deepEqual(routeForChild(subject), chosen);
@@ -79,7 +79,7 @@ test("a Section outside Git opens Review on its folder's files while the folder 
   );
   // A Review it left keeps its place.
   const saved = {
-    kind: "tasks", threadId: "section:alpha", review: true,
+    kind: "tasks", taskId: "section:alpha", review: true,
     reviewNavigator: "files", reviewViewer: "preview", path: "README.md",
   };
   assert.equal(
@@ -94,17 +94,17 @@ test("a Section outside Git opens Review on its folder's files while the folder 
 test("a Task PR file uses its own checkout once in each direction", () => {
   const subject = new DetailSubject();
   subject.selectTask("alpha");
-  subject.observeTask({ threadId: "alpha", task: { threadId: "alpha", worktree: { rootPath: "work/alpha" } } });
+  subject.observeTask({ taskId: "alpha", task: { taskId: "alpha", worktree: { rootPath: "work/alpha" } } });
   const file = routeFromRepository(subject, "github", {
     kind: "pulls", number: 8, files: true, path: "work/alpha/src/main.rs",
   });
-  assert.deepEqual(file, { kind: "pulls", threadId: "alpha", number: 8, files: true, path: "src/main.rs" });
+  assert.deepEqual(file, { kind: "pulls", taskId: "alpha", number: 8, files: true, path: "src/main.rs" });
   const reloaded = parseRoute(routeUrl(file));
   subject.selectTask("alpha", reloaded);
   assert.deepEqual(routeForChild(subject), reloaded);
   assert.equal(repositoryFilePath(subject.repositoryRoot, reloaded.path), "work/alpha/src/main.rs");
 
-  assert.deepEqual(routeFromRepository(subject, "github", { kind: "issues" }), { kind: "issues", threadId: "alpha" });
+  assert.deepEqual(routeFromRepository(subject, "github", { kind: "issues" }), { kind: "issues", taskId: "alpha" });
 });
 
 test("a Section commit file keeps a same-named subdirectory and rejects parent segments", () => {
@@ -116,7 +116,7 @@ test("a Section commit file keeps a same-named subdirectory and rejects parent s
   subject.selectSection(subject.section, parseRoute(routeUrl(file)));
   const child = routeForChild(subject);
   assert.deepEqual(child, {
-    kind: "log", threadId: "section:alpha", page: 3, sha: "abc", path: "src/lib.rs",
+    kind: "log", taskId: "section:alpha", page: 3, sha: "abc", path: "src/lib.rs",
     baseRef: "", headRef: "", number: null, files: false,
   });
   assert.equal(repositoryFilePath(subject.repositoryRoot, child.path), "src/src/lib.rs");
@@ -149,6 +149,6 @@ test("a released selection has no destination for a late header or child request
   subject.release();
   assert.equal(routeForChild(subject), null);
   assert.equal(routeForView(subject, "working"), null);
-  assert.equal(routeFromReview(subject, { kind: "tasks", threadId: "alpha", review: true }), null);
+  assert.equal(routeFromReview(subject, { kind: "tasks", taskId: "alpha", review: true }), null);
   assert.equal(routeFromRepository(subject, "github", { kind: "pulls" }), null);
 });

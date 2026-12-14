@@ -209,7 +209,7 @@ test("leaves no content dialog open when going back moves the page", { tag: "@se
   await installManualDefaults(page, "light");
   await installManualTasks(page);
   await installManualRepository(page);
-  await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
+  await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}`);
   await page.getByRole("button", { name: "Working Tree" }).first().click();
   await expect(page).toHaveURL(/\/review$/);
   await page.getByRole("button", { name: "Conversation" }).first().click();

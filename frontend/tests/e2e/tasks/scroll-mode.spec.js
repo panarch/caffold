@@ -560,7 +560,7 @@ test("keeps the exact active Task list through content patches and exits when it
     window.__taskListSource.emit("task-updated", task);
   }, activeListTask(updatedTask));
   await expect(page.locator(
-    `.task-row[data-thread-id="${updatedTask.threadId}"] .task-row-title`,
+    `.task-row[data-task-id="${updatedTask.taskId}"] .task-row-title`,
   )).toHaveText(updatedTask.title);
   expect(await taskList.evaluate((element) =>
     element === window.__scrollModeBoundTaskList
@@ -692,17 +692,17 @@ test("keeps keyboard scrolling on the Conversation native anchor path", { tag: "
   const readerOffset = () => conversation.evaluate((element) => element.scrollHeight - element.clientHeight + element.scrollTop);
   const beforeUpdate = await readerOffset();
 
-  await page.evaluate(({ threadId, event }) => {
+  await page.evaluate(({ taskId, event }) => {
     window.__taskDetailSource.emit("task-event", {
-      threadId,
+      taskId,
       revision: 2,
       eventRevision: 2,
       event,
     });
   }, {
-    threadId: detail.threadId,
+    taskId: detail.taskId,
     event: messageEvent(
-      detail.threadId,
+      detail.taskId,
       "scroll-live-update",
       "Live update while keyboard reading",
       500,
@@ -790,7 +790,7 @@ test("scrolls the Current Plan preview inside its modal and preserves native Esc
     cwd: workspace.logicalPath,
     useCurrentPlanServer: true,
   });
-  await page.goto(`/tasks/${detail.threadId}?cwd=${encodeURIComponent(workspace.logicalPath)}`);
+  await page.goto(`/tasks/${detail.taskId}?cwd=${encodeURIComponent(workspace.logicalPath)}`);
   const projection = currentPlanResponse(page, workspace.logicalPath);
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
   await projection;
@@ -1097,7 +1097,7 @@ test("draws the Scroll outline on the Current Plan preview inside its modal", { 
     cwd: workspace.logicalPath,
     useCurrentPlanServer: true,
   });
-  await page.goto(`/tasks/${detail.threadId}?cwd=${encodeURIComponent(workspace.logicalPath)}`);
+  await page.goto(`/tasks/${detail.taskId}?cwd=${encodeURIComponent(workspace.logicalPath)}`);
   const projection = currentPlanResponse(page, workspace.logicalPath);
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
   await projection;
@@ -1243,7 +1243,7 @@ test("leaves editing, composition, modifiers, settings Off, and external owners 
   await page.goto("/settings/keyboard");
   const setting = page.getByRole("switch", { name: "Keyboard navigation" });
   await setting.uncheck();
-  await page.goto(`/tasks/${detail.threadId}?cwd=${encodeURIComponent(detail.task.cwd)}`);
+  await page.goto(`/tasks/${detail.taskId}?cwd=${encodeURIComponent(detail.task.cwd)}`);
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
   await page.locator(".task-workspace-surface").focus();
   await page.keyboard.press("s");
@@ -1682,12 +1682,12 @@ async function installScrollFixture(page, {
   await page.route(
     /\/api\/tasks\/(?!archived(?:[/?]|$))([^/?]+)(?:\?|$)/,
     (route) => {
-      const threadId = decodeURIComponent(
+      const taskId = decodeURIComponent(
         new URL(route.request().url()).pathname.split("/").at(-1),
       );
       return route.fulfill({
-        status: threadId === detail.threadId ? 200 : 404,
-        json: threadId === detail.threadId
+        status: taskId === detail.taskId ? 200 : 404,
+        json: taskId === detail.taskId
           ? detail
           : { error: "Task not found" },
       });
@@ -1710,7 +1710,7 @@ async function installScrollFixture(page, {
 
 async function openScrollTask(page, detail) {
   await page.goto(
-    `/tasks/${detail.threadId}?cwd=${encodeURIComponent(detail.task.cwd)}`,
+    `/tasks/${detail.taskId}?cwd=${encodeURIComponent(detail.task.cwd)}`,
   );
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
   await expect(page.locator("caffold-tasks-page")).toContainText(
@@ -1734,17 +1734,17 @@ async function removeTaskListOverflow(page, tasks) {
   await expect.poll(() => page.evaluate(
     () => window.__taskListSource?.readyState ?? 0,
   )).toBe(1);
-  const removedThreadIds = tasks.slice(1).map(({ threadId }) => threadId);
-  await page.evaluate((threadIds) => {
-    for (const threadId of threadIds) {
+  const removedTaskIds = tasks.slice(1).map(({ taskId }) => taskId);
+  await page.evaluate((taskIds) => {
+    for (const taskId of taskIds) {
       window.__taskListSource.emit("task-removed", {
-        threadId,
+        taskId,
         reason: "removed",
       });
     }
-  }, removedThreadIds);
+  }, removedTaskIds);
   await expect(page.locator(
-    "caffold-active-task-list .task-row[data-thread-id]",
+    "caffold-active-task-list .task-row[data-task-id]",
   )).toHaveCount(1);
   await expect.poll(() => page.locator(".task-list-scroll").evaluate(
     (element) => element.scrollHeight <= element.clientHeight + 1,
@@ -1755,10 +1755,10 @@ function scrollTasks(count, cwd) {
   const now = 1_780_000_000_000;
   return Array.from({ length: count }, (_, index) => {
     const number = `${index + 1}`.padStart(2, "0");
-    const threadId = index === 0 ? "thread-1" : `scroll-task-${number}`;
+    const taskId = index === 0 ? "thread-1" : `scroll-task-${number}`;
     return {
-      id: threadId,
-      threadId,
+      id: taskId,
+      taskId,
       ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
       title: `Scroll Task ${number}`,
       preview: `Scroll Task ${number} preview`,
@@ -1778,11 +1778,11 @@ function scrollTasks(count, cwd) {
 function scrollDetail(task, eventCount) {
   return {
     ...taskDetailFixture(),
-    threadId: task.threadId,
+    taskId: task.taskId,
     task,
     events: Array.from({ length: eventCount }, (_, index) =>
       messageEvent(
-        task.threadId,
+        task.taskId,
         `scroll-event-${index + 1}`,
         `Scrollable conversation block ${index + 1}. ${
           "Long keyboard scrolling content. ".repeat(14)
@@ -1793,10 +1793,10 @@ function scrollDetail(task, eventCount) {
   };
 }
 
-function messageEvent(threadId, id, text, offset) {
+function messageEvent(taskId, id, text, offset) {
   return {
     id,
-    threadId,
+    taskId,
     type: "assistant_message",
     summary: "Assistant response",
     payload: { turnId: `turn-${id}`, text },

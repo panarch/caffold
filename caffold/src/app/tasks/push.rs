@@ -166,7 +166,7 @@ struct NotificationSubject {
 
 #[derive(Serialize)]
 enum NotificationTarget {
-    #[serde(rename = "threadId")]
+    #[serde(rename = "taskId")]
     Task(String),
     #[serde(rename = "botId")]
     Bot(String),
@@ -1518,7 +1518,7 @@ mod tests {
             json!({
                 "displayLocale": "ko",
                 "kind": "actionRequired",
-                "threadId": "thread",
+                "taskId": "thread",
                 "taskName": "Review Web Push",
                 "tag": task_notification_tag("thread"),
             }),
@@ -1533,7 +1533,7 @@ mod tests {
         assert_eq!(
             service.notify_action_required("../thread", "approval-1"),
             0,
-            "a thread id that cannot be routed to is not sent anywhere"
+            "a Task ID that cannot be routed to is not sent anywhere"
         );
         assert!(receiver.try_recv().is_err());
     }

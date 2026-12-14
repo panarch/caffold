@@ -53,7 +53,7 @@ interface StoredOutput {
 @customElement("caffold-command-dialog")
 export class CaffoldCommandDialog extends CaffoldElement {
   @property({ attribute: false })
-  accessor threadId = "";
+  accessor taskId = "";
 
   static override styles = styles;
 
@@ -117,7 +117,7 @@ export class CaffoldCommandDialog extends CaffoldElement {
   private async loadOutput(stored: StoredOutput) {
     try {
       const text = await getCommandOutput(
-        this.threadId,
+        this.taskId,
         stored.itemId,
         stored.request.signal,
       );
@@ -183,7 +183,7 @@ export class CaffoldCommandDialog extends CaffoldElement {
     const statusLabel = command
       ? (STATUS_LABELS[command.status] ?? formatStatus(command.status))
       : "";
-    const taskId = this.threadId;
+    const taskId = this.taskId;
     return html`<caffold-content-dialog
       ${drawn(this.content)}
       @close=${this.closed}

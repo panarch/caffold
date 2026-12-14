@@ -25,7 +25,7 @@ for (const theme of ["light", "dark"]) {
     });
 
     test("Working Tree shows the Task's changed files and their diff", { tag: "@desktop" }, async ({ page }, testInfo) => {
-      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
+      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}`);
       await page.getByRole("button", { name: "Working Tree", exact: true }).click();
 
       const review = page.locator("caffold-task-review");
@@ -48,7 +48,7 @@ for (const theme of ["light", "dark"]) {
     });
 
     test("the conversation opens over the file being read", { tag: "@desktop" }, async ({ page }, testInfo) => {
-      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
+      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}`);
       await page.getByRole("button", { name: "Working Tree", exact: true }).click();
 
       const review = page.locator("caffold-task-review");
@@ -77,7 +77,7 @@ for (const theme of ["light", "dark"]) {
 
     test("Git Compare shows the changes between two refs", { tag: "@desktop" }, async ({ page }, testInfo) => {
       await page.goto(
-        `/tasks/${MANUAL_TASKS.darkTheme.threadId}/git/compare` +
+        `/tasks/${MANUAL_TASKS.darkTheme.taskId}/git/compare` +
           "?base=origin%2Frelease%2F2.4&head=origin%2Fmain&file=src%2Fuploads%2FUploadButton.tsx",
       );
 
@@ -138,7 +138,7 @@ for (const theme of ["light", "dark"]) {
     });
 
     test("a Pull Request offers Start Task", { tag: "@desktop" }, async ({ page }, testInfo) => {
-      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}/github/pulls/214`);
+      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}/github/pulls/214`);
 
       const pull = page.locator("caffold-github-pull-detail-page");
       await expect(pull).toContainText("Resume interrupted photo uploads");
@@ -153,7 +153,7 @@ for (const theme of ["light", "dark"]) {
 
 // Opens the Working Tree diff of SettingsPage.tsx the way a person does.
 async function openSettingsPageDiff(page) {
-  await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
+  await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}`);
   await page.getByRole("button", { name: "Working Tree", exact: true }).click();
   const review = page.locator("caffold-task-review");
   await review

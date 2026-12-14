@@ -54,7 +54,7 @@ test("preserves conversation and thread-local Review state while lifecycles deac
   const reviewWatchSubscriptionId = await activeWatchSubscriptionId(page);
 
   await tasksPage.getByRole("button", { name: "Conversation", exact: true }).click();
-  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${taskScenario.taskId}`);
   await expect(conversation).toBeVisible();
   await expect(conversation).toHaveAttribute("data-persist-probe", "kept");
   await expect(textarea).toHaveValue("Keep this draft while reviewing");
@@ -82,11 +82,11 @@ test("selects Conversation from Review over the Tasks list", { tag: "@server-ste
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
   await expect(taskReview).toBeVisible();
   await tasksPage.getByRole("button", { name: "Conversation", exact: true }).click();
-  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${taskScenario.taskId}`);
   await page.goBack();
   await expect(page).toHaveURL("/");
   await page.goForward();
-  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${taskScenario.taskId}`);
 });
 
 test("returns from a linked PNG to the same passage in the conversation", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
@@ -104,7 +104,7 @@ test("returns from a linked PNG to the same passage in the conversation", { tag:
       }],
     });
     await task.seedCompletedTask();
-    await page.goto(`/tasks/${task.threadId}`);
+    await page.goto(`/tasks/${task.taskId}`);
     const link = page.getByRole("link", { name: "View drawing" });
     await link.evaluate((element) => element.scrollIntoView({ block: "center" }));
     const scroller = page.locator(".task-conversation-scroll");
@@ -116,7 +116,7 @@ test("returns from a linked PNG to the same passage in the conversation", { tag:
     const image = page.locator("caffold-review-file-viewer img.image-preview");
     await expect.poll(() => image.evaluate((element) => element.naturalWidth)).toBe(32);
     await page.goBack();
-    await expect(page).toHaveURL(`/tasks/${task.threadId}`);
+    await expect(page).toHaveURL(`/tasks/${task.taskId}`);
     await expect(link).toBeInViewport();
     await expect.poll(async () => Math.abs((await offset()) - before)).toBeLessThanOrEqual(2);
   } finally {
@@ -127,7 +127,7 @@ test("returns from a linked PNG to the same passage in the conversation", { tag:
 test("restores separate file selections for a Task and Section with the same ID and directory", { tag: "@server-steady" }, async ({ page }) => {
   await installTaskReviewFixture(page);
   const id = "fixture-section-1";
-  const task = await installTaskLoopFixture(page, { threadId: id });
+  const task = await installTaskLoopFixture(page, { taskId: id });
   await task.seedCompletedTask();
   await page.goto(`/tasks/${id}`);
   const detail = page.locator("caffold-detail-layout");
@@ -155,7 +155,7 @@ test("restores separate file selections for a Task and Section with the same ID 
   await expect(source).toContainText("pub const ALPHA");
 
   await detail.getByRole("group", { name: "Section view" }).getByRole("button", { name: "New Task" }).click();
-  await page.locator(`.task-row[data-thread-id="${id}"]`).click();
+  await page.locator(`.task-row[data-task-id="${id}"]`).click();
   await expect(page).toHaveURL(`/tasks/${id}`);
   await working.click();
   await expect(page).toHaveURL(`/tasks/${id}/review?file=planner.rs`);
@@ -175,8 +175,8 @@ test("reopening a Review keeps it when the seventh subject displaces the least r
   const details = Array.from({ length: 7 }, (_, index) => {
     const detail = taskDetailFixture();
     const id = `review-cache-${index + 1}`;
-    detail.threadId = id;
-    detail.task = { ...detail.task, id, threadId: id, title: id };
+    detail.taskId = id;
+    detail.task = { ...detail.task, id, taskId: id, title: id };
     return detail;
   });
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
@@ -184,9 +184,9 @@ test("reopening a Review keeps it when the seventh subject displaces the least r
   );
   await page.route(/\/api\/tasks\/review-cache-\d+$/, (route) => {
     const id = new URL(route.request().url()).pathname.split("/").at(-1);
-    return route.fulfill({ json: details.find((detail) => detail.threadId === id) });
+    return route.fulfill({ json: details.find((detail) => detail.taskId === id) });
   });
-  await page.goto(`/tasks/${details[0].threadId}`);
+  await page.goto(`/tasks/${details[0].taskId}`);
   await emitTaskDetailBootstrap(page, details[0]);
   const detail = page.locator("caffold-detail-layout");
   const reviewButton = detail.getByRole("button", { name: "Review", exact: true });
@@ -196,7 +196,7 @@ test("reopening a Review keeps it when the seventh subject displaces the least r
 
   async function openReview(taskDetail) {
     await detail.getByRole("button", { name: "Conversation", exact: true }).click();
-    await page.locator(`.task-row[data-thread-id="${taskDetail.threadId}"]`).click();
+    await page.locator(`.task-row[data-task-id="${taskDetail.taskId}"]`).click();
     await emitTaskDetailBootstrap(page, taskDetail);
     await reviewButton.click();
   }
@@ -236,7 +236,7 @@ test("reopens the selected Review scope at its last semantic route", { tag: "@al
     await taskReview.getByRole("button", { name: "Files", exact: true }).click();
   }
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?scope=branch&nav=files&view=source&file=planner.rs&base=origin%2Fmain`,
+    `/tasks/${taskScenario.taskId}/review?scope=branch&nav=files&view=source&file=planner.rs&base=origin%2Fmain`,
   );
 
   // A phone's open file leads the screen; its Back returns to the files and
@@ -245,7 +245,7 @@ test("reopens the selected Review scope at its last semantic route", { tag: "@al
     await taskReview.getByRole("button", { name: "Back to navigator" }).click();
   }
   await tasksPage.getByRole("button", { name: "Conversation", exact: true }).click();
-  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${taskScenario.taskId}`);
 
   await tasksPage.locator(
     'caffold-segmented-control[data-detail-view-switch] button[data-segmented-value="branch"]',
@@ -253,12 +253,12 @@ test("reopens the selected Review scope at its last semantic route", { tag: "@al
   // A phone left the file through its Back, so Branch returns to its files.
   if (testInfo.project.name === "phone") {
     await expect(page).toHaveURL(
-      `/tasks/${taskScenario.threadId}/review?scope=branch&nav=files&view=source&base=origin%2Fmain`,
+      `/tasks/${taskScenario.taskId}/review?scope=branch&nav=files&view=source&base=origin%2Fmain`,
     );
     return;
   }
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?scope=branch&nav=files&view=source&file=planner.rs&base=origin%2Fmain`,
+    `/tasks/${taskScenario.taskId}/review?scope=branch&nav=files&view=source&file=planner.rs&base=origin%2Fmain`,
   );
   await expect(
     taskReview.locator('caffold-file-navigator button[data-file-tree-path="src/planner.rs"]'),
@@ -279,7 +279,7 @@ test("reads Branch again when it is chosen after Review reopens on Working Tree"
   await expect(compareTree).toContainText("No changes compared with origin/main.");
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
   await tasksPage.getByRole("button", { name: "Conversation", exact: true }).click();
-  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${taskScenario.taskId}`);
 
   reviewScenario.cleanBranch = false;
   const statusBefore = reviewScenario.gitStatusRequests;
@@ -805,24 +805,24 @@ async function captureVisibleAnchor(locator) {
 async function emitTaskSync(page, taskScenario, revision, summary) {
   taskScenario.updateTask({ lastEventSummary: summary });
   await page.evaluate(
-    ({ detail, threadId, revision }) => {
+    ({ detail, taskId, revision }) => {
       const source = window.__caffoldMockEventSources.find(
         (candidate) =>
-          candidate.url === `/api/tasks/${threadId}/stream` &&
+          candidate.url === `/api/tasks/${taskId}/stream` &&
           candidate.readyState !== 2,
       );
       if (!source) {
-        throw new Error(`Task detail stream not found for ${threadId}`);
+        throw new Error(`Task detail stream not found for ${taskId}`);
       }
       source.emit("task-sync", {
-        threadId,
+        taskId,
         revision,
         reason: "canonical-sync",
         detail,
       });
     },
     {
-      threadId: taskScenario.threadId,
+      taskId: taskScenario.taskId,
       revision,
       detail: taskScenario.detailResponse({ revision }),
     },

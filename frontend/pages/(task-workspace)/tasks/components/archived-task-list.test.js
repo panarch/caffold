@@ -22,7 +22,7 @@ const ready = {
 
 function archivedTask(overrides = {}) {
   return {
-    threadId: "thread-a",
+    taskId: "thread-a",
     title: "Alpha",
     conversationAvailable: true,
     cwd: "/repo/alpha",
@@ -104,7 +104,7 @@ test("draws each archived Task with its time, availability and two actions", () 
     archivedTasks: [
       archivedTask(),
       archivedTask({
-        threadId: "thread-b",
+        taskId: "thread-b",
         title: "Beta",
         conversationAvailable: false,
         updatedMs: Date.UTC(2026, 0, 2),
@@ -119,9 +119,9 @@ test("draws each archived Task with its time, availability and two actions", () 
   assert.doesNotMatch(drawn, /caffold-conversation-status-chip/);
   assert.match(drawn, /^<header class="task-list-section-header"><h2>Archived<\/h2><\/header>/);
   assert.ok(drawn.indexOf("Beta") < drawn.indexOf("Alpha"), "most recent first");
-  assert.match(drawn, /<li class="task-archived-row" data-thread-id="thread-b" data-task-list-key="[^"]*"><div class="task-archived-copy" title="Beta"><span class="task-row-title">Beta<\/span><span class="task-row-indicators"><time class="task-row-meta task-row-time" dir="ltr" datetime="2026-01-02T00:00:00.000Z"[^>]*>[^<]*<\/time><\/span><\/div><div class="task-archived-actions"><span class="task-archived-unavailable-status" role="img" aria-label="Conversation unavailable; restore is not available"/);
-  assert.match(drawn, /<button type="button" class="task-archived-action-button" data-task-action="restore-archived-task" data-thread-id="thread-a" aria-label="Restore Alpha" title="Restore task" \?disabled="true"/);
-  assert.match(drawn, /<button type="button" class="task-archived-action-button task-delete-button is-loading" data-task-action="delete-archived-task" data-thread-id="thread-a" aria-label="Deleting Alpha" title="Deleting task" \?disabled="true"/);
+  assert.match(drawn, /<li class="task-archived-row" data-task-id="thread-b" data-task-list-key="[^"]*"><div class="task-archived-copy" title="Beta"><span class="task-row-title">Beta<\/span><span class="task-row-indicators"><time class="task-row-meta task-row-time" dir="ltr" datetime="2026-01-02T00:00:00.000Z"[^>]*>[^<]*<\/time><\/span><\/div><div class="task-archived-actions"><span class="task-archived-unavailable-status" role="img" aria-label="Conversation unavailable; restore is not available"/);
+  assert.match(drawn, /<button type="button" class="task-archived-action-button" data-task-action="restore-archived-task" data-task-id="thread-a" aria-label="Restore Alpha" title="Restore task" \?disabled="true"/);
+  assert.match(drawn, /<button type="button" class="task-archived-action-button task-delete-button is-loading" data-task-action="delete-archived-task" data-task-id="thread-a" aria-label="Deleting Alpha" title="Deleting task" \?disabled="true"/);
   assert.match(drawn, /<time class="task-row-meta task-row-time" dir="ltr" datetime="2026-01-01T00:00:00.000Z"/);
   assert.match(drawn, /<button type="button" class="task-secondary-button" data-task-action="load-more-archived-tasks" \?disabled="false" @click=""><span class="sr-only"><\/span>Load more archived tasks<\/button><\/div>$/);
 });

@@ -110,7 +110,7 @@ fn detail_until_removed(
                 tokio::select! {
                     biased;
                     removal = removals.recv() => match removal {
-                        Ok(removal) if removal.thread_id != task_id => {}
+                        Ok(removal) if removal.task_id != task_id => {}
                         Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {
                             if let Err(refusal) = active_record(&store, &task_id).await {
                                 return Some((Err(refusal), None));
@@ -167,7 +167,7 @@ pub(in crate::app) struct ActiveTaskSectionComposerSettingsUpdate {
 pub(in crate::app) struct TaskListRemoval {
     #[serde(skip)]
     bot: bool,
-    pub(super) thread_id: String,
+    pub(super) task_id: String,
     pub(super) reason: &'static str,
 }
 
@@ -204,7 +204,7 @@ impl TaskListEvents {
     pub(super) fn remove(&self, task_id: &str, reason: &'static str) {
         let _ = self.removals.send(TaskListRemoval {
             bot: false,
-            thread_id: task_id.to_string(),
+            task_id: task_id.to_string(),
             reason,
         });
     }
@@ -212,7 +212,7 @@ impl TaskListEvents {
     pub(super) fn remove_bot(&self, task_id: &str) {
         let _ = self.removals.send(TaskListRemoval {
             bot: true,
-            thread_id: task_id.to_owned(),
+            task_id: task_id.to_owned(),
             reason: "deleted",
         });
         self.refresh_bots();
@@ -336,7 +336,7 @@ impl TaskListEventReceivers {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::app) struct TaskListSync {
-    thread_id: String,
+    task_id: String,
     revision: u64,
     task: Option<ActiveTask>,
 }
@@ -351,12 +351,12 @@ impl TaskListSync {
         let task = match publication.task() {
             Some(task) => Some(ActiveTask::of(
                 task,
-                runs_in_managed_worktree(store, &task.thread_id).await?,
+                runs_in_managed_worktree(store, &task.task_id).await?,
             )),
             None => None,
         };
         Ok(Self {
-            thread_id: publication.thread_id().to_string(),
+            task_id: publication.task_id().to_string(),
             revision: publication.revision(),
             task,
         })
@@ -406,7 +406,7 @@ fn task_list_event_stream(
                             if task.bot_id.is_some() {
                                 continue;
                             }
-                        } else if bots::is_bot(&store, publication.thread_id()).await.ok()? {
+                        } else if bots::is_bot(&store, publication.task_id()).await.ok()? {
                             continue;
                         }
                         let sync = TaskListSync::of(&store, publication).await.ok()?;
@@ -454,7 +454,7 @@ mod tests {
         "backgroundWork",
         "lastCompletedMs",
         "recencyMs",
-        "threadId",
+        "taskId",
         "threadStatus",
         "title",
         "unseen",
@@ -493,7 +493,7 @@ mod tests {
     fn removal(thread_id: &str, reason: &'static str) -> TaskListRemoval {
         TaskListRemoval {
             bot: false,
-            thread_id: thread_id.to_string(),
+            task_id: thread_id.to_string(),
             reason,
         }
     }
@@ -603,7 +603,7 @@ mod tests {
         let store = store_with_active(&["thread-watched"]);
         let (removals, receiver) = broadcast::channel(8);
         let published = DetailLiveEvent::Sync(Box::new(TaskDetailSync {
-            thread_id: "thread-watched".to_string(),
+            task_id: "thread-watched".to_string(),
             revision: 4,
             detail: loading_detail("thread-watched", 4, None),
             reason: "app-server-notification",
@@ -737,7 +737,7 @@ mod tests {
         let rows = snapshot["payload"]["tasks"].as_array().unwrap();
         let row = |thread_id: &str| {
             rows.iter()
-                .find(|row| row["threadId"] == thread_id)
+                .find(|row| row["taskId"] == thread_id)
                 .unwrap_or_else(|| panic!("{thread_id} is a row"))
         };
         assert_eq!(row(isolated_id)["worktree"], true);
@@ -767,7 +767,7 @@ mod tests {
         let sync = TaskListSync::of(
             &store,
             TaskDetailPublication::Sync(Box::new(TaskDetailSync {
-                thread_id: thread_id.to_string(),
+                task_id: thread_id.to_string(),
                 revision: 3,
                 detail,
                 reason: "app-server-notification",
@@ -778,7 +778,7 @@ mod tests {
         .unwrap();
 
         let sync = serde_json::to_value(sync).unwrap();
-        assert_eq!(sync["threadId"], thread_id);
+        assert_eq!(sync["taskId"], thread_id);
         assert_eq!(sync["revision"], 3);
         assert_eq!(sync["task"]["worktree"], true);
         assert_eq!(
@@ -842,7 +842,7 @@ mod tests {
                     repository: false,
                 },
                 before_section_id: None,
-                before_thread_id: None,
+                before_task_id: None,
             },
         );
         events.section_composer_settings(&ManagedSection {
@@ -884,7 +884,7 @@ mod tests {
         let sync = TaskListSync::of(
             &TaskStore::memory().unwrap(),
             TaskDetailPublication::Sync(Box::new(TaskDetailSync {
-                thread_id: thread_id.to_string(),
+                task_id: thread_id.to_string(),
                 revision: 2,
                 detail: loading_detail(thread_id, 2, None),
                 reason: "app-server-notification",
@@ -895,7 +895,7 @@ mod tests {
         .unwrap();
 
         let sync = serde_json::to_value(sync).unwrap();
-        assert_eq!(sync["threadId"], thread_id);
+        assert_eq!(sync["taskId"], thread_id);
         assert_eq!(sync["task"], JsonValue::Null);
     }
 
@@ -1029,10 +1029,10 @@ mod tests {
         assert_eq!(snapshot["type"], "task-list-snapshot");
         let payload = &snapshot["payload"];
         assert_eq!(payload["tasks"].as_array().unwrap().len(), 2);
-        assert_eq!(payload["tasks"][0]["threadId"], first_id);
+        assert_eq!(payload["tasks"][0]["taskId"], first_id);
         assert_eq!(payload["tasks"][0]["title"], "Persisted first name");
         assert_eq!(payload["tasks"][0]["threadStatus"]["type"], "active");
-        assert_eq!(payload["tasks"][1]["threadId"], second_id);
+        assert_eq!(payload["tasks"][1]["taskId"], second_id);
         assert_eq!(payload["tasks"][1]["title"], "Persisted second name");
         assert!(!snapshot.to_string().contains("unmanaged-thread"));
         assert!(!snapshot.to_string().contains("managed-but-missing"));
@@ -1049,7 +1049,7 @@ mod tests {
         let sync = serde_json::to_value(sync).unwrap();
         assert_eq!(sync["type"], "task-sync");
         let payload = &sync["payload"];
-        assert_eq!(payload["threadId"], first_id);
+        assert_eq!(payload["taskId"], first_id);
         assert!(payload["revision"].as_u64().is_some());
         assert_eq!(payload["task"]["title"], "Persisted first name");
         assert_eq!(payload["task"]["threadStatus"]["type"], "idle");
@@ -1262,7 +1262,7 @@ mod tests {
             loop {
                 if let TaskListLiveEvent::Sync(sync) =
                     events.next().await.expect("the Task list stays open")
-                    && sync.thread_id == thread_id
+                    && sync.task_id == thread_id
                 {
                     return sync;
                 }

@@ -218,7 +218,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     if (!taskId) {
       return null;
     }
-    return this.rows().find((row) => row.dataset.threadId === taskId) ?? null;
+    return this.rows().find((row) => row.dataset.taskId === taskId) ?? null;
   }
 
   actionHintScope(pull: ActionHintPull = {}) {
@@ -261,10 +261,10 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
       }) ?? null;
     this.clearTaskDropTarget();
     const target = before ?? candidates.at(-1) ?? source;
-    this.rowComponentFor(target.dataset.threadId ?? "")?.setDropPosition(
+    this.rowComponentFor(target.dataset.taskId ?? "")?.setDropPosition(
       before ? "before" : "after",
     );
-    return before?.dataset.threadId ?? null;
+    return before?.dataset.taskId ?? null;
   }
 
   clearTaskDropTarget() {
@@ -304,7 +304,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
   transferableRows(localTaskIds: Set<string>, listedTaskIds: Set<string>) {
     const rows = new Map<string, HTMLLIElement>();
     for (const row of this.rows()) {
-      const taskId = row.dataset.threadId ?? "";
+      const taskId = row.dataset.taskId ?? "";
       if (localTaskIds.has(taskId)) {
         continue;
       }
@@ -336,7 +336,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
   pruneRows() {
     const listed = new Set((this.snapshot.section?.tasks ?? []).map(taskIdOf));
     for (const row of this.rows()) {
-      if (!listed.has(row.dataset.threadId ?? "")) {
+      if (!listed.has(row.dataset.taskId ?? "")) {
         row.remove();
       }
     }
@@ -573,7 +573,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     const listed = new Set(section.tasks.map(taskIdOf));
     const nextListedRow = (start: Element | null) => {
       let row = start;
-      while (row && !listed.has(row.getAttribute("data-thread-id") ?? "")) {
+      while (row && !listed.has(row.getAttribute("data-task-id") ?? "")) {
         row = row.nextElementSibling;
       }
       return row;
@@ -586,7 +586,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
         availableRows.get(taskId) ??
         document.createElement("li");
       availableRows.delete(taskId);
-      row.dataset.threadId = taskId;
+      row.dataset.taskId = taskId;
       row.dataset.taskListKey = section.id;
       this.syncRow(row, task);
       if (row === nextRow) {
@@ -628,7 +628,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     const target = event.target;
     if (
       !(target instanceof Element) ||
-      target !== this.rowComponentFor(event.detail.threadId)
+      target !== this.rowComponentFor(event.detail.taskId)
     ) {
       return;
     }

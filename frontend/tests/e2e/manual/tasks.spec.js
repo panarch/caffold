@@ -29,7 +29,7 @@ for (const theme of ["light", "dark"]) {
 
     test("a finished Task shows its answer, plan, and Sections", { tag: ["@desktop", "@phone"] }, async ({ page }, testInfo) => {
       const task = MANUAL_TASKS.darkTheme;
-      await page.goto(`/tasks/${task.threadId}`);
+      await page.goto(`/tasks/${task.taskId}`);
 
       const tasksPage = page.locator("caffold-tasks-page");
       await expect(tasksPage).toHaveAttribute("data-tasks-view", "detail");
@@ -48,7 +48,7 @@ for (const theme of ["light", "dark"]) {
           /lumen/, /lumen-api/, /launch/,
         ]);
         await expect(
-          navigator.locator(`.task-row[data-thread-id="${task.threadId}"] .task-row-worktree`),
+          navigator.locator(`.task-row[data-task-id="${task.taskId}"] .task-row-worktree`),
         ).toBeVisible();
       }
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
@@ -56,7 +56,7 @@ for (const theme of ["light", "dark"]) {
     });
 
     test("work details list the command and the changed files", { tag: "@desktop" }, async ({ page }, testInfo) => {
-      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
+      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}`);
 
       const conversation = page.locator("caffold-conversation");
       await conversation.getByText("3 updates").click();
@@ -114,7 +114,7 @@ for (const theme of ["light", "dark"]) {
     });
 
     test("a sent prompt shows its pictures and lists its attached files", { tag: "@desktop" }, async ({ page }, testInfo) => {
-      await page.goto(`/tasks/${MANUAL_TASKS.uploadsReview.threadId}`);
+      await page.goto(`/tasks/${MANUAL_TASKS.uploadsReview.taskId}`);
 
       const message = page.locator("caffold-user-message").first();
       await expect(message).toContainText("Attached files:");
@@ -131,7 +131,7 @@ for (const theme of ["light", "dark"]) {
     });
 
     test("an approval request waits in the conversation", { tag: "@desktop" }, async ({ page }, testInfo) => {
-      await page.goto(`/tasks/${MANUAL_TASKS.flakyCheckout.threadId}`);
+      await page.goto(`/tasks/${MANUAL_TASKS.flakyCheckout.taskId}`);
 
       const card = page.locator('.task-approval-card[data-approval-id="checkout-repeat"]');
       await expect(card).toContainText("npx playwright test tests/e2e/checkout.spec.ts --repeat-each=20");
@@ -143,7 +143,7 @@ for (const theme of ["light", "dark"]) {
     });
 
     test("the approval-mode list includes Caffold decides", { tag: "@desktop" }, async ({ page }, testInfo) => {
-      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
+      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}`);
 
       const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
       await form.getByRole("button", { name: "Choose approval mode" }).click();
@@ -155,7 +155,7 @@ for (const theme of ["light", "dark"]) {
     });
 
     test("the plan's title and count sit above the Composer", { tag: "@desktop" }, async ({ page }, testInfo) => {
-      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
+      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}`);
 
       await expect(
         page.locator('caffold-assistant-message[data-message-phase="final"]'),
@@ -180,7 +180,7 @@ for (const theme of ["light", "dark"]) {
     });
 
     test("the Checklist opens from the plan above the Composer", { tag: "@desktop" }, async ({ page }, testInfo) => {
-      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
+      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}`);
 
       const currentPlan = page.locator("caffold-current-plan");
       await currentPlan.getByRole("button", { name: "Open checklist: 5 of 5 complete" }).click();
@@ -197,7 +197,7 @@ for (const theme of ["light", "dark"]) {
 
     test("Task details turns language servers on for the Task's repository", { tag: "@desktop" }, async ({ page }, testInfo) => {
       await installManualLanguageServers(page, { enabled: false });
-      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
+      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}`);
 
       await page.getByRole("button", { name: /^Task details/ }).click();
       const details = page.locator(".task-detail-popover");
@@ -211,7 +211,7 @@ for (const theme of ["light", "dark"]) {
 
     test("Task details offers to install a language server the host lacks", { tag: "@desktop" }, async ({ page }, testInfo) => {
       await installManualLanguageServers(page, { installed: false });
-      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
+      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}`);
 
       await page.getByRole("button", { name: /^Task details/ }).click();
       const details = page.locator(".task-detail-popover");
@@ -226,7 +226,7 @@ for (const theme of ["light", "dark"]) {
     });
 
     test("Task details shows the worktree and holds Pin, Fork, and Archive actions", { tag: "@desktop" }, async ({ page }, testInfo) => {
-      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
+      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}`);
 
       const archived = page.locator("caffold-archived-task-list");
       await expect(archived.getByRole("button", { name: /^Restore / })).toHaveCount(2);
@@ -271,7 +271,7 @@ for (const theme of ["light", "dark"]) {
           },
         });
       });
-      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
+      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}`);
       await page.getByRole("button", { name: /^Task details/ }).click();
       await page.locator(".task-detail-popover").getByRole("button", { name: "Fork task" }).click();
       const dialog = formDialog(page, { name: "Fork task", exact: true });
@@ -296,7 +296,7 @@ for (const theme of ["light", "dark"]) {
     });
 
     test("Task handoff starts from another agent in the model picker", { tag: "@desktop" }, async ({ page }, testInfo) => {
-      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
+      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}`);
       const composer = page.locator(".task-follow-up-form");
       const trigger = composer.getByRole("button", { name: /^Choose model/ });
       await expect(trigger).toHaveText("6 Astra · high");
@@ -312,7 +312,7 @@ for (const theme of ["light", "dark"]) {
     });
 
     test("Task handoff selects an agent and explains the shared worktree", { tag: "@desktop" }, async ({ page }, testInfo) => {
-      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.threadId}`);
+      await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}`);
       const composer = page.locator(".task-follow-up-form");
       await composer.getByRole("button", { name: /^Choose model/ }).click();
       const picker = composer.locator(".task-model-popover");

@@ -10,8 +10,8 @@ export const TASK_DETAIL_INTENT_EVENT = "caffold:task-detail-intent";
 // What the dialog tells the Task screen: the Task is gone, or the delete
 // failed and the Task's diagnosis is now this.
 export type BrokenTaskDeleteIntent =
-  | { type: "task-deleted"; threadId: string }
-  | { type: "broken-delete-error"; threadId: string; error: unknown };
+  | { type: "task-deleted"; taskId: string }
+  | { type: "broken-delete-error"; taskId: string; error: unknown };
 
 // What a Task's or Section's Detail tells the Tasks screen.
 export type TaskDetailIntent =

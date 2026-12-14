@@ -177,13 +177,13 @@ test("keeps the same preview through a refresh error and closes it on leaving Ta
   await dialog.evaluate((element) => {
     window.__markdownPreviewDialog = element;
   });
-  await page.evaluate((threadId) => {
+  await page.evaluate((taskId) => {
     for (const source of window.__caffoldMockEventSources) {
-      if (source.url === `/api/tasks/${threadId}/stream` && source.readyState !== 2) {
+      if (source.url === `/api/tasks/${taskId}/stream` && source.readyState !== 2) {
         source.emitError();
       }
     }
-  }, scenario.threadId);
+  }, scenario.taskId);
   await expect(
     page.locator('.app-foreground-recovery[data-recovery-state="reconnecting"]'),
   ).toBeVisible();
@@ -208,18 +208,18 @@ test("dismisses the old preview before the next Task's detail arrives", { tag: [
   page,
 }) => {
   const scenario = await seedPreviewTask(page, "thread_markdown_preview_switch", [PREVIEW_SOURCE]);
-  const threadId = "thread_markdown_preview_other";
-  const nextTask = { ...scenario.task, id: threadId, threadId, title: "Second conversation" };
+  const taskId = "thread_markdown_preview_other";
+  const nextTask = { ...scenario.task, id: taskId, taskId, title: "Second conversation" };
   const dialog = page.locator("caffold-markdown-preview-dialog > caffold-content-dialog > dialog");
   await finalMarkdown(page).getByRole("button", { name: "Preview Markdown" }).click();
   await expect(dialog).toHaveAttribute("open", "");
-  await page.locator("caffold-app-shell").evaluate((shell, threadId) => {
-    shell.navigateToRoute({ kind: "tasks", threadId });
-  }, threadId);
-  await expect(page).toHaveURL(`/tasks/${threadId}`);
+  await page.locator("caffold-app-shell").evaluate((shell, taskId) => {
+    shell.navigateToRoute({ kind: "tasks", taskId });
+  }, taskId);
+  await expect(page).toHaveURL(`/tasks/${taskId}`);
   await expect(dialog).not.toHaveAttribute("open", "");
 
-  await emitTaskDetailBootstrap(page, { ...scenario.detailResponse({ task: nextTask, events: [] }), threadId });
+  await emitTaskDetailBootstrap(page, { ...scenario.detailResponse({ task: nextTask, events: [] }), taskId });
   await expect(page.locator("caffold-task-detail-summary .task-detail-heading > h2")).toHaveText("Second conversation");
   await expect(dialog).not.toHaveAttribute("open", "");
   expect(scenario.pageErrors).toEqual([]);
@@ -245,7 +245,7 @@ test("closes the preview when a Note link in it opens the Note", { tag: "@server
   await expect(dialog).not.toHaveAttribute("open", "");
   await expect(page.locator('caffold-note-document[data-note-side="primary"]')).toBeVisible();
   await page.goBack();
-  await expect(page).toHaveURL("/tasks/" + scenario.threadId);
+  await expect(page).toHaveURL("/tasks/" + scenario.taskId);
   await expect(dialog).not.toHaveAttribute("open", "");
   expect(scenario.pageErrors).toEqual([]);
 });
@@ -342,7 +342,7 @@ function finalMarkdown(page) {
   );
 }
 
-async function seedPreviewTask(page, threadId, [firstMarkdown, ...laterMarkdown]) {
+async function seedPreviewTask(page, taskId, [firstMarkdown, ...laterMarkdown]) {
   const markdownFence = (markdown) => [
     "",
     "```markdown",
@@ -350,7 +350,7 @@ async function seedPreviewTask(page, threadId, [firstMarkdown, ...laterMarkdown]
     "```",
   ];
   const scenario = await installTaskLoopFixture(page, {
-    threadId,
+    taskId,
     completedAssistantResponse: [
       "Here is the draft.",
       ...markdownFence(firstMarkdown),
@@ -362,7 +362,7 @@ async function seedPreviewTask(page, threadId, [firstMarkdown, ...laterMarkdown]
     ].join("\n"),
   });
   await scenario.seedCompletedTask();
-  await page.goto("/tasks/" + scenario.threadId);
+  await page.goto("/tasks/" + scenario.taskId);
   await expect(finalMarkdown(page)).toHaveAttribute("data-render-state", "markdown");
   return scenario;
 }

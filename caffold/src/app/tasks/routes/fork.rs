@@ -29,7 +29,7 @@ pub(super) fn routes() -> Router<TaskState> {
     Router::new()
         .route("/api/task-forks/preview", post(preview_task_fork_source))
         .route("/api/task-forks", post(create_task_fork))
-        .route("/api/tasks/{thread_id}/fork", post(fork_task))
+        .route("/api/tasks/{task_id}/fork", post(fork_task))
 }
 
 const TASK_FORK_PREVIEW_MESSAGES: usize = 12;
@@ -147,9 +147,9 @@ async fn create_task_fork_owned(
         .await?;
     let detail = state
         .detail
-        .read(&agent, &created.task.thread_id, None)
+        .read(&agent, &created.task.task_id, None)
         .await
-        .map_err(|error| fork_created_but_unreadable(&created.task.thread_id, error))?;
+        .map_err(|error| fork_created_but_unreadable(&created.task.task_id, error))?;
     Ok(Json(CreatedTaskResponse {
         detail,
         active_task: created.active_task,
@@ -191,9 +191,9 @@ async fn fork_task_owned(
         .await?;
     let detail = state
         .detail
-        .read(&agent, &created.task.thread_id, None)
+        .read(&agent, &created.task.task_id, None)
         .await
-        .map_err(|error| fork_created_but_unreadable(&created.task.thread_id, error))?;
+        .map_err(|error| fork_created_but_unreadable(&created.task.task_id, error))?;
     Ok(Json(CreatedTaskResponse {
         detail,
         active_task: created.active_task,
@@ -981,18 +981,18 @@ mod tests {
         let created: JsonValue = serde_json::from_slice(&body).expect("fork from ID JSON");
         assert_eq!(status, axum::http::StatusCode::OK, "{created}");
         let detail = &created["detail"];
-        assert_eq!(detail["threadId"], child_thread_id);
+        assert_eq!(detail["taskId"], child_thread_id);
         assert_eq!(detail["task"]["title"], "Fork of Provider source name");
         assert_eq!(detail["task"]["cwdPath"], "");
         assert_eq!(detail["task"]["worktree"], JsonValue::Null);
-        assert_eq!(created["activeTask"]["threadId"], child_thread_id);
+        assert_eq!(created["activeTask"]["taskId"], child_thread_id);
         assert_eq!(created["activeTask"]["worktree"], false);
         assert_eq!(
             created["activeTopPlacement"]["section"]["id"],
             "section-target"
         );
         assert_eq!(
-            created["activeTopPlacement"]["beforeThreadId"],
+            created["activeTopPlacement"]["beforeTaskId"],
             JsonValue::Null
         );
         assert!(state.task_store.get(source_thread_id).unwrap().is_none());
@@ -1307,7 +1307,7 @@ mod tests {
         let created: JsonValue = serde_json::from_slice(&body).expect("fork response JSON");
         assert_eq!(status, axum::http::StatusCode::OK, "{created}");
         let detail = &created["detail"];
-        assert_eq!(detail["threadId"], child_thread_id);
+        assert_eq!(detail["taskId"], child_thread_id);
         assert_eq!(detail["provider"], "codex");
         assert_eq!(detail["task"]["title"], "Fork of Source task");
         assert_eq!(detail["task"]["cwdPath"], "");
@@ -1320,7 +1320,7 @@ mod tests {
         assert!(detail["events"].as_array().unwrap().iter().any(|event| {
             event["summary"] == "Inherited prompt" || event["payload"]["text"] == "Inherited prompt"
         }));
-        assert_eq!(created["activeTask"]["threadId"], child_thread_id);
+        assert_eq!(created["activeTask"]["taskId"], child_thread_id);
         assert_eq!(created["activeTask"]["title"], "Fork of Source task");
         assert_eq!(created["activeTask"]["worktree"], false);
         assert_eq!(
@@ -1328,7 +1328,7 @@ mod tests {
             "section-root"
         );
         assert_eq!(
-            created["activeTopPlacement"]["beforeThreadId"],
+            created["activeTopPlacement"]["beforeTaskId"],
             source_thread_id
         );
 
@@ -1440,7 +1440,7 @@ mod tests {
             .expect("fork response body");
         let created: JsonValue = serde_json::from_slice(&body).expect("fork response JSON");
         assert_eq!(status, axum::http::StatusCode::OK, "{created}");
-        assert_eq!(created["detail"]["threadId"], child_thread_id);
+        assert_eq!(created["detail"]["taskId"], child_thread_id);
         assert_eq!(created["detail"]["task"]["cwdPath"], "other-project");
         let section_id = created["activeTopPlacement"]["section"]["id"]
             .as_str()
@@ -1556,7 +1556,7 @@ mod tests {
             )
             .unwrap();
             assert_eq!(status, axum::http::StatusCode::OK, "{body}");
-            let child = body["detail"]["threadId"].as_str().unwrap();
+            let child = body["detail"]["taskId"].as_str().unwrap();
             assert_ne!(child, source.id);
             assert_eq!(body["detail"]["provider"], "grok");
             assert_eq!(body["activeTopPlacement"]["section"]["id"], "section-root");

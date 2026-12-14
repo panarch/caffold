@@ -113,7 +113,7 @@ export interface ActiveTaskListState {
   selectedTaskId: string;
   selectedSection: SectionSummary | null;
   selectedRecovery: {
-    threadId: string;
+    taskId: string;
     title: string;
     reason: string;
     actions: string[];
@@ -123,7 +123,7 @@ export interface ActiveTaskListState {
 // The Archived list changed with this list: a Task left for it, or left both.
 export interface ArchiveSyncDetail {
   action: "refresh" | "remove";
-  threadId: string;
+  taskId: string;
 }
 
 // A Task beside the Section it sits in, for surfaces that show no headers.
@@ -166,14 +166,14 @@ type TaskListReadOutcome = { response: TaskListAnswer } | { error: unknown };
 interface TopPlacement {
   section: { id: string; name: string; repository: boolean };
   beforeSectionId: string | null;
-  beforeThreadId: string | null;
+  beforeTaskId: string | null;
 }
 
 interface TaskDrag {
-  threadId: string;
+  taskId: string;
   sectionId: string;
-  originalBeforeThreadId: string | null;
-  beforeThreadId: string | null;
+  originalBeforeTaskId: string | null;
+  beforeTaskId: string | null;
 }
 
 interface SectionDrag {
@@ -412,7 +412,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
           context?.section.id ?? "",
         )?.containsTaskHandleFocus(taskId, focusedElement()),
       );
-    if (this.dragState?.threadId === taskId) {
+    if (this.dragState?.taskId === taskId) {
       this.cancelDrag();
     }
     const previousCount = this.allTasks().length;
@@ -625,7 +625,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       selectedSection: this.sectionFor(this.selectedSectionId),
       selectedRecovery: recovery
         ? {
-            threadId: taskIdOf(recovery),
+            taskId: taskIdOf(recovery),
             title: recovery.title,
             reason: recovery.recovery.reason,
             actions: recovery.recovery.actions,
@@ -880,16 +880,16 @@ export class CaffoldActiveTaskList extends CaffoldElement {
   ) {
     if (intent.type === "select-task") {
       if (this.reorderMode === "none") {
-        this.dispatchIntent({ type: "select-task", threadId: intent.threadId });
+        this.dispatchIntent({ type: "select-task", taskId: intent.taskId });
       }
       return;
     }
     if (intent.type === "select-task-recovery") {
-      const recovery = this.recoveryFor(intent.threadId);
+      const recovery = this.recoveryFor(intent.taskId);
       if (this.reorderMode === "none" && recovery) {
         this.dispatchIntent({
           type: "select-task-recovery",
-          threadId: intent.threadId,
+          taskId: intent.taskId,
           recovery,
         });
       }
@@ -899,13 +899,13 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       return;
     }
     if (intent.type === "move") {
-      this.moveByKeyboard(intent.threadId, intent.direction);
+      this.moveByKeyboard(intent.taskId, intent.direction);
     } else if (intent.type === "drag-start") {
-      this.startDrag(intent.threadId);
+      this.startDrag(intent.taskId);
     } else if (intent.type === "drag-move") {
-      this.moveDrag(intent.threadId, intent.clientY);
+      this.moveDrag(intent.taskId, intent.clientY);
     } else if (intent.type === "drag-end") {
-      this.endDrag(intent.threadId);
+      this.endDrag(intent.taskId);
     } else {
       this.cancelDrag();
     }
@@ -1040,16 +1040,16 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     }
     const nextId = taskIdOf(context.section.tasks[context.index + 1]) || null;
     this.dragState = {
-      threadId: taskId,
+      taskId,
       sectionId: context.section.id,
-      originalBeforeThreadId: nextId,
-      beforeThreadId: nextId,
+      originalBeforeTaskId: nextId,
+      beforeTaskId: nextId,
     };
   }
 
   private moveDrag(taskId: string, clientY: number) {
     const drag = this.dragState;
-    if (drag?.threadId !== taskId || !Number.isFinite(clientY)) {
+    if (drag?.taskId !== taskId || !Number.isFinite(clientY)) {
       return;
     }
     const beforeTaskId = this.sectionComponentFor(
@@ -1059,19 +1059,19 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       this.cancelDrag();
       return;
     }
-    drag.beforeThreadId = beforeTaskId;
+    drag.beforeTaskId = beforeTaskId;
     this.autoScrollDrag(clientY);
   }
 
   private endDrag(taskId: string) {
     const drag = this.dragState;
-    if (drag?.threadId !== taskId) {
+    if (drag?.taskId !== taskId) {
       return;
     }
     this.dragState = null;
     this.sectionComponentFor(drag.sectionId)?.clearTaskDropTarget();
-    if (drag.beforeThreadId !== drag.originalBeforeThreadId) {
-      void this.reorder.moveTask(drag.threadId, drag.beforeThreadId);
+    if (drag.beforeTaskId !== drag.originalBeforeTaskId) {
+      void this.reorder.moveTask(drag.taskId, drag.beforeTaskId);
     }
   }
 
@@ -1349,9 +1349,9 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     ) ?? { ...placement.section, composerSettings: null, tasks: [] };
     target.name = placement.section.name;
     target.repository = placement.section.repository;
-    const beforeIndex = placement.beforeThreadId
+    const beforeIndex = placement.beforeTaskId
       ? target.tasks.findIndex(
-          (candidate) => taskIdOf(candidate) === placement.beforeThreadId,
+          (candidate) => taskIdOf(candidate) === placement.beforeTaskId,
         )
       : target.tasks.length;
     target.tasks.splice(Math.max(beforeIndex, 0), 0, task);
@@ -1368,13 +1368,13 @@ export class CaffoldActiveTaskList extends CaffoldElement {
 
   private handleStreamEvent(type: string, { data }: { data: string }) {
     if (type === "task-removed") {
-      const message = parseJson<{ threadId: string; reason: string }>(data);
-      if (message?.threadId) {
-        this.removeTask(message.threadId);
+      const message = parseJson<{ taskId: string; reason: string }>(data);
+      if (message?.taskId) {
+        this.removeTask(message.taskId);
         if (message.reason === "archived") {
-          this.dispatchArchiveSync("refresh", message.threadId);
+          this.dispatchArchiveSync("refresh", message.taskId);
         } else if (message.reason === "deleted") {
-          this.dispatchArchiveSync("remove", message.threadId);
+          this.dispatchArchiveSync("remove", message.taskId);
         }
         this.dispatchListRead(LIST_READ_EVENT.CHANGED);
       }
@@ -1430,15 +1430,15 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       return;
     }
     const message = parseJson<{
-      threadId: string;
+      taskId: string;
       revision: number;
       task: ActiveTask | null;
     }>(data);
     const task = message?.task;
     if (
       task &&
-      message.threadId === taskIdOf(task) &&
-      this.acceptRevision(message.threadId, message.revision)
+      message.taskId === taskIdOf(task) &&
+      this.acceptRevision(message.taskId, message.revision)
     ) {
       this.upsertCanonicalTask(task);
     }
@@ -1481,7 +1481,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     this.dispatchEvent(
       new CustomEvent<ArchiveSyncDetail>(ACTIVE_TASK_LIST_ARCHIVE_SYNC_EVENT, {
         bubbles: true,
-        detail: { action, threadId: taskId },
+        detail: { action, taskId },
       }),
     );
   }
@@ -1841,7 +1841,7 @@ function topPlacement(
       repository: Boolean(section.repository),
     },
     beforeSectionId: placement.beforeSectionId || null,
-    beforeThreadId: placement.beforeThreadId || null,
+    beforeTaskId: placement.beforeTaskId || null,
   };
 }
 

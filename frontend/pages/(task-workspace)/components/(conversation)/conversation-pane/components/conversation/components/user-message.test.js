@@ -22,7 +22,7 @@ function messageOwner(properties = {}) {
     uploadLines: [],
     uploadProgress: null,
     sentByAgent: null,
-    threadId: "",
+    taskId: "",
     taskRoot: null,
     imagesActive: true,
     fileLinks: [],
@@ -136,7 +136,7 @@ test("draws what an agent sent as Markdown, with an answer's code-block controls
   const owner = messageOwner({
     text: "## Plan\n- `cargo test`",
     sentByAgent: reply,
-    threadId: "thread-1",
+    taskId: "thread-1",
     taskRoot: "src",
     fileLinks,
   });
@@ -145,7 +145,7 @@ test("draws what an agent sent as Markdown, with an answer's code-block controls
   assert.match(drawn, /<caffold-markdown[^>]*\scode-block-controls\s/);
   assert.doesNotMatch(drawn, /task-user-message-text/);
   assert.deepEqual(bindings(owner.render(), "caffold-markdown"), {
-    "thread-id": "thread-1",
+    "task-id": "thread-1",
     ".taskRoot": "src",
     ".imagesActive": true,
     ".fileLinks": fileLinks,
@@ -154,7 +154,7 @@ test("draws what an agent sent as Markdown, with an answer's code-block controls
 });
 
 test("keeps a person's prompt as the characters typed", () => {
-  const owner = messageOwner({ text: "## Plan\n- `cargo test`", threadId: "thread-1" });
+  const owner = messageOwner({ text: "## Plan\n- `cargo test`", taskId: "thread-1" });
 
   const drawn = templateHtml(owner.render());
   assert.match(

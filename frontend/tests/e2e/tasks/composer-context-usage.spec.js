@@ -157,9 +157,9 @@ test("takes a new count while its numbers are open", { tag: "@server-changes" },
   await expect(popover).toBeVisible();
 
   await page.evaluate((next) => {
-    window.__caffoldTaskSse.source(next.threadId).emit("task-state", next);
+    window.__caffoldTaskSse.source(next.taskId).emit("task-state", next);
   }, {
-    threadId: detail.threadId,
+    taskId: detail.taskId,
     revision: detail.revision + 1,
     task: detail.task,
     provider: detail.provider,

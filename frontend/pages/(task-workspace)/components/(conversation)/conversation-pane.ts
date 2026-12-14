@@ -42,7 +42,7 @@ import styles from "./conversation-pane.css.js";
 export type ConversationUpdateKind = ConversationSnapshot["updateKind"];
 
 export interface FollowUpComposerState {
-  threadId: string;
+  taskId: string;
   cwd: string;
   detail: TaskDetail;
   transportState: TaskTransportState;
@@ -119,7 +119,7 @@ export class CaffoldConversationPane extends CaffoldElement {
       const cwd =
         typeof cwdPath === "string" ? cleanLogicalPath(cwdPath) || "." : "";
       this.plan.value?.setContext({
-        threadId: transcript.threadId,
+        taskId: transcript.taskId,
         cwd,
         rootPath: workspaceRoot || cwd,
         showRootPath: !transcript.task.botId,
@@ -149,7 +149,7 @@ export class CaffoldConversationPane extends CaffoldElement {
       detail.worktreeContinuation?.status === "pending";
     dock.show(
       {
-        threadId: state.threadId,
+        taskId: state.taskId,
         cwd: state.cwd,
         readOnly,
         disabled:
@@ -190,10 +190,10 @@ export class CaffoldConversationPane extends CaffoldElement {
 
   adoptSubmission(taskId: string, submission: Partial<ComposerSubmission>) {
     const composer = this.dock.value?.activeComposer;
-    if (!composer || composer.context.threadId !== taskId) return false;
+    if (!composer || composer.context.taskId !== taskId) return false;
     const adopted = composer.adoptSubmission({
       ...submission,
-      threadId: taskId,
+      taskId,
     });
     if (!adopted) return false;
     this.submit(composer, adopted);
@@ -205,7 +205,7 @@ export class CaffoldConversationPane extends CaffoldElement {
     prompts: Parameters<CaffoldComposer["restoreCancelledPrompts"]>[0],
   ) {
     const composer = this.dock.value?.activeComposer;
-    if (composer?.context.threadId === taskId) {
+    if (composer?.context.taskId === taskId) {
       composer.restoreCancelledPrompts(prompts);
     }
   }
@@ -282,7 +282,7 @@ export class CaffoldConversationPane extends CaffoldElement {
     const composer = dock?.composerForEvent(event);
     if (!composer || !dock) return;
     if (event.detail.type === "handoff") {
-      const { threadId: taskId, allowHandoff, provider } = composer.context;
+      const { taskId, allowHandoff, provider } = composer.context;
       if (taskId && allowHandoff && event.detail.provider !== provider)
         this.request(event.detail);
     }
@@ -296,9 +296,9 @@ export class CaffoldConversationPane extends CaffoldElement {
   }
 
   private submit(composer: CaffoldComposer, submission: ComposerSubmitDetail) {
-    const { submissionId, threadId: taskId } = submission;
+    const { submissionId, taskId } = submission;
     if (
-      composer.context.threadId !== taskId ||
+      composer.context.taskId !== taskId ||
       this.dock.value?.activeComposer !== composer
     ) {
       composer.resolveSubmission(submissionId, {

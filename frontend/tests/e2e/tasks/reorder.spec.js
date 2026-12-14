@@ -20,10 +20,10 @@ test.beforeEach(async ({ page }) => {
   await installEventSourceMock(page);
 });
 
-function task(threadId, title) {
+function task(taskId, title) {
   const now = Date.now();
   return activeListTask({
-    threadId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title,
     updatedMs: now,
@@ -53,11 +53,11 @@ function projection(order, { recovery = [], secondSection = [] } = {}) {
   };
 }
 
-function moveBefore(order, threadId, beforeThreadId) {
-  const next = order.filter((item) => item.threadId !== threadId);
-  const taskToMove = order.find((item) => item.threadId === threadId);
-  const index = beforeThreadId
-    ? next.findIndex((item) => item.threadId === beforeThreadId)
+function moveBefore(order, taskId, beforeTaskId) {
+  const next = order.filter((item) => item.taskId !== taskId);
+  const taskToMove = order.find((item) => item.taskId === taskId);
+  const index = beforeTaskId
+    ? next.findIndex((item) => item.taskId === beforeTaskId)
     : next.length;
   next.splice(index, 0, taskToMove);
   return next;
@@ -78,7 +78,7 @@ async function threadOrder(page, sectionId = "section-one") {
     .locator(
       `caffold-active-task-list .task-repository-group[data-task-repository-key="${sectionId}"] > caffold-active-task-section > .task-list > li`,
     )
-    .evaluateAll((rows) => rows.map((row) => row.dataset.threadId));
+    .evaluateAll((rows) => rows.map((row) => row.dataset.taskId));
 }
 
 // The outlines Lucide's Menu and ArrowDownUp draw, as the test stand-in has them.
@@ -195,13 +195,13 @@ test("moves a Task and finishes reorder through Action Hints", { tag: "@all-view
     })
   );
   await page.route(/\/api\/tasks\/([^/?]+)\/reorder$/, async (route) => {
-    const threadId = new URL(route.request().url()).pathname.split("/").at(-2);
+    const taskId = new URL(route.request().url()).pathname.split("/").at(-2);
     const body = route.request().postDataJSON();
-    moves.push({ threadId, ...body });
+    moves.push({ taskId, ...body });
     await moveGate;
-    order = moveBefore(order, threadId, body.beforeThreadId);
+    order = moveBefore(order, taskId, body.beforeTaskId);
     await route.fulfill({
-      json: { threadId, ...body, changed: true },
+      json: { taskId, ...body, changed: true },
     });
   });
 
@@ -242,7 +242,7 @@ test("moves a Task and finishes reorder through Action Hints", { tag: "@all-view
   await expect(bravoHandle).toBeFocused();
   await bravoHandle.press("ArrowUp");
   await expect.poll(() => moves).toEqual([
-    { threadId: "thread-bravo", beforeThreadId: "thread-alpha" },
+    { taskId: "thread-bravo", beforeTaskId: "thread-alpha" },
   ]);
   await expect(bravoHandle).toBeDisabled();
   await expect(navigator.evaluate((element) =>
@@ -432,20 +432,20 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
     })
   );
   await page.route(/\/api\/tasks\/([^/?]+)\/reorder$/, (route) => {
-    const threadId = new URL(route.request().url()).pathname.split("/").at(-2);
+    const taskId = new URL(route.request().url()).pathname.split("/").at(-2);
     const body = route.request().postDataJSON();
-    moves.push({ threadId, ...body });
-    order = moveBefore(order, threadId, body.beforeThreadId);
+    moves.push({ taskId, ...body });
+    order = moveBefore(order, taskId, body.beforeTaskId);
     return route.fulfill({
       contentType: "application/json",
-      body: JSON.stringify({ threadId, ...body, changed: true }),
+      body: JSON.stringify({ taskId, ...body, changed: true }),
     });
   });
 
   await page.goto("/");
   const navigator = page.locator("caffold-task-navigator");
   const toggle = navigator.locator(".task-list-actions");
-  const firstRow = navigator.locator('.task-row[data-thread-id="thread-a"]');
+  const firstRow = navigator.locator('.task-row[data-task-id="thread-a"]');
   await expect(firstRow).toBeVisible();
   await captureReviewScreenshot(page, testInfo, "tasks-reorder-normal");
   const normalMetrics = await firstRow.evaluate((row) => {
@@ -586,11 +586,11 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
     ),
   ).toHaveCount(0);
   await expect(
-    navigator.locator('.task-row[data-thread-id="thread-a"] .task-row-meta'),
+    navigator.locator('.task-row[data-task-id="thread-a"] .task-row-meta'),
   ).toHaveCount(0);
   await captureReviewScreenshot(page, testInfo, "tasks-reorder-active");
   const handleAlignment = await navigator
-    .locator('.task-row[data-thread-id="thread-a"]')
+    .locator('.task-row[data-task-id="thread-a"]')
     .evaluate((row) => {
       const indicators = row.querySelector(".task-row-indicators")
         .getBoundingClientRect();
@@ -614,7 +614,7 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
   expect(Math.abs(handleAlignment.handleRight - handleAlignment.indicatorRight))
     .toBeLessThan(0.6);
   const reorderMetrics = await navigator
-    .locator('.task-row[data-thread-id="thread-a"]')
+    .locator('.task-row[data-task-id="thread-a"]')
     .evaluate((row) => {
       const title = row.querySelector(".task-row-title").getBoundingClientRect();
       const bounds = row.getBoundingClientRect();
@@ -669,13 +669,13 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
   }));
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(
-    navigator.locator('.task-row[data-thread-id="thread-a"] .task-reorder-handle'),
+    navigator.locator('.task-row[data-task-id="thread-a"] .task-reorder-handle'),
   ).toBeVisible();
   await expect(
-    navigator.locator('.task-row[data-thread-id="thread-a"] .task-status-spinner'),
+    navigator.locator('.task-row[data-task-id="thread-a"] .task-status-spinner'),
   ).toHaveCount(0);
   order = order.map((item) =>
-    item.threadId === "thread-a"
+    item.taskId === "thread-a"
       ? { ...item, ...canonicalTaskState("notLoaded") }
       : item
   );
@@ -709,15 +709,15 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
       header: section.shadowRoot.querySelector(".task-repository-header"),
       label: section.shadowRoot.querySelector(".task-repository-header > .task-repository-select .task-repository-label"),
       title: section.shadowRoot.querySelector(".task-repository-header > .task-repository-select .task-repository-title"),
-      rows: Object.fromEntries(rows.map((row) => [row.dataset.threadId, row])),
+      rows: Object.fromEntries(rows.map((row) => [row.dataset.taskId, row])),
       components: Object.fromEntries(
-        rows.map((row, index) => [row.dataset.threadId, components[index]]),
+        rows.map((row, index) => [row.dataset.taskId, components[index]]),
       ),
       handles: Object.fromEntries(
-        rows.map((row, index) => [row.dataset.threadId, handles[index]]),
+        rows.map((row, index) => [row.dataset.taskId, handles[index]]),
       ),
       handleIcons: Object.fromEntries(
-        rows.map((row, index) => [row.dataset.threadId, handleIcons[index]]),
+        rows.map((row, index) => [row.dataset.taskId, handleIcons[index]]),
       ),
       transitionRestarts: 0,
       addedRows: [],
@@ -733,12 +733,12 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
         element.__reorderDom.addedRows.push(
           ...[...record.addedNodes]
             .filter((node) => node instanceof HTMLElement)
-            .map((row) => row.dataset.threadId),
+            .map((row) => row.dataset.taskId),
         );
         element.__reorderDom.removedRows.push(
           ...[...record.removedNodes]
             .filter((node) => node instanceof HTMLElement)
-            .map((row) => row.dataset.threadId),
+            .map((row) => row.dataset.taskId),
         );
       }
     }).observe(taskList, { childList: true });
@@ -746,7 +746,7 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
   await bravoHandle.focus();
   await bravoHandle.press("ArrowUp");
   await expect.poll(() => moves).toEqual([
-    { threadId: "thread-b", beforeThreadId: "thread-a" },
+    { taskId: "thread-b", beforeTaskId: "thread-a" },
   ]);
   await expect.poll(() => threadOrder(page)).toEqual([
     "thread-b",
@@ -768,18 +768,18 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
       label: section.shadowRoot.querySelector(".task-repository-header > .task-repository-select .task-repository-label") === stable.label,
       title: Boolean(stable.title) &&
         section.shadowRoot.querySelector(".task-repository-header > .task-repository-select .task-repository-title") === stable.title,
-      rows: rows.every((row) => row === stable.rows[row.dataset.threadId]),
+      rows: rows.every((row) => row === stable.rows[row.dataset.taskId]),
       components: rows.every((row) =>
         row.querySelector(":scope > caffold-active-task-row") ===
-          stable.components[row.dataset.threadId]
+          stable.components[row.dataset.taskId]
       ),
       handles: rows.every((row) =>
         rowRoot(row).querySelector(".task-reorder-handle") ===
-          stable.handles[row.dataset.threadId]
+          stable.handles[row.dataset.taskId]
       ),
       handleIcons: rows.every((row) =>
         rowRoot(row).querySelector(".task-reorder-handle-icon") ===
-          stable.handleIcons[row.dataset.threadId]
+          stable.handleIcons[row.dataset.taskId]
       ),
       transitionRestarts: stable.transitionRestarts,
       addedRows: stable.addedRows,
@@ -810,7 +810,7 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
   expect(await iconPaths(toggle)).toEqual(MENU_PATHS);
   await expect(navigator.locator(".task-reorder-handle")).toHaveCount(0);
   await expect(
-    navigator.locator('.task-row[data-thread-id="thread-a"] .task-status-spinner'),
+    navigator.locator('.task-row[data-task-id="thread-a"] .task-status-spinner'),
   ).toBeVisible();
   await page.reload();
   await expect.poll(() => threadOrder(page)).toEqual([
@@ -1230,19 +1230,19 @@ test("starts pointer reordering only from a handle and keeps moves inside a Sect
     })
   );
   await page.route(/\/api\/tasks\/([^/?]+)\/reorder$/, (route) => {
-    const threadId = new URL(route.request().url()).pathname.split("/").at(-2);
+    const taskId = new URL(route.request().url()).pathname.split("/").at(-2);
     const body = route.request().postDataJSON();
-    moves.push({ threadId, ...body });
-    order = moveBefore(order, threadId, body.beforeThreadId);
+    moves.push({ taskId, ...body });
+    order = moveBefore(order, taskId, body.beforeTaskId);
     return route.fulfill({
       contentType: "application/json",
-      body: JSON.stringify({ threadId, ...body, changed: true }),
+      body: JSON.stringify({ taskId, ...body, changed: true }),
     });
   });
 
   await page.goto("/");
-  const alphaRow = page.locator('.task-row[data-thread-id="thread-a"]');
-  const charlieRow = page.locator('.task-row[data-thread-id="thread-c"]');
+  const alphaRow = page.locator('.task-row[data-task-id="thread-a"]');
+  const charlieRow = page.locator('.task-row[data-task-id="thread-c"]');
   await charlieRow.dragTo(alphaRow);
   expect(moves).toEqual([]);
   await expect.poll(() => threadOrder(page)).toEqual([
@@ -1269,15 +1269,15 @@ test("starts pointer reordering only from a handle and keeps moves inside a Sect
     { steps: 5 },
   );
   await expect(page.locator("caffold-active-task-list").evaluate((element) => ({
-    threadId: element.dragState?.threadId,
-    beforeThreadId: element.dragState?.beforeThreadId,
+    taskId: element.dragState?.taskId,
+    beforeTaskId: element.dragState?.beforeTaskId,
   }))).resolves.toEqual({
-    threadId: "thread-c",
-    beforeThreadId: "thread-a",
+    taskId: "thread-c",
+    beforeTaskId: "thread-a",
   });
   await page.mouse.up();
   await expect.poll(() => moves).toEqual([
-    { threadId: "thread-c", beforeThreadId: "thread-a" },
+    { taskId: "thread-c", beforeTaskId: "thread-a" },
   ]);
   await expect.poll(() => threadOrder(page)).toEqual([
     "thread-c",
@@ -1324,13 +1324,13 @@ test("moves pinned Tasks among themselves and keeps them above every Section", {
     })
   );
   await page.route(/\/api\/tasks\/([^/?]+)\/reorder$/, (route) => {
-    const threadId = new URL(route.request().url()).pathname.split("/").at(-2);
+    const taskId = new URL(route.request().url()).pathname.split("/").at(-2);
     const body = route.request().postDataJSON();
-    state.moves.push({ threadId, ...body });
-    state.pinned = moveBefore(state.pinned, threadId, body.beforeThreadId);
+    state.moves.push({ taskId, ...body });
+    state.pinned = moveBefore(state.pinned, taskId, body.beforeTaskId);
     return route.fulfill({
       contentType: "application/json",
-      body: JSON.stringify({ threadId, ...body, changed: true }),
+      body: JSON.stringify({ taskId, ...body, changed: true }),
     });
   });
   await page.route(/\/api\/tasks\/sections\/([^/?]+)\/reorder$/, (route) => {
@@ -1373,7 +1373,7 @@ test("moves pinned Tasks among themselves and keeps them above every Section", {
     .getByRole("button", { name: /^Reorder Pinned B\./ })
     .press("ArrowUp");
   await expect.poll(() => state.moves).toEqual([
-    { threadId: "thread-pin-b", beforeThreadId: "thread-pin-a" },
+    { taskId: "thread-pin-b", beforeTaskId: "thread-pin-a" },
   ]);
   await expect.poll(() => threadOrder(page, "pinned")).toEqual([
     "thread-pin-b",
@@ -1410,14 +1410,14 @@ test("reconciles an optimistic move to a newer canonical order", { tag: "@server
     })
   );
   await page.route(/\/api\/tasks\/([^/?]+)\/reorder$/, async (route) => {
-    const threadId = new URL(route.request().url()).pathname.split("/").at(-2);
+    const taskId = new URL(route.request().url()).pathname.split("/").at(-2);
     const body = route.request().postDataJSON();
     saving.resolve();
     await releaseSave.promise;
     order = [a, c, b];
     return route.fulfill({
       contentType: "application/json",
-      body: JSON.stringify({ threadId, ...body, changed: true }),
+      body: JSON.stringify({ taskId, ...body, changed: true }),
     });
   });
 
@@ -1493,12 +1493,12 @@ test("keeps reordering functional without state-preserving DOM moves", { tag: "@
     })
   );
   await page.route(/\/api\/tasks\/([^/?]+)\/reorder$/, (route) => {
-    const threadId = new URL(route.request().url()).pathname.split("/").at(-2);
+    const taskId = new URL(route.request().url()).pathname.split("/").at(-2);
     const body = route.request().postDataJSON();
-    order = moveBefore(order, threadId, body.beforeThreadId);
+    order = moveBefore(order, taskId, body.beforeTaskId);
     return route.fulfill({
       contentType: "application/json",
-      body: JSON.stringify({ threadId, ...body, changed: true }),
+      body: JSON.stringify({ taskId, ...body, changed: true }),
     });
   });
 
@@ -1531,13 +1531,13 @@ test("preserves touch scrolling away from handles and drags from a handle", { ta
     })
   );
   await page.route(/\/api\/tasks\/([^/?]+)\/reorder$/, (route) => {
-    const threadId = new URL(route.request().url()).pathname.split("/").at(-2);
+    const taskId = new URL(route.request().url()).pathname.split("/").at(-2);
     const body = route.request().postDataJSON();
-    moves.push({ threadId, ...body });
-    order = moveBefore(order, threadId, body.beforeThreadId);
+    moves.push({ taskId, ...body });
+    order = moveBefore(order, taskId, body.beforeTaskId);
     return route.fulfill({
       contentType: "application/json",
-      body: JSON.stringify({ threadId, ...body, changed: true }),
+      body: JSON.stringify({ taskId, ...body, changed: true }),
     });
   });
 
@@ -1572,7 +1572,7 @@ test("preserves touch scrolling away from handles and drags from a handle", { ta
   await page.reload();
   await enterReorderMode(page);
   const source = page.getByRole("button", { name: /Reorder Task 2\./ });
-  const target = page.locator('.task-row[data-thread-id="thread-0"]');
+  const target = page.locator('.task-row[data-task-id="thread-0"]');
   const sourceBounds = await source.boundingBox();
   const targetBounds = await target.boundingBox();
   const sourceX = sourceBounds.x + 2;
@@ -1588,12 +1588,12 @@ test("preserves touch scrolling away from handles and drags from a handle", { ta
   }
   await touch("touchEnd", sourceX, targetY);
   await expect.poll(() => moves).toEqual([
-    { threadId: "thread-2", beforeThreadId: "thread-0" },
+    { taskId: "thread-2", beforeTaskId: "thread-0" },
   ]);
   await expect.poll(() => threadOrder(page)).toEqual([
     "thread-2",
     ...Array.from({ length: 24 }, (_, index) => `thread-${index}`).filter(
-      (threadId) => threadId !== "thread-2",
+      (taskId) => taskId !== "thread-2",
     ),
   ]);
 });
@@ -1622,7 +1622,7 @@ test("serializes moves and restores canonical order with a retryable error", { t
   );
   await page.route(/\/api\/tasks\/([^/?]+)\/reorder$/, async (route) => {
     requestCount += 1;
-    const threadId = new URL(route.request().url()).pathname.split("/").at(-2);
+    const taskId = new URL(route.request().url()).pathname.split("/").at(-2);
     const body = route.request().postDataJSON();
     if (requestCount === 1) {
       await firstMoveGate;
@@ -1637,10 +1637,10 @@ test("serializes moves and restores canonical order with a retryable error", { t
         }),
       });
     }
-    order = moveBefore(order, threadId, body.beforeThreadId);
+    order = moveBefore(order, taskId, body.beforeTaskId);
     return route.fulfill({
       contentType: "application/json",
-      body: JSON.stringify({ threadId, ...body, changed: true }),
+      body: JSON.stringify({ taskId, ...body, changed: true }),
     });
   });
 
@@ -1649,7 +1649,7 @@ test("serializes moves and restores canonical order with a retryable error", { t
   await enterReorderMode(page);
   const bravo = page.getByRole("button", { name: /Reorder Bravo\./ });
   const charlie = page.locator(
-    'li[data-thread-id="thread-c"] .task-reorder-handle',
+    'li[data-task-id="thread-c"] .task-reorder-handle',
   );
   await bravo.press("ArrowUp");
   await expect.poll(() => requestCount).toBe(1);

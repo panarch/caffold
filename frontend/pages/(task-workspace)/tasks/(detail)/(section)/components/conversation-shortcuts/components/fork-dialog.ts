@@ -502,7 +502,7 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
       if (requestId !== this.forkRequestId) {
         return;
       }
-      const childTaskId = created?.detail?.threadId;
+      const childTaskId = created?.detail?.taskId;
       if (
         !childTaskId ||
         childTaskId === sourceId ||

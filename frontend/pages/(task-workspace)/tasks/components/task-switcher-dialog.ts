@@ -26,7 +26,7 @@ export const TASK_SWITCHER_SELECT_EVENT = "caffold:task-switcher-select";
 
 // The Task a person picked, and whether it opens as a recovery.
 export interface TaskSwitcherSelectDetail {
-  threadId: string;
+  taskId: string;
   recovery: boolean;
 }
 
@@ -61,7 +61,7 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
 
   private tasksLoaded = true;
   private selectedTaskId = "";
-  // Thread IDs in the order taken when the dialog opened, and the ones that
+  // Task IDs in the order taken when the dialog opened, and the ones that
   // were pinned then.
   private order: string[] = [];
   private pinnedAtOpen = new Set<string>();
@@ -232,7 +232,7 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
     return html`<li
       ${drawn(this.items.of(taskId))}
       class="task-switcher-item"
-      data-thread-id=${taskId}
+      data-task-id=${taskId}
       data-task-recovery=${recovery}
     >
       <button
@@ -249,7 +249,7 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
         title=${task.title}
         aria-label=${rowLabel(task.title, sectionName)}
         aria-describedby=${indicatorsId}
-        @click=${() => this.select({ threadId: taskId, recovery })}
+        @click=${() => this.select({ taskId, recovery })}
       >
         <span class="task-switcher-row-title"><bdi>${task.title}</bdi></span>
         <span class="task-switcher-row-context" title=${sectionName}

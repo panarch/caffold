@@ -119,7 +119,7 @@ async function threadViewerLeases(page, threadId) {
   const payload = await response.json();
   return (
     payload.diagnostics?.threadSessions?.activeSessions?.find(
-      (session) => session.threadId === threadId,
+      (session) => session.taskId === threadId,
     )?.viewerLeases ?? 0
   );
 }
@@ -328,7 +328,7 @@ async function submitPromptAndExpectAccepted(page, threadId, submit) {
   const body = await response.text();
   expect(response.status(), `prompt response: ${body}`).toBe(200);
   const payload = JSON.parse(body);
-  expect(payload.threadId).toBe(threadId);
+  expect(payload.taskId).toBe(threadId);
   return payload;
 }
 
@@ -404,10 +404,10 @@ test("hydrates, orders, and restores Tasks through the local navigator ledger", 
     const body = await response.text();
     expect(response.status(), `create ${label} response: ${body}`).toBe(200);
     const created = JSON.parse(body);
-    const threadId = created.detail?.threadId;
+    const threadId = created.detail?.taskId;
     expect(threadId).toBeTruthy();
     expect(created.detail.task?.worktree?.repositoryRootPath).toBe(fixture.cwd);
-    expect(created.activeTask?.threadId).toBe(threadId);
+    expect(created.activeTask?.taskId).toBe(threadId);
     expect(created.activeTopPlacement?.section?.id).toBeTruthy();
     expect(created.activeTopPlacement?.section?.name).toBe(fixture.cwd);
     expect(created.activeTopPlacement?.section?.repository).toBe(true);
@@ -435,14 +435,14 @@ test("hydrates, orders, and restores Tasks through the local navigator ledger", 
     const section = projection.sections.find(({ name }) => name === fixture.cwd);
     expect(section?.id).toBeTruthy();
     expect(
-      projection.unsectioned.some(({ threadId }) => threadIds.includes(threadId)),
+      projection.unsectioned.some(({ taskId }) => threadIds.includes(taskId)),
     ).toBe(false);
     return section.tasks;
   };
 
   const sectionTaskIds = async (threadIds) =>
     (await sectionTasks(threadIds))
-      .map(({ threadId }) => threadId)
+      .map(({ taskId }) => taskId)
       .filter((threadId) => threadIds.includes(threadId));
 
   const firstThreadId = await createTask("first");
@@ -450,7 +450,7 @@ test("hydrates, orders, and restores Tasks through the local navigator ledger", 
   await expectLiveThreadIdle(request, firstThreadId);
   await expectLiveThreadIdle(request, secondThreadId);
   const secondTaskTitle = (await sectionTasks([firstThreadId, secondThreadId])).find(
-    ({ threadId }) => threadId === secondThreadId,
+    ({ taskId }) => taskId === secondThreadId,
   )?.title;
   expect(secondTaskTitle).toBeTruthy();
 
@@ -480,10 +480,10 @@ test("hydrates, orders, and restores Tasks through the local navigator ledger", 
 
   await page.goto("/tasks");
   const firstRow = taskNavigator(page).locator(
-    `.task-row[data-thread-id="${firstThreadId}"]`,
+    `.task-row[data-task-id="${firstThreadId}"]`,
   );
   const secondRow = taskNavigator(page).locator(
-    `.task-row[data-thread-id="${secondThreadId}"]`,
+    `.task-row[data-task-id="${secondThreadId}"]`,
   );
   await expect(firstRow).toHaveAttribute("data-task-status", "idle");
   await expect(secondRow).toHaveAttribute("data-task-status", "idle");
@@ -507,9 +507,9 @@ test("hydrates, orders, and restores Tasks through the local navigator ledger", 
   ]);
 
   const restored = await restoreLiveThread(request, firstThreadId);
-  expect(restored.task?.threadId).toBe(firstThreadId);
+  expect(restored.task?.taskId).toBe(firstThreadId);
   expect(restored.activeTopPlacement?.section?.name).toBe(fixture.cwd);
-  expect(restored.activeTopPlacement?.beforeThreadId).toBe(secondThreadId);
+  expect(restored.activeTopPlacement?.beforeTaskId).toBe(secondThreadId);
   expect(await sectionTaskIds([firstThreadId, secondThreadId])).toEqual([
     firstThreadId,
     secondThreadId,
@@ -533,7 +533,7 @@ test("rechecks externally archived and deleted Codex Threads through explicit Re
   const createdBody = await createdResponse.text();
   expect(createdResponse.status(), `create recovery Task response: ${createdBody}`).toBe(200);
   const created = JSON.parse(createdBody);
-  const threadId = created.detail?.threadId;
+  const threadId = created.detail?.taskId;
   expect(threadId).toBeTruthy();
   trackLiveThread(threadId, "task", TASK_MODEL);
   const promptedResponse = await request.post(`/api/tasks/${threadId}/prompts`, {
@@ -574,7 +574,7 @@ test("rechecks externally archived and deleted Codex Threads through explicit Re
     expect(
       cachedActiveProjection.sections
         .flatMap((section) => section.tasks)
-        .some((task) => task.threadId === threadId),
+        .some((task) => task.taskId === threadId),
     ).toBe(true);
     await expect.poll(recoveryReason).toBe("codexArchived");
 
@@ -593,11 +593,11 @@ test("rechecks externally archived and deleted Codex Threads through explicit Re
       `Archived Task page response: ${archivedPageBody}`,
     ).toBe(200);
     expect(
-      JSON.parse(archivedPageBody).tasks.some((task) => task.threadId === threadId),
+      JSON.parse(archivedPageBody).tasks.some((task) => task.taskId === threadId),
     ).toBe(true);
 
     const restoredFromArchived = await restoreLiveThread(request, threadId);
-    expect(restoredFromArchived.task?.threadId).toBe(threadId);
+    expect(restoredFromArchived.task?.taskId).toBe(threadId);
     await daemonClient.request("thread/archive", { threadId });
     liveThreadIds.delete(threadId);
     await expect.poll(recoveryReason).toBe("codexArchived");
@@ -611,7 +611,7 @@ test("rechecks externally archived and deleted Codex Threads through explicit Re
       `Recovery restore response: ${recoveryRestoreBody}`,
     ).toBe(200);
     const recoveryRestore = JSON.parse(recoveryRestoreBody);
-    expect(recoveryRestore.task?.threadId).toBe(threadId);
+    expect(recoveryRestore.task?.taskId).toBe(threadId);
     expect(recoveryRestore.activeTopPlacement?.section?.name).toBe(fixture.cwd);
     liveThreadIds.add(threadId);
 
@@ -624,7 +624,7 @@ test("rechecks externally archived and deleted Codex Threads through explicit Re
     );
     const removeBody = await removeResponse.text();
     expect(removeResponse.status(), `Recovery removal response: ${removeBody}`).toBe(200);
-    expect(JSON.parse(removeBody).threadId).toBe(threadId);
+    expect(JSON.parse(removeBody).taskId).toBe(threadId);
     removed = true;
 
     const activeResponse = await request.get("/api/tasks");
@@ -633,7 +633,7 @@ test("rechecks externally archived and deleted Codex Threads through explicit Re
       activeProjection.sections
         .flatMap((section) => section.tasks)
         .concat(activeProjection.unsectioned)
-        .some((task) => task.threadId === threadId),
+        .some((task) => task.taskId === threadId),
     ).toBe(false);
   } finally {
     if (!removed) {
@@ -741,7 +741,7 @@ test("creates and resumes a real Codex task through Caffold with Luna", { tag: "
   await expectLiveThreadIdle(page.request, threadId);
 
   await page.goto("/tasks");
-  const createdTask = navigator.locator(`.task-row[data-thread-id="${threadId}"]`);
+  const createdTask = navigator.locator(`.task-row[data-task-id="${threadId}"]`);
   await expect(createdTask).toBeVisible();
   await createdTask.click();
   await expect(assistantMessages.filter({ hasText: initialReply })).toBeVisible();
@@ -874,7 +874,7 @@ test("creates and resumes a real Codex task through Caffold with Luna", { tag: "
     tasksPage.locator("caffold-work-details").last().locator(":scope > details"),
   ).not.toHaveAttribute("open", "");
 
-  await expect(followUpForm).toHaveAttribute("data-thread-id", threadId);
+  await expect(followUpForm).toHaveAttribute("data-task-id", threadId);
   await followUpPrompt.fill(
     `Reply with exactly ${completedClickReply}. Do not modify files or run commands.`,
   );
@@ -891,10 +891,10 @@ test("creates and resumes a real Codex task through Caffold with Luna", { tag: "
 
   await archiveLiveThread(page.request, threadId);
   await expect(
-    navigator.locator(`.task-row[data-thread-id="${threadId}"]`),
+    navigator.locator(`.task-row[data-task-id="${threadId}"]`),
   ).toHaveCount(0, { timeout: 5_000 });
   await page.goto("/tasks");
-  await expect(navigator.locator(`.task-row[data-thread-id="${threadId}"]`)).toHaveCount(0);
+  await expect(navigator.locator(`.task-row[data-task-id="${threadId}"]`)).toHaveCount(0);
 });
 
 test("uses the current plan convention across a real Codex resume", async ({
@@ -957,7 +957,7 @@ test("uses the current plan convention across a real Codex resume", async ({
       .poll(() => threadViewerLeases(page, threadId), { timeout: 15_000 })
       .toBe(0);
     const createdTask = taskNavigator(page).locator(
-      `.task-row[data-thread-id="${threadId}"]`,
+      `.task-row[data-task-id="${threadId}"]`,
     );
     await expect(createdTask).toBeVisible();
     await createdTask.click();
@@ -1041,7 +1041,7 @@ test("names a new Caffold task at first-turn completion and preserves it", async
     const response = await route.fetch();
     expect(response.ok()).toBeTruthy();
     const created = await response.json();
-    trackLiveThread(created.detail.threadId, "naming", NAMING_MODEL);
+    trackLiveThread(created.detail.taskId, "naming", NAMING_MODEL);
     await expect.poll(async () => {
       const status = await readCodexStatus(page.request);
       return status.diagnostics?.threadSessions?.subscribedSessions;
@@ -1108,7 +1108,7 @@ test("names a new Caffold task at first-turn completion and preserves it", async
   const followUpForm = tasksPage.locator(
     '.task-follow-up-form[data-task-form="follow-up"]',
   );
-  await expect(followUpForm).toHaveAttribute("data-thread-id", threadId);
+  await expect(followUpForm).toHaveAttribute("data-task-id", threadId);
   await chooseModel(followUpForm, "naming");
   const followUpPrompt = followUpForm.getByRole("textbox", { name: "Follow-up prompt" });
   await followUpPrompt.fill(
@@ -1135,7 +1135,7 @@ test("names a new Caffold task at first-turn completion and preserves it", async
   await expect(tasksPage.locator(".task-detail-heading h2")).toHaveText(requestedName);
 
   await page.goto("/tasks");
-  const renamedTask = navigator.locator(`.task-row[data-thread-id="${threadId}"]`);
+  const renamedTask = navigator.locator(`.task-row[data-task-id="${threadId}"]`);
   await expect(renamedTask.locator(".task-row-title")).toHaveText(requestedName);
 
   await archiveLiveThread(page.request, threadId);
@@ -1143,12 +1143,12 @@ test("names a new Caffold task at first-turn completion and preserves it", async
   await expect(
     navigator
       .locator('.task-list-section[data-task-section="managed"]')
-      .locator(`.task-row[data-thread-id="${threadId}"]`),
+      .locator(`.task-row[data-task-id="${threadId}"]`),
   ).toHaveCount(0);
   await expect(
     navigator
       .locator('.task-list-section[data-task-section="archived"]')
-      .locator(`.task-archived-row[data-thread-id="${threadId}"] .task-row-title`),
+      .locator(`.task-archived-row[data-task-id="${threadId}"] .task-row-title`),
   ).toHaveText(requestedName);
 });
 
@@ -1206,7 +1206,7 @@ test("moves one dirty Luna task into a worktree and resumes the same thread", as
     expect(initialDetailResponse.ok()).toBeTruthy();
     const initialDetail = await initialDetailResponse.json();
     const worktreePath = initialDetail.task?.cwd;
-    expect(initialDetail.threadId).toBe(threadId);
+    expect(initialDetail.taskId).toBe(threadId);
     expect(worktreePath).toBeTruthy();
     expect(initialDetail.task?.worktree?.linked).toBe(true);
     expect(initialDetail.task?.worktree?.branch).toBe(branchName);
@@ -1273,7 +1273,7 @@ test("moves one dirty Luna task into a worktree and resumes the same thread", as
     expect(branchExists(fixture.repository, branchName)).toBe(true);
 
     const restored = await restoreLiveThread(page.request, threadId);
-    expect(restored.task?.threadId).toBe(threadId);
+    expect(restored.task?.taskId).toBe(threadId);
     expect(restored.task?.worktree).toBe(true);
     const restoredDetailResponse = await page.request.get(`/api/tasks/${threadId}`);
     expect(restoredDetailResponse.ok()).toBeTruthy();
@@ -1487,7 +1487,7 @@ test("reconciles a managed Luna task through a second daemon client", async ({
   const followUpForm = tasksPage.locator(
     '.task-follow-up-form[data-task-form="follow-up"]',
   );
-  await expect(followUpForm).toHaveAttribute("data-thread-id", threadId);
+  await expect(followUpForm).toHaveAttribute("data-task-id", threadId);
   await chooseModel(followUpForm, "task");
   const followUpPrompt = followUpForm.getByRole("textbox", { name: "Follow-up prompt" });
 
@@ -1573,5 +1573,5 @@ test("reconciles a managed Luna task through a second daemon client", async ({
 
   await archiveLiveThread(page.request, threadId);
   await page.goto("/tasks");
-  await expect(navigator.locator(`.task-row[data-thread-id="${threadId}"]`)).toHaveCount(0);
+  await expect(navigator.locator(`.task-row[data-task-id="${threadId}"]`)).toHaveCount(0);
 });

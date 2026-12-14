@@ -6,11 +6,11 @@ test("a Task and a Section with the same ID each return to the file they opened 
   const navigation = new TerminalNavigation();
   const task = { kind: "task", id: "shared" };
   const taskFile = {
-    kind: "tasks", threadId: "shared", review: true,
+    kind: "tasks", taskId: "shared", review: true,
     reviewScope: "branch", reviewViewer: "source", path: "first.rs", line: 12,
   };
   const terminal = navigation.enter(task, taskFile);
-  assert.deepEqual(terminal, { kind: "tasks", threadId: "shared", terminal: true });
+  assert.deepEqual(terminal, { kind: "tasks", taskId: "shared", terminal: true });
   taskFile.path = "second.rs";
 
   const section = { kind: "section", id: "shared" };
@@ -22,10 +22,10 @@ test("a Task and a Section with the same ID each return to the file they opened 
   assert.deepEqual(sectionTerminal, { kind: "tasks", sectionId: "shared", sectionSurface: "terminal" });
 
   assert.deepEqual(navigation.leave(task), {
-    kind: "tasks", threadId: "shared", review: true,
+    kind: "tasks", taskId: "shared", review: true,
     reviewScope: "branch", reviewViewer: "source", path: "first.rs", line: 12,
   });
-  assert.deepEqual(navigation.leave(task), { kind: "tasks", threadId: "shared" });
+  assert.deepEqual(navigation.leave(task), { kind: "tasks", taskId: "shared" });
   assert.deepEqual(navigation.leave(section), sectionFile);
   assert.deepEqual(navigation.leave(section), { kind: "tasks", sectionId: "shared" });
 });
@@ -39,11 +39,11 @@ test("an explicit opening survives preparation of the same terminal and takes it
   navigation.followRoute({ ...terminal, new: false, cwd: "" });
   assert.equal(navigation.consumeActivationMode(task), "take");
   assert.equal(navigation.consumeActivationMode(task), "resume");
-  assert.deepEqual(navigation.leave(task), { kind: "tasks", threadId: "a" });
+  assert.deepEqual(navigation.leave(task), { kind: "tasks", taskId: "a" });
 
   const section = { kind: "section", id: "a" };
   const sectionTerminal = navigation.enter(section, null);
-  navigation.followRoute({ ...sectionTerminal, threadId: "" });
+  navigation.followRoute({ ...sectionTerminal, taskId: "" });
   assert.equal(navigation.consumeActivationMode(section), "take");
   assert.equal(navigation.consumeActivationMode(section), "resume");
 });
@@ -51,11 +51,11 @@ test("an explicit opening survives preparation of the same terminal and takes it
 test("visiting a different Task terminal cancels the first opening even if its route comes back", () => {
   const navigation = new TerminalNavigation();
   const first = { kind: "task", id: "a" };
-  const terminal = navigation.enter(first, { kind: "log", threadId: "a", sha: "abc" });
-  navigation.followRoute({ kind: "tasks", threadId: "b", terminal: true });
+  const terminal = navigation.enter(first, { kind: "log", taskId: "a", sha: "abc" });
+  navigation.followRoute({ kind: "tasks", taskId: "b", terminal: true });
   navigation.followRoute(terminal);
   assert.equal(navigation.consumeActivationMode(first), "resume");
-  assert.deepEqual(navigation.leave(first), { kind: "log", threadId: "a", sha: "abc" });
+  assert.deepEqual(navigation.leave(first), { kind: "log", taskId: "a", sha: "abc" });
 });
 
 test("a Task terminal cannot take a Section's opening, even with the same ID", () => {

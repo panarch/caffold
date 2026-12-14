@@ -16,7 +16,7 @@ const error = {
   allowedActions: ["deleteTask"], worktreeId: "a04ae845-e3a5-4d4d-83d2-9a03780ec114",
   worktreePath: `/managed/${"long-directory-name/".repeat(9)}a04ae845-e3a5-4d4d-83d2-9a03780ec114`, worktreeMissing: false,
 };
-const task = { id, threadId: id, title: "Broken task with a long title to check wrapping and keyboard access", cwd: "project", cwdPath: "project",
+const task = { id, taskId: id, title: "Broken task with a long title to check wrapping and keyboard access", cwd: "project", cwdPath: "project",
   ...canonicalTaskState("idle"), worktree: true, updatedMs: 20, recencyMs: 20, unseen: false };
 
 async function installTasks(page, tasks = [task], archived = []) {
@@ -28,10 +28,10 @@ async function installTasks(page, tasks = [task], archived = []) {
 
 async function openBroken(page, diagnosis = error) {
   await page.goto(`/tasks/${id}`);
-  await expect.poll(() => page.evaluate((threadId) => Boolean(window.__caffoldTaskSse.source(threadId)), id)).toBe(true);
+  await expect.poll(() => page.evaluate((taskId) => Boolean(window.__caffoldTaskSse.source(taskId)), id)).toBe(true);
   await page.evaluate(({ id, diagnosis }) => {
-    window.__caffoldTaskSse.source(id).emit("task-sync", { threadId: id, revision: 0, reason: "stream-bootstrap",
-      detail: { threadId: id, revision: 0, eventRevision: 0, syncState: "loading", task: null, events: [], eventsPage: { nextCursor: null } }, error: diagnosis });
+    window.__caffoldTaskSse.source(id).emit("task-sync", { taskId: id, revision: 0, reason: "stream-bootstrap",
+      detail: { taskId: id, revision: 0, eventRevision: 0, syncState: "loading", task: null, events: [], eventsPage: { nextCursor: null } }, error: diagnosis });
   }, { id, diagnosis });
   await expect(page.locator('button[data-task-action="delete-broken-task"]')).toBeVisible();
 }
@@ -40,7 +40,7 @@ test("broken deletion keeps the established deletion dialog appearance at maximu
   await page.addInitScript(() => localStorage.setItem("caffold:settings", JSON.stringify({
     interfaceScalePercent: 120, conversationTextPx: 20, codeTextPx: 20, themeMode: "dark",
   })));
-  const archived = { ...task, id: "archived_reference", threadId: "archived_reference",
+  const archived = { ...task, id: "archived_reference", taskId: "archived_reference",
     title: "Archived reference task", worktree: null, conversationAvailable: true };
   await installTasks(page, [task], [archived]);
   await page.route(new RegExp(`/api/tasks/${id}$`), (route) => {
@@ -106,7 +106,7 @@ test("a broken worktree offers deletion with native focus, cancellation and one 
     requests += 1;
     await gate;
     listing.tasks = [];
-    return route.fulfill({ json: { threadId: id } });
+    return route.fulfill({ json: { taskId: id } });
   });
   await openBroken(page);
   const button = page.locator('button[data-task-action="delete-broken-task"]');
@@ -156,7 +156,7 @@ test("a broken worktree offers deletion with native focus, cancellation and one 
   release();
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(new URL("/", page.url()).href);
-  await expect(page.locator(`.task-row[data-thread-id="${id}"]`)).toHaveCount(0);
+  await expect(page.locator(`.task-row[data-task-id="${id}"]`)).toHaveCount(0);
 });
 
 test("partial deletion failure is shown in the dialog, and a revoked diagnosis closes it", { tag: "@server-changes" }, async ({ page }) => {
@@ -186,7 +186,7 @@ test("partial deletion failure is shown in the dialog, and a revoked diagnosis c
 });
 
 test("missing worktrees name conversation deletion and stale success leaves a new selection alone", { tag: "@server-changes" }, async ({ page }) => {
-  const other = { ...task, id: "other_task", threadId: "other_task", title: "Other task" };
+  const other = { ...task, id: "other_task", taskId: "other_task", title: "Other task" };
   await installTasks(page, [task, other]);
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
@@ -194,7 +194,7 @@ test("missing worktrees name conversation deletion and stale success leaves a ne
   await page.route(new RegExp(`/api/tasks/${id}$`), async (route) => {
     requests += 1;
     await gate;
-    return route.fulfill({ json: { threadId: id } });
+    return route.fulfill({ json: { taskId: id } });
   });
   await openBroken(page, { ...error, code: "managed_worktree_missing", worktreeMissing: true });
   await page.locator('button[data-task-action="delete-broken-task"]').click();
@@ -203,9 +203,9 @@ test("missing worktrees name conversation deletion and stale success leaves a ne
   await expect(dialog).not.toContainText("remaining worktree files");
   await dialog.getByRole("button", { name: "Delete task", exact: true }).click();
   await expect.poll(() => requests).toBe(1);
-  await page.locator("caffold-app-shell").evaluate((shell, threadId) => {
-    shell.navigateToRoute({ kind: "tasks", threadId });
-  }, other.threadId);
+  await page.locator("caffold-app-shell").evaluate((shell, taskId) => {
+    shell.navigateToRoute({ kind: "tasks", taskId });
+  }, other.taskId);
   await expect(page).toHaveURL(/\/tasks\/other_task$/);
   await expect(dialog).toBeHidden();
   release();

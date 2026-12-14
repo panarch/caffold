@@ -14,7 +14,7 @@ import styles from "./older-history.css.js";
 
 // `retry` says the request follows a failed one.
 export interface OlderHistoryIntentDetail {
-  threadId: string;
+  taskId: string;
   retry: boolean;
 }
 
@@ -24,7 +24,7 @@ export interface OlderHistoryIntentDetail {
 @customElement("caffold-older-history")
 export class CaffoldOlderHistory extends CaffoldElement {
   @property({ attribute: false })
-  accessor threadId = "";
+  accessor taskId = "";
   @property({ attribute: false })
   accessor hasOlder = false;
   @property({ attribute: false })
@@ -98,7 +98,7 @@ export class CaffoldOlderHistory extends CaffoldElement {
       this.isConnected &&
       this.active &&
       !this.hidden &&
-      Boolean(this.threadId) &&
+      Boolean(this.taskId) &&
       this.hasOlder &&
       !this.loading
     );
@@ -115,7 +115,7 @@ export class CaffoldOlderHistory extends CaffoldElement {
         {
           bubbles: true,
           composed: true,
-          detail: { threadId: this.threadId, retry: this.error !== null },
+          detail: { taskId: this.taskId, retry: this.error !== null },
         },
       ),
     );
@@ -123,7 +123,7 @@ export class CaffoldOlderHistory extends CaffoldElement {
 
   private get empty() {
     return (
-      !this.threadId || (!this.hasOlder && !this.loading && this.error === null)
+      !this.taskId || (!this.hasOlder && !this.loading && this.error === null)
     );
   }
 }

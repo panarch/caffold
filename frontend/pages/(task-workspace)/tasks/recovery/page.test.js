@@ -128,7 +128,7 @@ for (const [name, change] of [
   ["actions", {
     recovery: { reason: "threadMissing", actions: ["recheck"] },
   }],
-  ["Task identity", { threadId: "another-thread" }],
+  ["Task identity", { taskId: "another-thread" }],
   ["unavailable projection", null],
 ]) {
   test(`renders a changed Recovery ${name} and resets obsolete interaction state`, () => {
@@ -149,7 +149,7 @@ for (const [name, change] of [
 
 function recoveryTask() {
   return {
-    threadId: "thread-recovery",
+    taskId: "thread-recovery",
     title: "Recovery Task",
     updatedMs: 1,
     recovery: { reason: "threadMissing", actions: ["removeFromCaffold", "recheck"] },

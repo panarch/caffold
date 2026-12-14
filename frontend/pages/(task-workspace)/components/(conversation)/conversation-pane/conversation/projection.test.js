@@ -3,7 +3,7 @@ import test from "node:test";
 import { ConversationProjection } from "./projection.js";
 
 const item = (id, time, text = id) => ({
-  id, threadId: "t", type: "assistant_message",
+  id, taskId: "t", type: "assistant_message",
   position: { anchorMs: time, index: 0 }, payload: { itemId: id, text },
 });
 const snapshot = (events, eventRevision, eventsRange) => ({ events, eventRevision, eventsRange });

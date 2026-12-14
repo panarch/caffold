@@ -33,7 +33,7 @@ interface DisclosureAnchor {
 // These effects belong to one appearance of a Task, even when the next Task
 // uses exactly the same elements.
 interface ReadingView extends ReadingSurface {
-  threadId: string;
+  taskId: string;
   observer: ResizeObserver | null;
   disclosure: DisclosureAnchor | null;
   placedTop: number | null;
@@ -49,7 +49,7 @@ type ReadingState =
     };
 
 type ReadingEvent =
-  | { type: "show"; threadId: string; surface: ReadingSurface }
+  | { type: "show"; taskId: string; surface: ReadingSurface }
   | { type: "hold-markdown"; place: ReadingPlace }
   | { type: "settle" }
   | { type: "leave" };
@@ -72,7 +72,7 @@ export class ConversationReadingPosition {
     draw: (followingLive: boolean) => void,
   ) {
     const oldView = this.state.view;
-    const sameTask = oldView?.threadId === taskId;
+    const sameTask = oldView?.taskId === taskId;
     const onScreen = sameTask ? this.remember() : null;
     if (oldView && !sameTask) this.suspend();
     const previous =
@@ -87,7 +87,7 @@ export class ConversationReadingPosition {
     }
     if (this.state.view?.column !== surface.column) {
       this.suspend();
-      this.transition({ type: "show", threadId: taskId, surface });
+      this.transition({ type: "show", taskId, surface });
     }
     const view = this.state.view;
     if (!view) return;
@@ -137,7 +137,7 @@ export class ConversationReadingPosition {
     const previous =
       this.state.phase === "awaiting-markdown"
         ? this.state.place
-        : this.places.get(view.threadId);
+        : this.places.get(view.taskId);
     if (!previous) return;
     if (!this.restoreDisclosure(view) && !previous.atBottom) {
       this.restoreAnchor(view, previous);
@@ -185,7 +185,7 @@ export class ConversationReadingPosition {
         if (state.phase !== "inactive") return;
         const view: ReadingView = {
           ...event.surface,
-          threadId: event.threadId,
+          taskId: event.taskId,
           observer: null,
           disclosure: null,
           placedTop: null,
@@ -230,7 +230,7 @@ export class ConversationReadingPosition {
         ? this.state.place
         : capture(view);
     if (place) {
-      const previous = this.places.get(view.threadId)?.anchor;
+      const previous = this.places.get(view.taskId)?.anchor;
       // The browser can round a scroll we placed. Keep the requested offset
       // so its rounding error does not accumulate across live updates.
       if (
@@ -242,7 +242,7 @@ export class ConversationReadingPosition {
         place.anchor.offset = previous.offset;
       }
       view.scroller.toggleAttribute("data-reading-history", !place.atBottom);
-      this.places.set(view.threadId, place);
+      this.places.set(view.taskId, place);
     }
     return place;
   }

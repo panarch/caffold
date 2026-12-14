@@ -82,8 +82,8 @@ test("refresh, errors, and transport changes retain details; new identity clears
   owner.disabled = true;
   owner.willUpdate(new Map([["disabled", false]]));
   assert.equal(owner.errorMessage, "Try again");
-  owner.threadId = "b";
-  owner.willUpdate(new Map([["threadId", "a"]]));
+  owner.taskId = "b";
+  owner.willUpdate(new Map([["taskId", "a"]]));
   assert.equal(owner.errorMessage, "");
   owner.setError(new Error("Different request"));
   const previous = owner.request;
@@ -97,7 +97,7 @@ test("refresh, errors, and transport changes retain details; new identity clears
 function approvalHost(properties = {}) {
   const host = Object.create(Approval.prototype, {
     ...Object.getOwnPropertyDescriptors({
-      threadId: "a",
+      taskId: "a",
       request: { approvalId: "same" },
       disabled: false,
       active: true,

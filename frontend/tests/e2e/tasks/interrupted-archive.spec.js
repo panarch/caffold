@@ -12,11 +12,11 @@ import {
   mockAgentModels,
 } from "../support/task-fixtures.js";
 
-const threadId = "interrupted_archive_task";
+const taskId = "interrupted_archive_task";
 const timestamp = Date.parse("2026-11-06T05:49:27Z");
 const task = {
-  id: threadId,
-  threadId,
+  id: taskId,
+  taskId,
   title: "Keep the reading position when switching file viewer tabs",
   cwd: "src",
   cwdPath: "src",
@@ -40,7 +40,7 @@ const occupied = {
 };
 const globalNotice = ".app-foreground-recovery";
 const taskNotice = ".task-detail-load-error";
-const archivePath = `**/api/tasks/${threadId}/archive`;
+const archivePath = `**/api/tasks/${taskId}/archive`;
 const retryError = "Could not save the Task in Archived. Try again.";
 
 for (const theme of ["light", "dark"]) {
@@ -66,7 +66,7 @@ for (const theme of ["light", "dark"]) {
       return route.fulfill({ json: archivedListTask(task) });
     });
 
-    await page.goto(`/tasks/${threadId}`);
+    await page.goto(`/tasks/${taskId}`);
     await emitDiagnosis(page, diagnosis);
     const notice = page.locator(taskNotice);
     const archive = notice.getByRole("button", { name: "Archive task", exact: true });
@@ -88,10 +88,10 @@ for (const theme of ["light", "dark"]) {
 
     await archive.click();
     await expect(page).toHaveURL("/");
-    const archived = page.locator(`.task-archived-row[data-thread-id="${threadId}"]`);
+    const archived = page.locator(`.task-archived-row[data-task-id="${taskId}"]`);
     await expect(archived).toContainText(task.title);
     await expect(archived.getByRole("button", { name: `Restore ${task.title}`, exact: true })).toBeVisible();
-    await expect(page.locator(`.task-row[data-thread-id="${threadId}"]`)).toHaveCount(0);
+    await expect(page.locator(`.task-row[data-task-id="${taskId}"]`)).toHaveCount(0);
     expect(normalRequests).toBe(2);
     expect(forceRequests).toBe(0);
     await captureReviewScreenshot(page, testInfo, `archive-complete-${theme}`);
@@ -117,7 +117,7 @@ test("returning to the task settles foreground recovery without retrying the ser
     return route.fulfill({ status: 204 });
   });
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitDiagnosis(page, diagnosis);
   await expect(page.locator(taskNotice)).toContainText(diagnosis.message);
   const beforeHide = statusReads;
@@ -125,7 +125,7 @@ test("returning to the task settles foreground recovery without retrying the ser
     window.__archiveOldSource = window.__caffoldTaskSse.source(id);
     window.__archiveVisibility = "hidden";
     document.dispatchEvent(new Event("visibilitychange"));
-  }, threadId);
+  }, taskId);
   await expect.poll(() => page.evaluate(() => window.__archiveOldSource.readyState)).toBe(2);
   await page.evaluate(() => {
     window.__archiveVisibility = "visible";
@@ -142,7 +142,7 @@ test("returning to the task settles foreground recovery without retrying the ser
 
 test("an occupied archived path shows the task problem without offering archive", { tag: "@server-steady" }, async ({ page }, testInfo) => {
   await installFixture(page, { theme: "light", error: occupied });
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitDiagnosis(page, occupied);
   const notice = page.locator(taskNotice);
   await expect(notice).toContainText(occupied.message);
@@ -156,13 +156,13 @@ test("an Archive refusal replaces the recovery action when the worktree path has
   await page.route(archivePath, (route) =>
     route.fulfill({ status: 409, json: { error: occupied } }),
   );
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitDiagnosis(page, diagnosis);
   const notice = page.locator(taskNotice);
   await notice.getByRole("button", { name: "Archive task" }).click();
   await expect(notice).toContainText(occupied.message);
   await expect(notice.getByRole("button")).toHaveCount(0);
-  await expect(page).toHaveURL(`/tasks/${threadId}`);
+  await expect(page).toHaveURL(`/tasks/${taskId}`);
 });
 
 async function installFixture(page, { theme, error = diagnosis }) {
@@ -181,7 +181,7 @@ async function installFixture(page, { theme, error = diagnosis }) {
   await page.route("**/api/tasks/archived*", (route) =>
     route.fulfill({ json: { tasks: listing.archived ? [archivedListTask(task)] : [], nextCursor: null } }),
   );
-  await page.route(`**/api/tasks/${threadId}`, (route) =>
+  await page.route(`**/api/tasks/${taskId}`, (route) =>
     route.fulfill({ status: 409, json: { error } }),
   );
   return listing;
@@ -189,15 +189,15 @@ async function installFixture(page, { theme, error = diagnosis }) {
 
 async function emitDiagnosis(page, error) {
   await expect.poll(() => page.evaluate((id) =>
-    window.__caffoldTaskSse?.source(id)?.readyState, threadId,
+    window.__caffoldTaskSse?.source(id)?.readyState, taskId,
   )).toBe(1);
   await page.evaluate(({ id, error }) => {
     window.__caffoldTaskSse.source(id).emit("task-sync", {
-      threadId: id,
+      taskId: id,
       revision: 0,
       reason: "stream-bootstrap",
       detail: {
-        threadId: id,
+        taskId: id,
         revision: 0,
         eventRevision: 0,
         syncState: "loading",
@@ -207,5 +207,5 @@ async function emitDiagnosis(page, error) {
       },
       error,
     });
-  }, { id: threadId, error });
+  }, { id: taskId, error });
 }

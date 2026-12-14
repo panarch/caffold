@@ -25,11 +25,11 @@ test.beforeEach(async ({ page }) => {
   await mockAgentModels(page);
 });
 
-function task(threadId, title, conversationAvailable = true) {
+function task(taskId, title, conversationAvailable = true) {
   const now = 1_767_190_400_000;
   return {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     conversationAvailable,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title,
@@ -46,16 +46,16 @@ function task(threadId, title, conversationAvailable = true) {
   };
 }
 
-function recoveryTask(threadId, title, reason, actions) {
+function recoveryTask(taskId, title, reason, actions) {
   return {
-    ...task(threadId, title, false),
+    ...task(taskId, title, false),
     recovery: { reason, actions },
   };
 }
 
 function taskDetail(taskRecord) {
   return {
-    threadId: taskRecord.threadId,
+    taskId: taskRecord.taskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -85,7 +85,7 @@ async function openRecovery(page, recovery, { iconsPending = false } = {}) {
     waitUntil: iconsPending ? "domcontentloaded" : "load",
   });
   const row = page.locator(
-    `.task-row[data-thread-id="${recovery.threadId}"]`,
+    `.task-row[data-task-id="${recovery.taskId}"]`,
   );
   await expect(row).toBeVisible();
   if (!iconsPending) {
@@ -94,7 +94,7 @@ async function openRecovery(page, recovery, { iconsPending = false } = {}) {
   await expect(row.locator(".task-row-recovery-reason")).toHaveCount(0);
   await row.click();
   await expect(page).toHaveURL(
-    new RegExp(`/tasks/${recovery.threadId}/recovery$`),
+    new RegExp(`/tasks/${recovery.taskId}/recovery$`),
   );
   await expect(page.locator("caffold-task-recovery")).toBeVisible();
 }
@@ -158,22 +158,22 @@ async function emitTaskListEvent(page, type, payload) {
 test("opens archived-in-Codex recovery without opening ordinary Task detail and restores it", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  const threadId = "thread_recovery_restore";
+  const taskId = "thread_recovery_restore";
   const recovery = recoveryTask(
-    threadId,
+    taskId,
     "Archived recovery Task",
     "codexArchived",
     ["restoreToActive", "moveToArchived", "recheck"],
   );
-  const restored = task(threadId, "Restored recovery Task");
+  const restored = task(taskId, "Restored recovery Task");
   await installRecoveryList(page, recovery);
   let detailReads = 0;
   let restoreCalls = 0;
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) => {
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) => {
     detailReads += 1;
     return route.fulfill({ json: taskDetail(restored) });
   });
-  await page.route(`/api/tasks/${threadId}/recovery/restore`, (route) => {
+  await page.route(`/api/tasks/${taskId}/recovery/restore`, (route) => {
     restoreCalls += 1;
     return route.fulfill({
       json: {
@@ -210,7 +210,7 @@ test("opens archived-in-Codex recovery without opening ordinary Task detail and 
   await expect(
     page.getByRole("button", { name: /Recheck/ }),
   ).toHaveClass(/task-recovery-recheck-button/);
-  await expect(page.locator(".task-recovery-thread code")).toHaveText(threadId);
+  await expect(page.locator(".task-recovery-thread code")).toHaveText(taskId);
   await expect(page.locator(".task-recovery-details")).toHaveCount(0);
   expect(detailReads).toBe(0);
   const detailSourcesBeforeRestore = await page.evaluate(() =>
@@ -226,10 +226,10 @@ test("opens archived-in-Codex recovery without opening ordinary Task detail and 
   await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("en"));
   await activateActionHint(page, /Restore to Active/);
   await expect.poll(() => restoreCalls).toBe(1);
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
   await emitTaskDetailBootstrap(page, taskDetail(restored));
   await expect(
-    page.locator(`.task-row[data-thread-id="${threadId}"]`),
+    page.locator(`.task-row[data-task-id="${taskId}"]`),
   ).toContainText("Restored recovery Task");
   expect(detailReads).toBe(0);
   // The recovery screen became the Task, so Back leaves both.
@@ -240,9 +240,9 @@ test("opens archived-in-Codex recovery without opening ordinary Task detail and 
 test("offers a recovery Task's row as the Action Hint that opens its recovery", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  const threadId = "thread_recovery_hint";
+  const taskId = "thread_recovery_hint";
   const recovery = recoveryTask(
-    threadId,
+    taskId,
     "Hinted recovery Task",
     "codexArchived",
     ["restoreToActive", "moveToArchived", "recheck"],
@@ -251,7 +251,7 @@ test("offers a recovery Task's row as the Action Hint that opens its recovery", 
   await page.goto("/tasks");
 
   await expect.poll(() => workspaceTargets(page, "task:")).toContainEqual([
-    threadId,
+    taskId,
     "Open task recovery: Hinted recovery Task",
   ]);
   await activateActionHint(page, "Open task recovery: Hinted recovery Task");
@@ -263,9 +263,9 @@ test("offers a recovery Task's row as the Action Hint that opens its recovery", 
 test("moves an already-Codex-archived recovery Task into Caffold Archived", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const threadId = "thread_recovery_archive";
+  const taskId = "thread_recovery_archive";
   const recovery = recoveryTask(
-    threadId,
+    taskId,
     "Archive membership recovery",
     "codexArchived",
     ["restoreToActive", "moveToArchived", "recheck"],
@@ -279,7 +279,7 @@ test("moves an already-Codex-archived recovery Task into Caffold Archived", { ta
     await route.fulfill({ json: { tasks: archivedTasks, nextCursor: null } });
   });
   let archiveCalls = 0;
-  await page.route(`/api/tasks/${threadId}/recovery/archive`, (route) => {
+  await page.route(`/api/tasks/${taskId}/recovery/archive`, (route) => {
     archiveCalls += 1;
     state.projection = activeTaskProjection();
     archivedTasks = [archivedListTask(recovery)];
@@ -292,14 +292,14 @@ test("moves an already-Codex-archived recovery Task into Caffold Archived", { ta
   await expect.poll(() => archiveCalls).toBe(1);
   await expect(page).toHaveURL(/\/tasks$|\/$/);
   await expect(
-    page.locator(`caffold-active-task-list .task-row[data-thread-id="${threadId}"]`),
+    page.locator(`caffold-active-task-list .task-row[data-task-id="${taskId}"]`),
   ).toHaveCount(0);
   await expect(
     page.locator(
-      `caffold-archived-task-list .task-archived-row[data-thread-id="${threadId}"]`,
+      `caffold-archived-task-list .task-archived-row[data-task-id="${taskId}"]`,
     ),
   ).toBeVisible();
-  const row = page.locator(`.task-archived-row[data-thread-id="${threadId}"]`);
+  const row = page.locator(`.task-archived-row[data-task-id="${taskId}"]`);
   await expect(row.locator("time")).toBeVisible();
   await expect(row.locator("caffold-conversation-status-chip")).toHaveCount(0);
   releaseArchivedRefresh();
@@ -308,26 +308,26 @@ test("moves an already-Codex-archived recovery Task into Caffold Archived", { ta
 test("confirms before removing a missing Codex Thread from Caffold", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  const threadId = "thread_recovery_missing";
+  const taskId = "thread_recovery_missing";
   const recovery = recoveryTask(
-    threadId,
+    taskId,
     "Missing Thread recovery",
     "threadMissing",
     ["recheck", "removeFromCaffold"],
   );
   const state = await installRecoveryList(page, recovery);
   let removeCalls = 0;
-  await page.route(`/api/tasks/${threadId}/recovery/remove`, (route) => {
+  await page.route(`/api/tasks/${taskId}/recovery/remove`, (route) => {
     removeCalls += 1;
     state.projection = activeTaskProjection();
-    return route.fulfill({ json: { threadId } });
+    return route.fulfill({ json: { taskId } });
   });
 
   await openRecovery(page, recovery);
   await activateActionHint(page, /Remove from Caffold/);
   await expect(page.getByText("Remove this Task from Caffold?")).toBeVisible();
   expect(removeCalls).toBe(0);
-  await expect.poll(() => workspaceTargets(page, `task-recovery:${threadId}:`))
+  await expect.poll(() => workspaceTargets(page, `task-recovery:${taskId}:`))
     .toEqual([
       ["cancel-remove", "Cancel"],
       ["confirm-remove", "Remove Task"],
@@ -337,7 +337,7 @@ test("confirms before removing a missing Codex Thread from Caffold", { tag: "@se
   await expect.poll(() => removeCalls).toBe(1);
   await expect(page).toHaveURL(/\/tasks$|\/$/);
   await expect(
-    page.locator(`.task-row[data-thread-id="${threadId}"]`),
+    page.locator(`.task-row[data-task-id="${taskId}"]`),
   ).toHaveCount(0);
 });
 
@@ -356,9 +356,9 @@ for (const scenario of [
   },
 ]) {
   test(`keeps the ${scenario.action} Action Hint usable when Recovery icons finish loading`, { tag: "@server-changes" }, async ({ page }) => {
-    const threadId = `thread_recovery_late_icons_${scenario.action}`;
+    const taskId = `thread_recovery_late_icons_${scenario.action}`;
     const recovery = recoveryTask(
-      threadId,
+      taskId,
       "Recovery with delayed icons",
       scenario.reason,
       scenario.actions,
@@ -368,11 +368,11 @@ for (const scenario of [
       route.fulfill({ json: { tasks: [], nextCursor: null } }),
     );
     let actionCalls = 0;
-    await page.route(`/api/tasks/${threadId}/recovery/${scenario.action}`, (route) => {
+    await page.route(`/api/tasks/${taskId}/recovery/${scenario.action}`, (route) => {
       actionCalls += 1;
       state.projection = activeTaskProjection();
       return route.fulfill({
-        json: scenario.action === "archive" ? recovery : { threadId },
+        json: scenario.action === "archive" ? recovery : { taskId },
       });
     });
     const icons = await holdRecoveryIcons(page);
@@ -414,19 +414,19 @@ for (const scenario of [
 }
 
 test("keeps the removal confirmation Action Hint usable when Recovery icons finish loading", { tag: "@server-changes" }, async ({ page }) => {
-  const threadId = "thread_recovery_confirmation_late_icons";
+  const taskId = "thread_recovery_confirmation_late_icons";
   const recovery = recoveryTask(
-    threadId,
+    taskId,
     "Missing Thread with delayed icons",
     "threadMissing",
     ["removeFromCaffold", "recheck"],
   );
   const state = await installRecoveryList(page, recovery);
   let removeCalls = 0;
-  await page.route(`/api/tasks/${threadId}/recovery/remove`, (route) => {
+  await page.route(`/api/tasks/${taskId}/recovery/remove`, (route) => {
     removeCalls += 1;
     state.projection = activeTaskProjection();
-    return route.fulfill({ json: { threadId } });
+    return route.fulfill({ json: { taskId } });
   });
   const icons = await holdRecoveryIcons(page);
   try {
@@ -495,22 +495,22 @@ test("preserves Recovery focus and scroll position when icons finish loading", {
 test("recheck uses the explicit recovery endpoint without rewriting the cached list", { tag: "@all-viewports" }, async ({
   page,
 }) => {
-  const threadId = "thread_recovery_recheck";
+  const taskId = "thread_recovery_recheck";
   const recovery = recoveryTask(
-    threadId,
+    taskId,
     "Placement recovery",
     "temporarilyUnavailable",
     ["recheck"],
   );
   const rechecked = recoveryTask(
-    threadId,
+    taskId,
     "Placement recovery",
     "codexArchived",
     ["restoreToActive", "moveToArchived", "recheck"],
   );
   await installRecoveryList(page, recovery);
   let recheckCalls = 0;
-  await page.route(`/api/tasks/${threadId}/recovery/recheck`, (route) => {
+  await page.route(`/api/tasks/${taskId}/recovery/recheck`, (route) => {
     recheckCalls += 1;
     expect(route.request().method()).toBe("POST");
     return route.fulfill({
@@ -546,24 +546,24 @@ test("recheck uses the explicit recovery endpoint without rewriting the cached l
   await activateActionHint(page, /Recheck/);
 
   await expect.poll(() => recheckCalls).toBe(1);
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}/recovery$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}/recovery$`));
   await expect(
     page.getByRole("heading", { name: "Archived in Codex" }),
   ).toBeVisible();
   await expect(
-    page.locator(`.task-row[data-thread-id="${threadId}"]`),
+    page.locator(`.task-row[data-task-id="${taskId}"]`),
   ).toContainText("Placement recovery");
   await expect(
-    page.locator(`.task-row[data-thread-id="${threadId}"]`),
+    page.locator(`.task-row[data-task-id="${taskId}"]`),
   ).toHaveAttribute("data-task-recovery-reason", "codexArchived");
 });
 
 test("opens a readable Section-placement recovery on Recovery detail", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  const threadId = "thread_recovery_readable";
+  const taskId = "thread_recovery_readable";
   const readable = {
-    ...task(threadId, "Readable placement recovery"),
+    ...task(taskId, "Readable placement recovery"),
     recovery: {
       reason: "sectionPlacementPending",
       actions: ["restoreToActive", "recheck"],
@@ -571,17 +571,17 @@ test("opens a readable Section-placement recovery on Recovery detail", { tag: "@
   };
   await installRecoveryList(page, readable);
   let detailReads = 0;
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) => {
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) => {
     detailReads += 1;
     return route.fulfill({ json: taskDetail(readable) });
   });
 
   await page.goto("/tasks");
-  const row = page.locator(`.task-row[data-thread-id="${threadId}"]`);
+  const row = page.locator(`.task-row[data-task-id="${taskId}"]`);
   await expect(row.locator(".task-row-recovery-icon")).toBeVisible();
   await row.click();
 
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}/recovery$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}/recovery$`));
   await expect(
     page.getByRole("heading", { name: "Section placement is pending" }),
   ).toBeVisible();
@@ -595,18 +595,18 @@ test("opens a readable Section-placement recovery on Recovery detail", { tag: "@
 test("redirects an ordinary Task deep link when the DB projection requires Recovery", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  const threadId = "thread_recovery_deep_link";
+  const taskId = "thread_recovery_deep_link";
   const recovery = recoveryTask(
-    threadId,
+    taskId,
     "Placement recovery opened from a stale link",
     "sectionPlacementPending",
     ["restoreToActive", "recheck"],
   );
   await installRecoveryList(page, recovery);
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
 
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}/recovery$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}/recovery$`));
   await expect(page.locator("caffold-task-detail")).toBeHidden();
   await expect(page.locator("caffold-task-recovery")).toBeVisible();
   await expect(
@@ -621,9 +621,9 @@ test("redirects an ordinary Task deep link when the DB projection requires Recov
 test("keeps the DB Recovery projection authoritative over a runtime snapshot", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const threadId = "thread_recovery_runtime_snapshot";
+  const taskId = "thread_recovery_runtime_snapshot";
   const recovery = recoveryTask(
-    threadId,
+    taskId,
     "Runtime-readable placement recovery",
     "sectionPlacementPending",
     ["restoreToActive", "recheck"],
@@ -632,17 +632,17 @@ test("keeps the DB Recovery projection authoritative over a runtime snapshot", {
 
   await page.goto("/tasks");
   await emitTaskListEvent(page, "task-list-snapshot", {
-    tasks: [activeListTask(task(threadId, recovery.title))],
+    tasks: [activeListTask(task(taskId, recovery.title))],
   });
 
-  const row = page.locator(`.task-row[data-thread-id="${threadId}"]`);
+  const row = page.locator(`.task-row[data-task-id="${taskId}"]`);
   await expect(row.locator(".task-row-recovery-icon")).toBeVisible();
   await expect(row).toHaveAttribute(
     "data-task-recovery-reason",
     "sectionPlacementPending",
   );
   await row.click();
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}/recovery$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}/recovery$`));
   await expect(
     page.getByRole("heading", { name: "Section placement is pending" }),
   ).toBeVisible();
@@ -651,10 +651,10 @@ test("keeps the DB Recovery projection authoritative over a runtime snapshot", {
 test("reconciles an open ordinary Task detail to a later DB Recovery projection", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const threadId = "thread_recovery_selected_transition";
-  const ordinary = task(threadId, "Selected Task awaiting placement recovery");
+  const taskId = "thread_recovery_selected_transition";
+  const ordinary = task(taskId, "Selected Task awaiting placement recovery");
   const recovery = recoveryTask(
-    threadId,
+    taskId,
     ordinary.title,
     "sectionPlacementPending",
     ["restoreToActive", "recheck"],
@@ -665,9 +665,9 @@ test("reconciles an open ordinary Task detail to a later DB Recovery projection"
   await installRecoveryList(page, recovery, state);
 
   await page.goto("/tasks");
-  const row = page.locator(`.task-row[data-thread-id="${threadId}"]`);
+  const row = page.locator(`.task-row[data-task-id="${taskId}"]`);
   await row.click();
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
   await emitTaskDetailBootstrap(page, taskDetail(ordinary));
   await expect(page.locator("caffold-task-detail")).toBeVisible();
 
@@ -679,7 +679,7 @@ test("reconciles an open ordinary Task detail to a later DB Recovery projection"
     "data-task-recovery-reason",
     "sectionPlacementPending",
   );
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}/recovery$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}/recovery$`));
   await expect(page.locator("caffold-task-detail")).toBeHidden();
   await expect(page.locator("caffold-task-recovery")).toBeVisible();
   await expect(
@@ -692,23 +692,23 @@ test("reconciles an open ordinary Task detail to a later DB Recovery projection"
 test("a recovery Task archived elsewhere shows the archived notice and restores from it", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  const threadId = "thread_recovery_archived_elsewhere";
+  const taskId = "thread_recovery_archived_elsewhere";
   const recovery = recoveryTask(
-    threadId,
+    taskId,
     "Recovery archived elsewhere",
     "codexArchived",
     ["restoreToActive", "moveToArchived", "recheck"],
   );
-  const restored = task(threadId, "Recovery archived elsewhere");
+  const restored = task(taskId, "Recovery archived elsewhere");
   const listState = await installRecoveryList(page, recovery);
   let restoreCalls = 0;
-  await page.route(`/api/tasks/${threadId}/recovery/recheck`, (route) =>
+  await page.route(`/api/tasks/${taskId}/recovery/recheck`, (route) =>
     route.fulfill({
       status: 409,
       json: { error: { code: "task_archived", message: "task is archived" } },
     }),
   );
-  await page.route(`/api/tasks/${threadId}/restore`, (route) => {
+  await page.route(`/api/tasks/${taskId}/restore`, (route) => {
     restoreCalls += 1;
     listState.projection = activeTaskProjection([restored]);
     return route.fulfill({
@@ -736,7 +736,7 @@ test("a recovery Task archived elsewhere shows the archived notice and restores 
 
   await notice.getByRole("button", { name: "Restore" }).click();
   await expect.poll(() => restoreCalls).toBe(1);
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
   await emitTaskDetailBootstrap(page, taskDetail(restored));
   await expect(page.locator("caffold-task-recovery")).toBeHidden();
 });

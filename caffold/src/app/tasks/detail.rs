@@ -71,7 +71,7 @@ pub(in crate::app::tasks) struct TaskDetailResponse {
     browser_prepared: bool,
     worktree_continuation: Option<WorktreeContinuationStatus>,
     pub(in crate::app::tasks) workspace_access: Option<WorkspaceAccess>,
-    pub(in crate::app::tasks) thread_id: String,
+    pub(in crate::app::tasks) task_id: String,
     pub(in crate::app::tasks) sync_state: TaskSyncState,
     pub(in crate::app::tasks) revision: u64,
     /// Publication watermark for the canonical conversation projection.
@@ -156,7 +156,7 @@ impl TaskDetailCursor {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::app) struct TaskDetailSync {
-    pub(in crate::app::tasks) thread_id: String,
+    pub(in crate::app::tasks) task_id: String,
     pub(in crate::app::tasks) revision: u64,
     pub(in crate::app::tasks) detail: TaskDetailResponse,
     pub(in crate::app::tasks) reason: &'static str,
@@ -174,7 +174,7 @@ pub(in crate::app) struct TaskDetailState {
     browser_prepared: bool,
     worktree_continuation: Option<WorktreeContinuationStatus>,
     workspace_access: Option<WorkspaceAccess>,
-    pub(in crate::app::tasks) thread_id: String,
+    pub(in crate::app::tasks) task_id: String,
     pub(in crate::app::tasks) revision: u64,
     pub(in crate::app::tasks) task: Option<TaskRecord>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -194,7 +194,7 @@ impl TaskDetailState {
             browser_prepared: detail.browser_prepared,
             worktree_continuation: detail.worktree_continuation,
             workspace_access: detail.workspace_access,
-            thread_id: detail.thread_id,
+            task_id: detail.task_id,
             revision: detail.revision,
             task: detail.task,
             provider: detail.provider,
@@ -217,10 +217,10 @@ pub(in crate::app::tasks) enum TaskDetailPublication {
 }
 
 impl TaskDetailPublication {
-    pub(in crate::app::tasks) fn thread_id(&self) -> &str {
+    pub(in crate::app::tasks) fn task_id(&self) -> &str {
         match self {
-            Self::Sync(sync) => &sync.thread_id,
-            Self::State(state) => &state.thread_id,
+            Self::Sync(sync) => &sync.task_id,
+            Self::State(state) => &state.task_id,
         }
     }
 
@@ -242,7 +242,7 @@ impl TaskDetailPublication {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::app) struct TaskEventEnvelope {
-    thread_id: String,
+    task_id: String,
     /// Exact revision captured when this delta entered the Task projection.
     event_revision: u64,
     /// Transitional session revision retained until the frontend consumes the
@@ -380,7 +380,7 @@ impl DetailContext {
             events: receiver,
             sync: sync_receiver,
             shutdown: self.shutdown.subscribe(),
-            thread_id: task_id.to_string(),
+            task_id: task_id.to_string(),
             _viewer: viewer,
             context: self.clone(),
             file_link_task_root,
@@ -627,7 +627,7 @@ impl DetailContext {
                 browser_prepared: self.browser_prepared(&task_id),
                 worktree_continuation: self.runtime.worktree_continuation_status(&task_id),
                 workspace_access: Some(self.inspect_workspace(&task_id, &conversation.cwd).await),
-                thread_id: task_id,
+                task_id,
                 sync_state: TaskSyncState::Ready,
                 revision,
                 event_revision,
@@ -742,7 +742,7 @@ impl DetailContext {
         self.sync
             .publish(TaskDetailPublication::Sync(Box::new(TaskDetailSync {
                 revision: detail.revision,
-                thread_id: task_id.to_string(),
+                task_id: task_id.to_string(),
                 detail,
                 reason,
                 error: None,
@@ -797,7 +797,7 @@ impl DetailContext {
         let detail = loading_detail(task_id, revision, None);
         self.sync
             .publish(TaskDetailPublication::Sync(Box::new(TaskDetailSync {
-                thread_id: task_id.to_string(),
+                task_id: task_id.to_string(),
                 revision,
                 detail,
                 reason: "canonical-source-error",
@@ -848,7 +848,7 @@ pub(in crate::app::tasks) fn loading_detail(
         browser_prepared: false,
         worktree_continuation: None,
         workspace_access: None,
-        thread_id: task_id.to_string(),
+        task_id: task_id.to_string(),
         sync_state: TaskSyncState::Loading,
         revision,
         // A loading/error answer carries no conversation events, so it cannot
@@ -887,7 +887,7 @@ fn opening_messages(
 ) -> VecDeque<DetailLiveEvent> {
     let sync = |detail: TaskDetailResponse, reason, error| {
         DetailLiveEvent::Sync(Box::new(TaskDetailSync {
-            thread_id: task_id.to_string(),
+            task_id: task_id.to_string(),
             revision: detail.revision,
             detail,
             reason,
@@ -911,7 +911,7 @@ fn without_conversation(detail: &TaskDetailResponse) -> TaskDetailResponse {
         browser_prepared: detail.browser_prepared,
         worktree_continuation: detail.worktree_continuation.clone(),
         workspace_access: detail.workspace_access.clone(),
-        thread_id: detail.thread_id.clone(),
+        task_id: detail.task_id.clone(),
         sync_state: detail.sync_state,
         revision: detail.revision,
         event_revision: 0,
@@ -941,7 +941,7 @@ struct DetailStream {
     events: broadcast::Receiver<TaskEventPublication>,
     sync: broadcast::Receiver<TaskDetailPublication>,
     shutdown: broadcast::Receiver<()>,
-    thread_id: String,
+    task_id: String,
     _viewer: ViewerLease,
     context: DetailContext,
     file_link_task_root: Option<String>,
@@ -965,7 +965,7 @@ impl DetailStream {
             };
             match message {
                 Ok(DetailDelivery::Detail(publication))
-                    if publication.thread_id() == self.thread_id =>
+                    if publication.task_id() == self.task_id =>
                 {
                     self.file_link_task_root = publication
                         .task()
@@ -977,12 +977,12 @@ impl DetailStream {
                     });
                 }
                 Ok(DetailDelivery::Event(publication))
-                    if publication.event.thread_id == self.thread_id =>
+                    if publication.event.task_id == self.task_id =>
                 {
                     let revision = self
                         .context
                         .sessions
-                        .snapshot(&self.thread_id)
+                        .snapshot(&self.task_id)
                         .await
                         .map(|snapshot| snapshot.revision)
                         .unwrap_or_default();
@@ -996,7 +996,7 @@ impl DetailStream {
                         None => (publication.event, Vec::new()),
                     };
                     return Some(DetailLiveEvent::Event(Box::new(TaskEventEnvelope {
-                        thread_id: self.thread_id.clone(),
+                        task_id: self.task_id.clone(),
                         event_revision: publication.revision,
                         revision,
                         event,
@@ -1008,10 +1008,10 @@ impl DetailStream {
                 Err(broadcast::error::RecvError::Lagged(_)) => {
                     self.events = self.context.events.subscribe();
                     self.sync = self.context.sync.subscribe_updates();
-                    let (detail, _) = self.context.cached(&self.thread_id).await.ok()?;
+                    let (detail, _) = self.context.cached(&self.task_id).await.ok()?;
                     self.file_link_task_root = detail.task.as_ref().map(file_links::task_root);
                     return Some(DetailLiveEvent::Sync(Box::new(TaskDetailSync {
-                        thread_id: self.thread_id.clone(),
+                        task_id: self.task_id.clone(),
                         revision: detail.revision,
                         detail,
                         reason: "stream-recovery",
@@ -1501,7 +1501,7 @@ mod request_tests {
         else {
             panic!("an assembly failure reaches viewers as a whole Task Detail");
         };
-        assert_eq!(update.thread_id, thread_id);
+        assert_eq!(update.task_id, thread_id);
         let diagnosis = update.error.unwrap();
         assert_eq!(diagnosis.code, "managed_worktree_not_repository");
         assert_eq!(diagnosis.allowed_actions, Some(vec!["deleteTask"]));
@@ -1564,7 +1564,7 @@ mod request_tests {
             .expect("item notification publishes a Task event")
             .expect("Task event channel remains open")
             .event;
-        assert_eq!(event.thread_id, thread_id);
+        assert_eq!(event.task_id, thread_id);
         assert_eq!(event.event_type, "reasoning");
 
         let publication = tokio::time::timeout(Duration::from_secs(1), detail_syncs.recv())
@@ -1580,7 +1580,7 @@ mod request_tests {
             wire["payload"].get("events").is_none(),
             "the Task state carries no conversation"
         );
-        assert_eq!(state.thread_id, thread_id);
+        assert_eq!(state.task_id, thread_id);
         assert_eq!(state.revision, initial_revision + 2);
         assert_eq!(
             state.task.expect("canonical Task").thread_status,
@@ -2112,7 +2112,7 @@ mod request_tests {
             "user_message",
             "User prompt accepted",
             Some(json!({
-                "threadId": thread_id,
+                "taskId": thread_id,
                 "turnId": "turn-1",
                 "itemId": "message-1",
                 "text": "Test the ordering",
@@ -2295,9 +2295,9 @@ mod request_tests {
         .expect("task detail must not await a slow thread/resume")
         .expect("cached task detail remains available");
 
-        assert_eq!(response.0.thread_id, thread_id);
+        assert_eq!(response.0.task_id, thread_id);
         assert_eq!(response.0.sync_state, TaskSyncState::Ready);
-        assert_eq!(response.0.task.as_ref().unwrap().thread_id, thread_id);
+        assert_eq!(response.0.task.as_ref().unwrap().task_id, thread_id);
         assert!(response.0.history_loading);
         assert!(response.0.events_range.is_none());
         wait_for_mock_method(&client, "thread/resume").await;
@@ -2328,9 +2328,9 @@ mod request_tests {
         .expect("a blank cursor must not wait for app-server pagination")
         .expect("cached task detail remains available");
 
-        assert_eq!(response.0.thread_id, thread_id);
+        assert_eq!(response.0.task_id, thread_id);
         assert_eq!(response.0.sync_state, TaskSyncState::Ready);
-        assert_eq!(response.0.task.as_ref().unwrap().thread_id, thread_id);
+        assert_eq!(response.0.task.as_ref().unwrap().task_id, thread_id);
         assert!(response.0.history_loading);
         assert!(response.0.events_range.is_none());
         wait_for_mock_method(&client, "thread/resume").await;
@@ -2407,7 +2407,7 @@ mod request_tests {
         .expect("cached task detail must not wait after a history timeout")
         .expect("cached task detail remains available");
 
-        assert_eq!(response.0.task.as_ref().unwrap().thread_id, thread_id);
+        assert_eq!(response.0.task.as_ref().unwrap().task_id, thread_id);
         assert_eq!(
             response.0.task.as_ref().unwrap().title,
             "Cached task detail regression"
@@ -3008,7 +3008,7 @@ mod request_tests {
         .expect("cached detail must not wait for app-server connection access")
         .expect("cached task detail remains available");
 
-        assert_eq!(response.0.task.as_ref().unwrap().thread_id, thread_id);
+        assert_eq!(response.0.task.as_ref().unwrap().task_id, thread_id);
         blocker.await.expect("runtime blocker completes");
         wait_for_mock_method(&client, "thread/resume").await;
     }
@@ -3118,7 +3118,7 @@ mod request_tests {
         .expect("direct task detail must not wait for app-server connection access")
         .expect("direct task detail starts with a loading snapshot");
 
-        assert_eq!(response.0.thread_id, thread_id);
+        assert_eq!(response.0.task_id, thread_id);
         assert_eq!(response.0.sync_state, TaskSyncState::Loading);
         assert!(response.0.task.is_none());
         assert!(response.0.history_loading);
@@ -3184,7 +3184,7 @@ mod request_tests {
         .await
         .expect("task detail must not await a failed thread/resume")
         .expect("cached task detail remains available");
-        assert_eq!(response.0.task.as_ref().unwrap().thread_id, thread_id);
+        assert_eq!(response.0.task.as_ref().unwrap().task_id, thread_id);
 
         wait_for_mock_method(&client, "thread/resume").await;
         tokio::time::sleep(Duration::from_millis(20)).await;
@@ -3220,7 +3220,7 @@ mod request_tests {
         let detail = test_task_detail(state.clone(), thread_id.to_string(), None)
             .await
             .expect("loading detail remains available");
-        assert_eq!(detail.0.thread_id, thread_id);
+        assert_eq!(detail.0.task_id, thread_id);
         wait_for_mock_method(&client, "thread/resume").await;
 
         tokio::time::timeout(Duration::from_millis(100), refresh)
@@ -3259,7 +3259,7 @@ mod request_tests {
         .await
         .expect("task detail must not await a timed-out thread/resume")
         .expect("cached task detail remains available");
-        assert_eq!(first.0.task.as_ref().unwrap().thread_id, thread_id);
+        assert_eq!(first.0.task.as_ref().unwrap().task_id, thread_id);
         assert!(first.0.history_loading);
         assert!(first.0.events_range.is_none());
 
@@ -3402,7 +3402,7 @@ mod request_tests {
             .await
             .expect("task detail succeeds");
 
-        assert_eq!(response.0.thread_id, thread_id);
+        assert_eq!(response.0.task_id, thread_id);
         assert_eq!(response.0.sync_state, TaskSyncState::Loading);
         assert!(
             response.0.task.is_none(),
@@ -3470,7 +3470,7 @@ mod request_tests {
 
         let detail_response = detail.await.unwrap().expect("task detail succeeds");
         let stream_response = stream.await.unwrap().expect("task stream succeeds");
-        assert_eq!(detail_response.0.thread_id, thread_id);
+        assert_eq!(detail_response.0.task_id, thread_id);
         assert_eq!(detail_response.0.sync_state, TaskSyncState::Loading);
         assert!(
             detail_response.0.task.is_none(),
@@ -3706,7 +3706,7 @@ mod request_tests {
         let context = json!({ "usedTokens": 32_147, "windowTokens": 200_000 });
         assert_eq!(bootstrap["type"], "task-sync");
         assert_eq!(bootstrap["payload"]["reason"], "stream-bootstrap");
-        assert_eq!(bootstrap["payload"]["threadId"], "thread-bootstrap");
+        assert_eq!(bootstrap["payload"]["taskId"], "thread-bootstrap");
         assert_eq!(bootstrap["payload"]["revision"], 7);
         let head = &bootstrap["payload"]["detail"];
         assert_eq!(head["task"]["title"], "Bootstrap regression");
@@ -3764,7 +3764,7 @@ mod request_tests {
             worktree_continuation: None,
             workspace_access: None,
             provider: Some(TaskProvider::Codex),
-            thread_id: thread_id.to_string(),
+            task_id: thread_id.to_string(),
             sync_state: TaskSyncState::Ready,
             revision: 7,
             event_revision: 11,
@@ -3773,7 +3773,7 @@ mod request_tests {
             task: Some(TaskRecord {
                 bot_id: None,
                 id: thread_id.to_string(),
-                thread_id: thread_id.to_string(),
+                task_id: thread_id.to_string(),
                 conversation_available: true,
                 title: "Bootstrap regression".to_string(),
                 preview: "canonical assistant response".to_string(),
@@ -4122,7 +4122,7 @@ mod serialization_tests {
     fn loading_detail_serializes_without_a_synthetic_task() {
         let detail = loading_detail("thread-loading", 7, None);
         let value = serde_json::to_value(detail).unwrap();
-        assert_eq!(value["threadId"], "thread-loading");
+        assert_eq!(value["taskId"], "thread-loading");
         assert_eq!(value["syncState"], "loading");
         assert_eq!(value["eventRevision"], 0);
         assert_eq!(value["task"], JsonValue::Null);
@@ -4254,7 +4254,7 @@ mod continuity_tests {
                 state
                     .task_sync
                     .publish(TaskDetailPublication::Sync(Box::new(TaskDetailSync {
-                        thread_id: thread_id.into(),
+                        task_id: thread_id.into(),
                         revision: detail.revision,
                         detail,
                         reason: "app-server-notification",
@@ -4265,7 +4265,7 @@ mod continuity_tests {
                     state
                         .task_sync
                         .publish(TaskDetailPublication::Sync(Box::new(TaskDetailSync {
-                            thread_id: "other-task".into(),
+                            task_id: "other-task".into(),
                             revision,
                             detail: loading_detail("other-task", revision, None),
                             reason: "app-server-notification",
@@ -4344,7 +4344,7 @@ mod continuity_tests {
         state
             .task_sync
             .publish(TaskDetailPublication::Sync(Box::new(TaskDetailSync {
-                thread_id: thread_id.into(),
+                task_id: thread_id.into(),
                 revision: detail.revision,
                 detail,
                 reason: "app-server-notification",
@@ -4368,7 +4368,7 @@ mod continuity_tests {
                 other,
             ))));
         let publication = TaskDetailPublication::State(Box::new(TaskDetailState::of(detail)));
-        assert_eq!(publication.thread_id(), thread_id);
+        assert_eq!(publication.task_id(), thread_id);
         assert_eq!(publication.revision(), revision);
         assert!(publication.task().is_some());
         state.task_sync.publish(publication);
@@ -4376,7 +4376,7 @@ mod continuity_tests {
             .await
             .unwrap();
         assert!(matches!(state_update, Some(DetailLiveEvent::State(update))
-            if update.thread_id == thread_id && update.task.is_some()));
+            if update.task_id == thread_id && update.task.is_some()));
         assert_no_history_reread(&client).await;
     }
 
@@ -4413,7 +4413,7 @@ mod continuity_tests {
         assert_eq!(bootstrap.reason, "stream-bootstrap");
         assert!(bootstrap.error.is_none());
         let head = &bootstrap.detail;
-        assert_eq!(head.task.as_ref().unwrap().thread_id, thread_id);
+        assert_eq!(head.task.as_ref().unwrap().task_id, thread_id);
         assert!(head.events.is_empty() && head.pending_approvals.is_empty());
         assert!(head.events_range.is_none() && head.events_page.next_cursor.is_none());
         assert_eq!(head.event_revision, 0);
@@ -4569,7 +4569,7 @@ mod continuity_tests {
                     .body(Body::from(
                         json!({
                             "controlRevision": 1, "taskList": null,
-                            "taskDetail": {"generation": 7, "threadId": thread_id},
+                            "taskDetail": {"generation": 7, "taskId": thread_id},
                             "watches": []
                         })
                         .to_string(),

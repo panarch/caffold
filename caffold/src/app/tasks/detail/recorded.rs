@@ -24,7 +24,7 @@ impl DetailContext {
             Ok(Some(detail)) => {
                 self.sync
                     .publish(TaskDetailPublication::Sync(Box::new(TaskDetailSync {
-                        thread_id: task.to_string(),
+                        task_id: task.to_string(),
                         revision: detail.revision,
                         detail,
                         reason,

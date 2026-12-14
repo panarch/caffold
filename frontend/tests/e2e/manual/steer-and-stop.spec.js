@@ -23,7 +23,7 @@ for (const theme of ["light", "dark"]) {
     });
 
     test("a running turn takes new prompts and can be stopped", { tag: "@desktop" }, async ({ page }, testInfo) => {
-      await page.goto(`/tasks/${MANUAL_TASKS.flakyCheckout.threadId}`);
+      await page.goto(`/tasks/${MANUAL_TASKS.flakyCheckout.taskId}`);
 
       const conversation = page.locator("caffold-conversation");
       await expect(conversation).toContainText("Run it in WebKit too before you finish.");

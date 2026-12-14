@@ -22,7 +22,7 @@ const taskOperations = {
 
 function listedTask(overrides = {}) {
   return {
-    threadId: "thread-a",
+    taskId: "thread-a",
     title: "Alpha",
     threadStatus: { type: "idle" },
     unseen: false,
@@ -50,7 +50,7 @@ test("draws one thing beside the title: recovery, an unseen finish, the agent's 
   const draw = (overrides) => html(rowHost({ snapshot: snapshot(overrides) }));
 
   const idle = draw();
-  assert.match(idle, /^<button type="button" class="task-row" data-active-task-row-action="open-task" data-thread-id="thread-a" data-task-status="idle"/);
+  assert.match(idle, /^<button type="button" class="task-row" data-active-task-row-action="open-task" data-task-id="thread-a" data-task-status="idle"/);
   assert.match(idle, /<time class="task-row-meta task-row-time" dir="ltr" datetime="2026-01-01T00:00:00.000Z"/);
 
   const running = draw({

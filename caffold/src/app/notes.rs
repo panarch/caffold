@@ -858,11 +858,11 @@ mod tests {
                 "createdAtMs": 2_000,
                 "updatedAtMs": 3_000,
                 "createdBy": {
-                    "threadId": "task-writer",
+                    "taskId": "task-writer",
                     "state": "active",
                     "displayName": "Write storage notes",
                 },
-                "updatedBy": { "threadId": "task-deleted", "state": "deleted" },
+                "updatedBy": { "taskId": "task-deleted", "state": "deleted" },
             })
         );
 
@@ -871,7 +871,7 @@ mod tests {
         assert_eq!(
             after_archive["createdBy"],
             json!({
-                "threadId": "task-writer",
+                "taskId": "task-writer",
                 "state": "archived",
                 "displayName": "Write storage notes",
             })
@@ -881,7 +881,7 @@ mod tests {
         let after_delete = get_json(&app, &format!("/api/notes/{note_id}")).await;
         assert_eq!(
             after_delete["createdBy"],
-            json!({ "threadId": "task-writer", "state": "deleted" })
+            json!({ "taskId": "task-writer", "state": "deleted" })
         );
 
         for (uri, code) in [

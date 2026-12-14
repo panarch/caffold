@@ -11,35 +11,35 @@ test("keeps one Composer and its image draft per thread with a bounded clean ina
   await page.unroute("**/api/tasks");
 
   const now = Date.now();
-  const threadIds = Array.from(
+  const taskIds = Array.from(
     { length: 9 },
     (_, index) => `thread-composer-cache-${index}`,
   );
   const details = new Map(
-    threadIds.map((threadId, index) => {
+    taskIds.map((taskId, index) => {
       const detail = taskDetailFixture({
         model: "gpt-test",
         reasoningEffort: "medium",
       });
-      detail.threadId = threadId;
+      detail.taskId = taskId;
       detail.task = {
         ...detail.task,
-        id: threadId,
-        threadId,
+        id: taskId,
+        taskId,
         title: `Composer cache task ${index}`,
         preview: `Composer cache preview ${index}`,
         createdMs: now + index,
         updatedMs: now + index,
         recencyMs: now + index,
       };
-      return [threadId, detail];
+      return [taskId, detail];
     }),
   );
 
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({
       json: {
-        tasks: threadIds.map((threadId) => details.get(threadId).task),
+        tasks: taskIds.map((taskId) => details.get(taskId).task),
         nextCursor: null,
       },
     }),
@@ -47,13 +47,13 @@ test("keeps one Composer and its image draft per thread with a bounded clean ina
   await page.route(
     /\/api\/tasks\/thread-composer-cache-\d+(?:\?|$)/,
     (route) => {
-      const threadId = new URL(route.request().url()).pathname.split("/").at(-1);
-      return route.fulfill({ json: details.get(threadId) });
+      const taskId = new URL(route.request().url()).pathname.split("/").at(-1);
+      return route.fulfill({ json: details.get(taskId) });
     },
   );
-  await page.goto(`/tasks/${threadIds[0]}?cwd=src`);
+  await page.goto(`/tasks/${taskIds[0]}?cwd=src`);
   const tasksPage = page.locator("caffold-tasks-page");
-  await emitTaskDetailBootstrap(page, details.get(threadIds[0]));
+  await emitTaskDetailBootstrap(page, details.get(taskIds[0]));
   const prompt = tasksPage.getByRole("textbox", { name: "Follow-up prompt" });
   await prompt.fill("Keep this thread-specific draft");
   await pasteImage(prompt, "thread-a-draft.png");
@@ -99,26 +99,26 @@ test("keeps one Composer and its image draft per thread with a bounded clean ina
   await expect(prompt).toHaveValue("Keep this thread-specific draft");
   await expect(attachment).toHaveCount(1);
 
-  await openTaskWithBootstrap(tasksPage, details.get(threadIds[1]));
+  await openTaskWithBootstrap(tasksPage, details.get(taskIds[1]));
   const oldestClean = await mounted.elementHandle();
-  await openTaskWithBootstrap(tasksPage, details.get(threadIds[2]));
+  await openTaskWithBootstrap(tasksPage, details.get(taskIds[2]));
   const nextClean = await mounted.elementHandle();
-  for (const threadId of threadIds.slice(3)) {
-    await openTaskWithBootstrap(tasksPage, details.get(threadId));
+  for (const taskId of taskIds.slice(3)) {
+    await openTaskWithBootstrap(tasksPage, details.get(taskId));
   }
   await expect(mounted).toHaveCount(1);
-  await expect(mounted).toHaveAttribute("data-thread-id", threadIds.at(-1));
+  await expect(mounted).toHaveAttribute("data-task-id", taskIds.at(-1));
   expect(await originalComposer.evaluate((element) => element.isConnected)).toBe(false);
   await expect(attachment).toHaveCount(0);
   await prompt.fill("Keep this isolated Task B draft");
 
   // The oldest clean input was evicted. Its six successors were still reusable.
-  await openTaskWithBootstrap(tasksPage, details.get(threadIds[2]));
+  await openTaskWithBootstrap(tasksPage, details.get(taskIds[2]));
   expect(await mounted.evaluate((element, previous) => element === previous, nextClean)).toBe(true);
-  await openTaskWithBootstrap(tasksPage, details.get(threadIds[1]));
+  await openTaskWithBootstrap(tasksPage, details.get(taskIds[1]));
   expect(await mounted.evaluate((element, previous) => element === previous, oldestClean)).toBe(false);
 
-  await openTaskWithBootstrap(tasksPage, details.get(threadIds[0]));
+  await openTaskWithBootstrap(tasksPage, details.get(taskIds[0]));
   expect(await mounted.evaluate((element, original) => element === original, originalComposer)).toBe(true);
   expect(await prompt.evaluate((element, original) => element === original, originalInput)).toBe(true);
   expect(await attachment.evaluate((element, original) => element === original, originalAttachment)).toBe(true);
@@ -145,7 +145,7 @@ test("keeps one Composer and its image draft per thread with a bounded clean ina
   await removeImage.click();
   await expect(attachment).toHaveCount(0);
 
-  await openTaskWithBootstrap(tasksPage, details.get(threadIds.at(-1)));
+  await openTaskWithBootstrap(tasksPage, details.get(taskIds.at(-1)));
   await expect(prompt).toHaveValue("Keep this isolated Task B draft");
   await expect(attachment).toHaveCount(0);
 });
@@ -155,10 +155,10 @@ test("a late rejection restores the original Task's input while another Task is 
   await installTaskApiFixture(page);
   const a = taskDetailFixture();
   const b = taskDetailFixture();
-  b.threadId = "thread-b";
-  b.task = { ...b.task, id: "thread-b", threadId: "thread-b", title: "Second Task" };
+  b.taskId = "thread-b";
+  b.task = { ...b.task, id: "thread-b", taskId: "thread-b", title: "Second Task" };
   b.events = [{
-    id: "reply-b", threadId: "thread-b", type: "assistant_message",
+    id: "reply-b", taskId: "thread-b", type: "assistant_message",
     position: { anchorMs: 1, index: 0 }, payload: { text: "Second Task reply" },
   }];
   await page.unroute("**/api/tasks");
@@ -186,7 +186,7 @@ test("a late rejection restores the original Task's input while another Task is 
   await expect(pending).toBeVisible();
 
   const navigator = page.locator("caffold-task-navigator");
-  await navigator.locator('.task-row[data-thread-id="thread-b"]').click();
+  await navigator.locator('.task-row[data-task-id="thread-b"]').click();
   await emitTaskDetailBootstrap(page, b);
   const otherReply = transcript.locator('.task-assistant-message[data-event-id="reply-b"]');
   await expect(otherReply).toContainText("Second Task reply");
@@ -201,7 +201,7 @@ test("a late rejection restores the original Task's input while another Task is 
   await expect(dock.getByRole("alert")).toHaveCount(0);
   await expect(otherReply).toBeVisible();
 
-  await navigator.locator('.task-row[data-thread-id="thread-1"]').click();
+  await navigator.locator('.task-row[data-task-id="thread-1"]').click();
   await emitTaskDetailBootstrap(page, a);
   expect(await dock.locator("caffold-composer").evaluate((element, original) => element === original, originalComposer)).toBe(true);
   await expect(prompt).toHaveValue("First Task draft");

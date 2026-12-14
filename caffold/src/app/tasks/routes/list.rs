@@ -47,7 +47,7 @@ pub(super) async fn list_archived_tasks(
         right
             .activity_ms()
             .cmp(&left.activity_ms())
-            .then_with(|| left.thread_id.cmp(&right.thread_id))
+            .then_with(|| left.task_id.cmp(&right.task_id))
     });
     Ok(Json(TaskListResponse { tasks, next_cursor }))
 }
@@ -179,15 +179,15 @@ mod tests {
 
         assert_eq!(
             reference("open").await,
-            json!({ "threadId": "open", "state": "active", "displayName": "Open Task" })
+            json!({ "taskId": "open", "state": "active", "displayName": "Open Task" })
         );
         assert_eq!(
             reference("kept").await,
-            json!({ "threadId": "kept", "state": "archived", "displayName": "Kept Task" })
+            json!({ "taskId": "kept", "state": "archived", "displayName": "Kept Task" })
         );
         assert_eq!(
             reference("gone").await,
-            json!({ "threadId": "gone", "state": "deleted" })
+            json!({ "taskId": "gone", "state": "deleted" })
         );
     }
 
@@ -287,13 +287,13 @@ mod tests {
             projection
                 .unsectioned
                 .iter()
-                .any(|task| task.thread_id == good_id)
+                .any(|task| task.task_id == good_id)
         );
         assert!(
             projection
                 .unsectioned
                 .iter()
-                .any(|task| task.thread_id == failed_id)
+                .any(|task| task.task_id == failed_id)
         );
         assert!(client.mock_requests().await.is_empty());
         assert_eq!(cached_projection_rows(&state), before);
@@ -389,13 +389,13 @@ mod tests {
                 "recencyMs",
                 "relativeCwd",
                 "repositoryPath",
-                "threadId",
+                "taskId",
                 "title",
                 "updatedMs",
                 "worktree",
             ]
         );
-        assert_eq!(row["threadId"], id);
+        assert_eq!(row["taskId"], id);
         assert_eq!(row["title"], "Retained title");
         assert_eq!(row["conversationAvailable"], true);
         assert_eq!(row["lastCompletedMs"], 1_500);
@@ -489,7 +489,7 @@ mod tests {
                 String::from_utf8_lossy(&body)
             );
             let archived: serde_json::Value = serde_json::from_slice(&body).unwrap();
-            assert_eq!(archived["threadId"], id);
+            assert_eq!(archived["taskId"], id);
             assert_eq!(archived.as_object().unwrap().len(), 12);
             for key in [
                 "threadStatus",
@@ -529,7 +529,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .iter()
-                .find(|row| row["threadId"] == id)
+                .find(|row| row["taskId"] == id)
                 .unwrap();
             assert_eq!(
                 row["repositoryPath"],
@@ -764,7 +764,7 @@ mod tests {
             .0;
 
         assert_eq!(response.tasks.len(), 1);
-        assert_eq!(response.tasks[0].thread_id, thread_id);
+        assert_eq!(response.tasks[0].task_id, thread_id);
         assert!(
             !response.tasks[0].conversation_available,
             "an unaskable agent cannot promise the conversation is there: {:?}",
@@ -815,13 +815,13 @@ mod tests {
         let good = response
             .tasks
             .iter()
-            .find(|row| row.thread_id == good_id)
+            .find(|row| row.task_id == good_id)
             .expect("readable row remains present");
         assert!(good.conversation_available);
         let unavailable = response
             .tasks
             .iter()
-            .find(|row| row.thread_id == failed_id)
+            .find(|row| row.task_id == failed_id)
             .expect("provider-unavailable row remains present");
         assert!(!unavailable.conversation_available);
         assert_eq!(

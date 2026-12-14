@@ -186,7 +186,7 @@ test("a truncated final report starts one read and closing releases it", () => {
 function commandEvent(itemId, payload) {
   return {
     id: `event_${itemId}`,
-    threadId: "thread-1",
+    taskId: "thread-1",
     type: "command_execution",
     payload: { itemId, command: "cargo test", cwd: "src", ...payload },
     position: { anchorMs: 1_767_450_000_000, index: 0 },
@@ -212,7 +212,7 @@ function dialogHost(properties) {
   const host = Object.create(CommandDialog.prototype, {
     ...Object.getOwnPropertyDescriptors({
       isConnected: true,
-      threadId: "thread-1",
+      taskId: "thread-1",
       command: null,
     }),
     ...Object.getOwnPropertyDescriptors(properties),

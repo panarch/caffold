@@ -17,11 +17,11 @@ test.beforeEach(async ({ page }) => {
   await mockAgentModels(page);
 });
 
-function taskRecord(threadId, title) {
+function taskRecord(taskId, title) {
   const now = 1_767_500_000_000;
   return {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title,
     preview: `${title} preview`,
@@ -39,15 +39,15 @@ function taskRecord(threadId, title) {
 
 function taskDetail(task, text) {
   return {
-    threadId: task.threadId,
+    taskId: task.taskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
     task,
     events: [
       {
-        id: `${task.threadId}-answer`,
-        threadId: task.threadId,
+        id: `${task.taskId}-answer`,
+        taskId: task.taskId,
         type: "assistant_message",
         summary: "Assistant response",
         payload: { text },
@@ -83,14 +83,14 @@ async function routeTask(page, task, detail, { state = "active" } = {}) {
       json: activeTaskProjection(server.state === "active" ? [task] : []),
     }),
   );
-  await page.route(new RegExp(`/api/tasks/${task.threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${task.taskId}(?:\\?|$)`), (route) =>
     route.fulfill(server.state === "active" ? { json: detail } : refusal(server.state)),
   );
-  await page.route(`/api/tasks/${task.threadId}/prompts`, (route) => {
+  await page.route(`/api/tasks/${task.taskId}/prompts`, (route) => {
     server.prompts += 1;
     return route.fulfill(refusal(server.state === "active" ? "archived" : server.state));
   });
-  await page.route(`/api/tasks/${task.threadId}/restore`, (route) => {
+  await page.route(`/api/tasks/${task.taskId}/restore`, (route) => {
     server.restores += 1;
     if (server.state !== "archived") {
       return route.fulfill(refusal(server.state));
@@ -118,12 +118,12 @@ test("a Task archived elsewhere while open shows the archived notice, and Restor
   const tasksPage = page.locator("caffold-tasks-page");
   const notice = tasksPage.locator("caffold-task-absence");
 
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, detail);
   await expect(tasksPage).toContainText("Conversation before the archive.");
 
   server.state = "archived";
-  await refuseTaskDetail(page, task.threadId, "task_archived");
+  await refuseTaskDetail(page, task.taskId, "task_archived");
 
   await expect(notice).toContainText("Task archived");
   await expect(notice.getByRole("heading", { level: 2 })).toHaveText(task.title);
@@ -138,7 +138,7 @@ test("a Task archived elsewhere while open shows the archived notice, and Restor
   await expect(tasksPage).toContainText("Conversation before the archive.");
   await expect(notice).toHaveCount(0);
   await expect(
-    page.locator(`caffold-task-navigator .task-row[data-thread-id="${task.threadId}"]`),
+    page.locator(`caffold-task-navigator .task-row[data-task-id="${task.taskId}"]`),
   ).toBeVisible();
 });
 
@@ -149,28 +149,28 @@ test("Restore from the notice is offered to the keyboard and reports a refusal i
   const task = taskRecord("thread_restore_refused", "Restore refused");
   const detail = taskDetail(task, "Conversation that cannot come back.");
   const server = await routeTask(page, task, detail, { state: "archived" });
-  await page.route(`/api/tasks/${task.threadId}/restore`, (route) => {
+  await page.route(`/api/tasks/${task.taskId}/restore`, (route) => {
     server.restores += 1;
     return route.fulfill({
       status: 502,
       json: {
         error: {
           code: "agent_error",
-          message: `the agent no longer has conversation ${task.threadId}`,
+          message: `the agent no longer has conversation ${task.taskId}`,
         },
       },
     });
   });
   const notice = page.locator("caffold-tasks-page caffold-task-absence");
 
-  await page.goto(`/tasks/${task.threadId}`);
-  await refuseTaskDetail(page, task.threadId, "task_archived");
+  await page.goto(`/tasks/${task.taskId}`);
+  await refuseTaskDetail(page, task.taskId, "task_archived");
   await expect(notice).toContainText("Task archived");
 
   await activateActionHint(page, /Restore$/);
   await expect.poll(() => server.restores).toBe(1);
   await expect(notice.getByRole("alert")).toHaveText(
-    `the agent no longer has conversation ${task.threadId}`,
+    `the agent no longer has conversation ${task.taskId}`,
   );
   await expect(notice.getByRole("button", { name: "Restore" })).toBeEnabled();
 });
@@ -191,7 +191,7 @@ test("a Task archived while the page was hidden shows the notice on return, not 
   const server = await routeTask(page, task, detail);
   const tasksPage = page.locator("caffold-tasks-page");
 
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, detail);
   await expect(tasksPage).toContainText("Conversation before hiding.");
 
@@ -204,7 +204,7 @@ test("a Task archived while the page was hidden shows the notice on return, not 
     window.__caffoldVisibilityState = "visible";
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  await refuseTaskDetail(page, task.threadId, "task_archived");
+  await refuseTaskDetail(page, task.taskId, "task_archived");
 
   await expect(tasksPage.locator("caffold-task-absence")).toContainText(
     "Task archived",
@@ -223,8 +223,8 @@ test("a link to an archived Task opens on the archived notice", { tag: "@server-
   });
   const notice = page.locator("caffold-tasks-page caffold-task-absence");
 
-  await page.goto(`/tasks/${task.threadId}`);
-  await refuseTaskDetail(page, task.threadId, "task_archived");
+  await page.goto(`/tasks/${task.taskId}`);
+  await refuseTaskDetail(page, task.taskId, "task_archived");
 
   await expect(notice).toContainText("Task archived");
   await expect(notice.getByRole("heading", { level: 2 })).toHaveText("Unavailable Task");
@@ -242,8 +242,8 @@ test("a link to a Task Caffold cannot find says so and offers nothing to do", { 
   });
   const notice = page.locator("caffold-tasks-page caffold-task-absence");
 
-  await page.goto(`/tasks/${task.threadId}`);
-  await refuseTaskDetail(page, task.threadId, "task_not_found");
+  await page.goto(`/tasks/${task.taskId}`);
+  await refuseTaskDetail(page, task.taskId, "task_not_found");
 
   await expect(notice).toContainText("Task not found");
   await expect(notice.getByRole("button")).toBeHidden();
@@ -259,14 +259,14 @@ test("a Task deleted elsewhere while its Review was open closes the Review for t
   const server = await routeTask(page, task, detail);
   const tasksPage = page.locator("caffold-tasks-page");
 
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, detail);
   await tasksPage.getByRole("button", { name: "Review", exact: true }).click();
   await expect(tasksPage.locator("caffold-task-review")).toBeVisible();
   await expect.poll(() => activeLiveUpdateChannels(page)).toContain("watch");
 
   server.state = "deleted";
-  await refuseTaskDetail(page, task.threadId, "task_not_found");
+  await refuseTaskDetail(page, task.taskId, "task_not_found");
 
   await expect(tasksPage.locator("caffold-task-absence")).toContainText(
     "Task not found",
@@ -284,7 +284,7 @@ test("a prompt refused because its Task was archived elsewhere turns the convers
   const server = await routeTask(page, task, detail);
   const tasksPage = page.locator("caffold-tasks-page");
 
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, detail);
   await expect(tasksPage).toContainText("Conversation before the prompt.");
 
@@ -320,7 +320,7 @@ test("the notice is laid out like Task Recovery and keeps a long title inside it
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task], [recovery]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${task.threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${task.taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: detail }),
   );
   // Measured from the Task content pane both screens fill.
@@ -356,7 +356,7 @@ test("the notice is laid out like Task Recovery and keeps a long title inside it
       };
     }, [prefix, actions, await page.locator(".tasks-detail-pane").elementHandle()]);
 
-  await page.goto(`/tasks/${recovery.threadId}/recovery`);
+  await page.goto(`/tasks/${recovery.taskId}/recovery`);
   const recoveryPage = page.locator("caffold-task-recovery");
   await expect(recoveryPage.getByRole("heading", { name: "Archived in Codex" })).toBeVisible();
   const reference = await layout(
@@ -365,10 +365,10 @@ test("the notice is laid out like Task Recovery and keeps a long title inside it
     ".task-recovery-action-row",
   );
 
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, detail);
   await expect(page.getByText("Conversation before the archive.")).toBeVisible();
-  await refuseTaskDetail(page, task.threadId, "task_archived");
+  await refuseTaskDetail(page, task.taskId, "task_archived");
   const notice = page.locator("caffold-tasks-page caffold-task-absence");
   await expect(notice.getByRole("heading", { level: 2 })).toHaveText(task.title);
   expect(

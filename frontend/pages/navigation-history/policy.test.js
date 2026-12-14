@@ -3,7 +3,7 @@ import test from "node:test";
 import { initialWorkspace, transitionWorkspace } from "./policy.js";
 
 const tasks = { kind: "tasks" };
-const task = { kind: "tasks", threadId: "one" };
+const task = { kind: "tasks", taskId: "one" };
 const notes = { kind: "notes", noteId: "" };
 const journal = { kind: "notes", noteId: "journal" };
 const draft = { kind: "notes", noteId: "draft" };
@@ -27,8 +27,8 @@ test("closing the browser returns to the same Task screen underneath", () => {
 
 test("closing a direct browser link opens its Task above the Tasks list", () => {
   const viewer = { ...task, browser: true };
-  const listRoute = { kind: "tasks", cwd: "", threadId: "", new: false };
-  const taskRoute = { ...listRoute, threadId: "one" };
+  const listRoute = { kind: "tasks", cwd: "", taskId: "", new: false };
+  const taskRoute = { ...listRoute, taskId: "one" };
   const state = {
     tab: "tasks",
     tabs: { tasks: { route: viewer } },
@@ -54,7 +54,7 @@ test("closing the browser outside its viewer leaves the current route in place",
 
 test("Back from a Task's linked Note returns to the exact Task screen", () => {
   const review = {
-    kind: "tasks", threadId: "one", review: true, path: "src/lib.rs", line: 12,
+    kind: "tasks", taskId: "one", review: true, path: "src/lib.rs", line: 12,
   };
   const state = {
     tab: "tasks",
@@ -138,7 +138,7 @@ test("selecting Notes can keep the URL and change both the owner and Back destin
 });
 
 test("returning to Tasks restores its linked documents above their source", () => {
-  const list = { kind: "tasks", new: false, threadId: "", cwd: "" };
+  const list = { kind: "tasks", new: false, taskId: "", cwd: "" };
   const state = {
     tab: "notes",
     beneath: notes,

@@ -1262,14 +1262,14 @@ function workspacePath(testInfo) {
   return join(fixtureHome, "src", ".caffold-e2e", slug);
 }
 
-function detailFor(threadId, cwd, { running = false } = {}) {
+function detailFor(taskId, cwd, { running = false } = {}) {
   const detail = taskDetailFixture({ running });
-  detail.threadId = threadId;
+  detail.taskId = taskId;
   detail.task = {
     ...detail.task,
-    id: threadId,
-    threadId,
-    title: `Plan fixture ${threadId}`,
+    id: taskId,
+    taskId,
+    title: `Plan fixture ${taskId}`,
     cwd,
     cwdPath: cwd,
   };
@@ -1277,17 +1277,17 @@ function detailFor(threadId, cwd, { running = false } = {}) {
 }
 
 async function installTaskDetails(page, details) {
-  const byThread = new Map(details.map((detail) => [detail.threadId, detail]));
+  const byThread = new Map(details.map((detail) => [detail.taskId, detail]));
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({
       json: activeTaskProjection(details.map((detail) => detail.task)),
     }),
   );
   await page.route(/\/api\/tasks\/[^/?]+(?:\?|$)/, (route) => {
-    const threadId = decodeURIComponent(
+    const taskId = decodeURIComponent(
       new URL(route.request().url()).pathname.split("/")[3],
     );
-    const detail = byThread.get(threadId);
+    const detail = byThread.get(taskId);
     return detail
       ? route.fulfill({ json: detail })
       : route.continue();

@@ -77,14 +77,14 @@ const FETCH_FAILURES = [
 ];
 
 function taskRecord(
-  threadId = THREAD_ID,
+  taskId = THREAD_ID,
   { rootPath = ROOT_PATH, branch = "feature/review" } = {},
 ) {
   return {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
-    title: `Task Git ${threadId}`,
+    title: `Task Git ${taskId}`,
     preview: "Task-owned Git review",
     cwd: rootPath,
     cwdPath: rootPath,
@@ -195,11 +195,11 @@ async function installTaskGitFixture(
       : []),
   ];
 
-  await page.exposeFunction("__taskGitDetailBootstrap", (threadId) => {
-    const task = tasks.find((candidate) => candidate.threadId === threadId);
+  await page.exposeFunction("__taskGitDetailBootstrap", (taskId) => {
+    const task = tasks.find((candidate) => candidate.taskId === taskId);
     return task
       ? {
-          threadId,
+          taskId,
           syncState: "ready",
           revision: 1,
           eventRevision: 1,
@@ -220,10 +220,10 @@ async function installTaskGitFixture(
     route.fulfill({ json: activeTaskProjection(tasks) }),
   );
   for (const task of tasks) {
-    await page.route(new RegExp(`/api/tasks/${task.threadId}(?:\\?|$)`), (route) =>
+    await page.route(new RegExp(`/api/tasks/${task.taskId}(?:\\?|$)`), (route) =>
       route.fulfill({
         json: {
-          threadId: task.threadId,
+          taskId: task.taskId,
           syncState: "ready",
           revision: 1,
           eventRevision: 1,
@@ -2288,14 +2288,14 @@ test("deactivates and rebinds the shared Git child when the selected Task change
     element.dataset.testIdentity = "first-task";
   });
 
-  const otherTask = page.locator(`.task-row[data-thread-id="${other.threadId}"]`);
+  const otherTask = page.locator(`.task-row[data-task-id="${other.taskId}"]`);
   if (testInfo.project.name === "phone") {
     await page.getByRole("button", { name: "Back to tasks" }).click();
     await expect(page).toHaveURL("/");
   }
   await expect(otherTask).toBeVisible();
   await otherTask.click();
-  await expect(page).toHaveURL(`/tasks/${other.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${other.taskId}`);
   await expect(layout).toBeHidden();
   await expect(layout).not.toHaveAttribute("data-active", "true");
 });
@@ -2370,25 +2370,25 @@ async function emitRefsChanged(page, revision) {
 }
 
 async function emitGitTaskEvent(page, revision) {
-  await page.evaluate(({ threadId, revision }) => {
+  await page.evaluate(({ taskId, revision }) => {
     const source = window.__taskGitWatchSources.find((candidate) =>
-      candidate.url.includes(`/api/tasks/${threadId}/stream`),
+      candidate.url.includes(`/api/tasks/${taskId}/stream`),
     );
     if (!source) {
-      throw new Error(`Missing detail stream for ${threadId}`);
+      throw new Error(`Missing detail stream for ${taskId}`);
     }
     source.emit("task-event", {
-      threadId,
+      taskId,
       revision,
       eventRevision: revision,
       event: {
         id: `event_git_domain_render_${revision}`,
-        threadId,
+        taskId,
         type: "assistant_message",
         payload: { text: `Unrelated Task update ${revision}` },
       },
     });
-  }, { threadId: THREAD_ID, revision });
+  }, { taskId: THREAD_ID, revision });
 }
 
 function createFetchScenario(projectName) {

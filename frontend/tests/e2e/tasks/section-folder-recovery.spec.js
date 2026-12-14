@@ -68,7 +68,7 @@ async function fixture(
             directory: snapshot().directory,
             tasks: [
               {
-                threadId: "one",
+                taskId: "one",
                 title: "Section folder recovery",
                 ...canonicalTaskState("idle"),
                 worktree: true,
@@ -83,7 +83,7 @@ async function fixture(
             repository: false,
             tasks: [
               {
-                threadId: "two",
+                taskId: "two",
                 title: "Query review",
                 ...canonicalTaskState("idle"),
                 worktree: false,
@@ -587,11 +587,11 @@ test("an open Task error offers Section recovery when its folder goes missing", 
     .toBe(true);
   await page.evaluate(() =>
     window.__caffoldTaskSse.source("one").emit("task-sync", {
-      threadId: "one",
+      taskId: "one",
       revision: 0,
       reason: "stream-bootstrap",
       detail: {
-        threadId: "one",
+        taskId: "one",
         revision: 0,
         eventRevision: 0,
         syncState: "loading",
@@ -653,11 +653,11 @@ test("a missing individual worktree keeps its deletion flow", {
     .toBe(true);
   await page.evaluate(() =>
     window.__caffoldTaskSse.source("one").emit("task-sync", {
-      threadId: "one",
+      taskId: "one",
       revision: 0,
       reason: "stream-bootstrap",
       detail: {
-        threadId: "one",
+        taskId: "one",
         revision: 0,
         eventRevision: 0,
         syncState: "loading",

@@ -247,7 +247,7 @@ can offer `forceArchive` with the owned `worktreeId`. Task details offers
 the Task, worktree path, loss explanation, and retained conversation/branches.
 The dialog defaults to Cancel. Task Detail rechecks the captured Task/worktree
 identity before sending a confirmed request. Its POST to
-`/api/tasks/{thread_id}/archive/force` requires that `expectedWorktreeId`.
+`/api/tasks/{task_id}/archive/force` requires that `expectedWorktreeId`.
 
 The operation reserves the Task, rechecks active membership and UUID ownership,
 refuses running Tasks, and closes its native conversation before deletion.
@@ -274,7 +274,7 @@ administration must pass ownership checks. Git execution and permission
 failures are not proof of absence. Detached or mismatched branches,
 repository mismatches, symlinks, and unowned paths do not grant deletion.
 
-`DELETE /api/tasks/{thread_id}` accepts an active broken Task only with
+`DELETE /api/tasks/{task_id}` accepts an active broken Task only with
 `confirmBrokenWorktreeDeletion: true` and its `expectedWorktreeId`. A Task
 mutation reservation serializes the operation. The server reinspects before
 native deletion and filesystem cleanup; confirmation does not bypass a

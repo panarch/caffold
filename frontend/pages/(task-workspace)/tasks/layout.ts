@@ -86,7 +86,7 @@ type TasksView = "home" | "new" | "detail" | "recovery";
 // A Tasks route as this screen reads it; the screen it opens reads the rest.
 interface TasksRoute {
   kind: string;
-  threadId?: string;
+  taskId?: string;
   sectionId?: string;
   sectionSurface?: string;
   recovery?: boolean;
@@ -163,11 +163,11 @@ export class CaffoldTasksPage extends CaffoldElement {
     event.stopPropagation();
     const intent = event.detail;
     if (intent?.type === "select-task") {
-      this.requestRoute({ kind: "tasks", threadId: intent.threadId });
+      this.requestRoute({ kind: "tasks", taskId: intent.taskId });
     } else if (intent?.type === "select-task-recovery") {
       this.requestRoute({
         kind: "tasks",
-        threadId: intent.threadId,
+        taskId: intent.taskId,
         recovery: true,
       });
     } else if (intent?.type === "select-section") {
@@ -395,7 +395,7 @@ export class CaffoldTasksPage extends CaffoldElement {
     const nextView: TasksView =
       target === "recovery"
         ? "recovery"
-        : route?.threadId || route?.sectionId
+        : route?.taskId || route?.sectionId
           ? "detail"
           : target === "new"
             ? "new"
@@ -408,7 +408,7 @@ export class CaffoldTasksPage extends CaffoldElement {
           : target === "review" || target === "review-file"
             ? "review"
             : "conversation");
-    const nextTaskId = `${route?.threadId ?? ""}`;
+    const nextTaskId = `${route?.taskId ?? ""}`;
     const nextSectionId = `${route?.sectionId ?? ""}`;
     if (
       nextView !== this.view ||
@@ -478,17 +478,15 @@ export class CaffoldTasksPage extends CaffoldElement {
       this.draw();
       return null;
     }
-    if (target === "recovery" && route?.threadId) {
+    if (target === "recovery" && route?.taskId) {
       this.taskNew.value?.deactivate();
       this.taskDetail()?.deactivate();
       await this.taskNavigator()?.activate({ force: true });
-      const recovery = this.taskNavigator()?.recoveryFor(route.threadId);
+      const recovery = this.taskNavigator()?.recoveryFor(route.taskId);
       if (!recovery) {
-        const task = this.taskNavigator()?.taskFor(route.threadId);
+        const task = this.taskNavigator()?.taskFor(route.taskId);
         this.requestRoute(
-          task
-            ? { kind: "tasks", threadId: route.threadId }
-            : { kind: "tasks" },
+          task ? { kind: "tasks", taskId: route.taskId } : { kind: "tasks" },
           { correction: true },
         );
         return null;
@@ -518,23 +516,23 @@ export class CaffoldTasksPage extends CaffoldElement {
         options.linkNavigation,
       );
     }
-    if (route?.threadId) {
+    if (route?.taskId) {
       this.taskNew.value?.deactivate();
-      const recovery = this.taskNavigator()?.recoveryFor(route.threadId);
+      const recovery = this.taskNavigator()?.recoveryFor(route.taskId);
       if (recovery) {
         this.requestRoute(
-          { kind: "tasks", threadId: route.threadId, recovery: true },
+          { kind: "tasks", taskId: route.taskId, recovery: true },
           { correction: true },
         );
         return null;
       }
-      const result = await this.taskDetail()?.open(route.threadId, {
+      const result = await this.taskDetail()?.open(route.taskId, {
         preserveLoadedTask: prepared.preserveLoadedTask,
         route,
         presentation: this.detailPresentation,
         linkNavigation: options.linkNavigation,
       });
-      if (this.adoptedTaskId === route.threadId) {
+      if (this.adoptedTaskId === route.taskId) {
         this.adoptedTaskId = "";
       }
       return result;
@@ -776,8 +774,8 @@ export class CaffoldTasksPage extends CaffoldElement {
       this.taskNavigator()?.acceptArchivedTask(intent.task);
       this.syncSelectedManagedTask();
       this.requestRoute({ kind: "tasks" }, { correction: true });
-    } else if (intent?.type === "task-deleted" && intent.threadId) {
-      this.taskNavigator()?.removeTask(intent.threadId);
+    } else if (intent?.type === "task-deleted" && intent.taskId) {
+      this.taskNavigator()?.removeTask(intent.taskId);
       this.syncSelectedManagedTask();
       this.requestRoute({ kind: "tasks" }, { correction: true });
     } else if (intent?.type === "task-restored" && intent.task) {
@@ -843,10 +841,7 @@ export class CaffoldTasksPage extends CaffoldElement {
     );
     this.syncSelectedManagedTask();
     // The New Task the person was on became this Task.
-    this.requestRoute(
-      { kind: "tasks", threadId: taskId },
-      { correction: true },
-    );
+    this.requestRoute({ kind: "tasks", taskId }, { correction: true });
     return true;
   }
 
@@ -886,14 +881,14 @@ export class CaffoldTasksPage extends CaffoldElement {
         intent.activeTopPlacement,
       );
       this.requestRoute(
-        { kind: "tasks", threadId: intent.task.threadId },
+        { kind: "tasks", taskId: intent.task.taskId },
         { correction: true },
       );
     } else if (intent.resolution === "archived" && intent.task) {
       this.taskNavigator()?.acceptArchivedTask(intent.task);
       this.requestRoute({ kind: "tasks" }, { correction: true });
     } else if (intent.resolution === "removed") {
-      this.taskNavigator()?.removeTask(intent.threadId);
+      this.taskNavigator()?.removeTask(intent.taskId);
       this.requestRoute({ kind: "tasks" }, { correction: true });
     }
   }
@@ -975,7 +970,7 @@ export class CaffoldTasksPage extends CaffoldElement {
     }
     if (this.view === "detail") {
       this.requestRoute(
-        { kind: "tasks", threadId: this.selectedTaskId, recovery: true },
+        { kind: "tasks", taskId: this.selectedTaskId, recovery: true },
         { correction: true },
       );
     }

@@ -55,7 +55,7 @@ pub(in crate::app::tasks) struct ActivePinnedTask {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::app) struct ActiveTask {
-    pub(in crate::app::tasks) thread_id: String,
+    pub(in crate::app::tasks) task_id: String,
     pub(in crate::app::tasks) title: String,
     pub(in crate::app::tasks) thread_status: ThreadStatus,
     pub(in crate::app::tasks) background_work: bool,
@@ -217,7 +217,7 @@ pub(in crate::app::tasks) async fn load_cached(
         right
             .activity_ms()
             .cmp(&left.activity_ms())
-            .then_with(|| left.thread_id.cmp(&right.thread_id))
+            .then_with(|| left.task_id.cmp(&right.task_id))
     });
     pinned.sort_by(|(_, left), (_, right)| {
         left.pin_position()
@@ -312,7 +312,7 @@ pub(in crate::app::tasks) async fn load_runtime_snapshot(
         };
         tasks.push(observed_task(managed, &conversation));
     }
-    tasks.sort_by(|left, right| left.thread_id.cmp(&right.thread_id));
+    tasks.sort_by(|left, right| left.task_id.cmp(&right.task_id));
     observed_threads.sort_by(|left, right| left.id.cmp(&right.id));
     Ok(ActiveTaskRuntimeProjection {
         snapshot: ActiveTaskRuntimeSnapshot { tasks },
@@ -368,7 +368,7 @@ impl ActiveTask {
             .last_observed_recency_ms
             .unwrap_or(managed.claimed_at_ms);
         Self {
-            thread_id: managed.task_id.clone(),
+            task_id: managed.task_id.clone(),
             title: managed.display_name.clone(),
             thread_status: ThreadStatus::NotLoaded,
             background_work: false,
@@ -387,7 +387,7 @@ impl ActiveTask {
         worktree: bool,
     ) -> Self {
         Self {
-            thread_id: managed.task_id.clone(),
+            task_id: managed.task_id.clone(),
             title: managed.display_name.clone(),
             thread_status: conversation.status.clone(),
             background_work: conversation.background_work.is_active(),
@@ -403,7 +403,7 @@ impl ActiveTask {
     /// Task mutation.
     pub(in crate::app::tasks) fn of(task: &TaskRecord, worktree: bool) -> Self {
         Self {
-            thread_id: task.thread_id.clone(),
+            task_id: task.task_id.clone(),
             title: task.title.clone(),
             thread_status: task.thread_status.clone(),
             background_work: task.background_work,
@@ -617,7 +617,7 @@ mod tests {
             .snapshot
             .tasks
             .iter()
-            .find(|task| task.thread_id == "claude-1")
+            .find(|task| task.task_id == "claude-1")
             .expect("the watched conversation is a row");
         assert!(row.background_work);
     }
@@ -665,7 +665,7 @@ mod tests {
             .snapshot
             .tasks
             .iter()
-            .find(|task| task.thread_id == "claude-1")
+            .find(|task| task.task_id == "claude-1")
             .expect("the watched conversation is a row");
         assert_eq!(
             row.thread_status,
@@ -724,7 +724,7 @@ mod tests {
                 .snapshot
                 .tasks
                 .iter()
-                .any(|task| task.thread_id == "claude-1"),
+                .any(|task| task.task_id == "claude-1"),
             "the watched conversation is still a row"
         );
         let snapshot = sessions
@@ -817,7 +817,7 @@ mod tests {
             .snapshot
             .tasks
             .iter()
-            .find(|task| task.thread_id == "claude-isolated")
+            .find(|task| task.task_id == "claude-isolated")
             .expect("the watched conversation is a row");
         assert!(row.worktree);
     }
@@ -854,7 +854,7 @@ mod tests {
             .snapshot
             .tasks
             .iter()
-            .map(|task| task.thread_id.as_str())
+            .map(|task| task.task_id.as_str())
             .collect()
     }
 
@@ -1122,7 +1122,7 @@ mod tests {
                         .flat_map(|section| &section.tasks),
                 )
                 .chain(projection.unsectioned.iter().map(|recovery| &recovery.task))
-                .find(|task| task.thread_id == thread_id)
+                .find(|task| task.task_id == thread_id)
                 .unwrap_or_else(|| panic!("{thread_id} is listed"))
                 .worktree
         };

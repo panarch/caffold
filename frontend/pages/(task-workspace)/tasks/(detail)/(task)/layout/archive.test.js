@@ -6,9 +6,9 @@ test("ordinary archive waits for its own response and accepts success once", () 
   const archive = new TaskArchive();
   assert.deepEqual(archive.snapshot, { loading: false, error: null, forceTarget: null });
   assert.equal(archive.start(""), null);
-  assert.equal(archive.start("task-a", { threadId: "task-a", worktreeId: "unoffered" }), null);
+  assert.equal(archive.start("task-a", { taskId: "task-a", worktreeId: "unoffered" }), null);
   const request = archive.start("task-a");
-  assert.deepEqual(request, { threadId: "task-a", expectedWorktreeId: null });
+  assert.deepEqual(request, { taskId: "task-a", expectedWorktreeId: null });
   assert.deepEqual(archive.snapshot, { loading: true, error: null, forceTarget: null });
   assert.equal(archive.start("task-a"), null);
   assert.equal(archive.succeed(request), true);
@@ -23,13 +23,13 @@ test("an offer accepts only its captured Task and worktree and keeps the diagnos
     allowedActions: ["deleteTask", "forceArchive"], worktreeId: "tree-1", worktreePath: "/managed/tree-1",
   });
   assert.equal(archive.refuse(ordinary, dirty), "inline");
-  const target = { threadId: "task-a", worktreeId: "tree-1", path: "/managed/tree-1" };
+  const target = { taskId: "task-a", worktreeId: "tree-1", path: "/managed/tree-1" };
   assert.deepEqual(archive.snapshot, { loading: false, error: dirty, forceTarget: target });
   assert.equal(archive.start("task-b", target), null);
-  assert.equal(archive.start("task-a", { threadId: "task-b", worktreeId: "tree-1" }), null);
-  assert.equal(archive.start("task-a", { threadId: "task-a", worktreeId: "tree-2" }), null);
+  assert.equal(archive.start("task-a", { taskId: "task-b", worktreeId: "tree-1" }), null);
+  assert.equal(archive.start("task-a", { taskId: "task-a", worktreeId: "tree-2" }), null);
   const forced = archive.start("task-a", target);
-  assert.deepEqual(forced, { threadId: "task-a", expectedWorktreeId: "tree-1" });
+  assert.deepEqual(forced, { taskId: "task-a", expectedWorktreeId: "tree-1" });
   assert.deepEqual(archive.snapshot, { loading: true, error: dirty, forceTarget: target });
   assert.equal(archive.start("task-a", target), null);
   assert.equal(archive.start("task-a"), null);
@@ -45,16 +45,16 @@ test("an ordinary retry clears the prior offer and only the new refusal can name
   });
   archive.refuse(first, firstError);
   const oldTarget = archive.snapshot.forceTarget;
-  assert.deepEqual(oldTarget, { threadId: "task-a", worktreeId: "tree-1", path: "" });
+  assert.deepEqual(oldTarget, { taskId: "task-a", worktreeId: "tree-1", path: "" });
   const retry = archive.start("task-a");
-  assert.deepEqual(retry, { threadId: "task-a", expectedWorktreeId: null });
+  assert.deepEqual(retry, { taskId: "task-a", expectedWorktreeId: null });
   assert.deepEqual(archive.snapshot, { loading: true, error: null, forceTarget: null });
   const secondError = Object.assign(new Error("Replacement checkout is dirty"), {
     allowedActions: ["forceArchive"], worktreeId: "tree-2",
   });
   archive.refuse(retry, secondError);
   assert.equal(archive.start("task-a", oldTarget), null);
-  const forced = archive.start("task-a", { threadId: "task-a", worktreeId: "tree-2" });
+  const forced = archive.start("task-a", { taskId: "task-a", worktreeId: "tree-2" });
   assert.equal(forced.expectedWorktreeId, "tree-2");
   const unavailable = new Error("Checkout changed");
   assert.equal(archive.refuse(forced, unavailable), "inline");

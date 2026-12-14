@@ -20,12 +20,12 @@ test("opens global Tasks without local registry state", { tag: "@all-viewports" 
   await installEventSourceMock(page);
   await mockAgentModels(page);
 
-  const threadId = "thread_global_fixture";
+  const taskId = "thread_global_fixture";
   let createdTaskRequest = null;
   let fileReads = 0;
   const task = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Global task",
     preview: "Hello from a cwd-backed task",
@@ -45,7 +45,7 @@ test("opens global Tasks without local registry state", { tag: "@all-viewports" 
     events: [
       {
         id: "event_prompt",
-        threadId,
+        taskId,
         type: "user_message",
         summary: "User prompt",
         payload: { text: "Say hello globally" },
@@ -53,7 +53,7 @@ test("opens global Tasks without local registry state", { tag: "@all-viewports" 
       },
       {
         id: "event_answer",
-        threadId,
+        taskId,
         type: "assistant_message",
         summary: "Assistant response",
         payload: { text: "Hello from a global Codex thread." },
@@ -95,7 +95,7 @@ test("opens global Tasks without local registry state", { tag: "@all-viewports" 
       });
     }
 
-    if (segments.length === 3 && segments[2] === threadId && method === "GET") {
+    if (segments.length === 3 && segments[2] === taskId && method === "GET") {
       return route.fulfill({
         contentType: "application/json",
         body: JSON.stringify(detail),
@@ -104,14 +104,14 @@ test("opens global Tasks without local registry state", { tag: "@all-viewports" 
 
     if (
       segments.length === 4 &&
-      segments[2] === threadId &&
+      segments[2] === taskId &&
       segments[3] === "prompts" &&
       method === "POST"
     ) {
       return route.fulfill({
         contentType: "application/json",
         body: JSON.stringify({
-          threadId,
+          taskId,
           turnId: "turn-global-created",
           userMessageId: "message-global-created",
           steered: false,
@@ -322,11 +322,11 @@ test("opens global Tasks without local registry state", { tag: "@all-viewports" 
   await prompt.press("Enter");
 
   await expect.poll(() => createdTaskRequest?.titleSource).toBe("Say hello globally");
-  await expect(page).toHaveURL(`/tasks/${threadId}`);
+  await expect(page).toHaveURL(`/tasks/${taskId}`);
   await expect(tasksPage).toContainText("Hello from a global Codex thread.");
   await expect(
     page.locator(
-      `caffold-task-navigator .task-row[data-thread-id="${threadId}"]`,
+      `caffold-task-navigator .task-row[data-task-id="${taskId}"]`,
     ),
   ).toContainText("Global task");
   const openReview = tasksPage.getByRole("button", { name: "Review", exact: true });
@@ -334,7 +334,7 @@ test("opens global Tasks without local registry state", { tag: "@all-viewports" 
   await expect(tasksPage.locator("caffold-task-detail-git")).toBeHidden();
   await openReview.click();
   await expect(page).toHaveURL(
-    `/tasks/${threadId}/review?nav=files&view=source`,
+    `/tasks/${taskId}/review?nav=files&view=source`,
   );
   await tasksPage.getByRole("button", { name: "Conversation", exact: true }).click();
 
@@ -434,13 +434,13 @@ test("opens global Tasks without local registry state", { tag: "@all-viewports" 
     expect(item.height).toBeCloseTo(menuMetrics.expected.height, 1);
   }
   await gitReviewMenuPopover.getByRole("button", { name: "Issues" }).click();
-  await expect(page).toHaveURL(`/tasks/${threadId}/github/issues`);
+  await expect(page).toHaveURL(`/tasks/${taskId}/github/issues`);
   await expect(page.locator("caffold-task-github-layout")).toHaveAttribute(
     "data-github-mode",
     "issues",
   );
   await tasksPage.getByRole("button", { name: "Conversation", exact: true }).click();
-  await expect(page).toHaveURL(`/tasks/${threadId}`);
+  await expect(page).toHaveURL(`/tasks/${taskId}`);
   await expect(tasksPage).toContainText("Hello from a global Codex thread.");
 
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
@@ -478,7 +478,7 @@ test("opens global Tasks without local registry state", { tag: "@all-viewports" 
     "data-task-detail-view",
     "review",
   );
-  await expect(page).toHaveURL(`/tasks/${threadId}/review?nav=files&view=source`);
+  await expect(page).toHaveURL(`/tasks/${taskId}/review?nav=files&view=source`);
   const taskDiff = tasksPage.locator("caffold-task-review");
   await taskDiff.getByRole("button", { name: "Changes", exact: true }).click();
   if (testInfo.project.name === "phone") {
@@ -525,7 +525,7 @@ test("runs a minimal task from creation through follow-up", { tag: "@server-stea
   await prompt.press("Enter");
 
   await expect.poll(() => scenario.createTaskRequests).toBe(1);
-  await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${scenario.taskId}`);
   await expect(tasksPage.locator(".task-turn-active-state")).toHaveText(
     "Waiting for approval",
   );
@@ -555,7 +555,7 @@ test("shows the retained initial prompt until the ordinary prompt request is acc
   const tasksPage = page.locator("caffold-tasks-page");
   await startTaskFromNewSurface(page, scenario);
 
-  await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${scenario.taskId}`);
   await scenario.initialPromptRequested;
   expect(scenario.createTaskRequests).toBe(1);
   expect(scenario.initialPromptRequests).toBe(1);
@@ -586,7 +586,7 @@ test("prevents a duplicate while create then ordinary prompt is in progress", { 
   const scenario = await installTaskLoopFixture(page, { deferInitialPrompt: true });
   const tasksPage = page.locator("caffold-tasks-page");
   await startTaskFromNewSurface(page, scenario);
-  await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${scenario.taskId}`);
   await scenario.initialPromptRequested;
 
   const followUp = tasksPage.locator('.task-follow-up-form textarea[name="prompt"]');
@@ -615,7 +615,7 @@ test("keeps the empty Task and restores its composer when the initial prompt is 
     speed: "priority",
     permissionMode: "askForApproval",
   });
-  await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${scenario.taskId}`);
   await scenario.initialPromptRequested;
   expect(scenario.initialPromptBody).toMatchObject({
     model: "gpt-5.6-sol",

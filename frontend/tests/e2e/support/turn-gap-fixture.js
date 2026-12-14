@@ -57,7 +57,7 @@ export function turnGapFixture({ longThirdTurn = false } = {}) {
     to: historicalEvents.at(-1).position,
   });
   return {
-    threadId: THREAD_ID,
+    taskId: THREAD_ID,
     turns,
     task,
     first,
@@ -72,7 +72,7 @@ export function turnGapFixture({ longThirdTurn = false } = {}) {
 export function syncPacket(detail, reason = "app-server-notification") {
   return {
     type: "task-sync",
-    payload: { threadId: THREAD_ID, revision: detail.revision, detail, reason },
+    payload: { taskId: THREAD_ID, revision: detail.revision, detail, reason },
   };
 }
 
@@ -80,7 +80,7 @@ export function turnPackets(events, firstRevision) {
   return events.map((event, index) => ({
     type: "task-event",
     payload: {
-      threadId: THREAD_ID,
+      taskId: THREAD_ID,
       revision: firstRevision + index,
       eventRevision: firstRevision + index,
       event,
@@ -120,24 +120,24 @@ export async function installTurnGapFixture(page, fixture) {
       historyResponse = responder;
     },
     async emit(packets) {
-      await page.evaluate(({ threadId, packets }) => {
-        const source = window.__caffoldTaskSse.source(threadId);
+      await page.evaluate(({ taskId, packets }) => {
+        const source = window.__caffoldTaskSse.source(taskId);
         if (!source) {
           throw new Error("Fixture Task Detail subscription is missing");
         }
         for (const { type, payload } of packets) {
           source.emit(type, payload);
         }
-      }, { threadId: fixture.threadId, packets });
+      }, { taskId: fixture.taskId, packets });
     },
     async disconnect() {
-      await page.evaluate((threadId) => {
-        window.__caffoldTaskSse.source(threadId).emitError();
-      }, fixture.threadId);
+      await page.evaluate((taskId) => {
+        window.__caffoldTaskSse.source(taskId).emitError();
+      }, fixture.taskId);
     },
     async failDetailChannel() {
-      const previous = await page.evaluate((threadId) => {
-        const source = window.__caffoldTaskSse.source(threadId);
+      const previous = await page.evaluate((taskId) => {
+        const source = window.__caffoldTaskSse.source(taskId);
         const previous = {
           generation: source.generation,
           connectionId: source.physical.connectionId,
@@ -148,7 +148,7 @@ export async function installTurnGapFixture(page, fixture) {
         // envelope when its internal Detail stream ends (covered in Rust).
         source.emitChannelError();
         return previous;
-      }, fixture.threadId);
+      }, fixture.taskId);
       return previous;
     },
   };
@@ -159,7 +159,7 @@ function turnEvents(number, workItems = 0) {
   const anchorMs = START_MS + number * 10_000;
   const record = (type, index, payload) => ({
     id: `${THREAD_ID}:${turnId}:${index}`,
-    threadId: THREAD_ID,
+    taskId: THREAD_ID,
     type,
     summary: type,
     position: { anchorMs, index },
