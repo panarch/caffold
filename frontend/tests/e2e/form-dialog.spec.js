@@ -150,13 +150,13 @@ test("ends with a button's value, gives the focus back, and lets a press outside
   await expect(host.getByRole("button", { name: "Cancel" })).toBeFocused();
   await host.getByRole("button", { name: "Restart" }).click();
   await expect(nativeDialog(page)).not.toHaveAttribute("open");
-  expect(await closedWith(host)).toEqual(["restart"]);
+  await expect.poll(() => closedWith(host)).toEqual(["restart"]);
   await expect(opener).toBeFocused();
 
   host = await openFormDialog(page);
   await page.keyboard.press("Escape");
   await expect(nativeDialog(page)).not.toHaveAttribute("open");
-  expect(await closedWith(host)).toEqual([""]);
+  await expect.poll(() => closedWith(host)).toEqual([""]);
   await expect(opener).toBeFocused();
 
   host = await openFormDialog(page);
