@@ -323,6 +323,12 @@ test("a long bot name leaves room for controls and is readable in RTL", { tag: "
 test("a Bot notification opens its Bot address above the Bots list", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("caffold-task-navigator")).toBeVisible();
+  // The shell starts listening for notifications after it opens the initial route.
+  await expect(page.locator("caffold-app-shell")).toHaveAttribute(
+    "data-foreground-recovery-trigger",
+    "bootstrap",
+  );
+
   await page.evaluate((route) => {
     navigator.serviceWorker.dispatchEvent(new MessageEvent("message", {
       data: { type: "caffold:notification-activation", route },

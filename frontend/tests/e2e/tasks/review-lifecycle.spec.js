@@ -422,7 +422,7 @@ test("keeps the file's header and the keyboard on its representations as they ch
 
 test("does not reveal the selected Files entry again during canonical task sync", { tag: "@desktop" }, async ({
   page,
-}, testInfo) => {
+}) => {
   const { taskScenario, tasksPage, taskReview } =
     await openCompletedTaskForReview(page);
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
@@ -433,17 +433,27 @@ test("does not reveal the selected Files entry again during canonical task sync"
   await selected.click();
   await expect(selected).toHaveAttribute("aria-current", "true");
 
-  const fileScroll = await scrollAwayFromTop(fileList);
+  const { fileScroll, rowBottom } = await selected.evaluate(async (button) => {
+    const scroller = button.closest(".file-tree-scroll");
+    // Let the selection's pending scroll restoration run before scrolling by hand.
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+    // Other fixtures can add directories above alpha.rs. Scroll past the row itself.
+    const top = scroller.getBoundingClientRect().top;
+    scroller.scrollTop += Math.ceil(button.getBoundingClientRect().bottom - top);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    return {
+      fileScroll: scroller.scrollTop,
+      rowBottom: button.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top,
+    };
+  });
   expect(fileScroll).toBeGreaterThan(0);
-  expect(
-    await selected.evaluate((button) => {
-      const scroller = button.closest(".file-tree-scroll");
-      return button.getBoundingClientRect().top < scroller.getBoundingClientRect().top;
-    }),
-  ).toBe(true);
+  expect(rowBottom).toBeLessThanOrEqual(0);
 
-  await emitTaskSync(page, taskScenario, 20, "Unrelated command progress");
+  await emitTaskSyncAndAwaitSnapshot(page, taskScenario, 20, "Unrelated command progress");
   await expectScrollUnchanged(fileList, fileScroll);
+  await expect(selected).toHaveAttribute("aria-current", "true");
 });
 
 test("keeps both Review navigator scroll positions during unrelated live updates", { tag: "@all-viewports" }, async ({
