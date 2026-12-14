@@ -96,7 +96,10 @@ underlying Task's `taskId`. Membership and order come from the store. The
 server observes changes before the first read, coalesces refreshes and
 publishes only changed snapshots. It omits Bot rows from Task List events.
 
-The selected Bot uses the same single `task-detail` channel as a selected Task.
+The Bot conversation uses the same single `task-detail` channel as a selected
+Task. Direct entry to Bot Files resolves the Bot through Bot List without
+opening Task Detail. Switching from the conversation to Files keeps its
+subscription without marking replies read.
 Switching the detail or retrying the Bot list leaves the other list subscribed.
 Deleting a Bot ends its open detail and refreshes Bot List.
 
@@ -231,6 +234,15 @@ invalidate loaded file data but does not invalidate Git status. Index changes
 invalidate status; `HEAD`, refs, and `packed-refs` invalidate status plus
 ref-derived Compare or Log data. Other internal Git object and lock events do
 not refresh the UI.
+
+Bot Files watches its root and each visible expanded folder while the tab
+is active. The selected file keeps its containing folder watched even when
+the branch folds. If `files/` is missing, the page watches for its creation
+without listing the Bot's working directory. On registration and reconnection
+the page rechecks the listing and any file open in that folder. Changes to
+a sibling refresh only the listing. When the tree exceeds the gateway's
+64 Watch subscriptions, Files offers manual refresh for the whole tree.
+Leaving Files cancels pending reads and releases the subscriptions.
 
 The Task current-plan projection uses the same invalidation contract. Its REST
 response supplies the deepest existing logical directory on the path from the

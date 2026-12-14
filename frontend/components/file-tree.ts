@@ -396,12 +396,19 @@ export class CaffoldFileTree extends CaffoldElement {
     this.performUpdate();
   }
 
+  focusEntry(key: string) {
+    const entry = this.entriesByKey.get(key);
+    if (!entry || entry.disabled) return false;
+    entry.focus({ preventScroll: true });
+    return true;
+  }
+
   focusFirstEntry() {
     const first = this.visibleRows().find(
       ({ node }) =>
         node.kind !== "group" && node.kind !== "status" && !node.disabled,
     );
-    this.entriesByKey.get(first?.key ?? "")?.focus({ preventScroll: true });
+    return this.focusEntry(first?.key ?? "");
   }
 
   expandKeys(keys: Iterable<string> | null | undefined) {
@@ -416,6 +423,14 @@ export class CaffoldFileTree extends CaffoldElement {
 
   isExpanded(key: string | null | undefined) {
     return this.expandedKeys.has(`${key ?? ""}`);
+  }
+
+  expandedDirectoryPaths() {
+    return this.visibleRows().flatMap(({ node }) =>
+      node.kind === "directory" && node.path && this.isExpanded(node.key)
+        ? [node.path]
+        : [],
+    );
   }
 
   hasKey(key: string | null | undefined) {
@@ -565,6 +580,7 @@ export class CaffoldFileTree extends CaffoldElement {
       );
     }
     this.finishPendingReveal();
+    this.dispatchEvent(new Event("caffold:file-tree-disclosure"));
   }
 
   private finishPendingReveal() {

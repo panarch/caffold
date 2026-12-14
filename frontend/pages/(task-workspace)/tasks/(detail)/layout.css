@@ -2,14 +2,7 @@
   /* The header and the compact file viewer share their leading inset. */
   --task-detail-header-padding-inline: var(--interface-space-7);
   --task-detail-header-title-size: var(--workspace-header-title-size);
-  --detail-layout-control-gap: max(
-    0rem,
-    calc(
-      var(--interface-toolbar-gap) -
-      var(--interface-compact-hit-outset) -
-      var(--interface-compact-hit-outset)
-    )
-  );
+  --detail-layout-control-gap: var(--interface-compact-toolbar-gap);
   display: block;
   min-width: 0;
   min-height: 0;
@@ -65,25 +58,6 @@
   min-height: 0;
   height: 100%;
   overflow: hidden;
-}
-
-/* Integrated Review and Git draw their list and file headings at one height:
-   a touch target, with room above and below it where a pointer aims. */
-.detail-review-slot,
-.detail-git-slot {
-  --review-header-padding-block: var(--interface-space-4);
-  --review-header-height: calc(
-    var(--interface-compact-hit-size) +
-    var(--review-header-padding-block) +
-    var(--review-header-padding-block)
-  );
-}
-
-@media (pointer: coarse), (max-width: 520px) {
-  .detail-review-slot,
-  .detail-git-slot {
-    --review-header-padding-block: 0px;
-  }
 }
 
 /* The floating conversation's sizes: its card opens at a third of the body's

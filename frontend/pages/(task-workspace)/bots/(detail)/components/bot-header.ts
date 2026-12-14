@@ -21,7 +21,9 @@ import type { CaffoldCopyValue } from "#components/copy-value.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import "#components/form-dialog.js";
 import type { CaffoldFormDialog } from "#components/form-dialog.js";
+import "#components/segmented-control.js";
 import { inlineIcon } from "#components/icons.js";
+import type { CaffoldSegmentedControl } from "#components/segmented-control.js";
 import "#app/pages/(task-workspace)/components/(conversation)/conversation-status-chip.js";
 import {
   formatTaskStatus,
@@ -48,12 +50,14 @@ export class CaffoldBotHeader extends CaffoldElement {
   ];
 
   @property({ attribute: false }) accessor bot: ActiveBot | null = null;
+  @property({ type: Boolean }) accessor files = false;
   @property({ type: Boolean }) accessor browserPrepared = false;
   @state() private accessor deleting = false;
   @state() private accessor error = "";
 
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
+  private readonly views = new DrawnRef<CaffoldSegmentedControl>(this);
   private readonly trigger = new DrawnRef<HTMLButtonElement>(this);
   private readonly info = new DrawnRef<HTMLElement>(this);
   private readonly idCopy = new DrawnRef<CaffoldCopyValue>(this);
@@ -75,7 +79,14 @@ export class CaffoldBotHeader extends CaffoldElement {
   }
 
   actionHintScope(pull: ActionHintPull) {
-    return this.hints.scope(pull);
+    return mergeActionHintScopes(
+      this.hints.scope(pull),
+      this.views.value?.actionHintScope({
+        ...pull,
+        scopeId: `${pull.scopeId}:view`,
+        actionId: ACTION_HINT_ACTION.DETAIL_VIEW,
+      }),
+    );
   }
 
   keyboardNavigationContexts(scopeId: string) {
@@ -97,6 +108,22 @@ export class CaffoldBotHeader extends CaffoldElement {
     );
   }
 
+  protected override updated() {
+    this.views.value?.setSnapshot({
+      label: message(copy.botView),
+      actionVerb: message(copy.open),
+      selected: this.files ? "files" : "conversation",
+      choices: [
+        {
+          value: "conversation",
+          label: message(copy.conversation),
+          icon: "MessageSquare",
+        },
+        { value: "files", label: message(copy.files), icon: "Folder" },
+      ],
+    });
+  }
+
   override render() {
     const task = this.bot;
     if (!task) return nothing;
@@ -108,6 +135,7 @@ export class CaffoldBotHeader extends CaffoldElement {
     return html`
       <header>
         <h2 title=${title}><bdi>${title}</bdi></h2>
+        <caffold-segmented-control ${drawn(this.views)}></caffold-segmented-control>
         <button
           ${drawn(this.trigger)}
           ${this.hints.button({

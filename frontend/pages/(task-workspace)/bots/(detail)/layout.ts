@@ -15,6 +15,11 @@ import {
 import { CaffoldElement } from "#app/caffold-element.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import { localizedError, message } from "#app/localization.js";
+import {
+  botFilesRoute,
+  type ParsedRoute,
+  routeUrl,
+} from "#app/navigation-routes.js";
 import { CAFFOLD_ORIGIN_REACHABLE_EVENT } from "#app/origin-reachability.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { mergeScrollSurfaceScopes } from "#app/scroll-scope.js";
@@ -41,6 +46,8 @@ import "./components/bot-header.js";
 import type { CaffoldBotHeader } from "./components/bot-header.js";
 import "./components/handoff-dialog.js";
 import type { CaffoldBotHandoffDialog } from "./components/handoff-dialog.js";
+import "./files/page.js";
+import type { CaffoldBotFiles } from "./files/page.js";
 import { copy } from "./layout.locale.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
@@ -58,12 +65,14 @@ export class CaffoldBotDetail extends CaffoldElement {
   ];
   private readonly header = new DrawnRef<CaffoldBotHeader>(this);
   private readonly pane = new DrawnRef<CaffoldConversationPane>(this);
+  private readonly files = new DrawnRef<CaffoldBotFiles>(this);
   private readonly card = new DrawnRef<CaffoldFloatingConversation>(this);
   private readonly viewer = new DrawnRef<CaffoldBrowserView>(this);
   private readonly handoff = new DrawnRef<CaffoldBotHandoffDialog>(this);
   private readonly hints = new ActionHints(this);
   private bot: ActiveBot | null = null;
   @state() private accessor browser = false;
+  @state() private accessor fileRoute: ParsedRoute | null = null;
   private request = "";
   private error: TaskResponseError | null = null;
   live!: WorkspaceLiveUpdates;
@@ -71,6 +80,18 @@ export class CaffoldBotDetail extends CaffoldElement {
 
   private readonly conversation: ConversationState = new ConversationState({
     pane: () => this.pane.value,
+    fileHref: (taskId, { taskRelativePath }) => {
+      if (
+        !this.bot ||
+        taskId !== this.bot.taskId ||
+        !taskRelativePath.startsWith("files/")
+      )
+        return null;
+      const route = botFilesRoute(this.bot.botId, {
+        path: taskRelativePath.slice("files/".length),
+      });
+      return route.path ? routeUrl(route) : null;
+    },
     draw: () => this.draw(),
     received: (_detail, error) => {
       this.error = error ? taskResponseError(error) : null;
@@ -127,13 +148,20 @@ export class CaffoldBotDetail extends CaffoldElement {
       : null;
   }
 
+  get filesOpen() {
+    return Boolean(this.fileRoute);
+  }
+
   get browserOpen() {
     return this.browser;
   }
 
   private get visible(): boolean {
     return Boolean(
-      this.bot && !this.hidden && (!this.browser || this.card.value?.open),
+      this.bot &&
+        !this.hidden &&
+        !this.fileRoute &&
+        (!this.browser || this.card.value?.open),
     );
   }
 
@@ -146,20 +174,47 @@ export class CaffoldBotDetail extends CaffoldElement {
     );
   }
 
-  async open(bot: ActiveBot, browser: boolean, request: string) {
+  sidePane() {
+    return this.fileRoute ? this.files.value?.sidePane() : null;
+  }
+
+  async open(bot: ActiveBot, route: ParsedRoute) {
     const same =
       bot.botId === this.bot?.botId && bot.taskId === this.bot?.taskId;
     if (!same) this.deactivate();
     this.bot = bot;
-    this.browser = browser;
-    this.request = request;
-    if (same) {
+    if (this.fileRoute && !route.files) this.files.value?.deactivate();
+    this.browser = Boolean(route.browser);
+    this.request = route.request ?? "";
+    this.fileRoute = route.files ? route : null;
+    if (!same) this.conversation.activate(bot.taskId);
+    if (this.fileRoute) {
+      // Capture the visible list before the phone header yields its height to the file.
+      if (!this.files.value) this.performUpdate();
+      this.files.value?.open(this.fileRoute);
       this.draw();
+    } else if (this.session.taskId === bot.taskId) {
       this.visibleChanged();
-      return;
+    } else {
+      await this.load(bot);
     }
-    this.conversation.activate(bot.taskId);
-    await this.load(bot);
+  }
+
+  private changeView(
+    event: HTMLElementEventMap["caffold:segmented-control-intent"],
+  ) {
+    event.stopPropagation();
+    const id = this.bot?.botId;
+    const files = event.detail.value === "files";
+    if (!id || files === Boolean(this.fileRoute)) return;
+    const route = files ? botFilesRoute(id) : { kind: "bots", botId: id };
+    this.dispatchEvent(
+      new CustomEvent("caffold:request-tasks-route", {
+        bubbles: true,
+        composed: true,
+        detail: { route },
+      }),
+    );
   }
 
   // A list refresh changes the header, never the detail subscription.
@@ -210,6 +265,8 @@ export class CaffoldBotDetail extends CaffoldElement {
   }
 
   deactivate() {
+    this.files.value?.deactivate();
+    this.fileRoute = null;
     this.bot = null;
     this.browser = false;
     this.request = "";
@@ -223,12 +280,15 @@ export class CaffoldBotDetail extends CaffoldElement {
   }
 
   suspend() {
+    this.files.value?.deactivate();
     this.conversation.suspend();
     this.session.suspend();
   }
 
   async recover() {
     if (!this.bot) return;
+    if (this.fileRoute) this.files.value?.open(this.fileRoute);
+    if (!this.session.taskId) return;
     const outcome = await this.session.recover();
     if (!outcome.ok && !outcome.stale && !outcome.absence) throw outcome.error;
     this.visibleChanged();
@@ -268,6 +328,7 @@ export class CaffoldBotDetail extends CaffoldElement {
       { mutationRoots: [this, this.renderRoot] },
       this.hints.scope(pull),
       this.header.value?.actionHintScope(pull),
+      this.fileRoute ? this.files.value?.actionHintScope(scopeId) : null,
       this.card.value?.actionHintScope(pull),
       this.viewer.value?.actionHintScope(pull),
       this.handoff.value?.actionHintScope(),
@@ -280,6 +341,9 @@ export class CaffoldBotDetail extends CaffoldElement {
     return mergeKeyboardNavigationContexts(
       this.header.value?.keyboardNavigationContexts(scopeId) ?? [],
       this.handoff.value?.keyboardNavigationContexts() ?? [],
+      this.fileRoute
+        ? (this.files.value?.keyboardNavigationContexts(scopeId) ?? [])
+        : [],
       this.viewer.value?.keyboardNavigationContexts() ?? [],
       this.visible
         ? (this.pane.value?.keyboardNavigationContexts(scopeId) ?? [])
@@ -293,6 +357,7 @@ export class CaffoldBotDetail extends CaffoldElement {
 
   scrollSurfaceScope() {
     return mergeScrollSurfaceScopes(
+      this.fileRoute ? this.files.value?.scrollSurfaceScope() : null,
       this.viewer.value?.scrollSurfaceScope(),
       this.visible ? this.pane.value?.scrollSurfaceScope() : null,
     );
@@ -305,7 +370,12 @@ export class CaffoldBotDetail extends CaffoldElement {
     const bot = this.bot;
     this.card.value?.setSnapshot({
       subjectKey: bot?.botId ?? "",
-      presentation: bot ? (this.browser ? "floating" : "docked") : "hidden",
+      presentation:
+        bot && !this.fileRoute
+          ? this.browser
+            ? "floating"
+            : "docked"
+          : "hidden",
       unseen: Boolean(this.detail?.task?.unseen),
     });
     if (bot) this.conversation.present(Boolean(this.detail), "", this.live);
@@ -335,7 +405,7 @@ export class CaffoldBotDetail extends CaffoldElement {
   }
 
   protected override updated(changed: PropertyValues) {
-    if (changed.has("browser")) {
+    if (changed.has("browser") || changed.has("fileRoute")) {
       this.dispatchEvent(
         new CustomEvent("caffold:bots-presentation-change", {
           bubbles: true,
@@ -350,7 +420,7 @@ export class CaffoldBotDetail extends CaffoldElement {
     const detail = this.detail;
     const loading =
       bot && !this.error && (!detail || this.conversation.waitingForHistory);
-    const missing = this.error === BOT_MISSING && !detail;
+    const missing = !this.fileRoute && this.error === BOT_MISSING && !detail;
     const retry = bot
       ? html`<button type="button" class="retry" ${this.hints.button({ id: "retry", label: message(copy.retry), action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })} @click=${this.retry}>${inlineIcon("RefreshCw", "", "icon")}${message(copy.retry)}</button>`
       : nothing;
@@ -376,9 +446,12 @@ export class CaffoldBotDetail extends CaffoldElement {
     } else {
       if (bot && !this.browser)
         header = html`<caffold-bot-header ${drawn(this.header)}
+          .files=${Boolean(this.fileRoute)}
+          ?data-file-open=${Boolean(this.fileRoute?.path)}
+          @caffold:segmented-control-intent=${this.changeView}
           .bot=${detail?.task ? { ...bot, ...detail.task } : bot}
           .browserPrepared=${Boolean(detail?.browserPrepared)}></caffold-bot-header>`;
-      if (this.error && !detail)
+      if (!this.fileRoute && this.error && !detail)
         notice = html`<section class="load-error" role="alert">
           <p>${message(copy.conversationUnavailable)}</p>
           <p class="reason">${this.error.message}</p>
@@ -389,6 +462,13 @@ export class CaffoldBotDetail extends CaffoldElement {
       ${header}
       <div class="body" ?data-browser=${this.browser}>
         ${this.browser && bot ? html`<caffold-browser-view ${drawn(this.viewer)} .session=${{ taskId: bot.taskId, request: this.request }} @caffold:browser-request-accepted=${this.browserAccepted}></caffold-browser-view>` : nothing}
+        ${
+          bot && (this.fileRoute || this.files.value)
+            ? html`<caffold-bot-files
+          ${drawn(this.files)} .live=${this.live} ?hidden=${!this.fileRoute}
+        ></caffold-bot-files>`
+            : nothing
+        }
         <caffold-floating-conversation ${drawn(this.card)} @caffold:floating-conversation-change=${this.visibleChanged}>
           <caffold-conversation-pane ${drawn(this.pane)} ?hidden=${!detail}
             @caffold:conversation-pane-intent=${this.paneIntent}

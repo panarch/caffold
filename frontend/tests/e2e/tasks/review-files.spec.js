@@ -2550,7 +2550,7 @@ test("offers Wrap for source and a diff beside the choice of representation, and
 
   expect(result).toEqual({
     source: {
-      actions: ["caffold-file-details", "viewer-wrap-button"],
+      actions: ["viewer-wrap-button", "caffold-file-details"],
       button: { pressed: "false", label: "Wrap code lines" },
       overflows: true,
       pressedLook: false,

@@ -792,7 +792,7 @@ test("visible inline icons have explicit block geometry from their UI owner", ()
     ["pages/(task-workspace)/tasks/components/archived-task-list.css", ".task-repository-icon", "--task-list-icon-size"],
     ["pages/(task-workspace)/tasks/components/archived-task-list.css", ".task-row-worktree-icon", "--task-list-icon-size"],
     ["pages/(task-workspace)/tasks/components/archived-task-list.css", ".task-archived-action-icon", "--interface-icon-size"],
-    ["components/file-navigator/components/list.css", ".file-refresh-icon", "--interface-icon-size"],
+    ["components/file-list.css", ".file-refresh-icon", "--interface-icon-size"],
     ["components/file-tree.css", ".entry-icon-svg", "--file-tree-icon-size"],
     ["components/file-viewer/components/details.css", ".file-details-icon", "--interface-icon-size"],
     ["components/pagination/components/button.css", ".pagination-icon", "--interface-icon-small-size"],
@@ -909,7 +909,7 @@ test("compact icon controls declare shared styles at their own component boundar
   for (const [path, target] of [
     ["pages/(task-workspace)/layout", ".task-workspace-route-controls > .task-workspace-route-control"],
     ["components/pagination/components/button", ".pagination-button"],
-    ["components/file-navigator/components/list", ".file-refresh-button"],
+    ["components/file-list", ".file-refresh-button"],
     ["components/file-viewer", ".viewer-close-button"],
     ["components/file-viewer/components/details", ".file-details-button"],
     ["pages/(task-workspace)/notes/components/info", ".notes-info-button"],

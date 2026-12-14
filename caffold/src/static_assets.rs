@@ -185,9 +185,9 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/components/file-navigator.locale.js"
         )))),
-        "components/file-navigator/components/list.locale.js" => Some(js(include_str!(concat!(
+        "components/file-list.locale.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
-            "/frontend/components/file-navigator/components/list.locale.js"
+            "/frontend/components/file-list.locale.js"
         )))),
         "components/file-tree.locale.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
@@ -1653,6 +1653,18 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/pages/component-styles/busy-spin.css.js"
         )))),
+        "pages/(task-workspace)/component-styles/file-list-heading.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/component-styles/file-list-heading.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/component-styles/file-header.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/component-styles/file-header.css.js"
+            ))))
+        }
         "pages/layout.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/pages/layout.js"
@@ -1745,13 +1757,13 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/components/file-navigator.js"
         )))),
-        "components/file-navigator/components/list.css.js" => Some(js(include_str!(concat!(
+        "components/file-list.css.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
-            "/frontend/components/file-navigator/components/list.css.js"
+            "/frontend/components/file-list.css.js"
         )))),
-        "components/file-navigator/components/list.js" => Some(js(include_str!(concat!(
+        "components/file-list.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
-            "/frontend/components/file-navigator/components/list.js"
+            "/frontend/components/file-list.js"
         )))),
         "components/pane-resizer.css.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
@@ -2308,6 +2320,22 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
                 "/frontend/pages/(task-workspace)/bots/(detail)/components/handoff-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/files/page.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/files/page.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/files/page.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/bots/(detail)/files/page.js"
+        )))),
+        "pages/(task-workspace)/bots/(detail)/files/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/files/page.locale.js"
             ))))
         }
         "pages/(task-workspace)/bots/(detail)/layout.css.js" => Some(js(include_str!(concat!(
@@ -4455,6 +4483,8 @@ mod tests {
             "component-styles/switch.css.js",
             "component-styles/details-popover.css.js",
             "pages/component-styles/busy-spin.css.js",
+            "pages/(task-workspace)/component-styles/file-list-heading.css.js",
+            "pages/(task-workspace)/component-styles/file-header.css.js",
             "component-styles/action-icon.css.js",
             "pages/(task-workspace)/tasks/components/active-task-list/components/section/component-styles/unseen-complete.css.js",
         ] {
@@ -4608,7 +4638,7 @@ mod tests {
             "action-hints/components/dialog.css",
             "components/docx-viewer.css",
             "components/file-navigator.css",
-            "components/file-navigator/components/list.css",
+            "components/file-list.css",
             "components/file-tree.css",
             "components/file-viewer.css",
             "components/file-viewer/components/code-name-menu.css",
@@ -6008,8 +6038,13 @@ mod tests {
                 .any(|window| window == b"caffold-file-navigator")
         );
 
-        let file_list_component = get("components/file-navigator/components/list.js")
-            .expect("file navigator list component js asset");
+        for asset in ["page.js", "page.css.js", "page.locale.js"] {
+            let path = format!("pages/(task-workspace)/bots/(detail)/files/{asset}");
+            assert!(get(&path).is_some(), "{path}");
+        }
+
+        let file_list_component =
+            get("components/file-list.js").expect("file list component js asset");
         assert_eq!(
             file_list_component.content_type,
             "text/javascript; charset=utf-8"
@@ -6108,7 +6143,7 @@ mod tests {
                 .windows(b"caffold-commit-changes-tree".len())
                 .any(|window| window == b"caffold-commit-changes-tree")
         );
-        assert!(get("components/file-list.js").is_none());
+        assert!(get("components/file-navigator/components/list.js").is_none());
         assert!(get("components/log-list.js").is_none());
         assert!(get("components/commit-changes-tree.js").is_none());
         assert!(

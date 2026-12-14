@@ -573,6 +573,16 @@ reorder target, links and deletion use `botId`. The Bots page resolves the
 selected row to a `taskId` for the detail subscription, browser stream,
 attachments and prompt submission. New Bot owns a separate Composer draft.
 
+`caffold-bot-files` resolves `GET /api/bots/{id}/files-root` from the
+registered Bot and its managed working directory. It uses the returned
+logical path with the workspace file APIs. Its route selects the file and
+representation. The page supplies relative entries to `caffold-file-list`
+and a `FilePlace` to `caffold-review-file-viewer` for labels and copy actions.
+The list and viewer occupy the slots of `caffold-split-view`. The Files page
+cancels superseded reads and watches the displayed folders through
+[Filesystem Watch](live-updates.md#filesystem-watch). Changing Bots discards
+the page. Opening a file needs no conversation or Task Review session.
+
 Each detail owns a `TaskDetailSession`. It passes updates to its conversation
 pane, which retains history, pending approvals, submissions and interrupted
 input. The page decides whether the pane is visible. Opening the floating
@@ -594,9 +604,9 @@ once from the published presentation; the single-pane layout reads it to choose
 the list or the detail, and the navigation pane collapses only while it is set.
 
 The side pane toggle serves the one start pane on screen: the navigation pane
-on reading surfaces, and on a code surface the tree of Integrated Review, Git
-Compare, Git Log commit, or GitHub Pull Files. The workspace reaches the active
-host's `sidePane()` through Tasks, Detail, and the Git and GitHub layouts, along
+on reading surfaces, and on a code surface the list of Bot Files, Integrated
+Review, Git Compare, Git Log commit, or GitHub Pull Files. The workspace
+reaches the active host's `sidePane()` through the owning page and layouts along
 the same parent-to-child path as its Action Hint scope. That snapshot carries
 the pane's name, whether the pane sits beside its detail at the current width,
 whether the detail has a file or page open, whether the pane is collapsed, and
@@ -612,11 +622,11 @@ place but disabled while nothing is open, so the header beneath it keeps the
 same leading space. The terminal has no start pane, so Detail reports one that
 is closed and cannot open, and the toggle stays in place, disabled. While Tasks
 reports the Detail header hidden, the toggle, the compact Back, and the Task
-switcher opener leave with the header they stand on; at 560px and narrower they
-also leave while Tasks reports an open Integrated Review or Git file, whose
-heading then takes the header's place. The compact Back requests the open
-route's `parentRoute()`: the Task list, or a Git commit's Log, the one deeper
-screen that shows it so the commit's own Back can step aside. On a phone the
+switcher opener leave with the header they stand on. At 560px and narrower
+a file opened in Bot Files, Integrated Review or Git replaces that header
+and its controls with its own heading and Back. The workspace Back requests
+the open route's `parentRoute()`, including a Bot's Files tree,
+the Task or Bot list, and the Log for a Git commit. On a phone the
 Task switcher opener stands at the title row's end, and the workspace
 publishes the room both controls take as `--task-header-leading-space` and
 `--task-header-trailing-space` for the Tasks headers under them, and
@@ -1855,9 +1865,15 @@ resolution. It leaves native links without `target` when `parseLinkRoute`
 recognizes a root-relative path, including links to other conversations, Review,
 [Browser view](#browser-view), Notes, and Settings.
 The App Shell handles a click or Action Hint in the current document under
-the [History policy](navigation.md#history-policy). In Tasks, Markdown turns
-resolved local file links into Review paths. Bots show their labels as text. External
-web links and paths such as `/api/health` open in a new tab.
+the [History policy](navigation.md#history-policy). External web links and
+paths such as `/api/health` open in a new tab.
+
+For each snapshot and live event, `TaskConversations` asks the detail page
+for a destination for each local file the server resolved. Task detail
+links to Review at the source line when supplied. Bot detail links files
+under that Bot's `files/` to its Files tab, with the path relative to that
+folder. Markdown matches the original link target to the supplied URL.
+A local file without a destination keeps only its label.
 
 Conversation Markdown keeps each block in a template until it has replaced the
 original image elements. This keeps the browser from fetching their addresses
@@ -2702,7 +2718,7 @@ another one on retry.
 
 Reusable RootedFs capabilities remain shared:
 
-- `caffold-file-navigator` and its list leaf;
+- `caffold-file-navigator` and the `caffold-file-list` it shares with Bot Files;
 - `caffold-review-file-viewer`;
 - source, text, diff, supported image, PDF, Word, PowerPoint, Excel, and Hangul
   presentation;
@@ -2710,6 +2726,14 @@ Reusable RootedFs capabilities remain shared:
 - the New Task directory field;
 - Integrated Review Files navigation;
 - Git Compare/Log and GitHub PR Files leaves.
+
+With a tree root and a directory reader, `caffold-file-list` reads children
+as folders open and caches each listing. Without them, a folder requests
+navigation. The navigator supplies a tree for a Git repository. Bot Files
+always supplies one rooted at the Bot's `files/`, with an empty relative
+path and a reader that returns entries in the same relative space.
+`caffold-file-tree` owns which rows are expanded. Following a file link
+reveals its ancestors in the tree.
 
 `caffold-review-file-viewer` hosts the reusable source, diff, text, image,
 PDF, Word, PowerPoint, Excel, and Hangul leaves used by review surfaces.
@@ -2754,10 +2778,9 @@ event their tree sends. Each list answers its order with
 Source and a diff offer Wrap in the file viewer's header. The file viewer owns
 the choice and hands it to `caffold-code-viewer` and `caffold-diff-viewer` as
 `wrap`; wrapped, their lines fit the viewer's width and go on from the start of
-the code column, with each line's numbers beside its first row. Wrap sits
-right after the choice of representation an owner offers in the header,
-Integrated Review's or Commit's and Compare's Diff and Visual, and otherwise
-last. Each browser keeps the choice in
+the code column, with each line's numbers beside its first row. The header
+places Wrap or Zoom after any choice of representation and ends with File
+details when available. Each browser keeps the Wrap choice in
 `localStorage` as `caffold:file-viewer-wrap`. A file viewer reads it whenever
 it connects; the one whose Wrap is pressed stores the new choice and sends
 `caffold:file-viewer-wrap-change` on `window`, and every connected file viewer
@@ -3285,6 +3308,7 @@ frontend/
 |                   `-- (pulls)/...
 `-- components/
     |-- file-tree.ts
+    |-- file-list.ts
     |-- file-navigator.ts
     |-- file-viewer.ts
     |-- file-viewer/preview-files.ts
@@ -3662,15 +3686,15 @@ side pane toggle. A changed limit applies at once, and a separator that comes
 into view applies the limits it could not measure while hidden. The host
 decides when that choice applies and hides the start pane and separator
 itself. Each kind of pane has its own `caffold:pane-width:*` and
-`caffold:pane-collapsed:*` keys: `task-workspace`, `task-review` (shared by
+`caffold:pane-collapsed:*` keys: `task-workspace`, `bot-files`, `task-review` (shared by
 every Task and Section), `git-compare`, `git-log-commit`, and
 `github-pull-files`.
 
-`caffold-split-view` lays out the list and the file of the review file
-screens: Integrated Review, Git Compare, Git Log commits, and GitHub Pull
+`caffold-split-view` lays out the list and the file for Bot Files,
+Integrated Review, Git Compare, Git Log commits, and GitHub Pull
 Files. The host puts its list in the `list` slot and its file in the `detail`
-slot, says whether a file is open, names the list and its file count for the
-strip, and hands the resizer's keys, label, and side-by-side limits through
+slot, says whether a file is open, names the list with an optional count
+for the strip, and passes the resizer's keys, label and side-by-side limits through
 attributes. Its stylesheet chooses the layout by window width, and the same
 two boundaries, `SPLIT_VIEW_SINGLE_MAX_WIDTH_PX` (560) and
 `SPLIT_VIEW_DRAWER_MAX_WIDTH_PX` (1,060), name the mode it reads for state:

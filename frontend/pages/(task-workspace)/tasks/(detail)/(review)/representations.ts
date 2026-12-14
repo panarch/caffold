@@ -1,7 +1,6 @@
 import {
   changeRepresentations,
-  documentPreviewKind,
-  isPreviewableImagePath,
+  fileRepresentationCapabilities,
 } from "#components/dom.js";
 
 export type ReviewViewer = "diff" | "visual" | "source" | "preview";
@@ -45,28 +44,4 @@ export function fileHasRepresentation(path: string, viewer: ReviewViewer) {
     case "preview":
       return Boolean(fileRepresentationCapabilities(path).previewKind);
   }
-}
-
-export function fileRepresentationCapabilities(path: string) {
-  const documentKind = documentPreviewKind(path);
-  if (documentKind) {
-    return { source: false, previewKind: "document", documentKind } as const;
-  }
-  const imagePreview = isPreviewableImagePath(path);
-  return {
-    source: !imagePreview || isSvgPath(path),
-    previewKind: imagePreview
-      ? "image"
-      : isPreviewableMarkdownPath(path)
-        ? "markdown"
-        : null,
-  } as const;
-}
-
-function isPreviewableMarkdownPath(path: string) {
-  return /\.(?:md|markdown)$/i.test(`${path ?? ""}`);
-}
-
-function isSvgPath(path: string) {
-  return /\.svg$/i.test(`${path ?? ""}`);
 }

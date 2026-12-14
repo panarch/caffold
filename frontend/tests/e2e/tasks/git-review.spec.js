@@ -734,9 +734,9 @@ test("lines Git's headings up with the Task header's last button, as Integrated 
     const top = testInfo.project.name === "phone" ? (heading.top + heading.bottom) / 2 : heading.top;
     const details = await drawn(viewer.locator(".file-details-button"));
     const wrap = await drawn(viewer.locator(".viewer-wrap-button"));
-    expect(Math.abs(wrap.right - taskLast.right)).toBeLessThanOrEqual(0.5);
-    expect(Math.abs(wrap.left - details.right - taskGap)).toBeLessThanOrEqual(0.5);
-    expect(Math.abs(wrap.top - top - (heading.bottom - wrap.bottom))).toBeLessThanOrEqual(1);
+    expect(Math.abs(details.right - taskLast.right)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(details.left - wrap.right - taskGap)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(details.top - top - (heading.bottom - details.bottom))).toBeLessThanOrEqual(1);
   };
   const counts = await drawn(compareHeading.locator(".compare-tree-secondary"));
   expect(Math.abs((await inner(compareHeading)).right - counts.right - taskInset))
@@ -2656,11 +2656,11 @@ test("wraps the Compare diff it keeps hidden when Wrap is turned on in a commit"
   const compareDiff = compareViewer.locator("caffold-diff-viewer");
   await expect(compareDiff.locator(".diff-row").first()).toBeVisible();
   await expect(compareDiff).not.toHaveAttribute("wrap", "");
-  // A file with only a diff offers no choice of representation, so Wrap is
-  // the header's last action.
+  // Even without a choice of representation, Wrap precedes File details.
+  await expect(compareViewer.locator(".viewer-change-control")).toHaveCount(0);
   await expect(
-    compareViewer.locator(".viewer-actions > :last-child"),
-  ).toHaveClass(/viewer-wrap-button/);
+    compareViewer.locator(".viewer-wrap-button + caffold-file-details:last-child"),
+  ).toBeVisible();
 
   await chooseGitTool(page, "Log");
   await page

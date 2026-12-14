@@ -90,13 +90,7 @@ caffold-segmented-control[data-detail-view-switch] {
 
 @media (max-width: 520px) {
   :host {
-    --detail-layout-summary-gap: max(
-      0.375rem,
-      calc(
-        var(--interface-compact-hit-outset) +
-        var(--interface-compact-hit-outset)
-      )
-    );
+    --detail-layout-summary-gap: var(--task-workspace-header-row-gap);
   }
 
   /* The title row holds the title between the corner controls, starting on

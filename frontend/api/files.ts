@@ -1,10 +1,10 @@
 import { requestJson } from "./request.js";
 
-export async function listDirectory(path = "") {
+export async function listDirectory(path = "", signal?: AbortSignal) {
   return requestJson<DirectoryListing>(
     "/api/list",
     { path },
-    { timeoutMs: 7000 },
+    { signal, timeoutMs: 7000 },
   );
 }
 

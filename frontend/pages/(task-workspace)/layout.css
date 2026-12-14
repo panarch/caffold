@@ -26,14 +26,7 @@
       1px
     )
   );
-  --task-workspace-route-control-gap: max(
-    0rem,
-    calc(
-      var(--interface-toolbar-gap) -
-      var(--interface-compact-hit-outset) -
-      var(--interface-compact-hit-outset)
-    )
-  );
+  --task-workspace-route-control-gap: var(--interface-compact-toolbar-gap);
   /* Room a header leaves between the corner controls and its own content. */
   --task-workspace-route-control-clearance: 0.625rem;
   /* How far a header's first and last controls stand in from the
@@ -430,6 +423,8 @@
 @media (max-width: 560px) {
   /* An open file's heading takes the top of a phone in place of the Detail
      header, and its Back is the screen's only one. */
+  :host([data-workspace-mode="bots"][data-task-detail-file-open])
+    > .task-workspace-route-controls,
   :host([data-workspace-mode="tasks"][data-task-detail-file-open])
     > .task-workspace-route-controls {
     display: none;
@@ -446,6 +441,11 @@
       var(--task-workspace-edge-padding) +
       (var(--interface-compact-hit-size) - var(--interface-icon-size)) /
       2
+    );
+    /* Leave room for the touch targets of both rows in a detail header. */
+    --task-workspace-header-row-gap: max(
+      var(--interface-space-3),
+      calc(2 * var(--interface-compact-hit-outset))
     );
     /* Where a header's title starts behind Back: the Detail header's start
        and the room it leaves for Back. A header with no Back starts its

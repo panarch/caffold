@@ -5,7 +5,26 @@ import {
   changeRepresentationChoices,
   changeRepresentationFor,
   changeRepresentations,
+  fileRepresentationCapabilities,
 } from "./dom.js";
+
+test("file previews determine whether source can also be offered", () => {
+  assert.deepEqual(fileRepresentationCapabilities("tickets/entry.PDF"), {
+    source: false, previewKind: "document", documentKind: "pdf",
+  });
+  assert.deepEqual(fileRepresentationCapabilities("photo.jpg"), {
+    source: false, previewKind: "image",
+  });
+  assert.deepEqual(fileRepresentationCapabilities("map.SVG"), {
+    source: true, previewKind: "image",
+  });
+  assert.deepEqual(fileRepresentationCapabilities("README.markdown"), {
+    source: true, previewKind: "markdown",
+  });
+  assert.deepEqual(fileRepresentationCapabilities("guide.txt"), {
+    source: true, previewKind: null,
+  });
+});
 
 test("a picture other than SVG changes as pictures alone, and SVG both ways", () => {
   for (const path of ["a.png", "b.JPG", "c.jpeg", "d.gif", "e.webp", "f.avif"]) {

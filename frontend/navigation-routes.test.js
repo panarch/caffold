@@ -458,6 +458,25 @@ test("compares Task-scoped routes by canonical URL", () => {
   );
 });
 
+test("bot files return to one tree and then the conversation without changing place for Source", () => {
+  const file = parseRoute("/bots/a/files?file=tickets%2Fconcert%2Fmap.svg");
+  assert.equal(routeTarget(file), "file");
+  assert.equal(routeUrl(file), "/bots/a/files?file=tickets%2Fconcert%2Fmap.svg");
+  assert.equal(routeSamePlace(file, parseRoute(routeUrl(file) + "&view=source")), true);
+
+  const root = parentRoute(file);
+  assert.equal(routeTarget(root), "files");
+  assert.equal(routeUrl(root), "/bots/a/files");
+  assert.equal(routeUrl(parentRoute(root)), "/bots/a");
+  assert.equal(routeUrl(parentRoute(parentRoute(root))), "/bots");
+});
+
+test("bot file addresses stay relative to the files folder", () => {
+  for (const query of ["file=/home", "file=..%2Fsecret", "file=a/../b", "file=C:%5Ctest", "file=%00"]) {
+    assert.equal(routeUrl(parseRoute("/bots/a/files?" + query)), "/bots/a/files");
+  }
+});
+
 test("assigns every route to the bottom tab that presents it", () => {
   const cases = [
     ["/", "tasks"],

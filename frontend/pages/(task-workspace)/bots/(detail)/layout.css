@@ -18,6 +18,11 @@
   position: relative;
   overflow: hidden;
 }
+@media (max-width: 560px) {
+  caffold-bot-header[data-file-open] {
+    display: none;
+  }
+}
 caffold-conversation-pane {
   height: 100%;
 }

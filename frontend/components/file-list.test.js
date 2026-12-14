@@ -4,10 +4,10 @@ import test, { after } from "node:test";
 import {
   elementStandIn,
   installCustomElementUnitRegistry,
-} from "../../../tests/support/custom-element-unit.js";
+} from "../tests/support/custom-element-unit.js";
 
 const registry = installCustomElementUnitRegistry();
-await import("./list.js");
+await import("./file-list.js");
 const list = registry.element("caffold-file-list").prototype;
 after(() => registry.restore());
 
@@ -87,6 +87,7 @@ test("marks a repository's changed files, and each folder by the changes under i
     const owner = elementStandIn(list, {
       state: { status: "ready", directory },
       treeState,
+      dispatchEvent() {},
       tree: { value: { setModel: (value) => { model = value; } } },
       keyByPath: new Map(),
       selectedPath: "",
@@ -138,3 +139,114 @@ test("marks a repository's changed files, and each folder by the changes under i
     statusByPath: { repo: undefined, "repo/src/app.ts": undefined },
   });
 });
+
+test("revealing a file stops at a removed ancestor without reading or caching its children", async (t) => {
+  useWindowTimers(t);
+  const owner = elementStandIn(list, {
+    tree: { value: null },
+    updateComplete: Promise.resolve(),
+    requestUpdate() {},
+    keyByPath: new Map(),
+  });
+  const started = Promise.withResolvers();
+  const reads = [];
+  owner.setDirectory({
+    path: "",
+    entries: [{ path: "Tickets", name: "Tickets", kind: "directory", supported: true }],
+  }, {
+    rootPath: "",
+    async loadDirectory(path, signal) {
+      reads.push(path);
+      if (path === "Tickets") {
+        started.resolve();
+        await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
+        signal.throwIfAborted();
+      }
+      return { path, entries: [] };
+    },
+  });
+  const file = "Tickets/December/seat.pdf";
+  owner.setSelectedPath(file);
+  const reveal = owner.revealPath(file, { isCurrent: () => true, scroll: true });
+  await started.promise;
+  owner.updateDirectories([{ path: "", entries: [] }]);
+  await reveal;
+
+  assert.deepEqual(reads, ["Tickets"]);
+  assert.deepEqual(owner.cachedDirectoryPaths(), [""]);
+});
+
+test("the supplied directory source, independently of Git, gives a folder children", () => {
+  let model;
+  const owner = elementStandIn(list, {
+    tree: { value: { setModel(value) { model = value; } } },
+    dispatchEvent() {},
+    statusByPath: new Map(),
+  });
+  const directory = {
+    path: "",
+    entries: [{ name: "Tickets", path: "Tickets", kind: "directory", supported: true }],
+  };
+  owner.setDirectory(directory, {
+    rootPath: "",
+    loadDirectory: () => assert.fail("a closed folder is not read"),
+  });
+  owner.updateTreeModel();
+  assert.equal(model.nodes.length, 1);
+  assert.equal(model.nodes[0].children.status, "unloaded");
+  assert.equal(model.statusColumn, false);
+
+  owner.setDirectory({ ...directory, git: { rootPath: "" } });
+  owner.updateTreeModel();
+  assert.equal(model.nodes[0].children, undefined);
+  assert.equal(model.statusColumn, true);
+});
+
+test("unchanged folder refreshes keep the model and a failed read drops stale descendants", async (t) => {
+  useWindowTimers(t);
+  const models = [];
+  const owner = elementStandIn(list, {
+    tree: { value: {
+      setModel: model => models.push(model),
+      setSelectedKey() {},
+      expandKeys() {},
+      hasKey: () => true,
+      isExpanded: () => true,
+    } },
+    updateComplete: Promise.resolve(),
+    keyByPath: new Map(),
+    statusByPath: new Map(),
+    dispatchEvent() {},
+  });
+  const folder = path => ({ path, name: path.split("/").at(-1), kind: "directory", supported: true });
+  let readable = true;
+  owner.setDirectory({ path: "", entries: [folder("Tickets")] }, {
+    rootPath: "",
+    async loadDirectory(path) {
+      if (!readable) throw new Error("Unavailable");
+      return { path, entries: path === "Tickets" ? [folder("Tickets/December")] : [] };
+    },
+  });
+  const file = "Tickets/December/seat.pdf";
+  owner.setSelectedPath(file);
+  await owner.revealPath(file, { isCurrent: () => true, scroll: false });
+  assert.deepEqual(owner.cachedDirectoryPaths(), ["", "Tickets", "Tickets/December"]);
+
+  const model = models.at(-1);
+  await owner.refreshDirectory("Tickets");
+  assert.equal(models.at(-1), model);
+
+  readable = false;
+  await owner.refreshDirectory("Tickets");
+  assert.deepEqual(owner.cachedDirectoryPaths(), [""]);
+  assert.equal(models.at(-1).nodes[0].children.status, "error");
+});
+
+function useWindowTimers(t) {
+  const previousWindow = globalThis.window;
+  globalThis.window = { setTimeout, clearTimeout };
+  t.after(() => {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  });
+}
