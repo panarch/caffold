@@ -165,7 +165,7 @@ pub(super) async fn fixed_cwd(
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
-fn unavailable() -> ApiError {
+pub(super) fn unavailable() -> ApiError {
     ApiError::Conflict {
         code: "bot_directory_unavailable",
         message: "The bot's managed directory is unavailable.".into(),

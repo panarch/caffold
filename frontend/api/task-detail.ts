@@ -167,7 +167,13 @@ export interface TaskEvent {
   observedMs: number | null;
   // The DOM row this browser created when it sent the prompt.
   promptRowId?: string;
-  fileLinks?: TaskFileLink[];
+  fileLinks?: ConversationFileLink[];
+}
+
+// The message's Markdown target and the destination its screen can show.
+export interface ConversationFileLink {
+  target: string;
+  href: string;
 }
 
 // Where an item sits in its conversation: its turn's anchor and its place in

@@ -66,6 +66,14 @@ export class CaffoldBotsPage extends CaffoldElement {
     return this.detail.value?.browserOpen ?? false;
   }
 
+  get filesOpen() {
+    return this.detail.value?.filesOpen ?? false;
+  }
+
+  sidePane() {
+    return this.detail.value?.sidePane() ?? null;
+  }
+
   prepareRoute(route: ParsedRoute) {
     if (this.selected?.botId !== route.botId) this.preview.value?.dismiss();
     this.selected = route;
@@ -96,11 +104,7 @@ export class CaffoldBotsPage extends CaffoldElement {
       this.detail.value?.unavailable();
     } else if (this.opening) {
       this.opening = false;
-      void this.detail.value?.open(
-        bot,
-        Boolean(route.browser),
-        route.request ?? "",
-      );
+      void this.detail.value?.open(bot, route);
     } else this.detail.value?.updateBot(bot);
   }
 

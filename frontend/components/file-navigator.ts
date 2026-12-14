@@ -12,7 +12,7 @@ import {
   type WatchChange,
 } from "../watch.js";
 import { copy } from "./file-navigator.locale.js";
-import "./file-navigator/components/list.js";
+import "./file-list.js";
 import type { DirectoryEntry } from "../api.js";
 import { CaffoldElement } from "../caffold-element.js";
 import { DrawnRef, drawn } from "./drawn-refs.js";
@@ -22,7 +22,7 @@ import type {
   FileRevealOptions,
   OpenEntryDetail,
   RefreshButtonState,
-} from "./file-navigator/components/list.js";
+} from "./file-list.js";
 
 import styles from "./file-navigator.css.js";
 
@@ -121,7 +121,7 @@ export class CaffoldFileNavigator extends CaffoldElement {
 
       this.currentPath = directory.path;
       this.loadedDirectoryPath = directory.path;
-      fileList.setDirectory(directory);
+      fileList.setDirectory(directory, directoryTree(directory));
       this.setWatchScope(directory.git?.rootPath ?? directory.path);
       this.storeDirectoryPath(directory.path);
       return directory;
@@ -460,7 +460,13 @@ export class CaffoldFileNavigator extends CaffoldElement {
         }
       });
     }
-    this.fileList.updateDirectories(directories);
+    const current = directories.find(
+      ({ path }) => path === this.loadedDirectoryPath,
+    );
+    this.fileList.updateDirectories(
+      directories,
+      current && directoryTree(current),
+    );
   }
 
   private acceptRefresh(generation: number) {
@@ -528,6 +534,12 @@ function cleanPath(path: string) {
     .split("/")
     .filter((segment) => segment && segment !== "." && segment !== "..")
     .join("/");
+}
+
+function directoryTree(directory: DirectoryListing) {
+  return directory.git
+    ? { rootPath: directory.git.rootPath, loadDirectory: listDirectory }
+    : null;
 }
 
 function createPendingRefresh(): PendingRefresh {

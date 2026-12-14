@@ -1117,6 +1117,13 @@ on version conflicts. Edits elsewhere or moves across that boundary need an
 explicit user request. These are agent instructions. The existing Notes tools
 and their version checks still perform the operations.
 
+The Bot role instructions describe `files/` under the Bot's working directory
+as the folder users can browse. The Bot chooses which uploads and outputs to
+keep there, creates folders as needed and decides whether to move or copy
+files according to the user's preferences. HTTP MCP supplies this guidance
+when a Bot session initializes. A reused connection keeps the instructions
+it received at initialization.
+
 Only Bots can call `read_bot_history`. Its `botId` resolves to the registered
 conversation for the same history reader and cursor checks as `read_task_history`.
 The result identifies the source by `botId`. A handoff creates another Bot and

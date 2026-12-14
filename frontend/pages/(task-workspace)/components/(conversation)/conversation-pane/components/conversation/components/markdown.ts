@@ -12,7 +12,7 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hint-scope.js";
 import { ACTION_HINT_ACTION, type ActionHintPull } from "#app/action-hints.js";
-import type { TaskFileLink } from "#app/api.js";
+import type { ConversationFileLink } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { directionalValue, message } from "#app/localization.js";
 import {
@@ -20,7 +20,7 @@ import {
   MarkdownImageLoader,
   markdownImage,
 } from "#app/markdown-images.js";
-import { parseLinkRoute, routeUrl } from "#app/navigation-routes.js";
+import { parseLinkRoute } from "#app/navigation-routes.js";
 import { requestTaskImagePreview } from "#app/pages/(task-workspace)/components/(conversation)/image-preview-dialog.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import {
@@ -149,7 +149,7 @@ export class CaffoldMarkdown extends CaffoldElement {
   })
   accessor taskId = "";
   @property({ attribute: false, hasChanged: changedFileLinks })
-  accessor fileLinks: TaskFileLink[] = [];
+  accessor fileLinks: ConversationFileLink[] = [];
   @property({ type: Boolean, attribute: "code-block-controls" })
   accessor codeBlockControls = false;
   @state()
@@ -523,7 +523,7 @@ export class CaffoldMarkdown extends CaffoldElement {
     const fragment = document.createElement("template").content;
     fragment.append(raw);
     const codeBlocks = collectCodeBlocks(fragment);
-    applyLocalFileLinks(fragment, this.taskId, this.fileLinks);
+    applyLocalFileLinks(fragment, this.fileLinks);
     sanitizeChildren(fragment, this.taskRoot);
     addImagePreviews(fragment);
     setMarkdownDirection(fragment);
@@ -1089,43 +1089,17 @@ function sanitizeLink(element: Element) {
 
 function applyLocalFileLinks(
   parent: DocumentFragment,
-  taskId: string,
-  resolvedLinks: TaskFileLink[],
+  resolvedLinks: ConversationFileLink[],
 ) {
-  const normalizedTaskId = taskId.trim();
-  if (!normalizedTaskId) {
-    return;
-  }
-  const candidates = [...parent.querySelectorAll("a[href]")]
-    .map((element) => ({ element, target: element.getAttribute("href") ?? "" }))
-    .filter(({ target }) => isLocalFileCandidate(target));
-  if (!candidates.length) {
-    return;
-  }
-
-  const resultByTarget = new Map(
-    resolvedLinks.map((result) => [result.target, result]),
+  const links = new Map(
+    resolvedLinks.map(({ target, href }) => [target, href]),
   );
-  for (const { element, target } of candidates) {
-    const result = resultByTarget.get(target);
-    if (!result?.taskRelativePath) {
-      element.removeAttribute("href");
-      continue;
-    }
-    element.setAttribute(
-      "href",
-      routeUrl({
-        kind: "tasks",
-        taskId: normalizedTaskId,
-        review: true,
-        reviewScope: "working",
-        reviewNavigator: "files",
-        reviewViewer: "source",
-        path: result.taskRelativePath,
-        line: result.line ?? null,
-        baseRef: "",
-      }),
-    );
+  for (const element of parent.querySelectorAll("a[href]")) {
+    const target = element.getAttribute("href") ?? "";
+    if (!isLocalFileCandidate(target)) continue;
+    const href = links.get(target);
+    if (href) element.setAttribute("href", href);
+    else element.removeAttribute("href");
   }
 }
 
@@ -1256,7 +1230,10 @@ function dispatchRendered(element: Element) {
   );
 }
 
-function changedFileLinks(next: TaskFileLink[], previous?: TaskFileLink[]) {
+function changedFileLinks(
+  next: ConversationFileLink[],
+  previous?: ConversationFileLink[],
+) {
   return JSON.stringify(next ?? []) !== JSON.stringify(previous ?? []);
 }
 

@@ -5,11 +5,7 @@ import {
   ActionHints,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
-import {
-  type DirectoryEntry,
-  type DirectoryListing,
-  listDirectory,
-} from "#app/api.js";
+import type { DirectoryEntry, DirectoryListing } from "#app/api.js";
 import {
   countMessage,
   directionalValue,
@@ -20,28 +16,28 @@ import {
   type ScrollSurfacePull,
   ScrollSurfaces,
 } from "#app/scroll-scope.js";
-import { entryKindLabel } from "../../dom.js";
+import { entryKindLabel } from "./dom.js";
+import { copy } from "./file-list.locale.js";
 import {
   type CaffoldFileTree,
   errorFileTreeChildren,
   type FileTreeChildren,
+  type FileTreeLoadChildrenDetail,
   type FileTreeNode,
   type FileTreeSelectDetail,
   loadingFileTreeChildren,
   readyFileTreeChildren,
   unloadedFileTreeChildren,
-} from "../../file-tree.js";
-import { inlineIcon } from "../../icons.js";
-import { copy } from "./list.locale.js";
-import "../../loading-text.js";
+} from "./file-tree.js";
+import { inlineIcon } from "./icons.js";
+import "./loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { directoryFileStatus } from "#app/file-status.js";
 import { scopedStyle } from "#app/scoped-style.js";
-import { DrawnRef, drawn } from "../../drawn-refs.js";
-import type { FileTreeLoadChildrenDetail } from "../../file-tree.js";
+import { DrawnRef, drawn } from "./drawn-refs.js";
 
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
-import styles from "./list.css.js";
+import styles from "./file-list.css.js";
 
 export interface OpenEntryDetail {
   path: string;
@@ -69,15 +65,19 @@ export interface FileRevealOptions {
   scroll: boolean;
 }
 
-// The directories of the repository the listed directory belongs to, read as
-// the tree opens them.
-interface TreeState {
+// When supplied, directories unfold under this root, in the same path
+// space as the rows. Otherwise choosing a directory opens it.
+export interface DirectoryTree {
   rootPath: string;
+  loadDirectory(path: string, signal: AbortSignal): Promise<DirectoryListing>;
+}
+
+interface TreeState extends DirectoryTree {
   cache: Map<string, DirectoryListing>;
   loading: Set<string>;
   errors: Map<string, Error>;
   timers: Map<string, number>;
-  requests: Map<string, Promise<void>>;
+  requests: Map<string, { controller: AbortController; done: Promise<void> }>;
   pendingExpandedPaths: Set<string>;
 }
 
@@ -106,10 +106,11 @@ export class CaffoldFileList extends CaffoldElement {
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly tree = new DrawnRef<CaffoldFileTree>(this);
+  private readonly refreshButton = new DrawnRef<HTMLButtonElement>(this);
 
   override disconnectedCallback() {
     super.disconnectedCallback();
-    this.clearTreeLoadingTimers();
+    this.cancelTreeLoads();
   }
 
   override render() {
@@ -118,6 +119,7 @@ export class CaffoldFileList extends CaffoldElement {
       use-direction-setting
       ${drawn(this.tree)}
       @caffold:file-tree-select=${this.openTreeEntry}
+      @caffold:file-tree-disclosure=${this.foldersChanged}
       @caffold:file-tree-load-children=${this.loadTreeChildren}
     ></caffold-file-tree>`;
     // One heading stays through loading, a failure, and the listing, so what
@@ -169,6 +171,7 @@ export class CaffoldFileList extends CaffoldElement {
                     clipRoots: () => [this],
                   })}
                   type="button"
+                  ${drawn(this.refreshButton)}
                   class=${refreshClass}
                   data-action="refresh-files"
                   aria-label=${refreshTitle}
@@ -239,14 +242,17 @@ export class CaffoldFileList extends CaffoldElement {
     this.state = { status: "idle" };
   }
 
-  setDirectory(directory: DirectoryListing) {
-    this.prepareTreeState(directory);
+  setDirectory(directory: DirectoryListing, tree: DirectoryTree | null = null) {
+    this.prepareTreeState(directory, tree);
     this.state = { status: "ready", directory };
     this.modelPending = true;
     this.scrollToTop = true;
   }
 
-  updateDirectories(directories: DirectoryListing[]) {
+  updateDirectories(
+    directories: DirectoryListing[],
+    tree: DirectoryTree | null = this.treeState,
+  ) {
     if (!directories.length || this.state.status !== "ready") {
       return;
     }
@@ -257,7 +263,7 @@ export class CaffoldFileList extends CaffoldElement {
     let changed = false;
     if (current) {
       changed ||= !sameDirectoryPresentation(this.state.directory, current);
-      this.prepareTreeState(current);
+      this.prepareTreeState(current, tree);
       this.state = { status: "ready", directory: current };
     }
     if (this.treeState) {
@@ -266,7 +272,7 @@ export class CaffoldFileList extends CaffoldElement {
           this.treeState.cache.get(directory.path),
           directory,
         );
-        this.treeState.cache.set(directory.path, directory);
+        if (directory !== current) rememberDirectory(this.treeState, directory);
       }
     }
     if (changed) {
@@ -283,7 +289,9 @@ export class CaffoldFileList extends CaffoldElement {
   }
 
   hasCachedDirectory(path: string) {
-    return this.cachedDirectoryPaths().includes(path);
+    return this.treeState
+      ? this.treeState.cache.has(path)
+      : this.state.status === "ready" && this.state.directory.path === path;
   }
 
   setRefreshState(state: RefreshButtonState) {
@@ -291,6 +299,9 @@ export class CaffoldFileList extends CaffoldElement {
   }
 
   setRefreshVisible(visible: boolean) {
+    if (!visible && this.refreshButton.value?.matches(":focus")) {
+      this.focus({ preventScroll: true });
+    }
     this.refreshVisible = visible;
   }
 
@@ -301,6 +312,13 @@ export class CaffoldFileList extends CaffoldElement {
 
   fileTree() {
     return this.tree.value ?? null;
+  }
+
+  focusPath(path: string) {
+    const tree = this.fileTree();
+    if (tree?.focusEntry(this.keyByPath.get(path) ?? "")) return;
+    if (!tree?.focusFirstEntry())
+      (this.refreshButton.value ?? this).focus({ preventScroll: true });
   }
 
   captureScroll() {
@@ -373,21 +391,33 @@ export class CaffoldFileList extends CaffoldElement {
   }
 
   async revealPath(path: string, { isCurrent, scroll }: FileRevealOptions) {
+    const selected = this.selectedPath;
     await this.updateComplete;
     const treeState = this.treeState;
     const stillSelected = () =>
-      this.selectedPath === path && this.treeState === treeState && isCurrent();
+      this.selectedPath === selected &&
+      (!selected || selected === path) &&
+      this.treeState === treeState &&
+      isCurrent();
     if (!stillSelected()) {
       return;
     }
     if (treeState) {
       const directories = ancestorDirectories(path, treeState.rootPath);
       for (const directory of directories) {
+        const parent = treeState.cache.get(parentDirectory(directory));
+        if (
+          parent &&
+          !parent.entries.some(
+            (entry) => entry.path === directory && isExpandableDirectory(entry),
+          )
+        )
+          break;
         treeState.pendingExpandedPaths.add(directory);
         await this.loadTreeDirectory(directory);
-        if (!stillSelected()) {
-          return;
-        }
+        if (!stillSelected()) return;
+        // A removed ancestor can cancel its read while the link stays selected.
+        if (!treeState.cache.has(directory)) break;
       }
       this.updateTreeModel();
     }
@@ -464,12 +494,12 @@ export class CaffoldFileList extends CaffoldElement {
       return;
     }
     const { directory } = this.state;
-    const { nodes, keyByPath } = directory.git
-      ? repositoryTreeNodes(directory, this.treeState, this.statusByPath)
+    const { nodes, keyByPath } = this.treeState
+      ? treeNodes(directory, this.treeState, this.statusByPath)
       : flatDirectoryNodes(directory);
     this.keyByPath = keyByPath;
     tree.setModel({
-      entityKey: directory.git?.rootPath ?? `directory:${directory.path}`,
+      entityKey: this.treeState?.rootPath ?? `directory:${directory.path}`,
       nodes,
       selectedKey: keyByPath.get(this.selectedPath) ?? "",
       // A repository keeps the column while nothing in it changed, so names
@@ -486,18 +516,31 @@ export class CaffoldFileList extends CaffoldElement {
         }
       }
     }
+    if (this.treeState) this.foldersChanged();
   }
 
-  private prepareTreeState(directory: DirectoryListing) {
-    if (!directory.git) {
+  expandedDirectoryPaths() {
+    return this.fileTree()?.expandedDirectoryPaths() ?? [];
+  }
+
+  private foldersChanged() {
+    this.dispatchEvent(new Event("caffold:file-list-folders"));
+  }
+
+  private prepareTreeState(
+    directory: DirectoryListing,
+    tree: DirectoryTree | null,
+  ) {
+    if (!tree) {
       this.resetTreeState();
       return;
     }
-    const rootPath = directory.git.rootPath;
+    const { rootPath } = tree;
     if (!this.treeState || this.treeState.rootPath !== rootPath) {
       this.resetTreeState();
       this.treeState = {
         rootPath,
+        loadDirectory: tree.loadDirectory,
         cache: new Map(),
         loading: new Set(),
         errors: new Map(),
@@ -506,7 +549,8 @@ export class CaffoldFileList extends CaffoldElement {
         pendingExpandedPaths: new Set(),
       };
     }
-    this.treeState.cache.set(directory.path, directory);
+    this.treeState.loadDirectory = tree.loadDirectory;
+    rememberDirectory(this.treeState, directory);
     for (const path of ancestorDirectories(
       `${directory.path}/__current__`,
       rootPath,
@@ -518,60 +562,121 @@ export class CaffoldFileList extends CaffoldElement {
     }
   }
 
-  private loadTreeDirectory(path: string) {
+  async refreshDirectory(path: string) {
+    const tree = this.treeState;
+    if (!tree) return;
+    const pending = tree.requests.get(path);
+    if (pending) await pending.done;
+    if (
+      tree === this.treeState &&
+      !pending?.controller.signal.aborted &&
+      this.fileTree()?.isExpanded(fileNodeKey(path))
+    )
+      await this.loadTreeDirectory(path, true);
+  }
+
+  private loadTreeDirectory(path: string, refresh = false) {
     const treeState = this.treeState;
-    if (!treeState || treeState.cache.has(path)) {
-      return;
-    }
+    if (!treeState || (!refresh && treeState.cache.has(path))) return;
     const pending = treeState.requests.get(path);
-    if (pending) {
-      return pending;
-    }
-    treeState.timers.set(
-      path,
-      window.setTimeout(() => {
-        if (this.treeState === treeState) {
-          treeState.loading.add(path);
-          this.updateTreeModel();
-        }
-      }, TREE_LOADING_DELAY_MS),
-    );
-    const request = listDirectory(path)
+    if (pending) return pending.done;
+    const controller = new AbortController();
+    if (!treeState.cache.has(path))
+      treeState.timers.set(
+        path,
+        window.setTimeout(() => {
+          if (this.treeState === treeState) {
+            treeState.loading.add(path);
+            this.updateTreeModel();
+          }
+        }, TREE_LOADING_DELAY_MS),
+      );
+    let changed = true;
+    const done = treeState
+      .loadDirectory(path, controller.signal)
       .then(
         (directory) => {
-          if (this.treeState === treeState) {
-            treeState.cache.set(path, directory);
+          if (!controller.signal.aborted) {
+            changed = !sameDirectoryPresentation(
+              treeState.cache.get(path),
+              directory,
+            );
+            rememberDirectory(treeState, directory);
             treeState.errors.delete(path);
           }
         },
         (error: Error) => {
-          if (this.treeState === treeState) {
+          if (!controller.signal.aborted) {
+            discardChildren(treeState, path);
+            treeState.cache.delete(path);
             treeState.errors.set(path, error);
           }
         },
       )
       .finally(() => {
+        if (controller.signal.aborted) return;
         window.clearTimeout(treeState.timers.get(path));
         treeState.timers.delete(path);
         treeState.requests.delete(path);
         treeState.loading.delete(path);
-        if (this.treeState === treeState) {
+        if (changed && this.treeState === treeState) {
           this.updateTreeModel();
         }
       });
-    treeState.requests.set(path, request);
-    return request;
+    treeState.requests.set(path, { controller, done });
+    return done;
   }
 
   private resetTreeState() {
-    this.clearTreeLoadingTimers();
+    this.cancelTreeLoads();
     this.treeState = null;
   }
 
-  private clearTreeLoadingTimers() {
-    for (const timer of this.treeState?.timers.values() ?? []) {
-      window.clearTimeout(timer);
+  cancelTreeLoads() {
+    const tree = this.treeState;
+    if (!tree) return;
+    for (const { controller } of tree.requests.values()) controller.abort();
+    for (const timer of tree.timers.values()) window.clearTimeout(timer);
+    tree.requests.clear();
+    tree.timers.clear();
+    tree.loading.clear();
+    tree.pendingExpandedPaths.clear();
+  }
+}
+
+// An older read of a removed branch must never repopulate a directory
+// that later appears at the same path.
+function rememberDirectory(tree: TreeState, directory: DirectoryListing) {
+  const previous = tree.cache.get(directory.path);
+  if (previous && previous !== directory) {
+    const present = new Set(
+      directory.entries
+        .filter(isExpandableDirectory)
+        .map((entry) => entry.path),
+    );
+    for (const entry of previous.entries) {
+      if (isExpandableDirectory(entry) && !present.has(entry.path))
+        discardBranch(tree, entry.path);
     }
+  }
+  tree.cache.set(directory.path, directory);
+}
+
+function discardBranch(tree: TreeState, path: string) {
+  discardChildren(tree, path);
+  tree.cache.delete(path);
+  tree.errors.delete(path);
+  tree.pendingExpandedPaths.delete(path);
+  tree.requests.get(path)?.controller.abort();
+  tree.requests.delete(path);
+  window.clearTimeout(tree.timers.get(path));
+  tree.timers.delete(path);
+  tree.loading.delete(path);
+}
+
+function discardChildren(tree: TreeState, path: string) {
+  for (const entry of tree.cache.get(path)?.entries ?? []) {
+    if (isExpandableDirectory(entry)) discardBranch(tree, entry.path);
   }
 }
 
@@ -579,25 +684,19 @@ function listedEntry(node: FileTreeNode) {
   return node.source as DirectoryEntry | undefined;
 }
 
-function repositoryTreeNodes(
+function treeNodes(
   directory: DirectoryListing,
-  treeState: TreeState | null,
+  treeState: TreeState,
   statusByPath: ReadonlyMap<string, string>,
 ) {
   const keyByPath = new Map<string, string>();
   const nodes = parentNode(directory.path);
-  const rootDirectory = treeState?.cache.get(treeState.rootPath);
-  if (rootDirectory && treeState) {
+  const rootDirectory = treeState.cache.get(treeState.rootPath);
+  if (rootDirectory) {
     nodes.push(
-      ...directoryEntryNodes(
-        rootDirectory,
-        treeState,
-        keyByPath,
-        true,
-        statusByPath,
-      ),
+      ...directoryEntryNodes(rootDirectory, treeState, keyByPath, statusByPath),
     );
-  } else if (treeState) {
+  } else {
     const error = treeState.errors.get(treeState.rootPath);
     if (error || treeState.loading.has(treeState.rootPath)) {
       nodes.push({
@@ -614,11 +713,12 @@ function repositoryTreeNodes(
 }
 
 function flatDirectoryNodes(directory: DirectoryListing) {
+  const statuses = new Map<string, string>();
   const keyByPath = new Map<string, string>();
   const nodes = [
     ...parentNode(directory.path),
     ...directory.entries.map((entry) =>
-      entryNode(entry, null, keyByPath, false, new Map()),
+      entryNode(entry, null, keyByPath, statuses),
     ),
   ];
   addParentKey(nodes, keyByPath);
@@ -629,11 +729,10 @@ function directoryEntryNodes(
   directory: DirectoryListing,
   treeState: TreeState,
   keyByPath: Map<string, string>,
-  lazy: boolean,
   statusByPath: ReadonlyMap<string, string>,
 ) {
   return directory.entries.map((entry) =>
-    entryNode(entry, treeState, keyByPath, lazy, statusByPath),
+    entryNode(entry, treeState, keyByPath, statusByPath),
   );
 }
 
@@ -641,7 +740,6 @@ function entryNode(
   entry: DirectoryEntry,
   treeState: TreeState | null,
   keyByPath: Map<string, string>,
-  lazy: boolean,
   statusByPath: ReadonlyMap<string, string>,
 ) {
   const key = fileNodeKey(entry.path);
@@ -665,7 +763,7 @@ function entryNode(
     status: statusByPath.get(entry.path),
     source: entry,
   };
-  if (lazy && treeState && isExpandableDirectory(entry)) {
+  if (treeState && isExpandableDirectory(entry)) {
     node.children = childrenForDirectory(
       entry.path,
       treeState,
@@ -685,7 +783,7 @@ function childrenForDirectory(
   const directory = treeState.cache.get(path);
   if (directory) {
     return readyFileTreeChildren(
-      directoryEntryNodes(directory, treeState, keyByPath, true, statusByPath),
+      directoryEntryNodes(directory, treeState, keyByPath, statusByPath),
     );
   }
   if (treeState.loading.has(path)) {

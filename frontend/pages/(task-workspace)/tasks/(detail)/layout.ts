@@ -62,6 +62,7 @@ import "../../components/browser-view.js";
 import type { CaffoldBrowserView } from "../../components/browser-view.js";
 import "./terminal/page.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import type { SegmentedControlIntentDetail } from "#components/segmented-control.js";
 import type { RequestGitRouteDetail } from "./(git)/layout.js";
 import type { RequestGithubRouteDetail } from "./(github)/layout.js";
@@ -86,6 +87,8 @@ import type {
   TerminalPageStateDetail,
 } from "./terminal/page.js";
 
+import fileHeader from "#app/pages/(task-workspace)/component-styles/file-header.css.js";
+import fileListHeading from "#app/pages/(task-workspace)/component-styles/file-list-heading.css.js";
 import styles from "./layout.css.js";
 
 // Code, terminal and browser screens take the full workspace width.
@@ -117,7 +120,12 @@ type SectionRouteRequest = Record<string, unknown> & {
  */
 @customElement("caffold-detail-layout")
 export class CaffoldDetailLayout extends CaffoldElement {
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(fileHeader, ".detail-review-slot"),
+    scopedStyle(fileHeader, ".detail-git-slot"),
+    scopedStyle(fileListHeading, ".detail-review-slot"),
+    styles,
+  ];
 
   private readonly subject = new DetailSubject();
   private presentation: DetailPresentation = "reading";

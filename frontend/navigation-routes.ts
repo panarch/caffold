@@ -5,6 +5,7 @@ export interface ParsedRoute {
   new?: boolean;
   taskId?: string;
   botId?: string;
+  view?: string;
   cwd?: string;
   sectionId?: string;
   sectionSurface?: string;
@@ -481,6 +482,24 @@ const ROUTE_DEFINITIONS = [
     parent: (route) => ({ kind: "bots", botId: route.botId }),
   }),
   routeDefinition({
+    id: "bots-files",
+    kind: "bots",
+    pattern: "/bots/[botId]/files",
+    target: (route) => (route.path ? "file" : "files"),
+    params: { botId: "string" },
+    query: [
+      { name: "file", key: "path", defaultValue: "" },
+      { name: "view", key: "view", defaultValue: "", keepsPlace: true },
+    ],
+    toRoute: ({ botId }, query) => (botId ? botFilesRoute(botId, query) : null),
+    matchesRoute: (route) =>
+      route?.kind === "bots" && Boolean(route.botId && route.files),
+    parent: (route) =>
+      route.path && route.botId
+        ? botFilesRoute(route.botId)
+        : { kind: "bots", botId: route.botId },
+  }),
+  routeDefinition({
     id: "bots-detail",
     kind: "bots",
     pattern: "/bots/[botId]",
@@ -489,7 +508,10 @@ const ROUTE_DEFINITIONS = [
     params: { botId: "string" },
     toRoute: ({ botId }) => ({ kind: "bots", botId }),
     matchesRoute: (route) =>
-      route?.kind === "bots" && Boolean(route.botId) && !route.browser,
+      route?.kind === "bots" &&
+      Boolean(route.botId) &&
+      !route.browser &&
+      !route.files,
     parent: () => ({ kind: "bots" }),
   }),
   routeDefinition({
@@ -1388,6 +1410,27 @@ function githubPullsRoute(
     number: options.number ?? null,
     files: Boolean(options.files),
     path: safeRelativePath(options.path),
+  };
+}
+
+// Folder disclosure stays with the tree. Each file opens with its best preview.
+export function botFilesRoute(
+  botId: string,
+  { path, view }: Pick<ParsedRoute, "path" | "view"> = {},
+): ParsedRoute {
+  const relative = (value = "") =>
+    /^(?:\/|[a-z]:[\\/])/i.test(value) ||
+    value.includes("\\") ||
+    value.includes("\0")
+      ? ""
+      : safeRelativePath(value);
+  const file = relative(path);
+  return {
+    kind: "bots",
+    botId,
+    files: true,
+    path: file,
+    view: file && view === "source" ? "source" : "",
   };
 }
 

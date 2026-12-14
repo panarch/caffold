@@ -21,7 +21,7 @@ import {
   unpinTask,
 } from "#app/api.js";
 import { localizedError, message as translate } from "#app/localization.js";
-import { routeDomain } from "#app/navigation-routes.js";
+import { routeDomain, routeUrl } from "#app/navigation-routes.js";
 import { CAFFOLD_ORIGIN_REACHABLE_EVENT } from "#app/origin-reachability.js";
 import type { WorkspaceLiveUpdates } from "#app/pages/(task-workspace)/live-updates.js";
 import {
@@ -158,6 +158,18 @@ export class CaffoldTaskDetail extends CaffoldElement {
   private readonly handoffDialog = new DrawnRef<CaffoldTaskHandoffDialog>(this);
   private readonly conversation: ConversationState = new ConversationState({
     pane: () => this.conversationPane.value,
+    fileHref: (taskId, { taskRelativePath, line }) =>
+      routeUrl({
+        kind: "tasks",
+        taskId,
+        review: true,
+        reviewScope: "working",
+        reviewNavigator: "files",
+        reviewViewer: "source",
+        path: taskRelativePath,
+        line: line ?? null,
+        baseRef: "",
+      }),
     draw: () => this.draw(),
     acceptTask: (task) => {
       if (!task.botId) return true;

@@ -9,11 +9,9 @@ import {
   changeRepresentations,
   type DocumentPreviewKind,
   fileNameFromPath,
-} from "#components/dom.js";
-import {
   fileRepresentationCapabilities,
-  type ReviewViewer,
-} from "../../representations.js";
+} from "#components/dom.js";
+import type { ReviewViewer } from "../../representations.js";
 import { copy } from "./content.locale.js";
 
 // What the shown Working Tree or Branch changes say about one file.

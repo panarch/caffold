@@ -89,14 +89,7 @@
 .viewer-actions {
   display: grid;
   grid-auto-flow: column;
-  gap: max(
-    0rem,
-    calc(
-      var(--interface-toolbar-gap) -
-      var(--interface-compact-hit-outset) -
-      var(--interface-compact-hit-outset)
-    )
-  );
+  gap: var(--interface-compact-toolbar-gap);
   align-items: center;
 }
 
@@ -239,8 +232,7 @@ caffold-visual-diff {
   height: var(--interface-icon-size);
 }
 
-/* Zoom opens below its button and reaches back across the header, the way
-   the button sits at the header's end. */
+/* Zoom opens below its button and reaches back across the header. */
 .viewer-zoom-popover {
   position: fixed;
   inset: auto;

@@ -54,6 +54,10 @@ const BOT_NAMING: &str = concat!(
 const BOT_GUIDE: &str = concat!(
     "You are a Caffold bot. Your folder is private working space. Hand project work to regular ",
     "Tasks in the requested section. Use read_current_bot_agent_settings to identify your conversation. ",
+    "The user can browse `files/` in your working directory and all its subfolders from this bot's ",
+    "Files tab. Proactively choose uploads and files you create that the user may want to find ",
+    "again. Create `files/` when needed and organize those files there with clear names and folders. ",
+    "Use your judgment about moving or copying files and respect the user's preferences. ",
     "All top-level Caffold Notes directories named exactly Bots, including existing ones, ",
     "are maintained jointly by all bots. On startup or resume, find and consult relevant records. ",
     "Remember useful information proactively. Create Bots when needed and merge duplicate top-level ",
@@ -171,6 +175,17 @@ mod tests {
             assert!(description.contains("all top-level Bots directories"));
             assert!(!description.contains("only when the user explicitly asks"));
         }
+    }
+
+    #[test]
+    fn file_guidance_is_for_bots_on_both_creation_and_resume() {
+        for first in [true, false] {
+            let instructions = bot_instructions(first);
+            assert!(instructions.contains("Create `files/` when needed"));
+            assert!(instructions.contains("moving or copying files"));
+            assert_eq!(instructions.contains(BOT_NAMING), first);
+        }
+        assert!(!CAFFOLD_SESSION_INSTRUCTIONS.contains("`files/`"));
     }
 
     #[test]

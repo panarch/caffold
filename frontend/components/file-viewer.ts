@@ -472,9 +472,8 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     const details = presentation?.details ?? null;
     const closeLabel = translate(this.closeLabel);
     const closeIcon = this.closeMode === "back" ? "ArrowLeft" : "X";
-    // Wrap, for source and diffs, and Zoom, for the previews of images and
-    // documents but workbooks, sit beside the choice of representation: right
-    // after the owner's choices, or else last.
+    // The controls for the content precede File details, with or without
+    // a choice of representation.
     const zoomable = isZoomable(state);
     const wrapLabel = this.wrap
       ? translate(copy.stopWrappingCodeLines)
@@ -575,10 +574,10 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                       class="viewer-change-control"
                       data-choice-count=${this.changeChoices.choices.length}
                       @caffold:segmented-control-intent=${this.chooseChange}
-                    ></caffold-segmented-control>
-                    ${wrapButton}${zoomButton}`
+                    ></caffold-segmented-control>`
                 : nothing
             }
+            ${wrapButton}${zoomButton}
             ${
               details
                 ? html`<caffold-file-details
@@ -588,7 +587,6 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                   ></caffold-file-details>`
                 : nothing
             }
-            ${offersChange ? nothing : html`${wrapButton}${zoomButton}`}
           </div>
         </div>
         ${
@@ -884,7 +882,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
       file,
       position: this.nextPosition(options),
     };
-    this.show();
+    this.show(options.preserveScroll);
   }
 
   // `imageRoot` is the Task root that an image address starting with "/"
@@ -902,7 +900,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
       status: "markdown",
       presentation: sourceViewerPresentation(file, this.filePlace),
     };
-    this.show();
+    this.show(preserveScroll);
     this.markdownPreview?.setMarkdown(file.content, {
       preserveScroll,
       scroll: scrollIn(position),
@@ -919,7 +917,9 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     { recheck = false }: { recheck?: boolean } = {},
   ) {
     this.cancelRetainedContent();
-    if (this.state.status !== "image" || this.state.image.path !== image.path) {
+    const sameImage =
+      this.state.status === "image" && this.state.image.path === image.path;
+    if (!sameImage) {
       this.imageDrawn = false;
       this.imageNaturalWidth = 0;
       this.startZoom();
@@ -929,7 +929,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
       image,
       presentation: sourceViewerPresentation(image, this.filePlace),
     };
-    this.show();
+    this.show(recheck && sameImage);
     this.previewFiles.showImage("file", imageUrl(image.path), recheck);
   }
 
@@ -945,10 +945,10 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
   ) {
     this.cancelRetainedContent();
     const previous = this.state;
-    if (
-      previous.status !== "document" ||
-      previous.document.path !== previewDocument.path
-    ) {
+    const sameDocument =
+      previous.status === "document" &&
+      previous.document.path === previewDocument.path;
+    if (!sameDocument) {
       this.startZoom();
     }
     this.documentPosition = position;
@@ -957,7 +957,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
       document: previewDocument,
       presentation: sourceViewerPresentation(previewDocument, this.filePlace),
     };
-    this.show();
+    this.show(recheck && sameDocument);
     if (
       previous.status !== "document" ||
       previous.document.kind !== previewDocument.kind
@@ -1245,10 +1245,10 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     return viewer?.showNameMessage(position, message) ?? false;
   }
 
-  // Every new state closes File details, and only a preview or Visual keeps
-  // the files it fetched.
-  private show() {
-    this.details.value?.deactivate();
+  // Keep File details open while rechecking the file being read. Only a
+  // preview or Visual keeps the files it fetched.
+  private show(continuing = false) {
+    if (!continuing) this.details.value?.deactivate();
     const status = this.state.status;
     this.previewFiles.retain(
       status === "image" || status === "document"

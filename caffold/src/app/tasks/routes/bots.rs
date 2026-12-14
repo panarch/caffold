@@ -22,6 +22,7 @@ pub(super) fn routes() -> Router<TaskState> {
         .route("/api/bots", get(list).post(create))
         .route("/api/bots/{id}", delete(remove))
         .route("/api/bots/{id}/reorder", post(reorder))
+        .route("/api/bots/{id}/files-root", get(files_root))
 }
 
 async fn list(State(state): State<TaskState>) -> Result<Json<Vec<ActiveBot>>, ApiError> {
@@ -185,6 +186,28 @@ async fn reorder(
     .map_err(task_store_api_error)?;
     state.task_list_events.refresh_bots();
     Ok(Json(()))
+}
+
+#[derive(Serialize)]
+struct FilesRoot {
+    path: String,
+}
+
+async fn files_root(
+    State(state): State<TaskState>,
+    Path(bot_id): Path<String>,
+) -> Result<Json<FilesRoot>, ApiError> {
+    let id = bots::task_id(&state.task_store, &bot_id).await?;
+    let row = active_record(&state.task_store, &id).await?;
+    let directory = state.lifecycle.bot_directory(&bot_id, &row)?;
+    // Resolve the managed folder. The bot creates files/ only when it has something to share.
+    let cwd = state
+        .fs
+        .logical_path_for_absolute(&directory)
+        .map_err(|_| bots::unavailable())?;
+    Ok(Json(FilesRoot {
+        path: format!("{cwd}/files"),
+    }))
 }
 
 fn internal(error: impl std::fmt::Display) -> ApiError {
@@ -571,6 +594,106 @@ mod tests {
             "second"
         );
         assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn files_root_uses_bot_membership_and_existing_workspace_reads_without_an_agent() {
+        use crate::app::workspace;
+        use axum::{
+            body::to_bytes,
+            http::{Request, StatusCode},
+        };
+        use tower::ServiceExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let state = task_state_with_codex_client(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+        )
+        .await;
+        let bot_id = Uuid::now_v7().to_string();
+        let dir = state.lifecycle.new_bot_directory(&bot_id).unwrap();
+        let mut row = ManagedTask::new("private-thread", RunBy::Codex, None, None, None);
+        row.codex_cwd = Some(dir.to_string_lossy().into_owned());
+        state
+            .task_store
+            .transaction(|t| {
+                t.insert_managed_task(&row)?;
+                t.insert_bot(&bot_id, "private-thread")
+            })
+            .unwrap();
+        let app = routes()
+            .with_state(state.clone())
+            .merge(workspace::router(state.fs.clone()));
+        let get = |url: String| {
+            app.clone()
+                .oneshot(Request::get(url).body(Body::empty()).unwrap())
+        };
+
+        let response = get("/api/bots/private-thread/files-root".into())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+        let url = format!("/api/bots/{bot_id}/files-root");
+        let response = get(url.clone()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+        let path = body["path"].as_str().unwrap();
+        assert_eq!(
+            path,
+            format!(
+                "{}/files",
+                state.fs.logical_path_for_absolute(&dir).unwrap()
+            )
+        );
+        let list = format!("/api/list?path={path}");
+        assert_eq!(
+            get(list.clone()).await.unwrap().status(),
+            StatusCode::NOT_FOUND
+        );
+        let files = dir.join("files");
+        assert!(!files.exists());
+
+        std::fs::create_dir(&files).unwrap();
+        let response = get(list.clone()).await.unwrap();
+        let empty: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+        assert_eq!(empty["entries"], json!([]));
+
+        std::fs::write(dir.join("private.txt"), "private").unwrap();
+        std::fs::write(files.join("ticket.pdf"), b"%PDF-1.7").unwrap();
+        let response = get(list).await.unwrap();
+        let listing: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+        assert_eq!(listing["entries"].as_array().unwrap().len(), 1);
+        assert_eq!(listing["entries"][0]["name"], "ticket.pdf");
+        for endpoint in ["document", "download"] {
+            let response = get(format!("/api/{endpoint}?path={path}/ticket.pdf"))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(
+                &to_bytes(response.into_body(), 4096).await.unwrap()[..],
+                b"%PDF-1.7"
+            );
+        }
+
+        std::fs::remove_dir_all(&dir).unwrap();
+        let response = get(url.clone()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        let error: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+        assert_eq!(error["error"]["code"], "bot_directory_unavailable");
+        assert!(!error.to_string().contains(&dir.display().to_string()));
+        assert!(!dir.exists());
+
+        state
+            .task_store
+            .transaction(|t| t.delete_bot(&bot_id))
+            .unwrap();
+        assert_eq!(get(url).await.unwrap().status(), StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]

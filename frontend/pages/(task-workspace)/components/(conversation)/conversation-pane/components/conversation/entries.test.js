@@ -33,26 +33,14 @@ test("hands the turn in progress what it is doing and since when", () => {
   assert.equal(completed.activeTurn.state, "Thinking");
 });
 
-test("only a Task offers local file links to Review", () => {
+test("an answer keeps the file destinations its owner supplied", () => {
+  const fileLinks = [{ target: "files/t.pdf", href: "/bots/a/files?file=t.pdf" }];
   const answer = {
-    ...messageEvent("assistant_message", { text: "[File](sample.txt)" }),
-    taskId: "thread-1",
-    fileLinks: [
-      {
-        eventId: "assistant_message-1",
-        linkId: 0,
-        target: "sample.txt",
-        status: "resolved",
-        taskRelativePath: "sample.txt",
-      },
-    ],
+    ...messageEvent("assistant_message", { text: "[File](files/t.pdf)" }),
+    fileLinks,
   };
-  const bot = conversationEntries([answer], { botId: "bot-1" });
-  assert.equal(bot.entries[0].event.payload.text, "[File](sample.txt)");
-  assert.deepEqual(bot.entries[0].event.fileLinks, []);
-
-  const task = conversationEntries([answer], {});
-  assert.equal(task.entries[0].event.fileLinks[0].target, "sample.txt");
+  const { entries } = conversationEntries([answer], { botId: "a" });
+  assert.equal(entries[0].event.fileLinks, fileLinks);
 });
 
 test("hands a prompt to its component as the text it was typed as", () => {
@@ -92,13 +80,8 @@ test("hands a prompt an agent sent who sent it, and a person's prompt nothing", 
 test("hands a prompt its Task and the file links found in it", () => {
   const fileLinks = [
     {
-      eventId: "user_message-1",
-      linkId: 0,
       target: "src/lib.rs:7",
-      status: "resolved",
-      path: "src/lib.rs",
-      taskRelativePath: "src/lib.rs",
-      line: 7,
+      href: "/tasks/thread-1/review?nav=files&view=source&file=src%2Flib.rs&line=7",
     },
   ];
   const linked = conversationEventEntry(

@@ -56,6 +56,12 @@ For example, ask "Find the Task that checks CLI releases. Ask it what changed
 and have it report back here." You can also ask the Bot to start a Task in a
 project. Open **Tasks** to follow that work directly.
 
+If you want a file handy later, ask the Bot to put it in **Files**. For
+example, attach a ticket and say "Keep this PDF in Files under Tickets."
+At the entrance, open that Bot, choose **Files**, and tap the ticket to
+preview it. Uploading a file alone does not put it there. If you need the
+original to stay at its old location, ask the Bot to make a copy.
+
 Bots share memory in [Notes](../notes/index.md). They can add, edit, merge
 and delete content in **any top-level folder named Bots**, including folders
 you created before using a Bot. Keep other notes outside those folders.
@@ -63,7 +69,7 @@ You can read and correct what Bots remember there.
 
 Continuing with another agent creates a new Bot that summarizes the conversation
 and waits for your instructions. Replies to earlier requests still go to the
-original Bot. Deleting a Bot removes its conversation and attachments.
+original Bot. Deleting a Bot removes its conversation, attachments and Files.
 Shared Notes and the Tasks it started stay on the host.
 
 ## Ask the agent to make changes

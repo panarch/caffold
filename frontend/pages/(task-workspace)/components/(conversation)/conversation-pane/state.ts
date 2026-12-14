@@ -5,6 +5,7 @@ import {
   resolveTaskApproval,
   type Task,
   type TaskDetail,
+  type TaskFileLink,
   type TaskResponseError,
   taskResponseError,
 } from "#app/api.js";
@@ -46,6 +47,7 @@ import { TurnInterrupt } from "./turn-interrupt.js";
 interface ConversationOwner {
   pane(): CaffoldConversationPane | undefined | null;
   draw(): void;
+  fileHref(taskId: string, link: TaskFileLink): string | null;
   acceptTask?(task: Task): boolean;
   received(detail: TaskDetail, error: unknown): void;
   reportAbsence(taskId: string, error: unknown): boolean;
@@ -117,7 +119,9 @@ export class ConversationState {
 
   readonly metadata = new TaskMetadataState();
   private readonly heldTurnChoices = new HeldTurnChoices();
-  private readonly conversations = new TaskConversations();
+  private readonly conversations = new TaskConversations((id, link) =>
+    this.owner.fileHref(id, link),
+  );
   private readonly seenRequestKeys = new Set<string>();
   private readonly history: ConversationHistory = new ConversationHistory({
     load: (taskId, cursor, options) =>

@@ -38,7 +38,7 @@ test("the split view's boundaries match its stylesheet", () => {
 test("the lists and the file header take their phone look at the split view's phone width", () => {
   const { single } = splitViewBoundaries();
   for (const path of [
-    "components/file-navigator/components/list.css",
+    "components/file-list.css",
     "components/git-compare-tree.css",
     "components/file-viewer.css",
     "pages/(task-workspace)/tasks/(detail)/(review)/components/working-tree-changes/components/changes-tree.css",

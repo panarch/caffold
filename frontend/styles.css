@@ -92,6 +92,16 @@
       2
     )
   );
+  /* Two compact buttons already reserve part of the toolbar gap inside
+     their touch targets. Only the remaining space belongs between them. */
+  --interface-compact-toolbar-gap: max(
+    0rem,
+    calc(
+      var(--interface-toolbar-gap) -
+      var(--interface-compact-hit-outset) -
+      var(--interface-compact-hit-outset)
+    )
+  );
   --interface-row-size: max(2.25rem, var(--interface-target-floor));
   --interface-header-size: max(2.125rem, var(--interface-target-floor));
   --conversation-font-size: 14px;

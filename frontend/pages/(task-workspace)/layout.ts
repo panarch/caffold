@@ -1018,6 +1018,8 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   // A missing or archived Task shows a single notice, even at a file URL.
   // Its Back button leads to the list, as it does for a conversation.
   private get routeForControls() {
+    if (this.mode === "bots" && this.route.files && !this.botsPage.filesOpen)
+      return { kind: "bots" as const, botId: this.route.botId };
     return this.mode === "tasks" &&
       this.presentation.taskDetailView === "absence"
       ? { kind: "tasks" as const, taskId: this.route.taskId }
@@ -1329,7 +1331,10 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
       taskDetailHeaderHidden: tasks.hasAttribute(
         "data-task-detail-header-hidden",
       ),
-      taskDetailFileOpen: tasks.hasAttribute("data-task-detail-file-open"),
+      taskDetailFileOpen:
+        this.mode === "bots"
+          ? Boolean(this.botsPage.filesOpen && this.route.path)
+          : tasks.hasAttribute("data-task-detail-file-open"),
       botBrowserOpen: this.mode === "bots" && this.botsPage.browserOpen,
       notesView: notes.notesView ?? "list",
       notesPicker: notes.notesPicker ?? "",
@@ -1414,6 +1419,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   // A code surface replaces the navigation pane with its own file tree, so the
   // toggle serves that tree while one is shown.
   private showsCodeSurface() {
+    if (this.mode === "bots") return this.botsPage.filesOpen;
     return (
       this.mode === "tasks" &&
       this.presentation.taskDetailPresentation === "code"
@@ -1422,6 +1428,8 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
 
   private currentSidePane(): SidePane | null {
     if (this.presentation.botBrowserOpen) return null;
+    if (this.mode === "bots" && this.botsPage.filesOpen)
+      return this.botsPage.sidePane();
     return this.showsCodeSurface()
       ? this.tasksPage.sidePane()
       : this.navigationSidePane();

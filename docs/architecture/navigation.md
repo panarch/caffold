@@ -49,6 +49,8 @@ canonical query route; Task URLs use path routes:
 /bots/new
 /bots/:botId
 /bots/:botId/browser?request=<request-id>
+/bots/:botId/files
+/bots/:botId/files?file=...&view=source
 /notes
 /notes/:noteId
 /settings
@@ -75,6 +77,11 @@ general unknown-route response.
 A Task address that names a Bot's internal conversation shows **Task not
 found** in Tasks. The address stays in place. The navigator remains available
 on wide screens, and compact Back leads to the Tasks list.
+
+Bot Files uses paths relative to the Bot's `files/` directory. Opening a
+`file` reveals its row in the tree. Expanding or collapsing folders leaves
+the URL and history unchanged. Switching between the default preview and
+`view=source` replaces the current history entry.
 
 ## Tasks home presentation
 
@@ -271,7 +278,8 @@ not patch or reactivate a stale destination.
 - Git Log file -> commit; commit -> Log list;
 - Issue detail -> Issues list;
 - PR file -> PR Files; PR Files -> PR detail; PR detail -> PR list;
-- Browser view -> the same Task's Conversation;
+- Browser view -> the same Task or Bot's Conversation;
+- Bot file -> Files tree -> Bot Conversation -> Bots list;
 - Other Task child root or Conversation -> Tasks home;
 - Section child root or fixed-context New Task -> Tasks home;
 - New Task -> Tasks home;
@@ -397,7 +405,7 @@ URL also occurs in Notes. Entries from earlier versions use the tab of their URL
 ## Server fallback and tests
 
 The Rust server serves the application shell for `/`, `/notes*`, `/settings*`,
-and known `/tasks*` frontend routes. API and asset paths retain their own
+`/bots*`, and known `/tasks*` frontend routes. API and asset paths retain their own
 errors. Unknown frontend paths return the general unknown-route response.
 
 Route changes require pure route-helper coverage plus browser coverage for

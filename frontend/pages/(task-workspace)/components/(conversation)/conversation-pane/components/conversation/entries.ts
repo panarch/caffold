@@ -1,9 +1,9 @@
 import type {
+  ConversationFileLink,
   SentByAgent,
   Task,
   TaskEvent,
   TaskEventPayload,
-  TaskFileLink,
   TaskMessageContent,
   TaskUploadLine,
 } from "#app/api.js";
@@ -89,7 +89,7 @@ export interface UserMessageEntry extends EventEntry {
   uploadLines: TaskUploadLine[];
   sentByAgent: SentByAgent | null;
   taskId: string;
-  fileLinks: TaskFileLink[];
+  fileLinks: ConversationFileLink[];
 }
 
 export interface GeneratedImageEntry extends EventEntry {
@@ -110,7 +110,7 @@ export interface ThinkingEntry extends EventEntry {
   disclosureKey: string;
   text: string;
   taskId: string;
-  fileLinks: TaskFileLink[];
+  fileLinks: ConversationFileLink[];
 }
 
 export interface ToolEntry extends EventEntry {
@@ -185,14 +185,8 @@ export function conversationEntries(
   { controlsDisabled = false } = {},
 ): { entries: ConversationEntry[]; activeTurn: ActiveTurnStatus | null } {
   const filePathPresentationBase = effectiveTaskFileRoot(task);
-  // Local file links open Task Review. A Bot has no Review surface.
-  const canonical = dedupeCanonicalEvents(events);
   const conversationEvents = sortEventsChronologically(
-    task?.botId
-      ? canonical.map((event) =>
-          event.fileLinks?.length ? { ...event, fileLinks: [] } : event,
-        )
-      : canonical,
+    dedupeCanonicalEvents(events),
   );
   const groups = conversationGroups(conversationEvents);
   const liveStatusAvailable = !controlsDisabled;

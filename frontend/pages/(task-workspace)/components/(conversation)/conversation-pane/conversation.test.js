@@ -3,7 +3,7 @@ import test from "node:test";
 import { TaskConversations } from "./conversation.js";
 
 test("a local prompt and its later withdrawal belong to the Task that sent it", () => {
-  const conversations = new TaskConversations();
+  const conversations = new TaskConversations(() => null);
   const pending = { id: "local", taskId: "a", type: "user_message", payload: { optimistic: true } };
   conversations.setEvents("a", [pending]);
   assert.deepEqual(conversations.events("a"), [pending]);
@@ -20,7 +20,7 @@ test("a local prompt and its later withdrawal belong to the Task that sent it", 
 });
 
 test("equivalent snapshots keep the list and resolved file links given to the view", () => {
-  const conversations = new TaskConversations();
+  const conversations = new TaskConversations((id, link) => `/${id}/${link.taskRelativePath}`);
   const event = {
     id: "note", taskId: "a", type: "assistant_message", position: { anchorMs: 1, index: 0 },
     payload: { phase: "final", text: "See file" },
@@ -31,7 +31,8 @@ test("equivalent snapshots keep the list and resolved file links given to the vi
     events: [event], fileLinks: [link, { ...link, eventId: "other" }],
   };
   const first = conversations.applySnapshot(detail);
-  assert.deepEqual(first, [{ ...event, fileLinks: [link] }]);
+  const firstLink = { target: "README.md", href: "/a/README.md" };
+  assert.deepEqual(first, [{ ...event, fileLinks: [firstLink] }]);
 
   const equivalent = { ...event, payload: { text: "See file", phase: "final" } };
   const repeated = conversations.applySnapshot({ ...detail, eventRevision: 2, events: [equivalent] });
@@ -42,13 +43,14 @@ test("equivalent snapshots keep the list and resolved file links given to the vi
   const accepted = conversations.applyEvent({
     taskId: "a", eventRevision: 3, event, fileLinks: [revisedLink],
   });
-  assert.deepEqual(accepted, { ...event, fileLinks: [revisedLink] });
-  assert.deepEqual(conversations.events("a")[0].fileLinks, [revisedLink]);
-  assert.deepEqual(first[0].fileLinks, [link]);
+  const nextLink = { target: "README.md", href: "/a/docs/README.md" };
+  assert.deepEqual(accepted, { ...event, fileLinks: [nextLink] });
+  assert.deepEqual(conversations.events("a")[0].fileLinks, [nextLink]);
+  assert.deepEqual(first[0].fileLinks, [firstLink]);
 });
 
 test("a reconnect lets just its Task accept a lower publication revision", () => {
-  const conversations = new TaskConversations();
+  const conversations = new TaskConversations(() => null);
   const first = { id: "reply", taskId: "a", type: "assistant_message", payload: { text: "A" } };
   conversations.applyEvent({ taskId: "a", event: first, eventRevision: 10 });
   const second = { ...first, taskId: "b", payload: { text: "B" } };

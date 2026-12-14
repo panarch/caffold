@@ -126,11 +126,8 @@ test("names each later delivery state and none once the message is sent", () => 
 test("draws what an agent sent as Markdown, with an answer's code-block controls", () => {
   const fileLinks = [
     {
-      eventId: "reply",
-      linkId: 0,
       target: "src/lib.rs:7",
-      status: "rejected",
-      reason: "not_found",
+      href: "/tasks/thread-1/review?nav=files&view=source&file=src%2Flib.rs&line=7",
     },
   ];
   const owner = messageOwner({

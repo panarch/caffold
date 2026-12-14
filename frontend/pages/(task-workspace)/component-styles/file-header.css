@@ -1,0 +1,15 @@
+/* Keep the list and file headers level, including the larger touch target. */
+:scope {
+  --review-header-padding-block: var(--interface-space-4);
+  --review-header-height: calc(
+    var(--interface-compact-hit-size) +
+    var(--review-header-padding-block) +
+    var(--review-header-padding-block)
+  );
+}
+
+@media (pointer: coarse), (max-width: 520px) {
+  :scope {
+    --review-header-padding-block: 0px;
+  }
+}

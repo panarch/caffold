@@ -285,7 +285,7 @@ test("a long bot name leaves room for controls and is readable in RTL", { tag: "
   await name.click();
   await emitTaskDetailBootstrap(page, long);
   const header = page.locator("caffold-bot-header");
-  const info = header.locator("header button");
+  const info = header.locator("header .tool");
   await expect(info).toBeInViewport();
   await info.click();
   await expect(header.locator(".info").getByText(title)).toBeVisible();
@@ -491,7 +491,7 @@ test("a delegated Task link opens its conversation in the same document", { tag:
   expect(context.pages()).toHaveLength(1);
 });
 
-test("a Bot shows a resolved local file as text and keeps Tasks reachable", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
+test("a Bot shows an original attachment as text and keeps Tasks reachable", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
   const path = ".caffold/uploads/20261214-120000-abcd/sample.txt";
   await page.goto(`/bots/${botId}`);
   await emitTaskDetailBootstrap(page, {

@@ -890,6 +890,31 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn only_bot_mcp_initialization_carries_files_guidance() {
+        let host = memory_host("http://127.0.0.1:5177".to_string());
+        host.bindings.bots.register("bot");
+        let binding = host.bindings.begin_reattach("bot").await.unwrap();
+        let init = response_json(initialize_codex(&host, &binding).await).await;
+        assert_eq!(init["result"]["instructions"], bot_instructions(false));
+
+        host.bindings
+            .commit_reattach(&binding, "bot")
+            .await
+            .unwrap();
+        let renewed = response_json(initialize_codex(&host, &binding).await).await;
+        assert_eq!(renewed["result"]["instructions"], bot_instructions(false));
+
+        let task = host.bindings.begin_pending().await.unwrap();
+        let init = response_json(initialize_codex(&host, &task).await).await;
+        assert!(
+            !init["result"]["instructions"]
+                .as_str()
+                .unwrap()
+                .contains("`files/`")
+        );
+    }
+
     /// Each address issues sessions only for the bindings its own agent was
     /// given. A signed session is checked with the one installation key
     /// wherever it arrives, so the two addresses are names, not an isolation

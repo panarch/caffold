@@ -640,7 +640,7 @@ test("the file list offers Refresh files while it shows the button, under the la
   await page.goto("/settings/files");
 
   const labels = await page.evaluate(async () => {
-    await import("/assets/components/file-navigator/components/list.js");
+    await import("/assets/components/file-list.js");
     const list = document.createElement("caffold-file-list");
     document.body.append(list);
     list.setDirectory({

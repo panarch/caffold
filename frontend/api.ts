@@ -52,6 +52,7 @@ export {
   type ActiveBot,
   createBot,
   deleteBot,
+  getBotFilesRoot,
   getBots,
   reorderBot,
 } from "./api/bots.js";
@@ -211,6 +212,7 @@ export {
 export {
   type AgentCommand,
   type ApprovalTool,
+  type ConversationFileLink,
   discardTaskUploads,
   getCommandOutput,
   getCurrentPlan,

@@ -20,6 +20,14 @@ export function getBots() {
   );
 }
 
+export function getBotFilesRoot(id: string, signal: AbortSignal) {
+  return requestJson<{ path: string }>(
+    `/api/bots/${encodeURIComponent(id)}/files-root`,
+    {},
+    { signal, timeoutMs: SLOW_LINK_TIMEOUT_MS },
+  );
+}
+
 export function createBot(body: Record<string, unknown>) {
   return requestJson<{ detail: TaskDetail }>(
     "/api/bots",

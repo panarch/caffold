@@ -6,7 +6,11 @@ import {
   ActionHints,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
-import type { SentByAgent, TaskFileLink, TaskUploadLine } from "#app/api.js";
+import type {
+  ConversationFileLink,
+  SentByAgent,
+  TaskUploadLine,
+} from "#app/api.js";
 import { message } from "#app/localization.js";
 import type { ScrollSurfacePull } from "#app/scroll-scope.js";
 import "#components/copy-value.js";
@@ -86,7 +90,7 @@ export class CaffoldUserMessage extends CaffoldElement {
   @property({ attribute: false })
   accessor taskId = "";
   @property({ attribute: false })
-  accessor fileLinks: TaskFileLink[] = [];
+  accessor fileLinks: ConversationFileLink[] = [];
 
   static override styles = styles;
 

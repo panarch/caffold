@@ -71,7 +71,7 @@ test("serves one Task workspace shell and only active static assets", { tag: "@s
     "/assets/pages/(task-workspace)/codex-status/components/runtime-update-dialog.js",
     "/assets/pages/(task-workspace)/settings/components/detail-list.css.js",
     "/assets/pages/(task-workspace)/settings/components/detail-list.js",
-    "/assets/components/file-navigator/components/list.js",
+    "/assets/components/file-list.js",
   ]) {
     expect(serviceWorker).toContain(asset);
     expect((await request.get(asset)).ok(), asset).toBe(true);

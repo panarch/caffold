@@ -1,0 +1,16 @@
+:host {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+}
+
+:host([hidden]) {
+  display: none;
+}
+
+.icon {
+  width: var(--interface-icon-size);
+  height: var(--interface-icon-size);
+}
