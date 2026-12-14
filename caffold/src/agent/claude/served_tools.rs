@@ -431,7 +431,7 @@ mod tests {
                 mcp_frame(
                     22,
                     "tools/call",
-                    json!({"name":"send_task_prompt","arguments":{"taskId":"target", "prompt":"Check it.", "permissionMode":"caffold:decides"}}),
+                    json!({"name":"send_task_prompt","arguments":{"taskId":"target", "prompt":"Check it.", "permissionMode":"caffold:decides", "muteCompletionPush":true}}),
                 ),
             )
             .await;
@@ -449,9 +449,19 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(ask.0, SESSION);
-        assert!(
-            matches!(ask.1.asked, AskedTool::ManageTask(call) if matches!(*call, TaskManagementCall::SendTaskPrompt(ref prompt) if prompt.target == PromptTarget::Task("target".into()) && prompt.selection.permission_mode.as_deref() == Some("caffold:decides")))
+        let AskedTool::ManageTask(call) = ask.1.asked else {
+            panic!("expected a management call")
+        };
+        let TaskManagementCall::SendTaskPrompt(prompt) = *call else {
+            panic!("expected a prompt")
+        };
+        assert_eq!(prompt.target, PromptTarget::Task("target".into()));
+        assert_eq!(
+            prompt.selection.permission_mode.as_deref(),
+            Some("caffold:decides")
         );
+        assert!(prompt.mute_completion_push);
+
         runner
             .say(
                 SESSION,

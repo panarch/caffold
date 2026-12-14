@@ -323,11 +323,12 @@ mod tests {
         },
         app::tasks::{
             events::TaskEvents,
+            push::PushService,
             routes::router,
             sessions::TaskSessions,
             test_support::{
-                manage_test_thread, task_state_with_codex_client, task_state_with_grok,
-                task_thread_list,
+                manage_test_thread, subscribed_installation, task_state_with_codex_client,
+                task_state_with_grok, task_thread_list,
             },
         },
         fs::RootedFs,
@@ -2069,6 +2070,18 @@ mod tests {
         assert_eq!(schema["additionalProperties"], false);
         assert_eq!(schema["properties"]["model"]["type"], "string");
         assert_eq!(schema["properties"]["permissionMode"]["type"], "string");
+        assert_eq!(
+            schema["properties"]["muteCompletionPush"]["type"],
+            "boolean"
+        );
+        let send_bot = tools
+            .iter()
+            .find(|t| t["name"] == "send_bot_prompt")
+            .unwrap();
+        assert_eq!(
+            send_bot["inputSchema"]["properties"]["muteCompletionPush"]["type"],
+            "boolean"
+        );
         let create = tools
             .iter()
             .find(|tool| tool["name"] == "create_task")
@@ -2088,6 +2101,73 @@ mod tests {
         let call = json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}});
         let result = response_json(bound_request(&host, &session, call).await).await;
         assert_eq!(result["result"]["isError"], true);
+    }
+
+    #[tokio::test]
+    async fn notify_user_addresses_only_the_bound_task_or_bot() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(Vec::new());
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        let store = state.task_store;
+        store
+            .transaction(|tables| {
+                for task in ["worker", "bot-session"] {
+                    tables.insert_managed_task(&ManagedTask::new(
+                        task,
+                        RunBy::Codex,
+                        None,
+                        None,
+                        None,
+                    ))?;
+                }
+                tables.insert_bot("pm", "bot-session")
+            })
+            .unwrap();
+        store
+            .upsert_push_installation(subscribed_installation(), 1)
+            .unwrap();
+        let (push, mut deliveries) = PushService::test_channel(store);
+        let host = memory_host("http://127.0.0.1:5177".into());
+        host.bindings.bots.register("bot-session");
+        host.attach_runtime(state.task_runtime.with_push_service(push));
+
+        for (task, field, destination, other) in [
+            ("worker", "taskId", "worker", "botId"),
+            ("bot-session", "botId", "pm", "taskId"),
+        ] {
+            let session = bind_thread(&host, task).await;
+            let list = json!({"jsonrpc":"2.0","id":1,"method":"tools/list"});
+            let listing = response_json(bound_request(&host, &session, list).await).await;
+            let tool = listing["result"]["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|tool| tool["name"] == "notify_user")
+                .unwrap();
+            assert_eq!(tool["inputSchema"]["required"], json!(["message"]));
+
+            let call = |args: Value| {
+                json!({"jsonrpc":"2.0","id":2,"method":"tools/call",
+                "params":{"name":"notify_user","arguments":args}})
+            };
+            let request = call(json!({"message":"Build *ready*"}));
+            let result = response_json(bound_request(&host, &session, request).await).await;
+            assert_eq!(result["result"]["isError"], false, "{result}");
+            assert_eq!(result["result"]["content"][0]["text"], r#"{"queued":1}"#);
+            let job = deliveries.try_recv().unwrap();
+            let payload: Value = serde_json::from_slice(&job.payload).unwrap();
+            assert_eq!(payload["kind"], "agentMessage");
+            assert_eq!(payload["message"], "Build *ready*");
+            assert_eq!(payload[field], destination);
+            assert!(payload.get(other).is_none());
+            assert!(payload.get("turnId").is_none());
+            assert!(payload.get("status").is_none());
+
+            let spoofed = call(json!({"message":"Ready", (other):"other"}));
+            let refused = response_json(bound_request(&host, &session, spoofed).await).await;
+            assert_eq!(refused["result"]["isError"], true);
+            assert!(deliveries.try_recv().is_err());
+        }
     }
 
     #[tokio::test]

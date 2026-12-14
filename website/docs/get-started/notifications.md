@@ -20,13 +20,12 @@ first; the page says so until you do.
 
 ## When a notification arrives
 
-You get a notification when a Task's turn completes, fails, or is interrupted,
+Caffold can notify you when a turn completes, fails, or is interrupted,
 and when a Task is waiting for your answer to an approval request.
 
-A notification names the Task. A completion can show the start of the agent's
-final answer, including on your lock screen. Notifications without a preview
-show the Task's status. Open the Task to read the full answer or respond to an
-approval request.
+An agent can also send an update while it works. That update or the start of
+the final answer can appear on your lock screen. Open the notification to
+read the full conversation or respond to an approval request.
 
 ## Subscribed browsers
 

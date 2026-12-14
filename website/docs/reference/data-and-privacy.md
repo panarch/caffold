@@ -38,8 +38,7 @@ only in these cases:
   last ten prompts you sent that Task. See
   [Caffold decides](../tasks/caffold-decides.md#what-the-approval-model-sees).
 - **Notifications** pass through your browser vendor's push service. The
-  encrypted message can include a short excerpt of a completed turn's final
-  answer. See
+  encrypted notification can include text from the agent. See
   [Notifications](../get-started/notifications.md).
 - **GitHub** views read Issues and Pull Requests through the GitHub CLI on the
   host.

@@ -19,6 +19,7 @@ impl TaskRuntime {
             target,
             prompt,
             reply_to,
+            mute_completion_push,
             selection,
         } = prompt;
         let sender = match bots::bot_id(&self.task_store, &caller)
@@ -54,7 +55,7 @@ impl TaskRuntime {
         }
         .prompt(&prompt);
         let result = self
-            .submit_agent_prompt(&task_id, &message, &selection)
+            .submit_agent_prompt(&task_id, &message, &selection, mute_completion_push)
             .await;
         if let Some(parent) = reply_to {
             response["replyTo"] = json!(parent);
@@ -149,6 +150,8 @@ mod tests {
         assert_eq!(sent["turnId"], "work-turn");
         assert_eq!(sent["fromTaskId"], "requester");
         assert_eq!(sent["steered"], false);
+        let mutes = &state.task_runtime.completion_push_mutes;
+        assert!(!mutes.take("worker", "work-turn"));
         assert_eq!(sent["appliedSettings"]["permissionMode"], "askForApproval");
         let section = state
             .task_store
@@ -220,6 +223,7 @@ Report the version."#
                 "send_task_prompt",
                 json!({
                     "taskId": "worker", "prompt": "Include compatibility details.",
+                    "muteCompletionPush": true,
                     "model": "not-a-model", "effort": "other", "speed": "other", "permissionMode":"also-ignored"
                 }),
             )
@@ -228,6 +232,7 @@ Report the version."#
         let automatic: Value = serde_json::from_str(&automatic).unwrap();
         assert_eq!(automatic["steered"], true);
         assert_eq!(automatic["turnId"], "work-turn");
+        assert!(!mutes.take("worker", "work-turn"));
         assert!(automatic.get("appliedSettings").is_none());
         let unchanged = state
             .task_store
@@ -262,13 +267,14 @@ Report the version."#
             .execute_mcp_tool(
                 "worker",
                 "send_task_prompt",
-                json!({"taskId":"requester","prompt":"Version 4.7","replyTo":id}),
+                json!({"taskId":"requester","prompt":"Version 4.7","replyTo":id,"muteCompletionPush":false}),
             )
             .await
             .unwrap();
         let reply: Value = serde_json::from_str(&reply).unwrap();
         assert_eq!(reply["replyTo"], id);
         assert_eq!(reply["turnId"], "report-turn");
+        assert!(!mutes.take("requester", "report-turn"));
         assert!(
             state
                 .task_store
@@ -314,7 +320,7 @@ Report the version."#
             .execute_mcp_tool(
                 "worker",
                 "send_bot_prompt",
-                json!({"botId":bot_id,"prompt":"Version checked.","replyTo":"release-request"}),
+                json!({"botId":bot_id,"prompt":"Version checked.","replyTo":"release-request","muteCompletionPush":false}),
             )
             .await
             .unwrap();
@@ -323,6 +329,12 @@ Report the version."#
         assert_eq!(receipt["botId"], bot_id);
         assert_eq!(receipt["botPath"], format!("/bots/{bot_id}"));
         assert_eq!(receipt["turnId"], "report");
+        assert!(
+            !state
+                .task_runtime
+                .completion_push_mutes
+                .take("original", "report")
+        );
         assert_eq!(receipt["replyTo"], "release-request");
         assert!(receipt.get("taskId").is_none());
         assert!(receipt.get("fromBotId").is_none());
@@ -369,6 +381,12 @@ Report the version."#
             .unwrap();
         let receipt: Value = serde_json::from_str(&sent).unwrap();
         assert_eq!(receipt["fromBotId"], sender);
+        assert!(
+            !state
+                .task_runtime
+                .completion_push_mutes
+                .take("reviewer", "review")
+        );
         assert_eq!(receipt["botId"], receiver);
         assert!(receipt.get("fromTaskId").is_none());
         assert!(receipt.get("taskId").is_none());
@@ -495,13 +513,17 @@ The build passed."#
                 "send_task_prompt",
                 json!({
                     "taskId": "worker",
-                    "prompt": "Include the release date."
+                    "prompt": "Include the release date.",
+                    "muteCompletionPush": true
                 }),
             )
             .await
             .unwrap();
         let response: Value = serde_json::from_str(&answer).unwrap();
         assert_eq!(response["turnId"], "next");
+        let mutes = &state.task_runtime.completion_push_mutes;
+        assert!(!mutes.take("worker", "ending"));
+        assert!(mutes.take("worker", "next"));
         assert_eq!(response["steered"], false);
         let calls = client.mock_requests().await;
         assert_eq!(

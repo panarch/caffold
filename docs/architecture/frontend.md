@@ -504,8 +504,9 @@ server runtime/authentication states. Opening About does not make that request,
 and an unavailable MCP snapshot is recorded without preventing the build and
 update diagnostics from being copied.
 
-The service worker also validates finished-turn and waiting-Task Web Push
-payloads, presents system notifications in foreground and background states, and
+The service worker also validates Web Push payloads for finished turns,
+pending approvals and agent messages, presents system notifications in
+foreground and background states, and
 limits clicks to [same-origin Task and Bot routes](web-push-notifications.md#notification-privacy-and-navigation). It
 does not infer Task completion, a pending approval, or subscription state; those
 remain backend and Settings lifecycle responsibilities. The worker posts the

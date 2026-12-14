@@ -94,6 +94,7 @@ impl TaskRuntime {
         task_id: &str,
         message: &str,
         selection: &TaskTurnSelection,
+        mute_completion_push: bool,
     ) -> Result<AcceptedPrompt, SubmissionError> {
         let observed_ms = crate::app::tasks::now_ms();
         let recipient = self.reserve_prompt(task_id).await?;
@@ -117,6 +118,12 @@ impl TaskRuntime {
         }
 
         let submitted = submitted?;
+        if mute_completion_push && let SubmittedPrompt::New(admission) = &submitted {
+            // A queued input already has its own turn ID, distinct from the running turn.
+            self.completion_push_mutes
+                .mute(task_id, admission.turn_id());
+        }
+
         Ok(self
             .record_submitted_prompt(&recipient, agent.generation(), submitted, observed_ms)
             .await)

@@ -116,8 +116,8 @@ const MAX_INSTALLATION_LABEL_CHARS: usize = 120;
 const MAX_ENDPOINT_BYTES: usize = 4 * 1024;
 const MAX_TASK_ID_CHARS: usize = 256;
 const MAX_TASK_NAME_CHARS: usize = 120;
-const MAX_ANSWER_PREVIEW_GRAPHEMES: usize = 100;
-const MAX_ANSWER_PREVIEW_BYTES: usize = 1024;
+const MAX_NOTIFICATION_TEXT_GRAPHEMES: usize = 100;
+const MAX_NOTIFICATION_TEXT_BYTES: usize = 1024;
 const PUSH_QUEUE_CAPACITY: usize = 256;
 const PUSH_DELIVERY_CONCURRENCY: usize = 4;
 const RECENT_DELIVERY_CAPACITY: usize = 2_048;
@@ -151,7 +151,7 @@ impl TerminalPushStatus {
     }
 }
 
-/// Both kinds of notice identify the conversation the person can open.
+/// All notices identify the conversation the person can open.
 /// A Bot has its own address. Its underlying conversation still owns the tag.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -190,6 +190,14 @@ struct ActionRequiredPayload {
     kind: &'static str,
     #[serde(flatten)]
     subject: NotificationSubject,
+}
+
+#[derive(Serialize)]
+struct AgentMessagePayload {
+    kind: &'static str,
+    #[serde(flatten)]
+    subject: NotificationSubject,
+    message: String,
 }
 
 #[derive(Debug, Clone)]
@@ -290,6 +298,30 @@ impl PushService {
         )
     }
 
+    pub(super) fn notify_user(&self, task_id: &str, message: String) -> Result<usize, String> {
+        let subject = self
+            .notification_subject(task_id)
+            .ok_or("Web Push could not resolve the calling conversation.")?;
+        let message =
+            notification_text(message).ok_or("A visible notification message is required.")?;
+
+        // Each tool call is an independent notice, even within the same turn.
+        let (queued, total) = self.try_enqueue(
+            Uuid::new_v4().simple().to_string(),
+            &AgentMessagePayload {
+                kind: "agentMessage",
+                subject,
+                message,
+            },
+        )?;
+        if queued != total {
+            return Err(format!(
+                "Web Push queued {queued} of {total} notifications."
+            ));
+        }
+        Ok(queued)
+    }
+
     fn notification_subject(&self, task_id: &str) -> Option<NotificationSubject> {
         if !safe_push_id(task_id) {
             return None;
@@ -327,29 +359,35 @@ impl PushService {
     /// browser that cannot be reached loses its notification, and the Task it
     /// was about carries on either way.
     fn enqueue(&self, topic: String, payload: &impl Serialize) -> usize {
-        let installations = match self.inner.task_store.active_push_installations() {
-            Ok(installations) => installations,
-            Err(_) => {
-                eprintln!("Web Push recipients could not be loaded; delivery skipped");
-                return 0;
+        match self.try_enqueue(topic, payload) {
+            Ok((queued, _)) => queued,
+            Err(error) => {
+                eprintln!("{error}");
+                0
             }
-        };
-        let payload = match serde_json::to_vec(payload) {
-            Ok(payload) => payload,
-            Err(_) => {
-                eprintln!("Web Push payload encoding failed; delivery skipped");
-                return 0;
-            }
-        };
+        }
+    }
+
+    fn try_enqueue(
+        &self,
+        topic: String,
+        payload: &impl Serialize,
+    ) -> Result<(usize, usize), &'static str> {
+        let installations = self
+            .inner
+            .task_store
+            .active_push_installations()
+            .map_err(|_| "Web Push recipients could not be loaded.")?;
+        let total = installations.len();
+        let payload =
+            serde_json::to_vec(payload).map_err(|_| "Web Push payload encoding failed.")?;
         let sender = self
             .inner
             .sender
             .lock()
             .ok()
-            .and_then(|sender| sender.clone());
-        let Some(sender) = sender else {
-            return 0;
-        };
+            .and_then(|sender| sender.clone())
+            .ok_or("Web Push queue unavailable.")?;
         let mut queued = 0;
         for installation in installations {
             let (Some(endpoint), Some(p256dh), Some(auth)) = (
@@ -377,7 +415,7 @@ impl PushService {
                 }
             }
         }
-        queued
+        Ok((queued, total))
     }
 
     fn close(&self) {
@@ -716,6 +754,10 @@ fn answer_preview(markdown: &str) -> Option<String> {
             _ => {}
         }
     }
+    notification_text(text)
+}
+
+fn notification_text(mut text: String) -> Option<String> {
     text.retain(|character| {
         (character.is_whitespace() || !character.is_control())
             && !matches!(
@@ -731,7 +773,8 @@ fn answer_preview(markdown: &str) -> Option<String> {
     let mut end = 0;
     for (count, (offset, grapheme)) in plain.grapheme_indices(true).enumerate() {
         let next = offset + grapheme.len();
-        if count == MAX_ANSWER_PREVIEW_GRAPHEMES || next > MAX_ANSWER_PREVIEW_BYTES - '…'.len_utf8()
+        if count == MAX_NOTIFICATION_TEXT_GRAPHEMES
+            || next > MAX_NOTIFICATION_TEXT_BYTES - '…'.len_utf8()
         {
             let kept = plain[..end].trim_end();
             return (!kept.is_empty()).then(|| format!("{kept}…"));
@@ -1471,6 +1514,53 @@ mod tests {
     }
 
     #[test]
+    fn agent_messages_follow_subscriptions_and_use_a_fresh_topic_for_each_call() {
+        let store = TaskStore::memory().unwrap();
+        claim_task(&store, "thread");
+        let (service, mut deliveries) = PushService::test_channel(store.clone());
+        assert_eq!(service.notify_user("thread", "Ready".into()).unwrap(), 0);
+        assert!(deliveries.try_recv().is_err());
+
+        let id = "00000000-0000-4000-8000-000000000001";
+        store
+            .upsert_push_installation(subscription(id, "https://push.example.test/device"), 1)
+            .unwrap();
+        assert_eq!(service.notify_user("thread", "Ready".into()).unwrap(), 1);
+        let first = deliveries.try_recv().unwrap();
+        assert_eq!(service.notify_user("thread", "Ready".into()).unwrap(), 1);
+        let second = deliveries.try_recv().unwrap();
+        assert_ne!(first.topic, second.topic);
+        assert_eq!(first.payload, second.payload);
+
+        store.revoke_push_installation(id, 2).unwrap();
+        assert_eq!(service.notify_user("thread", "Ready".into()).unwrap(), 0);
+        assert!(deliveries.try_recv().is_err());
+    }
+
+    #[test]
+    fn agent_notifications_report_invalid_input_and_queue_failure() {
+        let store = TaskStore::memory().unwrap();
+        claim_task(&store, "thread");
+        let id = "00000000-0000-4000-8000-000000000001";
+        store
+            .upsert_push_installation(subscription(id, "https://push.example.test/device"), 1)
+            .unwrap();
+        let (service, mut deliveries) = PushService::test_channel(store);
+        assert!(service.notify_user("unknown", "Ready".into()).is_err());
+        assert!(service.notify_user("thread", "\u{2069}".into()).is_err());
+        assert!(deliveries.try_recv().is_err());
+
+        drop(deliveries);
+        let error = service.notify_user("thread", "Ready".into()).unwrap_err();
+        assert!(error.contains("0 of 1"));
+        service.close();
+        assert_eq!(
+            service.notify_user("thread", "Ready".into()).unwrap_err(),
+            "Web Push queue unavailable."
+        );
+    }
+
+    #[test]
     fn a_store_failure_leaves_the_notification_without_a_destination() {
         let store = TaskStore::memory().unwrap();
         claim_task(&store, "thread");
@@ -1619,8 +1709,15 @@ mod tests {
             sender,
         );
 
-        service.notify_terminal("thread", "turn", TerminalPushStatus::Completed, None);
+        let error = service.notify_user("thread", "Ready".into()).unwrap_err();
+        assert!(error.contains("1 of 2"));
+        assert!(receiver.try_recv().is_ok());
+        assert!(receiver.try_recv().is_err());
 
+        assert_eq!(
+            service.notify_terminal("thread", "turn", TerminalPushStatus::Completed, None),
+            1
+        );
         assert!(receiver.try_recv().is_ok());
         assert!(receiver.try_recv().is_err());
     }
@@ -1663,6 +1760,10 @@ mod tests {
         runtime.shutdown().await;
 
         assert_eq!(sent.lock().unwrap().as_slice(), [client_id]);
+        assert_eq!(
+            service.notify_terminal("thread", "later", TerminalPushStatus::Completed, None),
+            0
+        );
     }
 
     #[tokio::test]

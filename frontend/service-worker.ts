@@ -14,6 +14,7 @@ const NOTIFICATION_ACTIVATION_MESSAGE = "caffold:notification-activation";
 // terminal status and no kind. A notice this worker cannot read is dropped
 // rather than shown.
 const ACTION_REQUIRED_KIND = "actionRequired";
+const AGENT_MESSAGE_KIND = "agentMessage";
 
 // The host's name, icon, and localized description can change within a
 // build, so the browser always asks the server for the manifest.
@@ -1198,10 +1199,7 @@ async function showTaskNotification(
   if (!payload || typeof payload !== "object") {
     return;
   }
-  const notice =
-    payload.kind === ACTION_REQUIRED_KIND
-      ? readActionRequiredPayload(payload)
-      : readTerminalPayload(payload);
+  const notice = readNotice(payload);
   if (!notice) {
     return;
   }
@@ -1343,17 +1341,30 @@ function pushCopy(locale: unknown) {
   return WORKER_COPY[isWorkerLanguage(locale) ? locale : "en"];
 }
 
-function readTerminalPayload(payload: NoticePayload) {
-  const turnId = typeof payload.turnId === "string" ? payload.turnId : "";
+function readNotice(payload: NoticePayload) {
   const taskName = safeTaskName(payload.taskName);
   const tag = typeof payload.tag === "string" ? payload.tag : "";
+  if (!safeNotificationTag(tag) || taskName === null) {
+    return null;
+  }
+  const title = taskName || "Caffold";
+  if (payload.kind === ACTION_REQUIRED_KIND) {
+    return { tag, title, body: pushCopy(payload.displayLocale).approval };
+  }
+  if (payload.kind === AGENT_MESSAGE_KIND) {
+    const message = payload.message;
+    if (typeof message !== "string" || !message.trim()) return null;
+    const body =
+      payload.displayLocale === "ar" ? `\u2068${message}\u2069` : message;
+    return { tag, title, body };
+  }
+
+  const turnId = typeof payload.turnId === "string" ? payload.turnId : "";
   if (
     !safeTaskId(turnId) ||
     (payload.status !== "completed" &&
       payload.status !== "failed" &&
-      payload.status !== "interrupted") ||
-    !safeNotificationTag(tag) ||
-    taskName === null
+      payload.status !== "interrupted")
   ) {
     return null;
   }
@@ -1364,7 +1375,7 @@ function readTerminalPayload(payload: NoticePayload) {
       : null;
   return {
     tag,
-    title: taskName || "Caffold",
+    title,
     body: preview ?? (taskName ? status : taskStatus),
   };
 }
@@ -1396,21 +1407,6 @@ function readAnswerPreview(answer: unknown, locale: unknown): string | null {
     excerpt = `${preview.slice(0, end).trimEnd()}…`;
   }
   return locale === "ar" ? `\u2068${excerpt}\u2069` : excerpt;
-}
-
-// A Task stopped for a person. Which question it stopped on is not sent, so
-// the copy says only that one is waiting.
-function readActionRequiredPayload(payload: NoticePayload) {
-  const taskName = safeTaskName(payload.taskName);
-  const tag = typeof payload.tag === "string" ? payload.tag : "";
-  if (!safeNotificationTag(tag) || taskName === null) {
-    return null;
-  }
-  return {
-    tag,
-    title: taskName || "Caffold",
-    body: pushCopy(payload.displayLocale).approval,
-  };
 }
 
 function safeNotificationTag(tag: string): boolean {

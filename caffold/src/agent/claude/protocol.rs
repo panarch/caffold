@@ -110,6 +110,8 @@ pub(crate) const BASE_ARGUMENTS: &[&str] = &[
     "--allowedTools",
     "mcp__caffold__send_bot_prompt",
     "--allowedTools",
+    "mcp__caffold__notify_user",
+    "--allowedTools",
     "mcp__caffold__get_browser_setup",
     "--allowedTools",
     "mcp__caffold__save_browser_profile",
