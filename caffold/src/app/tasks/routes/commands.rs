@@ -519,12 +519,15 @@ mod tests {
         CodexThreadClient, MockCodexResponse, decode_server_request,
     };
     use crate::app::tasks::active_list::ActiveTaskComposerSettings;
-    use crate::app::tasks::runtime::TaskRuntimeSignal;
+    use crate::app::tasks::push::PushService;
+    use crate::app::tasks::runtime::{TaskRuntimeSignal, WorktreeContinuationStatus};
     use crate::git;
     use crate::task_store::{self, TaskProvider};
     use axum::body::Body;
     use serde_json::{Value as JsonValue, json};
+    use std::time::Duration;
     use tokio::sync::broadcast;
+    use tokio::time::timeout;
     use tower::ServiceExt;
 
     /// Decode a fixture the way the adapter decodes a real answer.
@@ -1206,8 +1209,6 @@ mod tests {
         use super::http_calls::{call, post};
         use crate::agent::codex::decode_notification;
         use axum::http::{Request, StatusCode};
-        use std::time::Duration;
-        use tokio::time::timeout;
 
         let root = tempfile::tempdir().unwrap();
         let id = "thread-turn-clock";
@@ -1765,9 +1766,15 @@ mod tests {
                 json!({"turn": {"id": "write-plan", "status": "inProgress"}}),
             ),
         ]);
-        let state =
+        let mut state =
             task_state_with_codex_client(RootedFs::new(&source).unwrap(), client.clone()).await;
         manage_test_thread(&state, id, &source).await;
+        state
+            .task_store
+            .upsert_push_installation(subscribed_installation(), 1_000)
+            .unwrap();
+        let (push, mut deliveries) = PushService::test_channel(state.task_store.clone());
+        state.task_runtime = state.task_runtime.with_push_service(push);
         state.task_runtime.spawn_test_bridge(client.clone(), 1);
         let first_prompt = tokio::spawn(task_prompt_owned(
             state.clone(),
@@ -1808,12 +1815,12 @@ mod tests {
         );
 
         let mut events = state.task_runtime.subscribe();
-        end_isolation_turn(&client, id, "completed");
+        complete_turn(&client, id, "prepare");
         wait_for_mock_method_count(&client, "turn/start", 2).await;
-        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        timeout(Duration::from_secs(5), async {
             while matches!(
                 state.task_runtime.worktree_continuation_status(id),
-                Some(crate::app::tasks::runtime::WorktreeContinuationStatus::Pending)
+                Some(WorktreeContinuationStatus::Pending)
             ) {
                 events.recv().await.unwrap();
             }
@@ -1826,6 +1833,17 @@ mod tests {
                 .worktree_continuation_status(id)
                 .is_none()
         );
+        assert!(deliveries.try_recv().is_err());
+        complete_turn(&client, id, "write-plan");
+        let delivery = timeout(Duration::from_secs(5), deliveries.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let payload: JsonValue = serde_json::from_slice(&delivery.payload).unwrap();
+        assert_eq!(payload["turnId"], "write-plan");
+        assert_eq!(payload["status"], "completed");
+        assert!(deliveries.try_recv().is_err());
+
         let requests = client.mock_requests().await;
         let automatic = requests
             .iter()
@@ -1861,7 +1879,6 @@ Write the plan."#
     async fn task_steering_preserves_a_worktree_follow_up_until_the_composer_supersedes_it() {
         use super::http_calls::{call, post};
         use crate::agent::{SessionEvent, SessionEventKind, ThreadStatus};
-        use crate::app::tasks::runtime::WorktreeContinuationStatus;
 
         let root = tempfile::tempdir().unwrap();
         initialize_git_repository(root.path());
@@ -1966,10 +1983,18 @@ Write the plan."#
                 "turn/start",
                 json!({"turn": {"id": "setup", "status": "inProgress"}}),
             ),
+            MockCodexResponse::ok("thread/read", resumed_task(id, root.path())),
         ]);
-        let state =
+        let mut state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         manage_test_thread(&state, id, root.path()).await;
+        state
+            .task_store
+            .upsert_push_installation(subscribed_installation(), 1_000)
+            .unwrap();
+        let (push, mut deliveries) = PushService::test_channel(state.task_store.clone());
+        state.task_runtime = state.task_runtime.with_push_service(push);
+        state.task_runtime.spawn_test_bridge(client.clone(), 1);
         let accepted = task_prompt_owned(
             state.clone(),
             id.into(),
@@ -1999,6 +2024,22 @@ Write the plan."#
         assert!(error.contains("setup only"), "{error}");
         assert!(state.task_store.worktree_for_task(id).unwrap().is_none());
         assert_eq!(client.mock_requests().await.len(), 2);
+
+        state
+            .task_runtime
+            .execute_mcp_tool(id, "isolate_current_task", json!({}))
+            .await
+            .unwrap();
+
+        complete_turn(&client, id, "setup");
+        let delivery = timeout(Duration::from_secs(5), deliveries.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let payload: JsonValue = serde_json::from_slice(&delivery.payload).unwrap();
+        assert_eq!(payload["turnId"], "setup");
+        assert_eq!(payload["status"], "completed");
+        assert!(deliveries.try_recv().is_err());
     }
 
     #[tokio::test]
@@ -2021,9 +2062,15 @@ Write the plan."#
                 json!({"turn": {"id": "write-plan", "status": "inProgress"}}),
             ),
         ]);
-        let state =
+        let mut state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         manage_test_thread(&state, id, root.path()).await;
+        state
+            .task_store
+            .upsert_push_installation(subscribed_installation(), 1_000)
+            .unwrap();
+        let (push, mut deliveries) = PushService::test_channel(state.task_store.clone());
+        state.task_runtime = state.task_runtime.with_push_service(push);
         state.task_runtime.spawn_test_bridge(client.clone(), 1);
         manage_test_thread(&state, "caller", root.path()).await;
         let accepted = state
@@ -2052,13 +2099,14 @@ Write the plan."#
                 .await
         });
         wait_for_mock_method(&client, "thread/read").await;
-        end_isolation_turn(&client, id, "completed");
-        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        complete_turn(&client, id, "prepare");
+        timeout(Duration::from_secs(5), async {
             while !matches!(signals.recv().await.unwrap(), TaskRuntimeSignal::SessionChanged { thread_id, snapshot }
                 if thread_id == id && snapshot.active_turn_id.is_none())
             {}
         }).await.expect("observe the original turn's end before Git preparation");
         assert!(state.task_store.worktree_for_task(id).unwrap().is_none());
+        assert!(deliveries.try_recv().is_err());
         finish_read.send(()).unwrap();
         assert!(
             isolation
@@ -2068,6 +2116,7 @@ Write the plan."#
                 .contains("automatically submit")
         );
         wait_for_mock_method_count(&client, "turn/start", 2).await;
+        assert!(deliveries.try_recv().is_err());
         let worktree = state.task_store.worktree_for_task(id).unwrap().unwrap();
         let requests = client.mock_requests().await;
         let automatic = requests
@@ -2091,7 +2140,7 @@ Write the plan."#
         );
     }
 
-    fn end_isolation_turn(client: &CodexThreadClient, task: &str, status: &str) {
+    fn complete_turn(client: &CodexThreadClient, task: &str, turn: &str) {
         use crate::agent::codex::decode_notification;
         let idle = decode_notification(
             "thread/status/changed",
@@ -2101,7 +2150,7 @@ Write the plan."#
         client.mock_publish_event(CodexRuntimeEvent::Notification(idle));
         let ended = decode_notification(
             "turn/completed",
-            json!({"threadId": task, "turn": {"id": "prepare", "status": status}}),
+            json!({"threadId": task, "turn": {"id": turn, "status": "completed"}}),
         )
         .unwrap();
         client.mock_publish_event(CodexRuntimeEvent::Notification(ended));
