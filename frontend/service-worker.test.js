@@ -667,6 +667,42 @@ test("a completed Bot turn opens its Bot address from the notification", async (
   assert.deepEqual(harness.openedWindows, ["/bots/coordinator"]);
 });
 
+for (const [target, route] of [
+  [{ taskId: "worker" }, "/tasks/worker"],
+  [{ botId: "coordinator" }, "/bots/coordinator"],
+]) {
+  test(`an agent message opens its calling conversation at ${route}`, async () => {
+    const harness = createHarness();
+    await harness.dispatchExtendable("push", { data: { json: () => ({
+      kind: "agentMessage", ...target, taskName: "Release", tag: "topic_123",
+      message: "The build is ready.", route: "/tasks/someone-else",
+    }) } });
+    const [[title, options]] = harness.notifications;
+    assert.equal(title, "Release");
+    assert.equal(options.body, "The build is ready.");
+    assert.equal(options.data.route, route);
+    await harness.dispatchExtendable("notificationclick", {
+      notification: { data: options.data, close() {} },
+    });
+    assert.deepEqual(harness.openedWindows, [route]);
+  });
+}
+
+test("drops agent messages with missing text or ambiguous destinations", async () => {
+  const harness = createHarness();
+  for (const fields of [
+    { message: " " },
+    { message: 1 },
+    { message: "Ready", botId: "coordinator" },
+    { message: "Ready", taskId: "../settings" },
+  ]) {
+    await harness.dispatchExtendable("push", { data: { json: () => ({
+      kind: "agentMessage", taskId: "worker", tag: "topic_123", ...fields,
+    }) } });
+  }
+  assert.deepEqual(harness.notifications, []);
+});
+
 test("uses the host language for a terminal turn with no open windows", async () => {
   const harness = createHarness();
   await harness.dispatchExtendable("push", { data: { json: () => ({

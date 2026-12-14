@@ -985,7 +985,8 @@ application.
 ## Caffold-served tools and worktrees
 
 Caffold exposes Task naming, agent settings, managed-worktree isolation,
-cross-Task operations, recorded history, and Notes through each agent's native extension point.
+cross-Task operations, user notifications, recorded history, and Notes through
+each agent's native extension point.
 
 - Codex receives Caffold's authenticated HTTP MCP server at `/api/codex/mcp`
   when a thread starts or resumes. A loaded thread can keep its earlier MCP
@@ -1136,12 +1137,13 @@ Task tools reject a Bot's underlying conversation ID.
 | `get_task` | Optional `taskId`, defaults to the caller | Task summary, workspace, saved agent settings, active turn and latest observed turn status. Dormant Tasks can have unknown state. |
 | `list_agent_options` | Optional `provider`, `model`, and either `sectionId` or `taskId` | With no arguments, agent installations. With a selection, models, efforts, speeds and the Composer's permission modes for the target workspace and model. |
 | `create_task` | `sectionId`, optional `title`, `provider`, `model`, `effort`, `speed`, `permissionMode` | A new, empty Task and its applied selection. The Section's settings supply defaults. With no Section selection, the caller's agent and model are preferred. |
-| `send_bot_prompt` | `botId`, `prompt`, optional `replyTo` and new-turn settings | Delivery details with `botId` and `botPath`. |
-| `send_task_prompt` | `taskId`, `prompt`, optional `replyTo`, `model`, `effort`, `speed`, `permissionMode` | The request ID, sender, recipient and accepted turn and message IDs. A new turn also returns the applied settings. |
+| `send_bot_prompt` | `botId`, `prompt`, optional `replyTo`, `muteCompletionPush` and new-turn settings | Delivery details with `botId` and `botPath`. |
+| `send_task_prompt` | `taskId`, `prompt`, optional `replyTo`, `muteCompletionPush`, `model`, `effort`, `speed`, `permissionMode` | The request ID, sender, recipient and accepted turn and message IDs. A new turn also returns the applied settings. |
+| `notify_user` | `message` (plain text) | `{queued}` counts browser notifications queued for the calling conversation. Zero means no active subscriptions. |
 | `archive_task` (Bots only) | `taskId` | Archives one regular Task and returns `{taskId, archived: true}`. |
 | `restore_task` (Bots only) | `taskId` | Returns the Task to the active list with `{taskId, archived: false}`. |
 
-Both tools use the [ordinary archive and restore rules](#archive-and-permanent-deletion).
+`archive_task` and `restore_task` use the [ordinary archive and restore rules](#archive-and-permanent-deletion).
 A Bot can restore a Task by its original ID regardless of who archived it.
 
 Use a Section ID to inspect the choices before creating a Task, or a Task ID to
@@ -1152,7 +1154,7 @@ and whether the provider fixes the mode at conversation creation. A failed
 permission lookup returns `permissionModesUnavailable` alongside the model
 catalog. Pass an available mode's `mode` value as `permissionMode`.
 
-The Composer and `send_task_prompt` submit through the same runtime function.
+The Composer and both prompt tools submit through the same runtime function.
 Sending to a running Task adds the message to its current turn. Sending to an
 idle Task opens a turn. If the driver reports that the selected turn just ended
 or a new turn already started, the runtime refreshes its view and tries the
@@ -1165,6 +1167,12 @@ When the driver leaves its default model implicit, `agentSettings.model` can be
 `null` while the Task runs on that default.
 Acceptance updates the Task and Section defaults through the same path as the
 Composer. Only direct human input enters the permission reviewer's recent prompts.
+
+On either prompt tool, `muteCompletionPush: true` skips the successful completion
+notice for the recipient's newly admitted turn. Omission and `false` keep normal
+delivery. Steering preserves the running turn's policy. Each reply makes its own
+choice. Both roles can call `notify_user` during a turn and keep working,
+independently of that choice. See [Web Push delivery](web-push-notifications.md#delivery-path).
 
 `app/tasks/sent_by_agent.rs` opens every prompt Caffold delivers for an agent
 with a fenced `caffold` block of TOML keys, then a blank line, then the message:

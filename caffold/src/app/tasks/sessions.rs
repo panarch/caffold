@@ -501,6 +501,18 @@ impl TaskSessions {
             .await
     }
 
+    /// Wait for a mutation that overlaps a live report without creating a session.
+    pub(in crate::app::tasks) async fn pending_mutation(
+        &self,
+        task_id: &str,
+    ) -> Option<impl Future<Output = ()> + use<>> {
+        let entry = self.existing_entry(task_id).await?;
+        if entry.mutation.try_lock().is_ok() {
+            return None;
+        }
+        Some(async move { drop(entry.mutation.lock().await) })
+    }
+
     async fn entry(&self, task_id: &str) -> Arc<SessionEntry> {
         let mut entries = self.entries.lock().await;
         entries

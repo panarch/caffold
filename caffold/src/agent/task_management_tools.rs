@@ -21,6 +21,7 @@ pub(crate) struct TaskPrompt {
     pub target: PromptTarget,
     pub prompt: String,
     pub reply_to: Option<String>,
+    pub mute_completion_push: bool,
     pub selection: TaskTurnSelection,
 }
 
@@ -58,6 +59,9 @@ pub(crate) enum TaskManagementCall {
         selection: TaskTurnSelection,
     },
     SendTaskPrompt(TaskPrompt),
+    NotifyUser {
+        message: String,
+    },
     ChangeMembership {
         action: MembershipAction,
         task_id: String,
@@ -73,6 +77,7 @@ enum Tool {
     CreateTask,
     SendTaskPrompt,
     SendBotPrompt,
+    NotifyUser,
     ChangeMembership(MembershipAction),
 }
 
@@ -83,6 +88,15 @@ struct Spec {
     required: &'static [&'static str],
     optional: &'static [&'static str],
 }
+
+const PROMPT_OPTIONS: &[&str] = &[
+    "replyTo",
+    "model",
+    "effort",
+    "speed",
+    "permissionMode",
+    "muteCompletionPush",
+];
 
 const SPECS: &[Spec] = &[
     Spec {
@@ -132,14 +146,21 @@ const SPECS: &[Spec] = &[
         name: "send_task_prompt",
         description: "Send a prompt to a Task. An idle Task starts a turn. A running Task receives the prompt in its current turn. Model, effort, speed and permissionMode apply only when a new turn starts. Omit them to use the recipient's settings. For replies use send_task_prompt for fromTaskId or send_bot_prompt for fromBotId, optionally referencing requestId with replyTo. Acceptance gives a requestId, turnId and userMessageId. Check history after an unconfirmed submission before retrying.",
         required: &["taskId", "prompt"],
-        optional: &["replyTo", "model", "effort", "speed", "permissionMode"],
+        optional: PROMPT_OPTIONS,
     },
     Spec {
         tool: Tool::SendBotPrompt,
         name: "send_bot_prompt",
         description: "Send a prompt to a Caffold bot by its botId. To answer a bot, use its fromBotId as botId and optionally identify the original request with replyTo. An idle bot starts a turn. A running bot receives the prompt in its current turn. Model, effort, speed and permissionMode apply only to a new turn. Omit them to use the bot's settings.",
         required: &["botId", "prompt"],
-        optional: &["replyTo", "model", "effort", "speed", "permissionMode"],
+        optional: PROMPT_OPTIONS,
+    },
+    Spec {
+        tool: Tool::NotifyUser,
+        name: "notify_user",
+        description: "Notify the user's subscribed browsers while continuing this turn. A click opens this conversation. The message may appear on a lock screen. Returns the number queued for best-effort delivery. This works independently of completion notifications.",
+        required: &["message"],
+        optional: &[],
     },
 ];
 
@@ -189,7 +210,21 @@ impl Spec {
             .required
             .iter()
             .chain(self.optional)
-            .map(|&key| (key.to_owned(), json!({"type": "string", "minLength": 1})))
+            .map(|&key| {
+                let schema = match key {
+                    "muteCompletionPush" => json!({
+                        "type": "boolean",
+                        "description": "Set true to skip only the successful completion notification of a new turn started by this call. Omit or set false for normal delivery. Running turns keep their policy. Replies choose independently."
+                    }),
+                    "message" => json!({
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Short plain text. Caffold shortens messages over 100 characters or 1,024 UTF-8 bytes."
+                    }),
+                    _ => json!({"type": "string", "minLength": 1}),
+                };
+                (key.to_owned(), schema)
+            })
             .collect();
         json!({
             "name": self.name,
@@ -214,7 +249,11 @@ impl Spec {
             if !self.required.contains(&key.as_str()) && !self.optional.contains(&key.as_str()) {
                 return Err(format!("{} does not accept {key}.", self.name));
             }
-            if value.as_str().is_none_or(|v| v.trim().is_empty()) {
+            if key == "muteCompletionPush" {
+                if !value.is_boolean() {
+                    return Err("muteCompletionPush must be a boolean.".into());
+                }
+            } else if value.as_str().is_none_or(|v| v.trim().is_empty()) {
                 return Err(format!("{key} must be a non-empty string."));
             }
         }
@@ -265,9 +304,14 @@ impl Spec {
                     },
                     prompt: required("prompt")?,
                     reply_to: field("replyTo"),
+                    mute_completion_push: args.get("muteCompletionPush")
+                        == Some(&Value::Bool(true)),
                     selection: selection(),
                 })
             }
+            Tool::NotifyUser => TaskManagementCall::NotifyUser {
+                message: required("message")?,
+            },
             Tool::ChangeMembership(action) => TaskManagementCall::ChangeMembership {
                 action,
                 task_id: required("taskId")?,
@@ -342,6 +386,7 @@ mod tests {
                 target: PromptTarget::Task("A".into()),
                 prompt: "Done".into(),
                 reply_to: Some("r1".into()),
+                mute_completion_push: false,
                 selection: TaskTurnSelection {
                     model: Some("sonnet".into()),
                     permission_mode: Some("default".into()),
@@ -355,7 +400,7 @@ mod tests {
     fn a_bot_prompt_requires_the_public_bot_id() {
         let call = task_management_call(
             "send_bot_prompt",
-            &json!({"botId":"B","prompt":"Report","replyTo":"R"}),
+            &json!({"botId":"B","prompt":"Report","replyTo":"R","muteCompletionPush":true}),
         )
         .unwrap()
         .unwrap();
@@ -365,6 +410,7 @@ mod tests {
                 target: PromptTarget::Bot("B".into()),
                 prompt: "Report".into(),
                 reply_to: Some("R".into()),
+                mute_completion_push: true,
                 selection: TaskTurnSelection::default(),
             })
         );
@@ -373,6 +419,31 @@ mod tests {
             task_management_call("send_bot_prompt", &json!({"taskId":"C","prompt":"Report"}))
                 .unwrap();
         assert!(wrong.is_err());
+    }
+
+    #[test]
+    fn completion_mute_requires_a_boolean_on_a_prompt() {
+        for value in [json!("true"), json!(1), Value::Null] {
+            let error = task_management_call(
+                "send_task_prompt",
+                &json!({
+                    "taskId":"T", "prompt":"Check", "muteCompletionPush":value
+                }),
+            )
+            .unwrap()
+            .unwrap_err();
+            assert_eq!(error, "muteCompletionPush must be a boolean.");
+        }
+
+        let error = task_management_call(
+            "create_task",
+            &json!({
+                "sectionId":"S", "muteCompletionPush":true
+            }),
+        )
+        .unwrap()
+        .unwrap_err();
+        assert_eq!(error, "create_task does not accept muteCompletionPush.");
     }
 
     #[test]

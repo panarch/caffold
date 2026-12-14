@@ -1003,9 +1003,11 @@ mod tests {
         let runtime = test_runtime_with_store(TaskEvents::default(), store).with_push_service(push);
         let client = CodexThreadClient::mock(Vec::new());
 
+        runtime.completion_push_mutes.mute("thread_1", "turn_1");
         deliver(&runtime, &client, 1, command_approval_request(11)).await;
 
         let delivery = deliveries.try_recv().unwrap();
+        assert!(runtime.completion_push_mutes.take("thread_1", "turn_1"));
         let payload: JsonValue = serde_json::from_slice(&delivery.payload).unwrap();
         assert_eq!(
             payload,

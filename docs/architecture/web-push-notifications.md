@@ -1,8 +1,8 @@
 # Web Push Notifications
 
 Caffold can send a best-effort system notification when a managed task's
-canonical active turn becomes `completed`, `failed`, or `interrupted`, and when
-a managed task stops to wait for a person to answer the agent's question.
+canonical active turn becomes `completed`, `failed`, or `interrupted`, when
+an approval needs a person's answer, or when a Task or Bot calls `notify_user`.
 Notifications are disabled by default. The browser asks for permission only in
 response to the user's explicit **Enable** action in **Settings →
 Notifications**.
@@ -74,7 +74,11 @@ active are rejected. The runtime maps only the three terminal statuses.
 The runtime shares an in-memory set of muted (Task ID, turn ID) pairs.
 Accepting a [worktree follow-up](worktree-lifecycle.md) adds the preparation
 turn to the set. Canceling the follow-up or failing to start it does not
-restore the notice. The first current terminal transition removes the pair
+restore the notice. A [prompt tool](agent-runtimes.md#working-with-other-tasks-on-the-host)
+can also mute a new turn. The runtime takes the exact ID from the driver's
+start or queue receipt under the recipient's mutation lock. If a turn ends
+before the receipt arrives, its push decision waits off the session event loop.
+The first current terminal transition removes the pair
 and skips delivery only for a successful completion. If the event is lost,
 the entry can remain until the server restarts.
 
@@ -99,8 +103,12 @@ pending on `thread/resume`, which a Claude session reports when it is taken
 up again, and which a Grok leader asks again when its session is loaded — lands
 on the question already waiting and sends nothing. Only the
 arrival that made a Task wait is delivered, and only for a conversation that
-still belongs to an active Caffold-managed Task. For either kind of notice
-the Push service checks this membership and reads the display name and Bot
+still belongs to an active Caffold-managed Task.
+
+An explicit `notify_user` call uses the conversation bound to the MCP session.
+Each call queues its own notice. A failure to enqueue any or all jobs returns
+a tool error. Provider delivery happens asynchronously. For every notice the
+Push service checks membership and reads the display name and Bot
 ownership under the same store lock.
 
 One bounded in-memory job is attempted per active subscription. Task and SSE
@@ -109,9 +117,9 @@ delivery bounds are four concurrent provider calls, a five-second connect
 timeout, a fifteen-second overall timeout, no redirects, normal urgency, and a
 24-hour TTL.
 
-The deterministic Push `Topic` is derived from the Task conversation ID with the
-turn ID and terminal status, or with the approval identity for a waiting Task,
-so every notice has its own. The notification `tag` is derived from the Task
+The Push `Topic` is derived from the Task conversation ID with the turn ID and
+terminal status, or with the approval identity for a waiting Task. An explicit
+message gets a fresh topic per call. The notification `tag` is derived from the Task
 conversation ID alone: every notice about a Task takes the place of the
 notification that Task already shows, and `renotify` makes it alert as a new
 notification would. A device therefore holds at most one Caffold notification
@@ -149,8 +157,14 @@ questions apart and cannot be read back. The approval notification omits the
 tool, command, requested path, working directory, network destination, and the
 agent's reason.
 
-The server extracts the excerpt's plain text from Markdown and normalizes its
-whitespace. The classic service worker displays the excerpt in the original
+An explicit notice carries `kind: "agentMessage"`, the same destination, name,
+language and tag, and the agent's plain-text `message`. The server normalizes
+whitespace, keeps up to 100 graphemes and appends an ellipsis when it cuts
+the text. The 1,024-byte UTF-8 budget includes the ellipsis. The message can
+appear on a lock screen.
+
+For completion notices the server extracts the excerpt's plain text from
+Markdown and normalizes its whitespace. The service worker displays it in the original
 language as the body of a completion notification. It bounds the excerpt at 100
 graphemes including any ellipsis. When there is no preview, the worker displays
 the status in the host language, with English as its fallback. An excerpt can

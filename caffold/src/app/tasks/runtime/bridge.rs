@@ -8,7 +8,7 @@ mod grok;
 mod muse;
 
 use super::{TaskRuntime, TaskRuntimeSignal};
-use crate::agent::{SessionEvent, SessionEventKind, TurnStatus};
+use crate::agent::{SessionEvent, SessionEventKind, TurnState, TurnStatus};
 use crate::app::tasks::{events::now_ms, push};
 
 impl TaskRuntime {
@@ -43,7 +43,8 @@ impl TaskRuntime {
             &event,
             first_current_transition,
             outcome.completed_answer.as_deref(),
-        );
+        )
+        .await;
         self.withdraw_unanswerable_approvals(generation, &event)
             .await;
         self.record_reported_usage(&event);
@@ -98,7 +99,7 @@ impl TaskRuntime {
     /// title is the agent's own, and not every agent reports one back, so a
     /// name read from the session would be whatever the agent running this
     /// Task happens to say — or nothing at all.
-    fn handle_terminal_push(
+    async fn handle_terminal_push(
         &self,
         event: &SessionEvent,
         terminal_turn_is_first_current: bool,
@@ -113,7 +114,25 @@ impl TaskRuntime {
             );
             return;
         }
-        let muted = self.completion_push_mutes.take(&event.thread_id, &turn.id);
+
+        // A fast driver can end a turn before returning its ID to the submitter.
+        // Wait for the receipt off the bridge so other sessions keep moving.
+        if let Some(pending) = self.sessions.pending_mutation(&event.thread_id).await {
+            let runtime = self.clone();
+            let task = event.thread_id.clone();
+            let turn = turn.clone();
+            let answer = completed_answer.map(str::to_owned);
+            tokio::spawn(async move {
+                pending.await;
+                runtime.deliver_terminal_push(&task, &turn, answer.as_deref());
+            });
+        } else {
+            self.deliver_terminal_push(&event.thread_id, turn, completed_answer);
+        }
+    }
+
+    fn deliver_terminal_push(&self, task: &str, turn: &TurnState, completed_answer: Option<&str>) {
+        let muted = self.completion_push_mutes.take(task, &turn.id);
         if muted && turn.status == TurnStatus::Completed {
             return;
         }
@@ -126,7 +145,7 @@ impl TaskRuntime {
             TurnStatus::Interrupted => push::TerminalPushStatus::Interrupted,
             TurnStatus::InProgress => return,
         };
-        let queued = push.notify_terminal(&event.thread_id, &turn.id, status, completed_answer);
+        let queued = push.notify_terminal(task, &turn.id, status, completed_answer);
         eprintln!("Web Push terminal delivery queued for {queued} active installation(s)");
     }
 
@@ -174,7 +193,10 @@ mod tests {
         push::PushService,
         runtime::test_runtime_with_store,
         sessions::TaskSessions,
-        test_support::{active_codex_resume, codex_report, subscribed_installation},
+        test_support::{
+            active_codex_resume, codex_report, resumed_task, subscribed_installation,
+            task_state_with_codex_client, wait_for_mock_method,
+        },
         worktrees::ManagedWorktrees,
     };
     use crate::app::terminal::TaskTerminals;
@@ -182,6 +204,7 @@ mod tests {
     use crate::task_store::{ManagedTask, RunBy, TaskStore};
     use serde_json::{Value as JsonValue, json};
     use tokio::sync::broadcast;
+    use uuid::Uuid;
 
     fn runtime_with_list_events(
         events: TaskEvents,
@@ -334,6 +357,189 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_muted_bot_can_notify_mid_turn_and_reply_without_muting_the_task() {
+        let root = tempfile::tempdir().unwrap();
+        let bot_id = Uuid::now_v7().to_string();
+        let cwd = root.path().join(".caffold-test/bots").join(&bot_id);
+        let started = json!({"turn":{"id":"same-id","status":"inProgress","items":[]}});
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", resumed_task("bot", &cwd)),
+            MockCodexResponse::ok("turn/start", &started),
+            MockCodexResponse::ok("turn/steer", json!({"turnId":"same-id"})),
+            MockCodexResponse::ok("thread/resume", resumed_task("worker", root.path())),
+            MockCodexResponse::ok("turn/start", started),
+        ]);
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        let path = state.lifecycle.new_bot_directory(&bot_id).unwrap();
+        let mut bot = ManagedTask::new("bot", RunBy::Codex, None, None, None);
+        bot.codex_cwd = Some(path.to_string_lossy().into_owned());
+        let store = state.task_store;
+        store
+            .transaction(|tables| {
+                tables.insert_managed_task(&bot)?;
+                tables.insert_bot(&bot_id, "bot")?;
+                tables.insert_managed_task(&ManagedTask::new(
+                    "worker",
+                    RunBy::Codex,
+                    None,
+                    None,
+                    None,
+                ))
+            })
+            .unwrap();
+        store
+            .upsert_push_installation(subscribed_installation(), 1)
+            .unwrap();
+        let (push, mut deliveries) = PushService::test_channel(store);
+        let runtime = state.task_runtime.with_push_service(push);
+
+        let request = runtime
+            .execute_mcp_tool(
+                "worker",
+                "send_bot_prompt",
+                json!({
+                    "botId":bot_id, "prompt":"Check the build.", "muteCompletionPush":true
+                }),
+            )
+            .await
+            .unwrap();
+        let request: JsonValue = serde_json::from_str(&request).unwrap();
+        assert_eq!(request["steered"], false);
+        runtime
+            .handle_session_event(
+                1,
+                SessionEvent {
+                    thread_id: "bot".into(),
+                    kind: SessionEventKind::StatusChanged {
+                        status: ThreadStatus::Active {
+                            active_flags: vec![],
+                        },
+                    },
+                },
+            )
+            .await;
+
+        runtime
+            .execute_mcp_tool("bot", "notify_user", json!({"message":"Build ready."}))
+            .await
+            .unwrap();
+        let job = deliveries.try_recv().unwrap();
+        let notice: JsonValue = serde_json::from_slice(&job.payload).unwrap();
+        assert_eq!(notice["botId"], bot_id);
+        assert_eq!(notice["message"], "Build ready.");
+
+        let follow_up = runtime
+            .execute_mcp_tool(
+                "worker",
+                "send_bot_prompt",
+                json!({
+                    "botId":bot_id, "prompt":"Also check CI.", "muteCompletionPush":false
+                }),
+            )
+            .await
+            .unwrap();
+        let follow_up: JsonValue = serde_json::from_str(&follow_up).unwrap();
+        assert_eq!(follow_up["steered"], true);
+        assert_eq!(follow_up["turnId"], request["turnId"]);
+
+        runtime
+            .execute_mcp_tool(
+                "bot",
+                "send_task_prompt",
+                json!({
+                    "taskId":"worker", "prompt":"CI passed.", "replyTo":request["requestId"]
+                }),
+            )
+            .await
+            .unwrap();
+        runtime
+            .execute_mcp_tool("worker", "notify_user", json!({"message":"Verified."}))
+            .await
+            .unwrap();
+        let job = deliveries.try_recv().unwrap();
+        let notice: JsonValue = serde_json::from_slice(&job.payload).unwrap();
+        assert_eq!(notice["taskId"], "worker");
+        assert_eq!(notice["message"], "Verified.");
+
+        for task in ["bot", "worker"] {
+            let event = codex_report(
+                "turn/completed",
+                json!({
+                    "threadId": task, "turn":{"id":"same-id","status":"completed"}
+                }),
+            )
+            .await;
+            runtime.handle_session_event(1, event).await;
+        }
+        let job = deliveries.try_recv().unwrap();
+        let notice: JsonValue = serde_json::from_slice(&job.payload).unwrap();
+        assert_eq!(notice["taskId"], "worker");
+        assert_eq!(notice["status"], "completed");
+        assert!(deliveries.try_recv().is_err());
+        assert!(!runtime.completion_push_mutes.take("bot", "same-id"));
+    }
+
+    #[tokio::test]
+    async fn a_turn_can_finish_before_the_muted_prompt_receipt_arrives() {
+        let root = tempfile::tempdir().unwrap();
+        let (receipt, release) = MockCodexResponse::gated_ok(
+            "turn/start",
+            json!({"turn":{"id":"fast","status":"inProgress","items":[]}}),
+        );
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", resumed_task("worker", root.path())),
+            receipt,
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        let store = state.task_store;
+        store
+            .claim(
+                ManagedTask::new("worker", RunBy::Codex, None, None, None),
+                1,
+            )
+            .unwrap();
+        store
+            .upsert_push_installation(subscribed_installation(), 1)
+            .unwrap();
+        let (push, mut deliveries) = PushService::test_channel(store);
+        let runtime = state.task_runtime.with_push_service(push);
+        let sender = runtime.clone();
+        let submission = tokio::spawn(async move {
+            sender
+                .execute_mcp_tool(
+                    "worker",
+                    "send_task_prompt",
+                    json!({
+                        "taskId":"worker", "prompt":"Check.", "muteCompletionPush":true
+                    }),
+                )
+                .await
+        });
+        wait_for_mock_method(&client, "turn/start").await;
+        for (method, status) in [
+            ("turn/started", "inProgress"),
+            ("turn/completed", "completed"),
+        ] {
+            let event = codex_report(
+                method,
+                json!({
+                    "threadId":"worker", "turn":{"id":"fast","status":status}
+                }),
+            )
+            .await;
+            runtime.handle_session_event(1, event).await;
+        }
+        release.send(()).unwrap();
+        submission.await.unwrap().unwrap();
+        let mutes = runtime.completion_push_mutes.clone();
+        drop(runtime);
+        // Channel closure also waits for any deferred delivery to finish.
+        assert!(deliveries.recv().await.is_none());
+        assert!(!mutes.take("worker", "fast"));
+    }
+
+    #[tokio::test]
     async fn only_successful_completion_skips_delivery_for_a_muted_turn() {
         let store = TaskStore::memory().unwrap();
         let task = "managed";
@@ -354,7 +560,9 @@ mod tests {
         )
         .await;
         runtime.completion_push_mutes.mute(task, "quiet");
-        runtime.handle_terminal_push(&completed, true, Some("Done"));
+        runtime
+            .handle_terminal_push(&completed, true, Some("Done"))
+            .await;
         assert!(deliveries.try_recv().is_err());
         assert!(!runtime.completion_push_mutes.take(task, "quiet"));
 
@@ -364,7 +572,7 @@ mod tests {
         )
         .await;
         runtime.completion_push_mutes.mute(task, "error");
-        runtime.handle_terminal_push(&failed, true, None);
+        runtime.handle_terminal_push(&failed, true, None).await;
         let delivery = deliveries.try_recv().unwrap();
         let payload: JsonValue = serde_json::from_slice(&delivery.payload).unwrap();
         assert_eq!(payload["status"], "failed");
@@ -376,7 +584,7 @@ mod tests {
         )
         .await;
         runtime.completion_push_mutes.mute(task, "stopped");
-        runtime.handle_terminal_push(&interrupted, true, None);
+        runtime.handle_terminal_push(&interrupted, true, None).await;
         let delivery = deliveries.try_recv().unwrap();
         let payload: JsonValue = serde_json::from_slice(&delivery.payload).unwrap();
         assert_eq!(payload["status"], "interrupted");
@@ -673,7 +881,9 @@ mod tests {
         )
         .await;
 
-        runtime.handle_terminal_push(&ended, true, Some("Done"));
+        runtime
+            .handle_terminal_push(&ended, true, Some("Done"))
+            .await;
 
         let delivery = deliveries.try_recv().unwrap();
         let payload: JsonValue = serde_json::from_slice(&delivery.payload).unwrap();
@@ -714,11 +924,13 @@ mod tests {
                 }),
             )
             .await;
-            runtime.handle_terminal_push(
-                &ended,
-                true,
-                (status != "completed").then_some("an answer that should not be sent"),
-            );
+            runtime
+                .handle_terminal_push(
+                    &ended,
+                    true,
+                    (status != "completed").then_some("an answer that should not be sent"),
+                )
+                .await;
             let delivery = deliveries.try_recv().unwrap();
             let payload: JsonValue = serde_json::from_slice(&delivery.payload).unwrap();
             assert_eq!(payload["taskId"], "managed");
@@ -741,7 +953,7 @@ mod tests {
             }),
         )
         .await;
-        runtime.handle_terminal_push(&outside, true, None);
+        runtime.handle_terminal_push(&outside, true, None).await;
 
         let nonterminal = codex_report(
             "turn/completed",
@@ -751,7 +963,7 @@ mod tests {
             }),
         )
         .await;
-        runtime.handle_terminal_push(&nonterminal, true, None);
+        runtime.handle_terminal_push(&nonterminal, true, None).await;
 
         let unsafe_turn = codex_report(
             "turn/completed",
@@ -761,7 +973,7 @@ mod tests {
             }),
         )
         .await;
-        runtime.handle_terminal_push(&unsafe_turn, true, None);
+        runtime.handle_terminal_push(&unsafe_turn, true, None).await;
 
         let stale_completion = codex_report(
             "turn/completed",
@@ -771,7 +983,9 @@ mod tests {
             }),
         )
         .await;
-        runtime.handle_terminal_push(&stale_completion, false, None);
+        runtime
+            .handle_terminal_push(&stale_completion, false, None)
+            .await;
         assert!(deliveries.try_recv().is_err());
     }
 

@@ -83,7 +83,7 @@ impl TaskRuntime {
         let message = sender.prompt(status.message());
 
         match self
-            .submit_agent_prompt(task, &message, &Default::default())
+            .submit_agent_prompt(task, &message, &Default::default(), false)
             .await
         {
             Ok(accepted) => Delivery::Accepted {

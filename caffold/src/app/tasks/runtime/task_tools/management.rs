@@ -76,6 +76,11 @@ impl TaskRuntime {
                 .map_err(|e| e.to_string())?
                 .map(|v| v.to_string());
             }
+            TaskManagementCall::NotifyUser { message } => {
+                let push = self.push.as_ref().ok_or("Web Push is unavailable.")?;
+                let queued = push.notify_user(&managed.task_id, message)?;
+                Ok(json!({"queued": queued}))
+            }
             TaskManagementCall::ChangeMembership { action, task_id } => {
                 if !bots::is_bot(&self.task_store, caller)
                     .await
