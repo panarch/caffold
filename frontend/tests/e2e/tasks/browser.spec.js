@@ -32,6 +32,7 @@ const request = {
   keypad: false,
 };
 
+const portalViewport = { width: 1000, height: 650 };
 const portal = readFileSync(
   new URL("../fixtures/browser-portal.html", import.meta.url),
   "utf8",
@@ -39,7 +40,7 @@ const portal = readFileSync(
 
 async function openPortal(context, mode = "") {
   const site = await context.newPage();
-  await site.setViewportSize({ width: 1000, height: 650 });
+  await site.setViewportSize(portalViewport);
   await site.route(origin + "/**", (route) =>
     route.fulfill({ contentType: "text/html; charset=utf-8", body: portal }),
   );
@@ -57,6 +58,17 @@ async function siteFrame(context, mode = "") {
   );
   await site.close();
   return frame;
+}
+
+// Password dialog tests that use a single frame can encode it directly
+// without depending on a screenshot of a second page.
+async function blankFrame(page) {
+  return page.evaluate(({ width, height }) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    return canvas.toDataURL("image/jpeg").split(",")[1];
+  }, portalViewport);
 }
 
 const taskId = "browser-portal";
@@ -983,9 +995,9 @@ test(
 test(
   "resumes the ordinary stream as soon as the submission confirms delivery",
   { tag: "@server-steady" },
-  async ({ page, context }) => {
+  async ({ page }) => {
     const detail = await installBrowserTask(page, "en");
-    const data = await siteFrame(context);
+    const data = await blankFrame(page);
     await page.routeWebSocket(`**/api${browserPath}/stream*`, (socket) => {
       const query = new URL(socket.url()).searchParams;
       const message = {
@@ -1111,9 +1123,9 @@ test(
 test(
   "Escape leaves the password field for dialog Action Hints and closes the dialog from a button",
   { tag: ["@server-steady", "@webkit"] },
-  async ({ page, context }) => {
+  async ({ page }) => {
     const detail = await installBrowserTask(page, "en");
-    const data = await siteFrame(context);
+    const data = await blankFrame(page);
     const frame = { kind: "frame", origin, data, request };
     await installStream(page, frame);
 
@@ -1157,9 +1169,9 @@ test(
 test(
   "a password suggestion left open outside the app keeps the viewer and dialog hints usable",
   { tag: ["@server-steady", "@webkit"] },
-  async ({ page, context }) => {
+  async ({ page }) => {
     const detail = await installBrowserTask(page, "en");
-    const data = await siteFrame(context);
+    const data = await blankFrame(page);
     const frame = { kind: "frame", origin, data, request };
     await installStream(page, frame);
 
@@ -1367,9 +1379,9 @@ test(
 test(
   "an unconfirmed password submission clears the field and disables resubmission",
   { tag: "@server-steady" },
-  async ({ page, context }) => {
+  async ({ page }) => {
     const detail = await installBrowserTask(page, "en");
-    const data = await siteFrame(context);
+    const data = await blankFrame(page);
     const frame = { kind: "frame", origin, data, request };
     await installStream(page, frame);
     await page.route(`**/api${browserPath}/requests/${id}`, (route) =>
