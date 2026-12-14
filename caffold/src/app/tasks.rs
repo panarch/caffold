@@ -468,7 +468,9 @@ pub(in crate::app::tasks) mod test_support {
             http_mcp::McpSessionSigner,
         },
         fs::RootedFs,
-        task_store::{CheckoutAnchor, ManagedWorktree, ManagedWorktreeState, TaskStore},
+        task_store::{
+            CheckoutAnchor, ManagedWorktree, ManagedWorktreeState, PushSubscriptionInput, TaskStore,
+        },
     };
 
     const MOCK_METHOD_WAIT_TIMEOUT: Duration = Duration::from_secs(2);
@@ -734,6 +736,19 @@ pub(in crate::app::tasks) mod test_support {
                 updated_at_ms: 1,
             })
             .unwrap();
+    }
+
+    /// One installation subscribed to this Caffold, so that a terminal turn
+    /// has somewhere to be delivered.
+    pub(super) fn subscribed_installation() -> PushSubscriptionInput {
+        PushSubscriptionInput {
+            client_id: "00000000-0000-4000-8000-000000000001".to_owned(),
+            installation_label: "Chrome on macOS · 00000000".to_owned(),
+            endpoint: "https://push.example.test/subscription".to_owned(),
+            p256dh: "test-public-key".to_owned(),
+            auth: "test-auth".to_owned(),
+            expiration_time_ms: None,
+        }
     }
 
     /// Decode a Codex notification into its final session report.

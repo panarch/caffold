@@ -70,6 +70,14 @@ Keeping these rules in the canonical session makes delivery independent of
 provider ordering details. Known terminal replays, stale runtime generations,
 non-terminal updates, and completions for an older turn while a newer turn is
 active are rejected. The runtime maps only the three terminal statuses.
+
+The runtime shares an in-memory set of muted (Task ID, turn ID) pairs.
+Accepting a [worktree follow-up](worktree-lifecycle.md) adds the preparation
+turn to the set. Canceling the follow-up or failing to start it does not
+restore the notice. The first current terminal transition removes the pair
+and skips delivery only for a successful completion. If the event is lost,
+the entry can remain until the server restarts.
+
 On completion, the session can attach a finished assistant
 message that the current connection reported as final for the same turn. The
 server can use a final message that arrives after it reconnects to a running

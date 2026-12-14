@@ -113,6 +113,10 @@ impl TaskRuntime {
             );
             return;
         }
+        let muted = self.completion_push_mutes.take(&event.thread_id, &turn.id);
+        if muted && turn.status == TurnStatus::Completed {
+            return;
+        }
         let Some(push) = self.push.as_ref() else {
             return;
         };
@@ -170,12 +174,12 @@ mod tests {
         push::PushService,
         runtime::test_runtime_with_store,
         sessions::TaskSessions,
-        test_support::{active_codex_resume, codex_report},
+        test_support::{active_codex_resume, codex_report, subscribed_installation},
         worktrees::ManagedWorktrees,
     };
     use crate::app::terminal::TaskTerminals;
     use crate::fs::RootedFs;
-    use crate::task_store::{ManagedTask, PushSubscriptionInput, RunBy, TaskStore};
+    use crate::task_store::{ManagedTask, RunBy, TaskStore};
     use serde_json::{Value as JsonValue, json};
     use tokio::sync::broadcast;
 
@@ -214,19 +218,6 @@ mod tests {
             .with_lifecycle(lifecycle),
             list_events,
         )
-    }
-
-    /// One installation subscribed to this Caffold, so that a terminal turn
-    /// has somewhere to be delivered.
-    fn subscribed_installation() -> PushSubscriptionInput {
-        PushSubscriptionInput {
-            client_id: "00000000-0000-4000-8000-000000000001".to_owned(),
-            installation_label: "Chrome on macOS · 00000000".to_owned(),
-            endpoint: "https://push.example.test/subscription".to_owned(),
-            p256dh: "test-public-key".to_owned(),
-            auth: "test-auth".to_owned(),
-            expiration_time_ms: None,
-        }
     }
 
     #[tokio::test]
@@ -340,6 +331,57 @@ mod tests {
         let payload: JsonValue = serde_json::from_slice(&delivery.payload).unwrap();
         assert_eq!(payload["taskName"], "The name Caffold keeps");
         assert!(payload.get("answerPreview").is_none());
+    }
+
+    #[tokio::test]
+    async fn only_successful_completion_skips_delivery_for_a_muted_turn() {
+        let store = TaskStore::memory().unwrap();
+        let task = "managed";
+        store
+            .claim(
+                ManagedTask::new(task, RunBy::Codex, None, None, None),
+                1_000,
+            )
+            .unwrap();
+        store
+            .upsert_push_installation(subscribed_installation(), 1_000)
+            .unwrap();
+        let (push, mut deliveries) = PushService::test_channel(store.clone());
+        let runtime = test_runtime_with_store(TaskEvents::default(), store).with_push_service(push);
+        let completed = codex_report(
+            "turn/completed",
+            json!({"threadId": task, "turn": {"id": "quiet", "status": "completed"}}),
+        )
+        .await;
+        runtime.completion_push_mutes.mute(task, "quiet");
+        runtime.handle_terminal_push(&completed, true, Some("Done"));
+        assert!(deliveries.try_recv().is_err());
+        assert!(!runtime.completion_push_mutes.take(task, "quiet"));
+
+        let failed = codex_report(
+            "turn/completed",
+            json!({"threadId": task, "turn": {"id": "error", "status": "failed"}}),
+        )
+        .await;
+        runtime.completion_push_mutes.mute(task, "error");
+        runtime.handle_terminal_push(&failed, true, None);
+        let delivery = deliveries.try_recv().unwrap();
+        let payload: JsonValue = serde_json::from_slice(&delivery.payload).unwrap();
+        assert_eq!(payload["status"], "failed");
+        assert!(!runtime.completion_push_mutes.take(task, "error"));
+
+        let interrupted = codex_report(
+            "turn/completed",
+            json!({"threadId": task, "turn": {"id": "stopped", "status": "interrupted"}}),
+        )
+        .await;
+        runtime.completion_push_mutes.mute(task, "stopped");
+        runtime.handle_terminal_push(&interrupted, true, None);
+        let delivery = deliveries.try_recv().unwrap();
+        let payload: JsonValue = serde_json::from_slice(&delivery.payload).unwrap();
+        assert_eq!(payload["status"], "interrupted");
+        assert!(!runtime.completion_push_mutes.take(task, "stopped"));
+        assert!(deliveries.try_recv().is_err());
     }
 
     #[tokio::test]

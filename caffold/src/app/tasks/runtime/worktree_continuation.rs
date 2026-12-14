@@ -183,6 +183,7 @@ impl TaskRuntime {
                         },
                     },
                 );
+                self.completion_push_mutes.mute(task, turn_id);
                 Ok(id)
             })
             .await
@@ -624,6 +625,33 @@ mod tests {
             },
         );
         id
+    }
+
+    #[tokio::test]
+    async fn cancelling_a_reserved_follow_up_keeps_the_preparation_turn_muted() {
+        use crate::agent::codex::{CodexThreadClient, MockCodexResponse};
+        use crate::app::tasks::test_support::active_codex_resume;
+
+        let runtime = test_runtime(TaskStore::memory().unwrap());
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/resume",
+            active_codex_resume("task"),
+        )]);
+        runtime
+            .sessions
+            .ensure_subscribed(&client.driver(), 1, "task")
+            .await
+            .unwrap();
+        let origin = runtime.observe_continuation_origin("task", 1, false);
+        runtime.settle_continuation_origin("task", origin, Some("turn-active"));
+        let isolation = runtime
+            .reserve_worktree_isolation("task", Some(origin), Some("Write the plan.".into()))
+            .await
+            .unwrap();
+
+        assert!(runtime.stop_worktree_continuation("task"));
+        drop(isolation);
+        assert!(runtime.completion_push_mutes.take("task", "turn-active"));
     }
 
     #[test]

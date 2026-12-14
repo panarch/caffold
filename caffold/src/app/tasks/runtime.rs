@@ -33,12 +33,14 @@ use crate::{
 
 mod agent_options;
 mod bridge;
+mod completion_push;
 mod prompt;
 mod server_requests;
 mod task_tools;
 mod worktree_continuation;
 
 pub(in crate::app::tasks) use agent_options::{AgentInstallationsPayload, AgentModelsPayload};
+use completion_push::CompletionPushMutes;
 pub(in crate::app::tasks) use prompt::{PromptInput, PromptSource, SubmissionError};
 use server_requests::PendingApproval;
 pub(in crate::app::tasks) use worktree_continuation::WorktreeContinuationStatus;
@@ -62,6 +64,7 @@ pub(in crate::app::tasks) struct TaskRuntime {
     fs: Option<Arc<RootedFs>>,
     lifecycle: Option<TaskLifecycle>,
     push: Option<PushService>,
+    completion_push_mutes: CompletionPushMutes,
     pub(super) browser: Option<BrowserUse>,
     /// Who answers a permission request before a person is asked to.
     permission_reviewer: Option<PermissionReviewer>,
@@ -345,6 +348,7 @@ impl TaskRuntime {
             fs: None,
             lifecycle: None,
             push: None,
+            completion_push_mutes: CompletionPushMutes::default(),
             approvals: Arc::new(Mutex::new(HashMap::new())),
             pending_claude_moves: Arc::new(Mutex::new(HashMap::new())),
             continuations: Arc::default(),
