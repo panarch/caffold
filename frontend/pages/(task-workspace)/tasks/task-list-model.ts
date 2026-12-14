@@ -141,8 +141,8 @@ export function taskWorktreeLabel(
 
 // The Tasks with `task` first in place of any it replaces.
 export function upsertTask(tasks: ArchivedTask[], task: ArchivedTask) {
-  const threadId = taskIdOf(task);
-  const existing = tasks.filter((entry) => taskIdOf(entry) !== threadId);
+  const taskId = taskIdOf(task);
+  const existing = tasks.filter((entry) => taskIdOf(entry) !== taskId);
   existing.unshift(task);
   return existing;
 }

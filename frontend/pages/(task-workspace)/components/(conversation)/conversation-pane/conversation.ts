@@ -18,16 +18,16 @@ interface RetainedConversation {
 export class TaskConversations {
   private readonly byThread = new Map<string, RetainedConversation>();
 
-  events(threadId: string) {
-    return this.byThread.get(threadId)?.events ?? [];
+  events(taskId: string) {
+    return this.byThread.get(taskId)?.events ?? [];
   }
 
-  setEvents(threadId: string, events: TaskEvent[]) {
-    retainEvents(this.forTask(threadId), events);
+  setEvents(taskId: string, events: TaskEvent[]) {
+    retainEvents(this.forTask(taskId), events);
   }
 
-  resetRevision(threadId: string) {
-    this.byThread.get(threadId)?.projection.reset();
+  resetRevision(taskId: string) {
+    this.byThread.get(taskId)?.projection.reset();
   }
 
   applySnapshot(detail: TaskDetail) {
@@ -40,10 +40,10 @@ export class TaskConversations {
   }
 
   applyEvent(message: TaskEventMessage) {
-    const { threadId, event, fileLinks, eventRevision } = message;
-    if (!event || event.threadId !== threadId) return null;
+    const { threadId: taskId, event, fileLinks, eventRevision } = message;
+    if (!event || event.threadId !== taskId) return null;
     const entry = withEventFileLinks(event, fileLinks);
-    const conversation = this.forTask(threadId);
+    const conversation = this.forTask(taskId);
     const events = conversation.projection.delta(
       conversation.events,
       entry,
@@ -54,11 +54,11 @@ export class TaskConversations {
     return entry;
   }
 
-  private forTask(threadId: string) {
-    let conversation = this.byThread.get(threadId);
+  private forTask(taskId: string) {
+    let conversation = this.byThread.get(taskId);
     if (!conversation) {
       conversation = { events: [], projection: new ConversationProjection() };
-      this.byThread.set(threadId, conversation);
+      this.byThread.set(taskId, conversation);
     }
     return conversation;
   }

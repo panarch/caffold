@@ -13,9 +13,9 @@ use crate::{
 /// The record of an active Task, or the refusal saying where it is instead.
 pub(in crate::app::tasks) async fn active_record(
     store: &TaskStore,
-    thread_id: &str,
+    task_id: &str,
 ) -> Result<ManagedTask, ApiError> {
-    match find(store, thread_id).await? {
+    match find(store, task_id).await? {
         Some(managed) if managed.archived_at_ms.is_none() => Ok(managed),
         found => Err(refusal(found.as_ref())),
     }
@@ -24,9 +24,9 @@ pub(in crate::app::tasks) async fn active_record(
 /// The record of an archived Task, or the refusal saying where it is instead.
 pub(in crate::app::tasks) async fn archived_record(
     store: &TaskStore,
-    thread_id: &str,
+    task_id: &str,
 ) -> Result<ManagedTask, ApiError> {
-    match find(store, thread_id).await? {
+    match find(store, task_id).await? {
         Some(managed) if managed.archived_at_ms.is_some() => Ok(managed),
         found => Err(refusal(found.as_ref())),
     }
@@ -34,8 +34,8 @@ pub(in crate::app::tasks) async fn archived_record(
 
 /// The refusal for a request whose Task left the list it needed while the
 /// request ran, saying where the Task is now.
-pub(in crate::app::tasks) async fn moved_refusal(store: &TaskStore, thread_id: &str) -> ApiError {
-    match find(store, thread_id).await {
+pub(in crate::app::tasks) async fn moved_refusal(store: &TaskStore, task_id: &str) -> ApiError {
+    match find(store, task_id).await {
         Ok(found) => refusal(found.as_ref()),
         Err(error) => error,
     }
@@ -60,10 +60,10 @@ pub(in crate::app::tasks) fn refusal(found: Option<&ManagedTask>) -> ApiError {
     }
 }
 
-async fn find(store: &TaskStore, thread_id: &str) -> Result<Option<ManagedTask>, ApiError> {
+async fn find(store: &TaskStore, task_id: &str) -> Result<Option<ManagedTask>, ApiError> {
     let store = store.clone();
-    let thread_id = thread_id.to_string();
-    tokio::task::spawn_blocking(move || store.find(&thread_id))
+    let task_id = task_id.to_string();
+    tokio::task::spawn_blocking(move || store.find(&task_id))
         .await
         .map_err(|error| ApiError::Internal(format!("task store worker failed: {error}")))?
         .map_err(|error| ApiError::Internal(error.to_string()))

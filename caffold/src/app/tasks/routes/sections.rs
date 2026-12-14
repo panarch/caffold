@@ -71,8 +71,8 @@ async fn reconnect_owned(
     }
     for thread in &plan.active_threads {
         let store = state.task_store.clone();
-        let thread_id = thread.clone();
-        let managed = tokio::task::spawn_blocking(move || store.get(&thread_id))
+        let task_id = thread.clone();
+        let managed = tokio::task::spawn_blocking(move || store.get(&task_id))
             .await
             .map_err(task_store_join_error)?
             .map_err(task_store_api_error)?
@@ -190,12 +190,10 @@ async fn reconnect_active_task(
         }
     } else {
         let directories = state.section_directories.clone();
-        let thread_id = thread.clone();
-        tokio::task::spawn_blocking(move || {
-            directories.reconnect_active_worktree(&plan, &thread_id)
-        })
-        .await
-        .map_err(task_store_join_error)??;
+        let task_id = thread.clone();
+        tokio::task::spawn_blocking(move || directories.reconnect_active_worktree(&plan, &task_id))
+            .await
+            .map_err(task_store_join_error)??;
     }
     drop(viewer);
     Ok(())

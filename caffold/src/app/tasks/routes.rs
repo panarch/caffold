@@ -365,12 +365,12 @@ pub(super) async fn test_wait_for_task_list_refresh(events: TaskListEvents) {
 #[cfg(test)]
 pub(super) async fn test_task_detail(
     state: TaskState,
-    thread_id: String,
+    task_id: String,
     cursor: Option<String>,
 ) -> Result<Json<TaskDetailResponse>, ApiError> {
     task_detail(
         State(state),
-        AxumPath(thread_id),
+        AxumPath(task_id),
         Query(TaskDetailQuery { cursor }),
     )
     .await
@@ -379,9 +379,9 @@ pub(super) async fn test_task_detail(
 #[cfg(test)]
 pub(super) async fn test_task_stream(
     state: TaskState,
-    thread_id: String,
+    task_id: String,
 ) -> Result<DetailLiveStream, ApiError> {
-    state.detail.stream(&thread_id).await
+    state.detail.stream(&task_id).await
 }
 
 #[cfg(test)]
@@ -397,15 +397,15 @@ pub(super) async fn test_claim_task(state: &TaskState, task: &TaskRecord) -> Res
 #[cfg(test)]
 pub(super) async fn test_store_get(
     state: &TaskState,
-    thread_id: &str,
+    task_id: &str,
 ) -> Result<Option<ManagedTask>, ApiError> {
-    task_store_get(state, thread_id).await
+    task_store_get(state, task_id).await
 }
 
 #[cfg(test)]
 pub(super) async fn test_store_update_composer_settings(
     state: &TaskState,
-    thread_id: &str,
+    task_id: &str,
     model: Option<&str>,
     reasoning_effort: Option<&str>,
     speed: &str,
@@ -413,7 +413,7 @@ pub(super) async fn test_store_update_composer_settings(
 ) -> Result<Option<ManagedTask>, ApiError> {
     task_store_update_composer_settings(
         state,
-        thread_id,
+        task_id,
         model,
         reasoning_effort,
         speed,
@@ -507,7 +507,7 @@ pub(super) mod test_support {
 
     pub(super) fn claim_cached_active(
         state: &TaskState,
-        thread_id: &str,
+        task_id: &str,
         display_name: &str,
         recency_ms: u64,
         section_id: &str,
@@ -524,7 +524,7 @@ pub(super) mod test_support {
                 };
                 tables.upsert_managed_section(&section)?;
                 tables.claim_managed_task_at_top(
-                    ManagedTask::new(thread_id, RunBy::Codex, Some(recency_ms), None, None),
+                    ManagedTask::new(task_id, RunBy::Codex, Some(recency_ms), None, None),
                     display_name,
                     &section.section_id,
                     recency_ms,

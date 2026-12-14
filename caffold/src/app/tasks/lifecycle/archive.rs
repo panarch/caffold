@@ -19,15 +19,14 @@ impl TaskLifecycle {
     pub(in crate::app::tasks) async fn archive_task(
         &self,
         runtime: &TaskRuntime,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<ArchivedTaskRecord, ApiError> {
-        bots::require_regular(&self.store, thread_id).await?;
-        active_record(&self.store, thread_id).await?;
+        bots::require_regular(&self.store, task_id).await?;
+        active_record(&self.store, task_id).await?;
 
-        let _mutation = self.sessions.reserve_mutation(thread_id).await;
-        let managed = active_record(&self.store, thread_id).await?;
-        self.preflight_archive_worktree(thread_id.to_owned())
-            .await?;
+        let _mutation = self.sessions.reserve_mutation(task_id).await;
+        let managed = active_record(&self.store, task_id).await?;
+        self.preflight_archive_worktree(task_id.to_owned()).await?;
 
         let driver = match runtime
             .resolve_task_agent(&managed)
@@ -37,7 +36,7 @@ impl TaskLifecycle {
             Ok(agent) => Some(agent.driver()),
             Err(error) => {
                 eprintln!(
-                    "failed to acquire the provider while archiving Task {thread_id}; continuing with Caffold archive: {error}"
+                    "failed to acquire the provider while archiving Task {task_id}; continuing with Caffold archive: {error}"
                 );
                 None
             }
@@ -64,7 +63,7 @@ impl TaskLifecycle {
                 }
                 Err(error) => {
                     eprintln!(
-                        "failed to describe the provider conversation while archiving Task {thread_id}; continuing with Caffold archive: {error}"
+                        "failed to describe the provider conversation while archiving Task {task_id}; continuing with Caffold archive: {error}"
                     );
                     None
                 }
@@ -72,73 +71,61 @@ impl TaskLifecycle {
             None => None,
         };
 
-        self.preflight_archive_worktree(thread_id.to_owned())
-            .await?;
-        self.close_terminal(thread_id);
-        let provider_archived = archive_provider(driver.as_ref(), thread_id).await?;
-        let worktree = match self.archive_worktree(thread_id.to_owned()).await {
+        self.preflight_archive_worktree(task_id.to_owned()).await?;
+        self.close_terminal(task_id);
+        let provider_archived = archive_provider(driver.as_ref(), task_id).await?;
+        let worktree = match self.archive_worktree(task_id.to_owned()).await {
             Ok(worktree) => worktree,
             Err(error) => {
-                rollback_provider_archive(driver.as_ref(), thread_id, provider_archived).await;
+                rollback_provider_archive(driver.as_ref(), task_id, provider_archived).await;
                 return Err(error);
             }
         };
-        let archived = match self.archive_record(thread_id).await {
+        let archived = match self.archive_record(task_id).await {
             Ok(Some(archived)) => archived,
             Ok(None) => {
-                self.rollback_task_archive(
-                    driver.as_ref(),
-                    thread_id,
-                    provider_archived,
-                    &worktree,
-                )
-                .await;
-                return Err(moved_refusal(&self.store, thread_id).await);
+                self.rollback_task_archive(driver.as_ref(), task_id, provider_archived, &worktree)
+                    .await;
+                return Err(moved_refusal(&self.store, task_id).await);
             }
             Err(error) => {
-                self.rollback_task_archive(
-                    driver.as_ref(),
-                    thread_id,
-                    provider_archived,
-                    &worktree,
-                )
-                .await;
+                self.rollback_task_archive(driver.as_ref(), task_id, provider_archived, &worktree)
+                    .await;
                 return Err(error);
             }
         };
 
-        self.sessions.forget_thread(thread_id).await;
-        self.notify_task_removed(runtime, thread_id, "archived")
-            .await;
+        self.sessions.forget_thread(task_id).await;
+        self.notify_task_removed(runtime, task_id, "archived").await;
         Ok(task.unwrap_or_else(|| ArchivedTaskRecord::unavailable(&archived)))
     }
 
     pub(in crate::app::tasks) async fn restore_task(
         &self,
         runtime: &TaskRuntime,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<(ActiveTask, ActiveTaskTopPlacement), ApiError> {
-        bots::require_regular(&self.store, thread_id).await?;
-        let _mutation = self.sessions.reserve_mutation(thread_id).await;
-        let archived = archived_record(&self.store, thread_id).await?;
+        bots::require_regular(&self.store, task_id).await?;
+        let _mutation = self.sessions.reserve_mutation(task_id).await;
+        let archived = archived_record(&self.store, task_id).await?;
         let ready = self
             .worktrees
-            .preflight_restore(thread_id.to_owned())
+            .preflight_restore(task_id.to_owned())
             .await
             .map_err(worktree_api_error)?;
 
         let agent = runtime.agent_for(&archived).await?;
         let driver = agent.driver();
         let (restored, took_it_back_out) = driver
-            .restore_conversation(thread_id, ready.is_some())
+            .restore_conversation(task_id, ready.is_some())
             .await?;
         let worktree = if let Some(record) = ready {
             RestoreOutcome::AlreadyReady(record)
         } else {
-            match self.restore_worktree(thread_id.to_owned()).await {
+            match self.restore_worktree(task_id.to_owned()).await {
                 Ok(worktree) => worktree,
                 Err(error) => {
-                    rollback_restored_conversation(&driver, thread_id, took_it_back_out).await;
+                    rollback_restored_conversation(&driver, task_id, took_it_back_out).await;
                     return Err(error);
                 }
             }
@@ -151,22 +138,22 @@ impl TaskLifecycle {
                     .await;
                 Some(conversation)
             }
-            None => driver.describe(thread_id).await?,
+            None => driver.describe(task_id).await?,
         };
         let mut task = match described {
             Some(conversation) => {
-                if conversation.id != thread_id {
+                if conversation.id != task_id {
                     return Err(AgentError::Failed(format!(
-                        "The agent returned a different conversation while restoring Task {thread_id}."
+                        "The agent returned a different conversation while restoring Task {task_id}."
                     )).into());
                 }
                 managed_task_record(&self.fs, &self.store, conversation)?
             }
             None => {
                 // A dormant session can have a retained transcript and no live observation.
-                if !driver.conversation_exists(thread_id).await? {
+                if !driver.conversation_exists(task_id).await? {
                     return Err(AgentError::ConversationGone(format!(
-                        "the agent no longer has conversation {thread_id}"
+                        "the agent no longer has conversation {task_id}"
                     ))
                     .into());
                 }
@@ -178,7 +165,7 @@ impl TaskLifecycle {
         if let RestoreOutcome::AlreadyReady(expected) = &worktree {
             let current = self
                 .worktrees
-                .preflight_restore(thread_id.to_owned())
+                .preflight_restore(task_id.to_owned())
                 .await
                 .map_err(worktree_api_error)?;
             if current.as_ref() != Some(expected) {
@@ -191,12 +178,12 @@ impl TaskLifecycle {
         let placement = match self.restore_active_task(&task).await {
             Ok(Some(placement)) => placement,
             Ok(None) => {
-                self.rollback_task_restore(&driver, thread_id, took_it_back_out, &worktree)
+                self.rollback_task_restore(&driver, task_id, took_it_back_out, &worktree)
                     .await;
-                return Err(moved_refusal(&self.store, thread_id).await);
+                return Err(moved_refusal(&self.store, task_id).await);
             }
             Err(error) => {
-                self.rollback_task_restore(&driver, thread_id, took_it_back_out, &worktree)
+                self.rollback_task_restore(&driver, task_id, took_it_back_out, &worktree)
                     .await;
                 return Err(error);
             }
@@ -214,11 +201,11 @@ impl TaskLifecycle {
 
     pub(in crate::app::tasks) async fn archive_record(
         &self,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<Option<ManagedTask>, ApiError> {
         let store = self.store.clone();
-        let thread_id = thread_id.to_string();
-        tokio::task::spawn_blocking(move || store.archive(&thread_id, now_ms()))
+        let task_id = task_id.to_string();
+        tokio::task::spawn_blocking(move || store.archive(&task_id, now_ms()))
             .await
             .map_err(task_store_worker_error)?
             .map_err(|error| ApiError::Internal(error.to_string()))
@@ -227,37 +214,37 @@ impl TaskLifecycle {
     pub(in crate::app::tasks) async fn notify_task_removed(
         &self,
         runtime: &TaskRuntime,
-        thread_id: &str,
+        task_id: &str,
         reason: &'static str,
     ) {
         if let Some(browser) = &runtime.browser {
-            browser.retire(thread_id).await;
+            browser.retire(task_id).await;
         }
 
-        runtime.forget_worktree_continuation(thread_id);
-        self.list_events.remove(thread_id, reason);
+        runtime.forget_worktree_continuation(task_id);
+        self.list_events.remove(task_id, reason);
     }
 
     async fn rollback_task_archive(
         &self,
         driver: Option<&Driver>,
-        thread_id: &str,
+        task_id: &str,
         provider_archived: bool,
         worktree: &ArchiveOutcome,
     ) {
-        rollback_provider_archive(driver, thread_id, provider_archived).await;
-        self.rollback_archived_worktree(thread_id, worktree).await;
+        rollback_provider_archive(driver, task_id, provider_archived).await;
+        self.rollback_archived_worktree(task_id, worktree).await;
     }
 
     async fn rollback_task_restore(
         &self,
         driver: &Driver,
-        thread_id: &str,
+        task_id: &str,
         took_it_back_out: bool,
         worktree: &RestoreOutcome,
     ) {
-        rollback_restored_conversation(driver, thread_id, took_it_back_out).await;
-        self.rollback_restored_worktree(thread_id, worktree).await;
+        rollback_restored_conversation(driver, task_id, took_it_back_out).await;
+        self.rollback_restored_worktree(task_id, worktree).await;
     }
 }
 
@@ -266,16 +253,16 @@ pub(in crate::app::tasks) fn blocks_archive(conversation: &Conversation) -> bool
         || conversation.background_work.blocks_archive()
 }
 
-async fn archive_provider(driver: Option<&Driver>, thread_id: &str) -> Result<bool, ApiError> {
+async fn archive_provider(driver: Option<&Driver>, task_id: &str) -> Result<bool, ApiError> {
     let Some(driver) = driver else {
         return Ok(false);
     };
-    match driver.archive_conversation(thread_id).await {
+    match driver.archive_conversation(task_id).await {
         Ok(()) => Ok(true),
         Err(error) if driver.requires_confirmed_archive() => Err(error.into()),
         Err(error) => {
             eprintln!(
-                "failed to archive the provider conversation for Task {thread_id}; continuing with Caffold archive: {error}"
+                "failed to archive the provider conversation for Task {task_id}; continuing with Caffold archive: {error}"
             );
             Ok(false)
         }
@@ -284,7 +271,7 @@ async fn archive_provider(driver: Option<&Driver>, thread_id: &str) -> Result<bo
 
 async fn rollback_provider_archive(
     driver: Option<&Driver>,
-    thread_id: &str,
+    task_id: &str,
     provider_archived: bool,
 ) {
     if !provider_archived {
@@ -293,7 +280,7 @@ async fn rollback_provider_archive(
     let Some(driver) = driver else {
         return;
     };
-    if let Err(error) = driver.restore_conversation(thread_id, false).await {
+    if let Err(error) = driver.restore_conversation(task_id, false).await {
         eprintln!("failed to take a conversation back out while rolling back archive: {error}");
     }
 }
@@ -304,11 +291,11 @@ async fn rollback_provider_archive(
 /// has none the restore did nothing to the agent, and undoing it by closing the
 /// session would end a process the restore never started — a destructive undo
 /// of something inert.
-async fn rollback_restored_conversation(driver: &Driver, thread_id: &str, took_it_back_out: bool) {
+async fn rollback_restored_conversation(driver: &Driver, task_id: &str, took_it_back_out: bool) {
     if !took_it_back_out {
         return;
     }
-    if let Err(error) = driver.archive_conversation(thread_id).await {
+    if let Err(error) = driver.archive_conversation(task_id).await {
         eprintln!("failed to put a conversation back while rolling back restore: {error}");
     }
 }

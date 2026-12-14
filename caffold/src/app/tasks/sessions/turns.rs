@@ -17,19 +17,18 @@ impl TaskSessions {
         &self,
         driver: &Driver,
         generation: u64,
-        thread_id: &str,
+        task_id: &str,
         cursor: &TaskHistoryCursor,
         limit: usize,
     ) -> Result<(SessionSnapshot, TaskHistoryPage), AgentError> {
-        self.ensure_subscribed(driver, generation, thread_id)
-            .await?;
-        let entry = self.entry(thread_id).await;
+        self.ensure_subscribed(driver, generation, task_id).await?;
+        let entry = self.entry(task_id).await;
         let key = {
             let state = entry.state.lock().await;
             if state.generation != generation || state.lifecycle != SessionLifecycle::Subscribed {
-                return Err(history_connection_changed(thread_id));
+                return Err(history_connection_changed(task_id));
             }
-            if let Some(history) = state.events.cached_history_page(thread_id, cursor) {
+            if let Some(history) = state.events.cached_history_page(task_id, cursor) {
                 return Ok((snapshot(&state), history));
             }
             HistoryKey {
@@ -44,9 +43,9 @@ impl TaskSessions {
             if !pending.contains_key(&key) {
                 let state = entry.state.lock().await;
                 if !state.same_observation(key.generation, key.epoch) {
-                    return Err(history_connection_changed(thread_id));
+                    return Err(history_connection_changed(task_id));
                 }
-                if let Some(history) = state.events.cached_history_page(thread_id, cursor) {
+                if let Some(history) = state.events.cached_history_page(task_id, cursor) {
                     return Ok((snapshot(&state), history));
                 }
             }
@@ -58,13 +57,13 @@ impl TaskSessions {
                     let sessions = self.clone();
                     let entry = entry.clone();
                     let driver = driver.clone();
-                    let thread_id = thread_id.to_string();
+                    let task_id = task_id.to_string();
                     let key = key.clone();
                     // A departing HTTP consumer does not cancel another viewer's
                     // read or leave an already issued provider RPC to be repeated.
                     tokio::spawn(async move {
-                        let _request = sessions.reserve_request(&thread_id).await;
-                        let result = read_native_history(&entry, &driver, &thread_id, &key).await;
+                        let _request = sessions.reserve_request(&task_id).await;
+                        let result = read_native_history(&entry, &driver, &task_id, &key).await;
                         // Retire the slot before waking consumers: an immediate
                         // explicit retry must not subscribe to the completed error.
                         entry.history_reads.pending.lock().await.remove(&key);
@@ -85,7 +84,7 @@ impl TaskSessions {
         if !state.same_observation(key.generation, key.epoch)
             || state.lifecycle != SessionLifecycle::Subscribed
         {
-            return Err(history_connection_changed(thread_id));
+            return Err(history_connection_changed(task_id));
         }
         let start = match cursor.turn_id.as_ref() {
             Some(id) => page
@@ -103,7 +102,7 @@ impl TaskSessions {
         // A concurrent trim cannot erase the already captured read response.
         let history = state
             .events
-            .cached_history_page(thread_id, cursor)
+            .cached_history_page(task_id, cursor)
             .unwrap_or_else(|| {
                 let mut history = page.history.clone();
                 if start > 0 {
@@ -123,8 +122,8 @@ impl TaskSessions {
     /// Claude can answer a message the stream showed inside a turn in a later
     /// turn of its own instead, and then only its transcript says what the
     /// first turn holds. The next read of the latest turns applies it.
-    pub(in crate::app::tasks) fn release_live_turn(&self, thread_id: &str, turn_id: &str) {
-        self.events.release_live_turn(thread_id, turn_id);
+    pub(in crate::app::tasks) fn release_live_turn(&self, task_id: &str, turn_id: &str) {
+        self.events.release_live_turn(task_id, turn_id);
     }
 
     /// Re-read the latest canonical turns for a session already being shown.
@@ -136,9 +135,9 @@ impl TaskSessions {
     pub(in crate::app::tasks) async fn refresh_latest_turns(
         &self,
         generation: u64,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<Option<SessionSnapshot>, AgentError> {
-        let Some(entry) = self.existing_entry(thread_id).await else {
+        let Some(entry) = self.existing_entry(task_id).await else {
             return Ok(None);
         };
         let _operation = entry.operation.lock().await;
@@ -157,7 +156,7 @@ impl TaskSessions {
         };
 
         let latest = match driver
-            .read_turns(thread_id, None, INITIAL_TURNS_PAGE_SIZE)
+            .read_turns(task_id, None, INITIAL_TURNS_PAGE_SIZE)
             .await
         {
             Ok(latest) => latest,
@@ -230,7 +229,7 @@ struct HistoryRead {
 async fn read_native_history(
     entry: &SessionEntry,
     driver: &Driver,
-    thread_id: &str,
+    task_id: &str,
     key: &HistoryKey,
 ) -> Result<Arc<HistoryRead>, AgentError> {
     let base_revision = {
@@ -238,18 +237,18 @@ async fn read_native_history(
         if !state.same_observation(key.generation, key.epoch)
             || state.lifecycle != SessionLifecycle::Subscribed
         {
-            return Err(history_connection_changed(thread_id));
+            return Err(history_connection_changed(task_id));
         }
         state.revision
     };
     let page = driver
-        .read_turns(thread_id, key.cursor.as_deref(), key.limit)
+        .read_turns(task_id, key.cursor.as_deref(), key.limit)
         .await?;
     let state = entry.state.lock().await;
     if !state.same_observation(key.generation, key.epoch)
         || state.lifecycle != SessionLifecycle::Subscribed
     {
-        return Err(history_connection_changed(thread_id));
+        return Err(history_connection_changed(task_id));
     }
     let conversation = state
         .conversation
@@ -265,9 +264,9 @@ async fn read_native_history(
     }))
 }
 
-fn history_connection_changed(thread_id: &str) -> AgentError {
+fn history_connection_changed(task_id: &str) -> AgentError {
     AgentError::Failed(format!(
-        "conversation {thread_id} changed connection while reading its history"
+        "conversation {task_id} changed connection while reading its history"
     ))
 }
 

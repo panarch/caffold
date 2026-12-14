@@ -2343,12 +2343,12 @@ test("routes the single viewport Retry through app-shell foreground recovery", {
 
   const sourceCounts = () =>
     page.evaluate(
-      ({ key, threadId: selectedThreadId }) => ({
+      ({ key, threadId: selectedTaskId }) => ({
         list: window[key].filter((source) =>
           source.url.startsWith("/api/tasks/stream"),
         ).length,
         detail: window[key].filter((source) =>
-          source.url.includes(`/api/tasks/${selectedThreadId}/stream`),
+          source.url.includes(`/api/tasks/${selectedTaskId}/stream`),
         ).length,
       }),
       { key: registryKey, threadId },

@@ -54,10 +54,10 @@ pub(super) async fn list_archived_tasks(
 
 pub(super) async fn task_reference_detail(
     State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
+    AxumPath(task_id): AxumPath<String>,
 ) -> Result<Json<TaskReference>, ApiError> {
     let store = state.task_store;
-    tokio::task::spawn_blocking(move || store.read(|tables| task_reference(tables, &thread_id)))
+    tokio::task::spawn_blocking(move || store.read(|tables| task_reference(tables, &task_id)))
         .await
         .map_err(task_store_join_error)?
         .map(Json)
@@ -69,14 +69,14 @@ pub(super) async fn task_reference_detail(
 /// at the removed cwd. Nonstandard Git directories keep the ordinary fallback.
 async fn archived_repository_path(
     state: &TaskState,
-    thread_id: &str,
+    task_id: &str,
 ) -> Result<Option<String>, ApiError> {
     let store = state.task_store.clone();
     let fs = state.fs.clone();
-    let thread_id = thread_id.to_string();
+    let task_id = task_id.to_string();
     tokio::task::spawn_blocking(move || {
         let worktree = store
-            .worktree_for_task(&thread_id)
+            .worktree_for_task(&task_id)
             .map_err(|error| ApiError::Internal(error.to_string()))?;
         let Some(worktree) =
             worktree.filter(|worktree| worktree.state == ManagedWorktreeState::Archived)

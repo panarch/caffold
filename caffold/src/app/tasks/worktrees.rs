@@ -122,7 +122,7 @@ impl ManagedWorktrees {
     pub(in crate::app::tasks) async fn isolate_current(
         &self,
         source: PathBuf,
-        thread_id: String,
+        task_id: String,
         task_name: String,
         requested_branch: Option<String>,
         base_ref: Option<String>,
@@ -132,7 +132,7 @@ impl ManagedWorktrees {
         tokio::task::spawn_blocking(move || {
             worktrees.isolate_current_blocking(
                 &source,
-                &thread_id,
+                &task_id,
                 &task_name,
                 requested_branch.as_deref(),
                 base_ref.as_deref(),
@@ -145,20 +145,20 @@ impl ManagedWorktrees {
 
     pub(in crate::app::tasks) async fn archive_for_thread(
         &self,
-        thread_id: String,
+        task_id: String,
     ) -> Result<ArchiveOutcome, ManagedWorktreeError> {
         let worktrees = self.clone();
-        tokio::task::spawn_blocking(move || worktrees.archive_blocking(&thread_id))
+        tokio::task::spawn_blocking(move || worktrees.archive_blocking(&task_id))
             .await
             .map_err(|error| ManagedWorktreeError::Worker(error.to_string()))?
     }
 
     pub(in crate::app::tasks) async fn preflight_archive_for_thread(
         &self,
-        thread_id: String,
+        task_id: String,
     ) -> Result<(), ManagedWorktreeError> {
         let worktrees = self.clone();
-        tokio::task::spawn_blocking(move || worktrees.preflight_archive_blocking(&thread_id))
+        tokio::task::spawn_blocking(move || worktrees.preflight_archive_blocking(&task_id))
             .await
             .map_err(|error| ManagedWorktreeError::Worker(error.to_string()))?
     }
@@ -167,11 +167,11 @@ impl ManagedWorktrees {
     /// checkout predates this request and must never be removed on rollback.
     pub(in crate::app::tasks) async fn preflight_restore(
         &self,
-        thread_id: String,
+        task_id: String,
     ) -> Result<Option<ManagedWorktree>, ManagedWorktreeError> {
         let worktrees = self.clone();
         tokio::task::spawn_blocking(move || {
-            let Some(record) = worktrees.store.worktree_for_task(&thread_id)? else {
+            let Some(record) = worktrees.store.worktree_for_task(&task_id)? else {
                 return Ok(None);
             };
             if record.state != ManagedWorktreeState::Ready {
@@ -206,32 +206,32 @@ impl ManagedWorktrees {
 
     pub(in crate::app::tasks) async fn restore_for_thread(
         &self,
-        thread_id: String,
+        task_id: String,
     ) -> Result<RestoreOutcome, ManagedWorktreeError> {
         let worktrees = self.clone();
-        tokio::task::spawn_blocking(move || worktrees.restore_blocking(&thread_id))
+        tokio::task::spawn_blocking(move || worktrees.restore_blocking(&task_id))
             .await
             .map_err(|error| ManagedWorktreeError::Worker(error.to_string()))?
     }
 
     pub(in crate::app::tasks) async fn availability_error(
         &self,
-        thread_id: String,
+        task_id: String,
     ) -> Result<Option<ErrorBody>, ManagedWorktreeError> {
         let worktrees = self.clone();
-        tokio::task::spawn_blocking(move || worktrees.availability_error_blocking(&thread_id))
+        tokio::task::spawn_blocking(move || worktrees.availability_error_blocking(&task_id))
             .await
             .map_err(|error| ManagedWorktreeError::Worker(error.to_string()))?
     }
 
     pub(in crate::app::tasks) async fn preflight_broken_deletion(
         &self,
-        thread_id: String,
+        task_id: String,
         expected_id: String,
     ) -> Result<ManagedWorktree, ManagedWorktreeError> {
         let worktrees = self.clone();
         tokio::task::spawn_blocking(move || {
-            worktrees.broken_deletion_record(&thread_id, &expected_id)
+            worktrees.broken_deletion_record(&task_id, &expected_id)
         })
         .await
         .map_err(|error| ManagedWorktreeError::Worker(error.to_string()))?
@@ -239,12 +239,12 @@ impl ManagedWorktrees {
 
     pub(in crate::app::tasks) async fn delete_broken_files(
         &self,
-        thread_id: String,
+        task_id: String,
         expected_id: String,
     ) -> Result<(), ManagedWorktreeError> {
         let worktrees = self.clone();
         tokio::task::spawn_blocking(move || {
-            let record = worktrees.broken_deletion_record(&thread_id, &expected_id)?;
+            let record = worktrees.broken_deletion_record(&task_id, &expected_id)?;
             let path = worktrees.owned_path(&record)?;
             match std::fs::remove_dir_all(&path) {
                 Ok(()) => {}
@@ -260,12 +260,12 @@ impl ManagedWorktrees {
 
     fn availability_error_blocking(
         &self,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<Option<ErrorBody>, ManagedWorktreeError> {
-        let Some(record) = self.store.worktree_for_task(thread_id)? else {
+        let Some(record) = self.store.worktree_for_task(task_id)? else {
             return Ok(None);
         };
-        if record.state == ManagedWorktreeState::Archived && self.store.get(thread_id)?.is_some() {
+        if record.state == ManagedWorktreeState::Archived && self.store.get(task_id)?.is_some() {
             let (message, actions) = match self.require_absent_archived_path(&record) {
                 Ok(()) => (
                     "The worktree was removed. Archive this task to finish.".to_string(),
@@ -366,10 +366,10 @@ impl ManagedWorktrees {
 
     fn broken_deletion_record(
         &self,
-        thread_id: &str,
+        task_id: &str,
         expected_id: &str,
     ) -> Result<ManagedWorktree, ManagedWorktreeError> {
-        let record = self.store.worktree_for_task(thread_id)?.ok_or_else(|| {
+        let record = self.store.worktree_for_task(task_id)?.ok_or_else(|| {
             ManagedWorktreeError::UnownedPath("Task no longer has a managed worktree".to_string())
         })?;
         if record.worktree_id != expected_id
@@ -382,7 +382,7 @@ impl ManagedWorktrees {
                 "the confirmed worktree has changed".to_string(),
             ));
         }
-        let Some(body) = self.availability_error_blocking(thread_id)? else {
+        let Some(body) = self.availability_error_blocking(task_id)? else {
             return Err(ManagedWorktreeError::Unavailable(Box::new(
                 unavailable_diagnostic(
                     &record,
@@ -405,13 +405,13 @@ impl ManagedWorktrees {
     fn isolate_current_blocking(
         &self,
         source: &Path,
-        thread_id: &str,
+        task_id: &str,
         task_name: &str,
         requested_branch: Option<&str>,
         base_ref: Option<&str>,
         include_changes: bool,
     ) -> Result<IsolateOutcome, ManagedWorktreeError> {
-        if let Some(existing) = self.store.worktree_for_task(thread_id)? {
+        if let Some(existing) = self.store.worktree_for_task(task_id)? {
             return if existing.state == ManagedWorktreeState::Ready {
                 let checkout = inspect_ready_worktree(&existing)?;
                 Ok(IsolateOutcome::AlreadyReady {
@@ -444,7 +444,7 @@ impl ManagedWorktrees {
         let created_at_ms = now_ms()?;
         self.store.create_worktree(ManagedWorktree {
             worktree_id: worktree_id.clone(),
-            task_id: Some(thread_id.to_string()),
+            task_id: Some(task_id.to_string()),
             repository_git_dir: path_text(&plan.common_dir)?.to_string(),
             worktree_path: path_text(&path)?.to_string(),
             state: active_state,
@@ -534,16 +534,16 @@ impl ManagedWorktrees {
         }
     }
 
-    fn archive_blocking(&self, thread_id: &str) -> Result<ArchiveOutcome, ManagedWorktreeError> {
-        self.archive_blocking_with(thread_id, remove_attached_worktree)
+    fn archive_blocking(&self, task_id: &str) -> Result<ArchiveOutcome, ManagedWorktreeError> {
+        self.archive_blocking_with(task_id, remove_attached_worktree)
     }
 
     fn archive_blocking_with(
         &self,
-        thread_id: &str,
+        task_id: &str,
         remove: impl FnOnce(&Path, &Path, &str) -> Result<WorktreeCheckout, WorktreeError>,
     ) -> Result<ArchiveOutcome, ManagedWorktreeError> {
-        let Some(record) = self.archive_record(thread_id)? else {
+        let Some(record) = self.archive_record(task_id)? else {
             return Ok(ArchiveOutcome::NotManaged);
         };
         if record.state == ManagedWorktreeState::Archived {
@@ -587,8 +587,8 @@ impl ManagedWorktrees {
         Ok(ArchiveOutcome::Archived(archived))
     }
 
-    fn preflight_archive_blocking(&self, thread_id: &str) -> Result<(), ManagedWorktreeError> {
-        let Some(record) = self.archive_record(thread_id)? else {
+    fn preflight_archive_blocking(&self, task_id: &str) -> Result<(), ManagedWorktreeError> {
+        let Some(record) = self.archive_record(task_id)? else {
             return Ok(());
         };
         if record.state == ManagedWorktreeState::Archived {
@@ -604,9 +604,9 @@ impl ManagedWorktrees {
 
     fn archive_record(
         &self,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<Option<ManagedWorktree>, ManagedWorktreeError> {
-        let Some(record) = self.store.worktree_for_task(thread_id)? else {
+        let Some(record) = self.store.worktree_for_task(task_id)? else {
             return Ok(None);
         };
         if record.state == ManagedWorktreeState::Archived {
@@ -673,8 +673,8 @@ impl ManagedWorktrees {
             .map_err(Into::into)
     }
 
-    fn restore_blocking(&self, thread_id: &str) -> Result<RestoreOutcome, ManagedWorktreeError> {
-        let Some(record) = self.store.worktree_for_task(thread_id)? else {
+    fn restore_blocking(&self, task_id: &str) -> Result<RestoreOutcome, ManagedWorktreeError> {
+        let Some(record) = self.store.worktree_for_task(task_id)? else {
             return Ok(RestoreOutcome::NotManaged);
         };
         require_state(&record, ManagedWorktreeState::Archived)?;

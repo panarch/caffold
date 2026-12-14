@@ -136,16 +136,16 @@ export class CaffoldTaskRecovery extends CaffoldElement {
     clipRoots = [],
     ...pull
   }: ActionHintPull = {}) {
-    const threadId = taskIdOf(this.recovery);
+    const taskId = taskIdOf(this.recovery);
     const own = this.hints.scope({
       ...pull,
       clipRoots,
-      scopeId: `${scopeId}:${threadId}`,
+      scopeId: `${scopeId}:${taskId}`,
     });
     const notice = this.notice.value;
     return notice
       ? notice.actionHintScope({
-          scopeId: `${scopeId}:${threadId}:absence`,
+          scopeId: `${scopeId}:${taskId}:absence`,
           clipRoots: [this, ...clipRoots],
         })
       : own;
@@ -410,12 +410,12 @@ export class CaffoldTaskRecovery extends CaffoldElement {
   }
 
   private async restore() {
-    const threadId = taskIdOf(this.recovery);
-    if (!threadId) {
+    const taskId = taskIdOf(this.recovery);
+    if (!taskId) {
       return;
     }
     await this.runAction("restore", async () => {
-      const response = await restoreRecoveryTask(threadId);
+      const response = await restoreRecoveryTask(taskId);
       if (!response?.task || !response?.activeTopPlacement) {
         throw localizedError(localeCopy.recoveredTaskResponseIncomplete);
       }
@@ -431,12 +431,12 @@ export class CaffoldTaskRecovery extends CaffoldElement {
   // Restore from the notice of a Task archived elsewhere. One restored
   // elsewhere meanwhile is back to the recovery it needed.
   private async restoreArchived() {
-    const threadId = taskIdOf(this.recovery);
-    if (!threadId || this.pendingAction) {
+    const taskId = taskIdOf(this.recovery);
+    if (!taskId || this.pendingAction) {
       return;
     }
     await this.runAction("restore-archived", async () => {
-      const response = await restoreTask(threadId);
+      const response = await restoreTask(taskId);
       if (!response?.task || !response?.activeTopPlacement) {
         throw localizedError(localeCopy.restoredTaskResponseIncomplete);
       }
@@ -450,12 +450,12 @@ export class CaffoldTaskRecovery extends CaffoldElement {
   }
 
   private async recheck() {
-    const threadId = taskIdOf(this.recovery);
-    if (!threadId) {
+    const taskId = taskIdOf(this.recovery);
+    if (!taskId) {
       return;
     }
     await this.runAction("recheck", async () => {
-      const recovery = await recheckRecoveryTask(threadId);
+      const recovery = await recheckRecoveryTask(taskId);
       if (!recovery?.recovery) {
         throw localizedError(
           localeCopy.recheckedTaskResponseMissingRecoveryState,
@@ -466,12 +466,12 @@ export class CaffoldTaskRecovery extends CaffoldElement {
   }
 
   private async archive() {
-    const threadId = taskIdOf(this.recovery);
-    if (!threadId) {
+    const taskId = taskIdOf(this.recovery);
+    if (!taskId) {
       return;
     }
     await this.runAction("archive", async () => {
-      const task = await archiveRecoveryTask(threadId);
+      const task = await archiveRecoveryTask(taskId);
       if (!task) {
         throw localizedError(localeCopy.archivedTaskResponseMissingTask);
       }
@@ -480,16 +480,16 @@ export class CaffoldTaskRecovery extends CaffoldElement {
   }
 
   private async removeTask() {
-    const threadId = taskIdOf(this.recovery);
-    if (!threadId) {
+    const taskId = taskIdOf(this.recovery);
+    if (!taskId) {
       return;
     }
     await this.runAction("remove", async () => {
-      await removeRecoveryTask(threadId);
+      await removeRecoveryTask(taskId);
       this.dispatchIntent({
         type: "resolved",
         resolution: "removed",
-        threadId,
+        threadId: taskId,
       });
     });
   }

@@ -133,13 +133,13 @@ interface ForegroundProgress {
 export class CaffoldTasksPage extends CaffoldElement {
   static override styles = styles;
 
-  selectedThreadId = "";
+  selectedTaskId = "";
   private view: TasksView = "home";
   private detailView = "conversation";
   private detailPresentation: DetailPresentation = "reading";
   private taskListState = "loading";
   private selectedSectionId = "";
-  private adoptedThreadId = "";
+  private adoptedTaskId = "";
   private currentRoute: TasksRoute = { kind: "tasks" };
   private taskStoreStatusSnapshot: TaskStoreStatusSnapshot =
     INITIAL_TASK_STORE_STATUS_SNAPSHOT;
@@ -408,29 +408,29 @@ export class CaffoldTasksPage extends CaffoldElement {
           : target === "review" || target === "review-file"
             ? "review"
             : "conversation");
-    const nextThreadId = `${route?.threadId ?? ""}`;
+    const nextTaskId = `${route?.threadId ?? ""}`;
     const nextSectionId = `${route?.sectionId ?? ""}`;
     if (
       nextView !== this.view ||
-      nextThreadId !== this.selectedThreadId ||
+      nextTaskId !== this.selectedTaskId ||
       nextSectionId !== this.selectedSectionId
     ) {
       this.imagePreviewDialog.value?.dismiss();
     }
     const preserveAdopted =
-      nextThreadId &&
-      this.adoptedThreadId === nextThreadId &&
-      taskDetailId(this.taskDetail()?.currentDetail()) === nextThreadId;
+      nextTaskId &&
+      this.adoptedTaskId === nextTaskId &&
+      taskDetailId(this.taskDetail()?.currentDetail()) === nextTaskId;
     const preserveLoadedTask =
       Boolean(options.preserveLoadedTask) ||
       Boolean(preserveAdopted) ||
-      (this.selectedThreadId === nextThreadId &&
-        taskDetailId(this.taskDetail()?.currentDetail()) === nextThreadId);
+      (this.selectedTaskId === nextTaskId &&
+        taskDetailId(this.taskDetail()?.currentDetail()) === nextTaskId);
 
     this.view = nextView;
     this.detailView = nextDetailView;
     this.detailPresentation = taskRoutePresentation(route);
-    this.selectedThreadId = nextThreadId;
+    this.selectedTaskId = nextTaskId;
     this.selectedSectionId = nextSectionId;
     this.taskNavigator()?.setSelectedSubject(this.selectedSubject());
     if (nextView !== "detail") {
@@ -441,8 +441,8 @@ export class CaffoldTasksPage extends CaffoldElement {
     }
     if (nextView === "detail") {
       this.taskNew.value?.deactivate();
-      if (nextThreadId) {
-        this.taskDetail()?.prepare(nextThreadId, {
+      if (nextTaskId) {
+        this.taskDetail()?.prepare(nextTaskId, {
           preserveLoadedTask,
           route,
           presentation: this.detailPresentation,
@@ -534,8 +534,8 @@ export class CaffoldTasksPage extends CaffoldElement {
         presentation: this.detailPresentation,
         linkNavigation: options.linkNavigation,
       });
-      if (this.adoptedThreadId === route.threadId) {
-        this.adoptedThreadId = "";
+      if (this.adoptedTaskId === route.threadId) {
+        this.adoptedTaskId = "";
       }
       return result;
     }
@@ -827,12 +827,12 @@ export class CaffoldTasksPage extends CaffoldElement {
     submission: Partial<ComposerSubmission> | null | undefined,
   ) {
     const detail = created?.detail;
-    const threadId = taskDetailId(detail);
-    if (!created || !threadId || !detail?.task) {
+    const taskId = taskDetailId(detail);
+    if (!created || !taskId || !detail?.task) {
       return false;
     }
-    this.adoptedThreadId = threadId;
-    this.selectedThreadId = threadId;
+    this.adoptedTaskId = taskId;
+    this.selectedTaskId = taskId;
     const adopted = this.taskDetail()?.adoptCreatedDetail(detail, submission);
     if (!adopted) {
       return false;
@@ -843,7 +843,10 @@ export class CaffoldTasksPage extends CaffoldElement {
     );
     this.syncSelectedManagedTask();
     // The New Task the person was on became this Task.
-    this.requestRoute({ kind: "tasks", threadId }, { correction: true });
+    this.requestRoute(
+      { kind: "tasks", threadId: taskId },
+      { correction: true },
+    );
     return true;
   }
 
@@ -866,12 +869,8 @@ export class CaffoldTasksPage extends CaffoldElement {
   }
 
   private applyRecheckedRecovery(recovery: ActiveTaskRecovery) {
-    const threadId = taskDetailId({ task: recovery });
-    if (
-      !threadId ||
-      threadId !== this.selectedThreadId ||
-      this.view !== "recovery"
-    ) {
+    const taskId = taskDetailId({ task: recovery });
+    if (!taskId || taskId !== this.selectedTaskId || this.view !== "recovery") {
       return;
     }
     this.taskNavigator()?.upsertCanonicalTask(recovery);
@@ -944,30 +943,29 @@ export class CaffoldTasksPage extends CaffoldElement {
     const navigator = this.taskNavigator();
     const selected =
       this.view === "detail" &&
-      this.selectedThreadId &&
+      this.selectedTaskId &&
       !this.selectedSectionId &&
-      !navigator?.recoveryFor(this.selectedThreadId)
-        ? (navigator?.taskFor(this.selectedThreadId) ?? null)
+      !navigator?.recoveryFor(this.selectedTaskId)
+        ? (navigator?.taskFor(this.selectedTaskId) ?? null)
         : null;
     const repository =
       Boolean(selected) &&
-      Boolean(navigator?.sectionForTask(this.selectedThreadId)?.repository);
-    const section = navigator?.sectionForTask(this.selectedThreadId);
+      Boolean(navigator?.sectionForTask(this.selectedTaskId)?.repository);
+    const section = navigator?.sectionForTask(this.selectedTaskId);
     this.taskDetail()?.setManagedTask(selected, {
       repository,
       pinned:
-        Boolean(selected) &&
-        Boolean(navigator?.isPinned(this.selectedThreadId)),
+        Boolean(selected) && Boolean(navigator?.isPinned(this.selectedTaskId)),
       missingSectionId:
         section?.directory?.status === "missing" ? section.id : "",
     });
   }
 
   private reconcileSelectedTask(state: Partial<TaskNavigatorListState>) {
-    if (!this.selectedThreadId || !state.loaded) {
+    if (!this.selectedTaskId || !state.loaded) {
       return;
     }
-    const recovery = this.taskNavigator()?.recoveryFor(this.selectedThreadId);
+    const recovery = this.taskNavigator()?.recoveryFor(this.selectedTaskId);
     if (!recovery) {
       return;
     }
@@ -977,7 +975,7 @@ export class CaffoldTasksPage extends CaffoldElement {
     }
     if (this.view === "detail") {
       this.requestRoute(
-        { kind: "tasks", threadId: this.selectedThreadId, recovery: true },
+        { kind: "tasks", threadId: this.selectedTaskId, recovery: true },
         { correction: true },
       );
     }
@@ -1007,8 +1005,8 @@ export class CaffoldTasksPage extends CaffoldElement {
   }
 
   private selectedSubject() {
-    if (this.selectedThreadId) {
-      return { kind: "task" as const, id: this.selectedThreadId };
+    if (this.selectedTaskId) {
+      return { kind: "task" as const, id: this.selectedTaskId };
     }
     if (this.selectedSectionId) {
       return { kind: "section" as const, id: this.selectedSectionId };

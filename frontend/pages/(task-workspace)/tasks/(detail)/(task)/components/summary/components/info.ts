@@ -171,14 +171,14 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
       ? taskLocation(canonical, this.snapshot.serverPaths)
       : null;
     const claudeConfigDir = canonical?.claudeConfigDir ?? "";
-    const threadId = taskIdOf(task);
+    const taskId = taskIdOf(task);
     const taskIdLabel = message(copy.taskID);
     const label = message(copy.taskDetailsStatusLabel, { statusLabel });
     return html`
       <button
         ${drawn(this.infoButton)}
         ${this.hints.button({
-          id: `${threadId}:details:open`,
+          id: `${taskId}:details:open`,
           label,
           action: ACTION_HINT_ACTION.TASK_DETAILS_OPEN,
         })}
@@ -198,7 +198,7 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
       <div
         ${drawn(this.infoPopover)}
         ${this.keyboard.popover({
-          id: `${threadId}:details`,
+          id: `${taskId}:details`,
           label: message(copy.taskDetails),
           sessionBound: true,
         })}
@@ -225,7 +225,7 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
               ? html`
                   <button
                     ${this.hints.disclosure({
-                      id: `${threadId}:details:location`,
+                      id: `${taskId}:details:location`,
                       label: this.pathsOpen
                         ? message(copy.hidePaths)
                         : message(copy.showPaths),
@@ -298,10 +298,10 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
           }
           <div class="task-detail-meta-line">
             <span class="task-detail-meta-name">${taskIdLabel}</span>
-            <span class="task-detail-meta-value" data-task-info-field="thread">${threadId}</span>
+            <span class="task-detail-meta-value" data-task-info-field="thread">${taskId}</span>
             <caffold-copy-value
               ${drawn(this.copies.of("thread"))}
-              .value=${threadId}
+              .value=${taskId}
               .label=${taskIdLabel}
             ></caffold-copy-value>
           </div>
@@ -368,7 +368,7 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
   }: {
     scopeId?: string;
   } = {}) {
-    const threadId = taskIdOf(this.snapshot.task);
+    const taskId = taskIdOf(this.snapshot.task);
     const popover = this.keyboard.contexts({
       scopeId,
       actionHints: (pull) =>
@@ -377,7 +377,7 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
           ...COPIED_VALUES.map((name) =>
             this.copies.get(name)?.actionHintScope({
               ...pull,
-              scopeId: `${pull.scopeId}:${threadId}:details:${name}`,
+              scopeId: `${pull.scopeId}:${taskId}:details:${name}`,
             }),
           ),
           this.actions.value?.actionHintScope(pull),

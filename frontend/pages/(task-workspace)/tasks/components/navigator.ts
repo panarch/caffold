@@ -182,37 +182,37 @@ export class CaffoldTaskNavigator extends CaffoldElement {
   }
 
   acceptArchivedTask(task: ArchivedTask) {
-    const threadId = taskIdOf(task);
-    if (!threadId) {
+    const taskId = taskIdOf(task);
+    if (!taskId) {
       return;
     }
-    this.activeTaskList.removeTask(threadId);
+    this.activeTaskList.removeTask(taskId);
     this.archivedTaskList.acceptTask(task);
   }
 
   acceptRestoredTask(task: ActiveTask, placement: ActiveTaskTopPlacement) {
-    const threadId = taskIdOf(task);
-    if (!threadId) {
+    const taskId = taskIdOf(task);
+    if (!taskId) {
       return;
     }
-    this.archivedTaskList.removeTask(threadId);
+    this.archivedTaskList.removeTask(taskId);
     this.activeTaskList.placeCanonicalTaskAtTop(task, placement);
   }
 
-  restoreThread(threadId: string) {
-    return this.archivedTaskList.restoreThread(threadId);
+  restoreThread(taskId: string) {
+    return this.archivedTaskList.restoreThread(taskId);
   }
 
-  deleteThreads(threadIds: readonly string[]) {
-    return this.archivedTaskList.deleteThreads(threadIds);
+  deleteThreads(taskIds: readonly string[]) {
+    return this.archivedTaskList.deleteThreads(taskIds);
   }
 
-  removeTask(threadId: string) {
-    this.activeTaskList.removeTask(threadId);
+  removeTask(taskId: string) {
+    this.activeTaskList.removeTask(taskId);
   }
 
-  taskFor(threadId: string) {
-    return this.activeTaskList.taskFor(threadId);
+  taskFor(taskId: string) {
+    return this.activeTaskList.taskFor(taskId);
   }
 
   activeTaskSnapshot() {
@@ -233,12 +233,12 @@ export class CaffoldTaskNavigator extends CaffoldElement {
     return this.activeTaskList.sectionForDirectory(path);
   }
 
-  sectionForTask(threadId: string) {
-    return this.activeTaskList.sectionForTask(threadId);
+  sectionForTask(taskId: string) {
+    return this.activeTaskList.sectionForTask(taskId);
   }
 
-  isPinned(threadId: string) {
-    return this.activeTaskList.isPinned(threadId);
+  isPinned(taskId: string) {
+    return this.activeTaskList.isPinned(taskId);
   }
 
   // Reads the list again, past any load already in flight.
@@ -249,8 +249,8 @@ export class CaffoldTaskNavigator extends CaffoldElement {
     });
   }
 
-  recoveryFor(threadId: string) {
-    return this.activeTaskList.recoveryFor(threadId);
+  recoveryFor(taskId: string) {
+    return this.activeTaskList.recoveryFor(taskId);
   }
 
   isTransportAvailable() {
@@ -577,11 +577,11 @@ export class CaffoldTaskNavigator extends CaffoldElement {
 
   private syncArchived(event: CustomEvent<ArchiveSyncDetail>) {
     event.stopPropagation();
-    const { action, threadId } = event.detail;
+    const { action, threadId: taskId } = event.detail;
     if (action === "refresh") {
       void this.archivedTaskList.loadArchived({ force: true });
     } else {
-      this.archivedTaskList.removeTask(threadId);
+      this.archivedTaskList.removeTask(taskId);
     }
   }
 

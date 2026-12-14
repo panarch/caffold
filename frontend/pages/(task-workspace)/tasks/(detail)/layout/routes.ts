@@ -23,11 +23,11 @@ export function routeForChild({
 }: RouteSubject): ParsedRoute | null {
   if (!route || identity?.kind !== "section") return route;
 
-  const threadId = `section:${identity.id}`;
+  const taskId = `section:${identity.id}`;
   if (route.sectionSurface === "review") {
     return {
       kind: "tasks",
-      threadId,
+      threadId: taskId,
       review: true,
       reviewScope: route.reviewScope,
       reviewNavigator: route.reviewNavigator,
@@ -41,7 +41,7 @@ export function routeForChild({
   }
   return {
     kind: routeMode(route) ?? "tasks",
-    threadId,
+    threadId: taskId,
     ...repositoryFields(route),
   };
 }
@@ -69,13 +69,13 @@ export function routeForView(
     });
   }
 
-  const threadId = identity.id;
-  if (view === "conversation") return { kind: "tasks", threadId };
+  const taskId = identity.id;
+  if (view === "conversation") return { kind: "tasks", threadId: taskId };
   const worktree = subject.canonicalTask?.worktree;
   return {
     ...savedReview,
     kind: "tasks",
-    threadId,
+    threadId: taskId,
     review: true,
     reviewScope,
     reviewNavigator:

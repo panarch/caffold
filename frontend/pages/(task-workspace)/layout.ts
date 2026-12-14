@@ -394,10 +394,10 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     }
     this.updateChrome();
     if (this.switchedTaskToFocus) {
-      const threadId = this.switchedTaskToFocus;
+      const taskId = this.switchedTaskToFocus;
       this.switchedTaskToFocus = "";
-      if (route.threadId === threadId) {
-        this.focusOpenedTask(threadId);
+      if (route.threadId === taskId) {
+        this.focusOpenedTask(taskId);
       }
     }
   }
@@ -745,10 +745,10 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     ) {
       return;
     }
-    const threadId = target.id.startsWith("task:")
+    const taskId = target.id.startsWith("task:")
       ? target.id.slice("task:".length)
       : "";
-    this.focusOpenedTask(threadId, target.control as HTMLElement | null);
+    this.focusOpenedTask(taskId, target.control as HTMLElement | null);
   }
 
   /**
@@ -1224,13 +1224,13 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   }
 
   private openSwitchedTask({
-    threadId = "",
+    threadId: taskId = "",
     recovery = false,
   }: Partial<TaskSwitcherSelectDetail> = {}) {
-    if (!threadId) {
+    if (!taskId) {
       return;
     }
-    this.switchedTaskToFocus = threadId;
+    this.switchedTaskToFocus = taskId;
     this.dispatchEvent(
       new CustomEvent<RequestTasksRouteDetail>("caffold:request-tasks-route", {
         bubbles: true,
@@ -1238,7 +1238,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
         detail: {
           route: {
             kind: "tasks",
-            threadId,
+            threadId: taskId,
             ...(recovery ? { recovery: true } : {}),
           },
           switchedTask: true,
@@ -1255,15 +1255,15 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
    * has since closed — hands focus to the Task itself.
    */
   private focusOpenedTask(
-    threadId: string,
+    taskId: string,
     control: (HTMLElement & { disabled?: boolean }) | null = null,
   ) {
     const focusDestination = () => {
       if (
         !this.isConnected ||
         this.mode !== "tasks" ||
-        !threadId ||
-        this.route?.threadId !== threadId
+        !taskId ||
+        this.route?.threadId !== taskId
       ) {
         return;
       }

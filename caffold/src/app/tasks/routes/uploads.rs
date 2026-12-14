@@ -43,11 +43,11 @@ pub(super) struct UploadedFileResponse {
 /// Remove one send's files, for a send the agent never received.
 pub(super) async fn task_upload_discard(
     State(state): State<TaskState>,
-    AxumPath((thread_id, folder)): AxumPath<(String, String)>,
+    AxumPath((task_id, folder)): AxumPath<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
     validate_folder(&folder)?;
-    let _mutation = state.task_sessions.reserve_mutation(&thread_id).await;
-    let base = task_working_directory(&state, &thread_id).await?;
+    let _mutation = state.task_sessions.reserve_mutation(&task_id).await;
+    let base = task_working_directory(&state, &task_id).await?;
     let Some(uploads) = uploads_directory(&base, false)? else {
         return Ok(StatusCode::NO_CONTENT);
     };
@@ -66,7 +66,7 @@ pub(super) async fn task_upload_discard(
 /// names that repeat within it, so a name already taken is a mistake to report.
 pub(super) async fn task_upload(
     State(state): State<TaskState>,
-    AxumPath((thread_id, folder, name)): AxumPath<(String, String, String)>,
+    AxumPath((task_id, folder, name)): AxumPath<(String, String, String)>,
     headers: HeaderMap,
     body: Body,
 ) -> Result<(StatusCode, Json<UploadedFileResponse>), ApiError> {
@@ -77,8 +77,8 @@ pub(super) async fn task_upload(
     if length.is_some_and(|length| length > MAX_UPLOAD_BYTES) {
         return Err(upload_too_large());
     }
-    let _mutation = state.task_sessions.reserve_mutation(&thread_id).await;
-    let base = task_working_directory(&state, &thread_id).await?;
+    let _mutation = state.task_sessions.reserve_mutation(&task_id).await;
+    let base = task_working_directory(&state, &task_id).await?;
     ensure_room(&base, length)?;
     let uploads = uploads_directory(&base, true)?
         .ok_or_else(|| ApiError::Internal("the uploads directory was not created".to_string()))?;
@@ -154,9 +154,9 @@ fn parse_upload_path(relative: &str) -> Result<(&str, &str), ApiError> {
     Ok((folder, name))
 }
 
-async fn task_working_directory(state: &TaskState, thread_id: &str) -> Result<PathBuf, ApiError> {
-    let managed = active_record(&state.task_store, thread_id).await?;
-    let worktree = task_store_worktree_for_task(state, thread_id).await?;
+async fn task_working_directory(state: &TaskState, task_id: &str) -> Result<PathBuf, ApiError> {
+    let managed = active_record(&state.task_store, task_id).await?;
+    let worktree = task_store_worktree_for_task(state, task_id).await?;
     let managed_cwd =
         match bots::fixed_cwd(&state.task_store, Some(&state.lifecycle), &managed).await? {
             Some(cwd) => Some(cwd),
@@ -164,12 +164,12 @@ async fn task_working_directory(state: &TaskState, thread_id: &str) -> Result<Pa
         };
     let cwd = working_directory(
         managed_cwd.as_deref(),
-        state.task_sessions.snapshot(thread_id).await.as_ref(),
+        state.task_sessions.snapshot(task_id).await.as_ref(),
     )?;
     let base = task_directory(state.fs.root(), &cwd)?;
     state
         .lifecycle
-        .workspace_access(thread_id, &cwd)
+        .workspace_access(task_id, &cwd)
         .await
         .require_write()
         .map_err(|message| ApiError::Conflict {

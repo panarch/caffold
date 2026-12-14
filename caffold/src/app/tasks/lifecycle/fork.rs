@@ -246,11 +246,11 @@ impl TaskLifecycle {
         source: &ManagedTask,
     ) -> Result<(), ApiError> {
         let store = self.store.clone();
-        let source_thread_id = source.task_id.clone();
+        let source_task_id = source.task_id.clone();
         let section_id = source.section_id().map(str::to_string);
         let provider = source.run_by.provider();
         let archived_at_ms = source.archived_at_ms;
-        let current = tokio::task::spawn_blocking(move || store.find(&source_thread_id))
+        let current = tokio::task::spawn_blocking(move || store.find(&source_task_id))
             .await
             .map_err(task_store_worker_error)?
             .map_err(|error| ApiError::Internal(error.to_string()))?;

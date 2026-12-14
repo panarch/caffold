@@ -718,8 +718,8 @@ function turnWorkEntry(
   filePathPresentationBase: string,
 ): TurnWorkEntry {
   const duration = turnDurationLabel(group.events, terminalEvent);
-  const threadId = task?.threadId ?? workEvents[0]?.threadId ?? "";
-  const identity = `${threadId}:turn-work:${turnGroupDisclosureIdentity(group)}`;
+  const taskId = task?.threadId ?? workEvents[0]?.threadId ?? "";
+  const identity = `${taskId}:turn-work:${turnGroupDisclosureIdentity(group)}`;
   return {
     kind: "turn-work",
     identity,
@@ -793,11 +793,11 @@ function userMessagePresentation(payload: TaskEventPayload) {
 
 function generatedImagePresentation(event: TaskEvent): MessageAttachment {
   const payload = event.payload ?? {};
-  const { threadId } = event;
+  const { threadId: taskId } = event;
   const itemId = `${payload.itemId ?? ""}`.trim();
   const src =
-    threadId && itemId
-      ? `/api/tasks/${encodeURIComponent(threadId)}/generated-images/${encodeURIComponent(itemId)}`
+    taskId && itemId
+      ? `/api/tasks/${encodeURIComponent(taskId)}/generated-images/${encodeURIComponent(itemId)}`
       : "";
   return {
     src,

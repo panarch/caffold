@@ -75,9 +75,9 @@ export class CaffoldBotDetail extends CaffoldElement {
     received: (_detail, error) => {
       this.error = error ? taskResponseError(error) : null;
     },
-    reportAbsence: (threadId, error) => {
+    reportAbsence: (taskId, error) => {
       const absence = taskAbsence(error);
-      if (absence) this.session.subjectGone(threadId, absence);
+      if (absence) this.session.subjectGone(taskId, absence);
       return Boolean(absence);
     },
     retry: () => void this.retry(),
@@ -319,10 +319,10 @@ export class CaffoldBotDetail extends CaffoldElement {
   private browserAccepted(
     event: HTMLElementEventMap["caffold:browser-request-accepted"],
   ) {
-    const { threadId, requestId } = event.detail;
+    const { threadId: taskId, requestId } = event.detail;
     if (
       !this.browser ||
-      this.bot?.threadId !== threadId ||
+      this.bot?.threadId !== taskId ||
       this.request !== requestId
     )
       return;

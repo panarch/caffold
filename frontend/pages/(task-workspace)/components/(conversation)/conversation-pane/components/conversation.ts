@@ -242,7 +242,7 @@ export class CaffoldConversation extends CaffoldElement {
 
   setSnapshot(snapshot: Partial<ConversationSnapshot> = {}) {
     const previousSnapshot = this.snapshot;
-    const previousThreadId = previousSnapshot.threadId;
+    const previousTaskId = previousSnapshot.threadId;
     const nextSnapshot: ConversationSnapshot = {
       ...previousSnapshot,
       ...snapshot,
@@ -267,7 +267,7 @@ export class CaffoldConversation extends CaffoldElement {
       }
       return false;
     }
-    if (previousThreadId !== nextSnapshot.threadId || !nextSnapshot.task) {
+    if (previousTaskId !== nextSnapshot.threadId || !nextSnapshot.task) {
       this.dismissDialogs();
     }
     this.snapshot = nextSnapshot;
@@ -317,28 +317,28 @@ export class CaffoldConversation extends CaffoldElement {
     this.readingPosition.viewportResized();
   }
 
-  hasScrollSnapshot(threadId: string) {
-    return this.readingPosition.hasPlace(threadId);
+  hasScrollSnapshot(taskId: string) {
+    return this.readingPosition.hasPlace(taskId);
   }
 
   override render() {
-    const { threadId } = this.snapshot;
+    const { threadId: taskId } = this.snapshot;
     return html`
       ${this.renderTranscript()}
       <caffold-command-dialog
-        ${drawn(this.commandDialog)} .threadId=${threadId}
+        ${drawn(this.commandDialog)} .threadId=${taskId}
       ></caffold-command-dialog>
       <caffold-tool-call-dialog
-        ${drawn(this.toolCallDialog)} .threadId=${threadId}
+        ${drawn(this.toolCallDialog)} .threadId=${taskId}
       ></caffold-tool-call-dialog>
       <caffold-agent-message-dialog
-        ${drawn(this.agentMessageDialog)} .threadId=${threadId}
+        ${drawn(this.agentMessageDialog)} .threadId=${taskId}
       ></caffold-agent-message-dialog>
       <caffold-markdown-preview-dialog
-        ${drawn(this.markdownPreviewDialog)} .threadId=${threadId}
+        ${drawn(this.markdownPreviewDialog)} .threadId=${taskId}
       ></caffold-markdown-preview-dialog>
       <caffold-mermaid-preview-dialog
-        ${drawn(this.mermaidPreviewDialog)} .threadId=${threadId}
+        ${drawn(this.mermaidPreviewDialog)} .threadId=${taskId}
       ></caffold-mermaid-preview-dialog>
     `;
   }
@@ -402,8 +402,12 @@ export class CaffoldConversation extends CaffoldElement {
     entries: ConversationEntry[],
     controlsDisabled: boolean,
   ) {
-    const { threadId, historyError, detailError, worktreeContinuation } =
-      this.snapshot;
+    const {
+      threadId: taskId,
+      historyError,
+      detailError,
+      worktreeContinuation,
+    } = this.snapshot;
     return html`
       <div ${drawn(this.history)} class="task-conversation-history">
         <div class="task-conversation-notices">${
@@ -440,7 +444,7 @@ export class CaffoldConversation extends CaffoldElement {
         }</div>
         <caffold-older-history
           ${drawn(this.olderHistoryElement)}
-          .threadId=${threadId}
+          .threadId=${taskId}
           .hasOlder=${Boolean(this.snapshot.eventsPage.nextCursor)}
           .loading=${this.snapshot.loadingOlder}
           .error=${historyError?.message ?? null}
@@ -453,7 +457,7 @@ export class CaffoldConversation extends CaffoldElement {
           @animationcancel=${this.finishRowArrival}
           aria-label=${message(copy.taskConversation)}
         >${keyed(
-          threadId,
+          taskId,
           repeat(
             entries,
             (entry) => entry.identity,
@@ -606,7 +610,7 @@ export class CaffoldConversation extends CaffoldElement {
   }
 
   private entryTemplate(entry: ConversationEntry, controlsDisabled: boolean) {
-    const { threadId, task } = this.snapshot;
+    const { threadId: taskId, task } = this.snapshot;
     // The workspace root has an empty logical path. Only null means unknown.
     const taskRoot = task?.worktree?.rootPath ?? task?.cwdPath ?? null;
     switch (entry.kind) {
@@ -687,7 +691,7 @@ export class CaffoldConversation extends CaffoldElement {
             .imagesActive=${this.active}
             ${drawn(this.parts.of(`thinking:${entry.identity}`))}
             .entry=${entry}
-            .chosenOpen=${this.thinkingChoices.get(threadId)?.get(entry.disclosureKey)}
+            .chosenOpen=${this.thinkingChoices.get(taskId)?.get(entry.disclosureKey)}
           ></caffold-thinking>
         </li>`;
       case "tool":
@@ -802,7 +806,7 @@ export class CaffoldConversation extends CaffoldElement {
             (request) => html`<caffold-approval
               ${drawn(this.approvals.of(request.approvalId ?? ""))}
               data-approval-id=${request.approvalId ?? ""}
-              .threadId=${threadId}
+              .threadId=${taskId}
               .request=${request}
               .disabled=${controlsDisabled}
               .active=${this.active}
@@ -813,11 +817,11 @@ export class CaffoldConversation extends CaffoldElement {
   }
 
   private draw(kind: ConversationUpdateKind) {
-    const threadId =
+    const taskId =
       this.isConnected && this.active && this.snapshot.task
         ? this.snapshot.threadId
         : null;
-    this.readingPosition.redraw(threadId, kind, (followingLive) => {
+    this.readingPosition.redraw(taskId, kind, (followingLive) => {
       const previous = this.shownEntries;
       this.drawNow();
       if (followingLive) this.revealAppendedRows(previous);
@@ -881,8 +885,8 @@ export class CaffoldConversation extends CaffoldElement {
     const owner = event.composedPath()[0];
     if (!(owner instanceof CaffoldThinking)) return;
     const entry = owner.entry;
-    const threadId = this.snapshot.threadId;
-    if (!threadId || !entry?.disclosureKey) return;
+    const taskId = this.snapshot.threadId;
+    if (!taskId || !entry?.disclosureKey) return;
     const row = this.parts.of(`thinking:${entry.identity}`);
     if (row.value !== owner) return;
     event.stopPropagation();
@@ -893,10 +897,10 @@ export class CaffoldConversation extends CaffoldElement {
       owner.disclosureAnchorTop(),
       owner,
     );
-    let choices = this.thinkingChoices.get(threadId);
+    let choices = this.thinkingChoices.get(taskId);
     if (!choices) {
       choices = new Map();
-      this.thinkingChoices.set(threadId, choices);
+      this.thinkingChoices.set(taskId, choices);
     }
     choices.set(entry.disclosureKey, open);
   }
@@ -914,11 +918,11 @@ export class CaffoldConversation extends CaffoldElement {
       return;
     }
     event.stopPropagation();
-    const { threadId, approvalId, decision } = event.detail;
+    const { threadId: taskId, approvalId, decision } = event.detail;
     if (
       !this.active ||
       isTaskTransportStale(this.snapshot.transportState) ||
-      threadId !== this.snapshot.threadId ||
+      taskId !== this.snapshot.threadId ||
       owner.approvalId !== approvalId
     ) {
       return;
@@ -937,11 +941,11 @@ export class CaffoldConversation extends CaffoldElement {
       return;
     }
     event.stopPropagation();
-    const { threadId, prompt } = event.detail;
+    const { threadId: taskId, prompt } = event.detail;
     if (
       !this.active ||
       isTaskTransportStale(this.snapshot.transportState) ||
-      threadId !== this.snapshot.threadId ||
+      taskId !== this.snapshot.threadId ||
       !prompt.trim()
     ) {
       return;

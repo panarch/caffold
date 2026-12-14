@@ -34,7 +34,7 @@ export class CaffoldFollowUpComposerDock extends CaffoldElement {
   accessor unavailableReason = "";
 
   // Detail owns prompt requests and messages whose delivery is still unknown.
-  submissionState: (threadId: string) => "pending" | "outcomeUnknown" | null =
+  submissionState: (taskId: string) => "pending" | "outcomeUnknown" | null =
     () => null;
 
   // In visit order, oldest first. Only the displayed Composer is mounted.
@@ -58,10 +58,9 @@ export class CaffoldFollowUpComposerDock extends CaffoldElement {
     this.performUpdate();
     const mount = this.mount.value;
     if (!mount) return;
-    const { threadId } = context;
+    const { threadId: taskId } = context;
     const composer =
-      this.composers.get(threadId) ??
-      document.createElement("caffold-composer");
+      this.composers.get(taskId) ?? document.createElement("caffold-composer");
     composer.setContext({
       ...context,
       mode: "follow-up",
@@ -78,9 +77,9 @@ export class CaffoldFollowUpComposerDock extends CaffoldElement {
     const previous = this.activeComposer;
     if (previous !== composer) {
       if (previous) this.endEditing(previous);
-      composer.dataset.threadId = threadId;
-      this.composers.delete(threadId);
-      this.composers.set(threadId, composer);
+      composer.dataset.threadId = taskId;
+      this.composers.delete(taskId);
+      this.composers.set(taskId, composer);
       mount.replaceChildren(composer);
     }
     this.prune();
@@ -109,40 +108,40 @@ export class CaffoldFollowUpComposerDock extends CaffoldElement {
   }
 
   private endEditing(composer: CaffoldComposer) {
-    const { threadId } = composer.context;
+    const { threadId: taskId } = composer.context;
     if (
       composer.endEditingLifetime({
-        preserveOptions: this.submissionState(threadId) === "pending",
+        preserveOptions: this.submissionState(taskId) === "pending",
       })
     ) {
-      this.forgetOptions(threadId);
+      this.forgetOptions(taskId);
     }
   }
 
   private prune() {
     const active = this.activeComposer;
     const clean = [];
-    for (const [threadId, composer] of this.composers) {
+    for (const [taskId, composer] of this.composers) {
       if (
         composer !== active &&
         !composer.hasRestorableState() &&
-        !this.submissionState(threadId)
+        !this.submissionState(taskId)
       ) {
-        clean.push(threadId);
+        clean.push(taskId);
       }
     }
-    for (const threadId of clean.slice(0, -CLEAN_INACTIVE_LIMIT)) {
-      this.composers.delete(threadId);
-      this.forgetOptions(threadId);
+    for (const taskId of clean.slice(0, -CLEAN_INACTIVE_LIMIT)) {
+      this.composers.delete(taskId);
+      this.forgetOptions(taskId);
     }
   }
 
-  private forgetOptions(threadId: string) {
+  private forgetOptions(taskId: string) {
     this.dispatchEvent(
       new CustomEvent("caffold:composer-options-ended", {
         bubbles: true,
         composed: true,
-        detail: { threadId },
+        detail: { threadId: taskId },
       }),
     );
   }

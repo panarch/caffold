@@ -224,7 +224,7 @@ export class CaffoldComposer extends CaffoldElement {
   });
 
   private state: Draft = createDraft();
-  private boundThreadId = "";
+  private boundTaskId = "";
   private readonly activeSubmissions = new Map<string, Submission>();
   private submissionSequence = 0;
   // Saved on pointerdown, before the microphone button takes focus.
@@ -285,21 +285,21 @@ export class CaffoldComposer extends CaffoldElement {
 
   setContext(context: Partial<ComposerContext> = {}) {
     const nextMode = context.mode ?? this.context.mode;
-    const nextThreadId = (context.threadId ?? this.context.threadId).trim();
-    if (nextMode === "follow-up" && nextThreadId) {
-      if (this.boundThreadId && this.boundThreadId !== nextThreadId) {
+    const nextTaskId = (context.threadId ?? this.context.threadId).trim();
+    if (nextMode === "follow-up" && nextTaskId) {
+      if (this.boundTaskId && this.boundTaskId !== nextTaskId) {
         throw new Error(
-          `Task Composer is already bound to thread ${this.boundThreadId}.`,
+          `Task Composer is already bound to thread ${this.boundTaskId}.`,
         );
       }
-      this.boundThreadId = nextThreadId;
+      this.boundTaskId = nextTaskId;
     }
     this.captureCurrentState();
     const nextContext: ComposerContext = {
       ...this.context,
       ...context,
       mode: nextMode,
-      threadId: nextThreadId,
+      threadId: nextTaskId,
       cwd: cleanLogicalPath(context.cwd ?? this.context.cwd),
       disabled: Boolean(context.disabled),
       readOnly: Boolean(context.readOnly ?? this.context.readOnly),
@@ -1599,11 +1599,11 @@ function shallowEqual(left: object, right: object) {
 
 function submissionDetail(
   submission: Submission,
-  threadId: string,
+  taskId: string,
 ): ComposerSubmission {
   return {
     submissionId: submission.id,
-    threadId,
+    threadId: taskId,
     prompt: submission.prompt,
     attachments: [...submission.attachments],
     options: { ...submission.options },

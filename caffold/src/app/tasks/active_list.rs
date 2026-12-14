@@ -431,11 +431,11 @@ pub(in crate::app::tasks) fn isolates_task(worktree: &ManagedWorktree) -> bool {
 /// Whether one Task runs in a worktree Caffold made, read from its record.
 pub(in crate::app::tasks) async fn runs_in_managed_worktree(
     store: &TaskStore,
-    thread_id: &str,
+    task_id: &str,
 ) -> Result<bool, ApiError> {
     let store = store.clone();
-    let thread_id = thread_id.to_string();
-    let worktree = tokio::task::spawn_blocking(move || store.worktree_for_task(&thread_id))
+    let task_id = task_id.to_string();
+    let worktree = tokio::task::spawn_blocking(move || store.worktree_for_task(&task_id))
         .await
         .map_err(|error| ApiError::Internal(format!("task store worker failed: {error}")))?
         .map_err(|error| ApiError::Internal(error.to_string()))?;

@@ -117,8 +117,8 @@ impl TaskTerminals {
     }
 
     /// Closes the Task's terminal, if it has one.
-    pub(super) fn close(&self, thread_id: &str) {
-        self.registry.close(&Subject::Task(thread_id.to_string()));
+    pub(super) fn close(&self, task_id: &str) {
+        self.registry.close(&Subject::Task(task_id.to_string()));
     }
 }
 
@@ -131,20 +131,19 @@ impl TaskTerminals {
         }
     }
 
-    pub(super) async fn open_for_test(&self, thread_id: &str, cwd: &std::path::Path) {
+    pub(super) async fn open_for_test(&self, task_id: &str, cwd: &std::path::Path) {
         let size = TerminalSize {
             columns: 80,
             rows: 24,
         };
         self.registry
-            .open(Subject::Task(thread_id.to_string()), cwd, size)
+            .open(Subject::Task(task_id.to_string()), cwd, size)
             .await
             .unwrap();
     }
 
-    pub(super) fn is_open(&self, thread_id: &str) -> bool {
-        self.registry
-            .contains(&Subject::Task(thread_id.to_string()))
+    pub(super) fn is_open(&self, task_id: &str) -> bool {
+        self.registry.contains(&Subject::Task(task_id.to_string()))
     }
 }
 
@@ -323,7 +322,7 @@ enum Subject {
 impl Subject {
     fn from_request(task: Option<String>, section: Option<String>) -> Result<Self, ApiError> {
         match (task, section) {
-            (Some(thread_id), None) if !thread_id.is_empty() => Ok(Self::Task(thread_id)),
+            (Some(task_id), None) if !task_id.is_empty() => Ok(Self::Task(task_id)),
             (None, Some(section_id)) if !section_id.is_empty() => Ok(Self::Section(section_id)),
             _ => Err(ApiError::BadRequest {
                 code: "invalid_terminal_subject",

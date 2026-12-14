@@ -48,7 +48,7 @@ interface ConversationOwner {
   draw(): void;
   acceptTask?(task: Task): boolean;
   received(detail: TaskDetail, error: unknown): void;
-  reportAbsence(threadId: string, error: unknown): boolean;
+  reportAbsence(taskId: string, error: unknown): boolean;
   retry(): void;
   visible(): boolean;
   cwd(): string;
@@ -61,21 +61,19 @@ interface ConversationOwner {
 /** Transcript, pagination and in-flight input for one retained pane. The
  * detail feeds it snapshots and events from its existing subscription. */
 export class ConversationState {
-  private selectedThreadId = "";
+  private selectedTaskId = "";
   constructor(private readonly owner: ConversationOwner) {}
 
-  activate(threadId: string) {
-    this.selectedThreadId = threadId;
-    this.metadata.retainFor(threadId);
-    this.history.activate(threadId);
+  activate(taskId: string) {
+    this.selectedTaskId = taskId;
+    this.metadata.retainFor(taskId);
+    this.history.activate(taskId);
   }
 
-  beginRead(threadId: string) {
-    this.initialConversationLoad = this.owner
-      .pane()
-      ?.hasScrollSnapshot(threadId)
+  beginRead(taskId: string) {
+    this.initialConversationLoad = this.owner.pane()?.hasScrollSnapshot(taskId)
       ? null
-      : { threadId };
+      : { threadId: taskId };
   }
 
   suspend() {
@@ -96,7 +94,7 @@ export class ConversationState {
   get waitingForHistory() {
     return (
       Boolean(this.metadata.current?.historyLoading) &&
-      this.conversations.events(this.selectedThreadId).length === 0
+      this.conversations.events(this.selectedTaskId).length === 0
     );
   }
 
@@ -122,13 +120,13 @@ export class ConversationState {
   private readonly conversations = new TaskConversations();
   private readonly seenRequestKeys = new Set<string>();
   private readonly history: ConversationHistory = new ConversationHistory({
-    load: (threadId, cursor, options) =>
-      getTask(threadId, cursor, options).catch((error) => {
-        this.owner.reportAbsence(threadId, error);
+    load: (taskId, cursor, options) =>
+      getTask(taskId, cursor, options).catch((error) => {
+        this.owner.reportAbsence(taskId, error);
         throw error;
       }),
-    apply: (detail, { threadId, cursor }) =>
-      this.applyOlderHistoryPage(threadId, detail, cursor),
+    apply: (detail, { threadId: taskId, cursor }) =>
+      this.applyOlderHistoryPage(taskId, detail, cursor),
     change: () => {
       if (this.applyingHistorySnapshot) {
         return;
@@ -148,8 +146,8 @@ export class ConversationState {
     {
       progress: (eventId, progress) =>
         this.owner.pane()?.setPromptUploadProgress(eventId, progress),
-      changed: (threadId, change) => {
-        if (threadId !== this.selectedThreadId) return;
+      changed: (taskId, change) => {
+        if (taskId !== this.selectedTaskId) return;
         const updateKinds = {
           submitted: "bottom",
           updated: "live",
@@ -158,33 +156,32 @@ export class ConversationState {
         this.conversationUpdateKind = updateKinds[change];
         this.owner.draw();
       },
-      holdTurnChoices: (threadId, revision) =>
-        this.heldTurnChoices.hold(threadId, revision),
-      reportFailure: (threadId, error) =>
-        this.owner.reportAbsence(threadId, error),
+      holdTurnChoices: (taskId, revision) =>
+        this.heldTurnChoices.hold(taskId, revision),
+      reportFailure: (taskId, error) => this.owner.reportAbsence(taskId, error),
     },
   );
   readonly originReachable = () => this.promptSubmissions.originReachable();
   applyTaskStreamSync(message: TaskSyncMessage) {
-    const { threadId, detail } = message;
-    if (threadId !== this.selectedThreadId) return false;
+    const { threadId: taskId, detail } = message;
+    if (taskId !== this.selectedTaskId) return false;
     const bootstrap = message.reason === "stream-bootstrap";
     if (
       bootstrap &&
       !message.error &&
-      this.metadata.keepsReadableOnBootstrap(threadId, detail)
+      this.metadata.keepsReadableOnBootstrap(taskId, detail)
     ) {
       return this.restartTaskBaseline(
-        threadId,
+        taskId,
         detail?.eventRevision,
         message.revision,
       );
     }
-    return this.applyCanonicalTaskDetail(threadId, detail, {
+    return this.applyCanonicalTaskDetail(taskId, detail, {
       revision: message.revision,
       resetRevision: bootstrap,
       detailError: message.error,
-      updateKind: this.liveConversationUpdateKind(threadId),
+      updateKind: this.liveConversationUpdateKind(taskId),
     });
   }
 
@@ -192,7 +189,7 @@ export class ConversationState {
   // context. The conversation is left as it is; its items arrive as events.
   applyTaskStreamState(message: TaskStateMessage) {
     if (
-      message.threadId !== this.selectedThreadId ||
+      message.threadId !== this.selectedTaskId ||
       !this.metadata.applyState(message)
     ) {
       return false;
@@ -208,30 +205,30 @@ export class ConversationState {
 
   applyTaskFallbackDetail(
     detail: TaskDetail,
-    { threadId, recovery }: { threadId: string; recovery: boolean },
+    { threadId: taskId, recovery }: { threadId: string; recovery: boolean },
   ) {
-    return this.applyCanonicalTaskDetail(threadId, detail, {
+    return this.applyCanonicalTaskDetail(taskId, detail, {
       resetRevision: recovery,
       updateKind: recovery
         ? "live"
-        : this.isInitialConversationLoadPending(threadId)
+        : this.isInitialConversationLoadPending(taskId)
           ? "bottom"
           : "preserve",
     });
   }
 
   applyTaskStreamEvent(message: TaskEventMessage) {
-    const { threadId } = message;
-    if (threadId !== this.selectedThreadId) return;
+    const { threadId: taskId } = message;
+    if (taskId !== this.selectedTaskId) return;
     const entry = this.conversations.applyEvent(message);
     if (!entry) return;
-    this.promptSubmissions.observe(threadId, [entry]);
-    this.conversationUpdateKind = this.liveConversationUpdateKind(threadId);
+    this.promptSubmissions.observe(taskId, [entry]);
+    this.conversationUpdateKind = this.liveConversationUpdateKind(taskId);
     this.owner.draw();
   }
 
   applyCanonicalTaskDetail(
-    threadId: string,
+    taskId: string,
     detail: TaskDetail | null | undefined,
     {
       revision,
@@ -245,19 +242,19 @@ export class ConversationState {
       detailError?: unknown;
     } = {},
   ) {
-    if (!this.isSelectedDetail(threadId, detail)) return false;
+    if (!this.isSelectedDetail(taskId, detail)) return false;
     if (detail.task && this.owner.acceptTask?.(detail.task) === false)
       return false;
     if (
       resetRevision &&
-      !this.restartTaskBaseline(threadId, detail.eventRevision)
+      !this.restartTaskBaseline(taskId, detail.eventRevision)
     ) {
       return false;
     }
     const events = this.conversations.applySnapshot(detail);
     if (!events) return false;
     const currentRead = this.metadata.applyDetail(detail, revision);
-    this.promptSubmissions.observe(threadId, events);
+    this.promptSubmissions.observe(taskId, events);
     if (currentRead) {
       this.turnInterrupt.observe(
         detail.task,
@@ -265,36 +262,36 @@ export class ConversationState {
       );
       this.owner.received(detail, detailError);
     }
-    this.displayConversationSnapshot(threadId, detail, updateKind);
+    this.displayConversationSnapshot(taskId, detail, updateKind);
     return true;
   }
 
   private applyOlderHistoryPage(
-    threadId: string,
+    taskId: string,
     detail: TaskDetail,
     cursor: string,
   ) {
-    if (!this.isSelectedDetail(threadId, detail)) return;
+    if (!this.isSelectedDetail(taskId, detail)) return;
     const events = this.conversations.applySnapshot(detail);
     if (!events) return;
-    this.promptSubmissions.observe(threadId, events);
+    this.promptSubmissions.observe(taskId, events);
     this.metadata.seedIfMissing(detail);
-    this.displayConversationSnapshot(threadId, detail, "prepend", cursor);
+    this.displayConversationSnapshot(taskId, detail, "prepend", cursor);
   }
 
   private isSelectedDetail(
-    threadId: string,
+    taskId: string,
     detail: TaskDetail | null | undefined,
   ): detail is TaskDetail {
     return (
       !!detail &&
-      threadId === this.selectedThreadId &&
-      taskDetailId(detail) === threadId
+      taskId === this.selectedTaskId &&
+      taskDetailId(detail) === taskId
     );
   }
 
   private displayConversationSnapshot(
-    threadId: string,
+    taskId: string,
     detail: TaskDetail,
     updateKind: ConversationUpdateKind,
     cursor: string | null = null,
@@ -303,39 +300,39 @@ export class ConversationState {
     // behavior once the retained events and their cursor agree.
     this.applyingHistorySnapshot = true;
     try {
-      this.history.accept(detail, cursor, this.conversations.events(threadId));
+      this.history.accept(detail, cursor, this.conversations.events(taskId));
     } finally {
       this.applyingHistorySnapshot = false;
     }
     this.conversationUpdateKind = updateKind;
     this.owner.draw();
     if (!detail.historyLoading) {
-      this.finishInitialConversationLoad(threadId);
+      this.finishInitialConversationLoad(taskId);
     }
-    this.markDisplayedTaskSeen(threadId, this.metadata.current?.task);
+    this.markDisplayedTaskSeen(taskId, this.metadata.current?.task);
   }
 
   // A server restart can publish both Task metadata and conversation events
   // at lower revisions. Keep the retained content while accepting that baseline.
   private restartTaskBaseline(
-    threadId: string,
+    taskId: string,
     eventRevision: number | undefined,
     revision?: number,
   ) {
     if (projectionRevision(eventRevision) === null) return false;
-    this.metadata.restartRevision(threadId, revision);
-    this.heldTurnChoices.restartRevision(threadId);
-    this.conversations.resetRevision(threadId);
-    this.history.activate(threadId);
+    this.metadata.restartRevision(taskId, revision);
+    this.heldTurnChoices.restartRevision(taskId);
+    this.conversations.resetRevision(taskId);
+    this.history.activate(taskId);
     return true;
   }
 
   // A Task is seen only while its conversation shows in a visible window.
   // A folded card leaves the finished turn unseen.
-  markDisplayedTaskSeen(threadId: string, task: Task | null | undefined) {
+  markDisplayedTaskSeen(taskId: string, task: Task | null | undefined) {
     if (
       !task?.unseen ||
-      taskIdOf(task) !== threadId ||
+      taskIdOf(task) !== taskId ||
       !this.owner.visible() ||
       document.visibilityState !== "visible"
     ) {
@@ -343,14 +340,14 @@ export class ConversationState {
     }
     const completionKey =
       task.lastCompletedMs ?? task.recencyMs ?? task.updatedMs ?? "unknown";
-    const requestKey = `${threadId}:${completionKey}`;
+    const requestKey = `${taskId}:${completionKey}`;
     if (this.seenRequestKeys.has(requestKey)) {
       return;
     }
     this.seenRequestKeys.add(requestKey);
-    void markTaskSeen(threadId).catch((error) => {
+    void markTaskSeen(taskId).catch((error) => {
       this.seenRequestKeys.delete(requestKey);
-      this.owner.reportAbsence(threadId, error);
+      this.owner.reportAbsence(taskId, error);
     });
   }
 
@@ -359,11 +356,10 @@ export class ConversationState {
     resolve: (result: SubmissionResult) => void,
   ) {
     const submissionId = `${submission.submissionId ?? ""}`;
-    const threadId =
-      `${submission.threadId ?? this.selectedThreadId ?? ""}`.trim();
+    const taskId = `${submission.threadId ?? this.selectedTaskId ?? ""}`.trim();
     const prompt = `${submission.prompt ?? ""}`.trim();
     const attachments = [...(submission.attachments ?? [])];
-    if (!submissionId || !threadId || (!prompt && !attachments.length)) {
+    if (!submissionId || !taskId || (!prompt && !attachments.length)) {
       resolve({
         status: "rejected",
         error: localizedError(copy.couldNotIdentifyTaskPrompt),
@@ -371,8 +367,8 @@ export class ConversationState {
       return;
     }
     if (
-      this.selectedThreadId !== threadId ||
-      taskIdOf(this.metadata.current?.task) !== threadId
+      this.selectedTaskId !== taskId ||
+      taskIdOf(this.metadata.current?.task) !== taskId
     ) {
       resolve({
         status: "rejected",
@@ -402,7 +398,7 @@ export class ConversationState {
       ? { activeTurnId: task?.activeTurn?.id ?? null }
       : { ...submission.options, activeTurnId: null };
     await this.promptSubmissions.submit(
-      { threadId, prompt, attachments, options },
+      { threadId: taskId, prompt, attachments, options },
       resolve,
     );
   }
@@ -410,18 +406,18 @@ export class ConversationState {
   private async interruptSelectedTask() {
     if (isTaskTransportStale(this.owner.transport())) return;
     const request = this.turnInterrupt.start(
-      this.selectedThreadId,
+      this.selectedTaskId,
       this.metadata.current?.task,
       this.metadata.current?.worktreeContinuation?.status === "pending",
     );
     if (!request) return;
-    const { threadId } = request;
+    const { threadId: taskId } = request;
     this.owner.pane()?.setComposer(this.followUpComposerState());
-    const queuedTurnId = this.promptSubmissions.queuedTurn(threadId);
+    const queuedTurnId = this.promptSubmissions.queuedTurn(taskId);
     let response: Awaited<ReturnType<typeof interruptTask>>;
     try {
       response = await interruptTask(
-        threadId,
+        taskId,
         queuedTurnId
           ? { queuedTurnId }
           : request.turnId
@@ -437,7 +433,7 @@ export class ConversationState {
       );
       if (
         this.turnInterrupt.finish(request, failure) === "current" &&
-        !this.owner.reportAbsence(threadId, failure)
+        !this.owner.reportAbsence(taskId, failure)
       ) {
         this.owner.pane()?.setComposer(this.followUpComposerState());
       }
@@ -447,13 +443,13 @@ export class ConversationState {
     if (!reply) return;
     const { cancelledPrompts, ...detail } = response;
     const restored = queuedTurnId
-      ? this.promptSubmissions.reclaim(threadId, queuedTurnId)
+      ? this.promptSubmissions.reclaim(taskId, queuedTurnId)
       : cancelledPrompts;
-    if (taskDetailId(detail) === threadId) {
-      this.owner.pane()?.restoreCancelledPrompts(threadId, restored);
+    if (taskDetailId(detail) === taskId) {
+      this.owner.pane()?.restoreCancelledPrompts(taskId, restored);
       if (reply === "superseded") return;
       if (
-        this.applyCanonicalTaskDetail(threadId, detail, { updateKind: "live" })
+        this.applyCanonicalTaskDetail(taskId, detail, { updateKind: "live" })
       ) {
         return;
       }
@@ -462,7 +458,7 @@ export class ConversationState {
   }
   private async resolveApproval(approvalId: string, decision: string) {
     if (
-      !this.selectedThreadId ||
+      !this.selectedTaskId ||
       !approvalId ||
       !decision ||
       isTaskTransportStale(this.owner.transport())
@@ -470,8 +466,8 @@ export class ConversationState {
       return;
     }
 
-    const threadId = this.selectedThreadId;
-    const request = resolveTaskApproval(threadId, approvalId, decision);
+    const taskId = this.selectedTaskId;
+    const request = resolveTaskApproval(taskId, approvalId, decision);
     this.approvalRequests.set(approvalId, request);
     const isCurrent = () => this.approvalRequests.get(approvalId) === request;
     this.owner.pane()?.setApprovalError(approvalId, null);
@@ -479,10 +475,10 @@ export class ConversationState {
     try {
       const detail = await request;
       if (isCurrent()) {
-        this.applyCanonicalTaskDetail(threadId, detail, { updateKind: "live" });
+        this.applyCanonicalTaskDetail(taskId, detail, { updateKind: "live" });
       }
     } catch (error) {
-      if (isCurrent() && !this.owner.reportAbsence(threadId, error)) {
+      if (isCurrent() && !this.owner.reportAbsence(taskId, error)) {
         this.owner.pane()?.setApprovalError(approvalId, error as Error);
       }
     } finally {
@@ -506,10 +502,10 @@ export class ConversationState {
     return this.history.request(options);
   }
 
-  private readonly composerSubmissionState = (threadId: string) => {
-    if (this.promptSubmissions.hasPending(threadId)) return "pending";
+  private readonly composerSubmissionState = (taskId: string) => {
+    if (this.promptSubmissions.hasPending(taskId)) return "pending";
     const unknown = this.conversations
-      .events(threadId)
+      .events(taskId)
       .some(
         (event) =>
           event?.type === "user_message" &&
@@ -521,48 +517,48 @@ export class ConversationState {
 
   private followUpComposerState(): FollowUpComposerState | null {
     const detail = this.metadata.current;
-    const threadId = taskIdOf(detail?.task);
-    if (!detail?.task || threadId !== this.selectedThreadId) return null;
+    const taskId = taskIdOf(detail?.task);
+    if (!detail?.task || taskId !== this.selectedTaskId) return null;
     return {
-      threadId,
+      threadId: taskId,
       detail,
       cwd: this.owner.cwd(),
       transportState: this.owner.transport(),
       turnChoices: this.heldTurnChoices.forSettings(
-        threadId,
-        this.metadata.revisionFor(threadId),
+        taskId,
+        this.metadata.revisionFor(taskId),
       ),
       allowHandoff: this.owner.allowHandoff(),
-      uploading: this.promptSubmissions.isUploading(threadId),
+      uploading: this.promptSubmissions.isUploading(taskId),
       interrupting: this.turnInterrupt.loading,
       interruptError: this.turnInterrupt.error?.message ?? "",
       unavailableReason: this.owner.unavailableReason(),
     };
   }
 
-  private isInitialConversationLoadPending(threadId = this.selectedThreadId) {
-    return this.initialConversationLoad?.threadId === threadId;
+  private isInitialConversationLoadPending(taskId = this.selectedTaskId) {
+    return this.initialConversationLoad?.threadId === taskId;
   }
 
-  private liveConversationUpdateKind(threadId = this.selectedThreadId) {
-    return this.isInitialConversationLoadPending(threadId) ? "bottom" : "live";
+  private liveConversationUpdateKind(taskId = this.selectedTaskId) {
+    return this.isInitialConversationLoadPending(taskId) ? "bottom" : "live";
   }
 
-  finishInitialConversationLoad(threadId: string) {
-    if (this.initialConversationLoad?.threadId === threadId) {
+  finishInitialConversationLoad(taskId: string) {
+    if (this.initialConversationLoad?.threadId === taskId) {
       this.initialConversationLoad = null;
     }
   }
 
   private conversationSnapshot() {
-    const threadId = this.selectedThreadId;
+    const taskId = this.selectedTaskId;
     const current = this.metadata.current?.task;
-    const task = current && taskIdOf(current) === threadId ? current : null;
+    const task = current && taskIdOf(current) === taskId ? current : null;
     const transportState = this.owner.transport();
     return {
-      threadId,
+      threadId: taskId,
       task,
-      events: task ? this.promptSubmissions.visibleEvents(threadId) : [],
+      events: task ? this.promptSubmissions.visibleEvents(taskId) : [],
       eventsPage: task ? this.eventsPage : { nextCursor: null },
       loadingOlder: Boolean(task && this.loadingOlderEvents),
       detailError:
@@ -597,7 +593,7 @@ export class ConversationState {
         ).catch((error) => intent.resolve({ status: "rejected", error }));
         break;
       case "interrupt":
-        this.promptSubmissions.stopUpload(this.selectedThreadId);
+        this.promptSubmissions.stopUpload(this.selectedTaskId);
         void this.interruptSelectedTask();
         break;
     }

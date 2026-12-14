@@ -29,7 +29,7 @@ Task's current physical cwd. For an ordinary directory or external Git worktree,
 both Tasks remain usable. For a ready managed worktree, the source must have no
 active turn or background work. Caffold prepares the target conversation, closes
 the source terminal and provider observation, and atomically registers the target
-Task and transfers the existing `managed_worktrees.thread_id` owner. The worktree
+Task and transfers the existing `managed_worktrees.task_id` owner. The worktree
 UUID, path, Git checkout, index, uncommitted files and ignored output stay in place.
 The source Task retains its provider and Task ID. Pending driver relocation uses
 that driver's existing directory operation before transfer. Claude's effective

@@ -74,17 +74,17 @@ impl TaskLiveSource {
 
     pub(in crate::app) async fn task_detail(
         &self,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<TaskDetailLiveStream, ApiError> {
         // Heard before the Task's record is read, so an archive or delete that
         // lands in between still ends the stream.
         let removals = self.list.events.removals.subscribe();
-        let events = self.detail.stream(thread_id).await?;
+        let events = self.detail.stream(task_id).await?;
         Ok(detail_until_removed(
             events,
             removals,
             self.list.store.clone(),
-            thread_id.to_string(),
+            task_id.to_string(),
         ))
     }
 }
@@ -100,19 +100,19 @@ fn detail_until_removed(
     events: DetailLiveStream,
     removals: broadcast::Receiver<TaskListRemoval>,
     store: TaskStore,
-    thread_id: String,
+    task_id: String,
 ) -> TaskDetailLiveStream {
     let stream = stream::unfold(
-        Some((events, removals, store, thread_id)),
+        Some((events, removals, store, task_id)),
         |watching| async move {
-            let (mut events, mut removals, store, thread_id) = watching?;
+            let (mut events, mut removals, store, task_id) = watching?;
             loop {
                 tokio::select! {
                     biased;
                     removal = removals.recv() => match removal {
-                        Ok(removal) if removal.thread_id != thread_id => {}
+                        Ok(removal) if removal.thread_id != task_id => {}
                         Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {
-                            if let Err(refusal) = active_record(&store, &thread_id).await {
+                            if let Err(refusal) = active_record(&store, &task_id).await {
                                 return Some((Err(refusal), None));
                             }
                         }
@@ -120,7 +120,7 @@ fn detail_until_removed(
                     },
                     event = events.next() => {
                         let event = event?;
-                        return Some((Ok(event), Some((events, removals, store, thread_id))));
+                        return Some((Ok(event), Some((events, removals, store, task_id))));
                     }
                 }
             }
@@ -201,18 +201,18 @@ impl TaskListEvents {
         }
     }
 
-    pub(super) fn remove(&self, thread_id: &str, reason: &'static str) {
+    pub(super) fn remove(&self, task_id: &str, reason: &'static str) {
         let _ = self.removals.send(TaskListRemoval {
             bot: false,
-            thread_id: thread_id.to_string(),
+            thread_id: task_id.to_string(),
             reason,
         });
     }
 
-    pub(super) fn remove_bot(&self, thread_id: &str) {
+    pub(super) fn remove_bot(&self, task_id: &str) {
         let _ = self.removals.send(TaskListRemoval {
             bot: true,
-            thread_id: thread_id.to_owned(),
+            thread_id: task_id.to_owned(),
             reason: "deleted",
         });
         self.refresh_bots();

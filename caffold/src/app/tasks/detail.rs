@@ -304,9 +304,9 @@ impl DetailContext {
     /// The agent that owns this Task, ready to be asked about it.
     pub(in crate::app::tasks) async fn agent(
         &self,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<TaskAgent, AgentError> {
-        self.runtime.task_agent(thread_id).await
+        self.runtime.task_agent(task_id).await
     }
 
     /// Turn every agent's session signals into the publications Task List and
@@ -319,31 +319,31 @@ impl DetailContext {
 
     pub(in crate::app::tasks) async fn get(
         &self,
-        thread_id: &str,
+        task_id: &str,
         cursor: Option<&str>,
     ) -> Result<TaskDetailResponse, ApiError> {
         let cursor = cursor.map(str::trim).filter(|cursor| !cursor.is_empty());
-        let _mutation = self.sessions.reserve_mutation(thread_id).await;
-        if let Some(detail) = self.recorded_detail(thread_id, cursor).await? {
+        let _mutation = self.sessions.reserve_mutation(task_id).await;
+        if let Some(detail) = self.recorded_detail(task_id, cursor).await? {
             return Ok(detail);
         }
-        self.check_worktree(thread_id).await?;
-        self.restore_managed_composer_settings(thread_id).await?;
+        self.check_worktree(task_id).await?;
+        self.restore_managed_composer_settings(task_id).await?;
         if let Some(cursor) = cursor {
-            let agent = self.agent(thread_id).await?;
+            let agent = self.agent(task_id).await?;
             let _viewer = self
                 .sessions
-                .acquire_viewer(&agent.driver(), agent.generation(), thread_id)
+                .acquire_viewer(&agent.driver(), agent.generation(), task_id)
                 .await?;
-            return self.read(&agent, thread_id, Some(cursor)).await;
+            return self.read(&agent, task_id, Some(cursor)).await;
         }
 
-        let viewer = self.sessions.reserve_viewer(thread_id).await;
-        let (detail, baseline_revision) = self.cached(thread_id).await?;
+        let viewer = self.sessions.reserve_viewer(task_id).await;
+        let (detail, baseline_revision) = self.cached(task_id).await?;
         let context = self.clone();
-        let thread_id = thread_id.to_string();
+        let task_id = task_id.to_string();
         tokio::spawn(async move {
-            context.bootstrap(&thread_id, baseline_revision).await;
+            context.bootstrap(&task_id, baseline_revision).await;
             drop(viewer);
         });
         Ok(detail)
@@ -351,28 +351,28 @@ impl DetailContext {
 
     pub(in crate::app::tasks) async fn stream(
         &self,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<DetailLiveStream, ApiError> {
-        self.restore_managed_composer_settings(thread_id).await?;
+        self.restore_managed_composer_settings(task_id).await?;
         let receiver = self.events.subscribe();
         let sync_receiver = self.sync.subscribe_updates();
-        let viewer = self.sessions.reserve_viewer(thread_id).await;
-        let (detail, baseline_revision, error) = match self.cached(thread_id).await {
+        let viewer = self.sessions.reserve_viewer(task_id).await;
+        let (detail, baseline_revision, error) = match self.cached(task_id).await {
             Ok((detail, revision)) => (detail, revision, None),
             Err(ApiError::Diagnostic(error)) => (
-                loading_detail(thread_id, 0, self.store_get(thread_id).await?.as_ref()),
+                loading_detail(task_id, 0, self.store_get(task_id).await?.as_ref()),
                 0,
                 Some(*error),
             ),
             Err(error) => return Err(error),
         };
         let file_link_task_root = detail.task.as_ref().map(file_links::task_root);
-        let opening = opening_messages(thread_id, detail, error);
+        let opening = opening_messages(task_id, detail, error);
         let context = self.clone();
-        let bootstrap_thread_id = thread_id.to_string();
+        let bootstrap_task_id = task_id.to_string();
         tokio::spawn(async move {
             context
-                .bootstrap(&bootstrap_thread_id, baseline_revision)
+                .bootstrap(&bootstrap_task_id, baseline_revision)
                 .await;
         });
         let state = DetailStream {
@@ -380,7 +380,7 @@ impl DetailContext {
             events: receiver,
             sync: sync_receiver,
             shutdown: self.shutdown.subscribe(),
-            thread_id: thread_id.to_string(),
+            thread_id: task_id.to_string(),
             _viewer: viewer,
             context: self.clone(),
             file_link_task_root,
@@ -393,22 +393,22 @@ impl DetailContext {
     pub(in crate::app::tasks) async fn read(
         &self,
         agent: &TaskAgent,
-        thread_id: &str,
+        task_id: &str,
         cursor: Option<&str>,
     ) -> Result<TaskDetailResponse, ApiError> {
-        if let Some(detail) = self.recorded_detail(thread_id, cursor).await? {
+        if let Some(detail) = self.recorded_detail(task_id, cursor).await? {
             return Ok(detail);
         }
-        self.check_worktree(thread_id).await?;
-        self.restore_managed_composer_settings(thread_id).await?;
+        self.check_worktree(task_id).await?;
+        self.restore_managed_composer_settings(task_id).await?;
         let cursor = cursor.map(TaskDetailCursor::decode).unwrap_or_default();
         let mut snapshot = self
             .sessions
-            .load_metadata(&agent.driver(), agent.generation(), thread_id)
+            .load_metadata(&agent.driver(), agent.generation(), task_id)
             .await?;
         let older = cursor != TaskDetailCursor::default();
-        let request = older.then(|| self.events.begin_history_request(thread_id));
-        let response_page = match self.events.cached_history_page(thread_id, &cursor) {
+        let request = older.then(|| self.events.begin_history_request(task_id));
+        let response_page = match self.events.cached_history_page(task_id, &cursor) {
             Some(page) => Some(page),
             None if older => {
                 let (current, page) = self
@@ -416,7 +416,7 @@ impl DetailContext {
                     .load_history_page(
                         &agent.driver(),
                         agent.generation(),
-                        thread_id,
+                        task_id,
                         &cursor,
                         TASK_DETAIL_TURNS_PAGE_SIZE,
                     )
@@ -435,7 +435,7 @@ impl DetailContext {
                     .iter()
                     .any(|event| &event.id == id && Some(event.position) == cursor.before)
             {
-                self.events.trim(thread_id);
+                self.events.trim(task_id);
                 return Err(ApiError::Agent(
                     "conversation history continuation is no longer available".to_string(),
                 ));
@@ -459,26 +459,26 @@ impl DetailContext {
                             .map(str::to_string)
                     });
                 self.events
-                    .finish_history_request(thread_id, request, pin.as_deref());
+                    .finish_history_request(task_id, request, pin.as_deref());
             }
         }
-        self.events.trim(thread_id);
+        self.events.trim(task_id);
         self.assemble_snapshot(snapshot, response_page, cursor)
             .await
     }
 
     pub(in crate::app::tasks) async fn cached(
         &self,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<(TaskDetailResponse, u64), ApiError> {
-        if let Some(detail) = self.recorded_detail(thread_id, None).await? {
+        if let Some(detail) = self.recorded_detail(task_id, None).await? {
             let revision = detail.revision;
             return Ok((detail, revision));
         }
-        self.check_worktree(thread_id).await?;
-        let stored = self.store_get(thread_id).await?;
-        let Some(snapshot) = self.sessions.snapshot(thread_id).await else {
-            return Ok((loading_detail(thread_id, 0, stored.as_ref()), 0));
+        self.check_worktree(task_id).await?;
+        let stored = self.store_get(task_id).await?;
+        let Some(snapshot) = self.sessions.snapshot(task_id).await else {
+            return Ok((loading_detail(task_id, 0, stored.as_ref()), 0));
         };
         if let Some(error) = snapshot.last_error.as_ref() {
             return Err(ApiError::Agent(format!(
@@ -487,10 +487,7 @@ impl DetailContext {
         }
         let revision = snapshot.revision;
         if snapshot.conversation.is_none() {
-            return Ok((
-                loading_detail(thread_id, revision, stored.as_ref()),
-                revision,
-            ));
+            return Ok((loading_detail(task_id, revision, stored.as_ref()), revision));
         }
         let detail = self
             .assemble_snapshot(snapshot, None, TaskDetailCursor::default())
@@ -498,53 +495,50 @@ impl DetailContext {
         Ok((detail, revision))
     }
 
-    pub(in crate::app::tasks) async fn bootstrap(&self, thread_id: &str, baseline_revision: u64) {
-        let _mutation = self.sessions.reserve_mutation(thread_id).await;
-        match self.recorded_access(thread_id).await {
+    pub(in crate::app::tasks) async fn bootstrap(&self, task_id: &str, baseline_revision: u64) {
+        let _mutation = self.sessions.reserve_mutation(task_id).await;
+        match self.recorded_access(task_id).await {
             Ok(Some(_)) => return,
             Ok(None) => {}
             Err(error) => {
-                self.broadcast_error(thread_id, error.into_error_body())
-                    .await;
+                self.broadcast_error(task_id, error.into_error_body()).await;
                 return;
             }
         }
-        if let Err(error) = self.check_worktree(thread_id).await {
-            self.broadcast_error(thread_id, error.into_error_body())
-                .await;
+        if let Err(error) = self.check_worktree(task_id).await {
+            self.broadcast_error(task_id, error.into_error_body()).await;
             return;
         }
-        if let Err(error) = self.restore_managed_composer_settings(thread_id).await {
-            self.broadcast_error(thread_id, error.into_error_body())
-                .await;
+        if let Err(error) = self.restore_managed_composer_settings(task_id).await {
+            self.broadcast_error(task_id, error.into_error_body()).await;
             return;
         }
-        let agent = match self.agent(thread_id).await {
+        let agent = match self.agent(task_id).await {
             Ok(agent) => agent,
             Err(error) => {
-                self.sessions.fail_external_sync(thread_id, &error).await;
+                self.sessions.fail_external_sync(task_id, &error).await;
                 let gone = matches!(error, AgentError::ConversationGone(_));
-                self.broadcast_error(thread_id, ApiError::from(error).into_error_body())
+                self.broadcast_error(task_id, ApiError::from(error).into_error_body())
                     .await;
                 if gone {
-                    (self.refresh_task_list)(thread_id);
+                    (self.refresh_task_list)(task_id);
                 }
                 return;
             }
         };
         let snapshot = match self
             .sessions
-            .ensure_subscribed(&agent.driver(), agent.generation(), thread_id)
+            .ensure_subscribed(&agent.driver(), agent.generation(), task_id)
             .await
         {
             Ok(snapshot) => snapshot,
             Err(error) => {
-                self.sessions.fail_external_sync(thread_id, &error).await;
+                self.sessions.fail_external_sync(task_id, &error).await;
                 let gone = matches!(error, AgentError::ConversationGone(_));
-                self.broadcast_error(thread_id, ApiError::from(error).into_error_body())
+                self.broadcast_error(task_id, ApiError::from(error).into_error_body())
                     .await;
                 if gone {
-                    (self.refresh_task_list)(thread_id);
+                    (self.refresh_task_list)(task_id);
                 }
                 return;
             }
@@ -552,7 +546,7 @@ impl DetailContext {
         if snapshot.revision <= baseline_revision {
             return;
         }
-        self.broadcast_snapshot(thread_id, snapshot, "session-bootstrap")
+        self.broadcast_snapshot(task_id, snapshot, "session-bootstrap")
             .await;
     }
 
@@ -569,14 +563,14 @@ impl DetailContext {
         let session_speed = snapshot.speed.clone();
         let context = snapshot.context;
         let commands = snapshot.commands.clone();
-        let thread_id = snapshot
+        let task_id = snapshot
             .conversation
             .as_ref()
             .map(|thread| thread.id.clone())
             .ok_or_else(|| ApiError::Agent("subscribed thread metadata is missing".to_string()))?;
         let older_page =
             cursor.turns.is_some() || cursor.before.is_some() || cursor.turn_id.is_some();
-        let page = response_page.or_else(|| self.events.cached_history_page(&thread_id, &cursor));
+        let page = response_page.or_else(|| self.events.cached_history_page(&task_id, &cursor));
         let history_loading = snapshot.turns_page.is_none();
         let event_epoch = page.as_ref().map(|page| page.epoch.clone());
         let event_reset_revision = page
@@ -592,8 +586,8 @@ impl DetailContext {
         let mut conversation = snapshot
             .conversation
             .expect("conversation metadata was checked above");
-        let managed = self.store_get(&thread_id).await?;
-        let bot_id = bots::bot_id(&self.store, &thread_id).await?;
+        let managed = self.store_get(&task_id).await?;
+        let bot_id = bots::bot_id(&self.store, &task_id).await?;
         let (conversation, resolved_cwd) = if bot_id.is_some()
             && let Some(row) = &managed
         {
@@ -601,10 +595,10 @@ impl DetailContext {
             let cwd = resolve_conversation_cwd(&self.fs, &conversation);
             (conversation, cwd)
         } else {
-            self.check_worktree(&thread_id).await?;
+            self.check_worktree(&task_id).await?;
             self.project_managed_worktree_cwd(conversation)?
         };
-        let pending_approvals = self.runtime.approval_events(&thread_id).await;
+        let pending_approvals = self.runtime.approval_events(&task_id).await;
         events = compose_pending_approval_events(events, pending_approvals.clone());
         sort_task_events(&mut events);
         let mut task = task_record_from_conversation(&conversation, &events, resolved_cwd.as_ref());
@@ -630,10 +624,10 @@ impl DetailContext {
             let model = session_model.or(current.model);
             let permission_mode = permission_mode.or(current.permission_mode);
             return Ok(TaskDetailResponse {
-                browser_prepared: self.browser_prepared(&thread_id),
-                worktree_continuation: self.runtime.worktree_continuation_status(&thread_id),
-                workspace_access: Some(self.inspect_workspace(&thread_id, &conversation.cwd).await),
-                thread_id,
+                browser_prepared: self.browser_prepared(&task_id),
+                worktree_continuation: self.runtime.worktree_continuation_status(&task_id),
+                workspace_access: Some(self.inspect_workspace(&task_id, &conversation.cwd).await),
+                thread_id: task_id,
                 sync_state: TaskSyncState::Ready,
                 revision,
                 event_revision,
@@ -655,7 +649,7 @@ impl DetailContext {
                 commands,
             });
         }
-        Err(moved_refusal(&self.store, &thread_id).await)
+        Err(moved_refusal(&self.store, &task_id).await)
     }
 
     fn browser_prepared(&self, task: &str) -> bool {
@@ -731,7 +725,7 @@ impl DetailContext {
 
     async fn broadcast_snapshot(
         &self,
-        thread_id: &str,
+        task_id: &str,
         snapshot: SessionSnapshot,
         reason: &'static str,
     ) {
@@ -741,15 +735,14 @@ impl DetailContext {
         {
             Ok(detail) => detail,
             Err(error) => {
-                self.broadcast_error(thread_id, error.into_error_body())
-                    .await;
+                self.broadcast_error(task_id, error.into_error_body()).await;
                 return;
             }
         };
         self.sync
             .publish(TaskDetailPublication::Sync(Box::new(TaskDetailSync {
                 revision: detail.revision,
-                thread_id: thread_id.to_string(),
+                thread_id: task_id.to_string(),
                 detail,
                 reason,
                 error: None,
@@ -759,26 +752,25 @@ impl DetailContext {
     /// Tell the Task's viewers it was seen, the way each reads the Task when it
     /// attaches: a recorded Task's history again, or the state beside its
     /// session's conversation at the revision being seen moved it to.
-    pub(in crate::app::tasks) async fn publish_seen(&self, thread_id: &str) {
-        match self.recorded_access(thread_id).await {
+    pub(in crate::app::tasks) async fn publish_seen(&self, task_id: &str) {
+        match self.recorded_access(task_id).await {
             Ok(Some(_)) => {
-                self.publish_recorded_detail(thread_id, "task-seen").await;
+                self.publish_recorded_detail(task_id, "task-seen").await;
             }
             Ok(None) => {
-                if let Some(snapshot) = self.sessions.record_local_state_change(thread_id).await {
-                    self.runtime.announce_task_state(thread_id, snapshot);
+                if let Some(snapshot) = self.sessions.record_local_state_change(task_id).await {
+                    self.runtime.announce_task_state(task_id, snapshot);
                 }
             }
             Err(error) => {
-                self.broadcast_error(thread_id, error.into_error_body())
-                    .await;
+                self.broadcast_error(task_id, error.into_error_body()).await;
             }
         }
     }
 
     /// Tell viewers about a change beside the conversation. The conversation
     /// is not sent again: its items reach viewers as their own events.
-    async fn broadcast_state(&self, thread_id: &str, snapshot: SessionSnapshot) {
+    async fn broadcast_state(&self, task_id: &str, snapshot: SessionSnapshot) {
         match self
             .assemble_snapshot(snapshot, None, TaskDetailCursor::default())
             .await
@@ -790,23 +782,22 @@ impl DetailContext {
                     ))))
             }
             Err(error) => {
-                self.broadcast_error(thread_id, error.into_error_body())
-                    .await;
+                self.broadcast_error(task_id, error.into_error_body()).await;
             }
         }
     }
 
-    async fn broadcast_error(&self, thread_id: &str, error: ErrorBody) {
+    async fn broadcast_error(&self, task_id: &str, error: ErrorBody) {
         let revision = self
             .sessions
-            .snapshot(thread_id)
+            .snapshot(task_id)
             .await
             .map(|snapshot| snapshot.revision)
             .unwrap_or_default();
-        let detail = loading_detail(thread_id, revision, None);
+        let detail = loading_detail(task_id, revision, None);
         self.sync
             .publish(TaskDetailPublication::Sync(Box::new(TaskDetailSync {
-                thread_id: thread_id.to_string(),
+                thread_id: task_id.to_string(),
                 revision,
                 detail,
                 reason: "canonical-source-error",
@@ -814,10 +805,10 @@ impl DetailContext {
             })));
     }
 
-    async fn check_worktree(&self, thread_id: &str) -> Result<(), ApiError> {
+    async fn check_worktree(&self, task_id: &str) -> Result<(), ApiError> {
         if let Some(error) = self
             .worktrees
-            .availability_error(thread_id.to_string())
+            .availability_error(task_id.to_string())
             .await
             .map_err(worktree_api_error)?
         {
@@ -826,20 +817,20 @@ impl DetailContext {
         Ok(())
     }
 
-    async fn store_get(&self, thread_id: &str) -> Result<Option<ManagedTask>, ApiError> {
+    async fn store_get(&self, task_id: &str) -> Result<Option<ManagedTask>, ApiError> {
         let store = self.store.clone();
-        let thread_id = thread_id.to_string();
-        tokio::task::spawn_blocking(move || store.get(&thread_id))
+        let task_id = task_id.to_string();
+        tokio::task::spawn_blocking(move || store.get(&task_id))
             .await
             .map_err(store_join_error)?
             .map_err(store_error)
     }
 
-    async fn restore_managed_composer_settings(&self, thread_id: &str) -> Result<(), ApiError> {
-        let managed = active_record(&self.store, thread_id).await?;
+    async fn restore_managed_composer_settings(&self, task_id: &str) -> Result<(), ApiError> {
+        let managed = active_record(&self.store, task_id).await?;
         self.sessions
             .restore_managed_composer_settings(
-                thread_id,
+                task_id,
                 &managed.speed,
                 managed.permission_mode.as_deref(),
             )
@@ -849,7 +840,7 @@ impl DetailContext {
 }
 
 pub(in crate::app::tasks) fn loading_detail(
-    thread_id: &str,
+    task_id: &str,
     revision: u64,
     managed: Option<&ManagedTask>,
 ) -> TaskDetailResponse {
@@ -857,7 +848,7 @@ pub(in crate::app::tasks) fn loading_detail(
         browser_prepared: false,
         worktree_continuation: None,
         workspace_access: None,
-        thread_id: thread_id.to_string(),
+        thread_id: task_id.to_string(),
         sync_state: TaskSyncState::Loading,
         revision,
         // A loading/error answer carries no conversation events, so it cannot
@@ -890,13 +881,13 @@ pub(in crate::app::tasks) fn loading_detail(
 /// The browser gives a channel a few seconds to bootstrap, and on a slow link
 /// a whole page can take longer than that to arrive.
 fn opening_messages(
-    thread_id: &str,
+    task_id: &str,
     detail: TaskDetailResponse,
     error: Option<ErrorBody>,
 ) -> VecDeque<DetailLiveEvent> {
     let sync = |detail: TaskDetailResponse, reason, error| {
         DetailLiveEvent::Sync(Box::new(TaskDetailSync {
-            thread_id: thread_id.to_string(),
+            thread_id: task_id.to_string(),
             revision: detail.revision,
             detail,
             reason,

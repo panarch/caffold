@@ -79,25 +79,25 @@ async fn create_task_owned(
 
 pub(super) async fn task_prompt(
     State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
+    AxumPath(task_id): AxumPath<String>,
     Query(_query): Query<TasksQuery>,
     Json(request): Json<TaskPromptRequest>,
 ) -> Result<Json<TaskPromptResponse>, ApiError> {
     // A dropped HTTP response cannot retract a submitted provider command.
     // Keep its request lease until acceptance or failure has been recorded.
-    tokio::spawn(task_prompt_owned(state, thread_id, request))
+    tokio::spawn(task_prompt_owned(state, task_id, request))
         .await
         .map_err(|error| ApiError::Internal(format!("Task prompt failed: {error}")))?
 }
 
 async fn task_prompt_owned(
     state: TaskState,
-    thread_id: String,
+    task_id: String,
     request: TaskPromptRequest,
 ) -> Result<Json<TaskPromptResponse>, ApiError> {
     let observed_ms = now_ms();
     let runtime = &state.task_runtime;
-    let recipient = runtime.reserve_prompt(&thread_id).await?;
+    let recipient = runtime.reserve_prompt(&task_id).await?;
     let prompt = normalize_task_input(&request.prompt, request.image_paths.len())?;
     let _ = request.active_turn_id;
     let agent = runtime.prepare_prompt_agent(&recipient.managed).await?;
@@ -132,7 +132,7 @@ async fn task_prompt_owned(
         .await;
     let submitted = match result {
         Ok(submitted) => {
-            runtime.cancel_worktree_continuation(&thread_id);
+            runtime.cancel_worktree_continuation(&task_id);
             submitted
         }
         Err(SubmissionError::Driver(error)) => {
@@ -143,7 +143,7 @@ async fn task_prompt_owned(
                     | AgentError::Held(_)
                     | AgentError::CodexReadiness(_)
             ) {
-                runtime.cancel_worktree_continuation(&thread_id);
+                runtime.cancel_worktree_continuation(&task_id);
             }
             runtime.recover_connection_error_for(&agent, &error).await;
             return Err(error.into());
@@ -155,8 +155,8 @@ async fn task_prompt_owned(
             turn_id: submitted.turn_id().to_owned(),
             prompt: prompt.to_owned(),
         };
-        if let Err(error) = task_store_record_prompt(&state, &thread_id, human).await {
-            eprintln!("failed to keep the prompt sent to thread {thread_id}: {error:?}");
+        if let Err(error) = task_store_record_prompt(&state, &task_id, human).await {
+            eprintln!("failed to keep the prompt sent to Task {task_id}: {error:?}");
         }
     }
     let accepted = runtime
@@ -164,7 +164,7 @@ async fn task_prompt_owned(
         .await;
     Ok(Json(TaskPromptResponse {
         queued: accepted.queued,
-        thread_id,
+        thread_id: task_id,
         turn_id: accepted.turn_id,
         user_message_id: accepted.user_message_id,
         steered: accepted.applied.is_none(),
@@ -181,11 +181,11 @@ pub(super) struct InterruptQuery {
 
 pub(super) async fn task_interrupt(
     State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
+    AxumPath(task_id): AxumPath<String>,
     Query(query): Query<InterruptQuery>,
 ) -> Result<Json<TaskInterruptResponse>, ApiError> {
-    let _mutation = state.task_sessions.reserve_mutation(&thread_id).await;
-    let managed = active_record(&state.task_store, &thread_id).await?;
+    let _mutation = state.task_sessions.reserve_mutation(&task_id).await;
+    let managed = active_record(&state.task_store, &task_id).await?;
     state.task_runtime.require_workspace_write(&managed).await?;
     if let Some(queued) = query.queued_turn_id {
         if query.expected_turn_id.is_some() {
@@ -193,25 +193,21 @@ pub(super) async fn task_interrupt(
         }
 
         let agent = state.task_runtime.agent_for(&managed).await?;
-        match agent
-            .driver()
-            .cancel_queued_input(&thread_id, &queued)
-            .await
-        {
+        match agent.driver().cancel_queued_input(&task_id, &queued).await {
             Ok(()) => {}
             Err(AgentError::TurnGone(message)) => return Err(turn_missing(message)),
             Err(error) => return Err(error.into()),
         }
 
         return Ok(Json(TaskInterruptResponse {
-            detail: state.detail.read(&agent, &thread_id, None).await?,
+            detail: state.detail.read(&agent, &task_id, None).await?,
             cancelled_prompts: Vec::new(),
         }));
     }
     state
         .task_sessions
         .restore_managed_composer_settings(
-            &thread_id,
+            &task_id,
             &managed.speed,
             managed.permission_mode.as_deref(),
         )
@@ -219,19 +215,19 @@ pub(super) async fn task_interrupt(
     let agent = state.task_runtime.agent_for(&managed).await?;
     let turn_id = state
         .task_sessions
-        .active_turn_id(&agent.driver(), agent.generation(), &thread_id)
+        .active_turn_id(&agent.driver(), agent.generation(), &task_id)
         .await?;
     if query.expected_turn_id.is_some() && turn_id != query.expected_turn_id {
         return Err(turn_missing("The requested turn already ended.".into()));
     }
 
-    let cancelled_continuation = state.task_runtime.stop_worktree_continuation(&thread_id);
+    let cancelled_continuation = state.task_runtime.stop_worktree_continuation(&task_id);
     // Work the agent reports with no turn open, such as a subagent it sent to
     // the background, is stopped too.
-    if turn_id.is_none() && !state.task_sessions.working(&thread_id).await {
+    if turn_id.is_none() && !state.task_sessions.working(&task_id).await {
         if cancelled_continuation {
             return Ok(Json(TaskInterruptResponse {
-                detail: state.detail.read(&agent, &thread_id, None).await?,
+                detail: state.detail.read(&agent, &task_id, None).await?,
                 cancelled_prompts: Vec::new(),
             }));
         }
@@ -241,7 +237,7 @@ pub(super) async fn task_interrupt(
     }
     let cancelled = match agent
         .driver()
-        .interrupt_turn(&thread_id, turn_id.as_deref())
+        .interrupt_turn(&task_id, turn_id.as_deref())
         .await
     {
         Ok(cancelled) => cancelled,
@@ -256,7 +252,7 @@ pub(super) async fn task_interrupt(
         }
     };
     Ok(Json(TaskInterruptResponse {
-        detail: state.detail.read(&agent, &thread_id, None).await?,
+        detail: state.detail.read(&agent, &task_id, None).await?,
         cancelled_prompts: cancelled
             .into_iter()
             .map(|sent| CancelledPromptResponse {
@@ -268,18 +264,18 @@ pub(super) async fn task_interrupt(
 
 pub(super) async fn task_approval(
     State(state): State<TaskState>,
-    AxumPath((thread_id, approval_id)): AxumPath<(String, String)>,
+    AxumPath((task_id, approval_id)): AxumPath<(String, String)>,
     Query(_query): Query<TasksQuery>,
     Json(request): Json<TaskApprovalRequest>,
 ) -> Result<Json<TaskDetailResponse>, ApiError> {
-    let _mutation = state.task_sessions.reserve_mutation(&thread_id).await;
-    let managed = active_record(&state.task_store, &thread_id).await?;
+    let _mutation = state.task_sessions.reserve_mutation(&task_id).await;
+    let managed = active_record(&state.task_store, &task_id).await?;
     state.task_runtime.require_workspace_write(&managed).await?;
-    let agent = state.task_runtime.task_agent(&thread_id).await?;
+    let agent = state.task_runtime.task_agent(&task_id).await?;
     let decision = normalize_approval_decision(&request.decision)?;
     match state
         .task_runtime
-        .resolve_approval(&agent, &thread_id, &approval_id, decision)
+        .resolve_approval(&agent, &task_id, &approval_id, decision)
         .await
     {
         Ok(()) => {}
@@ -306,7 +302,7 @@ pub(super) async fn task_approval(
         }
     }
 
-    Ok(Json(state.detail.read(&agent, &thread_id, None).await?))
+    Ok(Json(state.detail.read(&agent, &task_id, None).await?))
 }
 
 fn normalize_approval_decision(decision: &str) -> Result<ApprovalDecision, ApiError> {

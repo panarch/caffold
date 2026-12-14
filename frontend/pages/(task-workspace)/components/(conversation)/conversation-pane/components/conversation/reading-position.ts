@@ -61,25 +61,25 @@ export class ConversationReadingPosition {
 
   constructor(private readonly transcript: Transcript) {}
 
-  hasPlace(threadId: string) {
-    return this.places.has(threadId);
+  hasPlace(taskId: string) {
+    return this.places.has(taskId);
   }
 
   // Keep the visible event when reading back. At the end, CSS follows growth.
   redraw(
-    threadId: string | null,
+    taskId: string | null,
     kind: ConversationUpdateKind,
     draw: (followingLive: boolean) => void,
   ) {
     const oldView = this.state.view;
-    const sameTask = oldView?.threadId === threadId;
+    const sameTask = oldView?.threadId === taskId;
     const onScreen = sameTask ? this.remember() : null;
     if (oldView && !sameTask) this.suspend();
     const previous =
-      onScreen ?? (threadId ? this.places.get(threadId) : null) ?? null;
+      onScreen ?? (taskId ? this.places.get(taskId) : null) ?? null;
 
     draw(kind === "live" && onScreen?.atBottom === true);
-    if (!threadId) return;
+    if (!taskId) return;
     const surface = this.transcript.surface();
     if (!surface) {
       this.suspend();
@@ -87,7 +87,7 @@ export class ConversationReadingPosition {
     }
     if (this.state.view?.column !== surface.column) {
       this.suspend();
-      this.transition({ type: "show", threadId, surface });
+      this.transition({ type: "show", threadId: taskId, surface });
     }
     const view = this.state.view;
     if (!view) return;

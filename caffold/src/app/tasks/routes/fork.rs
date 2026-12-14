@@ -159,20 +159,20 @@ async fn create_task_fork_owned(
 
 async fn fork_task(
     State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
+    AxumPath(task_id): AxumPath<String>,
     Json(request): Json<ForkTaskRequest>,
 ) -> Result<Json<CreatedTaskResponse>, ApiError> {
-    tokio::spawn(fork_task_owned(state, thread_id, request))
+    tokio::spawn(fork_task_owned(state, task_id, request))
         .await
         .map_err(|error| ApiError::Internal(format!("Task fork failed: {error}")))?
 }
 
 async fn fork_task_owned(
     state: TaskState,
-    thread_id: String,
+    task_id: String,
     request: ForkTaskRequest,
 ) -> Result<Json<CreatedTaskResponse>, ApiError> {
-    let source = fork_source_task(&state, &thread_id).await?;
+    let source = fork_source_task(&state, &task_id).await?;
     let cwd = task_cwd(&state, Some(&request.cwd))?;
     let agent = state
         .task_runtime
@@ -201,12 +201,12 @@ async fn fork_task_owned(
     }))
 }
 
-fn fork_created_but_unreadable(thread_id: &str, error: ApiError) -> ApiError {
+fn fork_created_but_unreadable(task_id: &str, error: ApiError) -> ApiError {
     let mut body = crate::app::error::ErrorBody::new(
         "task_fork_created",
         format!("The fork was created, but its details could not be opened: {error}"),
     );
-    body.created_task_id = Some(thread_id.to_string());
+    body.created_task_id = Some(task_id.to_string());
     ApiError::Diagnostic(Box::new(body))
 }
 
@@ -363,10 +363,10 @@ fn task_fork_source_provider_mismatch() -> ApiError {
     }
 }
 
-async fn fork_source_task(state: &TaskState, thread_id: &str) -> Result<ManagedTask, ApiError> {
+async fn fork_source_task(state: &TaskState, task_id: &str) -> Result<ManagedTask, ApiError> {
     let store = state.task_store.clone();
-    bots::require_regular(&state.task_store, thread_id).await?;
-    let wanted = thread_id.to_string();
+    bots::require_regular(&state.task_store, task_id).await?;
+    let wanted = task_id.to_string();
     let source = tokio::task::spawn_blocking(move || {
         store.read(|tables| {
             Ok(tables
@@ -380,7 +380,7 @@ async fn fork_source_task(state: &TaskState, thread_id: &str) -> Result<ManagedT
     .map_err(task_store_api_error)?;
     match source {
         Some(source) => Ok(source),
-        None => Err(moved_refusal(&state.task_store, thread_id).await),
+        None => Err(moved_refusal(&state.task_store, task_id).await),
     }
 }
 

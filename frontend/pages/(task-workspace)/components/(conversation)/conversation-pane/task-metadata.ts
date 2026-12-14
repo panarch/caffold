@@ -13,12 +13,12 @@ export class TaskMetadataState {
     return this.detail;
   }
 
-  revisionFor(threadId: string) {
-    return this.revisions.get(threadId) ?? 0;
+  revisionFor(taskId: string) {
+    return this.revisions.get(taskId) ?? 0;
   }
 
-  retainFor(threadId: string) {
-    if (taskDetailId(this.detail) !== threadId) this.clear();
+  retainFor(taskId: string) {
+    if (taskDetailId(this.detail) !== taskId) this.clear();
   }
 
   clear() {
@@ -70,26 +70,26 @@ export class TaskMetadataState {
     return true;
   }
 
-  keepsReadableOnBootstrap(threadId: string, incoming?: TaskDetail | null) {
+  keepsReadableOnBootstrap(taskId: string, incoming?: TaskDetail | null) {
     return (
       !incoming?.task &&
       Boolean(this.detail?.task) &&
-      taskDetailId(this.detail) === threadId
+      taskDetailId(this.detail) === taskId
     );
   }
 
   // Session revisions start again with the server. A lightweight bootstrap
   // can supply the new baseline before the next readable detail arrives.
-  restartRevision(threadId: string, revision?: number) {
-    this.revisions.delete(threadId);
-    this.acceptRevision(threadId, revision);
+  restartRevision(taskId: string, revision?: number) {
+    this.revisions.delete(taskId);
+    this.acceptRevision(taskId, revision);
   }
 
-  private acceptRevision(threadId: string, revision: number | undefined) {
+  private acceptRevision(taskId: string, revision: number | undefined) {
     const value = Number(revision);
-    if (!threadId || !Number.isFinite(value) || value <= 0) return true;
-    if (value < this.revisionFor(threadId)) return false;
-    this.revisions.set(threadId, value);
+    if (!taskId || !Number.isFinite(value) || value <= 0) return true;
+    if (value < this.revisionFor(taskId)) return false;
+    this.revisions.set(taskId, value);
     return true;
   }
 

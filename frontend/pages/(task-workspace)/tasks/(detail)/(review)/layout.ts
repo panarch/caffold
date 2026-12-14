@@ -417,11 +417,11 @@ export class CaffoldTaskReview extends CaffoldElement {
   }
 
   currentTaskRoute() {
-    const threadId = taskIdOf(this.task);
-    if (!threadId) {
+    const taskId = taskIdOf(this.task);
+    if (!taskId) {
       return null;
     }
-    return taskRouteForReview(threadId, this.route);
+    return taskRouteForReview(taskId, this.route);
   }
 
   actionHintScope() {

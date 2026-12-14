@@ -60,8 +60,8 @@ export class DetailSubject {
     this.transition({ node: "none" });
   }
 
-  selectTask(threadId: string, route?: ParsedRoute | null) {
-    const id = threadId.trim();
+  selectTask(taskId: string, route?: ParsedRoute | null) {
+    const id = taskId.trim();
     if (!id) return false;
     const current = this.taskBinding;
     if (current?.route.threadId === id) {

@@ -54,19 +54,19 @@ export class TaskArchive {
     };
   }
 
-  start(threadId: string, confirmation?: ForceArchiveConfirmation) {
-    if (!threadId) return null;
+  start(taskId: string, confirmation?: ForceArchiveConfirmation) {
+    if (!taskId) return null;
     const { target, error } = this.state;
     if (
       confirmation &&
-      (confirmation.threadId !== threadId ||
-        target?.threadId !== threadId ||
+      (confirmation.threadId !== taskId ||
+        target?.threadId !== taskId ||
         confirmation.worktreeId !== target.worktreeId)
     ) {
       return null;
     }
     const request: ArchiveRequest = {
-      threadId,
+      threadId: taskId,
       expectedWorktreeId: confirmation?.worktreeId ?? null,
     };
     const started = confirmation

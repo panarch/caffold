@@ -167,7 +167,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
     if (!snapshot?.task) {
       return nothing;
     }
-    const threadId = taskIdOf(snapshot.task);
+    const taskId = taskIdOf(snapshot.task);
     const archiving = snapshot.archiveState.loading;
     // Every row but Archive waits while the Task archives. A row whose own
     // request runs keeps showing it; any other says why it waits.
@@ -222,7 +222,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
           ? nothing
           : html`<button
                 ${this.hints.button({
-                  id: `${threadId}:pin`,
+                  id: `${taskId}:pin`,
                   label: pinLabel,
                   action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                   anchor: () => this.rowIcons.get("pin"),
@@ -257,7 +257,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
                   : nothing
               }`
       }
-      ${this.showBrowser ? this.browserRow(threadId, archiving) : nothing}
+      ${this.showBrowser ? this.browserRow(taskId, archiving) : nothing}
       ${
         servers.length === 0
           ? nothing
@@ -267,15 +267,15 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
                 ${actionIcon("CodeXml", this.rowIcons.of("language-servers"), serversBusy)}
                 <span
                   class="task-detail-action-label"
-                  id=${`${threadId}-language-servers-label`}
+                  id=${`${taskId}-language-servers-label`}
                 >${message(copy.languageServers)}</span>
                 <span
                   class="task-detail-action-description"
-                  id=${`${threadId}-language-servers-description`}
+                  id=${`${taskId}-language-servers-description`}
                 >${serversDescription}</span>
                 <input
                   ${this.hints.switch({
-                    id: `${threadId}:language-servers`,
+                    id: `${taskId}:language-servers`,
                     label: serversOn
                       ? message(copy.turnOffLanguageServers)
                       : message(copy.turnOnLanguageServers),
@@ -293,8 +293,8 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
                       ? "turn-off-language-servers"
                       : "turn-on-language-servers"
                   }
-                  aria-labelledby=${`${threadId}-language-servers-label`}
-                  aria-describedby=${`${threadId}-language-servers-description`}
+                  aria-labelledby=${`${taskId}-language-servers-label`}
+                  aria-describedby=${`${taskId}-language-servers-description`}
                   .checked=${live(turning ? turning === "on" : serversOn)}
                   ?disabled=${!serversKnown || serversBusy || archiving}
                   @change=${this.turnLanguageServers}
@@ -336,7 +336,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
                         missingServers.length > 0
                           ? html`<button
                               ${this.hints.button({
-                                id: `${threadId}:language-server-install`,
+                                id: `${taskId}:language-server-install`,
                                 label: installLabel,
                                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                                 badgeAt: "top-end",
@@ -357,7 +357,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
         fork
           ? html`<button
               ${this.hints.button({
-                id: `${threadId}:fork`,
+                id: `${taskId}:fork`,
                 label: message(copy.forkTask),
                 action: ACTION_HINT_ACTION.TASK_FORK,
                 anchor: () => this.rowIcons.get("fork"),
@@ -381,7 +381,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
       <hr class="task-detail-actions-divider">
       <button
         ${this.hints.button({
-          id: `${threadId}:archive`,
+          id: `${taskId}:archive`,
           label: message(copy.archiveTask),
           action: ACTION_HINT_ACTION.TASK_ARCHIVE,
           anchor: () => this.rowIcons.get("archive"),
@@ -419,7 +419,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
                 forceTarget
                   ? html`<button
                       ${this.hints.button({
-                        id: `${threadId}:force-archive`,
+                        id: `${taskId}:force-archive`,
                         label: message(copy.discardChangesAndArchive),
                         action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
                         badgeAt: "top-end",
@@ -438,11 +438,11 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
     `;
   }
 
-  private browserRow(threadId: string, archiving: boolean) {
+  private browserRow(taskId: string, archiving: boolean) {
     const label = message(copy.browserView);
     const description = archiving ? ARCHIVING : copy.watchCurrentTab;
     const hint = {
-      id: `${threadId}:browser`,
+      id: `${taskId}:browser`,
       label,
       anchor: () => this.rowIcons.get("browser"),
       badgeAt: "center" as const,
@@ -459,7 +459,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
         data-task-info-action="view-browser"
         aria-labelledby="browser-label"
         aria-describedby="browser-description"
-        href=${`/tasks/${encodeURIComponent(threadId)}/browser`}
+        href=${`/tasks/${encodeURIComponent(taskId)}/browser`}
         @click=${this.requestAction}
       >${content}</a>`;
     }

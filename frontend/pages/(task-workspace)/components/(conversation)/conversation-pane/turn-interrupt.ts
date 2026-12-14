@@ -41,19 +41,19 @@ export class TurnInterrupt {
   }
 
   start(
-    threadId: string,
+    taskId: string,
     task: Task | null | undefined,
     continuationPending = false,
   ) {
     if (
-      !threadId ||
-      taskIdOf(task) !== threadId ||
+      !taskId ||
+      taskIdOf(task) !== taskId ||
       !(continuationPending || isTaskActivelyWorking(task))
     ) {
       return null;
     }
     const request: InterruptRequest = {
-      threadId,
+      threadId: taskId,
       turnId: task?.activeTurn?.id ?? null,
     };
     if (!this.transition("stop", request)) return null;

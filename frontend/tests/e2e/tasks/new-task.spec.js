@@ -869,7 +869,7 @@ test("creates a task with responsive composer controls and canonical approval st
     "tasks-presentation-contract-active",
   );
   await expect
-    .poll(() => tasksPage.evaluate((element) => element.selectedThreadId))
+    .poll(() => tasksPage.evaluate((element) => element.selectedTaskId))
     .toBe(threadId);
   await expect
     .poll(() =>
@@ -1097,14 +1097,14 @@ test("does not carry an older-history cursor into a newly created task", { tag: 
       cursor: detail.conversation.eventsPage?.nextCursor ?? null,
       historyError: detail.conversation.historyLoadError?.message ?? null,
       loadingOlder: detail.conversation.loadingOlderEvents,
-      selectedThreadId: detail.selectedThreadId,
+      selectedTaskId: detail.selectedTaskId,
     };
   }, await tasksPage.locator(".task-conversation-scroll").elementHandle());
   expect(paginationState).toEqual({
     cursor: null,
     historyError: null,
     loadingOlder: false,
-    selectedThreadId: createdThreadId,
+    selectedTaskId: createdThreadId,
   });
   expect(
     await page.evaluate((threadId) =>

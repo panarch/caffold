@@ -62,7 +62,7 @@ interface DiscardEntry {
 
 export class UploadDiscards {
   private readonly request: (
-    threadId: string,
+    taskId: string,
     folder: string,
   ) => Promise<unknown>;
   private readonly folders = new Map<string, DiscardEntry>();
@@ -71,17 +71,22 @@ export class UploadDiscards {
   constructor({
     discard,
   }: {
-    discard: (threadId: string, folder: string) => Promise<unknown>;
+    discard: (taskId: string, folder: string) => Promise<unknown>;
   }) {
     this.request = discard;
   }
 
-  discard(threadId: string, folder: string) {
-    const key = `${threadId}\n${folder}`;
+  discard(taskId: string, folder: string) {
+    const key = `${taskId}\n${folder}`;
     if (this.folders.has(key)) {
       return;
     }
-    const entry: DiscardEntry = { key, threadId, folder, node: SENDING };
+    const entry: DiscardEntry = {
+      key,
+      threadId: taskId,
+      folder,
+      node: SENDING,
+    };
     this.folders.set(key, entry);
     void this.send(entry);
   }

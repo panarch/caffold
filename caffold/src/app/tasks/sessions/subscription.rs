@@ -29,11 +29,11 @@ const UNUSED_SUBSCRIPTION_RETENTION: Duration = Duration::from_secs(30 * 60);
 impl Drop for ViewerLease {
     fn drop(&mut self) {
         let sessions = self.sessions.clone();
-        let thread_id = self.thread_id.clone();
+        let task_id = self.thread_id.clone();
         let entry = self.entry.clone();
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
             handle.spawn(async move {
-                sessions.release_viewer(&thread_id, &entry).await;
+                sessions.release_viewer(&task_id, &entry).await;
             });
         }
     }
@@ -42,7 +42,7 @@ impl Drop for ViewerLease {
 impl Drop for RequestLease {
     fn drop(&mut self) {
         let sessions = self.sessions.clone();
-        let thread_id = self.thread_id.clone();
+        let task_id = self.thread_id.clone();
         let entry = self.entry.clone();
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
             handle.spawn(async move {
@@ -51,21 +51,19 @@ impl Drop for RequestLease {
                     state.request_leases -= 1;
                     state.defer_unsubscribe()
                 };
-                sessions
-                    .unsubscribe_after(&thread_id, &entry, deadline)
-                    .await;
+                sessions.unsubscribe_after(&task_id, &entry, deadline).await;
             });
         }
     }
 }
 
 impl TaskSessions {
-    pub(in crate::app::tasks) async fn reserve_request(&self, thread_id: &str) -> RequestLease {
-        let entry = self.entry(thread_id).await;
+    pub(in crate::app::tasks) async fn reserve_request(&self, task_id: &str) -> RequestLease {
+        let entry = self.entry(task_id).await;
         entry.state.lock().await.request_leases += 1;
         RequestLease {
             sessions: self.clone(),
-            thread_id: thread_id.to_string(),
+            thread_id: task_id.to_string(),
             entry,
         }
     }
@@ -74,25 +72,25 @@ impl TaskSessions {
         &self,
         driver: &Driver,
         generation: u64,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<ViewerLease, AgentError> {
-        let viewer = self.reserve_viewer(thread_id).await;
-        if let Err(error) = self.ensure_subscribed(driver, generation, thread_id).await {
+        let viewer = self.reserve_viewer(task_id).await;
+        if let Err(error) = self.ensure_subscribed(driver, generation, task_id).await {
             drop(viewer);
             return Err(error);
         }
         Ok(viewer)
     }
 
-    pub(in crate::app::tasks) async fn reserve_viewer(&self, thread_id: &str) -> ViewerLease {
-        let entry = self.entry(thread_id).await;
+    pub(in crate::app::tasks) async fn reserve_viewer(&self, task_id: &str) -> ViewerLease {
+        let entry = self.entry(task_id).await;
         {
             let mut state = entry.state.lock().await;
             state.viewer_leases += 1;
         }
         ViewerLease {
             sessions: self.clone(),
-            thread_id: thread_id.to_string(),
+            thread_id: task_id.to_string(),
             entry,
         }
     }
@@ -101,9 +99,9 @@ impl TaskSessions {
         &self,
         driver: &Driver,
         generation: u64,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<SessionSnapshot, AgentError> {
-        self.open_subscription(driver, generation, thread_id, OpenKind::History)
+        self.open_subscription(driver, generation, task_id, OpenKind::History)
             .await
     }
 
@@ -111,18 +109,18 @@ impl TaskSessions {
         &self,
         driver: &Driver,
         generation: u64,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<SessionSnapshot, AgentError> {
-        self.ensure_subscribed(driver, generation, thread_id).await
+        self.ensure_subscribed(driver, generation, task_id).await
     }
 
     pub(in crate::app::tasks) async fn refresh_subscription(
         &self,
         driver: &Driver,
         generation: u64,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<SessionSnapshot, AgentError> {
-        self.open_subscription(driver, generation, thread_id, OpenKind::Refresh)
+        self.open_subscription(driver, generation, task_id, OpenKind::Refresh)
             .await
     }
 
@@ -130,9 +128,9 @@ impl TaskSessions {
         &self,
         driver: &Driver,
         generation: u64,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<SessionSnapshot, AgentError> {
-        self.open_subscription(driver, generation, thread_id, OpenKind::Prompt)
+        self.open_subscription(driver, generation, task_id, OpenKind::Prompt)
             .await
     }
 
@@ -142,9 +140,9 @@ impl TaskSessions {
         &self,
         driver: &Driver,
         generation: u64,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<SessionSnapshot, AgentError> {
-        self.open_subscription(driver, generation, thread_id, OpenKind::Recheck)
+        self.open_subscription(driver, generation, task_id, OpenKind::Recheck)
             .await
     }
 
@@ -152,14 +150,14 @@ impl TaskSessions {
         &self,
         driver: &Driver,
         generation: u64,
-        thread_id: &str,
+        task_id: &str,
         revision: u64,
     ) -> Result<SessionSnapshot, AgentError> {
         let reopened = self
             .open_subscription(
                 driver,
                 generation,
-                thread_id,
+                task_id,
                 OpenKind::RefreshTools { revision },
             )
             .await?;
@@ -170,9 +168,7 @@ impl TaskSessions {
             .as_ref()
             .is_some_and(|thread| thread.status == ThreadStatus::NotLoaded)
         {
-            return self
-                .recheck_subscription(driver, generation, thread_id)
-                .await;
+            return self.recheck_subscription(driver, generation, task_id).await;
         }
         Ok(reopened)
     }
@@ -181,12 +177,12 @@ impl TaskSessions {
         &self,
         driver: &Driver,
         generation: u64,
-        thread_id: &str,
+        task_id: &str,
         kind: OpenKind,
     ) -> Result<SessionSnapshot, AgentError> {
-        let entry = self.entry(thread_id).await;
+        let entry = self.entry(task_id).await;
         let driver = driver.clone();
-        let thread_id = thread_id.to_string();
+        let task_id = task_id.to_string();
         // Dropping an HTTP request cannot cancel a provider mutation already
         // sent. Keep its operation lock and completion alive until the RPC ends.
         tokio::spawn(async move {
@@ -195,7 +191,7 @@ impl TaskSessions {
                 let mut state = match kind {
                     OpenKind::RefreshTools { revision } => {
                         entry
-                            .detach_for_tools(&driver, generation, &thread_id, revision)
+                            .detach_for_tools(&driver, generation, &task_id, revision)
                             .await?
                     }
                     _ => entry.state.lock().await,
@@ -208,11 +204,11 @@ impl TaskSessions {
                 if !subscribed {
                     if kind == OpenKind::Recheck {
                         return Err(AgentError::Failed(format!(
-                            "conversation {thread_id} changed connection during tool check"
+                            "conversation {task_id} changed connection during tool check"
                         )));
                     }
                     if state.generation != generation {
-                        state.events.invalidate_continuity(&thread_id);
+                        state.events.invalidate_continuity(&task_id);
                     }
                     state.transition(SubscriptionTransition::BeginOpen);
                     state.on_connection(&driver, generation);
@@ -227,13 +223,13 @@ impl TaskSessions {
                 )
             };
             let opened = driver
-                .open_conversation(&thread_id, kind != OpenKind::Prompt, &speed)
+                .open_conversation(&task_id, kind != OpenKind::Prompt, &speed)
                 .await;
-            let commands = driver.commands_of(&thread_id).await;
+            let commands = driver.commands_of(&task_id).await;
             let mut state = entry.state.lock().await;
             if !state.same_observation(generation, observation_epoch) {
                 return Err(AgentError::Failed(format!(
-                    "conversation {thread_id} changed connection while being opened"
+                    "conversation {task_id} changed connection while being opened"
                 )));
             }
             match opened {
@@ -316,28 +312,28 @@ impl TaskSessions {
         state.last_error = None;
     }
 
-    async fn release_viewer(&self, thread_id: &str, entry: &Arc<SessionEntry>) {
+    async fn release_viewer(&self, task_id: &str, entry: &Arc<SessionEntry>) {
         let deadline = {
             let mut state = entry.state.lock().await;
             state.viewer_leases -= 1;
             state.defer_unsubscribe()
         };
-        self.unsubscribe_after(thread_id, entry, deadline).await;
+        self.unsubscribe_after(task_id, entry, deadline).await;
     }
 
     pub(super) async fn unsubscribe_after(
         &self,
-        thread_id: &str,
+        task_id: &str,
         entry: &Arc<SessionEntry>,
         deadline: Instant,
     ) {
         sleep_until(deadline).await;
-        self.unsubscribe_if_unused(thread_id, entry).await;
+        self.unsubscribe_if_unused(task_id, entry).await;
     }
 
-    pub(super) async fn unsubscribe_if_unused(&self, thread_id: &str, entry: &Arc<SessionEntry>) {
+    pub(super) async fn unsubscribe_if_unused(&self, task_id: &str, entry: &Arc<SessionEntry>) {
         let entry = entry.clone();
-        let thread_id = thread_id.to_string();
+        let task_id = task_id.to_string();
         if let Err(error) = tokio::spawn(async move {
             // The provider must finish detaching before a new consumer resumes.
             // New demand may be recorded meanwhile; it cannot cancel an RPC that
@@ -361,7 +357,7 @@ impl TaskSessions {
                 (driver, generation, state.observation_epoch)
             };
 
-            let result = driver.stop_watching(&thread_id).await;
+            let result = driver.stop_watching(&task_id).await;
             let mut state = entry.state.lock().await;
             if !state.same_observation(generation, observation_epoch)
                 || state.lifecycle != SessionLifecycle::Unsubscribing
@@ -376,7 +372,7 @@ impl TaskSessions {
                     state.last_error = None;
                     state.turns_page = None;
                     state.history_base_revision = None;
-                    state.events.remove_thread(&thread_id);
+                    state.events.remove_thread(&task_id);
                 }
                 Err(error) => {
                     state.transition(SubscriptionTransition::Failed);
@@ -398,13 +394,13 @@ impl SessionEntry {
         &self,
         driver: &Driver,
         generation: u64,
-        thread_id: &str,
+        task_id: &str,
         revision: u64,
     ) -> Result<MutexGuard<'_, SessionState>, AgentError> {
         let mut state = self.state.lock().await;
         if state.generation != generation || state.lifecycle != SessionLifecycle::Subscribed {
             return Err(AgentError::Failed(format!(
-                "conversation {thread_id} changed connection before tool refresh"
+                "conversation {task_id} changed connection before tool refresh"
             )));
         }
         // Seen markers and other local metadata advance the session
@@ -424,13 +420,13 @@ impl SessionEntry {
         let epoch = state.observation_epoch;
         drop(state);
 
-        let result = driver.stop_watching(thread_id).await;
+        let result = driver.stop_watching(task_id).await;
         let mut state = self.state.lock().await;
         if !state.same_observation(generation, epoch)
             || state.lifecycle != SessionLifecycle::Unsubscribing
         {
             return Err(AgentError::Failed(format!(
-                "conversation {thread_id} changed connection during tool refresh"
+                "conversation {task_id} changed connection during tool refresh"
             )));
         }
         // Even a missing reply can mean the subscription ended. Reopen
@@ -438,13 +434,13 @@ impl SessionEntry {
         match result {
             Ok(()) => state.transition(SubscriptionTransition::Closed),
             Err(error) => {
-                tracing::warn!(%error, thread_id, "could not confirm tool refresh detachment");
+                tracing::warn!(%error, task_id, "could not confirm tool refresh detachment");
                 state.transition(SubscriptionTransition::Failed);
             }
         }
         state.driver = None;
         state.history_base_revision = None;
-        state.events.invalidate_continuity(thread_id);
+        state.events.invalidate_continuity(task_id);
         Ok(state)
     }
 }
@@ -470,9 +466,9 @@ enum OpenKind {
 impl TaskSessions {
     /// Let a conversation go as soon as nothing needs it, for a test that
     /// checks the release rather than the thirty minutes before it.
-    pub(in crate::app::tasks) async fn lapse_retention(&self, thread_id: &str) {
+    pub(in crate::app::tasks) async fn lapse_retention(&self, task_id: &str) {
         let entry = self
-            .existing_entry(thread_id)
+            .existing_entry(task_id)
             .await
             .expect("tracked conversation");
         tokio::time::timeout(Duration::from_secs(5), async {
@@ -483,7 +479,7 @@ impl TaskSessions {
         .await
         .expect("nothing needs the conversation");
         entry.state.lock().await.retained_until = None;
-        self.unsubscribe_if_unused(thread_id, &entry).await;
+        self.unsubscribe_if_unused(task_id, &entry).await;
     }
 }
 

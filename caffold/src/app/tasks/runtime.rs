@@ -607,16 +607,16 @@ impl TaskRuntime {
                     .await
             }
             .await;
-            let thread_id = task.task_id;
+            let task_id = task.task_id;
             match snapshot {
                 Ok(snapshot) => {
                     let _ = self.signals.send(TaskRuntimeSignal::SessionChanged {
-                        thread_id,
+                        thread_id: task_id,
                         snapshot: Box::new(snapshot),
                     });
                 }
                 Err(error) => eprintln!(
-                    "could not restore surviving {} Task {thread_id}: {error}",
+                    "could not restore surviving {} Task {task_id}: {error}",
                     provider.as_str()
                 ),
             }
@@ -662,11 +662,11 @@ impl TaskRuntime {
     /// report carries, such as the settings a prompt's turn was recorded with.
     pub(in crate::app::tasks) fn announce_task_state(
         &self,
-        thread_id: &str,
+        task_id: &str,
         snapshot: SessionSnapshot,
     ) {
         let _ = self.signals.send(TaskRuntimeSignal::TaskStateChanged {
-            thread_id: thread_id.to_string(),
+            thread_id: task_id.to_string(),
             snapshot: Box::new(snapshot),
         });
     }
@@ -697,10 +697,10 @@ impl TaskRuntime {
     /// being unready and a Codex Task never waits on a runner.
     pub(in crate::app::tasks) async fn task_agent(
         &self,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<TaskAgent, AgentError> {
         let store = self.task_store.clone();
-        let wanted = thread_id.to_string();
+        let wanted = task_id.to_string();
         let managed = tokio::task::spawn_blocking(move || store.get(&wanted))
             .await
             .map_err(|error| AgentError::Failed(format!("task store worker failed: {error}")))?
@@ -747,9 +747,9 @@ impl TaskRuntime {
             RunBy::Claude { cwd, config_dir } => {
                 let home = cwd.clone();
                 let store = self.task_store.clone();
-                let thread_id = managed.task_id.clone();
+                let task_id = managed.task_id.clone();
                 let worktree =
-                    tokio::task::spawn_blocking(move || store.worktree_for_task(&thread_id))
+                    tokio::task::spawn_blocking(move || store.worktree_for_task(&task_id))
                         .await
                         .map_err(|error| format!("task store worker failed: {error}"))?
                         .map_err(|error| error.to_string())?;

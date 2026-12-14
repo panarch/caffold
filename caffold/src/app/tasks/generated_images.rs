@@ -84,7 +84,7 @@ impl GeneratedImageStore {
 
     pub(in crate::app::tasks) async fn load(
         &self,
-        thread_id: &str,
+        task_id: &str,
         item_id: &str,
     ) -> Result<Vec<u8>, GeneratedImageError> {
         let source = self
@@ -93,7 +93,7 @@ impl GeneratedImageStore {
             .ok()
             .and_then(|images| {
                 images
-                    .get(&(thread_id.to_string(), item_id.to_string()))
+                    .get(&(task_id.to_string(), item_id.to_string()))
                     .cloned()
             })
             .ok_or(GeneratedImageError::NotFound)?;
@@ -109,9 +109,9 @@ impl GeneratedImageStore {
         }
     }
 
-    pub(in crate::app::tasks) fn remove_thread(&self, thread_id: &str) {
+    pub(in crate::app::tasks) fn remove_thread(&self, task_id: &str) {
         if let Ok(mut images) = self.images.write() {
-            images.retain(|(candidate, _), _| candidate != thread_id);
+            images.retain(|(candidate, _), _| candidate != task_id);
         }
     }
 }

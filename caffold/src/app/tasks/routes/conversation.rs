@@ -18,12 +18,12 @@ use axum::response::Response;
 
 pub(super) async fn task_detail(
     State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
+    AxumPath(task_id): AxumPath<String>,
     Query(query): Query<TaskDetailQuery>,
 ) -> Result<Json<TaskDetailResponse>, ApiError> {
     state
         .detail
-        .get(&thread_id, query.cursor.as_deref())
+        .get(&task_id, query.cursor.as_deref())
         .await
         .map(Json)
 }
@@ -38,16 +38,15 @@ pub(super) async fn task_detail(
 /// not ask for that. The Task list and the Task's viewers hear that it is seen.
 pub(super) async fn mark_task_seen(
     State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
+    AxumPath(task_id): AxumPath<String>,
 ) -> Result<Json<TaskRecord>, ApiError> {
-    let managed = active_record(&state.task_store, &thread_id).await?;
-    let worktree = runs_in_managed_worktree(&state.task_store, &thread_id).await?;
-    let agent = state.task_runtime.task_agent(&thread_id).await?;
-    let snapshot = state.task_sessions.snapshot(&thread_id).await;
+    let managed = active_record(&state.task_store, &task_id).await?;
+    let worktree = runs_in_managed_worktree(&state.task_store, &task_id).await?;
+    let agent = state.task_runtime.task_agent(&task_id).await?;
+    let snapshot = state.task_sessions.snapshot(&task_id).await;
     let mut task = match agent.codex() {
         Some(connection) => {
-            let conversation =
-                Conversation::from(&connection.client.read_thread(&thread_id).await?);
+            let conversation = Conversation::from(&connection.client.read_thread(&task_id).await?);
             state
                 .task_sessions
                 .observe_thread_metadata(conversation.clone())
@@ -61,7 +60,7 @@ pub(super) async fn mark_task_seen(
             Some(conversation) => state.detail.record_from_conversation(conversation)?,
             None => state
                 .detail
-                .recorded_detail(&thread_id, None)
+                .recorded_detail(&task_id, None)
                 .await?
                 .and_then(|detail| detail.task)
                 .unwrap_or_else(|| unavailable_task_record(&managed)),
@@ -81,31 +80,31 @@ pub(super) async fn mark_task_seen(
         .max(managed.last_completed_at_ms);
     let activity_ms = task_activity_ms(&task);
     let Some(managed) =
-        task_store_mark_seen(&state, &thread_id, activity_ms, task.last_completed_ms).await?
+        task_store_mark_seen(&state, &task_id, activity_ms, task.last_completed_ms).await?
     else {
-        return Err(moved_refusal(&state.task_store, &thread_id).await);
+        return Err(moved_refusal(&state.task_store, &task_id).await);
     };
-    task.bot_id = bots::bot_id(&state.task_store, &thread_id).await?;
+    task.bot_id = bots::bot_id(&state.task_store, &task_id).await?;
     apply_managed_task_metadata(&mut task, &managed);
     if task.bot_id.is_some() {
         state.task_list_events.refresh_bots();
     } else {
         notify_task_updated(&state, ActiveTask::of(&task, worktree));
     }
-    state.detail.publish_seen(&thread_id).await;
+    state.detail.publish_seen(&task_id).await;
     Ok(Json(task))
 }
 
 pub(super) async fn task_generated_image(
     State(state): State<TaskState>,
-    AxumPath((thread_id, item_id)): AxumPath<(String, String)>,
+    AxumPath((task_id, item_id)): AxumPath<(String, String)>,
 ) -> Result<Response, ApiError> {
     let bytes = state
         .task_events
         .generated_images()
-        .load(&thread_id, &item_id)
+        .load(&task_id, &item_id)
         .await
-        .map_err(|error| generated_image_api_error(error, &thread_id, &item_id))?;
+        .map_err(|error| generated_image_api_error(error, &task_id, &item_id))?;
     let mut response = Response::new(Body::from(bytes));
     response
         .headers_mut()
@@ -122,15 +121,15 @@ pub(super) async fn task_generated_image(
 
 pub(super) fn generated_image_api_error(
     error: GeneratedImageError,
-    thread_id: &str,
+    task_id: &str,
     item_id: &str,
 ) -> ApiError {
     let message = match error {
         GeneratedImageError::NotFound => {
-            format!("generated image was not found for task {thread_id}: {item_id}")
+            format!("generated image was not found for task {task_id}: {item_id}")
         }
         GeneratedImageError::Unavailable => {
-            format!("generated image is no longer available for task {thread_id}: {item_id}")
+            format!("generated image is no longer available for task {task_id}: {item_id}")
         }
     };
     ApiError::NotFound {
@@ -141,9 +140,9 @@ pub(super) fn generated_image_api_error(
 
 pub(super) async fn task_command_output(
     State(state): State<TaskState>,
-    AxumPath((thread_id, item_id)): AxumPath<(String, String)>,
+    AxumPath((task_id, item_id)): AxumPath<(String, String)>,
 ) -> Result<Response, ApiError> {
-    let managed = active_record(&state.task_store, &thread_id).await?;
+    let managed = active_record(&state.task_store, &task_id).await?;
 
     let unavailable = || ApiError::NotFound {
         code: "command_output_unavailable",

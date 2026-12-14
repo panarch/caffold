@@ -10,14 +10,13 @@ pub(super) struct PersistedComposerSettings {
 
 pub(super) async fn persist_started_turn_composer_settings(
     store: TaskStore,
-    thread_id: &str,
+    task_id: &str,
     settings: ComposerSettings,
 ) -> Result<Option<PersistedComposerSettings>, ApiError> {
-    let thread_id = thread_id.to_string();
+    let task_id = task_id.to_string();
     tokio::task::spawn_blocking(move || {
         store.transaction(|tables| {
-            let Some(thread) =
-                tables.update_managed_task_composer_settings(&thread_id, &settings)?
+            let Some(thread) = tables.update_managed_task_composer_settings(&task_id, &settings)?
             else {
                 return Ok(None);
             };
@@ -55,7 +54,7 @@ mod tests {
         }
     }
 
-    fn place_thread(store: &TaskStore, thread_id: &str, section_id: &str, run_by: RunBy) {
+    fn place_thread(store: &TaskStore, task_id: &str, section_id: &str, run_by: RunBy) {
         store
             .transaction(|tables| {
                 tables.upsert_managed_section(&ManagedSection {
@@ -65,8 +64,8 @@ mod tests {
                     last_composer_settings: None,
                 })?;
                 tables.claim_managed_task_at_top(
-                    ManagedTask::new(thread_id, run_by, Some(1), None, None),
-                    thread_id,
+                    ManagedTask::new(task_id, run_by, Some(1), None, None),
+                    task_id,
                     section_id,
                     1,
                 )
