@@ -454,14 +454,14 @@ async fn forward_list<E: Serialize>(
     .await
 }
 
-fn spawn_task_detail(source: TaskLiveSource, generation: u64, thread_id: String) -> SpawnedChannel {
+fn spawn_task_detail(source: TaskLiveSource, generation: u64, task_id: String) -> SpawnedChannel {
     spawn_channel(move |messages| async move {
         send_frame(
             &messages,
             channel_open_frame("task-detail", None, generation),
         )
         .await?;
-        let events = match source.task_detail(&thread_id).await {
+        let events = match source.task_detail(&task_id).await {
             Ok(events) => events,
             Err(error) => {
                 send_frame(

@@ -129,7 +129,7 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
       this.takeOrder(rows);
     } else {
       this.entries = byThread(rows);
-      this.order = this.order.filter((threadId) => this.entries.has(threadId));
+      this.order = this.order.filter((taskId) => this.entries.has(taskId));
     }
     this.draw();
     return true;
@@ -143,8 +143,8 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
   }
 
   override render() {
-    const rows = this.order.flatMap((threadId) => {
-      const entry = this.entries.get(threadId);
+    const rows = this.order.flatMap((taskId) => {
+      const entry = this.entries.get(taskId);
       return entry ? [entry] : [];
     });
     const pinned = rows.filter(({ task }) =>
@@ -226,21 +226,21 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
   }
 
   private rowTemplate({ task, sectionName }: TaskWithSection) {
-    const threadId = taskIdOf(task);
+    const taskId = taskIdOf(task);
     const recovery = "recovery" in task;
-    const indicatorsId = `task-switcher-state-${encodeURIComponent(threadId)}`;
+    const indicatorsId = `task-switcher-state-${encodeURIComponent(taskId)}`;
     return html`<li
-      ${drawn(this.items.of(threadId))}
+      ${drawn(this.items.of(taskId))}
       class="task-switcher-item"
-      data-thread-id=${threadId}
+      data-thread-id=${taskId}
       data-task-recovery=${recovery}
     >
       <button
         ${this.hints.button({
-          id: encodeURIComponent(threadId),
+          id: encodeURIComponent(taskId),
           label: rowLabel(task.title, sectionName),
           action: ACTION_HINT_ACTION.TASK_SWITCH,
-          owner: () => this.items.get(threadId),
+          owner: () => this.items.get(taskId),
           clipRoots: () => [this.scrollport.value],
         })}
         type="button"
@@ -249,14 +249,14 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
         title=${task.title}
         aria-label=${rowLabel(task.title, sectionName)}
         aria-describedby=${indicatorsId}
-        @click=${() => this.select({ threadId, recovery })}
+        @click=${() => this.select({ threadId: taskId, recovery })}
       >
         <span class="task-switcher-row-title"><bdi>${task.title}</bdi></span>
         <span class="task-switcher-row-context" title=${sectionName}
           >${sectionName}</span
         >
         <span id=${indicatorsId} class="task-switcher-row-indicators"
-          >${rowMeta(task, threadId === this.selectedTaskId)}</span
+          >${rowMeta(task, taskId === this.selectedTaskId)}</span
         >
       </button>
     </li>`;

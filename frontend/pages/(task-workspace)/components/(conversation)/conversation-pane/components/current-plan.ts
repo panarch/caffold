@@ -118,9 +118,14 @@ export class CaffoldCurrentPlan extends CaffoldElement {
     }
   }
 
-  setContext({ threadId, cwd, rootPath, showRootPath }: CurrentPlanContext) {
+  setContext({
+    threadId: taskId,
+    cwd,
+    rootPath,
+    showRootPath,
+  }: CurrentPlanContext) {
     const next = {
-      threadId: threadId.trim(),
+      threadId: taskId.trim(),
       cwd: cwd.trim(),
       rootPath: (rootPath || cwd).trim(),
       showRootPath,
@@ -157,10 +162,10 @@ export class CaffoldCurrentPlan extends CaffoldElement {
   }
 
   actionHintScope({ scopeId = "", ...pull }: ActionHintPull = {}) {
-    const threadId = this.context?.threadId ?? "";
+    const taskId = this.context?.threadId ?? "";
     return this.hints.scope({
       ...pull,
-      scopeId: scopeId || `task:${threadId}:current-plan`,
+      scopeId: scopeId || `task:${taskId}:current-plan`,
     });
   }
 
@@ -212,7 +217,7 @@ export class CaffoldCurrentPlan extends CaffoldElement {
     // The status popover opens out of the strip, so only the strip's own
     // controls are clipped by it.
     const stripClipRoots = () => [this, this.strip.value];
-    const threadId = this.context?.threadId ?? "";
+    const taskId = this.context?.threadId ?? "";
     return html`
       <section
         ${drawn(this.strip)}
@@ -305,7 +310,7 @@ export class CaffoldCurrentPlan extends CaffoldElement {
       <div
         ${drawn(this.statusPopover)}
         ${this.keyboard.popover({
-          id: `task:${threadId}:current-plan:status`,
+          id: `task:${taskId}:current-plan:status`,
           label: message(copy.planStatus),
           sessionBound: presentation.refreshAvailable,
         })}

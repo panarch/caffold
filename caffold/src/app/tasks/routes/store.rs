@@ -20,11 +20,11 @@ pub(super) async fn task_store_list_archived(
 
 pub(super) async fn task_store_get(
     state: &TaskState,
-    thread_id: &str,
+    task_id: &str,
 ) -> Result<Option<ManagedTask>, ApiError> {
     let store = state.task_store.clone();
-    let thread_id = thread_id.to_string();
-    tokio::task::spawn_blocking(move || store.get(&thread_id))
+    let task_id = task_id.to_string();
+    tokio::task::spawn_blocking(move || store.get(&task_id))
         .await
         .map_err(task_store_join_error)?
         .map_err(task_store_api_error)
@@ -33,11 +33,11 @@ pub(super) async fn task_store_get(
 #[cfg(test)]
 pub(super) async fn task_store_get_archived(
     state: &TaskState,
-    thread_id: &str,
+    task_id: &str,
 ) -> Result<Option<ManagedTask>, ApiError> {
     let store = state.task_store.clone();
-    let thread_id = thread_id.to_string();
-    tokio::task::spawn_blocking(move || store.get_archived(&thread_id))
+    let task_id = task_id.to_string();
+    tokio::task::spawn_blocking(move || store.get_archived(&task_id))
         .await
         .map_err(task_store_join_error)?
         .map_err(task_store_api_error)
@@ -69,12 +69,12 @@ pub(super) async fn task_store_claim(
 
 pub(super) async fn task_store_record_prompt(
     state: &TaskState,
-    thread_id: &str,
+    task_id: &str,
     prompt: RecentPrompt,
 ) -> Result<bool, ApiError> {
     let store = state.task_store.clone();
-    let thread_id = thread_id.to_string();
-    tokio::task::spawn_blocking(move || store.record_prompt(&thread_id, prompt))
+    let task_id = task_id.to_string();
+    tokio::task::spawn_blocking(move || store.record_prompt(&task_id, prompt))
         .await
         .map_err(task_store_join_error)?
         .map_err(task_store_api_error)
@@ -82,14 +82,14 @@ pub(super) async fn task_store_record_prompt(
 
 pub(super) async fn task_store_mark_seen(
     state: &TaskState,
-    thread_id: &str,
+    task_id: &str,
     canonical_activity_ms: u64,
     completed_at_ms: Option<u64>,
 ) -> Result<Option<ManagedTask>, ApiError> {
     let store = state.task_store.clone();
-    let thread_id = thread_id.to_string();
+    let task_id = task_id.to_string();
     tokio::task::spawn_blocking(move || {
-        store.mark_seen(&thread_id, canonical_activity_ms, completed_at_ms, now_ms())
+        store.mark_seen(&task_id, canonical_activity_ms, completed_at_ms, now_ms())
     })
     .await
     .map_err(task_store_join_error)?
@@ -99,7 +99,7 @@ pub(super) async fn task_store_mark_seen(
 #[cfg(test)]
 pub(super) async fn task_store_update_composer_settings(
     state: &TaskState,
-    thread_id: &str,
+    task_id: &str,
     model: Option<&str>,
     reasoning_effort: Option<&str>,
     speed: &str,
@@ -108,7 +108,7 @@ pub(super) async fn task_store_update_composer_settings(
     state
         .task_runtime
         .persist_composer_settings(
-            thread_id,
+            task_id,
             ComposerSettings {
                 model: model.map(str::to_string),
                 reasoning_effort: reasoning_effort.map(str::to_string),
@@ -121,9 +121,9 @@ pub(super) async fn task_store_update_composer_settings(
 
 pub(super) async fn task_store_archive(
     state: &TaskState,
-    thread_id: &str,
+    task_id: &str,
 ) -> Result<Option<ManagedTask>, ApiError> {
-    state.lifecycle.archive_record(thread_id).await
+    state.lifecycle.archive_record(task_id).await
 }
 
 #[derive(Clone, Copy)]
@@ -134,20 +134,18 @@ pub(super) enum ManagedTaskMembership {
 
 pub(super) async fn task_store_delete_task_rows(
     state: &TaskState,
-    thread_id: &str,
+    task_id: &str,
     membership: ManagedTaskMembership,
     worktree_id: Option<&str>,
 ) -> Result<bool, ApiError> {
     let store = state.task_store.clone();
-    let thread_id = thread_id.to_string();
+    let task_id = task_id.to_string();
     let worktree_id = worktree_id.map(str::to_string);
     tokio::task::spawn_blocking(move || {
         store.transaction(|tables| {
             let deleted = match membership {
-                ManagedTaskMembership::Active => tables.delete_active_managed_task(&thread_id)?,
-                ManagedTaskMembership::Archived => {
-                    tables.delete_archived_managed_task(&thread_id)?
-                }
+                ManagedTaskMembership::Active => tables.delete_active_managed_task(&task_id)?,
+                ManagedTaskMembership::Archived => tables.delete_archived_managed_task(&task_id)?,
             };
             if !deleted {
                 return Ok(false);

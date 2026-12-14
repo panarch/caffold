@@ -56,11 +56,11 @@ impl TaskSessions {
     /// the agent's to report.
     pub(in crate::app::tasks) async fn restore_managed_composer_settings(
         &self,
-        thread_id: &str,
+        task_id: &str,
         speed: &str,
         permission_mode: Option<&str>,
     ) {
-        let entry = self.entry(thread_id).await;
+        let entry = self.entry(task_id).await;
         let mut state = entry.state.lock().await;
         if state.lifecycle != SessionLifecycle::Subscribed {
             state.speed = speed.to_string();
@@ -129,10 +129,10 @@ impl TaskSessions {
 
     pub(in crate::app::tasks) async fn fail_external_sync(
         &self,
-        thread_id: &str,
+        task_id: &str,
         error: &AgentError,
     ) {
-        let entry = self.entry(thread_id).await;
+        let entry = self.entry(task_id).await;
         let mut state = entry.state.lock().await;
         state.last_error = Some(error.to_string());
         state.revision = state.revision.saturating_add(1);

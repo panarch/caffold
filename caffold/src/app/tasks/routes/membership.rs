@@ -28,14 +28,14 @@ use axum::extract::State;
 
 pub(super) async fn task_delete(
     State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
+    AxumPath(task_id): AxumPath<String>,
     request: Option<Json<TaskDeleteRequest>>,
 ) -> Result<Json<TaskDeleteResponse>, ApiError> {
-    bots::require_regular(&state.task_store, &thread_id).await?;
-    let _mutation = state.task_sessions.reserve_mutation(&thread_id).await;
+    bots::require_regular(&state.task_store, &task_id).await?;
+    let _mutation = state.task_sessions.reserve_mutation(&task_id).await;
     let request = request.map(|Json(request)| request).unwrap_or_default();
-    if let Some(managed) = task_store_get(&state, &thread_id).await? {
-        if task_store_worktree_for_task(&state, &thread_id)
+    if let Some(managed) = task_store_get(&state, &task_id).await? {
+        if task_store_worktree_for_task(&state, &task_id)
             .await?
             .is_none()
         {
@@ -51,8 +51,8 @@ pub(super) async fn task_delete(
                     .to_string(),
         });
     }
-    let archived = archived_record(&state.task_store, &thread_id).await?;
-    let worktree = task_store_worktree_for_task(&state, &thread_id).await?;
+    let archived = archived_record(&state.task_store, &task_id).await?;
+    let worktree = task_store_worktree_for_task(&state, &task_id).await?;
     if let Some(worktree) = &worktree
         && worktree.state != ManagedWorktreeState::Archived
     {
@@ -64,10 +64,10 @@ pub(super) async fn task_delete(
 
     let agent = state.task_runtime.agent_for(&archived).await?;
     let driver = agent.driver();
-    let retained = driver.begin_conversation_deletion(&thread_id).await?;
+    let retained = driver.begin_conversation_deletion(&task_id).await?;
     let deleted = task_store_delete_task_rows(
         &state,
-        &thread_id,
+        &task_id,
         ManagedTaskMembership::Archived,
         worktree
             .as_ref()
@@ -75,10 +75,10 @@ pub(super) async fn task_delete(
     )
     .await?;
     if !deleted {
-        return Err(moved_refusal(&state.task_store, &thread_id).await);
+        return Err(moved_refusal(&state.task_store, &task_id).await);
     }
-    finish_deletion(&state, &thread_id, retained).await;
-    Ok(Json(TaskDeleteResponse { thread_id }))
+    finish_deletion(&state, &task_id, retained).await;
+    Ok(Json(TaskDeleteResponse { thread_id: task_id }))
 }
 
 async fn delete_broken_task(
@@ -86,7 +86,7 @@ async fn delete_broken_task(
     managed: ManagedTask,
     request: TaskDeleteRequest,
 ) -> Result<Json<TaskDeleteResponse>, ApiError> {
-    let thread_id = managed.task_id;
+    let task_id = managed.task_id;
     let Some(expected_id) = request
         .expected_worktree_id
         .filter(|_| request.confirm_broken_worktree_deletion)
@@ -99,13 +99,13 @@ async fn delete_broken_task(
     };
     let worktree = state
         .lifecycle
-        .preflight_broken_deletion(thread_id.clone(), expected_id.clone())
+        .preflight_broken_deletion(task_id.clone(), expected_id.clone())
         .await?;
-    let managed = active_record(&state.task_store, &thread_id).await?;
+    let managed = active_record(&state.task_store, &task_id).await?;
     let driver = task_provider_driver(state, &managed)
         .await?
         .map_err(ApiError::from)?;
-    match driver.describe(&thread_id).await {
+    match driver.describe(&task_id).await {
         Ok(Some(conversation))
             if matches!(conversation.status, agent::ThreadStatus::Active { .. }) =>
         {
@@ -121,85 +121,85 @@ async fn delete_broken_task(
     // still scoped to a broken, owned slot after that wait.
     state
         .lifecycle
-        .preflight_broken_deletion(thread_id.clone(), expected_id.clone())
+        .preflight_broken_deletion(task_id.clone(), expected_id.clone())
         .await?;
-    state.lifecycle.close_terminal(&thread_id);
-    driver.delete_conversation_contents(&thread_id).await?;
+    state.lifecycle.close_terminal(&task_id);
+    driver.delete_conversation_contents(&task_id).await?;
     state
         .lifecycle
-        .delete_broken_files(thread_id.clone(), expected_id)
+        .delete_broken_files(task_id.clone(), expected_id)
         .await?;
     if !task_store_delete_task_rows(
         state,
-        &thread_id,
+        &task_id,
         ManagedTaskMembership::Active,
         Some(&worktree.worktree_id),
     )
     .await?
     {
-        return Err(moved_refusal(&state.task_store, &thread_id).await);
+        return Err(moved_refusal(&state.task_store, &task_id).await);
     }
-    finish_deletion(state, &thread_id, Some(&driver)).await;
+    finish_deletion(state, &task_id, Some(&driver)).await;
 
-    Ok(Json(TaskDeleteResponse { thread_id }))
+    Ok(Json(TaskDeleteResponse { thread_id: task_id }))
 }
 
-async fn finish_deletion(state: &TaskState, thread_id: &str, retained: Option<&Driver>) {
+async fn finish_deletion(state: &TaskState, task_id: &str, retained: Option<&Driver>) {
     // The durable deletion is already committed. A private provider reference
     // that could not be unlinked must not strand the UI on a deleted Task.
     if let Some(driver) = retained
-        && let Err(error) = driver.forget_deleted_conversation(thread_id).await
+        && let Err(error) = driver.forget_deleted_conversation(task_id).await
     {
-        eprintln!("failed to forget provider references for deleted Task {thread_id}: {error}");
+        eprintln!("failed to forget provider references for deleted Task {task_id}: {error}");
     }
-    state.lifecycle.delete_task_resources(thread_id).await;
+    state.lifecycle.delete_task_resources(task_id).await;
     state
         .lifecycle
-        .notify_task_removed(&state.task_runtime, thread_id, "deleted")
+        .notify_task_removed(&state.task_runtime, task_id, "deleted")
         .await;
 }
 
 pub(super) async fn task_archive(
     State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
+    AxumPath(task_id): AxumPath<String>,
 ) -> Result<Json<ArchivedTaskRecord>, ApiError> {
     match state
         .lifecycle
-        .archive_task(&state.task_runtime, &thread_id)
+        .archive_task(&state.task_runtime, &task_id)
         .await
     {
         Ok(task) => Ok(Json(task)),
-        Err(error) => Err(archive_failure(&state, &thread_id, error).await),
+        Err(error) => Err(archive_failure(&state, &task_id, error).await),
     }
 }
 
 pub(super) async fn task_force_archive(
     State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
+    AxumPath(task_id): AxumPath<String>,
     Json(request): Json<TaskForceArchiveRequest>,
 ) -> Result<Json<ArchivedTaskRecord>, ApiError> {
-    bots::require_regular(&state.task_store, &thread_id).await?;
+    bots::require_regular(&state.task_store, &task_id).await?;
     // Own an accepted destructive request even if its browser leaves.
-    tokio::spawn(force_archive_task(state, thread_id, request))
+    tokio::spawn(force_archive_task(state, task_id, request))
         .await
         .map_err(task_store_join_error)?
 }
 
 async fn force_archive_task(
     state: TaskState,
-    thread_id: String,
+    task_id: String,
     request: TaskForceArchiveRequest,
 ) -> Result<Json<ArchivedTaskRecord>, ApiError> {
-    let _mutation = state.task_sessions.reserve_mutation(&thread_id).await;
-    let managed = active_record(&state.task_store, &thread_id).await?;
+    let _mutation = state.task_sessions.reserve_mutation(&task_id).await;
+    let managed = active_record(&state.task_store, &task_id).await?;
     state
         .lifecycle
-        .preflight_force_archive(thread_id.clone(), request.expected_worktree_id.clone())
+        .preflight_force_archive(task_id.clone(), request.expected_worktree_id.clone())
         .await?;
     let driver = task_provider_driver(&state, &managed)
         .await?
         .map_err(ApiError::from)?;
-    let observed = match driver.describe(&thread_id).await {
+    let observed = match driver.describe(&task_id).await {
         Ok(observed) => observed,
         Err(agent::AgentError::ConversationGone(_)) => None,
         Err(error) => return Err(error.into()),
@@ -207,7 +207,7 @@ async fn force_archive_task(
     if observed.as_ref().is_some_and(blocks_archive)
         || state
             .task_sessions
-            .snapshot(&thread_id)
+            .snapshot(&task_id)
             .await
             .is_some_and(|snapshot| snapshot.active_turn_id.is_some())
     {
@@ -218,33 +218,34 @@ async fn force_archive_task(
     }
     state
         .lifecycle
-        .preflight_force_archive(thread_id.clone(), request.expected_worktree_id.clone())
+        .preflight_force_archive(task_id.clone(), request.expected_worktree_id.clone())
         .await?;
-    state.lifecycle.close_terminal(&thread_id);
+    state.lifecycle.close_terminal(&task_id);
     // Closing the native conversation precedes removal so it cannot continue
     // writing into the checkout. No conversation history is deleted.
-    driver.ensure_conversation_archived(&thread_id).await?;
+    driver.ensure_conversation_archived(&task_id).await?;
     state
         .lifecycle
-        .force_archive_worktree(thread_id.clone(), request.expected_worktree_id)
+        .force_archive_worktree(task_id.clone(), request.expected_worktree_id)
         .await?;
-    let archived = task_store_archive(&state, &thread_id)
-        .await?
-        .ok_or_else(|| ApiError::Conflict {
-            code: "task_archive_changed",
-            message: "The Task changed while archiving. Reload its current state.".to_string(),
-        })?;
-    state.task_sessions.forget_thread(&thread_id).await;
+    let archived =
+        task_store_archive(&state, &task_id)
+            .await?
+            .ok_or_else(|| ApiError::Conflict {
+                code: "task_archive_changed",
+                message: "The Task changed while archiving. Reload its current state.".to_string(),
+            })?;
+    state.task_sessions.forget_thread(&task_id).await;
     state
         .lifecycle
-        .notify_task_removed(&state.task_runtime, &thread_id, "archived")
+        .notify_task_removed(&state.task_runtime, &task_id, "archived")
         .await;
     // Git may be unavailable, so the retained Task row owns this response.
     // Never recreate the discarded checkout as a rollback after removal.
     Ok(Json(ArchivedTaskRecord::unavailable(&archived)))
 }
 
-async fn archive_failure(state: &TaskState, thread_id: &str, error: ApiError) -> ApiError {
+async fn archive_failure(state: &TaskState, task_id: &str, error: ApiError) -> ApiError {
     let code = match &error {
         ApiError::Diagnostic(body) => body.code,
         ApiError::BadRequest { code, .. } | ApiError::Conflict { code, .. } => code,
@@ -253,12 +254,12 @@ async fn archive_failure(state: &TaskState, thread_id: &str, error: ApiError) ->
     if !code.starts_with("managed_worktree_") {
         return error;
     }
-    let Ok(Some(record)) = task_store_worktree_for_task(state, thread_id).await else {
+    let Ok(Some(record)) = task_store_worktree_for_task(state, task_id).await else {
         return error;
     };
     if state
         .lifecycle
-        .preflight_force_archive(thread_id.to_string(), record.worktree_id.clone())
+        .preflight_force_archive(task_id.to_string(), record.worktree_id.clone())
         .await
         .is_err()
     {
@@ -290,11 +291,11 @@ pub(super) async fn task_provider_driver(
 
 pub(super) async fn task_restore(
     State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
+    AxumPath(task_id): AxumPath<String>,
 ) -> Result<Json<TaskRestoreResponse>, ApiError> {
     let (task, active_top_placement) = state
         .lifecycle
-        .restore_task(&state.task_runtime, &thread_id)
+        .restore_task(&state.task_runtime, &task_id)
         .await?;
     Ok(Json(TaskRestoreResponse {
         task,
@@ -304,14 +305,14 @@ pub(super) async fn task_restore(
 
 pub(super) async fn task_reorder(
     State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
+    AxumPath(task_id): AxumPath<String>,
     Json(request): Json<TaskReorderRequest>,
 ) -> Result<Json<TaskReorderResponse>, ApiError> {
-    bots::require_regular(&state.task_store, &thread_id).await?;
-    let before_thread_id = request
+    bots::require_regular(&state.task_store, &task_id).await?;
+    let before_task_id = request
         .before_thread_id
-        .map(|thread_id| thread_id.trim().to_string());
-    if before_thread_id.as_deref() == Some("") {
+        .map(|task_id| task_id.trim().to_string());
+    if before_task_id.as_deref() == Some("") {
         return Err(ApiError::BadRequest {
             code: "task_reorder_anchor_invalid",
             message: "beforeThreadId must be a non-empty Thread ID or null".to_string(),
@@ -319,11 +320,11 @@ pub(super) async fn task_reorder(
     }
 
     let store = state.task_store.clone();
-    let moved_thread_id = thread_id.clone();
-    let requested_anchor = before_thread_id.clone();
+    let moved_task_id = task_id.clone();
+    let requested_anchor = before_task_id.clone();
     let changed = tokio::task::spawn_blocking(move || {
         store.transaction(|tables| {
-            tables.move_managed_task_before(&moved_thread_id, requested_anchor.as_deref())
+            tables.move_managed_task_before(&moved_task_id, requested_anchor.as_deref())
         })
     })
     .await
@@ -333,41 +334,41 @@ pub(super) async fn task_reorder(
         state.task_list_events.refresh();
     }
     Ok(Json(TaskReorderResponse {
-        thread_id,
-        before_thread_id,
+        thread_id: task_id,
+        before_thread_id: before_task_id,
         changed,
     }))
 }
 
 pub(super) async fn task_pin(
     State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
+    AxumPath(task_id): AxumPath<String>,
 ) -> Result<Json<TaskPinResponse>, ApiError> {
-    bots::require_regular(&state.task_store, &thread_id).await?;
-    change_pin(state, thread_id, true).await
+    bots::require_regular(&state.task_store, &task_id).await?;
+    change_pin(state, task_id, true).await
 }
 
 pub(super) async fn task_unpin(
     State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
+    AxumPath(task_id): AxumPath<String>,
 ) -> Result<Json<TaskPinResponse>, ApiError> {
-    bots::require_regular(&state.task_store, &thread_id).await?;
-    change_pin(state, thread_id, false).await
+    bots::require_regular(&state.task_store, &task_id).await?;
+    change_pin(state, task_id, false).await
 }
 
 async fn change_pin(
     state: TaskState,
-    thread_id: String,
+    task_id: String,
     pinned: bool,
 ) -> Result<Json<TaskPinResponse>, ApiError> {
     let store = state.task_store.clone();
-    let target_thread_id = thread_id.clone();
+    let target_task_id = task_id.clone();
     let changed = tokio::task::spawn_blocking(move || {
         store.transaction(|tables| {
             if pinned {
-                tables.pin_managed_task(&target_thread_id)
+                tables.pin_managed_task(&target_task_id)
             } else {
-                tables.unpin_managed_task(&target_thread_id)
+                tables.unpin_managed_task(&target_task_id)
             }
         })
     })
@@ -378,7 +379,7 @@ async fn change_pin(
         state.task_list_events.refresh();
     }
     Ok(Json(TaskPinResponse {
-        thread_id,
+        thread_id: task_id,
         pinned,
         changed,
     }))
@@ -426,13 +427,13 @@ pub(super) fn task_store_join_error(error: tokio::task::JoinError) -> ApiError {
 
 pub(super) async fn task_recovery_recheck(
     State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
+    AxumPath(task_id): AxumPath<String>,
 ) -> Result<Json<ActiveTaskRecovery>, ApiError> {
-    bots::require_regular(&state.task_store, &thread_id).await?;
-    let managed = active_record(&state.task_store, &thread_id).await?;
-    let worktree = runs_in_managed_worktree(&state.task_store, &thread_id).await?;
+    bots::require_regular(&state.task_store, &task_id).await?;
+    let managed = active_record(&state.task_store, &task_id).await?;
+    let worktree = runs_in_managed_worktree(&state.task_store, &task_id).await?;
     let connection = require_codex_thread_connection(&state).await?;
-    let recovery = match recovery::locate_thread(&connection.client, &thread_id).await? {
+    let recovery = match recovery::locate_thread(&connection.client, &task_id).await? {
         ManagedCodexThreadLocation::Active(thread) => {
             match state
                 .detail
@@ -480,21 +481,20 @@ pub(super) async fn task_recovery_recheck(
 
 pub(super) async fn task_recovery_restore(
     State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
+    AxumPath(task_id): AxumPath<String>,
 ) -> Result<Json<TaskRestoreResponse>, ApiError> {
-    bots::require_regular(&state.task_store, &thread_id).await?;
-    let managed = active_record(&state.task_store, &thread_id).await?;
-    let worktree = runs_in_managed_worktree(&state.task_store, &thread_id).await?;
+    bots::require_regular(&state.task_store, &task_id).await?;
+    let managed = active_record(&state.task_store, &task_id).await?;
+    let worktree = runs_in_managed_worktree(&state.task_store, &task_id).await?;
     let connection = require_codex_thread_connection(&state).await?;
-    let (thread, unarchived) = match recovery::locate_thread(&connection.client, &thread_id).await?
-    {
+    let (thread, unarchived) = match recovery::locate_thread(&connection.client, &task_id).await? {
         ManagedCodexThreadLocation::Active(thread) => (thread, false),
         ManagedCodexThreadLocation::Archived(_) => {
-            (connection.client.unarchive_thread(&thread_id).await?, true)
+            (connection.client.unarchive_thread(&task_id).await?, true)
         }
         ManagedCodexThreadLocation::Missing => return Err(task_recovery_changed_error()),
     };
-    state.task_sessions.forget_thread(&thread_id).await;
+    state.task_sessions.forget_thread(&task_id).await;
     state
         .task_sessions
         .observe_thread_metadata(Conversation::from(&thread))
@@ -507,21 +507,21 @@ pub(super) async fn task_recovery_restore(
         Ok(Some(placement)) => placement,
         Ok(None) => {
             if unarchived {
-                let _ = connection.client.archive_thread(&thread_id).await;
-                state.task_sessions.forget_thread(&thread_id).await;
+                let _ = connection.client.archive_thread(&task_id).await;
+                state.task_sessions.forget_thread(&task_id).await;
             }
-            return Err(moved_refusal(&state.task_store, &thread_id).await);
+            return Err(moved_refusal(&state.task_store, &task_id).await);
         }
         Err(error) => {
             if unarchived
-                && let Err(rollback_error) = connection.client.archive_thread(&thread_id).await
+                && let Err(rollback_error) = connection.client.archive_thread(&task_id).await
             {
                 eprintln!(
                     "failed to re-archive Codex thread while rolling back recovery restore: {rollback_error}"
                 );
             }
             if unarchived {
-                state.task_sessions.forget_thread(&thread_id).await;
+                state.task_sessions.forget_thread(&task_id).await;
             }
             return Err(error);
         }
@@ -538,12 +538,12 @@ pub(super) async fn task_recovery_restore(
 
 pub(super) async fn task_recovery_archive(
     State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
+    AxumPath(task_id): AxumPath<String>,
 ) -> Result<Json<ArchivedTaskRecord>, ApiError> {
-    bots::require_regular(&state.task_store, &thread_id).await?;
-    let managed = active_record(&state.task_store, &thread_id).await?;
+    bots::require_regular(&state.task_store, &task_id).await?;
+    let managed = active_record(&state.task_store, &task_id).await?;
     let connection = require_codex_thread_connection(&state).await?;
-    let thread = match recovery::locate_thread(&connection.client, &thread_id).await? {
+    let thread = match recovery::locate_thread(&connection.client, &task_id).await? {
         ManagedCodexThreadLocation::Archived(thread) => thread,
         ManagedCodexThreadLocation::Active(_) | ManagedCodexThreadLocation::Missing => {
             return Err(task_recovery_changed_error());
@@ -558,59 +558,59 @@ pub(super) async fn task_recovery_archive(
     task.conversation_available = false;
     state
         .lifecycle
-        .preflight_archive_worktree(thread_id.clone())
+        .preflight_archive_worktree(task_id.clone())
         .await?;
-    state.lifecycle.close_terminal(&thread_id);
-    let worktree = state.lifecycle.archive_worktree(thread_id.clone()).await?;
-    match task_store_archive(&state, &thread_id).await {
+    state.lifecycle.close_terminal(&task_id);
+    let worktree = state.lifecycle.archive_worktree(task_id.clone()).await?;
+    match task_store_archive(&state, &task_id).await {
         Ok(Some(_)) => {}
         Ok(None) => {
             state
                 .lifecycle
-                .rollback_archived_worktree(&thread_id, &worktree)
+                .rollback_archived_worktree(&task_id, &worktree)
                 .await;
-            return Err(moved_refusal(&state.task_store, &thread_id).await);
+            return Err(moved_refusal(&state.task_store, &task_id).await);
         }
         Err(error) => {
             state
                 .lifecycle
-                .rollback_archived_worktree(&thread_id, &worktree)
+                .rollback_archived_worktree(&task_id, &worktree)
                 .await;
             return Err(error);
         }
     }
-    state.task_sessions.forget_thread(&thread_id).await;
+    state.task_sessions.forget_thread(&task_id).await;
     state
         .lifecycle
-        .notify_task_removed(&state.task_runtime, &thread_id, "archived")
+        .notify_task_removed(&state.task_runtime, &task_id, "archived")
         .await;
     Ok(Json(task))
 }
 
 pub(super) async fn task_recovery_remove(
     State(state): State<TaskState>,
-    AxumPath(thread_id): AxumPath<String>,
+    AxumPath(task_id): AxumPath<String>,
 ) -> Result<Json<TaskDeleteResponse>, ApiError> {
-    bots::require_regular(&state.task_store, &thread_id).await?;
-    active_record(&state.task_store, &thread_id).await?;
+    bots::require_regular(&state.task_store, &task_id).await?;
+    active_record(&state.task_store, &task_id).await?;
     let connection = require_codex_thread_connection(&state).await?;
     if !matches!(
-        recovery::locate_thread(&connection.client, &thread_id).await?,
+        recovery::locate_thread(&connection.client, &task_id).await?,
         ManagedCodexThreadLocation::Missing
     ) {
         return Err(task_recovery_changed_error());
     }
 
-    let worktree = task_store_worktree_for_task(&state, &thread_id).await?;
+    let worktree = task_store_worktree_for_task(&state, &task_id).await?;
     state
         .lifecycle
-        .preflight_archive_worktree(thread_id.clone())
+        .preflight_archive_worktree(task_id.clone())
         .await?;
-    state.lifecycle.close_terminal(&thread_id);
-    let archived_worktree = state.lifecycle.archive_worktree(thread_id.clone()).await?;
+    state.lifecycle.close_terminal(&task_id);
+    let archived_worktree = state.lifecycle.archive_worktree(task_id.clone()).await?;
     match task_store_delete_task_rows(
         &state,
-        &thread_id,
+        &task_id,
         ManagedTaskMembership::Active,
         worktree
             .as_ref()
@@ -622,24 +622,24 @@ pub(super) async fn task_recovery_remove(
         Ok(false) => {
             state
                 .lifecycle
-                .rollback_archived_worktree(&thread_id, &archived_worktree)
+                .rollback_archived_worktree(&task_id, &archived_worktree)
                 .await;
-            return Err(moved_refusal(&state.task_store, &thread_id).await);
+            return Err(moved_refusal(&state.task_store, &task_id).await);
         }
         Err(error) => {
             state
                 .lifecycle
-                .rollback_archived_worktree(&thread_id, &archived_worktree)
+                .rollback_archived_worktree(&task_id, &archived_worktree)
                 .await;
             return Err(error);
         }
     }
-    state.lifecycle.delete_task_resources(&thread_id).await;
+    state.lifecycle.delete_task_resources(&task_id).await;
     state
         .lifecycle
-        .notify_task_removed(&state.task_runtime, &thread_id, "deleted")
+        .notify_task_removed(&state.task_runtime, &task_id, "deleted")
         .await;
-    Ok(Json(TaskDeleteResponse { thread_id }))
+    Ok(Json(TaskDeleteResponse { thread_id: task_id }))
 }
 
 pub(super) fn task_recovery_changed_error() -> ApiError {

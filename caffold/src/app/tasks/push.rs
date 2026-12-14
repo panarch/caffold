@@ -244,7 +244,7 @@ impl PushService {
     /// Tell every subscribed browser that a turn ended.
     pub(super) fn notify_terminal(
         &self,
-        thread_id: &str,
+        task_id: &str,
         turn_id: &str,
         status: TerminalPushStatus,
         completed_answer: Option<&str>,
@@ -253,11 +253,11 @@ impl PushService {
             eprintln!("Web Push route identifiers were invalid; terminal delivery skipped");
             return 0;
         }
-        let Some(subject) = self.notification_subject(thread_id) else {
+        let Some(subject) = self.notification_subject(task_id) else {
             return 0;
         };
         self.enqueue(
-            hashed_name(&[thread_id, turn_id, status.as_str()]),
+            hashed_name(&[task_id, turn_id, status.as_str()]),
             &TerminalPayload {
                 subject,
                 turn_id: turn_id.to_owned(),
@@ -277,12 +277,12 @@ impl PushService {
     /// mid-question produces, because the agent asks again with the identity
     /// it asked under — is the same delivery, while a second question is a
     /// new one.
-    pub(super) fn notify_action_required(&self, thread_id: &str, approval_id: &str) -> usize {
-        let Some(subject) = self.notification_subject(thread_id) else {
+    pub(super) fn notify_action_required(&self, task_id: &str, approval_id: &str) -> usize {
+        let Some(subject) = self.notification_subject(task_id) else {
             return 0;
         };
         self.enqueue(
-            hashed_name(&[thread_id, approval_id, ACTION_REQUIRED_KIND]),
+            hashed_name(&[task_id, approval_id, ACTION_REQUIRED_KIND]),
             &ActionRequiredPayload {
                 subject,
                 kind: ACTION_REQUIRED_KIND,
@@ -290,16 +290,16 @@ impl PushService {
         )
     }
 
-    fn notification_subject(&self, thread_id: &str) -> Option<NotificationSubject> {
-        if !safe_push_id(thread_id) {
+    fn notification_subject(&self, task_id: &str) -> Option<NotificationSubject> {
+        if !safe_push_id(task_id) {
             return None;
         }
         // Read the display name and Bot membership under the same store lock.
         let result = self.inner.task_store.read(|tables| {
-            let Some(task) = tables.managed_task(thread_id)? else {
+            let Some(task) = tables.managed_task(task_id)? else {
                 return Ok(None);
             };
-            let target = match tables.bot_for_task(thread_id)? {
+            let target = match tables.bot_for_task(task_id)? {
                 Some(bot) => NotificationTarget::Bot(bot.bot_id),
                 None => NotificationTarget::Task(task.task_id),
             };
@@ -316,7 +316,7 @@ impl PushService {
             display_locale: *self.inner.locale.borrow(),
             target,
             task_name: truncated_task_name(&name),
-            tag: task_notification_tag(thread_id),
+            tag: task_notification_tag(task_id),
         })
     }
 
@@ -658,8 +658,8 @@ impl RecentDeliveries {
 /// Caffold notifications a device holds by how many Tasks sent one, which
 /// matters where the platform drops whatever an app posts past its limit, as
 /// Android does.
-fn task_notification_tag(thread_id: &str) -> String {
-    hashed_name(&[thread_id])
+fn task_notification_tag(task_id: &str) -> String {
+    hashed_name(&[task_id])
 }
 
 /// One deterministic name for what the parts identify: a notice, for the

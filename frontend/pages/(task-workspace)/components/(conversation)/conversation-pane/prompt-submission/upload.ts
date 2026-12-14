@@ -51,7 +51,7 @@ export class PromptUpload {
   // A file's completion must still belong to this submission before the next
   // file can start. Byte counts only update the progress of the current file.
   async send(
-    threadId: string,
+    taskId: string,
     onProgress: (progress: PromptUpload["progress"]) => void,
     onFileUploaded: (last: boolean) => boolean,
   ) {
@@ -59,7 +59,7 @@ export class PromptUpload {
     for (const [index, file] of this.files.entries()) {
       try {
         await uploadTaskFile(
-          threadId,
+          taskId,
           this.folder,
           file.name,
           file.attachment.file,

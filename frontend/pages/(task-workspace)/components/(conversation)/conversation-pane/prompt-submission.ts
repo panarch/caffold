@@ -52,12 +52,9 @@ interface PendingPrompt
 
 interface SubmissionHost {
   progress(eventId: string, progress: PromptUpload["progress"] | null): void;
-  changed(
-    threadId: string,
-    change: "submitted" | "updated" | "withdrawn",
-  ): void;
-  holdTurnChoices(threadId: string, revision: number | null): void;
-  reportFailure(threadId: string, error: unknown): void;
+  changed(taskId: string, change: "submitted" | "updated" | "withdrawn"): void;
+  holdTurnChoices(taskId: string, revision: number | null): void;
+  reportFailure(taskId: string, error: unknown): void;
 }
 
 /** One pending prompt per Task, from Send until the agent's history holds it. */
@@ -76,11 +73,11 @@ export class PromptSubmissions {
   ) {}
 
   async submit(
-    { threadId, prompt, attachments, options }: PromptToSend,
+    { threadId: taskId, prompt, attachments, options }: PromptToSend,
     resolve: PendingPrompt["resolve"],
   ) {
     const node = nextPromptSubmissionNode(
-      this.pending.get(threadId)?.node ?? NODE.IDLE,
+      this.pending.get(taskId)?.node ?? NODE.IDLE,
       attachments.length ? EVENT.SUBMIT_WITH_FILES : EVENT.SUBMIT,
     );
     if (!node) {
@@ -95,14 +92,14 @@ export class PromptSubmissions {
       : null;
     const text = upload?.text ?? prompt;
     const event = optimisticUserMessageEvent(
-      threadId,
+      taskId,
       text,
       attachments.filter((file) => file.imageInput),
       ++this.sequence,
       upload?.paths,
     );
     const request: PendingPrompt = {
-      threadId,
+      threadId: taskId,
       eventId: event.id,
       prompt,
       attachments,
@@ -112,27 +109,27 @@ export class PromptSubmissions {
       visibleUserItems: null,
       resolve,
     };
-    this.pending.set(threadId, request);
+    this.pending.set(taskId, request);
     this.conversations.setEvents(
-      threadId,
-      appendOptimisticEvent(this.conversations.events(threadId), event),
+      taskId,
+      appendOptimisticEvent(this.conversations.events(taskId), event),
     );
-    this.host.changed(threadId, "submitted");
+    this.host.changed(taskId, "submitted");
 
     if (upload && !(await this.uploadFiles(request, upload))) return;
     await this.sendPrompt(request, text, options);
   }
 
-  stopUpload(threadId: string) {
-    const request = this.pending.get(threadId);
+  stopUpload(taskId: string) {
+    const request = this.pending.get(taskId);
     if (!request?.upload || !this.transition(request, EVENT.STOP)) return;
     request.upload.stop();
     this.withdraw(request, null);
   }
 
-  visibleEvents(threadId: string) {
-    const events = this.conversations.events(threadId);
-    const request = this.pending.get(threadId);
+  visibleEvents(taskId: string) {
+    const events = this.conversations.events(taskId);
+    const request = this.pending.get(taskId);
     const visible = request?.visibleUserItems;
     if (request?.node !== NODE.SENDING || !visible) return events;
     // The POST names this browser's message. Until then a new user item
@@ -146,8 +143,8 @@ export class PromptSubmissions {
     );
   }
 
-  observe(threadId: string, events: TaskEvent[]) {
-    const request = this.pending.get(threadId);
+  observe(taskId: string, events: TaskEvent[]) {
+    const request = this.pending.get(taskId);
     const accepted = request?.accepted;
     if (!request || !accepted) return;
     if (!confirmedPromptEvent(events, accepted)) return;
@@ -155,41 +152,41 @@ export class PromptSubmissions {
       this.transition(request, EVENT.CANONICAL_CONFIRMED) &&
       !accepted.steered
     ) {
-      this.host.holdTurnChoices(threadId, accepted.revision);
+      this.host.holdTurnChoices(taskId, accepted.revision);
     }
   }
 
-  queuedTurn(threadId: string) {
-    const accepted = this.pending.get(threadId)?.accepted;
+  queuedTurn(taskId: string) {
+    const accepted = this.pending.get(taskId)?.accepted;
     return accepted?.queued ? accepted.turnId : null;
   }
 
-  reclaim(threadId: string, turnId: string) {
-    const request = this.pending.get(threadId);
+  reclaim(taskId: string, turnId: string) {
+    const request = this.pending.get(taskId);
     if (
       !request ||
-      this.queuedTurn(threadId) !== turnId ||
+      this.queuedTurn(taskId) !== turnId ||
       !this.transition(request, EVENT.QUEUE_RECLAIMED)
     )
       return [];
-    const events = this.conversations.events(threadId);
+    const events = this.conversations.events(taskId);
     // The admitted unqueue guarantees the turn will never read its files.
     // Restore browser files, not the prompt decorated with upload paths.
-    if (request.upload) this.discards.discard(threadId, request.upload.folder);
+    if (request.upload) this.discards.discard(taskId, request.upload.folder);
     this.conversations.setEvents(
-      threadId,
+      taskId,
       events.filter((event) => event.id !== request.eventId),
     );
-    this.host.changed(threadId, "withdrawn");
+    this.host.changed(taskId, "withdrawn");
     return [{ prompt: request.prompt, attachments: request.attachments }];
   }
 
-  hasPending(threadId: string) {
-    return this.pending.has(threadId);
+  hasPending(taskId: string) {
+    return this.pending.has(taskId);
   }
 
-  isUploading(threadId: string) {
-    return this.pending.get(threadId)?.node === NODE.UPLOADING;
+  isUploading(taskId: string) {
+    return this.pending.get(taskId)?.node === NODE.UPLOADING;
   }
 
   originReachable() {
@@ -253,22 +250,22 @@ export class PromptSubmissions {
     text: string,
     options: PromptToSend["options"],
   ) {
-    const { threadId, upload } = request;
+    const { threadId: taskId, upload } = request;
     request.visibleUserItems = new Set(
       this.conversations
-        .events(threadId)
+        .events(taskId)
         .filter((event) => event.type === "user_message")
         .map(eventIdentityKey),
     );
     let accepted: NonNullable<PendingPrompt["accepted"]>;
     try {
       const response = await sendTaskPrompt(
-        threadId,
+        taskId,
         text,
         options,
         upload?.imagePaths,
       );
-      if (response?.threadId !== threadId) {
+      if (response?.threadId !== taskId) {
         throw localizedError(copy.agentAcceptedPromptForDifferentTask);
       }
       const userMessageId = `${response.userMessageId ?? ""}`;
@@ -286,14 +283,14 @@ export class PromptSubmissions {
     if (!this.transition(request, EVENT.PROMPT_ACCEPTED)) return;
     request.accepted = accepted;
     const events = handoffOptimisticSubmission(
-      this.conversations.events(threadId),
+      this.conversations.events(taskId),
       request.eventId,
       accepted,
     );
-    this.conversations.setEvents(threadId, events);
-    this.observe(threadId, events);
+    this.conversations.setEvents(taskId, events);
+    this.observe(taskId, events);
     request.resolve({ status: "accepted" });
-    this.host.changed(threadId, "updated");
+    this.host.changed(taskId, "updated");
   }
 
   private promptFailed(request: PendingPrompt, error: Error) {
@@ -320,19 +317,17 @@ export class PromptSubmissions {
   }
 
   private withdraw(request: PendingPrompt, error: Error | null) {
-    const { threadId, eventId, upload } = request;
+    const { threadId: taskId, eventId, upload } = request;
     if (upload) {
       this.host.progress(eventId, null);
-      this.discards.discard(threadId, upload.folder);
+      this.discards.discard(taskId, upload.folder);
     }
     this.conversations.setEvents(
-      threadId,
-      this.conversations
-        .events(threadId)
-        .filter((event) => event.id !== eventId),
+      taskId,
+      this.conversations.events(taskId).filter((event) => event.id !== eventId),
     );
     request.resolve({ status: "rejected", error });
-    this.host.changed(threadId, "withdrawn");
+    this.host.changed(taskId, "withdrawn");
   }
 
   private updateMessage(

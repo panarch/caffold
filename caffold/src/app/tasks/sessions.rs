@@ -250,9 +250,9 @@ impl SessionState {
         self.generation == generation && self.observation_epoch == epoch
     }
 
-    fn withdraw_history(&mut self, thread_id: &str) {
+    fn withdraw_history(&mut self, task_id: &str) {
         self.observation_epoch = self.observation_epoch.saturating_add(1);
-        self.events.invalidate_continuity(thread_id);
+        self.events.invalidate_continuity(task_id);
     }
 }
 
@@ -386,7 +386,7 @@ impl TaskSessions {
             .lock()
             .await
             .iter()
-            .map(|(thread_id, entry)| (thread_id.clone(), entry.clone()))
+            .map(|(task_id, entry)| (task_id.clone(), entry.clone()))
             .collect::<Vec<_>>();
         let mut subscribed_sessions = 0;
         let mut viewer_leases = 0;
@@ -394,7 +394,7 @@ impl TaskSessions {
         let mut runtime_leases = 0;
         let mut active_sessions = Vec::new();
 
-        for (thread_id, entry) in &entries {
+        for (task_id, entry) in &entries {
             let state = entry.state.lock().await;
             if state.lifecycle == SessionLifecycle::Subscribed {
                 subscribed_sessions += 1;
@@ -411,7 +411,7 @@ impl TaskSessions {
                 )
             {
                 active_sessions.push(SessionDiagnostics {
-                    thread_id: thread_id.clone(),
+                    thread_id: task_id.clone(),
                     lifecycle: state.lifecycle,
                     viewer_leases: state.viewer_leases,
                     request_leases: state.request_leases,
@@ -435,8 +435,8 @@ impl TaskSessions {
         }
     }
 
-    pub(in crate::app::tasks) async fn snapshot(&self, thread_id: &str) -> Option<SessionSnapshot> {
-        let entry = self.existing_entry(thread_id).await?;
+    pub(in crate::app::tasks) async fn snapshot(&self, task_id: &str) -> Option<SessionSnapshot> {
+        let entry = self.existing_entry(task_id).await?;
         let state = entry.state.lock().await;
         Some(snapshot(&state))
     }
@@ -445,9 +445,9 @@ impl TaskSessions {
     /// A loading session's first readable snapshot includes that metadata.
     pub(in crate::app::tasks) async fn record_local_state_change(
         &self,
-        thread_id: &str,
+        task_id: &str,
     ) -> Option<SessionSnapshot> {
-        let entry = self.existing_entry(thread_id).await?;
+        let entry = self.existing_entry(task_id).await?;
         let mut state = entry.state.lock().await;
         state.conversation.as_ref()?;
         state.revision = state.revision.saturating_add(1);
@@ -456,29 +456,29 @@ impl TaskSessions {
 
     /// Whether the agent says it is working on this Task, with a turn open or
     /// none.
-    pub(in crate::app::tasks) async fn working(&self, thread_id: &str) -> bool {
-        self.snapshot(thread_id)
+    pub(in crate::app::tasks) async fn working(&self, task_id: &str) -> bool {
+        self.snapshot(task_id)
             .await
             .and_then(|snapshot| snapshot.conversation)
             .is_some_and(|conversation| matches!(conversation.status, ThreadStatus::Active { .. }))
     }
 
-    pub(in crate::app::tasks) async fn forget_thread(&self, thread_id: &str) {
+    pub(in crate::app::tasks) async fn forget_thread(&self, task_id: &str) {
         let mut entries = self.entries.lock().await;
-        if let Some(entry) = entries.remove(thread_id) {
+        if let Some(entry) = entries.remove(task_id) {
             let mut state = entry.state.lock().await;
             state.transition(SubscriptionTransition::Reset);
             state.observation_epoch = state.observation_epoch.saturating_add(1);
             state.driver = None;
         }
-        self.events.remove_thread(thread_id);
+        self.events.remove_thread(task_id);
     }
 
     /// Release an active Task's provider observation while retaining its
     /// mutation lock. Moving a workspace or deleting a bot must not replace
     /// the lock while requests are waiting on it.
-    pub(in crate::app::tasks) async fn end_observation(&self, thread_id: &str) {
-        if let Some(entry) = self.existing_entry(thread_id).await {
+    pub(in crate::app::tasks) async fn end_observation(&self, task_id: &str) {
+        if let Some(entry) = self.existing_entry(task_id).await {
             let mut state = entry.state.lock().await;
             state.transition(SubscriptionTransition::Reset);
             state.observation_epoch = state.observation_epoch.saturating_add(1);
@@ -486,14 +486,14 @@ impl TaskSessions {
             state.agent = None;
             state.revision = state.revision.saturating_add(1);
         }
-        self.events.remove_thread(thread_id);
+        self.events.remove_thread(task_id);
     }
 
     pub(in crate::app) async fn reserve_mutation(
         &self,
-        thread_id: &str,
+        task_id: &str,
     ) -> tokio::sync::OwnedMutexGuard<()> {
-        self.entry(thread_id)
+        self.entry(task_id)
             .await
             .mutation
             .clone()
@@ -501,10 +501,10 @@ impl TaskSessions {
             .await
     }
 
-    async fn entry(&self, thread_id: &str) -> Arc<SessionEntry> {
+    async fn entry(&self, task_id: &str) -> Arc<SessionEntry> {
         let mut entries = self.entries.lock().await;
         entries
-            .entry(thread_id.to_string())
+            .entry(task_id.to_string())
             .or_insert_with(|| {
                 Arc::new(SessionEntry {
                     history_reads: turns::HistoryReads::default(),
@@ -519,8 +519,8 @@ impl TaskSessions {
             .clone()
     }
 
-    async fn existing_entry(&self, thread_id: &str) -> Option<Arc<SessionEntry>> {
-        self.entries.lock().await.get(thread_id).cloned()
+    async fn existing_entry(&self, task_id: &str) -> Option<Arc<SessionEntry>> {
+        self.entries.lock().await.get(task_id).cloned()
     }
 }
 

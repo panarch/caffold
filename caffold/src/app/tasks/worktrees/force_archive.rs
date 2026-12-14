@@ -10,25 +10,23 @@ use std::{fs, io::ErrorKind, path::Path};
 impl ManagedWorktrees {
     pub(in crate::app::tasks) async fn preflight_force_archive(
         &self,
-        thread_id: String,
+        task_id: String,
         expected_id: String,
     ) -> Result<ManagedWorktree, ManagedWorktreeError> {
         let worktrees = self.clone();
-        tokio::task::spawn_blocking(move || {
-            worktrees.force_archive_record(&thread_id, &expected_id)
-        })
-        .await
-        .map_err(|error| ManagedWorktreeError::Worker(error.to_string()))?
+        tokio::task::spawn_blocking(move || worktrees.force_archive_record(&task_id, &expected_id))
+            .await
+            .map_err(|error| ManagedWorktreeError::Worker(error.to_string()))?
     }
 
     pub(in crate::app::tasks) async fn force_archive_for_thread(
         &self,
-        thread_id: String,
+        task_id: String,
         expected_id: String,
     ) -> Result<ArchiveOutcome, ManagedWorktreeError> {
         let worktrees = self.clone();
         tokio::task::spawn_blocking(move || {
-            worktrees.force_archive_blocking(&thread_id, &expected_id)
+            worktrees.force_archive_blocking(&task_id, &expected_id)
         })
         .await
         .map_err(|error| ManagedWorktreeError::Worker(error.to_string()))?
@@ -36,10 +34,10 @@ impl ManagedWorktrees {
 
     fn force_archive_blocking(
         &self,
-        thread_id: &str,
+        task_id: &str,
         expected_id: &str,
     ) -> Result<ArchiveOutcome, ManagedWorktreeError> {
-        let record = self.force_archive_record(thread_id, expected_id)?;
+        let record = self.force_archive_record(task_id, expected_id)?;
         if record.state == ManagedWorktreeState::Archived {
             return Ok(ArchiveOutcome::Archived(record));
         }
@@ -66,7 +64,7 @@ impl ManagedWorktrees {
         }
         // The slot is rechecked after recording the removal intent. Deletion
         // unlinks child symlinks instead of following them outside this slot.
-        let current = self.force_archive_record(thread_id, expected_id)?;
+        let current = self.force_archive_record(task_id, expected_id)?;
         let path = self.owned_path(&current)?;
         match fs::remove_dir_all(&path) {
             Ok(()) => {}
@@ -88,10 +86,10 @@ impl ManagedWorktrees {
 
     fn force_archive_record(
         &self,
-        thread_id: &str,
+        task_id: &str,
         expected_id: &str,
     ) -> Result<ManagedWorktree, ManagedWorktreeError> {
-        let record = self.store.worktree_for_task(thread_id)?.ok_or_else(|| {
+        let record = self.store.worktree_for_task(task_id)?.ok_or_else(|| {
             ManagedWorktreeError::UnownedPath("Task no longer has a managed worktree".to_string())
         })?;
         if record.worktree_id != expected_id

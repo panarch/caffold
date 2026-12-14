@@ -338,10 +338,10 @@ impl SectionDirectories {
     pub fn reconnect_active_worktree(
         &self,
         plan: &Reconnection,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<(), ApiError> {
         for (record, link) in &plan.links {
-            if record.task_id.as_deref() == Some(thread_id) {
+            if record.task_id.as_deref() == Some(task_id) {
                 self.reconnect_worktree(
                     record,
                     link,

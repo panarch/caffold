@@ -1342,12 +1342,12 @@ function settingsRoute(section = ""): ParsedRoute {
 }
 
 function gitCompareRoute(
-  threadId: string | undefined,
+  taskId: string | undefined,
   options: Partial<ParsedRoute> = {},
 ): ParsedRoute {
   return {
     kind: "compare",
-    threadId,
+    threadId: taskId,
     baseRef: options.baseRef ?? "",
     headRef: options.headRef ?? "",
     path: safeRelativePath(options.path),
@@ -1355,12 +1355,12 @@ function gitCompareRoute(
 }
 
 function gitLogRoute(
-  threadId: string | undefined,
+  taskId: string | undefined,
   options: Partial<ParsedRoute> = {},
 ): ParsedRoute {
   return {
     kind: "log",
-    threadId,
+    threadId: taskId,
     page: options.page ?? 1,
     sha: options.sha ?? "",
     path: safeRelativePath(options.path),
@@ -1368,24 +1368,24 @@ function gitLogRoute(
 }
 
 function githubIssuesRoute(
-  threadId: string | undefined,
+  taskId: string | undefined,
   options: Partial<ParsedRoute> = {},
 ): ParsedRoute {
   return {
     kind: "issues",
-    threadId,
+    threadId: taskId,
     page: options.page ?? 1,
     number: options.number ?? null,
   };
 }
 
 function githubPullsRoute(
-  threadId: string | undefined,
+  taskId: string | undefined,
   options: Partial<ParsedRoute> = {},
 ): ParsedRoute {
   return {
     kind: "pulls",
-    threadId,
+    threadId: taskId,
     page: options.page ?? 1,
     number: options.number ?? null,
     files: Boolean(options.files),

@@ -80,11 +80,11 @@ impl TaskRuntime {
     #[cfg(test)]
     pub(in crate::app::tasks) async fn execute_mcp_tool(
         &self,
-        thread_id: &str,
+        task_id: &str,
         tool: &str,
         arguments: JsonValue,
     ) -> Result<String, String> {
-        self.execute_http_mcp_tool(None, thread_id, tool, arguments)
+        self.execute_http_mcp_tool(None, task_id, tool, arguments)
             .await
     }
 
@@ -92,40 +92,40 @@ impl TaskRuntime {
     /// agent handles any operation on the native session.
     async fn execute_task_tool(
         &self,
-        thread_id: &str,
+        task_id: &str,
         tool: &str,
         arguments: JsonValue,
         origin: Option<Uuid>,
     ) -> Result<String, String> {
         if let Some(call) = browser_tools::parse(tool, &arguments) {
-            return self.execute_browser_tool(thread_id, call?).await;
+            return self.execute_browser_tool(task_id, call?).await;
         }
         if let Some(call) = task_management_call(tool, &arguments) {
-            return self.execute_task_management(thread_id, call?).await;
+            return self.execute_task_management(task_id, call?).await;
         }
         if tool == READ_BOT_HISTORY_TOOL_NAME {
             return self
-                .read_bot_history(thread_id, &BotHistoryArguments::parse(arguments)?)
+                .read_bot_history(task_id, &BotHistoryArguments::parse(arguments)?)
                 .await;
         }
         if tool == READ_TASK_HISTORY_TOOL_NAME {
             return self
-                .read_task_history(thread_id, &HistoryArguments::parse(arguments)?)
+                .read_task_history(task_id, &HistoryArguments::parse(arguments)?)
                 .await;
         }
         if let Some(call) = notes_tool_call(tool, &arguments) {
-            return self.execute_notes_tool(thread_id, call?).await;
+            return self.execute_notes_tool(task_id, call?).await;
         }
         if tool == READ_CURRENT_TASK_NAME_TOOL_NAME {
             takes_no_arguments(tool, &arguments)?;
-            return self.current_task_name(thread_id).await;
+            return self.current_task_name(task_id).await;
         }
         if tool == READ_CURRENT_TASK_AGENT_SETTINGS_TOOL_NAME {
             takes_no_arguments(tool, &arguments)?;
-            return self.current_task_agent_settings(thread_id).await;
+            return self.current_task_agent_settings(task_id).await;
         }
         let tool = mcp_task_tool(tool)?;
-        let Some(managed) = self.managed_task(thread_id).await? else {
+        let Some(managed) = self.managed_task(task_id).await? else {
             return Err(unmanaged_task_error(tool));
         };
         if matches!(managed.run_by, RunBy::Claude { .. }) {
@@ -142,14 +142,14 @@ impl TaskRuntime {
         match tool {
             CaffoldTaskTool::RenameCurrentTask => {
                 let name = RenameCurrentTaskArguments::parse(arguments)?;
-                driver.rename_task(thread_id, &name).await?;
-                if let Err(error) = self.persist_display_name(thread_id, &name).await {
+                driver.rename_task(task_id, &name).await?;
+                if let Err(error) = self.persist_display_name(task_id, &name).await {
                     return Err(driver
-                        .rename_failed(thread_id, &managed.display_name, error)
+                        .rename_failed(task_id, &managed.display_name, error)
                         .await);
                 }
                 if let Some(lifecycle) = &self.lifecycle {
-                    lifecycle.refresh_conversation_list(thread_id);
+                    lifecycle.refresh_conversation_list(task_id);
                 }
                 Ok(format!("Renamed the current Caffold task to `{name}`."))
             }
@@ -160,17 +160,17 @@ impl TaskRuntime {
 
                 let prepare = async move {
                     let include_changes = args.include_changes;
-                    let thread_id = managed.task_id.as_str();
+                    let task_id = managed.task_id.as_str();
                     let lifecycle = runtime
                         .lifecycle
                         .as_ref()
                         .ok_or_else(|| "Caffold task lifecycle is unavailable.".to_string())?;
                     let isolation = runtime
-                        .reserve_worktree_isolation(thread_id, origin, args.continue_with.take())
+                        .reserve_worktree_isolation(task_id, origin, args.continue_with.take())
                         .await?;
 
                     let (source, title) = driver
-                        .prepare_isolation(thread_id, managed.display_name)
+                        .prepare_isolation(task_id, managed.display_name)
                         .await?;
                     let result = isolation
                         .prepare_worktree(lifecycle, source.into(), title, args)
@@ -182,7 +182,7 @@ impl TaskRuntime {
                         }
                     });
                     // A failed checkout must also release any reserved native queue.
-                    driver.finish_isolation(thread_id, destination).await?;
+                    driver.finish_isolation(task_id, destination).await?;
 
                     let isolated = result.map_err(|error| {
                         format!("Caffold could not isolate the current task: {error}")
@@ -200,11 +200,11 @@ impl TaskRuntime {
         }
     }
 
-    async fn persist_display_name(&self, thread_id: &str, name: &str) -> Result<(), String> {
+    async fn persist_display_name(&self, task_id: &str, name: &str) -> Result<(), String> {
         let store = self.task_store.clone();
-        let thread_id = thread_id.to_string();
+        let task_id = task_id.to_string();
         let name = name.to_string();
-        tokio::task::spawn_blocking(move || store.update_display_name(&thread_id, &name))
+        tokio::task::spawn_blocking(move || store.update_display_name(&task_id, &name))
             .await
             .map_err(|error| format!("Task-store worker failed: {error}"))
             .and_then(|result| result.map_err(|error| error.to_string()))
@@ -216,8 +216,8 @@ impl TaskRuntime {
 
     /// The name Caffold keeps for the Task that asked. The name is Caffold's
     /// own, so every agent is answered from the same row and none is asked.
-    pub(super) async fn current_task_name(&self, thread_id: &str) -> Result<String, String> {
-        match self.managed_task(thread_id).await? {
+    pub(super) async fn current_task_name(&self, task_id: &str) -> Result<String, String> {
+        match self.managed_task(task_id).await? {
             Some(managed) => Ok(managed.display_name),
             None => Err("Caffold can only read the name of a task that it manages.".to_string()),
         }
@@ -228,15 +228,15 @@ impl TaskRuntime {
     /// own record, so no agent is asked and an unreachable one changes nothing.
     pub(super) async fn current_task_agent_settings(
         &self,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<String, String> {
-        let Some(managed) = self.managed_task(thread_id).await? else {
+        let Some(managed) = self.managed_task(task_id).await? else {
             return Err(
                 "Caffold can only read the agent settings of a task that it manages.".to_string(),
             );
         };
         serde_json::to_string(&TaskAgentSettings {
-            bot_id: bots::bot_id(&self.task_store, thread_id)
+            bot_id: bots::bot_id(&self.task_store, task_id)
                 .await
                 .map_err(|e| e.to_string())?,
             agent: managed.run_by.provider().as_str(),
@@ -312,10 +312,10 @@ impl TaskRuntime {
     /// call is answered the same way, as long as a Task Caffold manages made it.
     pub(super) async fn execute_notes_tool(
         &self,
-        thread_id: &str,
+        task_id: &str,
         call: NotesToolCall,
     ) -> Result<String, String> {
-        let Some(managed) = self.managed_task(thread_id).await? else {
+        let Some(managed) = self.managed_task(task_id).await? else {
             return Err("Caffold only serves Notes to a task that it manages.".to_string());
         };
         let cwd = if call.needs_working_directory() {
@@ -325,7 +325,7 @@ impl TaskRuntime {
         };
         notes::execute_tool(
             self.task_store.clone(),
-            thread_id.to_string(),
+            task_id.to_string(),
             call,
             self.fs.clone(),
             cwd,
@@ -344,10 +344,10 @@ impl TaskRuntime {
         }
 
         let store = self.task_store.clone();
-        let thread_id = managed.task_id.clone();
+        let task_id = managed.task_id.clone();
         let worktree = tokio::task::spawn_blocking(move || {
             let Some(worktree) = store
-                .worktree_for_task(&thread_id)
+                .worktree_for_task(&task_id)
                 .map_err(|error| error.to_string())?
             else {
                 return Ok(None);

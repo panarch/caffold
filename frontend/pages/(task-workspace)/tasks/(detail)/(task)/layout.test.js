@@ -18,12 +18,12 @@ after(() => registry.restore());
 function screen({ taskDetail, conversations, seenRequestKeys, markDisplayedTaskSeen, ...state } = {}) {
   const owner = new TaskDetail();
   Object.assign(owner, {
-    selectedThreadId: "thread-a",
+    selectedTaskId: "thread-a",
     detailSession: {absence:null,state:"ready"},
     ...state,
   });
   const conversation=owner.conversation;
-  conversation.selectedThreadId=owner.selectedThreadId;
+  conversation.selectedTaskId=owner.selectedTaskId;
   if(taskDetail)owner.metadata.applyDetail(taskDetail);
   if(conversations)conversation.conversations=conversations;
   if(seenRequestKeys)conversation.seenRequestKeys=seenRequestKeys;
@@ -48,7 +48,7 @@ test("the conversation pane stays once drawn, hidden under what shows in its pla
   assert.doesNotMatch(shown, /task-detail-placeholder/);
   assert.match(shown, /<caffold-conversation-pane /);
 
-  owner.selectedThreadId = "thread-b";
+  owner.selectedTaskId = "thread-b";
   owner.metadata.retainFor("thread-b");
   owner.loading = true;
   const waiting = drawn(owner);
@@ -292,7 +292,7 @@ function approvalScreen(t) {
 
 test("rejects a prompt whose Task is no longer selected", async () => {
   const owner = screen({
-    selectedThreadId: "thread-b",
+    selectedTaskId: "thread-b",
     taskDetail: { task: { threadId: "thread-b" } },
   });
   let result;
@@ -333,14 +333,14 @@ test("background work leaves an ordinary directory available for handoff", () =>
 
 test("stops the first prompt handoff if another Task is selected during creation", () => {
   const owner = screen({
-    prepare(threadId) { this.selectedThreadId = threadId; },
+    prepare(taskId) { this.selectedTaskId = taskId; },
     conversationPane: { value: {
       adoptSubmission() { assert.fail("input must belong to the selected Task"); },
     } },
     detailSession: { attach() { assert.fail("superseded Task cannot attach"); } },
   });
   owner.conversation.applyCanonicalTaskDetail=()=>{
-    owner.selectedThreadId="thread-b";
+    owner.selectedTaskId="thread-b";
     return true;
   };
   assert.equal(owner.adoptCreatedDetail(
@@ -380,7 +380,7 @@ test("a rejected bootstrap preserves the Task revision and held Composer setting
 test("open preserves a loaded task and marks an unseen completion as seen", async () => {
   let seenThreadId = null;
   const owner = screen({
-    selectedThreadId: "thread-a",
+    selectedTaskId: "thread-a",
     taskDetail: { task: { threadId: "thread-a", unseen: true, lastCompletedMs: 100 } },
     performUpdate() {},
     draw() {},
@@ -402,7 +402,7 @@ test("open preserves a loaded task and marks an unseen completion as seen", asyn
 test("recoverForeground checks the open task and marks unseen completion as seen", async () => {
   let seenThreadId = null;
   const owner = screen({
-    selectedThreadId: "thread-a",
+    selectedTaskId: "thread-a",
     taskDetail: { task: { threadId: "thread-a", unseen: true, lastCompletedMs: 100 } },
     performUpdate() {},
     draw() {},
@@ -425,7 +425,7 @@ test("recoverForeground checks the open task and marks unseen completion as seen
 test("markDisplayedTaskSeen delays marking seen when the document is hidden", () => {
   const seenRequestKeys = new Set();
   const owner = screen({
-    selectedThreadId: "thread-a",
+    selectedTaskId: "thread-a",
     seenRequestKeys,
   });
   const previousState = document.visibilityState;

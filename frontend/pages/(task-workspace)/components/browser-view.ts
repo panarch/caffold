@@ -85,12 +85,12 @@ export class CaffoldBrowserView extends CaffoldElement {
   private readonly surfaces = new ScrollSurfaces(this);
 
   set session({
-    threadId,
+    threadId: taskId,
     request = "",
   }: { threadId: string; request?: string }) {
-    if (threadId === this.threadId && request === this.requestId) return;
+    if (taskId === this.threadId && request === this.requestId) return;
 
-    this.threadId = threadId;
+    this.threadId = taskId;
     this.requestId = request;
     this.lastOpenedRequestId = "";
     if (this.isConnected) this.connect();

@@ -267,7 +267,7 @@ test("passes only the selected managed Task to Detail and clears it off-route", 
   const received = [];
   const owner = {
     view: "detail",
-    selectedThreadId: "thread-a",
+    selectedTaskId: "thread-a",
     selectedSectionId: "",
     taskNavigator: () => ({
       recoveryFor: () => null,
@@ -289,10 +289,10 @@ test("passes only the selected managed Task to Detail and clears it off-route", 
   };
 
   tasksPage.syncSelectedManagedTask.call(owner);
-  owner.selectedThreadId = "thread-b";
+  owner.selectedTaskId = "thread-b";
   tasksPage.syncSelectedManagedTask.call(owner);
   owner.view = "home";
-  owner.selectedThreadId = "thread-a";
+  owner.selectedTaskId = "thread-a";
   tasksPage.syncSelectedManagedTask.call(owner);
 
   assert.deepEqual(received, [

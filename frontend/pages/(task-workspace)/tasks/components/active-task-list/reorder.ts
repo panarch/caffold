@@ -46,11 +46,11 @@ export class TaskListReorder<Section extends ListedSection> {
     return this.state.node !== "idle";
   }
 
-  moveTask(threadId: string, beforeThreadId: string | null) {
+  moveTask(taskId: string, beforeTaskId: string | null) {
     return this.request({
       mode: "tasks",
-      id: threadId,
-      beforeId: beforeThreadId,
+      id: taskId,
+      beforeId: beforeTaskId,
     });
   }
 

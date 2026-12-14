@@ -82,13 +82,13 @@ export class CaffoldApproval extends CaffoldElement {
   }
 
   override willUpdate(changed: PropertyValues<this>) {
-    const threadId = changed.has("threadId")
+    const taskId = changed.has("threadId")
       ? changed.get("threadId")
       : this.threadId;
     const approvalId = changed.has("request")
       ? (changed.get("request")?.approvalId ?? "")
       : this.approvalId;
-    if (threadId !== this.threadId || approvalId !== this.approvalId) {
+    if (taskId !== this.threadId || approvalId !== this.approvalId) {
       this.errorMessage = "";
     }
   }

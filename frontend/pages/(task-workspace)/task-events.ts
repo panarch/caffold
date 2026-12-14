@@ -448,7 +448,7 @@ function projectPrimaryEvent(
 // `uploadPaths` are the files the prompt's words list, still on their way up;
 // the conversation shows each one's progress on its own line of that list.
 export function optimisticUserMessageEvent(
-  threadId: string,
+  taskId: string,
   prompt: string,
   images: Array<{ dataUrl: string; name: string }>,
   requestId: string | number,
@@ -464,8 +464,8 @@ export function optimisticUserMessageEvent(
     })),
   ];
   return {
-    id: `local:user:${threadId}:${requestId}:${anchorMs}`,
-    threadId,
+    id: `local:user:${taskId}:${requestId}:${anchorMs}`,
+    threadId: taskId,
     type: "user_message",
     summary: translate(copy.userPrompt),
     payload: {
@@ -494,26 +494,24 @@ export function eventIdentityKey(event: TaskEvent | null | undefined) {
   }
 
   const payload = event.payload ?? {};
-  const threadId = event.threadId ?? payload.threadId ?? "";
+  const taskId = event.threadId ?? payload.threadId ?? "";
 
   // An approval names the item it is asking about, but it is not that item:
   // the question and the work are two entries, and answering one of them is
   // what lets the other proceed.
   const approvalId = payload.approvalId ?? "";
   if (approvalId) {
-    return ["approval", threadId, approvalId, event.type].join(":");
+    return ["approval", taskId, approvalId, event.type].join(":");
   }
 
   const itemId = payload.itemId ?? "";
   if (itemId) {
-    return ["item", threadId, eventTurnId(event) ?? "", itemId].join(":");
+    return ["item", taskId, eventTurnId(event) ?? "", itemId].join(":");
   }
 
   const turnId = eventTurnId(event);
   if (turnId && isTurnStatusEvent(event)) {
-    return ["turn", threadId, turnId, event.type, payload.status ?? ""].join(
-      ":",
-    );
+    return ["turn", taskId, turnId, event.type, payload.status ?? ""].join(":");
   }
 
   // Text is presentation, not identity. A sparse event with no item id keeps

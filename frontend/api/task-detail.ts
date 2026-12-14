@@ -6,12 +6,12 @@ import { copy } from "./task-detail.locale.js";
 
 // Large command output belongs to the open dialog, not every Task update.
 export async function getCommandOutput(
-  threadId: string,
+  taskId: string,
   itemId: string,
   signal: AbortSignal,
 ) {
   const response = await fetch(
-    `/api/tasks/${encodeURIComponent(threadId)}/commands/${encodeURIComponent(itemId)}/output`,
+    `/api/tasks/${encodeURIComponent(taskId)}/commands/${encodeURIComponent(itemId)}/output`,
     { signal, cache: "no-store" },
   );
   reportOriginReachable();
@@ -20,20 +20,20 @@ export async function getCommandOutput(
 }
 
 export async function getTask(
-  threadId: string,
+  taskId: string,
   cursor: string | null = null,
   { signal }: { signal?: AbortSignal } = {},
 ) {
   return requestJson<TaskDetail>(
-    `/api/tasks/${encodeURIComponent(threadId)}`,
+    `/api/tasks/${encodeURIComponent(taskId)}`,
     { cursor },
     { signal },
   );
 }
 
-export async function markTaskSeen(threadId: string) {
+export async function markTaskSeen(taskId: string) {
   return requestJson<Task>(
-    `/api/tasks/${encodeURIComponent(threadId)}/seen`,
+    `/api/tasks/${encodeURIComponent(taskId)}/seen`,
     {},
     {
       method: "PUT",
@@ -282,7 +282,7 @@ export interface TaskFileLink {
 // says whether it steered the running turn instead of starting one, and gives
 // the session revision that recorded it, null when none did.
 export async function sendTaskPrompt(
-  threadId: string,
+  taskId: string,
   prompt: string,
   options: Record<string, unknown> = {},
   imagePaths: string[] = [],
@@ -295,7 +295,7 @@ export async function sendTaskPrompt(
     queued?: boolean;
     revision: number | null;
   }>(
-    `/api/tasks/${encodeURIComponent(threadId)}/prompts`,
+    `/api/tasks/${encodeURIComponent(taskId)}/prompts`,
     {},
     {
       method: "POST",
@@ -308,7 +308,7 @@ export async function sendTaskPrompt(
 // rather than fetch, because only it reports how much of a request body has
 // gone out.
 export function uploadTaskFile(
-  threadId: string,
+  taskId: string,
   folder: string,
   name: string,
   file: Blob,
@@ -330,7 +330,7 @@ export function uploadTaskFile(
     };
     request.open(
       "PUT",
-      `/api/tasks/${encodeURIComponent(threadId)}/uploads/${encodeURIComponent(folder)}/${encodeURIComponent(name)}`,
+      `/api/tasks/${encodeURIComponent(taskId)}/uploads/${encodeURIComponent(folder)}/${encodeURIComponent(name)}`,
     );
     request.setRequestHeader("content-type", "application/octet-stream");
     request.upload.addEventListener("progress", (event) => {
@@ -370,9 +370,9 @@ export function uploadTaskFile(
   });
 }
 
-export async function discardTaskUploads(threadId: string, folder: string) {
+export async function discardTaskUploads(taskId: string, folder: string) {
   return requestJson(
-    `/api/tasks/${encodeURIComponent(threadId)}/uploads/${encodeURIComponent(folder)}`,
+    `/api/tasks/${encodeURIComponent(taskId)}/uploads/${encodeURIComponent(folder)}`,
     {},
     { method: "DELETE", expectJson: false },
   );
@@ -381,23 +381,23 @@ export async function discardTaskUploads(threadId: string, folder: string) {
 // Stops the running turn. The prompts the stop cancelled before the agent
 // took them in come back to be sent again.
 export async function interruptTask(
-  threadId: string,
+  taskId: string,
   target: { expectedTurnId?: string; queuedTurnId?: string } = {},
 ) {
   return requestJson<
     TaskDetail & { cancelledPrompts: Array<{ prompt: string }> }
-  >(`/api/tasks/${encodeURIComponent(threadId)}/interrupt`, target, {
+  >(`/api/tasks/${encodeURIComponent(taskId)}/interrupt`, target, {
     method: "POST",
   });
 }
 
 export async function resolveTaskApproval(
-  threadId: string,
+  taskId: string,
   approvalId: string,
   decision: string,
 ) {
   return requestJson<TaskDetail>(
-    `/api/tasks/${encodeURIComponent(threadId)}/approvals/${encodeURIComponent(approvalId)}`,
+    `/api/tasks/${encodeURIComponent(taskId)}/approvals/${encodeURIComponent(approvalId)}`,
     {},
     {
       method: "POST",

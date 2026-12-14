@@ -429,16 +429,16 @@ impl TaskLifecycle {
     pub(in crate::app::tasks) async fn isolate_current_task(
         &self,
         source: PathBuf,
-        thread_id: String,
+        task_id: String,
         task_name: String,
         branch_name: Option<String>,
         base_ref: Option<String>,
         include_changes: bool,
     ) -> Result<IsolateOutcome, ApiError> {
-        let _mutation = self.sessions.reserve_mutation(&thread_id).await;
+        let _mutation = self.sessions.reserve_mutation(&task_id).await;
         self.isolate_reserved_task(
             source,
-            thread_id,
+            task_id,
             task_name,
             branch_name,
             base_ref,
@@ -450,7 +450,7 @@ impl TaskLifecycle {
     pub(in crate::app::tasks) async fn isolate_reserved_task(
         &self,
         source: PathBuf,
-        thread_id: String,
+        task_id: String,
         task_name: String,
         branch_name: Option<String>,
         base_ref: Option<String>,
@@ -463,7 +463,7 @@ impl TaskLifecycle {
             ))
         })?;
         self.fs.logical_path_for_absolute(&source)?;
-        self.workspace_access(&thread_id, &source.to_string_lossy())
+        self.workspace_access(&task_id, &source.to_string_lossy())
             .await
             .require_write()
             .map_err(|message| ApiError::Conflict {
@@ -474,7 +474,7 @@ impl TaskLifecycle {
             .worktrees
             .isolate_current(
                 source,
-                thread_id.clone(),
+                task_id.clone(),
                 task_name,
                 branch_name,
                 base_ref,
@@ -485,98 +485,98 @@ impl TaskLifecycle {
         // The Task now works in the new worktree; its terminal was started
         // where the Task used to be.
         if matches!(outcome, IsolateOutcome::Isolated { .. }) {
-            self.terminals.close(&thread_id);
+            self.terminals.close(&task_id);
         }
         Ok(outcome)
     }
 
     /// Closes the Task's terminal. An Archive that passed its checks calls
     /// this before the Task's worktree is removed.
-    pub(in crate::app::tasks) fn close_terminal(&self, thread_id: &str) {
-        self.terminals.close(thread_id);
+    pub(in crate::app::tasks) fn close_terminal(&self, task_id: &str) {
+        self.terminals.close(task_id);
     }
 
     pub(in crate::app::tasks) async fn archive_worktree(
         &self,
-        thread_id: String,
+        task_id: String,
     ) -> Result<ArchiveOutcome, ApiError> {
         self.worktrees
-            .archive_for_thread(thread_id)
+            .archive_for_thread(task_id)
             .await
             .map_err(worktree_api_error)
     }
 
     pub(in crate::app::tasks) async fn preflight_archive_worktree(
         &self,
-        thread_id: String,
+        task_id: String,
     ) -> Result<(), ApiError> {
         self.worktrees
-            .preflight_archive_for_thread(thread_id)
+            .preflight_archive_for_thread(task_id)
             .await
             .map_err(worktree_api_error)
     }
 
     pub(in crate::app::tasks) async fn preflight_force_archive(
         &self,
-        thread_id: String,
+        task_id: String,
         expected_id: String,
     ) -> Result<ManagedWorktree, ApiError> {
         self.worktrees
-            .preflight_force_archive(thread_id, expected_id)
+            .preflight_force_archive(task_id, expected_id)
             .await
             .map_err(worktree_api_error)
     }
 
     pub(in crate::app::tasks) async fn force_archive_worktree(
         &self,
-        thread_id: String,
+        task_id: String,
         expected_id: String,
     ) -> Result<ArchiveOutcome, ApiError> {
         self.worktrees
-            .force_archive_for_thread(thread_id, expected_id)
+            .force_archive_for_thread(task_id, expected_id)
             .await
             .map_err(worktree_api_error)
     }
 
     pub(in crate::app::tasks) async fn restore_worktree(
         &self,
-        thread_id: String,
+        task_id: String,
     ) -> Result<RestoreOutcome, ApiError> {
         self.worktrees
-            .restore_for_thread(thread_id)
+            .restore_for_thread(task_id)
             .await
             .map_err(worktree_api_error)
     }
 
     pub(in crate::app::tasks) async fn preflight_broken_deletion(
         &self,
-        thread_id: String,
+        task_id: String,
         expected_id: String,
     ) -> Result<ManagedWorktree, ApiError> {
         self.worktrees
-            .preflight_broken_deletion(thread_id, expected_id)
+            .preflight_broken_deletion(task_id, expected_id)
             .await
             .map_err(worktree_api_error)
     }
 
     pub(in crate::app::tasks) async fn delete_broken_files(
         &self,
-        thread_id: String,
+        task_id: String,
         expected_id: String,
     ) -> Result<(), ApiError> {
         self.worktrees
-            .delete_broken_files(thread_id, expected_id)
+            .delete_broken_files(task_id, expected_id)
             .await
             .map_err(worktree_api_error)
     }
 
     pub(in crate::app::tasks) async fn rollback_archived_worktree(
         &self,
-        thread_id: &str,
+        task_id: &str,
         outcome: &ArchiveOutcome,
     ) {
         if matches!(outcome, ArchiveOutcome::Archived(_))
-            && let Err(error) = self.restore_worktree(thread_id.to_string()).await
+            && let Err(error) = self.restore_worktree(task_id.to_string()).await
         {
             eprintln!("failed to restore managed worktree while rolling back archive: {error}");
         }
@@ -584,18 +584,18 @@ impl TaskLifecycle {
 
     pub(in crate::app::tasks) async fn rollback_restored_worktree(
         &self,
-        thread_id: &str,
+        task_id: &str,
         outcome: &RestoreOutcome,
     ) {
         if matches!(outcome, RestoreOutcome::Restored(_))
-            && let Err(error) = self.archive_worktree(thread_id.to_string()).await
+            && let Err(error) = self.archive_worktree(task_id.to_string()).await
         {
             eprintln!("failed to remove managed worktree while rolling back restore: {error}");
         }
     }
 
-    pub(in crate::app::tasks) async fn delete_task_resources(&self, thread_id: &str) {
-        self.sessions.forget_thread(thread_id).await;
+    pub(in crate::app::tasks) async fn delete_task_resources(&self, task_id: &str) {
+        self.sessions.forget_thread(task_id).await;
     }
 
     fn record_from_conversation(
@@ -659,7 +659,7 @@ impl TaskLifecycle {
             ))
         })?;
         let store = self.store.clone();
-        let thread_id = task.thread_id.clone();
+        let task_id = task.thread_id.clone();
         let result = tokio::task::spawn_blocking(move || {
             store.transaction(|tables| {
                 let requested_section_id = match &mutation {
@@ -689,16 +689,18 @@ impl TaskLifecycle {
                         )?,
                     },
                 };
-                let before_thread_id = tables
+                let before_task_id = tables
                     .active_managed_tasks()?
                     .into_iter()
-                    .filter(|thread| {
-                        thread.task_id != thread_id
-                            && thread.section_id() == Some(section.section_id.as_str())
+                    .filter(|candidate| {
+                        candidate.task_id != task_id
+                            && candidate.section_id() == Some(section.section_id.as_str())
                     })
-                    .filter_map(|thread| Some((thread.position_in_section()?, thread.task_id)))
+                    .filter_map(|candidate| {
+                        Some((candidate.position_in_section()?, candidate.task_id))
+                    })
                     .min()
-                    .map(|(_, thread_id)| thread_id);
+                    .map(|(_, candidate_id)| candidate_id);
                 if let LocalPlacementMutation::ClaimInSection {
                     handoff: Some(source),
                     ..
@@ -714,7 +716,7 @@ impl TaskLifecycle {
                     }
                     if let Some(worktree) = &source.worktree {
                         tables.reconnect_managed_task(&current, &worktree.worktree_path)?;
-                        tables.transfer_worktree_owner(worktree, &thread_id, now_ms())?;
+                        tables.transfer_worktree_owner(worktree, &task_id, now_ms())?;
                     }
                 }
                 let managed = match mutation {
@@ -733,10 +735,10 @@ impl TaskLifecycle {
                         now_ms(),
                     )?),
                     LocalPlacementMutation::Place => {
-                        tables.place_managed_task_at_top(&thread_id, &section.section_id)?
+                        tables.place_managed_task_at_top(&task_id, &section.section_id)?
                     }
                     LocalPlacementMutation::Restore => {
-                        tables.restore_managed_task_at_top(&thread_id, &section.section_id)?
+                        tables.restore_managed_task_at_top(&task_id, &section.section_id)?
                     }
                 };
                 let Some(_) = managed else {
@@ -764,7 +766,7 @@ impl TaskLifecycle {
                         repository: identity.repository,
                     },
                     before_section_id,
-                    before_thread_id,
+                    before_thread_id: before_task_id,
                 }))
             })
         })
@@ -773,8 +775,8 @@ impl TaskLifecycle {
         result.map_err(|error| ApiError::Internal(error.to_string()))
     }
 
-    pub(in crate::app::tasks) fn refresh_conversation_list(&self, thread_id: &str) {
-        match self.store.read(|t| t.is_bot(thread_id)) {
+    pub(in crate::app::tasks) fn refresh_conversation_list(&self, task_id: &str) {
+        match self.store.read(|t| t.is_bot(task_id)) {
             Ok(true) => self.list_events.refresh_bots(),
             Ok(false) => self.list_events.refresh(),
             Err(error) => eprintln!("Failed to read conversation membership: {error}"),

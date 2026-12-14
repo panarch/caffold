@@ -145,9 +145,9 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
     if (!task) {
       return nothing;
     }
-    const threadId = taskIdOf(task);
+    const taskId = taskIdOf(task);
     const status = taskStatusView(task)?.status ?? taskThreadStatusType(task);
-    const selected = threadId === selectedTaskId ? "true" : nothing;
+    const selected = taskId === selectedTaskId ? "true" : nothing;
     const busy = status === "running" ? "true" : nothing;
     if (this.snapshot.reorderMode && this.snapshot.reorderable) {
       const label = message(copy.reorderTitleUseUpAndDownArrowKeysMove, {
@@ -155,7 +155,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
       });
       return html`<div
         class="task-row task-row-reorder-mode"
-        data-thread-id=${threadId}
+        data-thread-id=${taskId}
         data-task-status=${status}
         title=${task.title}
         aria-current=${selected}
@@ -165,7 +165,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
         <span class="task-row-indicators task-row-reorder-slot"><button
           ${drawn(this.handle)}
           ${this.hints.reorderHandle({
-            id: `task:${threadId}:reorder`,
+            id: `task:${taskId}:reorder`,
             label,
             action: ACTION_HINT_ACTION.REORDER_HANDLE_FOCUS,
           })}
@@ -193,7 +193,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
         : task.title;
     return html`<button
       ${this.hints.button({
-        id: `task:${threadId}`,
+        id: `task:${taskId}`,
         label: recovery
           ? message(copy.openTaskRecoveryTitle, {
               title: directionalValue(task.title),
@@ -209,7 +209,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
       type="button"
       class="task-row"
       data-active-task-row-action=${action}
-      data-thread-id=${threadId}
+      data-thread-id=${taskId}
       data-task-status=${status}
       data-task-recovery-reason=${
         "recovery" in task ? task.recovery.reason : nothing
@@ -236,7 +236,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
   // The one thing a row says beside its title: why it needs recovering, that
   // it finished unseen, what the agent is doing, or when it last finished.
   private rowMeta(task: ListedTask, recovery: string) {
-    const threadId = taskIdOf(task);
+    const taskId = taskIdOf(task);
     if (recovery) {
       const icon = inlineIcon(
         "TriangleAlert",
@@ -247,8 +247,8 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
         >${icon}</span
       >`;
     }
-    if (task.unseen && threadId !== this.snapshot.selectedTaskId) {
-      return unseenCompleteMark(threadId, "task-row-meta");
+    if (task.unseen && taskId !== this.snapshot.selectedTaskId) {
+      return unseenCompleteMark(taskId, "task-row-meta");
     }
     if (taskStatusView(task)) {
       return html`<caffold-conversation-status-chip
@@ -271,13 +271,13 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
   private handleOpen(event: Event) {
     event.stopPropagation();
     const task = this.snapshot.task;
-    const threadId = taskIdOf(task);
-    if (!task || !threadId) {
+    const taskId = taskIdOf(task);
+    if (!task || !taskId) {
       return;
     }
     this.emitIntent({
       type: "recovery" in task ? "select-task-recovery" : "select-task",
-      threadId,
+      threadId: taskId,
     });
   }
 
@@ -330,7 +330,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
     if (gesture?.pointerId !== event.pointerId) {
       return;
     }
-    const threadId = taskIdOf(this.snapshot.task);
+    const taskId = taskIdOf(this.snapshot.task);
     if (!gesture.dragging) {
       const distance = Math.hypot(
         event.clientX - gesture.startX,
@@ -341,10 +341,18 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
       }
       gesture.dragging = true;
       this.toggleAttribute("data-dragging", true);
-      this.emitIntent({ type: "drag-start", threadId, clientY: event.clientY });
+      this.emitIntent({
+        type: "drag-start",
+        threadId: taskId,
+        clientY: event.clientY,
+      });
     }
     event.preventDefault();
-    this.emitIntent({ type: "drag-move", threadId, clientY: event.clientY });
+    this.emitIntent({
+      type: "drag-move",
+      threadId: taskId,
+      clientY: event.clientY,
+    });
   }
 
   private handlePointerUp(event: PointerEvent) {

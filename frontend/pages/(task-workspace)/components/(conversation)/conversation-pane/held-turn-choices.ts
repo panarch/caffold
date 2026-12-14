@@ -17,37 +17,37 @@ const TRANSITIONS: Record<Phase, Partial<Record<Event, Phase>>> = {
 export class HeldTurnChoices {
   private readonly minimumRevision = new Map<string, number>();
 
-  hold(threadId: string, revision: number | null) {
-    this.transition(threadId, "confirm", revision ?? 0);
+  hold(taskId: string, revision: number | null) {
+    this.transition(taskId, "confirm", revision ?? 0);
   }
 
   // Release is delivered once. The caller shows the Task settings to the
   // Composer before resetting the choices that were covering them.
-  forSettings(threadId: string, revision = 0): "none" | "hold" | "release" {
-    const minimum = this.minimumRevision.get(threadId);
+  forSettings(taskId: string, revision = 0): "none" | "hold" | "release" {
+    const minimum = this.minimumRevision.get(taskId);
     if (minimum !== undefined && revision < minimum) return "hold";
-    return this.transition(threadId, "settingsReady") === "unheld"
+    return this.transition(taskId, "settingsReady") === "unheld"
       ? "release"
       : "none";
   }
 
-  restartRevision(threadId: string) {
-    this.transition(threadId, "restart");
+  restartRevision(taskId: string) {
+    this.transition(taskId, "restart");
   }
 
-  forget(threadId: string) {
-    this.transition(threadId, "forget");
+  forget(taskId: string) {
+    this.transition(taskId, "forget");
   }
 
   clear() {
-    for (const threadId of this.minimumRevision.keys()) this.forget(threadId);
+    for (const taskId of this.minimumRevision.keys()) this.forget(taskId);
   }
 
-  private transition(threadId: string, event: Event, revision = 0) {
-    const phase = this.minimumRevision.has(threadId) ? "held" : "unheld";
+  private transition(taskId: string, event: Event, revision = 0) {
+    const phase = this.minimumRevision.has(taskId) ? "held" : "unheld";
     const next = TRANSITIONS[phase][event];
-    if (next === "held") this.minimumRevision.set(threadId, revision);
-    if (next === "unheld") this.minimumRevision.delete(threadId);
+    if (next === "held") this.minimumRevision.set(taskId, revision);
+    if (next === "unheld") this.minimumRevision.delete(taskId);
     return next;
   }
 }

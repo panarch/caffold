@@ -68,10 +68,10 @@ export function normalizeReviewRoute(
   };
 }
 
-export function taskRouteForReview(threadId: string, state: ReviewRoute) {
+export function taskRouteForReview(taskId: string, state: ReviewRoute) {
   return {
     kind: "tasks",
-    threadId,
+    threadId: taskId,
     review: true,
     reviewScope: state.scope,
     reviewNavigator: state.navigator,

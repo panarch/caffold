@@ -214,11 +214,11 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     this.toggleAttribute("data-section-drop-after", position === "after");
   }
 
-  rowFor(threadId: string) {
-    if (!threadId) {
+  rowFor(taskId: string) {
+    if (!taskId) {
       return null;
     }
-    return this.rows().find((row) => row.dataset.threadId === threadId) ?? null;
+    return this.rows().find((row) => row.dataset.threadId === taskId) ?? null;
   }
 
   actionHintScope(pull: ActionHintPull = {}) {
@@ -233,25 +233,23 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     );
   }
 
-  hasTaskRow(threadId: string) {
-    return Boolean(this.rowFor(threadId));
+  hasTaskRow(taskId: string) {
+    return Boolean(this.rowFor(taskId));
   }
 
-  containsTaskHandleFocus(threadId: string, element: Element | null) {
-    return Boolean(
-      this.rowComponentFor(threadId)?.containsReorderFocus(element),
-    );
+  containsTaskHandleFocus(taskId: string, element: Element | null) {
+    return Boolean(this.rowComponentFor(taskId)?.containsReorderFocus(element));
   }
 
-  focusTaskHandle(threadId: string) {
-    this.rowComponentFor(threadId)?.focusHandle();
+  focusTaskHandle(taskId: string) {
+    this.rowComponentFor(taskId)?.focusHandle();
   }
 
   // Marks where a dragged row would land and answers the Task it would go
   // before: `null` for the end, `undefined` when the row is not in this list.
-  updateTaskDropTarget(threadId: string, clientY: number) {
+  updateTaskDropTarget(taskId: string, clientY: number) {
     const list = this.list.value;
-    const source = this.rowFor(threadId);
+    const source = this.rowFor(taskId);
     if (!Number.isFinite(clientY) || !list || source?.parentElement !== list) {
       return undefined;
     }
@@ -278,10 +276,10 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
   // A Task changed without moving: only its row draws again, and the header
   // when it speaks for the folded rows.
   updateTask(task: ListedTask) {
-    const threadId = taskIdOf(task);
-    const row = this.rowFor(threadId);
+    const taskId = taskIdOf(task);
+    const row = this.rowFor(taskId);
     const section = this.snapshot.section;
-    if (!threadId || !row || !section) {
+    if (!taskId || !row || !section) {
       return false;
     }
     this.snapshot = {
@@ -289,7 +287,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
       section: {
         ...section,
         tasks: section.tasks.map((candidate) =>
-          taskIdOf(candidate) === threadId ? task : candidate,
+          taskIdOf(candidate) === taskId ? task : candidate,
         ),
       },
     };
@@ -303,15 +301,15 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
 
   // Lets go of the rows of Tasks that moved to another Section, and removes
   // the rows of Tasks that left the list.
-  transferableRows(localThreadIds: Set<string>, listedThreadIds: Set<string>) {
+  transferableRows(localTaskIds: Set<string>, listedTaskIds: Set<string>) {
     const rows = new Map<string, HTMLLIElement>();
     for (const row of this.rows()) {
-      const threadId = row.dataset.threadId ?? "";
-      if (localThreadIds.has(threadId)) {
+      const taskId = row.dataset.threadId ?? "";
+      if (localTaskIds.has(taskId)) {
         continue;
       }
-      if (listedThreadIds.has(threadId)) {
-        rows.set(threadId, row);
+      if (listedTaskIds.has(taskId)) {
+        rows.set(taskId, row);
       } else {
         row.remove();
       }
@@ -319,14 +317,14 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     return rows;
   }
 
-  moveTaskRow(threadId: string, beforeThreadId: string | null) {
+  moveTaskRow(taskId: string, beforeTaskId: string | null) {
     const list = this.list.value;
-    const row = this.rowFor(threadId);
-    const before = beforeThreadId ? this.rowFor(beforeThreadId) : null;
+    const row = this.rowFor(taskId);
+    const before = beforeTaskId ? this.rowFor(beforeTaskId) : null;
     if (
       !list ||
       row?.parentElement !== list ||
-      (beforeThreadId && before?.parentElement !== list) ||
+      (beforeTaskId && before?.parentElement !== list) ||
       row.nextElementSibling === before ||
       (!before && row === list.lastElementChild)
     ) {
@@ -582,13 +580,13 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     };
     let nextRow = nextListedRow(list.firstElementChild);
     for (const task of section.tasks) {
-      const threadId = taskIdOf(task);
+      const taskId = taskIdOf(task);
       const row =
-        this.rowFor(threadId) ??
-        availableRows.get(threadId) ??
+        this.rowFor(taskId) ??
+        availableRows.get(taskId) ??
         document.createElement("li");
-      availableRows.delete(threadId);
-      row.dataset.threadId = threadId;
+      availableRows.delete(taskId);
+      row.dataset.threadId = taskId;
       row.dataset.taskListKey = section.id;
       this.syncRow(row, task);
       if (row === nextRow) {
@@ -774,8 +772,8 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     });
   }
 
-  private rowComponentFor(threadId: string) {
-    const row = this.rowFor(threadId);
+  private rowComponentFor(taskId: string) {
+    const row = this.rowFor(taskId);
     return (row && rowComponents.get(row)) ?? null;
   }
 }
@@ -786,9 +784,9 @@ export function listedSectionLabel(section: ListedSection) {
   return sectionLabel(section.name);
 }
 
-function holdsTask(section: ListedSection | null, threadId: string) {
+function holdsTask(section: ListedSection | null, taskId: string) {
   return Boolean(
-    threadId && section?.tasks.some((task) => taskIdOf(task) === threadId),
+    taskId && section?.tasks.some((task) => taskIdOf(task) === taskId),
   );
 }
 

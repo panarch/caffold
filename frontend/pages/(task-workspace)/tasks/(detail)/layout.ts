@@ -163,16 +163,16 @@ export class CaffoldDetailLayout extends CaffoldElement {
     this.reviews.setLiveUpdates(this.liveUpdates);
   }
 
-  prepare(threadId: string, options: TaskOpenOptions = {}) {
+  prepare(taskId: string, options: TaskOpenOptions = {}) {
     this.performUpdate();
-    if (!this.bindTask(threadId, options)) return;
-    this.taskDetail.value?.prepare(threadId, options);
+    if (!this.bindTask(taskId, options)) return;
+    this.taskDetail.value?.prepare(taskId, options);
   }
 
-  async open(threadId: string, options: TaskOpenOptions = {}) {
+  async open(taskId: string, options: TaskOpenOptions = {}) {
     this.performUpdate();
-    if (!this.bindTask(threadId, options)) return null;
-    return this.taskDetail.value?.open(threadId, options);
+    if (!this.bindTask(taskId, options)) return null;
+    return this.taskDetail.value?.open(taskId, options);
   }
 
   adoptCreatedDetail(
@@ -180,16 +180,16 @@ export class CaffoldDetailLayout extends CaffoldElement {
     submission?: Partial<ComposerSubmission> | null,
   ) {
     this.performUpdate();
-    const threadId = taskDetailId(detail);
+    const taskId = taskDetailId(detail);
     const child = this.taskDetail.value;
     if (
       !child ||
       !detail?.task ||
-      !threadId.trim() ||
-      taskIdOf(detail.task) !== threadId
+      !taskId.trim() ||
+      taskIdOf(detail.task) !== taskId
     )
       return false;
-    this.bindTask(threadId);
+    this.bindTask(taskId);
     return child.adoptCreatedDetail(detail, submission);
   }
 
@@ -558,12 +558,12 @@ export class CaffoldDetailLayout extends CaffoldElement {
 
   // A creation handoff may precede or follow the URL for the same Task.
   // Only route entry supplies a new route and presentation.
-  private bindTask(threadId: string, options?: TaskOpenOptions) {
+  private bindTask(taskId: string, options?: TaskOpenOptions) {
     if (options) this.reviews.active?.captureNavigatorScroll();
     const previous = this.subjectKind;
     const previousRoute = this.subject.route;
     const route = options && (options.route ?? { kind: "tasks" });
-    if (!this.subject.selectTask(threadId, route)) {
+    if (!this.subject.selectTask(taskId, route)) {
       this.deactivate();
       return false;
     }
@@ -637,9 +637,9 @@ export class CaffoldDetailLayout extends CaffoldElement {
   private browserAccepted(
     event: HTMLElementEventMap["caffold:browser-request-accepted"],
   ) {
-    const { threadId, requestId } = event.detail;
+    const { threadId: taskId, requestId } = event.detail;
     if (
-      this.subject.browserRoute?.threadId !== threadId ||
+      this.subject.browserRoute?.threadId !== taskId ||
       this.subject.browserRoute.request !== requestId
     )
       return;
@@ -648,7 +648,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
         bubbles: true,
         composed: true,
         detail: {
-          route: { kind: "tasks", threadId, browser: true },
+          route: { kind: "tasks", threadId: taskId, browser: true },
           correction: true,
         },
       }),

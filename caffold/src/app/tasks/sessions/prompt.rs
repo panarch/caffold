@@ -29,9 +29,9 @@ impl TaskSessions {
         &self,
         driver: &Driver,
         generation: u64,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<PromptTarget, AgentError> {
-        let entry = self.entry(thread_id).await;
+        let entry = self.entry(task_id).await;
         let current = {
             let state = entry.state.lock().await;
             if state.generation == generation
@@ -45,17 +45,14 @@ impl TaskSessions {
         };
         let current = match current {
             Some(snapshot) => snapshot,
-            None => {
-                self.resume_for_prompt(driver, generation, thread_id)
-                    .await?
-            }
+            None => self.resume_for_prompt(driver, generation, task_id).await?,
         };
         let mut current = if current
             .conversation
             .as_ref()
             .is_some_and(|thread| thread.status == ThreadStatus::NotLoaded)
         {
-            self.refresh_subscription(driver, generation, thread_id)
+            self.refresh_subscription(driver, generation, task_id)
                 .await?
         } else {
             current
@@ -63,7 +60,7 @@ impl TaskSessions {
 
         if current.generation != generation {
             return Err(AgentError::Failed(format!(
-                "conversation {thread_id} changed connection before its prompt"
+                "conversation {task_id} changed connection before its prompt"
             )));
         }
 
@@ -72,27 +69,27 @@ impl TaskSessions {
             .as_ref()
             .is_some_and(|thread| thread.status == ThreadStatus::Idle)
         {
-            match driver.refresh_stale_caffold_tools(thread_id).await {
+            match driver.refresh_stale_caffold_tools(task_id).await {
                 Ok(ToolRefresh::KeepSubscription) => {}
                 Ok(ToolRefresh::RefreshStatus) => {
                     current = self
-                        .recheck_subscription(driver, generation, thread_id)
+                        .recheck_subscription(driver, generation, task_id)
                         .await?;
                 }
                 Ok(ToolRefresh::Resubscribe) => {
                     current = self
-                        .resubscribe_for_tools(driver, generation, thread_id, current.revision)
+                        .resubscribe_for_tools(driver, generation, task_id, current.revision)
                         .await?;
                 }
                 Err(error) => {
-                    tracing::warn!(%error, thread_id, "could not refresh the agent's Caffold tools");
+                    tracing::warn!(%error, task_id, "could not refresh the agent's Caffold tools");
                 }
             }
         }
 
         let thread = current.conversation.ok_or_else(|| {
             AgentError::Failed(format!(
-                "conversation {thread_id} did not come back while preparing a prompt"
+                "conversation {task_id} did not come back while preparing a prompt"
             ))
         })?;
 
@@ -106,13 +103,13 @@ impl TaskSessions {
                         || state.lifecycle != SessionLifecycle::Subscribed
                     {
                         return Err(AgentError::Failed(format!(
-                            "conversation {thread_id} changed connection before locating its active turn"
+                            "conversation {task_id} changed connection before locating its active turn"
                         )));
                     }
                     state.observation_epoch
                 };
                 let page = match driver
-                    .read_turns(thread_id, None, INITIAL_TURNS_PAGE_SIZE)
+                    .read_turns(task_id, None, INITIAL_TURNS_PAGE_SIZE)
                     .await
                 {
                     Ok(page) => page,
@@ -138,7 +135,7 @@ impl TaskSessions {
                 let mut state = entry.state.lock().await;
                 if !state.same_observation(generation, observation_epoch) {
                     return Err(AgentError::Failed(format!(
-                        "conversation {thread_id} changed connection while locating its active turn"
+                        "conversation {task_id} changed connection while locating its active turn"
                     )));
                 }
                 state.active_turn_id = Some(turn_id.clone());
@@ -147,7 +144,7 @@ impl TaskSessions {
                 state
                     .events
                     .accept_history_page(&thread, &page, current.revision, None);
-                state.events.trim(thread_id);
+                state.events.trim(task_id);
                 merge_latest_turns_page(&mut state.turns_page, SessionTurnPage::from(&page));
                 state.revision = state.revision.saturating_add(1);
                 state.last_sync_ms = Some(now_unix_ms());
@@ -162,7 +159,7 @@ impl TaskSessions {
             Ok(PromptTarget::Start { cwd: thread.cwd })
         } else {
             Err(AgentError::Failed(format!(
-                "conversation {thread_id} cannot take a prompt"
+                "conversation {task_id} cannot take a prompt"
             )))
         }
     }
@@ -170,12 +167,12 @@ impl TaskSessions {
     pub(in crate::app::tasks) async fn record_turn_started(
         &self,
         generation: u64,
-        thread_id: &str,
+        task_id: &str,
         cwd: Option<&str>,
         turn: TurnState,
         options: TurnOptions,
     ) -> Option<u64> {
-        let entry = self.entry(thread_id).await;
+        let entry = self.entry(task_id).await;
         let mut state = entry.state.lock().await;
         if state.generation != generation {
             return None;
@@ -217,7 +214,7 @@ impl TaskSessions {
         if !already_ended {
             state.events.publish_session_event(
                 &SessionEvent {
-                    thread_id: thread_id.to_string(),
+                    thread_id: task_id.to_string(),
                     kind: SessionEventKind::TurnStarted { turn },
                 },
                 state.revision,
@@ -235,10 +232,10 @@ impl TaskSessions {
     pub(in crate::app::tasks) async fn record_prompt_accepted(
         &self,
         generation: u64,
-        thread_id: &str,
+        task_id: &str,
         turn_id: &str,
     ) -> Option<u64> {
-        let entry = self.entry(thread_id).await;
+        let entry = self.entry(task_id).await;
         let mut state = entry.state.lock().await;
         if state.generation != generation {
             return None;
@@ -258,11 +255,9 @@ impl TaskSessions {
         &self,
         driver: &Driver,
         generation: u64,
-        thread_id: &str,
+        task_id: &str,
     ) -> Result<Option<String>, AgentError> {
-        let snapshot = self
-            .ensure_subscribed(driver, generation, thread_id)
-            .await?;
+        let snapshot = self.ensure_subscribed(driver, generation, task_id).await?;
         if snapshot.active_turn_id.is_some() {
             return Ok(snapshot.active_turn_id);
         }
@@ -273,13 +268,13 @@ impl TaskSessions {
         {
             return Ok(None);
         }
-        let page = driver.read_turns(thread_id, None, 8).await?;
+        let page = driver.read_turns(task_id, None, 8).await?;
         let turn_id = page
             .turns
             .iter()
             .find(|turn| turn.status == TurnStatus::InProgress)
             .map(|turn| turn.id.clone());
-        let entry = self.entry(thread_id).await;
+        let entry = self.entry(task_id).await;
         let mut state = entry.state.lock().await;
         state.active_turn_id = turn_id.clone();
         state.active_turn_cwd = turn_id.as_ref().and_then(|_| {

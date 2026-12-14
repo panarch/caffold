@@ -502,10 +502,10 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
       if (requestId !== this.forkRequestId) {
         return;
       }
-      const childThreadId = created?.detail?.threadId;
+      const childTaskId = created?.detail?.threadId;
       if (
-        !childThreadId ||
-        childThreadId === sourceId ||
+        !childTaskId ||
+        childTaskId === sourceId ||
         created.activeTopPlacement?.section?.id !== sectionId
       ) {
         throw localizedError(

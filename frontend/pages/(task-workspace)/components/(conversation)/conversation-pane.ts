@@ -188,21 +188,24 @@ export class CaffoldConversationPane extends CaffoldElement {
     this.plan.value?.deactivate();
   }
 
-  adoptSubmission(threadId: string, submission: Partial<ComposerSubmission>) {
+  adoptSubmission(taskId: string, submission: Partial<ComposerSubmission>) {
     const composer = this.dock.value?.activeComposer;
-    if (!composer || composer.context.threadId !== threadId) return false;
-    const adopted = composer.adoptSubmission({ ...submission, threadId });
+    if (!composer || composer.context.threadId !== taskId) return false;
+    const adopted = composer.adoptSubmission({
+      ...submission,
+      threadId: taskId,
+    });
     if (!adopted) return false;
     this.submit(composer, adopted);
     return true;
   }
 
   restoreCancelledPrompts(
-    threadId: string,
+    taskId: string,
     prompts: Parameters<CaffoldComposer["restoreCancelledPrompts"]>[0],
   ) {
     const composer = this.dock.value?.activeComposer;
-    if (composer?.context.threadId === threadId) {
+    if (composer?.context.threadId === taskId) {
       composer.restoreCancelledPrompts(prompts);
     }
   }
@@ -218,8 +221,8 @@ export class CaffoldConversationPane extends CaffoldElement {
     this.transcript.value?.setApprovalError(approvalId, error);
   }
 
-  hasScrollSnapshot(threadId: string) {
-    return this.transcript.value?.hasScrollSnapshot(threadId) ?? false;
+  hasScrollSnapshot(taskId: string) {
+    return this.transcript.value?.hasScrollSnapshot(taskId) ?? false;
   }
 
   reconcileViewportResize() {
@@ -279,8 +282,8 @@ export class CaffoldConversationPane extends CaffoldElement {
     const composer = dock?.composerForEvent(event);
     if (!composer || !dock) return;
     if (event.detail.type === "handoff") {
-      const { threadId, allowHandoff, provider } = composer.context;
-      if (threadId && allowHandoff && event.detail.provider !== provider)
+      const { threadId: taskId, allowHandoff, provider } = composer.context;
+      if (taskId && allowHandoff && event.detail.provider !== provider)
         this.request(event.detail);
     }
     if (event.detail.type === "interrupt") this.request({ type: "interrupt" });
@@ -293,9 +296,9 @@ export class CaffoldConversationPane extends CaffoldElement {
   }
 
   private submit(composer: CaffoldComposer, submission: ComposerSubmitDetail) {
-    const { submissionId, threadId } = submission;
+    const { submissionId, threadId: taskId } = submission;
     if (
-      composer.context.threadId !== threadId ||
+      composer.context.threadId !== taskId ||
       this.dock.value?.activeComposer !== composer
     ) {
       composer.resolveSubmission(submissionId, {

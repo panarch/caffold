@@ -183,7 +183,7 @@ export class CaffoldCommandDialog extends CaffoldElement {
     const statusLabel = command
       ? (STATUS_LABELS[command.status] ?? formatStatus(command.status))
       : "";
-    const threadId = this.threadId;
+    const taskId = this.threadId;
     return html`<caffold-content-dialog
       ${drawn(this.content)}
       @close=${this.closed}
@@ -191,9 +191,7 @@ export class CaffoldCommandDialog extends CaffoldElement {
       .subheading=${statusLabel}
       .closeLabel=${message(copy.closeCommandOutput)}
       .keyboardId=${
-        threadId
-          ? `task-command:${encodeURIComponent(threadId)}`
-          : "task-command"
+        taskId ? `task-command:${encodeURIComponent(taskId)}` : "task-command"
       }
       data-command-status=${command ? command.status : nothing}
     >

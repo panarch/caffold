@@ -313,33 +313,33 @@ export class CaffoldActiveTaskList extends CaffoldElement {
   }
 
   setSelectedSubject(subject: { kind: "task" | "section"; id: string } | null) {
-    const threadId = subject?.kind === "task" ? subject.id : "";
+    const taskId = subject?.kind === "task" ? subject.id : "";
     const sectionId = subject?.kind === "section" ? subject.id : "";
     if (
-      this.selectedTaskId === threadId &&
+      this.selectedTaskId === taskId &&
       this.selectedSectionId === sectionId
     ) {
       return;
     }
-    this.selectedTaskId = threadId;
+    this.selectedTaskId = taskId;
     this.selectedSectionId = sectionId;
     this.syncSections();
-    this.revealSelectedTask(threadId);
+    this.revealSelectedTask(taskId);
   }
 
   // A Task chosen from a surface that does not follow this list's order can
   // be marked here but nowhere on screen. Only that case moves the list: a
   // row with any part of it showing stays exactly where the reader left it.
-  private revealSelectedTask(threadId: string) {
-    if (!threadId) {
+  private revealSelectedTask(taskId: string) {
+    if (!taskId) {
       return;
     }
     requestAnimationFrame(() => {
-      if (!this.isConnected || this.selectedTaskId !== threadId) {
+      if (!this.isConnected || this.selectedTaskId !== taskId) {
         return;
       }
-      const sectionId = this.sectionContext(threadId)?.section.id ?? "";
-      const row = this.sectionComponentFor(sectionId)?.rowFor(threadId);
+      const sectionId = this.sectionContext(taskId)?.section.id ?? "";
+      const row = this.sectionComponentFor(sectionId)?.rowFor(taskId);
       const scroller = this.closest(".task-list-scroll");
       if (!row || !scroller) {
         return;
@@ -356,11 +356,11 @@ export class CaffoldActiveTaskList extends CaffoldElement {
   // A Task changed where it stands. A Task the person must recover keeps that
   // entry until the server says otherwise.
   upsertCanonicalTask(task: ListedTask) {
-    const threadId = taskIdOf(task);
-    if (!this.taskListLoaded || !threadId) {
+    const taskId = taskIdOf(task);
+    if (!this.taskListLoaded || !taskId) {
       return;
     }
-    const current = this.taskFor(threadId);
+    const current = this.taskFor(taskId);
     const next =
       current && "recovery" in current && !("recovery" in task)
         ? current
@@ -386,13 +386,13 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     task: ListedTask,
     placement: ActiveTaskTopPlacement | null | undefined,
   ) {
-    const threadId = taskIdOf(task);
+    const taskId = taskIdOf(task);
     const place = topPlacement(placement);
-    if (!threadId || !place) {
+    if (!taskId || !place) {
       return false;
     }
     if (!this.taskListLoaded) {
-      this.pendingTopPlacements.set(threadId, { task, placement: place });
+      this.pendingTopPlacements.set(taskId, { task, placement: place });
       return true;
     }
     this.applyCanonicalTopPlacement(task, place);
@@ -400,31 +400,31 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     return true;
   }
 
-  removeTask(threadId: string) {
-    if (!threadId || !this.taskListLoaded) {
+  removeTask(taskId: string) {
+    if (!taskId || !this.taskListLoaded) {
       return;
     }
-    const context = this.sectionContext(threadId);
+    const context = this.sectionContext(taskId);
     const restoreHandleFocus =
       this.reorderMode === "tasks" &&
       Boolean(
         this.sectionComponentFor(
           context?.section.id ?? "",
-        )?.containsTaskHandleFocus(threadId, focusedElement()),
+        )?.containsTaskHandleFocus(taskId, focusedElement()),
       );
-    if (this.dragState?.threadId === threadId) {
+    if (this.dragState?.threadId === taskId) {
       this.cancelDrag();
     }
     const previousCount = this.allTasks().length;
-    this.pinnedGroup = withoutPinned(this.pinnedGroup, threadId);
-    this.sections = this.withoutTask(this.sections, threadId);
+    this.pinnedGroup = withoutPinned(this.pinnedGroup, taskId);
+    this.sections = this.withoutTask(this.sections, taskId);
     this.unsectioned = this.unsectioned.filter(
-      (candidate) => taskIdOf(candidate) !== threadId,
+      (candidate) => taskIdOf(candidate) !== taskId,
     );
     if (this.allTasks().length === previousCount) {
       return;
     }
-    this.revisionByThread.delete(threadId);
+    this.revisionByThread.delete(taskId);
     this.draw();
     if (!restoreHandleFocus || !context) {
       return;
@@ -567,8 +567,8 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     );
   }
 
-  taskFor(threadId: string) {
-    return this.allTasks().find((task) => taskIdOf(task) === threadId) ?? null;
+  taskFor(taskId: string) {
+    return this.allTasks().find((task) => taskIdOf(task) === taskId) ?? null;
   }
 
   sectionFor(sectionId: string): SectionSummary | null {
@@ -594,23 +594,23 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     return section ? this.sectionFor(section.id) : null;
   }
 
-  sectionForTask(threadId: string) {
+  sectionForTask(taskId: string) {
     return this.sectionFor(
-      this.pinnedGroup.sectionIds.get(threadId) ??
-        this.sectionContext(threadId)?.section.id ??
+      this.pinnedGroup.sectionIds.get(taskId) ??
+        this.sectionContext(taskId)?.section.id ??
         "",
     );
   }
 
-  isPinned(threadId: string) {
-    return this.pinnedGroup.sectionIds.has(threadId);
+  isPinned(taskId: string) {
+    return this.pinnedGroup.sectionIds.has(taskId);
   }
 
-  recoveryFor(threadId: string) {
+  recoveryFor(taskId: string) {
     return (
       this.unsectioned
         .filter(needsRecovery)
-        .find((task) => taskIdOf(task) === threadId) ?? null
+        .find((task) => taskIdOf(task) === taskId) ?? null
     );
   }
 
@@ -730,7 +730,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
         new Set(section.tasks.map(taskIdOf)),
       ]),
     );
-    const listedThreadIds = new Set(
+    const listedTaskIds = new Set(
       sections.flatMap((section) => section.tasks.map(taskIdOf)),
     );
     // A Task that moved to another Section takes its row element along.
@@ -738,10 +738,10 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     for (const [sectionId, group] of existingGroups) {
       const rows = this.sectionIn(group)?.transferableRows(
         tasksBySection.get(sectionId) ?? new Set(),
-        listedThreadIds,
+        listedTaskIds,
       );
-      for (const [threadId, row] of rows ?? []) {
-        availableRows.set(threadId, row);
+      for (const [taskId, row] of rows ?? []) {
+        availableRows.set(taskId, row);
       }
     }
     const listedSectionIds = new Set(sections.map((section) => section.id));
@@ -998,8 +998,8 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     }
   }
 
-  private moveByKeyboard(threadId: string, direction: "up" | "down") {
-    const context = this.sectionContext(threadId);
+  private moveByKeyboard(taskId: string, direction: "up" | "down") {
+    const context = this.sectionContext(taskId);
     if (!context) {
       return;
     }
@@ -1023,49 +1023,49 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       );
       return;
     }
-    const beforeThreadId =
+    const beforeTaskId =
       direction === "up"
         ? taskIdOf(section.tasks[index - 1])
         : taskIdOf(section.tasks[index + 2]) || null;
-    void this.reorder.moveTask(threadId, beforeThreadId);
+    void this.reorder.moveTask(taskId, beforeTaskId);
   }
 
-  private startDrag(threadId: string) {
-    const context = this.sectionContext(threadId);
+  private startDrag(taskId: string) {
+    const context = this.sectionContext(taskId);
     if (
       !context ||
-      !this.sectionComponentFor(context.section.id)?.hasTaskRow(threadId)
+      !this.sectionComponentFor(context.section.id)?.hasTaskRow(taskId)
     ) {
       return;
     }
     const nextId = taskIdOf(context.section.tasks[context.index + 1]) || null;
     this.dragState = {
-      threadId,
+      threadId: taskId,
       sectionId: context.section.id,
       originalBeforeThreadId: nextId,
       beforeThreadId: nextId,
     };
   }
 
-  private moveDrag(threadId: string, clientY: number) {
+  private moveDrag(taskId: string, clientY: number) {
     const drag = this.dragState;
-    if (drag?.threadId !== threadId || !Number.isFinite(clientY)) {
+    if (drag?.threadId !== taskId || !Number.isFinite(clientY)) {
       return;
     }
-    const beforeThreadId = this.sectionComponentFor(
+    const beforeTaskId = this.sectionComponentFor(
       drag.sectionId,
-    )?.updateTaskDropTarget(threadId, clientY);
-    if (beforeThreadId === undefined) {
+    )?.updateTaskDropTarget(taskId, clientY);
+    if (beforeTaskId === undefined) {
       this.cancelDrag();
       return;
     }
-    drag.beforeThreadId = beforeThreadId;
+    drag.beforeThreadId = beforeTaskId;
     this.autoScrollDrag(clientY);
   }
 
-  private endDrag(threadId: string) {
+  private endDrag(taskId: string) {
     const drag = this.dragState;
-    if (drag?.threadId !== threadId) {
+    if (drag?.threadId !== taskId) {
       return;
     }
     this.dragState = null;
@@ -1121,10 +1121,10 @@ export class CaffoldActiveTaskList extends CaffoldElement {
   }
 
   // Where a listed Task sits: its Section, or the pinned group.
-  private sectionContext(threadId: string) {
+  private sectionContext(taskId: string) {
     for (const section of this.taskGroups()) {
       const index = section.tasks.findIndex(
-        (task) => taskIdOf(task) === threadId,
+        (task) => taskIdOf(task) === taskId,
       );
       if (index >= 0) {
         return { section, index, task: section.tasks[index] };
@@ -1133,8 +1133,8 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     return null;
   }
 
-  private announceMoveResult(threadId: string) {
-    const context = this.sectionContext(threadId);
+  private announceMoveResult(taskId: string) {
+    const context = this.sectionContext(taskId);
     if (context) {
       this.announce(
         translate(copy.titleMovedPositionPositionLengthInSection, {
@@ -1340,10 +1340,10 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     task: ListedTask,
     placement: TopPlacement,
   ) {
-    const threadId = taskIdOf(task);
+    const taskId = taskIdOf(task);
     const targetId = placement.section.id;
-    this.pinnedGroup = withoutPinned(this.pinnedGroup, threadId);
-    const remaining = this.withoutTask(this.sections, threadId, targetId);
+    this.pinnedGroup = withoutPinned(this.pinnedGroup, taskId);
+    const remaining = this.withoutTask(this.sections, taskId, targetId);
     const target: HeldSection = remaining.find(
       (section) => section.id === targetId,
     ) ?? { ...placement.section, composerSettings: null, tasks: [] };
@@ -1362,7 +1362,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     others.splice(Math.max(destination, 0), 0, target);
     this.sections = others;
     this.unsectioned = this.unsectioned.filter(
-      (candidate) => taskIdOf(candidate) !== threadId,
+      (candidate) => taskIdOf(candidate) !== taskId,
     );
   }
 
@@ -1421,10 +1421,10 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     }
     if (type === "task-updated") {
       const task = parseJson<ActiveTask>(data);
-      const threadId = taskIdOf(task);
-      if (task && threadId) {
+      const taskId = taskIdOf(task);
+      if (task && taskId) {
         this.upsertCanonicalTask(task);
-        this.dispatchArchiveSync("remove", threadId);
+        this.dispatchArchiveSync("remove", taskId);
         this.dispatchListRead(LIST_READ_EVENT.CHANGED);
       }
       return;
@@ -1476,12 +1476,12 @@ export class CaffoldActiveTaskList extends CaffoldElement {
 
   private dispatchArchiveSync(
     action: ArchiveSyncDetail["action"],
-    threadId: string,
+    taskId: string,
   ) {
     this.dispatchEvent(
       new CustomEvent<ArchiveSyncDetail>(ACTIVE_TASK_LIST_ARCHIVE_SYNC_EVENT, {
         bubbles: true,
-        detail: { action, threadId },
+        detail: { action, threadId: taskId },
       }),
     );
   }
@@ -1506,15 +1506,15 @@ export class CaffoldActiveTaskList extends CaffoldElement {
   }
 
   // A Task's revision only moves forward; an older publication is dropped.
-  private acceptRevision(threadId: string, revision: number) {
+  private acceptRevision(taskId: string, revision: number) {
     const value = Number(revision);
-    if (!threadId || !Number.isFinite(value) || value <= 0) {
+    if (!taskId || !Number.isFinite(value) || value <= 0) {
       return true;
     }
-    if (value < (this.revisionByThread.get(threadId) ?? 0)) {
+    if (value < (this.revisionByThread.get(taskId) ?? 0)) {
       return false;
     }
-    this.revisionByThread.set(threadId, value);
+    this.revisionByThread.set(taskId, value);
     return true;
   }
 
@@ -1580,7 +1580,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
   // while a pinned Task belongs to it, or when it is `keepId`.
   private withoutTask(
     sections: HeldSection[],
-    threadId: string,
+    taskId: string,
     keepId = "",
   ): HeldSection[] {
     const named = new Set(this.pinnedGroup.sectionIds.values());
@@ -1588,7 +1588,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       .map((section) => ({
         ...section,
         tasks: section.tasks.filter(
-          (candidate) => taskIdOf(candidate) !== threadId,
+          (candidate) => taskIdOf(candidate) !== taskId,
         ),
       }))
       .filter(
@@ -1599,8 +1599,8 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       );
   }
 
-  private pinnedSectionName(threadId: string) {
-    const sectionId = this.pinnedGroup.sectionIds.get(threadId);
+  private pinnedSectionName(taskId: string) {
+    const sectionId = this.pinnedGroup.sectionIds.get(taskId);
     const section = this.sections.find(
       (candidate) => candidate.id === sectionId,
     );
@@ -1611,10 +1611,10 @@ export class CaffoldActiveTaskList extends CaffoldElement {
   // in: a Section id, the pinned group, "unsectioned", or "" when it is not
   // listed.
   private replaceTaskInPlace(task: ListedTask) {
-    const threadId = taskIdOf(task);
+    const taskId = taskIdOf(task);
     const replace = (tasks: ListedTask[]) => {
       const index = tasks.findIndex(
-        (candidate) => taskIdOf(candidate) === threadId,
+        (candidate) => taskIdOf(candidate) === taskId,
       );
       return index < 0
         ? null
@@ -1748,17 +1748,17 @@ function heldPinnedGroup(
 
 function withoutPinned(
   group: HeldPinnedGroup,
-  threadId: string,
+  taskId: string,
 ): HeldPinnedGroup {
-  if (!group.sectionIds.has(threadId)) {
+  if (!group.sectionIds.has(taskId)) {
     return group;
   }
   const sectionIds = new Map(group.sectionIds);
-  sectionIds.delete(threadId);
+  sectionIds.delete(taskId);
   return {
     ...group,
     sectionIds,
-    tasks: group.tasks.filter((task) => taskIdOf(task) !== threadId),
+    tasks: group.tasks.filter((task) => taskIdOf(task) !== taskId),
   };
 }
 

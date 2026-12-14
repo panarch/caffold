@@ -1089,11 +1089,11 @@ function sanitizeLink(element: Element) {
 
 function applyLocalFileLinks(
   parent: DocumentFragment,
-  threadId: string,
+  taskId: string,
   resolvedLinks: TaskFileLink[],
 ) {
-  const normalizedThreadId = threadId.trim();
-  if (!normalizedThreadId) {
+  const normalizedTaskId = taskId.trim();
+  if (!normalizedTaskId) {
     return;
   }
   const candidates = [...parent.querySelectorAll("a[href]")]
@@ -1116,7 +1116,7 @@ function applyLocalFileLinks(
       "href",
       routeUrl({
         kind: "tasks",
-        threadId: normalizedThreadId,
+        threadId: normalizedTaskId,
         review: true,
         reviewScope: "working",
         reviewNavigator: "files",

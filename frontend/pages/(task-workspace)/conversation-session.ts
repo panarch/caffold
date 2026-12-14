@@ -209,7 +209,7 @@ export class TaskDetailSession {
     previousState: TaskTransportState,
   ) => void;
   private readonly onSubjectAbsent: (absence: TaskAbsence) => void;
-  private readonly loadDetail: (threadId: string) => Promise<TaskDetail>;
+  private readonly loadDetail: (taskId: string) => Promise<TaskDetail>;
   private readonly bootstrapTimeoutMs: number;
   private readonly transport: TaskStreamLifecycle;
   private readable = false;
@@ -219,7 +219,7 @@ export class TaskDetailSession {
   constructor(
     callbacks: {
       subscribe?: (
-        threadId: string,
+        taskId: string,
         listener: LiveSubscriptionListener,
       ) => LiveSubscription;
       // False refuses the message.
@@ -236,7 +236,7 @@ export class TaskDetailSession {
         previousState: TaskTransportState,
       ) => void;
       onSubjectAbsent?: (absence: TaskAbsence) => void;
-      loadDetail?: (threadId: string) => Promise<TaskDetail>;
+      loadDetail?: (taskId: string) => Promise<TaskDetail>;
       bootstrapTimeoutMs?: number;
       retryDelaysMs?: number[];
     } = {},
@@ -253,17 +253,17 @@ export class TaskDetailSession {
     const subscribe = callbacks.subscribe;
     this.transport = new TaskStreamLifecycle({
       subscribe: subscribe
-        ? (threadId, listener) => subscribe(threadId, listener)
+        ? (taskId, listener) => subscribe(taskId, listener)
         : null,
-      onEvent: (type, event, threadId, metadata) =>
-        this.handleEvent(type, event, threadId, metadata),
-      waitUntilReady: (threadId, isCurrent, metadata) =>
-        this.beginBootstrap(threadId, isCurrent, metadata),
+      onEvent: (type, event, taskId, metadata) =>
+        this.handleEvent(type, event, taskId, metadata),
+      waitUntilReady: (taskId, isCurrent, metadata) =>
+        this.beginBootstrap(taskId, isCurrent, metadata),
       onConnectionInvalidated: (source) => this.closeBootstrap(source),
       onStateChange: (state, previousState) =>
         this.handleTransportStateChange(state, previousState),
-      onSubjectGone: (absence, threadId) =>
-        this.handleSubjectGone(absence, threadId),
+      onSubjectGone: (absence, taskId) =>
+        this.handleSubjectGone(absence, taskId),
       retryDelaysMs: callbacks.retryDelaysMs,
     });
   }
@@ -276,19 +276,19 @@ export class TaskDetailSession {
     return this.transport.state;
   }
 
-  open(threadId: string | null | undefined) {
-    return this.startAttempt(threadId, { readable: false });
+  open(taskId: string | null | undefined) {
+    return this.startAttempt(taskId, { readable: false });
   }
 
-  attach(threadId: string | null | undefined): Promise<TaskDetailOutcome> {
-    const nextThreadId = normalizeThreadId(threadId);
-    if (!nextThreadId) {
+  attach(taskId: string | null | undefined): Promise<TaskDetailOutcome> {
+    const nextTaskId = normalizeThreadId(taskId);
+    if (!nextTaskId) {
       this.deactivate();
       return Promise.resolve({ ok: false, stale: true });
     }
     this.readable = true;
     if (
-      this.threadId === nextThreadId &&
+      this.threadId === nextTaskId &&
       this.phase !== PHASE.INACTIVE &&
       this.phase !== PHASE.UNAVAILABLE
     ) {
@@ -298,7 +298,7 @@ export class TaskDetailSession {
       }
       return Promise.resolve({ ok: true, skipped: true });
     }
-    return this.startAttempt(nextThreadId, { readable: true });
+    return this.startAttempt(nextTaskId, { readable: true });
   }
 
   retry() {
@@ -329,8 +329,8 @@ export class TaskDetailSession {
   // Another request about this Task found it archived or missing. The Task
   // stream hears it first, and its end reaches this session as for a refused
   // channel.
-  subjectGone(threadId: string | null | undefined, absence: TaskAbsence) {
-    if (normalizeThreadId(threadId) === this.threadId) {
+  subjectGone(taskId: string | null | undefined, absence: TaskAbsence) {
+    if (normalizeThreadId(taskId) === this.threadId) {
       this.transport.subjectGone(absence);
     }
   }
@@ -344,7 +344,7 @@ export class TaskDetailSession {
   }
 
   private startAttempt(
-    threadId: string | null | undefined,
+    taskId: string | null | undefined,
     {
       readable,
       validating = false,
@@ -355,13 +355,13 @@ export class TaskDetailSession {
       event?: TaskDetailSessionEvent;
     },
   ): Promise<TaskDetailOutcome> {
-    const nextThreadId = normalizeThreadId(threadId);
-    if (!nextThreadId) {
+    const nextTaskId = normalizeThreadId(taskId);
+    if (!nextTaskId) {
       this.deactivate();
       return Promise.resolve({ ok: false, stale: true });
     }
-    const attempt = this.createAttempt(nextThreadId, readable, event);
-    this.transport.activate(nextThreadId, {
+    const attempt = this.createAttempt(nextTaskId, readable, event);
+    this.transport.activate(nextTaskId, {
       force: true,
       validating,
     });
@@ -369,7 +369,7 @@ export class TaskDetailSession {
   }
 
   private createAttempt(
-    threadId: string,
+    taskId: string,
     readable: boolean,
     event: TaskDetailSessionEvent = EVENT.ACTIVATE,
   ) {
@@ -380,7 +380,7 @@ export class TaskDetailSession {
       resolveAttempt = resolve;
     });
     const attempt: Attempt = {
-      threadId,
+      threadId: taskId,
       readable: Boolean(readable),
       promise,
       resolve: resolveAttempt,
@@ -392,7 +392,7 @@ export class TaskDetailSession {
   }
 
   private beginBootstrap(
-    threadId: string,
+    taskId: string,
     isCurrent: () => boolean,
     { source }: { source?: LiveSubscription } = {},
   ) {
@@ -400,8 +400,8 @@ export class TaskDetailSession {
     if (!source || !isCurrent()) {
       return Promise.resolve(false);
     }
-    if (!this.attempt || this.attempt.threadId !== threadId) {
-      this.createAttempt(threadId, this.readable);
+    if (!this.attempt || this.attempt.threadId !== taskId) {
+      this.createAttempt(taskId, this.readable);
     }
     this.transition(EVENT.ACTIVATE);
 
@@ -413,7 +413,7 @@ export class TaskDetailSession {
     });
     const bootstrap: Bootstrap = {
       source,
-      threadId,
+      threadId: taskId,
       isCurrent,
       pendingEvents: [],
       pendingState: null,
@@ -453,16 +453,16 @@ export class TaskDetailSession {
   private handleEvent(
     type: string,
     event: { data: string },
-    threadId: string,
+    taskId: string,
     { source }: { source?: LiveSubscription } = {},
   ) {
     const message = parseJson(event.data) as { threadId?: unknown } | null;
     const bootstrap = this.bootstrap;
     if (
-      message?.threadId !== threadId ||
+      message?.threadId !== taskId ||
       !bootstrap ||
       bootstrap.source !== source ||
-      bootstrap.threadId !== threadId ||
+      bootstrap.threadId !== taskId ||
       !bootstrap.isCurrent()
     ) {
       return;
@@ -563,8 +563,8 @@ export class TaskDetailSession {
     }
   }
 
-  private handleSubjectGone(absence: TaskAbsence, threadId: string) {
-    if (threadId !== this.threadId) {
+  private handleSubjectGone(absence: TaskAbsence, taskId: string) {
+    if (taskId !== this.threadId) {
       return;
     }
     this.closeBootstrap();
@@ -694,8 +694,8 @@ function readyBootstrap(bootstrap: Bootstrap) {
   bootstrap.resolve(true);
 }
 
-function normalizeThreadId(threadId: string | null | undefined) {
-  return `${threadId ?? ""}`.trim();
+function normalizeThreadId(taskId: string | null | undefined) {
+  return `${taskId ?? ""}`.trim();
 }
 
 function parseJson(value: string): unknown {

@@ -84,8 +84,14 @@ export class CaffoldAssistantMessage extends CaffoldElement {
   }
 
   override render() {
-    const { text, time, threadId, fileLinks, phase, suggestedPrompts } =
-      this.presentation;
+    const {
+      text,
+      time,
+      threadId: taskId,
+      fileLinks,
+      phase,
+      suggestedPrompts,
+    } = this.presentation;
     return html`
       <div class="task-assistant-message-header">
         <time>${time}</time>
@@ -101,7 +107,7 @@ export class CaffoldAssistantMessage extends CaffoldElement {
           .taskRoot=${this.taskRoot}
           .imagesActive=${this.imagesActive}
           ${drawn(this.markdown)}
-          thread-id=${threadId || nothing}
+          thread-id=${taskId || nothing}
           ?code-block-controls=${phase === "final"}
           .fileLinks=${fileLinks}
           .markdown=${text}
@@ -109,7 +115,7 @@ export class CaffoldAssistantMessage extends CaffoldElement {
       </div>
       <caffold-assistant-message-suggested-prompts
         ${drawn(this.suggestedPrompts)}
-        .threadId=${threadId}
+        .threadId=${taskId}
         .prompts=${suggestedPrompts}
         .disabled=${this.controlsDisabled}
       ></caffold-assistant-message-suggested-prompts>

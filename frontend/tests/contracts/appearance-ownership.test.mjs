@@ -406,7 +406,7 @@ test("unseen completion attention blinks the marker without hiding it", () => {
   );
   assert.match(
     markView,
-    /style="--task-unseen-attention-delay: \$\{attentionDelayMs\(threadId\)\}ms"/,
+    /style="--task-unseen-attention-delay: \$\{attentionDelayMs\(taskId\)\}ms"/,
   );
 });
 

@@ -823,7 +823,7 @@ test("active and archived Task lists own distinct state and lifecycle boundaries
     section,
     /reconcileRows\(availableRows: Map<string, HTMLLIElement>\)/,
   );
-  assert.match(section, /transferableRows\(localThreadIds: Set<string>, listedThreadIds: Set<string>\)/);
+  assert.match(section, /transferableRows\(localTaskIds: Set<string>, listedTaskIds: Set<string>\)/);
   assert.match(section, /updateTask\(task: ListedTask\)/);
   assert.match(active, /sectionComponentFor\(listKey\)\?\.updateTask\(next\)/);
   assert.doesNotMatch(section, /closest\("caffold-active-task-list"\)/);
@@ -941,7 +941,7 @@ test("Task and Section reordering keep navigation, ordering, and row presentatio
   assert.match(active, /new CaffoldActiveTaskSection\(\)/);
   assert.match(section, /new CaffoldActiveTaskRow\(\)/);
   assert.match(section, /<ol\s+\$\{drawn\(this\.list\)\}\s+class="task-list"/);
-  assert.match(section, /updateTaskDropTarget\(threadId: string, clientY: number\)/);
+  assert.match(section, /updateTaskDropTarget\(taskId: string, clientY: number\)/);
   assert.match(section, /clearTaskDropTarget\(\)/);
   assert.match(
     active,
