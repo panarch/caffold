@@ -122,25 +122,8 @@ impl TaskRuntime {
             TurnStatus::Interrupted => push::TerminalPushStatus::Interrupted,
             TurnStatus::InProgress => return,
         };
-        let thread_id = event.thread_id.as_str();
-        match self.task_store.get(thread_id) {
-            Ok(Some(managed)) => {
-                let queued = push.notify_terminal(
-                    thread_id,
-                    &turn.id,
-                    status,
-                    &managed.display_name,
-                    completed_answer,
-                );
-                eprintln!("Web Push terminal delivery queued for {queued} active installation(s)");
-            }
-            Ok(None) => eprintln!(
-                "Web Push terminal delivery skipped because the turn is not managed by Caffold"
-            ),
-            Err(_) => eprintln!(
-                "managed task state could not be checked; terminal Web Push delivery skipped"
-            ),
-        }
+        let queued = push.notify_terminal(&event.thread_id, &turn.id, status, completed_answer);
+        eprintln!("Web Push terminal delivery queued for {queued} active installation(s)");
     }
 
     fn refresh_persisted_task_list(&self, thread_id: &str) {
@@ -626,6 +609,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn terminal_push_addresses_a_bot_by_its_bot_id() {
+        let store = TaskStore::memory().unwrap();
+        store
+            .claim(
+                ManagedTask::new("conversation", RunBy::Codex, None, None, None),
+                1_000,
+            )
+            .unwrap();
+        store
+            .transaction(|tables| tables.insert_bot("coordinator", "conversation"))
+            .unwrap();
+        store
+            .upsert_push_installation(subscribed_installation(), 1_000)
+            .unwrap();
+        let (push, mut deliveries) = PushService::test_channel(store.clone());
+        let runtime = test_runtime_with_store(TaskEvents::default(), store).with_push_service(push);
+        let ended = codex_report(
+            "turn/completed",
+            json!({ "threadId": "conversation", "turn": { "id": "turn", "status": "completed" } }),
+        )
+        .await;
+
+        runtime.handle_terminal_push(&ended, true, Some("Done"));
+
+        let delivery = deliveries.try_recv().unwrap();
+        let payload: JsonValue = serde_json::from_slice(&delivery.payload).unwrap();
+        assert_eq!(payload["botId"], "coordinator");
+        assert!(payload.get("threadId").is_none());
+        assert_eq!(payload["answerPreview"], "Done");
+    }
+
+    #[tokio::test]
     async fn terminal_push_selects_only_managed_canonical_terminal_turns() {
         let store = TaskStore::memory().unwrap();
         store
@@ -665,6 +680,7 @@ mod tests {
             let delivery = deliveries.try_recv().unwrap();
             let payload: JsonValue = serde_json::from_slice(&delivery.payload).unwrap();
             assert_eq!(payload["threadId"], "managed");
+            assert!(payload.get("botId").is_none());
             assert_eq!(payload["status"], expected);
             assert_eq!(payload["taskName"], "Current task name");
             assert!(payload.get("answerPreview").is_none());

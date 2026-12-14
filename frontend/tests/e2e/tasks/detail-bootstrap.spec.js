@@ -392,6 +392,24 @@ test("preserves readable detail and buffers events through a loading reconnect b
   expect(detailReads).toBe(0);
 });
 
+test("a REST read of a Bot at a Task browser address reports a missing Task", { tag: "@server-steady" }, async ({ page }) => {
+  await page.addInitScript(() => { delete window.EventSource; });
+  await mockAgentModels(page);
+  const task = { ...taskRecord("internal", "Bot", 1_767_400_100_000), botId: "coordinator" };
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({ json: activeTaskProjection([]) }),
+  );
+  await page.route(/\/api\/tasks\/internal(?:\?|$)/, (route) =>
+    route.fulfill({ json: taskDetail(task, "Bot message", 1) }),
+  );
+
+  const address = "/tasks/internal/browser?request=sample";
+  await page.goto(address);
+  await expect(page.locator("caffold-task-absence")).toContainText("Task not found");
+  await expect(page).toHaveURL(address);
+  await expect(page.getByText("Bot message")).toHaveCount(0);
+});
+
 test("uses one REST fallback per unsupported-EventSource attempt", { tag: "@server-steady" }, async ({
   page,
 }) => {

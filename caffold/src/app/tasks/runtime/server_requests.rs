@@ -585,7 +585,10 @@ impl TaskRuntime {
         pending.position = event.event.position;
         let thread_id = pending.thread_id.clone();
         self.events.broadcast(event);
-        self.notify_action_required(&thread_id, approval_id);
+        if let Some(push) = &self.push {
+            let queued = push.notify_action_required(&thread_id, approval_id);
+            eprintln!("Web Push waiting delivery queued for {queued} active installation(s)");
+        }
     }
 
     /// Retire a question nobody answered here.
@@ -603,31 +606,6 @@ impl TaskRuntime {
             outcome,
             None,
         ));
-    }
-
-    /// Tell a phone that a Task is waiting on a person.
-    ///
-    /// The name it carries is the one Caffold keeps for the Task, as a
-    /// finished turn's notification carries. A question asked by a session
-    /// Caffold does not manage is nobody's to answer here, and nothing is
-    /// sent for it.
-    fn notify_action_required(&self, thread_id: &str, approval_id: &str) {
-        let Some(push) = self.push.as_ref() else {
-            return;
-        };
-        match self.task_store.get(thread_id) {
-            Ok(Some(managed)) => {
-                let queued =
-                    push.notify_action_required(thread_id, approval_id, &managed.display_name);
-                eprintln!("Web Push waiting delivery queued for {queued} active installation(s)");
-            }
-            Ok(None) => eprintln!(
-                "Web Push waiting delivery skipped because the question is not managed by Caffold"
-            ),
-            Err(_) => eprintln!(
-                "managed task state could not be checked; waiting Web Push delivery skipped"
-            ),
-        }
     }
 
     /// Retire the approvals this event left unanswerable.
@@ -991,6 +969,53 @@ mod tests {
             "cargo test"
         );
         assert_eq!(events.for_thread("thread_1"), vec![event]);
+    }
+
+    #[tokio::test]
+    async fn waiting_push_addresses_a_bot_without_sending_the_question() {
+        let store = TaskStore::memory().unwrap();
+        store
+            .claim(
+                ManagedTask::new("thread_1", RunBy::Codex, None, None, None),
+                1_000,
+            )
+            .unwrap();
+        store
+            .transaction(|tables| tables.insert_bot("coordinator", "thread_1"))
+            .unwrap();
+        store
+            .update_display_name("thread_1", "Coordinator")
+            .unwrap();
+        store
+            .upsert_push_installation(
+                PushSubscriptionInput {
+                    client_id: "00000000-0000-4000-8000-000000000001".to_owned(),
+                    installation_label: "Chrome on macOS · 00000000".to_owned(),
+                    endpoint: "https://push.example.test/subscription".to_owned(),
+                    p256dh: "test-public-key".to_owned(),
+                    auth: "test-auth".to_owned(),
+                    expiration_time_ms: None,
+                },
+                1_000,
+            )
+            .unwrap();
+        let (push, mut deliveries) = PushService::test_channel(store.clone());
+        let runtime = test_runtime_with_store(TaskEvents::default(), store).with_push_service(push);
+        let client = CodexThreadClient::mock(Vec::new());
+
+        deliver(&runtime, &client, 1, command_approval_request(11)).await;
+
+        let delivery = deliveries.try_recv().unwrap();
+        let payload: JsonValue = serde_json::from_slice(&delivery.payload).unwrap();
+        assert_eq!(
+            payload,
+            json!({
+                "kind": "actionRequired",
+                "botId": "coordinator",
+                "taskName": "Coordinator",
+                "tag": payload["tag"],
+            })
+        );
     }
 
     /// A Task that starts waiting tells a phone once, however often it is

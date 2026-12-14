@@ -33,6 +33,28 @@ test("hands the turn in progress what it is doing and since when", () => {
   assert.equal(completed.activeTurn.state, "Thinking");
 });
 
+test("only a Task offers local file links to Review", () => {
+  const answer = {
+    ...messageEvent("assistant_message", { text: "[File](sample.txt)" }),
+    threadId: "thread-1",
+    fileLinks: [
+      {
+        eventId: "assistant_message-1",
+        linkId: 0,
+        target: "sample.txt",
+        status: "resolved",
+        taskRelativePath: "sample.txt",
+      },
+    ],
+  };
+  const bot = conversationEntries([answer], { botId: "bot-1" });
+  assert.equal(bot.entries[0].event.payload.text, "[File](sample.txt)");
+  assert.deepEqual(bot.entries[0].event.fileLinks, []);
+
+  const task = conversationEntries([answer], {});
+  assert.equal(task.entries[0].event.fileLinks[0].target, "sample.txt");
+});
+
 test("hands a prompt to its component as the text it was typed as", () => {
   for (const event of [
     messageEvent("user_message"),

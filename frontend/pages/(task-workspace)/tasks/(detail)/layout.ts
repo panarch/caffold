@@ -626,6 +626,10 @@ export class CaffoldDetailLayout extends CaffoldElement {
     return this.hasAttribute("data-file-open");
   }
 
+  get taskAbsent() {
+    return this.hasAttribute("data-task-absent");
+  }
+
   protected override firstUpdated() {
     this.taskDetail.value?.setLiveUpdates(this.liveUpdates);
   }
@@ -811,20 +815,6 @@ export class CaffoldDetailLayout extends CaffoldElement {
     }
     event.stopPropagation();
     if (!this.subject.observeTask(event.detail)) return;
-    const task = this.subject.canonicalTask;
-    const route = this.subject.route;
-    if (task?.botId && route) {
-      this.requestRoute(
-        {
-          kind: "bots",
-          botId: task.botId,
-          ...("browser" in route &&
-            route.browser && { browser: true, request: route.request }),
-        },
-        { correction: true },
-      );
-      return;
-    }
     this.syncTaskPresentation();
     void this.activateSharedSurface();
   }
@@ -925,11 +915,17 @@ export class CaffoldDetailLayout extends CaffoldElement {
     const fileOpen =
       (surface === "review" || surface === "git") &&
       (target === "review-file" || target === "file");
-    if (hidden === this.headerHidden && fileOpen === this.fileOpen) {
+    const absent = Boolean(this.subject.snapshot?.absent);
+    if (
+      hidden === this.headerHidden &&
+      fileOpen === this.fileOpen &&
+      absent === this.taskAbsent
+    ) {
       return;
     }
     this.toggleAttribute("data-header-hidden", hidden);
     this.toggleAttribute("data-file-open", fileOpen);
+    this.toggleAttribute("data-task-absent", absent);
     this.dispatchEvent(
       new CustomEvent("caffold:detail-header-change", { bubbles: true }),
     );

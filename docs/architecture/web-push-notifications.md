@@ -69,9 +69,8 @@ completion arrives. Terminal turn projections cannot regress to in-progress.
 Keeping these rules in the canonical session makes delivery independent of
 provider ordering details. Known terminal replays, stale runtime generations,
 non-terminal updates, and completions for an older turn while a newer turn is
-active are rejected. The runtime then verifies that the conversation still
-belongs to an active Caffold-managed Task in Redb and maps only the three
-terminal statuses. On completion, the session can attach a finished assistant
+active are rejected. The runtime maps only the three terminal statuses.
+On completion, the session can attach a finished assistant
 message that the current connection reported as final for the same turn. The
 server can use a final message that arrives after it reconnects to a running
 turn. The answer comes from the live report, before any merge with history.
@@ -92,7 +91,9 @@ pending on `thread/resume`, which a Claude session reports when it is taken
 up again, and which a Grok leader asks again when its session is loaded — lands
 on the question already waiting and sends nothing. Only the
 arrival that made a Task wait is delivered, and only for a conversation that
-still belongs to an active Caffold-managed Task.
+still belongs to an active Caffold-managed Task. For either kind of notice
+the Push service checks this membership and reads the display name and Bot
+ownership under the same store lock.
 
 One bounded in-memory job is attempted per active subscription. Task and SSE
 processing never waits for queue capacity or a provider response. The current
@@ -123,15 +124,17 @@ window.
 
 A finished turn's encrypted payload contains:
 
-- Task conversation and turn IDs;
+- one destination ID, `threadId` for a Task or `botId` for a Bot;
+- the turn ID;
 - terminal status;
 - the host display language when saved;
 - the Task's Redb display name, truncated at a Unicode boundary;
 - for completion, an optional bounded plaintext excerpt of the final answer;
 - the deterministic notification tag.
 
-A waiting Task's encrypted payload contains only its kind, the Task
-conversation ID, the same bounded display name, the saved display language, and the same deterministic tag.
+A waiting conversation's encrypted payload contains only its kind, the
+destination ID, the bounded display name, the saved display language, and the
+same deterministic tag.
 Which question is waiting is not sent at all: the approval identity travels
 only inside the hash the Push `Topic` is made of, which is enough to tell two
 questions apart and cannot be read back. The approval notification omits the
@@ -147,12 +150,11 @@ appear wherever the device shows system notifications.
 A missing Task name uses Caffold as the title. Notifications are shown even
 when a foreground Caffold client is open.
 
-Click handling accepts only a same-origin `/tasks/<conversation-id>` route. It
-focuses one open Caffold window, preferring a window already showing that Task,
-and posts the route for that window to apply. A new Task window is opened only
-when no open window can be focused. Cross-origin, malformed, query-bearing, and
-non-Task routes are ignored. The JSON and route field remain named `threadId`
-for API compatibility. The identifier can belong to any supported agent.
+The service worker requires exactly one destination ID. Click handling accepts
+only the canonical path `/tasks/<threadId>` or `/bots/<botId>` without a query
+or fragment. It focuses one open Caffold window, preferring a window already
+showing that conversation, and posts the path for that window to apply. It
+opens a new window only when no open window can be focused.
 
 ## Accepted reliability limits
 

@@ -72,6 +72,10 @@ list; they do not imply a backend Section detail endpoint. The route list above
 is the complete frontend schema. Any other frontend path uses the server's
 general unknown-route response.
 
+A Task address that names a Bot's internal conversation shows **Task not
+found** in Tasks. The address stays in place. The navigator remains available
+on wide screens, and compact Back leads to the Tasks list.
+
 ## Tasks home presentation
 
 `/` owns both the Task navigator and the default New Task detail without
@@ -330,7 +334,7 @@ actions lead to the same URL.
 | Choose Tasks or Settings | Resume the tab's last screen or open its supplied default. If Tasks remembers a linked Note, select Tasks while displaying that Note. | Apply the route rules to the remembered screen. For a Task-owned Note, reopen the source Task and each followed Note in order. |
 | Reselect the current tab | From a Task-owned Note, return to the link's source under Tasks. From a compact detail occupying its own navigator, open its parent. | Retrace one link or apply the parent rule. A visible navigator scrolls to the top. A Notes pair shown side by side stays in place. |
 | Follow an internal link | Open the linked detail. A Note linked from a Task, or from another Note on that Task's return path, belongs to Tasks. | Use the route rules for workspace lists and Conversations. Ordinary links keep the source immediately underneath. Record a push the browser already made in place. |
-| Open an address or activate a Task from a notification | Open the destination in its route's tab. A shared Note address opens in Notes. | An initial address uses the entry the browser just loaded and writes the declared parent chain. A Conversation notification uses the Tasks list. Other notification destinations append the part of their declared parent chain still needed. |
+| Open an address or activate a notification | Open the destination in its route's tab. A shared Note address opens in Notes. | An initial address uses the entry the browser just loaded and writes the declared parent chain. A notification opens the Conversation above its own list in Tasks or Bots. |
 | Correct a route or canonicalize its URL | Open the corrected screen. Updating a Task-owned Note's presentation keeps its owner. | A corrected workspace list uses the first retained entry. Place a corrected Conversation over the Tasks list and reuse its current entry when the list is already beneath it. Remaining corrections and canonical URL updates replace the current entry. |
 | Reload, Back or Forward | Adopt the owner and route of the entry the browser reached. | Restore its recorded position. A list with older entries underneath rewinds before presentation. If a reached Conversation lacks the Tasks list in the required position, rebuild the pair from the first retained entry. |
 

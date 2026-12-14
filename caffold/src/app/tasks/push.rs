@@ -151,37 +151,45 @@ impl TerminalPushStatus {
     }
 }
 
-/// What a finished turn tells a browser.
-#[derive(Debug, Clone, Serialize)]
+/// Both kinds of notice identify the conversation the person can open.
+/// A Bot has its own address. Its underlying conversation still owns the tag.
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct TerminalPayload {
+struct NotificationSubject {
     #[serde(skip_serializing_if = "Option::is_none")]
     display_locale: Option<DisplayLocale>,
-    thread_id: String,
-    turn_id: String,
-    status: TerminalPushStatus,
+    #[serde(flatten)]
+    target: NotificationTarget,
     task_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    answer_preview: Option<String>,
     tag: String,
 }
 
-/// What a Task waiting on a person tells a browser.
-///
-/// It names the Task and says nothing of the question. Its tag is the Task's,
-/// like a finished turn's, and which question is waiting lives only inside
-/// the hash the provider topic is made of, because routing needs the Task and
-/// delivery needs to tell two questions apart, and neither needs the agent's
-/// name for what it asked.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Serialize)]
+enum NotificationTarget {
+    #[serde(rename = "threadId")]
+    Task(String),
+    #[serde(rename = "botId")]
+    Bot(String),
+}
+
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ActionRequiredPayload {
+struct TerminalPayload {
+    #[serde(flatten)]
+    subject: NotificationSubject,
+    turn_id: String,
+    status: TerminalPushStatus,
     #[serde(skip_serializing_if = "Option::is_none")]
-    display_locale: Option<DisplayLocale>,
+    answer_preview: Option<String>,
+}
+
+/// Only the provider topic distinguishes questions. The payload carries
+/// neither the approval identity nor anything the agent asked for.
+#[derive(Serialize)]
+struct ActionRequiredPayload {
     kind: &'static str,
-    thread_id: String,
-    task_name: Option<String>,
-    tag: String,
+    #[serde(flatten)]
+    subject: NotificationSubject,
 }
 
 #[derive(Debug, Clone)]
@@ -239,26 +247,25 @@ impl PushService {
         thread_id: &str,
         turn_id: &str,
         status: TerminalPushStatus,
-        task_name: &str,
         completed_answer: Option<&str>,
     ) -> usize {
-        if !safe_push_id(thread_id) || !safe_push_id(turn_id) {
+        if !safe_push_id(turn_id) {
             eprintln!("Web Push route identifiers were invalid; terminal delivery skipped");
             return 0;
         }
+        let Some(subject) = self.notification_subject(thread_id) else {
+            return 0;
+        };
         self.enqueue(
             hashed_name(&[thread_id, turn_id, status.as_str()]),
             &TerminalPayload {
-                display_locale: *self.inner.locale.borrow(),
-                thread_id: thread_id.to_owned(),
+                subject,
                 turn_id: turn_id.to_owned(),
                 status,
-                task_name: truncated_task_name(task_name),
                 answer_preview: match status {
                     TerminalPushStatus::Completed => completed_answer.and_then(answer_preview),
                     TerminalPushStatus::Failed | TerminalPushStatus::Interrupted => None,
                 },
-                tag: task_notification_tag(thread_id),
             },
         )
     }
@@ -270,26 +277,47 @@ impl PushService {
     /// mid-question produces, because the agent asks again with the identity
     /// it asked under — is the same delivery, while a second question is a
     /// new one.
-    pub(super) fn notify_action_required(
-        &self,
-        thread_id: &str,
-        approval_id: &str,
-        task_name: &str,
-    ) -> usize {
-        if !safe_push_id(thread_id) {
-            eprintln!("Web Push route identifier was invalid; waiting delivery skipped");
+    pub(super) fn notify_action_required(&self, thread_id: &str, approval_id: &str) -> usize {
+        let Some(subject) = self.notification_subject(thread_id) else {
             return 0;
-        }
+        };
         self.enqueue(
             hashed_name(&[thread_id, approval_id, ACTION_REQUIRED_KIND]),
             &ActionRequiredPayload {
-                display_locale: *self.inner.locale.borrow(),
+                subject,
                 kind: ACTION_REQUIRED_KIND,
-                thread_id: thread_id.to_owned(),
-                task_name: truncated_task_name(task_name),
-                tag: task_notification_tag(thread_id),
             },
         )
+    }
+
+    fn notification_subject(&self, thread_id: &str) -> Option<NotificationSubject> {
+        if !safe_push_id(thread_id) {
+            return None;
+        }
+        // Read the display name and Bot membership under the same store lock.
+        let result = self.inner.task_store.read(|tables| {
+            let Some(task) = tables.managed_task(thread_id)? else {
+                return Ok(None);
+            };
+            let target = match tables.bot_for_task(thread_id)? {
+                Some(bot) => NotificationTarget::Bot(bot.bot_id),
+                None => NotificationTarget::Task(task.task_id),
+            };
+            Ok(Some((task.display_name, target)))
+        });
+        let (name, target) = match result {
+            Ok(subject) => subject?,
+            Err(_) => {
+                eprintln!("Web Push skipped because the conversation could not be checked");
+                return None;
+            }
+        };
+        Some(NotificationSubject {
+            display_locale: *self.inner.locale.borrow(),
+            target,
+            task_name: truncated_task_name(&name),
+            tag: task_notification_tag(thread_id),
+        })
     }
 
     /// One independent job per subscribed browser, dropped rather than waited
@@ -939,6 +967,13 @@ mod tests {
 
     use super::*;
     use crate::fs::RootedFs;
+    use crate::task_store::{ManagedTask, RunBy};
+
+    fn claim_task(store: &TaskStore, id: &str) {
+        store
+            .claim(ManagedTask::new(id, RunBy::Codex, None, None, None), 1_000)
+            .unwrap();
+    }
 
     fn subscription(client_id: &str, endpoint: &str) -> PushSubscriptionInput {
         let secret =
@@ -1435,10 +1470,27 @@ mod tests {
         assert_eq!(sent.len(), 3);
     }
 
+    #[test]
+    fn a_store_failure_leaves_the_notification_without_a_destination() {
+        let store = TaskStore::memory().unwrap();
+        claim_task(&store, "thread");
+        let (service, _deliveries) = PushService::test_channel(store.clone());
+        let failed_read = std::thread::spawn(move || {
+            store.read::<()>(|_| panic!("poison the in-memory store lock"))
+        });
+        assert!(failed_read.join().is_err());
+
+        assert!(service.notification_subject("thread").is_none());
+    }
+
     /// What a waiting Task sends is the Task, and not the question.
     #[test]
     fn a_waiting_task_notifies_every_installation_without_naming_the_question() {
         let store = TaskStore::memory().unwrap();
+        claim_task(&store, "thread");
+        store
+            .update_display_name("thread", "Review Web Push")
+            .unwrap();
         let first_id = "00000000-0000-4000-8000-000000000001";
         let second_id = "00000000-0000-4000-8000-000000000002";
         for (client_id, endpoint) in [
@@ -1457,10 +1509,7 @@ mod tests {
             sender,
         );
 
-        assert_eq!(
-            service.notify_action_required("thread", "approval-1", "Review Web Push"),
-            2
-        );
+        assert_eq!(service.notify_action_required("thread", "approval-1"), 2);
 
         let first = receiver.try_recv().unwrap();
         let payload: JsonValue = serde_json::from_slice(&first.payload).unwrap();
@@ -1482,7 +1531,7 @@ mod tests {
         assert!(receiver.try_recv().is_err());
 
         assert_eq!(
-            service.notify_action_required("../thread", "approval-1", "Review Web Push"),
+            service.notify_action_required("../thread", "approval-1"),
             0,
             "a thread id that cannot be routed to is not sent anywhere"
         );
@@ -1494,6 +1543,8 @@ mod tests {
     #[test]
     fn every_notice_of_one_task_shares_its_tag_while_the_provider_topic_stays_per_notice() {
         let store = TaskStore::memory().unwrap();
+        claim_task(&store, "thread");
+        claim_task(&store, "other");
         store
             .upsert_push_installation(
                 subscription(
@@ -1512,22 +1563,10 @@ mod tests {
         );
 
         for queued in [
-            service.notify_terminal(
-                "thread",
-                "turn-1",
-                TerminalPushStatus::Completed,
-                "Task",
-                None,
-            ),
-            service.notify_terminal("thread", "turn-2", TerminalPushStatus::Failed, "Task", None),
-            service.notify_action_required("thread", "approval-1", "Task"),
-            service.notify_terminal(
-                "other",
-                "turn-1",
-                TerminalPushStatus::Completed,
-                "Other",
-                None,
-            ),
+            service.notify_terminal("thread", "turn-1", TerminalPushStatus::Completed, None),
+            service.notify_terminal("thread", "turn-2", TerminalPushStatus::Failed, None),
+            service.notify_action_required("thread", "approval-1"),
+            service.notify_terminal("other", "turn-1", TerminalPushStatus::Completed, None),
         ] {
             assert_eq!(queued, 1);
         }
@@ -1557,6 +1596,7 @@ mod tests {
     #[test]
     fn queue_saturation_drops_only_jobs_that_do_not_fit() {
         let store = TaskStore::memory().unwrap();
+        claim_task(&store, "thread");
         for (client_id, endpoint) in [
             (
                 "00000000-0000-4000-8000-000000000001",
@@ -1579,13 +1619,7 @@ mod tests {
             sender,
         );
 
-        service.notify_terminal(
-            "thread",
-            "turn",
-            TerminalPushStatus::Completed,
-            "Task",
-            None,
-        );
+        service.notify_terminal("thread", "turn", TerminalPushStatus::Completed, None);
 
         assert!(receiver.try_recv().is_ok());
         assert!(receiver.try_recv().is_err());
@@ -1594,6 +1628,7 @@ mod tests {
     #[tokio::test]
     async fn runtime_shutdown_closes_the_queue_and_drains_pending_delivery() {
         let store = TaskStore::memory().unwrap();
+        claim_task(&store, "thread");
         let client_id = "00000000-0000-4000-8000-000000000001";
         store
             .upsert_push_installation(
@@ -1623,13 +1658,7 @@ mod tests {
             service: service.clone(),
             worker: Some(worker),
         };
-        service.notify_terminal(
-            "thread",
-            "turn",
-            TerminalPushStatus::Completed,
-            "Task",
-            None,
-        );
+        service.notify_terminal("thread", "turn", TerminalPushStatus::Completed, None);
 
         runtime.shutdown().await;
 

@@ -647,11 +647,24 @@ test("shows status-only terminal notifications even while clients are open", asy
   assert.equal(options.renotify, true);
   assert.deepEqual({ ...options.data }, {
     route: "/tasks/thread-1",
-    threadId: "thread-1",
   });
   // No page draws a notification, so the server picks the icon it shows now.
   assert.equal(options.icon, "/icons/current/icon-192.png");
   assert.equal(options.badge, "/assets/icons/favicon-32.png");
+});
+
+test("a completed Bot turn opens its Bot address from the notification", async () => {
+  const harness = createHarness();
+  await harness.dispatchExtendable("push", { data: { json: () => ({
+    botId: "coordinator", turnId: "turn-1",
+    status: "completed", tag: "topic_123",
+  }) } });
+  const [, options] = harness.notifications[0];
+  assert.equal(options.data.route, "/bots/coordinator");
+  await harness.dispatchExtendable("notificationclick", {
+    notification: { data: options.data, close() {} },
+  });
+  assert.deepEqual(harness.openedWindows, ["/bots/coordinator"]);
 });
 
 test("uses the host language for a terminal turn with no open windows", async () => {
@@ -918,21 +931,49 @@ test("shows a waiting task under its own name and generic copy", async () => {
       "Approval required",
       "topic_456",
       true,
-      { route: "/tasks/thread-1", threadId: "thread-1" },
+      { route: "/tasks/thread-1" },
     ],
     [
       "Caffold",
       "Approval required",
       "topic_789",
       true,
-      { route: "/tasks/thread-2", threadId: "thread-2" },
+      { route: "/tasks/thread-2" },
     ],
   ]);
+});
+
+test("a waiting Bot notification focuses its open Bot and passes the Bot route", async () => {
+  const messages = [];
+  const harness = createHarness({ allClients: [
+    { url: "https://caffold.test/tasks/internal", async focus() {}, postMessage() {} },
+    {
+      url: "https://caffold.test/bots/coordinator/browser",
+      async focus() {},
+      postMessage(message) { messages.push({ ...message }); },
+    },
+  ] });
+  await harness.dispatchExtendable("push", { data: { json: () => ({
+    kind: "actionRequired", botId: "coordinator", tag: "topic_123",
+  }) } });
+  const [, options] = harness.notifications[0];
+  await harness.dispatchExtendable("notificationclick", {
+    notification: { data: options.data, close() {} },
+  });
+  assert.deepEqual(messages, [
+    { type: "caffold:notification-activation", route: "/bots/coordinator" },
+  ]);
+  assert.deepEqual(harness.openedWindows, []);
 });
 
 test("drops malformed, content-bearing, and unsafe-route waiting payloads", async () => {
   const harness = createHarness();
   for (const payload of [
+    { kind: "actionRequired", threadId: "thread", botId: "owner", tag: "tag" },
+    { kind: "actionRequired", botId: "", tag: "tag" },
+    { kind: "actionRequired", botId: "../settings", tag: "tag" },
+    { kind: "actionRequired", botId: "new", tag: "tag" },
+    { kind: "actionRequired", botId: 12, tag: "tag" },
     { kind: "actionRequired", threadId: "../settings", tag: "tag" },
     { kind: "actionRequired", threadId: "thread", tag: "not a tag" },
     { kind: "actionRequired", threadId: "thread", taskName: "unsafe\nname", tag: "tag" },
@@ -949,6 +990,10 @@ test("drops malformed, content-bearing, and unsafe-route waiting payloads", asyn
 test("drops malformed, content-bearing, and unsafe-route Push payloads", async () => {
   const harness = createHarness();
   for (const payload of [
+    { threadId: "thread", botId: "owner", turnId: "turn", status: "completed", tag: "tag" },
+    { botId: null, turnId: "turn", status: "completed", tag: "tag" },
+    { botId: "a/b", turnId: "turn", status: "completed", tag: "tag" },
+    { botId: "\ud800", turnId: "turn", status: "completed", tag: "tag" },
     null,
     { threadId: "../settings", turnId: "turn", status: "completed", tag: "tag" },
     { threadId: "thread", turnId: "turn", status: "running", tag: "tag" },
@@ -1048,13 +1093,21 @@ test("notification click opens a new window when no client can be focused", asyn
   assert.deepEqual(empty.openedWindows, ["/tasks/thread-3"]);
 });
 
-test("notification click ignores cross-origin and non-task routes", async () => {
+test("notification click ignores unsafe addresses and routes outside conversations", async () => {
   const harness = createHarness();
   for (const route of [
     "https://evil.test/tasks/thread",
     "/settings",
     "/tasks/thread/../../settings",
     "/tasks/thread?prompt=secret",
+    "https://evil.test/bots/owner",
+    "/bots/new",
+    "/bots/owner/browser",
+    "/bots/owner/../other",
+    "/bots/owner?prompt=secret",
+    "/bots/owner#fragment",
+    "/bots/%2F",
+    "/bots/%zz",
   ]) {
     await harness.dispatchExtendable("notificationclick", {
       notification: { data: { route }, close() {} },
