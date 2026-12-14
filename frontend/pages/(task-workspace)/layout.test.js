@@ -134,27 +134,21 @@ test("shows the compact Back and the Task switcher on Task, Section, and New Tas
   });
   const backVisible = (url) => {
     const route = parseRoute(url);
-    const owner = {
+    const owner = Object.assign(Object.create(workspace), {
       route,
       mode: route.kind === "settings" ? "settings" : "tasks",
-      showBack: false,
-      navigation: { setMode() {} },
-      syncPresentationState() {},
-    };
-    workspace.updateChrome.call(owner);
+      presentation: { taskDetailView: "conversation" },
+    });
+    owner.syncRouteControls();
     return owner.showBack;
   };
   const backToLog = (url) => {
-    const route = parseRoute(url);
-    const owner = {
-      route,
+    const owner = Object.assign(Object.create(workspace), {
+      route: parseRoute(url),
       mode: "tasks",
-      showBack: false,
-      backToLog: false,
-      navigation: { setMode() {} },
-      syncPresentationState() {},
-    };
-    workspace.updateChrome.call(owner);
+      presentation: { taskDetailView: "git" },
+    });
+    owner.syncRouteControls();
     return owner.backToLog;
   };
 
@@ -207,11 +201,13 @@ test("leads the compact Back to the open screen's parent", (t) => {
   });
   const requested = (url) => {
     const events = [];
-    const owner = {
+    const owner = Object.assign(Object.create(workspace), {
       route: parseRoute(url),
+      mode: "tasks",
+      presentation: { taskDetailView: "conversation" },
       dispatchEvent: (event) => events.push(event),
-    };
-    workspace.requestParent.call(owner);
+    });
+    owner.requestParent();
     assert.equal(events.length, 1);
     assert.equal(events[0].type, "caffold:request-tasks-route");
     return events[0].detail.route;
@@ -222,6 +218,29 @@ test("leads the compact Back to the open screen's parent", (t) => {
     requested("/tasks/thread/git/log?sha=abcdef"),
     parseRoute("/tasks/thread/git/log"),
   );
+});
+
+test("a Task absence notice at a file address leads straight to the Tasks list", (t) => {
+  globalThis.window = { location: { origin: "http://caffold.test" } };
+  t.after(() => { delete globalThis.window; });
+  const route = parseRoute("/tasks/thread/review?file=sample.txt");
+  const events = [];
+  const owner = Object.assign(Object.create(workspace), {
+    mode: "tasks",
+    route,
+    presentation: { taskDetailView: "absence" },
+    dispatchEvent: (event) => events.push(event),
+  });
+
+  owner.syncRouteControls();
+  assert.equal(owner.showBack, true);
+  owner.requestParent();
+  assert.deepEqual(events[0].detail.route, parseRoute("/"));
+  assert.equal(owner.route, route);
+
+  owner.presentation.taskDetailView = "review";
+  owner.syncRouteControls();
+  assert.equal(owner.showBack, false);
 });
 
 test("composes the keyboard contexts of the shown workspace mode", () => {

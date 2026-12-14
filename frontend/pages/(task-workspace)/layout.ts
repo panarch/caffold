@@ -1015,12 +1015,23 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     `;
   }
 
+  // A missing or archived Task shows a single notice, even at a file URL.
+  // Its Back button leads to the list, as it does for a conversation.
+  private get routeForControls() {
+    return this.mode === "tasks" &&
+      this.presentation.taskDetailView === "absence"
+      ? { kind: "tasks" as const, threadId: this.route.threadId }
+      : this.route;
+  }
+
   private requestParent() {
     this.dispatchEvent(
       new CustomEvent<RequestTasksRouteDetail>("caffold:request-tasks-route", {
         bubbles: true,
         composed: true,
-        detail: { route: parentRoute(this.route) ?? { kind: "tasks" } },
+        detail: {
+          route: parentRoute(this.routeForControls) ?? { kind: "tasks" },
+        },
       }),
     );
   }
@@ -1276,8 +1287,15 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   }
 
   private updateChrome() {
+    this.syncPresentationState();
+    this.navigation.setMode(this.selectedTab);
+  }
+
+  private syncRouteControls() {
     const taskRoute =
-      this.mode === "tasks" || this.mode === "bots" ? this.route : null;
+      this.mode === "tasks" || this.mode === "bots"
+        ? this.routeForControls
+        : null;
     const target = taskRoute ? routeTarget(taskRoute) : null;
     const domain = routeDomain(taskRoute);
     // One Back stands at the top while the Task list is out of sight: a
@@ -1291,8 +1309,6 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
             ? target === "list" || this.backToLog
             : target !== "review-file"),
       );
-    this.syncPresentationState();
-    this.navigation.setMode(this.selectedTab);
   }
 
   private syncPresentationState() {
@@ -1319,6 +1335,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
       notesPicker: notes.notesPicker ?? "",
       settingsView: this.settingsWorkspace.dataset.settingsView ?? "list",
     };
+    this.syncRouteControls();
     this.syncNavigationPane();
   }
 

@@ -686,11 +686,17 @@ export class CaffoldTasksPage extends CaffoldElement {
 
   protected override updated() {
     const takeover = this.taskStoreRecoveryVisible();
+    const detailShown = !takeover && this.view === "detail";
+    const absent = detailShown && this.taskDetail()?.taskAbsent;
     const attributes = {
       tasksView: this.view,
       taskListState: this.taskListState,
-      taskDetailView: this.view === "detail" ? this.detailView : "conversation",
-      taskDetailPresentation: this.detailPresentation,
+      taskDetailView: absent
+        ? "absence"
+        : this.view === "detail"
+          ? this.detailView
+          : "conversation",
+      taskDetailPresentation: absent ? "reading" : this.detailPresentation,
     };
     for (const [name, value] of Object.entries(attributes)) {
       if (this.dataset[name] !== value) {
@@ -699,7 +705,6 @@ export class CaffoldTasksPage extends CaffoldElement {
     }
     // The corner controls stand on the Detail header, which the terminal can
     // give up, and which a phone gives up to an open file's heading.
-    const detailShown = !takeover && this.view === "detail";
     const headerHidden =
       detailShown && Boolean(this.taskDetail()?.headerHidden);
     if (this.hasAttribute("data-task-detail-header-hidden") !== headerHidden) {

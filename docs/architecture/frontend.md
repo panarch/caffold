@@ -506,7 +506,7 @@ update diagnostics from being copied.
 
 The service worker also validates finished-turn and waiting-Task Web Push
 payloads, presents system notifications in foreground and background states, and
-limits notification click navigation to canonical same-origin Task routes. It
+limits clicks to [same-origin Task and Bot routes](web-push-notifications.md#notification-privacy-and-navigation). It
 does not infer Task completion, a pending approval, or subscription state; those
 remain backend and Settings lifecycle responsibilities. The worker posts the
 validated route to the window it focuses, and that page applies it through the
@@ -1854,8 +1854,8 @@ resolution. It leaves native links without `target` when `parseLinkRoute`
 recognizes a root-relative path, including links to other conversations, Review,
 [Browser view](#browser-view), Notes, and Settings.
 The App Shell handles a click or Action Hint in the current document under
-the [History policy](navigation.md#history-policy). Resolved file links
-follow the same rule after Markdown turns them into Review paths. External
+the [History policy](navigation.md#history-policy). In Tasks, Markdown turns
+resolved local file links into Review paths. Bots show their labels as text. External
 web links and paths such as `/api/health` open in a new tab.
 
 Conversation Markdown keeps each block in a template until it has replaced the

@@ -46,6 +46,7 @@ import { TurnInterrupt } from "./turn-interrupt.js";
 interface ConversationOwner {
   pane(): CaffoldConversationPane | undefined | null;
   draw(): void;
+  acceptTask?(task: Task): boolean;
   received(detail: TaskDetail, error: unknown): void;
   reportAbsence(threadId: string, error: unknown): boolean;
   retry(): void;
@@ -245,6 +246,8 @@ export class ConversationState {
     } = {},
   ) {
     if (!this.isSelectedDetail(threadId, detail)) return false;
+    if (detail.task && this.owner.acceptTask?.(detail.task) === false)
+      return false;
     if (
       resetRevision &&
       !this.restartTaskBaseline(threadId, detail.eventRevision)

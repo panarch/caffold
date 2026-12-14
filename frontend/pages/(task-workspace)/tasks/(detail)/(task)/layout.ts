@@ -11,6 +11,7 @@ import {
   INCOMPLETE_TASK_ARCHIVE_CODE,
   pinTask,
   restoreTask,
+  TASK_ABSENCE,
   type Task,
   type TaskDetail,
   type TaskResponseError,
@@ -158,6 +159,11 @@ export class CaffoldTaskDetail extends CaffoldElement {
   private readonly conversation: ConversationState = new ConversationState({
     pane: () => this.conversationPane.value,
     draw: () => this.draw(),
+    acceptTask: (task) => {
+      if (!task.botId) return true;
+      this.detailSession.subjectGone(taskIdOf(task), TASK_ABSENCE.NOT_FOUND);
+      return false;
+    },
     received: (detail, error) => {
       this.detailLoadError = error ? taskResponseError(error) : null;
       this.loading = detail.syncState === "loading" && !this.detailLoadError;

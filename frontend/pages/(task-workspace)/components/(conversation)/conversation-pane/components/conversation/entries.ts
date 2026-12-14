@@ -185,8 +185,14 @@ export function conversationEntries(
   { controlsDisabled = false } = {},
 ): { entries: ConversationEntry[]; activeTurn: ActiveTurnStatus | null } {
   const filePathPresentationBase = effectiveTaskFileRoot(task);
+  // Local file links open Task Review. A Bot has no Review surface.
+  const canonical = dedupeCanonicalEvents(events);
   const conversationEvents = sortEventsChronologically(
-    dedupeCanonicalEvents(events),
+    task?.botId
+      ? canonical.map((event) =>
+          event.fileLinks?.length ? { ...event, fileLinks: [] } : event,
+        )
+      : canonical,
   );
   const groups = conversationGroups(conversationEvents);
   const liveStatusAvailable = !controlsDisabled;

@@ -320,14 +320,62 @@ test("a long bot name leaves room for controls and is readable in RTL", { tag: "
   await expect(info).toBeFocused();
 });
 
-test("an existing Task notification address opens the bot in Bots", { tag: "@server-changes" }, async ({
-  page,
-}) => {
-  await page.goto(`/tasks/${threadId}`);
+test("a Bot notification opens its Bot address above the Bots list", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("caffold-task-navigator")).toBeVisible();
+  await page.evaluate((route) => {
+    navigator.serviceWorker.dispatchEvent(new MessageEvent("message", {
+      data: { type: "caffold:notification-activation", route },
+    }));
+  }, `/bots/${botId}`);
   await emitTaskDetailBootstrap(page, detail);
   await expect(page).toHaveURL(`/bots/${botId}`);
   await expect(page.locator("caffold-bot-header")).toBeVisible();
-  await expect(page.locator("caffold-detail-header")).toBeHidden();
+  await page.goBack();
+  await expect(page).toHaveURL("/bots");
+  await page.goForward();
+  await expect(page).toHaveURL(`/bots/${botId}`);
+});
+
+test("a Bot conversation at a Task address stays in Tasks and reports a missing Task", { tag: "@server-changes" }, async ({ page }) => {
+  await page.goto(`/tasks/${threadId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  await expect(page.locator("caffold-task-absence")).toContainText("Task not found");
+  await expect(page).toHaveURL(`/tasks/${threadId}`);
+  await expect(page.locator('button[data-workspace-mode="tasks"]')).toHaveAttribute("aria-current", "");
+  await expect(page.locator("caffold-bot-header")).toBeHidden();
+});
+
+test("a saved invalid Review address leaves Tasks navigation available", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
+  const worker = { ...task, botId: undefined, threadId: "worker", title: "Regular Task" };
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({ json: activeTaskProjection([worker]) }),
+  );
+  const address = `/tasks/${threadId}/review?nav=files&view=source&file=sample.txt`;
+  await page.addInitScript((tasks) => {
+    sessionStorage.setItem("caffold:workspace-tab-routes", JSON.stringify({ tasks }));
+  }, address);
+  await page.goto("/bots");
+  const tasks = page.locator('button[data-workspace-mode="tasks"]');
+  if (testInfo.project.use.hasTouch) await tasks.tap();
+  else await tasks.click();
+  await emitTaskDetailBootstrap(page, detail);
+  await expect(page.locator("caffold-task-absence")).toContainText("Task not found");
+  await expect(page).toHaveURL(address);
+  await expect(tasks).toHaveAttribute("aria-current", "");
+  if (testInfo.project.name === "phone") {
+    await page.locator(".task-workspace-back").tap();
+    await expect(page).toHaveURL("/");
+  } else {
+    await expect(page.locator("caffold-task-navigator")).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL("/bots");
+    await page.goForward();
+    await emitTaskDetailBootstrap(page, detail);
+    await expect(page.locator("caffold-task-absence")).toContainText("Task not found");
+    await expect(page).toHaveURL(address);
+  }
+  await expect(page.locator('.task-row[data-thread-id="worker"]')).toBeVisible();
 });
 
 test("an empty Bots tab opens the composer and Back returns to the list", { tag: "@server-steady" }, async ({ page }) => {
@@ -435,6 +483,34 @@ test("a delegated Task link opens its conversation in the same document", { tag:
   await expect(page.getByRole("heading", { name: worker.title, exact: true })).toBeVisible();
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
   expect(context.pages()).toHaveLength(1);
+});
+
+test("a Bot shows a resolved local file as text and keeps Tasks reachable", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
+  const path = ".caffold/uploads/20261214-120000-abcd/sample.txt";
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, {
+    ...detail,
+    events: [event("answer", "assistant_message", 2000, {
+      phase: "final", text: `[Sample file](${path})`,
+    })],
+    fileLinks: [{
+      eventId: "answer", linkId: 0, target: path, status: "resolved",
+      path: `${task.cwdPath}/${path}`, taskRelativePath: path,
+    }],
+  });
+  const message = page.locator("caffold-bot-detail caffold-markdown");
+  await expect(message.getByText("Sample file", { exact: true })).toBeVisible();
+  await expect(message.locator("a")).toHaveCount(0);
+  if (testInfo.project.name === "phone") {
+    await page.locator(".task-workspace-back").tap();
+    await expect(page).toHaveURL("/bots");
+  }
+  const tasks = page.locator('button[data-workspace-mode="tasks"]');
+  if (testInfo.project.use.hasTouch) await tasks.tap();
+  else await tasks.click();
+  await expect(page).toHaveURL("/");
+  await expect(tasks).toHaveAttribute("aria-current", "");
+  await expect(page.getByRole("textbox", { name: "New task prompt" })).toBeVisible();
 });
 
 test("a Bot previews its local picture and follows a linked picture in the same tab", { tag: ["@server-changes", "@webkit"] }, async ({ page, context }) => {

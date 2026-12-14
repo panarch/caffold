@@ -1205,7 +1205,12 @@ async function showTaskNotification(
   if (!notice) {
     return;
   }
-  const route = taskRoute(notice.threadId);
+  const { threadId, botId } = payload;
+  if (threadId !== undefined && botId !== undefined) return;
+  const route =
+    botId === undefined
+      ? conversationRoute("tasks", threadId)
+      : conversationRoute("bots", botId);
   if (!route) {
     return;
   }
@@ -1218,7 +1223,7 @@ async function showTaskNotification(
     renotify: true,
     icon: "/icons/current/icon-192.png",
     badge: "/assets/icons/favicon-32.png",
-    data: { route, threadId: notice.threadId },
+    data: { route },
   };
   if (payload.displayLocale === "ar") {
     options.lang = "ar";
@@ -1339,12 +1344,10 @@ function pushCopy(locale: unknown) {
 }
 
 function readTerminalPayload(payload: NoticePayload) {
-  const threadId = typeof payload.threadId === "string" ? payload.threadId : "";
   const turnId = typeof payload.turnId === "string" ? payload.turnId : "";
   const taskName = safeTaskName(payload.taskName);
   const tag = typeof payload.tag === "string" ? payload.tag : "";
   if (
-    !safeTaskId(threadId) ||
     !safeTaskId(turnId) ||
     (payload.status !== "completed" &&
       payload.status !== "failed" &&
@@ -1360,7 +1363,6 @@ function readTerminalPayload(payload: NoticePayload) {
       ? readAnswerPreview(payload.answerPreview, payload.displayLocale)
       : null;
   return {
-    threadId,
     tag,
     title: taskName || "Caffold",
     body: preview ?? (taskName ? status : taskStatus),
@@ -1399,14 +1401,12 @@ function readAnswerPreview(answer: unknown, locale: unknown): string | null {
 // A Task stopped for a person. Which question it stopped on is not sent, so
 // the copy says only that one is waiting.
 function readActionRequiredPayload(payload: NoticePayload) {
-  const threadId = typeof payload.threadId === "string" ? payload.threadId : "";
   const taskName = safeTaskName(payload.taskName);
   const tag = typeof payload.tag === "string" ? payload.tag : "";
-  if (!safeTaskId(threadId) || !safeNotificationTag(tag) || taskName === null) {
+  if (!safeNotificationTag(tag) || taskName === null) {
     return null;
   }
   return {
-    threadId,
     tag,
     title: taskName || "Caffold",
     body: pushCopy(payload.displayLocale).approval,
@@ -1455,7 +1455,7 @@ async function openNotificationRoute(route: unknown): Promise<void> {
   }
 }
 
-// Caffold windows, the one already showing the Task first.
+// Prefer a window already showing the conversation.
 async function notificationTargets(route: string): Promise<WindowClient[]> {
   const windows = (
     await worker.clients.matchAll({
@@ -1464,8 +1464,8 @@ async function notificationTargets(route: string): Promise<WindowClient[]> {
     })
   ).filter((client) => sameOriginClient(client.url));
   return [
-    ...windows.filter((client) => clientShowsTask(client.url, route)),
-    ...windows.filter((client) => !clientShowsTask(client.url, route)),
+    ...windows.filter((client) => clientShowsConversation(client.url, route)),
+    ...windows.filter((client) => !clientShowsConversation(client.url, route)),
   ];
 }
 
@@ -1473,30 +1473,25 @@ function safeNotificationRoute(route: unknown): string {
   if (typeof route !== "string") {
     return "";
   }
-  let url: URL;
-  try {
-    url = new URL(route, worker.location.origin);
-  } catch {
-    return "";
-  }
-  if (url.origin !== worker.location.origin || url.search || url.hash) {
-    return "";
-  }
-  const match = url.pathname.match(/^\/tasks\/([^/]+)$/);
+  // Accept only the exact path the worker stores on the notification.
+  const match = route.match(/^\/(tasks|bots)\/([^/]+)$/);
   if (!match) {
     return "";
   }
-  let threadId: string;
   try {
-    threadId = decodeURIComponent(match[1]);
+    const path = conversationRoute(
+      match[1] === "bots" ? "bots" : "tasks",
+      decodeURIComponent(match[2]),
+    );
+    return path === route ? path : "";
   } catch {
     return "";
   }
-  return taskRoute(threadId);
 }
 
-function taskRoute(threadId: string): string {
-  return safeTaskId(threadId) ? `/tasks/${encodeURIComponent(threadId)}` : "";
+function conversationRoute(tab: "tasks" | "bots", id: unknown): string {
+  if (typeof id !== "string" || id === "new" || !safeTaskId(id)) return "";
+  return `/${tab}/${encodeURIComponent(id)}`;
 }
 
 function safeTaskId(value: string): boolean {
@@ -1506,6 +1501,7 @@ function safeTaskId(value: string): boolean {
     characters.length <= 256 &&
     value !== "." &&
     value !== ".." &&
+    !/\p{Surrogate}/u.test(value) &&
     !value.includes("/") &&
     !value.includes("\\") &&
     !characters.some((character) => isControlCharacter(character))
@@ -1517,7 +1513,7 @@ function isControlCharacter(character: string): boolean {
   return code <= 0x1f || (code >= 0x7f && code <= 0x9f);
 }
 
-function clientShowsTask(clientUrl: string, route: string): boolean {
+function clientShowsConversation(clientUrl: string, route: string): boolean {
   try {
     const url = new URL(clientUrl);
     return (
