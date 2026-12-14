@@ -75,10 +75,7 @@ impl GeneratedImageStore {
             return;
         };
         if let Ok(mut images) = self.images.write() {
-            images.insert(
-                (event.thread_id.clone(), observation.item_id.clone()),
-                source,
-            );
+            images.insert((event.task_id.clone(), observation.item_id.clone()), source);
         }
     }
 
@@ -252,7 +249,7 @@ mod tests {
         std::fs::write(&png_path, &bytes).expect("write generated image");
         let mut event = TaskEventRecord {
             id: "thread_1:turn_1:image_1".to_string(),
-            thread_id: "thread_1".to_string(),
+            task_id: "thread_1".to_string(),
             event_type: "generated_image".to_string(),
             summary: "Image generated".to_string(),
             payload: None,
@@ -300,7 +297,7 @@ mod tests {
         let store = GeneratedImageStore::new(None);
         store.observe(&TaskEventRecord {
             id: "event_1".to_string(),
-            thread_id: "thread_1".to_string(),
+            task_id: "thread_1".to_string(),
             event_type: "assistant_message".to_string(),
             summary: "Done".to_string(),
             payload: None,

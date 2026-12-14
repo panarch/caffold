@@ -21,18 +21,18 @@ test.beforeEach(async ({ page }) => {
 test("shows context compaction only while its lifecycle item is active", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const threadId = "thread_context_compaction_status";
+  const taskId = "thread_context_compaction_status";
   const turnId = "turn_context_compaction_status";
   const startedAtMs = Date.now() - 1_000;
   const task = activeTask({
-    threadId,
+    taskId,
     title: "Context compaction status",
     turnId,
     startedAtMs,
   });
   const turnStarted = turnEvent({
     id: "event_context_compaction_turn_started",
-    threadId,
+    taskId,
     turnId,
     type: "turn_started",
     anchorMs: startedAtMs,
@@ -42,12 +42,12 @@ test("shows context compaction only while its lifecycle item is active", { tag: 
 
   await routeTaskList(page, [task]);
   await page.route(
-    new RegExp(`/api/tasks/${threadId}(?:\\?|$)`),
+    new RegExp(`/api/tasks/${taskId}(?:\\?|$)`),
     (route) => route.fulfill({ json: initialDetail }),
   );
 
-  await page.goto(`/tasks/${threadId}`);
-  await emitTaskDetailBootstrap(page, { ...initialDetail, threadId });
+  await page.goto(`/tasks/${taskId}`);
+  await emitTaskDetailBootstrap(page, { ...initialDetail, taskId });
   const activeTurn = page.locator(".task-turn-active");
   const state = activeTurn.locator(".task-turn-active-state");
   await expect(state).toHaveText("Thinking");
@@ -55,7 +55,7 @@ test("shows context compaction only while its lifecycle item is active", { tag: 
 
   const compactionStarted = turnEvent({
     id: `${turnId}:context-compaction-1`,
-    threadId,
+    taskId,
     turnId,
     type: "context_compaction",
     anchorMs: startedAtMs + 1_000,
@@ -67,7 +67,7 @@ test("shows context compaction only while its lifecycle item is active", { tag: 
   const capsule = page.locator(
     '.task-event-status[data-event-type="context_compaction"] .task-event-capsule',
   );
-  await emitTaskEvent(page, threadId, compactionStarted, 2);
+  await emitTaskEvent(page, taskId, compactionStarted, 2);
   await expect(state).toHaveText("Compacting context…");
   await expect(state).toHaveAttribute("title", "Compacting context…");
   await expect(capsule).toHaveText("Compacting context");
@@ -81,7 +81,7 @@ test("shows context compaction only while its lifecycle item is active", { tag: 
       status: "completed",
     },
   };
-  await emitTaskEvent(page, threadId, compactionCompleted, 3);
+  await emitTaskEvent(page, taskId, compactionCompleted, 3);
   await expect(state).toHaveText("Thinking");
   await expect(state).toHaveAttribute("title", "Thinking");
   await expect(capsule).toHaveText("Context compacted");
@@ -95,17 +95,17 @@ test("shows context compaction only while its lifecycle item is active", { tag: 
 test("fits the state phrase to its words and ends a long one in an ellipsis", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const threadId = "thread_working_state_width";
+  const taskId = "thread_working_state_width";
   const turnId = "turn_working_state_width";
   const startedAtMs = Date.now() - 1_000;
-  const task = activeTask({ threadId, title: "Working state width", turnId, startedAtMs });
+  const task = activeTask({ taskId, title: "Working state width", turnId, startedAtMs });
   const detail = taskDetail(task, [], 1);
   await routeTaskList(page, [task]);
   await page.route(
-    new RegExp(`/api/tasks/${threadId}(?:\\?|$)`),
+    new RegExp(`/api/tasks/${taskId}(?:\\?|$)`),
     (route) => route.fulfill({ json: detail }),
   );
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, detail);
   const activeTurn = page.locator(".task-turn-active");
   const state = activeTurn.locator(".task-turn-active-state");
@@ -131,9 +131,9 @@ test("fits the state phrase to its words and ends a long one in an ellipsis", { 
   });
 
   const name = "Reading every archived Task history in this workspace ".repeat(6).trim();
-  await emitTaskEvent(page, threadId, turnEvent({
+  await emitTaskEvent(page, taskId, turnEvent({
     id: "long_tool_call",
-    threadId,
+    taskId,
     turnId,
     type: "tool_call",
     anchorMs: startedAtMs + 500,
@@ -146,18 +146,18 @@ test("fits the state phrase to its words and ends a long one in an ellipsis", { 
 test("keeps the working status in place as the new command row opens", { tag: ["@all-viewports", "@webkit"] }, async ({
   page,
 }, testInfo) => {
-  const threadId = "thread_working_status_during_command";
+  const taskId = "thread_working_status_during_command";
   const turnId = "turn_running_commands";
   const startedAtMs = Date.now() - 61_000;
   const task = activeTask({
-    threadId,
+    taskId,
     turnId,
     startedAtMs,
     title: "Running commands",
   });
   const prompt = turnEvent({
     id: "prompt",
-    threadId,
+    taskId,
     turnId,
     type: "user_message",
     anchorMs: startedAtMs,
@@ -165,7 +165,7 @@ test("keeps the working status in place as the new command row opens", { tag: ["
   });
   const first = turnEvent({
     id: "first",
-    threadId,
+    taskId,
     turnId,
     type: "command_execution",
     anchorMs: startedAtMs + 1,
@@ -174,10 +174,10 @@ test("keeps the working status in place as the new command row opens", { tag: ["
   const detail = taskDetail(task, [prompt, first], 1);
   await routeTaskList(page, [task]);
   await page.route(
-    new RegExp(`/api/tasks/${threadId}(?:\\?|$)`),
+    new RegExp(`/api/tasks/${taskId}(?:\\?|$)`),
     (route) => route.fulfill({ json: detail }),
   );
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, detail);
 
   const status = page.locator(".task-turn-active");
@@ -195,13 +195,13 @@ test("keeps the working status in place as the new command row opens", { tag: ["
   });
   const next = turnEvent({
     id: "next",
-    threadId,
+    taskId,
     turnId,
     type: "command_execution",
     anchorMs: startedAtMs + 2,
     payload: { itemId: "next", status: "inProgress", command: "pwd" },
   });
-  await emitTaskEvent(page, threadId, next, 2);
+  await emitTaskEvent(page, taskId, next, 2);
   const row = scroller.locator('[data-event-id="next"]');
   const sizes = await row.evaluate((node) => {
     const animation = node.getAnimations().find((effect) => effect.animationName === "conversation-row-open");
@@ -225,16 +225,16 @@ test("keeps the working status in place as the new command row opens", { tag: ["
 });
 
 test("reserves the working row while idle and reconnecting", { tag: ["@all-viewports", "@webkit"] }, async ({ page }) => {
-  const threadId = "thread_working_row_space";
+  const taskId = "thread_working_row_space";
   const turnId = "turn_working_row_space";
   const startedAtMs = Date.now();
-  const active = activeTask({ threadId, title: "Working row space", turnId, startedAtMs });
+  const active = activeTask({ taskId, title: "Working row space", turnId, startedAtMs });
   const idle = { ...active, ...canonicalTaskState("idle", { latestTurnStatus: "completed" }) };
-  const prompt = turnEvent({ id: "prompt", type: "user_message", threadId, turnId, anchorMs: startedAtMs,
+  const prompt = turnEvent({ id: "prompt", type: "user_message", taskId, turnId, anchorMs: startedAtMs,
     payload: { text: "A prompt above the working row.\n".repeat(75) } });
   const initial = taskDetail(idle, [prompt], 1);
   await routeTaskList(page, [idle]);
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, initial);
   const slot = page.locator(".task-turn-active");
   await expect(slot).toHaveAttribute("inert", "");
@@ -250,7 +250,7 @@ test("reserves the working row while idle and reconnecting", { tag: ["@all-viewp
   const atRest = await layout();
   expect(atRest.height).toBeGreaterThan(0);
 
-  await emitTaskSync(page, threadId, taskDetail(active, [prompt], 2), 2);
+  await emitTaskSync(page, taskId, taskDetail(active, [prompt], 2), 2);
   await expect(slot).toBeVisible();
   const working = await layout();
   expect(working.height).toBe(atRest.height);
@@ -266,7 +266,7 @@ test("reserves the working row while idle and reconnecting", { tag: ["@all-viewp
   expect(reconnecting.height).toBe(atRest.height);
   expect(Math.abs(reconnecting.promptBottom - atRest.promptBottom)).toBeLessThanOrEqual(1);
 
-  await emitTaskSync(page, threadId, taskDetail(idle, [prompt], 3), 3);
+  await emitTaskSync(page, taskId, taskDetail(idle, [prompt], 3), 3);
   await expect(slot).toBeHidden();
   const finished = await layout();
   expect(finished.height).toBe(atRest.height);
@@ -276,19 +276,19 @@ test("reserves the working row while idle and reconnecting", { tag: ["@all-viewp
 test("preserves the active turn and its state phrase until the turn changes", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const threadId = "thread_active_turn_identity";
+  const taskId = "thread_active_turn_identity";
   const firstTurnId = "turn_active_identity_first";
   const secondTurnId = "turn_active_identity_second";
   const startedAtMs = Date.now() - 1_500;
   const initialTask = activeTask({
-    threadId,
+    taskId,
     title: "Active turn identity",
     turnId: firstTurnId,
     startedAtMs,
   });
   const started = turnEvent({
     id: "event_turn_started",
-    threadId,
+    taskId,
     turnId: firstTurnId,
     type: "turn_started",
     anchorMs: startedAtMs,
@@ -298,14 +298,14 @@ test("preserves the active turn and its state phrase until the turn changes", { 
 
   await routeTaskList(page, [initialTask]);
   await page.route(
-    new RegExp(`/api/tasks/${threadId}(?:\\?|$)`),
+    new RegExp(`/api/tasks/${taskId}(?:\\?|$)`),
     (route) => route.fulfill({ json: initialDetail }),
   );
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, {
     ...initialDetail,
-    threadId,
+    taskId,
   });
   const activeTurn = page.locator(
     `.task-turn-active[data-turn-id="${firstTurnId}"]`,
@@ -319,7 +319,7 @@ test("preserves the active turn and its state phrase until the turn changes", { 
 
   expect(
     await page.evaluate(
-      ({ threadId, detail, element }) => {
+      ({ taskId, detail, element }) => {
         const observer = new MutationObserver(() => {});
         const options = {
           attributes: true,
@@ -333,12 +333,12 @@ test("preserves the active turn and its state phrase until the turn changes", { 
           options,
         );
         const source = window.__activeTurnEventSources.find((candidate) =>
-          candidate.url.includes(`/api/tasks/${threadId}/stream`),
+          candidate.url.includes(`/api/tasks/${taskId}/stream`),
         );
         if (!source) {
-          throw new Error(`Missing detail stream for ${threadId}`);
+          throw new Error(`Missing detail stream for ${taskId}`);
         }
-        source.emit("task-sync", { threadId, revision: 2, detail });
+        source.emit("task-sync", { taskId, revision: 2, detail });
         const mutationCount = observer.takeRecords().filter((mutation) => {
           const target =
             mutation.target.nodeType === Node.ELEMENT_NODE
@@ -350,7 +350,7 @@ test("preserves the active turn and its state phrase until the turn changes", { 
         return mutationCount;
       },
       {
-        threadId,
+        taskId,
         detail: taskDetail(initialTask, [started], 2),
         element: await activeTurn.elementHandle(),
       },
@@ -365,7 +365,7 @@ test("preserves the active turn and its state phrase until the turn changes", { 
 
   const command = turnEvent({
     id: "event_command_started",
-    threadId,
+    taskId,
     turnId: firstTurnId,
     type: "command_execution",
     anchorMs: startedAtMs + 2_000,
@@ -375,7 +375,7 @@ test("preserves the active turn and its state phrase until the turn changes", { 
       command: "cargo test",
     },
   });
-  await emitTaskEvent(page, threadId, command, 3);
+  await emitTaskEvent(page, taskId, command, 3);
   await expect(state).toHaveText("Running command");
   await expect(state).toHaveAttribute("title", "Running command");
   await expectActiveTurnIdentity(page, true);
@@ -383,7 +383,7 @@ test("preserves the active turn and its state phrase until the turn changes", { 
 
   const fileChange = turnEvent({
     id: "event_file_change_started",
-    threadId,
+    taskId,
     turnId: firstTurnId,
     type: "file_change",
     anchorMs: startedAtMs + 3_000,
@@ -403,7 +403,7 @@ test("preserves the active turn and its state phrase until the turn changes", { 
   };
   await emitTaskSync(
     page,
-    threadId,
+    taskId,
     taskDetail(canonicalTask, [started, command, fileChange], 4),
     4,
   );
@@ -425,7 +425,7 @@ test("preserves the active turn and its state phrase until the turn changes", { 
 
   const completed = turnEvent({
     id: "event_turn_completed",
-    threadId,
+    taskId,
     turnId: firstTurnId,
     type: "turn_completed",
     anchorMs: startedAtMs + 4_000,
@@ -439,7 +439,7 @@ test("preserves the active turn and its state phrase until the turn changes", { 
   };
   await emitTaskSync(
     page,
-    threadId,
+    taskId,
     taskDetail(
       completedTask,
       [started, command, fileChange, completed],
@@ -452,14 +452,14 @@ test("preserves the active turn and its state phrase until the turn changes", { 
 
   const secondStartedAtMs = Date.now();
   const secondTask = activeTask({
-    threadId,
+    taskId,
     title: "Active turn identity",
     turnId: secondTurnId,
     startedAtMs: secondStartedAtMs,
   });
   const secondStarted = turnEvent({
     id: "event_second_turn_started",
-    threadId,
+    taskId,
     turnId: secondTurnId,
     type: "turn_started",
     anchorMs: secondStartedAtMs,
@@ -467,7 +467,7 @@ test("preserves the active turn and its state phrase until the turn changes", { 
   });
   await emitTaskSync(
     page,
-    threadId,
+    taskId,
     taskDetail(
       secondTask,
       [started, command, fileChange, completed, secondStarted],
@@ -496,7 +496,7 @@ test("preserves the active turn and its state phrase until the turn changes", { 
   await rememberActiveTurnIdentity(page);
   const interrupted = turnEvent({
     id: "event_second_turn_interrupted",
-    threadId,
+    taskId,
     turnId: secondTurnId,
     type: "turn_completed",
     anchorMs: secondStartedAtMs + 1_000,
@@ -510,7 +510,7 @@ test("preserves the active turn and its state phrase until the turn changes", { 
   };
   await emitTaskSync(
     page,
-    threadId,
+    taskId,
     taskDetail(
       interruptedTask,
       [started, command, fileChange, completed, secondStarted, interrupted],
@@ -529,13 +529,13 @@ test("does not reuse active-turn state between tasks with the same turn id", { t
   const firstStartedAtMs = Date.now() - 5_000;
   const secondStartedAtMs = Date.now() - 1_000;
   const firstTask = activeTask({
-    threadId: "thread_active_turn_first",
+    taskId: "thread_active_turn_first",
     title: "First active task",
     turnId: sharedTurnId,
     startedAtMs: firstStartedAtMs,
   });
   const secondTask = activeTask({
-    threadId: "thread_active_turn_second",
+    taskId: "thread_active_turn_second",
     title: "Second active task",
     turnId: sharedTurnId,
     startedAtMs: secondStartedAtMs,
@@ -543,13 +543,13 @@ test("does not reuse active-turn state between tasks with the same turn id", { t
   });
   const details = new Map(
     [firstTask, secondTask].map((task) => [
-      task.threadId,
+      task.taskId,
       taskDetail(
         task,
         [
           turnEvent({
-            id: `${task.threadId}_started`,
-            threadId: task.threadId,
+            id: `${task.taskId}_started`,
+            taskId: task.taskId,
             turnId: sharedTurnId,
             type: "turn_started",
             anchorMs: task.activeTurn.startedAtMs,
@@ -565,25 +565,25 @@ test("does not reuse active-turn state between tasks with the same turn id", { t
   await page.route(
     /\/api\/tasks\/thread_active_turn_(?:first|second)(?:\?|$)/,
     (route) => {
-      const threadId = new URL(route.request().url()).pathname.split("/").at(-1);
-      return route.fulfill({ json: details.get(threadId) });
+      const taskId = new URL(route.request().url()).pathname.split("/").at(-1);
+      return route.fulfill({ json: details.get(taskId) });
     },
   );
 
-  await page.goto(`/tasks/${firstTask.threadId}`);
+  await page.goto(`/tasks/${firstTask.taskId}`);
   await emitTaskDetailBootstrap(page, {
-    ...details.get(firstTask.threadId),
-    threadId: firstTask.threadId,
+    ...details.get(firstTask.taskId),
+    taskId: firstTask.taskId,
   });
   const firstActiveTurn = page.locator(".task-turn-active");
   await expect(firstActiveTurn).toHaveAttribute(
     "data-conversation-entry-key",
-    `active-turn:${firstTask.threadId}:${sharedTurnId}`,
+    `active-turn:${firstTask.taskId}:${sharedTurnId}`,
   );
   await rememberActiveTurnIdentity(page);
 
   const secondTaskRow = page.locator(
-    `caffold-task-navigator .task-row[data-thread-id="${secondTask.threadId}"]`,
+    `caffold-task-navigator .task-row[data-task-id="${secondTask.taskId}"]`,
   );
   if (testInfo.project.name === "phone") {
     await page.getByRole("button", { name: "Back to tasks" }).click();
@@ -592,14 +592,14 @@ test("does not reuse active-turn state between tasks with the same turn id", { t
   await expect(secondTaskRow).toBeVisible();
   await secondTaskRow.click();
   await emitTaskDetailBootstrap(page, {
-    ...details.get(secondTask.threadId),
-    threadId: secondTask.threadId,
+    ...details.get(secondTask.taskId),
+    taskId: secondTask.taskId,
   });
-  await expect(page).toHaveURL(`/tasks/${secondTask.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${secondTask.taskId}`);
   const secondActiveTurn = page.locator(".task-turn-active");
   await expect(secondActiveTurn).toHaveAttribute(
     "data-conversation-entry-key",
-    `active-turn:${secondTask.threadId}:${sharedTurnId}`,
+    `active-turn:${secondTask.taskId}:${sharedTurnId}`,
   );
   await expect(secondActiveTurn).toHaveAttribute(
     "data-active-turn-started-ms",
@@ -619,15 +619,15 @@ test("does not reuse active-turn state between tasks with the same turn id", { t
 });
 
 function activeTask({
-  threadId,
+  taskId,
   title,
   turnId,
   startedAtMs,
   activeFlags = [],
 }) {
   return {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("active", {
       activeFlags,
       turnId,
@@ -650,7 +650,7 @@ function activeTask({
 
 function taskDetail(task, events, revision) {
   return {
-    threadId: task.threadId,
+    taskId: task.taskId,
     syncState: "ready",
     revision,
     eventRevision: revision,
@@ -663,10 +663,10 @@ function taskDetail(task, events, revision) {
   };
 }
 
-function turnEvent({ id, threadId, turnId, type, anchorMs, payload = {} }) {
+function turnEvent({ id, taskId, turnId, type, anchorMs, payload = {} }) {
   return {
     id,
-    threadId,
+    taskId,
     type,
     summary: type.replaceAll("_", " "),
     payload: { turnId, ...payload },
@@ -760,31 +760,31 @@ async function forgetActiveTurnAttachment(page) {
   });
 }
 
-async function emitTaskEvent(page, threadId, event, revision) {
-  await page.evaluate(({ threadId, event, revision }) => {
+async function emitTaskEvent(page, taskId, event, revision) {
+  await page.evaluate(({ taskId, event, revision }) => {
     const source = window.__activeTurnEventSources.find((candidate) =>
-      candidate.url.includes(`/api/tasks/${threadId}/stream`),
+      candidate.url.includes(`/api/tasks/${taskId}/stream`),
     );
     if (!source) {
-      throw new Error(`Missing detail stream for ${threadId}`);
+      throw new Error(`Missing detail stream for ${taskId}`);
     }
     source.emit("task-event", {
-      threadId,
+      taskId,
       revision,
       eventRevision: revision,
       event,
     });
-  }, { threadId, event, revision });
+  }, { taskId, event, revision });
 }
 
-async function emitTaskSync(page, threadId, detail, revision) {
-  await page.evaluate(({ threadId, detail, revision }) => {
+async function emitTaskSync(page, taskId, detail, revision) {
+  await page.evaluate(({ taskId, detail, revision }) => {
     const source = window.__activeTurnEventSources.find((candidate) =>
-      candidate.url.includes(`/api/tasks/${threadId}/stream`),
+      candidate.url.includes(`/api/tasks/${taskId}/stream`),
     );
     if (!source) {
-      throw new Error(`Missing detail stream for ${threadId}`);
+      throw new Error(`Missing detail stream for ${taskId}`);
     }
-    source.emit("task-sync", { threadId, revision, detail });
-  }, { threadId, detail, revision });
+    source.emit("task-sync", { taskId, revision, detail });
+  }, { taskId, detail, revision });
 }

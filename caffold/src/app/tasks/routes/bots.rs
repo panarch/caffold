@@ -227,7 +227,7 @@ mod tests {
         let record = created.detail.task.unwrap();
         let bot_id = record.bot_id.unwrap();
         assert_ne!(bot_id, id);
-        assert_eq!(record.thread_id, id);
+        assert_eq!(record.task_id, id);
         let row = active_record(&state.task_store, id).await.unwrap();
         let directory = state.lifecycle.bot_directory(&bot_id, &row).unwrap();
         assert!(directory.is_dir());
@@ -238,7 +238,7 @@ mod tests {
         );
         let list = list(State(state.clone())).await.unwrap().0;
         assert_eq!(list.len(), 1);
-        assert_eq!(list[0].thread_id, id);
+        assert_eq!(list[0].task_id, id);
         let regular = active_list::load_cached(state.fs.clone(), state.task_store.clone())
             .await
             .unwrap();
@@ -395,7 +395,7 @@ mod tests {
             "{result:?}"
         );
         assert!(dir.is_dir());
-        assert_eq!(list(State(state)).await.unwrap().0[0].thread_id, "bot");
+        assert_eq!(list(State(state)).await.unwrap().0[0].task_id, "bot");
     }
 
     #[tokio::test]
@@ -432,7 +432,7 @@ mod tests {
         assert!(result.is_err());
         assert!(dir.is_dir());
         assert_eq!(
-            list(State(state.clone())).await.unwrap().0[0].thread_id,
+            list(State(state.clone())).await.unwrap().0[0].task_id,
             "bot"
         );
 
@@ -612,7 +612,7 @@ mod tests {
         let added = bots.next().await.unwrap();
         let entry = &json!(added)["payload"][0];
         assert_eq!(entry["botId"], id);
-        assert_eq!(entry["threadId"], "thread");
+        assert_eq!(entry["taskId"], "thread");
         assert!(entry.get("cwd").is_none());
         assert!(entry.get("sectionId").is_none());
 
@@ -771,7 +771,7 @@ mod tests {
         ));
         assert!(active_record(&state.task_store, "task").await.is_ok());
         let before = list(State(state.clone())).await.unwrap().0;
-        assert_eq!(before[0].thread_id, "second");
+        assert_eq!(before[0].task_id, "second");
         let _ = reorder(
             State(state.clone()),
             Path(first_id.clone()),
@@ -782,8 +782,8 @@ mod tests {
         .await
         .unwrap();
         let after = list(State(state.clone())).await.unwrap().0;
-        assert_eq!(after[0].thread_id, "first");
-        assert_eq!(after[1].thread_id, "second");
+        assert_eq!(after[0].task_id, "first");
+        assert_eq!(after[1].task_id, "second");
         let invalid = reorder(
             State(state.clone()),
             Path("task".into()),

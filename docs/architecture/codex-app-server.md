@@ -543,7 +543,7 @@ before `thread/delete`. It holds the conversation's mutation lock throughout
 so a prompt cannot start between the idle check and deletion.
 
 For a Codex Task, permanent deletion is an explicit
-`DELETE /api/tasks/{thread_id}` mutation for locally archived Tasks only. It
+`DELETE /api/tasks/{task_id}` mutation for locally archived Tasks only. It
 calls app-server `thread/delete`, atomically
 removes the local archived membership and any managed-worktree ownership
 record, then clears Caffold's ephemeral per-thread resources. The operation
@@ -811,7 +811,7 @@ errors.
 The Tasks surface is a global list rather than a cwd filter. New Task inherits
 the selected Task's canonical repository root when available, then the
 bootstrap initial path. Section New uses its locally managed logical path.
-Task-scoped Git and GitHub routes carry `threadId` and derive
+Task-scoped Git and GitHub routes carry `taskId` and derive
 repository/worktree context from canonical Task state; Section routes carry a
 Managed Section ID and resolve the same shared surfaces from the navigator
 projection.

@@ -15,7 +15,7 @@ after(() => registry.restore());
 function conversationOwner({ entries, parts = {}, approvals = {}, ...rest }) {
   return Object.create(conversation, Object.getOwnPropertyDescriptors({
     active: true,
-    snapshot: { threadId: "thread-a", task: { threadId: "thread-a" } },
+    snapshot: { taskId: "thread-a", task: { taskId: "thread-a" } },
     shownEntries: entries,
     scrollerElement: { value: {} },
     history: { value: { id: "history" } },
@@ -113,7 +113,7 @@ test("offers its own Scroll surface and each part's while it shows a Task", () =
   owner.active = false;
   assert.deepEqual(ids(), []);
   owner.active = true;
-  owner.snapshot = { threadId: "thread-a", task: null };
+  owner.snapshot = { taskId: "thread-a", task: null };
   assert.deepEqual(ids(), []);
 });
 
@@ -198,13 +198,13 @@ test("forwards only the current direct history child's intent", () => {
   const intents = [];
   const owner = {
     active: true,
-    snapshot: { threadId: "a" },
+    snapshot: { taskId: "a" },
     olderHistory: () => child,
     dispatchIntent: (...intent) => intents.push(intent),
   };
-  const emit = (target, threadId, retry = false) =>
+  const emit = (target, taskId, retry = false) =>
     conversation.requestOlderHistory.call(owner, {
-      target, detail: { threadId, retry }, stopPropagation() {},
+      target, detail: { taskId, retry }, stopPropagation() {},
     });
   emit({}, "a");
   emit(child, "old-task");
@@ -226,15 +226,15 @@ test("forwards a suggested prompt only from a message it shows, while it can be 
   const intents = [];
   const owner = {
     active: true,
-    snapshot: { threadId: "thread-a", transportState: "live" },
+    snapshot: { taskId: "thread-a", transportState: "live" },
     conversationList: () => ({ contains: (node) => node === chips }),
     dispatchIntent: (...intent) => intents.push(intent),
   };
   let stopped = 0;
-  const emit = (target, threadId, prompt = "Do the next thing.") =>
+  const emit = (target, taskId, prompt = "Do the next thing.") =>
     conversation.sendSuggestedPrompt.call(owner, {
       target,
-      detail: { threadId, prompt },
+      detail: { taskId, prompt },
       stopPropagation() {
         stopped += 1;
       },
@@ -263,12 +263,12 @@ test("forwards approval intent only from the current Task's mounted card", () =>
   const intents = [];
   const owner = {
     active: true,
-    snapshot: { threadId: "thread-a", transportState: "live" },
+    snapshot: { taskId: "thread-a", transportState: "live" },
     approvalComponents: () => [card],
     dispatchIntent: (...intent) => intents.push(intent),
   };
-  const emit = (target, threadId) => conversation.sendApproval.call(owner, {
-    target, detail: { threadId, approvalId: card.approvalId, decision: "cancel" },
+  const emit = (target, taskId) => conversation.sendApproval.call(owner, {
+    target, detail: { taskId, approvalId: card.approvalId, decision: "cancel" },
     stopPropagation() {},
   });
   emit({}, "thread-a");

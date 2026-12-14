@@ -55,7 +55,7 @@ export function nextUploadDiscardNode(
 
 interface DiscardEntry {
   key: string;
-  threadId: string;
+  taskId: string;
   folder: string;
   node: UploadDiscardNode;
 }
@@ -67,7 +67,7 @@ export class UploadDiscards {
   ) => Promise<unknown>;
   private readonly folders = new Map<string, DiscardEntry>();
 
-  /** `discard(threadId, folder)` asks Caffold to remove one send's folder. */
+  /** `discard(taskId, folder)` asks Caffold to remove one send's folder. */
   constructor({
     discard,
   }: {
@@ -83,7 +83,7 @@ export class UploadDiscards {
     }
     const entry: DiscardEntry = {
       key,
-      threadId: taskId,
+      taskId,
       folder,
       node: SENDING,
     };
@@ -103,7 +103,7 @@ export class UploadDiscards {
   private async send(entry: DiscardEntry) {
     let event: UploadDiscardEvent = EVENT.ANSWERED;
     try {
-      await this.request(entry.threadId, entry.folder);
+      await this.request(entry.taskId, entry.folder);
     } catch (error) {
       event =
         Number((error as { status?: unknown } | null)?.status) > 0

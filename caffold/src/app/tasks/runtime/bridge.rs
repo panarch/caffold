@@ -678,7 +678,7 @@ mod tests {
         let delivery = deliveries.try_recv().unwrap();
         let payload: JsonValue = serde_json::from_slice(&delivery.payload).unwrap();
         assert_eq!(payload["botId"], "coordinator");
-        assert!(payload.get("threadId").is_none());
+        assert!(payload.get("taskId").is_none());
         assert_eq!(payload["answerPreview"], "Done");
     }
 
@@ -721,7 +721,7 @@ mod tests {
             );
             let delivery = deliveries.try_recv().unwrap();
             let payload: JsonValue = serde_json::from_slice(&delivery.payload).unwrap();
-            assert_eq!(payload["threadId"], "managed");
+            assert_eq!(payload["taskId"], "managed");
             assert!(payload.get("botId").is_none());
             assert_eq!(payload["status"], expected);
             assert_eq!(payload["taskName"], "Current task name");

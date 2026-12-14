@@ -276,7 +276,7 @@ test("composes the keyboard contexts of the shown workspace mode", () => {
 
 test("hands the Task switcher the navigator's own active Task snapshot", () => {
   const snapshot = {
-    rows: [{ task: { threadId: "one" }, sectionName: "caffold" }],
+    rows: [{ task: { taskId: "one" }, sectionName: "caffold" }],
     loaded: true,
   };
   let opened = null;
@@ -398,21 +398,21 @@ test("requests the switched Task and holds its focus target until the route open
     dispatchEvent: (event) => requested.push(event),
   };
 
-  workspace.openSwitchedTask.call(owner, { threadId: "one" });
+  workspace.openSwitchedTask.call(owner, { taskId: "one" });
   assert.deepEqual(requested[0].detail, {
-    route: { kind: "tasks", threadId: "one" }, switchedTask: true,
+    route: { kind: "tasks", taskId: "one" }, switchedTask: true,
   });
   assert.equal(owner.switchedTaskToFocus, "one");
   workspace.openSwitchedTask.call(owner, {
-    threadId: "two",
+    taskId: "two",
     recovery: true,
   });
-  workspace.openSwitchedTask.call(owner, { threadId: "" });
+  workspace.openSwitchedTask.call(owner, { taskId: "" });
   workspace.openSwitchedTask.call(owner);
 
   assert.equal(requested.length, 2);
   assert.deepEqual(requested[1].detail, {
-    route: { kind: "tasks", threadId: "two", recovery: true }, switchedTask: true,
+    route: { kind: "tasks", taskId: "two", recovery: true }, switchedTask: true,
   });
   assert.equal(owner.switchedTaskToFocus, "two");
 });
@@ -425,7 +425,7 @@ test("sends focus to the Task itself when no visible control opened it", () => {
     const owner = {
       isConnected: true,
       mode: "tasks",
-      route: { kind: "tasks", threadId: "one" },
+      route: { kind: "tasks", taskId: "one" },
       tasksPage: {
         focusActionHintDestination() {
           destinations += 1;

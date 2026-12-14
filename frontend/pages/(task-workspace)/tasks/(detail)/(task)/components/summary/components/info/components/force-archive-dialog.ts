@@ -69,7 +69,7 @@ export class CaffoldTaskForceArchiveDialog extends CaffoldElement {
         ${drawn(this.dialog)}
         danger
         .heading=${message(copy.discardChangesAndArchive)}
-        .keyboardId=${`force-archive:${this.target?.threadId ?? ""}`}
+        .keyboardId=${`force-archive:${this.target?.taskId ?? ""}`}
         @close=${this.handleClose}
       >
         <p slot="description" class="task-title">${this.target?.title ?? ""}</p>
@@ -117,7 +117,7 @@ export class CaffoldTaskForceArchiveDialog extends CaffoldElement {
             bubbles: true,
             composed: true,
             detail: {
-              threadId: target.threadId,
+              taskId: target.taskId,
               worktreeId: target.worktreeId,
             },
           },

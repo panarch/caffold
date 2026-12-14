@@ -7,7 +7,7 @@ use crate::task_store::{TaskStoreError, TaskStoreTables};
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::app) struct TaskReference {
-    thread_id: String,
+    task_id: String,
     #[serde(flatten)]
     state: TaskReferenceState,
 }
@@ -45,7 +45,7 @@ pub(in crate::app) fn task_reference(
         TaskReferenceState::Deleted
     };
     Ok(TaskReference {
-        thread_id: task_id.to_owned(),
+        task_id: task_id.to_owned(),
         state,
     })
 }

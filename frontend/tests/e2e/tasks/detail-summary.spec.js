@@ -37,10 +37,10 @@ test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
 });
 
-function summaryTask(threadId, title, rootPath, recencyMs) {
+function summaryTask(taskId, title, rootPath, recencyMs) {
   return {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title,
     preview: `${title} preview`,
@@ -64,7 +64,7 @@ function summaryTask(threadId, title, rootPath, recencyMs) {
 function summaryDetail(task, revision = 1, provider = "codex") {
   return {
     provider,
-    threadId: task.threadId,
+    taskId: task.taskId,
     syncState: "ready",
     revision,
     eventRevision: revision,
@@ -80,20 +80,20 @@ function summaryDetail(task, revision = 1, provider = "codex") {
   };
 }
 
-async function emitSummarySync(page, threadId, detail, reason) {
+async function emitSummarySync(page, taskId, detail, reason) {
   await page.evaluate(
-    ({ threadId, detail, reason }) => {
+    ({ taskId, detail, reason }) => {
       const source = window.__taskSummaryEventSources.find((candidate) =>
-        candidate.url.includes(`/api/tasks/${threadId}/stream`),
+        candidate.url.includes(`/api/tasks/${taskId}/stream`),
       );
       source.emit("task-sync", {
-        threadId,
+        taskId,
         revision: detail.revision,
         detail,
         reason,
       });
     },
-    { threadId, detail, reason },
+    { taskId, detail, reason },
   );
 }
 
@@ -158,7 +158,7 @@ async function installSummaryFixture(page, tasks) {
   );
   for (const task of tasks) {
     await page.route(
-      new RegExp(`/api/tasks/${task.threadId}(?:\\?|$)`),
+      new RegExp(`/api/tasks/${task.taskId}(?:\\?|$)`),
       (route) => route.fulfill({ json: summaryDetail(task) }),
     );
   }
@@ -167,16 +167,16 @@ async function installSummaryFixture(page, tasks) {
 test("keeps long Task titles clipped in the header and readable in Info", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
-  const threadId = "thread_summary_long_title";
+  const taskId = "thread_summary_long_title";
   const title =
     "Review the complete canonical Task title across desktop, foldable, and phone layouts while keeping every diagnostic value available without crowding the header controls";
   const task = {
-    ...summaryTask(threadId, title, "repo-long-title", 100),
+    ...summaryTask(taskId, title, "repo-long-title", 100),
     worktree: null,
   };
   await installSummaryFixture(page, [task]);
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const summary = page.locator("caffold-task-detail-summary");
   const heading = summary.locator(".task-detail-heading > h2");
@@ -212,7 +212,7 @@ test("keeps long Task titles clipped in the header and readable in Info", { tag:
   await expect(popover.locator('[data-task-info-field="status"]')).toHaveText("idle");
   await expect(popover.getByText("Task ID", { exact: true })).toBeVisible();
   await expect(popover.locator('[data-task-info-field="thread"]')).toHaveText(
-    threadId,
+    taskId,
   );
   // A folder outside Git reads as its name alone, with no branch.
   const location = popover.locator('[data-task-info-field="location"]');
@@ -246,11 +246,11 @@ test("keeps long Task titles clipped in the header and readable in Info", { tag:
 test("the view switch names each view beside its icon where the header has room and shows the icons alone where it is narrow", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
-  const threadId = "thread_summary_view_switch";
-  const task = summaryTask(threadId, "Add a dark theme to Settings", "repo-view-switch", 100);
+  const taskId = "thread_summary_view_switch";
+  const task = summaryTask(taskId, "Add a dark theme to Settings", "repo-view-switch", 100);
   await installSummaryFixture(page, [task]);
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const header = page.locator(".detail-layout-summary");
   const viewSwitch = header.locator("caffold-segmented-control[data-detail-view-switch]");
@@ -282,16 +282,16 @@ test("the view switch names each view beside its icon where the header has room 
 test("lays a phone's Task header out as the title between Back and Switch task over the view switch and the Task's buttons", { tag: "@phone" }, async ({
   page,
 }) => {
-  const threadId = "thread_summary_phone_rows";
+  const taskId = "thread_summary_phone_rows";
   const task = summaryTask(
-    threadId,
+    taskId,
     "Add a dark theme to Settings and keep the system choice by default",
     "repo-phone-rows",
     100,
   );
   await installSummaryFixture(page, [task]);
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const header = page.locator(".detail-layout-summary");
   const viewSwitch = header.locator("caffold-segmented-control[data-detail-view-switch]");
@@ -334,14 +334,14 @@ test("lays a phone's Task header out as the title between Back and Switch task o
 test("the view switch of a Task outside Git offers Review with its icon", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  const threadId = "thread_summary_view_switch_outside_git";
+  const taskId = "thread_summary_view_switch_outside_git";
   const task = {
-    ...summaryTask(threadId, "Draft the launch announcement", "launch", 100),
+    ...summaryTask(taskId, "Draft the launch announcement", "launch", 100),
     worktree: null,
   };
   await installSummaryFixture(page, [task]);
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const viewSwitch = page.locator(".detail-layout-summary caffold-segmented-control[data-detail-view-switch]");
   await expect(viewSwitch.locator("button")).toHaveText(["Conversation", "Review"]);
@@ -352,11 +352,11 @@ test("the view switch of a Task outside Git offers Review with its icon", { tag:
 test("keeps the Detail header on its own layer, apart from the layers of the screen under it", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  const threadId = "thread_summary_own_layer";
-  const task = summaryTask(threadId, "Add a dark theme to Settings", "repo-own-layer", 100);
+  const taskId = "thread_summary_own_layer";
+  const task = summaryTask(taskId, "Add a dark theme to Settings", "repo-own-layer", 100);
   await installSummaryFixture(page, [task]);
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const header = page.locator(".detail-layout-summary");
   await expect(header).toBeVisible();
@@ -366,11 +366,11 @@ test("keeps the Detail header on its own layer, apart from the layers of the scr
 test("shows the config directory a Claude Task runs under in Task details", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
-  const threadId = "thread_summary_claude_config_dir";
+  const taskId = "thread_summary_claude_config_dir";
   const configDir =
     "/Users/someone/Library/Application Support/Claude Accounts/work-account-with-a-long-name/.claude";
   const task = {
-    ...summaryTask(threadId, "Work account Task", "repo-claude", 100),
+    ...summaryTask(taskId, "Work account Task", "repo-claude", 100),
     worktree: null,
     claudeConfigDir: configDir,
   };
@@ -382,11 +382,11 @@ test("shows the config directory a Claude Task runs under in Task details", { ta
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: summaryDetail(task, 1, "claude") }),
   );
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task, 1, "claude"));
   const summary = page.locator("caffold-task-detail-summary");
   await summary.getByRole("button", { name: /Task details/ }).click();
@@ -435,9 +435,9 @@ const WORKTREE_ROOT =
   "Users/me/Library/Application Support/Caffold/data/worktrees/1737fabc-38e0-4dee-8d60-d875e0cc5f31";
 const LONG_BRANCH = "try-ai-text-detectors-on-every-review-surface-before-release";
 
-function worktreeTask(threadId) {
+function worktreeTask(taskId) {
   return {
-    ...summaryTask(threadId, "Try the AI text detectors", WORKTREE_ROOT, 100),
+    ...summaryTask(taskId, "Try the AI text detectors", WORKTREE_ROOT, 100),
     cwd: `/${WORKTREE_ROOT}/frontend`,
     cwdPath: `${WORKTREE_ROOT}/frontend`,
     relativeCwd: "frontend",
@@ -469,7 +469,7 @@ test("keeps Task details one width, wrapping a long branch and long paths inside
   await serveFromFilesystemRoot(page);
   await installSummaryFixture(page, [task]);
 
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const summary = page.locator("caffold-task-detail-summary");
   await summary.getByRole("button", { name: /Task details/ }).click();
@@ -595,7 +595,7 @@ test("unfolds the paths from the location line and copies each value, folding ag
   await serveFromFilesystemRoot(page);
   await installSummaryFixture(page, [task]);
 
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const summary = page.locator("caffold-task-detail-summary");
   const detailsButton = summary.getByRole("button", { name: /Task details/ });
@@ -625,7 +625,7 @@ test("unfolds the paths from the location line and copies each value, folding ag
   await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("en"));
   await popover.getByRole("button", { name: "Copy Task ID" }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(
-    task.threadId,
+    task.taskId,
   );
 
   await page.keyboard.press("Escape");
@@ -641,7 +641,7 @@ test("reaches the location line and each Copy from the keyboard inside Task deta
   const task = worktreeTask("thread_summary_location_keys");
   await installSummaryFixture(page, [task]);
 
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   await activateActionHintIntoPopover(page, /Task details, idle$/);
   const popover = page.locator("caffold-task-detail-summary .task-detail-popover");
@@ -669,7 +669,7 @@ test("aligns the browser link with Pin and Archive in Task details", { tag: ["@a
   const task = summaryTask("thread_summary_browser_rows", "Browser actions", "repo-browser", 100);
   await installSummaryFixture(page, [task]);
 
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, { ...summaryDetail(task), browserPrepared: true });
   const summary = page.locator("caffold-task-detail-summary");
   await summary.getByRole("button", { name: /Task details/ }).click();
@@ -707,7 +707,7 @@ test("aligns the browser link with Pin and Archive in Task details", { tag: ["@a
 
   const link = actions.getByRole("link", { name: "Browser view", exact: true });
   await expect(link).toHaveAccessibleDescription("Watch this Task's current browser tab.");
-  await expect(link).toHaveAttribute("href", `/tasks/${task.threadId}/browser`);
+  await expect(link).toHaveAttribute("href", `/tasks/${task.taskId}/browser`);
   expect(await rowLayout(link)).toEqual(pinLayout);
   await expect(actions.locator('[data-task-info-action="pin"] + a')).toHaveAttribute(
     "data-task-info-action", "view-browser",
@@ -725,7 +725,7 @@ test("puts each action's badge on the action's icon, clear of its label", { tag:
   const task = summaryTask("thread_summary_action_badges", "Action badges", "repo-badges", 100);
   await installSummaryFixture(page, [task]);
 
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, { ...summaryDetail(task), browserPrepared: true });
   const popover = page.locator("caffold-task-detail-summary .task-detail-popover");
   await page.getByRole("button", { name: /Task details, idle$/ }).press("Enter");
@@ -767,11 +767,11 @@ test("puts each action's badge on the action's icon, clear of its label", { tag:
 test("keeps the task info leaf and popover stable across canonical sync", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
-  const threadId = "thread_summary_stable";
-  const task = summaryTask(threadId, "Stable summary", "repo-stable", 100);
+  const taskId = "thread_summary_stable";
+  const task = summaryTask(taskId, "Stable summary", "repo-stable", 100);
   await installSummaryFixture(page, [task]);
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const summary = page.locator("caffold-task-detail-summary");
   const detailHeader = page.locator(".detail-layout-summary");
@@ -815,7 +815,7 @@ test("keeps the task info leaf and popover stable across canonical sync", { tag:
   };
   await emitSummarySync(
     page,
-    threadId,
+    taskId,
     summaryDetail(activeTask, 2),
     "summary-state-update",
   );
@@ -897,14 +897,14 @@ test("offers Git and GitHub from the listed Section before Task details arrive",
   const heldReads = [];
   await page.route(/\/api\/tasks\/thread_summary_(?:repository|folder)(?:\?|$)/, (route) => {
     const task = [repositoryTask, folderTask].find((candidate) =>
-      route.request().url().includes(candidate.threadId));
-    if (handedOver.has(task.threadId)) {
+      route.request().url().includes(candidate.taskId));
+    if (handedOver.has(task.taskId)) {
       return route.fulfill({ json: summaryDetail(task) });
     }
     heldReads.push({ route, task });
   });
   const handOverDetails = async (task) => {
-    handedOver.add(task.threadId);
+    handedOver.add(task.taskId);
     for (const read of heldReads.filter((held) => held.task === task)) {
       await read.route.fulfill({ json: summaryDetail(task) });
     }
@@ -921,7 +921,7 @@ test("offers Git and GitHub from the listed Section before Task details arrive",
   const headerHeight = () =>
     header.evaluate((element) => element.getBoundingClientRect().height);
 
-  await page.goto(`/tasks/${repositoryTask.threadId}`);
+  await page.goto(`/tasks/${repositoryTask.taskId}`);
   await expect(heading).toHaveText("Repository work");
   await expect(viewSwitch).toBeHidden();
   await expect(gitButton).toBeVisible();
@@ -936,7 +936,7 @@ test("offers Git and GitHub from the listed Section before Task details arrive",
   expect(await headerHeight()).toBe(repositoryHeightBeforeDetails);
   await captureReviewScreenshot(page, testInfo, "tasks-header-repository");
 
-  await page.goto(`/tasks/${folderTask.threadId}`);
+  await page.goto(`/tasks/${folderTask.taskId}`);
   await expect(heading).toHaveText("Folder work");
   await expect(viewSwitch).toBeHidden();
   await expect(git).toBeHidden();
@@ -953,7 +953,7 @@ test("offers Git and GitHub from the listed Section before Task details arrive",
 test("keeps Git menu names on one line when the language changes or an icon is missing", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
   const task = summaryTask("thread_git_menu", "Repository task", "repo-menu", 100);
   await installSummaryFixture(page, [task]);
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const git = page.locator("caffold-task-detail-git");
   await git.getByRole("button", { name: "Open Git and GitHub" }).click();
@@ -1072,7 +1072,7 @@ test("updates Fork and Archive in the open Task details as background work ends"
     backgroundBlocksArchive: true,
   };
   await installSummaryFixture(page, [task]);
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task, 1, "muse"));
   const summary = page.locator("caffold-task-detail-summary");
   await summary.getByRole("button", { name: /Task details/ }).click();
@@ -1081,8 +1081,8 @@ test("updates Fork and Archive in the open Task details as background work ends"
   await expect(fork).toBeDisabled();
   await expect(archive).toBeDisabled();
 
-  const idle = summaryTask(task.threadId, task.title, "project", 100);
-  await emitSummarySync(page, task.threadId, summaryDetail(idle, 2, "muse"), "state");
+  const idle = summaryTask(task.taskId, task.title, "project", 100);
+  await emitSummarySync(page, task.taskId, summaryDetail(idle, 2, "muse"), "state");
   await expect(fork).toBeEnabled();
   await expect(archive).toBeEnabled();
 });
@@ -1093,7 +1093,7 @@ test("background work can block Fork without blocking Archive", { tag: "@server-
     backgroundWork: true,
   };
   await installSummaryFixture(page, [task]);
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task, 1, "claude"));
   const summary = page.locator("caffold-task-detail-summary");
   await summary.getByRole("button", { name: /Task details/ }).click();
@@ -1105,15 +1105,15 @@ for (const provider of ["codex", "claude", "grok", "antigravity", "copilot", "mu
 test(`forks an idle ${provider} Task into a chosen folder and opens the distinct child`, { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const sourceThreadId = "thread_summary_fork_source";
-  const childThreadId = "thread_summary_fork_child";
+  const sourceTaskId = "thread_summary_fork_source";
+  const childTaskId = "thread_summary_fork_child";
   const rootPath = "repo-fork";
   const source = {
-    ...summaryTask(sourceThreadId, "Source task", rootPath, 100),
+    ...summaryTask(sourceTaskId, "Source task", rootPath, 100),
     worktree: null,
   };
   const child = {
-    ...summaryTask(childThreadId, "Fork of Source task", `${rootPath}/other`, 101),
+    ...summaryTask(childTaskId, "Fork of Source task", `${rootPath}/other`, 101),
     worktree: null,
   };
   const childDetail = { ...summaryDetail(child), provider };
@@ -1124,7 +1124,7 @@ test(`forks an idle ${provider} Task into a chosen folder and opens the distinct
       repository: false,
     },
     beforeSectionId: "fixture-section-1",
-    beforeThreadId: null,
+    beforeTaskId: null,
   });
   let releaseFork;
   const forkGate = new Promise((resolve) => {
@@ -1140,7 +1140,7 @@ test(`forks an idle ${provider} Task into a chosen folder and opens the distinct
     [rootPath]: ["docs", "other"],
     [`${rootPath}/other`]: [],
   });
-  await page.route(`**/api/tasks/${sourceThreadId}/fork`, async (route) => {
+  await page.route(`**/api/tasks/${sourceTaskId}/fork`, async (route) => {
     expect(route.request().method()).toBe("POST");
     forkBodies.push(route.request().postDataJSON());
     observeFork();
@@ -1148,11 +1148,11 @@ test(`forks an idle ${provider} Task into a chosen folder and opens the distinct
     await route.fulfill({ json: childFork });
   });
   await page.route(
-    new RegExp(`/api/tasks/${childThreadId}(?:\\?|$)`),
+    new RegExp(`/api/tasks/${childTaskId}(?:\\?|$)`),
     (route) => route.fulfill({ json: childDetail }),
   );
 
-  await page.goto(`/tasks/${sourceThreadId}`);
+  await page.goto(`/tasks/${sourceTaskId}`);
   await emitTaskDetailBootstrap(page, { ...summaryDetail(source), provider });
   const summary = page.locator("caffold-task-detail-summary");
   await activateActionHintIntoPopover(page, /Task details, idle$/);
@@ -1196,7 +1196,7 @@ test(`forks an idle ${provider} Task into a chosen folder and opens the distinct
   await expect(dialog).toBeVisible();
   releaseFork();
 
-  await expect(page).toHaveURL(new RegExp(`/tasks/${childThreadId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${childTaskId}$`));
   await expect(dialog).toBeHidden();
   await expect(page.locator("caffold-task-detail-summary .task-detail-heading > h2")).toHaveText(
     "Fork of Source task",
@@ -1238,7 +1238,7 @@ test("the fork dialog keeps its size from opening while folders are browsed and 
     { hold: new Map([[rootPath, firstFolders]]) },
   );
 
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const dialog = await openForkDialog(page);
   const size = () =>
@@ -1351,11 +1351,11 @@ test("pins and unpins the open Task, holding the button until the list reads it 
       state.order = [target, ...state.order];
     }
     await route.fulfill({
-      json: { threadId: target.threadId, pinned: action === "pin", changed: true },
+      json: { taskId: target.taskId, pinned: action === "pin", changed: true },
     });
   });
 
-  await page.goto(`/tasks/${target.threadId}`);
+  await page.goto(`/tasks/${target.taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(target));
   const summary = page.locator("caffold-task-detail-summary");
   await summary.getByRole("button", { name: /Task details/ }).click();
@@ -1428,7 +1428,7 @@ test("holds the other Task actions while Archive runs, and frees them when Archi
   const archiveGate = new Promise((resolve) => {
     refuseArchive = resolve;
   });
-  await page.route(`**/api/tasks/${task.threadId}/archive`, async (route) => {
+  await page.route(`**/api/tasks/${task.taskId}/archive`, async (route) => {
     observeArchive();
     await archiveGate;
     await route.fulfill({
@@ -1444,7 +1444,7 @@ test("holds the other Task actions while Archive runs, and frees them when Archi
     });
   });
 
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, { ...summaryDetail(task), browserPrepared: true });
   const summary = page.locator("caffold-task-detail-summary");
   await summary.getByRole("button", { name: /Task details/ }).click();
@@ -1471,7 +1471,7 @@ test("holds the other Task actions while Archive runs, and frees them when Archi
 
   refuseArchive();
   await expect(row("force-archive")).toBeVisible();
-  await expect(browser).toHaveAttribute("href", `/tasks/${task.threadId}/browser`);
+  await expect(browser).toHaveAttribute("href", `/tasks/${task.taskId}/browser`);
   await expect(row("pin")).toBeEnabled();
   await expect(description("pin")).toHaveText(
     "Keep it at the top of the Task list.",
@@ -1487,7 +1487,7 @@ test("a reopened Task confirms the current worktree even when its previous archi
   task.worktree.linked = true;
   const other = summaryTask("archive_other", "Other Task", "repo-other", 200);
   await installSummaryFixture(page, [task, other]);
-  const archiveUrl = `/api/tasks/${task.threadId}/archive`;
+  const archiveUrl = `/api/tasks/${task.taskId}/archive`;
   const firstRequest = Promise.withResolvers();
   const releaseFirst = Promise.withResolvers();
   let normalRequests = 0;
@@ -1513,7 +1513,7 @@ test("a reopened Task confirms the current worktree even when its previous archi
       code: "task_active", message: "Finish or stop the running Task before archiving it.",
     } } });
   });
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const info = page.getByRole("button", { name: /^Task details/ });
   const actions = page.locator("caffold-task-detail-info-actions");
@@ -1525,9 +1525,9 @@ test("a reopened Task confirms the current worktree even when its previous archi
     detail.archiveSelectedTask(),
   );
   await firstRequest.promise;
-  await page.locator(`.task-row[data-thread-id="${other.threadId}"]`).click();
+  await page.locator(`.task-row[data-task-id="${other.taskId}"]`).click();
   await emitTaskDetailBootstrap(page, summaryDetail(other));
-  await page.locator(`.task-row[data-thread-id="${task.threadId}"]`).click();
+  await page.locator(`.task-row[data-task-id="${task.taskId}"]`).click();
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   await info.click();
   await archive.click();
@@ -1552,12 +1552,12 @@ test("offers Open forked task in the fork dialog when the creation response repo
   await installSummaryFixture(page, [task]);
   await installFolders(page, { repo: [] });
   let requests = 0;
-  await page.route(`**/api/tasks/${task.threadId}/fork`, route => {
+  await page.route(`**/api/tasks/${task.taskId}/fork`, route => {
     requests++;
-    return route.fulfill({status:409,json:{error:{code:"task_fork_created",message:"The fork was created; details are temporarily unavailable.",createdTaskId:child.threadId}}});
+    return route.fulfill({status:409,json:{error:{code:"task_fork_created",message:"The fork was created; details are temporarily unavailable.",createdTaskId:child.taskId}}});
   });
-  await page.route(`**/api/tasks/${child.threadId}`, route => route.fulfill({json:summaryDetail(child)}));
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.route(`**/api/tasks/${child.taskId}`, route => route.fulfill({json:summaryDetail(child)}));
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const dialog = await openForkDialog(page);
   const submit = dialog.locator('[data-task-fork-action="fork"]');
@@ -1565,12 +1565,12 @@ test("offers Open forked task in the fork dialog when the creation response repo
   const error = dialog.locator(".error");
   await expect(error).toHaveText("The fork was created; details are temporarily unavailable.");
   const open = dialog.getByRole("link", { name: "Open forked task" });
-  await expect(open).toHaveAttribute("href", `/tasks/${child.threadId}`);
+  await expect(open).toHaveAttribute("href", `/tasks/${child.taskId}`);
   // Fork stays in its place, dimmed, so nothing forks again.
   await expect(submit).toBeDisabled();
   await expect(submit).toHaveText("Fork task");
   await open.click();
-  await expect(page).toHaveURL(new RegExp(`/tasks/${child.threadId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${child.taskId}$`));
   expect(requests).toBe(1);
 });
 
@@ -1590,22 +1590,22 @@ test("opens the fork it made when the screen could not open it, without forking 
   let requests = 0;
   await installSummaryFixture(page, [source]);
   await installFolders(page, { [rootPath]: [] });
-  await page.route(`**/api/tasks/${source.threadId}/fork`, (route) => {
+  await page.route(`**/api/tasks/${source.taskId}/fork`, (route) => {
     requests += 1;
     return route.fulfill({
       json: createdTaskResponse(childDetail, {
         section: { id: "fixture-section-1", name: rootPath, repository: false },
         beforeSectionId: null,
-        beforeThreadId: source.threadId,
+        beforeTaskId: source.taskId,
       }),
     });
   });
   await page.route(
-    new RegExp(`/api/tasks/${child.threadId}(?:\\?|$)`),
+    new RegExp(`/api/tasks/${child.taskId}(?:\\?|$)`),
     (route) => route.fulfill({ json: childDetail }),
   );
 
-  await page.goto(`/tasks/${source.threadId}`);
+  await page.goto(`/tasks/${source.taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(source));
   // Nothing takes up the created Task while this holds the handoff, as when
   // the Task screen cannot open it.
@@ -1631,7 +1631,7 @@ test("opens the fork it made when the screen could not open it, without forking 
     window.holdTaskHandoff = false;
   });
   await submit.click();
-  await expect(page).toHaveURL(new RegExp(`/tasks/${child.threadId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${child.taskId}$`));
   await expect(dialog).toBeHidden();
   expect(requests).toBe(1);
 });
@@ -1658,7 +1658,7 @@ test("Task details follow-up buttons place a small icon before the label, all at
   const { taskScenario } = await openCompletedTaskForReview(page);
   // An Archive refused over the worktree's changes hangs Discard changes and
   // archive under Archive.
-  await page.route(`**/api/tasks/${taskScenario.threadId}/archive`, (route) =>
+  await page.route(`**/api/tasks/${taskScenario.taskId}/archive`, (route) =>
     route.fulfill({
       status: 409,
       json: {
@@ -1705,14 +1705,14 @@ test("Task details follow-up buttons place a small icon before the label, all at
 test("keeps the source selected and shows a fork failure in the dialog", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  const threadId = "thread_summary_fork_failure";
+  const taskId = "thread_summary_fork_failure";
   const task = {
-    ...summaryTask(threadId, "Fork failure", "repo-fork-failure", 100),
+    ...summaryTask(taskId, "Fork failure", "repo-fork-failure", 100),
     worktree: null,
   };
   await installSummaryFixture(page, [task]);
   await installFolders(page, { "repo-fork-failure": [] });
-  await page.route(`**/api/tasks/${threadId}/fork`, (route) =>
+  await page.route(`**/api/tasks/${taskId}/fork`, (route) =>
     route.fulfill({
       status: 409,
       json: {
@@ -1724,7 +1724,7 @@ test("keeps the source selected and shows a fork failure in the dialog", { tag: 
     }),
   );
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const dialog = await openForkDialog(page);
   const submit = dialog.locator('[data-task-fork-action="fork"]');
@@ -1733,7 +1733,7 @@ test("keeps the source selected and shows a fork failure in the dialog", { tag: 
   await expect(dialog.locator(".error")).toHaveText(
     "The source Task changed while Codex was forking it.",
   );
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
   await expect(submit).toBeEnabled();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
@@ -1746,7 +1746,7 @@ test("cancels Fork from the Review header by keyboard and returns focus to Task 
   };
   await installSummaryFixture(page, [task]);
   await installFolders(page, { "repo-fork-review": [] });
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   await page.getByRole("button", { name: "Review", exact: true }).click();
   const review = page.locator("caffold-task-review");
@@ -1770,13 +1770,13 @@ test("shows a missing source reported by Fork in place of the Task", { tag: "@se
   const task = summaryTask("gone_fork_source", "Missing fork source", "repo-fork-missing", 100);
   await installSummaryFixture(page, [task]);
   await installFolders(page, { "repo-fork-missing": [] });
-  await page.route(`**/api/tasks/${task.threadId}/fork`, (route) =>
+  await page.route(`**/api/tasks/${task.taskId}/fork`, (route) =>
     route.fulfill({
       status: 404,
       json: { error: { code: "task_not_found", message: "Source Task is gone." } },
     }),
   );
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const dialog = await openForkDialog(page);
   await dialog.getByRole("button", { name: "Fork task", exact: true }).click();
@@ -1787,16 +1787,16 @@ test("shows a missing source reported by Fork in place of the Task", { tag: "@se
 test("uses light-dismiss review popovers and preserves them across same-Task sync", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
-  const threadId = "thread_summary_review_popovers";
+  const taskId = "thread_summary_review_popovers";
   const task = summaryTask(
-    threadId,
+    taskId,
     "Stable review popovers",
     "repo-review-popovers",
     100,
   );
   await installSummaryFixture(page, [task]);
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const summary = page.locator("caffold-task-detail-summary");
   const detailHeader = page.locator(".detail-layout-summary");
@@ -1859,7 +1859,7 @@ test("uses light-dismiss review popovers and preserves them across same-Task syn
   };
   await emitSummarySync(
     page,
-    threadId,
+    taskId,
     summaryDetail(renamedTask, 2),
     "review-popover-update",
   );
@@ -1908,7 +1908,7 @@ test("uses light-dismiss review popovers and preserves them across same-Task syn
 
   await gitTrigger.click();
   await emitSummarySync(
-    page, threadId, summaryDetail({ ...renamedTask, worktree: null }, 3),
+    page, taskId, summaryDetail({ ...renamedTask, worktree: null }, 3),
     "repository-removed",
   );
   await expect(gitTrigger).toBeHidden();
@@ -1932,18 +1932,18 @@ test("closes the repository menu when the keyboard selects another Task in the s
   const first = summaryTask("thread_first", "First task", "shared-repo", 100);
   const second = summaryTask("thread_second", "Second task", "shared-repo", 200);
   await installSummaryFixture(page, [first, second]);
-  await page.goto(`/tasks/${first.threadId}`);
+  await page.goto(`/tasks/${first.taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(first));
   const header = page.locator(".detail-layout-summary");
   const trigger = header.getByRole("button", { name: "Open Git and GitHub" });
   const menu = header.getByRole("group", { name: "Git and GitHub actions" });
   await trigger.click();
   await expect(menu).toBeVisible();
-  const otherTask = page.locator(`.task-row[data-thread-id="${second.threadId}"]`);
+  const otherTask = page.locator(`.task-row[data-task-id="${second.taskId}"]`);
   await otherTask.focus();
   await expect(menu).toBeVisible();
   await otherTask.press("Enter");
-  await expect(page).toHaveURL(`/tasks/${second.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${second.taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(second));
   await expect(trigger).toBeEnabled();
   await expect(menu).toBeHidden();
@@ -2007,7 +2007,7 @@ test("draws the repository menu as the Task list actions menu draws its items", 
   await page.keyboard.press("Escape");
   await expect(tasksMenu).toBeHidden();
 
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const header = page.locator(".detail-layout-summary");
   await header.getByRole("button", { name: "Open Git and GitHub" }).click();
@@ -2019,9 +2019,9 @@ test("draws the repository menu as the Task list actions menu draws its items", 
 test("keeps the task info spinner stable across equivalent detail activity", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const threadId = "thread_summary_spinner_equivalent";
+  const taskId = "thread_summary_spinner_equivalent";
   const task = {
-    ...summaryTask(threadId, "Stable info spinner", "repo-spinner", 100),
+    ...summaryTask(taskId, "Stable info spinner", "repo-spinner", 100),
     ...canonicalTaskState("active", {
       turnId: "turn_summary_spinner_equivalent",
       latestTurnStatus: "inProgress",
@@ -2030,7 +2030,7 @@ test("keeps the task info spinner stable across equivalent detail activity", { t
   };
   await installSummaryFixture(page, [task]);
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const infoButton = page.locator(
     "caffold-task-detail-summary .task-detail-info-button",
@@ -2058,7 +2058,7 @@ test("keeps the task info spinner stable across equivalent detail activity", { t
 
   await emitSummarySync(
     page,
-    threadId,
+    taskId,
     summaryDetail(task, 2),
     "equivalent-status-update",
   );
@@ -2070,24 +2070,24 @@ test("keeps the task info spinner stable across equivalent detail activity", { t
   };
   await emitSummarySync(
     page,
-    threadId,
+    taskId,
     summaryDetail(renamedTask, 3),
     "unrelated-summary-update",
   );
   await expect(
     page.locator("caffold-task-detail-summary .task-detail-heading > h2"),
   ).toHaveText("Renamed stable info spinner");
-  await page.evaluate((threadId) => {
+  await page.evaluate((taskId) => {
     const source = window.__taskSummaryEventSources.find((candidate) =>
-      candidate.url.includes(`/api/tasks/${threadId}/stream`),
+      candidate.url.includes(`/api/tasks/${taskId}/stream`),
     );
     source.emit("task-event", {
-      threadId,
+      taskId,
       revision: 4,
       eventRevision: 4,
       event: {
         id: "event_summary_spinner_equivalent",
-        threadId,
+        taskId,
         type: "assistant_message",
         summary: "Assistant response",
         payload: {
@@ -2098,7 +2098,7 @@ test("keeps the task info spinner stable across equivalent detail activity", { t
       },
     });
     window.dispatchEvent(new CustomEvent("caffold:icons-ready"));
-  }, threadId);
+  }, taskId);
   await page.evaluate(
     () =>
       new Promise((resolve) =>
@@ -2130,9 +2130,9 @@ test("keeps the task info spinner stable across equivalent detail activity", { t
 test("keeps canonical task status stable while the detail transport reconnects", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const threadId = "thread_summary_spinner_reconnecting";
+  const taskId = "thread_summary_spinner_reconnecting";
   const task = {
-    ...summaryTask(threadId, "Reconnecting info spinner", "repo-spinner", 100),
+    ...summaryTask(taskId, "Reconnecting info spinner", "repo-spinner", 100),
     ...canonicalTaskState("active", {
       turnId: "turn_summary_spinner_reconnecting",
       latestTurnStatus: "inProgress",
@@ -2141,7 +2141,7 @@ test("keeps canonical task status stable while the detail transport reconnects",
   };
   await installSummaryFixture(page, [task]);
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const infoButton = page.locator(
     "caffold-task-detail-summary .task-detail-info-button",
@@ -2158,12 +2158,12 @@ test("keeps canonical task status stable while the detail transport reconnects",
     };
   });
 
-  await page.evaluate((threadId) => {
+  await page.evaluate((taskId) => {
     const source = window.__taskSummaryEventSources.find((candidate) =>
-      candidate.url.includes(`/api/tasks/${threadId}/stream`),
+      candidate.url.includes(`/api/tasks/${taskId}/stream`),
     );
     source.emitError();
-  }, threadId);
+  }, taskId);
   await expect(statusChip).toHaveAttribute("data-status", "running");
   await expect(statusChip).toHaveAttribute("aria-label", "running");
   await expect(infoButton).toHaveAttribute(
@@ -2215,7 +2215,7 @@ test("keeps canonical task status stable while the detail transport reconnects",
   };
   await emitSummarySync(
     page,
-    threadId,
+    taskId,
     summaryDetail(idleTask, 2),
     "completed-status-update",
   );
@@ -2246,13 +2246,13 @@ test("draws the task info status chip without the pill border, like the Task lis
   await installSummaryFixture(page, cases.map(([, task]) => task));
 
   for (const [status, task] of cases) {
-    await page.goto(`/tasks/${task.threadId}`);
+    await page.goto(`/tasks/${task.taskId}`);
     await emitTaskDetailBootstrap(page, summaryDetail(task));
     const detailChip = page.locator(
       "caffold-task-detail-summary .task-detail-info-button > .task-status-chip",
     );
     const rowChip = page.locator(
-      `.task-row[data-thread-id="${task.threadId}"] .task-status-chip`,
+      `.task-row[data-task-id="${task.taskId}"] .task-status-chip`,
     );
     await expect(detailChip).toHaveAttribute("data-status", status);
     await expect(rowChip).toHaveAttribute("data-status", status);

@@ -702,11 +702,11 @@ async function scrollIntoConversationView(target) {
 
 async function seedCodeBlockTask(
   page,
-  threadId,
+  taskId,
   { activeThinking = false, markdownBlock = false, jsonBlock = false } = {},
 ) {
   const scenario = await installTaskLoopFixture(page, {
-    threadId,
+    taskId,
     completedAssistantResponse: [
       "## Code controls",
       "",
@@ -806,7 +806,7 @@ async function seedCodeBlockTask(
     });
   }
 
-  await page.goto("/tasks/" + scenario.threadId);
+  await page.goto("/tasks/" + scenario.taskId);
   await expect(
     page.locator(
       'caffold-assistant-message[data-message-phase="final"] caffold-markdown',

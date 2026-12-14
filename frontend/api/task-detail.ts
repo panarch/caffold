@@ -68,7 +68,7 @@ export interface TaskDetail {
     reason?: string;
     ownerTaskId?: string;
   } | null;
-  threadId?: string;
+  taskId?: string;
   task: Task | null;
   events?: TaskEvent[];
   fileLinks?: TaskFileLink[];
@@ -92,7 +92,7 @@ export interface TaskDetail {
 // A Task as the Task API reports it, as far as TypeScript callers read it.
 export interface Task {
   botId?: string;
-  threadId: string;
+  taskId: string;
   conversationAvailable: boolean;
   title: string;
   threadStatus: TaskThreadStatus;
@@ -159,7 +159,7 @@ export interface TaskEventsRange {
 // adds `fileLinks` to a message whose file references resolved.
 export interface TaskEvent {
   id: string;
-  threadId: string;
+  taskId: string;
   type: string;
   summary: string;
   payload: TaskEventPayload | null;
@@ -181,7 +181,7 @@ export interface TaskEventPayload {
   itemId?: string;
   turnId?: string | null;
   origin?: { type: "user" | "backgroundTask" | "unknown" };
-  threadId?: string;
+  taskId?: string;
   // A prompt this browser sent that the agent's history does not hold yet.
   optimistic?: boolean;
   submissionState?: string;
@@ -288,7 +288,7 @@ export async function sendTaskPrompt(
   imagePaths: string[] = [],
 ) {
   return requestJson<{
-    threadId: string;
+    taskId: string;
     turnId: string;
     userMessageId: string;
     steered: boolean;

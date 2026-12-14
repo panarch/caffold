@@ -22,7 +22,7 @@ function host(properties = {}) {
     ...Object.getOwnPropertyDescriptors({
       isConnected: true,
       hidden: false,
-      threadId: "",
+      taskId: "",
       prompts: [],
       disabled: false,
       offered: [],
@@ -45,7 +45,7 @@ function offer(owner, prompts) {
 }
 
 test("draws one button per request in the order the agent wrote them", () => {
-  const owner = host({ threadId: "thread-a" });
+  const owner = host({ taskId: "thread-a" });
 
   offer(owner, [COMPARE, TRACE]);
   const html = templateHtml(owner.render());
@@ -99,7 +99,7 @@ test("hides when there is nothing to offer and drops requests without words", ()
 });
 
 test("asks for the chosen request to be sent to the Composer", () => {
-  const owner = host({ threadId: "thread-a" });
+  const owner = host({ taskId: "thread-a" });
   offer(owner, [COMPARE, TRACE]);
 
   owner.choose(1);
@@ -111,7 +111,7 @@ test("asks for the chosen request to be sent to the Composer", () => {
   assert.equal(intent.type, "caffold:suggested-prompt-intent");
   assert.equal(intent.bubbles, true);
   assert.deepEqual(intent.detail, {
-    threadId: "thread-a",
+    taskId: "thread-a",
     prompt: TRACE.prompt,
   });
 });

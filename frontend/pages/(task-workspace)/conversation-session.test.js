@@ -24,8 +24,8 @@ function installBrowserHarness() {
   const sourceWaiters = new Map();
 
   class MockSubscription {
-    constructor(threadId, listener) {
-      this.threadId = threadId;
+    constructor(taskId, listener) {
+      this.taskId = taskId;
       this.listener = listener;
       this.closed = false;
       const index = sources.push(this) - 1;
@@ -69,8 +69,8 @@ function installBrowserHarness() {
 
   return {
     sources,
-    subscribe(threadId, listener) {
-      return new MockSubscription(threadId, listener);
+    subscribe(taskId, listener) {
+      return new MockSubscription(taskId, listener);
     },
     waitForSource(index) {
       if (sources[index]) {
@@ -82,23 +82,23 @@ function installBrowserHarness() {
 }
 
 function detail(
-  threadId,
+  taskId,
   revision,
   { readable = true, eventRevision = 0 } = {},
 ) {
   return {
-    threadId,
+    taskId,
     revision,
     eventRevision,
     syncState: readable ? "ready" : "loading",
-    task: readable ? { id: threadId, threadId } : null,
+    task: readable ? { id: taskId, taskId } : null,
     events: [],
     eventsPage: { nextCursor: null },
   };
 }
 
 function syncMessage(
-  threadId,
+  taskId,
   revision,
   {
     readable = true,
@@ -107,10 +107,10 @@ function syncMessage(
   } = {},
 ) {
   return {
-    threadId,
+    taskId,
     revision,
     reason,
-    detail: detail(threadId, revision, { readable, eventRevision }),
+    detail: detail(taskId, revision, { readable, eventRevision }),
   };
 }
 
@@ -175,7 +175,7 @@ test("waits for a readable bootstrap and buffers connection-local events", async
     syncMessage("thread-a", 2, { reason: "session-sync" }),
   );
   source.emit("task-event", {
-    threadId: "thread-a",
+    taskId: "thread-a",
     revision: 2,
     eventRevision: 1,
     event: { id: "before-bootstrap" },
@@ -188,7 +188,7 @@ test("waits for a readable bootstrap and buffers connection-local events", async
     syncMessage("thread-a", 3, { readable: false }),
   );
   source.emit("task-event", {
-    threadId: "thread-a",
+    taskId: "thread-a",
     revision: 4,
     eventRevision: 2,
     event: { id: "before-readable" },
@@ -224,9 +224,9 @@ test("keeps the newest Task state until the conversation is readable, then appli
     onTaskState: (message) => states.push(message.revision),
   });
   const state = (revision) => ({
-    threadId: "thread-a",
+    taskId: "thread-a",
     revision,
-    task: { id: "thread-a", threadId: "thread-a" },
+    task: { id: "thread-a", taskId: "thread-a" },
   });
 
   const acquisition = session.open("thread-a");
@@ -244,7 +244,7 @@ test("keeps the newest Task state until the conversation is readable, then appli
 
   source.emit("task-state", state(4));
   assert.deepEqual(states, [3, 4]);
-  source.emit("task-state", { ...state(5), threadId: "thread-b" });
+  source.emit("task-state", { ...state(5), taskId: "thread-b" });
   assert.deepEqual(states, [3, 4], "another Task's state is not this conversation's");
   session.deactivate();
 });
@@ -300,7 +300,7 @@ test("rejects late inputs from an invalidated Task generation", async () => {
   assert.equal(sourceA.closed, true);
   sourceA.emit("task-sync", syncMessage("thread-a", 1));
   sourceA.emit("task-event", {
-    threadId: "thread-a",
+    taskId: "thread-a",
     revision: 2,
     eventRevision: 1,
     event: { id: "late-a" },
@@ -308,7 +308,7 @@ test("rejects late inputs from an invalidated Task generation", async () => {
   sourceB.emit("task-sync", syncMessage("thread-b", 1));
   await nextTask();
 
-  assert.deepEqual(syncs.map((message) => message.threadId), ["thread-b"]);
+  assert.deepEqual(syncs.map((message) => message.taskId), ["thread-b"]);
   assert.deepEqual(events, []);
   assert.equal(session.state, TASK_TRANSPORT_STATE.READY);
   session.deactivate();
@@ -405,9 +405,9 @@ test("uses one readable REST fallback when the live gateway is unavailable", asy
   const fallbacks = [];
   let fallbackCalls = 0;
   const session = new TaskDetailSession({
-    loadDetail: async (threadId) => {
+    loadDetail: async (taskId) => {
       fallbackCalls += 1;
-      return detail(threadId, 1);
+      return detail(taskId, 1);
     },
     onFallbackDetail: (value, context) => {
       fallbacks.push({ value, context });
@@ -432,7 +432,7 @@ test("falls back after a loading bootstrap and retries from unavailable", async 
   const session = new TaskDetailSession({
     subscribe: browser.subscribe,
     retryDelaysMs: [],
-    loadDetail: async (threadId) => detail(threadId, 2),
+    loadDetail: async (taskId) => detail(taskId, 2),
     onFallbackDetail: (value, context) => {
       fallbacks.push({ value, context });
       return true;
@@ -503,13 +503,13 @@ test("invalidates a pending REST fallback when another Task opens", async () => 
   const requests = new Map();
   const applied = [];
   const session = new TaskDetailSession({
-    loadDetail: (threadId) => {
+    loadDetail: (taskId) => {
       const request = deferred();
-      requests.set(threadId, request);
+      requests.set(taskId, request);
       return request.promise;
     },
     onFallbackDetail: (value) => {
-      applied.push(value.threadId);
+      applied.push(value.taskId);
       return true;
     },
   });
@@ -682,7 +682,7 @@ test("another request's word that the Task is gone stops an unavailable conversa
   const session = new TaskDetailSession({
     subscribe: browser.subscribe,
     retryDelaysMs: [],
-    loadDetail: async (threadId) => detail(threadId, 2),
+    loadDetail: async (taskId) => detail(taskId, 2),
     onFallbackDetail: () => true,
     onStateChange: (state) => states.push(state),
   });

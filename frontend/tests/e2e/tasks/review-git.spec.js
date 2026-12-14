@@ -276,7 +276,7 @@ test("reviews working tree changes through the canonical Review route", { tag: "
   const { reviewScenario, taskScenario, tasksPage, taskReview } =
     await openCompletedTaskForReview(page);
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
-  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}/review`);
+  await expect(page).toHaveURL(`/tasks/${taskScenario.taskId}/review`);
   await expect(page.locator("caffold-review-workspace")).toHaveCount(0);
 
   const changes = taskReview.locator("caffold-git-diff-changes-tree");
@@ -294,7 +294,7 @@ test("reviews working tree changes through the canonical Review route", { tag: "
 
   await plannerChange.click();
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?file=planner.rs`,
+    `/tasks/${taskScenario.taskId}/review?file=planner.rs`,
   );
   await expect(
     changes.locator('button[data-file-tree-relative-path="planner.rs"]'),
@@ -395,7 +395,7 @@ test("keeps selectedPath while scope, navigator, and viewer switch independently
   await expect.poll(() => reviewScenario.gitRefsRequests).toBeGreaterThan(refsBefore);
   await expect.poll(() => reviewScenario.gitCompareRequests).toBeGreaterThan(compareBefore);
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?scope=branch&file=planner.rs&base=origin%2Fmain`,
+    `/tasks/${taskScenario.taskId}/review?scope=branch&file=planner.rs&base=origin%2Fmain`,
   );
   await expect(branchMode).toHaveAttribute("aria-pressed", "true");
   await expect(branchMode).toHaveText("Branch");
@@ -426,7 +426,7 @@ test("keeps selectedPath while scope, navigator, and viewer switch independently
 
   await taskReview.getByRole("button", { name: "Source", exact: true }).click();
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?scope=branch&view=source&file=planner.rs&base=origin%2Fmain`,
+    `/tasks/${taskScenario.taskId}/review?scope=branch&view=source&file=planner.rs&base=origin%2Fmain`,
   );
   await expect(taskReview.locator("caffold-review-file-viewer")).toContainText(
     "planner.rs",
@@ -441,7 +441,7 @@ test("keeps selectedPath while scope, navigator, and viewer switch independently
     await taskReview.getByRole("button", { name: "Files", exact: true }).click();
   }
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?scope=branch&nav=files&view=source&file=planner.rs&base=origin%2Fmain`,
+    `/tasks/${taskScenario.taskId}/review?scope=branch&nav=files&view=source&file=planner.rs&base=origin%2Fmain`,
   );
   await expect(
     taskReview.locator('caffold-file-navigator button[data-file-tree-path="src/planner.rs"]'),
@@ -563,7 +563,7 @@ test("supports every scope navigator and viewer combination", { tag: "@all-viewp
         viewer: representation,
         file: "planner.rs",
       });
-      await expect(page).toHaveURL(new RegExp(`/tasks/${taskScenario.threadId}/review\\?`));
+      await expect(page).toHaveURL(new RegExp(`/tasks/${taskScenario.taskId}/review\\?`));
 
       const selectedEntry =
         navigator === "files"
@@ -589,11 +589,11 @@ test("preserves valid Task Review base routes and falls back for missing refs", 
 }) => {
   const { taskScenario, taskReview } = await openCompletedTaskForReview(page);
   await page.goto(
-    `/tasks/${taskScenario.threadId}/review?scope=branch&base=origin%2Frelease`,
+    `/tasks/${taskScenario.taskId}/review?scope=branch&base=origin%2Frelease`,
   );
 
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?scope=branch&base=origin%2Frelease`,
+    `/tasks/${taskScenario.taskId}/review?scope=branch&base=origin%2Frelease`,
   );
   const compareTree = taskReview.locator("caffold-git-compare-tree");
   const baseSelect = compareTree.getByLabel("Branch comparison base");
@@ -612,10 +612,10 @@ test("preserves valid Task Review base routes and falls back for missing refs", 
   ).toHaveCount(0);
 
   await page.goto(
-    `/tasks/${taskScenario.threadId}/review?scope=branch&base=origin%2Fmissing`,
+    `/tasks/${taskScenario.taskId}/review?scope=branch&base=origin%2Fmissing`,
   );
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?scope=branch&base=origin%2Fmain`,
+    `/tasks/${taskScenario.taskId}/review?scope=branch&base=origin%2Fmain`,
   );
   await expect(baseSelect).toHaveValue("origin/main");
   await expect(
@@ -645,7 +645,7 @@ test("selects local and remote Branch bases without replacing the picker", { tag
 
   await baseSelect.selectOption("main");
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?scope=branch&${selectedFile}base=main`,
+    `/tasks/${taskScenario.taskId}/review?scope=branch&${selectedFile}base=main`,
   );
   await expect(baseSelect).toHaveValue("main");
   await expect.poll(() => reviewScenario.lastCompareDiffBaseRef).toBe("main");
@@ -653,7 +653,7 @@ test("selects local and remote Branch bases without replacing the picker", { tag
 
   await baseSelect.selectOption("origin/release");
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?scope=branch&${selectedFile}base=origin%2Frelease`,
+    `/tasks/${taskScenario.taskId}/review?scope=branch&${selectedFile}base=origin%2Frelease`,
   );
   await expect(baseSelect).toHaveValue("origin/release");
   await expect(
@@ -668,18 +668,18 @@ test("selects local and remote Branch bases without replacing the picker", { tag
 
   await selectTaskReviewScope(tasksPage, "working");
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?${selectedFile}base=origin%2Frelease`,
+    `/tasks/${taskScenario.taskId}/review?${selectedFile}base=origin%2Frelease`,
   );
   await selectTaskReviewScope(tasksPage, "branch");
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?scope=branch&${selectedFile}base=origin%2Frelease`,
+    `/tasks/${taskScenario.taskId}/review?scope=branch&${selectedFile}base=origin%2Frelease`,
   );
   await expect(baseSelect).toHaveValue("origin/release");
   expect(await baseSelect.evaluate((select) => select.stableBaseSelectorProbe)).toBe(true);
 
   await page.reload();
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?scope=branch&${selectedFile}base=origin%2Frelease`,
+    `/tasks/${taskScenario.taskId}/review?scope=branch&${selectedFile}base=origin%2Frelease`,
   );
   await expect(taskReview.getByLabel("Branch comparison base")).toHaveValue(
     "origin/release",
@@ -777,7 +777,7 @@ test("hands the Branch comparison base Hint to its retained native select", { ta
   await expect.poll(() => reviewScenario.gitCompareRequests)
     .toBeGreaterThan(requestsBefore);
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?scope=branch&base=origin%2Frelease`,
+    `/tasks/${taskScenario.taskId}/review?scope=branch&base=origin%2Frelease`,
   );
   await expect(baseSelect).toHaveValue("origin/release");
   await expect(compareTree.locator(".compare-base-label")).toHaveText(
@@ -1400,7 +1400,7 @@ test("falls back when the selected Branch base disappears", { tag: "@server-chan
   reviewScenario.removeRef("origin/release");
   await emitGitRefsChanged(page);
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?scope=branch&base=origin%2Fmain`,
+    `/tasks/${taskScenario.taskId}/review?scope=branch&base=origin%2Fmain`,
   );
   await expect(baseSelect).toHaveValue("origin/main");
   await expect(baseSelect.locator('option[value="origin/release"]')).toHaveCount(0);
@@ -2165,7 +2165,7 @@ test("rejects a late compare response after the Branch base changes again", { ta
   await expect.poll(() => reviewScenario.gitCompareRequests).toBeGreaterThan(before);
   await baseSelect.selectOption("main");
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?scope=branch&base=main`,
+    `/tasks/${taskScenario.taskId}/review?scope=branch&base=main`,
   );
   await page.waitForTimeout(300);
 

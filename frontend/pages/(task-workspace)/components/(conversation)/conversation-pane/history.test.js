@@ -5,7 +5,7 @@ import { ConversationHistory } from "./history.js";
 const position = (anchorMs) => ({ anchorMs, index: 0 });
 function page(from, to, nextCursor = null, revision = 1) {
   return {
-    task: { threadId: "t" }, eventRevision: revision,
+    task: { taskId: "t" }, eventRevision: revision,
     events: [from, to].map((time) => ({ id: `e-${time}`, position: position(time) })),
     eventsRange: { from: position(from), to: null },
     eventsPage: { nextCursor },
@@ -16,7 +16,7 @@ function fixture() {
   const applied = [];
   let display;
   const model = new ConversationHistory({
-    load: (threadId, cursor, { signal }) => new Promise((resolve, reject) => requests.push({ threadId, cursor, signal, resolve, reject })),
+    load: (taskId, cursor, { signal }) => new Promise((resolve, reject) => requests.push({ taskId, cursor, signal, resolve, reject })),
     apply: (detail, { cursor }) => { applied.push(detail); model.accept(detail, cursor); },
     change: (state) => { display = state; },
   });
@@ -134,7 +134,7 @@ test("an error blocks automatic and scroll retries until an explicit retry succe
 for (const invalid of [
   ["repeated cursor", page(1, 9, "older", 2)],
   ["unscoped response", { ...page(1, 9), eventsRange: null }],
-  ["different task", { ...page(1, 9), task: { threadId: "other" } }],
+  ["different task", { ...page(1, 9), task: { taskId: "other" } }],
   ["no progress", page(10, 20, "older", 1)],
 ]) {
   test(`${invalid[0]} stops recovery without applying an invalid page`, async () => {

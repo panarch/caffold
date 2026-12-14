@@ -434,7 +434,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
             this.requestDelete(event, {
               kind: "group",
               label: groupName,
-              threadIds: group.tasks.map(taskIdOf),
+              taskIds: group.tasks.map(taskIdOf),
             })}
         >${inlineIcon("Trash2", deleteLabel, "task-archived-action-icon")}</button>
       </div>
@@ -481,7 +481,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
             type="button"
             class="task-archived-action-button${restoring ? " is-loading" : ""}"
             data-task-action="restore-archived-task"
-            data-thread-id=${taskId}
+            data-task-id=${taskId}
             aria-label=${restoreLabel}
             title=${
               restoring
@@ -508,7 +508,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
     const failure = deleteError ?? restoreError;
     return html`<li
       class="task-archived-row"
-      data-thread-id=${taskId}
+      data-task-id=${taskId}
       data-task-list-key=${repositoryKey}
     >
       <div class="task-archived-copy" title=${task.title}>
@@ -539,7 +539,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
             deleting ? " is-loading" : ""
           }"
           data-task-action="delete-archived-task"
-          data-thread-id=${taskId}
+          data-task-id=${taskId}
           aria-label=${deleteLabel}
           title=${
             deleting
@@ -547,7 +547,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
               : (deleteError?.message ?? message(copy.permanentlyDeleteTask))
           }
           ?disabled=${disabled}
-          @click=${(event: Event) => this.requestDelete(event, { kind: "task", threadId: taskId, title: task.title })}
+          @click=${(event: Event) => this.requestDelete(event, { kind: "task", taskId, title: task.title })}
         >${inlineIcon(
           deleting ? "LoaderCircle" : "Trash2",
           deleteLabel,

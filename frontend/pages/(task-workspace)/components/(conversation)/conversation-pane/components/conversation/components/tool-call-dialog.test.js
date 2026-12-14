@@ -13,7 +13,7 @@ after(() => registry.restore());
 
 const toolCall = (payload) => ({
   id: "event_tool",
-  threadId: "thread-1",
+  taskId: "thread-1",
   type: "tool_call",
   payload: { itemId: "tool_item", name: "read_note", ...payload },
 });
@@ -158,7 +158,7 @@ function dialogHost(properties) {
   const host = Object.create(ToolCallDialog.prototype, {
     ...Object.getOwnPropertyDescriptors({
       isConnected: true,
-      threadId: "thread-1",
+      taskId: "thread-1",
       toolCall: null,
       openings: 1,
       content: { value: undefined },

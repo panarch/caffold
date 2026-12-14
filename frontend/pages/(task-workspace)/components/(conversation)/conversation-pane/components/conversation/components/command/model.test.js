@@ -4,7 +4,7 @@ import { commandPresentation } from "./model.js";
 
 const event = (status, payload = {}) => ({
   id: "event_command",
-  threadId: "thread_command",
+  taskId: "thread_command",
   type: "command_execution",
   createdMs: 1_767_450_000_000,
   payload: {

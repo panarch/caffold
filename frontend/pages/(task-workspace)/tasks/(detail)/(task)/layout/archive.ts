@@ -1,7 +1,7 @@
 import type { TaskResponseError } from "#app/api.js";
 
 export interface ForceArchiveConfirmation {
-  threadId: string;
+  taskId: string;
   worktreeId: string;
 }
 
@@ -29,7 +29,7 @@ const TRANSITIONS: Record<Phase, Partial<Record<ArchiveEvent, Phase>>> = {
 };
 
 interface ArchiveRequest {
-  readonly threadId: string;
+  readonly taskId: string;
   readonly expectedWorktreeId: string | null;
 }
 
@@ -59,14 +59,14 @@ export class TaskArchive {
     const { target, error } = this.state;
     if (
       confirmation &&
-      (confirmation.threadId !== taskId ||
-        target?.threadId !== taskId ||
+      (confirmation.taskId !== taskId ||
+        target?.taskId !== taskId ||
         confirmation.worktreeId !== target.worktreeId)
     ) {
       return null;
     }
     const request: ArchiveRequest = {
-      threadId: taskId,
+      taskId,
       expectedWorktreeId: confirmation?.worktreeId ?? null,
     };
     const started = confirmation
@@ -87,7 +87,7 @@ export class TaskArchive {
       this.transition("offerForce", {
         error,
         target: {
-          threadId: request.threadId,
+          taskId: request.taskId,
           worktreeId: error.worktreeId,
           path: error.worktreePath ?? "",
         },

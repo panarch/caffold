@@ -40,8 +40,8 @@ export class TaskConversations {
   }
 
   applyEvent(message: TaskEventMessage) {
-    const { threadId: taskId, event, fileLinks, eventRevision } = message;
-    if (!event || event.threadId !== taskId) return null;
+    const { taskId, event, fileLinks, eventRevision } = message;
+    if (!event || event.taskId !== taskId) return null;
     const entry = withEventFileLinks(event, fileLinks);
     const conversation = this.forTask(taskId);
     const events = conversation.projection.delta(

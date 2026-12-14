@@ -439,9 +439,9 @@ test("takes the commands the agent reports later", { tag: "@server-changes" }, a
   await expect(menu).toBeHidden();
 
   await page.evaluate((next) => {
-    window.__caffoldTaskSse.source(next.threadId).emit("task-state", next);
+    window.__caffoldTaskSse.source(next.taskId).emit("task-state", next);
   }, {
-    threadId: detail.threadId,
+    taskId: detail.taskId,
     revision: detail.revision + 1,
     task: detail.task,
     provider: detail.provider,

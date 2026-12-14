@@ -67,7 +67,7 @@ function seenMarks(page) {
 
 // The server records the mark and answers with the Task seen.
 async function answerSeenMarks(page, taskScenario) {
-  await page.route(`**/api/tasks/${taskScenario.threadId}/seen`, (route) =>
+  await page.route(`**/api/tasks/${taskScenario.taskId}/seen`, (route) =>
     route.fulfill({ json: { ...taskScenario.task, unseen: false } }),
   );
 }
@@ -77,9 +77,9 @@ async function answerSeenMarks(page, taskScenario) {
 async function emitTaskState(page, taskScenario, { revision, title, unseen }) {
   await page.evaluate(
     (state) =>
-      window.__caffoldTaskSse.source(state.threadId).emit("task-state", state),
+      window.__caffoldTaskSse.source(state.taskId).emit("task-state", state),
     {
-      threadId: taskScenario.threadId,
+      taskId: taskScenario.taskId,
       revision,
       task: { ...taskScenario.task, title, unseen },
     },
@@ -295,7 +295,7 @@ test("keeps the end of an open card when returning to the Conversation screen", 
     completedAssistantResponse: "A paragraph in the final answer.\n\n".repeat(50),
   });
   await task.seedCompletedTask();
-  await page.goto(`/tasks/${task.threadId}/review?nav=files&view=source&file=planner.rs`);
+  await page.goto(`/tasks/${task.taskId}/review?nav=files&view=source&file=planner.rs`);
   await page.getByRole("button", { name: "Show the conversation" }).click();
   const scroller = page.locator(".task-conversation-scroll");
   await expect(page.locator(".floating-conversation-card")).toBeVisible();
@@ -304,7 +304,7 @@ test("keeps the end of an open card when returning to the Conversation screen", 
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
 
   await page.getByRole("button", { name: "Conversation", exact: true }).click();
-  await expect(page).toHaveURL(`/tasks/${task.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${task.taskId}`);
   await expect(page.locator("caffold-floating-conversation")).toHaveAttribute("data-presentation", "docked");
   expect(await scroller.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(100);
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
@@ -669,7 +669,7 @@ test("marks the Task seen once the card opens", { tag: "@server-changes" }, asyn
   await expect(card).toBeVisible();
   await expect
     .poll(() => seenMarks(page))
-    .toEqual([`/api/tasks/${taskScenario.threadId}/seen`]);
+    .toEqual([`/api/tasks/${taskScenario.taskId}/seen`]);
 });
 
 test("marks the Task seen on reaching the Conversation screen", { tag: "@server-changes" }, async ({
@@ -687,7 +687,7 @@ test("marks the Task seen on reaching the Conversation screen", { tag: "@server-
   await expect(openButton).toBeHidden();
   await expect
     .poll(() => seenMarks(page))
-    .toEqual([`/api/tasks/${taskScenario.threadId}/seen`]);
+    .toEqual([`/api/tasks/${taskScenario.taskId}/seen`]);
 });
 
 test("reaches the button, the card's header, and its resize handle with Action Hints", { tag: "@server-steady" }, async ({

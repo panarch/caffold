@@ -57,7 +57,7 @@ async function openDocument(page, testInfo, extension = "hwp", { beforeOpen, vie
   const { taskScenario, tasksPage, taskReview } = await openCompletedTaskForReview(page);
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
   await beforeOpen?.();
-  const previewUrl = `/tasks/${taskScenario.threadId}/review?nav=files&view=preview&file=${encodeURIComponent(documentRoute(testInfo, extension))}`;
+  const previewUrl = `/tasks/${taskScenario.taskId}/review?nav=files&view=preview&file=${encodeURIComponent(documentRoute(testInfo, extension))}`;
   await page.goto(previewUrl.replace("view=preview", `view=${view}`));
   return { taskReview, previewUrl, viewer: taskReview.getByRole("region", { name: "Hangul document preview" }) };
 }

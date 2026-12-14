@@ -21,7 +21,7 @@ import styles from "./markdown-preview-dialog.css.js";
 @customElement("caffold-markdown-preview-dialog")
 export class CaffoldMarkdownPreviewDialog extends CaffoldElement {
   @property({ attribute: false })
-  accessor threadId = "";
+  accessor taskId = "";
 
   static override styles = styles;
 
@@ -64,8 +64,8 @@ export class CaffoldMarkdownPreviewDialog extends CaffoldElement {
       .heading=${message(copy.markdownPreview)}
       .closeLabel=${message(copy.closeMarkdownPreview)}
       .keyboardId=${
-        this.threadId
-          ? `task-markdown-preview:${encodeURIComponent(this.threadId)}`
+        this.taskId
+          ? `task-markdown-preview:${encodeURIComponent(this.taskId)}`
           : "task-markdown-preview"
       }
     >

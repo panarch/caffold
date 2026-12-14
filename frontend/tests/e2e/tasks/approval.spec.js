@@ -15,7 +15,7 @@ for (const scopes of [[], ["allowForSession"], ["allowForSession", "allowAlways"
         interfaceScalePercent: 120, conversationTextPx: 20, codeTextPx: 20,
       }));
     });
-    const scenario = await installTaskLoopFixture(page, { threadId: `thread_mcp_${scopes.length}` });
+    const scenario = await installTaskLoopFixture(page, { taskId: `thread_mcp_${scopes.length}` });
     await page.goto("/tasks");
     await page.evaluate(async (cwd) => {
       const response = await fetch("/api/tasks", {
@@ -44,7 +44,7 @@ for (const scopes of [[], ["allowForSession"], ["allowForSession", "allowAlways"
     let releaseReply;
     const started = new Promise((resolve) => { requestStarted = resolve; });
     const released = new Promise((resolve) => { releaseReply = resolve; });
-    await page.route(`**/api/tasks/${scenario.threadId}/approvals/**`, async (route) => {
+    await page.route(`**/api/tasks/${scenario.taskId}/approvals/**`, async (route) => {
       submitted = route.request().postDataJSON();
       expect(decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-1))).toBe(approvalId);
       requestStarted();
@@ -54,7 +54,7 @@ for (const scopes of [[], ["allowForSession"], ["allowForSession", "allowAlways"
       }, 6)];
       await route.fulfill({ contentType: "application/json", body: JSON.stringify(scenario.detailResponse({ revision: 3 })) });
     });
-    await page.goto(`/tasks/${scenario.threadId}`);
+    await page.goto(`/tasks/${scenario.taskId}`);
     const card = page.locator(".task-approval-card");
     const labels = ["Allow", ...scopes.map((scope) => scope === "allowForSession" ? "Allow for this session" : "Allow Always"), "Deny", "Cancel"];
     await expect(card.getByRole("button")).toHaveText(labels);
@@ -105,10 +105,10 @@ for (const scopes of [[], ["allowForSession"], ["allowForSession", "allowAlways"
       const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range);
       window.__mcpArgument = node;
     });
-    await expect.poll(() => page.evaluate((threadId) => Boolean(window.__caffoldTaskSse?.source(threadId)), scenario.threadId)).toBe(true);
+    await expect.poll(() => page.evaluate((taskId) => Boolean(window.__caffoldTaskSse?.source(taskId)), scenario.taskId)).toBe(true);
     await page.evaluate((detail) => {
-      window.__caffoldTaskSse.source(detail.threadId).emit("task-sync", {
-        threadId: detail.threadId, revision: detail.revision, detail, reason: "canonical-sync",
+      window.__caffoldTaskSse.source(detail.taskId).emit("task-sync", {
+        taskId: detail.taskId, revision: detail.revision, detail, reason: "canonical-sync",
       });
     }, scenario.detailResponse({ revision: 2 }));
     await expect(argument).toBeFocused();
@@ -132,7 +132,7 @@ for (const scopes of [[], ["allowForSession"], ["allowForSession", "allowAlways"
 
 test("approval owner retains native state through refresh, errors, and lifecycle changes", { tag: "@server-changes" }, async ({ page }) => {
   await installBrowserDefaults(page);
-  const scenario = await installTaskLoopFixture(page, { threadId: "thread_approval_owner" });
+  const scenario = await installTaskLoopFixture(page, { taskId: "thread_approval_owner" });
   await page.goto("/tasks");
   await page.evaluate(async (cwd) => {
     const response = await fetch("/api/tasks", {
@@ -149,11 +149,11 @@ test("approval owner retains native state through refresh, errors, and lifecycle
   scenario.events = [approval];
   scenario.updateTask(canonicalTaskState("active", { activeFlags: ["waitingOnApproval"] }));
   let requests = 0;
-  await page.route(`**/api/tasks/${scenario.threadId}/approvals/**`, (route) => {
+  await page.route(`**/api/tasks/${scenario.taskId}/approvals/**`, (route) => {
     requests += 1;
     return route.fulfill({ status: 409, json: { error: { code: "approval_failed", message: "Approval reply failed." } } });
   });
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
   const owner = page.locator("caffold-approval");
   const argument = owner.getByLabel("Document", { exact: true });
   await expect(owner.getByRole("button")).toHaveCount(3);
@@ -186,8 +186,8 @@ test("approval owner retains native state through refresh, errors, and lifecycle
     text: "Still inspecting", phase: "commentary", itemId: "independent-message",
   }, 6)];
   await page.evaluate((detail) => {
-    window.__caffoldTaskSse.source(detail.threadId).emit("task-sync", {
-      threadId: detail.threadId, revision: detail.revision, detail, reason: "canonical-sync",
+    window.__caffoldTaskSse.source(detail.taskId).emit("task-sync", {
+      taskId: detail.taskId, revision: detail.revision, detail, reason: "canonical-sync",
     });
   }, scenario.detailResponse({ revision: 2 }));
   await expect(page.locator("caffold-conversation")).toContainText("Still inspecting");
@@ -218,7 +218,7 @@ test("approval owner retains native state through refresh, errors, and lifecycle
   // A different Task may reuse a provider request ID; its local error and DOM
   // must belong to the new Task, and the old card offers no keyboard actions.
   await page.locator("caffold-conversation").evaluate((conversation) => {
-    conversation.setSnapshot({ ...conversation.snapshot, threadId: "different-task" });
+    conversation.setSnapshot({ ...conversation.snapshot, taskId: "different-task" });
   });
   await expect(owner.getByRole("alert")).toBeHidden();
   expect(await owner.evaluate((node) => node !== window.__approvalOwner)).toBe(true);
@@ -237,12 +237,12 @@ test("two approval cards show their own errors when the second reply arrives fir
   detail.task.threadStatus.activeFlags = ["waitingOnApproval"];
   detail.events = [
     {
-      id: "read", threadId: detail.threadId, type: "approval_requested", summary: "Read file",
+      id: "read", taskId: detail.taskId, type: "approval_requested", summary: "Read file",
       payload: { approvalId: "read", title: "Read file", decisions: ["allow", "deny"] },
       position: { anchorMs: 3, index: 0 },
     },
     {
-      id: "write", threadId: detail.threadId, type: "approval_requested", summary: "Write file",
+      id: "write", taskId: detail.taskId, type: "approval_requested", summary: "Write file",
       payload: { approvalId: "write", title: "Write file", decisions: ["allow", "deny"] },
       position: { anchorMs: 4, index: 0 },
     },
@@ -297,10 +297,10 @@ test("renders permission and network approvals without clipping at appearance ex
     );
   });
   const scenario = await installTaskLoopFixture(page, {
-    threadId: "thread_permission_card",
+    taskId: "thread_permission_card",
   });
   await page.goto("/tasks");
-  await page.evaluate(async ({ contextPath, threadId }) => {
+  await page.evaluate(async ({ contextPath, taskId }) => {
     const created = await fetch("/api/tasks", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -316,7 +316,7 @@ test("renders permission and network approvals without clipping at appearance ex
       throw new Error(`task seed failed: ${created.status}`);
     }
     const picture = ".caffold/uploads/20270101-000000-seed/planner-layout.png";
-    const uploaded = await fetch(`/api/tasks/${threadId}/uploads/20270101-000000-seed/planner-layout.png`, {
+    const uploaded = await fetch(`/api/tasks/${taskId}/uploads/20270101-000000-seed/planner-layout.png`, {
       method: "PUT",
       body: await (
         await fetch(
@@ -327,7 +327,7 @@ test("renders permission and network approvals without clipping at appearance ex
     if (!uploaded.ok) {
       throw new Error(`task upload seed failed: ${uploaded.status}`);
     }
-    const prompted = await fetch(`/api/tasks/${threadId}/prompts`, {
+    const prompted = await fetch(`/api/tasks/${taskId}/prompts`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -342,7 +342,7 @@ test("renders permission and network approvals without clipping at appearance ex
     if (!prompted.ok) {
       throw new Error(`task prompt seed failed: ${prompted.status}`);
     }
-  }, { contextPath: scenario.contextPath, threadId: scenario.threadId });
+  }, { contextPath: scenario.contextPath, taskId: scenario.taskId });
 
   const longRoot =
     "/Users/taehoon/Library/Application Support/Caffold/data/worktrees/permission-review/fixtures/generated/release-metadata";
@@ -413,7 +413,7 @@ test("renders permission and network approvals without clipping at appearance ex
   scenario.updateTask({ lastEventSummary: "Permission approval requested" });
   let permissionBody = null;
   await page.route(
-    `**/api/tasks/${scenario.threadId}/approvals/permission_1`,
+    `**/api/tasks/${scenario.taskId}/approvals/permission_1`,
     async (route) => {
       permissionBody = route.request().postDataJSON();
       scenario.events = [
@@ -439,7 +439,7 @@ test("renders permission and network approvals without clipping at appearance ex
     },
   );
 
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
   const tasksPage = page.locator("caffold-tasks-page");
   const permissionCard = tasksPage.locator(
     '.task-approval-card:has-text("Permission requested")',

@@ -169,7 +169,7 @@ without their Task rows, chevrons, or New Task and moves the Sections as units;
 the Pinned group stays first. Only one mode is active at a time; recovery and
 Archived content are not reorderable.
 
-Selecting a Task opens its Conversation. Direct Task URLs load by `threadId`
+Selecting a Task opens its Conversation. Direct Task URLs load by `taskId`
 without requiring the Task to appear in the currently loaded navigator page.
 
 ## Task Switcher

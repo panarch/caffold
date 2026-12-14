@@ -121,7 +121,7 @@ const ROUTE_CONTROL_ICON = "task-workspace-route-control-icon";
 // rest.
 interface WorkspaceRoute {
   kind: string;
-  threadId?: string;
+  taskId?: string;
   sectionId?: string;
   [field: string]: unknown;
 }
@@ -396,7 +396,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     if (this.switchedTaskToFocus) {
       const taskId = this.switchedTaskToFocus;
       this.switchedTaskToFocus = "";
-      if (route.threadId === taskId) {
+      if (route.taskId === taskId) {
         this.focusOpenedTask(taskId);
       }
     }
@@ -1020,7 +1020,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   private get routeForControls() {
     return this.mode === "tasks" &&
       this.presentation.taskDetailView === "absence"
-      ? { kind: "tasks" as const, threadId: this.route.threadId }
+      ? { kind: "tasks" as const, taskId: this.route.taskId }
       : this.route;
   }
 
@@ -1117,7 +1117,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     event: CustomEvent<TaskArchivedDeleteConfirmedDetail>,
   ) {
     event.stopPropagation();
-    void this.taskNavigator.deleteThreads(event.detail.threadIds);
+    void this.taskNavigator.deleteThreads(event.detail.taskIds);
   }
 
   private openSwitchedTaskFromDialog(
@@ -1224,7 +1224,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   }
 
   private openSwitchedTask({
-    threadId: taskId = "",
+    taskId = "",
     recovery = false,
   }: Partial<TaskSwitcherSelectDetail> = {}) {
     if (!taskId) {
@@ -1238,7 +1238,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
         detail: {
           route: {
             kind: "tasks",
-            threadId: taskId,
+            taskId,
             ...(recovery ? { recovery: true } : {}),
           },
           switchedTask: true,
@@ -1263,7 +1263,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
         !this.isConnected ||
         this.mode !== "tasks" ||
         !taskId ||
-        this.route?.threadId !== taskId
+        this.route?.taskId !== taskId
       ) {
         return;
       }
@@ -1304,7 +1304,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     this.showBack =
       target === "new" ||
       Boolean(
-        (taskRoute?.threadId || taskRoute?.botId || taskRoute?.sectionId) &&
+        (taskRoute?.taskId || taskRoute?.botId || taskRoute?.sectionId) &&
           (domain
             ? target === "list" || this.backToLog
             : target !== "review-file"),

@@ -72,7 +72,7 @@ export type TaskRecoveryIntent =
       activeTopPlacement: ActiveTaskTopPlacement;
     }
   | { type: "resolved"; resolution: "archived"; task: ArchivedTask }
-  | { type: "resolved"; resolution: "removed"; threadId: string };
+  | { type: "resolved"; resolution: "removed"; taskId: string };
 
 /**
  * A listed Task Caffold cannot open as it is: why, and what can be done with
@@ -489,7 +489,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
       this.dispatchIntent({
         type: "resolved",
         resolution: "removed",
-        threadId: taskId,
+        taskId,
       });
     });
   }

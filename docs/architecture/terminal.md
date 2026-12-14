@@ -10,7 +10,7 @@ device or another one. The browser draws the terminal in the Detail body.
 - `caffold/src/app/terminal.rs` owns the HTTP and WebSocket routes. Its private
   registry, terminal session, shell, and screen-restore modules live in
   `caffold/src/app/terminal/`.
-- The registry keeps terminals in backend memory only, keyed by a Task thread ID
+- The registry keeps terminals in backend memory only, keyed by a Task ID
   or a Managed Section ID. Nothing about a terminal is stored in the Task store,
   and every terminal ends when the backend exits or restarts.
 - Each terminal runs on its own thread, which starts the shell and alone owns
@@ -139,7 +139,7 @@ viewer receives `resync` and a new snapshot.
 
 ## HTTP and WebSocket
 
-A request names its subject with exactly one of `task=<thread ID>` or
+A request names its subject with exactly one of `task=<Task ID>` or
 `section=<Managed Section ID>`.
 
 Task terminal creation shares the Task mutation lease with managed-worktree

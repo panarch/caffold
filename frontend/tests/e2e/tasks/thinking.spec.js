@@ -134,22 +134,22 @@ test("remembers a folded Thinking row through live text changes and Task switche
   await installTaskApiFixture(page);
   const a = taskDetailFixture({ running: true });
   a.events = [{
-    id: "shared-reasoning", threadId: a.threadId, type: "reasoning",
+    id: "shared-reasoning", taskId: a.taskId, type: "reasoning",
     position: { anchorMs: 2, index: 0 },
     payload: { turnId: "turn-1", summary: ["First Task reasoning"] },
   }];
   const b = taskDetailFixture({ running: true });
-  b.threadId = "thread-b";
-  b.task = { ...b.task, id: b.threadId, threadId: b.threadId, title: "Second Task" };
+  b.taskId = "thread-b";
+  b.task = { ...b.task, id: b.taskId, taskId: b.taskId, title: "Second Task" };
   b.events = [{
-    ...a.events[0], threadId: b.threadId,
+    ...a.events[0], taskId: b.taskId,
     payload: { turnId: "turn-1", summary: ["Second Task reasoning"] },
   }];
   await page.route("**/api/tasks", (route) => route.fulfill({ json: activeTaskProjection([a.task, b.task]) }));
   await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: a }));
   await page.route("**/api/tasks/thread-b", (route) => route.fulfill({ json: b }));
 
-  await page.goto(`/tasks/${a.threadId}`);
+  await page.goto(`/tasks/${a.taskId}`);
   await emitTaskDetailBootstrap(page, a);
   const row = page.locator("caffold-thinking");
   const disclosure = row.locator("details");
@@ -170,12 +170,12 @@ test("remembers a folded Thinking row through live text changes and Task switche
   await expect(summary).toBeFocused();
 
   const navigator = page.locator("caffold-task-navigator");
-  await navigator.locator('.task-row[data-thread-id="thread-b"]').click();
+  await navigator.locator('.task-row[data-task-id="thread-b"]').click();
   await emitTaskDetailBootstrap(page, b);
   await expect(body).toHaveText("Second Task reasoning");
   await expect(disclosure).toHaveAttribute("open", "");
 
-  await navigator.locator('.task-row[data-thread-id="thread-1"]').click();
+  await navigator.locator('.task-row[data-task-id="thread-1"]').click();
   await emitTaskDetailBootstrap(page, a);
   await expect(body).toHaveText("First Task reasoning continued");
   await expect(disclosure).not.toHaveAttribute("open", "");
@@ -195,13 +195,13 @@ test("exposes the Markdown link and scrollable table of an open Thinking row", {
     `| ${"long_filename_".repeat(32)} |`,
   ].join("\n");
   detail.events = [{
-    id: "reasoning-with-table", threadId: detail.threadId, type: "reasoning",
+    id: "reasoning-with-table", taskId: detail.taskId, type: "reasoning",
     position: { anchorMs: 1, index: 0 },
     payload: { turnId: "turn-1", summary: [text] },
   }];
   await page.route("**/api/tasks", (route) => route.fulfill({ json: activeTaskProjection([detail.task]) }));
   await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: detail }));
-  await page.goto(`/tasks/${detail.threadId}`);
+  await page.goto(`/tasks/${detail.taskId}`);
   await emitTaskDetailBootstrap(page, detail);
   const transcript = page.locator("caffold-conversation");
   const row = transcript.locator("caffold-thinking");
@@ -233,15 +233,15 @@ test("exposes the Markdown link and scrollable table of an open Thinking row", {
 
 async function emitReasoningUpdate(page, event, revision) {
   await page.evaluate(({ event, revision }) => {
-    window.__caffoldTaskSse.source(event.threadId).emit("task-event", {
-      threadId: event.threadId, revision, eventRevision: revision, event,
+    window.__caffoldTaskSse.source(event.taskId).emit("task-event", {
+      taskId: event.taskId, revision, eventRevision: revision, event,
     });
   }, { event, revision });
 }
 
 async function seedActiveThinkingTask(page) {
   const scenario = await installTaskLoopFixture(page, {
-    threadId: "thread_thinking_disclosure",
+    taskId: "thread_thinking_disclosure",
   });
   await scenario.seedCompletedTask();
   scenario.events = [
@@ -271,7 +271,7 @@ async function seedActiveThinkingTask(page) {
     }),
     lastEventSummary: "Reasoning summary",
   });
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
   return scenario;
 }
 

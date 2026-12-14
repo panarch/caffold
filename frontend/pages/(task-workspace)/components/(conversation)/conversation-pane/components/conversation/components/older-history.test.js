@@ -16,7 +16,7 @@ function host(properties = {}) {
     ...Object.getOwnPropertyDescriptors({
       isConnected: true,
       hidden: false,
-      threadId: "a",
+      taskId: "a",
       hasOlder: true,
       loading: false,
       error: null,

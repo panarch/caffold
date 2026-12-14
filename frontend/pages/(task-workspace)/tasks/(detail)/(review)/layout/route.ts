@@ -36,7 +36,7 @@ export interface ReviewRoute {
   line: number | null;
   baseRef: string;
   find: ReviewFind | null;
-  threadId?: string;
+  taskId?: string;
 }
 
 // The route as the Tasks router names it.
@@ -64,14 +64,14 @@ export function normalizeReviewRoute(
     line: path ? positiveLine(route?.line) : null,
     baseRef: `${route?.baseRef ?? ""}`,
     find: reviewFind(route?.reviewFind, route?.reviewFindAt),
-    ...(task ? { threadId: taskIdOf(task) } : {}),
+    ...(task ? { taskId: taskIdOf(task) } : {}),
   };
 }
 
 export function taskRouteForReview(taskId: string, state: ReviewRoute) {
   return {
     kind: "tasks",
-    threadId: taskId,
+    taskId,
     review: true,
     reviewScope: state.scope,
     reviewNavigator: state.navigator,

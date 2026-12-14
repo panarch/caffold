@@ -36,7 +36,7 @@ test("hands the turn in progress what it is doing and since when", () => {
 test("only a Task offers local file links to Review", () => {
   const answer = {
     ...messageEvent("assistant_message", { text: "[File](sample.txt)" }),
-    threadId: "thread-1",
+    taskId: "thread-1",
     fileLinks: [
       {
         eventId: "assistant_message-1",
@@ -102,15 +102,15 @@ test("hands a prompt its Task and the file links found in it", () => {
     },
   ];
   const linked = conversationEventEntry(
-    { ...messageEvent("user_message"), threadId: "thread-1", fileLinks },
+    { ...messageEvent("user_message"), taskId: "thread-1", fileLinks },
     {},
   );
 
-  assert.equal(linked.threadId, "thread-1");
+  assert.equal(linked.taskId, "thread-1");
   assert.equal(linked.fileLinks, fileLinks);
   assert.deepEqual(
     conversationEventEntry(
-      { ...messageEvent("user_message"), threadId: "thread-1" },
+      { ...messageEvent("user_message"), taskId: "thread-1" },
       {},
     ).fileLinks,
     [],
@@ -151,7 +151,7 @@ test("hands a prompt's pictures to its component", () => {
 test("shows a generated picture through the message attachment list", () => {
   const event = {
     id: "image-1",
-    threadId: "thread-1",
+    taskId: "thread-1",
     type: "generated_image",
     summary: "Generated image",
     payload: { itemId: "image-item", available: true },
@@ -250,7 +250,7 @@ test("a pending approval stays visible beside the command it is asking about", (
   });
   const approval = turnEvent("approval_requested:401", "approval_requested", 1, {
     ...identity,
-    threadId: "thread-1",
+    taskId: "thread-1",
     approvalId: "401",
     title: "Command approval requested",
     command: "/bin/zsh -lc 'open -a TextEdit'",
@@ -366,7 +366,7 @@ test("a completed turn shows its failure beside the messages, not folded away", 
   // the completed-turn assembly dropped it entirely.
   const idleTask = {
     id: "thread-1",
-    threadId: "thread-1",
+    taskId: "thread-1",
     threadStatus: { type: "idle" },
   };
   const prompt = turnEvent("thread-1:turn-1:prompt", "user_message", 1, {
@@ -402,7 +402,7 @@ test("a completed turn shows its failure beside the messages, not folded away", 
 test("a completed background turn renders its answer without a user message", () => {
   const idleTask = {
     id: "thread-1",
-    threadId: "thread-1",
+    taskId: "thread-1",
     threadStatus: { type: "idle" },
   };
   const answer = turnEvent(
@@ -438,7 +438,7 @@ test("hands the final answer the turn's own completion time", () => {
   // after a restart. The turn keeps its own completion time either way.
   const idleTask = {
     id: "thread-1",
-    threadId: "thread-1",
+    taskId: "thread-1",
     threadStatus: { type: "idle" },
   };
   const answer = turnEvent("thread-1:turn-1:msg-2", "assistant_message", 3, {
@@ -535,7 +535,7 @@ test("a pending approval keeps the commands on either side apart", () => {
   const before = commandEvent("a", 2, "completed");
   const approval = turnEvent("approval_requested:401", "approval_requested", 3, {
     itemId: "b",
-    threadId: "thread-1",
+    taskId: "thread-1",
     approvalId: "401",
     title: "Command approval requested",
     command: "rm -rf build",
@@ -556,7 +556,7 @@ test("a pending approval keeps the commands on either side apart", () => {
 test("hands Work Details the finished turn's work between its prompt and answer", () => {
   const idleTask = {
     id: "thread-1",
-    threadId: "thread-1",
+    taskId: "thread-1",
     threadStatus: { type: "idle" },
   };
   const prompt = turnEvent("prompt", "user_message", 1, {
@@ -670,7 +670,7 @@ function commandEvent(itemId, anchorMs, status) {
       command: `check ${itemId}`,
       status,
     }),
-    threadId: "thread-1",
+    taskId: "thread-1",
   };
 }
 
@@ -681,14 +681,14 @@ function toolCallEvent(itemId, anchorMs, status) {
       name: `read_note_${itemId}`,
       status,
     }),
-    threadId: "thread-1",
+    taskId: "thread-1",
   };
 }
 
 function activeTask() {
   return {
     id: "thread-1",
-    threadId: "thread-1",
+    taskId: "thread-1",
     threadStatus: { type: "active", activeFlags: [] },
     activeTurn: { id: "turn-1", startedAtMs: 1 },
   };
@@ -697,7 +697,7 @@ function activeTask() {
 function turnEvent(id, type, anchorMs, payload) {
   return {
     id,
-    threadId: "thread-1",
+    taskId: "thread-1",
     type,
     summary: type,
     payload: { turnId: "turn-1", ...payload },

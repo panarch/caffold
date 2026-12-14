@@ -296,7 +296,7 @@ impl Backend {
             )
             .await
             .expect("the Task is created");
-        let thread_id = created["detail"]["threadId"]
+        let thread_id = created["detail"]["taskId"]
             .as_str()
             .unwrap_or_else(|| panic!("a created Task is named: {created}"))
             .to_string();
@@ -829,11 +829,10 @@ impl Backend {
             within,
             &format!("the list never showed Task {thread_id} {wanted}"),
             async || {
-                self.at.list_rows().await.map(|rows| {
-                    rows.iter()
-                        .find(|row| row["threadId"] == thread_id)
-                        .cloned()
-                })
+                self.at
+                    .list_rows()
+                    .await
+                    .map(|rows| rows.iter().find(|row| row["taskId"] == thread_id).cloned())
             },
             |row| row.as_ref().is_some_and(&satisfied),
         )

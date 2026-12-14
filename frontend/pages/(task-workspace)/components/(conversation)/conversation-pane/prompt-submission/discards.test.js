@@ -43,7 +43,7 @@ test("a discard that cannot reach Caffold goes again once Caffold answers", asyn
 
   discards.reachable();
   assert.deepEqual(
-    caffold.requests.map(({ threadId, folder }) => [threadId, folder]),
+    caffold.requests.map(({ taskId, folder }) => [taskId, folder]),
     [["task", FOLDER], ["task", FOLDER]],
   );
   caffold.requests[1].reject(timedOut());
@@ -93,9 +93,9 @@ function caffoldServer() {
   const requests = [];
   return {
     requests,
-    discard(threadId, folder) {
+    discard(taskId, folder) {
       return new Promise((resolve, reject) => {
-        requests.push({ threadId, folder, resolve, reject });
+        requests.push({ taskId, folder, resolve, reject });
       });
     },
   };

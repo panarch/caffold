@@ -59,8 +59,8 @@ async function siteFrame(context, mode = "") {
   return frame;
 }
 
-const threadId = "browser-portal";
-const browserPath = `/tasks/${threadId}/browser`;
+const taskId = "browser-portal";
+const browserPath = `/tasks/${taskId}/browser`;
 
 async function installBrowserTask(page, displayLocale = "ko") {
   await installBrowserDefaults(page);
@@ -79,8 +79,8 @@ async function installBrowserTask(page, displayLocale = "ko") {
 
   const time = 1_767_450_000_000;
   const task = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     title: "프로젝트 포털 로그인",
     preview: "업무 프로필로 포털을 열어 주세요.",
     cwd: "src",
@@ -97,7 +97,7 @@ async function installBrowserTask(page, displayLocale = "ko") {
   const events = [
     {
       id: "portal:prompt",
-      threadId,
+      taskId,
       type: "user_message",
       summary: "User message",
       payload: {
@@ -110,7 +110,7 @@ async function installBrowserTask(page, displayLocale = "ko") {
     },
     {
       id: "portal:answer",
-      threadId,
+      taskId,
       type: "assistant_message",
       summary: "Assistant message",
       payload: {
@@ -124,7 +124,7 @@ async function installBrowserTask(page, displayLocale = "ko") {
     },
     {
       id: "portal:done",
-      threadId,
+      taskId,
       type: "turn_completed",
       summary: "Completed",
       payload: { turnId: "portal", status: "completed" },
@@ -134,7 +134,7 @@ async function installBrowserTask(page, displayLocale = "ko") {
   ];
 
   const detail = {
-    threadId,
+    taskId,
     browserPrepared: true,
     task,
     events,
@@ -150,7 +150,7 @@ async function installBrowserTask(page, displayLocale = "ko") {
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: detail }),
   );
   return detail;
@@ -202,7 +202,7 @@ test(
       request: null,
     });
 
-    await page.goto(`/tasks/${threadId}`);
+    await page.goto(`/tasks/${taskId}`);
     await emitTaskDetailBootstrap(page, detail);
     const details = page.locator("caffold-task-detail-info:visible .task-detail-popover");
     await details.evaluate((popover) => {
@@ -243,7 +243,7 @@ test(
   async ({ page }) => {
     const detail = await installBrowserTask(page, "en");
     detail.browserPrepared = false;
-    await page.goto(`/tasks/${threadId}`);
+    await page.goto(`/tasks/${taskId}`);
     await emitTaskDetailBootstrap(page, detail);
 
     await activateActionHintIntoPopover(page, /Task details,/);
@@ -257,9 +257,9 @@ test(
 
     const before = await popover.boundingBox();
     await page.evaluate((state) => {
-      window.__caffoldTaskSse.source(state.threadId).emit("task-state", state);
+      window.__caffoldTaskSse.source(state.taskId).emit("task-state", state);
     }, {
-      threadId,
+      taskId,
       task: detail.task,
       revision: 2,
       browserPrepared: true,
@@ -283,7 +283,7 @@ test(
   async ({ page }, testInfo) => {
     const detail = await installBrowserTask(page);
     const stream = await installStream(page, { kind: "empty", request: null });
-    await page.goto(`/tasks/${threadId}`);
+    await page.goto(`/tasks/${taskId}`);
     await emitTaskDetailBootstrap(page, detail);
     const info = page.locator("caffold-task-detail-info:visible .task-detail-info-button");
     const link = page.getByRole("link", { name: "브라우저 보기" });
@@ -327,7 +327,7 @@ test(
     });
 
     await page.goto("/");
-    await page.goto(`/tasks/${threadId}`);
+    await page.goto(`/tasks/${taskId}`);
     await emitTaskDetailBootstrap(page, detail);
 
     const info = page.locator(
@@ -366,14 +366,14 @@ test(
     expect(stream.fromViewer).toEqual([]);
 
     await view.getByRole("button", { name: "닫기" }).click();
-    await expect(page).toHaveURL(new RegExp("/tasks/" + threadId + "$"));
+    await expect(page).toHaveURL(new RegExp("/tasks/" + taskId + "$"));
 
     await page.goBack();
     await expect(page).toHaveURL(/\/$/);
     await expect(view).toHaveCount(0);
 
     await page.goForward();
-    await expect(page).toHaveURL(new RegExp("/tasks/" + threadId + "$"));
+    await expect(page).toHaveURL(new RegExp("/tasks/" + taskId + "$"));
   },
 );
 
@@ -385,10 +385,10 @@ test(
     const frame = { kind: "frame", origin, data: await siteFrame(context), request: null };
     const stream = await installStream(page, frame);
     const sent = Promise.withResolvers();
-    await page.route(`**/api/tasks/${threadId}/prompts`, (route) => {
+    await page.route(`**/api/tasks/${taskId}/prompts`, (route) => {
       sent.resolve(route.request().postDataJSON().prompt);
       return route.fulfill({
-        json: { threadId, turnId: "orders", userMessageId: "orders-prompt", steered: false },
+        json: { taskId, turnId: "orders", userMessageId: "orders-prompt", steered: false },
       });
     });
 
@@ -440,7 +440,7 @@ test(
       request: null,
     });
     const marks = [];
-    await page.route(`**/api/tasks/${threadId}/seen`, (route) => {
+    await page.route(`**/api/tasks/${taskId}/seen`, (route) => {
       marks.push(route.request().method());
       return route.fulfill({ json: { ...detail.task, unseen: false } });
     });
@@ -450,9 +450,9 @@ test(
     const open = page.getByRole("button", { name: /Show the conversation/ });
     await expect(open).toBeVisible();
     await page.evaluate((state) => {
-      window.__caffoldTaskSse.source(state.threadId).emit("task-state", state);
+      window.__caffoldTaskSse.source(state.taskId).emit("task-state", state);
     }, {
-      threadId,
+      taskId,
       task: { ...detail.task, unseen: true },
       revision: 2,
       browserPrepared: true,
@@ -535,7 +535,7 @@ test(
       request: null,
     });
 
-    await page.goto(`/tasks/${threadId}`);
+    await page.goto(`/tasks/${taskId}`);
     await emitTaskDetailBootstrap(page, detail);
     const list = page.locator(".task-workspace-master-pane");
     const divider = page.locator(
@@ -583,7 +583,7 @@ test(
       connected.resolve(socket);
     });
 
-    await page.goto(`/tasks/${threadId}`);
+    await page.goto(`/tasks/${taskId}`);
     await emitTaskDetailBootstrap(page, detail);
     const info = page.locator(
       "caffold-task-detail-info:visible .task-detail-info-button",
@@ -698,7 +698,7 @@ test(
       data: await siteFrame(context),
       request,
     });
-    await page.goto(`/tasks/${threadId}`);
+    await page.goto(`/tasks/${taskId}`);
     await emitTaskDetailBootstrap(page, detail);
 
     const info = page.locator(
@@ -1104,7 +1104,7 @@ test(
     await expect(view.locator("main").getByRole("status")).toHaveCount(0);
 
     await page.goBack();
-    await expect(page).toHaveURL(new RegExp("/tasks/" + threadId + "$"));
+    await expect(page).toHaveURL(new RegExp("/tasks/" + taskId + "$"));
   },
 );
 

@@ -95,7 +95,7 @@ test("changing the host language updates an open Note in an independent browser"
     const note = {
       id: "example", name: "Reading position", content: "# Original\n\n![Original diagram](diagram.png)\n\n![](empty.png)\n\n" + "Original paragraph.\n\n".repeat(150),
       location: [], createdAtMs: 1700000000000, updatedAtMs: 1710000000000,
-      createdBy: { state: "deleted", threadId: "writer" }, updatedBy: { state: "deleted", threadId: "writer" },
+      createdBy: { state: "deleted", taskId: "writer" }, updatedBy: { state: "deleted", taskId: "writer" },
     };
     await notes.route("**/api/notes", (route) => route.fulfill({ json: { directories: [], notes: [note] } }));
     await notes.route("**/api/notes/example", (route) => route.fulfill({ json: note }));

@@ -83,7 +83,7 @@ export class CaffoldThinking extends CaffoldElement {
             .taskRoot=${this.taskRoot}
             .imagesActive=${this.imagesActive}
             ${drawn(this.markdown)}
-            thread-id=${entry.threadId || nothing}
+            task-id=${entry.taskId || nothing}
             .fileLinks=${entry.fileLinks}
             .markdown=${entry.text}
           ></caffold-markdown>

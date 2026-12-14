@@ -377,7 +377,7 @@ test("shows the context pie only in a Task's follow-up Composer", () => {
   const owner = composerHost({
     turnOptions: () => ({ readyForSubmission: () => true, snapshot: () => null }),
   });
-  Object.assign(owner.context, { mode: "follow-up", threadId: "thread-1" });
+  Object.assign(owner.context, { mode: "follow-up", taskId: "thread-1" });
   const pieHidden = () =>
     /<caffold-context-usage\s+\?hidden="(true|false)"/.exec(
       templateHtml(owner.render()),
@@ -385,7 +385,7 @@ test("shows the context pie only in a Task's follow-up Composer", () => {
 
   assert.equal(pieHidden(), "false");
 
-  owner.context = { ...owner.context, mode: "create", threadId: "" };
+  owner.context = { ...owner.context, mode: "create", taskId: "" };
   assert.equal(pieHidden(), "true");
 });
 
@@ -420,7 +420,7 @@ function composerHost(properties = {}) {
     ...Object.getOwnPropertyDescriptors({
       context: {
         mode: "create",
-        threadId: "",
+        taskId: "",
         cwd: ".",
         placeholder: "",
         ariaLabel: "Task prompt",

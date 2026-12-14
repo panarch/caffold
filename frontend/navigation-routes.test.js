@@ -33,7 +33,7 @@ test("identifies the three workspace lists across their responsive presentations
 
 test("parses and serializes Task-scoped routes canonically", () => {
   const cases = [
-    ["/", { kind: "tasks", new: false, threadId: "", cwd: "" }, "/"],
+    ["/", { kind: "tasks", new: false, taskId: "", cwd: "" }, "/"],
     ["/notes", { kind: "notes", noteId: "" }, "/notes"],
     [
       "/notes/0f6c3e5a-7d52-4d1a-9f3e-5b7a1c2d3e4f",
@@ -49,13 +49,13 @@ test("parses and serializes Task-scoped routes canonically", () => {
     ["/settings/notifications", { kind: "settings", section: "notifications" }, "/settings/notifications"],
     ["/settings/codex", { kind: "settings", section: "codex" }, "/settings/codex"],
     ["/settings/about", { kind: "settings", section: "about" }, "/settings/about"],
-    ["/tasks", { kind: "tasks", new: false, threadId: "", cwd: "" }, "/"],
+    ["/tasks", { kind: "tasks", new: false, taskId: "", cwd: "" }, "/"],
     [
       "/?section=repo-1",
       {
         kind: "tasks",
         new: false,
-        threadId: "",
+        taskId: "",
         cwd: "",
         sectionId: "repo-1",
         sectionSurface: "new",
@@ -81,7 +81,7 @@ test("parses and serializes Task-scoped routes canonically", () => {
       {
         kind: "tasks",
         new: false,
-        threadId: "",
+        taskId: "",
         cwd: "",
         sectionId: "repo-1",
         sectionSurface: "review",
@@ -107,7 +107,7 @@ test("parses and serializes Task-scoped routes canonically", () => {
       {
         kind: "tasks",
         new: false,
-        threadId: "",
+        taskId: "",
         cwd: "",
         sectionId: "repo-1",
         sectionSurface: "git",
@@ -133,7 +133,7 @@ test("parses and serializes Task-scoped routes canonically", () => {
       {
         kind: "tasks",
         new: false,
-        threadId: "",
+        taskId: "",
         cwd: "",
         sectionId: "repo-1",
         sectionSurface: "github",
@@ -156,17 +156,17 @@ test("parses and serializes Task-scoped routes canonically", () => {
     ],
     [
       "/tasks/new?cwd=src",
-      { kind: "tasks", new: true, threadId: "", cwd: "src" },
+      { kind: "tasks", new: true, taskId: "", cwd: "src" },
       "/tasks/new?cwd=src",
     ],
     [
       "/tasks/thread%201",
-      { kind: "tasks", new: false, threadId: "thread 1", cwd: "" },
+      { kind: "tasks", new: false, taskId: "thread 1", cwd: "" },
       "/tasks/thread%201",
     ],
     [
       "/tasks/thread%201/recovery",
-      { kind: "tasks", new: false, threadId: "thread 1", cwd: "", recovery: true },
+      { kind: "tasks", new: false, taskId: "thread 1", cwd: "", recovery: true },
       "/tasks/thread%201/recovery",
     ],
     [
@@ -174,7 +174,7 @@ test("parses and serializes Task-scoped routes canonically", () => {
       {
         kind: "tasks",
         new: false,
-        threadId: "thread 1",
+        taskId: "thread 1",
         cwd: "",
         review: true,
         reviewScope: "branch",
@@ -192,7 +192,7 @@ test("parses and serializes Task-scoped routes canonically", () => {
       "/tasks/thread/git/compare?base=origin%2Fmain&head=feature%2Fx&file=src%2Flib.rs",
       {
         kind: "compare",
-        threadId: "thread",
+        taskId: "thread",
         baseRef: "origin/main",
         headRef: "feature/x",
         path: "src/lib.rs",
@@ -201,32 +201,32 @@ test("parses and serializes Task-scoped routes canonically", () => {
     ],
     [
       "/tasks/thread/git/log?page=2&sha=abcdef&file=src%2Flib.rs",
-      { kind: "log", threadId: "thread", page: 2, sha: "abcdef", path: "src/lib.rs" },
+      { kind: "log", taskId: "thread", page: 2, sha: "abcdef", path: "src/lib.rs" },
       "/tasks/thread/git/log?page=2&sha=abcdef&file=src%2Flib.rs",
     ],
     [
       "/tasks/thread/github/issues?page=2",
-      { kind: "issues", threadId: "thread", page: 2, number: null },
+      { kind: "issues", taskId: "thread", page: 2, number: null },
       "/tasks/thread/github/issues?page=2",
     ],
     [
       "/tasks/thread/github/issues/42",
-      { kind: "issues", threadId: "thread", page: 1, number: 42 },
+      { kind: "issues", taskId: "thread", page: 1, number: 42 },
       "/tasks/thread/github/issues/42",
     ],
     [
       "/tasks/thread/github/pulls?page=2",
-      { kind: "pulls", threadId: "thread", page: 2, number: null, files: false, path: "" },
+      { kind: "pulls", taskId: "thread", page: 2, number: null, files: false, path: "" },
       "/tasks/thread/github/pulls?page=2",
     ],
     [
       "/tasks/thread/github/pulls/12",
-      { kind: "pulls", threadId: "thread", page: 1, number: 12, files: false, path: "" },
+      { kind: "pulls", taskId: "thread", page: 1, number: 12, files: false, path: "" },
       "/tasks/thread/github/pulls/12",
     ],
     [
       "/tasks/thread/github/pulls/12/files?page=2&file=src%2Flib.rs",
-      { kind: "pulls", threadId: "thread", page: 2, number: 12, files: true, path: "src/lib.rs" },
+      { kind: "pulls", taskId: "thread", page: 2, number: 12, files: true, path: "src/lib.rs" },
       "/tasks/thread/github/pulls/12/files?page=2&file=src%2Flib.rs",
     ],
   ];
@@ -444,14 +444,14 @@ test("rejects obsolete standalone and invalid routes", () => {
 test("compares Task-scoped routes by canonical URL", () => {
   assert.equal(
     routeEquals(
-      { kind: "issues", threadId: "thread", page: 1, number: null },
+      { kind: "issues", taskId: "thread", page: 1, number: null },
       parseRoute("/tasks/thread/github/issues"),
     ),
     true,
   );
   assert.equal(
     routeEquals(
-      { kind: "issues", threadId: "other", page: 1, number: null },
+      { kind: "issues", taskId: "other", page: 1, number: null },
       parseRoute("/tasks/thread/github/issues"),
     ),
     false,
@@ -587,13 +587,13 @@ test("a Task or Section terminal is a route of its own", () => {
   assert.deepEqual(task, {
     kind: "tasks",
     new: false,
-    threadId: "thread 1",
+    taskId: "thread 1",
     cwd: "",
     terminal: true,
   });
   assert.equal(routeUrl(task), "/tasks/thread%201/terminal");
   assert.equal(routeTab(task), "tasks");
-  assert.equal(routeUrl({ kind: "tasks", threadId: "thread" }), "/tasks/thread");
+  assert.equal(routeUrl({ kind: "tasks", taskId: "thread" }), "/tasks/thread");
 
   const section = parseRoute("/?section=plain&surface=terminal");
   assert.equal(section.sectionSurface, "terminal");

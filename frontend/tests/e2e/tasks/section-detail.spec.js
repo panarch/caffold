@@ -74,7 +74,7 @@ test("selects a Section and opens fixed-directory Task creation", { tag: "@all-v
   await mockAgentModels(page);
   const task = {
     id: "thread_section_entry",
-    threadId: "thread_section_entry",
+    taskId: "thread_section_entry",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Section entry Task",
     cwd: "frontend/tests/e2e/fixtures/home",
@@ -276,7 +276,7 @@ test("opens a Section's folder outside Git in Review, its files alone, and reloa
   const rootPath = "frontend/tests/e2e/fixtures/home";
   const task = {
     id: "thread_section_folder",
-    threadId: "thread_section_folder",
+    taskId: "thread_section_folder",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Section folder Task",
     cwd: rootPath,
@@ -336,7 +336,7 @@ test("offers GitHub work shortcuts from repository Task creation", { tag: "@all-
   };
   const task = {
     id: "thread_section_github_shortcuts",
-    threadId: "thread_section_github_shortcuts",
+    taskId: "thread_section_github_shortcuts",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Section GitHub shortcuts",
     cwd: rootPath,
@@ -497,10 +497,10 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
   await mockAgentModels(page);
   const rootPath = "frontend/tests/e2e/fixtures/home";
   const sourceThreadId = "601d3a74-f141-4273-ac04-7d5661b2edcb";
-  const childThreadId = "fb4c5cdb-762b-4142-be08-06c4475b4456";
+  const childTaskId = "fb4c5cdb-762b-4142-be08-06c4475b4456";
   const sourceTask = {
     id: "section-fork-anchor",
-    threadId: "section-fork-anchor",
+    taskId: "section-fork-anchor",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Section fork anchor",
     cwd: rootPath,
@@ -513,8 +513,8 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
   };
   const childTask = {
     ...sourceTask,
-    id: childThreadId,
-    threadId: childThreadId,
+    id: childTaskId,
+    taskId: childTaskId,
     title: "Fork of Long-running work",
     preview: "Continue the established implementation direction.",
     createdMs: 30,
@@ -523,7 +523,7 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
   };
   const childFork = createdTaskResponse({
     ...taskDetailFixture(),
-    threadId: childThreadId,
+    taskId: childTaskId,
     provider,
     task: childTask,
     events: [],
@@ -534,7 +534,7 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
       repository: false,
     },
     beforeSectionId: null,
-    beforeThreadId: sourceTask.threadId,
+    beforeTaskId: sourceTask.taskId,
   });
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([sourceTask]) })
@@ -843,7 +843,7 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
   await expect(dialog).toBeVisible();
   releaseFork();
 
-  await expect(page).toHaveURL(new RegExp(`/tasks/${childThreadId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${childTaskId}$`));
   await expect(page.locator("caffold-task-detail-summary .task-detail-heading > h2")).toHaveText(
     "Fork of Long-running work",
   );
@@ -860,7 +860,7 @@ test("an idle Muse preview with a background tool stays read-only", { tag: "@ser
   await installEventSourceMock(page);
   await mockAgentModels(page);
   const task = {
-    threadId: "section-background",
+    taskId: "section-background",
     ...canonicalTaskState("idle"),
     title: "Ongoing work",
     cwd: "project",
@@ -898,7 +898,7 @@ test("keeps non-idle and unknown previews read-only and cancels an in-flight pre
   const rootPath = "frontend/tests/e2e/fixtures/home";
   const task = {
     id: "section-active-preview",
-    threadId: "section-active-preview",
+    taskId: "section-active-preview",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Section active preview",
     cwd: rootPath,
@@ -1029,7 +1029,7 @@ test("keeps non-idle and unknown previews read-only and cancels an in-flight pre
 test("the fork chooser remains available when Codex is missing", { tag: "@server-steady" }, async ({ page }) => {
   await installEventSourceMock(page);
   await mockAgentModels(page);
-  const task = { ...taskDetailFixture().task, threadId: "fork-anchor", id:"fork-anchor", cwdPath:"", relativeCwd:"" };
+  const task = { ...taskDetailFixture().task, taskId: "fork-anchor", id:"fork-anchor", cwdPath:"", relativeCwd:"" };
   await page.route(/\/api\/tasks(?:\?|$)/, route => route.fulfill({json:activeTaskProjection([task])}));
   await page.route(/\/api\/codex\/readiness(?:\?|$)/, route => route.fulfill({json:{readiness:{...mockCodexStatus().readiness,state:"missing",blocksTaskOperations:true}}}));
   await page.goto("/?section=fixture-section-1");
@@ -1071,7 +1071,7 @@ test("keeps a repository Section draft while switching shared surfaces", { tag: 
   const markdownContent = "# Fixture Home\n\nSection Markdown Preview.\n";
   const task = {
     id: "thread_repository_section",
-    threadId: "thread_repository_section",
+    taskId: "thread_repository_section",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Repository Section Task",
     cwd: rootPath,
@@ -1259,7 +1259,7 @@ test("offers one compact Back to Tasks from every Section surface root", { tag: 
   };
   const task = {
     id: "thread_section_back",
-    threadId: "thread_section_back",
+    taskId: "thread_section_back",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Section Back Task",
     cwd: rootPath,
@@ -1382,7 +1382,7 @@ test("stands a phone Section's folder, Composer, and cards on the edge line", { 
   await mockAgentModels(page);
   const task = {
     id: "thread_section_edge",
-    threadId: "thread_section_edge",
+    taskId: "thread_section_edge",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Section edge Task",
     cwd: "frontend/tests/e2e/fixtures/home",
@@ -1424,7 +1424,7 @@ test("starts the Section composer where global New Task starts its composer", { 
   const rootPath = "frontend/tests/e2e/fixtures/home";
   const task = {
     id: "thread_section_offset",
-    threadId: "thread_section_offset",
+    taskId: "thread_section_offset",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Section offset Task",
     cwd: rootPath,
@@ -1470,7 +1470,7 @@ test("replaces the New Task context when a selected Section path changes", { tag
   const sectionId = "section-path-rebind";
   const task = {
     id: "thread_section_path_rebind",
-    threadId: "thread_section_path_rebind",
+    taskId: "thread_section_path_rebind",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Section path rebind",
     cwd: "frontend/tests/e2e/fixtures/home",
@@ -1588,7 +1588,7 @@ test("uses the Section's last composer settings for its next Task request", { ta
   const rootPath = "frontend/tests/e2e/fixtures/home";
   const task = {
     id: "thread_section_composer_seed",
-    threadId: "thread_section_composer_seed",
+    taskId: "thread_section_composer_seed",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Section composer seed",
     cwd: rootPath,
@@ -1633,7 +1633,7 @@ test("uses the Section's last composer settings for its next Task request", { ta
     promptBody = route.request().postDataJSON();
     return route.fulfill({
       json: {
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-section-composer-seed",
         userMessageId: "message-section-composer-seed",
         steered: false,
@@ -1702,7 +1702,7 @@ test("waits for the agent of the Section's remembered model instead of showing a
   });
   const task = {
     id: "thread_section_remembered_agent",
-    threadId: "thread_section_remembered_agent",
+    taskId: "thread_section_remembered_agent",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Section remembered agent",
     cwd: rootPath,
@@ -1760,10 +1760,10 @@ test("keeps the first prompt when the created Task opens before creation answers
   await mockAgentModels(page);
   const sectionId = "section-create-handoff";
   const rootPath = "frontend/tests/e2e/fixtures/home";
-  const createdThreadId = "thread_section_create_handoff";
+  const createdTaskId = "thread_section_create_handoff";
   const seedTask = {
     id: "thread_section_create_handoff_seed",
-    threadId: "thread_section_create_handoff_seed",
+    taskId: "thread_section_create_handoff_seed",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Section create handoff seed",
     cwd: rootPath,
@@ -1775,8 +1775,8 @@ test("keeps the first prompt when the created Task opens before creation answers
     lastEventSummary: "Section create handoff seed",
   };
   const createdTask = {
-    id: createdThreadId,
-    threadId: createdThreadId,
+    id: createdTaskId,
+    taskId: createdTaskId,
     ...canonicalTaskState("idle"),
     title: "Keep this first prompt",
     preview: "Keep this first prompt",
@@ -1802,7 +1802,7 @@ test("keeps the first prompt when the created Task opens before creation answers
       model: "gpt-5.6-sol",
       reasoningEffort: "low",
     }),
-    threadId: createdThreadId,
+    taskId: createdTaskId,
     task: createdTask,
   };
   const projection = {
@@ -1840,7 +1840,7 @@ test("keeps the first prompt when the created Task opens before creation answers
     });
   });
   await page.route(
-    new RegExp(`/api/tasks/${createdThreadId}(?:\\?|$)`),
+    new RegExp(`/api/tasks/${createdTaskId}(?:\\?|$)`),
     (route) => route.fulfill({ json: createdDetail }),
   );
   await page.route("**/api/tasks/*/prompts", (route) => {
@@ -1848,7 +1848,7 @@ test("keeps the first prompt when the created Task opens before creation answers
     promptBody = route.request().postDataJSON();
     return route.fulfill({
       json: {
-        threadId: createdThreadId,
+        taskId: createdTaskId,
         turnId: "turn-section-create-handoff",
         userMessageId: "message-section-create-handoff",
         steered: false,
@@ -1882,11 +1882,11 @@ test("keeps the first prompt when the created Task opens before creation answers
     source.emit("task-placed-at-top", { task, placement });
   }, { task: activeListTask(createdTask), placement });
   const createdTaskRow = page.locator(
-    `caffold-active-task-row .task-row[data-thread-id="${createdThreadId}"]`,
+    `caffold-active-task-row .task-row[data-task-id="${createdTaskId}"]`,
   );
   await expect(createdTaskRow).toBeVisible();
   await createdTaskRow.click();
-  await expect(page).toHaveURL(`/tasks/${createdThreadId}`);
+  await expect(page).toHaveURL(`/tasks/${createdTaskId}`);
   await expect(page.locator("caffold-section-detail caffold-task-create")).toHaveCount(0);
 
   releaseCreateResponse();
@@ -1907,7 +1907,7 @@ test("falls back stale Section settings and applies targeted updates without rel
   const rootPath = "frontend/tests/e2e/fixtures/home";
   const task = {
     id: "thread_section_composer_update",
-    threadId: "thread_section_composer_update",
+    taskId: "thread_section_composer_update",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Section composer update",
     cwd: rootPath,
@@ -1984,7 +1984,7 @@ test("moves Section New to the agent whose model a Section update names", { tag:
   const rootPath = "frontend/tests/e2e/fixtures/home";
   const task = {
     id: "thread_section_agent_switch",
-    threadId: "thread_section_agent_switch",
+    taskId: "thread_section_agent_switch",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Section agent switch",
     cwd: rootPath,
@@ -2023,7 +2023,7 @@ test("moves Section New to the agent whose model a Section update names", { tag:
   await page.route("**/api/tasks/*/prompts", (route) =>
     route.fulfill({
       json: {
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-section-agent-switch",
         userMessageId: "message-section-agent-switch",
         steered: false,
@@ -2090,7 +2090,7 @@ test("clears shared repository context when the selected Section loses capabilit
   const repository = { rootPath, branch: "main", dirty: false };
   const task = {
     id: "thread_section_context_rebind",
-    threadId: "thread_section_context_rebind",
+    taskId: "thread_section_context_rebind",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Section context rebind",
     cwd: rootPath,
@@ -2198,7 +2198,7 @@ test("keeps an open Review on the Section's files when the Section leaves Git", 
   const rootPath = "frontend/tests/e2e/fixtures/home";
   const task = {
     id: "thread_section_review_leaves_git",
-    threadId: "thread_section_review_leaves_git",
+    taskId: "thread_section_review_leaves_git",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Section Review leaves Git",
     cwd: rootPath,

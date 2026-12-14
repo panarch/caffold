@@ -16,10 +16,10 @@ test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
 });
 
-function taskRecord(threadId, title, now) {
+function taskRecord(taskId, title, now) {
   return {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title,
     preview: title,
@@ -37,12 +37,12 @@ function taskRecord(threadId, title, now) {
 
 function taskDetail(task, text, revision, nextCursor = null) {
   return {
-    threadId: task.threadId,
+    taskId: task.taskId,
     syncState: "ready",
     revision,
     eventRevision: revision,
     task,
-    events: [assistantEvent(task.threadId, text, revision)],
+    events: [assistantEvent(task.taskId, text, revision)],
     eventsPage: { nextCursor },
     pendingApprovals: [],
     eventsRange: { from: null, to: null },
@@ -54,9 +54,9 @@ function taskDetail(task, text, revision, nextCursor = null) {
   };
 }
 
-function loadingDetail(threadId, revision) {
+function loadingDetail(taskId, revision) {
   return {
-    threadId,
+    taskId,
     syncState: "loading",
     revision,
     eventRevision: 0,
@@ -69,10 +69,10 @@ function loadingDetail(threadId, revision) {
   };
 }
 
-function assistantEvent(threadId, text, revision) {
+function assistantEvent(taskId, text, revision) {
   return {
     id: `event_${revision}`,
-    threadId,
+    taskId,
     type: "assistant_message",
     summary: "Assistant response",
     payload: { turnId: `turn_${revision}`, text },
@@ -93,39 +93,39 @@ function withoutConversation(detail) {
   };
 }
 
-function emitDetailSync(page, threadId, reason, detail) {
+function emitDetailSync(page, taskId, reason, detail) {
   return page.evaluate(({ id, syncReason, syncDetail }) => {
     window.__caffoldTaskSse.source(id).emit("task-sync", {
-      threadId: id,
+      taskId: id,
       revision: syncDetail.revision,
       reason: syncReason,
       detail: syncDetail,
     });
-  }, { id: threadId, syncReason: reason, syncDetail: detail });
+  }, { id: taskId, syncReason: reason, syncDetail: detail });
 }
 
-async function activeDetailSource(page, threadId) {
+async function activeDetailSource(page, taskId) {
   await expect
     .poll(() =>
       page.evaluate(
         (id) => Boolean(window.__caffoldTaskSse?.source(id)),
-        threadId,
+        taskId,
       ),
     )
     .toBe(true);
-  return threadId;
+  return taskId;
 }
 
 test("Git keeps its loading and recovery panel inside the Task area while the Task is unavailable", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
   await installEventSourceMock(page, { autoOpen: true });
   await mockAgentModels(page);
-  const threadId = "thread_git_waiting";
-  const task = taskRecord(threadId, "Git during Task recovery", 1_767_400_000_000);
+  const taskId = "thread_git_waiting";
+  const task = taskRecord(taskId, "Git during Task recovery", 1_767_400_000_000);
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.goto(`/tasks/${threadId}/git/log`);
-  await activeDetailSource(page, threadId);
+  await page.goto(`/tasks/${taskId}/git/log`);
+  await activeDetailSource(page, taskId);
   const region = page.locator("caffold-task-detail .tasks-detail-region");
   const panel = region.getByRole("region", { name: "Git", exact: true });
   const heading = panel.getByRole("heading", { name: "Git", exact: true });
@@ -141,10 +141,10 @@ test("Git keeps its loading and recovery panel inside the Task area while the Ta
   const message = `Could not open /repositories/${"long-folder-name/".repeat(6)}${"c9a874bd".repeat(14)}/checkout`;
   await page.evaluate(({ id, detail, message }) => {
     window.__caffoldTaskSse.source(id).emit("task-sync", {
-      threadId: id, revision: detail.revision, reason: "stream-bootstrap", detail,
+      taskId: id, revision: detail.revision, reason: "stream-bootstrap", detail,
       error: { code: "managed_worktree_unavailable", message, allowedActions: ["retry"] },
     });
-  }, { id: threadId, detail: loadingDetail(threadId, 1), message });
+  }, { id: taskId, detail: loadingDetail(taskId, 1), message });
   const diagnostic = panel.getByRole("alert").getByText(message, { exact: true });
   await expect(diagnostic).toBeInViewport();
   const text = await diagnostic.boundingBox();
@@ -160,9 +160,9 @@ test("uses one SSE snapshot for initial detail, reconnect, and cursor history", 
 }) => {
   await installEventSourceMock(page, { autoOpen: true });
   await mockAgentModels(page);
-  const threadId = "thread_single_sse_bootstrap";
+  const taskId = "thread_single_sse_bootstrap";
   const now = 1_767_400_000_000;
-  const task = taskRecord(threadId, "Single SSE bootstrap", now);
+  const task = taskRecord(taskId, "Single SSE bootstrap", now);
   const initialDetail = taskDetail(
     task,
     "Initial detail arrived through SSE.",
@@ -175,7 +175,7 @@ test("uses one SSE snapshot for initial detail, reconnect, and cursor history", 
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) => {
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) => {
     const cursor = new URL(route.request().url()).searchParams.get("cursor");
     if (!cursor) {
       initialDetailReads += 1;
@@ -187,16 +187,16 @@ test("uses one SSE snapshot for initial detail, reconnect, and cursor history", 
     });
   });
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   const tasksPage = page.locator("caffold-tasks-page");
   await expect(tasksPage.getByText("Loading conversation…")).toBeVisible();
-  await activeDetailSource(page, threadId);
+  await activeDetailSource(page, taskId);
   await expect.poll(() => initialDetailReads).toBe(0);
 
-  const bootstrapAppliedOnce = await tasksPage.locator("caffold-task-detail").evaluate((taskDetail, { threadId: id, detail }) => {
+  const bootstrapAppliedOnce = await tasksPage.locator("caffold-task-detail").evaluate((taskDetail, { taskId: id, detail }) => {
     const source = window.__caffoldTaskSse.source(id);
     const message = {
-      threadId: id,
+      taskId: id,
       revision: detail.revision,
       reason: "stream-bootstrap",
       detail,
@@ -205,7 +205,7 @@ test("uses one SSE snapshot for initial detail, reconnect, and cursor history", 
     const applied = taskDetail.currentDetail();
     source.emit("task-sync", message);
     return Boolean(applied?.task) && taskDetail.currentDetail() === applied;
-  }, { threadId, detail: initialDetail });
+  }, { taskId, detail: initialDetail });
 
   expect(bootstrapAppliedOnce).toBe(true);
   await expect(tasksPage).toContainText("Initial detail arrived through SSE.");
@@ -238,7 +238,7 @@ test("uses one SSE snapshot for initial detail, reconnect, and cursor history", 
 
   await page.evaluate((id) => {
     window.__caffoldTaskSse.source(id).emitError();
-  }, threadId);
+  }, taskId);
   await expect(
     page.locator(
       '.app-foreground-recovery[data-recovery-state="reconnecting"]',
@@ -246,7 +246,7 @@ test("uses one SSE snapshot for initial detail, reconnect, and cursor history", 
   ).toContainText("Reconnecting to Caffold server");
   await page.evaluate((id) => {
     window.__caffoldTaskSse.source(id).emitOpen();
-  }, threadId);
+  }, taskId);
   await expect(
     page.locator(
       '.app-foreground-recovery[data-recovery-state="reconnecting"]',
@@ -265,15 +265,15 @@ test("uses one SSE snapshot for initial detail, reconnect, and cursor history", 
     "Lower revision stream bootstrap is authoritative.",
     1,
   );
-  await activeDetailSource(page, threadId);
-  await page.evaluate(({ threadId: id, detail }) => {
+  await activeDetailSource(page, taskId);
+  await page.evaluate(({ taskId: id, detail }) => {
     window.__caffoldTaskSse.source(id).emit("task-sync", {
-      threadId: id,
+      taskId: id,
       revision: detail.revision,
       reason: "stream-bootstrap",
       detail,
     });
-  }, { threadId, detail: restartedDetail });
+  }, { taskId, detail: restartedDetail });
 
   await expect(tasksPage).toContainText(
     "Lower revision stream bootstrap is authoritative.",
@@ -287,9 +287,9 @@ test("preserves readable detail and buffers events through a loading reconnect b
 }) => {
   await installEventSourceMock(page, { autoOpen: true });
   await mockAgentModels(page);
-  const threadId = "thread_loading_reconnect_bootstrap";
+  const taskId = "thread_loading_reconnect_bootstrap";
   const now = 1_767_400_050_000;
-  const task = taskRecord(threadId, "Loading reconnect bootstrap", now);
+  const task = taskRecord(taskId, "Loading reconnect bootstrap", now);
   const initialDetail = taskDetail(
     task,
     "Readable detail stays mounted during reconnect.",
@@ -310,32 +310,32 @@ test("preserves readable detail and buffers events through a loading reconnect b
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) => {
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) => {
     detailReads += 1;
     return route.fulfill({ json: initialDetail });
   });
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   const tasksPage = page.locator("caffold-tasks-page");
-  await activeDetailSource(page, threadId);
-  await page.evaluate(({ threadId: id, detail }) => {
+  await activeDetailSource(page, taskId);
+  await page.evaluate(({ taskId: id, detail }) => {
     window.__caffoldTaskSse.bootstrap(detail);
-  }, { threadId, detail: initialDetail });
+  }, { taskId, detail: initialDetail });
   await expect(tasksPage).toContainText(
     "Readable detail stays mounted during reconnect.",
   );
 
-  await activeDetailSource(page, threadId);
+  await activeDetailSource(page, taskId);
   await page.evaluate((id) => {
     const source = window.__caffoldTaskSse.source(id);
     source.emitError();
     source.emitOpen();
     source.emit("task-sync", {
-      threadId: id,
+      taskId: id,
       revision: 1,
       reason: "stream-bootstrap",
       detail: {
-        threadId: id,
+        taskId: id,
         syncState: "loading",
         revision: 1,
         eventRevision: 0,
@@ -348,12 +348,12 @@ test("preserves readable detail and buffers events through a loading reconnect b
       },
     });
     source.emit("task-event", {
-      threadId: id,
+      taskId: id,
       revision: 3,
       eventRevision: 2,
       event: {
         id: "event_buffered_reconnect",
-        threadId: id,
+        taskId: id,
         type: "assistant_message",
         summary: "Buffered reconnect event",
         payload: {
@@ -363,7 +363,7 @@ test("preserves readable detail and buffers events through a loading reconnect b
         position: { anchorMs: 1_767_400_050_100, index: 0 },
       },
     });
-  }, threadId);
+  }, taskId);
 
   await expect(tasksPage).toContainText(
     "Readable detail stays mounted during reconnect.",
@@ -374,15 +374,15 @@ test("preserves readable detail and buffers events through a loading reconnect b
   await expect(page.locator(".app-foreground-recovery")).toBeHidden();
   await expect(tasksPage.locator("caffold-task-detail > caffold-loading-text"))
     .toBeHidden();
-  await activeDetailSource(page, threadId);
-  await page.evaluate(({ threadId: id, detail }) => {
+  await activeDetailSource(page, taskId);
+  await page.evaluate(({ taskId: id, detail }) => {
     window.__caffoldTaskSse.source(id).emit("task-sync", {
-      threadId: id,
+      taskId: id,
       revision: detail.revision,
       reason: "session-bootstrap",
       detail,
     });
-  }, { threadId, detail: recoveredDetail });
+  }, { taskId, detail: recoveredDetail });
 
   await expect(tasksPage).toContainText(
     "Canonical reconnect snapshot replaced the baseline.",
@@ -417,21 +417,21 @@ test("uses one REST fallback per unsupported-EventSource attempt", { tag: "@serv
     delete window.EventSource;
   });
   await mockAgentModels(page);
-  const threadId = "thread_rest_bootstrap_fallback";
+  const taskId = "thread_rest_bootstrap_fallback";
   const now = 1_767_400_100_000;
-  const task = taskRecord(threadId, "REST bootstrap fallback", now);
+  const task = taskRecord(taskId, "REST bootstrap fallback", now);
   const detail = taskDetail(task, "Readable through one REST fallback.", 3);
   let detailReads = 0;
 
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) => {
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) => {
     detailReads += 1;
     return route.fulfill({ json: detail });
   });
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   const tasksPage = page.locator("caffold-tasks-page");
   await expect(tasksPage).toContainText("Readable through one REST fallback.");
   await expect.poll(() => detailReads).toBe(1);
@@ -450,21 +450,21 @@ test("bounds a detail stream that never opens and falls back once", { tag: "@ser
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
   await installEventSourceMock(page);
   await mockAgentModels(page);
-  const threadId = "thread_never_open_fallback";
+  const taskId = "thread_never_open_fallback";
   const now = 1_767_400_150_000;
-  const task = taskRecord(threadId, "Never-open fallback", now);
+  const task = taskRecord(taskId, "Never-open fallback", now);
   const detail = taskDetail(task, "Readable after a bounded connection wait.", 3);
   let detailReads = 0;
 
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) => {
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) => {
     detailReads += 1;
     return route.fulfill({ json: detail });
   });
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   const tasksPage = page.locator("caffold-tasks-page");
   await expect(tasksPage.getByText("Loading conversation…")).toBeVisible();
   await page.clock.runFor(40_000);
@@ -481,9 +481,9 @@ test("uses one REST reconciliation when reconnect bootstrap retries exhaust", { 
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
   await installEventSourceMock(page, { autoOpen: true });
   await mockAgentModels(page);
-  const threadId = "thread_exhausted_reconnect_fallback";
+  const taskId = "thread_exhausted_reconnect_fallback";
   const now = 1_767_400_175_000;
-  const task = taskRecord(threadId, "Exhausted reconnect fallback", now);
+  const task = taskRecord(taskId, "Exhausted reconnect fallback", now);
   const initialDetail = taskDetail(
     task,
     "Readable before reconnect exhaustion.",
@@ -499,20 +499,20 @@ test("uses one REST reconciliation when reconnect bootstrap retries exhaust", { 
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) => {
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) => {
     detailReads += 1;
     return route.fulfill({ json: recoveredDetail });
   });
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   const tasksPage = page.locator("caffold-tasks-page");
   await emitTaskDetailBootstrap(page, initialDetail);
   await expect(tasksPage).toContainText("Readable before reconnect exhaustion.");
 
-  await activeDetailSource(page, threadId);
+  await activeDetailSource(page, taskId);
   await page.evaluate((id) => {
     window.__caffoldTaskSse.source(id).emitError({ closed: true });
-  }, threadId);
+  }, taskId);
   await page.clock.runFor(40_000);
 
   await expect(tasksPage).toContainText(
@@ -554,14 +554,14 @@ test("rejects a late REST fallback after the session switches Tasks", { tag: "@s
   await page.route(/\/api\/tasks\/thread_late_fallback_[ab](?:\?|$)/, async (route) => {
     const id = new URL(route.request().url()).pathname.split("/").at(-1);
     detailReads.set(id, (detailReads.get(id) ?? 0) + 1);
-    if (id === taskA.threadId) {
+    if (id === taskA.taskId) {
       markTaskAStarted();
       await taskAGate;
     }
-    return route.fulfill({ json: id === taskA.threadId ? detailA : detailB });
+    return route.fulfill({ json: id === taskA.taskId ? detailA : detailB });
   });
 
-  await page.goto(`/tasks/${taskA.threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskA.taskId}?cwd=src`);
   await taskAStarted;
   const tasksPage = page.locator("caffold-tasks-page");
   const heading = tasksPage.locator("caffold-task-detail-summary .task-detail-heading > h2");
@@ -571,17 +571,17 @@ test("rejects a late REST fallback after the session switches Tasks", { tag: "@s
   await expect(tasksPage).toContainText("Current Task B fallback remains visible.");
 
   const lateResponse = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === `/api/tasks/${taskA.threadId}`,
+    new URL(response.url()).pathname === `/api/tasks/${taskA.taskId}`,
   );
   releaseTaskA();
   const response = await lateResponse;
   expect(await response.json()).toEqual(detailA);
-  await expect(page).toHaveURL((url) => url.pathname === `/tasks/${taskB.threadId}`);
+  await expect(page).toHaveURL((url) => url.pathname === `/tasks/${taskB.taskId}`);
   await expect(heading).toHaveText(taskB.title);
   await expect(tasksPage).not.toContainText("Late Task A fallback must stay hidden.");
   await expect(tasksPage).toContainText("Current Task B fallback remains visible.");
-  expect(detailReads.get(taskA.threadId)).toBe(1);
-  expect(detailReads.get(taskB.threadId)).toBe(1);
+  expect(detailReads.get(taskA.taskId)).toBe(1);
+  expect(detailReads.get(taskB.taskId)).toBe(1);
 });
 
 test("does not let a pending REST fallback overwrite an explicit stream recovery", { tag: "@server-changes" }, async ({
@@ -595,9 +595,9 @@ test("does not let a pending REST fallback overwrite an explicit stream recovery
     detailAvailabilityKey: "__allowRecoveredDetailStream",
   });
   await mockAgentModels(page);
-  const threadId = "thread_pending_fallback_recovery";
+  const taskId = "thread_pending_fallback_recovery";
   const now = 1_767_400_300_000;
-  const task = taskRecord(threadId, "Pending fallback recovery", now);
+  const task = taskRecord(taskId, "Pending fallback recovery", now);
   const fallbackDetail = taskDetail(task, "Late REST fallback must stay hidden.", 8);
   const recoveredDetail = taskDetail(task, "Recovered SSE remains authoritative.", 1);
   let releaseFallback;
@@ -613,14 +613,14 @@ test("does not let a pending REST fallback overwrite an explicit stream recovery
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), async (route) => {
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), async (route) => {
     detailReads += 1;
     markFallbackStarted();
     await fallbackGate;
     return route.fulfill({ json: fallbackDetail });
   });
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   await fallbackStarted;
   const tasksPage = page.locator("caffold-tasks-page");
 
@@ -630,15 +630,15 @@ test("does not let a pending REST fallback overwrite an explicit stream recovery
   await tasksPage.locator("caffold-task-detail").evaluate((detail) => {
     detail.retryStream();
   });
-  await activeDetailSource(page, threadId);
-  await page.evaluate(({ threadId: id, detail }) => {
+  await activeDetailSource(page, taskId);
+  await page.evaluate(({ taskId: id, detail }) => {
     window.__caffoldTaskSse.source(id).emit("task-sync", {
-      threadId: id,
+      taskId: id,
       revision: detail.revision,
       reason: "stream-bootstrap",
       detail,
     });
-  }, { threadId, detail: recoveredDetail });
+  }, { taskId, detail: recoveredDetail });
   await expect(tasksPage).toContainText("Recovered SSE remains authoritative.");
   await expect(page.locator(".app-foreground-recovery")).toBeHidden();
 
@@ -653,30 +653,30 @@ test("one retained phrase stands for an opening conversation until its history a
 }) => {
   await installEventSourceMock(page, { autoOpen: true });
   await mockAgentModels(page);
-  const threadId = "thread_opening_phrase";
-  const task = taskRecord(threadId, "Opening phrase", 1_767_400_300_000);
+  const taskId = "thread_opening_phrase";
+  const task = taskRecord(taskId, "Opening phrase", 1_767_400_300_000);
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
   const emitSync = (reason, detail) =>
     page.evaluate(({ id, reason: syncReason, detail: syncDetail }) => {
       window.__caffoldTaskSse.source(id).emit("task-sync", {
-        threadId: id,
+        taskId: id,
         revision: syncDetail.revision,
         reason: syncReason,
         detail: syncDetail,
       });
-    }, { id: threadId, reason, detail });
+    }, { id: taskId, reason, detail });
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   const tasksPage = page.locator("caffold-tasks-page");
   const phrase = tasksPage.locator("caffold-task-detail > caffold-loading-text");
   await expect(phrase).toHaveText("Loading conversation…");
   await expect(phrase).toHaveAttribute("role", "status");
   await expect(phrase).toBeVisible();
 
-  await activeDetailSource(page, threadId);
-  await emitSync("stream-bootstrap", loadingDetail(threadId, 1));
+  await activeDetailSource(page, taskId);
+  await emitSync("stream-bootstrap", loadingDetail(taskId, 1));
   await expect(phrase).toBeVisible();
   const placement = await phrase.evaluate((element) => {
     element.dataset.openingPhrase = "first";
@@ -718,8 +718,8 @@ test("takes a page that arrives in parts for longer than a channel has to open",
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
   await installEventSourceMock(page, { autoOpen: true });
   await mockAgentModels(page);
-  const threadId = "thread_page_in_parts";
-  const task = taskRecord(threadId, "Page in parts", 1_767_400_400_000);
+  const taskId = "thread_page_in_parts";
+  const task = taskRecord(taskId, "Page in parts", 1_767_400_400_000);
   const detail = taskDetail(task, "Every part of the page arrived.", 2);
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
@@ -727,12 +727,12 @@ test("takes a page that arrives in parts for longer than a channel has to open",
   const physicalConnections = () =>
     page.evaluate(() => window.__caffoldMockLiveEventSources.length);
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   const tasksPage = page.locator("caffold-tasks-page");
   // On a slow link a channel's opening waits behind the large page.
   await page.evaluate(() => window.__caffoldTaskSse.holdChannelOpens("watch"));
-  await activeDetailSource(page, threadId);
-  await emitDetailSync(page, threadId, "stream-bootstrap", withoutConversation(detail));
+  await activeDetailSource(page, taskId);
+  await emitDetailSync(page, taskId, "stream-bootstrap", withoutConversation(detail));
   await expect(tasksPage.locator(".task-detail-summary")).toContainText("Page in parts");
   // Knowing the Task's directory, the current plan asks for its Watch.
   await expect.poll(() => activeLiveUpdateChannels(page)).toContain("watch");
@@ -740,16 +740,16 @@ test("takes a page that arrives in parts for longer than a channel has to open",
 
   const parts = await page.evaluate(({ id, pageDetail }) =>
     window.__caffoldTaskSse.source(id).parts("task-sync", {
-      threadId: id,
+      taskId: id,
       revision: pageDetail.revision,
       reason: "stream-page",
       detail: pageDetail,
-    }, 6), { id: threadId, pageDetail: detail });
+    }, 6), { id: taskId, pageDetail: detail });
   for (const part of parts) {
     await page.clock.runFor(2_000);
     await page.evaluate(({ id, data }) => {
       window.__caffoldTaskSse.source(id).emitPart(data);
-    }, { id: threadId, data: part });
+    }, { id: taskId, data: part });
   }
 
   await expect(tasksPage).toContainText("Every part of the page arrived.");
@@ -772,7 +772,7 @@ test("keeps a conversation on screen through its first message and takes the pag
     route.fulfill({ json: activeTaskProjection([viewed, other]) }),
   );
   for (const task of [viewed, other]) {
-    await page.route(new RegExp(`/api/tasks/${task.threadId}(?:\\?|$)`), (route) =>
+    await page.route(new RegExp(`/api/tasks/${task.taskId}(?:\\?|$)`), (route) =>
       route.fulfill({ json: taskDetail(task, "Read over REST.", 1) }),
     );
   }
@@ -780,32 +780,32 @@ test("keeps a conversation on screen through its first message and takes the pag
   const taskNavigator = page.locator("caffold-task-navigator");
   const phrase = tasksPage.locator("caffold-task-detail > caffold-loading-text");
 
-  await page.goto(`/tasks/${viewed.threadId}?cwd=src`);
-  await activeDetailSource(page, viewed.threadId);
+  await page.goto(`/tasks/${viewed.taskId}?cwd=src`);
+  await activeDetailSource(page, viewed.taskId);
   await emitDetailSync(
     page,
-    viewed.threadId,
+    viewed.taskId,
     "stream-bootstrap",
     taskDetail(viewed, "The conversation seen before switching.", 2),
   );
   await expect(tasksPage).toContainText("The conversation seen before switching.");
 
-  await taskNavigator.locator(`.task-row[data-thread-id="${other.threadId}"]`).click();
-  await activeDetailSource(page, other.threadId);
+  await taskNavigator.locator(`.task-row[data-task-id="${other.taskId}"]`).click();
+  await activeDetailSource(page, other.taskId);
   await emitDetailSync(
     page,
-    other.threadId,
+    other.taskId,
     "stream-bootstrap",
     taskDetail(other, "The conversation in between.", 2),
   );
   await expect(tasksPage).toContainText("The conversation in between.");
 
-  await taskNavigator.locator(`.task-row[data-thread-id="${viewed.threadId}"]`).click();
-  await activeDetailSource(page, viewed.threadId);
+  await taskNavigator.locator(`.task-row[data-task-id="${viewed.taskId}"]`).click();
+  await activeDetailSource(page, viewed.taskId);
   const renamed = { ...viewed, title: "Renamed while away" };
   await emitDetailSync(
     page,
-    viewed.threadId,
+    viewed.taskId,
     "stream-bootstrap",
     withoutConversation(taskDetail(renamed, "", 3)),
   );
@@ -817,7 +817,7 @@ test("keeps a conversation on screen through its first message and takes the pag
 
   await emitDetailSync(
     page,
-    viewed.threadId,
+    viewed.taskId,
     "stream-page",
     taskDetail(renamed, "The page that followed.", 3),
   );
@@ -830,26 +830,26 @@ test("a Task whose page follows its first message opens at the newest entry", { 
 }) => {
   await installEventSourceMock(page, { autoOpen: true });
   await mockAgentModels(page);
-  const threadId = "thread_page_after_first_message";
-  const task = taskRecord(threadId, "Page after first message", 1_767_400_600_000);
+  const taskId = "thread_page_after_first_message";
+  const task = taskRecord(taskId, "Page after first message", 1_767_400_600_000);
   const detail = {
     ...taskDetail(task, "", 40),
     events: Array.from({ length: 40 }, (_, index) => ({
-      ...assistantEvent(threadId, `Entry ${index + 1}. ${"Long conversation text. ".repeat(12)}`, index + 1),
+      ...assistantEvent(taskId, `Entry ${index + 1}. ${"Long conversation text. ".repeat(12)}`, index + 1),
     })),
   };
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   const tasksPage = page.locator("caffold-tasks-page");
-  await activeDetailSource(page, threadId);
-  await emitDetailSync(page, threadId, "stream-bootstrap", withoutConversation(detail));
+  await activeDetailSource(page, taskId);
+  await emitDetailSync(page, taskId, "stream-bootstrap", withoutConversation(detail));
   await expect(tasksPage.locator(".task-detail-summary")).toContainText(
     "Page after first message",
   );
-  await emitDetailSync(page, threadId, "stream-page", detail);
+  await emitDetailSync(page, taskId, "stream-page", detail);
 
   await expect(tasksPage).toContainText("Entry 40.");
   const scroller = tasksPage.locator(".task-conversation-scroll");
@@ -862,12 +862,12 @@ test("a Task whose page follows its first message opens at the newest entry", { 
   // Live delivery follows the newly appended message.
   await page.evaluate(({ id, event }) => {
     window.__caffoldTaskSse.source(id).emit("task-event", {
-      threadId: id,
+      taskId: id,
       revision: 41,
       eventRevision: 41,
       event,
     });
-  }, { id: threadId, event: assistantEvent(threadId, "Entry 41 arrives live.", 41) });
+  }, { id: taskId, event: assistantEvent(taskId, "Entry 41 arrives live.", 41) });
   await expect(tasksPage).toContainText("Entry 41 arrives live.");
   await expect(scroller.locator(".task-event").last()).toBeInViewport();
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
@@ -884,7 +884,7 @@ test("a Task opened again at its end shows it there without sliding", { tag: "@s
   const longDetail = {
     ...taskDetail(viewed, "", 40),
     events: Array.from({ length: 40 }, (_, index) => ({
-      ...assistantEvent(viewed.threadId, `Entry ${index + 1}. ${"Long conversation text. ".repeat(12)}`, index + 1),
+      ...assistantEvent(viewed.taskId, `Entry ${index + 1}. ${"Long conversation text. ".repeat(12)}`, index + 1),
     })),
   };
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
@@ -894,17 +894,17 @@ test("a Task opened again at its end shows it there without sliding", { tag: "@s
   const taskNavigator = page.locator("caffold-task-navigator");
   const scroller = tasksPage.locator(".task-conversation-scroll");
 
-  await page.goto(`/tasks/${viewed.threadId}?cwd=src`);
-  await activeDetailSource(page, viewed.threadId);
-  await emitDetailSync(page, viewed.threadId, "stream-bootstrap", longDetail);
+  await page.goto(`/tasks/${viewed.taskId}?cwd=src`);
+  await activeDetailSource(page, viewed.taskId);
+  await emitDetailSync(page, viewed.taskId, "stream-bootstrap", longDetail);
   await expect(tasksPage).toContainText("Entry 40.");
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
 
-  await taskNavigator.locator(`.task-row[data-thread-id="${other.threadId}"]`).click();
-  await activeDetailSource(page, other.threadId);
+  await taskNavigator.locator(`.task-row[data-task-id="${other.taskId}"]`).click();
+  await activeDetailSource(page, other.taskId);
   await emitDetailSync(
     page,
-    other.threadId,
+    other.taskId,
     "stream-bootstrap",
     taskDetail(other, "The conversation in between.", 2),
   );
@@ -912,11 +912,11 @@ test("a Task opened again at its end shows it there without sliding", { tag: "@s
 
   // The conversation comes back at the end it was left at, placed there at
   // once rather than slid in from where an empty conversation stood.
-  await taskNavigator.locator(`.task-row[data-thread-id="${viewed.threadId}"]`).click();
-  await activeDetailSource(page, viewed.threadId);
+  await taskNavigator.locator(`.task-row[data-task-id="${viewed.taskId}"]`).click();
+  await activeDetailSource(page, viewed.taskId);
   await emitDetailSync(
     page,
-    viewed.threadId,
+    viewed.taskId,
     "stream-bootstrap",
     withoutConversation({ ...longDetail, revision: 41 }),
   );
@@ -930,11 +930,11 @@ test("replacing all entry identities opens the new page at its end", { tag: "@se
 }) => {
   await installEventSourceMock(page, { autoOpen: true });
   await mockAgentModels(page);
-  const threadId = "thread_renamed_entries";
-  const task = taskRecord(threadId, "Renamed entries", 1_767_400_800_000);
+  const taskId = "thread_renamed_entries";
+  const task = taskRecord(taskId, "Renamed entries", 1_767_400_800_000);
   const entries = (name, count) =>
     Array.from({ length: count }, (_, index) => ({
-      ...assistantEvent(threadId, `Entry ${index + 1}. ${"Long conversation text. ".repeat(12)}`, index + 1),
+      ...assistantEvent(taskId, `Entry ${index + 1}. ${"Long conversation text. ".repeat(12)}`, index + 1),
       id: `${name}_${index + 1}`,
     }));
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
@@ -943,9 +943,9 @@ test("replacing all entry identities opens the new page at its end", { tag: "@se
   const tasksPage = page.locator("caffold-tasks-page");
   const scroller = tasksPage.locator(".task-conversation-scroll");
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
-  await activeDetailSource(page, threadId);
-  await emitDetailSync(page, threadId, "stream-bootstrap", {
+  await page.goto(`/tasks/${taskId}?cwd=src`);
+  await activeDetailSource(page, taskId);
+  await emitDetailSync(page, taskId, "stream-bootstrap", {
     ...taskDetail(task, "", 20),
     events: entries("first", 20),
   });
@@ -955,7 +955,7 @@ test("replacing all entry identities opens the new page at its end", { tag: "@se
   ).toHaveCount(0);
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
 
-  await emitDetailSync(page, threadId, "app-server-notification", {
+  await emitDetailSync(page, taskId, "app-server-notification", {
     ...taskDetail(task, "", 22),
     events: entries("second", 21),
   });

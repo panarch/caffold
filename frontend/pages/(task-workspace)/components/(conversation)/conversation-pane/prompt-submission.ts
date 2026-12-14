@@ -34,14 +34,14 @@ import { copy } from "./prompt-submission.locale.js";
 
 type PromptToSend = Pick<
   ComposerSubmission,
-  "threadId" | "prompt" | "attachments"
+  "taskId" | "prompt" | "attachments"
 > & {
   options: ComposerSubmission["options"] & { activeTurnId: string | null };
 };
 
 interface PendingPrompt
   extends Pick<ComposerSubmission, "prompt" | "attachments"> {
-  threadId: string;
+  taskId: string;
   eventId: string;
   node: PromptSubmissionNode;
   upload: PromptUpload | null;
@@ -73,7 +73,7 @@ export class PromptSubmissions {
   ) {}
 
   async submit(
-    { threadId: taskId, prompt, attachments, options }: PromptToSend,
+    { taskId, prompt, attachments, options }: PromptToSend,
     resolve: PendingPrompt["resolve"],
   ) {
     const node = nextPromptSubmissionNode(
@@ -99,7 +99,7 @@ export class PromptSubmissions {
       upload?.paths,
     );
     const request: PendingPrompt = {
-      threadId: taskId,
+      taskId,
       eventId: event.id,
       prompt,
       attachments,
@@ -194,25 +194,25 @@ export class PromptSubmissions {
   }
 
   private transition(request: PendingPrompt, event: PromptSubmissionEvent) {
-    const current = this.pending.get(request.threadId);
+    const current = this.pending.get(request.taskId);
     if (current !== request) return false;
     const next = nextPromptSubmissionNode(request.node, event);
     if (!next) return false;
     request.node = next;
-    if (next === NODE.IDLE) this.pending.delete(request.threadId);
+    if (next === NODE.IDLE) this.pending.delete(request.taskId);
     return true;
   }
 
   private async uploadFiles(request: PendingPrompt, upload: PromptUpload) {
     try {
       return await upload.send(
-        request.threadId,
+        request.taskId,
         (progress) => this.host.progress(request.eventId, progress),
         (last) => this.fileUploaded(request, upload, last),
       );
     } catch (error) {
       if (this.transition(request, EVENT.UPLOAD_FAILED)) {
-        this.host.reportFailure(request.threadId, error);
+        this.host.reportFailure(request.taskId, error);
         this.withdraw(request, error as Error);
       }
       return false;
@@ -241,7 +241,7 @@ export class PromptSubmissions {
           : { ...payload, upload: { lines: upload.lines } },
       };
     });
-    this.host.changed(request.threadId, "updated");
+    this.host.changed(request.taskId, "updated");
     return true;
   }
 
@@ -250,7 +250,7 @@ export class PromptSubmissions {
     text: string,
     options: PromptToSend["options"],
   ) {
-    const { threadId: taskId, upload } = request;
+    const { taskId, upload } = request;
     request.visibleUserItems = new Set(
       this.conversations
         .events(taskId)
@@ -265,7 +265,7 @@ export class PromptSubmissions {
         options,
         upload?.imagePaths,
       );
-      if (response?.threadId !== taskId) {
+      if (response?.taskId !== taskId) {
         throw localizedError(copy.agentAcceptedPromptForDifferentTask);
       }
       const userMessageId = `${response.userMessageId ?? ""}`;
@@ -303,21 +303,21 @@ export class PromptSubmissions {
       )
     )
       return;
-    this.host.reportFailure(request.threadId, error);
+    this.host.reportFailure(request.taskId, error);
     if (unknown) {
       // The agent may have the message and already be reading its files.
       this.updateMessage(request, (message) =>
         withPromptSubmissionState(message, failure),
       );
       request.resolve({ status: "outcome-unknown", error });
-      this.host.changed(request.threadId, "updated");
+      this.host.changed(request.taskId, "updated");
     } else {
       this.withdraw(request, error);
     }
   }
 
   private withdraw(request: PendingPrompt, error: Error | null) {
-    const { threadId: taskId, eventId, upload } = request;
+    const { taskId, eventId, upload } = request;
     if (upload) {
       this.host.progress(eventId, null);
       this.discards.discard(taskId, upload.folder);
@@ -334,9 +334,9 @@ export class PromptSubmissions {
     request: PendingPrompt,
     update: (event: TaskEvent) => TaskEvent,
   ) {
-    const events = this.conversations.events(request.threadId);
+    const events = this.conversations.events(request.taskId);
     this.conversations.setEvents(
-      request.threadId,
+      request.taskId,
       events.map((event) =>
         event.id === request.eventId ? update(event) : event,
       ),

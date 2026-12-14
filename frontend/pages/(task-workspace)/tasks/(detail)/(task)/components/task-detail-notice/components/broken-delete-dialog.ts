@@ -19,7 +19,7 @@ import styles from "./broken-delete-dialog.css.js";
 
 // The Task a broken worktree keeps from opening, as its Task screen holds it.
 interface BrokenTaskContext {
-  threadId: string;
+  taskId: string;
   title?: string | null;
   error: TaskResponseError | null;
 }
@@ -83,7 +83,7 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
         ? context
         : null;
     if (
-      this.context?.threadId !== next?.threadId ||
+      this.context?.taskId !== next?.taskId ||
       this.context?.error?.worktreeId !== next?.error?.worktreeId
     ) {
       this.reset();
@@ -134,13 +134,13 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
       ${drawn(this.dialog)}
       danger
       .heading=${title}
-      .keyboardId=${`broken-task-delete:${target?.threadId ?? ""}`}
+      .keyboardId=${`broken-task-delete:${target?.taskId ?? ""}`}
       .busy=${deleting}
       @cancel=${this.handleCancel}
       @close=${this.handleClose}
     >
       <p slot="description" class="broken-delete-task" data-broken-delete-task
-        >${target ? target.title || target.threadId : ""}</p
+        >${target ? target.title || target.taskId : ""}</p
       >
       <p slot="description" class="broken-delete-path" data-broken-delete-path
         >${target?.error?.worktreePath ?? ""}</p
@@ -213,7 +213,7 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
       this.generation === generation &&
       this.target === target;
     try {
-      await deleteTask(target.threadId, {
+      await deleteTask(target.taskId, {
         confirmBrokenWorktreeDeletion: true,
         expectedWorktreeId: worktreeId,
       });
@@ -222,7 +222,7 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
       }
       this.transition("success");
       this.dialog.value?.close();
-      this.intent({ type: "task-deleted", threadId: target.threadId });
+      this.intent({ type: "task-deleted", taskId: target.taskId });
     } catch (error) {
       if (!current()) {
         return;
@@ -231,7 +231,7 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
       // does not prove that the original confirmation remains eligible.
       let diagnostic: TaskResponseError | null = null;
       try {
-        await getTask(target.threadId);
+        await getTask(target.taskId);
       } catch (latest) {
         diagnostic = latest as TaskResponseError;
       }
@@ -246,7 +246,7 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
         this.failure = error instanceof Error ? error : new Error(`${error}`);
         this.intent({
           type: "broken-delete-error",
-          threadId: target.threadId,
+          taskId: target.taskId,
           error: diagnostic,
         });
       } else {
@@ -254,7 +254,7 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
         this.dialog.value?.close();
         this.intent({
           type: "broken-delete-error",
-          threadId: target.threadId,
+          taskId: target.taskId,
           error: diagnostic ?? error,
         });
       }

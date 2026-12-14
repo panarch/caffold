@@ -600,7 +600,7 @@ test("keeps recording Stop separate while voice steers an active turn", { tag: "
     submittedBody = route.request().postDataJSON();
     return route.fulfill({
       json: {
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-1",
         userMessageId: "message-voice-1",
         steered: true,
@@ -828,8 +828,8 @@ test("keeps the level meter through a Task update while recording and starts the
 
   // The turn ends while recording, and the Composer takes the new Task state.
   await page.evaluate((finished) => {
-    window.__caffoldTaskSse.source(finished.threadId).emit("task-sync", {
-      threadId: finished.threadId,
+    window.__caffoldTaskSse.source(finished.taskId).emit("task-sync", {
+      taskId: finished.taskId,
       revision: finished.revision,
       detail: finished,
       reason: "canonical-sync",
@@ -924,7 +924,7 @@ test("keeps a follow-up draft and releases microphone tracks when recording is c
     });
   });
   await scenario.seedCompletedTask();
-  await page.goto(`/tasks/${scenario.threadId}?cwd=${scenario.contextPath}`);
+  await page.goto(`/tasks/${scenario.taskId}?cwd=${scenario.contextPath}`);
 
   const composer = page.locator(
     'caffold-task-detail:not([hidden]) form[data-task-form="follow-up"]',

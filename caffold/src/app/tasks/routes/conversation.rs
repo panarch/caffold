@@ -178,7 +178,7 @@ fn unavailable_task_record(managed: &ManagedTask) -> TaskRecord {
     TaskRecord {
         bot_id: None,
         id: managed.task_id.clone(),
-        thread_id: managed.task_id.clone(),
+        task_id: managed.task_id.clone(),
         conversation_available: false,
         title: managed.display_name.clone(),
         preview: "Conversation unavailable".to_string(),
@@ -519,7 +519,8 @@ mod tests {
         .expect("Live Task event");
         let payload = &payload["payload"];
 
-        assert_eq!(payload["threadId"], thread_id);
+        assert_eq!(payload["taskId"], thread_id);
+        assert_eq!(payload["event"]["taskId"], thread_id);
         assert_eq!(payload["eventRevision"], published.revision);
         assert_eq!(payload["event"]["payload"]["text"], "[Live](live.rs#L9)");
         assert_eq!(payload["fileLinks"].as_array().unwrap().len(), 1);
@@ -683,7 +684,7 @@ mod tests {
         let TaskListUpdate::Task(task) = update else {
             panic!("marking a Task seen updates its Active list row");
         };
-        assert_eq!(task.thread_id, thread_id);
+        assert_eq!(task.task_id, thread_id);
         assert!(!task.unseen);
         assert!(task.worktree);
     }
@@ -756,7 +757,7 @@ mod tests {
         let TaskDetailPublication::State(seen) = publication else {
             panic!("being seen changes the Task beside its conversation");
         };
-        assert_eq!(seen.thread_id, thread_id);
+        assert_eq!(seen.task_id, thread_id);
         assert!(!seen.task.as_ref().unwrap().unseen);
         assert_eq!(
             seen.revision,

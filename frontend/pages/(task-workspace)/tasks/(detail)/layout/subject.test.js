@@ -6,12 +6,12 @@ test("a Task route waits for its own detail before presenting Review or supplyin
   const subject = new DetailSubject();
   assert.equal(subject.identity, null);
   assert.equal(subject.presentedSurface, "");
-  assert.equal(subject.observeTask({ threadId: "a", task: { threadId: "a" } }), false);
+  assert.equal(subject.observeTask({ taskId: "a", task: { taskId: "a" } }), false);
   subject.release();
   assert.equal(subject.route, null);
 
   subject.selectTask("a", { kind: "tasks", review: true });
-  const row = { threadId: "a", title: "Listed", worktree: { rootPath: "list-root" } };
+  const row = { taskId: "a", title: "Listed", worktree: { rootPath: "list-root" } };
   subject.setListedTask({ task: row, repository: true, pinned: true });
   assert.deepEqual(subject.identity, { kind: "task", id: "a" });
   assert.equal(subject.listed.task, row);
@@ -22,8 +22,8 @@ test("a Task route waits for its own detail before presenting Review or supplyin
   assert.equal(subject.reviewRoot, "");
   assert.equal(subject.terminalDirectory, "");
 
-  const task = { threadId: "a", cwdPath: "cwd", worktree: { rootPath: "repo", branch: "main" } };
-  subject.observeTask({ threadId: "a", task, contextPath: "checkout" });
+  const task = { taskId: "a", cwdPath: "cwd", worktree: { rootPath: "repo", branch: "main" } };
+  subject.observeTask({ taskId: "a", task, contextPath: "checkout" });
   assert.equal(subject.canonicalTask, task);
   assert.equal(subject.presentedSurface, "review");
   assert.deepEqual(subject.repository, { rootPath: "repo", branch: "main" });
@@ -34,12 +34,12 @@ test("a Task route waits for its own detail before presenting Review or supplyin
   subject.selectTask("a");
   assert.equal(subject.requestedSurface, "git");
   assert.equal(subject.canonicalTask, task);
-  subject.observeTask({ threadId: "a", task, transportState: "reconnecting", workspaceAccess: { mode: "readOnly" } });
+  subject.observeTask({ taskId: "a", task, transportState: "reconnecting", workspaceAccess: { mode: "readOnly" } });
   assert.equal(subject.presentedSurface, "git");
   assert.equal(subject.canonicalTask, task);
   assert.equal(subject.terminalDirectory, "");
 
-  subject.observeTask({ threadId: "a", task: null, transportState: "unavailable" });
+  subject.observeTask({ taskId: "a", task: null, transportState: "unavailable" });
   assert.equal(subject.requestedSurface, "git");
   assert.equal(subject.presentedSurface, "conversation");
   assert.equal(subject.listed.task, row);
@@ -53,57 +53,57 @@ test("a Task route waits for its own detail before presenting Review or supplyin
 test("an absent Task suppresses even newer list data until its session reopens", () => {
   const subject = new DetailSubject();
   subject.selectTask("a", { kind: "tasks", review: true });
-  subject.observeTask({ threadId: "a", task: null, absent: true });
-  const row = { threadId: "a", title: "Still listed" };
+  subject.observeTask({ taskId: "a", task: null, absent: true });
+  const row = { taskId: "a", title: "Still listed" };
   subject.setListedTask({ task: row, repository: true, pinned: false });
   subject.selectTask("a", { kind: "compare" });
   assert.equal(subject.listed, null);
   assert.equal(subject.presentedSurface, "conversation");
   assert.equal(subject.hasRepository, false);
 
-  const task = { threadId: "a", cwdPath: "workspace" };
-  subject.observeTask({ threadId: "a", absent: true, task });
+  const task = { taskId: "a", cwdPath: "workspace" };
+  subject.observeTask({ taskId: "a", absent: true, task });
   assert.equal(subject.canonicalTask, null);
   assert.equal(subject.terminalDirectory, "");
 
-  subject.observeTask({ threadId: "a", absent: false, task: null });
+  subject.observeTask({ taskId: "a", absent: false, task: null });
   assert.equal(subject.listed.task, row);
   assert.equal(subject.presentedSurface, "conversation");
-  subject.observeTask({ threadId: "a", absent: false, task });
+  subject.observeTask({ taskId: "a", absent: false, task });
   assert.equal(subject.presentedSurface, "git");
   assert.equal(subject.hasRepository, false);
   assert.equal(subject.terminalDirectory, "workspace");
 
-  subject.observeTask({ threadId: "a", absent: true, task: null });
+  subject.observeTask({ taskId: "a", absent: true, task: null });
   assert.equal(subject.listed, null);
-  subject.observeTask({ threadId: "a", absent: false, task });
+  subject.observeTask({ taskId: "a", absent: false, task });
   assert.equal(subject.canonicalTask, task);
-  subject.observeTask({ threadId: "a", absent: true, task: null });
+  subject.observeTask({ taskId: "a", absent: true, task: null });
   subject.release();
   assert.equal(subject.identity, null);
-  assert.equal(subject.observeTask({ threadId: "a", task }), false);
+  assert.equal(subject.observeTask({ taskId: "a", task }), false);
 });
 
 test("binding another Task discards the old binding and rejects late ready, empty and absent snapshots", () => {
   const subject = new DetailSubject();
   subject.selectTask("a");
-  const a = { threadId: "a", worktree: { rootPath: "first-repo" } };
-  subject.observeTask({ threadId: "a", task: a });
+  const a = { taskId: "a", worktree: { rootPath: "first-repo" } };
+  subject.observeTask({ taskId: "a", task: a });
   subject.setListedTask({ task: a, repository: true, pinned: true });
-  subject.selectTask("b", { kind: "tasks", threadId: "a", review: true });
+  subject.selectTask("b", { kind: "tasks", taskId: "a", review: true });
   assert.equal(subject.identityKey, "task:b");
-  assert.equal(subject.route.threadId, "b");
+  assert.equal(subject.route.taskId, "b");
   assert.equal(subject.snapshot, null);
   assert.equal(subject.listed, null);
   assert.equal(subject.repositoryRoot, "");
 
-  const b = { threadId: "b", cwdPath: "second" };
-  subject.observeTask({ threadId: "b", task: b });
+  const b = { taskId: "b", cwdPath: "second" };
+  subject.observeTask({ taskId: "b", task: b });
   subject.setListedTask({ task: b, repository: false, pinned: false });
-  assert.equal(subject.observeTask({ threadId: "a", task: a }), false);
-  assert.equal(subject.observeTask({ threadId: "a", task: null }), false);
-  assert.equal(subject.observeTask({ threadId: "a", task: null, absent: true }), false);
-  assert.equal(subject.observeTask({ threadId: "b", task: a }), false);
+  assert.equal(subject.observeTask({ taskId: "a", task: a }), false);
+  assert.equal(subject.observeTask({ taskId: "a", task: null }), false);
+  assert.equal(subject.observeTask({ taskId: "a", task: null, absent: true }), false);
+  assert.equal(subject.observeTask({ taskId: "b", task: a }), false);
   assert.equal(subject.setListedTask({ task: a, repository: true, pinned: true }), false);
   assert.equal(subject.canonicalTask, b);
   assert.equal(subject.listed.task, b);
@@ -124,7 +124,7 @@ test("a Section uses its own directory, settings and repository, including when 
   assert.equal(subject.presentedSurface, "github");
   assert.equal(subject.reviewRoot, "notes");
   assert.equal(subject.hasRepository, true);
-  assert.equal(subject.setListedTask({ task: { threadId: "shared" }, repository: true, pinned: false }), false);
+  assert.equal(subject.setListedTask({ task: { taskId: "shared" }, repository: true, pinned: false }), false);
 
   const settings = { model: "edited" };
   assert.equal(subject.updateSection({ ...section, composerSettings: settings }), true);
@@ -138,7 +138,7 @@ test("a Section uses its own directory, settings and repository, including when 
   assert.equal(subject.section, null);
   assert.equal(subject.presentedSurface, "conversation");
   subject.selectSection(section, { sectionSurface: "git" });
-  assert.equal(subject.observeTask({ threadId: "shared", task: null, absent: true }), false);
+  assert.equal(subject.observeTask({ taskId: "shared", task: null, absent: true }), false);
   assert.equal(subject.presentedSurface, "git");
 
   subject.selectSection({ id: "next", name: "moved", repository: true, directory: { status: "missing" } }, { sectionSurface: "git" });
@@ -157,13 +157,13 @@ test("a Section uses its own directory, settings and repository, including when 
 test("selecting a Section ends either a readable Task or a confirmed absence", () => {
   const subject = new DetailSubject();
   subject.selectTask("a");
-  subject.observeTask({ threadId: "a", task: { threadId: "a", cwdPath: "task" } });
+  subject.observeTask({ taskId: "a", task: { taskId: "a", cwdPath: "task" } });
   subject.selectSection({ id: "s", name: "folder" });
   assert.equal(subject.snapshot, null);
   assert.equal(subject.terminalDirectory, "folder");
 
   subject.selectTask("a");
-  subject.observeTask({ threadId: "a", task: null, absent: true });
+  subject.observeTask({ taskId: "a", task: null, absent: true });
   subject.selectSection({ id: "s", name: "folder" });
   assert.equal(subject.identityKey, "section:s");
   assert.equal(subject.presentedSurface, "new");

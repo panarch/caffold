@@ -23,11 +23,11 @@ import {
 } from "./support/task-fixtures.js";
 
 const botId = "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d91";
-const threadId = "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d93";
+const taskId = "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d93";
 const now = Date.now() - 60_000;
 const task = {
   botId,
-  threadId,
+  taskId,
   ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
   title: "📡 CLI 업데이트 확인",
   cwd: "data/bots/private",
@@ -43,7 +43,7 @@ const task = {
 function event(id, type, offset, payload) {
   return {
     id,
-    threadId,
+    taskId,
     type,
     summary: type.replaceAll("_", " "),
     payload: { turnId: "turn", itemId: id, ...payload },
@@ -53,7 +53,7 @@ function event(id, type, offset, payload) {
 }
 
 const detail = {
-  threadId,
+  taskId,
   syncState: "ready",
   revision: 1,
   eventRevision: 1,
@@ -82,20 +82,20 @@ test.beforeEach(async ({ page }) => {
   });
   await mockAgentModels(page);
   await page.route(/\/api\/tasks(?:\?|$)/, (route) => route.fulfill({ json: activeTaskProjection([]) }));
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: detail }),
   );
   const bots = [
     {...activeListTask(task),botId},
     {
       ...task,
-      botId:"review-bot",threadId: "review",
+      botId:"review-bot",taskId: "review",
       title: "🔎 코드 리뷰",
       ...canonicalTaskState("active"),
     },
     {
       ...task,
-      botId:"notes-bot",threadId: "notes",
+      botId:"notes-bot",taskId: "notes",
       title: "🗂️ 프로젝트 기록",
       unseen: true,
     },
@@ -189,11 +189,11 @@ test("the first message creates one bot and goes to that conversation", { tag: "
     creations.push(route.request().postDataJSON());
     return route.fulfill({ json: { detail: { ...detail, events: [] } } });
   });
-  await page.route(`**/api/tasks/${threadId}/prompts`, (route) => {
+  await page.route(`**/api/tasks/${taskId}/prompts`, (route) => {
     prompts.push(route.request().postDataJSON());
     return route.fulfill({
       json: {
-        threadId,
+        taskId,
         turnId: "first",
         userMessageId: "first-message",
         steered: false,
@@ -219,7 +219,7 @@ test("the first message creates one bot and goes to that conversation", { tag: "
   expect(creations[0]).not.toHaveProperty("bot");
   await expect.poll(() => prompts.length).toBe(1);
   expect(sent.uploads).toHaveLength(1);
-  expect(sent.uploads[0].threadId).toBe(threadId);
+  expect(sent.uploads[0].taskId).toBe(taskId);
   expect(prompts[0].prompt).toBe(withAttachedFiles("Track Antigravity releases", [sent.uploads[0].path]));
   await expect(page.locator("caffold-bot-header")).toBeVisible();
 });
@@ -338,20 +338,20 @@ test("a Bot notification opens its Bot address above the Bots list", { tag: ["@s
 });
 
 test("a Bot conversation at a Task address stays in Tasks and reports a missing Task", { tag: "@server-changes" }, async ({ page }) => {
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, detail);
   await expect(page.locator("caffold-task-absence")).toContainText("Task not found");
-  await expect(page).toHaveURL(`/tasks/${threadId}`);
+  await expect(page).toHaveURL(`/tasks/${taskId}`);
   await expect(page.locator('button[data-workspace-mode="tasks"]')).toHaveAttribute("aria-current", "");
   await expect(page.locator("caffold-bot-header")).toBeHidden();
 });
 
 test("a saved invalid Review address leaves Tasks navigation available", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
-  const worker = { ...task, botId: undefined, threadId: "worker", title: "Regular Task" };
+  const worker = { ...task, botId: undefined, taskId: "worker", title: "Regular Task" };
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([worker]) }),
   );
-  const address = `/tasks/${threadId}/review?nav=files&view=source&file=sample.txt`;
+  const address = `/tasks/${taskId}/review?nav=files&view=source&file=sample.txt`;
   await page.addInitScript((tasks) => {
     sessionStorage.setItem("caffold:workspace-tab-routes", JSON.stringify({ tasks }));
   }, address);
@@ -375,7 +375,7 @@ test("a saved invalid Review address leaves Tasks navigation available", { tag: 
     await expect(page.locator("caffold-task-absence")).toContainText("Task not found");
     await expect(page).toHaveURL(address);
   }
-  await expect(page.locator('.task-row[data-thread-id="worker"]')).toBeVisible();
+  await expect(page.locator('.task-row[data-task-id="worker"]')).toBeVisible();
 });
 
 test("an empty Bots tab opens the composer and Back returns to the list", { tag: "@server-steady" }, async ({ page }) => {
@@ -426,9 +426,9 @@ test("bot details copy the ID and expose only the prepared browser", { tag: "@se
   await expect(header.getByText(botId)).toBeHidden();
   await page.evaluate(
     (state) => {
-      window.__caffoldTaskSse.source(state.threadId).emit("task-state", state);
+      window.__caffoldTaskSse.source(state.taskId).emit("task-state", state);
     },
-    { threadId, task, revision: 2, browserPrepared: true },
+    { taskId, task, revision: 2, browserPrepared: true },
   );
   await expect.poll(() => header.evaluate((element) => element.browserPrepared)).toBe(true);
   await info.click();
@@ -461,12 +461,12 @@ test("a delegated Task link opens its conversation in the same document", { tag:
   const worker = {
     ...task,
     botId: undefined,
-    threadId: "usage",
+    taskId: "usage",
     title: "Caffold 사용량 표시 수정",
     cwd: "project",
     cwdPath: "project",
   };
-  const workerDetail = { ...detail, threadId: worker.threadId, task: worker, events: [] };
+  const workerDetail = { ...detail, taskId: worker.taskId, task: worker, events: [] };
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([worker]) }),
   );
@@ -529,13 +529,13 @@ test("a Bot previews its local picture and follows a linked picture in the same 
   const worker = {
     ...task,
     botId: undefined,
-    threadId: "worker",
+    taskId: "worker",
     title: "Design review",
     cwd: "src",
     cwdPath: "src",
   };
-  const destination = { ...detail, threadId: worker.threadId, task: worker, events: [] };
-  await page.route(`**/api/tasks/${threadId}`, (route) => route.fulfill({ json: pictured }));
+  const destination = { ...detail, taskId: worker.taskId, task: worker, events: [] };
+  await page.route(`**/api/tasks/${taskId}`, (route) => route.fulfill({ json: pictured }));
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([worker]) }),
   );
@@ -571,13 +571,13 @@ test("a failed first upload keeps the message on its single registered bot", { t
     created++;
     return route.fulfill({ json: { detail: { ...detail, events: [] } } });
   });
-  await page.route(`**/api/tasks/${threadId}/prompts`, (route) => {
+  await page.route(`**/api/tasks/${taskId}/prompts`, (route) => {
     prompts.push(route.request().postDataJSON());
-    return route.fulfill({ json: { threadId, turnId: "one", userMessageId: "msg", steered: false } });
+    return route.fulfill({ json: { taskId, turnId: "one", userMessageId: "msg", steered: false } });
   });
   const sent = await routeTaskUploads(page);
   await page.route(
-    `**/api/tasks/${threadId}/uploads/*/*`,
+    `**/api/tasks/${taskId}/uploads/*/*`,
     (route) =>
       route.fulfill({
         status: 409,
@@ -605,7 +605,7 @@ test("a failed first upload keeps the message on its single registered bot", { t
   await expect.poll(() => prompts.length).toBe(1);
   expect(created).toBe(1);
   expect(sent.uploads).toHaveLength(1);
-  expect(sent.uploads[0].threadId).toBe(threadId);
+  expect(sent.uploads[0].taskId).toBe(taskId);
 });
 
 // Render the existing Tasks controls first. The reference follows the person's
@@ -629,14 +629,14 @@ test(
       ...task,
       botId: undefined,
       id: "worker",
-      threadId: "worker",
+      taskId: "worker",
       cwd: "project",
       cwdPath: "project",
     };
     const archived = {
       ...worker,
       id: "old",
-      threadId: "old",
+      taskId: "old",
       title: "Release notes",
       conversationAvailable: true,
     };
@@ -646,7 +646,7 @@ test(
     await page.route(/\/api\/tasks\/archived(?:\?|$)/, (route) =>
       route.fulfill({ json: { tasks: [archived], nextCursor: null } }),
     );
-    const workerDetail = { ...detail, threadId: "worker", task: worker, events: [] };
+    const workerDetail = { ...detail, taskId: "worker", task: worker, events: [] };
     await page.route("**/api/tasks/worker", (route) => route.fulfill({ json: workerDetail }));
 
     const appearance = (locator, properties) =>
@@ -787,9 +787,9 @@ test("a bot's status, details and deletion follow the open conversation and disp
   const running = { ...task, ...canonicalTaskState("active", { turnId: "next", startedAtMs: now }) };
   await page.evaluate(
     (state) => {
-      window.__caffoldTaskSse.source(state.threadId).emit("task-state", state);
+      window.__caffoldTaskSse.source(state.taskId).emit("task-state", state);
     },
-    { threadId, task: running, revision: 2 },
+    { taskId, task: running, revision: 2 },
   );
   await expect(trigger.locator("caffold-conversation-status-chip")).toBeVisible();
   await expect(info.getByRole("button", { name: "Delete bot" })).toBeDisabled();
@@ -798,9 +798,9 @@ test("a bot's status, details and deletion follow the open conversation and disp
   await expect(info.getByRole("button", { name: "봇 삭제" })).toBeDisabled();
   await page.evaluate(
     (state) => {
-      window.__caffoldTaskSse.source(state.threadId).emit("task-state", state);
+      window.__caffoldTaskSse.source(state.taskId).emit("task-state", state);
     },
-    { threadId, task, revision: 3 },
+    { taskId, task, revision: 3 },
   );
   await info.getByRole("button", { name: "봇 삭제" }).click();
   const dialog = formDialog(page, { name: "봇을 영구 삭제할까요?" });
@@ -833,8 +833,8 @@ test(
     );
     const source = { ...detail, provider: "claude", workspaceAccess: { mode: "readWrite" } };
     const target = {
-      ...source, threadId: "next-conversation", provider: "codex", events: [],
-      task: { ...task, botId: "next-bot", threadId: "next-conversation", title: "Next bot" },
+      ...source, taskId: "next-conversation", provider: "codex", events: [],
+      task: { ...task, botId: "next-bot", taskId: "next-conversation", title: "Next bot" },
     };
     const creations = [];
     const prompts = [];
@@ -848,7 +848,7 @@ test(
     await page.route("**/api/tasks/next-conversation", (route) => route.fulfill({ json: target }));
     await page.route("**/api/tasks/*/prompts", (route) => {
       prompts.push({ path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() });
-      return route.fulfill({ json: { threadId: target.threadId, turnId: "preparation", userMessageId: "intro", steered: false } });
+      return route.fulfill({ json: { taskId: target.taskId, turnId: "preparation", userMessageId: "intro", steered: false } });
     });
 
     await page.goto(`/bots/${botId}`);
@@ -876,7 +876,7 @@ test(
     expect(prompts[0].path).toBe("/api/tasks/next-conversation/prompts");
     expect(prompts[0].body.prompt).toContain("read_bot_history");
     expect(prompts[0].body.prompt).toContain(botId);
-    expect(prompts[0].body.prompt).not.toContain(threadId);
+    expect(prompts[0].body.prompt).not.toContain(taskId);
   },
 );
 
@@ -889,7 +889,7 @@ test(
     const data = (await site.screenshot({ type: "jpeg" })).toString("base64");
     await site.close();
     let connections = 0;
-    await page.routeWebSocket(`**/api/tasks/${threadId}/browser/stream*`, (socket) => {
+    await page.routeWebSocket(`**/api/tasks/${taskId}/browser/stream*`, (socket) => {
       connections++;
       socket.send(JSON.stringify({ kind: "frame", origin: "https://releases.example", data, request: null }));
     });
@@ -928,7 +928,7 @@ test(
   "opening the browser from Bot details preserves the list width and collapse choice",
   { tag: ["@desktop", "@foldable"] },
   async ({ page }) => {
-    await page.routeWebSocket(`**/api/tasks/${threadId}/browser/stream*`, (socket) => {
+    await page.routeWebSocket(`**/api/tasks/${taskId}/browser/stream*`, (socket) => {
       socket.send(JSON.stringify({ kind: "empty", request: null }));
     });
     await page.goto(`/bots/${botId}`);
@@ -975,7 +975,7 @@ test(
   "removing the bot while watching its browser restores workspace navigation",
   { tag: ["@desktop", "@phone"] },
   async ({ page }, testInfo) => {
-    await page.routeWebSocket(`**/api/tasks/${threadId}/browser/stream*`, (socket) => {
+    await page.routeWebSocket(`**/api/tasks/${taskId}/browser/stream*`, (socket) => {
       socket.send(JSON.stringify({ kind: "empty", request: null }));
     });
     await page.goto(`/bots/${botId}/browser`);
@@ -1046,13 +1046,13 @@ test("a removed bot is shown as a missing Task is, below a header that leaves Ba
 test("an unreadable bot conversation shows its reason and Retry at the top", { tag: "@server-changes" }, async ({ page }) => {
   await page.goto(`/bots/${botId}`);
   await emitTaskDetailBootstrap(page, detail);
-  await page.evaluate((threadId) => {
+  await page.evaluate((taskId) => {
     window.__taskDetailSource.emit("task-sync", {
-      threadId,
+      taskId,
       revision: 2,
       reason: "canonical-source-error",
       detail: {
-        threadId,
+        taskId,
         syncState: "loading",
         revision: 2,
         eventRevision: 0,
@@ -1065,7 +1065,7 @@ test("an unreadable bot conversation shows its reason and Retry at the top", { t
       },
       error: "subscribed thread metadata is missing",
     });
-  }, threadId);
+  }, taskId);
 
   const alert = page.locator("caffold-bot-detail").getByRole("alert");
   await expect(alert.locator("p")).toHaveText([
@@ -1214,7 +1214,7 @@ test("a bot browser removes just the accepted input request and stays with the b
   const origin = "https://releases.example";
   const request = { id, origin, status: "pending", delivery: { state: "pending" }, keypad: false };
   const path = `/bots/${botId}/browser`;
-  const stream = `/api/tasks/${threadId}/browser`;
+  const stream = `/api/tasks/${taskId}/browser`;
   const data = (await page.screenshot({ type: "jpeg" })).toString("base64");
   const frame = { kind: "frame", origin, data };
   const urls = [];
@@ -1257,12 +1257,12 @@ test(
         }),
       },
     };
-    await page.route(`**/api/tasks/${threadId}`, (route) => route.fulfill({ json: running }));
+    await page.route(`**/api/tasks/${taskId}`, (route) => route.fulfill({ json: running }));
     const cancelled = withAttachedFiles("Check these changes first.", [
       ".caffold/uploads/20260926-153012-a1b2/changes.md",
     ]);
     const cancelledResponse = Promise.withResolvers();
-    await page.route(`**/api/tasks/${threadId}/interrupt*`, async (route) => {
+    await page.route(`**/api/tasks/${taskId}/interrupt*`, async (route) => {
       await cancelledResponse.promise;
       await route.fulfill({
         json: { ...detail, revision: 2, cancelledPrompts: [{ prompt: cancelled }] },

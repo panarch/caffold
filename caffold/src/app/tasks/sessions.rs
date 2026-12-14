@@ -158,7 +158,7 @@ impl Default for ConversationSettings {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::app::tasks) struct SessionDiagnostics {
-    pub(in crate::app::tasks) thread_id: String,
+    pub(in crate::app::tasks) task_id: String,
     pub(in crate::app::tasks) lifecycle: SessionLifecycle,
     pub(in crate::app::tasks) viewer_leases: usize,
     pub(in crate::app::tasks) request_leases: usize,
@@ -411,7 +411,7 @@ impl TaskSessions {
                 )
             {
                 active_sessions.push(SessionDiagnostics {
-                    thread_id: task_id.clone(),
+                    task_id: task_id.clone(),
                     lifecycle: state.lifecycle,
                     viewer_leases: state.viewer_leases,
                     request_leases: state.request_leases,
@@ -423,7 +423,7 @@ impl TaskSessions {
                 });
             }
         }
-        active_sessions.sort_by(|left, right| left.thread_id.cmp(&right.thread_id));
+        active_sessions.sort_by(|left, right| left.task_id.cmp(&right.task_id));
 
         SessionsDiagnostics {
             tracked_sessions: entries.len(),

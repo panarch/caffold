@@ -46,7 +46,7 @@ test("deactivation invalidates pending completions and releases dialog focus own
 });
 
 test("retries adoption of the same created Task with its original options while the picker is locked", async () => {
-  const created = { activeTask: { threadId: "created" }, prompt: "Preparation only" };
+  const created = { activeTask: { taskId: "created" }, prompt: "Preparation only" };
   const original = { provider: "codex", model: "original-model" };
   const submissions = [];
   const locks = [];
@@ -103,7 +103,7 @@ test("a late handoff cannot adopt or submit the created Task after its source le
     dialog.retainFor.call(owner, "source");
     assert.equal(owner.state.phase, "creating");
     dialog.retainFor.call(owner, undefined);
-    complete(new Response(JSON.stringify({ activeTask: { threadId: "created" }, prompt: "Preparation" }), { status: 200, headers: { "content-type": "application/json" } }));
+    complete(new Response(JSON.stringify({ activeTask: { taskId: "created" }, prompt: "Preparation" }), { status: 200, headers: { "content-type": "application/json" } }));
     await pending;
     assert.equal(adopted, 0);
     assert.equal(owner.created, null);

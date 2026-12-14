@@ -24,14 +24,14 @@ test("starts every wrapped changed-file path at the left in an Arabic conversati
   const terminal = fixture.events.at(-1);
   fixture.events = [...fixture.events, {
     id: "changed-file-rtl",
-    threadId: fixture.threadId,
+    taskId: fixture.taskId,
     type: "file_change",
     summary: "Files changed",
     payload: { paths: [longPath, "/tmp/مشروع.ts"], status: "completed" },
     position: { anchorMs: terminal.position.anchorMs + 1, index: 0 },
   }];
 
-  await page.goto(`/tasks/${fixture.threadId}`);
+  await page.goto(`/tasks/${fixture.taskId}`);
   const card = page.locator(".task-file-change");
   await expect(card.locator("header")).toHaveCSS("direction", "rtl");
   const paths = card.locator("caffold-changed-files code");
@@ -57,15 +57,15 @@ test("renders managed Task file changes relative in live cards and Work details"
   });
   await mockAgentModels(page);
 
-  const threadId = "thread_file_change_paths";
+  const taskId = "thread_file_change_paths";
   const turnId = "turn_file_change_paths";
   const rootPath =
     "/Users/taehoon/Library/Application Support/Caffold/data/worktrees/task-133";
   const localAbsolutePath =
     `${rootPath}/tests/./css/../css-ownership.test.mjs`;
   const task = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Task-local file paths",
     preview: "Files changed",
@@ -86,7 +86,7 @@ test("renders managed Task file changes relative in live cards and Work details"
   };
   const event = (id, type, anchorMs, payload = {}) => ({
     id,
-    threadId,
+    taskId,
     type,
     summary: type,
     payload,
@@ -134,11 +134,11 @@ test("renders managed Task file changes relative in live cards and Work details"
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: detail }),
   );
 
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, detail);
   const tasksPage = page.locator("caffold-tasks-page");
   const standalone = tasksPage.locator(".task-file-change");
@@ -208,7 +208,7 @@ test("renders managed Task file changes relative in live cards and Work details"
   const equivalentDetail = structuredClone(detail);
   equivalentDetail.revision = 2;
   equivalentDetail.eventRevision = 2;
-  await emitTaskSync(page, threadId, equivalentDetail);
+  await emitTaskSync(page, taskId, equivalentDetail);
   await expect
     .poll(async () =>
       page.evaluate(([standaloneOwner, standaloneRow, completedOwner, completedRow]) => ({
@@ -241,7 +241,7 @@ test("renders managed Task file changes relative in live cards and Work details"
   );
   revisedCompleted.payload.paths.push(`${rootPath}/src/new-work.js`);
   revisedCompleted.observedMs = 7;
-  await emitTaskSync(page, threadId, revisedDetail);
+  await emitTaskSync(page, taskId, revisedDetail);
 
   await expect(standaloneFiles.locator("code")).toHaveText([
     "tests/css-ownership.test.mjs",
@@ -284,24 +284,24 @@ test("renders managed Task file changes relative in live cards and Work details"
   await captureReviewScreenshot(page, testInfo, "task-file-change-paths");
 });
 
-async function emitTaskSync(page, threadId, detail) {
+async function emitTaskSync(page, taskId, detail) {
   await page.evaluate(
-    ({ detail, threadId }) => {
+    ({ detail, taskId }) => {
       const source = window.__fileChangePathSources.find(
         (candidate) =>
-          candidate.url === `/api/tasks/${threadId}/stream` &&
+          candidate.url === `/api/tasks/${taskId}/stream` &&
           candidate.readyState !== 2,
       );
       if (!source) {
-        throw new Error(`Task detail stream not found for ${threadId}`);
+        throw new Error(`Task detail stream not found for ${taskId}`);
       }
       source.emit("task-sync", {
-        threadId,
+        taskId,
         revision: detail.revision,
         reason: "canonical-sync",
         detail,
       });
     },
-    { detail, threadId },
+    { detail, taskId },
   );
 }

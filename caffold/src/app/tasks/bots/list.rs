@@ -14,7 +14,7 @@ use crate::{
 #[serde(rename_all = "camelCase")]
 pub(in crate::app) struct ActiveBot {
     pub(in crate::app::tasks) bot_id: String,
-    pub(in crate::app::tasks) thread_id: String,
+    pub(in crate::app::tasks) task_id: String,
     title: String,
     thread_status: ThreadStatus,
     background_work: bool,
@@ -44,7 +44,7 @@ pub(in crate::app::tasks) async fn snapshot(
         let unseen = row.unseen();
         result.push(ActiveBot {
             bot_id,
-            thread_id: row.task_id,
+            task_id: row.task_id,
             title: row.display_name,
             thread_status: live
                 .as_ref()

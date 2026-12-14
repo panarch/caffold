@@ -55,10 +55,10 @@ test("browses source through the shared Files navigator and one root watch", { t
   const { taskScenario, tasksPage, taskReview } =
     await openCompletedTaskForReview(page);
   await activateActionHint(page, /Open Working Tree$/);
-  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}/review`);
+  await expect(page).toHaveURL(`/tasks/${taskScenario.taskId}/review`);
   await activateActionHint(page, /Show Files$/);
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?nav=files`,
+    `/tasks/${taskScenario.taskId}/review?nav=files`,
   );
   await expect(
     taskReview.getByRole("button", { name: "Files", exact: true }),
@@ -71,7 +71,7 @@ test("browses source through the shared Files navigator and one root watch", { t
   await expect(taskReview.getByRole("button", { name: "Refresh review" })).toHaveCount(0);
   await expect(taskReview.getByRole("button", { name: "Refresh files" })).toHaveCount(0);
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?nav=files&view=source`,
+    `/tasks/${taskScenario.taskId}/review?nav=files&view=source`,
   );
 
   const navigator = taskReview.locator("caffold-file-navigator");
@@ -184,7 +184,7 @@ test("browses source through the shared Files navigator and one root watch", { t
 
   await activateActionHint(page, /alpha\.rs file$/);
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=alpha.rs`,
+    `/tasks/${taskScenario.taskId}/review?nav=files&view=source&file=alpha.rs`,
   );
   await expect(taskReview.locator("caffold-review-file-viewer")).toContainText(
     "pub const ALPHA",
@@ -252,13 +252,13 @@ test("browses source through the shared Files navigator and one root watch", { t
     await page.keyboard.press("Escape");
     await activateActionHint(page, /Back to navigator$/);
     await expect(page).toHaveURL(
-      `/tasks/${taskScenario.threadId}/review?nav=files&view=source`,
+      `/tasks/${taskScenario.taskId}/review?nav=files&view=source`,
     );
   }
   const reviewWatchSubscriptionId = await activeWatchSubscriptionId(page);
   expect(reviewWatchSubscriptionId).not.toBeNull();
   await tasksPage.getByRole("button", { name: "Conversation", exact: true }).click();
-  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${taskScenario.taskId}`);
   await expect
     .poll(() =>
       isWatchSubscriptionClosed(page, reviewWatchSubscriptionId),
@@ -286,7 +286,7 @@ test("opens a folder and its parent from Action Hints outside Git", { tag: "@ser
   await page.reload();
   await tasksPage.getByRole("button", { name: "Review", exact: true }).click();
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?nav=files&view=source`,
+    `/tasks/${taskScenario.taskId}/review?nav=files&view=source`,
   );
 
   const navigator = taskReview.locator("caffold-file-navigator");
@@ -386,7 +386,7 @@ test("downloads a file Source cannot show from inside File details", { tag: "@se
   try {
     const { taskScenario, taskReview } = await openCompletedTaskForReview(page);
     await page.goto(
-      `/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=ignored-output/${name}`,
+      `/tasks/${taskScenario.taskId}/review?nav=files&view=source&file=ignored-output/${name}`,
     );
     const viewer = taskReview.locator("caffold-review-file-viewer:not([hidden])");
     await expect(viewer.locator(".error-panel")).toContainText(
@@ -442,7 +442,7 @@ test("File details reads when a previewed or unreadable file changed from the se
     for (const { name, query, ready } of files) {
       // Without `nav=files`, Review shows its changes, and the file list has
       // not read the file's folder.
-      await page.goto(`/tasks/${taskScenario.threadId}/review?${query}&file=${name}`);
+      await page.goto(`/tasks/${taskScenario.taskId}/review?${query}&file=${name}`);
       await expect(ready(viewer)).toBeAttached();
       await viewer.locator(".file-details-button").click();
       const popover = viewer.locator(".file-details-popover");
@@ -491,7 +491,7 @@ test("colors Source with the syntax the server names in File details", { tag: "@
     );
 
     await page.goto(
-      `/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=ignored-output/${script}`,
+      `/tasks/${taskScenario.taskId}/review?nav=files&view=source&file=ignored-output/${script}`,
     );
     await expect(viewer.locator(".code-row")).toHaveCount(5);
     const colors = await lineColors();
@@ -504,7 +504,7 @@ test("colors Source with the syntax the server names in File details", { tag: "@
     await expect(language).toHaveText("JavaScript (Babel)");
 
     await page.goto(
-      `/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=ignored-output/${unknown}`,
+      `/tasks/${taskScenario.taskId}/review?nav=files&view=source&file=ignored-output/${unknown}`,
     );
     await expect(viewer).toContainText("const answer = 1;");
     await expect(viewer.locator(".code-row .line-code span")).toHaveCount(0);
@@ -585,7 +585,7 @@ test("File details draws its popover, head, folder line, paths, and Download as 
   });
   await page.keyboard.press("Escape");
 
-  await page.goto(`/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=alpha.rs`);
+  await page.goto(`/tasks/${taskScenario.taskId}/review?nav=files&view=source&file=alpha.rs`);
   const viewer = taskReview.locator("caffold-review-file-viewer:not([hidden])");
   await expect(viewer).toContainText("pub const ALPHA");
   await viewer.locator(".file-details-button").click();
@@ -614,7 +614,7 @@ test("File details names the file's folder and unfolds its full path with Copy w
   page,
 }) => {
   const { taskScenario, taskReview } = await openCompletedTaskForReview(page);
-  await page.goto(`/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=planner/mod.rs`);
+  await page.goto(`/tasks/${taskScenario.taskId}/review?nav=files&view=source&file=planner/mod.rs`);
   const viewer = taskReview.locator("caffold-review-file-viewer:not([hidden])");
   // The file arriving is a new state, which closes File details.
   await expect(viewer.locator(".code-row").first()).toBeVisible();
@@ -648,7 +648,7 @@ test("copies the original file path from the Arabic details popover", { tag: "@s
     route.fulfill({ json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" } })
   );
   const { taskScenario, taskReview } = await openCompletedTaskForReview(page);
-  await page.goto(`/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=planner/mod.rs`);
+  await page.goto(`/tasks/${taskScenario.taskId}/review?nav=files&view=source&file=planner/mod.rs`);
   const viewer = taskReview.locator("caffold-review-file-viewer:not([hidden])");
   await expect(viewer.locator(".code-row").first()).toBeVisible();
   await viewer.locator(".file-details-button").click();
@@ -671,7 +671,7 @@ test("an open File details popover and Review controls follow the host language"
     route.fulfill({ json: { name: "Caffold", icon: "default", icons: [], displayLocale } })
   );
   const { taskScenario, taskReview } = await openCompletedTaskForReview(page);
-  await page.goto(`/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=planner/mod.rs`);
+  await page.goto(`/tasks/${taskScenario.taskId}/review?nav=files&view=source&file=planner/mod.rs`);
   const viewer = taskReview.locator("caffold-review-file-viewer:not([hidden])");
   await expect(viewer.locator(".code-row").first()).toBeVisible();
   await viewer.locator(".file-details-button").click();
@@ -839,7 +839,7 @@ test("renders a route-owned Markdown Preview without changing file selection", {
   })).toBe(true);
   await previewControl.click();
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?nav=files&view=preview&file=README.md`,
+    `/tasks/${taskScenario.taskId}/review?nav=files&view=preview&file=README.md`,
   );
   await expect(previewControl).toHaveAttribute("aria-pressed", "true");
 
@@ -1042,7 +1042,7 @@ test("renders a route-owned Markdown Preview without changing file selection", {
   await showReviewNavigator(taskReview, testInfo.project.name);
   await navigator.locator('button[data-file-tree-path="src/alpha.rs"]').click();
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=alpha.rs`,
+    `/tasks/${taskScenario.taskId}/review?nav=files&view=source&file=alpha.rs`,
   );
   await expect(viewer.locator("caffold-code-viewer")).toContainText("pub const ALPHA");
   await expect(previewControl).toBeHidden();
@@ -1089,7 +1089,7 @@ test("draws the workspace images a Markdown Preview names and leaves the rest as
     const { taskScenario, tasksPage, taskReview } = await openCompletedTaskForReview(page);
     await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
     await page.goto(
-      `/tasks/${taskScenario.threadId}/review?nav=files&view=preview` +
+      `/tasks/${taskScenario.taskId}/review?nav=files&view=preview` +
         `&file=${encodeURIComponent(`${folder}/docs/guide.md`)}`,
     );
     const preview = taskReview.locator("caffold-review-file-viewer caffold-markdown-preview");
@@ -1134,7 +1134,7 @@ test("shrinks a Markdown Preview image wider than the text to the text width", {
     const { taskScenario, tasksPage, taskReview } = await openCompletedTaskForReview(page);
     await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
     await page.goto(
-      `/tasks/${taskScenario.threadId}/review?nav=files&view=preview` +
+      `/tasks/${taskScenario.taskId}/review?nav=files&view=preview` +
         `&file=${encodeURIComponent(`${folder}/wide.md`)}`,
     );
     const preview = taskReview.locator("caffold-review-file-viewer caffold-markdown-preview");
@@ -1476,7 +1476,7 @@ test("selects supported source and preview representations for images", { tag: "
     const navigator = taskReview.locator("caffold-file-navigator");
     await navigator.locator(`button[data-file-tree-path="src/${rasterName}"]`).click();
     await expect(page).toHaveURL(
-      `/tasks/${taskScenario.threadId}/review?nav=files&view=preview&file=${rasterName}`,
+      `/tasks/${taskScenario.taskId}/review?nav=files&view=preview&file=${rasterName}`,
     );
     const viewer = taskReview.locator("caffold-review-file-viewer");
     const sourceControl = taskReview.getByRole("button", {
@@ -1533,7 +1533,7 @@ test("selects supported source and preview representations for images", { tag: "
     await showReviewNavigator(taskReview, testInfo.project.name);
     await navigator.locator('button[data-file-tree-path="src/review-image.svg"]').click();
     await expect(page).toHaveURL(
-      `/tasks/${taskScenario.threadId}/review?nav=files&view=preview&file=review-image.svg`,
+      `/tasks/${taskScenario.taskId}/review?nav=files&view=preview&file=review-image.svg`,
     );
     await expect(sourceControl).toBeVisible();
     await expect(previewControl).toHaveAttribute("aria-pressed", "true");
@@ -1543,16 +1543,16 @@ test("selects supported source and preview representations for images", { tag: "
 
     await sourceControl.click();
     await expect(page).toHaveURL(
-      `/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=review-image.svg`,
+      `/tasks/${taskScenario.taskId}/review?nav=files&view=source&file=review-image.svg`,
     );
     await expect(viewer.locator("caffold-code-viewer")).toContainText("<svg");
     await expect(viewer.locator("img.image-preview")).toHaveCount(0);
 
     await page.goto(
-      `/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=${rasterName}`,
+      `/tasks/${taskScenario.taskId}/review?nav=files&view=source&file=${rasterName}`,
     );
     await expect(page).toHaveURL(
-      `/tasks/${taskScenario.threadId}/review?nav=files&view=preview&file=${rasterName}`,
+      `/tasks/${taskScenario.taskId}/review?nav=files&view=preview&file=${rasterName}`,
     );
     await expect(viewer.locator("img.image-preview")).toBeVisible();
   } finally {
@@ -1571,11 +1571,11 @@ test("reveals in Files the file of an opened route whose representation Review c
   try {
     await installTaskReviewFixture(page);
     const taskScenario = await installTaskLoopFixture(page, {
-      threadId: "thread_corrected_address",
+      taskId: "thread_corrected_address",
     });
     await taskScenario.seedCompletedTask();
     await page.goto(
-      `/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=${imageName}`,
+      `/tasks/${taskScenario.taskId}/review?nav=files&view=source&file=${imageName}`,
     );
     const taskReview = page.locator("caffold-tasks-page caffold-task-review");
     const navigator = taskReview.locator("caffold-file-navigator");
@@ -1587,7 +1587,7 @@ test("reveals in Files the file of an opened route whose representation Review c
       taskReview.locator("caffold-review-file-viewer img.image-preview"),
     ).toBeVisible();
     await expect(page).toHaveURL(
-      `/tasks/${taskScenario.threadId}/review?nav=files&view=preview&file=planner%2Freview-image-corrected-address.png`,
+      `/tasks/${taskScenario.taskId}/review?nav=files&view=preview&file=planner%2Freview-image-corrected-address.png`,
     );
   } finally {
     await rm(imagePath, { force: true });
@@ -1618,23 +1618,23 @@ test("reveals a conversation link's corrected file in Files after Review showed 
         path: `src/${taskRelativePath}`,
         taskRelativePath,
       })),
-      threadId: "thread_corrected_file_link",
+      taskId: "thread_corrected_file_link",
     });
     await taskScenario.seedCompletedTask();
-    await page.goto(`/tasks/${taskScenario.threadId}`);
+    await page.goto(`/tasks/${taskScenario.taskId}`);
     const tasksPage = page.locator("caffold-tasks-page");
     const answer = tasksPage.locator(".task-assistant-message caffold-markdown");
     const navigator = tasksPage.locator("caffold-task-review caffold-file-navigator");
 
     await answer.getByRole("link", { name: "Planner source", exact: true }).click();
     await expect(page).toHaveURL(
-      `/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=planner.rs`,
+      `/tasks/${taskScenario.taskId}/review?nav=files&view=source&file=planner.rs`,
     );
     await expect(navigator.locator('button[data-file-tree-path="src/planner.rs"]'))
       .toHaveAttribute("aria-current", "true");
 
     const pictureRoute =
-      `/tasks/${taskScenario.threadId}/review?nav=files&view=preview&file=planner%2Freview-image-corrected-link.png`;
+      `/tasks/${taskScenario.taskId}/review?nav=files&view=preview&file=planner%2Freview-image-corrected-link.png`;
     await tasksPage.getByRole("button", { name: "Conversation", exact: true }).click();
     await answer.getByRole("link", { name: "Planner picture", exact: true }).click();
     await expect(navigator.locator('button[data-file-tree-path="src/planner"]'))
@@ -1650,7 +1650,7 @@ test("reveals a conversation link's corrected file in Files after Review showed 
     await expect(page).toHaveURL(pictureRoute);
 
     await page.goBack();
-    await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}`);
+    await expect(page).toHaveURL(`/tasks/${taskScenario.taskId}`);
   } finally {
     await rm(imagePath, { force: true });
   }
@@ -1671,10 +1671,10 @@ test("brings a linked file into view after the repository tree loads", { tag: ["
       taskRelativePath: "planner/mod.rs",
       line: 1,
     }],
-    threadId: "thread_linked_file_scroll",
+    taskId: "thread_linked_file_scroll",
   });
   await taskScenario.seedCompletedTask();
-  await page.goto(`/tasks/${taskScenario.threadId}`);
+  await page.goto(`/tasks/${taskScenario.taskId}`);
   const tasksPage = page.locator("caffold-tasks-page");
   const taskReview = tasksPage.locator("caffold-task-review");
   const link = tasksPage.getByRole("link", { name: "Open the planner source", exact: true });
@@ -1820,7 +1820,7 @@ test("fetches an image once when the file list arrives after it", { tag: "@serve
       await route.continue();
     });
     await page.goto(
-      `/tasks/${taskScenario.threadId}/review?nav=files&view=preview` +
+      `/tasks/${taskScenario.taskId}/review?nav=files&view=preview` +
         `&file=${encodeURIComponent(imageName)}`,
     );
     await expect.poll(() => requests.length).toBe(1);
@@ -1985,7 +1985,7 @@ async function openGuide(page, folder, view) {
     await route.continue();
   });
   await page.goto(
-    `/tasks/${taskScenario.threadId}/review?nav=files&view=${view}` +
+    `/tasks/${taskScenario.taskId}/review?nav=files&view=${view}` +
       `&file=${encodeURIComponent(`${folder}/guide.md`)}`,
   );
   const viewer = taskReview.locator("caffold-review-file-viewer");
@@ -2105,21 +2105,21 @@ test("returns browser Back through the Review files opened in turn", { tag: ["@d
   await showReviewNavigator(taskReview, testInfo.project.name);
   await navigator.locator('button[data-file-tree-path="src/planner.rs"]').click();
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=planner.rs`,
+    `/tasks/${taskScenario.taskId}/review?nav=files&view=source&file=planner.rs`,
   );
 
   // Each file is another screen, and Files and Source showed the same Review
   // another way, so Back walks the files and then leaves for the conversation.
   await page.goBack();
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=alpha.rs`,
+    `/tasks/${taskScenario.taskId}/review?nav=files&view=source&file=alpha.rs`,
   );
   await page.goBack();
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?nav=files&view=source`,
+    `/tasks/${taskScenario.taskId}/review?nav=files&view=source`,
   );
   await page.goBack();
-  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${taskScenario.taskId}`);
 });
 
 test("keeps the open file shown while the next one loads and fades it under the next name for a longer wait", { tag: "@server-changes" }, async ({
@@ -3061,7 +3061,7 @@ async function writeTallPicture(testInfo) {
 async function openPicturePreview(page, name) {
   const { taskScenario, tasksPage, taskReview } = await openCompletedTaskForReview(page);
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
-  await page.goto(`/tasks/${taskScenario.threadId}/review?nav=files&view=preview&file=${name}`);
+  await page.goto(`/tasks/${taskScenario.taskId}/review?nav=files&view=preview&file=${name}`);
   const viewer = taskReview.locator("caffold-review-file-viewer");
   await expectFetchedPicture(viewer.locator("img.image-preview"));
   return { taskScenario, taskReview, viewer };
@@ -3242,7 +3242,7 @@ test("Zoom serves a picture's preview from the keyboard, and another file opens 
     const navigator = taskReview.locator("caffold-file-navigator");
     await navigator.locator('button[data-file-tree-path="src/review-image.svg"]').click();
     await expect(page).toHaveURL(
-      `/tasks/${taskScenario.threadId}/review?nav=files&view=preview&file=review-image.svg`,
+      `/tasks/${taskScenario.taskId}/review?nav=files&view=preview&file=review-image.svg`,
     );
     await expectFetchedPicture(viewer.locator("img.image-preview"));
     await viewer.getByRole("button", { name: "Zoom", exact: true }).click();

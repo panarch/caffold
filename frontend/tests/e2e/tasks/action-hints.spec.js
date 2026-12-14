@@ -464,13 +464,13 @@ test("activates a Task through its existing route and responsive focus owner", {
   await enterActionHints(page);
   await page.keyboard.press("t");
   await page.keyboard.press("a");
-  await expect(page).toHaveURL(`/tasks/${tasks[0].threadId}`);
+  await expect(page).toHaveURL(`/tasks/${tasks[0].taskId}`);
   await expect(actionHintDialog(page)).toBeHidden();
   if (testInfo.project.name === "phone") {
     await expect(page.locator(".tasks-detail-pane")).toBeFocused();
   } else {
     await expect(
-      page.locator(`.task-row[data-thread-id="${tasks[0].threadId}"]`),
+      page.locator(`.task-row[data-task-id="${tasks[0].taskId}"]`),
     ).toBeFocused();
   }
   await expect(
@@ -494,7 +494,7 @@ test("activates a Task through its existing route and responsive focus owner", {
     await page.locator(".tasks-detail-pane").focus();
   } else {
     await page.locator(
-      `.task-row[data-thread-id="${tasks[0].threadId}"]`,
+      `.task-row[data-task-id="${tasks[0].taskId}"]`,
     ).focus();
   }
   await page.keyboard.press("f");
@@ -614,7 +614,7 @@ test("keeps badge Tab order and native click, Enter, and Space activation", { ta
   await enterActionHints(page);
   await dialog.locator('[data-action-hint-code="TA"]').focus();
   await page.keyboard.press("Space");
-  await expect(page).toHaveURL(`/tasks/${tasks[0].threadId}`);
+  await expect(page).toHaveURL(`/tasks/${tasks[0].taskId}`);
 });
 
 test("puts N on the empty-list guide's New Task", { tag: "@server-steady" }, async ({
@@ -676,10 +676,10 @@ test("does not enter while a Task route is still loading", { tag: "@server-stead
   await enterActionHints(page);
   await page.keyboard.press("t");
   await page.keyboard.press("a");
-  await expect(page).toHaveURL(`/tasks/${tasks[0].threadId}`);
+  await expect(page).toHaveURL(`/tasks/${tasks[0].taskId}`);
   await expect(page.getByText("Loading conversation…", { exact: true })).toBeVisible();
   const row = page.locator(
-    `.task-row[data-thread-id="${tasks[0].threadId}"]`,
+    `.task-row[data-task-id="${tasks[0].taskId}"]`,
   );
   await row.focus();
   await page.keyboard.press("f");
@@ -864,7 +864,7 @@ test("hands follow-up M to the native model popover and P to prompt editing", { 
 }) => {
   const [task] = actionHintTasks(1);
   await installActionHintFixture(page, [task]);
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
 
   const prompt = page.locator(
     '.task-follow-up-form textarea[name="prompt"]',
@@ -1318,7 +1318,7 @@ test("keeps unaffected row owners through local actionability, scroll, and topol
 
   const dialog = actionHintDialog(page);
   await expect(dialog).toBeVisible();
-  const firstRow = page.locator('.task-row[data-thread-id="action_hint_01"]');
+  const firstRow = page.locator('.task-row[data-task-id="action_hint_01"]');
   await firstRow.evaluate((row) => {
     window.__actionHintRow = row;
   });
@@ -1344,7 +1344,7 @@ test("keeps unaffected row owners through local actionability, scroll, and topol
   expect(await firstRow.evaluate((row) => window.__actionHintRow === row)).toBe(true);
 
   const offscreenRow = page.locator(
-    'button.task-row[data-thread-id="action_hint_48"]',
+    'button.task-row[data-task-id="action_hint_48"]',
   );
   await expect(offscreenRow).not.toBeInViewport();
   await offscreenRow.evaluate((button) => {
@@ -1402,14 +1402,14 @@ test("retires only a changed Conversation owner while preserving codes and the r
 }) => {
   const [task] = actionHintTasks(1);
   await installActionHintFixture(page, [task]);
-  await page.goto(`/tasks/${task.threadId}`);
+  await page.goto(`/tasks/${task.taskId}`);
   const conversation = page.locator("caffold-conversation");
   await expect(conversation).toBeVisible();
-  await conversation.evaluate((element, { imageUrl, threadId }) => {
+  await conversation.evaluate((element, { imageUrl, taskId }) => {
     const now = 1_780_000_100_000;
     const events = Array.from({ length: 17 }, (_, index) => ({
       id: `conversation_hint_filler_${index + 1}`,
-      threadId,
+      taskId,
       type: "user_message",
       summary: "User prompt",
       payload: {
@@ -1453,7 +1453,7 @@ test("retires only a changed Conversation owner while preserving codes and the r
   }, {
     imageUrl:
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAF/gL+X3PxWQAAAABJRU5ErkJggg==",
-    threadId: task.threadId,
+    taskId: task.taskId,
   });
   const scroller = conversation.locator(".task-conversation-scroll");
   await expect.poll(() => scroller.evaluate(
@@ -1531,7 +1531,7 @@ test("retires only a changed Conversation owner while preserving codes and the r
     );
     const events = [...element.snapshot.events, {
       id: "conversation_hint_owner_c",
-      threadId: element.snapshot.threadId,
+      taskId: element.snapshot.taskId,
       type: "user_message",
       summary: "User prompt",
       payload: {
@@ -1961,7 +1961,7 @@ function actionHintTasks(count) {
     const number = `${index + 1}`.padStart(2, "0");
     return {
       id: `action_hint_${number}`,
-      threadId: `action_hint_${number}`,
+      taskId: `action_hint_${number}`,
       ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
       title: `Action Hint Task ${number}`,
       preview: `Action Hint Task ${number} preview`,
@@ -1985,8 +1985,8 @@ async function installActionHintFixture(
 ) {
   await page.exposeFunction(
     "__actionHintTaskDetailBootstrap",
-    (threadId) => {
-      const task = tasks.find((candidate) => candidate.threadId === threadId);
+    (taskId) => {
+      const task = tasks.find((candidate) => candidate.taskId === taskId);
       return bootstrapDetail && task ? actionHintTaskDetail(task) : null;
     },
   );
@@ -2018,8 +2018,8 @@ async function installActionHintFixture(
   await page.route(
     /\/api\/tasks\/(?!archived(?:[/?]|$))([^/?]+)(?:\?|$)/,
     (route) => {
-      const threadId = new URL(route.request().url()).pathname.split("/").at(-1);
-      const task = tasks.find((candidate) => candidate.threadId === threadId);
+      const taskId = new URL(route.request().url()).pathname.split("/").at(-1);
+      const task = tasks.find((candidate) => candidate.taskId === taskId);
       return route.fulfill({
         status: task ? 200 : 404,
         contentType: "application/json",
@@ -2033,7 +2033,7 @@ async function installActionHintFixture(
 
 function actionHintTaskDetail(task) {
   return {
-    threadId: task.threadId,
+    taskId: task.taskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,

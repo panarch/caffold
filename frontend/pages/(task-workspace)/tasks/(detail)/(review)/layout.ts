@@ -399,7 +399,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     const changed = this.setTaskContext(
       id
         ? {
-            threadId:
+            taskId:
               identity?.kind === "task"
                 ? id
                 : `${identity?.kind ?? "detail"}:${id}`,

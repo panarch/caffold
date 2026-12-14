@@ -45,14 +45,14 @@ test("finds the Section a listed Task sits in", () => {
         name: "Documents/notes",
         repository: false,
         composerSettings: null,
-        tasks: [{ threadId: "thread-a" }],
+        tasks: [{ taskId: "thread-a" }],
       },
       {
         id: "app",
         name: "Workspace/app",
         repository: true,
         composerSettings: null,
-        tasks: [{ threadId: "thread-b" }],
+        tasks: [{ taskId: "thread-b" }],
       },
     ],
   });
@@ -79,19 +79,19 @@ test("names the Section of a pinned Task and draws the pinned Tasks first", () =
         name: "Workspace/app",
         repository: true,
         composerSettings: null,
-        tasks: [{ threadId: "thread-b" }],
+        tasks: [{ taskId: "thread-b" }],
       },
     ],
-    unsectioned: [{ threadId: "thread-recovery" }],
+    unsectioned: [{ taskId: "thread-recovery" }],
   });
 
   assert.equal(list.isPinned("thread-pinned"), true);
   assert.equal(list.isPinned("thread-b"), false);
   assert.equal(list.sectionForTask("thread-pinned").id, "app");
-  assert.equal(list.taskFor("thread-pinned").threadId, "thread-pinned");
+  assert.equal(list.taskFor("thread-pinned").taskId, "thread-pinned");
   assert.deepEqual(
     list.tasksWithSections().map(({ task, sectionName, pinned }) => [
-      task.threadId,
+      task.taskId,
       sectionName,
       pinned,
     ]),
@@ -105,7 +105,7 @@ test("names the Section of a pinned Task and draws the pinned Tasks first", () =
 
   const [pinned, section, recovery] = list.projectedSections();
   assert.equal(pinned.pinned, true);
-  assert.deepEqual(pinned.tasks.map(({ threadId }) => threadId), [
+  assert.deepEqual(pinned.tasks.map(({ taskId }) => taskId), [
     "thread-pinned",
     "thread-gone",
   ]);
@@ -122,8 +122,8 @@ test("keeps a Section listed while a pinned Task still names it", () => {
     pinnedGroup: pinnedGroup([["thread-pinned", "app"]]),
   });
   const sections = [
-    { id: "app", name: "app", repository: false, tasks: [{ threadId: "a" }] },
-    { id: "docs", name: "docs", repository: false, tasks: [{ threadId: "b" }] },
+    { id: "app", name: "app", repository: false, tasks: [{ taskId: "a" }] },
+    { id: "docs", name: "docs", repository: false, tasks: [{ taskId: "b" }] },
   ];
 
   assert.deepEqual(
@@ -166,20 +166,20 @@ test("reads again for a second reconcile and gives it the answer when the first 
 test("asks again when a Task is marked seen during a load, and gives every caller that answer", async () => {
   await withListReads(async (reads) => {
     const list = readingHost({
-      sections: [appSection([{ threadId: "thread-a", unseen: true }])],
+      sections: [appSection([{ taskId: "thread-a", unseen: true }])],
     });
 
     const load = list.loadTasks({ force: true });
     const joined = list.loadTasks({ force: true });
     list.handleStreamEvent("task-updated", {
-      data: JSON.stringify({ threadId: "thread-a", unseen: false }),
+      data: JSON.stringify({ taskId: "thread-a", unseen: false }),
     });
     // Read before the seen mark was stored.
-    reads[0].answer(listed([{ threadId: "thread-a", unseen: true }]));
+    reads[0].answer(listed([{ taskId: "thread-a", unseen: true }]));
     await until(() => reads.length === 2);
     assert.equal(list.taskFor("thread-a").unseen, false);
 
-    reads[1].answer(listed([{ threadId: "thread-a", unseen: false }]));
+    reads[1].answer(listed([{ taskId: "thread-a", unseen: false }]));
     const held = await load;
     assert.equal(held.sections[0].tasks[0].unseen, false);
     assert.equal(await joined, held);
@@ -190,25 +190,25 @@ test("asks again when a Task is marked seen during a load, and gives every calle
 test("reads again when the list is refreshed during a read, and gives every caller that answer", async () => {
   await withListReads(async (reads) => {
     const list = readingHost({
-      sections: [appSection([{ threadId: "thread-a" }])],
+      sections: [appSection([{ taskId: "thread-a" }])],
     });
 
     const load = list.loadTasks({ force: true });
     list.handleStreamEvent("task-list-refresh", { data: "{}" });
     assert.equal(reads.length, 1);
     // Read before the pin was stored.
-    reads[0].answer(listed([{ threadId: "thread-a" }]));
+    reads[0].answer(listed([{ taskId: "thread-a" }]));
     await until(() => reads.length === 2);
     assert.equal(list.isPinned("thread-a"), false);
 
     reads[1].answer({
-      pinned: [{ sectionId: "app", task: { threadId: "thread-a" } }],
+      pinned: [{ sectionId: "app", task: { taskId: "thread-a" } }],
       sections: [appSection([])],
       unsectioned: [],
     });
     const held = await load;
     assert.deepEqual(
-      held.pinned.map(({ threadId }) => threadId),
+      held.pinned.map(({ taskId }) => taskId),
       ["thread-a"],
     );
     assert.equal(list.isPinned("thread-a"), true);
@@ -218,22 +218,22 @@ test("reads again when the list is refreshed during a read, and gives every call
 test("keeps a Task placed during a read when the answer read before it lands", async () => {
   await withListReads(async (reads) => {
     const list = readingHost({
-      sections: [appSection([{ threadId: "thread-a" }])],
+      sections: [appSection([{ taskId: "thread-a" }])],
     });
 
     const load = list.loadTasks({ force: true });
     list.handleStreamEvent("task-placed-at-top", {
       data: JSON.stringify({
-        task: { threadId: "thread-y" },
+        task: { taskId: "thread-y" },
         placement: { section: { id: "app", name: "app" } },
       }),
     });
     assert.ok(list.taskFor("thread-y"));
-    reads[0].answer(listed([{ threadId: "thread-a" }]));
+    reads[0].answer(listed([{ taskId: "thread-a" }]));
     await until(() => reads.length === 2);
     assert.ok(list.taskFor("thread-y"));
 
-    reads[1].answer(listed([{ threadId: "thread-y" }, { threadId: "thread-a" }]));
+    reads[1].answer(listed([{ taskId: "thread-y" }, { taskId: "thread-a" }]));
     await load;
     assert.ok(list.taskFor("thread-y"));
   });
@@ -242,19 +242,19 @@ test("keeps a Task placed during a read when the answer read before it lands", a
 test("keeps a Task out that left the list during a read", async () => {
   await withListReads(async (reads) => {
     const list = readingHost({
-      sections: [appSection([{ threadId: "thread-a" }, { threadId: "thread-b" }])],
+      sections: [appSection([{ taskId: "thread-a" }, { taskId: "thread-b" }])],
     });
 
     const load = list.loadTasks({ force: true });
     list.handleStreamEvent("task-removed", {
-      data: JSON.stringify({ threadId: "thread-b", reason: "archived" }),
+      data: JSON.stringify({ taskId: "thread-b", reason: "archived" }),
     });
     assert.equal(list.taskFor("thread-b"), null);
-    reads[0].answer(listed([{ threadId: "thread-a" }, { threadId: "thread-b" }]));
+    reads[0].answer(listed([{ taskId: "thread-a" }, { taskId: "thread-b" }]));
     await until(() => reads.length === 2);
     assert.equal(list.taskFor("thread-b"), null);
 
-    reads[1].answer(listed([{ threadId: "thread-a" }]));
+    reads[1].answer(listed([{ taskId: "thread-a" }]));
     await load;
     assert.equal(list.taskFor("thread-b"), null);
   });
@@ -263,7 +263,7 @@ test("keeps a Task out that left the list during a read", async () => {
 test("keeps the Section composer settings that changed during a read", async () => {
   await withListReads(async (reads) => {
     const list = readingHost({
-      sections: [appSection([{ threadId: "thread-a" }])],
+      sections: [appSection([{ taskId: "thread-a" }])],
     });
     const settings = (model) => ({
       model,
@@ -274,7 +274,7 @@ test("keeps the Section composer settings that changed during a read", async () 
     const withSettings = (model) => ({
       sections: [
         {
-          ...appSection([{ threadId: "thread-a" }]),
+          ...appSection([{ taskId: "thread-a" }]),
           composerSettings: settings(model),
         },
       ],
@@ -302,7 +302,7 @@ test("keeps the Section composer settings that changed during a read", async () 
 test("reads again at once when a superseded read fails, and gives every caller that answer", async () => {
   await withListReads(async (reads) => {
     const list = readingHost({
-      sections: [appSection([{ threadId: "thread-a" }])],
+      sections: [appSection([{ taskId: "thread-a" }])],
     });
 
     const load = list.loadTasks({ force: true });
@@ -310,10 +310,10 @@ test("reads again at once when a superseded read fails, and gives every caller t
     reads[0].fail();
     await until(() => reads.length === 2);
 
-    reads[1].answer(listed([{ threadId: "thread-a" }, { threadId: "thread-b" }]));
+    reads[1].answer(listed([{ taskId: "thread-a" }, { taskId: "thread-b" }]));
     const held = await load;
     assert.deepEqual(
-      held.sections[0].tasks.map(({ threadId }) => threadId),
+      held.sections[0].tasks.map(({ taskId }) => taskId),
       ["thread-a", "thread-b"],
     );
     assert.equal(list.taskListError, null);
@@ -323,14 +323,14 @@ test("reads again at once when a superseded read fails, and gives every caller t
 test("gives every caller nothing when the list leaves the document during a read", async () => {
   await withListReads(async (reads) => {
     const list = readingHost({
-      sections: [appSection([{ threadId: "thread-a" }])],
+      sections: [appSection([{ taskId: "thread-a" }])],
     });
 
     const load = list.loadTasks({ force: true });
     list.dispatchListRead(LIST_READ_EVENT.DETACHED);
     assert.equal(await load, null);
 
-    reads[0].answer(listed([{ threadId: "thread-b" }]));
+    reads[0].answer(listed([{ taskId: "thread-b" }]));
     await new Promise((resolve) => setImmediate(resolve));
     assert.ok(list.taskFor("thread-a"));
     assert.equal(list.taskFor("thread-b"), null);
@@ -343,8 +343,8 @@ test("leaves whether the Task open now was seen to the server", () => {
   const list = listHost({
     sections: [
       appSection([
-        { threadId: "thread-a", unseen: false },
-        { threadId: "thread-b", unseen: true },
+        { taskId: "thread-a", unseen: false },
+        { taskId: "thread-b", unseen: true },
       ]),
     ],
     taskListLoaded: true,
@@ -357,14 +357,14 @@ test("leaves whether the Task open now was seen to the server", () => {
   });
 
   try {
-    list.upsertCanonicalTask({ threadId: "thread-a", unseen: true });
+    list.upsertCanonicalTask({ taskId: "thread-a", unseen: true });
     assert.equal(list.taskFor("thread-a").unseen, true);
 
     list.setSelectedSubject({ kind: "task", id: "thread-b" });
     assert.equal(list.taskFor("thread-b").unseen, true);
 
     list.placeCanonicalTaskAtTop(
-      { threadId: "thread-b", unseen: true },
+      { taskId: "thread-b", unseen: true },
       { section: { id: "app", name: "app" } },
     );
     assert.equal(list.taskFor("thread-b").unseen, true);
@@ -396,7 +396,7 @@ test("frames its Sections with the load's state and the outcome of a move", () =
 
   const listed = html(listHost({
     settled: true,
-    unsectioned: [{ threadId: "thread-a" }],
+    unsectioned: [{ taskId: "thread-a" }],
     reorderMode: "tasks",
     reorderError: { subjectTitle: "Alpha" },
   }));
@@ -507,7 +507,7 @@ function pinnedGroup(entries) {
     repository: false,
     pinned: true,
     sectionIds: new Map(entries),
-    tasks: entries.map(([threadId]) => ({ threadId })),
+    tasks: entries.map(([taskId]) => ({ taskId })),
   };
 }
 

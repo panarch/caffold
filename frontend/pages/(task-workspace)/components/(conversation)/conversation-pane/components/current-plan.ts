@@ -44,7 +44,7 @@ import styles from "./current-plan.css.js";
 // The Task the plan belongs to: its thread, the folder its plan files are
 // read from, and the root its document paths are shown from.
 export interface CurrentPlanContext {
-  threadId: string;
+  taskId: string;
   cwd: string;
   rootPath: string;
   showRootPath: boolean;
@@ -118,24 +118,19 @@ export class CaffoldCurrentPlan extends CaffoldElement {
     }
   }
 
-  setContext({
-    threadId: taskId,
-    cwd,
-    rootPath,
-    showRootPath,
-  }: CurrentPlanContext) {
+  setContext({ taskId, cwd, rootPath, showRootPath }: CurrentPlanContext) {
     const next = {
-      threadId: taskId.trim(),
+      taskId: taskId.trim(),
       cwd: cwd.trim(),
       rootPath: (rootPath || cwd).trim(),
       showRootPath,
     };
-    if (!next.threadId || !next.cwd) {
+    if (!next.taskId || !next.cwd) {
       this.deactivate();
       return;
     }
     if (
-      this.context?.threadId === next.threadId &&
+      this.context?.taskId === next.taskId &&
       this.context.cwd === next.cwd &&
       this.context.rootPath === next.rootPath &&
       this.context.showRootPath === next.showRootPath
@@ -162,7 +157,7 @@ export class CaffoldCurrentPlan extends CaffoldElement {
   }
 
   actionHintScope({ scopeId = "", ...pull }: ActionHintPull = {}) {
-    const taskId = this.context?.threadId ?? "";
+    const taskId = this.context?.taskId ?? "";
     return this.hints.scope({
       ...pull,
       scopeId: scopeId || `task:${taskId}:current-plan`,
@@ -217,7 +212,7 @@ export class CaffoldCurrentPlan extends CaffoldElement {
     // The status popover opens out of the strip, so only the strip's own
     // controls are clipped by it.
     const stripClipRoots = () => [this, this.strip.value];
-    const taskId = this.context?.threadId ?? "";
+    const taskId = this.context?.taskId ?? "";
     return html`
       <section
         ${drawn(this.strip)}

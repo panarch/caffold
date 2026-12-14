@@ -72,7 +72,7 @@ test("ordinary optimistic prompt and uploads stay visible before the request ret
   await page.route("**/api/tasks/thread-1/prompts", async route => {
     requests++;
     await response;
-    await route.fulfill({ json: { threadId: "thread-1", turnId: "acp:display:turn", userMessageId: "acp:display:turn:prompt", steered: false } });
+    await route.fulfill({ json: { taskId: "thread-1", turnId: "acp:display:turn", userMessageId: "acp:display:turn:prompt", steered: false } });
   });
   const message = page.locator('caffold-conversation .task-message[data-message-role="user"]');
   try {
@@ -108,10 +108,10 @@ test("running Antigravity accepts steering and keeps Stop available when the dra
   await routeTaskUploads(page);
   await page.route("**/api/tasks/thread-1/prompts", route => {
     sent.push(route.request().postDataJSON());
-    return route.fulfill({ json: { threadId: "thread-1", turnId: "acp:display:turn", userMessageId: "acp:display:turn:prompt:2", steered: true } });
+    return route.fulfill({ json: { taskId: "thread-1", turnId: "acp:display:turn", userMessageId: "acp:display:turn:prompt:2", steered: true } });
   });
   await page.route("**/api/tasks/thread-1/interrupt*", route => { stops++; return route.fulfill({ json: {} }); });
-  await page.evaluate(state => window.__caffoldTaskSse.source(state.threadId).emit("task-state", state), running);
+  await page.evaluate(state => window.__caffoldTaskSse.source(state.taskId).emit("task-state", state), running);
   const primary = composer.locator(".task-primary-action-button");
   await expect(primary).toHaveAttribute("aria-label", "Stop current turn");
   await prompt.fill("Include this in the running work");

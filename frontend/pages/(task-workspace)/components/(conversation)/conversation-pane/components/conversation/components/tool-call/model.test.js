@@ -4,7 +4,7 @@ import { toolCallPresentation } from "./model.js";
 
 const event = (payload = {}) => ({
   id: "event_tool",
-  threadId: "thread_tool",
+  taskId: "thread_tool",
   type: "tool_call",
   payload: { itemId: "tool_item", name: "create_note", ...payload },
 });

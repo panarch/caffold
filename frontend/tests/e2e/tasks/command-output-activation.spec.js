@@ -24,13 +24,13 @@ test("limits terminal command output activation to View output", { tag: "@all-vi
   });
   await mockAgentModels(page);
 
-  const threadId = "thread_command_output_activation";
+  const taskId = "thread_command_output_activation";
   const completedTurnId = "turn_completed";
   const activeTurnId = "turn_active";
   const now = 1_767_450_000_000;
   const task = {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("active", {
       turnId: activeTurnId,
       startedAtMs: now + 10_000,
@@ -48,10 +48,10 @@ test("limits terminal command output activation to View output", { tag: "@all-vi
   };
   const event = (id, type, anchorMs, turnId, payload = {}) => ({
     id,
-    threadId,
+    taskId,
     type,
     summary: type,
-    payload: { threadId, turnId, ...payload },
+    payload: { taskId, turnId, ...payload },
     position: { anchorMs, index: 0 },
   });
   const command = (id, anchorMs, turnId, status) =>
@@ -131,14 +131,14 @@ test("limits terminal command output activation to View output", { tag: "@all-vi
       body: JSON.stringify(activeTaskProjection([task])),
     }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({
       contentType: "application/json",
       body: JSON.stringify(detail),
     }),
   );
 
-  await page.goto(`/tasks/${threadId}?cwd=src`);
+  await page.goto(`/tasks/${taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, detail);
   const tasksPage = page.locator("caffold-tasks-page");
   const workDetails = tasksPage.locator(

@@ -44,9 +44,9 @@ export class TaskMetadataState {
     const current = this.detail;
     if (
       !current ||
-      taskDetailId(current) !== message.threadId ||
+      taskDetailId(current) !== message.taskId ||
       !message.task ||
-      !this.acceptRevision(message.threadId, message.revision)
+      !this.acceptRevision(message.taskId, message.revision)
     ) {
       return false;
     }

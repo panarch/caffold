@@ -25,7 +25,7 @@ function dialogFixture() {
     intent(detail) { this.intents.push(detail); },
   }));
   owner.hints = new ActionHints(owner);
-  owner.task = { threadId: "broken", title: "Broken Task", error: {
+  owner.task = { taskId: "broken", title: "Broken Task", error: {
     allowedActions: ["deleteTask"], worktreeId: "uuid", worktreePath: "/managed/uuid", worktreeMissing: false,
   } };
   globalThis.window = { location: { origin: "http://127.0.0.1" }, setTimeout, clearTimeout };
@@ -62,7 +62,7 @@ test("cancel and revoked confirmation have no mutation and invalidate the captur
   assert.equal(owner.target, null);
   owner.openTask();
   const generation = owner.generation;
-  owner.task = { threadId: "broken", error: { allowedActions: [] } };
+  owner.task = { taskId: "broken", error: { allowedActions: [] } };
   assert.equal(owner.phase, "idle");
   assert.equal(dialog.open, false);
   assert.ok(owner.generation > generation);
@@ -74,7 +74,7 @@ test("duplicate confirm and cancel cannot interrupt deletion, and stale completi
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
   let requests = 0;
-  globalThis.fetch = async () => { requests += 1; await gate; return { ok: true, json: async () => ({ threadId: "broken" }) }; };
+  globalThis.fetch = async () => { requests += 1; await gate; return { ok: true, json: async () => ({ taskId: "broken" }) }; };
   owner.openTask();
   const request = owner.confirm();
   await owner.confirm();
@@ -85,7 +85,7 @@ test("duplicate confirm and cancel cannot interrupt deletion, and stale completi
   assert.equal(owner.phase, "deleting");
   assert.equal(dialog.open, true);
   assert.match(drawn(owner), />Deleting…<\/button>/);
-  owner.task = { threadId: "other", error: { allowedActions: ["deleteTask"], worktreeId: "other-uuid" } };
+  owner.task = { taskId: "other", error: { allowedActions: ["deleteTask"], worktreeId: "other-uuid" } };
   release();
   await request;
   assert.equal(owner.phase, "idle");
@@ -94,11 +94,11 @@ test("duplicate confirm and cancel cannot interrupt deletion, and stale completi
 
 test("current success publishes deletion, while a partial failure requires a fresh eligible diagnosis", async () => {
   const { owner, dialog } = dialogFixture();
-  globalThis.fetch = async () => ({ ok: true, json: async () => ({ threadId: "broken" }) });
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ taskId: "broken" }) });
   owner.openTask();
   await owner.confirm();
   assert.equal(dialog.open, false);
-  assert.deepEqual(owner.intents, [{ type: "task-deleted", threadId: "broken" }]);
+  assert.deepEqual(owner.intents, [{ type: "task-deleted", taskId: "broken" }]);
 
   for (const eligible of [true, false]) {
     const { owner, dialog } = dialogFixture();

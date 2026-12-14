@@ -3,7 +3,7 @@ import type { TaskDetail, TaskThreadStatus } from "./task-detail.js";
 
 export interface ActiveBot {
   botId: string;
-  threadId: string;
+  taskId: string;
   title: string;
   threadStatus: TaskThreadStatus;
   backgroundWork: boolean;

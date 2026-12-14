@@ -198,7 +198,7 @@ test("returns a workspace tab to the screen it last showed", { tag: "@server-ste
 
 test("resumes a Conversation above the Tasks list and remembers the Settings page", { tag: ["@desktop", "@foldable"] }, async ({ page }) => {
   const source = await seedNoteLinkTask(page, "thread_conversation_reentry");
-  const conversation = `/tasks/${source.threadId}`;
+  const conversation = `/tasks/${source.taskId}`;
   await page.goto(conversation);
   const tabs = page.getByRole("navigation", { name: "Workspace" });
   await tabs.getByRole("button", { name: "Settings", exact: true }).click();
@@ -231,14 +231,14 @@ test("Tasks and Notes resume their own documents and Back destinations", { tag: 
   await tree.getByRole("button", { name: "Inbox", exact: true }).click();
   await expect(heading).toHaveText("Inbox");
   await tasks.click();
-  await page.locator(`.task-row[data-thread-id="${source.threadId}"]`).click();
+  await page.locator(`.task-row[data-task-id="${source.taskId}"]`).click();
   const link = page.locator("caffold-conversation").getByRole("link", { name: "Storage beside Inbox" });
   await link.click();
   await expect(page).toHaveURL("/notes/storage?beside=inbox");
   await expect(heading).toHaveText("Storage");
   await expect(tasks).toHaveAttribute("aria-current", "");
   await page.goBack();
-  await expect(page).toHaveURL(`/tasks/${source.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${source.taskId}`);
   await expect(link).toBeVisible();
   await page.goForward();
   await expect(heading).toHaveText("Storage");
@@ -264,12 +264,12 @@ test("Tasks and Notes resume their own documents and Back destinations", { tag: 
   await expect(heading).toHaveText("Storage");
   await expect(tasks).toHaveAttribute("aria-current", "");
   await page.goBack();
-  await expect(page).toHaveURL(`/tasks/${source.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${source.taskId}`);
   await expect(link).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL("/");
   await page.goForward();
-  await expect(page).toHaveURL(`/tasks/${source.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${source.taskId}`);
   await page.goForward();
   await expect(heading).toHaveText("Storage");
   await expect(tasks).toHaveAttribute("aria-current", "");
@@ -291,7 +291,7 @@ test("the Note Back button retraces Task links and preserves the Notes tab", { t
   await page.goto("/notes/inbox");
   await expect(document.getByRole("button", { name: "Back to notes" })).toBeVisible();
   await tasks.click();
-  await page.locator(`.task-row[data-thread-id="${source.threadId}"]`).click();
+  await page.locator(`.task-row[data-task-id="${source.taskId}"]`).click();
   await link.click();
   await expect(page).toHaveURL("/notes/storage");
   await expect(document.getByRole("button", { name: "Back to task" })).toBeVisible();
@@ -309,7 +309,7 @@ test("the Note Back button retraces Task links and preserves the Notes tab", { t
   await expect(page).toHaveURL("/notes/storage");
   await expect(tasks).toHaveAttribute("aria-current", "");
   await document.getByRole("button", { name: "작업으로 돌아가기" }).click();
-  await expect(page).toHaveURL(`/tasks/${source.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${source.taskId}`);
   await expect(link).toBeVisible();
 
   await page.goForward();
@@ -335,7 +335,7 @@ test("the History API restores the same Note URL in either tab", { tag: ["@all-v
   const heading = page.locator('caffold-note-document[data-note-side="primary"] caffold-markdown-preview h1');
   await expect(heading).toHaveText("Storage");
   await tasks.click();
-  await page.locator(`.task-row[data-thread-id="${source.threadId}"]`).click();
+  await page.locator(`.task-row[data-task-id="${source.taskId}"]`).click();
   const link = page.locator("caffold-conversation").getByRole("link", { name: "Storage decision" });
   await link.click();
   await expect(page).toHaveURL("/notes/storage");
@@ -354,7 +354,7 @@ test("the History API restores the same Note URL in either tab", { tag: ["@all-v
   await expect(heading).toHaveText("Storage");
   await expect(tasks).toHaveAttribute("aria-current", "");
   await page.goBack();
-  await expect(page).toHaveURL(`/tasks/${source.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${source.taskId}`);
   await expect(link).toBeVisible();
   await page.goForward();
   await expect(page).toHaveURL("/notes/storage");
@@ -570,7 +570,7 @@ test("follows a link to a Conversation over the Tasks list", { tag: "@server-ste
   const task = await seedNoteLinkTask(page, "thread_conversation_link");
   await page.goto("/notes/inbox");
   await expect(page.locator('caffold-note-document[data-note-side="primary"]')).toContainText("Inbox");
-  const conversation = `/tasks/${task.threadId}`;
+  const conversation = `/tasks/${task.taskId}`;
   await followLink(page, conversation);
   await expect(page).toHaveURL(conversation);
   await page.goBack();
@@ -581,7 +581,7 @@ test("follows a link to a Conversation over the Tasks list", { tag: "@server-ste
 
 test("restores a Conversation above the visit's list from older History API entries", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
   const task = await seedNoteLinkTask(page, "thread_conversation_legacy");
-  const conversation = `/tasks/${task.threadId}`;
+  const conversation = `/tasks/${task.taskId}`;
   await page.addInitScript((destination) => {
     Object.defineProperty(window, "navigation", { configurable: true, value: undefined });
     if (location.pathname === "/settings" && !history.state?.caffoldNavigation) {
@@ -633,18 +633,18 @@ test("returns from Review to the conversation it was opened from", { tag: "@serv
   const { taskScenario, tasksPage, taskReview } =
     await openCompletedTaskForReview(page);
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
-  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}/review`);
+  await expect(page).toHaveURL(`/tasks/${taskScenario.taskId}/review`);
   const entries = await historyLength(page);
 
   // Showing the same Review another way keeps its entry.
   await taskReview.getByRole("button", { name: "Files", exact: true }).click();
-  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}/review?nav=files`);
+  await expect(page).toHaveURL(`/tasks/${taskScenario.taskId}/review?nav=files`);
   expect(await historyLength(page)).toBe(entries);
 
   await page.goBack();
-  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${taskScenario.taskId}`);
   await page.goForward();
-  await expect(page).toHaveURL(`/tasks/${taskScenario.threadId}/review?nav=files`);
+  await expect(page).toHaveURL(`/tasks/${taskScenario.taskId}/review?nav=files`);
 });
 
 // The phone's own Back goes up a level without adding an entry. It rewinds
@@ -714,7 +714,7 @@ test("keeps the viewer chosen on a file when a phone's Back rewinds to its list"
 }) => {
   const { taskScenario, tasksPage, taskReview } =
     await openCompletedTaskForReview(page);
-  const review = `/tasks/${taskScenario.threadId}/review`;
+  const review = `/tasks/${taskScenario.taskId}/review`;
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
   await taskReview.locator('button[data-file-tree-relative-path="planner.rs"]').click();
   await expect(page).toHaveURL(`${review}?file=planner.rs`);

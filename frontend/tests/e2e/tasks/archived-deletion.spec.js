@@ -19,9 +19,9 @@ test.beforeEach(async ({ page }) => {
   await mockAgentModels(page);
 });
 
-function archivedTask(threadId, title, conversationAvailable = true) {
+function archivedTask(taskId, title, conversationAvailable = true) {
   return {
-    threadId,
+    taskId,
     conversationAvailable,
     title,
     cwd: conversationAvailable ? "frontend/tests/e2e/fixtures/home/project" : "",
@@ -56,7 +56,7 @@ test("shows archived time without execution status", { tag: "@server-steady" }, 
   task.lastCompletedMs = Date.UTC(2026, 0, 1);
   await mockArchivedList(page, [task]);
   await page.goto("/tasks");
-  const row = page.locator('.task-archived-row[data-thread-id="thread_archived"]');
+  const row = page.locator('.task-archived-row[data-task-id="thread_archived"]');
   await expect(row.locator("time")).toHaveAttribute("datetime", "2026-01-01T00:00:00.000Z");
   await expect(row.locator("caffold-conversation-status-chip")).toHaveCount(0);
   await expect(row.getByRole("button", { name: "Restore Archived task", exact: true })).toBeEnabled();
@@ -78,13 +78,13 @@ test("confirms permanent deletion and removes the archived row only after succes
     await deleteGate;
     return route.fulfill({
       contentType: "application/json",
-      body: JSON.stringify({ threadId: task.threadId }),
+      body: JSON.stringify({ taskId: task.taskId }),
     });
   });
 
   await page.goto("/tasks");
   const row = page.locator(
-    'caffold-task-navigator .task-archived-row[data-thread-id="thread_delete"]',
+    'caffold-task-navigator .task-archived-row[data-task-id="thread_delete"]',
   );
   await expect(row).toBeVisible();
   expect(
@@ -215,7 +215,7 @@ test("confirms the loaded group once and deletes its snapshot sequentially acros
       await firstResponse.promise;
       return route.fulfill({ status: 503, json: { error: { message: "Could not delete the first task." } } });
     }
-    return route.fulfill({ json: { threadId: id } });
+    return route.fulfill({ json: { taskId: id } });
   });
 
   await page.goto("/tasks");
@@ -230,7 +230,7 @@ test("confirms the loaded group once and deletes its snapshot sequentially acros
   await activateActionHint(page, /Delete loaded archived tasks in .*project$/);
   await expect(dialog).toBeVisible();
   nextPage.resolve();
-  const laterRow = page.locator('.task-archived-row[data-thread-id="later"]');
+  const laterRow = page.locator('.task-archived-row[data-task-id="later"]');
   await expect(laterRow).toHaveCount(1);
   await dialog.getByRole("button", { name: "Delete permanently" }).click();
   await expect.poll(() => deletes.slice()).toEqual(["first"]);
@@ -240,15 +240,15 @@ test("confirms the loaded group once and deletes its snapshot sequentially acros
   expect(deletes).toEqual(["first"]);
 
   firstResponse.resolve();
-  await expect(page.locator('.task-archived-row[data-thread-id="second"]')).toHaveCount(0);
+  await expect(page.locator('.task-archived-row[data-task-id="second"]')).toHaveCount(0);
   await expect(page.getByRole("alert")).toContainText("Could not delete the first task.");
   expect(deletes).toEqual(["first", "second"]);
   await page.getByRole("button", { name: "Retry deleting First task" }).click();
   await formDialog(page, { name: "Permanently delete archived task?" })
     .getByRole("button", { name: "Delete permanently" }).click();
-  await expect(page.locator('.task-archived-row[data-thread-id="first"]')).toHaveCount(0);
+  await expect(page.locator('.task-archived-row[data-task-id="first"]')).toHaveCount(0);
   await expect(laterRow).toBeVisible();
-  await expect(page.locator('.task-archived-row[data-thread-id="other"]')).toBeVisible();
+  await expect(page.locator('.task-archived-row[data-task-id="other"]')).toBeVisible();
   expect(deletes).toEqual(["first", "second", "first"]);
 });
 
@@ -263,7 +263,7 @@ test("keeps a deleted group out of an archived page already in flight", { tag: "
     await pageResponse.promise;
     await route.fulfill({ json: { tasks: [first, later], nextCursor: null } });
   });
-  await page.route("**/api/tasks/first", (route) => route.fulfill({ json: { threadId: "first" } }));
+  await page.route("**/api/tasks/first", (route) => route.fulfill({ json: { taskId: "first" } }));
   await page.goto("/tasks");
   await page.getByRole("button", { name: "Load more archived tasks" }).click();
   await pageStarted.promise;
@@ -312,7 +312,7 @@ test("activates Archived retry, paging, restore, and Task-list scrolling through
   });
   let restoreRequests = 0;
   await page.route(
-    `/api/tasks/${firstPage[0].threadId}/restore`,
+    `/api/tasks/${firstPage[0].taskId}/restore`,
     (route) => {
       restoreRequests += 1;
       return route.fulfill({
@@ -403,7 +403,7 @@ test("offers delete without restore when the archived conversation is unavailabl
 
   await page.goto("/tasks");
   const row = page.locator(
-    'caffold-task-navigator .task-archived-row[data-thread-id="thread_unavailable_delete"]',
+    'caffold-task-navigator .task-archived-row[data-task-id="thread_unavailable_delete"]',
   );
   const unavailableLabel =
     "Conversation unavailable; restore is not available";

@@ -24,7 +24,7 @@ function fixture() {
   return { owner, dialog };
 }
 
-const target = { threadId: "task", worktreeId: "owned", title: "Task", path: "/managed/owned" };
+const target = { taskId: "task", worktreeId: "owned", title: "Task", path: "/managed/owned" };
 
 test("Cancel and Escape never confirm; only an explicit confirmation emits the captured identity once", () => {
   for (const result of ["", "cancel", "confirm"]) {
@@ -35,7 +35,7 @@ test("Cancel and Escape never confirm; only an explicit confirmation emits the c
     dialog.close(result);
     owner.handleClose();
     owner.handleClose();
-    assert.deepEqual(owner.events, result === "confirm" ? [{ threadId: "task", worktreeId: "owned" }] : []);
+    assert.deepEqual(owner.events, result === "confirm" ? [{ taskId: "task", worktreeId: "owned" }] : []);
   }
 });
 
@@ -53,7 +53,7 @@ test("an open confirmation keeps its Task and the opener that gets the focus bac
   const { owner, dialog } = fixture();
   const opener = {};
   owner.openTask(target, opener);
-  owner.openTask({ ...target, threadId: "next" }, {});
-  assert.equal(owner.target.threadId, "task");
+  owner.openTask({ ...target, taskId: "next" }, {});
+  assert.equal(owner.target.taskId, "task");
   assert.equal(dialog.opener, opener);
 });

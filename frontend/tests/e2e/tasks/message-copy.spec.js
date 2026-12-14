@@ -473,9 +473,9 @@ test("drops a copy of text the message no longer holds", { tag: "@server-steady"
   expect(scenario.pageErrors).toEqual([]);
 });
 
-async function seedMessageCopyTask(page, threadId, { activeTurn = false } = {}) {
+async function seedMessageCopyTask(page, taskId, { activeTurn = false } = {}) {
   const scenario = await installTaskLoopFixture(page, {
-    threadId,
+    taskId,
     completedAssistantResponse: FINAL_RESPONSE,
   });
   await scenario.seedCompletedTask();
@@ -557,7 +557,7 @@ async function seedMessageCopyTask(page, threadId, { activeTurn = false } = {}) 
       : event
   );
 
-  await page.goto("/tasks/" + scenario.threadId);
+  await page.goto("/tasks/" + scenario.taskId);
   await expect(
     page.locator(
       'caffold-assistant-message[data-message-phase="final"] caffold-markdown',

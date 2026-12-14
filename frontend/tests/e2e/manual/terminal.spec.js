@@ -51,13 +51,13 @@ for (const theme of ["light", "dark"]) {
 
     test("a Task's terminal replaces its conversation and, when wide, the Task list", { tag: ["@desktop", "@phone"] }, async ({ page }, testInfo) => {
       const task = MANUAL_TASKS.darkTheme;
-      await page.goto(`/tasks/${task.threadId}`);
+      await page.goto(`/tasks/${task.taskId}`);
       const button = page.locator("caffold-task-detail-terminal > button");
       await expect(button).toBeEnabled();
 
       await button.click();
 
-      await expect(page).toHaveURL(`/tasks/${task.threadId}/terminal`);
+      await expect(page).toHaveURL(`/tasks/${task.taskId}/terminal`);
       await expect(button).toHaveAttribute("aria-pressed", "true");
       const terminal = page.locator("caffold-terminal-page");
       await expect(terminal).toHaveAttribute("data-terminal-node", "live");
@@ -84,7 +84,7 @@ for (const theme of ["light", "dark"]) {
 
     test("a terminal without the Task header has its buttons in a column on its right", { tag: "@desktop" }, async ({ page }, testInfo) => {
       const task = MANUAL_TASKS.darkTheme;
-      await page.goto(`/tasks/${task.threadId}`);
+      await page.goto(`/tasks/${task.taskId}`);
       await page.locator("caffold-task-detail-terminal > button").click();
       const terminal = page.locator("caffold-terminal-page");
       await expect(terminal).toHaveAttribute("data-terminal-node", "live");

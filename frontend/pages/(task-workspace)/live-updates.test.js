@@ -192,7 +192,7 @@ test("multiplexes Task List, Task Detail, and independent Watch scopes", async (
     subscriptions: {
       controlRevision: 1,
       taskList: { generation: list.generation },
-      taskDetail: { generation: detail.generation, threadId: "thread-a" },
+      taskDetail: { generation: detail.generation, taskId: "thread-a" },
       watches: [
         {
           subscriptionId: firstWatch.subscriptionId,
@@ -334,7 +334,7 @@ test("sends the first Task Detail subscription after the gateway greeting under 
   assert.equal(published[0].taskDetail, null);
   assert.deepEqual(published[1].taskDetail, {
     generation: binding.generation,
-    threadId: "thread-a",
+    taskId: "thread-a",
   });
 });
 

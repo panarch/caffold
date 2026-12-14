@@ -414,7 +414,7 @@ function workItemTemplate(
         .attachments=${item.attachments}
         .time=${item.time}
         .sentByAgent=${item.sentByAgent}
-        .threadId=${item.threadId}
+        .taskId=${item.taskId}
         .fileLinks=${item.fileLinks}
       ></caffold-user-message>
     </article>`;
@@ -669,7 +669,7 @@ function fileChangeWorkIdentity(events: TaskEvent[]) {
   return `file-change:${
     eventIdentityKey(first) ||
     [
-      first.threadId,
+      first.taskId,
       taskEventAnchorMs(first),
       taskEventPositionIndex(first),
     ].join(":")

@@ -24,7 +24,7 @@ import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./approval.css.js";
 
 export interface ApprovalIntentDetail {
-  threadId: string;
+  taskId: string;
   approvalId: string;
   decision: string;
 }
@@ -52,7 +52,7 @@ const DECISION_ICONS: Record<string, string> = {
 @customElement("caffold-approval")
 export class CaffoldApproval extends CaffoldElement {
   @property({ attribute: false })
-  accessor threadId = "";
+  accessor taskId = "";
   @property({ attribute: false })
   accessor request: TaskEventPayload = {};
   @property({ attribute: false })
@@ -82,13 +82,11 @@ export class CaffoldApproval extends CaffoldElement {
   }
 
   override willUpdate(changed: PropertyValues<this>) {
-    const taskId = changed.has("threadId")
-      ? changed.get("threadId")
-      : this.threadId;
+    const taskId = changed.has("taskId") ? changed.get("taskId") : this.taskId;
     const approvalId = changed.has("request")
       ? (changed.get("request")?.approvalId ?? "")
       : this.approvalId;
-    if (taskId !== this.threadId || approvalId !== this.approvalId) {
+    if (taskId !== this.taskId || approvalId !== this.approvalId) {
       this.errorMessage = "";
     }
   }
@@ -159,7 +157,7 @@ export class CaffoldApproval extends CaffoldElement {
       new CustomEvent<ApprovalIntentDetail>("caffold:approval-intent", {
         bubbles: true,
         detail: {
-          threadId: this.threadId,
+          taskId: this.taskId,
           approvalId: this.approvalId,
           decision,
         },

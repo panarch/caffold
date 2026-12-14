@@ -21,12 +21,12 @@ export function installTaskSseControllerInBrowser() {
   // large message on a slow link.
   const heldChannels = new Set();
 
-  const detailThreadId = (detail) =>
-    detail?.threadId ?? detail?.task?.threadId ?? detail?.task?.id ?? "";
-  const detailSource = (threadId) =>
+  const detailTaskId = (detail) =>
+    detail?.taskId ?? detail?.task?.taskId ?? detail?.task?.id ?? "";
+  const detailSource = (taskId) =>
     [...defaultRegistry].reverse().find((source) =>
       source.channel === "task-detail" &&
-      source.context === threadId &&
+      source.context === taskId &&
       source.readyState !== 2
     );
 
@@ -35,7 +35,7 @@ export function installTaskSseControllerInBrowser() {
       source.emitOpen();
     }
     source.emit("task-sync", {
-      threadId: detailThreadId(detail),
+      taskId: detailTaskId(detail),
       revision: detail.revision,
       detail,
       reason: "stream-bootstrap",
@@ -266,14 +266,14 @@ export function installTaskSseControllerInBrowser() {
       }
     }
     if (subscriptions.taskDetail) {
-      const threadId = subscriptions.taskDetail.threadId;
+      const taskId = subscriptions.taskDetail.taskId;
       desiredKeys.add("task-detail");
       const previous = physical.virtuals.get("task-detail");
       const virtual = replaceVirtual(physical, "task-detail", {
         channel: "task-detail",
-        context: threadId,
+        context: taskId,
         generation: subscriptions.taskDetail.generation,
-        url: `/api/tasks/${encodeURIComponent(threadId)}/stream`,
+        url: `/api/tasks/${encodeURIComponent(taskId)}/stream`,
       });
       if (
         virtual !== previous &&
@@ -284,14 +284,14 @@ export function installTaskSseControllerInBrowser() {
       } else if (virtual !== previous && physical.bootstrapFunctionKey) {
         queueMicrotask(async () => {
           const bootstrap = await window[physical.bootstrapFunctionKey]?.(
-            threadId,
+            taskId,
           );
           if (!bootstrap || virtual.readyState === 2) {
             return;
           }
           virtual.emitOpen();
           virtual.emit("task-sync", {
-            threadId: detailThreadId(bootstrap),
+            taskId: detailTaskId(bootstrap),
             revision: bootstrap.revision,
             detail: bootstrap,
             reason: "stream-bootstrap",
@@ -300,9 +300,9 @@ export function installTaskSseControllerInBrowser() {
       } else if (physical.autoOpen || physical.readyState === 1) {
         openSoon(virtual);
       }
-      const pendingBootstrap = pendingDetailBootstraps.get(threadId);
+      const pendingBootstrap = pendingDetailBootstraps.get(taskId);
       if (pendingBootstrap) {
-        pendingDetailBootstraps.delete(threadId);
+        pendingDetailBootstraps.delete(taskId);
         queueMicrotask(() => {
           if (virtual.readyState !== 2) {
             publishDetailBootstrap(virtual, pendingBootstrap);
@@ -333,15 +333,15 @@ export function installTaskSseControllerInBrowser() {
       source.emitOpen?.();
     },
     source: detailSource,
-    threadId: detailThreadId,
+    taskId: detailTaskId,
     bootstrap(detail) {
-      const threadId = detailThreadId(detail);
-      const source = detailSource(threadId);
+      const taskId = detailTaskId(detail);
+      const source = detailSource(taskId);
       if (!source) {
-        pendingDetailBootstraps.set(threadId, detail);
+        pendingDetailBootstraps.set(taskId, detail);
         return null;
       }
-      pendingDetailBootstraps.delete(threadId);
+      pendingDetailBootstraps.delete(taskId);
       publishDetailBootstrap(source, detail);
       return source;
     },
@@ -577,13 +577,13 @@ export function isWatchSubscriptionClosed(page, subscriptionId, {
 }
 
 export async function emitTaskDetailBootstrap(page, detail) {
-  const threadId = detail.threadId ?? detail.task?.threadId ?? detail.task?.id;
+  const taskId = detail.taskId ?? detail.task?.taskId ?? detail.task?.id;
   await expect
     .poll(() =>
       page.evaluate(
-        (requestedThreadId) =>
-          Boolean(window.__caffoldTaskSse?.source(requestedThreadId)),
-        threadId,
+        (requestedTaskId) =>
+          Boolean(window.__caffoldTaskSse?.source(requestedTaskId)),
+        taskId,
       ),
     )
     .toBe(true);
@@ -595,21 +595,21 @@ export async function emitTaskDetailBootstrap(page, detail) {
 
 // The gateway's refusal of a Task's open detail channel, with the code the
 // server sends when the Task is archived or Caffold cannot find it.
-export async function refuseTaskDetail(page, threadId, code) {
+export async function refuseTaskDetail(page, taskId, code) {
   await expect
     .poll(() =>
       page.evaluate(
-        (requestedThreadId) =>
-          Boolean(window.__caffoldTaskSse?.source(requestedThreadId)),
-        threadId,
+        (requestedTaskId) =>
+          Boolean(window.__caffoldTaskSse?.source(requestedTaskId)),
+        taskId,
       ),
     )
     .toBe(true);
-  await page.evaluate(({ requestedThreadId, refusal }) => {
-    const source = window.__caffoldTaskSse.source(requestedThreadId);
+  await page.evaluate(({ requestedTaskId, refusal }) => {
+    const source = window.__caffoldTaskSse.source(requestedTaskId);
     source.emitOpen();
     source.emitChannelError({ code: refusal, message: refusal });
-  }, { requestedThreadId: threadId, refusal: code });
+  }, { requestedTaskId: taskId, refusal: code });
 }
 
 // The page only starts `open()`. Chromium can lose a promise an evaluate
@@ -618,12 +618,12 @@ export async function refuseTaskDetail(page, threadId, code) {
 export async function openTaskWithBootstrap(tasksPage, detail) {
   const taskDetail = tasksPage.locator("caffold-task-detail");
   await taskDetail.evaluate((element, bootstrapDetail) => {
-    const threadId =
-      bootstrapDetail.threadId ??
-      bootstrapDetail.task?.threadId ??
+    const taskId =
+      bootstrapDetail.taskId ??
+      bootstrapDetail.task?.taskId ??
       bootstrapDetail.task?.id;
     element.testOpenOutcome = "pending";
-    element.open(threadId).then(
+    element.open(taskId).then(
       () => {
         element.testOpenOutcome = "opened";
       },

@@ -144,10 +144,10 @@ export class CaffoldMarkdown extends CaffoldElement {
   @property({ attribute: false })
   accessor markdown = "";
   @property({
-    attribute: "thread-id",
+    attribute: "task-id",
     converter: (value: string | null) => value ?? "",
   })
-  accessor threadId = "";
+  accessor taskId = "";
   @property({ attribute: false, hasChanged: changedFileLinks })
   accessor fileLinks: TaskFileLink[] = [];
   @property({ type: Boolean, attribute: "code-block-controls" })
@@ -197,7 +197,7 @@ export class CaffoldMarkdown extends CaffoldElement {
   override willUpdate(changed: PropertyValues<this>) {
     const drawsAll =
       changed.has("taskRoot") ||
-      changed.has("threadId") ||
+      changed.has("taskId") ||
       changed.has("fileLinks") ||
       changed.has("codeBlockControls");
     if (drawsAll || changed.has("markdown")) {
@@ -523,7 +523,7 @@ export class CaffoldMarkdown extends CaffoldElement {
     const fragment = document.createElement("template").content;
     fragment.append(raw);
     const codeBlocks = collectCodeBlocks(fragment);
-    applyLocalFileLinks(fragment, this.threadId, this.fileLinks);
+    applyLocalFileLinks(fragment, this.taskId, this.fileLinks);
     sanitizeChildren(fragment, this.taskRoot);
     addImagePreviews(fragment);
     setMarkdownDirection(fragment);
@@ -1116,7 +1116,7 @@ function applyLocalFileLinks(
       "href",
       routeUrl({
         kind: "tasks",
-        threadId: normalizedTaskId,
+        taskId: normalizedTaskId,
         review: true,
         reviewScope: "working",
         reviewNavigator: "files",

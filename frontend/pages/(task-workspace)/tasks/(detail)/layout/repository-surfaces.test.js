@@ -13,8 +13,8 @@ test("a Task and a Section with the same ID and checkout have separate repositor
   const githubSlot = { value: null };
   const screens = new RepositorySurfaces(gitSlot, githubSlot);
   subject.selectTask("shared");
-  const task = { threadId: "shared", worktree: { rootPath: "src" } };
-  subject.observeTask({ threadId: "shared", task });
+  const task = { taskId: "shared", worktree: { rootPath: "src" } };
+  subject.observeTask({ taskId: "shared", task });
   assert.equal(screens.rebind(subject), true);
 
   const gitCalls = [];
@@ -29,7 +29,7 @@ test("a Task and a Section with the same ID and checkout have separate repositor
     reset: () => githubCalls.push("reset"),
   };
   githubSlot.value = { querySelector: () => github };
-  subject.observeTask({ threadId: "shared", task: { ...task, title: "Renamed" } });
+  subject.observeTask({ taskId: "shared", task: { ...task, title: "Renamed" } });
   assert.equal(screens.rebind(subject), false);
   assert.deepEqual(gitCalls, []);
   assert.deepEqual(githubCalls, []);
@@ -49,9 +49,9 @@ test("a Git route without a checkout prepares the retained screen without starti
   };
   const screens = new RepositorySurfaces({ value: { querySelector: () => git } }, { value: null });
   const subject = new DetailSubject();
-  const route = { kind: "log", threadId: "alpha", page: 3 };
+  const route = { kind: "log", taskId: "alpha", page: 3 };
   subject.selectTask("alpha", route);
-  subject.observeTask({ threadId: "alpha", task: { threadId: "alpha", cwdPath: "notes" } });
+  subject.observeTask({ taskId: "alpha", task: { taskId: "alpha", cwdPath: "notes" } });
   assert.equal(screens.activate("git", subject, null), git);
   assert.deepEqual(calls, ["deactivate", "reset", route]);
 });

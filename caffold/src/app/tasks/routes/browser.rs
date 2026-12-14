@@ -15,9 +15,9 @@ use uuid::Uuid;
 
 pub(super) fn routes() -> Router<TaskState> {
     Router::new()
-        .route("/api/tasks/{thread_id}/browser/stream", get(stream))
+        .route("/api/tasks/{task_id}/browser/stream", get(stream))
         .route(
-            "/api/tasks/{thread_id}/browser/requests/{id}",
+            "/api/tasks/{task_id}/browser/requests/{id}",
             post(submit).layer(DefaultBodyLimit::max(32 * 1024)),
         )
 }

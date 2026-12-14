@@ -154,7 +154,7 @@ test("keeps every line where it is while bars go and the message is confirmed", 
     events: [
       {
         id: "event-sent",
-        threadId: "thread-1",
+        taskId: "thread-1",
         type: "user_message",
         summary: "User prompt",
         payload: {
@@ -354,7 +354,7 @@ async function openFollowUp(page, { running = false } = {}) {
 function syncDetail(page, detail) {
   return page.evaluate((next) => {
     window.__taskDetailSource.emit("task-sync", {
-      threadId: next.threadId,
+      taskId: next.taskId,
       revision: next.revision,
       detail: next,
       reason: "canonical-sync",
@@ -369,7 +369,7 @@ async function routePrompts(page, answer = null) {
     return route.fulfill(
       answer ?? {
         json: {
-          threadId: "thread-1",
+          taskId: "thread-1",
           turnId: "turn-2",
           userMessageId: "message-2",
           steered: false,

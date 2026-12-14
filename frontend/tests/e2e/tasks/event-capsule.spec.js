@@ -11,7 +11,7 @@ import {
   mockAgentModels,
 } from "../support/task-fixtures.js";
 
-const threadId = "thread_event_capsule";
+const taskId = "thread_event_capsule";
 const turnId = "turn_event_capsule";
 const now = 1_767_450_000_000;
 
@@ -179,8 +179,8 @@ function middle(box) {
 
 function task(state) {
   return {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...(state === "active"
       ? canonicalTaskState("active", {
           turnId,
@@ -254,7 +254,7 @@ function turnCompleted(anchorMs) {
 function turnEvent(id, type, summary, anchorMs, payload = {}) {
   return {
     id,
-    threadId,
+    taskId,
     type,
     summary,
     observedMs: anchorMs,
@@ -265,7 +265,7 @@ function turnEvent(id, type, summary, anchorMs, payload = {}) {
 
 function taskDetail(task, events) {
   return {
-    threadId: task.threadId,
+    taskId: task.taskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -282,9 +282,9 @@ async function openTask(page, task, events) {
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: taskDetail(task, events) }),
   );
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, taskDetail(task, events));
 }

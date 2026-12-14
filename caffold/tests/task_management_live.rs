@@ -38,7 +38,7 @@ async fn create(host: &Backend, provider: &str, model: &str, title: &str) -> Str
         )
         .await
         .expect("Task creation answered");
-    let id = created["detail"]["threadId"]
+    let id = created["detail"]["taskId"]
         .as_str()
         .unwrap_or_else(|| panic!("create {provider}: {created}"))
         .to_owned();
@@ -58,7 +58,7 @@ async fn initial_state(host: &Backend, task: &str) -> (String, Value, Value, usi
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|row| row["threadId"] == task)
+                .any(|row| row["taskId"] == task)
         })
         .expect("created Task appears in a Section");
     let detail = host.task(task).detail().await;
@@ -310,9 +310,9 @@ async fn copilot_creates_an_antigravity_task_and_receives_its_first_turn_report(
             .as_array()
             .unwrap()
             .iter()
-            .find(|t| t["threadId"] != caller)
+            .find(|t| t["taskId"] != caller)
         {
-            break row["threadId"].as_str().unwrap().to_string();
+            break row["taskId"].as_str().unwrap().to_string();
         }
         if Instant::now() >= deadline {
             panic!(
@@ -450,7 +450,7 @@ async fn new_bot(host: &Backend, provider: &str, model: &str) -> Value {
         )
         .await
         .expect("bot creation answered");
-    let id = created["detail"]["threadId"]
+    let id = created["detail"]["taskId"]
         .as_str()
         .unwrap_or_else(|| panic!("create {provider} bot: {created}"));
     let bot_id = created["detail"]["task"]["botId"].as_str().unwrap();
@@ -467,29 +467,29 @@ async fn bot_order_and_private_directories_survive_a_host_restart() {
     let created = new_bot(&host, "codex", "gpt-6.2-sol").await;
     assert_eq!(created["events"], json!([]));
     let codex_bot = created["task"]["botId"].as_str().unwrap().to_owned();
-    let codex = created["threadId"].as_str().unwrap().to_owned();
+    let codex = created["taskId"].as_str().unwrap().to_owned();
     let created = new_bot(&host, "claude", "sonnet").await;
     assert_eq!(created["events"], json!([]));
-    let claude = created["threadId"].as_str().unwrap().to_owned();
+    let claude = created["taskId"].as_str().unwrap().to_owned();
     let created = new_bot(&host, "grok", "grok-4.7").await;
     assert_eq!(created["events"], json!([]));
-    let grok = created["threadId"].as_str().unwrap().to_owned();
+    let grok = created["taskId"].as_str().unwrap().to_owned();
     host.post("/api/antigravity/refresh", json!({}))
         .await
         .unwrap();
     let created = new_bot(&host, "antigravity", "gemini-4-hydrogen").await;
     assert_eq!(created["events"], json!([]));
-    let agy = created["threadId"].as_str().unwrap().to_owned();
+    let agy = created["taskId"].as_str().unwrap().to_owned();
     let created = new_bot(&host, "copilot", "mai-code-2").await;
     assert_eq!(created["events"], json!([]));
     let copilot_bot = created["task"]["botId"].as_str().unwrap().to_owned();
-    let copilot = created["threadId"].as_str().unwrap().to_owned();
+    let copilot = created["taskId"].as_str().unwrap().to_owned();
 
     let tasks = host.get("/api/tasks").await.unwrap();
     assert_eq!(tasks, json!({"sections":[],"unsectioned":[],"pinned":[]}));
     let list = host.get("/api/bots").await.unwrap();
-    assert_eq!(list[0]["threadId"], copilot);
-    assert_eq!(list[4]["threadId"], codex);
+    assert_eq!(list[0]["taskId"], copilot);
+    assert_eq!(list[4]["taskId"], codex);
     let before = host.task(&codex).detail().await;
     let cwd = before["task"]["cwd"].as_str().unwrap();
     assert!(cwd.ends_with(&format!("/bots/{codex_bot}")), "{cwd}");
@@ -504,11 +504,11 @@ async fn bot_order_and_private_directories_survive_a_host_restart() {
     assert!(moved.is_null(), "{moved}");
     host.replace().await;
     let list = host.get("/api/bots").await.unwrap();
-    assert_eq!(list[0]["threadId"], codex, "reopened bot list: {list}");
-    assert_eq!(list[1]["threadId"], copilot);
-    assert_eq!(list[2]["threadId"], agy);
-    assert_eq!(list[3]["threadId"], grok);
-    assert_eq!(list[4]["threadId"], claude);
+    assert_eq!(list[0]["taskId"], codex, "reopened bot list: {list}");
+    assert_eq!(list[1]["taskId"], copilot);
+    assert_eq!(list[2]["taskId"], agy);
+    assert_eq!(list[3]["taskId"], grok);
+    assert_eq!(list[4]["taskId"], claude);
     let deadline = Instant::now() + Duration::from_secs(30);
     let reopened = loop {
         let detail = host.task(&codex).detail().await;
@@ -547,7 +547,7 @@ async fn bot_receives_a_delegated_tasks_report() {
     let worker = create(&host, "claude", "sonnet", "Release worker").await;
     let created = new_bot(&host, "claude", "sonnet").await;
     assert_eq!(created["events"], json!([]));
-    let bot = created["threadId"].as_str().unwrap().to_owned();
+    let bot = created["taskId"].as_str().unwrap().to_owned();
     let marker = Uuid::new_v4().to_string();
     let instruction = format!(
         "Use only Caffold MCP tools. Name this bot exactly 📡 Release checks with rename_current_bot. Find the Release worker via list_tasks and use send_task_prompt exactly once to send it this instruction: {} Finish your current turn immediately after dispatch. When you receive its report, use get_task on {worker} to confirm the worker exists and reply to the user with REPORT RECEIVED. Never send another prompt.",
@@ -592,6 +592,6 @@ async fn bot_receives_a_delegated_tasks_report() {
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
     let tasks = host.get("/api/tasks").await.unwrap();
-    assert_eq!(tasks["sections"][0]["tasks"][0]["threadId"], worker);
+    assert_eq!(tasks["sections"][0]["tasks"][0]["taskId"], worker);
     assert_eq!(tasks["sections"][0]["tasks"].as_array().unwrap().len(), 1);
 }

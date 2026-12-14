@@ -35,7 +35,7 @@ for (const managed of [true, false]) {
     );
 
     const task = (id, title) => ({
-      id, threadId: id, title, preview: title, ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
+      id, taskId: id, title, preview: title, ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
       cwd: `src/${"long-directory-name/".repeat(8)}project`,
       cwdPath: `src/${"long-directory-name/".repeat(8)}project`, relativeCwd: "", conversationAvailable: true,
       worktree: null, createdMs: 100, updatedMs: 100, recencyMs: 100,
@@ -43,7 +43,7 @@ for (const managed of [true, false]) {
     const source = task("handoff-source", "Review the remaining implementation");
     const target = task("handoff-target", "Continue the implementation");
     const detail = (task, access, provider = "claude") => ({
-      provider, threadId: task.threadId, task, workspaceAccess: access,
+      provider, taskId: task.taskId, task, workspaceAccess: access,
       syncState: "ready", revision: 1, eventRevision: 1,
       events: [], eventsPage: { nextCursor: null }, eventsRange: { from: null, to: null },
       pendingApprovals: [], historyLoading: false,
@@ -66,7 +66,7 @@ for (const managed of [true, false]) {
     });
     await page.route(/\/api\/tasks\/[^/]+\/prompts/, async route => {
       submissions.push({ url: route.request().url(), body: route.request().postDataJSON() });
-      await route.fulfill({ json: { threadId: target.id, turnId: "preparation", userItemId: "handoff-prompt", steered: false } });
+      await route.fulfill({ json: { taskId: target.id, turnId: "preparation", userItemId: "handoff-prompt", steered: false } });
     });
     await page.goto(`/tasks/${source.id}`);
     await emitTaskDetailBootstrap(page, sourceDetail);
@@ -194,7 +194,7 @@ for (const managed of [true, false]) {
 
 test("leaving Conversation for Review closes Handoff and keeps the source draft", { tag: "@server-steady" }, async ({ page }) => {
   const detail = taskDetailFixture();
-  detail.threadId = detail.task.id = detail.task.threadId = "handoff-leave-pane";
+  detail.taskId = detail.task.id = detail.task.taskId = "handoff-leave-pane";
   detail.provider = "claude";
   detail.workspaceAccess = { mode: "readWrite" };
   await installEventSourceMock(page, { autoOpen: true });
@@ -232,7 +232,7 @@ test("leaving Conversation for Review closes Handoff and keeps the source draft"
 
 test("opening an agent's Settings from the handoff model menu closes Handoff", { tag: "@server-steady" }, async ({ page }) => {
   const detail = taskDetailFixture();
-  detail.threadId = detail.task.id = detail.task.threadId = "handoff-settings";
+  detail.taskId = detail.task.id = detail.task.taskId = "handoff-settings";
   detail.provider = "claude";
   detail.workspaceAccess = { mode: "readWrite" };
   await installEventSourceMock(page, { autoOpen: true });
@@ -270,13 +270,13 @@ for (const unavailable of [true, false]) {
     await installEventSourceMock(page, { autoOpen: true });
     await mockAgentModels(page);
     const source = {
-      id: "locked-handoff", threadId: "locked-handoff", title: "Inspect the checkout",
+      id: "locked-handoff", taskId: "locked-handoff", title: "Inspect the checkout",
       ...canonicalTaskState(unavailable ? "idle" : "active", { latestTurnStatus: unavailable ? "completed" : "inProgress" }),
       cwd: "src", cwdPath: "src", relativeCwd: "", conversationAvailable: true,
       worktree: null, createdMs: 100, updatedMs: 100, recencyMs: 100,
     };
     const detail = {
-      provider: "codex", threadId: source.threadId, task: source,
+      provider: "codex", taskId: source.taskId, task: source,
       workspaceAccess: unavailable ? { mode: "unavailable", reason: "The workspace cannot be inspected." } : { mode: "readWrite" },
       syncState: "ready", revision: 1, eventRevision: 1,
       events: [], eventsPage: { nextCursor: null }, eventsRange: { from: null, to: null },
@@ -299,13 +299,13 @@ test("holds the model picker while Archive is pending and offers handoff again a
     models: [AGENT_MODELS_FIXTURE.models[0], { provider: "claude", model: "claude-model", displayName: "Claude model", isDefault: true, efforts: [], speeds: [] }], unavailable: [],
   } }));
   const task = {
-    id: "archive-handoff", threadId: "archive-handoff", title: "Retain the checkout",
+    id: "archive-handoff", taskId: "archive-handoff", title: "Retain the checkout",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     cwd: "src", cwdPath: "src", relativeCwd: "", conversationAvailable: true,
     worktree: null, createdMs: 100, updatedMs: 100, recencyMs: 100,
   };
   const detail = {
-    provider: "codex", threadId: task.threadId, task, workspaceAccess: { mode: "readWrite" },
+    provider: "codex", taskId: task.taskId, task, workspaceAccess: { mode: "readWrite" },
     syncState: "ready", revision: 1, eventRevision: 1,
     events: [], eventsPage: { nextCursor: null }, eventsRange: { from: null, to: null },
     pendingApprovals: [], historyLoading: false,

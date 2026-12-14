@@ -60,7 +60,7 @@ function linkedWorktreeTask() {
   const recencyMs = 1_785_700_000_000;
   return {
     id: THREAD_ID,
-    threadId: THREAD_ID,
+    taskId: THREAD_ID,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "테스트, 안녕",
     preview: "Linked worktree GitHub review",
@@ -280,7 +280,7 @@ async function installLinkedWorktreeGithubFixture(page, options = {}) {
   const createdTask = {
     ...task,
     id: CREATED_THREAD_ID,
-    threadId: CREATED_THREAD_ID,
+    taskId: CREATED_THREAD_ID,
     title: "Prepared GitHub source",
     preview: "Prepare this Caffold Task",
     createdMs: task.createdMs + 10,
@@ -288,7 +288,7 @@ async function installLinkedWorktreeGithubFixture(page, options = {}) {
     recencyMs: task.recencyMs + 10,
   };
   const createdDetail = {
-    threadId: CREATED_THREAD_ID,
+    taskId: CREATED_THREAD_ID,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -303,7 +303,7 @@ async function installLinkedWorktreeGithubFixture(page, options = {}) {
     reasoningEffort: null,
   };
   const taskDetail = {
-    threadId: THREAD_ID,
+    taskId: THREAD_ID,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -317,11 +317,11 @@ async function installLinkedWorktreeGithubFixture(page, options = {}) {
     model: null,
     reasoningEffort: null,
   };
-  await page.exposeFunction("__taskGithubDetailBootstrap", (threadId) => {
-    if (threadId === THREAD_ID) {
+  await page.exposeFunction("__taskGithubDetailBootstrap", (taskId) => {
+    if (taskId === THREAD_ID) {
       return taskDetail;
     }
-    return threadId === CREATED_THREAD_ID ? createdDetail : null;
+    return taskId === CREATED_THREAD_ID ? createdDetail : null;
   });
 
   await page.route(/\/api\/tasks(?:\?|$)/, (route) => {
@@ -357,7 +357,7 @@ async function installLinkedWorktreeGithubFixture(page, options = {}) {
       requests.taskPrompts.push(route.request().postDataJSON());
       return route.fulfill({
         json: {
-          threadId: CREATED_THREAD_ID,
+          taskId: CREATED_THREAD_ID,
           turnId: "turn-created-github",
           userMessageId: "message-created-github",
           steered: false,
@@ -3068,23 +3068,23 @@ function pagedGithubListResponse(response, page, totalPages) {
 }
 
 async function emitGithubTaskEvent(page, revision) {
-  await page.evaluate(({ threadId, revision }) => {
+  await page.evaluate(({ taskId, revision }) => {
     const source = window.__taskGithubEventSources.find((candidate) =>
-      candidate.url.includes(`/api/tasks/${threadId}/stream`),
+      candidate.url.includes(`/api/tasks/${taskId}/stream`),
     );
     if (!source) {
-      throw new Error(`Missing detail stream for ${threadId}`);
+      throw new Error(`Missing detail stream for ${taskId}`);
     }
     source.emit("task-event", {
-      threadId,
+      taskId,
       revision,
       eventRevision: revision,
       event: {
         id: `event_domain_render_${revision}`,
-        threadId,
+        taskId,
         type: "assistant_message",
         payload: { text: `Task update ${revision}` },
       },
     });
-  }, { threadId: THREAD_ID, revision });
+  }, { taskId: THREAD_ID, revision });
 }

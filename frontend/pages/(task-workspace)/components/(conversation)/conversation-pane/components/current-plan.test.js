@@ -53,7 +53,7 @@ test("draws a ready plan's title and progress, and a problem's status", () => {
 function planHost(properties) {
   const host = Object.create(CurrentPlan.prototype, {
     ...Object.getOwnPropertyDescriptors({
-      context: { threadId: "thread-a", cwd: "task", rootPath: "task" },
+      context: { taskId: "thread-a", cwd: "task", rootPath: "task" },
       contextGeneration: 1,
       hidden: false,
       isConnected: true,

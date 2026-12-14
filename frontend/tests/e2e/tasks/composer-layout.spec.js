@@ -219,7 +219,7 @@ async function installScrollableTask(page, { themeMode, trailingText = "" } = {}
   }
   detail.events = texts.map((text, index) => ({
     id: `event_composer_resize_${index}`,
-    threadId: detail.threadId,
+    taskId: detail.taskId,
     type: "assistant_message",
     summary: "Assistant response",
     payload: {

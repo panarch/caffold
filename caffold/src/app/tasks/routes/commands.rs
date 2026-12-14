@@ -68,7 +68,7 @@ async fn create_task_owned(
         .await?;
     let detail = state
         .detail
-        .read(&agent, &created.task.thread_id, None)
+        .read(&agent, &created.task.task_id, None)
         .await?;
     Ok(Json(CreatedTaskResponse {
         detail,
@@ -164,7 +164,7 @@ async fn task_prompt_owned(
         .await;
     Ok(Json(TaskPromptResponse {
         queued: accepted.queued,
-        thread_id: task_id,
+        task_id,
         turn_id: accepted.turn_id,
         user_message_id: accepted.user_message_id,
         steered: accepted.applied.is_none(),
@@ -377,7 +377,7 @@ pub(super) fn managed_task_from_task_record(
     speed: &str,
 ) -> ManagedTask {
     let mut managed = ManagedTask::new(
-        task.thread_id.clone(),
+        task.task_id.clone(),
         RunBy::Codex,
         Some(task_activity_ms(task)),
         model,
@@ -569,7 +569,7 @@ mod tests {
             .expect("permission approval did not reach the Task runtime")
             .expect("Task event stream closed before permission approval")
             .event;
-        assert_eq!(event.thread_id, thread_id);
+        assert_eq!(event.task_id, thread_id);
         assert_eq!(event.event_type, "approval_requested");
         assert_eq!(
             event.payload.as_ref().unwrap()["approvalId"],
@@ -872,7 +872,7 @@ mod tests {
         wait_for_mock_method(&client, "thread/unsubscribe").await;
         let created = response.0;
         let task = created.detail.task.expect("created Task");
-        assert_eq!(task.thread_id, thread_id);
+        assert_eq!(task.task_id, thread_id);
         assert_eq!(task.title, "Thread thread-e");
         assert!(task.active_turn.is_none());
         assert!(created.detail.events.is_empty());
@@ -1013,7 +1013,7 @@ mod tests {
         .await
         .expect("ordinary prompt accepts the first message");
 
-        assert_eq!(response.0.thread_id, thread_id);
+        assert_eq!(response.0.task_id, thread_id);
         assert_eq!(&response.0.turn_id, "turn-explicit-permission");
         let requests = client.mock_requests().await;
         let requested_user_message_id = requests
@@ -1118,7 +1118,7 @@ mod tests {
 
         // The Task is already the durable unit: named, claimed at the top of
         // its Section, and carrying no submitted message or turn.
-        assert_eq!(response.0.detail.thread_id, thread_id);
+        assert_eq!(response.0.detail.task_id, thread_id);
         let task = response
             .0
             .detail
@@ -1129,7 +1129,7 @@ mod tests {
         assert!(task.active_turn.is_none());
         // The Active list takes its own row, which a Task this new cannot mark
         // as running in a worktree Caffold made.
-        assert_eq!(response.0.active_task.thread_id, thread_id);
+        assert_eq!(response.0.active_task.task_id, thread_id);
         assert_eq!(response.0.active_task.title, "[REQ] Read the planner");
         assert!(!response.0.active_task.worktree);
         assert!(
@@ -2839,7 +2839,7 @@ Write the plan."#
         )
         .await
         .expect("empty Task creation succeeds");
-        assert_eq!(detail.0.detail.thread_id, thread_id);
+        assert_eq!(detail.0.detail.task_id, thread_id);
 
         state.task_sessions.lapse_retention(thread_id).await;
         wait_for_mock_method(&client, "thread/unsubscribe").await;
@@ -3183,7 +3183,7 @@ Write the plan."#
         assert_eq!(response.0.detail.speed, "ultrafast");
         let placement = &response.0.active_top_placement;
         assert_eq!(placement.section.id, "section-root");
-        assert!(placement.before_thread_id.is_none());
+        assert!(placement.before_task_id.is_none());
         match tokio::time::timeout(std::time::Duration::from_secs(1), list_updates.recv())
             .await
             .expect("placement list update was not published")
@@ -3968,7 +3968,7 @@ mod grok_tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{created}");
-        let thread_id = created["detail"]["threadId"].as_str().unwrap().to_string();
+        let thread_id = created["detail"]["taskId"].as_str().unwrap().to_string();
         assert_eq!(created["detail"]["provider"], "grok");
         assert_eq!(created["detail"]["model"], "grok-4.5");
         assert_eq!(created["detail"]["reasoningEffort"], "low");
@@ -4129,7 +4129,7 @@ mod grok_tests {
         .await;
         assert_eq!(status, StatusCode::OK, "{created}");
         leader.wait_for("session/new").await;
-        created["detail"]["threadId"].as_str().unwrap().to_string()
+        created["detail"]["taskId"].as_str().unwrap().to_string()
     }
 
     #[tokio::test]
@@ -4519,7 +4519,7 @@ mod grok_tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{created}");
-        let thread_id = created["detail"]["threadId"].as_str().unwrap().to_string();
+        let thread_id = created["detail"]["taskId"].as_str().unwrap().to_string();
         leader.wait_for("session/new").await;
         let (status, prompted) = call(
             &app,

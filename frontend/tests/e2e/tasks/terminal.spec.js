@@ -38,14 +38,14 @@ test.afterEach(async ({ request, baseURL }, testInfo) => {
 test("the header button opens the Task's terminal and returns to the conversation", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  const threadId = terminalTaskId("header");
-  await openTask(page, threadId);
+  const taskId = terminalTaskId("header");
+  await openTask(page, taskId);
   const button = terminalButton(page);
   const historyLength = await page.evaluate(() => history.length);
 
   await button.click();
 
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}/terminal$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}/terminal$`));
   await expect(button).toHaveAttribute("aria-pressed", "true");
   await expectLive(page);
   await expectPrompt(page);
@@ -56,7 +56,7 @@ test("the header button opens the Task's terminal and returns to the conversatio
 
   await button.click();
 
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
   await expect(button).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("caffold-task-detail")).toBeVisible();
   await expect(page.locator("caffold-terminal-page")).toBeHidden();
@@ -64,7 +64,7 @@ test("the header button opens the Task's terminal and returns to the conversatio
   await page.goBack();
   await expect(page).toHaveURL("/");
   await page.goForward();
-  await expect(page).toHaveURL(`/tasks/${threadId}`);
+  await expect(page).toHaveURL(`/tasks/${taskId}`);
 });
 
 test("an open terminal relabels its input and special keys without replacing the shell", { tag: "@phone" }, async ({ page }) => {
@@ -72,8 +72,8 @@ test("an open terminal relabels its input and special keys without replacing the
   await page.route("**/api/server/settings", (route) => route.fulfill({
     json: { name: "Caffold", icon: "default", icons: [], displayLocale },
   }));
-  const threadId = terminalTaskId("display-language");
-  await openTask(page, threadId);
+  const taskId = terminalTaskId("display-language");
+  await openTask(page, taskId);
   await terminalButton(page).click();
   await expectLive(page);
   await expectPrompt(page);
@@ -87,10 +87,10 @@ test("an open terminal relabels its input and special keys without replacing the
   await expect(terminalRows(page)).toContainText("Original-42");
 
   displayLocale = "ko";
-  await page.evaluate((threadId) => {
+  await page.evaluate((taskId) => {
     const gateway = window.__caffoldTaskSse;
-    gateway.nativeEmit(gateway.source(threadId).physical, "display-locale-changed", {});
-  }, threadId);
+    gateway.nativeEmit(gateway.source(taskId).physical, "display-locale-changed", {});
+  }, taskId);
   await expect(input).toHaveAccessibleName("터미널 입력");
   await expect(keys).toHaveAccessibleName("특수 키");
   await expect(keys.getByRole("button", { name: "컨트롤 키" })).toHaveText("Ctrl");
@@ -101,8 +101,8 @@ test("an open terminal relabels its input and special keys without replacing the
 test("a terminal screen opened by link resumes the running shell with its output", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const threadId = terminalTaskId("resume");
-  await openTask(page, threadId, "/terminal");
+  const taskId = terminalTaskId("resume");
+  await openTask(page, taskId, "/terminal");
   const terminal = page.locator("caffold-terminal-page");
 
   await expect(terminal).toHaveAttribute("data-terminal-node", "empty");
@@ -116,7 +116,7 @@ test("a terminal screen opened by link resumes the running shell with its output
   await expect(terminalRows(page)).toContainText("cafgreen");
 
   await page.reload();
-  await emitTaskDetailBootstrap(page, terminalDetail(threadId));
+  await emitTaskDetailBootstrap(page, terminalDetail(taskId));
 
   await expectLive(page);
   await expect(terminalRows(page)).toContainText("before-2");
@@ -129,17 +129,17 @@ test("a terminal screen opened by link resumes the running shell with its output
 test("Ctrl+` and ⌘J move in and out of the terminal even with keyboard navigation off", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  const threadId = terminalTaskId("keyboard");
+  const taskId = terminalTaskId("keyboard");
   await page.addInitScript(() => {
     localStorage.setItem("caffold:settings", JSON.stringify({ actionHintsEnabled: false }));
   });
-  await openTask(page, threadId);
+  await openTask(page, taskId);
   const composer = page.locator("caffold-task-detail textarea").first();
   await composer.click();
 
   await page.keyboard.press("Control+Backquote");
 
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}/terminal$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}/terminal$`));
   await expectLive(page);
   await expectPrompt(page);
   await expect(terminalInput(page)).toBeFocused();
@@ -154,24 +154,24 @@ test("Ctrl+` and ⌘J move in and out of the terminal even with keyboard navigat
 
   await page.keyboard.press("Control+Backquote");
 
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
   await expect(page.locator("caffold-terminal-page")).toBeHidden();
 
   // ⌘J does the same on Apple keyboards.
   await composer.click();
   await page.keyboard.press("Meta+KeyJ");
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}/terminal$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}/terminal$`));
   await expectLive(page);
   await expect(terminalInput(page)).toBeFocused();
   await page.keyboard.press("Meta+KeyJ");
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
 });
 
 test("the terminal takes the full width, and the side panel keys never reach its shell", { tag: "@desktop" }, async ({
   page,
 }, testInfo) => {
-  const threadId = terminalTaskId("side-pane-keys");
-  await openTask(page, threadId);
+  const taskId = terminalTaskId("side-pane-keys");
+  await openTask(page, taskId);
   const navigator = page.locator(".task-workspace-master-pane");
   const toggle = page.locator(".task-workspace-side-pane-toggle");
   await expect(navigator).toBeVisible();
@@ -211,7 +211,7 @@ test("the terminal takes the full width, and the side panel keys never reach its
   await page.keyboard.press("Control+C");
 
   await page.keyboard.press("Meta+KeyJ");
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
   await expect(navigator).toBeVisible();
   await expect(toggle).toBeEnabled();
 });
@@ -219,8 +219,8 @@ test("the terminal takes the full width, and the side panel keys never reach its
 test("a terminal that ends goes back to the screen before it and hands focus to the Detail pane", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  const threadId = terminalTaskId("ended");
-  await openTask(page, threadId);
+  const taskId = terminalTaskId("ended");
+  await openTask(page, taskId);
   const terminal = page.locator("caffold-terminal-page");
   await terminalButton(page).click();
   await expectLive(page);
@@ -229,7 +229,7 @@ test("a terminal that ends goes back to the screen before it and hands focus to 
   await page.keyboard.type("exit");
   await page.keyboard.press("Enter");
 
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
   await expect(terminal).toBeHidden();
   await expect(terminalButton(page)).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator(".tasks-detail-pane")).toBeFocused();
@@ -239,7 +239,7 @@ test("a terminal that ends goes back to the screen before it and hands focus to 
   await expectLive(page);
   await terminal.getByRole("button", { name: "Kill terminal" }).click();
 
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
   await expect(terminal).toBeHidden();
   await expect(page.locator(".tasks-detail-pane")).toBeFocused();
 });
@@ -248,8 +248,8 @@ test("opening the terminal on another screen takes it, and the screen that lost 
   page,
   context,
 }) => {
-  const threadId = terminalTaskId("screens");
-  await openTask(page, threadId);
+  const taskId = terminalTaskId("screens");
+  await openTask(page, taskId);
   await terminalButton(page).click();
   await expectLive(page);
   await expectPrompt(page);
@@ -258,7 +258,7 @@ test("opening the terminal on another screen takes it, and the screen that lost 
   await expect(terminalRows(page)).toContainText("first-4");
 
   const other = await context.newPage();
-  await openTask(other, threadId, "/terminal", { annotate: false });
+  await openTask(other, taskId, "/terminal", { annotate: false });
   const otherTerminal = other.locator("caffold-terminal-page");
   await expect(otherTerminal).toHaveAttribute("data-terminal-node", "elsewhere");
   await expect(otherTerminal.getByText("This terminal is open on another screen.")).toBeVisible();
@@ -278,7 +278,7 @@ test("opening the terminal on another screen takes it, and the screen that lost 
 
   // The toggle on a screen that lost the terminal goes back without taking it.
   await terminalButton(page).click();
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
   await expect(terminalButton(page)).toHaveAttribute("aria-pressed", "false");
   const pageTerminal = page.locator("caffold-terminal-page");
   await expect(pageTerminal).toBeHidden();
@@ -304,32 +304,32 @@ test("a terminal screen shows nothing of another Task's terminal while its own c
     socket.onMessage(() => {});
     sockets.set(new URL(socket.url()).searchParams.get("task"), socket);
   });
-  const attach = async (threadId, screen) => {
-    await expect.poll(() => sockets.has(threadId)).toBe(true);
-    sockets.get(threadId).send(JSON.stringify({ type: "attached" }));
-    sockets.get(threadId).send(Buffer.from(screen));
+  const attach = async (taskId, screen) => {
+    await expect.poll(() => sockets.has(taskId)).toBe(true);
+    sockets.get(taskId).send(JSON.stringify({ type: "attached" }));
+    sockets.get(taskId).send(Buffer.from(screen));
   };
-  await page.goto(`/tasks/${first.threadId}`);
+  await page.goto(`/tasks/${first.taskId}`);
   await emitTaskDetailBootstrap(page, first);
   await terminalButton(page).click();
-  await attach(first.threadId, "first-screen");
+  await attach(first.taskId, "first-screen");
   await expectLive(page);
   await expect(terminalRows(page)).toContainText("first-screen");
 
   await terminalButton(page).click();
-  await page.locator(`caffold-task-navigator .task-row[data-thread-id="${second.threadId}"]`).click();
+  await page.locator(`caffold-task-navigator .task-row[data-task-id="${second.taskId}"]`).click();
   await emitTaskDetailBootstrap(page, second);
   await terminalButton(page).click();
 
   // The second Task's socket is open and its backend has not answered yet.
-  await expect.poll(() => sockets.has(second.threadId)).toBe(true);
+  await expect.poll(() => sockets.has(second.taskId)).toBe(true);
   const terminal = page.locator("caffold-terminal-page");
   const view = terminal.locator("caffold-terminal-view");
   await expect(terminal).toHaveAttribute("data-terminal-node", "connecting");
   await expect(view).toBeVisible();
   await expect(view).not.toContainText("first-screen");
 
-  await attach(second.threadId, "second-screen");
+  await attach(second.taskId, "second-screen");
   await expectLive(page);
   await expect(terminalRows(page)).toContainText("second-screen");
   await expect(terminalRows(page)).not.toContainText("first-screen");
@@ -338,8 +338,8 @@ test("a terminal screen shows nothing of another Task's terminal while its own c
 test("a Task's terminal starts in the Task's working directory", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  const threadId = terminalTaskId("task-directory");
-  await openTask(page, threadId);
+  const taskId = terminalTaskId("task-directory");
+  await openTask(page, taskId);
   await terminalButton(page).click();
   await expectLive(page);
   await expectPrompt(page);
@@ -405,7 +405,7 @@ test("a Section's shell exits back to the same file and viewer in Review", { tag
 test("a lost terminal connection shows the recovery notice, and Retry reattaches", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const threadId = terminalTaskId("lost");
+  const taskId = terminalTaskId("lost");
   const sockets = [];
   // The first socket stands in for one the network drops: it never reaches
   // the backend, so no stale viewer stays attached there. The shell itself is
@@ -420,7 +420,7 @@ test("a lost terminal connection shows the recovery notice, and Retry reattaches
     socket.send(JSON.stringify({ type: "attached" }));
     socket.send(Buffer.from("$ "));
   });
-  await openTask(page, threadId);
+  await openTask(page, taskId);
   await terminalButton(page).click();
   await expectLive(page);
 
@@ -448,7 +448,7 @@ test("a lost terminal connection shows the recovery notice, and Retry reattaches
 test("a connection the network dropped is replaced when the same tab comes back", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const threadId = terminalTaskId("dropped");
+  const taskId = terminalTaskId("dropped");
   const sockets = [];
   // Closing the page's end leaves the backend's end open, the way a network
   // that drops a connection leaves the backend still attached to it.
@@ -458,7 +458,7 @@ test("a connection the network dropped is replaced when the same tab comes back"
     server.onClose(() => {});
     sockets.push(socket);
   });
-  await openTask(page, threadId);
+  await openTask(page, taskId);
   await terminalButton(page).click();
   await expectLive(page);
   await expectPrompt(page);
@@ -481,8 +481,8 @@ test("a connection the network dropped is replaced when the same tab comes back"
 test("a terminal whose library failed to load can open after recovery", { tag: "@server-changes" }, async ({
   page,
 }) => {
-  const threadId = terminalTaskId("library");
-  await openTask(page, threadId);
+  const taskId = terminalTaskId("library");
+  await openTask(page, taskId);
   let libraryReachable = false;
   await page.route(/^https:\/\/cdn\.jsdelivr\.net\/npm\/@xterm\//, (route) =>
     libraryReachable ? route.fallback() : route.abort("internetdisconnected")
@@ -507,8 +507,8 @@ test("a terminal whose library failed to load can open after recovery", { tag: "
 test("⇧⌘F and Ctrl+Shift+F reach the terminal's own buttons from inside it", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  const threadId = terminalTaskId("hint-keys");
-  await openTask(page, threadId);
+  const taskId = terminalTaskId("hint-keys");
+  await openTask(page, taskId);
   await terminalButton(page).click();
   await expectLive(page);
   await expectPrompt(page);
@@ -527,19 +527,19 @@ test("⇧⌘F and Ctrl+Shift+F reach the terminal's own buttons from inside it",
   const code = await kill.getAttribute("data-action-hint-code");
   await page.keyboard.type(code.toLowerCase());
 
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
   await expect(page.locator("caffold-terminal-page")).toBeHidden();
 });
 
 test("F offers the terminal button and the terminal itself", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  const threadId = terminalTaskId("hints");
-  await openTask(page, threadId);
+  const taskId = terminalTaskId("hints");
+  await openTask(page, taskId);
 
   await activateActionHint(page, "Open terminal");
 
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}/terminal$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}/terminal$`));
   await expectLive(page);
   await page.locator(".tasks-detail-pane").focus();
   await activateActionHint(page, "Focus terminal");
@@ -636,8 +636,8 @@ test("a Section's terminal bar aligns its last two buttons with the Git menu and
 test("Hide header gives the terminal the header's height, and the browser keeps the choice", { tag: "@all-viewports" }, async ({
   page,
 }) => {
-  const threadId = terminalTaskId("hide-header");
-  await openTask(page, threadId);
+  const taskId = terminalTaskId("hide-header");
+  await openTask(page, taskId);
   await terminalButton(page).click();
   await expectLive(page);
   await expectPrompt(page);
@@ -667,7 +667,7 @@ test("Hide header gives the terminal the header's height, and the browser keeps 
   await expect(screenRows.filter({ hasText: new RegExp(`^${rows} \\d+\\s*$`) })).toHaveCount(1);
 
   await page.reload();
-  await emitTaskDetailBootstrap(page, terminalDetail(threadId));
+  await emitTaskDetailBootstrap(page, terminalDetail(taskId));
 
   await expectLive(page);
   await expect(show).toBeVisible();
@@ -675,7 +675,7 @@ test("Hide header gives the terminal the header's height, and the browser keeps 
 
   // Leaving the terminal brings the header back; coming back hides it again.
   await page.keyboard.press("Meta+KeyJ");
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
   await expect(header).toBeVisible();
   await expect(corner).toBeVisible();
   await terminalButton(page).click();
@@ -743,15 +743,15 @@ test("Leave terminal in the column goes back to the screen before the terminal",
   page,
 }) => {
   await answerTerminalRequests(page);
-  const threadId = terminalTaskId("column-leave");
-  await openTask(page, threadId, "", { annotate: false });
+  const taskId = terminalTaskId("column-leave");
+  await openTask(page, taskId, "", { annotate: false });
   await terminalButton(page).click();
   await expectLive(page);
   await page.getByRole("button", { name: "Hide header" }).click();
 
   await page.getByRole("button", { name: "Leave terminal" }).click();
 
-  await expect(page).toHaveURL(new RegExp(`/tasks/${threadId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
   await expect(page.locator("caffold-task-detail")).toBeVisible();
   await expect(page.locator("caffold-detail-layout .detail-layout-summary")).toBeVisible();
 });
@@ -818,7 +818,7 @@ test("from Working Tree the terminal keeps the header in place and brings no Tas
   const { taskScenario, tasksPage, taskReview } = await openCompletedTaskForReview(page);
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
   await taskReview.locator('button[data-file-tree-relative-path="planner.rs"]').click();
-  const fileUrl = `/tasks/${taskScenario.threadId}/review?file=planner.rs`;
+  const fileUrl = `/tasks/${taskScenario.taskId}/review?file=planner.rs`;
   await expect(page).toHaveURL(fileUrl);
   const navigator = page.locator(".task-workspace-master-pane");
   const toggle = page.locator(".task-workspace-side-pane-toggle");
@@ -847,12 +847,12 @@ test("from Working Tree the terminal keeps the header in place and brings no Tas
 test("the terminal button sits beside Task details and matches its size", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
-  const threadId = terminalTaskId("header-layout");
-  const detail = terminalDetail(threadId, {
+  const taskId = terminalTaskId("header-layout");
+  const detail = terminalDetail(taskId, {
     title:
       "Keep a long Task title clipped while the terminal and details buttons stay on its row, across desktop, foldable, and phone widths, without pushing either button out of the header",
   });
-  await openTask(page, threadId, "", { detail });
+  await openTask(page, taskId, "", { detail });
 
   const geometry = await page.evaluate(([terminal, info, heading, actions, title]) => {
     const box = (element) => {
@@ -960,8 +960,8 @@ test("the terminal ends above the on-screen keyboard and the shell sees the rows
   page,
 }) => {
   await installKeyboardViewport(page);
-  const threadId = terminalTaskId("keyboard-inset");
-  await openTask(page, threadId);
+  const taskId = terminalTaskId("keyboard-inset");
+  await openTask(page, taskId);
   await terminalButton(page).click();
   await expectLive(page);
   await expectPrompt(page);
@@ -1017,8 +1017,8 @@ test("without the header the column and the special key row end above the on-scr
 test("the special key row starts on touch screens and keeps the choice", { tag: "@phone" }, async ({
   page,
 }) => {
-  const threadId = terminalTaskId("special-keys");
-  await openTask(page, threadId);
+  const taskId = terminalTaskId("special-keys");
+  await openTask(page, taskId);
   await terminalButton(page).click();
   await expectLive(page);
   await expectPrompt(page);
@@ -1108,7 +1108,7 @@ test("the special key row starts on touch screens and keeps the choice", { tag: 
   await page.getByRole("button", { name: "Special keys" }).tap();
   await expect(keys).toBeHidden();
   await page.reload();
-  await emitTaskDetailBootstrap(page, terminalDetail(threadId));
+  await emitTaskDetailBootstrap(page, terminalDetail(taskId));
   await expectLive(page);
   await expect(keys).toBeHidden();
 });
@@ -1116,8 +1116,8 @@ test("the special key row starts on touch screens and keeps the choice", { tag: 
 test("one finger dragged over the terminal scrolls its history, and two are left to the browser", { tag: "@foldable" }, async ({
   page,
 }) => {
-  const threadId = terminalTaskId("touch-scroll");
-  await openTask(page, threadId);
+  const taskId = terminalTaskId("touch-scroll");
+  await openTask(page, taskId);
   await terminalButton(page).click();
   await expectLive(page);
   await expectPrompt(page);
@@ -1145,8 +1145,8 @@ test("a finger that moves before the hold scrolls and selects nothing", { tag: "
   page,
 }) => {
   await page.clock.install();
-  const threadId = terminalTaskId("touch-scroll-no-select");
-  await openTask(page, threadId);
+  const taskId = terminalTaskId("touch-scroll-no-select");
+  await openTask(page, taskId);
   await terminalButton(page).click();
   await expectLive(page);
   await expectPrompt(page);
@@ -1169,8 +1169,8 @@ test("a finger held on a word selects it, and Copy puts it on the clipboard and 
   context,
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  const threadId = terminalTaskId("touch-select");
-  await openTask(page, threadId);
+  const taskId = terminalTaskId("touch-select");
+  await openTask(page, taskId);
   await terminalButton(page).click();
   await expectLive(page);
   await expectPrompt(page);
@@ -1208,8 +1208,8 @@ test("a held finger stretches the selection and scrolls the history at the top r
   context,
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  const threadId = terminalTaskId("touch-stretch");
-  await openTask(page, threadId);
+  const taskId = terminalTaskId("touch-stretch");
+  await openTask(page, taskId);
   await terminalButton(page).click();
   await expectLive(page);
   await expectPrompt(page);
@@ -1244,8 +1244,8 @@ test("a held finger stretches the selection and scrolls the history at the top r
 test("a tap clears a selection without focusing the terminal or reaching a program that uses the mouse", { tag: "@foldable" }, async ({
   page,
 }) => {
-  const threadId = terminalTaskId("touch-dismiss");
-  await openTask(page, threadId);
+  const taskId = terminalTaskId("touch-dismiss");
+  await openTask(page, taskId);
   await terminalButton(page).click();
   await expectLive(page);
   await expectPrompt(page);
@@ -1280,8 +1280,8 @@ test("a tap clears a selection without focusing the terminal or reaching a progr
 test("a context menu while a finger is held does not reach xterm.js, and one from a mouse still does", { tag: "@foldable" }, async ({
   page,
 }) => {
-  const threadId = terminalTaskId("touch-context-menu");
-  await openTask(page, threadId);
+  const taskId = terminalTaskId("touch-context-menu");
+  await openTask(page, taskId);
   await terminalButton(page).click();
   await expectLive(page);
   await expectPrompt(page);
@@ -1324,8 +1324,8 @@ test("Paste sends the clipboard to the shell and turns a waiting Ctrl off", { ta
   context,
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  const threadId = terminalTaskId("paste");
-  await openTask(page, threadId);
+  const taskId = terminalTaskId("paste");
+  await openTask(page, taskId);
   await terminalButton(page).click();
   await expectLive(page);
   await expectPrompt(page);
@@ -1365,8 +1365,8 @@ test("a Copy or Paste the browser refuses shows a warning and keeps the selectio
       get: () => ({ writeText: refuse, readText: refuse }),
     });
   });
-  const threadId = terminalTaskId("clipboard-refused");
-  await openTask(page, threadId);
+  const taskId = terminalTaskId("clipboard-refused");
+  await openTask(page, taskId);
   await terminalButton(page).click();
   await expectLive(page);
   await expectPrompt(page);
@@ -1401,22 +1401,22 @@ function terminalTaskId(name) {
   return `thread-terminal-${name}-${project.name}-${repeatEachIndex}`;
 }
 
-function terminalDetail(threadId, { title = "Terminal task" } = {}) {
+function terminalDetail(taskId, { title = "Terminal task" } = {}) {
   const detail = taskDetailFixture();
   return {
     ...detail,
-    threadId,
-    task: { ...detail.task, id: threadId, threadId, title },
+    taskId,
+    task: { ...detail.task, id: taskId, taskId, title },
   };
 }
 
-async function openTask(page, threadId, suffix = "", { annotate = true, detail } = {}) {
+async function openTask(page, taskId, suffix = "", { annotate = true, detail } = {}) {
   if (annotate) {
-    test.info().annotations.push({ type: "terminal", description: `task=${threadId}` });
+    test.info().annotations.push({ type: "terminal", description: `task=${taskId}` });
   }
   await installTaskApiFixture(page);
-  await page.goto(`/tasks/${threadId}${suffix}`);
-  await emitTaskDetailBootstrap(page, detail ?? terminalDetail(threadId));
+  await page.goto(`/tasks/${taskId}${suffix}`);
+  await emitTaskDetailBootstrap(page, detail ?? terminalDetail(taskId));
   await expect(terminalButton(page)).toBeEnabled();
 }
 

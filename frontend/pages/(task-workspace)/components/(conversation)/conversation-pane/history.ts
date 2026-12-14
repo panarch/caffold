@@ -74,7 +74,7 @@ export class ConversationHistory {
   ) => Promise<TaskDetail>;
   private readonly apply: (
     detail: TaskDetail,
-    context: { threadId: string; cursor: string },
+    context: { taskId: string; cursor: string },
   ) => void;
   private readonly change: (presentation: HistoryPresentation) => void;
   private readonly pagesByThread = new Map<string, HistoryPage[]>();
@@ -83,7 +83,7 @@ export class ConversationHistory {
     OfferedContinuation
   >();
   private lifetime = 0;
-  private threadId = "";
+  private taskId = "";
   private visited = new Set<string | null | undefined>();
   private activeRead: { cursor: string; controller: AbortController } | null =
     null;
@@ -105,7 +105,7 @@ export class ConversationHistory {
 
   activate(taskId: string) {
     this.cancelPending();
-    this.threadId = taskId;
+    this.taskId = taskId;
     this.transition("activate");
     this.error = null;
     this.visited = new Set();
@@ -134,7 +134,7 @@ export class ConversationHistory {
     if (retainedEvents) {
       const positions = sortedPositions(retainedEvents);
       this.pagesByThread.set(
-        this.threadId,
+        this.taskId,
         this.pages.flatMap((page) => {
           const kept = positions.filter(
             (position) =>
@@ -156,19 +156,19 @@ export class ConversationHistory {
         detail.events ?? [],
       )[0];
       if (!detail.eventsRange && !this.pages.length && first) {
-        this.pagesByThread.set(this.threadId, [
+        this.pagesByThread.set(this.taskId, [
           { from: first, to: first, revision: -1, nextCursor: undefined },
         ]);
       }
       if (detail.eventsPage?.nextCursor) {
-        this.offeredContinuations.set(this.threadId, {
+        this.offeredContinuations.set(this.taskId, {
           from: first,
           to: first,
           revision: -1,
           nextCursor: detail.eventsPage.nextCursor,
         });
       } else if (detail.eventsRange && !detail.historyLoading) {
-        this.offeredContinuations.delete(this.threadId);
+        this.offeredContinuations.delete(this.taskId);
       }
       this.resolveCoveredRequest(previousCursor, cursor);
       this.publish();
@@ -214,8 +214,8 @@ export class ConversationHistory {
     }
     joined.push(page);
     joined.sort((left, right) => comparePositions(left.from, right.from));
-    this.offeredContinuations.delete(this.threadId);
-    this.pagesByThread.set(this.threadId, joined);
+    this.offeredContinuations.delete(this.taskId);
+    this.pagesByThread.set(this.taskId, joined);
     this.resolveCoveredRequest(previousCursor, cursor);
     this.publish();
     this.reconcileSoon();
@@ -223,7 +223,7 @@ export class ConversationHistory {
   }
 
   get pages() {
-    return this.pagesByThread.get(this.threadId) ?? [];
+    return this.pagesByThread.get(this.taskId) ?? [];
   }
 
   get cursor() {
@@ -239,7 +239,7 @@ export class ConversationHistory {
     // still names the response that continues that position. Use this same
     // owner for selection, cancellation, and joining a successful response.
     return pages.every((candidate) => candidate.nextCursor === undefined)
-      ? (this.offeredContinuations.get(this.threadId) ?? null)
+      ? (this.offeredContinuations.get(this.taskId) ?? null)
       : null;
   }
 
@@ -262,7 +262,7 @@ export class ConversationHistory {
     if (retry) this.visited.clear();
     this.visited.add(cursor);
     const lifetime = this.lifetime;
-    const taskId = this.threadId;
+    const taskId = this.taskId;
     const controller = new AbortController();
     this.activeRead = { cursor, controller };
     this.transition("request");
@@ -284,7 +284,7 @@ export class ConversationHistory {
       const page = loadedPage(detail);
       if (
         !page ||
-        detail.task?.threadId !== taskId ||
+        detail.task?.taskId !== taskId ||
         this.visited.has(page.nextCursor)
       ) {
         throw localizedError(
@@ -305,7 +305,7 @@ export class ConversationHistory {
       const extents = () =>
         JSON.stringify(this.pages.map(({ from, to }) => ({ from, to })));
       const before = extents();
-      this.apply(detail, { threadId: taskId, cursor });
+      this.apply(detail, { taskId, cursor });
       if (before === extents() || this.cursor === cursor) {
         throw localizedError(
           copy.historyMadeNoProgressRetryLoadEarlierMessages,

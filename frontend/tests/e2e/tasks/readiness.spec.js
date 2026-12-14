@@ -59,10 +59,10 @@ function statusFor(state, overrides = {}) {
   });
 }
 
-function cachedTask(threadId = "thread_cached_while_blocked") {
+function cachedTask(taskId = "thread_cached_while_blocked") {
   return {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("notLoaded"),
     title: "Cached Task identity",
     preview: "",
@@ -110,7 +110,7 @@ test("opening Tasks asks Codex nothing and holds nothing on the home", { tag: "@
   await expect(newTask).toBeEnabled();
   await expect(newTask).not.toHaveAttribute("title");
   const cachedRow = page.locator(
-    `caffold-active-task-list .task-row[data-thread-id="${cached.threadId}"]`,
+    `caffold-active-task-list .task-row[data-task-id="${cached.taskId}"]`,
   );
   await expect(cachedRow).toContainText("Cached Task identity");
   await expect(cachedRow).toBeEnabled();
@@ -339,9 +339,9 @@ test("a blocking transition releases the Task list and disables existing actions
     autoOpen: true,
   });
   const now = Date.now();
-  const task = (threadId, title) => ({
-    id: threadId,
-    threadId,
+  const task = (taskId, title) => ({
+    id: taskId,
+    taskId,
     title,
     cwd: "frontend/tests/e2e/fixtures/home",
     cwdPath: "frontend/tests/e2e/fixtures/home",
@@ -378,10 +378,10 @@ test("a blocking transition releases the Task list and disables existing actions
 
   const navigator = page.locator("caffold-task-navigator");
   const activeRow = navigator.locator(
-    '.task-row[data-thread-id="thread_ready_active"]',
+    '.task-row[data-task-id="thread_ready_active"]',
   );
   const archivedRow = navigator.locator(
-    '.task-archived-row[data-thread-id="thread_ready_archived"]',
+    '.task-archived-row[data-task-id="thread_ready_archived"]',
   );
   await expect(activeRow).toBeEnabled();
   await expect(archivedRow.getByRole("button", { name: /Restore/ })).toBeEnabled();
@@ -575,7 +575,7 @@ test("a Claude Task never looks at Codex readiness", { tag: "@server-steady" }, 
     promptRequests += 1;
     return route.fulfill({
       json: {
-        threadId: "thread-1",
+        taskId: "thread-1",
         turnId: "turn-claude-1",
         userMessageId: "message-claude-1",
         steered: false,

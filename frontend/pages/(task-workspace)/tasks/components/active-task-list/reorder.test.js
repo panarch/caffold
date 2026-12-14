@@ -4,9 +4,9 @@ import test from "node:test";
 import { TaskListReorder } from "./reorder.js";
 
 test("reapplies the Task move during saving and takes the server order during refresh", async (t) => {
-  const a = { threadId: "a", title: "A" };
-  const b = { threadId: "b", title: "B" };
-  const c = { threadId: "c", title: "C" };
+  const a = { taskId: "a", title: "A" };
+  const b = { taskId: "b", title: "B" };
+  const c = { taskId: "c", title: "C" };
   const group = { id: "app", tasks: [a, b] };
   const other = { id: "other", name: "Other", tasks: [] };
   const { reorder, list, save, reading, fresh, fetch, finished } = fixture(t, [group, other]);
@@ -93,11 +93,11 @@ test("a failed fresh read releases a successfully saved move", async (t) => {
 });
 
 test("rejects a Task destination outside its group", async (t) => {
-  const group = { id: "app", tasks: [{ threadId: "a" }] };
+  const group = { id: "app", tasks: [{ taskId: "a" }] };
   const { reorder, list, fetch } = fixture(t, [group]);
-  list.pinned.tasks = [{ threadId: "p" }];
+  list.pinned.tasks = [{ taskId: "p" }];
   assert.equal(await reorder.moveTask("a", "p"), false);
-  assert.deepEqual(group.tasks, [{ threadId: "a" }]);
+  assert.deepEqual(group.tasks, [{ taskId: "a" }]);
   assert.equal(reorder.pending, false);
   assert.equal(fetch.mock.callCount(), 0);
 });

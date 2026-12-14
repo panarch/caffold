@@ -69,7 +69,7 @@ function drawnInfo(snapshot, state = {}) {
 
 function canonical(fields = {}) {
   return {
-    threadId: "62f05222-da19-4b65-ae32-fe14543574b7",
+    taskId: "62f05222-da19-4b65-ae32-fe14543574b7",
     title: "Write the work log",
     threadStatus: IDLE,
     cwd: "/Users/me/Workspace/rust/codger",
@@ -111,7 +111,7 @@ test("heads the popover with the Task's title and status, and shows its whole Ta
 
 test("leaves where the Task works out until its details are read", () => {
   const drawn = drawnInfo({
-    task: { threadId: "thread-a", title: "Listed", threadStatus: IDLE },
+    task: { taskId: "thread-a", title: "Listed", threadStatus: IDLE },
     canonicalTaskAvailable: false,
   });
   assert.equal(drawn.field("status"), "unavailable");
@@ -232,7 +232,7 @@ test("folds paths on popover close and dismisses Task Info dialogs when the Task
   host.pathsOpen = true;
   const previous = host.snapshot;
   host.snapshot = taskInfoSnapshot({
-    task: canonical({ threadId: "thread-b" }),
+    task: canonical({ taskId: "thread-b" }),
     canonicalTaskAvailable: true,
   });
   info.willUpdate.call(host, new Map([["snapshot", previous]]));
@@ -283,7 +283,7 @@ function drawnActions(snapshot, languageServers = {}) {
 
 test("keeps Archive available through stale transport unless canonical status is active, and says why", () => {
   const task = {
-    threadId: "thread-a",
+    taskId: "thread-a",
     threadStatus: { type: "active", activeFlags: [] },
   };
   assert.deepEqual(
@@ -321,7 +321,7 @@ test("keeps Archive available through stale transport unless canonical status is
 test("says Archive removes the worktree Caffold prepared and keeps its branch", () => {
   assert.equal(
     drawnActions({
-      task: { threadId: "thread-a", threadStatus: IDLE },
+      task: { taskId: "thread-a", threadStatus: IDLE },
       worktreePrepared: true,
     }).row("archive").description,
     "Removes its worktree and keeps the branch.",
@@ -331,8 +331,8 @@ test("says Archive removes the worktree Caffold prepared and keeps its branch", 
 test("offers Discard changes and archive under Archive when Task Detail offers it", () => {
   const error = new Error("managed worktree has uncommitted changes: /tmp/worktree");
   const under = drawnActions({
-    task: { threadId: "thread-a", threadStatus: IDLE },
-    archiveState: { loading: false, error, forceTarget: { threadId: "thread-a", worktreeId: "tree", path: "/tmp/worktree" } },
+    task: { taskId: "thread-a", threadStatus: IDLE },
+    archiveState: { loading: false, error, forceTarget: { taskId: "thread-a", worktreeId: "tree", path: "/tmp/worktree" } },
   }).under("archive");
   assert.match(
     under,
@@ -345,7 +345,7 @@ test("offers Discard changes and archive under Archive when Task Detail offers i
 });
 
 test("offers Fork for each agent and explains when its Task cannot fork", () => {
-  const task = { threadId: "thread-a", threadStatus: IDLE };
+  const task = { taskId: "thread-a", threadStatus: IDLE };
   const fork = (snapshot) =>
     drawnActions({
       task,
@@ -383,14 +383,14 @@ test("offers Fork for each agent and explains when its Task cannot fork", () => 
     "Unavailable while the Task is archiving.",
   );
   assert.equal(
-    fork({ task: { threadId: "thread-a", threadStatus: { type: "active", activeFlags: [] } } })
+    fork({ task: { taskId: "thread-a", threadStatus: { type: "active", activeFlags: [] } } })
       .description,
     "Available when the Task is idle.",
   );
 });
 
 test("offers Pin or Unpin only for a Task the list has placed", () => {
-  const task = { threadId: "thread-a", threadStatus: IDLE };
+  const task = { taskId: "thread-a", threadStatus: IDLE };
   assert.equal(drawnActions({ task, pinned: null }).row("pin"), null);
   assert.deepEqual(drawnActions({ task, pinned: false }).row("pin"), {
     label: "Pin task",
@@ -435,7 +435,7 @@ test("offers Pin or Unpin only for a Task the list has placed", () => {
 test("lists the rows in the popover's order, with Archive set off by its own line", () => {
   const markup = drawnActions(
     {
-      task: { threadId: "thread-a", threadStatus: IDLE },
+      task: { taskId: "thread-a", threadStatus: IDLE },
       canonicalTaskAvailable: true,
       provider: "codex",
       pinned: false,
@@ -466,7 +466,7 @@ function server(language, state, fields = {}) {
 // The Language servers row: its description, its switch's action and whether
 // it is disabled, and what hangs under it.
 function languageServersBlock(languageServers, snapshot = {}) {
-  const task = { threadId: "thread-a", threadStatus: IDLE };
+  const task = { taskId: "thread-a", threadStatus: IDLE };
   const { markup } = drawnActions(
     { task, pinned: false, ...snapshot },
     languageServers,
@@ -689,7 +689,7 @@ const ARCHIVING = "Unavailable while the Task is archiving.";
 
 test("holds every other action while the Task archives, and says why", () => {
   const archiving = {
-    task: { threadId: "thread-a", threadStatus: IDLE },
+    task: { taskId: "thread-a", threadStatus: IDLE },
     canonicalTaskAvailable: true,
     transportState: "ready",
     provider: "codex",
@@ -757,7 +757,7 @@ test("asks nothing of its language servers while the Task archives", () => {
   const events = [];
   const host = owner(actions, {
     snapshot: taskInfoSnapshot({
-      task: { threadId: "thread-a", threadStatus: IDLE },
+      task: { taskId: "thread-a", threadStatus: IDLE },
       archiveState: { loading: true, error: null },
     }),
     languageServers: {
@@ -780,7 +780,7 @@ test("asks nothing of its language servers while the Task archives", () => {
   assert.deepEqual(events, []);
 
   host.snapshot = taskInfoSnapshot({
-    task: { threadId: "thread-a", threadStatus: IDLE },
+    task: { taskId: "thread-a", threadStatus: IDLE },
   });
   actions.turnLanguageServers.call(host);
   actions.requestLanguageServerInstall.call(host);
@@ -793,7 +793,7 @@ test("asks for every missing server's install and returns focus to the details b
   const detailsButton = {};
   const host = owner(actions, {
     snapshot: taskInfoSnapshot({
-      task: { threadId: "thread-a", threadStatus: IDLE },
+      task: { taskId: "thread-a", threadStatus: IDLE },
     }),
     languageServers: {
       repository: {
@@ -844,7 +844,7 @@ test("reads the language servers of the open Task's worktree while the popover i
   const host = owner(actions, {
     snapshot: taskInfoSnapshot({
       task: {
-        threadId: "thread-a",
+        taskId: "thread-a",
         cwdPath: "Users/me/repo/src",
         worktree: { rootPath: "Users/me/repo" },
       },
@@ -862,17 +862,17 @@ test("reads the language servers of the open Task's worktree while the popover i
   actions.setPopoverOpen.call(host, true, null);
   actions.setPopoverOpen.call(host, false, null);
   host.snapshot = taskInfoSnapshot({
-    task: { threadId: "thread-a", cwdPath: "Users/me/plain", worktree: null },
+    task: { taskId: "thread-a", cwdPath: "Users/me/plain", worktree: null },
     canonicalTaskAvailable: true,
   });
   actions.setPopoverOpen.call(host, true, null);
   host.snapshot = taskInfoSnapshot({
-    task: { threadId: "thread-a", cwdPath: null, worktree: null },
+    task: { taskId: "thread-a", cwdPath: null, worktree: null },
     canonicalTaskAvailable: true,
   });
   actions.setPopoverOpen.call(host, true, null);
   host.snapshot = taskInfoSnapshot({
-    task: { threadId: "thread-a", cwdPath: "Users/me/plain" },
+    task: { taskId: "thread-a", cwdPath: "Users/me/plain" },
     canonicalTaskAvailable: false,
   });
   actions.setPopoverOpen.call(host, true, null);

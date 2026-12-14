@@ -305,7 +305,7 @@ test("titles New Task in a header shaped like the Section header", { tag: "@all-
   await mockAgentModels(page);
   const task = {
     id: "thread_new_task_header",
-    threadId: "thread_new_task_header",
+    taskId: "thread_new_task_header",
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "New Task header Task",
     cwd: "frontend/tests/e2e/fixtures/home",
@@ -429,7 +429,7 @@ test("creates a task with responsive composer controls and canonical approval st
   page,
 }, testInfo) => {
   const scenario = await installTaskLoopFixture(page);
-  const { contextPath, threadId } = scenario;
+  const { contextPath, taskId } = scenario;
   const touchInterface = testInfo.project.name !== "desktop";
   await page.goto(`/tasks/new?cwd=${encodeURIComponent(contextPath)}`);
   const taskWorkspace = page.locator("caffold-task-workspace");
@@ -657,19 +657,19 @@ test("creates a task with responsive composer controls and canonical approval st
   await page.locator('caffold-tasks-page textarea[name="prompt"]').press("Enter");
 
   await expect.poll(() => scenario.createTaskRequests).toBe(1);
-  await expect(page).toHaveURL(`/tasks/${threadId}`);
+  await expect(page).toHaveURL(`/tasks/${taskId}`);
   const tasksPage = page.locator("caffold-tasks-page");
   await expect(tasksPage).toHaveCount(1);
   await expect(tasksPage).toHaveAttribute("data-tasks-view", "detail");
   await expect(tasksPage).toContainText("Inspect the planner changes");
   await expect(
     page.locator(
-      `caffold-task-navigator .task-row[data-thread-id="${threadId}"]`,
+      `caffold-task-navigator .task-row[data-task-id="${taskId}"]`,
     ),
   ).toContainText("Inspect the planner changes");
   await expect(
     tasksPage.locator('[data-task-info-field="thread"]'),
-  ).toHaveText(threadId);
+  ).toHaveText(taskId);
   await expect(
     tasksPage.locator('[data-task-info-field="location"] .task-detail-location-branch'),
   ).toHaveText("main");
@@ -870,7 +870,7 @@ test("creates a task with responsive composer controls and canonical approval st
   );
   await expect
     .poll(() => tasksPage.evaluate((element) => element.selectedTaskId))
-    .toBe(threadId);
+    .toBe(taskId);
   await expect
     .poll(() =>
       tasksPage
@@ -903,13 +903,13 @@ test("does not carry an older-history cursor into a newly created task", { tag: 
     };
   });
 
-  const previousThreadId = "thread_history_cursor_owner";
-  const createdThreadId = "thread_created_without_history";
+  const previousTaskId = "thread_history_cursor_owner";
+  const createdTaskId = "thread_created_without_history";
   const previousCursor = "cursor-from-previous-task";
   const now = 1_767_320_000_000;
   const previousTask = {
-    id: previousThreadId,
-    threadId: previousThreadId,
+    id: previousTaskId,
+    taskId: previousTaskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Task with older history",
     preview: "Previous response 12",
@@ -922,7 +922,7 @@ test("does not carry an older-history cursor into a newly created task", { tag: 
   };
   const previousEvents = Array.from({ length: 12 }, (_, index) => ({
     id: `previous-event-${index}`,
-    threadId: previousThreadId,
+    taskId: previousTaskId,
     type: index % 2 === 0 ? "user_message" : "assistant_message",
     summary: index % 2 === 0 ? "User prompt" : "Assistant response",
     payload: {
@@ -933,7 +933,7 @@ test("does not carry an older-history cursor into a newly created task", { tag: 
     position: { anchorMs: now + index, index: 0 },
   }));
   const previousDetail = {
-    threadId: previousThreadId,
+    taskId: previousTaskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -945,8 +945,8 @@ test("does not carry an older-history cursor into a newly created task", { tag: 
     historyLoading: false,
   };
   const createdTask = {
-    id: createdThreadId,
-    threadId: createdThreadId,
+    id: createdTaskId,
+    taskId: createdTaskId,
     ...canonicalTaskState("idle"),
     title: "Fresh task",
     preview: "",
@@ -958,7 +958,7 @@ test("does not carry an older-history cursor into a newly created task", { tag: 
     lastEventSummary: null,
   };
   const createdDetail = {
-    threadId: createdThreadId,
+    taskId: createdTaskId,
     syncState: "ready",
     revision: 1,
     eventRevision: 1,
@@ -1007,7 +1007,7 @@ test("does not carry an older-history cursor into a newly created task", { tag: 
 
     if (
       segments.length === 3 &&
-      segments[2] === previousThreadId &&
+      segments[2] === previousTaskId &&
       method === "GET"
     ) {
       return route.fulfill({
@@ -1018,7 +1018,7 @@ test("does not carry an older-history cursor into a newly created task", { tag: 
 
     if (
       segments.length === 3 &&
-      segments[2] === createdThreadId &&
+      segments[2] === createdTaskId &&
       method === "GET"
     ) {
       return route.fulfill({
@@ -1039,7 +1039,7 @@ test("does not carry an older-history cursor into a newly created task", { tag: 
 
     if (
       segments.length === 4 &&
-      segments[2] === createdThreadId &&
+      segments[2] === createdTaskId &&
       segments[3] === "prompts" &&
       method === "POST"
     ) {
@@ -1047,7 +1047,7 @@ test("does not carry an older-history cursor into a newly created task", { tag: 
       return route.fulfill({
         contentType: "application/json",
         body: JSON.stringify({
-          threadId: createdThreadId,
+          taskId: createdTaskId,
           turnId: "turn-created-without-history",
           userMessageId: "message-created-without-history",
           steered: false,
@@ -1058,7 +1058,7 @@ test("does not carry an older-history cursor into a newly created task", { tag: 
     return route.fallback();
   });
 
-  await page.goto(`/tasks/${previousThreadId}`);
+  await page.goto(`/tasks/${previousTaskId}`);
   await emitTaskDetailBootstrap(page, previousDetail);
   const tasksPage = page.locator("caffold-tasks-page");
   const conversation = tasksPage.locator(".task-conversation-scroll");
@@ -1089,7 +1089,7 @@ test("does not carry an older-history cursor into a newly created task", { tag: 
   await activateActionHint(page, /Start task$/);
 
   await promptRequested;
-  await expect(page).toHaveURL(`/tasks/${createdThreadId}`);
+  await expect(page).toHaveURL(`/tasks/${createdTaskId}`);
   const paginationState = await tasksPage.locator("caffold-task-detail").evaluate((detail, scroller) => {
     scroller.scrollTop = -scroller.scrollHeight;
     scroller.dispatchEvent(new Event("scroll"));
@@ -1104,16 +1104,16 @@ test("does not carry an older-history cursor into a newly created task", { tag: 
     cursor: null,
     historyError: null,
     loadingOlder: false,
-    selectedTaskId: createdThreadId,
+    selectedTaskId: createdTaskId,
   });
   expect(
-    await page.evaluate((threadId) =>
+    await page.evaluate((taskId) =>
       window.__caffoldFetchRequests
         .filter(({ method }) => method === "GET")
         .map(({ url }) => new URL(url, location.href))
-        .filter(({ pathname }) => pathname === `/api/tasks/${threadId}`)
+        .filter(({ pathname }) => pathname === `/api/tasks/${taskId}`)
         .map(({ searchParams }) => searchParams.get("cursor")),
-      createdThreadId,
+      createdTaskId,
     ),
   ).toEqual([]);
   await expect(tasksPage.locator(".task-history-error")).toHaveCount(0);
@@ -1173,7 +1173,7 @@ test("keeps what was sent in place and turns Send until creation is answered", {
 
   scenario.releaseCreateResponse();
 
-  await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${scenario.taskId}`);
   await expect(status).toHaveCount(0);
   expect(scenario.pageErrors).toEqual([]);
 });
@@ -1191,12 +1191,12 @@ test("keeps the Tasks list under a Conversation created at home", { tag: "@phone
   await pasteImage(prompt, "planner-layout.png");
   await expect(composer.locator(".task-composer-attachment")).toHaveCount(1);
   await prompt.press("Enter");
-  const conversation = `/tasks/${scenario.threadId}`;
+  const conversation = `/tasks/${scenario.taskId}`;
   await expect(page).toHaveURL(conversation);
 
   await page.getByRole("button", { name: "Back to tasks" }).click();
   await expect(page).toHaveURL("/");
-  await expect(page.locator(`.task-row[data-thread-id="${scenario.threadId}"]`)).toBeVisible();
+  await expect(page.locator(`.task-row[data-task-id="${scenario.taskId}"]`)).toBeVisible();
   await page.goForward();
   await expect(page).toHaveURL(conversation);
   await page.goBack();
@@ -1218,12 +1218,12 @@ test("turns New Task into the Task it starts, so Back leaves both", { tag: "@ser
   await pasteImage(prompt, "planner-layout.png");
   await expect(composer.locator(".task-composer-attachment")).toHaveCount(1);
   await prompt.press("Enter");
-  await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${scenario.taskId}`);
 
   await page.goBack();
   await expect(page).toHaveURL("/");
   await page.goForward();
-  await expect(page).toHaveURL(`/tasks/${scenario.threadId}`);
+  await expect(page).toHaveURL(`/tasks/${scenario.taskId}`);
   expect(scenario.pageErrors).toEqual([]);
 });
 

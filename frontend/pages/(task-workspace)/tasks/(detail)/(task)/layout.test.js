@@ -42,9 +42,9 @@ test("the conversation pane stays once drawn, hidden under what shows in its pla
   assert.equal(owner.pane, null);
 
   owner.loading = false;
-  owner.metadata.applyDetail({ task: { threadId: "thread-a" } });
+  owner.metadata.applyDetail({ task: { taskId: "thread-a" } });
   const shown = drawn(owner);
-  assert.match(shown, /class="task-detail" data-thread-id="thread-a" data-task-detail-view="conversation" \?hidden="false"/);
+  assert.match(shown, /class="task-detail" data-task-id="thread-a" data-task-detail-view="conversation" \?hidden="false"/);
   assert.doesNotMatch(shown, /task-detail-placeholder/);
   assert.match(shown, /<caffold-conversation-pane /);
 
@@ -52,7 +52,7 @@ test("the conversation pane stays once drawn, hidden under what shows in its pla
   owner.metadata.retainFor("thread-b");
   owner.loading = true;
   const waiting = drawn(owner);
-  assert.match(waiting, /data-thread-id="thread-a" data-task-detail-view="conversation" \?hidden="true"/,
+  assert.match(waiting, /data-task-id="thread-a" data-task-detail-view="conversation" \?hidden="true"/,
     "the pane keeps the Task it last showed");
   assert.match(waiting, /<div class="task-detail-placeholder"><\/div>/);
 
@@ -63,7 +63,7 @@ test("the conversation pane stays once drawn, hidden under what shows in its pla
   const failed = drawn(owner);
   assert.match(failed, /task-detail-placeholder"><caffold-task-detail-notice /);
   assert.deepEqual(owner.presentation, {
-    kind: "load-error", threadId: "thread-b", title: undefined, domain: null, error: owner.detailLoadError,
+    kind: "load-error", taskId: "thread-b", title: undefined, domain: null, error: owner.detailLoadError,
     hasMissingSection: false, archiving: false, archiveError: undefined,
   });
 
@@ -134,7 +134,7 @@ test("the covering notice supplies its modal context and the visible conversatio
 test("one phrase covers an opening conversation until its Task details and history are read", () => {
   const waiting = (state) => taskDetail.waitsForConversation.call(screen(state));
   const readTask = (historyLoading) => ({
-    task: { threadId: "thread-a" },
+    task: { taskId: "thread-a" },
     historyLoading,
   });
 
@@ -143,7 +143,7 @@ test("one phrase covers an opening conversation until its Task details and histo
   assert.equal(waiting({ taskDetail: readTask(false) }), false);
   assert.equal(waiting({}), false, "nothing is being read");
   assert.equal(
-    waiting({ loading: true, taskDetail: { task: { threadId: "thread-b" } } }),
+    waiting({ loading: true, taskDetail: { task: { taskId: "thread-b" } } }),
     true,
     "another Task's details do not end the wait for this one",
   );
@@ -185,15 +185,15 @@ test("force archive rejects a confirmation captured for another Task or worktree
   owner.archive.refuse(request, Object.assign(new Error("Worktree is dirty"), {
     allowedActions: ["forceArchive"], worktreeId: "current",
   }));
-  await owner.archiveSelectedTask({ threadId: "thread-b", worktreeId: "current" });
-  await owner.archiveSelectedTask({ threadId: "thread-a", worktreeId: "previous" });
+  await owner.archiveSelectedTask({ taskId: "thread-b", worktreeId: "current" });
+  await owner.archiveSelectedTask({ taskId: "thread-a", worktreeId: "previous" });
   assert.equal(owner.archive.loading, false);
 });
 
 test("holds the Task's own requests while an archive runs", async () => {
   const outcomes = [];
   const owner = screen({
-    taskDetail: { task: { threadId: "thread-a" } },
+    taskDetail: { task: { taskId: "thread-a" } },
     pinStateValue: { loading: false, error: null },
     emitSubjectSnapshot() { assert.fail("a held request must not start"); },
   });
@@ -202,7 +202,7 @@ test("holds the Task's own requests while an archive runs", async () => {
   assert.equal(owner.pinStateValue.loading, false);
   await owner.conversation.sendFollowUpSubmission({
     submissionId: "follow-up:1",
-    threadId: "thread-a",
+    taskId: "thread-a",
     prompt: "Keep going",
   }, ({ status, error }) => outcomes.push([status, error.message]));
   assert.deepEqual(outcomes, [
@@ -214,7 +214,7 @@ test("a late reply for another approval can supply the next Task revision", asyn
   const { owner, replies } = approvalScreen(t);
   const read = owner.conversation.resolveApproval("read", "allow");
   const write = owner.conversation.resolveApproval("write", "deny");
-  const detail = { task: { threadId: "thread-a" }, events: [] };
+  const detail = { task: { taskId: "thread-a" }, events: [] };
 
   replies[1].resolve(Response.json({ ...detail, revision: 2, eventRevision: 2 }));
   await write;
@@ -229,7 +229,7 @@ test("answering the same approval again supersedes only its previous decision", 
   const { owner, replies } = approvalScreen(t);
   const first = owner.conversation.resolveApproval("read", "allow");
   const retry = owner.conversation.resolveApproval("read", "deny");
-  const detail = { task: { threadId: "thread-a" }, events: [] };
+  const detail = { task: { taskId: "thread-a" }, events: [] };
 
   replies[0].resolve(Response.json({ ...detail, revision: 2, eventRevision: 2 }));
   await first;
@@ -265,7 +265,7 @@ test("an approval that finds the Task missing invalidates its other pending repl
   assert.equal(owner.detailSession.absence, "not-found");
   await session;
 
-  replies[1].resolve(Response.json({ task: { threadId: "thread-a" }, revision: 2, eventRevision: 2, events: [] }));
+  replies[1].resolve(Response.json({ task: { taskId: "thread-a" }, revision: 2, eventRevision: 2, events: [] }));
   await write;
   assert.equal(owner.currentDetail(), null);
 });
@@ -293,11 +293,11 @@ function approvalScreen(t) {
 test("rejects a prompt whose Task is no longer selected", async () => {
   const owner = screen({
     selectedTaskId: "thread-b",
-    taskDetail: { task: { threadId: "thread-b" } },
+    taskDetail: { task: { taskId: "thread-b" } },
   });
   let result;
   await owner.conversation.sendFollowUpSubmission(
-    { threadId: "thread-a", submissionId: "from-a", prompt: "Still A" },
+    { taskId: "thread-a", submissionId: "from-a", prompt: "Still A" },
     (answer) => { result = answer; },
   );
   assert.equal(result.status, "rejected");
@@ -307,16 +307,16 @@ test("rejects a prompt whose Task is no longer selected", async () => {
 test("a worktree can change hands once the source's background work finishes", () => {
   const owner = screen({
     taskDetail: {
-      task: { threadId: "thread-a", threadStatus: { type: "idle" }, backgroundWork: true },
+      task: { taskId: "thread-a", threadStatus: { type: "idle" }, backgroundWork: true },
       workspaceAccess: { mode: "readWrite", ownerTaskId: "thread-a" },
     },
   });
   assert.equal(owner.handoffAvailable(), false);
 
   owner.metadata.applyState({
-    threadId: "thread-a",
+    taskId: "thread-a",
     revision: 2,
-    task: { threadId: "thread-a", threadStatus: { type: "idle" } },
+    task: { taskId: "thread-a", threadStatus: { type: "idle" } },
   });
   assert.equal(owner.handoffAvailable(), true);
 });
@@ -324,7 +324,7 @@ test("a worktree can change hands once the source's background work finishes", (
 test("background work leaves an ordinary directory available for handoff", () => {
   const owner = screen({
     taskDetail: {
-      task: { threadId: "thread-a", threadStatus: { type: "idle" }, backgroundWork: true },
+      task: { taskId: "thread-a", threadStatus: { type: "idle" }, backgroundWork: true },
       workspaceAccess: { mode: "readWrite" },
     },
   });
@@ -344,50 +344,50 @@ test("stops the first prompt handoff if another Task is selected during creation
     return true;
   };
   assert.equal(owner.adoptCreatedDetail(
-    { task: { threadId: "thread-a" } },
+    { task: { taskId: "thread-a" } },
     { prompt: "First prompt" },
   ), false);
 });
 
 test("a rejected bootstrap preserves the Task revision and held Composer settings", () => {
-  const threadId = "thread-a";
-  const task = { threadId, title: "Current title" };
+  const taskId = "thread-a";
+  const task = { taskId, title: "Current title" };
   const owner = screen({
     taskDetail: { task, revision: 12 },
   });
-  owner.conversation.heldTurnChoices.hold(threadId, 15);
+  owner.conversation.heldTurnChoices.hold(taskId, 15);
 
-  const loading = { threadId, task: null };
+  const loading = { taskId, task: null };
   assert.equal(owner.conversation.applyTaskStreamSync({
-    threadId, reason: "stream-bootstrap", revision: 1, detail: loading,
+    taskId, reason: "stream-bootstrap", revision: 1, detail: loading,
   }), false);
-  assert.equal(owner.metadata.revisionFor(threadId), 12);
-  assert.equal(owner.conversation.heldTurnChoices.forSettings(threadId, 12), "hold");
+  assert.equal(owner.metadata.revisionFor(taskId), 12);
+  assert.equal(owner.conversation.heldTurnChoices.forSettings(taskId, 12), "hold");
 
-  const readable = { threadId, task: { threadId, title: "Stale title" } };
+  const readable = { taskId, task: { taskId, title: "Stale title" } };
   assert.equal(owner.conversation.applyTaskStreamSync({
-    threadId, reason: "stream-bootstrap", revision: 2, detail: readable,
+    taskId, reason: "stream-bootstrap", revision: 2, detail: readable,
   }), false);
-  assert.equal(owner.metadata.revisionFor(threadId), 12);
+  assert.equal(owner.metadata.revisionFor(taskId), 12);
   assert.equal(owner.currentDetail().task.title, "Current title");
-  assert.equal(owner.conversation.heldTurnChoices.forSettings(threadId, 12), "hold");
+  assert.equal(owner.conversation.heldTurnChoices.forSettings(taskId, 12), "hold");
   assert.equal(owner.conversation.applyTaskStreamState({
-    threadId, revision: 11, task: { threadId, title: "Late title" },
+    taskId, revision: 11, task: { taskId, title: "Late title" },
   }), false);
   assert.equal(owner.currentDetail().task.title, "Current title");
 });
 
 test("open preserves a loaded task and marks an unseen completion as seen", async () => {
-  let seenThreadId = null;
+  let seenTaskId = null;
   const owner = screen({
     selectedTaskId: "thread-a",
-    taskDetail: { task: { threadId: "thread-a", unseen: true, lastCompletedMs: 100 } },
+    taskDetail: { task: { taskId: "thread-a", unseen: true, lastCompletedMs: 100 } },
     performUpdate() {},
     draw() {},
     activateThreadEvents() {},
-    markDisplayedTaskSeen(threadId, task) {
+    markDisplayedTaskSeen(taskId, task) {
       if (task?.unseen) {
-        seenThreadId = threadId;
+        seenTaskId = taskId;
       }
     },
     detailSession: {
@@ -396,19 +396,19 @@ test("open preserves a loaded task and marks an unseen completion as seen", asyn
   });
   const detail = await owner.open("thread-a", { preserveLoadedTask: true });
   assert.equal(detail, owner.currentDetail());
-  assert.equal(seenThreadId, "thread-a");
+  assert.equal(seenTaskId, "thread-a");
 });
 
 test("recoverForeground checks the open task and marks unseen completion as seen", async () => {
-  let seenThreadId = null;
+  let seenTaskId = null;
   const owner = screen({
     selectedTaskId: "thread-a",
-    taskDetail: { task: { threadId: "thread-a", unseen: true, lastCompletedMs: 100 } },
+    taskDetail: { task: { taskId: "thread-a", unseen: true, lastCompletedMs: 100 } },
     performUpdate() {},
     draw() {},
-    markDisplayedTaskSeen(threadId, task) {
+    markDisplayedTaskSeen(taskId, task) {
       if (task?.unseen) {
-        seenThreadId = threadId;
+        seenTaskId = taskId;
       }
     },
     detailSession: {
@@ -419,7 +419,7 @@ test("recoverForeground checks the open task and marks unseen completion as seen
   });
   const outcome = await owner.recoverForeground();
   assert.equal(outcome.ok, true);
-  assert.equal(seenThreadId, "thread-a");
+  assert.equal(seenTaskId, "thread-a");
 });
 
 test("markDisplayedTaskSeen delays marking seen when the document is hidden", () => {
@@ -432,7 +432,7 @@ test("markDisplayedTaskSeen delays marking seen when the document is hidden", ()
   try {
     document.visibilityState = "hidden";
     owner.conversation.markDisplayedTaskSeen("thread-a", {
-      threadId: "thread-a",
+      taskId: "thread-a",
       unseen: true,
       lastCompletedMs: 100,
     });
@@ -440,7 +440,7 @@ test("markDisplayedTaskSeen delays marking seen when the document is hidden", ()
 
     document.visibilityState = "visible";
     owner.conversation.markDisplayedTaskSeen("thread-a", {
-      threadId: "thread-a",
+      taskId: "thread-a",
       unseen: true,
       lastCompletedMs: 100,
     });
@@ -462,7 +462,7 @@ function whileVisible(check) {
 }
 
 test("Browser view pauses reading until the conversation opens over it", () => {
-  const task = { threadId: "thread-a", unseen: true, lastCompletedMs: 100 };
+  const task = { taskId: "thread-a", unseen: true, lastCompletedMs: 100 };
   const seenRequestKeys = new Set();
   const owner = screen({
     taskDetail: { task },
@@ -472,26 +472,26 @@ test("Browser view pauses reading until the conversation opens over it", () => {
     conversationPane: { value: null },
   });
 
-  owner.prepare(task.threadId, {
+  owner.prepare(task.taskId, {
     preserveLoadedTask: true,
-    route: { kind: "tasks", threadId: task.threadId, browser: true },
+    route: { kind: "tasks", taskId: task.taskId, browser: true },
   });
 
   whileVisible(() => {
-    owner.conversation.markDisplayedTaskSeen(task.threadId, task);
+    owner.conversation.markDisplayedTaskSeen(task.taskId, task);
     assert.equal(seenRequestKeys.size, 0);
 
     owner.setFloatingConversationShown(true);
     assert.deepEqual([...seenRequestKeys], ["thread-a:100"]);
 
     owner.setFloatingConversationShown(false);
-    owner.conversation.markDisplayedTaskSeen(task.threadId, { ...task, lastCompletedMs: 200 });
+    owner.conversation.markDisplayedTaskSeen(task.taskId, { ...task, lastCompletedMs: 200 });
     assert.deepEqual([...seenRequestKeys], ["thread-a:100"]);
   });
 });
 
 test("markDisplayedTaskSeen marks a Task seen only while its conversation shows", () => {
-  const unseenTask = { threadId: "thread-a", unseen: true, lastCompletedMs: 100 };
+  const unseenTask = { taskId: "thread-a", unseen: true, lastCompletedMs: 100 };
   const seenRequestKeys = new Set();
   const owner = screen({ seenRequestKeys });
 
@@ -513,7 +513,7 @@ test("opening the floating card marks the Task's unseen finished turn seen", () 
   const owner = screen({
     reviewView: "review",
     floatingConversationShown: false,
-    taskDetail: { task: { threadId: "thread-a", unseen: true, lastCompletedMs: 100 } },
+    taskDetail: { task: { taskId: "thread-a", unseen: true, lastCompletedMs: 100 } },
     seenRequestKeys,
     draw() {},
     conversationPane: { value: { reconcileViewportResize() {} } },
@@ -530,7 +530,7 @@ test("recoverForeground leaves a Task unseen behind the folded card", async () =
   const seenRequestKeys = new Set();
   const owner = screen({
     reviewView: "review",
-    taskDetail: { task: { threadId: "thread-a", unseen: true, lastCompletedMs: 100 } },
+    taskDetail: { task: { taskId: "thread-a", unseen: true, lastCompletedMs: 100 } },
     seenRequestKeys,
     detailSession: {
       recover: () => Promise.resolve({ ok: true, skipped: true }),

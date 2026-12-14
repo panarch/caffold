@@ -71,7 +71,7 @@ export class CaffoldBrowserView extends CaffoldElement {
   @state() private accessor submitting = false;
   @state() private accessor submissionUnconfirmed = false;
 
-  private threadId = "";
+  private taskId = "";
   private requestId = "";
   private socket: WebSocket | null = null;
   private lastOpenedRequestId = "";
@@ -84,13 +84,10 @@ export class CaffoldBrowserView extends CaffoldElement {
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
 
-  set session({
-    threadId: taskId,
-    request = "",
-  }: { threadId: string; request?: string }) {
-    if (taskId === this.threadId && request === this.requestId) return;
+  set session({ taskId, request = "" }: { taskId: string; request?: string }) {
+    if (taskId === this.taskId && request === this.requestId) return;
 
-    this.threadId = taskId;
+    this.taskId = taskId;
     this.requestId = request;
     this.lastOpenedRequestId = "";
     if (this.isConnected) this.connect();
@@ -248,7 +245,7 @@ export class CaffoldBrowserView extends CaffoldElement {
 
   scrollSurfaceScope() {
     return this.surfaces.scope({
-      scopeId: `task-browser:${this.threadId}`,
+      scopeId: `task-browser:${this.taskId}`,
       label: message(copy.address),
       clipRoots: [this],
     });
@@ -290,7 +287,7 @@ export class CaffoldBrowserView extends CaffoldElement {
 
   private connect() {
     this.disconnect();
-    if (!this.threadId || !this.isConnected || this.ownerDocument.hidden) {
+    if (!this.taskId || !this.isConnected || this.ownerDocument.hidden) {
       return;
     }
 
@@ -301,7 +298,7 @@ export class CaffoldBrowserView extends CaffoldElement {
     this.submissionUnconfirmed = false;
 
     const url = new URL(
-      `/api/tasks/${encodeURIComponent(this.threadId)}/browser/stream`,
+      `/api/tasks/${encodeURIComponent(this.taskId)}/browser/stream`,
       location.href,
     );
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
@@ -382,7 +379,7 @@ export class CaffoldBrowserView extends CaffoldElement {
     ) {
       this.dispatchEvent(
         new CustomEvent("caffold:browser-request-accepted", {
-          detail: { threadId: this.threadId, requestId: request.id },
+          detail: { taskId: this.taskId, requestId: request.id },
         }),
       );
     }
@@ -416,11 +413,7 @@ export class CaffoldBrowserView extends CaffoldElement {
     this.submitting = true;
 
     try {
-      const info = await submitBrowserInput(
-        this.threadId,
-        request.id,
-        password,
-      );
+      const info = await submitBrowserInput(this.taskId, request.id, password);
       if (stillWatching()) this.updateRequest(info);
     } catch {
       if (stillWatching() && this.request?.status === "pending") {
@@ -464,7 +457,7 @@ function advancesRequest(
 declare global {
   interface HTMLElementEventMap {
     "caffold:browser-request-accepted": CustomEvent<{
-      threadId: string;
+      taskId: string;
       requestId: string;
     }>;
   }

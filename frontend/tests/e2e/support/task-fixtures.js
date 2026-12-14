@@ -58,7 +58,7 @@ export function activeTaskProjection(tasks = [], recovery = []) {
  */
 export function activeListTask(task) {
   return {
-    threadId: task.threadId ?? task.id,
+    taskId: task.taskId ?? task.id,
     title: task.title,
     threadStatus: task.threadStatus,
     backgroundWork: Boolean(task.backgroundWork),
@@ -73,7 +73,7 @@ export function activeListTask(task) {
 // The Archived wire row shared by listing and Archive command fixtures.
 export function archivedListTask(task) {
   return {
-    threadId: task.threadId,
+    taskId: task.taskId,
     title: task.title,
     conversationAvailable: task.conversationAvailable ?? true,
     cwd: task.cwd ?? "",
@@ -179,7 +179,7 @@ export async function routeTaskUploads(page, { respond, unreachable } = {}) {
   const record = { uploads: [], discarded: [] };
   await page.route(/\/api\/tasks\/[^/]+\/uploads\//, async (route) => {
     const request = route.request();
-    const [, , threadId, , folder, name] = new URL(request.url())
+    const [, , taskId, , folder, name] = new URL(request.url())
       .pathname.split("/")
       .filter(Boolean)
       .map(decodeURIComponent);
@@ -191,7 +191,7 @@ export async function routeTaskUploads(page, { respond, unreachable } = {}) {
       return route.fulfill({ status: 204 });
     }
     const path = `.caffold/uploads/${folder}/${name}`;
-    const upload = { threadId, folder, name, path, bytes: request.postDataBuffer() };
+    const upload = { taskId, folder, name, path, bytes: request.postDataBuffer() };
     record.uploads.push(upload);
     const answer = (await respond?.(upload)) ?? {
       status: 201,

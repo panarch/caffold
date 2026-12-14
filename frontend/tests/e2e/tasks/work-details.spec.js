@@ -16,10 +16,10 @@ test("owns disclosure presentation and preserves its identity across canonical u
 }, testInfo) => {
   const scenario = await installTaskLoopFixture(page, {
     contextPath: "Users/taehoon/Workspace/rust/codger",
-    threadId: "thread_work_details_owner",
+    taskId: "thread_work_details_owner",
   });
   await scenario.seedCompletedTask();
-  await page.goto(`/tasks/${scenario.threadId}`);
+  await page.goto(`/tasks/${scenario.taskId}`);
 
   const owner = page.locator("caffold-work-details");
   const disclosure = owner.locator(":scope > details");
@@ -145,14 +145,14 @@ test("owns disclosure presentation and preserves its identity across canonical u
   );
   await expect
     .poll(() => page.evaluate(
-      (threadId) => window.__caffoldTaskSse.source(threadId)?.readyState,
-      scenario.threadId,
+      (taskId) => window.__caffoldTaskSse.source(taskId)?.readyState,
+      scenario.taskId,
     ))
     .toBe(1);
   await page.evaluate(
     (detail) => {
-      window.__caffoldTaskSse.source(detail.threadId).emit("task-sync", {
-        threadId: detail.threadId,
+      window.__caffoldTaskSse.source(detail.taskId).emit("task-sync", {
+        taskId: detail.taskId,
         revision: detail.revision,
         reason: "canonical-sync",
         detail,

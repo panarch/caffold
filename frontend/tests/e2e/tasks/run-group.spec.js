@@ -16,7 +16,7 @@ import {
 } from "../support/task-fixtures.js";
 import { OTHER_WORK, TOOL_CALLS } from "../support/tool-call-fixture.js";
 
-const threadId = "thread_command_group";
+const taskId = "thread_command_group";
 const turnId = "turn_command_group";
 const now = 1_767_450_000_000;
 
@@ -671,8 +671,8 @@ test("an open group of tool calls stays open in work details and offers each cal
 
 function activeTask() {
   return {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("active", {
       turnId,
       startedAtMs: now,
@@ -763,7 +763,7 @@ function otherWork(name, anchorMs) {
 function turnEvent(id, type, anchorMs, payload = {}) {
   return {
     id,
-    threadId,
+    taskId,
     type,
     summary: type.replaceAll("_", " "),
     payload: { turnId, ...payload },
@@ -773,7 +773,7 @@ function turnEvent(id, type, anchorMs, payload = {}) {
 
 function taskDetail(task, events, revision) {
   return {
-    threadId: task.threadId,
+    taskId: task.taskId,
     syncState: "ready",
     revision,
     eventRevision: revision,
@@ -790,34 +790,34 @@ async function openTask(page, task, events) {
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: taskDetail(task, events, 1) }),
   );
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, taskDetail(task, events, 1));
 }
 
 async function emitTaskEvent(page, event, revision) {
-  await page.evaluate(({ threadId, event, revision }) => {
+  await page.evaluate(({ taskId, event, revision }) => {
     const source = window.__commandGroupSources.find((candidate) =>
-      candidate.url.includes(`/api/tasks/${threadId}/stream`),
+      candidate.url.includes(`/api/tasks/${taskId}/stream`),
     );
     source.emit("task-event", {
-      threadId,
+      taskId,
       revision,
       eventRevision: revision,
       event,
     });
-  }, { threadId, event, revision });
+  }, { taskId, event, revision });
 }
 
 async function emitTaskSync(page, detail, revision) {
-  await page.evaluate(({ threadId, detail, revision }) => {
+  await page.evaluate(({ taskId, detail, revision }) => {
     const source = window.__commandGroupSources.find((candidate) =>
-      candidate.url.includes(`/api/tasks/${threadId}/stream`),
+      candidate.url.includes(`/api/tasks/${taskId}/stream`),
     );
-    source.emit("task-sync", { threadId, revision, detail });
-  }, { threadId, detail, revision });
+    source.emit("task-sync", { taskId, revision, detail });
+  }, { taskId, detail, revision });
 }
 
 // A command or tool call row's frame and the edges of what it shows, measured

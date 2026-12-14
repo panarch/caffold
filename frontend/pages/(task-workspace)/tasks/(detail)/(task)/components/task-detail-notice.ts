@@ -29,7 +29,7 @@ type Domain = "git" | "github";
 interface LoadErrorNotice {
   kind: "load-error";
   domain: Domain | null;
-  threadId: string;
+  taskId: string;
   title: string | undefined;
   error: TaskResponseError;
   hasMissingSection: boolean;

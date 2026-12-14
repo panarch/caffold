@@ -363,7 +363,7 @@ test("puts a picture's Zoom between its details and the file view as the header'
     ".task-terminal-button",
     ".task-detail-info-button",
   ]));
-  await page.goto(`/tasks/${taskScenario.threadId}/review?nav=files&view=preview&file=review-image.svg`);
+  await page.goto(`/tasks/${taskScenario.taskId}/review?nav=files&view=preview&file=review-image.svg`);
   const fileViewer = taskReview.locator("caffold-review-file-viewer");
   const zoomButton = fileViewer.getByRole("button", { name: "Zoom", exact: true });
   await expect(zoomButton).toBeVisible();
@@ -575,17 +575,17 @@ test("owns one collapsed Back across Conversation and Review modes", { tag: "@ph
   const routes = [
     {
       name: "Conversation",
-      url: `/tasks/${taskScenario.threadId}`,
+      url: `/tasks/${taskScenario.taskId}`,
       detailView: "conversation",
     },
     {
       name: "Working Tree",
-      url: `/tasks/${taskScenario.threadId}/review`,
+      url: `/tasks/${taskScenario.taskId}/review`,
       detailView: "review",
     },
     {
       name: "Branch",
-      url: `/tasks/${taskScenario.threadId}/review?scope=branch&base=origin%2Fmain`,
+      url: `/tasks/${taskScenario.taskId}/review?scope=branch&base=origin%2Fmain`,
       detailView: "review",
     },
   ];
@@ -854,7 +854,7 @@ test("collapses the review navigator from the corner toggle only while a file is
   await expect(taskReview).toHaveAttribute("data-file-selected", "");
   await expect(navigator).toBeHidden();
 
-  await page.goto(`/tasks/${taskScenario.threadId}/review`);
+  await page.goto(`/tasks/${taskScenario.taskId}/review`);
   await expect(navigator).toBeVisible();
   await expect(toggle).toBeDisabled();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -1117,7 +1117,7 @@ test("keeps the drawer between 320px and 70% of Review and the chosen width for 
   await expect(separator).toHaveAttribute("aria-valuemin", "320");
   await expect(separator).toHaveAttribute("aria-valuenow", "320");
 
-  await page.goto(`/tasks/${taskScenario.threadId}/review`);
+  await page.goto(`/tasks/${taskScenario.taskId}/review`);
   await expect(navigator).toBeVisible();
   await expect(separator).toHaveAttribute("aria-valuemin", "220");
   await expect(separator).toHaveAttribute("aria-valuenow", "220");

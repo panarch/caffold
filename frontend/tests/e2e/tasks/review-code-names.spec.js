@@ -83,13 +83,13 @@ async function openSource(page, file = "example.rs") {
   const taskScenario = await installTaskLoopFixture(page);
   await taskScenario.seedCompletedTask();
   await page.goto(
-    `/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=${file}`,
+    `/tasks/${taskScenario.taskId}/review?nav=files&view=source&file=${file}`,
   );
   const taskReview = page.locator("caffold-tasks-page caffold-task-review");
   await expect(
     taskReview.locator("caffold-code-viewer .code-row").first(),
   ).toBeVisible();
-  return { threadId: taskScenario.threadId, taskReview };
+  return { taskId: taskScenario.taskId, taskReview };
 }
 
 function codeName(taskReview, line, text) {
@@ -104,7 +104,7 @@ test("a pressed name opens its menu, and one definition opens at its line in Sou
   const { asked } = await installLanguageServers(page, {
     places: { definition: [PLANNER_DEFINITION] },
   });
-  const { threadId, taskReview } = await openSource(page);
+  const { taskId, taskReview } = await openSource(page);
   const sample = codeName(taskReview, 1, "sample");
 
   await sample.click();
@@ -126,7 +126,7 @@ test("a pressed name opens its menu, and one definition opens at its line in Sou
 
   await menu.getByRole("button", { name: "Go to definition" }).click();
   await expect(page).toHaveURL(
-    `/tasks/${threadId}/review?nav=files&view=source&file=planner.rs&line=1`,
+    `/tasks/${taskId}/review?nav=files&view=source&file=planner.rs&line=1`,
   );
   await expect(menu).toBeHidden();
   expect(asked).toEqual([
@@ -158,11 +158,11 @@ test("Cmd or Ctrl and a click go straight to the definition", { tag: "@server-st
   await installLanguageServers(page, {
     places: { definition: [PLANNER_DEFINITION] },
   });
-  const { threadId, taskReview } = await openSource(page);
+  const { taskId, taskReview } = await openSource(page);
 
   await codeName(taskReview, 1, "sample").click({ modifiers: ["ControlOrMeta"] });
   await expect(page).toHaveURL(
-    `/tasks/${threadId}/review?nav=files&view=source&file=planner.rs&line=1`,
+    `/tasks/${taskId}/review?nav=files&view=source&file=planner.rs&line=1`,
   );
   await expect(taskReview.locator("caffold-code-name-menu")).toBeHidden();
 });
@@ -171,14 +171,14 @@ test("a name with no definition says so at the name", { tag: "@server-steady" },
   page,
 }) => {
   await installLanguageServers(page, { places: { definition: [] } });
-  const { threadId, taskReview } = await openSource(page);
+  const { taskId, taskReview } = await openSource(page);
 
   await codeName(taskReview, 1, "sample").click({ modifiers: ["ControlOrMeta"] });
   const menu = taskReview.locator("caffold-code-name-menu");
   await expect(menu).toBeVisible();
   await expect(menu.getByRole("status")).toHaveText("No definition found.");
   await expect(page).toHaveURL(
-    `/tasks/${threadId}/review?nav=files&view=source&file=example.rs`,
+    `/tasks/${taskId}/review?nav=files&view=source&file=example.rs`,
   );
 });
 
@@ -251,7 +251,7 @@ test("Diff offers the names of the new side only", { tag: "@server-steady" }, as
   await installTaskReviewFixture(page);
   const taskScenario = await installTaskLoopFixture(page);
   await taskScenario.seedCompletedTask();
-  await page.goto(`/tasks/${taskScenario.threadId}/review?file=planner.rs`);
+  await page.goto(`/tasks/${taskScenario.taskId}/review?file=planner.rs`);
   const diff = page.locator("caffold-tasks-page caffold-task-review caffold-diff-viewer");
 
   await expect(diff.locator(".diff-row-added .code-name")).toHaveText([
@@ -276,8 +276,8 @@ test("Find references lists the places in the navigator's place until closed", {
       ],
     },
   });
-  const { threadId, taskReview } = await openSource(page);
-  const sourceUrl = `/tasks/${threadId}/review?nav=files&view=source&file=example.rs`;
+  const { taskId, taskReview } = await openSource(page);
+  const sourceUrl = `/tasks/${taskId}/review?nav=files&view=source&file=example.rs`;
   const findAt = "find=references&at=example.rs%3A1%3A8";
   const sample = codeName(taskReview, 1, "sample");
 
@@ -312,7 +312,7 @@ test("Find references lists the places in the navigator's place until closed", {
   await expect(taskReview.locator("caffold-file-navigator")).toBeHidden();
   if (testInfo.project.name === "phone") {
     // The phone shows the list in place of the file.
-    await expect(page).toHaveURL(`/tasks/${threadId}/review?nav=files&view=source&${findAt}`);
+    await expect(page).toHaveURL(`/tasks/${taskId}/review?nav=files&view=source&${findAt}`);
   } else {
     await expect(page).toHaveURL(`${sourceUrl}&${findAt}`);
     await expect(taskReview.locator("caffold-code-viewer")).toBeVisible();
@@ -323,7 +323,7 @@ test("Find references lists the places in the navigator's place until closed", {
 
   await places.locator('.review-places-line[data-line="30"]').click();
   await expect(page).toHaveURL(
-    `/tasks/${threadId}/review?nav=files&view=source&file=planner%2Fmod.rs&line=30&${findAt}`,
+    `/tasks/${taskId}/review?nav=files&view=source&file=planner%2Fmod.rs&line=30&${findAt}`,
   );
   await expect(taskReview.locator("caffold-code-viewer")).toBeVisible();
   if (testInfo.project.name !== "phone") {
@@ -420,14 +420,14 @@ test("several definitions open the Definitions list", { tag: "@server-steady" },
       ],
     },
   });
-  const { threadId, taskReview } = await openSource(page);
+  const { taskId, taskReview } = await openSource(page);
 
   await codeName(taskReview, 2, "format").click({ modifiers: ["ControlOrMeta"] });
   const places = taskReview.locator("caffold-review-places");
   await expect(places.getByRole("heading", { level: 2 })).toHaveText("Definitions");
   await expect(places.locator(".review-places-meta")).toHaveText("format · 2");
   await expect(page).toHaveURL(
-    `/tasks/${threadId}/review?nav=files&view=source&file=example.rs&find=definitions&at=example.rs%3A2%3A5`,
+    `/tasks/${taskId}/review?nav=files&view=source&file=example.rs&find=definitions&at=example.rs%3A2%3A5`,
   );
 });
 
@@ -445,7 +445,7 @@ test("a reloaded list asks the server again", { tag: "@server-steady" }, async (
   const taskScenario = await installTaskLoopFixture(page);
   await taskScenario.seedCompletedTask();
   await page.goto(
-    `/tasks/${taskScenario.threadId}/review?nav=files&view=source&file=example.rs&find=references&at=example.rs%3A1%3A8`,
+    `/tasks/${taskScenario.taskId}/review?nav=files&view=source&file=example.rs&find=references&at=example.rs%3A1%3A8`,
   );
   const places = page.locator("caffold-tasks-page caffold-review-places");
 
@@ -461,7 +461,7 @@ test("G marks the names in view, and a code opens the menu on Go to definition",
   await installLanguageServers(page, {
     places: { definition: [PLANNER_DEFINITION] },
   });
-  const { threadId, taskReview } = await openSource(page);
+  const { taskId, taskReview } = await openSource(page);
   await waitForActionHintTarget(page, "sample, line 1");
 
   const surface = page.locator(".task-workspace-surface");
@@ -483,7 +483,7 @@ test("G marks the names in view, and a code opens the menu on Go to definition",
   await expect(goToDefinition).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(
-    `/tasks/${threadId}/review?nav=files&view=source&file=planner.rs&line=1`,
+    `/tasks/${taskId}/review?nav=files&view=source&file=planner.rs&line=1`,
   );
 });
 

@@ -3,7 +3,7 @@
 export interface ParsedRoute {
   kind: string;
   new?: boolean;
-  threadId?: string;
+  taskId?: string;
   botId?: string;
   cwd?: string;
   sectionId?: string;
@@ -37,7 +37,7 @@ export interface ParsedRoute {
 export type SectionDetailRoute = {
   kind: "tasks";
   new: false;
-  threadId: "";
+  taskId: "";
   cwd: "";
   sectionId: string;
   sectionSurface: "new" | "review" | "git" | "github" | "terminal";
@@ -500,7 +500,7 @@ const ROUTE_DEFINITIONS = [
     target: "home",
     toRoute: (_, query) => tasksRoute(query),
     matchesRoute: (route) =>
-      route?.kind === "tasks" && !route.new && !route.threadId,
+      route?.kind === "tasks" && !route.new && !route.taskId,
     parent: () => null,
   }),
   routeDefinition({
@@ -526,21 +526,19 @@ const ROUTE_DEFINITIONS = [
   routeDefinition({
     id: "global-tasks-review",
     kind: "tasks",
-    pattern: "/tasks/[threadId]/review",
+    pattern: "/tasks/[taskId]/review",
     query: TASK_REVIEW_QUERY,
     surface: "task-workspace",
     target: (route) => (cleanPath(route.path) ? "review-file" : "review"),
-    params: { threadId: "string" },
-    toRoute: ({ threadId }, query) =>
-      tasksRoute({ ...query, threadId, review: true }),
+    params: { taskId: "string" },
+    toRoute: ({ taskId }, query) =>
+      tasksRoute({ ...query, taskId, review: true }),
     matchesRoute: (route) =>
-      route?.kind === "tasks" &&
-      Boolean(route.threadId) &&
-      Boolean(route.review),
+      route?.kind === "tasks" && Boolean(route.taskId) && Boolean(route.review),
     parent: (route) =>
       route.path
         ? tasksRoute({
-            threadId: route.threadId,
+            taskId: route.taskId,
             review: true,
             reviewScope: route.reviewScope,
             reviewNavigator: route.reviewNavigator,
@@ -554,16 +552,16 @@ const ROUTE_DEFINITIONS = [
   routeDefinition({
     id: "task-git-compare",
     kind: "compare",
-    pattern: "/tasks/[threadId]/git/compare",
+    pattern: "/tasks/[taskId]/git/compare",
     query: GIT_COMPARE_QUERY,
     surface: "task-workspace",
     domain: "git",
     target: (route) => (cleanPath(route.path) ? "file" : "list"),
-    params: { threadId: "string" },
-    toRoute: ({ threadId }, query) => gitCompareRoute(threadId, query),
+    params: { taskId: "string" },
+    toRoute: ({ taskId }, query) => gitCompareRoute(taskId, query),
     parent: (route) =>
       route.path
-        ? gitCompareRoute(route.threadId, {
+        ? gitCompareRoute(route.taskId, {
             baseRef: route.baseRef,
             headRef: route.headRef,
           })
@@ -572,22 +570,22 @@ const ROUTE_DEFINITIONS = [
   routeDefinition({
     id: "task-git-log",
     kind: "log",
-    pattern: "/tasks/[threadId]/git/log",
+    pattern: "/tasks/[taskId]/git/log",
     query: GIT_LOG_QUERY,
     surface: "task-workspace",
     domain: "git",
     target: (route) => (route.path ? "file" : route.sha ? "commit" : "list"),
-    params: { threadId: "string" },
-    toRoute: ({ threadId }, query) => gitLogRoute(threadId, query),
+    params: { taskId: "string" },
+    toRoute: ({ taskId }, query) => gitLogRoute(taskId, query),
     parent: (route) => {
       if (route.path) {
-        return gitLogRoute(route.threadId, {
+        return gitLogRoute(route.taskId, {
           page: route.page,
           sha: route.sha,
         });
       }
       if (route.sha) {
-        return gitLogRoute(route.threadId, { page: route.page });
+        return gitLogRoute(route.taskId, { page: route.page });
       }
       return tasksRoute();
     },
@@ -595,72 +593,72 @@ const ROUTE_DEFINITIONS = [
   routeDefinition({
     id: "task-github-issues-list",
     kind: "issues",
-    pattern: "/tasks/[threadId]/github/issues",
+    pattern: "/tasks/[taskId]/github/issues",
     query: PAGE_QUERY,
     surface: "task-workspace",
     domain: "github",
     target: "list",
-    params: { threadId: "string" },
-    toRoute: ({ threadId }, query) => githubIssuesRoute(threadId, query),
+    params: { taskId: "string" },
+    toRoute: ({ taskId }, query) => githubIssuesRoute(taskId, query),
     parent: () => tasksRoute(),
   }),
   routeDefinition({
     id: "task-github-issues-detail",
     kind: "issues",
-    pattern: "/tasks/[threadId]/github/issues/[number]",
+    pattern: "/tasks/[taskId]/github/issues/[number]",
     query: PAGE_QUERY,
     surface: "task-workspace",
     domain: "github",
     target: "detail",
-    params: { threadId: "string", number: "positiveInteger" },
-    toRoute: ({ threadId, number }, query) =>
-      githubIssuesRoute(threadId, { ...query, number }),
-    parent: (route) => githubIssuesRoute(route.threadId, { page: route.page }),
+    params: { taskId: "string", number: "positiveInteger" },
+    toRoute: ({ taskId, number }, query) =>
+      githubIssuesRoute(taskId, { ...query, number }),
+    parent: (route) => githubIssuesRoute(route.taskId, { page: route.page }),
   }),
   routeDefinition({
     id: "task-github-pulls-list",
     kind: "pulls",
-    pattern: "/tasks/[threadId]/github/pulls",
+    pattern: "/tasks/[taskId]/github/pulls",
     query: PAGE_QUERY,
     surface: "task-workspace",
     domain: "github",
     target: "list",
-    params: { threadId: "string" },
-    toRoute: ({ threadId }, query) => githubPullsRoute(threadId, query),
+    params: { taskId: "string" },
+    toRoute: ({ taskId }, query) => githubPullsRoute(taskId, query),
     parent: () => tasksRoute(),
   }),
   routeDefinition({
     id: "task-github-pulls-detail",
     kind: "pulls",
-    pattern: "/tasks/[threadId]/github/pulls/[number]",
+    pattern: "/tasks/[taskId]/github/pulls/[number]",
     query: PAGE_QUERY,
     surface: "task-workspace",
     domain: "github",
     target: "detail",
-    params: { threadId: "string", number: "positiveInteger" },
-    toRoute: ({ threadId, number }, query) =>
-      githubPullsRoute(threadId, { ...query, number }),
-    parent: (route) => githubPullsRoute(route.threadId, { page: route.page }),
+    params: { taskId: "string", number: "positiveInteger" },
+    toRoute: ({ taskId, number }, query) =>
+      githubPullsRoute(taskId, { ...query, number }),
+    parent: (route) => githubPullsRoute(route.taskId, { page: route.page }),
   }),
   routeDefinition({
     id: "task-github-pulls-files",
     kind: "pulls",
-    pattern: "/tasks/[threadId]/github/pulls/[number]/files",
+    pattern: "/tasks/[taskId]/github/pulls/[number]/files",
     query: PULL_FILES_QUERY,
     surface: "task-workspace",
     domain: "github",
     target: (route) => (cleanPath(route.path) ? "file" : "files"),
-    params: { threadId: "string", number: "positiveInteger" },
-    toRoute: ({ threadId, number }, query) =>
-      githubPullsRoute(threadId, { ...query, number, files: true }),
+    params: { taskId: "string", number: "positiveInteger" },
+    toRoute: ({ taskId, number }, query) =>
+      githubPullsRoute(taskId, { ...query, number, files: true }),
     parent: (route) =>
       route.path
-        ? githubPullsRoute(route.threadId, {
+        ? githubPullsRoute(route.taskId, {
             page: route.page,
             number: route.number,
             files: true,
           })
-        : githubPullsRoute(route.threadId, {
+        : githubPullsRoute(route.taskId, {
             page: route.page,
             number: route.number,
           }),
@@ -668,55 +666,55 @@ const ROUTE_DEFINITIONS = [
   routeDefinition({
     id: "global-tasks-browser",
     kind: "tasks",
-    pattern: "/tasks/[threadId]/browser",
+    pattern: "/tasks/[taskId]/browser",
     surface: "task-workspace",
     target: "browser",
-    params: { threadId: "string" },
+    params: { taskId: "string" },
     query: [{ name: "request", key: "request", defaultValue: "" }],
-    toRoute: ({ threadId }, query) =>
-      tasksRoute({ threadId, ...query, browser: true }),
+    toRoute: ({ taskId }, query) =>
+      tasksRoute({ taskId, ...query, browser: true }),
     matchesRoute: (route) =>
-      route?.kind === "tasks" && Boolean(route.threadId && route.browser),
-    parent: (route) => tasksRoute({ threadId: route.threadId }),
+      route?.kind === "tasks" && Boolean(route.taskId && route.browser),
+    parent: (route) => tasksRoute({ taskId: route.taskId }),
   }),
   routeDefinition({
     id: "global-tasks-terminal",
     kind: "tasks",
-    pattern: "/tasks/[threadId]/terminal",
+    pattern: "/tasks/[taskId]/terminal",
     surface: "task-workspace",
     target: "terminal",
-    params: { threadId: "string" },
-    toRoute: ({ threadId }) => tasksRoute({ threadId, terminal: true }),
+    params: { taskId: "string" },
+    toRoute: ({ taskId }) => tasksRoute({ taskId, terminal: true }),
     matchesRoute: (route) =>
       route?.kind === "tasks" &&
-      Boolean(route.threadId) &&
+      Boolean(route.taskId) &&
       Boolean(route.terminal),
     parent: () => tasksRoute(),
   }),
   routeDefinition({
     id: "global-tasks-recovery",
     kind: "tasks",
-    pattern: "/tasks/[threadId]/recovery",
+    pattern: "/tasks/[taskId]/recovery",
     surface: "task-workspace",
     target: "recovery",
-    params: { threadId: "string" },
-    toRoute: ({ threadId }) => tasksRoute({ threadId, recovery: true }),
+    params: { taskId: "string" },
+    toRoute: ({ taskId }) => tasksRoute({ taskId, recovery: true }),
     matchesRoute: (route) =>
       route?.kind === "tasks" &&
-      Boolean(route.threadId) &&
+      Boolean(route.taskId) &&
       Boolean(route.recovery),
     parent: () => tasksRoute(),
   }),
   routeDefinition({
     id: "global-tasks-detail",
     kind: "tasks",
-    pattern: "/tasks/[threadId]",
+    pattern: "/tasks/[taskId]",
     surface: "task-workspace",
     target: "detail",
-    toRoute: ({ threadId }, query) => tasksRoute({ ...query, threadId }),
+    toRoute: ({ taskId }, query) => tasksRoute({ ...query, taskId }),
     matchesRoute: (route) =>
       route?.kind === "tasks" &&
-      Boolean(route.threadId) &&
+      Boolean(route.taskId) &&
       !route.review &&
       !route.recovery &&
       !route.terminal &&
@@ -930,7 +928,7 @@ function routeMatchesDefinition(
     }
   }
 
-  for (const key of ["threadId", "sha", "number"]) {
+  for (const key of ["taskId", "sha", "number"]) {
     const queryOwnsKey = definition.query.some((query) => query.key === key);
     if (!hasToken(definition, "param", key) && !queryOwnsKey && route?.[key]) {
       return false;
@@ -1097,23 +1095,23 @@ function writeQuery(
 }
 
 function tasksRoute(options: Partial<ParsedRoute> = {}): ParsedRoute {
-  const review = Boolean(options.review && options.threadId);
+  const review = Boolean(options.review && options.taskId);
   const reviewPath = review ? reviewFilePath(options.path) : "";
   return {
     kind: "tasks",
     new: Boolean(options.new),
-    threadId: options.threadId ?? "",
+    taskId: options.taskId ?? "",
     cwd: options.new ? taskCwd(options.cwd) : "",
-    ...(options.recovery && options.threadId && !review
+    ...(options.recovery && options.taskId && !review
       ? { recovery: true }
       : {}),
-    ...(options.browser && options.threadId
+    ...(options.browser && options.taskId
       ? {
           browser: true,
           ...(options.request ? { request: options.request } : {}),
         }
       : {}),
-    ...(options.terminal && options.threadId && !review && !options.recovery
+    ...(options.terminal && options.taskId && !review && !options.recovery
       ? { terminal: true }
       : {}),
     ...(review
@@ -1176,7 +1174,7 @@ export function sectionDetailRoute(
   return {
     kind: "tasks",
     new: false,
-    threadId: "",
+    taskId: "",
     cwd: "",
     sectionId,
     sectionSurface,
@@ -1347,7 +1345,7 @@ function gitCompareRoute(
 ): ParsedRoute {
   return {
     kind: "compare",
-    threadId: taskId,
+    taskId,
     baseRef: options.baseRef ?? "",
     headRef: options.headRef ?? "",
     path: safeRelativePath(options.path),
@@ -1360,7 +1358,7 @@ function gitLogRoute(
 ): ParsedRoute {
   return {
     kind: "log",
-    threadId: taskId,
+    taskId,
     page: options.page ?? 1,
     sha: options.sha ?? "",
     path: safeRelativePath(options.path),
@@ -1373,7 +1371,7 @@ function githubIssuesRoute(
 ): ParsedRoute {
   return {
     kind: "issues",
-    threadId: taskId,
+    taskId,
     page: options.page ?? 1,
     number: options.number ?? null,
   };
@@ -1385,7 +1383,7 @@ function githubPullsRoute(
 ): ParsedRoute {
   return {
     kind: "pulls",
-    threadId: taskId,
+    taskId,
     page: options.page ?? 1,
     number: options.number ?? null,
     files: Boolean(options.files),

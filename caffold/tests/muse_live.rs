@@ -246,7 +246,7 @@ async fn one_pending_approval_survives_replacement_and_only_authorizes_its_task(
         .await
         .unwrap();
 
-    let a = first["detail"]["threadId"]
+    let a = first["detail"]["taskId"]
         .as_str()
         .unwrap_or_else(|| panic!("create A: {first}"));
     let second = app
@@ -262,7 +262,7 @@ async fn one_pending_approval_survives_replacement_and_only_authorizes_its_task(
         .await
         .unwrap();
 
-    let b = second["detail"]["threadId"].as_str().unwrap();
+    let b = second["detail"]["taskId"].as_str().unwrap();
     let receipt = app
         .post(
             &format!("/api/tasks/{a}/prompts"),
@@ -346,7 +346,7 @@ async fn one_pending_approval_survives_replacement_and_only_authorizes_its_task(
         .await
         .unwrap();
 
-    let child = fork["detail"]["threadId"]
+    let child = fork["detail"]["taskId"]
         .as_str()
         .unwrap_or_else(|| panic!("fork: {fork}"));
     assert_ne!(child, a);
@@ -374,7 +374,7 @@ async fn one_pending_approval_survives_replacement_and_only_authorizes_its_task(
     app.replace().await;
 
     let deleted = app.delete(&format!("/api/tasks/{a}")).await.unwrap();
-    assert_eq!(deleted["threadId"], a, "{deleted}");
+    assert_eq!(deleted["taskId"], a, "{deleted}");
     assert!(!log.exists());
     assert!(!binding_path.exists());
     let empty = app
@@ -387,7 +387,7 @@ async fn one_pending_approval_survives_replacement_and_only_authorizes_its_task(
         .await
         .unwrap();
 
-    let idle = empty["detail"]["threadId"].as_str().unwrap();
+    let idle = empty["detail"]["taskId"].as_str().unwrap();
     app.stop_backend().await;
     drop(host);
     let _restarted = listen(temp.path(), true).await;
@@ -544,7 +544,7 @@ async fn an_external_cli_conversation_stays_independent_of_its_fork() {
     let _host = start_daemon(temp.path(), trusted).await;
     app.spawn().await;
     let fork = app.post("/api/task-forks", request).await.unwrap();
-    let child = fork["detail"]["threadId"]
+    let child = fork["detail"]["taskId"]
         .as_str()
         .unwrap_or_else(|| panic!("{fork}"));
 
@@ -585,7 +585,7 @@ async fn an_external_cli_conversation_stays_independent_of_its_fork() {
     assert!(archived.get("error").is_none(), "{archived}");
     let deleted = app.delete(&format!("/api/tasks/{child}")).await.unwrap();
 
-    assert_eq!(deleted["threadId"], child, "{deleted}");
+    assert_eq!(deleted["taskId"], child, "{deleted}");
     assert!(!bindings.join(format!("{child}.json")).exists());
     let original = app.post("/api/task-forks/preview", lookup).await.unwrap();
     assert_eq!(original["status"]["type"], "notLoaded", "{original}");
@@ -621,7 +621,7 @@ async fn isolation_continues_once_in_the_managed_checkout() {
         .await
         .unwrap();
 
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     let task = app.task(id);
     let receipt = app
         .post(
@@ -752,7 +752,7 @@ async fn isolation_continues_once_in_the_managed_checkout() {
         .await
         .unwrap();
 
-    let next = handoff["detail"]["threadId"]
+    let next = handoff["detail"]["taskId"]
         .as_str()
         .unwrap_or_else(|| panic!("{handoff}"));
     assert_eq!(handoff["detail"]["task"]["cwd"], detail["task"]["cwd"]);
@@ -839,7 +839,7 @@ async fn isolation_continues_once_in_the_managed_checkout() {
         .await
         .unwrap();
 
-    assert_eq!(archived["threadId"], next, "{archived}");
+    assert_eq!(archived["taskId"], next, "{archived}");
     assert!(!cwd.exists());
 }
 
@@ -870,7 +870,7 @@ async fn a_running_model_call_survives_both_kinds_of_backend_replacement() {
         .await
         .unwrap();
 
-    let id = created["detail"]["threadId"].as_str().unwrap();
+    let id = created["detail"]["taskId"].as_str().unwrap();
     let task = app.task(id);
     let receipt = app
         .post(
@@ -944,7 +944,7 @@ async fn a_bot_keeps_its_own_tools_alongside_a_task_after_restart() {
             json!({"provider": "muse", "cwd":"notes", "titleSource":"Task", "permissionMode":":ask-me"}),
         )
         .await.unwrap();
-    let task_id = created["detail"]["threadId"].as_str().unwrap();
+    let task_id = created["detail"]["taskId"].as_str().unwrap();
     let created = app
         .post(
             "/api/bots",
@@ -952,7 +952,7 @@ async fn a_bot_keeps_its_own_tools_alongside_a_task_after_restart() {
         )
         .await
         .unwrap();
-    let thread = created["detail"]["threadId"]
+    let thread = created["detail"]["taskId"]
         .as_str()
         .unwrap_or_else(|| panic!("create bot: {created}"));
     let bot_id = created["detail"]["task"]["botId"].as_str().unwrap();
@@ -1021,7 +1021,7 @@ async fn a_catalog_update_preserves_the_native_session_and_its_http_tool_binding
         )
         .await
         .unwrap();
-    let id = created["detail"]["threadId"]
+    let id = created["detail"]["taskId"]
         .as_str()
         .unwrap_or_else(|| panic!("creating the catalog test Task failed: {created}"));
 
@@ -1142,7 +1142,7 @@ async fn a_single_live_ember_prompt_rejoins_its_original_turn() {
         .await
         .unwrap();
 
-    let id = created["detail"]["threadId"]
+    let id = created["detail"]["taskId"]
         .as_str()
         .unwrap_or_else(|| panic!("creation failed: {}", created["error"]));
     assert_eq!(created["detail"]["model"], "muse-ember-1.1");

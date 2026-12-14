@@ -71,8 +71,8 @@ function note(id, overrides = {}) {
     location: treeLocation(summary.directoryId),
     createdAtMs: 1_000,
     updatedAtMs: summary.updatedAtMs,
-    createdBy: { threadId: "task-writer", state: "active", displayName: "Write storage notes" },
-    updatedBy: { threadId: "task-writer", state: "active", displayName: "Write storage notes" },
+    createdBy: { taskId: "task-writer", state: "active", displayName: "Write storage notes" },
+    updatedBy: { taskId: "task-writer", state: "active", displayName: "Write storage notes" },
     ...overrides,
   };
 }
@@ -81,7 +81,7 @@ const NOTES = {
   inbox: note("inbox"),
   storage: note("storage", {
     content: "# Storage\n\nKeep **one** current copy.\n",
-    updatedBy: { threadId: "task-gone", state: "deleted" },
+    updatedBy: { taskId: "task-gone", state: "deleted" },
   }),
   history: note("history", {
     content: `# ${LONG_NOTE_NAME}\n\n${"A long paragraph about the store. ".repeat(40)}\n`,
@@ -407,7 +407,7 @@ test("a Note links to its bot author and the Task that edited it", { tag: "@serv
     notes: {
       ...NOTES,
       inbox: note("inbox", {
-        createdBy: { threadId: "bot-conversation", state: "active", botId: "bot-author", displayName: "📡 Release checks" },
+        createdBy: { taskId: "bot-conversation", state: "active", botId: "bot-author", displayName: "📡 Release checks" },
       }),
     },
   });
@@ -426,7 +426,7 @@ test("an archived Task that wrote a Note is named without a link", { tag: "@serv
     notes: {
       ...NOTES,
       inbox: note("inbox", {
-        createdBy: { threadId: "task-archived", state: "archived", displayName: "Draft the inbox" },
+        createdBy: { taskId: "task-archived", state: "archived", displayName: "Draft the inbox" },
       }),
     },
   });

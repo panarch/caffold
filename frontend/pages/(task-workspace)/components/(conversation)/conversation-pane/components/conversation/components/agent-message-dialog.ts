@@ -32,7 +32,7 @@ type AgentMessage = Omit<AgentMessageIntentDetail, "type">;
 @customElement("caffold-agent-message-dialog")
 export class CaffoldAgentMessageDialog extends CaffoldElement {
   @property({ attribute: false })
-  accessor threadId = "";
+  accessor taskId = "";
   @state()
   private accessor agentMessage: AgentMessage | null = null;
   @state()
@@ -131,7 +131,7 @@ export class CaffoldAgentMessageDialog extends CaffoldElement {
       const fromTaskId =
         "fromTaskId" in sentByAgent ? sentByAgent.fromTaskId : null;
       subheading = message(replyTo ? copy.taskReply : copy.taskRequest);
-      const sender = this.sender?.threadId === fromTaskId ? this.sender : null;
+      const sender = this.sender?.taskId === fromTaskId ? this.sender : null;
       let senderValue: unknown = html`<code dir="ltr">${fromTaskId}</code>`;
       if (botId) {
         senderValue = html`<a ${this.hints.link({ id: "sending-bot", label: botId, action: ACTION_HINT_ACTION.LINK_OPEN })} href=${`/bots/${encodeURIComponent(botId)}`}><code dir="ltr">${botId}</code></a>`;
@@ -148,7 +148,7 @@ export class CaffoldAgentMessageDialog extends CaffoldElement {
             label: sender.displayName,
             action: ACTION_HINT_ACTION.LINK_OPEN,
           })}
-          href=${`/${sender.botId ? "bots" : "tasks"}/${encodeURIComponent(sender.botId ?? sender.threadId)}`}
+          href=${`/${sender.botId ? "bots" : "tasks"}/${encodeURIComponent(sender.botId ?? sender.taskId)}`}
         >${sender.displayName}</a>`;
       }
       details = html`<div data-agent-message-field="sending-task">
@@ -189,8 +189,8 @@ export class CaffoldAgentMessageDialog extends CaffoldElement {
       .subheading=${subheading}
       .closeLabel=${message(isBrowser ? copy.close : copy.closeAgentMessage)}
       .keyboardId=${
-        this.threadId
-          ? `task-agent-message:${encodeURIComponent(this.threadId)}`
+        this.taskId
+          ? `task-agent-message:${encodeURIComponent(this.taskId)}`
           : "task-agent-message"
       }
     >

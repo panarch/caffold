@@ -4,10 +4,10 @@ import test from "node:test";
 import { taskDetailId } from "../task-identity.js";
 import { groupTasksByRepository, mergeTaskListPage, sortTasksByRecency, upsertTask } from "./task-list-model.js";
 
-function task(threadId, recencyMs, overrides = {}) {
+function task(taskId, recencyMs, overrides = {}) {
   return {
-    threadId,
-    title: threadId,
+    taskId,
+    title: taskId,
     cwdPath: "workspace/project",
     recencyMs,
     ...overrides,
@@ -22,8 +22,8 @@ test("incoming canonical list records replace cached page records by task ID", (
   const merged = mergeTaskListPage([stale, other], [canonical]);
 
   assert.equal(merged.length, 2);
-  assert.equal(merged.find(({ threadId }) => threadId === "thread-1").title, "Canonical");
-  assert.deepEqual(sortTasksByRecency(merged).map(({ threadId }) => threadId), [
+  assert.equal(merged.find(({ taskId }) => taskId === "thread-1").title, "Canonical");
+  assert.deepEqual(sortTasksByRecency(merged).map(({ taskId }) => taskId), [
     "thread-2",
     "thread-1",
   ]);
@@ -55,11 +55,11 @@ test("repository grouping sorts groups and tasks by canonical recency", () => {
     "repository:workspace/repository",
     "cwd:workspace/project",
   ]);
-  assert.deepEqual(grouped[0].tasks.map(({ threadId }) => threadId), [
+  assert.deepEqual(grouped[0].tasks.map(({ taskId }) => taskId), [
     "repo-new",
     "repo-old",
   ]);
-  assert.deepEqual(grouped[1].tasks.map(({ threadId }) => threadId), [
+  assert.deepEqual(grouped[1].tasks.map(({ taskId }) => taskId), [
     "cwd-new",
     "cwd-old",
   ]);
@@ -69,9 +69,9 @@ test("upsert and detail identity use canonical task IDs", () => {
   const next = task("thread-1", 20, { title: "Next" });
   const tasks = upsertTask([task("thread-1", 10), task("thread-2", 5)], next);
 
-  assert.deepEqual(tasks.map(({ threadId }) => threadId), ["thread-1", "thread-2"]);
+  assert.deepEqual(tasks.map(({ taskId }) => taskId), ["thread-1", "thread-2"]);
   assert.equal(tasks[0].title, "Next");
-  assert.equal(taskDetailId({ threadId: "detail-thread", task: next }), "detail-thread");
+  assert.equal(taskDetailId({ taskId: "detail-thread", task: next }), "detail-thread");
 });
 
 test("archived worktrees group by their recorded repository after their directories are removed", () => {
@@ -88,7 +88,7 @@ test("archived worktrees group by their recorded repository after their director
   ]);
 
   assert.deepEqual(groups.map(({ key, label, rootPath, repository, tasks }) => ({
-    key, label, rootPath, repository, tasks: tasks.map(({ threadId }) => threadId),
+    key, label, rootPath, repository, tasks: tasks.map(({ taskId }) => taskId),
   })), [
     { key: "repository:projects/alpha", label: "alpha", rootPath: "projects/alpha", repository: true, tasks: ["alpha-new", "alpha-old"] },
     { key: "repository:projects/beta", label: "beta", rootPath: "projects/beta", repository: true, tasks: ["beta"] },

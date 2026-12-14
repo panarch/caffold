@@ -637,9 +637,9 @@ export class CaffoldDetailLayout extends CaffoldElement {
   private browserAccepted(
     event: HTMLElementEventMap["caffold:browser-request-accepted"],
   ) {
-    const { threadId: taskId, requestId } = event.detail;
+    const { taskId, requestId } = event.detail;
     if (
-      this.subject.browserRoute?.threadId !== taskId ||
+      this.subject.browserRoute?.taskId !== taskId ||
       this.subject.browserRoute.request !== requestId
     )
       return;
@@ -648,7 +648,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
         bubbles: true,
         composed: true,
         detail: {
-          route: { kind: "tasks", threadId: taskId, browser: true },
+          route: { kind: "tasks", taskId, browser: true },
           correction: true,
         },
       }),

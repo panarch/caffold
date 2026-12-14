@@ -40,7 +40,7 @@ async fn installed_cli_keeps_a_named_empty_task_across_backend_replacement() {
         )
         .await
         .unwrap();
-    let task = created["detail"]["threadId"].as_str().expect("named Task");
+    let task = created["detail"]["taskId"].as_str().expect("named Task");
 
     let binding = native.path().join("session-state");
     let sessions = || {
@@ -56,7 +56,7 @@ async fn installed_cli_keeps_a_named_empty_task_across_backend_replacement() {
 
     server.replace().await;
     let detail = server.get(&format!("/api/tasks/{task}")).await.unwrap();
-    assert_eq!(detail["threadId"], task);
+    assert_eq!(detail["taskId"], task);
     assert_eq!(detail["provider"], "copilot");
     assert_eq!(sessions(), before);
 
@@ -71,7 +71,7 @@ async fn installed_cli_keeps_a_named_empty_task_across_backend_replacement() {
             .as_array()
             .expect("archived list")
             .iter()
-            .any(|row| row["threadId"] == task && row["conversationAvailable"] == true)
+            .any(|row| row["taskId"] == task && row["conversationAvailable"] == true)
     );
 
     let restored = server
@@ -121,7 +121,7 @@ async fn explicit_restart_replaces_the_copilot_runner_and_preserves_cold_task_hi
         )
         .await
         .unwrap();
-    let task = created["detail"]["threadId"].as_str().unwrap();
+    let task = created["detail"]["taskId"].as_str().unwrap();
     let before = server.get("/api/copilot/status").await.unwrap();
     let pid = before["runtime"]["pid"].as_u64().unwrap();
     assert_eq!(before["runtime"]["sessions"], 1);
@@ -148,7 +148,7 @@ async fn explicit_restart_replaces_the_copilot_runner_and_preserves_cold_task_hi
     );
 
     let detail = server.get(&format!("/api/tasks/{task}")).await.unwrap();
-    assert_eq!(detail["threadId"], task);
+    assert_eq!(detail["taskId"], task);
     assert_eq!(detail["task"]["threadStatus"]["type"], "idle");
     assert!(
         std::fs::read_to_string(journal)
@@ -179,7 +179,7 @@ async fn a_task_whose_adapter_exited_reopens_with_a_new_adapter() {
         )
         .await
         .unwrap();
-    let task = created["detail"]["threadId"].as_str().unwrap();
+    let task = created["detail"]["taskId"].as_str().unwrap();
     let held = server.copilot_sessions();
     let exited = held["sessions"][0]["pid"].as_i64().expect("adapter") as i32;
     std::process::Command::new("kill")
@@ -199,7 +199,7 @@ async fn a_task_whose_adapter_exited_reopens_with_a_new_adapter() {
         assert!(Instant::now() < deadline, "{detail} {held}");
         tokio::time::sleep(Duration::from_millis(500)).await;
     };
-    assert_eq!(detail["threadId"], task, "{detail}");
+    assert_eq!(detail["taskId"], task, "{detail}");
     assert_eq!(detail["task"]["threadStatus"]["type"], "idle", "{detail}");
 }
 
@@ -225,7 +225,7 @@ async fn native_fork_preview_and_creation_use_the_same_managed_session() {
         )
         .await
         .unwrap();
-    let task = created["detail"]["threadId"]
+    let task = created["detail"]["taskId"]
         .as_str()
         .expect("managed source");
     let section = created["activeTopPlacement"]["section"]["id"]
@@ -277,7 +277,7 @@ async fn native_fork_preview_and_creation_use_the_same_managed_session() {
         )
         .await
         .unwrap();
-    let child = fork["detail"]["threadId"]
+    let child = fork["detail"]["taskId"]
         .as_str()
         .unwrap_or_else(|| panic!("Copilot fork failed: {fork}"));
     assert_ne!(child, task);
@@ -311,7 +311,7 @@ async fn native_fork_preview_and_creation_use_the_same_managed_session() {
         .await
         .unwrap();
     assert_ne!(
-        fork["detail"]["threadId"]
+        fork["detail"]["taskId"]
             .as_str()
             .unwrap_or_else(|| panic!("Copilot fork of archived source failed: {fork}")),
         task
@@ -322,6 +322,6 @@ async fn native_fork_preview_and_creation_use_the_same_managed_session() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|row| row["threadId"] == task)
+            .any(|row| row["taskId"] == task)
     );
 }

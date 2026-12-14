@@ -7,7 +7,7 @@ export async function openCompletedTaskForReview(page, options = {}) {
   options.configureReview?.(reviewScenario);
   const taskScenario = await installTaskLoopFixture(page);
   await taskScenario.seedCompletedTask();
-  await page.goto(`/tasks/${taskScenario.threadId}`);
+  await page.goto(`/tasks/${taskScenario.taskId}`);
   return {
     reviewScenario,
     taskScenario,

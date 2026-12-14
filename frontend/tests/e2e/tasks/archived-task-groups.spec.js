@@ -9,13 +9,13 @@ test("groups removed worktrees under their recorded repository in Archived", { t
   await installBrowserDefaults(page);
   await installEventSourceMock(page);
   await mockAgentModels(page);
-  const archivedTask = (threadId, title, repositoryPath) => ({
-    threadId,
+  const archivedTask = (taskId, title, repositoryPath) => ({
+    taskId,
     title,
     conversationAvailable: true,
-    cwd: `/caffold/worktrees/${threadId}`,
+    cwd: `/caffold/worktrees/${taskId}`,
     cwdPath: null,
-    relativeCwd: `/caffold/worktrees/${threadId}`,
+    relativeCwd: `/caffold/worktrees/${taskId}`,
     worktree: null,
     repositoryPath,
     createdMs: 1,

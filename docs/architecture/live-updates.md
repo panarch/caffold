@@ -19,7 +19,7 @@ the complete desired logical subscription snapshot to
   "controlRevision": 4,
   "taskList": { "generation": 1 },
   "botList": { "generation": 2 },
-  "taskDetail": { "generation": 3, "threadId": "thread-id" },
+  "taskDetail": { "generation": 3, "taskId": "task-id" },
   "watches": [
     {
       "subscriptionId": "watch-1",
@@ -92,7 +92,7 @@ The first visit to Bots subscribes to `bot-list`. This subscription can coexist
 with `task-list` and remains open when another workspace tab is selected.
 Its generation is independent. A `bot-list-snapshot` carries the ordered rows
 returned by `GET /api/bots`. Each row includes the public `botId` and the
-conversation's `threadId`. Membership and order come from the store. The
+underlying Task's `taskId`. Membership and order come from the store. The
 server observes changes before the first read, coalesces refreshes and
 publishes only changed snapshots. It omits Bot rows from Task List events.
 
@@ -153,7 +153,7 @@ it as that history's `task-sync` again, with reason `task-seen`.
 
 All drivers implement steering; Task state has no separate steering capability.
 Prompt HTTP responses carry
-`threadId`, `turnId`, `userMessageId`, the steer result, and the session
+`taskId`, `turnId`, `userMessageId`, the steer result, and the session
 `revision` that recorded the prompt, null when the agent's connection changed
 first. The browser uses that exact accepted identity to hand its optimistic
 message to the ordinary conversation projection, and the revision to tell when

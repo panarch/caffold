@@ -32,7 +32,7 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
     workspace.adoptedStyleSheets = [(await import("/assets/pages/(task-workspace)/layout.css.js")).default];
     workspace.append(taskRow);
     taskRow.setSnapshot({
-      task: { threadId: "example", title: "Example", worktree: true,
+      task: { taskId: "example", title: "Example", worktree: true,
         lastCompletedMs: Date.now() - 11 * 30 * 86400000 },
       taskOperations: { blocked: false }, selectedTaskId: "",
       reorderMode: false, reorderable: false, pending: false,

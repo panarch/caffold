@@ -110,7 +110,7 @@ async function openDocument(page, testInfo, view = "preview", { beforeOpen } = {
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
   await beforeOpen?.();
   await page.goto(
-    `/tasks/${taskScenario.threadId}/review?nav=files&view=${view}` +
+    `/tasks/${taskScenario.taskId}/review?nav=files&view=${view}` +
       `&file=${encodeURIComponent(documentRoute(testInfo))}`,
   );
   return { taskScenario, taskReview };
@@ -161,7 +161,7 @@ test("renders a Word document as the only representation its file supports", { t
   // Preview.
   const { taskScenario, taskReview } = await openDocument(page, testInfo, "source");
   await expect(page).toHaveURL(
-    `/tasks/${taskScenario.threadId}/review?nav=files&view=preview` +
+    `/tasks/${taskScenario.taskId}/review?nav=files&view=preview` +
       `&file=${encodeURIComponent(documentRoute(testInfo))}`,
   );
   await expect(taskReview.getByRole("button", { name: "Source", exact: true }))

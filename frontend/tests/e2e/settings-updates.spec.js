@@ -489,7 +489,7 @@ test("starts an update Task from About in the update directory", { tag: ["@deskt
   const earlier = {
     ...taskDetailFixture().task,
     id: "thread-earlier-update",
-    threadId: "thread-earlier-update",
+    taskId: "thread-earlier-update",
     title: "Update Caffold to 0.18.2",
     cwd: UPDATE_DIRECTORY,
     cwdPath: UPDATE_DIRECTORY,
@@ -503,11 +503,11 @@ test("starts an update Task from About in the update directory", { tag: ["@deskt
   };
   const created = {
     ...taskDetailFixture(),
-    threadId: "thread-update",
+    taskId: "thread-update",
     task: {
       ...taskDetailFixture().task,
       id: "thread-update",
-      threadId: "thread-update",
+      taskId: "thread-update",
       title: "Update Caffold to 0.18.3",
       cwd: UPDATE_DIRECTORY,
       cwdPath: UPDATE_DIRECTORY,
@@ -533,7 +533,7 @@ test("starts an update Task from About in the update directory", { tag: ["@deskt
     prompts.push(route.request().postDataJSON());
     return route.fulfill({
       json: {
-        threadId: "thread-update",
+        taskId: "thread-update",
         turnId: "turn-update",
         userMessageId: "message-update",
         steered: false,

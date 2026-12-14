@@ -18,7 +18,7 @@ const TRANSITIONS: Record<Phase, Partial<Record<InterruptEvent, Phase>>> = {
 };
 
 interface InterruptRequest {
-  readonly threadId: string;
+  readonly taskId: string;
   readonly turnId: string | null;
 }
 
@@ -53,7 +53,7 @@ export class TurnInterrupt {
       return null;
     }
     const request: InterruptRequest = {
-      threadId: taskId,
+      taskId,
       turnId: task?.activeTurn?.id ?? null,
     };
     if (!this.transition("stop", request)) return null;
@@ -63,7 +63,7 @@ export class TurnInterrupt {
 
   observe(task: Task | null | undefined, continuationPending = false) {
     const { target } = this.state;
-    if (!target || !task || taskIdOf(task) !== target.threadId) return;
+    if (!target || !task || taskIdOf(task) !== target.taskId) return;
     // Working without a named turn is itself stoppable, e.g. a background agent.
     const status = taskThreadStatusType(task);
     if (

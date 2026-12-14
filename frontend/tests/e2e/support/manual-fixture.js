@@ -23,14 +23,14 @@ const HEAD_SHA = "5d0c1e7a9b3f4c2d8e6a1b0c9d8e7f6a5b4c3d2e";
 
 export const MANUAL_TASKS = {
   darkTheme: manualTask({
-    threadId: "019d7a2c-5e41-7b90-a3f2-6c1e8d4b2f07",
+    taskId: "019d7a2c-5e41-7b90-a3f2-6c1e8d4b2f07",
     title: "Add a dark theme to Settings",
     worktree: managedWorktree("9f2c41d0-7a3e-4b19-8c52-d06e1f4a8b37", "dark-theme"),
     finishedAgoMs: 3 * 60_000,
     state: canonicalTaskState("idle", { latestTurnStatus: "completed" }),
   }),
   flakyCheckout: manualTask({
-    threadId: "019d7a31-0c8e-7d25-b6a4-93f0e2c7d518",
+    taskId: "019d7a31-0c8e-7d25-b6a4-93f0e2c7d518",
     title: "Fix the flaky checkout test",
     worktree: managedWorktree("4b7e90a2-1c5d-4f86-a3b0-e92d7c615f08", "fix/flaky-checkout"),
     finishedAgoMs: 26 * 60_000,
@@ -42,7 +42,7 @@ export const MANUAL_TASKS = {
     }),
   }),
   uploadsReview: manualTask({
-    threadId: "019d7a18-b2f6-7c03-8e59-4a7d1c0f6e92",
+    taskId: "019d7a18-b2f6-7c03-8e59-4a7d1c0f6e92",
     title: "Review PR #214: resumable uploads",
     worktree: managedWorktree("c13d58ee-6f20-4a9b-b7e4-3d1c8a05f962", "review/resumable-uploads"),
     finishedAgoMs: 41 * 60_000,
@@ -50,7 +50,7 @@ export const MANUAL_TASKS = {
     unseen: true,
   }),
   pagination: manualTask({
-    threadId: "019d79f4-6a1d-7e8b-9c30-d5b2a8e4f716",
+    taskId: "019d79f4-6a1d-7e8b-9c30-d5b2a8e4f716",
     title: "Paginate the photos endpoint",
     worktree: {
       rootPath: API_REPOSITORY,
@@ -64,7 +64,7 @@ export const MANUAL_TASKS = {
     state: canonicalTaskState("idle", { latestTurnStatus: "completed" }),
   }),
   announcement: manualTask({
-    threadId: "019d7812-3e9b-7a46-b1d8-0f6c5a2e9d43",
+    taskId: "019d7812-3e9b-7a46-b1d8-0f6c5a2e9d43",
     title: "Draft the launch announcement",
     worktree: null,
     cwd: NOTES_FOLDER,
@@ -76,7 +76,7 @@ export const MANUAL_TASKS = {
 // The checkout Task as it looks before it asks for approval: still working,
 // with a prompt the person sent into the running turn.
 const RUNNING_CHECKOUT = manualTask({
-  threadId: MANUAL_TASKS.flakyCheckout.threadId,
+  taskId: MANUAL_TASKS.flakyCheckout.taskId,
   title: MANUAL_TASKS.flakyCheckout.title,
   worktree: MANUAL_TASKS.flakyCheckout.worktree,
   finishedAgoMs: 26 * 60_000,
@@ -91,19 +91,19 @@ export const MANUAL_SECTION_ID = "section-lumen";
 
 const ARCHIVED_TASKS = [
   {
-    threadId: "019d6f0b-8d42-7e19-a6c5-2b90f3e7d184",
+    taskId: "019d6f0b-8d42-7e19-a6c5-2b90f3e7d184",
     title: "Compress thumbnails on upload",
     cwd: REPOSITORY,
     finishedAgoMs: 3 * 24 * 60 * 60_000,
   },
   {
-    threadId: "019d6c55-2f7a-7b63-9e04-c8d1a6f5b320",
+    taskId: "019d6c55-2f7a-7b63-9e04-c8d1a6f5b320",
     title: "Raise the API rate limits",
     cwd: API_REPOSITORY,
     finishedAgoMs: 5 * 24 * 60 * 60_000,
   },
-].map(({ threadId, title, cwd, finishedAgoMs }) => ({
-  threadId, title, cwd, cwdPath: cwd, relativeCwd: "", worktree: null,
+].map(({ taskId, title, cwd, finishedAgoMs }) => ({
+  taskId, title, cwd, cwdPath: cwd, relativeCwd: "", worktree: null,
   conversationAvailable: true, repositoryPath: null,
   createdMs: MANUAL_NOW - finishedAgoMs - 20 * 60_000,
   updatedMs: MANUAL_NOW - finishedAgoMs,
@@ -275,15 +275,15 @@ export async function installManualTasks(page, { runningCheckout = false } = {})
   const checkout = runningCheckout ? RUNNING_CHECKOUT : MANUAL_TASKS.flakyCheckout;
   const sections = manualSections(checkout);
   const details = {
-    [MANUAL_TASKS.darkTheme.threadId]: darkThemeDetail(),
-    [checkout.threadId]: runningCheckout ? runningCheckoutDetail() : flakyCheckoutDetail(),
-    [MANUAL_TASKS.uploadsReview.threadId]: uploadsReviewDetail(),
-    [MANUAL_TASKS.pagination.threadId]: paginationDetail(),
-    [MANUAL_TASKS.announcement.threadId]: emptyDetail(MANUAL_TASKS.announcement),
+    [MANUAL_TASKS.darkTheme.taskId]: darkThemeDetail(),
+    [checkout.taskId]: runningCheckout ? runningCheckoutDetail() : flakyCheckoutDetail(),
+    [MANUAL_TASKS.uploadsReview.taskId]: uploadsReviewDetail(),
+    [MANUAL_TASKS.pagination.taskId]: paginationDetail(),
+    [MANUAL_TASKS.announcement.taskId]: emptyDetail(MANUAL_TASKS.announcement),
   };
   await page.exposeFunction(
     "__caffoldManualDetailBootstrap",
-    (threadId) => details[threadId] ?? null,
+    (taskId) => details[taskId] ?? null,
   );
   await installEventSourceMock(page, {
     autoOpen: true,
@@ -304,20 +304,20 @@ export async function installManualTasks(page, { runningCheckout = false } = {})
     route.fulfill({ json: { tasks: ARCHIVED_TASKS, nextCursor: null } }),
   );
   await page.route(/\/api\/tasks\/(?!archived(?:[/?]|$))([^/?]+)(?:\?|$)/, (route) => {
-    const threadId = decodeURIComponent(
+    const taskId = decodeURIComponent(
       new URL(route.request().url()).pathname.split("/").at(-1),
     );
-    const detail = details[threadId];
+    const detail = details[taskId];
     return detail
       ? route.fulfill({ json: detail })
       : route.fulfill({ status: 404, json: { error: { code: "not_found" } } });
   });
   // Opening an unseen Task marks it seen, as the server does for a Task it has.
   await page.route(/\/api\/tasks\/([^/?]+)\/seen(?:\?|$)/, (route) => {
-    const threadId = decodeURIComponent(
+    const taskId = decodeURIComponent(
       new URL(route.request().url()).pathname.split("/").at(-2),
     );
-    const task = details[threadId]?.task;
+    const task = details[taskId]?.task;
     return task
       ? route.fulfill({ json: { ...task, unseen: false } })
       : route.fulfill({ status: 404, json: { error: { code: "task_not_found" } } });
@@ -848,12 +848,12 @@ export const MANUAL_DECISION_MODEL_RULES = [
   "Ask me before anything that pushes to a remote or publishes a package.",
 ].join("\n");
 
-function manualTask({ threadId, title, worktree, cwd, finishedAgoMs, state, unseen = false }) {
+function manualTask({ taskId, title, worktree, cwd, finishedAgoMs, state, unseen = false }) {
   const finishedMs = MANUAL_NOW - finishedAgoMs;
   const root = worktree?.rootPath ?? cwd;
   return {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...state,
     title,
     preview: title,
@@ -949,8 +949,8 @@ function manualCodexStatus() {
 
 function detailFor(task, overrides = {}) {
   return {
-    workspaceAccess: { mode: "readWrite", ownerTaskId: task.threadId },
-    threadId: task.threadId,
+    workspaceAccess: { mode: "readWrite", ownerTaskId: task.taskId },
+    taskId: task.taskId,
     provider: "codex",
     syncState: "ready",
     revision: 3,
@@ -975,8 +975,8 @@ function emptyDetail(task) {
   return detailFor(task);
 }
 
-function event(threadId, anchorMs, id, type, summary, payload) {
-  return { id, threadId, type, summary, payload, position: { anchorMs, index: 0 } };
+function event(taskId, anchorMs, id, type, summary, payload) {
+  return { id, taskId, type, summary, payload, position: { anchorMs, index: 0 } };
 }
 
 function darkThemeDetail() {
@@ -986,20 +986,20 @@ function darkThemeDetail() {
   const at = (seconds) => start + seconds * 1000;
   return detailFor(task, {
     events: [
-      event(task.threadId, at(0), "dark-theme-prompt", "user_message", "User prompt", {
+      event(task.taskId, at(0), "dark-theme-prompt", "user_message", "User prompt", {
         turnId,
         text:
           "Add a dark theme to the Settings page. Follow the system setting by default, " +
           "let people override it, and add tests.",
       }),
-      event(task.threadId, at(20), "dark-theme-progress", "assistant_message", "Assistant response", {
+      event(task.taskId, at(20), "dark-theme-progress", "assistant_message", "Assistant response", {
         turnId,
         phase: "progress",
         text:
           "I'll add a theme preference, apply it through the existing CSS variables, " +
           "and cover both the system default and an override in the settings tests.",
       }),
-      event(task.threadId, at(230), "dark-theme-tests", "command_execution", "Command completed", {
+      event(task.taskId, at(230), "dark-theme-tests", "command_execution", "Command completed", {
         turnId,
         itemId: "dark-theme-tests",
         command: "npm test -- settings",
@@ -1009,12 +1009,12 @@ function darkThemeDetail() {
         durationMs: 6_210,
         output: " ✓ tests/settings/theme.test.ts (6 tests)\n ✓ tests/settings/settings-page.test.ts (17 tests)\n\n Test Files  2 passed (2)\n      Tests  23 passed (23)",
       }),
-      event(task.threadId, at(250), "dark-theme-files", "file_change", "Files changed", {
+      event(task.taskId, at(250), "dark-theme-files", "file_change", "Files changed", {
         turnId,
         status: "completed",
         paths: WORKING_TREE_FILES.map((file) => file.path),
       }),
-      event(task.threadId, at(290), "dark-theme-answer", "assistant_message", "Assistant response", {
+      event(task.taskId, at(290), "dark-theme-answer", "assistant_message", "Assistant response", {
         turnId,
         phase: "final",
         text: [
@@ -1030,7 +1030,7 @@ function darkThemeDetail() {
           "Open **Working Tree** to review the four changed files.",
         ].join("\n"),
       }),
-      event(task.threadId, at(300), "dark-theme-complete", "turn_completed", "Turn completed", {
+      event(task.taskId, at(300), "dark-theme-complete", "turn_completed", "Turn completed", {
         turnId,
         status: "completed",
       }),
@@ -1058,29 +1058,29 @@ function paginationDetail() {
   return detailFor(task, {
     permissionMode: CAFFOLD_DECIDES,
     events: [
-      event(task.threadId, first.atMs, "pagination-prompt", "user_message", "User prompt", {
+      event(task.taskId, first.atMs, "pagination-prompt", "user_message", "User prompt", {
         turnId: "turn_manual_pagination_1",
         text: first.text,
       }),
-      event(task.threadId, first.atMs + 600_000, "pagination-first-answer", "assistant_message", "Assistant response", {
+      event(task.taskId, first.atMs + 600_000, "pagination-first-answer", "assistant_message", "Assistant response", {
         turnId: "turn_manual_pagination_1",
         phase: "final",
         text: "`GET /photos` now takes `cursor` and `limit` and returns `nextCursor`. One migration adds an index on `(created_at, id)`.",
       }),
-      event(task.threadId, first.atMs + 610_000, "pagination-first-complete", "turn_completed", "Turn completed", {
+      event(task.taskId, first.atMs + 610_000, "pagination-first-complete", "turn_completed", "Turn completed", {
         turnId: "turn_manual_pagination_1",
         status: "completed",
       }),
-      event(task.threadId, second.atMs, "pagination-steer", "user_message", "User prompt", {
+      event(task.taskId, second.atMs, "pagination-steer", "user_message", "User prompt", {
         turnId: "turn_manual_pagination_2",
         text: second.text,
       }),
-      event(task.threadId, task.updatedMs - 60_000, "pagination-second-answer", "assistant_message", "Assistant response", {
+      event(task.taskId, task.updatedMs - 60_000, "pagination-second-answer", "assistant_message", "Assistant response", {
         turnId: "turn_manual_pagination_2",
         phase: "final",
         text: "The migration applies cleanly after a reset, and the API tests pass.",
       }),
-      event(task.threadId, task.updatedMs, "pagination-second-complete", "turn_completed", "Turn completed", {
+      event(task.taskId, task.updatedMs, "pagination-second-complete", "turn_completed", "Turn completed", {
         turnId: "turn_manual_pagination_2",
         status: "completed",
       }),
@@ -1102,7 +1102,7 @@ function uploadsReviewDetail() {
   ].join("\n");
   return detailFor(task, {
     events: [
-      event(task.threadId, at(0), "uploads-prompt", "user_message", "User prompt", {
+      event(task.taskId, at(0), "uploads-prompt", "user_message", "User prompt", {
         turnId,
         text,
         content: [
@@ -1114,7 +1114,7 @@ function uploadsReviewDetail() {
           },
         ],
       }),
-      event(task.threadId, at(520), "uploads-answer", "assistant_message", "Assistant response", {
+      event(task.taskId, at(520), "uploads-answer", "assistant_message", "Assistant response", {
         turnId,
         phase: "final",
         text: [
@@ -1125,7 +1125,7 @@ function uploadsReviewDetail() {
           "Treat `201` like `200` for the final chunk, and add a test for a file whose size is an exact multiple of the chunk size.",
         ].join("\n"),
       }),
-      event(task.threadId, at(540), "uploads-complete", "turn_completed", "Turn completed", {
+      event(task.taskId, at(540), "uploads-complete", "turn_completed", "Turn completed", {
         turnId,
         status: "completed",
       }),
@@ -1140,23 +1140,23 @@ function flakyCheckoutDetail() {
   const at = (seconds) => start + seconds * 1000;
   return detailFor(task, {
     events: [
-      event(task.threadId, at(0), "checkout-prompt", "user_message", "User prompt", {
+      event(task.taskId, at(0), "checkout-prompt", "user_message", "User prompt", {
         turnId,
         text: "The checkout test fails about one run in ten on CI. Find out why and fix it.",
       }),
-      event(task.threadId, at(40), "checkout-progress", "assistant_message", "Assistant response", {
+      event(task.taskId, at(40), "checkout-progress", "assistant_message", "Assistant response", {
         turnId,
         phase: "progress",
         text:
           "The test clicks **Pay** before the address form finishes validating. " +
           "It now waits for the validated state. I'd like to run it 20 times to confirm the flake is gone.",
       }),
-      event(task.threadId, at(55), "checkout-files", "file_change", "Files changed", {
+      event(task.taskId, at(55), "checkout-files", "file_change", "Files changed", {
         turnId,
         status: "completed",
         paths: ["tests/e2e/checkout.spec.ts"],
       }),
-      event(task.threadId, at(60), "approval_requested:checkout-repeat", "approval_requested", "Command approval requested", {
+      event(task.taskId, at(60), "approval_requested:checkout-repeat", "approval_requested", "Command approval requested", {
         turnId,
         itemId: "checkout-repeat",
         approvalId: "checkout-repeat",
@@ -1177,23 +1177,23 @@ function runningCheckoutDetail() {
   const at = (seconds) => start + seconds * 1000;
   return detailFor(task, {
     events: [
-      event(task.threadId, at(0), "checkout-prompt", "user_message", "User prompt", {
+      event(task.taskId, at(0), "checkout-prompt", "user_message", "User prompt", {
         turnId,
         text: "The checkout test fails about one run in ten on CI. Find out why and fix it.",
       }),
-      event(task.threadId, at(40), "checkout-progress", "assistant_message", "Assistant response", {
+      event(task.taskId, at(40), "checkout-progress", "assistant_message", "Assistant response", {
         turnId,
         phase: "progress",
         text:
           "The test clicks **Pay** before the address form finishes validating. " +
           "It now waits for the validated state; running it 20 times to confirm the flake is gone.",
       }),
-      event(task.threadId, at(55), "checkout-files", "file_change", "Files changed", {
+      event(task.taskId, at(55), "checkout-files", "file_change", "Files changed", {
         turnId,
         status: "completed",
         paths: ["tests/e2e/checkout.spec.ts"],
       }),
-      event(task.threadId, at(80), "checkout-steer", "user_message", "User prompt", {
+      event(task.taskId, at(80), "checkout-steer", "user_message", "User prompt", {
         turnId,
         text: "Run it in WebKit too before you finish.",
       }),
@@ -1660,8 +1660,8 @@ const NOTES = {
     location: [{ id: "dir-launch", name: "Launch" }],
     createdAtMs: MANUAL_NOW - 27 * 60 * 60_000,
     updatedAtMs: MANUAL_NOW - 26 * 60 * 60_000,
-    createdBy: { threadId: MANUAL_TASKS.announcement.threadId, state: "active", displayName: MANUAL_TASKS.announcement.title },
-    updatedBy: { threadId: MANUAL_TASKS.announcement.threadId, state: "active", displayName: MANUAL_TASKS.announcement.title },
+    createdBy: { taskId: MANUAL_TASKS.announcement.taskId, state: "active", displayName: MANUAL_TASKS.announcement.title },
+    updatedBy: { taskId: MANUAL_TASKS.announcement.taskId, state: "active", displayName: MANUAL_TASKS.announcement.title },
   },
   "note-release-checklist": {
     id: "note-release-checklist",
@@ -1670,8 +1670,8 @@ const NOTES = {
     location: [{ id: "dir-lumen", name: "Lumen" }],
     createdAtMs: MANUAL_NOW - 4 * 24 * 60 * 60_000,
     updatedAtMs: MANUAL_NOW - 3 * 24 * 60 * 60_000,
-    createdBy: { threadId: MANUAL_TASKS.darkTheme.threadId, state: "active", displayName: MANUAL_TASKS.darkTheme.title },
-    updatedBy: { threadId: MANUAL_TASKS.darkTheme.threadId, state: "active", displayName: MANUAL_TASKS.darkTheme.title },
+    createdBy: { taskId: MANUAL_TASKS.darkTheme.taskId, state: "active", displayName: MANUAL_TASKS.darkTheme.title },
+    updatedBy: { taskId: MANUAL_TASKS.darkTheme.taskId, state: "active", displayName: MANUAL_TASKS.darkTheme.title },
   },
   [MANUAL_NOTE_ID]: {
     id: MANUAL_NOTE_ID,
@@ -1699,8 +1699,8 @@ const NOTES = {
     ],
     createdAtMs: MANUAL_NOW - 3 * 24 * 60 * 60_000,
     updatedAtMs: MANUAL_NOW - 3 * 60_000,
-    createdBy: { threadId: MANUAL_TASKS.pagination.threadId, state: "active", displayName: MANUAL_TASKS.pagination.title },
-    updatedBy: { threadId: MANUAL_TASKS.darkTheme.threadId, state: "active", displayName: MANUAL_TASKS.darkTheme.title },
+    createdBy: { taskId: MANUAL_TASKS.pagination.taskId, state: "active", displayName: MANUAL_TASKS.pagination.title },
+    updatedBy: { taskId: MANUAL_TASKS.darkTheme.taskId, state: "active", displayName: MANUAL_TASKS.darkTheme.title },
   },
 };
 

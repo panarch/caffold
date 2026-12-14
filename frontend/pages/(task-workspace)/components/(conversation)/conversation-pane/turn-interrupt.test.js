@@ -4,18 +4,18 @@ import { TurnInterrupt } from "./turn-interrupt.js";
 
 test("only the open working Task can start Stop and only its request can finish it", () => {
   const stop = new TurnInterrupt();
-  const task = { threadId: "a", threadStatus: { type: "active" }, activeTurn: { id: "one" } };
+  const task = { taskId: "a", threadStatus: { type: "active" }, activeTurn: { id: "one" } };
   assert.equal(stop.start("", task), null);
   assert.equal(stop.start("a", null), null);
   assert.equal(stop.start("b", task), null);
   assert.equal(stop.start("a", { ...task, threadStatus: { type: "idle" } }), null);
   const request = stop.start("a", task);
-  assert.equal(request.threadId, "a");
+  assert.equal(request.taskId, "a");
   assert.equal(stop.loading, true);
   assert.equal(stop.start("a", task), null);
   stop.observe(null);
-  stop.observe({ threadId: "b", threadStatus: { type: "idle" } });
-  stop.observe({ threadId: "a", threadStatus: { type: "notLoaded" } });
+  stop.observe({ taskId: "b", threadStatus: { type: "idle" } });
+  stop.observe({ taskId: "a", threadStatus: { type: "notLoaded" } });
   stop.observe(task);
   assert.equal(stop.loading, true);
   assert.equal(stop.finish(request), "current");
@@ -26,7 +26,7 @@ test("only the open working Task can start Stop and only its request can finish 
 
 test("working without a turn ID keeps Stop pending and a failure available for retry", () => {
   const stop = new TurnInterrupt();
-  const work = { threadId: "a", threadStatus: { type: "active" }, activeTurn: null };
+  const work = { taskId: "a", threadStatus: { type: "active" }, activeTurn: null };
   const first = stop.start("a", work);
   stop.observe(work);
   assert.equal(stop.loading, true);
@@ -47,7 +47,7 @@ test("working without a turn ID keeps Stop pending and a failure available for r
 
 test("an ended turn can still return prompts while the next turn's Stop is pending", () => {
   const stop = new TurnInterrupt();
-  const task = { threadId: "a", threadStatus: { type: "active" }, activeTurn: { id: "one" } };
+  const task = { taskId: "a", threadStatus: { type: "active" }, activeTurn: { id: "one" } };
   const first = stop.start("a", task);
   const nextTurn = { ...task, activeTurn: { id: "two" } };
   stop.observe(nextTurn);
@@ -62,7 +62,7 @@ test("an ended turn can still return prompts while the next turn's Stop is pendi
 
 test("a failure after the work ended can report Task absence without reviving an inline error", () => {
   const stop = new TurnInterrupt();
-  const task = { threadId: "a", threadStatus: { type: "active" }, activeTurn: { id: "one" } };
+  const task = { taskId: "a", threadStatus: { type: "active" }, activeTurn: { id: "one" } };
   const request = stop.start("a", task);
   stop.observe({ ...task, threadStatus: { type: "idle" }, activeTurn: null });
   assert.equal(stop.loading, false);
@@ -74,7 +74,7 @@ test("a failure after the work ended can report Task absence without reviving an
 
 test("leaving after the turn ends retires the late reply even before another Stop", () => {
   const stop = new TurnInterrupt();
-  const task = { threadId: "a", threadStatus: { type: "active" }, activeTurn: { id: "one" } };
+  const task = { taskId: "a", threadStatus: { type: "active" }, activeTurn: { id: "one" } };
   const request = stop.start("a", task);
   stop.observe({ ...task, threadStatus: { type: "systemError" }, activeTurn: null });
   assert.equal(stop.loading, false);
@@ -84,7 +84,7 @@ test("leaving after the turn ends retires the late reply even before another Sto
 
 test("leaving retires all replies, even when the same Task opens again", () => {
   const stop = new TurnInterrupt();
-  const task = { threadId: "a", threadStatus: { type: "active" }, activeTurn: { id: "one" } };
+  const task = { taskId: "a", threadStatus: { type: "active" }, activeTurn: { id: "one" } };
   const first = stop.start("a", task);
   const nextTurn = { ...task, activeTurn: { id: "two" } };
   stop.observe(nextTurn);

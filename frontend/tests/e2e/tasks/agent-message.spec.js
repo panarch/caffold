@@ -11,7 +11,7 @@ import {
   mockAgentModels,
 } from "../support/task-fixtures.js";
 
-const threadId = "thread_agent_message";
+const taskId = "thread_agent_message";
 const senderId = "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d93";
 const requestId = "3f9c2a71-5b0e-4d8a-9c41-7e2b6d0f18a3";
 const repliedId = "b81d4e0a-27c3-4f6e-8a95-0c4d3e2f7a61";
@@ -363,7 +363,7 @@ test("the sending Task opens from the dialog, which closes as that Task does", {
   await routeSender(page, { state: "active", displayName: "Release check" });
   await page.route(new RegExp(`/api/tasks/${senderId}(?:\\?|$)`), (route) =>
     route.fulfill({
-      json: taskDetail({ ...completedTask(), id: senderId, threadId: senderId }, [], 1),
+      json: taskDetail({ ...completedTask(), id: senderId, taskId: senderId }, [], 1),
     }),
   );
   await openTask(page, [
@@ -570,7 +570,7 @@ function userMessage(itemId, text, payload = {}) {
 function finishedTurn(turnId, anchorMs, messages) {
   const event = (id, type, offset, payload) => ({
     id: `${turnId}:${id}`,
-    threadId,
+    taskId,
     type,
     summary: type.replaceAll("_", " "),
     payload: { turnId, ...payload },
@@ -604,15 +604,15 @@ async function routeSender(page, reference) {
   await page.route(/\/api\/tasks\/[^/]+\/reference$/, (route) => {
     const id = decodeURIComponent(new URL(route.request().url()).pathname.split("/")[3]);
     lookups.push(id);
-    route.fulfill({ json: { threadId: id, ...reference } });
+    route.fulfill({ json: { taskId: id, ...reference } });
   });
   return lookups;
 }
 
 function completedTask() {
   return {
-    id: threadId,
-    threadId,
+    id: taskId,
+    taskId,
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
     title: "Agent messages",
     preview: "Messages between Tasks",
@@ -630,7 +630,7 @@ function completedTask() {
 
 function taskDetail(task, events, revision) {
   return {
-    threadId: task.threadId,
+    taskId: task.taskId,
     syncState: "ready",
     revision,
     eventRevision: revision,
@@ -648,10 +648,10 @@ async function openTask(page, events) {
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
-  await page.route(new RegExp(`/api/tasks/${threadId}(?:\\?|$)`), (route) =>
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: taskDetail(task, events, 1) }),
   );
-  await page.goto(`/tasks/${threadId}`);
+  await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, taskDetail(task, events, 1));
 }
 

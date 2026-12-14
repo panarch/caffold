@@ -34,7 +34,7 @@ import styles from "./tool-call-dialog.css.js";
 @customElement("caffold-tool-call-dialog")
 export class CaffoldToolCallDialog extends CaffoldElement {
   @property({ attribute: false })
-  accessor threadId = "";
+  accessor taskId = "";
   @state()
   private accessor toolCall: TaskEvent | null = null;
   // Counts the times a call was opened, so each opening, of the same call
@@ -132,8 +132,8 @@ export class CaffoldToolCallDialog extends CaffoldElement {
       .subheading=${this.toolCall ? statusLabel : ""}
       .closeLabel=${message(copy.closeToolCallDetails)}
       .keyboardId=${
-        this.threadId
-          ? `task-tool-call:${encodeURIComponent(this.threadId)}`
+        this.taskId
+          ? `task-tool-call:${encodeURIComponent(this.taskId)}`
           : "task-tool-call"
       }
       data-tool-call-status=${this.toolCall ? status : nothing}

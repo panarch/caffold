@@ -16,7 +16,7 @@ export async function installTaskLoopFixture(
     fileLinks = [],
     holdCreateResponse = false,
     rejectCreateResponse = false,
-    threadId = "thread_12345678",
+    taskId = "thread_12345678",
   } = {},
 ) {
   const pageErrors = [];
@@ -120,7 +120,7 @@ export async function installTaskLoopFixture(
 
   const eventRecord = (id, type, summary, payload = null, offset = 0) => ({
     id,
-    threadId,
+    taskId,
     type,
     summary,
     payload,
@@ -130,7 +130,7 @@ export async function installTaskLoopFixture(
     const responseEvents = overrides.events ?? events;
     const eventIds = new Set(responseEvents.map((event) => event.id));
     return {
-      threadId,
+      taskId,
       syncState: "ready",
       revision: overrides.revision ?? 1,
       eventRevision:
@@ -148,8 +148,8 @@ export async function installTaskLoopFixture(
       pendingApprovals: [],
     };
   };
-  await page.exposeFunction("__caffoldTaskDetailBootstrap", (requestedThreadId) => {
-    if (!task || requestedThreadId !== threadId) {
+  await page.exposeFunction("__caffoldTaskDetailBootstrap", (requestedTaskId) => {
+    if (!task || requestedTaskId !== taskId) {
       return null;
     }
     return detailResponse({
@@ -198,7 +198,7 @@ export async function installTaskLoopFixture(
     const segments = url.pathname.split("/").filter(Boolean);
     const method = request.method();
 
-    if (segments[2] === threadId && segments[3] === "uploads") {
+    if (segments[2] === taskId && segments[3] === "uploads") {
       const folder = decodeURIComponent(segments[4]);
       if (method === "DELETE") {
         discardedUploads.push(folder);
@@ -232,8 +232,8 @@ export async function installTaskLoopFixture(
       expect(body).not.toHaveProperty("prompt");
       expect(body).not.toHaveProperty("images");
       const createdTask = {
-        id: threadId,
-        threadId,
+        id: taskId,
+        taskId,
         title: "Inspect the planner changes",
         preview: "Inspect the planner changes",
         cwd: contextPath,
@@ -281,7 +281,7 @@ export async function installTaskLoopFixture(
       });
     }
 
-    if (segments.length === 3 && segments[2] === threadId && method === "GET") {
+    if (segments.length === 3 && segments[2] === taskId && method === "GET") {
       taskDetailReadRequests += 1;
       return route.fulfill({
         contentType: "application/json",
@@ -297,7 +297,7 @@ export async function installTaskLoopFixture(
 
     if (
       segments.length === 4 &&
-      segments[2] === threadId &&
+      segments[2] === taskId &&
       segments[3] === "prompts" &&
       method === "POST"
     ) {
@@ -379,7 +379,7 @@ export async function installTaskLoopFixture(
             "event_2",
             "thread_started",
             "Thread started",
-            { threadId },
+            { taskId },
             3,
           ),
           eventRecord(
@@ -408,7 +408,7 @@ export async function installTaskLoopFixture(
         await route.fulfill({
           contentType: "application/json",
           body: JSON.stringify({
-            threadId,
+            taskId,
             turnId: "turn_1",
             userMessageId: "message_initial",
             steered: false,
@@ -419,7 +419,7 @@ export async function installTaskLoopFixture(
         // stream that opens later reads the same events in its bootstrap.
         if (!deferInitialPrompt) {
           await emitToOpenDetailStream("task-sync", {
-            threadId,
+            taskId,
             revision: 1,
             reason: "canonical-sync",
             detail: detailResponse(),
@@ -439,7 +439,7 @@ export async function installTaskLoopFixture(
         return route.fulfill({
           contentType: "application/json",
           body: JSON.stringify({
-            threadId,
+            taskId,
             turnId: `turn_${followUpRequests}`,
             userMessageId: `message_${followUpRequests}`,
             steered: body.activeTurnId !== null,
@@ -452,7 +452,7 @@ export async function installTaskLoopFixture(
         return route.fulfill({
           contentType: "application/json",
           body: JSON.stringify({
-            threadId,
+            taskId,
             turnId: "turn_canonical_ack",
             userMessageId: "message_canonical_ack",
             steered: false,
@@ -463,7 +463,7 @@ export async function installTaskLoopFixture(
         return route.fulfill({
           contentType: "application/json",
           body: JSON.stringify({
-            threadId,
+            taskId,
             turnId: "turn_after_canonical_ack",
             userMessageId: "message_after_canonical_ack",
             steered: false,
@@ -536,7 +536,7 @@ export async function installTaskLoopFixture(
       return route.fulfill({
         contentType: "application/json",
         body: JSON.stringify({
-          threadId,
+          taskId,
           turnId: "turn_2",
           userMessageId: "message_6",
           steered: false,
@@ -546,7 +546,7 @@ export async function installTaskLoopFixture(
 
     if (
       segments.length === 4 &&
-      segments[2] === threadId &&
+      segments[2] === taskId &&
       segments[3] === "interrupt" &&
       method === "POST"
     ) {
@@ -566,7 +566,7 @@ export async function installTaskLoopFixture(
 
     if (
       segments.length === 5 &&
-      segments[2] === threadId &&
+      segments[2] === taskId &&
       segments[3] === "approvals" &&
       segments[4] === "approval_1" &&
       method === "POST"
@@ -750,7 +750,7 @@ export async function installTaskLoopFixture(
               (candidate) =>
                 candidate.url === streamUrl && candidate.readyState !== 2,
             ).length,
-          `/api/tasks/${threadId}/stream`,
+          `/api/tasks/${taskId}/stream`,
         ),
       )
       .toBeGreaterThan(0);
@@ -761,7 +761,7 @@ export async function installTaskLoopFixture(
         );
         source.emit(type, payload);
       },
-      { streamUrl: `/api/tasks/${threadId}/stream`, type, payload },
+      { streamUrl: `/api/tasks/${taskId}/stream`, type, payload },
     );
   };
 
@@ -773,7 +773,7 @@ export async function installTaskLoopFixture(
           .find((candidate) => candidate.url === streamUrl && candidate.readyState !== 2)
           ?.emit(type, payload);
       },
-      { streamUrl: `/api/tasks/${threadId}/stream`, type, payload },
+      { streamUrl: `/api/tasks/${taskId}/stream`, type, payload },
     ).catch(() => {});
 
   // Release the ordinary initial prompt response, then project the exact
@@ -782,7 +782,7 @@ export async function installTaskLoopFixture(
     releaseInitialPromptResponse("accept");
     await initialPromptHandled;
     await emitToDetailStream("task-sync", {
-      threadId,
+      taskId,
       revision: 2,
       reason: "canonical-sync",
       detail: detailResponse({ revision: 2 }),
@@ -818,16 +818,16 @@ export async function installTaskLoopFixture(
       contextPath,
     );
     await page.evaluate(
-      async ({ threadId, image }) => {
+      async ({ taskId, image }) => {
         const path = ".caffold/uploads/20270101-000000-seed/planner-layout.png";
         const uploaded = await fetch(
-          `/api/tasks/${threadId}/uploads/20270101-000000-seed/planner-layout.png`,
+          `/api/tasks/${taskId}/uploads/20270101-000000-seed/planner-layout.png`,
           { method: "PUT", body: await (await fetch(image)).arrayBuffer() },
         );
         if (!uploaded.ok) {
           throw new Error(`task upload seed failed: ${uploaded.status}`);
         }
-        const prompted = await fetch(`/api/tasks/${threadId}/prompts`, {
+        const prompted = await fetch(`/api/tasks/${taskId}/prompts`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
@@ -844,11 +844,11 @@ export async function installTaskLoopFixture(
           throw new Error(`task prompt seed failed: ${prompted.status}`);
         }
       },
-      { threadId, image },
+      { taskId, image },
     );
-    await page.evaluate(async (threadId) => {
+    await page.evaluate(async (taskId) => {
       const approved = await fetch(
-        `/api/tasks/${threadId}/approvals/approval_1`,
+        `/api/tasks/${taskId}/approvals/approval_1`,
         {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -858,12 +858,12 @@ export async function installTaskLoopFixture(
       if (!approved.ok) {
         throw new Error(`approval seed failed: ${approved.status}`);
       }
-    }, threadId);
+    }, taskId);
   };
 
   return {
     contextPath,
-    threadId,
+    taskId,
     now,
     pageErrors,
     createRequested,

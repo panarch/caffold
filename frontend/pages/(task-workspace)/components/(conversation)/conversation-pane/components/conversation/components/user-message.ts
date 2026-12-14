@@ -84,7 +84,7 @@ export class CaffoldUserMessage extends CaffoldElement {
   @property({ attribute: false })
   accessor sentByAgent: SentByAgent | null = null;
   @property({ attribute: false })
-  accessor threadId = "";
+  accessor taskId = "";
   @property({ attribute: false })
   accessor fileLinks: TaskFileLink[] = [];
 
@@ -148,7 +148,7 @@ export class CaffoldUserMessage extends CaffoldElement {
                 .taskRoot=${this.taskRoot}
                 .imagesActive=${this.imagesActive}
                 ${drawn(this.markdown)}
-                thread-id=${this.threadId || nothing}
+                task-id=${this.taskId || nothing}
                 code-block-controls
                 .fileLinks=${this.fileLinks}
                 .markdown=${this.sentByAgent.type === "browser-secret-result" ? message(copy[this.sentByAgent.status]) : this.text}

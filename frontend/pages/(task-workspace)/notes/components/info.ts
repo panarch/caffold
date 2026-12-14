@@ -82,7 +82,7 @@ export class CaffoldNotesInfo extends CaffoldElement {
   override render() {
     const note = this.shownNote;
     const changedByAnotherTask =
-      note !== null && note.updatedBy.threadId !== note.createdBy.threadId;
+      note !== null && note.updatedBy.taskId !== note.createdBy.taskId;
     const shown = Boolean(this.note);
     const location = (note?.location ?? [])
       .map((directory) => directory.name)
@@ -226,7 +226,7 @@ export class CaffoldNotesInfo extends CaffoldElement {
         label: task.displayName,
         action: ACTION_HINT_ACTION.LINK_OPEN,
       })}
-      href=${`/${task.botId ? "bots" : "tasks"}/${encodeURIComponent(task.botId ?? task.threadId)}`}
+      href=${`/${task.botId ? "bots" : "tasks"}/${encodeURIComponent(task.botId ?? task.taskId)}`}
     >${task.displayName}</a>`;
   }
 }

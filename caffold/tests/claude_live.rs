@@ -1312,7 +1312,7 @@ async fn native_forks_persist_before_prompting_and_keep_the_parent_independent()
         )
         .await
         .unwrap();
-    let child_id = created["detail"]["threadId"]
+    let child_id = created["detail"]["taskId"]
         .as_str()
         .unwrap_or_else(|| panic!("fork failed: {created}"))
         .to_string();
@@ -1341,7 +1341,7 @@ async fn native_forks_persist_before_prompting_and_keep_the_parent_independent()
         )
         .await
         .unwrap();
-    let external_id = external["detail"]["threadId"]
+    let external_id = external["detail"]["taskId"]
         .as_str()
         .unwrap_or_else(|| panic!("external fork failed: {external}"))
         .to_string();

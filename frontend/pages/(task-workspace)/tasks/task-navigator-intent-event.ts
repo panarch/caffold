@@ -4,18 +4,18 @@ export const TASK_NAVIGATOR_INTENT_EVENT = "caffold:task-navigator-intent";
 
 // What the list asks of its navigator's owner.
 export type ActiveTaskListIntent =
-  | { type: "select-task"; threadId: string }
+  | { type: "select-task"; taskId: string }
   | {
       type: "select-task-recovery";
-      threadId: string;
+      taskId: string;
       recovery: ActiveTaskRecovery;
     }
   | { type: "select-section"; sectionId: string };
 
 // The exact archived Tasks shown to the person for confirmation.
 export type ArchivedDeleteTarget =
-  | { kind: "task"; title: string; threadId: string }
-  | { kind: "group"; label: string; threadIds: readonly string[] };
+  | { kind: "task"; title: string; taskId: string }
+  | { kind: "group"; label: string; taskIds: readonly string[] };
 export interface ArchivedTaskListIntent {
   type: "delete-archived-tasks";
   target: ArchivedDeleteTarget;

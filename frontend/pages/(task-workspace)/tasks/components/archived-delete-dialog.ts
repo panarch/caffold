@@ -16,7 +16,7 @@ import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./archived-delete-dialog.css.js";
 
 export interface TaskArchivedDeleteConfirmedDetail {
-  threadIds: readonly string[];
+  taskIds: readonly string[];
 }
 
 export const TASK_ARCHIVED_DELETE_CONFIRMED_EVENT =
@@ -39,9 +39,9 @@ export class CaffoldTaskArchivedDeleteDialog extends CaffoldElement {
   override render() {
     const target = this.target;
     const group = target?.kind === "group" ? target : null;
-    const count = group?.threadIds.length ?? 1;
+    const count = group?.taskIds.length ?? 1;
     const targetKey = target
-      ? targetThreadIds(target).map(encodeURIComponent).join(",")
+      ? targetTaskIds(target).map(encodeURIComponent).join(",")
       : "";
     return html`
       <caffold-form-dialog
@@ -135,7 +135,7 @@ export class CaffoldTaskArchivedDeleteDialog extends CaffoldElement {
           bubbles: true,
           composed: true,
           detail: {
-            threadIds: targetThreadIds(target),
+            taskIds: targetTaskIds(target),
           },
         },
       ),
@@ -143,8 +143,8 @@ export class CaffoldTaskArchivedDeleteDialog extends CaffoldElement {
   }
 }
 
-function targetThreadIds(target: ArchivedDeleteTarget) {
-  return target.kind === "task" ? [target.threadId] : target.threadIds;
+function targetTaskIds(target: ArchivedDeleteTarget) {
+  return target.kind === "task" ? [target.taskId] : target.taskIds;
 }
 
 declare global {

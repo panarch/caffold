@@ -48,7 +48,7 @@ export class CaffoldFollowUpComposerDock extends CaffoldElement {
   }
 
   show(
-    context: Partial<ComposerContext> & Pick<ComposerContext, "threadId">,
+    context: Partial<ComposerContext> & Pick<ComposerContext, "taskId">,
     usage: TaskDetail["context"],
     commands: readonly AgentCommand[],
     releaseOverrides: boolean,
@@ -58,7 +58,7 @@ export class CaffoldFollowUpComposerDock extends CaffoldElement {
     this.performUpdate();
     const mount = this.mount.value;
     if (!mount) return;
-    const { threadId: taskId } = context;
+    const { taskId } = context;
     const composer =
       this.composers.get(taskId) ?? document.createElement("caffold-composer");
     composer.setContext({
@@ -77,7 +77,7 @@ export class CaffoldFollowUpComposerDock extends CaffoldElement {
     const previous = this.activeComposer;
     if (previous !== composer) {
       if (previous) this.endEditing(previous);
-      composer.dataset.threadId = taskId;
+      composer.dataset.taskId = taskId;
       this.composers.delete(taskId);
       this.composers.set(taskId, composer);
       mount.replaceChildren(composer);
@@ -96,7 +96,7 @@ export class CaffoldFollowUpComposerDock extends CaffoldElement {
   }
 
   submissionFinished(composer: CaffoldComposer) {
-    if (this.composers.get(composer.context.threadId) !== composer) return;
+    if (this.composers.get(composer.context.taskId) !== composer) return;
     if (this.activeComposer !== composer) this.endEditing(composer);
     this.prune();
   }
@@ -108,7 +108,7 @@ export class CaffoldFollowUpComposerDock extends CaffoldElement {
   }
 
   private endEditing(composer: CaffoldComposer) {
-    const { threadId: taskId } = composer.context;
+    const { taskId } = composer.context;
     if (
       composer.endEditingLifetime({
         preserveOptions: this.submissionState(taskId) === "pending",
@@ -141,7 +141,7 @@ export class CaffoldFollowUpComposerDock extends CaffoldElement {
       new CustomEvent("caffold:composer-options-ended", {
         bubbles: true,
         composed: true,
-        detail: { threadId: taskId },
+        detail: { taskId },
       }),
     );
   }
@@ -187,6 +187,6 @@ declare global {
     "caffold-follow-up-composer-dock": CaffoldFollowUpComposerDock;
   }
   interface HTMLElementEventMap {
-    "caffold:composer-options-ended": CustomEvent<{ threadId: string }>;
+    "caffold:composer-options-ended": CustomEvent<{ taskId: string }>;
   }
 }
