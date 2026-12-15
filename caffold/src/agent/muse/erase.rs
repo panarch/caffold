@@ -209,6 +209,9 @@ mod tests {
         writer.lock().unwrap();
         assert!(matches!(exclusive_lock(&dir, &b), Err(AgentError::Held(_))));
         assert_eq!(fs::read_to_string(&log).unwrap(), "history");
+        // Closing alone keeps the lock while a child process another test
+        // started still holds a copy of the descriptor.
+        writer.unlock().unwrap();
         drop(writer);
 
         let lock = exclusive_lock(&dir, &b).unwrap();
