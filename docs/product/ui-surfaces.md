@@ -88,7 +88,8 @@ its working directory. Its name and activity appear in a single ordered list.
 A reply can start another turn without changing its position. The activity
 indicator describes the Bot itself, even when a Task it contacted is busy.
 
-The Bot header switches between **Conversation** and **Files**. Files opens
+The Bot header switches between **Conversation**, **Board** and **Files**.
+Files opens
 the folders and files the Bot has set aside for the user. An upload appears
 only when placed there. A missing or empty folder at the top shows an empty
 list. Files updates as the contents change and offers Refresh if live
@@ -101,6 +102,14 @@ Files follows Integrated Review's split, drawer and phone layouts. A file
 opens in Preview when supported. The switch to Source appears only when
 both views are available. On a phone the file's Back returns to its row in
 the tree. File details and copied paths start inside Files.
+
+**Board** shows open issues, labels and directed connections across the
+available width. Open the floating conversation to ask the Bot to arrange
+issues or change connections. Select a card to read its description, open
+a Task or follow a connection or schedule within the same dialog. The
+toolbar lists closed issues and labels and offers zoom, fit and return
+to origin. Only a closed issue can be permanently deleted. Confirmation
+removes its connections and leaves the linked Tasks and schedules intact.
 
 **Automation** opens a read-only list of [Bot schedules](../architecture/agent-runtimes.md#bot-schedules).
 Each row pairs every condition with its value and ends with the next run.
@@ -124,8 +133,8 @@ links to the Task. A direct report appears separately.
 
 Bot details opens the Bot's name, state, ID, and deletion controls. A prepared
 browser is available there too. A Bot has no project picker, Git, terminal,
-worktree or archive controls. Deleting an idle Bot removes its schedules, run
-history, conversation and managed directory, including Files and attachments.
+worktree or archive controls. Deleting an idle Bot removes its board, schedules,
+run history, conversation and managed directory, including Files and attachments.
 Notes and delegated Tasks remain.
 
 A Bot can hand off conversation context to another agent. The new Bot reads

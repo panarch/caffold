@@ -161,6 +161,48 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
+  /* Issue and connection labels */
+  --board-label-gray-fg: #555555;
+  --board-label-gray-bg: #e7e7e7;
+  --board-label-slate-fg: #43556d;
+  --board-label-slate-bg: #e3eaf0;
+  --board-label-brown-fg: #764827;
+  --board-label-brown-bg: #f3e6d9;
+  --board-label-red-fg: #9b2c2c;
+  --board-label-red-bg: #ffebe8;
+  --board-label-coral-fg: #933923;
+  --board-label-coral-bg: #ffdfd4;
+  --board-label-orange-fg: #8a3c00;
+  --board-label-orange-bg: #ffe7ce;
+  --board-label-amber-fg: #8a5200;
+  --board-label-amber-bg: #fff4d9;
+  --board-label-yellow-fg: #6d5b00;
+  --board-label-yellow-bg: #fdf5b9;
+  --board-label-lime-fg: #49620b;
+  --board-label-lime-bg: #eaf6c9;
+  --board-label-green-fg: #0d5f47;
+  --board-label-green-bg: #ddefe8;
+  --board-label-teal-fg: #005e5c;
+  --board-label-teal-bg: #c7f3ef;
+  --board-label-cyan-fg: #005e74;
+  --board-label-cyan-bg: #d4f3fa;
+  --board-label-sky-fg: #075887;
+  --board-label-sky-bg: #e0f2ff;
+  --board-label-blue-fg: #345ba1;
+  --board-label-blue-bg: #e7edf7;
+  --board-label-indigo-fg: #3a4394;
+  --board-label-indigo-bg: #e5e7ff;
+  --board-label-violet-fg: #613bbb;
+  --board-label-violet-bg: #ede6ff;
+  --board-label-purple-fg: #73509a;
+  --board-label-purple-bg: #f0e9f7;
+  --board-label-magenta-fg: #892486;
+  --board-label-magenta-bg: #fae1fc;
+  --board-label-pink-fg: #9d2161;
+  --board-label-pink-bg: #fde2f0;
+  --board-label-rose-fg: #9f2248;
+  --board-label-rose-bg: #fde1e7;
+
   /* Neutral surfaces and content */
   --bg: #f5f5f5;
   --surface: #ffffff;
@@ -273,6 +315,48 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+
+  /* Issue and connection labels */
+  --board-label-gray-fg: #ededed;
+  --board-label-gray-bg: #3b3b3b;
+  --board-label-slate-fg: #b8c9e0;
+  --board-label-slate-bg: #2c3747;
+  --board-label-brown-fg: #e9ba93;
+  --board-label-brown-bg: #443125;
+  --board-label-red-fg: #f08b86;
+  --board-label-red-bg: #492725;
+  --board-label-coral-fg: #ffa48a;
+  --board-label-coral-bg: #542e24;
+  --board-label-orange-fg: #ffb579;
+  --board-label-orange-bg: #4a2c10;
+  --board-label-amber-fg: #f0b565;
+  --board-label-amber-bg: #463217;
+  --board-label-yellow-fg: #f2db64;
+  --board-label-yellow-bg: #403a0c;
+  --board-label-lime-fg: #cbe879;
+  --board-label-lime-bg: #313f16;
+  --board-label-green-fg: #9ce1c8;
+  --board-label-green-bg: #173c30;
+  --board-label-teal-fg: #62e0d1;
+  --board-label-teal-bg: #0b3f40;
+  --board-label-cyan-fg: #77dbf6;
+  --board-label-cyan-bg: #103b49;
+  --board-label-sky-fg: #88cbff;
+  --board-label-sky-bg: #123454;
+  --board-label-blue-fg: #9dbffe;
+  --board-label-blue-bg: #23334c;
+  --board-label-indigo-fg: #b1b5ff;
+  --board-label-indigo-bg: #2a2c58;
+  --board-label-violet-fg: #c6aaff;
+  --board-label-violet-bg: #382561;
+  --board-label-purple-fg: #d2affb;
+  --board-label-purple-bg: #39294b;
+  --board-label-magenta-fg: #eba5f2;
+  --board-label-magenta-bg: #482047;
+  --board-label-pink-fg: #ffa2d3;
+  --board-label-pink-bg: #512039;
+  --board-label-rose-fg: #ff9bb2;
+  --board-label-rose-bg: #521d30;
 
   /* Neutral surfaces and content */
   --bg: #141414;

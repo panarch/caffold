@@ -76,7 +76,12 @@ export class CaffoldBotsPage extends CaffoldElement {
     return this.detail.value?.sidePane() ?? null;
   }
 
-  prepareRoute(route: ParsedRoute) {
+  get boardOpen() {
+    return this.detail.value?.boardOpen ?? false;
+  }
+  private linkNavigation?: symbol;
+  prepareRoute(route: ParsedRoute, linkNavigation?: symbol) {
+    this.linkNavigation = linkNavigation;
     if (this.selected?.botId !== route.botId) {
       this.preview.value?.dismiss();
       if (this.selected?.botId && route.botId) this.detail.value?.deactivate();
@@ -109,7 +114,7 @@ export class CaffoldBotsPage extends CaffoldElement {
       this.detail.value?.unavailable();
     } else if (this.opening) {
       this.opening = false;
-      void this.detail.value?.open(bot, route);
+      void this.detail.value?.open(bot, route, this.linkNavigation);
     } else this.detail.value?.updateBot(bot);
   }
 

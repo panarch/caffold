@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyDisplayLocale, displayLanguages } from "#app/localization.js";
-import { conditions } from "./conditions.js";
+import { conditions } from "./schedule-conditions.js";
 
 const schedule = {
   startLocal: "2026-12-15T09:00",

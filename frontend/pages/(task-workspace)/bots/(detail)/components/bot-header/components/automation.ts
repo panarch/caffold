@@ -26,12 +26,12 @@ import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
 import "#components/loading-text.js";
 import "#components/markdown-preview.js";
-import type { CaffoldMarkdownPreview } from "#components/markdown-preview.js";
 import {
   type Condition,
   conditions,
   fullTime,
-} from "./automation/conditions.js";
+} from "#app/pages/(task-workspace)/bots/(detail)/schedule-conditions.js";
+import type { CaffoldMarkdownPreview } from "#components/markdown-preview.js";
 import { RunHistory } from "./automation/history.js";
 import { copy } from "./automation.locale.js";
 

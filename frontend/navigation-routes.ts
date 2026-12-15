@@ -5,6 +5,8 @@ export interface ParsedRoute {
   new?: boolean;
   taskId?: string;
   botId?: string;
+  board?: boolean;
+  issue?: string;
   view?: string;
   cwd?: string;
   sectionId?: string;
@@ -482,6 +484,24 @@ const ROUTE_DEFINITIONS = [
     parent: (route) => ({ kind: "bots", botId: route.botId }),
   }),
   routeDefinition({
+    id: "bots-board",
+    kind: "bots",
+    pattern: "/bots/[botId]/board",
+    surface: "task-workspace",
+    target: "board",
+    params: { botId: "string" },
+    query: [{ name: "issue", key: "issue", defaultValue: "" }],
+    toRoute: ({ botId }, query) => ({
+      kind: "bots",
+      botId,
+      board: true,
+      ...query,
+    }),
+    matchesRoute: (route) =>
+      route?.kind === "bots" && Boolean(route.botId && route.board),
+    parent: (route) => ({ kind: "bots", botId: route.botId }),
+  }),
+  routeDefinition({
     id: "bots-files",
     kind: "bots",
     pattern: "/bots/[botId]/files",
@@ -510,6 +530,7 @@ const ROUTE_DEFINITIONS = [
     matchesRoute: (route) =>
       route?.kind === "bots" &&
       Boolean(route.botId) &&
+      !route.board &&
       !route.browser &&
       !route.files,
     parent: () => ({ kind: "bots" }),

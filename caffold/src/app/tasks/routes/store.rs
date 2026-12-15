@@ -150,6 +150,7 @@ pub(super) async fn task_store_delete_task_rows(
             if !deleted {
                 return Ok(false);
             }
+            tables.clear_issue_task(&task_id)?;
             if matches!(membership, ManagedTaskMembership::Active) {
                 tables.remove_task_subscriptions(&task_id)?;
             }
@@ -193,5 +194,73 @@ pub(super) fn task_store_api_error(error: TaskStoreError) -> ApiError {
             message: error.to_string(),
         },
         error => ApiError::Internal(error.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        agent::codex::CodexThreadClient,
+        app::tasks::test_support::task_state_with_codex_client,
+        fs::RootedFs,
+        task_store::{BotIssue, RunBy},
+    };
+    #[tokio::test]
+    async fn deleting_either_membership_clears_only_its_links_after_the_whole_transaction_succeeds()
+    {
+        let dir = tempfile::tempdir().unwrap();
+        let state = task_state_with_codex_client(
+            RootedFs::new(dir.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+        )
+        .await;
+        let store = &state.task_store;
+        store
+            .transaction(|t| {
+                for task in ["active", "archived"] {
+                    t.insert_managed_task(&ManagedTask::new(task, RunBy::Codex, None, None, None))?;
+                    for bot in ["a", "b"] {
+                        t.insert_issues(&[BotIssue {
+                            issue_id: format!("{bot}-{task}"),
+                            bot_id: bot.into(),
+                            title: "T".into(),
+                            description: String::new(),
+                            row_index: 0,
+                            column_index: 0,
+                            task_id: Some(task.into()),
+                            closed_at: (task == "archived").then_some(100),
+                        }])?;
+                    }
+                }
+                t.archive_managed_task("archived", 123)?;
+                Ok(())
+            })
+            .unwrap();
+        for (task, membership) in [
+            ("archived", ManagedTaskMembership::Archived),
+            ("active", ManagedTaskMembership::Active),
+        ] {
+            let link = |bot: &str| {
+                store
+                    .read(|t| t.issue(&format!("{bot}-{task}")))
+                    .unwrap()
+                    .unwrap()
+                    .task_id
+            };
+            assert!(
+                task_store_delete_task_rows(&state, task, membership, Some("missing"))
+                    .await
+                    .is_err()
+            );
+            assert_eq!(link("a").as_deref(), Some(task));
+            assert!(
+                task_store_delete_task_rows(&state, task, membership, None)
+                    .await
+                    .unwrap()
+            );
+            assert_eq!(link("a"), None);
+            assert_eq!(link("b"), None);
+        }
     }
 }

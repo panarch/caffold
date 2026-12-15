@@ -123,6 +123,10 @@ pub(in crate::app::tasks) struct TaskLifecycle {
 }
 
 impl TaskLifecycle {
+    pub(super) fn board_events(&self) -> TaskListEvents {
+        self.list_events.clone()
+    }
+
     pub(super) fn schedules(&self) -> Schedules {
         Schedules::new(self.store.clone(), self.list_events.clone())
     }

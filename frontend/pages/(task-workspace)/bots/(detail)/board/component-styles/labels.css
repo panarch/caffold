@@ -1,0 +1,13 @@
+:scope {
+  display: inline-block;
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-radius: 1rem;
+  padding: 0.125rem 0.5rem;
+  line-height: 1rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--label-fg, var(--text));
+  background: var(--label-bg, var(--surface-muted));
+}

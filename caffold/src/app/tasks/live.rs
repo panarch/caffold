@@ -1,3 +1,4 @@
+mod bot_board;
 mod bot_schedules;
 mod bot_tasks;
 
@@ -185,6 +186,7 @@ pub(super) enum TaskListUpdate {
 #[derive(Clone)]
 pub(super) struct TaskListEvents {
     bots: watch::Sender<()>,
+    board: broadcast::Sender<String>,
     bot_tasks: watch::Sender<()>,
     bot_schedules: watch::Sender<()>,
     removals: broadcast::Sender<TaskListRemoval>,
@@ -199,6 +201,7 @@ impl TaskListEvents {
         let (updates, _) = broadcast::channel(64);
         Self {
             bots: watch::channel(()).0,
+            board: broadcast::channel(64).0,
             bot_tasks: watch::channel(()).0,
             bot_schedules: watch::channel(()).0,
             removals,
@@ -224,6 +227,10 @@ impl TaskListEvents {
         });
         self.refresh_bots();
         self.refresh_bot_schedules();
+    }
+
+    pub(super) fn refresh_board(&self, bot: String) {
+        let _ = self.board.send(bot);
     }
 
     pub(super) fn refresh_bot_schedules(&self) {

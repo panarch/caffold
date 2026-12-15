@@ -236,13 +236,6 @@ export class CaffoldBotSubscribedTasks extends CaffoldElement {
 }
 
 declare global {
-  interface HTMLElementEventMap {
-    "caffold:bot-task-select": CustomEvent<{
-      taskId: string;
-      recovery: boolean;
-    }>;
-  }
-
   interface HTMLElementTagNameMap {
     "caffold-bot-subscribed-tasks": CaffoldBotSubscribedTasks;
   }

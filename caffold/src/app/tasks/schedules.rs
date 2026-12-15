@@ -72,6 +72,7 @@ impl Schedules {
             }
             ScheduleCall::Save {
                 replace,
+                issue_id,
                 name,
                 prompt,
                 dtstart,
@@ -103,6 +104,16 @@ impl Schedules {
                             }
                             None => None,
                         };
+                        let issue_id = issue_id.unwrap_or_else(|| {
+                            original.as_ref().and_then(|(row, _)| row.issue_id.clone())
+                        });
+                        if let Some(id) = &issue_id
+                            && t.issue(id)?.is_none_or(|row| row.bot_id != bot_id)
+                        {
+                            return Err(TaskStoreError::BoardInput(
+                                "Unknown issue for this bot.".into(),
+                            ));
+                        }
                         if timing
                             .as_ref()
                             .is_some_and(|(_, _, at)| *at <= Utc::now().timestamp_millis())
@@ -124,6 +135,7 @@ impl Schedules {
                             .or(inherited)
                             .ok_or(TaskStoreError::InvalidRow("dtstart"))?;
                         let row = BotSchedule {
+                            issue_id,
                             schedule_id: Uuid::now_v7().to_string(),
                             bot_id,
                             name,
@@ -312,7 +324,7 @@ pub(super) fn instant(ms: i64) -> String {
         .to_rfc3339_opts(SecondsFormat::AutoSi, true)
 }
 
-fn owner(t: &mut TaskStoreTables<'_>, caller: &str) -> Result<String, TaskStoreError> {
+pub(super) fn owner(t: &mut TaskStoreTables<'_>, caller: &str) -> Result<String, TaskStoreError> {
     if let Some(bot) = t.bot_for_task(caller)?
         && t.managed_task(caller)?
             .is_some_and(|m| m.archived_at_ms.is_none())
@@ -332,6 +344,7 @@ fn details(row: &BotSchedule) -> Result<Value, String> {
 
 fn current(row: &BotSchedule, raw: bool) -> Result<Value, String> {
     let mut item = details(row)?;
+    item["issueId"] = json!(row.issue_id);
     item["nextRunAt"] = json!(row.next_run_at.map(instant));
     if raw {
         item["dtstart"] = json!(row.dtstart);
@@ -380,6 +393,7 @@ mod tests {
 
     fn command(replace: Option<&str>, start: Option<&str>, rule: Option<&str>) -> ScheduleCall {
         ScheduleCall::Save {
+            issue_id: None,
             replace: replace.map(str::to_owned),
             name: if replace.is_some() { "New" } else { "Original" }.into(),
             prompt: "  verify\n".into(),

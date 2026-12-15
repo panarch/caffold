@@ -772,12 +772,21 @@ pairs. Turn outcomes and names stay with the Task.
 
 Schema v22 adds two empty tables for [Bot schedules](agent-runtimes.md#bot-schedules).
 `bot_schedules` keeps the ID, owner, name, prompt and original `dtstart`
-and optional `rrule`. Only `next_run_at` changes. A null value ends the
+and optional `rrule`. The scheduler advances `next_run_at`. A null value ends the
 schedule. `bot_schedule_runs` stores an attempt ID, schedule ID, scheduled
 and attempted instants, result and optional reason. Instants are UTC
 milliseconds. Ended schedules retain the settings referenced by old runs.
 Deletion removes the Bot's runs and schedules in the Bot transaction.
 There is no time-based pruning or transfer to another Bot.
+
+Schema v23 adds four empty tables for [Bot issue boards](agent-runtimes.md#bot-issue-boards).
+`bot_issues` stores each issue's owner, text, signed cell, optional Task and
+close time. `bot_labels` stores the Bot's ordered palette entries.
+`bot_issue_labels` assigns them to issues and `bot_issue_edges` stores
+directed connections with an optional label. The nullable `issue_id` in
+`bot_schedules` starts empty. Deleting an issue clears its links on active
+and ended schedules. Archiving a Task keeps its references, and permanent
+deletion clears them. Deleting the Bot removes its board in the same transaction.
 
 While the store is being prepared, the HTTP server answers `GET /api/task-store/status`
 and the migration retry, and refuses every other request the Tasks app serves,

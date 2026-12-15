@@ -6,7 +6,7 @@ import { installTaskSseControllerInBrowser } from "./task-sse-fixture.js";
 // The suite runs the real libraries the app loads from jsDelivr rather than
 // stand-ins: a document or terminal that fails to render produces no fallback
 // content to assert against.
-const CDN_PACKAGES = ["pdfjs-dist", "@aiden0z/pptx-renderer", "@rhwp/core", "mermaid", "@pierre/words", "@xterm/xterm", "@xterm/addon-fit"].map(
+const CDN_PACKAGES = ["@msagl/core", "pdfjs-dist", "@aiden0z/pptx-renderer", "@rhwp/core", "mermaid", "@pierre/words", "@xterm/xterm", "@xterm/addon-fit"].map(
   (name) => ({
     root: installedPackageRoot(name),
     prefix: `${cdnPackageUrl(name)}/`,
@@ -348,6 +348,12 @@ export async function installExternalModuleDefaults(page) {
     return route.fulfill({
       contentType: "text/javascript",
       body: `
+        export const ArrowDownLeft = [ ["path", { d: "M17 7 7 17" }], ["path", { d: "M17 17H7V7" }] ];
+        export const ArrowUpRight = [ ["path", { d: "M7 7h10v10" }], ["path", { d: "M7 17 17 7" }] ];
+        export const LocateFixed = [ ["line", { x1: "2", x2: "5", y1: "12", y2: "12" }], ["line", { x1: "19", x2: "22", y1: "12", y2: "12" }], ["line", { x1: "12", x2: "12", y1: "2", y2: "5" }], ["line", { x1: "12", x2: "12", y1: "19", y2: "22" }], ["circle", { cx: "12", cy: "12", r: "7" }], ["circle", { cx: "12", cy: "12", r: "3" }] ];
+        export const Maximize = [ ["path", { d: "M8 3H5a2 2 0 0 0-2 2v3" }], ["path", { d: "M21 8V5a2 2 0 0 0-2-2h-3" }], ["path", { d: "M3 16v3a2 2 0 0 0 2 2h3" }], ["path", { d: "M16 21h3a2 2 0 0 0 2-2v-3" }] ];
+        export const Network = [ ["rect", { x: "16", y: "16", width: "6", height: "6", rx: "1" }], ["rect", { x: "2", y: "16", width: "6", height: "6", rx: "1" }], ["rect", { x: "9", y: "2", width: "6", height: "6", rx: "1" }], ["path", { d: "M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" }], ["path", { d: "M12 12V8" }] ];
+        export const Tags = [ [ "path", { d: "M13.172 2a2 2 0 0 1 1.414.586l6.71 6.71a2.4 2.4 0 0 1 0 3.408l-4.592 4.592a2.4 2.4 0 0 1-3.408 0l-6.71-6.71A2 2 0 0 1 6 9.172V3a1 1 0 0 1 1-1z" } ], ["path", { d: "M2 7v6.172a2 2 0 0 0 .586 1.414l6.71 6.71a2.4 2.4 0 0 0 3.191.193" }], ["circle", { cx: "10.5", cy: "6.5", r: ".5", fill: "currentColor" }] ];
         export const ExternalLink = [["path", { d: "M15 3h6v6" }], ["path", { d: "M10 14 21 3" }], ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" }]];
         export const File = [
           ["path", { d: "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" }],

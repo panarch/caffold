@@ -59,6 +59,7 @@ export class CaffoldBotHeader extends CaffoldElement {
   ];
 
   @property({ attribute: false }) accessor bot: ActiveBot | null = null;
+  @property({ type: Boolean }) accessor board = false;
   @property({ type: Boolean }) accessor files = false;
   @property({ type: Boolean }) accessor browserPrepared = false;
   @property({ attribute: false }) accessor subscribed: BotTaskList | null =
@@ -137,13 +138,14 @@ export class CaffoldBotHeader extends CaffoldElement {
     this.views.value?.setSnapshot({
       label: message(copy.botView),
       actionVerb: message(copy.open),
-      selected: this.files ? "files" : "conversation",
+      selected: this.board ? "board" : this.files ? "files" : "conversation",
       choices: [
         {
           value: "conversation",
           label: message(copy.conversation),
           icon: "MessageSquare",
         },
+        { value: "board", label: message(copy.board), icon: "Network" },
         { value: "files", label: message(copy.files), icon: "Folder" },
       ],
     });

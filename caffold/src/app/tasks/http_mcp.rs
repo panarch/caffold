@@ -2221,6 +2221,11 @@ mod tests {
                 .is_none()
         );
         for tool in [
+            "get_board",
+            "get_issues",
+            "list_closed_issues",
+            "create_issues",
+            "set_schedule_issue_links",
             "subscribe_task",
             "unsubscribe_task",
             "create_schedule",
@@ -2260,6 +2265,105 @@ mod tests {
             "Only bots can call restore_task."
         );
         assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_bound_bot_builds_a_board_and_links_a_schedule_without_a_browser() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(Vec::new());
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        let bot = ManagedTask::new("bot-session", RunBy::Codex, None, None, None);
+        state
+            .task_store
+            .transaction(|tables| {
+                tables.insert_managed_task(&bot)?;
+                tables.insert_bot("bot", "bot-session")
+            })
+            .unwrap();
+        let host = memory_host("http://127.0.0.1:5177".into());
+        host.bindings.bots.register("bot-session");
+        host.attach_runtime(state.task_runtime);
+        let session = bind_thread(&host, "bot-session").await;
+
+        let list = json!({"jsonrpc":"2.0","id":1,"method":"tools/list"});
+        let result = response_json(bound_request(&host, &session, list).await).await;
+        let tools = result["result"]["tools"].as_array().unwrap();
+        let call = async |id: u64, name: &str, arguments: Value| -> Value {
+            let request = json!({"jsonrpc":"2.0","id":id,"method":"tools/call",
+                "params":{"name":name,"arguments":arguments}});
+            let response = response_json(bound_request(&host, &session, request).await).await;
+            assert_eq!(response["result"]["isError"], false, "{response}");
+            serde_json::from_str(response["result"]["content"][0]["text"].as_str().unwrap())
+                .unwrap()
+        };
+
+        for name in [
+            "get_board",
+            "get_issues",
+            "list_closed_issues",
+            "set_schedule_issue_links",
+        ] {
+            assert!(tools.iter().any(|row| row["name"] == name));
+        }
+        let labels = call(
+            2,
+            "create_labels",
+            json!({
+                "labels":(0..6).map(|i| json!({
+                    "name":format!("Label {i}"), "color":"blue"
+                })).collect::<Vec<_>>()
+            }),
+        )
+        .await;
+        let label = &labels["labels"][2]["labelId"];
+        let created = call(3, "create_issues", json!({
+            "issues":(0..15).map(|i| json!({
+                "title":format!("Card {i}"), "description":"Private body", "labelIds":[label], "row":i/5, "column":i%5
+            })).collect::<Vec<_>>()
+        })).await;
+        let id = |i: usize| created["issues"][i]["issueId"].clone();
+        let edges=(0..20).map(|i|json!({"sourceIssueId":id(i%15),"targetIssueId":id((i+1+i/15)%15),"labelId":label})).collect::<Vec<_>>();
+        call(4, "set_issue_edges", json!({"edges":edges})).await;
+        let board = call(5, "get_board", json!({})).await;
+        assert_eq!(board["issues"].as_array().unwrap().len(), 15);
+        assert_eq!(board["labels"].as_array().unwrap().len(), 6);
+        assert_eq!(board["edges"].as_array().unwrap().len(), 20);
+        assert!(!board.to_string().contains("Private body"));
+        let schedule = call(
+            6,
+            "create_schedule",
+            json!({
+                "issueId":id(0), "name":"A", "prompt":"schedule body", "dtstart":"20990101T000000Z"
+            }),
+        )
+        .await;
+        let replacement = call(7, "replace_schedule", json!({
+            "scheduleId":schedule["scheduleId"], "name":"B", "prompt":"next", "dtstart":"20990201T000000Z"
+        })).await;
+        assert_eq!(replacement["issueId"], id(0));
+        let current = &replacement["scheduleId"];
+        call(
+            8,
+            "set_schedule_issue_links",
+            json!({"links":[{"scheduleId":current,"issueId":id(1)}]}),
+        )
+        .await;
+        call(9, "close_issues", json!({"issueIds":[id(1)]})).await;
+        let detail = call(10, "get_issues", json!({"issueIds":[id(1),id(0)]})).await;
+        assert_eq!(detail["issues"][0]["description"], "Private body");
+        assert_eq!(detail["schedules"][0]["issueId"], id(1));
+        assert!(detail["schedules"][0].get("prompt").is_none());
+        let snapshot = call(11, "get_board", json!({})).await;
+        assert_eq!(snapshot["schedules"], json!([]));
+        assert_eq!(snapshot["issues"].as_array().unwrap().len(), 14);
+        let cleared = call(
+            12,
+            "replace_schedule",
+            json!({"scheduleId":current,"issueId":null,"name":"C","prompt":"same"}),
+        )
+        .await;
+        assert_eq!(cleared["issueId"], Value::Null);
+        assert_eq!(cleared["nextRunAt"], replacement["nextRunAt"]);
     }
 
     #[tokio::test]

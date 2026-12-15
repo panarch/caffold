@@ -12,6 +12,10 @@ use thiserror::Error;
 
 use crate::agent::NORMAL_SPEED;
 
+mod bot_issue;
+mod bot_issue_edge;
+mod bot_issue_label;
+mod bot_label;
 mod bot_schedule;
 mod bot_schedule_run;
 mod bot_task_subscription;
@@ -27,6 +31,10 @@ mod push_installation;
 mod push_vapid_key;
 mod schema_migration;
 
+pub(crate) use bot_issue::BotIssue;
+pub(crate) use bot_issue_edge::BotIssueEdge;
+pub(crate) use bot_issue_label::BotIssueLabel;
+pub(crate) use bot_label::BotLabel;
 pub(crate) use bot_schedule::BotSchedule;
 pub(crate) use bot_schedule_run::BotScheduleRun;
 pub(crate) use managed_bot::ManagedBot;
@@ -69,6 +77,10 @@ pub(crate) enum TaskStoreError {
         version: i64,
         reason: &'static str,
     },
+    #[error("{0}")]
+    BoardInput(String),
+    #[error("Issue is open.")]
+    IssueOpen,
     #[error("invalid thread pagination cursor")]
     InvalidCursor,
     #[error("unexpected task store payload")]
@@ -188,6 +200,193 @@ impl TaskStoreTables<'_> {
         match self {
             Self::Memory(glue) => managed_bot::delete(glue, id),
             Self::Redb(glue) => managed_bot::delete(glue, id),
+        }
+    }
+
+    pub(crate) fn insert_issues(&mut self, rows: &[BotIssue]) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_issue::insert(glue, rows),
+            Self::Redb(glue) => bot_issue::insert(glue, rows),
+        }
+    }
+
+    pub(crate) fn remove_bot_issues(&mut self, bot: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_issue::remove_bot(glue, bot),
+            Self::Redb(glue) => bot_issue::remove_bot(glue, bot),
+        }
+    }
+
+    pub(crate) fn delete_issue(&mut self, id: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_issue::delete(glue, id),
+            Self::Redb(glue) => bot_issue::delete(glue, id),
+        }
+    }
+
+    pub(crate) fn update_issue(&mut self, row: &BotIssue) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_issue::update(glue, row),
+            Self::Redb(glue) => bot_issue::update(glue, row),
+        }
+    }
+
+    pub(crate) fn issue(&mut self, id: &str) -> Result<Option<BotIssue>> {
+        match self {
+            Self::Memory(glue) => bot_issue::get(glue, id),
+            Self::Redb(glue) => bot_issue::get(glue, id),
+        }
+    }
+
+    pub(crate) fn open_issues(&mut self, bot: &str) -> Result<Vec<BotIssue>> {
+        match self {
+            Self::Memory(glue) => bot_issue::open(glue, bot),
+            Self::Redb(glue) => bot_issue::open(glue, bot),
+        }
+    }
+
+    pub(crate) fn issue_ids(&mut self, bot: &str) -> Result<Vec<String>> {
+        match self {
+            Self::Memory(glue) => bot_issue::ids(glue, bot),
+            Self::Redb(glue) => bot_issue::ids(glue, bot),
+        }
+    }
+
+    pub(crate) fn closed_issue_tasks(&mut self, bot: &str) -> Result<Vec<String>> {
+        match self {
+            Self::Memory(glue) => bot_issue::closed_task_ids(glue, bot),
+            Self::Redb(glue) => bot_issue::closed_task_ids(glue, bot),
+        }
+    }
+
+    pub(crate) fn closed_issues(
+        &mut self,
+        bot: &str,
+        before: Option<(i64, &str)>,
+        limit: i64,
+    ) -> Result<Vec<BotIssue>> {
+        match self {
+            Self::Memory(glue) => bot_issue::page(glue, bot, before, limit),
+            Self::Redb(glue) => bot_issue::page(glue, bot, before, limit),
+        }
+    }
+
+    pub(crate) fn clear_issue_task(&mut self, task: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_issue::clear_task(glue, task),
+            Self::Redb(glue) => bot_issue::clear_task(glue, task),
+        }
+    }
+
+    pub(crate) fn insert_labels(&mut self, rows: &[BotLabel]) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_label::insert(glue, rows),
+            Self::Redb(glue) => bot_label::insert(glue, rows),
+        }
+    }
+
+    pub(crate) fn remove_bot_labels(&mut self, bot: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_label::remove_bot(glue, bot),
+            Self::Redb(glue) => bot_label::remove_bot(glue, bot),
+        }
+    }
+
+    pub(crate) fn delete_label(&mut self, id: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_label::delete(glue, id),
+            Self::Redb(glue) => bot_label::delete(glue, id),
+        }
+    }
+
+    pub(crate) fn update_label(&mut self, row: &BotLabel) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_label::update(glue, row),
+            Self::Redb(glue) => bot_label::update(glue, row),
+        }
+    }
+
+    pub(crate) fn bot_labels(&mut self, bot: &str) -> Result<Vec<BotLabel>> {
+        match self {
+            Self::Memory(glue) => bot_label::list(glue, bot),
+            Self::Redb(glue) => bot_label::list(glue, bot),
+        }
+    }
+
+    pub(crate) fn insert_issue_labels(&mut self, rows: &[BotIssueLabel]) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_issue_label::insert(glue, rows),
+            Self::Redb(glue) => bot_issue_label::insert(glue, rows),
+        }
+    }
+
+    pub(crate) fn issue_labels(&mut self, ids: &[String]) -> Result<Vec<BotIssueLabel>> {
+        match self {
+            Self::Memory(glue) => bot_issue_label::connected_rows(glue, ids),
+            Self::Redb(glue) => bot_issue_label::connected_rows(glue, ids),
+        }
+    }
+
+    pub(crate) fn remove_issue_labels(&mut self, ids: &[String]) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_issue_label::remove(glue, ids),
+            Self::Redb(glue) => bot_issue_label::remove(glue, ids),
+        }
+    }
+
+    pub(crate) fn remove_label_links(&mut self, id: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_issue_label::remove_label(glue, id),
+            Self::Redb(glue) => bot_issue_label::remove_label(glue, id),
+        }
+    }
+
+    pub(crate) fn insert_issue_edges(&mut self, rows: &[BotIssueEdge]) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_issue_edge::insert(glue, rows),
+            Self::Redb(glue) => bot_issue_edge::insert(glue, rows),
+        }
+    }
+
+    pub(crate) fn issue_edges(&mut self, ids: &[String]) -> Result<Vec<BotIssueEdge>> {
+        match self {
+            Self::Memory(glue) => bot_issue_edge::connected_rows(glue, ids),
+            Self::Redb(glue) => bot_issue_edge::connected_rows(glue, ids),
+        }
+    }
+
+    pub(crate) fn remove_issue_edges(&mut self, ids: &[String]) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_issue_edge::remove(glue, ids),
+            Self::Redb(glue) => bot_issue_edge::remove(glue, ids),
+        }
+    }
+
+    pub(crate) fn clear_edge_label(&mut self, id: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_issue_edge::clear_label(glue, id),
+            Self::Redb(glue) => bot_issue_edge::clear_label(glue, id),
+        }
+    }
+
+    pub(crate) fn delete_issue_edge(&mut self, source: &str, target: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_issue_edge::delete(glue, source, target),
+            Self::Redb(glue) => bot_issue_edge::delete(glue, source, target),
+        }
+    }
+
+    pub(crate) fn link_schedule(&mut self, schedule: &str, issue: Option<&str>) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_schedule::link(glue, schedule, issue),
+            Self::Redb(glue) => bot_schedule::link(glue, schedule, issue),
+        }
+    }
+
+    pub(crate) fn clear_schedule_issue(&mut self, id: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_schedule::clear_issue(glue, id),
+            Self::Redb(glue) => bot_schedule::clear_issue(glue, id),
         }
     }
 
@@ -1792,6 +1991,7 @@ mod tests {
                     ("b", "kept", Some(946684800000)),
                 ] {
                     t.insert_schedule(&BotSchedule {
+                        issue_id: None,
                         schedule_id: id.into(),
                         bot_id: bot.into(),
                         name: "Check".into(),

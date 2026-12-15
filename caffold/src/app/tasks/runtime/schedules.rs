@@ -181,6 +181,7 @@ mod tests {
         let mut pm = ManagedTask::new("pm", RunBy::Codex, None, None, None);
         pm.codex_cwd = Some(cwd.display().to_string());
         let first = BotSchedule {
+            issue_id: None,
             bot_id: bot.clone(),
             schedule_id: Uuid::now_v7().to_string(),
             name: "Daily".into(),
@@ -349,6 +350,7 @@ mod tests {
             ),
         ] {
             let row = BotSchedule {
+                issue_id: None,
                 bot_id: bot.clone(),
                 schedule_id: Uuid::now_v7().to_string(),
                 name: "Morning".into(),
@@ -428,6 +430,7 @@ mod tests {
                     .to_string(),
             );
             let row = BotSchedule {
+                issue_id: None,
                 bot_id: bot.clone(),
                 schedule_id: Uuid::now_v7().to_string(),
                 name: "Morning".into(),

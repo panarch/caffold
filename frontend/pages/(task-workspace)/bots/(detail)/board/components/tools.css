@@ -1,0 +1,184 @@
+:host {
+  display: flex;
+  align-items: center;
+  gap: var(--interface-compact-toolbar-gap);
+  padding-block: var(--interface-space-4);
+  padding-inline-start: var(
+    --task-workspace-edge-line,
+    var(--task-detail-header-padding-inline)
+  );
+  padding-inline-end: var(--task-workspace-edge-padding);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--interface-meta-font-size);
+  color: var(--muted);
+}
+.count {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 550;
+}
+.tool {
+  flex: none;
+  color: var(--control-fg);
+}
+.tool:disabled {
+  color: var(--disabled-text);
+  cursor: default;
+}
+.panel {
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+  overflow-wrap: anywhere;
+}
+h3 {
+  margin: 0 0 var(--interface-space-3);
+  padding-bottom: var(--interface-space-4);
+  font-size: var(--workspace-header-title-size);
+  border-bottom: 1px solid var(--border);
+}
+p {
+  margin: var(--interface-space-4) 0;
+  color: var(--muted);
+}
+.labels {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--interface-space-4);
+  padding: var(--interface-space-3);
+}
+.closed {
+  cursor: pointer;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--interface-space-3);
+  width: 100%;
+  text-align: start;
+  padding: var(--interface-space-4) var(--interface-space-2);
+}
+.closed + .closed {
+  border-top: 1px solid var(--border-subtle);
+}
+.closed bdi {
+  overflow-wrap: anywhere;
+}
+time {
+  white-space: nowrap;
+  color: var(--muted);
+}
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--interface-space-2);
+
+  grid-column: 1 / -1;
+}
+.end {
+  height: 1px;
+}
+@media (hover: hover) {
+  .closed:hover {
+    background: var(--control-hover-bg);
+  }
+}
+
+.closed:focus-visible {
+  outline: none;
+  background: var(--control-hover-bg);
+}
+
+#zoom {
+  box-sizing: border-box;
+  width: min(19rem, calc(100vw - 1.5rem));
+  margin-inline-start: auto;
+  padding: var(--interface-space-6);
+  box-shadow: 0 12px 30px rgb(var(--shadow-rgb) / 16%);
+}
+
+#zoom:popover-open {
+  display: grid;
+  align-content: start;
+  gap: var(--interface-space-5);
+  container-type: inline-size;
+}
+
+#zoom caffold-segmented-control {
+  justify-self: start;
+}
+
+@container (max-width: 16rem) {
+  #zoom caffold-segmented-control {
+    --segmented-control-label-display: none;
+  }
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--interface-space-4);
+}
+
+.zoom-step {
+  margin-block: 0;
+  color: var(--control-fg);
+}
+
+.slider {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--interface-compact-hit-size);
+  margin: 0;
+  accent-color: var(--control-selected-fg);
+  cursor: pointer;
+}
+
+.slider:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* The percent reads as a number until it is pointed at, when it takes the
+   hover of a control, or edited, when it shows the field. */
+.percent {
+  box-sizing: border-box;
+  /* A fit below 1% needs extra digits. Leave room for the slider even
+     while editing a longer value. */
+  field-sizing: content;
+  min-width: 6ch;
+  max-width: 11ch;
+  height: var(--interface-compact-visual-size);
+  margin: 0;
+  padding: 0 var(--interface-space-2);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: center;
+  cursor: text;
+}
+
+@media (hover: hover) {
+  .percent:not(:focus):hover {
+    background: var(--control-hover-bg);
+  }
+}
+
+.percent:focus {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  outline: none;
+}

@@ -1,6 +1,6 @@
 import type { BotSchedule, ScheduleWeekday } from "#app/api.js";
 import { displayLocale, isolateText, message } from "#app/localization.js";
-import { copy } from "./conditions.locale.js";
+import { copy } from "./schedule-conditions.locale.js";
 
 const units = {
   minutely: "minute",
