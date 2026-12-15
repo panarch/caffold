@@ -1,9 +1,9 @@
 # Live Updates
 
 Caffold multiplexes backend-owned live observations through one physical SSE
-connection per visible Task Workspace tab. REST remains the canonical boundary
-for reads and mutations; live events invalidate or advance the projections
-owned by Task List, Bot List, Task Detail, and filesystem Watch consumers. Terminal input
+connection per visible Task Workspace tab. Task List, Bot List, Task Detail
+and filesystem Watch consumers use live events alongside REST reads and
+mutations. The selected Bot's subscribed Tasks arrive as live snapshots. Terminal input
 and output do not use this gateway: a shown terminal has its own WebSocket
 ([Terminals](terminal.md#http-and-websocket)).
 
@@ -19,6 +19,7 @@ the complete desired logical subscription snapshot to
   "controlRevision": 4,
   "taskList": { "generation": 1 },
   "botList": { "generation": 2 },
+  "botTaskList": { "generation": 1, "botId": "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d91" },
   "taskDetail": { "generation": 3, "taskId": "task-id" },
   "watches": [
     {
@@ -34,7 +35,7 @@ The control request must be same-origin. `controlRevision` is positive and
 orders complete snapshots for one connection; an older or repeated revision
 does not replace newer desired state. The browser therefore gives every
 snapshot it sends, the first one after `gateway-ready` included, a new
-revision. Task List and Task Detail each have at most one logical subscription.
+revision. Each list and Task Detail have at most one logical subscription.
 Watch is a set because independently active consumers may watch different
 canonical scopes. A Watch `subscriptionId` is unique within the snapshot.
 
@@ -102,6 +103,30 @@ opening Task Detail. Switching from the conversation to Files keeps its
 subscription without marking replies read.
 Switching the detail or retrying the Bot list leaves the other list subscribed.
 Deleting a Bot ends its open detail and refreshes Bot List.
+
+## Subscribed Tasks
+
+Bot detail requests `bot-task-list` by public `botId`. The channel stays
+bound across Conversation and Files and while the popover is closed.
+Changing Bots replaces it. Leaving detail releases it. Each browser has
+its own generation. These UI choices leave the [Bot's subscriptions and
+event delivery](agent-runtimes.md#bot-subscriptions-to-tasks) intact.
+
+The server listens for membership, placement, removal and Task publications
+before reading the store. It joins the subscribed IDs to active regular
+Tasks, Sections, worktree records and available runtime observations without
+opening Task Detail or depending on a Task List consumer. Each open or
+reconnect yields a full `bot-task-list-snapshot` with `botId`, `sections`
+and `unsectioned`. Sections contain `id`, `name` and the same Task rows
+as Active. In stored Section order, each nonempty Section lists its pinned
+Tasks in pin order and then its other Tasks in position order.
+The popover lists `unsectioned` Tasks last. They use the same row format
+and open in recovery, where the destination loads the available actions.
+
+A row publication patches the corresponding Task. As in
+the Active list, a late detail revision cannot replace a newer one. Changes
+to membership or order require a fresh read. Only a changed result produces
+another snapshot. A missing Bot or lost receiver ends just this channel.
 
 ## Task channels
 
@@ -307,7 +332,7 @@ reference-counts listeners by gateway and logical scope, then maps each scope to
 one Watch subscription.
 
 Hiding the document or entering the App Shell's definite offline suspension
-closes the physical SSE. Watch subscriptions stay in the desired snapshot,
+closes the physical SSE. Watch and Bot list subscriptions stay in the desired snapshot,
 while Task List and Task Detail release theirs and keep only their context.
 Returning to visible or starting foreground recovery opens a new connection
 and republishes the snapshot. After the Task-store check, foreground recovery

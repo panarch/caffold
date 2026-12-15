@@ -46,6 +46,12 @@ h2 {
   line-height: var(--interface-line-height);
 }
 
+.tools {
+  display: flex;
+  align-items: center;
+  gap: var(--interface-compact-toolbar-gap);
+}
+
 .tool {
   color: var(--control-fg);
 }
@@ -81,7 +87,7 @@ h2 {
     margin-inline-end: 0;
   }
 
-  .tool {
+  .tools {
     grid-row: 2;
     grid-column: 2;
   }

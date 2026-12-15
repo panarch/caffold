@@ -29,8 +29,21 @@ impl TaskRuntime {
             .map_err(tool_error)?;
         let answer = match call {
             TaskManagementCall::ListSections => self.management_sections().await,
-            TaskManagementCall::ListTasks { section_id, query } => {
-                self.management_tasks(section_id, query).await
+            TaskManagementCall::ListTasks {
+                section_id,
+                query,
+                subscribed_only,
+            } => {
+                let subscriber = if let Some(only) = subscribed_only {
+                    let bot = bots::bot_id(&self.task_store, caller)
+                        .await
+                        .map_err(tool_error)?
+                        .ok_or("Only bots can use subscribedOnly.")?;
+                    only.then_some(bot)
+                } else {
+                    None
+                };
+                self.management_tasks(section_id, query, subscriber).await
             }
             TaskManagementCall::GetTask { task_id } => {
                 if task_id.is_none()
@@ -80,6 +93,20 @@ impl TaskRuntime {
                 let push = self.push.as_ref().ok_or("Web Push is unavailable.")?;
                 let queued = push.notify_user(&managed.task_id, message)?;
                 Ok(json!({"queued": queued}))
+            }
+            TaskManagementCall::SetSubscription {
+                task_id,
+                subscribed,
+            } => {
+                let lifecycle = self
+                    .lifecycle
+                    .as_ref()
+                    .ok_or("Task lifecycle unavailable.")?;
+                lifecycle
+                    .set_task_subscription(caller.to_owned(), task_id.clone(), subscribed)
+                    .await
+                    .map_err(tool_error)?;
+                Ok(json!({"taskId":task_id,"subscribed":subscribed}))
             }
             TaskManagementCall::ChangeMembership { action, task_id } => {
                 if !bots::is_bot(&self.task_store, caller)

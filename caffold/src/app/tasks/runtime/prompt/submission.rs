@@ -98,6 +98,25 @@ impl TaskRuntime {
     ) -> Result<AcceptedPrompt, SubmissionError> {
         let observed_ms = crate::app::tasks::now_ms();
         let recipient = self.reserve_prompt(task_id).await?;
+        self.submit_reserved_agent_prompt(
+            recipient,
+            message,
+            selection,
+            mute_completion_push,
+            observed_ms,
+        )
+        .await
+    }
+
+    pub(in crate::app::tasks::runtime) async fn submit_reserved_agent_prompt(
+        &self,
+        recipient: ReservedPrompt,
+        message: &str,
+        selection: &TaskTurnSelection,
+        mute_completion_push: bool,
+        observed_ms: u64,
+    ) -> Result<AcceptedPrompt, SubmissionError> {
+        let task_id = &recipient.managed.task_id;
         let agent = self.prepare_prompt_agent(&recipient.managed).await?;
         let (target, _) = self.prompt_target(&agent, &recipient).await?;
 
@@ -256,7 +275,12 @@ impl TaskRuntime {
                 }
             };
             match result {
-                Ok(accepted) => return Ok(accepted),
+                Ok(accepted) => {
+                    if steering && matches!(input.source, PromptSource::Composer { .. }) {
+                        self.completion_push_mutes.take(task, accepted.turn_id());
+                    }
+                    return Ok(accepted);
+                }
                 Err(error)
                     if !refreshed
                         && matches!(

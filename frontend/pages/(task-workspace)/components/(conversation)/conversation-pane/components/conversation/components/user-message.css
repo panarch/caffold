@@ -99,6 +99,10 @@ caffold-message-attachments {
   box-shadow: inset 0 0 0 1px var(--border);
 }
 
+.task-user-message-content > a {
+  color: var(--link-fg);
+}
+
 .task-user-message-text {
   white-space: pre-wrap;
 }

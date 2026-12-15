@@ -761,6 +761,15 @@ For every provider, including Codex, the stored `cwd` of a Bot points at a
 `bots/<bot_id>` directory under the host data directory. A provider's
 reported path cannot change the directory used for attachments and cleanup.
 
+Schema v21 adds an empty `bot_task_subscriptions` table. Each row pairs
+`bot_id` from `managed_bots` with `task_id` from an active regular Task.
+Both columns are required text. Either ID can occur in many pairs. A write
+transaction verifies the caller and target and inserts only an absent pair.
+Reads use distinct IDs and unsubscribe removes all copies of the pair.
+Archiving or deleting a Task removes its subscriptions in the same transaction.
+Restoring it leaves it unsubscribed. Bot deletion removes just that Bot's
+pairs. Turn outcomes and names stay with the Task.
+
 While the store is being prepared, the HTTP server answers `GET /api/task-store/status`
 and the migration retry, and refuses every other request the Tasks app serves,
 agent status included, with 503 `task_store_migration_pending`, or

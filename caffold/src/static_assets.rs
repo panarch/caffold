@@ -2408,6 +2408,24 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/bots/(detail)/components/bot-header.css.js"
             ))))
         }
+        "pages/(task-workspace)/bots/(detail)/components/bot-header/components/subscribed-tasks.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/components/bot-header/components/subscribed-tasks.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/components/bot-header/components/subscribed-tasks.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/components/bot-header/components/subscribed-tasks.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/components/bot-header/components/subscribed-tasks.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/components/bot-header/components/subscribed-tasks.locale.js"
+            ))))
+        }
         "pages/(task-workspace)/components/navigation.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/components/navigation.js"
@@ -6040,6 +6058,13 @@ mod tests {
 
         for asset in ["page.js", "page.css.js", "page.locale.js"] {
             let path = format!("pages/(task-workspace)/bots/(detail)/files/{asset}");
+            assert!(get(&path).is_some(), "{path}");
+        }
+
+        for suffix in ["js", "css.js", "locale.js"] {
+            let path = format!(
+                "pages/(task-workspace)/bots/(detail)/components/bot-header/components/subscribed-tasks.{suffix}"
+            );
             assert!(get(&path).is_some(), "{path}");
         }
 

@@ -82,10 +82,7 @@ import type { CaffoldTaskArchivedDeleteDialog } from "./tasks/components/archive
 import "./tasks/components/navigator.js";
 import type { CaffoldTaskNavigator } from "./tasks/components/navigator.js";
 import "./tasks/components/task-switcher-dialog.js";
-import type {
-  CaffoldTaskSwitcherDialog,
-  TaskSwitcherSelectDetail,
-} from "./tasks/components/task-switcher-dialog.js";
+import type { CaffoldTaskSwitcherDialog } from "./tasks/components/task-switcher-dialog.js";
 import "./tasks/layout.js";
 import "./bots/layout.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -965,6 +962,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
             <caffold-bots-page
               ${drawn(this.parts.of("bots-page"))}
               ?hidden=${mode !== "bots"}
+              @caffold:bot-task-select=${this.openSelectedTask}
               @caffold:bots-presentation-change=${this.presentationChange}
             ></caffold-bots-page>
             <caffold-notes-workspace
@@ -990,7 +988,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
       ></caffold-task-archived-delete-dialog>
       <caffold-task-switcher-dialog
         ${drawn(this.parts.of("task-switcher-dialog"))}
-        @caffold:task-switcher-select=${this.openSwitchedTaskFromDialog}
+        @caffold:task-switcher-select=${this.openSelectedTask}
       ></caffold-task-switcher-dialog>
       <caffold-codex-runtime-restart-dialog
         ${drawn(this.parts.of("codex-runtime-restart-dialog"))}
@@ -1122,8 +1120,10 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     void this.taskNavigator.deleteThreads(event.detail.taskIds);
   }
 
-  private openSwitchedTaskFromDialog(
-    event: CustomEvent<TaskSwitcherSelectDetail>,
+  private openSelectedTask(
+    event: HTMLElementEventMap[
+      | "caffold:task-switcher-select"
+      | "caffold:bot-task-select"],
   ) {
     event.stopPropagation();
     this.openSwitchedTask(event.detail);
@@ -1228,7 +1228,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   private openSwitchedTask({
     taskId = "",
     recovery = false,
-  }: Partial<TaskSwitcherSelectDetail> = {}) {
+  }: Pick<ParsedRoute, "taskId" | "recovery"> = {}) {
     if (!taskId) {
       return;
     }

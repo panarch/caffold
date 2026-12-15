@@ -43,6 +43,7 @@ pub(crate) enum TaskManagementCall {
     ListTasks {
         section_id: Option<String>,
         query: Option<String>,
+        subscribed_only: Option<bool>,
     },
     GetTask {
         task_id: Option<String>,
@@ -62,6 +63,10 @@ pub(crate) enum TaskManagementCall {
     NotifyUser {
         message: String,
     },
+    SetSubscription {
+        task_id: String,
+        subscribed: bool,
+    },
     ChangeMembership {
         action: MembershipAction,
         task_id: String,
@@ -78,6 +83,7 @@ enum Tool {
     SendTaskPrompt,
     SendBotPrompt,
     NotifyUser,
+    SetSubscription(bool),
     ChangeMembership(MembershipAction),
 }
 
@@ -166,9 +172,23 @@ const SPECS: &[Spec] = &[
 
 const BOT_SPECS: &[Spec] = &[
     Spec {
+        tool: Tool::SetSubscription(true),
+        name: "subscribe_task",
+        description: "Follow one active regular Task. Caffold sends this bot an event when a turn completes or fails. Subscribe before sending work whose outcome you should track. Sending a prompt alone never changes subscriptions.",
+        required: &["taskId"],
+        optional: &[],
+    },
+    Spec {
+        tool: Tool::SetSubscription(false),
+        name: "unsubscribe_task",
+        description: "Stop following one active regular Task for this bot. The Task and other bots' subscriptions are unchanged.",
+        required: &["taskId"],
+        optional: &[],
+    },
+    Spec {
         tool: Tool::ChangeMembership(MembershipAction::Archive),
         name: "archive_task",
-        description: "Archive one regular Task by ID. Running Tasks and uncommitted changes in a managed worktree block archive. Keep the Task ID to restore it later.",
+        description: "Archive one regular Task by ID. Running Tasks and uncommitted changes in a managed worktree block archive. Archiving ends all subscriptions. Keep the Task ID to restore it later.",
         required: &["taskId"],
         optional: &[],
     },
@@ -214,7 +234,7 @@ impl Spec {
                 let schema = match key {
                     "muteCompletionPush" => json!({
                         "type": "boolean",
-                        "description": "Set true to skip only the successful completion notification of a new turn started by this call. Omit or set false for normal delivery. Running turns keep their policy. Replies choose independently."
+                        "description": "Set true to skip only the successful completion notification of a new turn started by this call. Omit or set false for normal delivery. Agent prompts keep a running turn’s policy. Direct user input in that turn restores normal delivery. Replies choose independently."
                     }),
                     "message" => json!({
                         "type": "string",
@@ -246,12 +266,17 @@ impl Spec {
             _ => return Err(format!("{} expects an object.", self.name)),
         };
         for (key, value) in args {
-            if !self.required.contains(&key.as_str()) && !self.optional.contains(&key.as_str()) {
+            let subscription_filter =
+                matches!(self.tool, Tool::ListTasks) && key == "subscribedOnly";
+            if !subscription_filter
+                && !self.required.contains(&key.as_str())
+                && !self.optional.contains(&key.as_str())
+            {
                 return Err(format!("{} does not accept {key}.", self.name));
             }
-            if key == "muteCompletionPush" {
+            if subscription_filter || key == "muteCompletionPush" {
                 if !value.is_boolean() {
-                    return Err("muteCompletionPush must be a boolean.".into());
+                    return Err(format!("{key} must be a boolean."));
                 }
             } else if value.as_str().is_none_or(|v| v.trim().is_empty()) {
                 return Err(format!("{key} must be a non-empty string."));
@@ -275,6 +300,7 @@ impl Spec {
             Tool::ListTasks => TaskManagementCall::ListTasks {
                 section_id: field("sectionId"),
                 query: field("query"),
+                subscribed_only: args.get("subscribedOnly").and_then(Value::as_bool),
             },
             Tool::GetTask => TaskManagementCall::GetTask {
                 task_id: field("taskId"),
@@ -312,6 +338,10 @@ impl Spec {
             Tool::NotifyUser => TaskManagementCall::NotifyUser {
                 message: required("message")?,
             },
+            Tool::SetSubscription(subscribed) => TaskManagementCall::SetSubscription {
+                task_id: required("taskId")?,
+                subscribed,
+            },
             Tool::ChangeMembership(action) => TaskManagementCall::ChangeMembership {
                 action,
                 task_id: required("taskId")?,
@@ -325,6 +355,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn subscription_arguments_are_strict() {
+        for name in ["subscribe_task", "unsubscribe_task"] {
+            for args in [
+                json!({}),
+                json!({"taskId":" "}),
+                json!({"taskId":"a","botId":"b"}),
+            ] {
+                assert!(task_management_call(name, &args).unwrap().is_err());
+            }
+        }
+        assert!(
+            task_management_call("list_tasks", &json!({"subscribedOnly":"true"}))
+                .unwrap()
+                .is_err()
+        );
+    }
+
+    #[test]
     fn list_filters_and_caller_identity_are_independent() {
         let call = task_management_call("list_tasks", &json!({"sectionId":"one","query":"API"}))
             .unwrap()
@@ -333,7 +381,8 @@ mod tests {
             call,
             TaskManagementCall::ListTasks {
                 section_id: Some("one".into()),
-                query: Some("API".into())
+                query: Some("API".into()),
+                subscribed_only: None,
             }
         );
         let error = task_management_call("get_task", &json!({"fromTaskId":"someone-else"}))

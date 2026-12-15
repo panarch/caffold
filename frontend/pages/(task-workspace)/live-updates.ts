@@ -28,6 +28,7 @@ const DEFAULT_AUTOMATIC_RETRY_DELAYS_MS = Object.freeze([
 const LIVE_CHANNELS = Object.freeze([
   "task-list",
   "bot-list",
+  "bot-task-list",
   "task-detail",
   "watch",
 ] as const);
@@ -287,6 +288,10 @@ export class WorkspaceLiveUpdates {
     return this.bind("bot-list", "bot-list", listener);
   }
 
+  subscribeBotTaskList(botId: string, listener: LiveSubscriptionListener) {
+    return this.bind("bot-task-list", botId, listener);
+  }
+
   subscribeTaskDetail(taskId: string, listener: LiveSubscriptionListener) {
     const context = `${taskId ?? ""}`.trim();
     if (!context) {
@@ -411,10 +416,17 @@ export class WorkspaceLiveUpdates {
   private desiredSubscriptions() {
     const taskList = this.bindings.get("task-list");
     const botList = this.bindings.get("bot-list");
+    const botTaskList = this.bindings.get("bot-task-list");
     const taskDetail = this.bindings.get("task-detail");
     return {
       controlRevision: this.controlRevision,
       ...(botList && { botList: { generation: botList.generation } }),
+      ...(botTaskList && {
+        botTaskList: {
+          botId: botTaskList.context,
+          generation: botTaskList.generation,
+        },
+      }),
       taskList: taskList ? { generation: taskList.generation } : null,
       taskDetail: taskDetail
         ? {

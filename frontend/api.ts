@@ -50,6 +50,7 @@ export {
 } from "./api/agents.js";
 export {
   type ActiveBot,
+  type BotTaskList,
   createBot,
   deleteBot,
   getBotFilesRoot,

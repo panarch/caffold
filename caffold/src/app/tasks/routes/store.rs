@@ -150,6 +150,9 @@ pub(super) async fn task_store_delete_task_rows(
             if !deleted {
                 return Ok(false);
             }
+            if matches!(membership, ManagedTaskMembership::Active) {
+                tables.remove_task_subscriptions(&task_id)?;
+            }
             if let Some(worktree_id) = worktree_id.as_deref()
                 && !tables.delete_managed_worktree(worktree_id)?
             {

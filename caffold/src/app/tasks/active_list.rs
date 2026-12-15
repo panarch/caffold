@@ -250,15 +250,26 @@ pub(in crate::app::tasks) async fn load_runtime_snapshot(
     .await
     .map_err(|error| ApiError::Internal(format!("task store worker failed: {error}")))?
     .map_err(|error| ApiError::Internal(error.to_string()))?;
+    Ok(observe_tasks(&managed, &worktrees, sessions, codex, claude, grok).await)
+}
+
+pub(super) async fn observe_tasks(
+    managed: &[ManagedTask],
+    worktrees: &[ManagedWorktree],
+    sessions: &TaskSessions,
+    codex: Option<&CodexConnection>,
+    claude: &ClaudeClient,
+    grok: &GrokClient,
+) -> ActiveTaskRuntimeProjection {
     let managed = managed
-        .into_iter()
+        .iter()
         .map(|thread| (thread.task_id.clone(), thread))
         .collect::<BTreeMap<_, _>>();
     if managed.is_empty() {
-        return Ok(ActiveTaskRuntimeProjection {
+        return ActiveTaskRuntimeProjection {
             snapshot: ActiveTaskRuntimeSnapshot { tasks: Vec::new() },
             observed_threads: Vec::new(),
-        });
+        };
     }
     // Codex answers only for Codex's own Tasks, and only through a connection
     // already in hand: the list waits for no agent.
@@ -282,7 +293,7 @@ pub(in crate::app::tasks) async fn load_runtime_snapshot(
         }
     }
 
-    let isolated = tasks_in_managed_worktrees(&worktrees);
+    let isolated = tasks_in_managed_worktrees(worktrees);
     let observed_task = |managed: &ManagedTask, conversation: &Conversation| {
         ActiveTask::observed(
             managed,
@@ -305,7 +316,7 @@ pub(in crate::app::tasks) async fn load_runtime_snapshot(
     // starts, and viewers hold the rest. A conversation nobody is watching is
     // not doing anything, so the stored row a person sees instead of these is
     // not hiding anything live.
-    for managed in managed.values() {
+    for &managed in managed.values() {
         let Some(conversation) = watched_task_conversation(managed, sessions, claude, grok).await
         else {
             continue;
@@ -314,10 +325,10 @@ pub(in crate::app::tasks) async fn load_runtime_snapshot(
     }
     tasks.sort_by(|left, right| left.task_id.cmp(&right.task_id));
     observed_threads.sort_by(|left, right| left.id.cmp(&right.id));
-    Ok(ActiveTaskRuntimeProjection {
+    ActiveTaskRuntimeProjection {
         snapshot: ActiveTaskRuntimeSnapshot { tasks },
         observed_threads,
-    })
+    }
 }
 
 /// Live observations for agents whose Tasks are listed from their watched conversations.
@@ -442,7 +453,7 @@ pub(in crate::app::tasks) async fn runs_in_managed_worktree(
     Ok(worktree.as_ref().is_some_and(isolates_task))
 }
 
-fn tasks_in_managed_worktrees(worktrees: &[ManagedWorktree]) -> HashSet<&str> {
+pub(super) fn tasks_in_managed_worktrees(worktrees: &[ManagedWorktree]) -> HashSet<&str> {
     worktrees
         .iter()
         .filter(|worktree| isolates_task(worktree))

@@ -40,7 +40,7 @@ fn migrate_staged_copy(path: &Path) -> Result<()> {
 
     // Another startup may have completed the upgrade before we acquired the lock.
     let (schema, upgraded_format) = match detect_redb_schema(staged.path()) {
-        Ok(DetectedSchemaVersion::Fresh | DetectedSchemaVersion::V20) => return Ok(()),
+        Ok(DetectedSchemaVersion::Fresh | DetectedSchemaVersion::V21) => return Ok(()),
         Ok(schema) => (schema, false),
         Err(error) if migration_required(&error) => {
             gluesql_redb_storage::migrate_to_latest(staged.path())?;
@@ -50,7 +50,7 @@ fn migrate_staged_copy(path: &Path) -> Result<()> {
     };
 
     match schema {
-        DetectedSchemaVersion::V20 => {}
+        DetectedSchemaVersion::V21 => {}
         DetectedSchemaVersion::Fresh
         | DetectedSchemaVersion::UnsupportedOlder(_)
         | DetectedSchemaVersion::UnsupportedNewer(_) => {
@@ -60,7 +60,7 @@ fn migrate_staged_copy(path: &Path) -> Result<()> {
         }
         version => migrate_staged_schema(&staged, version)?,
     }
-    if detect_redb_schema(staged.path())? != DetectedSchemaVersion::V20 {
+    if detect_redb_schema(staged.path())? != DetectedSchemaVersion::V21 {
         return Err(TaskStoreError::IncompleteSchema);
     }
     if upgraded_format {
@@ -184,7 +184,7 @@ mod tests {
                 &mut glue,
                 "SELECT version, applied_at FROM schema_migrations ORDER BY version",
             );
-            assert_eq!(history.len(), 20);
+            assert_eq!(history.len(), 21);
             for (index, row) in history.iter().enumerate().take(version) {
                 assert_eq!(
                     *row,
@@ -248,7 +248,7 @@ mod tests {
         migrate_task_store(&path).unwrap();
         assert_eq!(
             detect_redb_schema(&path).unwrap(),
-            DetectedSchemaVersion::V20
+            DetectedSchemaVersion::V21
         );
         assert_eq!(fs::read(&backup).unwrap(), backup_bytes);
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 3);
@@ -284,7 +284,7 @@ mod tests {
         migrate(&path).unwrap();
         assert_eq!(
             detect_redb_schema(&path).unwrap(),
-            DetectedSchemaVersion::V20
+            DetectedSchemaVersion::V21
         );
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
 

@@ -17,6 +17,7 @@ import type { WorkspaceLiveUpdates } from "../live-updates.js";
 import {
   type TaskStoreStatusSnapshot,
   taskStoreBlocksTaskOperations,
+  taskStoreOperationsPresentation,
 } from "../task-store-status.js";
 import type { CaffoldBotNavigator } from "./components/navigator.js";
 import "./new/page.js";
@@ -37,7 +38,7 @@ export class CaffoldBotsPage extends CaffoldElement {
   private readonly preview = new DrawnRef<CaffoldImagePreviewDialog>(this);
   private selected: ParsedRoute | null = null;
   private navigator: CaffoldBotNavigator | null = null;
-  private blocked = false;
+  private store: TaskStoreStatusSnapshot | null = null;
   private live: WorkspaceLiveUpdates | null = null;
   private opening = false;
 
@@ -56,9 +57,10 @@ export class CaffoldBotsPage extends CaffoldElement {
   }
 
   setStore(snapshot: TaskStoreStatusSnapshot) {
-    this.blocked = taskStoreBlocksTaskOperations(snapshot);
+    this.store = snapshot;
+    this.requestUpdate();
     if (this.selected && !this.selected.botId)
-      this.fresh.value?.open(this.blocked);
+      this.fresh.value?.open(taskStoreBlocksTaskOperations(snapshot));
   }
 
   // A browser URL alone does not guarantee that the bot is still available.
@@ -75,13 +77,16 @@ export class CaffoldBotsPage extends CaffoldElement {
   }
 
   prepareRoute(route: ParsedRoute) {
-    if (this.selected?.botId !== route.botId) this.preview.value?.dismiss();
+    if (this.selected?.botId !== route.botId) {
+      this.preview.value?.dismiss();
+      if (this.selected?.botId && route.botId) this.detail.value?.deactivate();
+    }
     this.selected = route;
     this.requestUpdate();
     this.performUpdate();
     if (!route.botId) {
       this.detail.value?.deactivate();
-      this.fresh.value?.open(this.blocked);
+      this.fresh.value?.open(taskStoreBlocksTaskOperations(this.store));
     }
   }
 
@@ -156,9 +161,13 @@ export class CaffoldBotsPage extends CaffoldElement {
     // Keep each visited composer mounted while the workspace shows another tab.
     if (!this.selected && !this.detail.value) return nothing;
     const existing = Boolean(this.selected?.botId);
+    const operations = taskStoreOperationsPresentation(this.store);
     return html`
       <caffold-bot-new ${drawn(this.fresh)} ?hidden=${existing} .create=${this.create}></caffold-bot-new>
-      <caffold-bot-detail ${drawn(this.detail)} ?hidden=${!existing} .live=${this.live} .create=${this.create}></caffold-bot-detail>
+      <caffold-bot-detail ${drawn(this.detail)} ?hidden=${!existing}
+        .taskBlockedTitle=${operations.blocked ? operations.title : null}
+        .live=${this.live} .create=${this.create}
+      ></caffold-bot-detail>
       <caffold-image-preview-dialog ${drawn(this.preview)}></caffold-image-preview-dialog>`;
   }
 

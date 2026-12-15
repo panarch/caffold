@@ -124,11 +124,33 @@ test("a ticket opens independently of a pending conversation and returns to the 
   expect(unwanted).toEqual([]);
 });
 
+test("the subscribed Tasks follow a direct Files visit across views until another bot opens", { tag: "@server-changes" }, async ({ page }) => {
+  await page.goto(files);
+  const header = page.locator("caffold-bot-header");
+  await expect(header.locator('[popovertarget="tasks"]')).toBeVisible();
+  await page.waitForFunction((id) => window.__botTaskListSource?.context === id, botId);
+  await page.evaluate((id) => {
+    window.__firstList = window.__botTaskListSource;
+    window.__firstList.emit("bot-task-list-snapshot", { botId: id, sections: [], unsectioned: [] });
+  }, botId);
+  await header.locator('[data-segmented-value="conversation"]').click();
+  await expect(page).toHaveURL(`/bots/${botId}`);
+  await header.locator('[popovertarget="tasks"]').click();
+  await expect(header.locator("#tasks")).toContainText("hasn’t subscribed");
+  expect(await page.evaluate(() => window.__firstList === window.__botTaskListSource)).toBe(true);
+  await page.keyboard.press("Escape");
+  await page.locator("caffold-bot-navigator .open").getByText("Another bot").click();
+  await page.waitForFunction(() => window.__botTaskListSource?.context === "another");
+  expect(await page.evaluate(() => window.__firstList.closed)).toBe(true);
+  await header.locator('[popovertarget="tasks"]').click();
+  await expect(header.locator("#tasks")).toContainText("Loading Tasks");
+});
+
 test("the phone header keeps Bot details at the end of the view switch row in both tabs", { tag: "@phone" }, async ({ page }, info) => {
   await page.goto(`/bots/${botId}`);
   const header = page.locator("caffold-bot-header");
   const views = header.locator("caffold-segmented-control");
-  const details = header.locator(".tool");
+  const details = header.locator('[popovertarget="info"]');
   const middle = box => box.y + box.height / 2;
   await expect(views).toBeVisible();
 
@@ -143,7 +165,16 @@ test("the phone header keeps Bot details at the end of the view switch row in bo
       const title = await header.getByRole("heading").boundingBox();
       const tabs = await views.boundingBox();
       const icon = await details.locator("svg").boundingBox();
-      const context = JSON.stringify({ tab, width, title, tabs, icon });
+      const tasks = await header.locator('[popovertarget="tasks"] svg').boundingBox();
+      const context = JSON.stringify({ tab, width, title, tabs, tasks, icon });
+      expect.soft(Math.abs(middle(tasks) - middle(icon)), context).toBeLessThan(1);
+      if (locale === "ar") {
+        expect(icon.x + icon.width).toBeLessThan(tasks.x);
+        expect(tasks.x + tasks.width).toBeLessThan(tabs.x);
+      } else {
+        expect(tasks.x + tasks.width).toBeLessThan(icon.x);
+        expect(tabs.x + tabs.width).toBeLessThan(tasks.x);
+      }
 
       expect.soft(Math.abs(middle(icon) - middle(tabs)), context).toBeLessThan(1);
       if (width > 520) {
@@ -185,8 +216,10 @@ test("the Bot and PDF toolbars align their visible buttons and end with details"
   const scale = await bounds(zoom);
   if (info.project.name !== "phone") {
     const tabs = await bounds(header.locator("caffold-segmented-control"), true);
-    const bot = await bounds(header.locator(".tool"));
-    const toolbarGap = bot.left - tabs.right;
+    const bot = await bounds(header.locator('[popovertarget="info"]'));
+    const tasks = await bounds(header.locator('[popovertarget="tasks"]'));
+    const toolbarGap = tasks.left - tabs.right;
+    expect.soft(Math.abs(bot.left - tasks.right - toolbarGap)).toBeLessThanOrEqual(1);
     const viewerGap = Math.max(file.left - scale.right, scale.left - file.right);
     expect.soft(Math.abs(toolbarGap - viewerGap), JSON.stringify({ toolbarGap, viewerGap })).toBeLessThanOrEqual(1);
     expect.soft(Math.abs(bot.right - file.right)).toBeLessThanOrEqual(1);
@@ -624,7 +657,7 @@ test("the title and file controls share narrow and wide headers in both directio
   await expect(header.locator('[data-segmented-value="files"]')).toHaveAccessibleName("الملفات");
   for (const width of widths[info.project.name]) {
     await page.setViewportSize({ width, height: 810 });
-    await expect(header.locator(".tool")).toBeInViewport({ ratio: 0.95 });
+    await expect(header.locator('[popovertarget="info"]')).toBeInViewport({ ratio: 0.95 });
     const title = header.getByRole("heading");
     expect(await title.evaluate(el => el.clientWidth > 0 && el.scrollWidth > el.clientWidth)).toBe(true);
     await expect(pane.locator(".entry-count")).toBeInViewport({ ratio: 0.95 });

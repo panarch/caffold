@@ -223,6 +223,8 @@ export function installTaskSseControllerInBrowser() {
       window.__taskListSource = virtual;
     } else if (descriptor.channel === "bot-list") {
       window.__botListSource = virtual;
+    } else if (descriptor.channel === "bot-task-list") {
+      window.__botTaskListSource = virtual;
     } else if (descriptor.channel === "task-detail") {
       window.__taskDetailSource = virtual;
     }
@@ -260,6 +262,19 @@ export function installTaskSseControllerInBrowser() {
         context: "bot-list",
         generation: subscriptions.botList.generation,
         url: "/api/bots/stream",
+      });
+      if (physical.autoOpen || physical.readyState === 1) {
+        openSoon(virtual);
+      }
+    }
+    if (subscriptions.botTaskList) {
+      const { botId, generation } = subscriptions.botTaskList;
+      desiredKeys.add("bot-task-list");
+      const virtual = replaceVirtual(physical, "bot-task-list", {
+        channel: "bot-task-list",
+        context: botId,
+        generation,
+        url: `/api/bots/${encodeURIComponent(botId)}/tasks/stream`,
       });
       if (physical.autoOpen || physical.readyState === 1) {
         openSoon(virtual);

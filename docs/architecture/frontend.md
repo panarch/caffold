@@ -573,6 +573,14 @@ reorder target, links and deletion use `botId`. The Bots page resolves the
 selected row to a `taskId` for the detail subscription, browser stream,
 attachments and prompt submission. New Bot owns a separate Composer draft.
 
+Bot detail owns the [subscribed Tasks channel](live-updates.md#subscribed-tasks).
+The header's private `caffold-bot-subscribed-tasks` component owns the
+opener, read-only popover, focus and relative times. Opening the popover
+preserves read state and the Composer draft. Each Task has a button that
+sends its ID and recovery flag to the workspace for navigation and focus.
+If the channel fails, the popover keeps the last available snapshot and
+offers a Retry button. Bot detail handles the retry.
+
 `caffold-bot-files` resolves `GET /api/bots/{id}/files-root` from the
 registered Bot and its managed working directory. It uses the returned
 logical path with the workspace file APIs. Its route selects the file and
@@ -1805,13 +1813,15 @@ User Message draws a prompt from a snapshot of its text, pictures, delivery
 state, time, uploading file lines, `sentByAgent`, Task ID, and file links, and
 mounts Message Attachments for the pictures; a generated picture's entry mounts
 the same list directly. A person's prompt shows the characters typed into the
-Composer. A prompt with `sentByAgent` is outlined instead of filled, and
-Markdown draws its text with code-block controls, the Task ID, and the event's
+Composer. A prompt with `sentByAgent` is outlined. For a `task-turn-event`,
+User Message shows a localized outcome and links the title to the source Task.
+Its Caffold header button opens the original event. For a direct agent prompt,
+Markdown draws the text with code-block controls, the Task ID, and the event's
 file links, as it draws a final answer. The server resolves file links only in
 agent messages and reasoning, so a local file link in such a prompt shows only
 its text. User Message merges that Markdown's Action Hints and scroll surfaces.
 Before the time, the prompt's header puts a Sent by an agent button for a
-prompt with `sentByAgent`, as tall as a control without making the line taller,
+direct prompt, as tall as a control without making the line taller,
 and then the shared Copy with the prompt's text and the name "message". A
 prompt without text hides Copy, and User Message merges Copy's Action Hints.
 Copy stands as far from the item before it as its hit box reaches past its

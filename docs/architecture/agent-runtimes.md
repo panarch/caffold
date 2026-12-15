@@ -1140,13 +1140,15 @@ Task tools reject a Bot's underlying conversation ID.
 | Tool | Arguments | Result |
 | --- | --- | --- |
 | `list_sections` | None | Registered Section IDs, names, logical paths and directory status, including empty Sections. |
-| `list_tasks` | Optional `sectionId` and title substring `query` | Active Task IDs, titles, Section membership, observed status, recency and Task links. Pinned Tasks keep their Section. |
+| `list_tasks` | Optional `sectionId`, title substring `query` and (Bots only) boolean `subscribedOnly` | Active Task IDs, titles, Section membership, observed status, recency and Task links. Pinned Tasks keep their Section. |
 | `get_task` | Optional `taskId`, defaults to the caller | Task summary, workspace, saved agent settings, active turn and latest observed turn status. Dormant Tasks can have unknown state. |
 | `list_agent_options` | Optional `provider`, `model`, and either `sectionId` or `taskId` | With no arguments, agent installations. With a selection, models, efforts, speeds and the Composer's permission modes for the target workspace and model. |
 | `create_task` | `sectionId`, optional `title`, `provider`, `model`, `effort`, `speed`, `permissionMode` | A new, empty Task and its applied selection. The Section's settings supply defaults. With no Section selection, the caller's agent and model are preferred. |
 | `send_bot_prompt` | `botId`, `prompt`, optional `replyTo`, `muteCompletionPush` and new-turn settings | Delivery details with `botId` and `botPath`. |
 | `send_task_prompt` | `taskId`, `prompt`, optional `replyTo`, `muteCompletionPush`, `model`, `effort`, `speed`, `permissionMode` | The request ID, sender, recipient and accepted turn and message IDs. A new turn also returns the applied settings. |
 | `notify_user` | `message` (plain text) | `{queued}` counts browser notifications queued for the calling conversation. Zero means no active subscriptions. |
+| `subscribe_task` (Bots only) | `taskId` | Follows an active regular Task for the calling Bot and returns `{taskId, subscribed: true}`. |
+| `unsubscribe_task` (Bots only) | `taskId` | Ends that Bot's subscription and returns `{taskId, subscribed: false}`. |
 | `archive_task` (Bots only) | `taskId` | Archives one regular Task and returns `{taskId, archived: true}`. |
 | `restore_task` (Bots only) | `taskId` | Returns the Task to the active list with `{taskId, archived: false}`. |
 
@@ -1177,7 +1179,7 @@ Composer. Only direct human input enters the permission reviewer's recent prompt
 
 On either prompt tool, `muteCompletionPush: true` skips the successful completion
 notice for the recipient's newly admitted turn. Omission and `false` keep normal
-delivery. Steering preserves the running turn's policy. Each reply makes its own
+delivery. Agent steering preserves the running turn's policy. Each reply makes its own
 choice. Both roles can call `notify_user` during a turn and keep working,
 independently of that choice. See [Web Push delivery](web-push-notifications.md#delivery-path).
 
@@ -1216,6 +1218,34 @@ A successful call confirms delivery. A driver rejection returns the same error
 code and message as the Composer. If the connection fails or times out during
 submission, the tool returns `submission_unconfirmed`. Check the recipient's
 history for the request ID before sending the prompt again.
+
+### Bot subscriptions to Tasks
+
+A Bot can follow a Task without sending it a prompt. To track a delegation,
+subscribe before sending the work. Sending a prompt or a reply leaves all
+subscriptions unchanged. `list_tasks` with `subscribedOnly: true` intersects
+the calling Bot's subscriptions with the Section and title filters. Omission
+and `false` search all active regular Tasks. A regular Task cannot supply the
+option. The session supplies the Bot identity for every subscription operation.
+
+The live session's first current terminal transition selects the subscribers
+of the active Task in one store read. A successful turn with a reserved
+`continueWith` is preparation and produces no event. Other completions and
+execution failures each send a `task-turn-event` prompt to every selected
+Bot. Starting, waiting, interruption, renaming and history replay produce no
+event. Delivery needs neither a browser nor Web Push.
+
+The header holds `taskId`, `title`, `taskPath` and `kind` (`completed` or
+`failed`). The body states the outcome. The source turn ID stays internal.
+The Bot can read recent history if it needs context. The event establishes
+neither resolution nor approval. Direct reports remain separate messages.
+The Bot considers any action it already took before following up.
+
+Each recipient uses its own prompt reservation and saved settings. The runtime
+checks the Bot mapping under that reservation. A slow or unavailable Bot
+does not block other recipients. Only a definite turn conflict gets the
+usual single target refresh. Delivery is best effort. A server restart or an
+unconfirmed submission can lose an event. The subscription survives.
 
 ### Recorded Task history
 
@@ -1315,6 +1345,7 @@ contract belongs to [Managed Worktree Lifecycle](worktree-lifecycle.md).
 | Muse history, turns, queue, pending requests and approvals | Muse session daemon and native session log |
 | Muse Task to session identity, effective root and tool binding | Muse driver's private binding |
 | Task membership, provider, display name, Section placement, composer state, and managed-worktree recovery | Caffold Redb |
+| Bot identities, order and Task subscriptions | Caffold Redb |
 | Notes, their directories, and the Tasks that created and last changed them | Caffold Redb |
 | Current plan documents and checklist markers | Filesystem under the Task's effective working directory |
 | Files, diffs, branches, and commits | Git checkout or worktree |

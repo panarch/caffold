@@ -194,7 +194,7 @@ pub(super) async fn task_interrupt(
 
         let agent = state.task_runtime.agent_for(&managed).await?;
         match agent.driver().cancel_queued_input(&task_id, &queued).await {
-            Ok(()) => {}
+            Ok(()) => state.task_runtime.forget_queued_push(&task_id, &queued),
             Err(AgentError::TurnGone(message)) => return Err(turn_missing(message)),
             Err(error) => return Err(error.into()),
         }

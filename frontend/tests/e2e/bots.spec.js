@@ -8,7 +8,7 @@ import {
 import { AGENT_MODELS_ROUTE, fulfillAgentModels } from "./support/agent-catalog-fixture.js";
 import { setPageDisplayLocale } from "./support/display-locale.js";
 import { formDialog, formDialogWindow } from "./support/form-dialog.js";
-import { installBrowserDefaults } from "./support/browser-defaults.js";
+import { installBrowserDefaults, mockTaskStoreStatus } from "./support/browser-defaults.js";
 import {
   AGENT_MODELS_FIXTURE,
   captureReviewScreenshot,
@@ -235,7 +235,7 @@ test("deleting a bot confirms the selected ID and returns to Bots", { tag: "@ser
   await page.goto(`/bots/${botId}`);
   await emitTaskDetailBootstrap(page, detail);
   const header = page.locator("caffold-bot-header");
-  await header.locator(".tool").first().click();
+  await header.locator('[popovertarget="info"]').click();
   await header.locator(".info").getByRole("button", { name: "Delete bot" }).click();
   expect(deleted).toBe(false);
   await formDialog(page, { name: "Permanently delete this bot?" })
@@ -285,7 +285,7 @@ test("a long bot name leaves room for controls and is readable in RTL", { tag: "
   await name.click();
   await emitTaskDetailBootstrap(page, long);
   const header = page.locator("caffold-bot-header");
-  const info = header.locator("header .tool");
+  const info = header.locator('[popovertarget="info"]');
   await expect(info).toBeInViewport();
   await info.click();
   await expect(header.locator(".info").getByText(title)).toBeVisible();
@@ -463,15 +463,288 @@ test("a failed deletion keeps the active bot in view and can be retried", { tag:
   await expect(page).toHaveURL("/bots");
 });
 
-test("a delegated Task link opens its conversation in the same document", { tag: "@server-changes" }, async ({ page, context }) => {
-  const worker = {
-    ...task,
-    botId: undefined,
-    taskId: "usage",
-    title: "Caffold 사용량 표시 수정",
-    cwd: "project",
-    cwdPath: "project",
+const worker = {
+  ...task,
+  botId: undefined,
+  taskId: "usage",
+  title: "Caffold 사용량 표시 수정",
+  cwd: "project",
+  cwdPath: "project",
+};
+
+function subscriptions() {
+  const row = activeListTask(worker);
+  return {
+    botId,
+    sections: [
+      { id: "code", name: "Caffold", tasks: [
+        { ...row, worktree: true, unseen: true },
+        { ...row, taskId: "cli", title: "CLI 버전별 호환성 확인", ...canonicalTaskState("active") },
+        { ...row, taskId: "layout", title: "작은 화면에서 승인 요청과 긴 경로의 줄바꿈 점검", worktree: true, ...canonicalTaskState("active", { activeFlags: ["waitingOnApproval"] }) },
+      ] },
+      { id: "release", name: "릴리스 준비", tasks: [
+        { ...row, taskId: "docs", title: "설치 안내 문서 검토", lastCompletedMs: now - 3_600_000 },
+        { ...row, taskId: "notes", title: "변경 사항 정리", lastCompletedMs: now - 86_400_000 },
+      ] },
+    ],
+    unsectioned: [],
   };
+}
+
+async function publishSubscriptions(page, snapshot) {
+  await page.waitForFunction(() => window.__botTaskListSource?.readyState === 1);
+  await page.evaluate(list => window.__botTaskListSource.emit("bot-task-list-snapshot", list), snapshot);
+}
+
+test("subscribed Tasks stay live without opening a Task or changing the draft", { tag: ["@all-viewports", "@webkit"] }, async ({ page, browserName }, info) => {
+  const target = { ...detail, taskId: worker.taskId, task: worker, events: [] };
+  await page.route(/\/api\/tasks(?:\?|$)/, route => route.fulfill({ json: activeTaskProjection([worker]) }));
+  await page.route("**/api/tasks/usage", route => route.fulfill({ json: target }));
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  await setPageDisplayLocale(page, "ko");
+  const draft = page.locator('caffold-bot-detail textarea[name="prompt"]:visible');
+  await draft.fill("문서 검토가 끝나면 알려 줘.");
+  const header = page.locator("caffold-bot-header");
+  const subscriptionsButton = header.locator("caffold-bot-subscribed-tasks");
+  const opener = subscriptionsButton.getByRole("button", { name: "구독한 작업" });
+  const popup = subscriptionsButton.locator("#tasks");
+  await opener.click();
+  await expect(popup).toContainText("불러오는 중");
+  await expect(popup).not.toBeFocused();
+  await captureReviewScreenshot(page, info, "subscriptions-loading");
+  await publishSubscriptions(page, { botId, sections: [], unsectioned: [] });
+  await expect(popup).toContainText("구독한 작업이 없습니다");
+  await captureReviewScreenshot(page, info, "subscriptions-empty");
+  await page.keyboard.press("Escape");
+  await expect(popup).toBeHidden();
+  await publishSubscriptions(page, subscriptions());
+  // Enter by keyboard. After a click on the opener's SVG, Linux WebKit
+  // keeps Tab on the opener if we just focus the same button again.
+  const details = header.locator('[popovertarget="info"]');
+  const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  await details.focus();
+  await page.keyboard.press(`Shift+${tab}`);
+  await expect(opener).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(popup.locator("h4")).toHaveText(["Caffold", "릴리스 준비"]);
+  const heading = popup.getByRole("heading", { name: "구독한 작업", exact: true });
+  await expect(heading).toHaveCSS("border-bottom-style", "solid");
+  const panel = await popup.boundingBox();
+  const divider = await heading.boundingBox();
+  expect(divider.x).toBeGreaterThan(panel.x);
+  expect(divider.x + divider.width).toBeLessThan(panel.x + panel.width);
+  await expect(opener).toBeFocused();
+  const rows = popup.locator("section > button");
+  await expect(rows).toHaveCount(5);
+  await expect(rows.first()).toHaveAttribute("title", worker.title);
+  await expect(rows.first()).toHaveAccessibleName(/연결된 워크트리.*완료 · 읽지 않음/);
+  await expect(rows.first().locator(".task-worktree")).toBeVisible();
+  await expect(rows.first().locator(".task-unseen")).toBeVisible();
+  await expect(rows.nth(1)).toHaveAttribute("aria-busy", "true");
+  await expect(rows.nth(1).locator("caffold-conversation-status-chip")).toHaveAttribute("data-status", "running");
+  await expect(rows.nth(2).locator("caffold-conversation-status-chip")).toHaveAttribute("data-status", "waiting_for_approval");
+  await expect(rows.last().locator("time")).toBeVisible();
+  await expect(popup).toBeInViewport({ ratio: 0.99 });
+  expect(await popup.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await captureReviewScreenshot(page, info, "subscriptions-list");
+  await page.keyboard.press(tab);
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  await expect(draft).toHaveValue("문서 검토가 끝나면 알려 줘.");
+  await opener.click();
+  await details.click();
+  await expect(popup).toBeHidden();
+  await expect(header.locator(".info")).toBeVisible();
+  await opener.click();
+  await expect(header.locator(".info")).toBeHidden();
+  await expect(rows.first().locator(".task-unseen")).toBeVisible();
+  const first = rows.first();
+  if (info.project.use.hasTouch) await first.tap();
+  else await first.click();
+  await expect(page).toHaveURL("/tasks/usage");
+  await emitTaskDetailBootstrap(page, target);
+  await expect(page.getByRole("heading", { name: worker.title, exact: true })).toBeVisible();
+  await page.waitForFunction(() => window.__botTaskListSource.closed);
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await page.locator('[data-workspace-mode="bots"]').click();
+  await expect(page).toHaveURL(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  await expect(draft).toHaveValue("문서 검토가 끝나면 알려 줘.");
+});
+
+test("subscribed Tasks explain why opening is blocked in the current language", { tag: "@server-changes" }, async ({ page }) => {
+  await page.route("**/api/task-store/status", route => route.fulfill({
+    json: mockTaskStoreStatus({ state: "failed", blocksTaskOperations: true }),
+  }));
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  await publishSubscriptions(page, subscriptions());
+  const header = page.locator("caffold-bot-header");
+  await header.locator('[popovertarget="tasks"]').click();
+  const first = header.locator("#tasks section > button").first();
+  await expect(first).toBeDisabled();
+  await expect(first).toHaveAttribute("title", "Task data upgrade failed");
+  await setPageDisplayLocale(page, "ko");
+  await expect(first).toHaveAttribute("title", "작업 데이터 업그레이드 실패");
+  await expect(first).toBeDisabled();
+});
+
+test("the subscribed Tasks can retry their own channel and scroll a long list", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, info) => {
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  await setPageDisplayLocale(page, "ko");
+  await page.waitForFunction(() => window.__botTaskListSource?.readyState === 1);
+  await page.evaluate(() => {
+    window.__failedList = window.__botTaskListSource;
+    window.__failedList.emitChannelError();
+  });
+  const header = page.locator("caffold-bot-header");
+  const opener = header.locator('[popovertarget="tasks"]');
+  await opener.click();
+  const popup = header.locator("#tasks");
+  await expect(popup.getByRole("alert")).toBeVisible();
+  const retry = popup.getByRole("button", { name: "다시 시도", exact: true });
+  await expect(retry.locator('svg[aria-hidden="true"]')).toBeVisible();
+  expect(await popup.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await captureReviewScreenshot(page, info, "subscriptions-error");
+  await retry.press("Enter");
+  await expect(popup).toContainText("불러오는 중");
+  await expect(opener).toBeFocused();
+  await page.waitForFunction(() => window.__failedList.closed && window.__botTaskListSource !== window.__failedList);
+  const list = subscriptions();
+  list.sections = [list.sections[0]];
+  const tasks = list.sections[0].tasks;
+  for (let i = 1; i <= 30; i++) {
+    tasks.push({ ...tasks[0], taskId: "item-" + i, title: `버전별 호환성 검토 ${i}`, unseen: false });
+  }
+  await publishSubscriptions(page, list);
+  const last = popup.locator("section > button").last();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  await last.focus();
+  const offset = await popup.evaluate(el => el.scrollTop);
+  expect(offset).toBeGreaterThan(0);
+  tasks.at(-1).title = "호환성 검토 완료";
+  await publishSubscriptions(page, list);
+  await expect(last).toContainText("호환성 검토 완료");
+  await expect(last).toBeFocused();
+  expect(await popup.evaluate(el => el.scrollTop)).toBe(offset);
+  await captureReviewScreenshot(page, info, "subscriptions-scroll");
+  tasks.pop();
+  await publishSubscriptions(page, list);
+  await expect(popup.locator("section > button")).toHaveCount(tasks.length);
+  await expect(popup).toBeVisible();
+  await expect(opener).toBeFocused();
+  await page.evaluate(() => window.__botTaskListSource.emitChannelError());
+  await expect(popup.getByRole("alert")).toBeVisible();
+  await expect(popup.locator("section > button")).toHaveCount(tasks.length);
+  await header.getByRole("heading", { name: task.title }).click();
+  await expect(popup).toBeHidden();
+});
+
+test("subscribed Tasks fit long RTL labels and maximum text size", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, info) => {
+  await page.addInitScript(() => localStorage.setItem("caffold:settings", JSON.stringify({
+    interfaceScalePercent: 120, themeMode: "dark",
+  })));
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  await setPageDisplayLocale(page, "ko");
+  const header = page.locator("caffold-bot-header");
+  const popup = header.locator("#tasks");
+  const list = subscriptions();
+  await publishSubscriptions(page, list);
+  await header.locator('[popovertarget="tasks"]').click();
+  const rows = popup.locator("section > button");
+  await expect(rows).toHaveCount(5);
+  await expect(popup).toBeInViewport({ ratio: 0.99 });
+  await captureReviewScreenshot(page, info, "subscriptions-dark");
+  if (info.project.name === "phone") await page.setViewportSize({ width: 320, height: 680 });
+  list.sections[0].name = "التحقق من توافق الإصدار الجديد";
+  list.sections[0].tasks[0].title = "مراجعة توافق واجهة سطر الأوامر مع الإصدارات السابقة والتحقق من نتائج الاختبارات على جميع أنظمة التشغيل المدعومة";
+  await setPageDisplayLocale(page, "ar");
+  await expect(header.getByRole("button", { name: "المهام المُتابَعة" })).toHaveAttribute("title", "المهام المُتابَعة");
+  await publishSubscriptions(page, list);
+  await expect(popup.locator("h4").first()).toHaveText(list.sections[0].name);
+  await expect(rows.first()).toHaveAttribute("title", list.sections[0].tasks[0].title);
+  await expect(rows.first().locator(".task-worktree")).toBeInViewport();
+  await expect(rows.first().locator(".task-unseen")).toBeInViewport();
+  const longTitle = rows.first().locator(".task-title");
+  expect(await longTitle.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+  await expect(longTitle).toHaveCSS("text-overflow", "ellipsis");
+  await expect(popup).toBeInViewport({ ratio: 0.99 });
+  expect(await popup.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await captureReviewScreenshot(page, info, "subscriptions-rtl");
+});
+
+test("Action Hints reach subscribed Tasks and open recovery", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
+  const recovery = { ...worker, recovery: { reason: "sectionPlacementPending", actions: ["recheck"] } };
+  const projection = activeTaskProjection([], [recovery]);
+  await page.route(/\/api\/tasks(?:\?|$)/, route => route.fulfill({ json: projection }));
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  await publishSubscriptions(page, { botId, sections: [], unsectioned: [activeListTask(worker)] });
+  await activateActionHintIntoPopover(page, "Subscribed Tasks");
+  await expect(page.locator("caffold-bot-subscribed-tasks .task-recovery")).toBeVisible();
+  const hints = popoverActionHintDialog(page);
+  const hint = hints.locator("[data-action-hint-code]").filter({ visible: true });
+  await expect(hint).toHaveCount(1);
+  const code = await hint.getAttribute("data-action-hint-code");
+  await page.keyboard.type(code.toLowerCase());
+  await expect(page).toHaveURL("/tasks/usage/recovery");
+  await expect(page.locator("caffold-task-recovery")).toBeVisible();
+  await expect(page.locator(".task-recovery-thread code")).toHaveText(worker.taskId);
+});
+
+test("Caffold turn updates and a direct report remain separate in the bot conversation", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, info) => {
+  await page.goto(`/bots/${botId}`);
+  const events = [...detail.events];
+  for (const [i, kind] of ["completed", "failed"].entries()) {
+    const title = i ? "Windows 설치 확인" : worker.title;
+    const id = i ? "package" : worker.taskId;
+    const taskPath = "/tasks/" + id;
+    const header = `type = "task-turn-event"\ntaskId = "${id}"\ntitle = "${title}"\ntaskPath = "${taskPath}"\nkind = "${kind}"`;
+    const turnId = "notification-" + i;
+    events.push(event(turnId, "user_message", 4000 + i * 2000, {
+      turnId, text: `A turn ${kind} in this subscribed Task.`,
+      sentByAgent: { type: "task-turn-event", taskId: id, title, taskPath, kind, header },
+    }));
+    events.push(event(turnId + "-end", "turn_completed", 4500 + i * 2000, { turnId, status: "completed" }));
+  }
+  events.push(event("report", "user_message", 9000, {
+    turnId: "report", text: "사용량 표시를 수정하고 회귀 테스트를 마쳤습니다.",
+    sentByAgent: { type: "task-prompt", fromTaskId: "usage", requestId: "report", header: 'type = "task-prompt"' },
+  }));
+  await emitTaskDetailBootstrap(page, { ...detail, events });
+  await setPageDisplayLocale(page, "ko");
+  const updates = page.getByRole("button", { name: "Caffold 작업 알림" });
+  await expect(updates).toHaveCount(2);
+  const messages = page.locator("caffold-user-message");
+  await expect(messages.filter({ hasText: "한 턴이 끝났습니다." }).getByRole("link")).toHaveAttribute("href", "/tasks/usage");
+  await expect(messages.filter({ hasText: "턴 실행에 실패했습니다." }).getByRole("link")).toHaveAttribute("href", "/tasks/package");
+  await expect(messages.filter({ hasText: "회귀 테스트" })).toBeVisible();
+  await captureReviewScreenshot(page, info, "subscription-events");
+  await updates.last().click();
+  const original = page.locator("caffold-agent-message-dialog pre");
+  await expect(original).toContainText('kind = "failed"');
+  await expect(original).not.toContainText("turnId");
+  await captureReviewScreenshot(page, info, "subscription-event-details");
+  await page.keyboard.press("Escape");
+  await expect(original).toBeHidden();
+  const timeOrigin = await page.evaluate(() => performance.timeOrigin);
+  const target = { ...detail, taskId: worker.taskId, task: worker, events: [] };
+  await page.route(/\/api\/tasks(?:\?|$)/, route => route.fulfill({ json: activeTaskProjection([worker]) }));
+  await page.route("**/api/tasks/usage", route => route.fulfill({ json: target }));
+  await messages.filter({ hasText: "한 턴이 끝났습니다." }).getByRole("link").press("Enter");
+  await expect(page).toHaveURL("/tasks/usage");
+  await emitTaskDetailBootstrap(page, target);
+  await expect(page.getByRole("heading", { name: worker.title, exact: true })).toBeVisible();
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
+});
+
+test("a delegated Task link opens its conversation in the same document", { tag: "@server-changes" }, async ({ page, context }) => {
   const workerDetail = { ...detail, taskId: worker.taskId, task: worker, events: [] };
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([worker]) }),

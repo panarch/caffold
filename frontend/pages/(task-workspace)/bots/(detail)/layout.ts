@@ -1,5 +1,5 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
-import { customElement, state } from "lit/decorators.js";
+import { customElement, property, state } from "lit/decorators.js";
 import {
   ACTION_HINT_ACTION,
   ActionHints,
@@ -7,6 +7,7 @@ import {
 } from "#app/action-hints.js";
 import {
   type ActiveBot,
+  type BotTaskList,
   type TaskDetail,
   type TaskResponseError,
   taskAbsence,
@@ -37,7 +38,10 @@ import {
   ConversationState,
 } from "../../components/(conversation)/conversation-pane.js";
 import { TaskDetailSession } from "../../conversation-session.js";
-import type { WorkspaceLiveUpdates } from "../../live-updates.js";
+import type {
+  LiveSubscription,
+  WorkspaceLiveUpdates,
+} from "../../live-updates.js";
 import "../../components/(conversation)/floating-conversation.js";
 import type { CaffoldFloatingConversation } from "../../components/(conversation)/floating-conversation.js";
 import "../../components/browser-view.js";
@@ -75,6 +79,11 @@ export class CaffoldBotDetail extends CaffoldElement {
   @state() private accessor fileRoute: ParsedRoute | null = null;
   private request = "";
   private error: TaskResponseError | null = null;
+  @property({ attribute: false }) accessor taskBlockedTitle: string | null =
+    null;
+  @state() private accessor subscribed: BotTaskList | null = null;
+  @state() private accessor tasksFailed = false;
+  private taskList: LiveSubscription | null = null;
   live!: WorkspaceLiveUpdates;
   create?: (submission: Partial<ComposerSubmission>) => Promise<void>;
 
@@ -187,7 +196,7 @@ export class CaffoldBotDetail extends CaffoldElement {
     this.browser = Boolean(route.browser);
     this.request = route.request ?? "";
     this.fileRoute = route.files ? route : null;
-    if (!same) this.conversation.activate(bot.taskId);
+    if (!same) this.activate(bot);
     if (this.fileRoute) {
       // Capture the visible list before the phone header yields its height to the file.
       if (!this.files.value) this.performUpdate();
@@ -245,7 +254,7 @@ export class CaffoldBotDetail extends CaffoldElement {
   ) {
     this.deactivate();
     this.bot = bot;
-    this.conversation.activate(bot.taskId);
+    this.activate(bot);
     if (
       !this.conversation.applyCanonicalTaskDetail(bot.taskId, detail, {
         resetRevision: true,
@@ -258,6 +267,29 @@ export class CaffoldBotDetail extends CaffoldElement {
     return true;
   }
 
+  // The list follows the Bot across views, even on a direct visit to Files
+  // where the conversation session may never open.
+  private activate(bot: ActiveBot) {
+    this.conversation.activate(bot.taskId);
+    this.taskList = this.live.subscribeBotTaskList(bot.botId, {
+      onEvent: (type, payload) => {
+        if (type !== "bot-task-list-snapshot") return;
+        const list = payload as BotTaskList;
+        if (list?.botId !== bot.botId) return;
+        this.subscribed = list;
+        this.tasksFailed = false;
+      },
+      onError: (_, options) => {
+        if (options?.closed || options?.exhausted) this.tasksFailed = true;
+      },
+    });
+  }
+
+  private retryTasks() {
+    this.live.retry();
+    if (this.taskList?.retry()) this.tasksFailed = false;
+  }
+
   unavailable() {
     this.deactivate();
     this.error = BOT_MISSING;
@@ -267,6 +299,10 @@ export class CaffoldBotDetail extends CaffoldElement {
   deactivate() {
     this.files.value?.deactivate();
     this.fileRoute = null;
+    this.taskList?.close();
+    this.taskList = null;
+    this.subscribed = null;
+    this.tasksFailed = false;
     this.bot = null;
     this.browser = false;
     this.request = "";
@@ -447,6 +483,10 @@ export class CaffoldBotDetail extends CaffoldElement {
       if (bot && !this.browser)
         header = html`<caffold-bot-header ${drawn(this.header)}
           .files=${Boolean(this.fileRoute)}
+          .taskBlockedTitle=${this.taskBlockedTitle}
+          .subscribed=${this.subscribed}
+          .tasksFailed=${this.tasksFailed}
+          @caffold:retry-bot-tasks=${this.retryTasks}
           ?data-file-open=${Boolean(this.fileRoute?.path)}
           @caffold:segmented-control-intent=${this.changeView}
           .bot=${detail?.task ? { ...bot, ...detail.task } : bot}

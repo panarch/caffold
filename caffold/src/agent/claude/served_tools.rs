@@ -309,6 +309,14 @@ mod tests {
             .unwrap();
         assert!(!tools.iter().any(|t| t["name"] == "archive_task"));
         assert!(!tools.iter().any(|t| t["name"] == "restore_task"));
+        assert!(!tools.iter().any(|t| t["name"] == "subscribe_task"));
+        assert!(!tools.iter().any(|t| t["name"] == "unsubscribe_task"));
+        let list = tools.iter().find(|t| t["name"] == "list_tasks").unwrap();
+        assert!(
+            list["inputSchema"]["properties"]
+                .get("subscribedOnly")
+                .is_none()
+        );
     }
 
     #[tokio::test]
@@ -330,6 +338,14 @@ mod tests {
         assert!(!tools.iter().any(|t| t["name"] == "isolate_current_task"));
         assert!(tools.iter().any(|t| t["name"] == "archive_task"));
         assert!(tools.iter().any(|t| t["name"] == "restore_task"));
+        assert!(tools.iter().any(|t| t["name"] == "subscribe_task"));
+        assert!(tools.iter().any(|t| t["name"] == "unsubscribe_task"));
+        let list = tools.iter().find(|t| t["name"] == "list_tasks").unwrap();
+        assert!(
+            list["inputSchema"]["properties"]
+                .get("subscribedOnly")
+                .is_some()
+        );
 
         let message = json!({"params": {"name": "read_current_bot_name"}});
         let ask = tool_ask_for(ConversationRole::Bot, &message, "agent-2", &json!(2)).unwrap();

@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 
+use super::task_path;
 use crate::app::browser_use::Outcome;
 use serde::Serialize;
 
@@ -31,6 +32,13 @@ impl Sender {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(in crate::app::tasks) enum TaskTurnKind {
+    Completed,
+    Failed,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub(in crate::app::tasks) enum SentByAgent {
@@ -44,6 +52,13 @@ pub(in crate::app::tasks) enum SentByAgent {
         #[serde(skip_serializing_if = "Option::is_none")]
         reply_to: Option<String>,
     },
+    #[serde(rename_all = "camelCase")]
+    TaskTurnEvent {
+        task_id: String,
+        title: String,
+        task_path: String,
+        kind: TaskTurnKind,
+    },
     /// The request an agent left for its Task to carry on with once Caffold
     /// moved it into a managed worktree.
     WorktreeContinuation { instruction: String },
@@ -52,6 +67,24 @@ pub(in crate::app::tasks) enum SentByAgent {
 }
 
 impl SentByAgent {
+    pub(in crate::app::tasks) fn task_event(
+        task_id: &str,
+        title: String,
+        kind: TaskTurnKind,
+    ) -> String {
+        let body = match kind {
+            TaskTurnKind::Completed => "A turn completed in this subscribed Task.",
+            TaskTurnKind::Failed => "A turn failed in this subscribed Task.",
+        };
+        Self::TaskTurnEvent {
+            task_id: task_id.to_owned(),
+            title,
+            task_path: task_path(task_id),
+            kind,
+        }
+        .prompt(body)
+    }
+
     pub(in crate::app::tasks) fn worktree_continuation() -> Self {
         Self::WorktreeContinuation {
             instruction: WORKTREE_INSTRUCTION.to_owned(),
@@ -89,6 +122,24 @@ impl SentByAgent {
                 }
                 fields
             }
+            Self::TaskTurnEvent {
+                task_id,
+                title,
+                task_path,
+                kind,
+            } => vec![
+                ("type", "task-turn-event"),
+                ("taskId", task_id),
+                ("title", title),
+                ("taskPath", task_path),
+                (
+                    "kind",
+                    match kind {
+                        TaskTurnKind::Completed => "completed",
+                        TaskTurnKind::Failed => "failed",
+                    },
+                ),
+            ],
             Self::BrowserSecretResult { request_id, status } => vec![
                 ("type", "browser-secret-result"),
                 ("requestId", request_id),
@@ -113,6 +164,23 @@ impl SentByAgent {
                 request_id: fields.remove("requestId")?,
                 reply_to: fields.remove("replyTo"),
             }),
+            "task-turn-event" => {
+                let task_id = fields.remove("taskId")?;
+                let path = task_path(&task_id);
+                if task_id.is_empty() || fields.remove("taskPath")? != path {
+                    return None;
+                }
+                Some(Self::TaskTurnEvent {
+                    task_id,
+                    title: fields.remove("title")?,
+                    task_path: path,
+                    kind: match fields.remove("kind")?.as_str() {
+                        "completed" => TaskTurnKind::Completed,
+                        "failed" => TaskTurnKind::Failed,
+                        _ => return None,
+                    },
+                })
+            }
             "browser-secret-result" => Some(Self::BrowserSecretResult {
                 request_id: fields.remove("requestId")?,
                 status: Outcome::parse(&fields.remove("status")?)?,
@@ -251,6 +319,22 @@ mod tests {
     /// A block holding these key lines, followed by a message.
     fn block(lines: &[&str]) -> String {
         format!("```caffold\n{}\n```\n\nBody", lines.join("\n"))
+    }
+
+    #[test]
+    fn a_task_event_carries_only_the_source_and_outcome() {
+        let title = "Fix \"escaping\"\n```";
+        let prompt = SentByAgent::task_event("a/b", title.into(), TaskTurnKind::Failed);
+        let read = SentPrompt::read(&prompt).unwrap();
+        assert_eq!(
+            json!(read),
+            json!({
+                "type":"task-turn-event","taskId":"a/b","title":title,
+                "kind":"failed","taskPath":"/tasks/a%2Fb","header":read.header,
+            })
+        );
+        assert!(SentPrompt::read(&prompt.replace("failed", "interrupted")).is_none());
+        assert!(SentPrompt::read(&prompt.replace("/tasks/a%2Fb", "https://elsewhere")).is_none());
     }
 
     #[test]

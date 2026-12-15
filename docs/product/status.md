@@ -79,6 +79,8 @@ boundaries.
 - archive/restore of Tasks and verified clean managed worktrees, plus explicit
   permanent deletion of an archived Task or a verified broken managed Task
   and its agent conversation;
+- Bots that follow active Tasks across projects and receive turn completion
+  and failure updates even when every browser is closed.
 - per-browser Web Push for turn outcomes, pending approvals and messages an
   agent sends while working. Agents can mute successful completion when they
   delegate a turn.

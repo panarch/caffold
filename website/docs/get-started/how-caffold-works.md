@@ -56,6 +56,13 @@ For example, ask "Find the Task that checks CLI releases. Ask it what changed
 and have it report back here." You can also ask the Bot to start a Task in a
 project. Open **Tasks** to follow that work directly.
 
+To keep following a Task, tell the Bot "Subscribe to the CLI release Task
+and let me know when it needs my attention." Caffold tells the Bot when a
+turn finishes or fails, even if you continue the work directly in the Task.
+Check **Subscribed Tasks** in the Bot header to see what it follows.
+Ask the Bot to stop following a Task when you're done. Archiving a Task ends
+all subscriptions. If you restore it, ask the Bot to subscribe again.
+
 If you want a file handy later, ask the Bot to put it in **Files**. For
 example, attach a ticket and say "Keep this PDF in Files under Tickets."
 At the entrance, open that Bot, choose **Files**, and tap the ticket to
@@ -69,7 +76,8 @@ You can read and correct what Bots remember there.
 
 Continuing with another agent creates a new Bot that summarizes the conversation
 and waits for your instructions. Replies to earlier requests still go to the
-original Bot. Deleting a Bot removes its conversation, attachments and Files.
+original Bot, which keeps its subscriptions. Deleting a Bot removes its
+subscriptions, conversation, attachments and Files.
 Shared Notes and the Tasks it started stay on the host.
 
 ## Ask the agent to make changes

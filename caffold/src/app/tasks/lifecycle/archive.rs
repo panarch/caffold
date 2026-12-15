@@ -205,10 +205,18 @@ impl TaskLifecycle {
     ) -> Result<Option<ManagedTask>, ApiError> {
         let store = self.store.clone();
         let task_id = task_id.to_string();
-        tokio::task::spawn_blocking(move || store.archive(&task_id, now_ms()))
-            .await
-            .map_err(task_store_worker_error)?
-            .map_err(|error| ApiError::Internal(error.to_string()))
+        tokio::task::spawn_blocking(move || {
+            store.transaction(|tables| {
+                let archived = tables.archive_managed_task(&task_id, now_ms())?;
+                if archived.is_some() {
+                    tables.remove_task_subscriptions(&task_id)?;
+                }
+                Ok(archived)
+            })
+        })
+        .await
+        .map_err(task_store_worker_error)?
+        .map_err(|error| ApiError::Internal(error.to_string()))
     }
 
     pub(in crate::app::tasks) async fn notify_task_removed(

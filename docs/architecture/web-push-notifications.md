@@ -75,8 +75,13 @@ The runtime shares an in-memory set of muted (Task ID, turn ID) pairs.
 Accepting a [worktree follow-up](worktree-lifecycle.md) adds the preparation
 turn to the set. Canceling the follow-up or failing to start it does not
 restore the notice. A [prompt tool](agent-runtimes.md#working-with-other-tasks-on-the-host)
-can also mute a new turn. The runtime takes the exact ID from the driver's
-start or queue receipt under the recipient's mutation lock. If a turn ends
+can also mute a new turn. A [Task update](agent-runtimes.md#bot-subscriptions-to-tasks)
+that starts or queues a Bot turn mutes its successful completion by default.
+The runtime takes the exact ID from the driver's start or queue receipt under
+the recipient's mutation lock. An accepted Composer message steering the
+same turn clears its mute regardless of how the turn began. Agent steering
+leaves the policy intact. Successfully canceling a queued input removes
+only that turn's mute. If a turn ends
 before the receipt arrives, its push decision waits off the session event loop.
 The first current terminal transition removes the pair
 and skips delivery only for a successful completion. If the event is lost,

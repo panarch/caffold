@@ -1,5 +1,12 @@
 import { requestJson, SLOW_LINK_TIMEOUT_MS } from "./request.js";
 import type { TaskDetail, TaskThreadStatus } from "./task-detail.js";
+import type { ActiveTask } from "./tasks.js";
+
+export interface BotTaskList {
+  botId: string;
+  sections: { id: string; name: string; tasks: ActiveTask[] }[];
+  unsectioned: ActiveTask[];
+}
 
 export interface ActiveBot {
   botId: string;

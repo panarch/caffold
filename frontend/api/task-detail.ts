@@ -233,6 +233,14 @@ export interface TaskEventPayload {
 // A prompt Caffold delivered on an agent's behalf: what the block above the
 // message said, and the block as the receiving agent read it.
 export type SentByAgent =
+  | {
+      type: "task-turn-event";
+      taskId: string;
+      title: string;
+      taskPath: string;
+      kind: "completed" | "failed";
+      header: string;
+    }
   | ({
       type: "task-prompt";
       requestId: string;
