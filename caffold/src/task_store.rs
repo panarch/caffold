@@ -12,6 +12,8 @@ use thiserror::Error;
 
 use crate::agent::NORMAL_SPEED;
 
+mod bot_schedule;
+mod bot_schedule_run;
 mod bot_task_subscription;
 mod managed_bot;
 mod managed_section;
@@ -25,6 +27,8 @@ mod push_installation;
 mod push_vapid_key;
 mod schema_migration;
 
+pub(crate) use bot_schedule::BotSchedule;
+pub(crate) use bot_schedule_run::BotScheduleRun;
 pub(crate) use managed_bot::ManagedBot;
 pub(crate) use managed_section::{ManagedSection, SectionComposerSettings};
 pub(crate) use managed_task::{ManagedTask, RecentPrompt, RunBy, TaskProvider};
@@ -184,6 +188,86 @@ impl TaskStoreTables<'_> {
         match self {
             Self::Memory(glue) => managed_bot::delete(glue, id),
             Self::Redb(glue) => managed_bot::delete(glue, id),
+        }
+    }
+
+    pub(crate) fn insert_schedule(&mut self, row: &BotSchedule) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_schedule::insert(glue, row),
+            Self::Redb(glue) => bot_schedule::insert(glue, row),
+        }
+    }
+
+    pub(crate) fn schedule(&mut self, id: &str) -> Result<Option<BotSchedule>> {
+        match self {
+            Self::Memory(glue) => bot_schedule::get(glue, id),
+            Self::Redb(glue) => bot_schedule::get(glue, id),
+        }
+    }
+
+    pub(crate) fn current_schedules(&mut self, bot: &str) -> Result<Vec<BotSchedule>> {
+        match self {
+            Self::Memory(glue) => bot_schedule::current(glue, bot),
+            Self::Redb(glue) => bot_schedule::current(glue, bot),
+        }
+    }
+
+    pub(crate) fn due_schedules(&mut self, now: i64) -> Result<Vec<BotSchedule>> {
+        match self {
+            Self::Memory(glue) => bot_schedule::due(glue, now),
+            Self::Redb(glue) => bot_schedule::due(glue, now),
+        }
+    }
+
+    pub(crate) fn advance_schedule(
+        &mut self,
+        id: &str,
+        expected: i64,
+        next: Option<i64>,
+    ) -> Result<bool> {
+        match self {
+            Self::Memory(glue) => bot_schedule::advance(glue, id, expected, next),
+            Self::Redb(glue) => bot_schedule::advance(glue, id, expected, next),
+        }
+    }
+
+    pub(crate) fn schedule_ids(&mut self, bot: &str) -> Result<Vec<String>> {
+        match self {
+            Self::Memory(glue) => bot_schedule::ids(glue, bot),
+            Self::Redb(glue) => bot_schedule::ids(glue, bot),
+        }
+    }
+
+    pub(crate) fn remove_bot_schedules(&mut self, bot: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_schedule::remove_bot(glue, bot),
+            Self::Redb(glue) => bot_schedule::remove_bot(glue, bot),
+        }
+    }
+
+    pub(crate) fn insert_schedule_run(&mut self, row: &BotScheduleRun) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_schedule_run::insert(glue, row),
+            Self::Redb(glue) => bot_schedule_run::insert(glue, row),
+        }
+    }
+
+    pub(crate) fn schedule_runs(
+        &mut self,
+        ids: &[String],
+        before: Option<(i64, &str)>,
+        limit: i64,
+    ) -> Result<Vec<BotScheduleRun>> {
+        match self {
+            Self::Memory(glue) => bot_schedule_run::page(glue, ids, before, limit),
+            Self::Redb(glue) => bot_schedule_run::page(glue, ids, before, limit),
+        }
+    }
+
+    pub(crate) fn remove_schedule_runs(&mut self, ids: &[String]) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_schedule_run::remove(glue, ids),
+            Self::Redb(glue) => bot_schedule_run::remove(glue, ids),
         }
     }
 
@@ -1693,6 +1777,63 @@ mod tests {
         let store = TaskStore::Memory(glue);
 
         assert!(matches!(store.get("task"), Err(TaskStoreError::Poisoned)));
+    }
+
+    #[test]
+    fn scoped_redb_schedule_cleanup_preserves_the_other_bot_after_reopening() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("tasks.redb");
+        let store = TaskStore::redb(&path).unwrap();
+        store
+            .transaction(|t| {
+                for (bot, id, next_run_at) in [
+                    ("a", "old", None),
+                    ("a", "new", Some(946684800000)),
+                    ("b", "kept", Some(946684800000)),
+                ] {
+                    t.insert_schedule(&BotSchedule {
+                        schedule_id: id.into(),
+                        bot_id: bot.into(),
+                        name: "Check".into(),
+                        prompt: "Report".into(),
+                        dtstart: "20000101T000000Z".into(),
+                        rrule: None,
+                        next_run_at,
+                    })?;
+                    t.insert_schedule_run(&BotScheduleRun {
+                        run_id: id.into(),
+                        schedule_id: id.into(),
+                        scheduled_at: 946684800000,
+                        attempted_at: 946684800000,
+                        result: "accepted".into(),
+                        reason: None,
+                    })?;
+                }
+                Ok(())
+            })
+            .unwrap();
+        store
+            .transaction(|t| {
+                assert_eq!(t.current_schedules("a")?.len(), 1);
+                let ids = t.schedule_ids("a")?;
+                assert_eq!(ids.len(), 2);
+                t.remove_schedule_runs(&ids)?;
+                t.remove_bot_schedules("a")
+            })
+            .unwrap();
+        drop(store);
+        TaskStore::redb(&path)
+            .unwrap()
+            .read(|t| {
+                assert!(t.schedule_ids("a")?.is_empty());
+                assert_eq!(t.current_schedules("b")?[0].schedule_id, "kept");
+                let ids = ["old".to_owned(), "new".to_owned(), "kept".to_owned()];
+                let runs = t.schedule_runs(&ids, None, 10)?;
+                assert_eq!(runs.len(), 1);
+                assert_eq!(runs[0].schedule_id, "kept");
+                Ok(())
+            })
+            .unwrap();
     }
 
     #[test]

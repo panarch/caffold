@@ -26,7 +26,7 @@ slot,
 .markdown-preview-body {
   display: block;
   width: 100%;
-  max-width: 52rem;
+  max-width: var(--markdown-preview-max-width, 52rem);
   min-width: 0;
   margin-inline: auto;
 }

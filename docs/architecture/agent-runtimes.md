@@ -1247,6 +1247,48 @@ does not block other recipients. Only a definite turn conflict gets the
 usual single target refresh. Delivery is best effort. A server restart or an
 unconfirmed submission can lose an event. The subscription survives.
 
+### Bot schedules
+
+A Bot manages its own schedules through HTTP MCP or Claude. The server resolves
+the Bot from the bound conversation. A name can occur more than once. Check
+`list_schedules` before registering a request or repeating an interrupted call.
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `create_schedule` | `name`, `prompt`, `dtstart`, optional `rrule` | New `scheduleId`, stored request, conditions and `nextRunAt` |
+| `list_schedules` | None | Remaining schedules including overdue prompts, ordered by next instant and ID |
+| `replace_schedule` | `scheduleId`, `name`, `prompt`, optional timing | New schedule and ID. The old ID has no remaining runs. |
+| `cancel_schedule` | `scheduleId` | Ends remaining runs. Submitted prompts stay in their conversations or queues. |
+| `list_schedule_runs` | Optional `cursor` | Latest 20 submission attempts, their original settings and `nextCursor` |
+
+Use a future minute such as `TZID=Asia/Seoul:20261216T090000` or
+`20261216T000000Z`. Omit `rrule` for one run. For repetition, supply one
+Gregorian RFC 5545 rule such as `FREQ=DAILY;INTERVAL=3`. The first local
+time must match the rule. Seconds, extra dates and exclusion lists are
+unsupported. `occur` handles daylight saving changes in the registered zone.
+Use separate schedules for independent rules. A replacement with neither
+time field keeps the original anchor, rule and remaining occurrences. A new
+`dtstart` alone changes it to a single run. Invalid changes leave it intact.
+
+The persistent server checks due schedules at startup and each minute. After
+reserving the Bot, it computes the first instant strictly after the current
+time from the original rule. It rechecks ownership and the due instant and
+commits the advance before submitting the saved prompt. Cancellation or
+replacement wins if it ends that occurrence first. After downtime the server
+submits one overdue prompt per schedule and skips intervening occurrences.
+The `schedule-prompt` header carries `scheduleId`, `name`, `timeZone`, the
+original `scheduledAt` and the actual submission attempt `attemptedAt` in UTC.
+The Bot can decide whether delayed work is still appropriate.
+
+The server records the outcome separately. `accepted` includes a new turn,
+queue admission or steering an existing turn. `rejected` indicates a known
+refusal. `unconfirmed` means the server could not establish acceptance.
+For rejected and unconfirmed submissions, history returns any available
+error message in `reason` alongside the original prompt. Work may still
+fail after acceptance. A crash after the advance can lose an occurrence
+or its receipt. The server never retries from history or rewinds the
+schedule. Missing receipts cannot establish non-delivery.
+
 ### Recorded Task history
 
 `read_task_history({taskId, cursor?, limit?})` reads a managed source Task,
@@ -1345,7 +1387,7 @@ contract belongs to [Managed Worktree Lifecycle](worktree-lifecycle.md).
 | Muse history, turns, queue, pending requests and approvals | Muse session daemon and native session log |
 | Muse Task to session identity, effective root and tool binding | Muse driver's private binding |
 | Task membership, provider, display name, Section placement, composer state, and managed-worktree recovery | Caffold Redb |
-| Bot identities, order and Task subscriptions | Caffold Redb |
+| Bot identities, order, Task subscriptions, schedules and run history | Caffold Redb |
 | Notes, their directories, and the Tasks that created and last changed them | Caffold Redb |
 | Current plan documents and checklist markers | Filesystem under the Task's effective working directory |
 | Files, diffs, branches, and commits | Git checkout or worktree |

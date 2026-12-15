@@ -314,6 +314,36 @@ test("a Bot's Tasks only reach the current visit, independently of the main list
   liveUpdates.disconnect();
 });
 
+test("a Bot's schedules only reach the current visit, independently of the main list", async () => {
+  const { liveUpdates, publications, sources } = harness();
+  const changes = [];
+  const listener = {
+    onEvent: (_, rows) => changes.push(rows),
+    onError: () => changes.push("error"),
+  };
+  const first = liveUpdates.subscribeBotScheduleList("a", listener);
+  liveUpdates.connect();
+  sources[0].emit("gateway-ready", { connectionId: "one" });
+  await settle();
+  assert.deepEqual(publications.at(-1).subscriptions.botScheduleList, { botId: "a", generation: first.generation });
+  assert.equal(publications.at(-1).subscriptions.taskList, null);
+  const second = liveUpdates.subscribeBotScheduleList("b", listener);
+  const current = liveUpdates.subscribeBotScheduleList("a", listener);
+  await settle();
+
+  for (const { generation } of [first, second]) {
+    sources[0].emit("live-update", { channel: "bot-schedule-list", generation, type: "bot-schedule-list-snapshot", payload: "old" });
+    sources[0].emit("live-update", { channel: "bot-schedule-list", generation, type: "channel-error" });
+  }
+  assert.deepEqual(changes, []);
+  sources[0].emit("live-update", { channel: "bot-schedule-list", generation: current.generation, type: "bot-schedule-list-snapshot", payload: "new" });
+  assert.deepEqual(changes, ["new"]);
+  current.close();
+  await settle();
+  assert.equal(publications.at(-1).subscriptions.botScheduleList, undefined);
+  liveUpdates.disconnect();
+});
+
 test("passes a channel refusal's code to the subscriber with the error", async () => {
   const browser = harness();
   const errors = [];

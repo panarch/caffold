@@ -29,6 +29,7 @@ const LIVE_CHANNELS = Object.freeze([
   "task-list",
   "bot-list",
   "bot-task-list",
+  "bot-schedule-list",
   "task-detail",
   "watch",
 ] as const);
@@ -292,6 +293,10 @@ export class WorkspaceLiveUpdates {
     return this.bind("bot-task-list", botId, listener);
   }
 
+  subscribeBotScheduleList(botId: string, listener: LiveSubscriptionListener) {
+    return this.bind("bot-schedule-list", botId, listener);
+  }
+
   subscribeTaskDetail(taskId: string, listener: LiveSubscriptionListener) {
     const context = `${taskId ?? ""}`.trim();
     if (!context) {
@@ -417,6 +422,7 @@ export class WorkspaceLiveUpdates {
     const taskList = this.bindings.get("task-list");
     const botList = this.bindings.get("bot-list");
     const botTaskList = this.bindings.get("bot-task-list");
+    const botScheduleList = this.bindings.get("bot-schedule-list");
     const taskDetail = this.bindings.get("task-detail");
     return {
       controlRevision: this.controlRevision,
@@ -425,6 +431,12 @@ export class WorkspaceLiveUpdates {
         botTaskList: {
           botId: botTaskList.context,
           generation: botTaskList.generation,
+        },
+      }),
+      ...(botScheduleList && {
+        botScheduleList: {
+          botId: botScheduleList.context,
+          generation: botScheduleList.generation,
         },
       }),
       taskList: taskList ? { generation: taskList.generation } : null,

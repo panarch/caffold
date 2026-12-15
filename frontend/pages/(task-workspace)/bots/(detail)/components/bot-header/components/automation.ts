@@ -1,0 +1,450 @@
+import { html, nothing, type PropertyValues } from "lit";
+import { customElement, property, state } from "lit/decorators.js";
+import { repeat } from "lit/directives/repeat.js";
+import {
+  ACTION_HINT_ACTION,
+  type ActionHintPull,
+  ActionHints,
+  mergeActionHintScopes,
+} from "#app/action-hints.js";
+import type { BotSchedule, BotScheduleList, ScheduleRun } from "#app/api.js";
+import { CaffoldElement } from "#app/caffold-element.js";
+import {
+  KeyboardContexts,
+  mergeKeyboardNavigationContexts,
+} from "#app/keyboard-navigation.js";
+import "#app/keyboard-navigation/components/presentation.js";
+import { displayLocale, message } from "#app/localization.js";
+import "#app/pages/(task-workspace)/components/(conversation)/content-dialog.js";
+import type { CaffoldContentDialog } from "#app/pages/(task-workspace)/components/(conversation)/content-dialog.js";
+import { returnPopoverFocus } from "#app/popover-focus.js";
+import { scopedStyle } from "#app/scoped-style.js";
+import { mergeScrollSurfaceScopes, ScrollSurfaces } from "#app/scroll-scope.js";
+import "#components/copy-value.js";
+import type { CaffoldCopyValue } from "#components/copy-value.js";
+import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
+import { inlineIcon } from "#components/icons.js";
+import "#components/loading-text.js";
+import "#components/markdown-preview.js";
+import type { CaffoldMarkdownPreview } from "#components/markdown-preview.js";
+import {
+  type Condition,
+  conditions,
+  fullTime,
+} from "./automation/conditions.js";
+import { RunHistory } from "./automation/history.js";
+import { copy } from "./automation.locale.js";
+
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
+import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
+import detailsPopover from "#app/component-styles/details-popover.css.js";
+import styles from "./automation.css.js";
+
+@customElement("caffold-bot-automation")
+export class CaffoldBotAutomation extends CaffoldElement {
+  static override styles = [
+    scopedStyle(compactIconButton, ".tool"),
+    scopedStyle(actionIcon, ".icon"),
+    scopedStyle(detailsPopover, ".popover"),
+    scopedStyle(buttonStyle, ".retry"),
+    styles,
+  ];
+  @property({ attribute: false }) accessor botId = "";
+  @property({ attribute: false }) accessor list: BotScheduleList | null = null;
+  @property({ attribute: false }) accessor failed = false;
+  @state() private accessor open = false;
+  @state() private accessor selected: string | null = null;
+  private readonly hints = new ActionHints(this);
+  private readonly keyboard = new KeyboardContexts(this);
+  private readonly surfaces = new ScrollSurfaces(this);
+  private readonly trigger = new DrawnRef<HTMLButtonElement>(this);
+  private readonly panel = new DrawnRef<HTMLElement>(this);
+  private readonly dialog = new DrawnRef<CaffoldContentDialog>(this);
+  private readonly body = new DrawnRef<HTMLDivElement>(this);
+  private readonly end = new DrawnRef<HTMLElement>(this);
+  private readonly history = new RunHistory(() => this.requestUpdate());
+  private previews = new DrawnRefs<CaffoldMarkdownPreview>(this);
+  private copies = new DrawnRefs<CaffoldCopyValue>(this);
+  private readonly rendered = new WeakMap<CaffoldMarkdownPreview, string>();
+  private observer?: IntersectionObserver;
+  private clock?: number;
+
+  override disconnectedCallback() {
+    this.close();
+    super.disconnectedCallback();
+  }
+
+  close() {
+    this.hidePanel();
+    this.open = false;
+    window.clearInterval(this.clock);
+    this.dialog.value?.close(undefined, { focusOpener: false });
+    this.resetDialog();
+  }
+
+  private resetDialog() {
+    this.observer?.disconnect();
+    this.observer = undefined;
+    this.history.close();
+    this.selected = null;
+    this.previews = new DrawnRefs(this);
+    this.copies = new DrawnRefs(this);
+  }
+
+  actionHintScope(pull: ActionHintPull) {
+    return this.hints.scope(pull);
+  }
+
+  keyboardNavigationContexts(scopeId: string) {
+    return mergeKeyboardNavigationContexts(
+      this.keyboard.contexts({
+        scopeId,
+        actionHints: (pull) => this.hints.scope(pull),
+      }),
+      this.dialog.value?.keyboardNavigationContexts({
+        actionHints: (pull) =>
+          mergeActionHintScopes(
+            this.hints.scope(pull),
+            ...this.shownPrompts().flatMap(({ id, preview }) => [
+              this.copies.get(id)?.actionHintScope({
+                ...pull,
+                scopeId: `${pull.scopeId}:${id}:copy`,
+                clipRoots: this.promptClipRoots(pull.clipRoots),
+              }),
+              preview.actionHintScope({
+                ...pull,
+                scopeId: `${pull.scopeId}:${id}:prompt`,
+                actions: { link: ACTION_HINT_ACTION.LINK_OPEN },
+                clipRoots: this.promptClipRoots(pull.clipRoots),
+              }),
+            ]),
+          ),
+        scroll: (pull) =>
+          mergeScrollSurfaceScopes(
+            this.surfaces.scope(pull),
+            ...this.shownPrompts().map(({ id, preview, schedule }) =>
+              preview.scrollSurfaceScope({
+                ...pull,
+                scopeId: `${pull.scopeId}:${id}:prompt`,
+                label: schedule.name,
+                clipRoots: this.promptClipRoots(pull.clipRoots),
+              }),
+            ),
+          ),
+      }) ?? [],
+    );
+  }
+
+  private promptClipRoots(roots: Element[] = []) {
+    const body = this.body.value;
+    return body ? [body, ...roots] : roots;
+  }
+
+  private get schedules() {
+    return this.list?.botId === this.botId ? this.list.schedules : undefined;
+  }
+
+  private get selectedSchedule() {
+    return this.schedules?.find((row) => row.scheduleId === this.selected);
+  }
+
+  private shownPrompts() {
+    const shown = (id: string, schedule: BotSchedule) => {
+      const preview = this.previews.get(id);
+      return preview ? [{ id, schedule, preview }] : [];
+    };
+    const selected = this.selectedSchedule;
+    if (selected) return shown(selected.scheduleId, selected);
+    return this.history.rows.flatMap(({ runId, schedule }) =>
+      this.history.expanded.has(runId) ? shown(runId, schedule) : [],
+    );
+  }
+
+  protected override update(changes: PropertyValues<this>) {
+    const focus = this.shadowRoot?.activeElement;
+    const inside = focus && this.panel.value?.contains(focus);
+    super.update(changes);
+    if (inside && !focus.isConnected && this.open)
+      this.trigger.value?.focus({ preventScroll: true });
+  }
+
+  protected override updated() {
+    if (this.selected && !this.selectedSchedule) this.dialog.value?.close();
+    // Paging or a new next-run time must leave a reader's selection intact.
+    for (const { preview, schedule } of this.shownPrompts()) {
+      if (this.rendered.get(preview) === schedule.prompt) continue;
+      preview.setMarkdown(schedule.prompt, { frontmatter: false });
+      this.rendered.set(preview, schedule.prompt);
+    }
+    if (this.history.status !== "ready") {
+      this.observer?.disconnect();
+      this.observer = undefined;
+    } else if (!this.observer && this.end.value && this.body.value) {
+      this.observer = new IntersectionObserver(
+        (entries, observer) => {
+          if (
+            observer === this.observer &&
+            entries.some((e) => e.isIntersecting)
+          )
+            this.history.more();
+        },
+        { root: this.body.value, rootMargin: "0px 0px 100px" },
+      );
+      this.observer.observe(this.end.value);
+    }
+  }
+
+  override render() {
+    const label = message(copy.automation);
+    const history = message(copy.history);
+    const title = this.selected ? message(copy.schedule) : history;
+    return html`
+      <button
+        ${drawn(this.trigger)}
+        ${this.hints.button({
+          id: `${this.botId}:automation:open`,
+          label,
+          action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+        })}
+        type="button" class="tool" popovertarget="automation" aria-label=${label} title=${label}
+      >${inlineIcon("Orbit", "", "icon")}</button>
+      <div ${drawn(this.panel)}
+        ${this.keyboard.popover({ id: `${this.botId}:automation`, label, sessionBound: true })}
+        class="popover automation" id="automation" popover="auto" aria-label=${label}
+        @beforetoggle=${this.toggle} @caffold:keyboard-session-dismiss=${this.hidePanel}>
+        <h3>${label}</h3>
+        <div class="section">
+          <h4>${inlineIcon("CalendarClock", "", "icon")}${message(copy.schedules)}</h4>
+          <button ${this.hints.button({ id: "history", label: history, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })}
+            type="button" class="history" aria-label=${history} title=${history} aria-haspopup="dialog"
+            @click=${() => this.show(null)}>${inlineIcon("History", "", "icon")}</button>
+        </div>
+        ${this.open && this.failed ? this.errorNotice("schedules") : nothing}
+        ${this.open ? this.scheduleList() : nothing}
+        <caffold-keyboard-navigation-presentation ${this.keyboard.presentation()}></caffold-keyboard-navigation-presentation>
+      </div>
+      <caffold-content-dialog ${drawn(this.dialog)} .fitContent=${Boolean(this.selected)}
+        .heading=${title} .subheading=${this.selected ? "" : message(copy.historyHint)}
+        .closeLabel=${message(copy.close)} .keyboardId=${`${this.botId}:${this.selected ? "schedule" : "history"}`}
+        @close=${this.resetDialog}>
+        <div class="body" ${drawn(this.body)}
+          ${this.surfaces.surface({ id: "body", label: () => title, clipRoots: () => [this.body.value] })}>
+          ${this.dialogBody()}
+        </div>
+      </caffold-content-dialog>
+    `;
+  }
+
+  private toggle(event: ToggleEvent) {
+    returnPopoverFocus(event);
+    this.open = event.newState === "open";
+    window.clearInterval(this.clock);
+    if (this.open)
+      this.clock = window.setInterval(() => this.requestUpdate(), 60_000);
+  }
+
+  private hidePanel() {
+    if (this.panel.value?.matches(":popover-open"))
+      this.panel.value.hidePopover();
+  }
+
+  private show(id: string | null) {
+    this.hidePanel();
+    this.selected = id;
+    if (!id) this.history.open(this.botId);
+    this.performUpdate();
+    this.dialog.value?.show({ opener: this.trigger.value });
+    if (this.body.value) this.body.value.scrollTop = 0;
+  }
+
+  private scheduleList() {
+    const schedules = this.schedules;
+    if (!schedules) return this.failed ? nothing : this.loading();
+    if (!schedules.length)
+      return html`<div class="notice" role="status">${message(copy.empty)}</div>`;
+    return repeat(
+      schedules,
+      (row) => row.scheduleId,
+      (row) => html`
+        <button
+          ${this.hints.button({
+            id: `schedule:${row.scheduleId}`,
+            label: row.name,
+            action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+            clipRoots: () => [this.panel.value],
+          })}
+          type="button" class="schedule" aria-haspopup="dialog"
+          @click=${() => this.show(row.scheduleId)}
+        >
+          <bdi class="name">${row.name}</bdi>
+          ${conditions(row, true).map(
+            ([label, value]) =>
+              html`<span class="condition"><span>${label}</span><bdi>${value}</bdi></span>`,
+          )}
+        </button>
+      `,
+    );
+  }
+
+  private loading() {
+    return html`<caffold-loading-text>${message(copy.loading)}</caffold-loading-text>`;
+  }
+
+  private errorNotice(source: "schedules" | "history") {
+    const history = source === "history";
+    const label = message(copy.retry);
+    return html`<div class="notice">
+      <span role="alert">${message(history ? copy.failedHistory : copy.failed)}</span>
+      <button type="button" class="retry"
+        ${this.hints.button({
+          id: `${source}:retry`,
+          label,
+          action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+        })}
+        @click=${() => {
+          if (history) this.history.retry();
+          else
+            this.dispatchEvent(
+              new CustomEvent("caffold:retry-bot-schedules", {
+                bubbles: true,
+                composed: true,
+              }),
+            );
+        }}>
+        ${inlineIcon("RefreshCw", "", "icon")}${label}
+      </button>
+    </div>`;
+  }
+
+  private dialogBody() {
+    const selected = this.selectedSchedule;
+    if (selected) return this.details(selected);
+    if (this.history.status !== "closed") return this.runList();
+    return nothing;
+  }
+
+  private details(schedule: BotSchedule, run?: ScheduleRun) {
+    const id = run?.runId ?? schedule.scheduleId;
+    const label = message(copy.prompt);
+    const fields: Condition[] = [];
+    if (run) {
+      fields.push(
+        [
+          message(copy.scheduledAt),
+          fullTime(run.scheduledAt, schedule.timeZone),
+        ],
+        [
+          message(copy.attemptedAt),
+          fullTime(run.attemptedAt, schedule.timeZone, true),
+        ],
+      );
+    }
+    fields.push(...conditions(schedule, false));
+    return html`<section class="details">
+      ${run ? nothing : html`<h3><bdi>${schedule.name}</bdi></h3>`}
+      <dl>
+        ${run ? this.submissionDetails(run) : nothing}
+        ${fields.map(([label, value]) => html`<div><dt>${label}</dt><dd><bdi>${value}</bdi></dd></div>`)}
+      </dl>
+      <div class="prompt">
+        <div class="prompt-heading">
+          <h3>${label}</h3>
+          <caffold-copy-value
+            ${drawn(this.copies.of(id))}
+            .value=${schedule.prompt}
+            .label=${label}
+          ></caffold-copy-value>
+        </div>
+        <caffold-markdown-preview
+          ${drawn(this.previews.of(id))}
+          @caffold:markdown-follow-link=${() => this.dialog.value?.close(undefined, { focusOpener: false })}
+        ></caffold-markdown-preview>
+      </div>
+    </section>`;
+  }
+
+  private submissionDetails(run: ScheduleRun) {
+    return html`<div>
+      <dt>${message(copy.result)}</dt>
+      <dd>
+        ${this.outcome(run)}
+        ${run.reason ? html`<p class="reason" dir="auto">${run.reason}</p>` : nothing}
+      </dd>
+    </div>`;
+  }
+
+  private outcome(run: ScheduleRun) {
+    const icon = {
+      rejected: "CircleAlert",
+      unconfirmed: "CircleDashed",
+      accepted: "CircleCheck",
+    }[run.result];
+    return html`<span class="outcome ${run.result}">${inlineIcon(icon, "", "icon")}${message(copy[run.result])}</span>`;
+  }
+
+  private runList() {
+    const locale = displayLocale();
+    const date = new Intl.DateTimeFormat(locale, { dateStyle: "full" });
+    const time = new Intl.DateTimeFormat(locale, {
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    const { rows, status, expanded } = this.history;
+    return html`
+      ${!rows.length && status === "end" ? html`<div role="status">${message(copy.emptyHistory)}</div>` : nothing}
+      ${repeat(
+        rows,
+        (r) => r.runId,
+        (run, i) => {
+          const day = date.format(new Date(run.attemptedAt));
+          const start =
+            i === 0 || date.format(new Date(rows[i - 1].attemptedAt)) !== day;
+          const hour = time.format(new Date(run.attemptedAt));
+          const open = expanded.has(run.runId);
+          return html`
+          ${start ? html`<h3 class="day">${day}</h3>` : nothing}
+          <button type="button" class="run" aria-expanded=${String(open)}
+            ${this.hints.button({
+              id: `run:${run.runId}`,
+              label: run.schedule.name,
+              action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+              clipRoots: () => [this.body.value],
+            })}
+            @click=${() => {
+              if (open) expanded.delete(run.runId);
+              else expanded.add(run.runId);
+              this.requestUpdate();
+            }}>
+            <time datetime=${run.attemptedAt}>${hour}</time><bdi class="name">${run.schedule.name}</bdi>
+            ${run.result === "accepted" ? nothing : this.outcome(run)}
+            ${inlineIcon(open ? "ChevronUp" : "ChevronDown", "", "icon")}
+          </button>
+          ${open ? this.details(run.schedule, run) : nothing}
+        `;
+        },
+      )}
+      ${this.historyFooter()}
+    `;
+  }
+
+  private historyFooter() {
+    switch (this.history.status) {
+      case "failed":
+        return this.errorNotice("history");
+      case "loading":
+        return this.loading();
+      case "ready":
+        return html`<div class="end" ${drawn(this.end)}></div>`;
+      default:
+        return nothing;
+    }
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    "caffold-bot-automation": CaffoldBotAutomation;
+  }
+}

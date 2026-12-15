@@ -2220,7 +2220,15 @@ mod tests {
                 .get("subscribedOnly")
                 .is_none()
         );
-        for tool in ["subscribe_task", "unsubscribe_task"] {
+        for tool in [
+            "subscribe_task",
+            "unsubscribe_task",
+            "create_schedule",
+            "replace_schedule",
+            "cancel_schedule",
+            "list_schedules",
+            "list_schedule_runs",
+        ] {
             assert!(!tools.iter().any(|entry| entry["name"] == tool));
             let request = json!({"jsonrpc":"2.0","id":4,"method":"tools/call",
                 "params":{"name":tool,"arguments":{"taskId":"caller"}}});
@@ -2252,6 +2260,80 @@ mod tests {
             "Only bots can call restore_task."
         );
         assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_bound_bot_lists_and_manages_its_schedules_over_mcp() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(Vec::new());
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        let bot = ManagedTask::new("bot-session", RunBy::Codex, None, None, None);
+        state
+            .task_store
+            .transaction(|tables| {
+                tables.insert_managed_task(&bot)?;
+                tables.insert_bot("bot", "bot-session")
+            })
+            .unwrap();
+        let host = memory_host("http://127.0.0.1:5177".into());
+        host.bindings.bots.register("bot-session");
+        host.attach_runtime(state.task_runtime);
+        let session = bind_thread(&host, "bot-session").await;
+
+        let list = json!({"jsonrpc":"2.0","id":1,"method":"tools/list"});
+        let result = response_json(bound_request(&host, &session, list).await).await;
+        let tools = result["result"]["tools"].as_array().unwrap();
+        let call = async |id: u64, name: &str, arguments: Value| -> Value {
+            let request = json!({"jsonrpc":"2.0","id":id,"method":"tools/call",
+                "params":{"name":name,"arguments":arguments}});
+            let response = response_json(bound_request(&host, &session, request).await).await;
+            assert_eq!(response["result"]["isError"], false, "{response}");
+            serde_json::from_str(response["result"]["content"][0]["text"].as_str().unwrap())
+                .unwrap()
+        };
+        for (name, required) in [
+            ("create_schedule", json!(["name", "prompt", "dtstart"])),
+            ("replace_schedule", json!(["scheduleId", "name", "prompt"])),
+            ("list_schedules", json!([])),
+            ("cancel_schedule", json!(["scheduleId"])),
+            ("list_schedule_runs", json!([])),
+        ] {
+            let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
+            assert_eq!(tool["inputSchema"]["required"], required);
+            assert_eq!(tool["inputSchema"]["additionalProperties"], false);
+        }
+        let created = call(
+            10,
+            "create_schedule",
+            json!({"dtstart":"20991216T000000Z","name":"News","prompt":"  report  "}),
+        )
+        .await;
+        assert_eq!(created["prompt"], "  report  ");
+        assert_eq!(
+            call(11, "list_schedules", json!({})).await["schedules"],
+            json!([created])
+        );
+        let changed = call(
+            12,
+            "replace_schedule",
+            json!({"scheduleId":created["scheduleId"],"name":"Briefing","prompt":"brief"}),
+        )
+        .await;
+        assert_ne!(changed["scheduleId"], created["scheduleId"]);
+        assert_eq!(changed["dtstart"], created["dtstart"]);
+        assert_eq!(
+            call(
+                13,
+                "cancel_schedule",
+                json!({"scheduleId":changed["scheduleId"]})
+            )
+            .await["cancelled"],
+            true
+        );
+        assert_eq!(
+            call(14, "list_schedule_runs", json!({})).await,
+            json!({"runs":[],"nextCursor":null})
+        );
     }
 
     #[tokio::test]

@@ -581,6 +581,17 @@ sends its ID and recovery flag to the workspace for navigation and focus.
 If the channel fails, the popover keeps the last available snapshot and
 offers a Retry button. Bot detail handles the retry.
 
+Bot detail also owns the [current schedules channel](live-updates.md#current-schedules).
+The header's `caffold-bot-automation` owns the read-only popover, the selected
+schedule and the run history dialog. A selected ID follows the live snapshot
+until it disappears. History keeps its own pages and expanded rows. Closing
+it disconnects the scroll observer and invalidates the active request. A
+schedule and each expanded run render their own saved prompt in the shared
+Markdown preview. They keep leading YAML in the body and pass the original
+text to `caffold-copy-value`. Rejection reasons remain plain text. Closing
+either Content Dialog returns focus to Automation unless a link or a change
+of Bot takes the reader away.
+
 `caffold-bot-files` resolves `GET /api/bots/{id}/files-root` from the
 registered Bot and its managed working directory. It uses the returned
 logical path with the workspace file APIs. Its route selects the file and
@@ -1815,7 +1826,9 @@ mounts Message Attachments for the pictures; a generated picture's entry mounts
 the same list directly. A person's prompt shows the characters typed into the
 Composer. A prompt with `sentByAgent` is outlined. For a `task-turn-event`,
 User Message shows a localized outcome and links the title to the source Task.
-Its Caffold header button opens the original event. For a direct agent prompt,
+Its Caffold header button opens the original event. A `schedule-prompt` shows
+the saved name. Its button opens the scheduled and attempted times, time zone
+and original prompt from the message itself. For a direct agent prompt,
 Markdown draws the text with code-block controls, the Task ID, and the event's
 file links, as it draws a final answer. The server resolves file links only in
 agent messages and reasoning, so a local file link in such a prompt shows only
@@ -2194,6 +2207,13 @@ An address with a scheme or a host, a path above the workspace root, an image
 the preview cannot fetch or draw, and every image of an owner that names no
 folder, such as a Note or a code block's Markdown preview, read as the image's
 description.
+
+The shared Markdown preview keeps root-relative links recognized by
+`parseLinkRoute`, including links to Tasks, Bots and Notes. Other relative
+links appear as text. Web and email links open separately. Following an
+internal link in the current tab dismisses the enclosing schedule, run
+history, Current Plan or code-block dialog, even when the destination is
+another screen of the same Task or Bot. The App Shell handles navigation.
 
 `file-viewer/components/details.ts` defines `caffold-file-details`, the file
 viewer's Info button and File details, laid out as Task details is: the file's
@@ -2944,11 +2964,8 @@ and `.md` added, so the server alone names the file. For an empty Note the
 link has no address and is marked as a disabled link.
 
 A link to a Note opens in place in a [conversation](#conversation) or
-the shared Markdown Preview. Of relative links, the preview keeps only
-those that `parseLinkRoute` reads as Notes routes. A link in
-either pane of a pair opens that Note alone. The code-block Markdown preview
-and Current Plan document dialogs close when Task Detail is left, so a link
-followed from either leaves no dialog open.
+the shared Markdown preview. Following a Note link in either pane of a
+pair opens the linked Note alone.
 
 ## Settings
 

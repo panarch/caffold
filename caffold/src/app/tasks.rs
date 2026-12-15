@@ -15,6 +15,7 @@ mod recovery;
 mod reference;
 mod routes;
 mod runtime;
+mod schedules;
 mod sections;
 mod sent_by_agent;
 pub(super) mod sessions;

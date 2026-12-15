@@ -81,6 +81,8 @@ boundaries.
   and its agent conversation;
 - Bots that follow active Tasks across projects and receive turn completion
   and failure updates even when every browser is closed.
+- one-time and recurring [Bot schedules](../architecture/agent-runtimes.md#bot-schedules)
+  with a read-only history of prompt submission attempts.
 - per-browser Web Push for turn outcomes, pending approvals and messages an
   agent sends while working. Agents can mute successful completion when they
   delegate a turn.

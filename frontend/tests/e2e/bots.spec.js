@@ -6,6 +6,7 @@ import {
   popoverActionHintDialog,
 } from "./support/action-hints.js";
 import { AGENT_MODELS_ROUTE, fulfillAgentModels } from "./support/agent-catalog-fixture.js";
+import { waitForDialogMotion } from "./support/dialog-frame.js";
 import { setPageDisplayLocale } from "./support/display-locale.js";
 import { formDialog, formDialogWindow } from "./support/form-dialog.js";
 import { installBrowserDefaults, mockTaskStoreStatus } from "./support/browser-defaults.js";
@@ -1559,3 +1560,767 @@ test(
     await captureReviewScreenshot(page, testInfo, "bot-restored");
   },
 );
+
+function schedules(zone = "Asia/Seoul") {
+  const days = ["MO", "TU", "WE", "TH", "FR"].map((day) => ({ day }));
+  const rows = [
+    [
+      "서비스 상태 점검",
+      "2026-12-15T00:00:00Z",
+      {
+        frequency: "minutely",
+        interval: 30,
+        hours: [9, 10, 11, 12, 13, 14, 15, 16, 17],
+        weekdays: days,
+        until: "2026-12-31T08:30:00Z",
+      },
+    ],
+    [
+      "CLI 업데이트 점검",
+      "2026-12-16T00:00:00Z",
+      { frequency: "daily", interval: 3, times: ["09:00"] },
+    ],
+    [
+      "프로젝트 현황 공유",
+      "2026-12-16T00:00:00Z",
+      {
+        frequency: "weekly",
+        interval: 2,
+        weekStart: "MO",
+        weekdays: [days[0], days[2]],
+        times: ["09:00", "17:00"],
+      },
+    ],
+    [
+      "분기별 정산 자료 확인",
+      "2026-12-31T08:00:00Z",
+      {
+        frequency: "monthly",
+        interval: 1,
+        months: [3, 6, 9, 12],
+        weekdays: days,
+        setPositions: [-1],
+        times: ["17:00"],
+      },
+    ],
+  ];
+  return rows.map(([name, nextRunAt, recurrence], i) => ({
+    name,
+    scheduleId: "s-" + i,
+    nextRunAt,
+    recurrence,
+    timeZone: zone,
+    startLocal: [
+      "2026-12-15T09:00",
+      "2026-12-16T09:00",
+      "2026-12-14T09:00",
+      "2026-03-31T17:00",
+    ][i],
+    prompt:
+      "변경 사항을 점검하고 별도 조치가 필요할 때 알려 줘.\n관련 작업과 원문 링크도 함께 남겨 줘.",
+  }));
+}
+
+async function publishSchedules(page, schedules) {
+  await page.waitForFunction(
+    () => window.__botScheduleListSource?.readyState === 1,
+  );
+  await page.evaluate(
+    (data) =>
+      window.__botScheduleListSource.emit("bot-schedule-list-snapshot", data),
+    { botId, schedules },
+  );
+}
+
+function scheduledMessage(schedule) {
+  const planned = Date.parse(schedule.nextRunAt);
+  const meta = {
+    type: "schedule-prompt",
+    scheduleId: schedule.scheduleId,
+    name: schedule.name,
+    scheduledAt: schedule.nextRunAt,
+    attemptedAt: new Date(planned + 180000).toISOString().replace(".000Z", "Z"),
+    timeZone: schedule.timeZone,
+  };
+  const header = [
+    "```caffold",
+    ...Object.entries(meta).map(([key, value]) => key + ' = "' + value + '"'),
+    "```",
+  ].join("\n");
+  // The conversation may display a queued message later than submission.
+  const message = event("scheduled", "user_message", planned + 600000 - now, {
+    turnId: "scheduled",
+    text: schedule.prompt,
+    sentByAgent: { ...meta, header },
+  });
+  return { header, meta, message };
+}
+
+test.describe("Bot schedules", () => {
+  test.use({ timezoneId: "Asia/Seoul" });
+
+  test(
+    "Automation keeps the draft, follows the selected schedule and returns to Orbit",
+    { tag: ["@all-viewports", "@webkit"] },
+    async ({ page }, info) => {
+      await page.clock.setFixedTime(new Date("2026-12-14T23:00:00Z"));
+      await page.goto(`/bots/${botId}`);
+      await emitTaskDetailBootstrap(page, detail);
+      await setPageDisplayLocale(page, "ko");
+      const draft = page.locator(
+        'caffold-bot-detail textarea[name="prompt"]:visible',
+      );
+      await draft.fill("오늘 회의 준비 상황을 확인해 줘.");
+      const header = page.locator("caffold-bot-automation");
+      const trigger = header.getByRole("button", { name: "자동화" });
+      const panel = header.locator("#automation");
+      await trigger.click();
+      await expect(panel).toContainText("불러오는 중");
+      await expect(panel).not.toBeFocused();
+      await publishSchedules(page, []);
+      await expect(
+        panel.getByRole("button", { name: "실행 기록" }),
+      ).toBeVisible();
+      await captureReviewScreenshot(page, info, "automation-empty");
+      const current = schedules();
+      await publishSchedules(page, current);
+      const rows = panel.locator(".schedule");
+      await expect(rows).toHaveCount(4);
+      await expect(rows.first()).toContainText("09:00–17:30");
+      await expect(rows.first()).toContainText("오늘 09:00");
+      await expect(rows.last()).toContainText("각 달의 마지막 평일");
+      await expect(panel).not.toContainText("Asia/Seoul");
+      await expect(panel).toBeInViewport({ ratio: 0.99 });
+      await captureReviewScreenshot(page, info, "automation");
+      await rows.nth(1).press("Enter");
+      const dialog = header.locator("caffold-content-dialog .body");
+      await expect(panel).toBeHidden();
+      await expect(dialog).toContainText("Asia/Seoul");
+      const preview = dialog.locator("caffold-markdown-preview");
+      await expect(preview).toHaveAttribute("data-render-state", "markdown");
+      await expect(preview).toContainText(current[1].prompt);
+      await expect(dialog.getByRole("button", { name: "프롬프트 복사" })).toBeVisible();
+      const paragraph = await preview.locator("p").elementHandle();
+      await captureReviewScreenshot(page, info, "schedule-detail");
+      await paragraph.evaluate((p) => window.getSelection().selectAllChildren(p));
+      current[1].nextRunAt = "2026-12-19T00:00:00Z";
+      await publishSchedules(page, current);
+      await expect(dialog.locator("dd").last()).toContainText("19");
+      expect(await paragraph.evaluate((p) => p.isConnected)).toBe(true);
+      expect(await page.evaluate(() => window.getSelection().toString())).toContain("별도 조치");
+      await publishSchedules(page, []);
+      await expect(dialog).toBeHidden();
+      await expect(trigger).toBeFocused();
+      await trigger.press("Enter");
+      const foreign = schedules("America/New_York");
+      foreign[0].recurrence = null;
+      await publishSchedules(page, foreign);
+      await expect(rows.first()).toContainText("한 번");
+      await expect(rows.first()).toContainText("America/New_York");
+      await rows.first().click();
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+      await expect(draft).toHaveValue("오늘 회의 준비 상황을 확인해 줘.");
+    },
+  );
+
+  test(
+    "a schedule renders Markdown in the dialog scrollport and leaves wide code scrollable",
+    { tag: ["@all-viewports", "@webkit"] },
+    async ({ page }, info) => {
+      const [schedule] = schedules();
+      schedule.prompt = [
+        "## 확인할 항목",
+        "",
+        "1. [담당 작업](/tasks/usage)에 **변경 사항**을 물어봐.",
+        "2. [기획서](/notes/plan)에 기록해 줘.",
+        "",
+        "```text",
+        "example ".repeat(32),
+        "```",
+        "",
+        ...Array.from({ length: 26 }, (_, i) => `- 확인 사항 ${i + 1}`),
+      ].join("\n");
+      await page.goto(`/bots/${botId}`);
+      await emitTaskDetailBootstrap(page, detail);
+      await setPageDisplayLocale(page, "ko");
+      await publishSchedules(page, [schedule]);
+      const owner = page.locator("caffold-bot-automation");
+      await owner.locator(".tool").click();
+      await owner.locator(".schedule").click();
+      await waitForDialogMotion(owner.locator("dialog[open]"));
+      const body = owner.locator(".body");
+      const preview = body.locator("caffold-markdown-preview");
+      await expect(preview.locator("h2")).toHaveText("확인할 항목");
+      const title = await body.locator(".prompt-heading h3").boundingBox();
+      const heading = await preview.locator("h2").boundingBox();
+      expect(heading.x).toBeCloseTo(title.x, 0);
+      await expect(preview.locator("ol strong")).toHaveText("변경 사항");
+      await expect(preview.getByRole("link", { name: "담당 작업" })).toHaveAttribute("href", "/tasks/usage");
+      await expect(preview.getByRole("link", { name: "기획서" })).toHaveAttribute("href", "/notes/plan");
+      expect(await body.evaluate(el => el.scrollHeight > el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true);
+      expect(await preview.evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
+      expect(await preview.locator("pre").evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+      await captureReviewScreenshot(page, info, "schedule-markdown");
+      await preview.locator("ul li").last().scrollIntoViewIfNeeded();
+      expect(await body.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+      expect(await preview.evaluate(el => el.scrollTop)).toBe(0);
+    },
+  );
+
+  test("a schedule links to the same Bot's Files through Action Hints without covering the destination", {
+    tag: ["@server-changes", "@webkit"]
+  }, async ({ page }) => {
+    const [schedule] = schedules();
+    const files = `/bots/${botId}/files`;
+    schedule.prompt = `Read [Tickets](${files}).`;
+    await page.route(`**/api/bots/${botId}/files-root`, route =>
+      route.fulfill({ json: { path: "src/planner/missing-schedule-files" } }));
+    await page.goto(`/bots/${botId}`);
+    await emitTaskDetailBootstrap(page, detail);
+    await publishSchedules(page, [schedule]);
+    const owner = page.locator("caffold-bot-automation");
+    await owner.locator(".tool").click();
+    await owner.locator(".schedule").click();
+    const dialog = owner.locator("caffold-content-dialog > dialog");
+    await waitForDialogMotion(dialog);
+    await expect(owner.getByRole("link", { name: "Tickets" })).toBeVisible();
+    const origin = await page.evaluate(() => performance.timeOrigin);
+    await page.keyboard.press("f");
+    const hints = actionHintDialog(page);
+    await expect(hints.getByRole("button", { name: / — Copy Prompt$/ })).toBeVisible();
+    const target = hints.getByRole("button", { name: / — Open Tickets$/ });
+    await expect(target).toBeVisible();
+    const code = await target.getAttribute("data-action-hint-code");
+    await page.keyboard.type(code.toLowerCase());
+    await expect(page).toHaveURL(files);
+    await expect(dialog).not.toHaveAttribute("open", "");
+    await expect(page.locator("caffold-bot-files")).toBeVisible();
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(origin);
+  });
+
+  test("Copy keeps the complete schedule source including the opening YAML lines", {
+    tag: "@server-changes"
+  }, async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const [schedule] = schedules();
+    schedule.prompt = "---\nowner: CLI\n---\n\nCheck **updates** in [this Task](/tasks/usage).\n";
+    await page.goto(`/bots/${botId}`);
+    await emitTaskDetailBootstrap(page, detail);
+    await publishSchedules(page, [schedule]);
+    const owner = page.locator("caffold-bot-automation");
+    await owner.locator(".tool").click();
+    await owner.locator(".schedule").click();
+    await expect(owner.locator(".prompt strong")).toHaveText("updates");
+    await expect(owner.locator(".prompt")).toContainText("owner: CLI");
+    await owner.locator(".prompt").getByRole("button").click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(schedule.prompt);
+  });
+
+  test(
+    "Run history pages only while open, preserves expanded rows and refreshes on reopening",
+    { tag: ["@all-viewports", "@webkit"] },
+    async ({ page }, info) => {
+      const rows = schedules();
+      const runs = Array.from({ length: 21 }, (_, i) => {
+        const slot = i % 4;
+        const hour = 14 - slot * 2;
+        const time = String(hour).padStart(2, "0") + ":00";
+        const at = Date.UTC(2026, 11, 15 - Math.floor(i / 4), hour - 9);
+        return {
+          runId: "run-" + i,
+          schedule: {
+            scheduleId: "former-" + slot,
+            name: slot === 3 ? "아침 브리핑" : rows[slot].name,
+            prompt: "오늘 변경된 사항과 확인할 내용을 정리해 줘.",
+            timeZone: "Asia/Seoul",
+            startLocal: "2026-12-01T" + time,
+            recurrence: { frequency: "daily", interval: 1, times: [time] },
+          },
+          scheduledAt: new Date(at).toISOString(),
+          attemptedAt: new Date(at + 180000).toISOString(),
+          result: i === 2 ? "unconfirmed" : i === 3 ? "rejected" : "accepted",
+          reason: i === 2
+            ? "Codex app-server turn/start request 15 timed out after 30000ms."
+            : i === 3
+              ? "The bot's managed directory is unavailable."
+              : null,
+        };
+      });
+      const latest = {
+        ...runs[0],
+        runId: "next",
+        scheduledAt: "2026-12-16T05:00:00Z",
+        attemptedAt: "2026-12-16T05:01:00Z",
+      };
+      const requests = [];
+      await page.route("**/api/bots/*/schedule-runs*", (route) => {
+        const cursor = new URL(route.request().url()).searchParams.get(
+          "cursor",
+        );
+        requests.push(cursor);
+        if (cursor === "more" && requests.length === 2)
+          return route.fulfill({
+            status: 500,
+            json: { error: { message: "failed" } },
+          });
+        return route.fulfill({
+          json: cursor
+            ? { runs: runs.slice(20), nextCursor: null }
+            : requests.length > 2
+              ? { runs: [latest, ...runs.slice(0, 19)], nextCursor: "older" }
+              : { runs: runs.slice(0, 20), nextCursor: "more" },
+        });
+      });
+      await page.goto(`/bots/${botId}`);
+      await emitTaskDetailBootstrap(page, detail);
+      await setPageDisplayLocale(page, "ko");
+      await publishSchedules(page, []);
+      const header = page.locator("caffold-bot-automation");
+      const trigger = header.locator('[popovertarget="automation"]');
+      const history = header.locator(".history");
+      await trigger.click();
+      expect(requests).toEqual([]);
+      await history.click();
+      const dialog = header.locator("caffold-content-dialog .body");
+      const run = dialog.locator(".run");
+      await expect(run).toHaveCount(20);
+      await expect(run.first()).not.toContainText("수락");
+      await expect(run.nth(2)).toContainText("미확인");
+      await expect(run.nth(3)).toContainText("거절");
+      await captureReviewScreenshot(page, info, "history");
+      await run.first().click();
+      await expect(dialog.locator(".details")).toContainText("수락");
+      await expect(dialog.locator(".details")).toContainText("Asia/Seoul");
+      await expect(dialog.locator(".details")).toContainText(runs[0].schedule.prompt);
+      await expect(dialog.locator(".reason")).toHaveCount(0);
+      await captureReviewScreenshot(page, info, "history-expanded");
+      await run.nth(3).click();
+      await expect(dialog.locator(".details")).toHaveCount(2);
+      await expect(dialog.locator(".details").last()).toContainText("거절");
+      await run.first().click();
+      await run.nth(2).click();
+      await expect(dialog.locator(".details").first()).toContainText("미확인");
+      await expect(dialog.locator(".reason")).toHaveText([runs[2].reason, runs[3].reason]);
+      await run.nth(2).scrollIntoViewIfNeeded();
+      await captureReviewScreenshot(page, info, "history-exceptions");
+      await run.first().click();
+      await publishSchedules(page, rows);
+      await expect(run).toHaveCount(20);
+      await run.last().scrollIntoViewIfNeeded();
+      await expect(dialog.getByRole("alert")).toBeVisible();
+      await dialog.getByRole("button", { name: "다시 시도" }).click();
+      await expect(run).toHaveCount(21);
+      await expect(run.first()).toHaveAttribute("aria-expanded", "true");
+      expect(requests).toEqual([null, "more", "more"]);
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+      await trigger.click();
+      await history.click();
+      await expect(run.first().locator("time")).toHaveAttribute("datetime", latest.attemptedAt);
+      await expect(dialog.locator(".details")).toHaveCount(0);
+      expect(requests).toEqual([null, "more", "more", null]);
+    },
+  );
+
+  test("each expanded run shows and copies its own saved Markdown", {
+    tag: "@server-changes"
+  }, async ({ page, context }, info) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const runs = schedules().slice(0, 2).reverse().map(({ nextRunAt, ...schedule }, i) => ({
+      runId: "r-" + i,
+      schedule: {
+        ...schedule,
+        prompt: i ? "Run `status` first." : "**Earlier prompt**\n\n- Ask [PM](/bots/pm).",
+      },
+      scheduledAt: nextRunAt,
+      attemptedAt: nextRunAt,
+      result: "accepted",
+      reason: null,
+    }));
+    await page.route("**/api/bots/*/schedule-runs*", route =>
+      route.fulfill({ json: { runs, nextCursor: null } }));
+    await page.goto(`/bots/${botId}`);
+    await emitTaskDetailBootstrap(page, detail);
+    await publishSchedules(page, schedules());
+    const owner = page.locator("caffold-bot-automation");
+    await owner.locator(".tool").click();
+    await owner.locator(".history").click();
+    const rows = owner.locator(".run");
+    await rows.last().click();
+    await rows.first().click();
+    const prompts = owner.locator(".prompt");
+    await expect(prompts.first().locator("strong")).toHaveText("Earlier prompt");
+    await expect(prompts.first().getByRole("link")).toHaveAttribute("href", "/bots/pm");
+    await expect(prompts.last().locator("code")).toHaveText("status");
+    await captureReviewScreenshot(page, info, "history-markdown");
+    for (const [i, run] of runs.entries()) {
+      await prompts.nth(i).getByRole("button", { name: "Copy Prompt" }).click();
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(run.schedule.prompt);
+    }
+    await rows.first().click();
+    await expect(prompts).toHaveCount(1);
+    await expect(prompts.locator("code")).toHaveText("status");
+  });
+
+  test(
+    "Run history highlights the keyboard row without moving its content",
+    { tag: ["@all-viewports", "@webkit"] },
+    async ({ page, browserName }, info) => {
+      const runs = schedules().slice(0, 2).reverse().map(({ nextRunAt, ...schedule }, i) => ({
+        runId: schedule.scheduleId,
+        schedule,
+        scheduledAt: nextRunAt,
+        attemptedAt: nextRunAt,
+        result: i ? "unconfirmed" : "rejected",
+        reason: i ? null : "The bot's managed directory is unavailable.",
+      }));
+      await page.route("**/api/bots/*/schedule-runs*", (route) =>
+        route.fulfill({ json: { runs, nextCursor: null } }),
+      );
+      await page.goto(`/bots/${botId}`);
+      await emitTaskDetailBootstrap(page, detail);
+      await setPageDisplayLocale(page, "ko");
+      await publishSchedules(page, []);
+      const header = page.locator("caffold-bot-automation");
+      await header.locator(".tool").click();
+      await header.locator(".history").click();
+      const rows = header.locator(".run");
+      await expect(rows).toHaveCount(2);
+      await waitForDialogMotion(header.locator("dialog[open]"));
+      const first = rows.first();
+      const positions = () => first.evaluate((row) => {
+        const left = row.parentElement.getBoundingClientRect().left;
+        return [row, ...row.children].map((el) => {
+          const rect = el.getBoundingClientRect();
+          return [Math.round(rect.left - left), Math.round(rect.width)];
+        });
+      });
+      const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+      await rows.last().press(`Shift+${tab}`);
+      await expect(first).toBeFocused();
+      await first.press("Enter");
+      await expect(first).toHaveAttribute("aria-expanded", "true");
+      await expect(first).toBeFocused();
+      await expect(header.locator("caffold-markdown-preview")).toHaveAttribute("data-render-state", "markdown");
+      const focused = await positions();
+      const paint = await first.evaluate((row) => {
+        const style = getComputedStyle(row, "::before");
+        return {
+          left: Number.parseFloat(style.left),
+          right: Number.parseFloat(style.right),
+          color: style.backgroundColor,
+          inset: row.getBoundingClientRect().left - row.parentElement.getBoundingClientRect().left,
+        };
+      });
+      expect(paint.left).toBeLessThan(0);
+      expect(paint.right).toBe(paint.left);
+      expect(paint.inset + paint.left).toBeGreaterThanOrEqual(0);
+      expect(paint.color).not.toBe("rgba(0, 0, 0, 0)");
+      await captureReviewScreenshot(page, info, "history-keyboard");
+      await first.press("Space");
+      await expect(first).toHaveAttribute("aria-expanded", "false");
+      await page.keyboard.press(tab);
+      await expect(rows.last()).toBeFocused();
+      expect(await first.evaluate((el) => getComputedStyle(el, "::before").content)).toBe("none");
+      await rows.last().press("Space");
+      await expect(header.locator(".details")).toContainText("미확인");
+      await expect(header.locator(".reason")).toHaveCount(0);
+      await rows.last().press("Space");
+      await first.click();
+      await expect(first).toHaveAttribute("aria-expanded", "true");
+      await expect(header.locator("caffold-markdown-preview")).toHaveAttribute("data-render-state", "markdown");
+      await expect(first).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      expect(await first.evaluate((el) => getComputedStyle(el, "::before").content)).toBe("none");
+      expect(await positions()).toEqual(focused);
+      await captureReviewScreenshot(page, info, "history-pointer");
+
+      // The browser's transient tap highlight must not become a persistent row selection.
+      if (info.project.use.hasTouch) {
+        await first.tap();
+        await expect(first).toHaveAttribute("aria-expanded", "false");
+        await first.tap();
+        await expect(first).toHaveAttribute("aria-expanded", "true");
+        await expect(first).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+        expect(await first.evaluate((el) => getComputedStyle(el, "::before").content)).toBe("none");
+        expect(await positions()).toEqual(focused);
+      }
+    },
+  );
+
+  test(
+    "Run history keeps multiline errors as selectable plain text in a narrow RTL dialog",
+    { tag: "@phone" },
+    async ({ page }, info) => {
+      await page.setViewportSize({ width: 320, height: 700 });
+      await page.addInitScript(() =>
+        localStorage.setItem("caffold:settings", JSON.stringify({ themeMode: "dark" })),
+      );
+      const { nextRunAt, ...schedule } = schedules()[0];
+      const reason = "Agent response missing <turn>.\nRequest " + "0123456789abcdef".repeat(5);
+      const run = {
+        runId: "missing-turn",
+        schedule,
+        scheduledAt: nextRunAt,
+        attemptedAt: nextRunAt,
+        result: "unconfirmed",
+        reason,
+      };
+      await page.route("**/api/bots/*/schedule-runs*", (route) =>
+        route.fulfill({ json: { runs: [run], nextCursor: null } }),
+      );
+      await page.goto(`/bots/${botId}`);
+      await emitTaskDetailBootstrap(page, detail);
+      await setPageDisplayLocale(page, "ar");
+      await publishSchedules(page, []);
+      const header = page.locator("caffold-bot-automation");
+      await header.locator(".tool").tap();
+      await header.locator(".history").tap();
+      await header.locator(".run").press("Enter");
+      const error = header.locator(".reason");
+      await expect(error).toBeVisible();
+      expect(await error.textContent()).toBe(reason);
+      await expect(error).toHaveCSS("white-space", "pre-wrap");
+      await expect(error).toHaveCSS("user-select", "text");
+      await expect(error).toHaveCSS("direction", "ltr");
+      await expect(header.locator("caffold-markdown-preview")).toHaveAttribute("data-render-state", "markdown");
+      await expect(header.locator(".body")).toHaveCSS("direction", "rtl");
+      expect(await header.locator(".body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await captureReviewScreenshot(page, info, "history-rtl");
+    },
+  );
+
+  test(
+    "scheduled prompts show the name and keep the original request in message details",
+    { tag: ["@all-viewports", "@webkit"] },
+    async ({ page }, info) => {
+      const [schedule] = schedules();
+      const { meta, header, message } = scheduledMessage(schedule);
+      await page.goto(`/bots/${botId}`);
+      await emitTaskDetailBootstrap(page, { ...detail, events: [message] });
+      await setPageDisplayLocale(page, "ko");
+      const item = page
+        .locator("caffold-user-message")
+        .filter({ hasText: "Caffold 예약 요청" });
+      await expect(item).toContainText(schedule.name);
+      await expect(item).not.toContainText(schedule.prompt);
+      await captureReviewScreenshot(page, info, "scheduled-summary");
+      await item.getByRole("button", { name: "Caffold 예약 요청" }).click();
+      const dialog = page.locator("caffold-agent-message-dialog");
+      await expect(dialog.locator("pre")).toContainText(
+        header + "\n\n" + schedule.prompt,
+      );
+      const attempted = dialog.locator(
+        '[data-agent-message-field="attempted-at"] time',
+      );
+      await expect(
+        dialog.locator('[data-agent-message-field="scheduled-at"] time'),
+      ).toHaveAttribute("datetime", meta.scheduledAt);
+      await expect(
+        dialog.locator('[data-agent-message-field="received"] time'),
+      ).toContainText(/0?9:10/);
+      await expect(attempted).toHaveAttribute("datetime", meta.attemptedAt);
+      await expect(attempted).toContainText(/0?9:03/);
+      await captureReviewScreenshot(page, info, "scheduled-prompt");
+    },
+  );
+
+  test("Automation reads short history pages until the list fills, and opens accepted runs in place", {
+    tag: ["@server-changes", "@webkit"]
+  }, async ({ page }) => {
+    const [first] = schedules();
+    const { nextRunAt, ...schedule } = first;
+    const requests = [];
+    await page.route("**/api/bots/*/schedule-runs*", (route) => {
+      const cursor = new URL(route.request().url()).searchParams.get("cursor");
+      requests.push(cursor);
+      const run = {
+        runId: cursor ?? "newest",
+        schedule,
+        scheduledAt: nextRunAt,
+        attemptedAt: nextRunAt,
+        result: "accepted",
+        reason: null,
+      };
+      return route.fulfill({
+        json: { runs: [run], nextCursor: cursor ? null : "older" },
+      });
+    });
+    await page.goto(`/bots/${botId}`);
+    await emitTaskDetailBootstrap(page, detail);
+    await publishSchedules(page, []);
+    const header = page.locator("caffold-bot-automation");
+    await header.locator('[popovertarget="automation"]').click();
+    await header.getByRole("button", { name: "Run history" }).click();
+    const dialog = header.locator("caffold-content-dialog .body");
+    const rows = dialog.locator(".run");
+    await expect(rows).toHaveCount(2);
+    expect(requests).toEqual([null, "older"]);
+    await expect(rows.locator(".outcome")).toHaveCount(0);
+    await rows.first().press("Space");
+    await expect(dialog.locator(".details .outcome")).toContainText("Accepted");
+    await rows.first().press("Space");
+    await expect(dialog.locator(".details")).toHaveCount(0);
+    await expect(rows.first()).toBeFocused();
+  });
+
+  test("Automation retains original names and prompts across every display language", {
+    tag: "@phone"
+  }, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto(`/bots/${botId}`);
+    const current = schedules();
+    const schedule = current[1];
+    const { header, message } = scheduledMessage(schedule);
+    await emitTaskDetailBootstrap(page, { ...detail, events: [message] });
+    await publishSchedules(page, current);
+    const automation = page.locator("caffold-bot-automation");
+    const opener = automation.locator('[popovertarget="automation"]');
+    const item = page
+      .locator("caffold-user-message")
+      .filter({ hasText: schedule.name });
+    const panel = automation.locator("#automation");
+    const locales = [
+      "en",
+      "ko",
+      "es",
+      "fr",
+      "de",
+      "pt",
+      "it",
+      "ru",
+      "ar",
+      "ja",
+      "zh-Hans",
+      "zh-Hant",
+    ];
+    await opener.click();
+    for (const locale of locales) {
+      await setPageDisplayLocale(page, locale);
+      await expect(item).toContainText(schedule.name);
+      await expect(panel.locator(".schedule").nth(1)).toContainText(
+        schedule.name,
+      );
+      await expect(panel).not.toContainText(/undefined|\{duration\}/);
+      expect(
+        await panel.evaluate((el) => el.scrollWidth <= el.clientWidth),
+        locale,
+      ).toBe(true);
+      await expect(
+        panel
+          .locator(".schedule")
+          .last()
+          .locator(".condition")
+          .last()
+          .locator("bdi"),
+      ).toContainText(/17:00|١٧:٠٠/);
+    }
+    await panel.locator(".schedule").nth(1).click();
+    const prompt = automation.locator(".prompt");
+    const button = prompt.getByRole("button");
+    for (const locale of locales) {
+      await setPageDisplayLocale(page, locale);
+      const label = await prompt.locator("h3").innerText();
+      await expect(button).toHaveAccessibleName(new RegExp(label));
+      await expect(button).toHaveAttribute("title", await button.getAttribute("aria-label"));
+      if (locale === "ko") await expect(button).toHaveAccessibleName("프롬프트 복사");
+      if (locale === "en") await expect(button).toHaveAccessibleName("Copy Prompt");
+      await expect(prompt.locator("caffold-markdown-preview")).toHaveText(schedule.prompt);
+      expect(await prompt.evaluate(el => el.scrollWidth <= el.clientWidth), locale).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(opener).toBeFocused();
+    await item.locator(".task-user-message-sent-by-agent").click();
+    const dialog = page.locator("caffold-agent-message-dialog");
+    for (const locale of locales) {
+      await setPageDisplayLocale(page, locale);
+      await expect(dialog.locator("pre")).toContainText(
+        header + "\n\n" + schedule.prompt,
+      );
+      await expect(
+        dialog.locator('[data-agent-message-field="schedule"]'),
+      ).toContainText(schedule.name);
+    }
+  });
+});
+
+test(
+  "Automation channel retry and long translated conditions stay in the popover",
+  { tag: ["@all-viewports", "@webkit"] },
+  async ({ page }, info) => {
+    await page.addInitScript(() =>
+      localStorage.setItem(
+        "caffold:settings",
+        JSON.stringify({ interfaceScalePercent: 120, themeMode: "dark" }),
+      ),
+    );
+    await page.goto(`/bots/${botId}`);
+    await emitTaskDetailBootstrap(page, detail);
+    await page.waitForFunction(
+      () => window.__botScheduleListSource?.readyState === 1,
+    );
+    await page.evaluate(() =>
+      window.__botScheduleListSource.emitChannelError(),
+    );
+    const header = page.locator("caffold-bot-automation");
+    const opener = header.locator('[popovertarget="automation"]');
+    await opener.click();
+    const panel = header.locator("#automation");
+    await expect(panel.getByRole("alert")).toBeVisible();
+    await expect(panel.locator(".retry svg")).toBeVisible();
+    await panel.locator(".retry").press("Enter");
+    await expect(opener).toBeFocused();
+    await publishSchedules(page, schedules());
+    await expect(panel.locator(".schedule")).toHaveCount(4);
+    await setPageDisplayLocale(page, "ko");
+    await captureReviewScreenshot(page, info, "automation-dark");
+    if (info.project.name === "phone")
+      await page.setViewportSize({ width: 320, height: 680 });
+    const rows = schedules();
+    rows[0].name =
+      "مراجعة توافق واجهة سطر الأوامر مع الإصدارات السابقة والتحقق من نتائج الاختبارات على جميع أنظمة التشغيل";
+    rows[1].recurrence.times = Array.from(
+      { length: 24 },
+      (_, i) => String(i).padStart(2, "0") + ":00",
+    );
+    await publishSchedules(page, rows);
+    await setPageDisplayLocale(page, "ar");
+    await expect(opener).toHaveAttribute("title", "الأتمتة");
+    await expect(panel.locator(".schedule").first()).toContainText(
+      rows[0].name,
+    );
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+    await captureReviewScreenshot(page, info, "automation-rtl");
+    await panel.locator(".schedule").last().scrollIntoViewIfNeeded();
+    await expect(panel.locator(".schedule").last()).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+  },
+);
+
+test("Action Hints reach Automation even with no schedules", {
+  tag: ["@server-changes", "@webkit"]
+}, async ({ page }) => {
+  await page.route("**/api/bots/*/schedule-runs*", (route) =>
+    route.fulfill({ json: { runs: [], nextCursor: null } }),
+  );
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  await publishSchedules(page, []);
+  await activateActionHintIntoPopover(page, "Automation");
+  const hint = popoverActionHintDialog(page)
+    .locator("[data-action-hint-code]")
+    .filter({ visible: true });
+  await expect(hint).toHaveCount(1);
+  await page.keyboard.type(
+    (await hint.getAttribute("data-action-hint-code")).toLowerCase(),
+  );
+  const automation = page.locator("caffold-bot-automation");
+  await expect(automation.locator(".body")).toContainText("No runs yet");
+  await page.keyboard.press("Escape");
+  await expect(
+    automation.locator('[popovertarget="automation"]'),
+  ).toBeFocused();
+});

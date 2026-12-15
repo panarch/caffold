@@ -104,16 +104,7 @@ export class CaffoldUserMessage extends CaffoldElement {
   private readonly markdown = new DrawnRef<CaffoldMarkdown>(this);
 
   override render() {
-    const update =
-      this.sentByAgent?.type === "task-turn-event" ? this.sentByAgent : null;
-    const fromLabel = message(
-      update
-        ? copy.taskEvent
-        : this.sentByAgent?.type === "browser-secret-result"
-          ? copy.resultTitle
-          : copy.sentByAgent,
-    );
-    const lines = this.deliveryState === UPLOADING ? this.uploadLines : [];
+    const { fromLabel, body } = this.messageContent();
     return html`
       <div class="task-user-message-header">
         <span class="task-user-message-delivery">${deliveryLabel(
@@ -121,7 +112,7 @@ export class CaffoldUserMessage extends CaffoldElement {
           this.uploadProgress,
         )}</span>
         ${
-          this.sentByAgent
+          fromLabel !== null
             ? html`<button
                 ${this.hints.button({
                   id: "sent-by-agent",
@@ -150,35 +141,72 @@ export class CaffoldUserMessage extends CaffoldElement {
         .attachments=${this.attachments}
       ></caffold-message-attachments>
       <div class="task-user-message-content" ?hidden=${!this.text}>
-        ${
-          update
-            ? html`<a
-                ${this.hints.link({
-                  id: "subscribed-task",
-                  label: update.title || update.taskId,
-                  action: ACTION_HINT_ACTION.LINK_OPEN,
-                })}
-                href=${update.taskPath}
-              ><bdi>${update.title || update.taskId}</bdi></a>
-              · ${message(update.kind === "completed" ? copy.turnCompleted : copy.turnFailed)}`
-            : this.sentByAgent
-              ? html`<caffold-markdown
-                .taskRoot=${this.taskRoot}
-                .imagesActive=${this.imagesActive}
-                ${drawn(this.markdown)}
-                task-id=${this.taskId || nothing}
-                code-block-controls
-                .fileLinks=${this.fileLinks}
-                .markdown=${this.sentByAgent.type === "browser-secret-result" ? message(copy[this.sentByAgent.status]) : this.text}
-              ></caffold-markdown>`
-              : html`<div class="task-user-message-text" dir="auto">${messageText(
-                  this.text,
-                  lines,
-                  this.uploadProgress,
-                )}</div>`
-        }
+        ${body}
       </div>
     `;
+  }
+
+  private messageContent() {
+    const sender = this.sentByAgent;
+    if (!sender) {
+      const lines = this.deliveryState === UPLOADING ? this.uploadLines : [];
+      return {
+        fromLabel: null,
+        body: html`<div class="task-user-message-text" dir="auto">${messageText(
+          this.text,
+          lines,
+          this.uploadProgress,
+        )}</div>`,
+      };
+    }
+
+    switch (sender.type) {
+      case "schedule-prompt":
+        return {
+          fromLabel: message(copy.scheduledRequest),
+          body: html`<bdi>${sender.name}</bdi>`,
+        };
+      case "task-turn-event": {
+        const title = sender.title || sender.taskId;
+        const outcome = message(
+          sender.kind === "completed" ? copy.turnCompleted : copy.turnFailed,
+        );
+        return {
+          fromLabel: message(copy.taskEvent),
+          body: html`<a
+            ${this.hints.link({
+              id: "subscribed-task",
+              label: title,
+              action: ACTION_HINT_ACTION.LINK_OPEN,
+            })}
+            href=${sender.taskPath}
+          ><bdi>${title}</bdi></a>
+          · ${outcome}`,
+        };
+      }
+      case "browser-secret-result":
+        return {
+          fromLabel: message(copy.resultTitle),
+          body: this.markdownContent(message(copy[sender.status])),
+        };
+      default:
+        return {
+          fromLabel: message(copy.sentByAgent),
+          body: this.markdownContent(this.text),
+        };
+    }
+  }
+
+  private markdownContent(text: string) {
+    return html`<caffold-markdown
+      .taskRoot=${this.taskRoot}
+      .imagesActive=${this.imagesActive}
+      ${drawn(this.markdown)}
+      task-id=${this.taskId || nothing}
+      code-block-controls
+      .fileLinks=${this.fileLinks}
+      .markdown=${text}
+    ></caffold-markdown>`;
   }
 
   override updated(changed: PropertyValues<this>) {
@@ -236,6 +264,7 @@ export class CaffoldUserMessage extends CaffoldElement {
             type: "agent-message-details",
             sentByAgent,
             ...(sentByAgent.type === "browser-secret-result" ||
+            sentByAgent.type === "schedule-prompt" ||
             sentByAgent.type === "task-turn-event"
               ? { body: this.text }
               : {}),

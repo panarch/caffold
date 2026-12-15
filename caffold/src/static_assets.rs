@@ -2408,6 +2408,42 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/bots/(detail)/components/bot-header.css.js"
             ))))
         }
+        "pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation/conditions.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation/conditions.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation/conditions.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation/conditions.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation/history.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation/history.js"
+            ))))
+        }
         "pages/(task-workspace)/bots/(detail)/components/bot-header/components/subscribed-tasks.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -6064,6 +6100,19 @@ mod tests {
         for suffix in ["js", "css.js", "locale.js"] {
             let path = format!(
                 "pages/(task-workspace)/bots/(detail)/components/bot-header/components/subscribed-tasks.{suffix}"
+            );
+            assert!(get(&path).is_some(), "{path}");
+        }
+        for asset in [
+            "automation.js",
+            "automation.css.js",
+            "automation.locale.js",
+            "automation/conditions.js",
+            "automation/conditions.locale.js",
+            "automation/history.js",
+        ] {
+            let path = format!(
+                "pages/(task-workspace)/bots/(detail)/components/bot-header/components/{asset}"
             );
             assert!(get(&path).is_some(), "{path}");
         }

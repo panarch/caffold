@@ -234,6 +234,15 @@ export interface TaskEventPayload {
 // message said, and the block as the receiving agent read it.
 export type SentByAgent =
   | {
+      type: "schedule-prompt";
+      scheduleId: string;
+      name: string;
+      scheduledAt: string;
+      attemptedAt: string;
+      timeZone: string;
+      header: string;
+    }
+  | {
       type: "task-turn-event";
       taskId: string;
       title: string;

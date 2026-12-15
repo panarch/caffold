@@ -129,7 +129,10 @@ test("the subscribed Tasks follow a direct Files visit across views until anothe
   const header = page.locator("caffold-bot-header");
   await expect(header.locator('[popovertarget="tasks"]')).toBeVisible();
   await page.waitForFunction((id) => window.__botTaskListSource?.context === id, botId);
+  await page.waitForFunction(id => window.__botScheduleListSource?.context === id, botId);
   await page.evaluate((id) => {
+    window.__firstSchedules = window.__botScheduleListSource;
+    window.__firstSchedules.emit("bot-schedule-list-snapshot", { botId: id, schedules: [] });
     window.__firstList = window.__botTaskListSource;
     window.__firstList.emit("bot-task-list-snapshot", { botId: id, sections: [], unsectioned: [] });
   }, botId);
@@ -138,10 +141,18 @@ test("the subscribed Tasks follow a direct Files visit across views until anothe
   await header.locator('[popovertarget="tasks"]').click();
   await expect(header.locator("#tasks")).toContainText("hasn’t subscribed");
   expect(await page.evaluate(() => window.__firstList === window.__botTaskListSource)).toBe(true);
+  await header.locator('[popovertarget="automation"]').click();
+  await expect(header.locator("#automation")).toContainText("No schedules");
+  expect(await page.evaluate(() => window.__firstSchedules === window.__botScheduleListSource)).toBe(true);
   await page.keyboard.press("Escape");
   await page.locator("caffold-bot-navigator .open").getByText("Another bot").click();
   await page.waitForFunction(() => window.__botTaskListSource?.context === "another");
   expect(await page.evaluate(() => window.__firstList.closed)).toBe(true);
+  await page.waitForFunction(() => window.__botScheduleListSource?.context === "another");
+  expect(await page.evaluate(() => window.__firstSchedules.closed)).toBe(true);
+  await header.locator('[popovertarget="automation"]').click();
+  await expect(header.locator("#automation")).toContainText("Loading");
+  await page.keyboard.press("Escape");
   await header.locator('[popovertarget="tasks"]').click();
   await expect(header.locator("#tasks")).toContainText("Loading Tasks");
 });
@@ -166,14 +177,18 @@ test("the phone header keeps Bot details at the end of the view switch row in bo
       const tabs = await views.boundingBox();
       const icon = await details.locator("svg").boundingBox();
       const tasks = await header.locator('[popovertarget="tasks"] svg').boundingBox();
-      const context = JSON.stringify({ tab, width, title, tabs, tasks, icon });
+      const automation = await header.locator('[popovertarget="automation"] svg').boundingBox();
+      const context = JSON.stringify({ tab, width, title, tabs, tasks, automation, icon });
+      expect.soft(Math.abs(middle(automation) - middle(icon)), context).toBeLessThan(1);
       expect.soft(Math.abs(middle(tasks) - middle(icon)), context).toBeLessThan(1);
       if (locale === "ar") {
         expect(icon.x + icon.width).toBeLessThan(tasks.x);
-        expect(tasks.x + tasks.width).toBeLessThan(tabs.x);
+        expect(tasks.x + tasks.width).toBeLessThan(automation.x);
+        expect(automation.x + automation.width).toBeLessThan(tabs.x);
       } else {
         expect(tasks.x + tasks.width).toBeLessThan(icon.x);
-        expect(tabs.x + tabs.width).toBeLessThan(tasks.x);
+        expect(tabs.x + tabs.width).toBeLessThan(automation.x);
+        expect(automation.x + automation.width).toBeLessThan(tasks.x);
       }
 
       expect.soft(Math.abs(middle(icon) - middle(tabs)), context).toBeLessThan(1);
@@ -218,7 +233,9 @@ test("the Bot and PDF toolbars align their visible buttons and end with details"
     const tabs = await bounds(header.locator("caffold-segmented-control"), true);
     const bot = await bounds(header.locator('[popovertarget="info"]'));
     const tasks = await bounds(header.locator('[popovertarget="tasks"]'));
-    const toolbarGap = tasks.left - tabs.right;
+    const automation = await bounds(header.locator('[popovertarget="automation"]'));
+    const toolbarGap = automation.left - tabs.right;
+    expect.soft(Math.abs(tasks.left - automation.right - toolbarGap)).toBeLessThanOrEqual(1);
     expect.soft(Math.abs(bot.left - tasks.right - toolbarGap)).toBeLessThanOrEqual(1);
     const viewerGap = Math.max(file.left - scale.right, scale.left - file.right);
     expect.soft(Math.abs(toolbarGap - viewerGap), JSON.stringify({ toolbarGap, viewerGap })).toBeLessThanOrEqual(1);

@@ -7,6 +7,7 @@ import {
 } from "#app/action-hints.js";
 import {
   type ActiveBot,
+  type BotScheduleList,
   type BotTaskList,
   type TaskDetail,
   type TaskResponseError,
@@ -83,6 +84,9 @@ export class CaffoldBotDetail extends CaffoldElement {
     null;
   @state() private accessor subscribed: BotTaskList | null = null;
   @state() private accessor tasksFailed = false;
+  @state() private accessor schedules: BotScheduleList | null = null;
+  @state() private accessor schedulesFailed = false;
+  private scheduleList: LiveSubscription | null = null;
   private taskList: LiveSubscription | null = null;
   live!: WorkspaceLiveUpdates;
   create?: (submission: Partial<ComposerSubmission>) => Promise<void>;
@@ -267,7 +271,7 @@ export class CaffoldBotDetail extends CaffoldElement {
     return true;
   }
 
-  // The list follows the Bot across views, even on a direct visit to Files
+  // Both lists follow the Bot across views, even on a direct visit to Files
   // where the conversation session may never open.
   private activate(bot: ActiveBot) {
     this.conversation.activate(bot.taskId);
@@ -283,6 +287,23 @@ export class CaffoldBotDetail extends CaffoldElement {
         if (options?.closed || options?.exhausted) this.tasksFailed = true;
       },
     });
+    this.scheduleList = this.live.subscribeBotScheduleList(bot.botId, {
+      onEvent: (type, payload) => {
+        if (type !== "bot-schedule-list-snapshot") return;
+        const list = payload as BotScheduleList;
+        if (list?.botId !== bot.botId) return;
+        this.schedules = list;
+        this.schedulesFailed = false;
+      },
+      onError: (_, options) => {
+        if (options?.closed || options?.exhausted) this.schedulesFailed = true;
+      },
+    });
+  }
+
+  private retrySchedules() {
+    this.live.retry();
+    if (this.scheduleList?.retry()) this.schedulesFailed = false;
   }
 
   private retryTasks() {
@@ -299,6 +320,10 @@ export class CaffoldBotDetail extends CaffoldElement {
   deactivate() {
     this.files.value?.deactivate();
     this.fileRoute = null;
+    this.scheduleList?.close();
+    this.scheduleList = null;
+    this.schedules = null;
+    this.schedulesFailed = false;
     this.taskList?.close();
     this.taskList = null;
     this.subscribed = null;
@@ -484,6 +509,9 @@ export class CaffoldBotDetail extends CaffoldElement {
         header = html`<caffold-bot-header ${drawn(this.header)}
           .files=${Boolean(this.fileRoute)}
           .taskBlockedTitle=${this.taskBlockedTitle}
+          .schedules=${this.schedules}
+          .schedulesFailed=${this.schedulesFailed}
+          @caffold:retry-bot-schedules=${this.retrySchedules}
           .subscribed=${this.subscribed}
           .tasksFailed=${this.tasksFailed}
           @caffold:retry-bot-tasks=${this.retryTasks}

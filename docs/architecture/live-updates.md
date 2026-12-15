@@ -3,7 +3,8 @@
 Caffold multiplexes backend-owned live observations through one physical SSE
 connection per visible Task Workspace tab. Task List, Bot List, Task Detail
 and filesystem Watch consumers use live events alongside REST reads and
-mutations. The selected Bot's subscribed Tasks arrive as live snapshots. Terminal input
+mutations. The selected Bot's subscribed Tasks and current schedules
+arrive as live snapshots. Terminal input
 and output do not use this gateway: a shown terminal has its own WebSocket
 ([Terminals](terminal.md#http-and-websocket)).
 
@@ -19,6 +20,7 @@ the complete desired logical subscription snapshot to
   "controlRevision": 4,
   "taskList": { "generation": 1 },
   "botList": { "generation": 2 },
+  "botScheduleList": { "generation": 1, "botId": "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d91" },
   "botTaskList": { "generation": 1, "botId": "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d91" },
   "taskDetail": { "generation": 3, "taskId": "task-id" },
   "watches": [
@@ -127,6 +129,22 @@ A row publication patches the corresponding Task. As in
 the Active list, a late detail revision cannot replace a newer one. Changes
 to membership or order require a fresh read. Only a changed result produces
 another snapshot. A missing Bot or lost receiver ends just this channel.
+
+## Current schedules
+
+Bot detail holds `bot-schedule-list` for the same lifetime as `bot-task-list`,
+with its own generation. The server observes changes before reading the first
+`bot-schedule-list-snapshot`. Each snapshot carries `botId` and all remaining
+`schedules`, including the saved prompts, local start, zone, structured
+recurrence and next UTC instant. Creation, replacement, cancellation and time
+advancement trigger a comparison. Only changed snapshots are sent. A reconnect
+starts with a fresh snapshot. [Prompt submission](agent-runtimes.md#bot-schedules)
+continues when all browsers disconnect.
+
+History uses `GET /api/bots/{id}/schedule-runs` on demand. Each page contains
+up to 20 attempts ordered by descending attempt time and run ID. Passing
+`nextCursor` as `cursor` reads strictly older keys in the same Bot. An open
+history has no live subscription or polling.
 
 ## Task channels
 

@@ -12,6 +12,7 @@ import { routeHostFaces } from "./support/host-fonts.js";
 import { focusLook, pointerHovers } from "./support/focus-look.js";
 import { captureReviewScreenshot, mockAgentModels } from "./support/task-fixtures.js";
 import { openCompletedTaskForReview } from "./support/task-review-test.js";
+import { installTaskLoopFixture } from "./support/task-loop-fixture.js";
 
 const LONG_DIRECTORY_NAME =
   "Caffold architecture decisions that outgrew a short directory name";
@@ -1581,6 +1582,51 @@ test("a paired URL on phone retains the pair while showing only the primary and 
   await documentPane(page, "primary").getByRole("button", { name: "Back to notes" }).click();
   await expect(page).toHaveURL(/\/notes$/);
   await expect(notesNavigator(page)).toBeVisible();
+});
+
+test("a Note keeps Caffold links in place and leaves unknown relative paths as text", { tag: "@server-steady" }, async ({ page }) => {
+  const task = await installTaskLoopFixture(page);
+  await task.seedCompletedTask();
+  const path = `/tasks/${task.taskId}`;
+  await stubNotes(page, {
+    notes: {
+      ...NOTES,
+      inbox: note("inbox", {
+        content: [
+          `[Task](${path}) and [Review](${path}/review?nav=files)`,
+          "[Coordinator](/bots/pm) and [Preferences](/settings/appearance)",
+          "[File](local.md) [API](/api/health) [Unknown](/tasks/t/unknown)",
+          "[Host](//example.com/docs) [Web](https://example.com/docs)",
+          "[Email](mailto:team@example.com)",
+        ].join("\n\n"),
+      }),
+    },
+  });
+  await page.goto("/notes/inbox");
+  const preview = primaryDocument(page).locator("caffold-markdown-preview");
+  for (const [name, address] of [
+    ["Task", path], ["Review", path + "/review?nav=files"],
+    ["Coordinator", "/bots/pm"], ["Preferences", "/settings/appearance"],
+  ]) {
+    const link = preview.getByRole("link", { name, exact: true });
+    await expect(link).toHaveAttribute("href", address);
+    await expect(link).not.toHaveAttribute("target", /.+/);
+  }
+  await expect(preview.getByRole("link")).toHaveCount(6);
+  await expect(preview.getByRole("link", { name: "Email" })).toHaveAttribute("target", "_blank");
+  await expect(preview).toContainText("File API Unknown");
+  const web = preview.getByRole("link", { name: "Web" });
+  await expect(web).toHaveAttribute("target", "_blank");
+  await expect(web).toHaveAttribute("rel", "noreferrer");
+  const origin = await page.evaluate(() => performance.timeOrigin);
+  await preview.getByRole("link", { name: "Task", exact: true }).click();
+  await expect(page).toHaveURL(path);
+  await expect(page.locator("caffold-tasks-page")).toBeVisible();
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(origin);
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await page.goForward();
+  await expect(page).toHaveURL(path);
 });
 
 test("a Note's link to another Note opens it in place and Back returns to the linking Note", { tag: "@server-steady" }, async ({ page }) => {

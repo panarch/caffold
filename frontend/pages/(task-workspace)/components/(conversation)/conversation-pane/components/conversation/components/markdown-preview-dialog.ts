@@ -71,6 +71,7 @@ export class CaffoldMarkdownPreviewDialog extends CaffoldElement {
     >
       <caffold-markdown-preview
         ${drawn(this.preview)}
+        @caffold:markdown-follow-link=${this.dismiss}
       ></caffold-markdown-preview>
     </caffold-content-dialog>`;
   }

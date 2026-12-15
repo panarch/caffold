@@ -250,6 +250,22 @@ test("closes the preview when a Note link in it opens the Note", { tag: "@server
   expect(scenario.pageErrors).toEqual([]);
 });
 
+test("closes the preview when a link opens Review in the same Task", { tag: ["@server-steady", "@webkit"] }, async ({
+  page,
+}) => {
+  const taskId = "thread_markdown_preview_review";
+  const path = `/tasks/${taskId}/review?nav=files`;
+  await installTaskReviewFixture(page);
+  const scenario = await seedPreviewTask(page, taskId, [`See [**Files**](${path}).\n`]);
+  const preview = page.locator("caffold-markdown-preview-dialog");
+  await finalMarkdown(page).getByRole("button", { name: "Preview Markdown" }).click();
+  await preview.getByRole("link", { name: "Files" }).locator("strong").click();
+  await expect(page).toHaveURL(path);
+  await expect(preview.locator("caffold-content-dialog > dialog")).not.toHaveAttribute("open", "");
+  await expect(page.getByRole("button", { name: "Files", exact: true })).toHaveAttribute("aria-pressed", "true");
+  expect(scenario.pageErrors).toEqual([]);
+});
+
 test("drives the preview with Action Hints and Scroll mode", { tag: "@server-steady" }, async ({
   page,
 }) => {
