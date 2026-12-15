@@ -519,8 +519,14 @@ test("subscribed Tasks stay live without opening a Task or changing the draft", 
   await page.keyboard.press("Escape");
   await expect(popup).toBeHidden();
   await publishSubscriptions(page, subscriptions());
-  await opener.focus();
-  await opener.press("Space");
+  // Enter by keyboard. After a click on the opener's SVG, Linux WebKit
+  // keeps Tab on the opener if we just focus the same button again.
+  const details = header.locator('[popovertarget="info"]');
+  const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  await details.focus();
+  await page.keyboard.press(`Shift+${tab}`);
+  await expect(opener).toBeFocused();
+  await page.keyboard.press("Space");
   await expect(popup.locator("h4")).toHaveText(["Caffold", "릴리스 준비"]);
   const heading = popup.getByRole("heading", { name: "구독한 작업", exact: true });
   await expect(heading).toHaveCSS("border-bottom-style", "solid");
@@ -542,14 +548,13 @@ test("subscribed Tasks stay live without opening a Task or changing the draft", 
   await expect(popup).toBeInViewport({ ratio: 0.99 });
   expect(await popup.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await captureReviewScreenshot(page, info, "subscriptions-list");
-  // macOS WebKit includes buttons in the native tab order with Option+Tab.
-  await page.keyboard.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
+  await page.keyboard.press(tab);
   await expect(rows.first()).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(opener).toBeFocused();
   await expect(draft).toHaveValue("문서 검토가 끝나면 알려 줘.");
   await opener.click();
-  await header.locator('[popovertarget="info"]').click();
+  await details.click();
   await expect(popup).toBeHidden();
   await expect(header.locator(".info")).toBeVisible();
   await opener.click();
