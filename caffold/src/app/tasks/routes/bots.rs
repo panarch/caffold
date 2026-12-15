@@ -6,8 +6,8 @@ use crate::{
     app::{
         error::ApiError,
         tasks::{
-            TaskState, bots, bots::ActiveBot, lifecycle::CreateTask, presence::active_record,
-            schedules,
+            TaskState, board, bots, bots::ActiveBot, lifecycle::CreateTask,
+            presence::active_record, schedules,
         },
     },
     task_store::TaskStoreError,
@@ -28,6 +28,11 @@ pub(super) fn routes() -> Router<TaskState> {
         .route("/api/bots/{id}/reorder", post(reorder))
         .route("/api/bots/{id}/files-root", get(files_root))
         .route("/api/bots/{id}/schedule-runs", get(schedule_runs))
+        .route(
+            "/api/bots/{id}/issues/{issue}",
+            get(issue_detail).delete(delete_issue),
+        )
+        .route("/api/bots/{id}/closed-issues", get(closed_issues))
 }
 
 async fn list(State(state): State<TaskState>) -> Result<Json<Vec<ActiveBot>>, ApiError> {
@@ -147,6 +152,11 @@ async fn remove(
         let target = id.clone();
         tokio::task::spawn_blocking(move || {
             store.transaction(|t| {
+                let issues = t.issue_ids(&bot_id)?;
+                t.remove_issue_edges(&issues)?;
+                t.remove_issue_labels(&issues)?;
+                t.remove_bot_issues(&bot_id)?;
+                t.remove_bot_labels(&bot_id)?;
                 let ids = t.schedule_ids(&bot_id)?;
                 t.remove_schedule_runs(&ids)?;
                 t.remove_bot_schedules(&bot_id)?;
@@ -220,20 +230,84 @@ async fn files_root(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RunPage {
+struct CursorPage {
     cursor: Option<String>,
 }
 
 async fn schedule_runs(
     State(state): State<TaskState>,
     Path(id): Path<String>,
-    Query(page): Query<RunPage>,
+    Query(page): Query<CursorPage>,
 ) -> Result<Json<Value>, ApiError> {
     let store = state.task_store;
     tokio::task::spawn_blocking(move || schedules::history(&store, &id, page.cursor.as_deref()))
         .await
         .map_err(internal)?
         .map(Json)
+}
+
+async fn issue_detail(
+    State(state): State<TaskState>,
+    Path((bot, id)): Path<(String, String)>,
+) -> Result<Json<Value>, ApiError> {
+    let store = state.task_store;
+    let view = tokio::task::spawn_blocking(move || {
+        store.read(|t| board::read(t, &bot, Some(&[id]), false))
+    })
+    .await
+    .map_err(internal)?
+    .map_err(board_error)?;
+    Ok(Json(
+        view.project(&state.task_runtime, &state.task_sessions)
+            .await,
+    ))
+}
+
+async fn closed_issues(
+    State(state): State<TaskState>,
+    Path(bot): Path<String>,
+    Query(page): Query<CursorPage>,
+) -> Result<Json<Value>, ApiError> {
+    tokio::task::spawn_blocking(move || {
+        state
+            .task_store
+            .read(|t| board::closed(t, &bot, page.cursor.as_deref()))
+    })
+    .await
+    .map_err(internal)?
+    .map_err(board_error)
+    .map(Json)
+}
+
+async fn delete_issue(
+    State(state): State<TaskState>,
+    Path((bot, id)): Path<(String, String)>,
+) -> Result<Json<()>, ApiError> {
+    tokio::task::spawn_blocking(move || {
+        board::delete(&state.task_store, &state.task_list_events, &bot, &id)
+    })
+    .await
+    .map_err(internal)?
+    .map_err(board_error)
+    .map(Json)
+}
+
+fn board_error(error: TaskStoreError) -> ApiError {
+    match error {
+        TaskStoreError::IssueOpen => ApiError::Conflict {
+            code: "issue_open",
+            message: error.to_string(),
+        },
+        TaskStoreError::BoardInput(_) => ApiError::NotFound {
+            code: "issue_not_found",
+            message: "Board or issue not found.".into(),
+        },
+        TaskStoreError::InvalidCursor => ApiError::BadRequest {
+            code: "invalid_issue_cursor",
+            message: "Invalid closed issue cursor.".into(),
+        },
+        e => internal(e),
+    }
 }
 
 fn internal(error: impl std::fmt::Display) -> ApiError {
@@ -480,7 +554,22 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+        let issue = crate::task_store::BotIssue {
+            issue_id: "issue".into(),
+            bot_id: bot_id.clone(),
+            title: "Plan".into(),
+            description: String::new(),
+            row_index: 0,
+            column_index: 0,
+            closed_at: None,
+            task_id: Some("worker".into()),
+        };
+        state
+            .task_store
+            .transaction(|t| t.insert_issues(&[issue]))
+            .unwrap();
         let schedule = BotSchedule {
+            issue_id: Some("issue".into()),
             schedule_id: "s".into(),
             bot_id: bot_id.clone(),
             name: "n".into(),
@@ -508,10 +597,17 @@ mod tests {
             .unwrap();
         let result = remove(State(state.clone()), Path(bot_id.clone())).await;
         assert!(result.is_err());
+        assert!(
+            state
+                .task_store
+                .read(|t| t.issue("issue"))
+                .unwrap()
+                .is_some()
+        );
         let page = schedule_runs(
             State(state.clone()),
             Path(bot_id.clone()),
-            Query(RunPage { cursor: None }),
+            Query(CursorPage { cursor: None }),
         )
         .await
         .unwrap()
@@ -546,6 +642,7 @@ mod tests {
         state
             .task_store
             .read(|t| {
+                assert!(t.issue("issue")?.is_none());
                 assert!(t.schedule("s")?.is_none());
                 assert!(t.schedule_runs(&["s".into()], None, 20)?.is_empty());
                 Ok(())

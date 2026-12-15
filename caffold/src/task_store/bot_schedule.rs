@@ -1,4 +1,4 @@
-//! Each ID keeps the original promise. Only its next instant can change.
+//! Each ID keeps the original promise. Timing and issue links advance independently.
 use super::Result;
 use gluesql::{
     FromGlueRow, ToGlueRow,
@@ -22,6 +22,7 @@ pub(crate) struct BotSchedule {
     pub dtstart: String,
     pub rrule: Option<String>,
     pub next_run_at: Option<i64>,
+    pub issue_id: Option<String>,
 }
 
 pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) -> Result<()> {
@@ -34,6 +35,7 @@ pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) 
         .add_column("dtstart TEXT NOT NULL")
         .add_column("rrule TEXT NULL")
         .add_column("next_run_at INTEGER NULL")
+        .add_column("issue_id TEXT NULL")
         .execute(glue)?;
     Ok(())
 }
@@ -141,6 +143,38 @@ pub(super) fn remove_bot<S: GStore + GStoreMut + Planner>(
     table(TABLE)
         .delete()
         .filter(col("bot_id").eq(text(bot.to_owned())))
+        .execute(glue)?;
+    Ok(())
+}
+
+pub(super) fn link<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    schedule: &str,
+    issue: Option<&str>,
+) -> Result<()> {
+    table(TABLE)
+        .update()
+        .filter(
+            col("schedule_id")
+                .eq(text(schedule.to_owned()))
+                .and(col("next_run_at").is_not_null()),
+        )
+        .set(
+            "issue_id",
+            issue.map_or_else(null, |id| text(id.to_owned())),
+        )
+        .execute(glue)?;
+    Ok(())
+}
+
+pub(super) fn clear_issue<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    id: &str,
+) -> Result<()> {
+    table(TABLE)
+        .update()
+        .filter(col("issue_id").eq(text(id.to_owned())))
+        .set("issue_id", null())
         .execute(glue)?;
     Ok(())
 }

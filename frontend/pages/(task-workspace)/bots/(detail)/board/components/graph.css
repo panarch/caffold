@@ -1,0 +1,156 @@
+:host {
+  display: block;
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.viewport {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  background: var(--surface-subtle);
+}
+.sheet {
+  position: relative;
+  overflow: clip;
+  background-image: radial-gradient(var(--border) 0.9px, transparent 1px);
+  background-size: 18px 18px;
+}
+.sheet:not([data-ready]) {
+  visibility: hidden;
+}
+.world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.world > svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  fill: var(--muted-subtle);
+  pointer-events: none;
+}
+.wire {
+  stroke: var(--muted-subtle);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  fill: none;
+}
+.card,
+.edge-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.card {
+  width: 208px;
+  padding: 0.875rem 0.9375rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 2px 4px rgb(var(--shadow-rgb) / 4%);
+  color: var(--text);
+  cursor: pointer;
+  text-align: start;
+  overflow-wrap: anywhere;
+  line-height: 1.25rem;
+  font-size: 0.875rem;
+}
+@media (hover: hover) {
+  .card:hover {
+    border-color: var(--border-strong);
+    box-shadow: 0 2px 8px rgb(var(--shadow-rgb) / 10%);
+  }
+}
+.card:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.edge-label {
+  display: flex;
+  width: max-content;
+  max-width: 104px;
+}
+.edge-label .badge {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.measurement {
+  visibility: hidden;
+  pointer-events: none;
+}
+.links {
+  display: grid;
+  gap: var(--interface-space-3);
+  margin-top: 0.125rem;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 0.6875rem;
+}
+.link {
+  display: grid;
+  grid-template-rows: 1rem;
+  grid-template-columns: var(--interface-icon-size) minmax(0, 1fr) var(
+      --interface-icon-size
+    );
+  align-items: center;
+  gap: var(--interface-space-3);
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  line-height: 1rem;
+}
+.schedule bdi {
+  grid-column: 2 / -1;
+}
+.link bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.small {
+  width: var(--interface-icon-size);
+  height: var(--interface-icon-size);
+}
+.unseen {
+  width: var(--interface-space-5);
+  height: var(--interface-space-5);
+  background: var(--success);
+  border-radius: 50%;
+}
+.error {
+  position: absolute;
+  inset: 0 0 auto;
+  background: var(--surface);
+  color: var(--danger-strong);
+  padding: var(--interface-space-4);
+  font-size: var(--interface-meta-font-size);
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-moving] .card {
+    transition: translate 160ms ease;
+  }
+  [data-moving] .edge {
+    transition: opacity 90ms ease 125ms;
+  }
+  @starting-style {
+    [data-moving] .edge {
+      opacity: 0;
+    }
+  }
+}
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--interface-space-2);
+}

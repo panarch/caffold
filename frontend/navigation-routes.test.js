@@ -458,6 +458,17 @@ test("compares Task-scoped routes by canonical URL", () => {
   );
 });
 
+test("a board link preserves its bot and issue and ascends to the conversation", () => {
+  const path = "/bots/a/board?issue=review%2Fmobile";
+  const board = parseRoute(path);
+  assert.equal(board.issue, "review/mobile");
+  assert.equal(routeUrl(board), path);
+  assert.equal(routeUrl(parentRoute(board)), "/bots/a");
+  assert.equal(routeUrl(parseRoute("/bots/a/board")), "/bots/a/board");
+  assert.equal(routeEquals(board, parseRoute("/bots/a/board")), false);
+  assert.equal(routeTab(board), "bots");
+});
+
 test("bot files return to one tree and then the conversation without changing place for Source", () => {
   const file = parseRoute("/bots/a/files?file=tickets%2Fconcert%2Fmap.svg");
   assert.equal(routeTarget(file), "file");

@@ -377,7 +377,8 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     if (previousMode === "settings" && this.mode !== "settings") {
       this.settingsWorkspace.deactivate();
     }
-    if (this.mode === "bots") this.botsPage.prepareRoute(route);
+    if (this.mode === "bots")
+      this.botsPage.prepareRoute(route, options.linkNavigation);
     else if (this.mode === "tasks") {
       this.tasksPage.prepareRoute(route, options);
     } else if (this.mode === "notes") {
@@ -822,6 +823,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
       "data-workspace-route-control-visible": this.showBack,
       "data-workspace-detail-full-width":
         presentation.botBrowserOpen ||
+        (this.mode === "bots" && this.botsPage.boardOpen) ||
         (presentation.tasksView === "detail" && this.showsCodeSurface()),
       "data-workspace-detail-header-hidden":
         presentation.botBrowserOpen ||
@@ -1427,7 +1429,11 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   }
 
   private currentSidePane(): SidePane | null {
-    if (this.presentation.botBrowserOpen) return null;
+    if (
+      this.presentation.botBrowserOpen ||
+      (this.mode === "bots" && this.botsPage.boardOpen)
+    )
+      return null;
     if (this.mode === "bots" && this.botsPage.filesOpen)
       return this.botsPage.sidePane();
     return this.showsCodeSurface()
@@ -1574,6 +1580,10 @@ declare global {
   }
 
   interface HTMLElementEventMap {
+    "caffold:bot-task-select": CustomEvent<{
+      taskId: string;
+      recovery: boolean;
+    }>;
     [LIVE_CONNECTION_REPORT_EVENT]: CustomEvent<LiveConnectionReport>;
     "caffold:request-workspace-tab": CustomEvent<RequestWorkspaceTabDetail>;
   }

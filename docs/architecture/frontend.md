@@ -592,6 +592,20 @@ text to `caffold-copy-value`. Rejection reasons remain plain text. Closing
 either Content Dialog returns focus to Automation unless a link or a change
 of Bot takes the reader away.
 
+`caffold-bot-board` owns the [board channel](live-updates.md#bot-board)
+and one pending [issue link](navigation.md). The workspace gives Board the
+full width while Bot detail keeps the same conversation and Composer in
+`caffold-floating-conversation`. Board tools own zoom input, the labels and
+the closed issue pages. A single Content Dialog replaces its contents when
+the reader follows a connection or opens a linked schedule.
+
+`caffold-issue-graph` measures the cards and one-line edge labels in
+unscaled CSS pixels. It uses the Bot's cells and the tallest card in each
+row. The first graph with connections loads MSAGL Core from the pinned CDN
+URL in `board/routing.ts` for routing and label placement. If loading fails,
+the cards and the links in issue details remain usable. The graph stores
+the center and zoom per Bot in local storage.
+
 `caffold-bot-files` resolves `GET /api/bots/{id}/files-root` from the
 registered Bot and its managed working directory. It uses the returned
 logical path with the workspace file APIs. Its route selects the file and

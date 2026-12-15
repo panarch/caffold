@@ -1,0 +1,31 @@
+import type { Messages } from "#app/localization.js";
+export const copy = {
+  lines: {
+    en: "Couldn’t draw connections. Open an issue to see its connections.",
+    ko: "연결선을 그리지 못했습니다. 이슈를 열어 연결을 확인하세요.",
+    ja: "接続線を描画できません。イシューを開いて確認してください。",
+    es: "No se pudieron trazar las conexiones. Abre una incidencia para verlas.",
+    "zh-Hans": "无法绘制连线。请打开议题查看关联。",
+    "zh-Hant": "無法繪製連線。請開啟議題查看關聯。",
+    pt: "Não foi possível desenhar as conexões. Abra uma questão para vê-las.",
+    fr: "Impossible de tracer les liens. Ouvrez un ticket pour les consulter.",
+    de: "Verbindungen konnten nicht gezeichnet werden. Öffne ein Issue, um sie zu sehen.",
+    it: "Impossibile disegnare i collegamenti. Apri una segnalazione per vederli.",
+    ru: "Не удалось нарисовать связи. Откройте вопрос, чтобы их увидеть.",
+    ar: "تعذّر رسم الروابط. افتح المسألة للاطلاع عليها.",
+  },
+  board: {
+    en: "Board",
+    ko: "보드",
+    ja: "ボード",
+    es: "Tablero",
+    "zh-Hans": "看板",
+    "zh-Hant": "看板",
+    pt: "Quadro",
+    fr: "Tableau",
+    de: "Board",
+    it: "Bacheca",
+    ru: "Доска",
+    ar: "اللوحة",
+  },
+} satisfies Messages;

@@ -1,0 +1,145 @@
+// All dimensions here are unscaled CSS pixels. Empty rows take space but
+// never allocate nodes, even for negative or widely separated coordinates.
+export interface Point {
+  x: number;
+  y: number;
+}
+export interface Size {
+  width: number;
+  height: number;
+}
+export interface Box extends Point, Size {}
+export interface Cell extends Size {
+  issueId: string;
+  row: number;
+  column: number;
+}
+export interface View extends Point {
+  zoom: number;
+}
+export type ViewPreset = "origin" | "fit";
+
+export function place(cards: Cell[]) {
+  const heights = new Map<number, number>();
+  const width = cards[0]?.width ?? 208;
+  for (const { row, height } of cards) {
+    heights.set(row, Math.max(heights.get(row) ?? 0, height));
+  }
+  if (!heights.has(0)) heights.set(0, 120);
+  const rows = Array.from(heights.keys()).sort((a, b) => a - b);
+  const top = new Map<number, number>();
+  let adjustment = 0;
+  for (const row of rows) {
+    top.set(row, row * 192 + adjustment);
+    adjustment += (heights.get(row) ?? 120) - 120;
+  }
+  const offset = top.get(0) ?? 0;
+  const boxes = new Map<string, Box>();
+  for (const c of cards) {
+    boxes.set(c.issueId, {
+      x: c.column * (width + 128),
+      y: (top.get(c.row) ?? 0) - offset,
+      width: c.width,
+      height: c.height,
+    });
+  }
+  const occupied = cards.find((c) => c.row === 0 && c.column === 0);
+  const origin = { x: 0, y: 0, width, height: occupied?.height ?? 120 };
+  return { boxes, origin };
+}
+
+export function center(box: Box): Point {
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+export function bounds(origin: Box, boxes: Iterable<Box>): Box {
+  let left = origin.x,
+    top = origin.y,
+    right = left + origin.width,
+    bottom = top + origin.height;
+  for (const b of boxes) {
+    left = Math.min(left, b.x);
+    top = Math.min(top, b.y);
+    right = Math.max(right, b.x + b.width);
+    bottom = Math.max(bottom, b.y + b.height);
+  }
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+export function fit(box: Box, viewport: Size): View {
+  return {
+    ...center(box),
+    zoom: Math.min(
+      1,
+      Math.max(1, viewport.width - 48) / box.width,
+      Math.max(1, viewport.height - 48) / box.height,
+    ),
+  };
+}
+
+// A native scroll offset rounds to the nearest CSS pixel. Compare centers
+// on screen so the same rounding applies above and below 100%.
+export function selectedPreset(
+  view: View,
+  origin: Box,
+  fitted: View,
+): ViewPreset | "" {
+  const centered = (point: Point) =>
+    Math.abs(view.x - point.x) * view.zoom <= 0.5 &&
+    Math.abs(view.y - point.y) * view.zoom <= 0.5;
+
+  if (view.zoom === fitted.zoom && centered(fitted)) return "fit";
+  return centered(center(origin)) ? "origin" : "";
+}
+
+export function savedView(bot: string): View | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(key(bot)) ?? "null");
+    if (
+      v &&
+      Number.isFinite(v.x) &&
+      Number.isFinite(v.y) &&
+      Number.isFinite(v.zoom) &&
+      v.zoom > 0 &&
+      v.zoom <= 4
+    )
+      return { x: v.x, y: v.y, zoom: v.zoom };
+  } catch {
+    /* Storage is optional. */
+  }
+  return null;
+}
+export function saveView(bot: string, v: View) {
+  try {
+    localStorage.setItem(key(bot), JSON.stringify(v));
+  } catch {
+    /* Keep this view in memory. */
+  }
+}
+function key(bot: string) {
+  return `caffold:bot-board:${bot}`;
+}
+
+const zoomSteps = [10, 25, 33, 50, 67, 75, 90, 100, 125, 150, 200, 300, 400];
+
+export function step(zoom: number, up: boolean) {
+  const pct = Math.round(zoom * 10000) / 100;
+  return (
+    (up
+      ? (zoomSteps.find((v) => v > pct) ?? 400)
+      : (zoomSteps.findLast((v) => v < pct) ?? 10)) / 100
+  );
+}
+
+// Like the file viewer, each half of the slider changes by ratio, meeting
+// at 100%. Fitting a large board may put the actual zoom below the range.
+export function sliderPosition(zoom: number) {
+  const scale = Math.min(4, Math.max(0.1, zoom));
+  const ratio = scale < 1 ? Math.log10(scale) : Math.log(scale) / Math.log(4);
+  return Math.round(500 * (1 + ratio));
+}
+
+export function sliderZoom(position: number) {
+  const ratio = position / 500 - 1;
+  return ratio < 0 ? 10 ** ratio : 4 ** ratio;
+}

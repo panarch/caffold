@@ -1,5 +1,6 @@
 mod active_list;
 mod archived;
+mod board;
 mod bots;
 mod composer_settings;
 mod detail;

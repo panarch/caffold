@@ -1,0 +1,382 @@
+import { html, nothing, type PropertyValues } from "lit";
+import { customElement, property, state } from "lit/decorators.js";
+import { repeat } from "lit/directives/repeat.js";
+import {
+  ACTION_HINT_ACTION,
+  type ActionHintPull,
+  ActionHints,
+  mergeActionHintScopes,
+} from "#app/action-hints.js";
+import { type BotBoard, type ClosedIssue, getClosedIssues } from "#app/api.js";
+import { CaffoldElement } from "#app/caffold-element.js";
+import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import "#app/keyboard-navigation/components/presentation.js";
+import { message } from "#app/localization.js";
+import { formatRelativeAgePresentation } from "#app/pages/(task-workspace)/task-format.js";
+import { returnPopoverFocus } from "#app/popover-focus.js";
+import { scopedStyle } from "#app/scoped-style.js";
+import { ScrollSurfaces } from "#app/scroll-scope.js";
+import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
+import { inlineIcon } from "#components/icons.js";
+import "#components/loading-text.js";
+import "#components/segmented-control.js";
+import type {
+  CaffoldSegmentedControl,
+  SegmentedControlIntentDetail,
+} from "#components/segmented-control.js";
+import {
+  sliderPosition,
+  sliderZoom,
+  step,
+  type ViewPreset,
+} from "../geometry.js";
+import { badge } from "../presentation.js";
+import { copy } from "./tools.locale.js";
+
+import actionIcon from "#app/component-styles/action-icon.css.js";
+import buttonStyle from "#app/component-styles/button.css.js";
+import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
+import detailsPopover from "#app/component-styles/details-popover.css.js";
+import labelStyle from "../component-styles/labels.css.js";
+import styles from "./tools.css.js";
+
+type Panel = "closed" | "labels" | "zoom";
+@customElement("caffold-board-tools")
+export class CaffoldBoardTools extends CaffoldElement {
+  static override styles = [
+    scopedStyle(actionIcon, ".icon"),
+    scopedStyle(buttonStyle, ".retry"),
+    scopedStyle(compactIconButton, ".tool"),
+    scopedStyle(compactIconButton, ".zoom-step"),
+    scopedStyle(detailsPopover, ".panel"),
+    scopedStyle(labelStyle, ".badge"),
+    styles,
+  ];
+  @property({ attribute: false }) accessor botId = "";
+  @property({ attribute: false }) accessor data: BotBoard | null = null;
+  @property({ attribute: false }) accessor zoom = 1;
+  @property({ attribute: false }) accessor selected: ViewPreset | "" = "";
+  @property({ attribute: false }) accessor select!: (
+    id: string,
+    opener: HTMLElement,
+  ) => void;
+  @property({ attribute: false }) accessor adjust!: (
+    value: number | ViewPreset,
+  ) => void;
+  private readonly hints = new ActionHints(this);
+  private readonly keyboard = new KeyboardContexts(this);
+  private readonly surfaces = new ScrollSurfaces(this);
+  private readonly buttons = new DrawnRefs<HTMLButtonElement>(this);
+  private readonly panels = new DrawnRefs<HTMLElement>(this);
+  private readonly presets = new DrawnRef<CaffoldSegmentedControl>(this);
+  private holdingSlider = false;
+  private readonly sentinel = new DrawnRef<HTMLElement>(this);
+  private readonly rows = new DrawnRefs<HTMLButtonElement>(this);
+  private observer?: IntersectionObserver;
+  private request?: AbortController;
+  private clock?: number;
+  private closed: ClosedIssue[] = [];
+  private cursor: string | null = null;
+  private failure: "more" | "refresh" | null = null;
+  @state() private accessor panel: Panel | null = null;
+  @state() private accessor draft: string | null = null;
+
+  override disconnectedCallback() {
+    this.close();
+    super.disconnectedCallback();
+  }
+
+  close() {
+    if (this.panel) this.panels.get(this.panel)?.hidePopover();
+    this.reset();
+  }
+
+  private reset() {
+    this.request?.abort();
+    this.request = undefined;
+    this.observer?.disconnect();
+    this.observer = undefined;
+    window.clearInterval(this.clock);
+    this.panel = null;
+    this.holdingSlider = false;
+    this.draft = null;
+    this.closed = [];
+    this.cursor = null;
+    this.failure = null;
+  }
+
+  actionHintScope(pull: ActionHintPull) {
+    return mergeActionHintScopes(
+      this.hints.scope(pull),
+      this.presets.value?.actionHintScope({
+        ...pull,
+        scopeId: `${pull.scopeId}:zoom`,
+        actionId: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+      }),
+    );
+  }
+
+  keyboardNavigationContexts(scopeId: string) {
+    return this.keyboard.contexts({
+      scopeId,
+      actionHints: (pull) => this.actionHintScope(pull),
+      scroll: (pull) => this.surfaces.scope(pull),
+    });
+  }
+
+  private toggle(event: ToggleEvent) {
+    const panel = (event.currentTarget as HTMLElement).id as Panel;
+    returnPopoverFocus(event);
+    if (event.newState === "closed") {
+      if (this.panel === panel) this.reset();
+      return;
+    }
+    this.panel = panel;
+    if (panel === "closed") {
+      this.clock = window.setInterval(() => this.requestUpdate(), 60000);
+      this.refresh();
+    }
+  }
+
+  refresh() {
+    if (this.panel === "closed") void this.read("refresh");
+  }
+
+  private async read(mode: "more" | "refresh") {
+    this.request?.abort();
+    this.observer?.disconnect();
+    this.observer = undefined;
+    const request = new AbortController();
+    this.request = request;
+    this.failure = null;
+    this.requestUpdate();
+    let cursor = mode === "more" ? this.cursor : null;
+    const rows = mode === "more" ? [...this.closed] : [];
+    const panel = this.panels.get("closed");
+    try {
+      do {
+        const page = await getClosedIssues(this.botId, cursor, request.signal);
+        if (this.request !== request) return;
+        rows.push(...page.issues);
+        cursor = page.nextCursor;
+      } while (
+        mode === "refresh" &&
+        cursor &&
+        rows.length < this.closed.length
+      );
+      const anchor = this.closed
+        .map((i) => this.rows.get(i.issueId))
+        .find((el) => el && el.offsetTop >= (panel?.scrollTop ?? 0));
+      const before = anchor?.offsetTop ?? 0;
+      this.closed = rows;
+      this.cursor = cursor;
+      this.request = undefined;
+      this.requestUpdate();
+      this.performUpdate();
+      if (panel && mode === "refresh" && anchor?.isConnected)
+        panel.scrollTop += anchor.offsetTop - before;
+    } catch {
+      if (this.request !== request) return;
+      this.request = undefined;
+      this.failure = mode;
+      this.requestUpdate();
+    }
+  }
+
+  protected override update(changes: PropertyValues<this>) {
+    const focus = this.shadowRoot?.activeElement;
+    super.update(changes);
+    if (focus && !focus.isConnected && this.panel)
+      this.buttons.get(this.panel)?.focus({ preventScroll: true });
+  }
+
+  protected override updated() {
+    this.presets.value?.setSnapshot({
+      label: message(copy.zoom),
+      selected: this.selected,
+      choices: [
+        { value: "origin", label: message(copy.origin), icon: "LocateFixed" },
+        { value: "fit", label: message(copy.fit), icon: "Maximize" },
+      ],
+    });
+
+    if (
+      this.panel === "closed" &&
+      this.cursor &&
+      !this.request &&
+      !this.failure &&
+      this.sentinel.value &&
+      !this.observer
+    ) {
+      this.observer = new IntersectionObserver(
+        (entries, o) => {
+          if (this.observer === o && entries.some((e) => e.isIntersecting))
+            void this.read("more");
+        },
+        { root: this.panels.get("closed"), rootMargin: "0px 0px 80px" },
+      );
+      this.observer.observe(this.sentinel.value);
+    }
+  }
+
+  override render() {
+    const count = this.data
+      ? message(copy.count, { count: this.data.issues.length })
+      : "";
+    return html`<span class="count" title=${count}>${count}</span>
+    ${this.tool("closed", "CircleCheck")}${this.tool("labels", "Tags")}${this.tool("zoom", "ZoomIn")}`;
+  }
+
+  private tool(id: Panel, icon: string) {
+    const label = message(copy[id]);
+    const disabled = id === "zoom" && !this.data?.issues.length;
+    return html`<button type="button" class="tool" ${drawn(this.buttons.of(id))}
+     ${this.hints.button({ id: `board:${id}`, label, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE, when: !disabled })}
+     popovertarget=${id} aria-label=${label} title=${label} ?disabled=${disabled}>${inlineIcon(icon, "", "icon")}</button>
+    <div class="panel" id=${id} popover="auto" aria-label=${label} ${drawn(this.panels.of(id))}
+      ${this.keyboard.popover({ id: `${this.botId}:board:${id}`, label, sessionBound: true })}
+      ${this.surfaces.surface({ id, label: () => label })}
+      @beforetoggle=${this.toggle} @caffold:keyboard-session-dismiss=${this.close}>
+       ${id === "zoom" ? nothing : html`<h3>${label}</h3>`}
+       ${this.panel === id ? this.panelContent(id) : nothing}
+       <caffold-keyboard-navigation-presentation ${this.keyboard.presentation()}></caffold-keyboard-navigation-presentation>
+    </div>`;
+  }
+
+  private panelContent(id: Panel) {
+    if (id === "zoom") return this.zoomPanel();
+    if (id === "closed") return this.closedList();
+    if (!this.data)
+      return html`<caffold-loading-text>${message(copy.loading)}</caffold-loading-text>`;
+    if (!this.data.labels.length)
+      return html`<p>${message(copy.noneLabels)}</p>`;
+    return html`<div class="labels">${this.data.labels.map(badge)}</div>`;
+  }
+
+  private closedList() {
+    const retry = message(copy.retry);
+    return html`${repeat(
+      this.closed,
+      (r) => r.issueId,
+      (row) => {
+        const age = formatRelativeAgePresentation(
+          Date.parse(row.closedAt ?? ""),
+        );
+        return html`<button type="button" class="closed" ${drawn(this.rows.of(row.issueId))}
+      ${this.hints.button({ id: `closed:${row.issueId}`, label: row.title, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE, clipRoots: () => [this.panels.get("closed")] })}
+      @click=${() => this.openIssue(row.issueId)} aria-haspopup="dialog">
+      <bdi>${row.title}</bdi><time dir="ltr" datetime=${row.closedAt ?? ""} aria-label=${age.label}>${age.text}</time>
+      ${row.labels.length ? html`<span class="badges">${row.labels.map(badge)}</span>` : nothing}
+     </button>`;
+      },
+    )}${this.footer(retry)}`;
+  }
+
+  private footer(retry: string) {
+    if (this.failure)
+      return html`<p role="alert">${message(copy.error)}</p><button type="button" class="retry"
+      ${this.hints.button({ id: "closed:retry", label: retry, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })}
+      @click=${() => this.read(this.failure ?? "refresh")}>${inlineIcon("RefreshCw", "", "icon")}${retry}</button>`;
+    if (this.request)
+      return html`<caffold-loading-text>${message(copy.loading)}</caffold-loading-text>`;
+    if (!this.closed.length) return html`<p>${message(copy.noneClosed)}</p>`;
+    return this.cursor
+      ? html`<div class="end" ${drawn(this.sentinel)}></div>`
+      : nothing;
+  }
+
+  private openIssue(id: string) {
+    const opener = this.buttons.get("closed");
+    this.close();
+    if (opener) this.select(id, opener);
+  }
+
+  private zoomPanel() {
+    const pct = this.zoom * 100;
+    const text = `${Number(pct.toPrecision(3))}%`;
+    const label = message(copy.percent);
+    return html`
+      <caffold-segmented-control
+        ${drawn(this.presets)}
+        @caffold:segmented-control-intent=${this.choosePreset}
+      ></caffold-segmented-control>
+      <div class="steps">
+        ${this.zoomStep("smaller", "Minus", pct <= 10)}
+        <input
+          ${this.hints.range({ id: "slider", label: message(copy.zoom), action: ACTION_HINT_ACTION.CONTROL_RANGE_FOCUS })}
+          class="slider" type="range" min="0" max="1000" step="1"
+          .value=${String(sliderPosition(this.zoom))}
+          aria-valuetext=${text} aria-label=${message(copy.zoom)}
+          @pointerdown=${this.holdSlider}
+          @pointerup=${this.releaseSlider}
+          @pointercancel=${this.releaseSlider}
+          @change=${this.releaseSlider}
+          @input=${this.slide}
+        >
+        ${this.zoomStep("larger", "Plus", pct >= 400)}
+        <input
+          ${this.hints.textbox({ id: "percent", label, action: ACTION_HINT_ACTION.CONTROL_TEXTBOX_FOCUS })}
+          class="percent" aria-label=${label} type="text" dir="ltr"
+          inputmode="numeric" enterkeyhint="done" autocomplete="off"
+          .value=${this.draft ?? text}
+          @focus=${(e: Event) => (e.target as HTMLInputElement).select()}
+          @input=${(e: Event) => {
+            this.draft = (e.target as HTMLInputElement).value;
+          }}
+          @keydown=${this.key} @blur=${this.commit}
+        >
+      </div>
+    `;
+  }
+
+  private choosePreset(event: CustomEvent<SegmentedControlIntentDetail>) {
+    event.stopPropagation();
+    const { value } = event.detail;
+    if (value === "origin" || value === "fit") this.adjust(value);
+  }
+
+  private zoomStep(id: "smaller" | "larger", icon: string, disabled: boolean) {
+    const label = message(copy[id]);
+    return html`<button type="button" class="zoom-step" ?disabled=${disabled} title=${label} aria-label=${label}
+      ${this.hints.button({ id: `zoom:${id}`, label, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE, when: !disabled })}
+      @click=${() => this.adjust(step(this.zoom, id === "larger"))}>${inlineIcon(icon, "", "icon")}</button>`;
+  }
+
+  private holdSlider() {
+    this.holdingSlider = true;
+  }
+
+  private releaseSlider() {
+    this.holdingSlider = false;
+  }
+
+  private slide(event: Event) {
+    const slider = event.currentTarget as HTMLInputElement;
+    const position = slider.valueAsNumber;
+    if (this.holdingSlider || position === 0 || position === 1000) {
+      this.adjust(sliderZoom(position));
+      return;
+    }
+
+    // Keyboard and screen reader increments use the same steps as − and +.
+    const next = step(this.zoom, position > sliderPosition(this.zoom));
+    slider.value = String(sliderPosition(next));
+    this.adjust(next);
+  }
+
+  private key(event: KeyboardEvent) {
+    if (event.isComposing || !["Enter", "Escape"].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === "Escape") this.draft = null;
+    (event.target as HTMLInputElement).blur();
+  }
+
+  private commit() {
+    if (this.draft === null) return;
+    const raw = this.draft.trim().replace(/%$/, "");
+    this.draft = null;
+    if (/^\d+(\.\d+)?$/.test(raw) && Number(raw) > 0)
+      this.adjust(Math.min(400, Math.max(10, Number(raw))) / 100);
+  }
+}

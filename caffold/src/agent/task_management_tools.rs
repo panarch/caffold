@@ -1,5 +1,6 @@
 //! The Task management contract used by both Caffold MCP transports.
 
+pub(crate) mod board;
 use serde_json::{Map, Value, json};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -41,6 +42,7 @@ pub(crate) enum MembershipAction {
 pub(crate) enum ScheduleCall {
     Save {
         replace: Option<String>,
+        issue_id: Option<Option<String>>,
         name: String,
         prompt: String,
         dtstart: Option<String>,
@@ -53,6 +55,7 @@ pub(crate) enum ScheduleCall {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum TaskManagementCall {
+    Board(board::BoardCall),
     Schedule(ScheduleCall),
     ListSections,
     ListTasks {
@@ -196,7 +199,7 @@ const BOT_SPECS: &[Spec] = &[
         name: "create_schedule",
         description: "Schedule this bot to receive a prompt. Check list_schedules first and after an interrupted response. Caffold submits once even when late. Delivery does not guarantee task completion.",
         required: &["name", "prompt", "dtstart"],
-        optional: &["rrule"],
+        optional: &["rrule", "issueId"],
     },
     Spec {
         tool: Tool::ListSchedules,
@@ -210,7 +213,7 @@ const BOT_SPECS: &[Spec] = &[
         name: "replace_schedule",
         description: "Replace a remaining schedule with a new ID. Omit both time fields to keep its remaining runs. Supply dtstart alone to change to one run or with rrule for new repetition. Past prompts remain in history.",
         required: &["scheduleId", "name", "prompt"],
-        optional: &["dtstart", "rrule"],
+        optional: &["dtstart", "rrule", "issueId"],
     },
     Spec {
         tool: Tool::CancelSchedule,
@@ -261,17 +264,23 @@ pub(crate) fn tool_definitions() -> impl Iterator<Item = Value> {
 }
 
 pub(super) fn bot_tool_definitions() -> impl Iterator<Item = Value> {
-    BOT_SPECS.iter().map(Spec::definition)
+    BOT_SPECS
+        .iter()
+        .map(Spec::definition)
+        .chain(board::definitions())
 }
 
 pub(super) fn bot_only(name: &str) -> bool {
-    BOT_SPECS.iter().any(|spec| spec.name == name)
+    BOT_SPECS.iter().any(|spec| spec.name == name) || board::contains(name)
 }
 
 pub(crate) fn task_management_call(
     name: &str,
     arguments: &Value,
 ) -> Option<Result<TaskManagementCall, String>> {
+    if let Some(call) = board::parse(name, arguments) {
+        return Some(call.map(TaskManagementCall::Board));
+    }
     let spec = SPECS
         .iter()
         .chain(BOT_SPECS)
@@ -287,6 +296,11 @@ impl Spec {
             .chain(self.optional)
             .map(|&key| {
                 let schema = match key {
+                    "issueId" => json!({
+                        "type": ["string", "null"],
+                        "minLength": 1,
+                        "description": "Link to this bot's issue. Omit to preserve on replacement or pass null to unlink."
+                    }),
                     "dtstart" => json!({
                         "type": "string",
                         "minLength": 1,
@@ -339,6 +353,9 @@ impl Spec {
             {
                 return Err(format!("{} does not accept {key}.", self.name));
             }
+            if key == "issueId" && value.is_null() {
+                continue;
+            }
             if subscription_filter || key == "muteCompletionPush" {
                 if !value.is_boolean() {
                     return Err(format!("{key} must be a boolean."));
@@ -371,6 +388,7 @@ impl Spec {
                 }
                 TaskManagementCall::Schedule(ScheduleCall::Save {
                     replace,
+                    issue_id: args.get("issueId").map(|_| field("issueId")),
                     name: required("name")?,
                     prompt: args
                         .get("prompt")

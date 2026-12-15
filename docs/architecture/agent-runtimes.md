@@ -1247,6 +1247,31 @@ does not block other recipients. Only a definite turn conflict gets the
 usual single target refresh. Delivery is best effort. A server restart or an
 unconfirmed submission can lose an event. The subscription survives.
 
+### Bot issue boards
+
+The bound Bot owns one board. Board tools require a Bot session and take no
+owner argument. Read the board before choosing cells or making connections.
+A link to a regular Task leaves its [subscription](#bot-subscriptions-to-tasks)
+unchanged. Board changes update open views without submitting prompts.
+
+| Tool | Input and effect |
+|---|---|
+| `get_board` | No arguments. Read open issues with cells and paths, edges between them, all labels, linked Tasks and linked remaining schedules. |
+| `get_issues` | `issueIds` in request order. Include descriptions and neighbors in both directions, even across closed issues. |
+| `list_closed_issues` | Optional `cursor` from the preceding page. Read up to 20 summaries in descending close time and ID order. |
+| `create_issues`, `update_issues` | `issues` with a title and cell on creation or an `issueId` on update. Omitted fields stay unchanged. Clear Markdown with `description: ""`, the Task with `taskId: null` and labels with `labelIds: []`. |
+| `move_issues`, `reopen_issues` | `issues` with `issueId`. Supply both `row` and `column` to move. Reopening can reuse the previous cell. |
+| `close_issues` | `issueIds`. Free the cells and keep the content and relationships. |
+| `set_issue_edges`, `remove_issue_edges` | `edges` with `sourceIssueId` and `targetIssueId`. Each direction is unique. For an existing edge, supply `labelId` to change its label or null to clear it. |
+| `create_labels`, `update_labels`, `delete_labels` | Create with `labels` containing a name and palette color. Edit by `labelId`, optionally setting `position`. Deleting by `labelIds` clears uses on issues and edges. |
+| `set_schedule_issue_links` | `links` pairing a remaining `scheduleId` with an `issueId` or null. |
+
+Each mutation takes a nonempty array. Caffold validates the whole batch in
+one transaction and publishes after commit. Rows increase downwards, columns
+to the right. Both can be negative. Only the final arrangement must have
+distinct cells, so a single move can swap two issues. A conflict identifies
+the item and occupied cell. Earlier successful calls stand.
+
 ### Bot schedules
 
 A Bot manages its own schedules through HTTP MCP or Claude. The server resolves
@@ -1255,11 +1280,14 @@ the Bot from the bound conversation. A name can occur more than once. Check
 
 | Tool | Arguments | Result |
 |---|---|---|
-| `create_schedule` | `name`, `prompt`, `dtstart`, optional `rrule` | New `scheduleId`, stored request, conditions and `nextRunAt` |
+| `create_schedule` | `name`, `prompt`, `dtstart`, optional `rrule` and `issueId` | New `scheduleId`, stored request, conditions and `nextRunAt` |
 | `list_schedules` | None | Remaining schedules including overdue prompts, ordered by next instant and ID |
-| `replace_schedule` | `scheduleId`, `name`, `prompt`, optional timing | New schedule and ID. The old ID has no remaining runs. |
+| `replace_schedule` | `scheduleId`, `name`, `prompt`, optional timing and `issueId` | New schedule and ID. The old ID has no remaining runs. |
 | `cancel_schedule` | `scheduleId` | Ends remaining runs. Submitted prompts stay in their conversations or queues. |
 | `list_schedule_runs` | Optional `cursor` | Latest 20 submission attempts, their original settings and `nextCursor` |
+
+A replacement inherits the link to an issue when `issueId` is omitted.
+Pass null to unlink. Closing the issue leaves the schedule active.
 
 Use a future minute such as `TZID=Asia/Seoul:20261216T090000` or
 `20261216T000000Z`. Omit `rrule` for one run. For repetition, supply one
@@ -1387,7 +1415,7 @@ contract belongs to [Managed Worktree Lifecycle](worktree-lifecycle.md).
 | Muse history, turns, queue, pending requests and approvals | Muse session daemon and native session log |
 | Muse Task to session identity, effective root and tool binding | Muse driver's private binding |
 | Task membership, provider, display name, Section placement, composer state, and managed-worktree recovery | Caffold Redb |
-| Bot identities, order, Task subscriptions, schedules and run history | Caffold Redb |
+| Bot identities, order, Task subscriptions, boards, schedules and run history | Caffold Redb |
 | Notes, their directories, and the Tasks that created and last changed them | Caffold Redb |
 | Current plan documents and checklist markers | Filesystem under the Task's effective working directory |
 | Files, diffs, branches, and commits | Git checkout or worktree |

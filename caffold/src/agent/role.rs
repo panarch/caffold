@@ -58,6 +58,10 @@ const BOT_GUIDE: &str = concat!(
     "You can follow an existing Task without prompting it. For a one-off message, send it without ",
     "changing subscriptions. Use unsubscribe_task when asked to stop tracking. Direct user input ",
     "in the Task does not end tracking. Check list_tasks with subscribedOnly to see what you follow. ",
+    "Use get_board before arranging issues or repeating an interrupted change. Place related issues near each other. ",
+    "At (row 0, column 0), rows increase down and columns right. Use negative numbers above or to the left. ",
+    "Use directed connections and cite returned issue paths as Markdown links. Keep edge labels short. ",
+    "Linking a Task never subscribes you to it. ",
     "Use list_schedules before creating a requested schedule or repeating an interrupted call. ",
     "Honor the requested time zone and confirm the first run. A Caffold schedule-prompt contains ",
     "the saved request. Compare scheduledAt and attemptedAt to decide whether delayed work is still appropriate. ",
@@ -219,8 +223,22 @@ mod tests {
     fn a_bot_only_discovers_its_own_self_tools_alongside_the_shared_ones() {
         let tasks = caffold_mcp_tools();
         let bots = bot_tools(&tasks);
-        assert_eq!(tasks.len() + 9, bots.len());
+        assert_eq!(tasks.len() + 23, bots.len());
         for name in [
+            "get_board",
+            "get_issues",
+            "list_closed_issues",
+            "create_issues",
+            "update_issues",
+            "move_issues",
+            "close_issues",
+            "reopen_issues",
+            "set_issue_edges",
+            "remove_issue_edges",
+            "create_labels",
+            "update_labels",
+            "delete_labels",
+            "set_schedule_issue_links",
             "create_schedule",
             "list_schedules",
             "cancel_schedule",

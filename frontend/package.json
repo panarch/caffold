@@ -22,6 +22,7 @@
   "devDependencies": {
     "@aiden0z/pptx-renderer": "1.3.0",
     "@biomejs/biome": "2.6.2",
+    "@msagl/core": "1.1.25",
     "@pierre/words": "0.3.0",
     "@playwright/test": "^1.53.0",
     "@rhwp/core": "0.9.1",

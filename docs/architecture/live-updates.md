@@ -109,7 +109,7 @@ Deleting a Bot ends its open detail and refreshes Bot List.
 ## Subscribed Tasks
 
 Bot detail requests `bot-task-list` by public `botId`. The channel stays
-bound across Conversation and Files and while the popover is closed.
+bound across Conversation, Board and Files and while the popover is closed.
 Changing Bots replaces it. Leaving detail releases it. Each browser has
 its own generation. These UI choices leave the [Bot's subscriptions and
 event delivery](agent-runtimes.md#bot-subscriptions-to-tasks) intact.
@@ -136,7 +136,8 @@ Bot detail holds `bot-schedule-list` for the same lifetime as `bot-task-list`,
 with its own generation. The server observes changes before reading the first
 `bot-schedule-list-snapshot`. Each snapshot carries `botId` and all remaining
 `schedules`, including the saved prompts, local start, zone, structured
-recurrence and next UTC instant. Creation, replacement, cancellation and time
+recurrence, optional issue ID and next UTC instant. Link changes, creation,
+replacement, cancellation and time
 advancement trigger a comparison. Only changed snapshots are sent. A reconnect
 starts with a fresh snapshot. [Prompt submission](agent-runtimes.md#bot-schedules)
 continues when all browsers disconnect.
@@ -145,6 +146,24 @@ History uses `GET /api/bots/{id}/schedule-runs` on demand. Each page contains
 up to 20 attempts ordered by descending attempt time and run ID. Passing
 `nextCursor` as `cursor` reads strictly older keys in the same Bot. An open
 history has no live subscription or polling.
+
+## Bot board
+
+Only the Board tab requests `bot-board` with the public `botId` and a visit
+generation. The server subscribes before reading, then sends a complete
+`bot-board-snapshot` at entry and reconnection. This contains open issues,
+edges between them, labels and linked Task states. The existing [schedule
+channel](#current-schedules) supplies remaining schedules. Neither Task List
+nor the subscribed Tasks popover needs to be open.
+
+A committed change or a linked Task update triggers comparison with the
+last snapshot. Task-only publications can identify the `changedTaskId`.
+When a change affects only details or closed issues, `bot-board-invalidated`
+lets the client refresh the open read, optionally for a specific Task.
+The browser requests `GET /api/bots/{id}/issues/{issueId}` for a detail and
+`GET /api/bots/{id}/closed-issues` for 20 closed issues at a time. Pass
+`nextCursor` as `cursor` for older issues. A confirmed `DELETE` on the
+detail route rechecks that the issue is still closed in the same Bot.
 
 ## Task channels
 

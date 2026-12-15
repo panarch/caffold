@@ -89,7 +89,7 @@ export interface BotSchedule {
 
 export interface BotScheduleList {
   botId: string;
-  schedules: (BotSchedule & { nextRunAt: string })[];
+  schedules: (BotSchedule & { nextRunAt: string; issueId?: string | null })[];
 }
 
 export interface ScheduleRun {
@@ -109,6 +109,80 @@ export function getScheduleRuns(
   const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
   return requestJson<{ runs: ScheduleRun[]; nextCursor: string | null }>(
     `/api/bots/${encodeURIComponent(id)}/schedule-runs${query}`,
+    {},
+    { signal, timeoutMs: SLOW_LINK_TIMEOUT_MS },
+  );
+}
+
+export interface BoardLabel {
+  labelId: string;
+  name: string;
+  color: string;
+  position: number;
+}
+export interface IssueRef {
+  issueId: string;
+  title: string;
+  closedAt: string | null;
+  path: string;
+}
+export interface BoardIssue extends IssueRef {
+  row: number;
+  column: number;
+  labelIds: string[];
+  taskId: string | null;
+}
+export interface BoardEdge {
+  sourceIssueId: string;
+  targetIssueId: string;
+  labelId: string | null;
+}
+export type BoardTask =
+  | (Pick<
+      ActiveTask,
+      | "taskId"
+      | "title"
+      | "threadStatus"
+      | "backgroundWork"
+      | "unseen"
+      | "worktree"
+    > & { archived: false; recovery: boolean })
+  | { taskId: string; title: string; archived: true };
+export interface BotBoard {
+  botId: string;
+  issues: BoardIssue[];
+  edges: BoardEdge[];
+  labels: BoardLabel[];
+  tasks: BoardTask[];
+}
+export interface IssueDetail extends BotBoard {
+  issues: (BoardIssue & { description: string })[];
+  neighbors: IssueRef[];
+}
+export interface ClosedIssue extends IssueRef {
+  labels: BoardLabel[];
+}
+function issueEndpoint(bot: string, id: string) {
+  return `/api/bots/${encodeURIComponent(bot)}/issues/${encodeURIComponent(id)}`;
+}
+export function getIssue(bot: string, id: string, signal: AbortSignal) {
+  return requestJson<IssueDetail>(
+    issueEndpoint(bot, id),
+    {},
+    { signal, timeoutMs: SLOW_LINK_TIMEOUT_MS },
+  );
+}
+export function deleteIssue(bot: string, id: string) {
+  return requestJson<null>(issueEndpoint(bot, id), {}, { method: "DELETE" });
+}
+export function getClosedIssues(
+  bot: string,
+  cursor: string | null,
+  signal: AbortSignal,
+) {
+  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+  return requestJson<{ issues: ClosedIssue[]; nextCursor: string | null }>(
+    `/api/bots/${encodeURIComponent(bot)}/closed-issues${query}`,
     {},
     { signal, timeoutMs: SLOW_LINK_TIMEOUT_MS },
   );

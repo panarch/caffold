@@ -1,0 +1,90 @@
+use super::Result;
+use gluesql::{
+    FromGlueRow, ToGlueRow,
+    core::{
+        data::Value,
+        query_builder::{Execute, col, table, text, value},
+        store::{GStore, GStoreMut, Planner},
+    },
+    prelude::{Glue, SelectResultExt},
+};
+
+const TABLE: &str = "bot_labels";
+
+#[derive(Clone, Debug, PartialEq, Eq, FromGlueRow, ToGlueRow, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BotLabel {
+    pub label_id: String,
+    #[serde(skip)]
+    pub bot_id: String,
+    pub name: String,
+    pub color: String,
+    pub position: i64,
+}
+
+pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) -> Result<()> {
+    table(TABLE)
+        .create_table_if_not_exists()
+        .add_column("label_id TEXT PRIMARY KEY")
+        .add_column("bot_id TEXT NOT NULL")
+        .add_column("name TEXT NOT NULL")
+        .add_column("color TEXT NOT NULL")
+        .add_column("position INTEGER NOT NULL")
+        .execute(glue)?;
+    Ok(())
+}
+
+pub(super) fn insert<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    rows: &[BotLabel],
+) -> Result<()> {
+    if !rows.is_empty() {
+        table(TABLE).insert().values_from(rows)?.execute(glue)?;
+    }
+    Ok(())
+}
+
+pub(super) fn remove_bot<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    bot: &str,
+) -> Result<()> {
+    table(TABLE)
+        .delete()
+        .filter(col("bot_id").eq(text(bot.to_owned())))
+        .execute(glue)?;
+    Ok(())
+}
+
+pub(super) fn delete<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>, id: &str) -> Result<()> {
+    table(TABLE)
+        .delete()
+        .filter(col("label_id").eq(text(id.to_owned())))
+        .execute(glue)?;
+    Ok(())
+}
+
+pub(super) fn update<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    row: &BotLabel,
+) -> Result<()> {
+    table(TABLE)
+        .update()
+        .filter(col("label_id").eq(text(row.label_id.clone())))
+        .set("name", text(row.name.clone()))
+        .set("color", text(row.color.clone()))
+        .set("position", value(Value::I64(row.position)))
+        .execute(glue)?;
+    Ok(())
+}
+
+pub(super) fn list<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    bot: &str,
+) -> Result<Vec<BotLabel>> {
+    Ok(table(TABLE)
+        .select()
+        .filter(col("bot_id").eq(text(bot.to_owned())))
+        .order_by(vec![col("position").asc(), col("label_id").asc()])
+        .execute(glue)
+        .rows_as::<BotLabel>()?)
+}

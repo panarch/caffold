@@ -49,6 +49,8 @@ canonical query route; Task URLs use path routes:
 /bots/new
 /bots/:botId
 /bots/:botId/browser?request=<request-id>
+/bots/:botId/board
+/bots/:botId/board?issue=<issue-id>
 /bots/:botId/files
 /bots/:botId/files?file=...&view=source
 /notes
@@ -77,6 +79,10 @@ general unknown-route response.
 A Task address that names a Bot's internal conversation shows **Task not
 found** in Tasks. The address stays in place. The navigator remains available
 on wide screens, and compact Back leads to the Tasks list.
+
+A Board address names the issue independently of its cell. Each visit or
+activation of the link finds the open card once at its current position or
+opens the closed issue. Scrolling and zooming leave the address unchanged.
 
 Bot Files uses paths relative to the Bot's `files/` directory. Opening a
 `file` reveals its row in the tree. Expanding or collapsing folders leaves
@@ -279,6 +285,7 @@ not patch or reactivate a stale destination.
 - Issue detail -> Issues list;
 - PR file -> PR Files; PR Files -> PR detail; PR detail -> PR list;
 - Browser view -> the same Task or Bot's Conversation;
+- Bot Board -> Bot Conversation -> Bots list,
 - Bot file -> Files tree -> Bot Conversation -> Bots list;
 - Other Task child root or Conversation -> Tasks home;
 - Section child root or fixed-context New Task -> Tasks home;

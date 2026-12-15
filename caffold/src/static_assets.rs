@@ -2426,16 +2426,114 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation.locale.js"
             ))))
         }
-        "pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation/conditions.js" => {
+        "pages/(task-workspace)/bots/(detail)/board/component-styles/labels.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation/conditions.js"
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/component-styles/labels.css.js"
             ))))
         }
-        "pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation/conditions.locale.js" => {
+        "pages/(task-workspace)/bots/(detail)/board/components/graph.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation/conditions.locale.js"
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/components/graph.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/components/graph.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/components/graph.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/components/graph.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/components/graph.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/components/issue-dialog.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/components/issue-dialog.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/components/issue-dialog.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/components/issue-dialog.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/components/issue-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/components/issue-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/components/tools.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/components/tools.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/components/tools.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/components/tools.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/components/tools.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/components/tools.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/geometry.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/geometry.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/page.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/page.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/page.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/bots/(detail)/board/page.js"
+        )))),
+        "pages/(task-workspace)/bots/(detail)/board/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/presentation.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/presentation.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/presentation.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/presentation.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/routing.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/bots/(detail)/board/routing.js"
+        )))),
+        "pages/(task-workspace)/bots/(detail)/schedule-conditions.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/schedule-conditions.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/schedule-conditions.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/schedule-conditions.locale.js"
             ))))
         }
         "pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation/history.js" => {
@@ -6104,11 +6202,33 @@ mod tests {
             assert!(get(&path).is_some(), "{path}");
         }
         for asset in [
+            "schedule-conditions.js",
+            "schedule-conditions.locale.js",
+            "board/component-styles/labels.css.js",
+            "board/components/graph.css.js",
+            "board/components/graph.js",
+            "board/components/graph.locale.js",
+            "board/components/issue-dialog.css.js",
+            "board/components/issue-dialog.js",
+            "board/components/issue-dialog.locale.js",
+            "board/components/tools.css.js",
+            "board/components/tools.js",
+            "board/components/tools.locale.js",
+            "board/geometry.js",
+            "board/page.css.js",
+            "board/page.js",
+            "board/page.locale.js",
+            "board/presentation.js",
+            "board/presentation.locale.js",
+            "board/routing.js",
+        ] {
+            let path = format!("pages/(task-workspace)/bots/(detail)/{asset}");
+            assert!(get(&path).is_some(), "{path}");
+        }
+        for asset in [
             "automation.js",
             "automation.css.js",
             "automation.locale.js",
-            "automation/conditions.js",
-            "automation/conditions.locale.js",
             "automation/history.js",
         ] {
             let path = format!(

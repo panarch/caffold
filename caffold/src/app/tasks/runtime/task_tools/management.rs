@@ -8,8 +8,8 @@ use crate::agent::task_management_tools::{
     AgentOptionsTarget, MembershipAction, TaskManagementCall, TaskTurnSelection,
 };
 use crate::app::error::ApiError;
-use crate::app::tasks::bots;
 use crate::app::tasks::task_path;
+use crate::app::tasks::{board, bots};
 use crate::app::tasks::{lifecycle::CreateTask, presence::active_record, runtime::TaskRuntime};
 use crate::fs::RootedFs;
 use crate::task_store::{
@@ -28,6 +28,23 @@ impl TaskRuntime {
             .await
             .map_err(tool_error)?;
         let answer = match call {
+            TaskManagementCall::Board(command) => {
+                let events = self
+                    .lifecycle
+                    .as_ref()
+                    .ok_or("Task lifecycle unavailable.")?
+                    .board_events();
+                return board::execute(
+                    self,
+                    &self.sessions,
+                    self.task_store.clone(),
+                    events,
+                    caller.to_owned(),
+                    command,
+                )
+                .await
+                .map(|v| v.to_string());
+            }
             TaskManagementCall::Schedule(command) => {
                 let schedules = self
                     .lifecycle

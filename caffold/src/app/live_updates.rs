@@ -124,6 +124,7 @@ struct SubscriptionSnapshot {
     task_list: Option<ChannelSubscription>,
     bot_list: Option<ChannelSubscription>,
     bot_task_list: Option<BotDetailSubscription>,
+    bot_board: Option<BotDetailSubscription>,
     bot_schedule_list: Option<BotDetailSubscription>,
     task_detail: Option<TaskDetailSubscription>,
     #[serde(default)]
@@ -145,6 +146,10 @@ impl SubscriptionSnapshot {
                 .is_some_and(|subscription| subscription.generation == 0)
             || self
                 .bot_task_list
+                .as_ref()
+                .is_some_and(|subscription| subscription.generation == 0)
+            || self
+                .bot_board
                 .as_ref()
                 .is_some_and(|subscription| subscription.generation == 0)
             || self
@@ -171,6 +176,15 @@ impl SubscriptionSnapshot {
         }) {
             return Err(invalid_subscriptions(
                 "Bot Task list requires a canonical Bot ID",
+            ));
+        }
+        if self.bot_board.as_ref().is_some_and(|subscription| {
+            Uuid::parse_str(&subscription.bot_id)
+                .ok()
+                .is_none_or(|id| id.to_string() != subscription.bot_id)
+        }) {
+            return Err(invalid_subscriptions(
+                "Bot board requires a canonical Bot ID",
             ));
         }
         if self.bot_schedule_list.as_ref().is_some_and(|subscription| {
@@ -249,6 +263,7 @@ struct LiveSession {
     desired_task_list: Option<ChannelSubscription>,
     desired_bot_list: Option<ChannelSubscription>,
     desired_bot_task_list: Option<BotDetailSubscription>,
+    desired_bot_board: Option<BotDetailSubscription>,
     desired_bot_schedule_list: Option<BotDetailSubscription>,
     desired_task_detail: Option<TaskDetailSubscription>,
     desired_watches: HashMap<String, WatchSubscription>,
@@ -256,6 +271,7 @@ struct LiveSession {
     task_list: Option<ChannelTask>,
     bot_list: Option<ChannelTask>,
     bot_task_list: Option<ChannelTask>,
+    bot_board: Option<ChannelTask>,
     bot_schedule_list: Option<ChannelTask>,
     task_detail: Option<ChannelTask>,
     watches: HashMap<String, ChannelTask>,
@@ -289,6 +305,7 @@ impl LiveSession {
             desired_task_list: None,
             desired_bot_list: None,
             desired_bot_task_list: None,
+            desired_bot_board: None,
             desired_bot_schedule_list: None,
             desired_task_detail: None,
             desired_watches: HashMap::new(),
@@ -296,6 +313,7 @@ impl LiveSession {
             task_list: None,
             bot_list: None,
             bot_task_list: None,
+            bot_board: None,
             bot_schedule_list: None,
             task_detail: None,
             watches: HashMap::new(),
@@ -372,6 +390,15 @@ impl LiveSession {
                 ))
             });
             self.desired_bot_task_list = subscriptions.bot_task_list;
+        }
+        if subscriptions.bot_board != self.desired_bot_board {
+            self.bot_board = subscriptions.bot_board.as_ref().map(|subscription| {
+                self.spawn(spawn_bot_board(
+                    self.task_source.clone(),
+                    subscription.clone(),
+                ))
+            });
+            self.desired_bot_board = subscriptions.bot_board;
         }
         if subscriptions.bot_schedule_list != self.desired_bot_schedule_list {
             self.bot_schedule_list = subscriptions
@@ -485,6 +512,22 @@ fn spawn_bot_task_list(
             generation,
             "bot-task-list",
             "Bot Task list updates stopped.",
+            events,
+        )
+        .await
+    })
+}
+
+fn spawn_bot_board(source: TaskLiveSource, subscription: BotDetailSubscription) -> SpawnedChannel {
+    spawn_channel(move |messages| async move {
+        let generation = subscription.generation;
+        send_frame(&messages, channel_open_frame("bot-board", None, generation)).await?;
+        let events = Box::pin(source.bot_board(subscription.bot_id));
+        forward_list(
+            &messages,
+            generation,
+            "bot-board",
+            "Bot board updates stopped.",
             events,
         )
         .await
@@ -1273,6 +1316,10 @@ mod tests {
             control_revision: 4,
             task_list: Some(ChannelSubscription { generation: 2 }),
             bot_list: None,
+            bot_board: Some(BotDetailSubscription {
+                generation: 6,
+                bot_id: Uuid::now_v7().to_string(),
+            }),
             bot_schedule_list: Some(BotDetailSubscription {
                 generation: 6,
                 bot_id: Uuid::now_v7().to_string(),
@@ -1309,7 +1356,13 @@ mod tests {
         invalid.bot_task_list.as_mut().unwrap().generation = 0;
         assert!(invalid.validate().is_err());
         invalid = valid.clone();
+        invalid.bot_board.as_mut().unwrap().generation = 0;
+        assert!(invalid.validate().is_err());
+        invalid = valid.clone();
         invalid.bot_schedule_list.as_mut().unwrap().generation = 0;
+        assert!(invalid.validate().is_err());
+        invalid = valid.clone();
+        invalid.bot_board.as_mut().unwrap().bot_id = "bad-id".into();
         assert!(invalid.validate().is_err());
         invalid = valid.clone();
         invalid.bot_schedule_list.as_mut().unwrap().bot_id = "bad-id".into();
@@ -1336,6 +1389,7 @@ mod tests {
             task_list: None,
             bot_list: None,
             bot_task_list: None,
+            bot_board: None,
             bot_schedule_list: None,
             task_detail: None,
             watches: vec![
@@ -1357,6 +1411,7 @@ mod tests {
             control_revision: 6,
             task_list: None,
             bot_list: None,
+            bot_board: None,
             bot_schedule_list: None,
             bot_task_list: Some(BotDetailSubscription {
                 generation: 5,
@@ -1383,6 +1438,7 @@ mod tests {
             task_list: None,
             bot_list: None,
             bot_task_list: None,
+            bot_board: None,
             bot_schedule_list: None,
             task_detail: None,
             watches: (0..=MAX_WATCH_SUBSCRIPTIONS)
