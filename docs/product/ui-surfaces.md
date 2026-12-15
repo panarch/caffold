@@ -102,6 +102,12 @@ opens in Preview when supported. The switch to Source appears only when
 both views are available. On a phone the file's Back returns to its row in
 the tree. File details and copied paths start inside Files.
 
+**Subscribed Tasks** beside Bot details shows the Tasks this Bot follows,
+grouped by Section. Looking at the list keeps unread completions marked.
+Select a row to open the Task. Caffold posts turn completions and failures
+in the Bot conversation even when the Task sends no report. Each update
+links to the Task. A direct report appears separately.
+
 Bot details opens the Bot's name, state, ID, and deletion controls. A prepared
 browser is available there too. A Bot has no project picker, Git, terminal,
 worktree or archive controls. Deleting an idle Bot removes its conversation

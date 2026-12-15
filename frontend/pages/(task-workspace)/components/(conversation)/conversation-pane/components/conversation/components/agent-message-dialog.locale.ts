@@ -1,6 +1,34 @@
 import type { Messages } from "#app/localization.js";
 
 export const copy = {
+  subscribedTask: {
+    en: "Subscribed Task",
+    ko: "구독한 작업",
+    ja: "購読中のタスク",
+    es: "Tarea suscrita",
+    "zh-Hans": "已订阅的任务",
+    "zh-Hant": "已訂閱的任務",
+    pt: "Tarefa subscrita",
+    fr: "Tâche suivie",
+    de: "Abonnierte Aufgabe",
+    it: "Attività seguita",
+    ru: "Задача с подпиской",
+    ar: "المهمة المُتابَعة",
+  },
+  taskEvent: {
+    en: "Task update from Caffold",
+    ko: "Caffold 작업 알림",
+    ja: "Caffold からのタスク通知",
+    es: "Aviso de tarea de Caffold",
+    "zh-Hans": "Caffold 任务通知",
+    "zh-Hant": "Caffold 任務通知",
+    pt: "Notificação de tarefa do Caffold",
+    fr: "Notification de tâche de Caffold",
+    de: "Aufgabenmeldung von Caffold",
+    it: "Notifica di attività da Caffold",
+    ru: "Уведомление о задаче от Caffold",
+    ar: "إشعار مهمة من Caffold",
+  },
   resultTitle: {
     en: "Browser input result",
     ko: "브라우저 입력 결과",

@@ -104,10 +104,14 @@ export class CaffoldUserMessage extends CaffoldElement {
   private readonly markdown = new DrawnRef<CaffoldMarkdown>(this);
 
   override render() {
+    const update =
+      this.sentByAgent?.type === "task-turn-event" ? this.sentByAgent : null;
     const fromLabel = message(
-      this.sentByAgent?.type === "browser-secret-result"
-        ? copy.resultTitle
-        : copy.sentByAgent,
+      update
+        ? copy.taskEvent
+        : this.sentByAgent?.type === "browser-secret-result"
+          ? copy.resultTitle
+          : copy.sentByAgent,
     );
     const lines = this.deliveryState === UPLOADING ? this.uploadLines : [];
     return html`
@@ -147,8 +151,18 @@ export class CaffoldUserMessage extends CaffoldElement {
       ></caffold-message-attachments>
       <div class="task-user-message-content" ?hidden=${!this.text}>
         ${
-          this.sentByAgent
-            ? html`<caffold-markdown
+          update
+            ? html`<a
+                ${this.hints.link({
+                  id: "subscribed-task",
+                  label: update.title || update.taskId,
+                  action: ACTION_HINT_ACTION.LINK_OPEN,
+                })}
+                href=${update.taskPath}
+              ><bdi>${update.title || update.taskId}</bdi></a>
+              · ${message(update.kind === "completed" ? copy.turnCompleted : copy.turnFailed)}`
+            : this.sentByAgent
+              ? html`<caffold-markdown
                 .taskRoot=${this.taskRoot}
                 .imagesActive=${this.imagesActive}
                 ${drawn(this.markdown)}
@@ -157,11 +171,11 @@ export class CaffoldUserMessage extends CaffoldElement {
                 .fileLinks=${this.fileLinks}
                 .markdown=${this.sentByAgent.type === "browser-secret-result" ? message(copy[this.sentByAgent.status]) : this.text}
               ></caffold-markdown>`
-            : html`<div class="task-user-message-text" dir="auto">${messageText(
-                this.text,
-                lines,
-                this.uploadProgress,
-              )}</div>`
+              : html`<div class="task-user-message-text" dir="auto">${messageText(
+                  this.text,
+                  lines,
+                  this.uploadProgress,
+                )}</div>`
         }
       </div>
     `;
@@ -221,7 +235,8 @@ export class CaffoldUserMessage extends CaffoldElement {
           detail: {
             type: "agent-message-details",
             sentByAgent,
-            ...(sentByAgent.type === "browser-secret-result"
+            ...(sentByAgent.type === "browser-secret-result" ||
+            sentByAgent.type === "task-turn-event"
               ? { body: this.text }
               : {}),
             time: this.time,

@@ -145,7 +145,7 @@ async fn remove(
                 if !t.delete_bot(&bot_id)? || !t.delete_active_managed_task(&target)? {
                     return Err(TaskStoreError::InvalidRow("managed_bots.task_id"));
                 }
-                Ok(())
+                t.remove_bot_subscriptions(&bot_id)
             })
         })
         .await
@@ -448,12 +448,22 @@ mod tests {
             .task_store
             .transaction(|t| {
                 t.insert_managed_task(&row)?;
-                t.insert_bot(&bot_id, "bot")
+                t.insert_bot(&bot_id, "bot")?;
+                t.insert_managed_task(&ManagedTask::new("worker", RunBy::Codex, None, None, None))?;
+                t.set_task_subscription(&bot_id, "worker", true)?;
+                Ok(())
             })
             .unwrap();
         let result = remove(State(state.clone()), Path(bot_id.clone())).await;
         assert!(result.is_err());
         assert!(dir.is_dir());
+        assert!(
+            state
+                .task_store
+                .read(|t| t.subscribed_bots("worker"))
+                .unwrap()
+                .contains(&bot_id)
+        );
         assert_eq!(
             list(State(state.clone())).await.unwrap().0[0].task_id,
             "bot"
@@ -463,6 +473,13 @@ mod tests {
             .await
             .unwrap();
         assert!(!dir.exists());
+        assert!(
+            state
+                .task_store
+                .read(|t| t.subscribed_bots("worker"))
+                .unwrap()
+                .is_empty()
+        );
         assert!(list(State(state.clone())).await.unwrap().0.is_empty());
 
         let late = remove(State(state), Path(bot_id.clone())).await;

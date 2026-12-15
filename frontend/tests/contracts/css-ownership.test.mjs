@@ -59,6 +59,7 @@ const shadowRootStyles = new Map([
   ["pages/(task-workspace)/bots/(detail)/components/handoff-dialog.css", "caffold-bot-handoff-dialog"],
   ["pages/(task-workspace)/bots/components/navigator.css","caffold-bot-navigator"],
   ["pages/(task-workspace)/bots/(detail)/components/bot-header.css","caffold-bot-header"],
+  ["pages/(task-workspace)/bots/(detail)/components/bot-header/components/subscribed-tasks.css", "caffold-bot-subscribed-tasks"],
   ["pages/(task-workspace)/components/navigation.css", "caffold-task-workspace-navigation"],
   ["pages/(task-workspace)/components/server-mark.css", "caffold-server-mark"],
   ["pages/(task-workspace)/components/language-server-install-dialog.css", "caffold-language-server-install-dialog"],

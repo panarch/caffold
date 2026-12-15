@@ -9,7 +9,12 @@ mod muse;
 
 use super::{TaskRuntime, TaskRuntimeSignal};
 use crate::agent::{SessionEvent, SessionEventKind, TurnState, TurnStatus};
-use crate::app::tasks::{events::now_ms, push};
+use crate::app::tasks::{
+    bots,
+    events::now_ms,
+    push,
+    sent_by_agent::{SentByAgent, TaskTurnKind},
+};
 
 impl TaskRuntime {
     /// Everything Caffold does about one report from the live stream.
@@ -30,7 +35,18 @@ impl TaskRuntime {
             .terminal
             .is_some_and(|terminal| terminal.first_current_transition);
         if first_current_transition && let SessionEventKind::TurnEnded { turn } = &event.kind {
-            self.continuation_turn_ended(&event.thread_id, generation, turn);
+            let preparation = self.continuation_turn_ended(&event.thread_id, generation, turn);
+            match turn.status {
+                TurnStatus::Completed if !preparation => {
+                    self.notify_subscribers(&event.thread_id, TaskTurnKind::Completed)
+                        .await
+                }
+                TurnStatus::Failed => {
+                    self.notify_subscribers(&event.thread_id, TaskTurnKind::Failed)
+                        .await
+                }
+                _ => {}
+            }
         } else if let SessionEventKind::TurnStarted { turn } = &event.kind {
             self.continuation_turn_started(&event.thread_id, generation, turn);
         }
@@ -61,6 +77,75 @@ impl TaskRuntime {
                 TaskRuntimeSignal::SessionChanged {
                     thread_id,
                     snapshot,
+                }
+            });
+        }
+    }
+
+    /// Select the recipients once, independent of viewers and the source Task's push policy.
+    async fn notify_subscribers(&self, task: &str, kind: TaskTurnKind) {
+        let store = self.task_store.clone();
+        let source = task.to_owned();
+        let selected = tokio::task::spawn_blocking(move || {
+            store.read(|tables| {
+                let ids = tables.subscribed_bots(&source)?;
+                if ids.is_empty() || tables.is_bot(&source)? {
+                    return Ok(None);
+                }
+                let Some(row) = tables.managed_task(&source)? else {
+                    return Ok(None);
+                };
+                let bots = tables
+                    .managed_bots()?
+                    .into_iter()
+                    .filter(|bot| ids.contains(&bot.bot_id))
+                    .collect::<Vec<_>>();
+                Ok(Some((row.display_name, bots)))
+            })
+        })
+        .await;
+        let (title, recipients) = match selected {
+            Ok(Ok(Some(selected))) => selected,
+            Ok(Ok(None)) => return,
+            _ => {
+                eprintln!("Failed to read bot subscriptions for Task {task}");
+                return;
+            }
+        };
+
+        let message = SentByAgent::task_event(task, title, kind);
+        let observed_ms = now_ms();
+        for bot in recipients {
+            // Never block another delivery or the provider's event loop on a bot turn.
+            let runtime = self.clone();
+            let message = message.clone();
+            let source = task.to_owned();
+            tokio::spawn(async move {
+                let target = &bot.task_id;
+                let Ok(recipient) = runtime.reserve_prompt(target).await else {
+                    eprintln!("Could not reserve bot {} for Task {source}", bot.bot_id);
+                    return;
+                };
+                if !matches!(bots::bot_id(&runtime.task_store, target).await, Ok(Some(id)) if id == bot.bot_id)
+                {
+                    eprintln!("Bot {} no longer available for Task {source}", bot.bot_id);
+                    return;
+                }
+                if runtime
+                    .submit_reserved_agent_prompt(
+                        recipient,
+                        &message,
+                        &Default::default(),
+                        true,
+                        observed_ms,
+                    )
+                    .await
+                    .is_err()
+                {
+                    eprintln!(
+                        "Task {source} event delivery to bot {} was not confirmed",
+                        bot.bot_id
+                    );
                 }
             });
         }
@@ -195,7 +280,7 @@ mod tests {
         sessions::TaskSessions,
         test_support::{
             active_codex_resume, codex_report, resumed_task, subscribed_installation,
-            task_state_with_codex_client, wait_for_mock_method,
+            task_state_with_codex_client, wait_for_mock_method, wait_for_mock_method_count,
         },
         worktrees::ManagedWorktrees,
     };
@@ -203,6 +288,7 @@ mod tests {
     use crate::fs::RootedFs;
     use crate::task_store::{ManagedTask, RunBy, TaskStore};
     use serde_json::{Value as JsonValue, json};
+    use std::collections::HashSet;
     use tokio::sync::broadcast;
     use uuid::Uuid;
 
@@ -354,6 +440,267 @@ mod tests {
         let payload: JsonValue = serde_json::from_slice(&delivery.payload).unwrap();
         assert_eq!(payload["taskName"], "The name Caffold keeps");
         assert!(payload.get("answerPreview").is_none());
+    }
+
+    #[tokio::test]
+    async fn a_slow_subscriber_does_not_hold_up_another_or_require_a_push_installation() {
+        let root = tempfile::tempdir().unwrap();
+        let first = Uuid::now_v7().to_string();
+        let second = Uuid::now_v7().to_string();
+        let folder = |id: &str| root.path().join(".caffold-test/bots").join(id);
+        let start = json!({"turn":{"id":"auto","status":"inProgress","items":[]}});
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", active_codex_resume("worker")),
+            MockCodexResponse::ok("thread/resume", resumed_task("first", &folder(&first))),
+            MockCodexResponse::ok("turn/start", &start),
+            MockCodexResponse::ok("thread/resume", resumed_task("second", &folder(&second))),
+            MockCodexResponse::ok("turn/start", start),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        let store = &state.task_store;
+        let runtime = &state.task_runtime;
+        store
+            .claim(
+                ManagedTask::new("worker", RunBy::Codex, None, None, None),
+                1,
+            )
+            .unwrap();
+        for (id, name) in [(&first, "first"), (&second, "second")] {
+            let mut bot = ManagedTask::new(name, RunBy::Codex, None, None, None);
+            bot.codex_cwd = Some(
+                state
+                    .lifecycle
+                    .new_bot_directory(id)
+                    .unwrap()
+                    .display()
+                    .to_string(),
+            );
+            store
+                .transaction(|tables| {
+                    tables.insert_managed_task(&bot)?;
+                    tables.insert_bot(id, name)
+                })
+                .unwrap();
+            runtime
+                .execute_mcp_tool(name, "subscribe_task", json!({"taskId":"worker"}))
+                .await
+                .unwrap();
+        }
+        runtime
+            .sessions
+            .recover_loaded_thread(&client.driver(), 1, "worker")
+            .await
+            .unwrap()
+            .unwrap();
+        let held = runtime.sessions.reserve_mutation("second").await;
+        let completed = codex_report(
+            "turn/completed",
+            json!({
+                "threadId":"worker","turn":{"id":"turn-active","status":"completed"}
+            }),
+        )
+        .await;
+        runtime.handle_session_event(1, completed.clone()).await;
+        runtime.handle_session_event(1, completed).await;
+        wait_for_mock_method(&client, "turn/start").await;
+        drop(runtime.sessions.reserve_mutation("first").await);
+        assert!(runtime.completion_push_mutes.take("first", "auto"));
+
+        // An unsubscribe after the terminal read affects future turns.
+        runtime
+            .execute_mcp_tool("second", "unsubscribe_task", json!({"taskId":"worker"}))
+            .await
+            .unwrap();
+        drop(held);
+        wait_for_mock_method_count(&client, "turn/start", 2).await;
+        drop(runtime.sessions.reserve_mutation("second").await);
+        assert!(runtime.completion_push_mutes.take("second", "auto"));
+        let targets = client
+            .mock_requests()
+            .await
+            .into_iter()
+            .filter(|(method, _)| method == "turn/start")
+            .map(|(_, params)| params["threadId"].clone())
+            .collect::<Vec<_>>();
+        assert_eq!(targets, ["first", "second"]);
+        assert_eq!(
+            store
+                .read(|tables| tables.subscribed_bots("worker"))
+                .unwrap(),
+            HashSet::from([first])
+        );
+    }
+
+    #[tokio::test]
+    async fn a_subscribed_task_wakes_its_bot_once_and_steers_a_running_bot_without_a_viewer() {
+        use crate::app::tasks::runtime::{PromptInput, PromptSource};
+
+        let root = tempfile::tempdir().unwrap();
+        let id = Uuid::now_v7().to_string();
+        let cwd = root.path().join(".caffold-test/bots").join(&id);
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", resumed_task("worker", root.path())),
+            MockCodexResponse::ok(
+                "turn/start",
+                json!({"turn":{"id":"source","status":"inProgress","items":[]}}),
+            ),
+            MockCodexResponse::ok("thread/resume", resumed_task("pm", &cwd)),
+            MockCodexResponse::ok(
+                "turn/start",
+                json!({"turn":{"id":"auto","status":"inProgress","items":[]}}),
+            ),
+            MockCodexResponse::ok("turn/steer", json!({"turnId":"auto"})),
+            MockCodexResponse::ok("turn/steer", json!({"turnId":"auto"})),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        let mut pm = ManagedTask::new("pm", RunBy::Codex, None, None, None);
+        pm.codex_cwd = Some(
+            state
+                .lifecycle
+                .new_bot_directory(&id)
+                .unwrap()
+                .display()
+                .to_string(),
+        );
+        let mut worker = ManagedTask::new("worker", RunBy::Codex, None, None, None);
+        worker.display_name = "A user's Task".into();
+        let store = state.task_store;
+        store
+            .transaction(|tables| {
+                tables.insert_managed_task(&pm)?;
+                tables.insert_bot(&id, "pm")?;
+                tables.insert_managed_task(&worker)
+            })
+            .unwrap();
+        store
+            .upsert_push_installation(subscribed_installation(), 1)
+            .unwrap();
+        let (push, mut deliveries) = PushService::test_channel(store.clone());
+        let runtime = state.task_runtime.with_push_service(push);
+        runtime
+            .execute_mcp_tool(
+                "pm",
+                "send_task_prompt",
+                json!({
+                    "taskId":"worker", "prompt":"Report progress", "muteCompletionPush":true
+                }),
+            )
+            .await
+            .unwrap();
+        assert!(
+            store
+                .read(|tables| tables.subscribed_bots("worker"))
+                .unwrap()
+                .is_empty()
+        );
+        runtime
+            .execute_mcp_tool("pm", "subscribe_task", json!({"taskId":"worker"}))
+            .await
+            .unwrap();
+        for _ in 0..2 {
+            let event = codex_report(
+                "turn/completed",
+                json!({
+                    "threadId":"worker", "turn":{"id":"source","status":"completed"}
+                }),
+            )
+            .await;
+            runtime.handle_session_event(1, event).await;
+        }
+        wait_for_mock_method_count(&client, "turn/start", 2).await;
+        drop(runtime.sessions.reserve_mutation("pm").await);
+        assert!(deliveries.try_recv().is_err());
+        let requests = client.mock_requests().await;
+        let start = &requests.last().unwrap().1;
+        assert_eq!(start["threadId"], "pm");
+        let text = start["input"][0]["text"].as_str().unwrap();
+        assert!(text.contains("task-turn-event") && text.contains("A user's Task"));
+        assert!(text.contains("completed") && !text.contains("turnId"));
+
+        runtime
+            .handle_session_event(
+                1,
+                SessionEvent {
+                    thread_id: "pm".into(),
+                    kind: SessionEventKind::StatusChanged {
+                        status: ThreadStatus::Active {
+                            active_flags: vec![],
+                        },
+                    },
+                },
+            )
+            .await;
+        for (method, status) in [
+            ("turn/started", "inProgress"),
+            ("turn/completed", "interrupted"),
+        ] {
+            let event = codex_report(
+                method,
+                json!({
+                    "threadId":"worker","turn":{"id":"stop","status":status}
+                }),
+            )
+            .await;
+            runtime.handle_session_event(1, event).await;
+        }
+        for (method, status) in [("turn/started", "inProgress"), ("turn/completed", "failed")] {
+            let event = codex_report(method,json!({
+                "threadId":"worker","turn":{"id":"retry","status":status,"error":{"message":"private reason"}}
+            })).await;
+            runtime.handle_session_event(1, event).await;
+        }
+        wait_for_mock_method(&client, "turn/steer").await;
+        let recipient = runtime.reserve_prompt("pm").await.unwrap();
+        let requests = client.mock_requests().await;
+        assert_eq!(requests.len(), 5);
+        let text = requests.last().unwrap().1["input"][0]["text"]
+            .as_str()
+            .unwrap();
+        assert!(text.contains("failed") && !text.contains("private reason"));
+        for status in ["interrupted", "failed"] {
+            let job = deliveries.try_recv().unwrap();
+            let notice: JsonValue = serde_json::from_slice(&job.payload).unwrap();
+            assert_eq!(notice["status"], status);
+        }
+
+        // The automatic turn was muted until a human joined that same turn.
+        let agent = runtime
+            .prepare_prompt_agent(&recipient.managed)
+            .await
+            .unwrap();
+        let (target, _) = runtime.prompt_target(&agent, &recipient).await.unwrap();
+        runtime
+            .submit_prompt(
+                &recipient,
+                &agent,
+                target,
+                PromptInput {
+                    text: "Tell me too",
+                    images: &[],
+                    source: PromptSource::Composer {
+                        options: Default::default(),
+                        setup_only: false,
+                    },
+                },
+            )
+            .await
+            .unwrap();
+        drop(recipient);
+        let event = codex_report(
+            "turn/completed",
+            json!({
+                "threadId":"pm","turn":{"id":"auto","status":"completed"}
+            }),
+        )
+        .await;
+        runtime.handle_session_event(1, event).await;
+        let job = deliveries.try_recv().unwrap();
+        let notice: JsonValue = serde_json::from_slice(&job.payload).unwrap();
+        assert_eq!(notice["botId"], id);
+        assert_eq!(notice["status"], "completed");
+        assert!(deliveries.try_recv().is_err());
     }
 
     #[tokio::test]

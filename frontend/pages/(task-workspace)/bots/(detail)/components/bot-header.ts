@@ -6,7 +6,7 @@ import {
   ActionHints,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
-import { type ActiveBot, deleteBot } from "#app/api.js";
+import { type ActiveBot, type BotTaskList, deleteBot } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import {
   KeyboardContexts,
@@ -30,6 +30,8 @@ import {
   isTaskActivelyWorking,
   taskStatusView,
 } from "#app/pages/(task-workspace)/runtime-state.js";
+import "./bot-header/components/subscribed-tasks.js";
+import type { CaffoldBotSubscribedTasks } from "./bot-header/components/subscribed-tasks.js";
 import { copy } from "./bot-header.locale.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
@@ -52,12 +54,18 @@ export class CaffoldBotHeader extends CaffoldElement {
   @property({ attribute: false }) accessor bot: ActiveBot | null = null;
   @property({ type: Boolean }) accessor files = false;
   @property({ type: Boolean }) accessor browserPrepared = false;
+  @property({ attribute: false }) accessor subscribed: BotTaskList | null =
+    null;
+  @property({ attribute: false }) accessor tasksFailed = false;
+  @property({ attribute: false }) accessor taskBlockedTitle: string | null =
+    null;
   @state() private accessor deleting = false;
   @state() private accessor error = "";
 
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly views = new DrawnRef<CaffoldSegmentedControl>(this);
+  private readonly tasks = new DrawnRef<CaffoldBotSubscribedTasks>(this);
   private readonly trigger = new DrawnRef<HTMLButtonElement>(this);
   private readonly info = new DrawnRef<HTMLElement>(this);
   private readonly idCopy = new DrawnRef<CaffoldCopyValue>(this);
@@ -72,6 +80,7 @@ export class CaffoldBotHeader extends CaffoldElement {
   }
 
   close() {
+    this.tasks.value?.close();
     this.hideInfo();
     this.dialog.value?.close(undefined, { focusOpener: false });
     this.error = "";
@@ -81,6 +90,7 @@ export class CaffoldBotHeader extends CaffoldElement {
   actionHintScope(pull: ActionHintPull) {
     return mergeActionHintScopes(
       this.hints.scope(pull),
+      this.tasks.value?.actionHintScope(pull),
       this.views.value?.actionHintScope({
         ...pull,
         scopeId: `${pull.scopeId}:view`,
@@ -91,6 +101,7 @@ export class CaffoldBotHeader extends CaffoldElement {
 
   keyboardNavigationContexts(scopeId: string) {
     return mergeKeyboardNavigationContexts(
+      this.tasks.value?.keyboardNavigationContexts(scopeId) ?? [],
       this.keyboard.contexts({
         scopeId,
         actionHints: (pull) =>
@@ -136,20 +147,29 @@ export class CaffoldBotHeader extends CaffoldElement {
       <header>
         <h2 title=${title}><bdi>${title}</bdi></h2>
         <caffold-segmented-control ${drawn(this.views)}></caffold-segmented-control>
-        <button
-          ${drawn(this.trigger)}
-          ${this.hints.button({
-            id: `${task.botId}:details:open`,
-            label: info,
-            action: ACTION_HINT_ACTION.TASK_DETAILS_OPEN,
-          })}
-          type="button" class="tool" popovertarget="info"
-          aria-label=${info} title=${info}
-        >${
-          status
-            ? html`<caffold-conversation-status-chip .task=${task}></caffold-conversation-status-chip>`
-            : inlineIcon("Info", "", "icon")
-        }</button>
+        <div class="tools">
+          <caffold-bot-subscribed-tasks
+            ${drawn(this.tasks)}
+            .botId=${task.botId}
+            .list=${this.subscribed}
+            .failed=${this.tasksFailed}
+            .blockedTitle=${this.taskBlockedTitle}
+          ></caffold-bot-subscribed-tasks>
+          <button
+            ${drawn(this.trigger)}
+            ${this.hints.button({
+              id: `${task.botId}:details:open`,
+              label: info,
+              action: ACTION_HINT_ACTION.TASK_DETAILS_OPEN,
+            })}
+            type="button" class="tool" popovertarget="info"
+            aria-label=${info} title=${info}
+          >${
+            status
+              ? html`<caffold-conversation-status-chip .task=${task}></caffold-conversation-status-chip>`
+              : inlineIcon("Info", "", "icon")
+          }</button>
+        </div>
       </header>
       <div
         ${drawn(this.info)}

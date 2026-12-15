@@ -37,10 +37,18 @@ impl TaskRuntime {
         &self,
         section_id: Option<String>,
         query: Option<String>,
+        subscriber: Option<String>,
     ) -> Result<Value, ApiError> {
         let store = self.task_store.clone();
         let (registered, mut rows) = tokio::task::spawn_blocking(move || {
-            store.read(|tables| Ok((tables.managed_sections()?, bots::regular_tasks(tables)?)))
+            store.read(|tables| {
+                let mut rows = bots::regular_tasks(tables)?;
+                if let Some(id) = subscriber {
+                    let tasks = tables.subscribed_tasks(&id)?;
+                    rows.retain(|row| tasks.contains(&row.task_id));
+                }
+                Ok((tables.managed_sections()?, rows))
+            })
         })
         .await
         .map_err(internal)?
@@ -269,7 +277,7 @@ mod tests {
             .unwrap();
         let runtime = test_runtime(store.clone());
         let listed = runtime
-            .management_tasks(Some("work".into()), Some("WATCH".into()))
+            .management_tasks(Some("work".into()), Some("WATCH".into()), None)
             .await
             .unwrap();
         assert_eq!(listed["tasks"].as_array().unwrap().len(), 1);
@@ -277,7 +285,7 @@ mod tests {
         assert_eq!(listed["tasks"][0]["sectionId"], "work");
         assert_eq!(listed["tasks"][0]["threadStatus"]["type"], "notLoaded");
         store.archive("A", 2).unwrap();
-        let listed = runtime.management_tasks(None, None).await.unwrap();
+        let listed = runtime.management_tasks(None, None, None).await.unwrap();
         assert_eq!(listed["tasks"].as_array().unwrap().len(), 1);
         assert_eq!(listed["tasks"][0]["taskId"], "B");
     }
@@ -331,7 +339,7 @@ mod tests {
             )
             .unwrap();
         let runtime = test_runtime(store);
-        let listed = runtime.management_tasks(None, None).await.unwrap();
+        let listed = runtime.management_tasks(None, None, None).await.unwrap();
         assert_eq!(listed["tasks"][0]["taskId"], "A");
         assert_eq!(listed["tasks"][0]["sectionId"], Value::Null);
         let response = runtime

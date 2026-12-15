@@ -1,4 +1,5 @@
 use std::{
+    collections::HashSet,
     path::Path,
     sync::{Arc, Mutex, MutexGuard},
 };
@@ -11,6 +12,7 @@ use thiserror::Error;
 
 use crate::agent::NORMAL_SPEED;
 
+mod bot_task_subscription;
 mod managed_bot;
 mod managed_section;
 mod managed_task;
@@ -182,6 +184,46 @@ impl TaskStoreTables<'_> {
         match self {
             Self::Memory(glue) => managed_bot::delete(glue, id),
             Self::Redb(glue) => managed_bot::delete(glue, id),
+        }
+    }
+
+    pub(crate) fn subscribed_tasks(&mut self, bot: &str) -> Result<HashSet<String>> {
+        match self {
+            Self::Memory(glue) => bot_task_subscription::tasks(glue, bot),
+            Self::Redb(glue) => bot_task_subscription::tasks(glue, bot),
+        }
+    }
+
+    pub(crate) fn subscribed_bots(&mut self, task: &str) -> Result<HashSet<String>> {
+        match self {
+            Self::Memory(glue) => bot_task_subscription::bots(glue, task),
+            Self::Redb(glue) => bot_task_subscription::bots(glue, task),
+        }
+    }
+
+    pub(crate) fn set_task_subscription(
+        &mut self,
+        bot: &str,
+        task: &str,
+        subscribed: bool,
+    ) -> Result<bool> {
+        match self {
+            Self::Memory(glue) => bot_task_subscription::set(glue, bot, task, subscribed),
+            Self::Redb(glue) => bot_task_subscription::set(glue, bot, task, subscribed),
+        }
+    }
+
+    pub(crate) fn remove_task_subscriptions(&mut self, task: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_task_subscription::remove_task(glue, task),
+            Self::Redb(glue) => bot_task_subscription::remove_task(glue, task),
+        }
+    }
+
+    pub(crate) fn remove_bot_subscriptions(&mut self, bot: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_task_subscription::remove_bot(glue, bot),
+            Self::Redb(glue) => bot_task_subscription::remove_bot(glue, bot),
         }
     }
 
@@ -800,6 +842,7 @@ impl TaskStore {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn archive(
         &self,
         task_id: &str,

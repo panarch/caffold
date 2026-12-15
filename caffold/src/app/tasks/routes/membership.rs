@@ -1615,6 +1615,10 @@ mod tests {
         let (state, terminals) =
             task_state_with_terminals(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         manage_test_thread(&state, thread_id, root.path()).await;
+        state
+            .task_store
+            .transaction(|t| t.set_task_subscription("pm", thread_id, true))
+            .unwrap();
         terminals.open_for_test(thread_id, root.path()).await;
 
         let result = task_archive(State(state.clone()), AxumPath(thread_id.to_string())).await;
@@ -1628,6 +1632,13 @@ mod tests {
                 ..
             })
         ));
+        assert!(
+            state
+                .task_store
+                .read(|t| t.subscribed_bots(thread_id))
+                .unwrap()
+                .contains("pm")
+        );
         assert!(terminal_kept, "a refused Archive leaves the terminal open");
         assert!(task_store_get(&state, thread_id).await.unwrap().is_some());
         assert!(

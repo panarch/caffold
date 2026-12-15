@@ -486,6 +486,7 @@ impl TaskLifecycle {
         // where the Task used to be.
         if matches!(outcome, IsolateOutcome::Isolated { .. }) {
             self.terminals.close(&task_id);
+            self.list_events.refresh_bot_tasks();
         }
         Ok(outcome)
     }
@@ -773,6 +774,49 @@ impl TaskLifecycle {
         .await
         .map_err(task_store_worker_error)?;
         result.map_err(|error| ApiError::Internal(error.to_string()))
+    }
+
+    pub(in crate::app::tasks) async fn set_task_subscription(
+        &self,
+        caller: String,
+        task: String,
+        subscribed: bool,
+    ) -> Result<(), ApiError> {
+        let store = self.store.clone();
+        let events = self.list_events.clone();
+        // Once started, publication belongs to the same worker as the write.
+        tokio::task::spawn_blocking(move || {
+            let changed = store
+                .transaction(|tables| {
+                    let Some(bot) = tables.bot_for_task(&caller)? else {
+                        return Ok(None);
+                    };
+                    if tables.managed_task(&caller)?.is_none()
+                        || tables.managed_task(&task)?.is_none()
+                        || tables.is_bot(&task)?
+                    {
+                        return Ok(None);
+                    }
+                    tables
+                        .set_task_subscription(&bot.bot_id, &task, subscribed)
+                        .map(Some)
+                })
+                .map_err(|error| ApiError::Internal(error.to_string()))?;
+
+            match changed {
+                Some(true) => events.refresh_bot_tasks(),
+                Some(false) => {}
+                None => {
+                    return Err(ApiError::BadRequest {
+                        code: "invalid_task_subscription",
+                        message: "Subscriptions require a bot and an active regular Task.".into(),
+                    });
+                }
+            }
+            Ok(())
+        })
+        .await
+        .map_err(task_store_worker_error)?
     }
 
     pub(in crate::app::tasks) fn refresh_conversation_list(&self, task_id: &str) {

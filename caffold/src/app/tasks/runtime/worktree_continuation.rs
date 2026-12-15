@@ -235,7 +235,13 @@ impl TaskRuntime {
         }
     }
 
-    pub(super) fn continuation_turn_ended(&self, task: &str, generation: u64, turn: &TurnState) {
+    /// True only for a successful preparation with a reserved follow-up.
+    pub(super) fn continuation_turn_ended(
+        &self,
+        task: &str,
+        generation: u64,
+        turn: &TurnState,
+    ) -> bool {
         let mut continuations = self.continuations.lock().unwrap();
         if continuations.origins.get(task).is_some_and(|origin| {
             origin.generation == generation && origin.accepted_turn.as_deref() == Some(&turn.id)
@@ -247,13 +253,13 @@ impl TaskRuntime {
             .get_mut(task)
             .filter(|waiting| waiting.generation == generation && waiting.turn_id == turn.id)
         else {
-            return;
+            return false;
         };
         if turn.status != TurnStatus::Completed {
             continuations.pending.remove(task);
             drop(continuations);
             self.announce_worktree_continuation(task);
-            return;
+            return false;
         }
         let id = waiting.id;
         let transition = waiting.transition(ContinuationEvent::TurnCompleted);
@@ -261,6 +267,7 @@ impl TaskRuntime {
         if matches!(transition, ContinuationTransition::Ready) {
             self.dispatch_worktree_continuation(task, id);
         }
+        true
     }
 
     pub(in crate::app::tasks) fn stop_worktree_continuation(&self, task: &str) -> bool {
@@ -670,16 +677,40 @@ mod tests {
             started_at_ms: None,
             completed_at_ms: None,
         };
-        runtime.continuation_turn_ended("task", 1, &turn);
+        assert!(!runtime.continuation_turn_ended("task", 1, &turn));
         assert!(runtime.claim_worktree_continuation("task", id, 2).is_none());
 
         turn.id = "other-turn".into();
-        runtime.continuation_turn_ended("task", 2, &turn);
+        assert!(!runtime.continuation_turn_ended("task", 2, &turn));
         assert!(runtime.claim_worktree_continuation("task", id, 2).is_none());
         assert!(matches!(
             runtime.worktree_continuation_status("task"),
             Some(WorktreeContinuationStatus::Pending)
         ));
+    }
+
+    #[test]
+    fn only_the_reserved_success_is_a_preparation_completion() {
+        for status in [TurnStatus::Completed, TurnStatus::Failed] {
+            let runtime = test_runtime(TaskStore::memory().unwrap());
+            pending(
+                &runtime,
+                ContinuationPhase::Isolating {
+                    turn_completed: false,
+                },
+            );
+            let turn = TurnState {
+                id: "prepare".into(),
+                origin: TurnOrigin::User,
+                status,
+                started_at_ms: None,
+                completed_at_ms: None,
+            };
+            assert_eq!(
+                runtime.continuation_turn_ended("task", 2, &turn),
+                status == TurnStatus::Completed
+            );
+        }
     }
 
     #[test]
@@ -699,7 +730,7 @@ mod tests {
             completed_at_ms: None,
         };
 
-        runtime.continuation_turn_ended("task", 2, &turn);
+        assert!(!runtime.continuation_turn_ended("task", 2, &turn));
         assert!(!runtime.worktree_prepared("task", id, "wt"));
         assert!(runtime.worktree_continuation_status("task").is_none());
     }

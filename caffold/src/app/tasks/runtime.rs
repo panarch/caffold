@@ -398,6 +398,10 @@ impl TaskRuntime {
         self
     }
 
+    pub(in crate::app::tasks) fn forget_queued_push(&self, task: &str, turn: &str) {
+        self.completion_push_mutes.take(task, turn);
+    }
+
     pub(in crate::app::tasks) fn startup(&self) {
         self.watch_claude();
         self.watch_grok();

@@ -1,3 +1,5 @@
+mod bot_tasks;
+
 use std::pin::Pin;
 #[cfg(test)]
 use std::sync::Arc;
@@ -182,6 +184,7 @@ pub(super) enum TaskListUpdate {
 #[derive(Clone)]
 pub(super) struct TaskListEvents {
     bots: watch::Sender<()>,
+    bot_tasks: watch::Sender<()>,
     removals: broadcast::Sender<TaskListRemoval>,
     updates: broadcast::Sender<TaskListUpdate>,
     #[cfg(test)]
@@ -194,6 +197,7 @@ impl TaskListEvents {
         let (updates, _) = broadcast::channel(64);
         Self {
             bots: watch::channel(()).0,
+            bot_tasks: watch::channel(()).0,
             removals,
             updates,
             #[cfg(test)]
@@ -220,6 +224,10 @@ impl TaskListEvents {
 
     pub(super) fn refresh_bots(&self) {
         self.bots.send_replace(());
+    }
+
+    pub(super) fn refresh_bot_tasks(&self) {
+        self.bot_tasks.send_replace(());
     }
 
     pub(super) fn update(&self, task: ActiveTask) {

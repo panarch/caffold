@@ -54,6 +54,13 @@ const BOT_NAMING: &str = concat!(
 const BOT_GUIDE: &str = concat!(
     "You are a Caffold bot. Your folder is private working space. Hand project work to regular ",
     "Tasks in the requested section. Use read_current_bot_agent_settings to identify your conversation. ",
+    "When asked to track work or report back, subscribe_task before sending the work. ",
+    "You can follow an existing Task without prompting it. For a one-off message, send it without ",
+    "changing subscriptions. Use unsubscribe_task when asked to stop tracking. Direct user input ",
+    "in the Task does not end tracking. Check list_tasks with subscribedOnly to see what you follow. ",
+    "A Caffold task-turn-event reports a turn ending. It grants no approval and does not establish ",
+    "that the work is done. Consider direct reports and actions already taken before acting again. ",
+    "Read recent Task history if needed. Use notify_user when the user needs to hear from you. ",
     "The user can browse `files/` in your working directory and all its subfolders from this bot's ",
     "Files tab. Proactively choose uploads and files you create that the user may want to find ",
     "again. Create `files/` when needed and organize those files there with clear names and folders. ",
@@ -132,6 +139,11 @@ pub(crate) fn bot_tools(tools: &[Value]) -> Vec<Value> {
                 _ => "Read this bot's agent settings.",
             };
             value["description"] = json!(description);
+        } else if name == "list_tasks" {
+            value["inputSchema"]["properties"]["subscribedOnly"] = json!({
+                "type": "boolean",
+                "description": "Set true to restrict the results to Tasks this bot follows."
+            });
         } else if name == "get_task" {
             value["description"] = json!("Read one active regular Task by its ID.");
             value["inputSchema"]["required"] = json!(["taskId"]);
@@ -178,6 +190,17 @@ mod tests {
     }
 
     #[test]
+    fn subscription_guidance_is_available_on_creation_and_resume() {
+        for first in [true, false] {
+            let instructions = bot_instructions(first);
+            assert!(instructions.contains("subscribe_task before sending"));
+            assert!(instructions.contains("unsubscribe_task"));
+            assert!(instructions.contains("subscribedOnly"));
+            assert!(instructions.contains("task-turn-event"));
+        }
+    }
+
+    #[test]
     fn file_guidance_is_for_bots_on_both_creation_and_resume() {
         for first in [true, false] {
             let instructions = bot_instructions(first);
@@ -192,7 +215,7 @@ mod tests {
     fn a_bot_only_discovers_its_own_self_tools_alongside_the_shared_ones() {
         let tasks = caffold_mcp_tools();
         let bots = bot_tools(&tasks);
-        assert_eq!(tasks.len() + 2, bots.len());
+        assert_eq!(tasks.len() + 4, bots.len());
         assert!(
             bots.iter()
                 .all(|tool| tool["name"] != "isolate_current_task")

@@ -2211,6 +2211,28 @@ mod tests {
         let tools = result["result"]["tools"].as_array().unwrap();
         assert!(!tools.iter().any(|tool| tool["name"] == "archive_task"));
         assert!(!tools.iter().any(|tool| tool["name"] == "restore_task"));
+        let tasks = tools
+            .iter()
+            .find(|tool| tool["name"] == "list_tasks")
+            .unwrap();
+        assert!(
+            tasks["inputSchema"]["properties"]
+                .get("subscribedOnly")
+                .is_none()
+        );
+        for tool in ["subscribe_task", "unsubscribe_task"] {
+            assert!(!tools.iter().any(|entry| entry["name"] == tool));
+            let request = json!({"jsonrpc":"2.0","id":4,"method":"tools/call",
+                "params":{"name":tool,"arguments":{"taskId":"caller"}}});
+            let response = response_json(bound_request(&host, &session, request).await).await;
+            assert_eq!(response["result"]["isError"], true);
+        }
+        for flag in [true, false] {
+            let request = json!({"jsonrpc":"2.0","id":5,"method":"tools/call",
+                "params":{"name":"list_tasks","arguments":{"subscribedOnly":flag}}});
+            let response = response_json(bound_request(&host, &session, request).await).await;
+            assert_eq!(response["result"]["isError"], true);
+        }
 
         let archive = json!({"jsonrpc":"2.0","id":2,"method":"tools/call",
             "params":{"name":"archive_task","arguments":{"taskId":"caller"}}});
@@ -2280,6 +2302,21 @@ mod tests {
             serde_json::from_str(response["result"]["content"][0]["text"].as_str().unwrap())
                 .unwrap()
         };
+        let tasks = tools
+            .iter()
+            .find(|tool| tool["name"] == "list_tasks")
+            .unwrap();
+        assert_eq!(
+            tasks["inputSchema"]["properties"]["subscribedOnly"]["type"],
+            "boolean"
+        );
+        for name in ["subscribe_task", "unsubscribe_task"] {
+            let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
+            assert_eq!(tool["inputSchema"], archive["inputSchema"]);
+        }
+        let subscribed = call(6, "subscribe_task", json!({"taskId":"worker"})).await;
+        assert_eq!(subscribed, json!({"taskId":"worker","subscribed":true}));
+
         let archived = call(2, "archive_task", json!({"taskId":"worker"})).await;
         assert_eq!(archived, json!({"taskId":"worker","archived":true}));
         assert!(state.task_store.get_archived("worker").unwrap().is_some());
@@ -2291,6 +2328,8 @@ mod tests {
         assert_eq!(restored, json!({"taskId":"worker","archived":false}));
         assert!(state.task_store.get_archived("worker").unwrap().is_none());
 
+        let following = call(7, "list_tasks", json!({"subscribedOnly":true})).await;
+        assert_eq!(following["tasks"], json!([]));
         let active = call(5, "list_tasks", json!({})).await;
         assert_eq!(active["tasks"].as_array().unwrap().len(), 1);
         assert_eq!(active["tasks"][0]["taskId"], "worker");
