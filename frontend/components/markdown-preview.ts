@@ -57,7 +57,17 @@ interface ScrollSurfaceRecord {
   scrollport: HTMLElement;
 }
 
-type Words = typeof import("@pierre/words/no-math");
+// The browser loads Words from the CDN. Only the browser tests install it.
+interface Words {
+  renderToHtml(
+    source: string,
+    options: {
+      cjk: boolean;
+      frontmatter: boolean;
+      allowedHtml: typeof RAW_HTML_TO_SANITIZE;
+    },
+  ): Uint8Array | [unknown, Uint8Array];
+}
 
 let wordsPromise: Promise<Words> | null = null;
 
