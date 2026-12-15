@@ -57,15 +57,7 @@ interface ScrollSurfaceRecord {
   scrollport: HTMLElement;
 }
 
-// The part of Words the preview uses. With `frontmatter` it answers the YAML
-// frontmatter's values, which the preview leaves out, and the HTML as bytes in
-// Words' memory, read before Words renders again.
-interface Words {
-  renderToHtml(
-    source: string,
-    options: typeof RENDER_OPTIONS,
-  ): [unknown, Uint8Array];
-}
+type Words = typeof import("@pierre/words/no-math");
 
 let wordsPromise: Promise<Words> | null = null;
 
@@ -84,6 +76,7 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
   ];
 
   private images: MarkdownImages | null = null;
+  private frontmatter = true;
   private pendingScroll: ScrollPosition | null = null;
   // Where the preview was last read while it was drawn. A preview taken off
   // the page reads 0, so it is kept as the person scrolls.
@@ -149,7 +142,30 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
         clipRoots: () => [this],
       })}
       class="markdown-preview-body"
+      @click=${this.followLink}
     >${content}</article>`;
+  }
+
+  // A dialog can outlive a route change within one Task or Bot. Let its
+  // owner dismiss it while the browser and App Shell follow the link.
+  private followLink(event: MouseEvent) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.shiftKey
+    ) {
+      return;
+    }
+    // sanitizeLink gives every external link a new browsing context.
+    if (
+      event.target instanceof Element &&
+      event.target.closest("a[href]:not([target])")
+    ) {
+      this.dispatchEvent(new Event("caffold:markdown-follow-link"));
+    }
   }
 
   override updated(changed: PropertyValues) {
@@ -167,6 +183,8 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
       preserveScroll?: boolean;
       scroll?: ScrollPosition | null;
       images?: MarkdownImages | null;
+      // Documents leave leading YAML to Source. Keep it in fragments.
+      frontmatter?: boolean;
     } = {},
   ) {
     const scroll = options.preserveScroll
@@ -174,6 +192,7 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
       : (options.scroll ?? null);
     this.markdown = `${markdown ?? ""}`;
     this.images = options.images ?? null;
+    this.frontmatter = options.frontmatter ?? true;
     this.pendingScroll = scroll;
     this.renderPending();
     this.startRender();
@@ -315,7 +334,11 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
     scroll: ScrollPosition | null,
   ) {
     try {
-      const content = await markdownContent(this.markdown, this.images);
+      const content = await markdownContent(
+        this.markdown,
+        this.images,
+        this.frontmatter,
+      );
       if (!this.acceptRender(renderToken)) {
         return;
       }
@@ -381,10 +404,17 @@ function collectScrollSurfaceRecords(root: Element): ScrollSurfaceRecord[] {
 async function markdownContent(
   markdown: string | undefined,
   images: MarkdownImages | null,
+  frontmatter: boolean,
 ) {
   const words = await loadWords();
   const source = `${markdown ?? ""}`.replace(/^[\u200B-\u200F\uFEFF]/, "");
-  const [, wordsHtml] = words.renderToHtml(source, RENDER_OPTIONS);
+  const result = words.renderToHtml(source, {
+    cjk: true,
+    frontmatter,
+    allowedHtml: RAW_HTML_TO_SANITIZE,
+  });
+  // Only the document form returns metadata alongside the HTML bytes.
+  const wordsHtml = Array.isArray(result) ? result[1] : result;
   const template = document.createElement("template");
   template.innerHTML = new TextDecoder().decode(wordsHtml);
   sanitizeChildren(template.content, images);
@@ -458,7 +488,7 @@ function sanitizeAttributes(element: Element) {
 
 function sanitizeLink(element: HTMLAnchorElement) {
   const href = `${element.getAttribute("href") ?? ""}`.trim();
-  if (parseLinkRoute(href)?.kind === "notes") {
+  if (parseLinkRoute(href)) {
     return;
   }
   if (!isExternalUrl(href)) {
@@ -556,14 +586,6 @@ const RAW_HTML_TO_SANITIZE: Readonly<Record<string, readonly string[]>> = {
   ol: ["start"],
   img: ["src", "alt", "title", "width", "height"],
 };
-
-// A document is finished, so unfinished syntax stays as written. Its leading
-// YAML frontmatter is left out; Source shows it.
-const RENDER_OPTIONS = {
-  cjk: true,
-  frontmatter: true,
-  allowedHtml: RAW_HTML_TO_SANITIZE,
-} as const;
 
 declare global {
   interface HTMLElementTagNameMap {

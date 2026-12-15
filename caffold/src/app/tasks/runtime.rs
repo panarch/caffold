@@ -35,6 +35,7 @@ mod agent_options;
 mod bridge;
 mod completion_push;
 mod prompt;
+mod schedules;
 mod server_requests;
 mod task_tools;
 mod worktree_continuation;
@@ -403,6 +404,7 @@ impl TaskRuntime {
     }
 
     pub(in crate::app::tasks) fn startup(&self) {
+        self.start_schedules();
         self.watch_claude();
         self.watch_grok();
         self.spawn_antigravity_bridge(self.shutdown.subscribe());

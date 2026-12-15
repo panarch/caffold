@@ -38,7 +38,22 @@ pub(crate) enum MembershipAction {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ScheduleCall {
+    Save {
+        replace: Option<String>,
+        name: String,
+        prompt: String,
+        dtstart: Option<String>,
+        rrule: Option<String>,
+    },
+    Cancel(String),
+    List,
+    Runs(Option<String>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum TaskManagementCall {
+    Schedule(ScheduleCall),
     ListSections,
     ListTasks {
         section_id: Option<String>,
@@ -75,6 +90,11 @@ pub(crate) enum TaskManagementCall {
 
 #[derive(Clone, Copy)]
 enum Tool {
+    CreateSchedule,
+    ReplaceSchedule,
+    CancelSchedule,
+    ListSchedules,
+    ListScheduleRuns,
     ListSections,
     ListTasks,
     GetTask,
@@ -172,6 +192,41 @@ const SPECS: &[Spec] = &[
 
 const BOT_SPECS: &[Spec] = &[
     Spec {
+        tool: Tool::CreateSchedule,
+        name: "create_schedule",
+        description: "Schedule this bot to receive a prompt. Check list_schedules first and after an interrupted response. Caffold submits once even when late. Delivery does not guarantee task completion.",
+        required: &["name", "prompt", "dtstart"],
+        optional: &["rrule"],
+    },
+    Spec {
+        tool: Tool::ListSchedules,
+        name: "list_schedules",
+        description: "List all remaining schedules for this bot including overdue prompts and their original timing.",
+        required: &[],
+        optional: &[],
+    },
+    Spec {
+        tool: Tool::ReplaceSchedule,
+        name: "replace_schedule",
+        description: "Replace a remaining schedule with a new ID. Omit both time fields to keep its remaining runs. Supply dtstart alone to change to one run or with rrule for new repetition. Past prompts remain in history.",
+        required: &["scheduleId", "name", "prompt"],
+        optional: &["dtstart", "rrule"],
+    },
+    Spec {
+        tool: Tool::CancelSchedule,
+        name: "cancel_schedule",
+        description: "End the remaining runs. Already submitted prompts, past prompts in history and Task subscriptions are preserved.",
+        required: &["scheduleId"],
+        optional: &[],
+    },
+    Spec {
+        tool: Tool::ListScheduleRuns,
+        name: "list_schedule_runs",
+        description: "Read the latest 20 submission attempts for this bot, including ended schedules. Pass nextCursor as cursor for older entries. Acceptance is independent of task results. Missing history cannot prove non-delivery.",
+        required: &[],
+        optional: &["cursor"],
+    },
+    Spec {
         tool: Tool::SetSubscription(true),
         name: "subscribe_task",
         description: "Follow one active regular Task. Caffold sends this bot an event when a turn completes or fails. Subscribe before sending work whose outcome you should track. Sending a prompt alone never changes subscriptions.",
@@ -232,6 +287,16 @@ impl Spec {
             .chain(self.optional)
             .map(|&key| {
                 let schema = match key {
+                    "dtstart" => json!({
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "First future minute in the requested time zone, e.g. TZID=Asia/Seoul:20261216T090000 or 20261216T000000Z. Must match rrule."
+                    }),
+                    "rrule" => json!({
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Omit for one run. One RFC 5545 rule, e.g. FREQ=DAILY;INTERVAL=3. Minute precision, no SECONDLY or BYSECOND. Use UTC for UNTIL. Use separate schedules for independent rules."
+                    }),
                     "muteCompletionPush" => json!({
                         "type": "boolean",
                         "description": "Set true to skip only the successful completion notification of a new turn started by this call. Omit or set false for normal delivery. Agent prompts keep a running turn’s policy. Direct user input in that turn restores normal delivery. Replies choose independently."
@@ -296,6 +361,33 @@ impl Spec {
             permission_mode: field("permissionMode"),
         };
         Ok(match self.tool {
+            Tool::CreateSchedule | Tool::ReplaceSchedule => {
+                let replace = matches!(self.tool, Tool::ReplaceSchedule)
+                    .then(|| required("scheduleId"))
+                    .transpose()?;
+                let dtstart = field("dtstart");
+                if dtstart.is_none() && (replace.is_none() || field("rrule").is_some()) {
+                    return Err("Specify dtstart for a new schedule or a new rrule.".into());
+                }
+                TaskManagementCall::Schedule(ScheduleCall::Save {
+                    replace,
+                    name: required("name")?,
+                    prompt: args
+                        .get("prompt")
+                        .and_then(Value::as_str)
+                        .ok_or("A schedule requires prompt.")?
+                        .to_owned(),
+                    dtstart,
+                    rrule: field("rrule"),
+                })
+            }
+            Tool::ListSchedules => TaskManagementCall::Schedule(ScheduleCall::List),
+            Tool::CancelSchedule => {
+                TaskManagementCall::Schedule(ScheduleCall::Cancel(required("scheduleId")?))
+            }
+            Tool::ListScheduleRuns => {
+                TaskManagementCall::Schedule(ScheduleCall::Runs(field("cursor")))
+            }
             Tool::ListSections => TaskManagementCall::ListSections,
             Tool::ListTasks => TaskManagementCall::ListTasks {
                 section_id: field("sectionId"),
@@ -353,6 +445,33 @@ impl Spec {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn schedule_arguments_are_strict_and_preserve_the_prompt() {
+        for (name, args) in [
+            ("create_schedule", json!({"name":"n","prompt":"x"})),
+            (
+                "create_schedule",
+                json!({"name":"n","dtstart":"t","prompt":" "}),
+            ),
+            (
+                "replace_schedule",
+                json!({"scheduleId":"s","name":"n","prompt":"x","rrule":"x"}),
+            ),
+            ("cancel_schedule", json!({"scheduleId":"s","botId":"b"})),
+            ("list_schedules", json!({"query":"!"})),
+            ("list_schedule_runs", json!({"cursor":false})),
+        ] {
+            assert!(task_management_call(name, &args).unwrap().is_err());
+        }
+        let args = json!({"scheduleId":"s","name":"n","prompt":"  ask\n"});
+        let call = task_management_call("replace_schedule", &args)
+            .unwrap()
+            .unwrap();
+        assert!(
+            matches!(call,TaskManagementCall::Schedule(ScheduleCall::Save{prompt,replace:Some(_),dtstart:None,rrule:None,..}) if prompt=="  ask\n")
+        );
+    }
 
     #[test]
     fn subscription_arguments_are_strict() {

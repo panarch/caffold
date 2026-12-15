@@ -102,6 +102,20 @@ opens in Preview when supported. The switch to Source appears only when
 both views are available. On a phone the file's Back returns to its row in
 the tree. File details and copied paths start inside Files.
 
+**Automation** opens a read-only list of [Bot schedules](../architecture/agent-runtimes.md#bot-schedules).
+Each row pairs every condition with its value and ends with the next run.
+Times follow the schedule's zone, shown here when it differs from the browser's.
+Open a row to see the full prompt and its zone. Ask the Bot in Conversation
+to create, replace or cancel a schedule.
+
+**Run history** remains available when the list is empty. It groups attempts
+by day in the browser's time zone, newest first. Collapsed rows mark only
+rejected and unconfirmed attempts. Expand any rows in place to compare the
+submission result, scheduled and attempted times, zone and original prompt.
+Scrolling loads older attempts. Reopening starts with the latest attempts.
+Both schedule details and expanded runs display the saved prompt as Markdown.
+Copy beside Prompt copies the full source, including its formatting.
+
 **Subscribed Tasks** beside Bot details shows the Tasks this Bot follows,
 grouped by Section. Looking at the list keeps unread completions marked.
 Select a row to open the Task. Caffold posts turn completions and failures
@@ -110,8 +124,9 @@ links to the Task. A direct report appears separately.
 
 Bot details opens the Bot's name, state, ID, and deletion controls. A prepared
 browser is available there too. A Bot has no project picker, Git, terminal,
-worktree or archive controls. Deleting an idle Bot removes its conversation
-and managed directory, including Files and attachments. Notes and delegated Tasks remain.
+worktree or archive controls. Deleting an idle Bot removes its schedules, run
+history, conversation and managed directory, including Files and attachments.
+Notes and delegated Tasks remain.
 
 A Bot can hand off conversation context to another agent. The new Bot reads
 the original conversation, summarizes it and waits. Existing requests still

@@ -770,6 +770,15 @@ Archiving or deleting a Task removes its subscriptions in the same transaction.
 Restoring it leaves it unsubscribed. Bot deletion removes just that Bot's
 pairs. Turn outcomes and names stay with the Task.
 
+Schema v22 adds two empty tables for [Bot schedules](agent-runtimes.md#bot-schedules).
+`bot_schedules` keeps the ID, owner, name, prompt and original `dtstart`
+and optional `rrule`. Only `next_run_at` changes. A null value ends the
+schedule. `bot_schedule_runs` stores an attempt ID, schedule ID, scheduled
+and attempted instants, result and optional reason. Instants are UTC
+milliseconds. Ended schedules retain the settings referenced by old runs.
+Deletion removes the Bot's runs and schedules in the Bot transaction.
+There is no time-based pruning or transfer to another Bot.
+
 While the store is being prepared, the HTTP server answers `GET /api/task-store/status`
 and the migration retry, and refuses every other request the Tasks app serves,
 agent status included, with 503 `task_store_migration_pending`, or

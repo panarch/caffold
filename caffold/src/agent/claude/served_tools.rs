@@ -310,6 +310,15 @@ mod tests {
         assert!(!tools.iter().any(|t| t["name"] == "archive_task"));
         assert!(!tools.iter().any(|t| t["name"] == "restore_task"));
         assert!(!tools.iter().any(|t| t["name"] == "subscribe_task"));
+        for name in [
+            "create_schedule",
+            "list_schedules",
+            "cancel_schedule",
+            "replace_schedule",
+            "list_schedule_runs",
+        ] {
+            assert!(!tools.iter().any(|t| t["name"] == name));
+        }
         assert!(!tools.iter().any(|t| t["name"] == "unsubscribe_task"));
         let list = tools.iter().find(|t| t["name"] == "list_tasks").unwrap();
         assert!(
@@ -339,6 +348,15 @@ mod tests {
         assert!(tools.iter().any(|t| t["name"] == "archive_task"));
         assert!(tools.iter().any(|t| t["name"] == "restore_task"));
         assert!(tools.iter().any(|t| t["name"] == "subscribe_task"));
+        for name in [
+            "create_schedule",
+            "list_schedules",
+            "cancel_schedule",
+            "replace_schedule",
+            "list_schedule_runs",
+        ] {
+            assert!(tools.iter().any(|t| t["name"] == name));
+        }
         assert!(tools.iter().any(|t| t["name"] == "unsubscribe_task"));
         let list = tools.iter().find(|t| t["name"] == "list_tasks").unwrap();
         assert!(
@@ -357,6 +375,30 @@ mod tests {
         let message =
             json!({"params": {"name": "rename_current_task", "arguments":{"name":"ignored"}}});
         assert!(tool_ask_for(ConversationRole::Bot, &message, "agent-4", &json!(4)).is_err());
+    }
+
+    #[test]
+    fn only_a_bot_can_schedule_through_claude() {
+        for (name, arguments) in [
+            (
+                "create_schedule",
+                json!({"name":"n","prompt":"p","dtstart":"20990101T000000Z"}),
+            ),
+            (
+                "replace_schedule",
+                json!({"scheduleId":"s","name":"n","prompt":"q"}),
+            ),
+            ("list_schedules", json!({})),
+            ("cancel_schedule", json!({"scheduleId":"s"})),
+            ("list_schedule_runs", json!({"cursor":"page"})),
+        ] {
+            let ask = json!({"params":{"name":name,"arguments":arguments}});
+            assert!(tool_ask_for(ConversationRole::Task, &ask, "t", &json!(1)).is_err());
+            let call = tool_ask_for(ConversationRole::Bot, &ask, "b", &json!(1)).unwrap();
+            assert!(
+                matches!(call.asked,AskedTool::ManageTask(ref command) if matches!(**command,TaskManagementCall::Schedule(_)))
+            );
+        }
     }
 
     #[test]

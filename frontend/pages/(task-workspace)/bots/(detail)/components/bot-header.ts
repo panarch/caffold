@@ -6,7 +6,12 @@ import {
   ActionHints,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
-import { type ActiveBot, type BotTaskList, deleteBot } from "#app/api.js";
+import {
+  type ActiveBot,
+  type BotScheduleList,
+  type BotTaskList,
+  deleteBot,
+} from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import {
   KeyboardContexts,
@@ -30,6 +35,8 @@ import {
   isTaskActivelyWorking,
   taskStatusView,
 } from "#app/pages/(task-workspace)/runtime-state.js";
+import "./bot-header/components/automation.js";
+import type { CaffoldBotAutomation } from "./bot-header/components/automation.js";
 import "./bot-header/components/subscribed-tasks.js";
 import type { CaffoldBotSubscribedTasks } from "./bot-header/components/subscribed-tasks.js";
 import { copy } from "./bot-header.locale.js";
@@ -56,6 +63,9 @@ export class CaffoldBotHeader extends CaffoldElement {
   @property({ type: Boolean }) accessor browserPrepared = false;
   @property({ attribute: false }) accessor subscribed: BotTaskList | null =
     null;
+  @property({ attribute: false }) accessor schedules: BotScheduleList | null =
+    null;
+  @property({ attribute: false }) accessor schedulesFailed = false;
   @property({ attribute: false }) accessor tasksFailed = false;
   @property({ attribute: false }) accessor taskBlockedTitle: string | null =
     null;
@@ -65,6 +75,7 @@ export class CaffoldBotHeader extends CaffoldElement {
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly views = new DrawnRef<CaffoldSegmentedControl>(this);
+  private readonly automation = new DrawnRef<CaffoldBotAutomation>(this);
   private readonly tasks = new DrawnRef<CaffoldBotSubscribedTasks>(this);
   private readonly trigger = new DrawnRef<HTMLButtonElement>(this);
   private readonly info = new DrawnRef<HTMLElement>(this);
@@ -80,6 +91,7 @@ export class CaffoldBotHeader extends CaffoldElement {
   }
 
   close() {
+    this.automation.value?.close();
     this.tasks.value?.close();
     this.hideInfo();
     this.dialog.value?.close(undefined, { focusOpener: false });
@@ -90,6 +102,7 @@ export class CaffoldBotHeader extends CaffoldElement {
   actionHintScope(pull: ActionHintPull) {
     return mergeActionHintScopes(
       this.hints.scope(pull),
+      this.automation.value?.actionHintScope(pull),
       this.tasks.value?.actionHintScope(pull),
       this.views.value?.actionHintScope({
         ...pull,
@@ -101,6 +114,7 @@ export class CaffoldBotHeader extends CaffoldElement {
 
   keyboardNavigationContexts(scopeId: string) {
     return mergeKeyboardNavigationContexts(
+      this.automation.value?.keyboardNavigationContexts(scopeId) ?? [],
       this.tasks.value?.keyboardNavigationContexts(scopeId) ?? [],
       this.keyboard.contexts({
         scopeId,
@@ -148,6 +162,12 @@ export class CaffoldBotHeader extends CaffoldElement {
         <h2 title=${title}><bdi>${title}</bdi></h2>
         <caffold-segmented-control ${drawn(this.views)}></caffold-segmented-control>
         <div class="tools">
+          <caffold-bot-automation
+            ${drawn(this.automation)}
+            .botId=${task.botId}
+            .list=${this.schedules}
+            .failed=${this.schedulesFailed}
+          ></caffold-bot-automation>
           <caffold-bot-subscribed-tasks
             ${drawn(this.tasks)}
             .botId=${task.botId}

@@ -193,6 +193,7 @@ export class CaffoldCurrentPlanDocumentDialog extends CaffoldElement {
         </div>
         <caffold-markdown-preview
           ${drawn(this.preview)}
+          @caffold:markdown-follow-link=${this.deactivate}
           ?hidden=${!this.previewShown}
         ></caffold-markdown-preview>
       </div>

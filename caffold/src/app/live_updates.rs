@@ -123,7 +123,8 @@ struct SubscriptionSnapshot {
     control_revision: u64,
     task_list: Option<ChannelSubscription>,
     bot_list: Option<ChannelSubscription>,
-    bot_task_list: Option<BotTaskListSubscription>,
+    bot_task_list: Option<BotDetailSubscription>,
+    bot_schedule_list: Option<BotDetailSubscription>,
     task_detail: Option<TaskDetailSubscription>,
     #[serde(default)]
     watches: Vec<WatchSubscription>,
@@ -147,6 +148,10 @@ impl SubscriptionSnapshot {
                 .as_ref()
                 .is_some_and(|subscription| subscription.generation == 0)
             || self
+                .bot_schedule_list
+                .as_ref()
+                .is_some_and(|subscription| subscription.generation == 0)
+            || self
                 .task_detail
                 .as_ref()
                 .is_some_and(|subscription| subscription.generation == 0)
@@ -166,6 +171,15 @@ impl SubscriptionSnapshot {
         }) {
             return Err(invalid_subscriptions(
                 "Bot Task list requires a canonical Bot ID",
+            ));
+        }
+        if self.bot_schedule_list.as_ref().is_some_and(|subscription| {
+            Uuid::parse_str(&subscription.bot_id)
+                .ok()
+                .is_none_or(|id| id.to_string() != subscription.bot_id)
+        }) {
+            return Err(invalid_subscriptions(
+                "Bot schedule list requires a canonical Bot ID",
             ));
         }
         if self.task_detail.as_ref().is_some_and(|subscription| {
@@ -201,7 +215,7 @@ struct ChannelSubscription {
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct BotTaskListSubscription {
+struct BotDetailSubscription {
     generation: u64,
     bot_id: String,
 }
@@ -234,13 +248,15 @@ struct LiveSession {
     control_revision: u64,
     desired_task_list: Option<ChannelSubscription>,
     desired_bot_list: Option<ChannelSubscription>,
-    desired_bot_task_list: Option<BotTaskListSubscription>,
+    desired_bot_task_list: Option<BotDetailSubscription>,
+    desired_bot_schedule_list: Option<BotDetailSubscription>,
     desired_task_detail: Option<TaskDetailSubscription>,
     desired_watches: HashMap<String, WatchSubscription>,
     channel_outputs: futures_util::stream::SelectAll<ChannelStream>,
     task_list: Option<ChannelTask>,
     bot_list: Option<ChannelTask>,
     bot_task_list: Option<ChannelTask>,
+    bot_schedule_list: Option<ChannelTask>,
     task_detail: Option<ChannelTask>,
     watches: HashMap<String, ChannelTask>,
 }
@@ -273,12 +289,14 @@ impl LiveSession {
             desired_task_list: None,
             desired_bot_list: None,
             desired_bot_task_list: None,
+            desired_bot_schedule_list: None,
             desired_task_detail: None,
             desired_watches: HashMap::new(),
             channel_outputs: futures_util::stream::SelectAll::new(),
             task_list: None,
             bot_list: None,
             bot_task_list: None,
+            bot_schedule_list: None,
             task_detail: None,
             watches: HashMap::new(),
         }
@@ -354,6 +372,18 @@ impl LiveSession {
                 ))
             });
             self.desired_bot_task_list = subscriptions.bot_task_list;
+        }
+        if subscriptions.bot_schedule_list != self.desired_bot_schedule_list {
+            self.bot_schedule_list = subscriptions
+                .bot_schedule_list
+                .as_ref()
+                .map(|subscription| {
+                    self.spawn(spawn_bot_schedule_list(
+                        self.task_source.clone(),
+                        subscription.clone(),
+                    ))
+                });
+            self.desired_bot_schedule_list = subscriptions.bot_schedule_list;
         }
         if subscriptions.task_detail != self.desired_task_detail {
             self.task_detail = subscriptions.task_detail.as_ref().map(|subscription| {
@@ -440,7 +470,7 @@ fn spawn_bot_list(source: TaskLiveSource, generation: u64) -> SpawnedChannel {
 
 fn spawn_bot_task_list(
     source: TaskLiveSource,
-    subscription: BotTaskListSubscription,
+    subscription: BotDetailSubscription,
 ) -> SpawnedChannel {
     spawn_channel(move |messages| async move {
         let generation = subscription.generation;
@@ -455,6 +485,29 @@ fn spawn_bot_task_list(
             generation,
             "bot-task-list",
             "Bot Task list updates stopped.",
+            events,
+        )
+        .await
+    })
+}
+
+fn spawn_bot_schedule_list(
+    source: TaskLiveSource,
+    subscription: BotDetailSubscription,
+) -> SpawnedChannel {
+    spawn_channel(move |messages| async move {
+        let generation = subscription.generation;
+        send_frame(
+            &messages,
+            channel_open_frame("bot-schedule-list", None, generation),
+        )
+        .await?;
+        let events = Box::pin(source.bot_schedule_list(subscription.bot_id));
+        forward_list(
+            &messages,
+            generation,
+            "bot-schedule-list",
+            "Bot schedule list updates stopped.",
             events,
         )
         .await
@@ -1024,6 +1077,7 @@ mod tests {
                             "taskList": null,
                             "botList": {"generation": 3},
                             "botTaskList": {"generation": 4, "botId": Uuid::now_v7()},
+                            "botScheduleList":{"generation":5,"botId":Uuid::now_v7()},
                             "taskDetail": null,
                             "watches": [
                                 {
@@ -1075,8 +1129,10 @@ mod tests {
         let mut open_watches = HashSet::new();
         let mut received_bots = false;
         let mut missing_bot = false;
+        let mut missing_schedule_bot = false;
         tokio::time::timeout(Duration::from_secs(5), async {
-            while open_watches.len() < 2 || !received_bots || !missing_bot {
+            while open_watches.len() < 2 || !received_bots || !missing_bot || !missing_schedule_bot
+            {
                 let frame = body.next().await.expect("gateway remains open").unwrap();
                 let frame = std::str::from_utf8(&frame).unwrap();
                 let Some(payload) = frame
@@ -1097,6 +1153,10 @@ mod tests {
                 if payload["channel"] == "bot-task-list" && payload["type"] == "channel-error" {
                     assert_eq!(payload["generation"], 4);
                     missing_bot = true;
+                }
+                if payload["channel"] == "bot-schedule-list" && payload["type"] == "channel-error" {
+                    assert_eq!(payload["generation"], 5);
+                    missing_schedule_bot = true;
                 }
             }
         })
@@ -1213,7 +1273,11 @@ mod tests {
             control_revision: 4,
             task_list: Some(ChannelSubscription { generation: 2 }),
             bot_list: None,
-            bot_task_list: Some(BotTaskListSubscription {
+            bot_schedule_list: Some(BotDetailSubscription {
+                generation: 6,
+                bot_id: Uuid::now_v7().to_string(),
+            }),
+            bot_task_list: Some(BotDetailSubscription {
                 generation: 5,
                 bot_id: Uuid::now_v7().to_string(),
             }),
@@ -1245,6 +1309,12 @@ mod tests {
         invalid.bot_task_list.as_mut().unwrap().generation = 0;
         assert!(invalid.validate().is_err());
         invalid = valid.clone();
+        invalid.bot_schedule_list.as_mut().unwrap().generation = 0;
+        assert!(invalid.validate().is_err());
+        invalid = valid.clone();
+        invalid.bot_schedule_list.as_mut().unwrap().bot_id = "bad-id".into();
+        assert!(invalid.validate().is_err());
+        invalid = valid.clone();
         invalid.task_detail.as_mut().unwrap().task_id.clear();
         assert!(invalid.validate().is_err());
         invalid = valid.clone();
@@ -1266,6 +1336,7 @@ mod tests {
             task_list: None,
             bot_list: None,
             bot_task_list: None,
+            bot_schedule_list: None,
             task_detail: None,
             watches: vec![
                 WatchSubscription {
@@ -1286,7 +1357,8 @@ mod tests {
             control_revision: 6,
             task_list: None,
             bot_list: None,
-            bot_task_list: Some(BotTaskListSubscription {
+            bot_schedule_list: None,
+            bot_task_list: Some(BotDetailSubscription {
                 generation: 5,
                 bot_id: Uuid::now_v7().to_string(),
             }),
@@ -1311,6 +1383,7 @@ mod tests {
             task_list: None,
             bot_list: None,
             bot_task_list: None,
+            bot_schedule_list: None,
             task_detail: None,
             watches: (0..=MAX_WATCH_SUBSCRIPTIONS)
                 .map(|index| WatchSubscription {

@@ -59,6 +59,14 @@ pub(in crate::app::tasks) enum SentByAgent {
         task_path: String,
         kind: TaskTurnKind,
     },
+    #[serde(rename_all = "camelCase")]
+    SchedulePrompt {
+        schedule_id: String,
+        name: String,
+        scheduled_at: String,
+        attempted_at: String,
+        time_zone: String,
+    },
     /// The request an agent left for its Task to carry on with once Caffold
     /// moved it into a managed worktree.
     WorktreeContinuation { instruction: String },
@@ -140,6 +148,20 @@ impl SentByAgent {
                     },
                 ),
             ],
+            Self::SchedulePrompt {
+                schedule_id,
+                name,
+                scheduled_at,
+                attempted_at,
+                time_zone,
+            } => vec![
+                ("type", "schedule-prompt"),
+                ("scheduleId", schedule_id),
+                ("name", name),
+                ("scheduledAt", scheduled_at),
+                ("attemptedAt", attempted_at),
+                ("timeZone", time_zone),
+            ],
             Self::BrowserSecretResult { request_id, status } => vec![
                 ("type", "browser-secret-result"),
                 ("requestId", request_id),
@@ -164,6 +186,25 @@ impl SentByAgent {
                 request_id: fields.remove("requestId")?,
                 reply_to: fields.remove("replyTo"),
             }),
+            "schedule-prompt" => {
+                let schedule_id = fields.remove("scheduleId")?;
+                let name = fields.remove("name")?;
+                let time_zone = fields.remove("timeZone")?;
+                let scheduled_at = fields.remove("scheduledAt")?;
+                let attempted_at = fields.remove("attemptedAt")?;
+                if schedule_id.is_empty() || name.trim().is_empty() || time_zone.is_empty() {
+                    return None;
+                }
+                chrono::DateTime::parse_from_rfc3339(&scheduled_at).ok()?;
+                chrono::DateTime::parse_from_rfc3339(&attempted_at).ok()?;
+                Some(Self::SchedulePrompt {
+                    schedule_id,
+                    name,
+                    scheduled_at,
+                    attempted_at,
+                    time_zone,
+                })
+            }
             "task-turn-event" => {
                 let task_id = fields.remove("taskId")?;
                 let path = task_path(&task_id);
@@ -319,6 +360,29 @@ mod tests {
     /// A block holding these key lines, followed by a message.
     fn block(lines: &[&str]) -> String {
         format!("```caffold\n{}\n```\n\nBody", lines.join("\n"))
+    }
+
+    #[test]
+    fn scheduled_prompts_need_both_instants_and_a_named_source() {
+        let prompt = SentByAgent::SchedulePrompt {
+            schedule_id: "id".into(),
+            name: "daily".into(),
+            time_zone: "UTC".into(),
+            scheduled_at: "2026-12-15T09:00:00Z".into(),
+            attempted_at: "2026-12-15T09:03:00Z".into(),
+        }
+        .prompt("Read me");
+        assert_eq!(SentPrompt::read(&prompt).unwrap().body, "Read me");
+        for value in [
+            "daily",
+            "UTC",
+            "09:00",
+            "09:03",
+            "attemptedAt",
+            "scheduleId",
+        ] {
+            assert!(SentPrompt::read(&prompt.replace(value, "")).is_none());
+        }
     }
 
     #[test]

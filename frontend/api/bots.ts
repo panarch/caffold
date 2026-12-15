@@ -58,3 +58,58 @@ export function deleteBot(id: string) {
     { method: "DELETE" },
   );
 }
+
+export type ScheduleWeekday = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
+
+export interface ScheduleRecurrence {
+  frequency: "minutely" | "hourly" | "daily" | "weekly" | "monthly" | "yearly";
+  interval: number;
+  times?: string[];
+  weekStart?: ScheduleWeekday;
+  weekdays?: { day: ScheduleWeekday; ordinal?: number | null }[];
+  months?: number[];
+  monthDays?: number[];
+  yearDays?: number[];
+  weekNumbers?: number[];
+  setPositions?: number[];
+  hours?: number[];
+  minutes?: number[];
+  count?: number;
+  until?: string;
+}
+
+export interface BotSchedule {
+  scheduleId: string;
+  name: string;
+  prompt: string;
+  startLocal: string;
+  timeZone: string;
+  recurrence: ScheduleRecurrence | null;
+}
+
+export interface BotScheduleList {
+  botId: string;
+  schedules: (BotSchedule & { nextRunAt: string })[];
+}
+
+export interface ScheduleRun {
+  runId: string;
+  schedule: BotSchedule;
+  scheduledAt: string;
+  attemptedAt: string;
+  result: "accepted" | "rejected" | "unconfirmed";
+  reason: string | null;
+}
+
+export function getScheduleRuns(
+  id: string,
+  cursor: string | null,
+  signal: AbortSignal,
+) {
+  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+  return requestJson<{ runs: ScheduleRun[]; nextCursor: string | null }>(
+    `/api/bots/${encodeURIComponent(id)}/schedule-runs${query}`,
+    {},
+    { signal, timeoutMs: SLOW_LINK_TIMEOUT_MS },
+  );
+}

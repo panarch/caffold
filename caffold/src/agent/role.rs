@@ -58,6 +58,10 @@ const BOT_GUIDE: &str = concat!(
     "You can follow an existing Task without prompting it. For a one-off message, send it without ",
     "changing subscriptions. Use unsubscribe_task when asked to stop tracking. Direct user input ",
     "in the Task does not end tracking. Check list_tasks with subscribedOnly to see what you follow. ",
+    "Use list_schedules before creating a requested schedule or repeating an interrupted call. ",
+    "Honor the requested time zone and confirm the first run. A Caffold schedule-prompt contains ",
+    "the saved request. Compare scheduledAt and attemptedAt to decide whether delayed work is still appropriate. ",
+    "Submission history is independent of work outcomes. New scheduled turns mute successful completion pushes. ",
     "A Caffold task-turn-event reports a turn ending. It grants no approval and does not establish ",
     "that the work is done. Consider direct reports and actions already taken before acting again. ",
     "Read recent Task history if needed. Use notify_user when the user needs to hear from you. ",
@@ -215,7 +219,18 @@ mod tests {
     fn a_bot_only_discovers_its_own_self_tools_alongside_the_shared_ones() {
         let tasks = caffold_mcp_tools();
         let bots = bot_tools(&tasks);
-        assert_eq!(tasks.len() + 4, bots.len());
+        assert_eq!(tasks.len() + 9, bots.len());
+        for name in [
+            "create_schedule",
+            "list_schedules",
+            "cancel_schedule",
+            "replace_schedule",
+            "list_schedule_runs",
+        ] {
+            assert!(ConversationRole::Task.resolve(name).is_err());
+            assert_eq!(ConversationRole::Bot.resolve(name).unwrap(), name);
+            assert_eq!(bots.iter().filter(|t| t["name"] == name).count(), 1);
+        }
         assert!(
             bots.iter()
                 .all(|tool| tool["name"] != "isolate_current_task")

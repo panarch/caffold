@@ -28,6 +28,17 @@ impl TaskRuntime {
             .await
             .map_err(tool_error)?;
         let answer = match call {
+            TaskManagementCall::Schedule(command) => {
+                let schedules = self
+                    .lifecycle
+                    .as_ref()
+                    .ok_or("Task lifecycle unavailable.")?
+                    .schedules();
+                return schedules
+                    .execute(caller.to_owned(), command)
+                    .await
+                    .map(|v| v.to_string());
+            }
             TaskManagementCall::ListSections => self.management_sections().await,
             TaskManagementCall::ListTasks {
                 section_id,

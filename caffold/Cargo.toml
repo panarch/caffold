@@ -64,6 +64,7 @@ hound = "3.5.1"
 libc = "0.2.186"
 lzma-rust2 = { version = "0.16", default-features = false, features = ["std", "xz"] }
 notify = "8.2.0"
+occur = "=0.2.1"
 percent-encoding = "2.3.2"
 png = "0.18.1"
 pulldown-cmark = { version = "0.13.4", default-features = false }

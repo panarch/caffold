@@ -1,3 +1,4 @@
+mod bot_schedules;
 mod bot_tasks;
 
 use std::pin::Pin;
@@ -185,6 +186,7 @@ pub(super) enum TaskListUpdate {
 pub(super) struct TaskListEvents {
     bots: watch::Sender<()>,
     bot_tasks: watch::Sender<()>,
+    bot_schedules: watch::Sender<()>,
     removals: broadcast::Sender<TaskListRemoval>,
     updates: broadcast::Sender<TaskListUpdate>,
     #[cfg(test)]
@@ -198,6 +200,7 @@ impl TaskListEvents {
         Self {
             bots: watch::channel(()).0,
             bot_tasks: watch::channel(()).0,
+            bot_schedules: watch::channel(()).0,
             removals,
             updates,
             #[cfg(test)]
@@ -220,6 +223,11 @@ impl TaskListEvents {
             reason: "deleted",
         });
         self.refresh_bots();
+        self.refresh_bot_schedules();
+    }
+
+    pub(super) fn refresh_bot_schedules(&self) {
+        self.bot_schedules.send_replace(());
     }
 
     pub(super) fn refresh_bots(&self) {

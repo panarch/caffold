@@ -63,6 +63,10 @@ Check **Subscribed Tasks** in the Bot header to see what it follows.
 Ask the Bot to stop following a Task when you're done. Archiving a Task ends
 all subscriptions. If you restore it, ask the Bot to subscribe again.
 
+Ask the Bot "Check for CLI releases every Monday at 9 am in Seoul and
+notify me if anything changed." To change or cancel the schedule, ask
+the Bot in the same conversation.
+
 If you want a file handy later, ask the Bot to put it in **Files**. For
 example, attach a ticket and say "Keep this PDF in Files under Tickets."
 At the entrance, open that Bot, choose **Files**, and tap the ticket to
@@ -76,9 +80,9 @@ You can read and correct what Bots remember there.
 
 Continuing with another agent creates a new Bot that summarizes the conversation
 and waits for your instructions. Replies to earlier requests still go to the
-original Bot, which keeps its subscriptions. Deleting a Bot removes its
-subscriptions, conversation, attachments and Files.
-Shared Notes and the Tasks it started stay on the host.
+original Bot, which keeps its subscriptions and schedules. Deleting a Bot
+removes its subscriptions, schedules, run history, conversation, attachments
+and Files. Shared Notes and the Tasks it started stay on the host.
 
 ## Ask the agent to make changes
 

@@ -50,12 +50,17 @@ export {
 } from "./api/agents.js";
 export {
   type ActiveBot,
+  type BotSchedule,
+  type BotScheduleList,
   type BotTaskList,
   createBot,
   deleteBot,
   getBotFilesRoot,
   getBots,
+  getScheduleRuns,
   reorderBot,
+  type ScheduleRun,
+  type ScheduleWeekday,
 } from "./api/bots.js";
 export {
   getDecisionModelSettings,

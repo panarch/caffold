@@ -76,7 +76,8 @@ Accepting a [worktree follow-up](worktree-lifecycle.md) adds the preparation
 turn to the set. Canceling the follow-up or failing to start it does not
 restore the notice. A [prompt tool](agent-runtimes.md#working-with-other-tasks-on-the-host)
 can also mute a new turn. A [Task update](agent-runtimes.md#bot-subscriptions-to-tasks)
-that starts or queues a Bot turn mutes its successful completion by default.
+or [scheduled prompt](agent-runtimes.md#bot-schedules) that starts or queues
+a Bot turn mutes its successful completion by default.
 The runtime takes the exact ID from the driver's start or queue receipt under
 the recipient's mutation lock. An accepted Composer message steering the
 same turn clears its mute regardless of how the turn began. Agent steering

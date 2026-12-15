@@ -5,16 +5,20 @@ use crate::{
     agent::{AgentError, ThreadStatus, TurnOptions},
     app::{
         error::ApiError,
-        tasks::{TaskState, bots, bots::ActiveBot, lifecycle::CreateTask, presence::active_record},
+        tasks::{
+            TaskState, bots, bots::ActiveBot, lifecycle::CreateTask, presence::active_record,
+            schedules,
+        },
     },
     task_store::TaskStoreError,
 };
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     routing::{delete, get, post},
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use uuid::Uuid;
 
 pub(super) fn routes() -> Router<TaskState> {
@@ -23,6 +27,7 @@ pub(super) fn routes() -> Router<TaskState> {
         .route("/api/bots/{id}", delete(remove))
         .route("/api/bots/{id}/reorder", post(reorder))
         .route("/api/bots/{id}/files-root", get(files_root))
+        .route("/api/bots/{id}/schedule-runs", get(schedule_runs))
 }
 
 async fn list(State(state): State<TaskState>) -> Result<Json<Vec<ActiveBot>>, ApiError> {
@@ -142,6 +147,9 @@ async fn remove(
         let target = id.clone();
         tokio::task::spawn_blocking(move || {
             store.transaction(|t| {
+                let ids = t.schedule_ids(&bot_id)?;
+                t.remove_schedule_runs(&ids)?;
+                t.remove_bot_schedules(&bot_id)?;
                 if !t.delete_bot(&bot_id)? || !t.delete_active_managed_task(&target)? {
                     return Err(TaskStoreError::InvalidRow("managed_bots.task_id"));
                 }
@@ -210,6 +218,24 @@ async fn files_root(
     }))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RunPage {
+    cursor: Option<String>,
+}
+
+async fn schedule_runs(
+    State(state): State<TaskState>,
+    Path(id): Path<String>,
+    Query(page): Query<RunPage>,
+) -> Result<Json<Value>, ApiError> {
+    let store = state.task_store;
+    tokio::task::spawn_blocking(move || schedules::history(&store, &id, page.cursor.as_deref()))
+        .await
+        .map_err(internal)?
+        .map(Json)
+}
+
 fn internal(error: impl std::fmt::Display) -> ApiError {
     ApiError::Internal(error.to_string())
 }
@@ -222,7 +248,7 @@ mod tests {
         agent::codex::{CodexThreadClient, CodexThreadError, MockCodexResponse},
         app::tasks::{active_list, test_support::task_state_with_codex_client},
         fs::RootedFs,
-        task_store::{ManagedTask, RunBy, TaskStore},
+        task_store::{BotSchedule, BotScheduleRun, ManagedTask, RunBy, TaskStore},
     };
     use axum::{body::Body, http::HeaderMap};
     use serde_json::{Value, json};
@@ -454,8 +480,47 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+        let schedule = BotSchedule {
+            schedule_id: "s".into(),
+            bot_id: bot_id.clone(),
+            name: "n".into(),
+            prompt: "original".into(),
+            dtstart: "20261216T090000Z".into(),
+            rrule: None,
+            next_run_at: None,
+        };
+        let mut receipt = BotScheduleRun {
+            run_id: Uuid::now_v7().to_string(),
+            schedule_id: "s".into(),
+            scheduled_at: 1,
+            attempted_at: 2,
+            result: "rejected".into(),
+            reason: Some("The bot's managed directory is unavailable.".into()),
+        };
+        state
+            .task_store
+            .transaction(|t| t.insert_schedule(&schedule))
+            .unwrap();
+        state
+            .lifecycle
+            .schedules()
+            .record(&bot_id, &receipt)
+            .unwrap();
         let result = remove(State(state.clone()), Path(bot_id.clone())).await;
         assert!(result.is_err());
+        let page = schedule_runs(
+            State(state.clone()),
+            Path(bot_id.clone()),
+            Query(RunPage { cursor: None }),
+        )
+        .await
+        .unwrap()
+        .0;
+        assert_eq!(page["runs"][0]["schedule"]["prompt"], "original");
+        assert_eq!(
+            page["runs"][0]["reason"],
+            "The bot's managed directory is unavailable."
+        );
         assert!(dir.is_dir());
         assert!(
             state
@@ -471,6 +536,20 @@ mod tests {
 
         let _ = remove(State(state.clone()), Path(bot_id.clone()))
             .await
+            .unwrap();
+        receipt.run_id = Uuid::now_v7().to_string();
+        state
+            .lifecycle
+            .schedules()
+            .record(&bot_id, &receipt)
+            .unwrap();
+        state
+            .task_store
+            .read(|t| {
+                assert!(t.schedule("s")?.is_none());
+                assert!(t.schedule_runs(&["s".into()], None, 20)?.is_empty());
+                Ok(())
+            })
             .unwrap();
         assert!(!dir.exists());
         assert!(

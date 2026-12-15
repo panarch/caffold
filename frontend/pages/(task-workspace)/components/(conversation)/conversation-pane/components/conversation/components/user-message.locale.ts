@@ -1,6 +1,20 @@
 import type { Messages } from "#app/localization.js";
 
 export const copy = {
+  scheduledRequest: {
+    en: "Caffold scheduled prompt",
+    ko: "Caffold 예약 요청",
+    ja: "Caffold の予約リクエスト",
+    es: "Solicitud programada de Caffold",
+    "zh-Hans": "Caffold 定时请求",
+    "zh-Hant": "Caffold 排程請求",
+    pt: "Pedido agendado do Caffold",
+    fr: "Demande planifiée de Caffold",
+    de: "Geplante Caffold-Anfrage",
+    it: "Richiesta pianificata di Caffold",
+    ru: "Запланированный запрос Caffold",
+    ar: "طلب مجدول من Caffold",
+  },
   turnCompleted: {
     en: "A turn finished.",
     ko: "한 턴이 끝났습니다.",

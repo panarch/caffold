@@ -21,6 +21,7 @@ use super::{
     events::now_ms,
     live::TaskListEvents,
     projection::{resolve_conversation_cwd, task_activity_ms, task_record_from_conversation},
+    schedules::Schedules,
     workspace_access::WorkspaceAccess,
     worktrees::{
         ArchiveOutcome, IsolateOutcome, ManagedWorktreeError, ManagedWorktrees, RestoreOutcome,
@@ -122,6 +123,10 @@ pub(in crate::app::tasks) struct TaskLifecycle {
 }
 
 impl TaskLifecycle {
+    pub(super) fn schedules(&self) -> Schedules {
+        Schedules::new(self.store.clone(), self.list_events.clone())
+    }
+
     pub(in crate::app::tasks) fn managed_root(&self) -> &Path {
         self.worktrees.root()
     }

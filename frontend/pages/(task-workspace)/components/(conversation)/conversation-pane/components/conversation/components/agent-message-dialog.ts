@@ -8,7 +8,7 @@ import {
 } from "#app/action-hints.js";
 import { getTaskReference, type TaskReference } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import { directionalValue, message } from "#app/localization.js";
+import { directionalValue, displayLocale, message } from "#app/localization.js";
 import { mergeScrollSurfaceScopes, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./agent-message-dialog.locale.js";
@@ -119,19 +119,11 @@ export class CaffoldAgentMessageDialog extends CaffoldElement {
   }
 
   override render() {
-    const sentByAgent = this.agentMessage?.sentByAgent;
-    const isBrowser = sentByAgent?.type === "browser-secret-result";
-    const isEvent = sentByAgent?.type === "task-turn-event";
-    const heading = message(
-      isEvent
-        ? copy.taskEvent
-        : isBrowser
-          ? copy.resultTitle
-          : copy.agentMessage,
-    );
-    const time = this.agentMessage?.time ?? "";
+    const { sentByAgent, body, time } = this.agentMessage ?? {};
+    let heading = message(copy.agentMessage);
     let subheading = "";
     let details: unknown = nothing;
+
     if (sentByAgent?.type === "task-prompt") {
       const { requestId, replyTo } = sentByAgent;
       const botId = "fromBotId" in sentByAgent ? sentByAgent.fromBotId : null;
@@ -174,12 +166,49 @@ export class CaffoldAgentMessageDialog extends CaffoldElement {
             </div>`
             : nothing
         }`;
-    } else if (isEvent) {
+    } else if (sentByAgent?.type === "schedule-prompt") {
+      heading = message(copy.scheduledRequest);
+      const { name, scheduledAt, attemptedAt, timeZone } = sentByAgent;
+      const timestamp = (iso: string) => {
+        try {
+          return new Intl.DateTimeFormat(displayLocale(), {
+            timeZone,
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hourCycle: "h23",
+          }).format(new Date(iso));
+        } catch {
+          return iso;
+        }
+      };
+      details = html`<div data-agent-message-field="schedule">
+          <dt>${message(copy.schedule)}</dt>
+          <dd><bdi>${name}</bdi></dd>
+        </div>
+        <div data-agent-message-field="scheduled-at">
+          <dt>${message(copy.scheduledAt)}</dt>
+          <dd><time datetime=${scheduledAt}>${timestamp(scheduledAt)}</time></dd>
+        </div>
+        <div data-agent-message-field="attempted-at">
+          <dt>${message(copy.attemptedAt)}</dt>
+          <dd><time datetime=${attemptedAt}>${timestamp(attemptedAt)}</time></dd>
+        </div>
+        <div data-agent-message-field="time-zone">
+          <dt>${message(copy.zone)}</dt>
+          <dd><code dir="ltr">${timeZone}</code></dd>
+        </div>`;
+    } else if (sentByAgent?.type === "task-turn-event") {
+      heading = message(copy.taskEvent);
       details = html`<div data-agent-message-field="subscribed-task">
         <dt>${message(copy.subscribedTask)}</dt>
         <dd><bdi>${sentByAgent.title || sentByAgent.taskId}</bdi></dd>
       </div>`;
     } else if (sentByAgent?.type === "browser-secret-result") {
+      heading = message(copy.resultTitle);
       details = html`<div data-agent-message-field="request-id">
         <dt>${message(copy.requestId)}</dt>
         <dd><code dir="ltr">${sentByAgent.requestId}</code></dd>
@@ -191,16 +220,27 @@ export class CaffoldAgentMessageDialog extends CaffoldElement {
         <dd dir="auto">${sentByAgent.instruction}</dd>
       </div>`;
     }
-    const original =
-      isBrowser || isEvent
-        ? [sentByAgent.header, this.agentMessage?.body].join("\n\n")
-        : sentByAgent?.header;
+
+    const showOriginal = body !== undefined;
+    const originalTitle = message(
+      showOriginal ? copy.original : copy.receivedHeader,
+    );
+    const original = showOriginal
+      ? [sentByAgent?.header, body].join("\n\n")
+      : sentByAgent?.header;
+    const received = time
+      ? html`<div data-agent-message-field="received">
+          <dt>${message(copy.received)}</dt>
+          <dd><time>${time}</time></dd>
+        </div>`
+      : nothing;
+
     return html`<caffold-content-dialog
       ${drawn(this.content)}
       fit-content
       .heading=${heading}
       .subheading=${subheading}
-      .closeLabel=${message(isBrowser || isEvent ? copy.close : copy.closeAgentMessage)}
+      .closeLabel=${message(showOriginal ? copy.close : copy.closeAgentMessage)}
       .keyboardId=${
         this.taskId
           ? `task-agent-message:${encodeURIComponent(this.taskId)}`
@@ -219,20 +259,13 @@ export class CaffoldAgentMessageDialog extends CaffoldElement {
         sentByAgent
           ? html`<dl class="task-agent-message-dialog-details">
                 ${details}
-                ${
-                  time
-                    ? html`<div data-agent-message-field="received">
-                      <dt>${message(copy.received)}</dt>
-                      <dd><time>${time}</time></dd>
-                    </div>`
-                    : nothing
-                }
+                ${received}
               </dl>
               <section
                 class="task-agent-message-dialog-section"
                 aria-labelledby="task-agent-message-header-title"
               >
-                <h3 id="task-agent-message-header-title">${message(isBrowser || isEvent ? copy.original : copy.receivedHeader)}</h3>
+                <h3 id="task-agent-message-header-title">${originalTitle}</h3>
                 ${keyed(
                   this.openings,
                   html`<caffold-code-block
