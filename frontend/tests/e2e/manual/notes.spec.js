@@ -49,7 +49,11 @@ for (const theme of ["light", "dark"]) {
       await expect(page).toHaveURL(`/notes/${MANUAL_NOTE_ID}?beside=note-release-checklist`);
       await expect(primary.getByRole("button", { name: /choose another note/ })).toBeVisible();
       await expect(secondary.getByRole("button", { name: "Close side by side" })).toBeVisible();
-      await expect(page.locator("caffold-task-workspace-navigation")).toBeVisible();
+
+      const navigation = page.locator("caffold-task-workspace-navigation");
+      await expect(navigation).toBeVisible();
+      await expect(navigation.getByRole("button")).toHaveText(["Bots", "Tasks", "Notes", "Settings"]);
+
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await captureReviewScreenshot(page, testInfo, `notes-side-by-side-${theme}`);
     });

@@ -276,16 +276,17 @@ test("Note details keeps compact paint, touch targets and native keyboard disclo
   await captureReviewScreenshot(page, testInfo, "notes-compact-button");
 });
 
-test("the Notes tab sits between Bots and Settings and reads the server's empty store", { tag: "@server-steady" }, async ({
+test("opening the Notes tab reads the server's empty store", { tag: "@server-steady" }, async ({
   page,
 }) => {
   await page.goto("/");
-  const tabs = page.locator("caffold-task-workspace-navigation button[data-workspace-mode]");
-  await expect(tabs).toHaveText(["Tasks", "Bots", "Notes", "Settings"]);
+  const navigation = page.locator("caffold-task-workspace-navigation");
+  const notes = navigation.getByRole("button", { name: "Notes", exact: true });
 
-  await tabs.nth(2).click();
+  await notes.click();
   await expect(page).toHaveURL(/\/notes$/);
-  await expect(tabs.nth(2)).toHaveAttribute("aria-current", "");
+  await expect(notes).toHaveAttribute("aria-current", "");
+
   await expect(notesNavigator(page).locator(".notes-navigator-message"))
     .toHaveText("No notes yet. Ask an agent in a Task to save one.");
   await expect(notesNavigator(page).locator("caffold-file-tree")).toBeHidden();
@@ -1343,10 +1344,11 @@ test("coming back to Notes reads the top and every opened directory again", { ta
   await page.goto("/notes");
   await treeEntry(page, "Projects").click();
   await expect(treeEntry(page, "Decisions")).toBeVisible();
-  const tabs = page.locator("caffold-task-workspace-navigation button[data-workspace-mode]");
 
-  await tabs.nth(0).click();
+  const tabs = page.locator("caffold-task-workspace-navigation");
+  await tabs.getByRole("button", { name: "Tasks", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
+
   tree = {
     directories: TREE.directories,
     notes: [
@@ -1356,8 +1358,8 @@ test("coming back to Notes reads the top and every opened directory again", { ta
     ],
   };
   const readsBefore = requests.levels.length;
-  await tabs.nth(2).click();
 
+  await tabs.getByRole("button", { name: "Notes", exact: true }).click();
   await expect(page).toHaveURL(/\/notes$/);
   await expect(treeEntry(page, "Added by an agent")).toBeVisible();
   await expect(treeEntry(page, "Plan added by an agent")).toBeVisible();

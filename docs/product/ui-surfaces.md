@@ -8,8 +8,8 @@ the stable context for local work.
 
 The Task workspace is the only routed application workspace. It contains the
 Task navigator, Global New, Task/Section Detail, Bots, Notes, and Settings. The
-workspace navigation switches among Tasks, Bots, Notes, and Settings. Each returns to
-the screen it last showed. From the Tasks, Bots, Notes, or Settings list, system
+workspace tabs show Bots, Tasks, Notes, and Settings in that order. Each returns
+to the screen it last showed. From the Tasks, Bots, Notes, or Settings list, system
 Back leaves Caffold in one action. From a Conversation, browser and system
 Back return to the corresponding list, and Forward restores that Conversation. Other
 details opened by a link keep the screen containing the link as their browser
