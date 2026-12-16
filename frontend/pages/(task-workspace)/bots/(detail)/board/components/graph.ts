@@ -293,7 +293,8 @@ export class CaffoldIssueGraph extends CaffoldElement {
   private scrolled() {
     const el = this.viewport.value,
       v = this.view;
-    if (!el || !v || !this.positioned) return;
+    // A queued scroll can arrive after detachment with both offsets reset to zero.
+    if (!this.isConnected || !el || !v || !this.positioned) return;
 
     // A scroll fired by position() must not shift the exact center by a
     // fraction of a pixel on every zoom.

@@ -1095,6 +1095,46 @@ test(
   },
 );
 
+test("a late scroll from a detached board cannot overwrite the view saved on exit", {
+  tag: ["@server-changes", "@webkit"]
+}, async ({ page }) => {
+  const board = await visit(page);
+  const viewport = board.locator(".viewport");
+  const card = board.locator('[data-issue="i4"]');
+  await expect(card).toBeVisible();
+  const key = `caffold:bot-board:${botId}`;
+  const saved = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key);
+  await viewport.evaluate((el) => el.scrollBy(80, 0));
+  await expect.poll(saved).toMatchObject({ x: 184, zoom: 1 });
+  const view = await saved();
+  const position = await card.boundingBox();
+  const previous = await viewport.elementHandle();
+
+  // Require the exit itself to save the view before a queued scroll arrives.
+  await page.evaluate((key) => localStorage.removeItem(key), key);
+  await publish(page, { ...graph, issues: [], edges: [] });
+  await expect(viewport).toHaveCount(0);
+  expect(await saved()).toEqual(view);
+  await previous.evaluate((el) => el.dispatchEvent(new Event("scroll")));
+  expect(await saved()).toEqual(view);
+
+  await publish(page, graph);
+  await expect(card).toBeVisible();
+  await expect.poll(() => card.boundingBox()).toEqual(position);
+});
+
+test("a connected board saves a scroll to the top left corner", {
+  tag: ["@server-steady", "@webkit"]
+}, async ({ page }) => {
+  const board = await visit(page);
+  await expect(board.locator('[data-issue="i4"]')).toBeVisible();
+  await board.locator(".viewport").evaluate((el) => el.scrollTo(0, 0));
+  const key = `caffold:bot-board:${botId}`;
+  await expect
+    .poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key))
+    .toEqual({ x: -336, y: -192, zoom: 1 });
+});
+
 test("the minimap remembers a choice through empty states and tab switches without overwriting the view", {
   tag: ["@server-changes", "@webkit"]
 }, async ({ page }) => {
