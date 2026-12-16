@@ -114,7 +114,6 @@ export class CaffoldIssueGraph extends CaffoldElement {
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly viewport = new DrawnRef<HTMLDivElement>(this);
   private readonly sheet = new DrawnRef<HTMLDivElement>(this);
-  private readonly world = new DrawnRef<HTMLDivElement>(this);
   private readonly map = new DrawnRef<CaffoldBoardMinimap>(this);
   private readonly mapSpace = new DrawnRef<HTMLDivElement>(this);
   private readonly cards = new DrawnRefs<HTMLButtonElement>(this);
@@ -522,9 +521,8 @@ export class CaffoldIssueGraph extends CaffoldElement {
   private position() {
     const el = this.viewport.value,
       sheet = this.sheet.value,
-      world = this.world.value,
       v = this.view;
-    if (!v || !el?.clientWidth || !el.clientHeight || !sheet || !world) return;
+    if (!v || !el?.clientWidth || !el.clientHeight || !sheet) return;
     const b = this.extent,
       z = v.zoom;
     // Native scroll space includes half a viewport on each side. The common
@@ -535,13 +533,18 @@ export class CaffoldIssueGraph extends CaffoldElement {
     const height = (Math.max(b.y + b.height, v.y) - top) * z + el.clientHeight;
     sheet.style.width = `${Math.ceil(width)}px`;
     sheet.style.height = `${Math.ceil(height)}px`;
-    world.style.transform = `translate(${el.clientWidth / 2 - left * z}px,${el.clientHeight / 2 - top * z}px) scale(${z})`;
+
+    const { clientWidth, clientHeight } = el;
+    el.style.setProperty("--origin-x", `${clientWidth / 2 - left * z}px`);
+    el.style.setProperty("--origin-y", `${clientHeight / 2 - top * z}px`);
+    el.style.setProperty("--board-zoom", String(z));
+
     this.scrollOrigin = { x: left, y: top };
     // WebKit truncates a restored scroll offset such as 130.99999999999997.
     el.scrollLeft = Math.round((v.x - left) * z);
     el.scrollTop = Math.round((v.y - top) * z);
     this.positioned = true;
-    this.reportZoom(el, v);
+    this.syncViewport(el, v);
   }
 
   private scrolled() {
@@ -564,15 +567,22 @@ export class CaffoldIssueGraph extends CaffoldElement {
       y: y + el.scrollTop / v.zoom,
       zoom: v.zoom,
     };
-    this.reportZoom(el, this.view);
+    this.syncViewport(el, this.view);
     this.persist();
   }
 
-  private reportZoom(el: HTMLElement, view: View) {
+  private syncViewport(el: HTMLElement, view: View) {
+    // The cards scroll natively. The viewport background needs the actual
+    // scroll offsets, including the browser's rounding after a zoom.
+    const { scrollLeft, scrollTop } = el;
+    const fitted = this.fittedView(el);
+    el.style.setProperty("--scroll-x", `${scrollLeft}px`);
+    el.style.setProperty("--scroll-y", `${scrollTop}px`);
+
     this.map.value?.follow(view);
     this.zoomChanged(
       view.zoom,
-      selectedPreset(view, this.layout.origin, this.fittedView(el)),
+      selectedPreset(view, this.layout.origin, fitted),
     );
   }
 
@@ -669,7 +679,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
           ?data-ready=${this.ready}
           ?data-moving=${this.positioned}
         >
-          <div class="world" ${drawn(this.world)}>
+          <div class="world">
             ${repeat(
               this.frames,
               (frame) => frame.boxId,

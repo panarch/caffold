@@ -11,13 +11,39 @@
   overflow: auto;
   overscroll-behavior: contain;
   overflow-anchor: none;
-  background: var(--surface-subtle);
+  background-color: var(--surface-subtle);
+}
+.viewport:has(> .sheet[data-ready]) {
+  /* WebKit rounds fractional tiles and limits long repeating gradients.
+     Paint only the viewport, with the dots anchored to the board origin. */
+  --grid-step: calc(16px * var(--board-zoom));
+  --grid-x: mod(var(--origin-x) - var(--scroll-x), var(--grid-step));
+  --grid-y: mod(var(--origin-y) - var(--scroll-y), var(--grid-step));
+  --dot-radius: min(1.75px, var(--grid-step) / 3);
+  background:
+    repeating-linear-gradient(
+      to right,
+      transparent var(--grid-x),
+      var(--surface-subtle) calc(var(--grid-x) + var(--dot-radius))
+        calc(var(--grid-x) + var(--grid-step) - var(--dot-radius)),
+      transparent calc(var(--grid-x) + var(--grid-step))
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      transparent var(--grid-y),
+      var(--surface-subtle) calc(var(--grid-y) + var(--dot-radius))
+        calc(var(--grid-y) + var(--grid-step) - var(--dot-radius)),
+      transparent calc(var(--grid-y) + var(--grid-step))
+    );
+  background-color: color-mix(
+    in srgb,
+    var(--border) min(100%, var(--board-zoom) * 125%),
+    var(--surface-subtle)
+  );
 }
 .sheet {
   position: relative;
   overflow: clip;
-  background-image: radial-gradient(var(--border) 0.9px, transparent 1px);
-  background-size: 18px 18px;
 }
 .sheet:not([data-ready]) {
   visibility: hidden;
@@ -27,6 +53,8 @@
   left: 0;
   top: 0;
   transform-origin: 0 0;
+  transform: translate(var(--origin-x), var(--origin-y))
+    scale(var(--board-zoom));
 }
 .frame {
   position: absolute;
