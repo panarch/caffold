@@ -115,11 +115,12 @@ toolbar lists closed issues, labels, boxes and lists and offers zoom, fit and re
 to origin. Only a closed issue can be permanently deleted. Confirmation
 removes its connections and leaves the linked Tasks and schedules intact.
 
-A list is one card wide. Titles and labels wrap, and each linked task
-or schedule takes one line. Select the list title to fit the list or
-use the footer to read every issue at normal size. Closing an issue opened
-from the full list returns to the selected row. Connections involving list
-members remain available in issue details.
+An independent list is one card wide. Adjacent lists can share the gap
+between them to give each panel more space. Titles and labels wrap, and
+each linked task or schedule takes one line. Select a title to fit just
+that list or use its footer to read every issue at normal size. Closing
+an issue opened from the full list returns to the selected row. Connections
+involving list members remain available in issue details.
 
 The minimap in the upper left shows the open issues and outlines the
 visible area. Select a point to center the board there or drag the outline

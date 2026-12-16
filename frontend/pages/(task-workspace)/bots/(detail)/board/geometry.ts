@@ -1,3 +1,5 @@
+import type { BoardList } from "#app/api.js";
+
 // All dimensions here are unscaled CSS pixels. Empty rows take space but
 // never allocate nodes, even for negative or widely separated coordinates.
 export interface Point {
@@ -29,16 +31,20 @@ export type BoardTarget = {
 
 export type ViewPreset = "origin" | "fit";
 
-interface ListCell {
-  listId: string;
-  row: number;
-  column: number;
-  rowSpan: number;
+type ListCell = Pick<
+  BoardList,
+  "listId" | "row" | "column" | "rowSpan" | "joinLeft"
+>;
+
+export interface ListFrame extends Box {
+  joinedLeft: boolean;
+  joinedRight: boolean;
 }
 
 export function place(cards: Cell[], lists: ListCell[] = [], unit = 16) {
   const heights = new Map<number, number>();
   const width = cards[0]?.width ?? 208;
+  const pitch = width + 128;
   for (const { row, height } of cards) {
     heights.set(row, Math.max(heights.get(row) ?? 0, height));
   }
@@ -67,7 +73,7 @@ export function place(cards: Cell[], lists: ListCell[] = [], unit = 16) {
   const boxes = new Map<string, Box>();
   for (const c of cards) {
     boxes.set(c.issueId, {
-      x: c.column * (width + 128),
+      x: c.column * pitch,
       y: (top.get(c.row) ?? 0) - offset,
       width: c.width,
       height: c.height,
@@ -77,19 +83,55 @@ export function place(cards: Cell[], lists: ListCell[] = [], unit = 16) {
   const occupied = cards.find((c) => c.row === 0 && c.column === 0);
   const origin = { x: 0, y: 0, width, height: occupied?.height ?? 120 };
 
-  const listsById = new Map<string, Box>();
+  const listsById = new Map<string, ListFrame>();
+  const listObstacles: Box[] = [];
   const side = unit * 0.75;
-  for (const { listId, row, column, rowSpan } of lists) {
+  // Menu order is independent of the physical grid.
+  const ordered = lists.toSorted(
+    (a, b) => a.row - b.row || a.rowSpan - b.rowSpan || a.column - b.column,
+  );
+
+  for (let first = 0; first < ordered.length; ) {
+    const { row, column, rowSpan } = ordered[first];
+    let end = first + 1;
+    while (end < ordered.length && joins(ordered[end - 1], ordered[end])) end++;
+
+    const count = end - first;
     const start = top.get(row) ?? 0;
-    listsById.set(listId, {
-      x: column * (width + 128) - side,
-      y: start - offset - unit * 2.5,
-      width: width + side * 2,
-      height: (top.get(row + rowSpan) ?? 0) - start - 72 + side + unit * 2.5,
-    });
+    const x = column * pitch - side;
+    const y = start - offset - unit * 2.5;
+    const span = (count - 1) * pitch + width + side * 2;
+    const height =
+      (top.get(row + rowSpan) ?? 0) - start - 72 + side + unit * 2.5;
+    listObstacles.push({ x, y, width: span, height });
+
+    // Share the gaps without moving either outside edge or rounding each panel.
+    let left = x;
+    for (let i = first; i < end; i++) {
+      const right = x + (span * (i + 1 - first)) / count;
+      listsById.set(ordered[i].listId, {
+        x: left,
+        y,
+        width: right - left,
+        height,
+        joinedLeft: i > first,
+        joinedRight: i + 1 < end,
+      });
+      left = right;
+    }
+    first = end;
   }
 
-  return { boxes, origin, lists: listsById };
+  return { boxes, origin, lists: listsById, listObstacles };
+}
+
+function joins(left: ListCell, right: ListCell) {
+  return (
+    right.joinLeft &&
+    right.column === left.column + 1 &&
+    right.row === left.row &&
+    right.rowSpan === left.rowSpan
+  );
 }
 
 export function center(box: Box): Point {

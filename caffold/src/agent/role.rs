@@ -65,6 +65,7 @@ const BOT_GUIDE: &str = concat!(
     "offset to each open member in one update_board call. Use directed connections and cite returned ",
     "issue, list and box paths as Markdown links. Keep edge labels short. ",
     "For a queue, create_lists reserves one column and rowSpan rows (at least two). ",
+    "Set joinLeft on the right list to join adjacent lists with the same row and rowSpan. ",
     "Place issues in a list with listId instead of coordinates or a box. listPosition is the final zero-based slot. ",
     "Use update_board to move and edit together. Closing clears placement. Reopen with a new cell or list. ",
     "Linking a Task never subscribes you to it. ",

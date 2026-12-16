@@ -237,6 +237,28 @@
   overflow: clip;
 }
 
+/* Keep one divider and the same panel inset on both sides of it. */
+.list-frame[data-joined-right] {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.list-frame[data-joined-left] {
+  border-left: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.list-frame[data-joined-left] .tab {
+  left: 0;
+  border-left: 0;
+  border-top-left-radius: 0;
+}
+
+.list-frame[data-joined-left] .list-body {
+  left: 0.75rem;
+}
+
 .items {
   position: relative;
   min-height: 0;

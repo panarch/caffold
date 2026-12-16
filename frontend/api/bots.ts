@@ -138,6 +138,7 @@ export interface BoardList {
   row: number;
   column: number;
   rowSpan: number;
+  joinLeft: boolean;
 }
 
 export interface IssueRef {

@@ -372,30 +372,31 @@ export class CaffoldIssueGraph extends CaffoldElement {
     const layout = place(cells, this.data.lists, this.unit);
     const signature = JSON.stringify([
       Array.from(layout.boxes).sort(),
-      Array.from(layout.lists).sort(),
+      layout.listObstacles,
       edges,
       Array.from(sizes).sort(),
     ]);
 
-    // Recoloring a label or rewrapping the card's contents can change the
-    // map without changing a single input to the router.
-    if (signature === this.signature) {
-      this.updateFrames();
-      return;
-    }
     if (edges.length && !this.router && !this.failed) {
       if (!this.loading) void this.load();
       return;
     }
-    this.signature = signature;
+
+    // Lists can swap places inside the same obstacle. Keep their new
+    // destinations even when the wires can be reused.
     this.layout = layout;
+    if (signature === this.signature) {
+      this.updateFrames();
+      return;
+    }
+    this.signature = signature;
     const { origin, boxes } = this.layout;
     let wires: Wire[] = [];
     try {
       if (this.router && edges.length) {
         const obstacles = new Map(boxes);
-        for (const [id, frame] of layout.lists)
-          obstacles.set(`list:${id}`, frame);
+        for (const [index, frame] of layout.listObstacles.entries())
+          obstacles.set(`list:${index}`, frame);
         wires = route(this.router, obstacles, edges, sizes);
       }
       this.failed = Boolean(edges.length && !this.router);
@@ -765,10 +766,13 @@ export class CaffoldIssueGraph extends CaffoldElement {
   private frame(frame: BoardBox & Box) {
     const style = `${translate(frame)};width:${frame.width}px;height:${frame.height}px;${boxColor(frame.color)}`;
 
-    // A box can span a list without occupying any of its cells. Only the
-    // list title is visible when their upper-left corners coincide.
-    const covered = Array.from(this.layout.lists.values()).some(
-      (list) => list.x === frame.x && list.y === frame.y,
+    // An interior list's left edge shifts when it shares a gap. The box
+    // title can still start behind that row of lists.
+    const covered = this.layout.listObstacles.some(
+      (list) =>
+        list.y === frame.y &&
+        list.x <= frame.x &&
+        frame.x < list.x + list.width,
     );
 
     return html`
@@ -811,6 +815,8 @@ export class CaffoldIssueGraph extends CaffoldElement {
     return html`
       <div
         class="frame list-frame"
+        ?data-joined-left=${frame?.joinedLeft}
+        ?data-joined-right=${frame?.joinedRight}
         style=${style}
         data-list=${listId}
         @pointerdown=${this.startDrag}

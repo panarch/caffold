@@ -1308,6 +1308,68 @@ mod tests {
     }
 
     #[test]
+    fn a_join_preference_follows_the_list_across_swaps_and_restarts() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("board.redb");
+        let s = TaskStore::redb(&path).unwrap();
+        seed(&s);
+
+        let created = write(
+            &s,
+            "a",
+            "create_lists",
+            json!({"lists":[
+                {"name":"A","color":"gray","row":0,"column":0,"rowSpan":2},
+                {"name":"B","color":"blue","row":0,"column":1,"rowSpan":2,"joinLeft":true}
+            ]}),
+        )
+        .unwrap();
+        let left = &created["lists"][0]["listId"];
+        let right = &created["lists"][1]["listId"];
+        assert_eq!(created["lists"][0]["joinLeft"], false);
+        assert_eq!(created["lists"][1]["joinLeft"], true);
+
+        let swapped = write(
+            &s,
+            "a",
+            "update_board",
+            json!({"lists":[
+                {"listId":left,"row":0,"column":1,"rowSpan":3},
+                {"listId":right,"row":0,"column":0}
+            ]}),
+        )
+        .unwrap();
+        assert_eq!(swapped["lists"][0]["listId"], *left);
+        assert_eq!(swapped["lists"][0]["column"], 1);
+        assert_eq!(swapped["lists"][0]["joinLeft"], false);
+        assert_eq!(swapped["lists"][1]["listId"], *right);
+        assert_eq!(swapped["lists"][1]["column"], 0);
+        assert_eq!(swapped["lists"][1]["joinLeft"], true);
+        assert_eq!(view(&s)["lists"], swapped["lists"]);
+        drop(s);
+
+        let s = TaskStore::redb(&path).unwrap();
+        assert_eq!(view(&s)["lists"], swapped["lists"]);
+        let detached = write(
+            &s,
+            "a",
+            "update_board",
+            json!({"lists":[
+                {"listId":right,"joinLeft":false}
+            ]}),
+        )
+        .unwrap();
+        assert_eq!(detached["lists"][0]["listId"], *right);
+        assert_eq!(detached["lists"][0]["joinLeft"], false);
+        drop(s);
+
+        let reopened = TaskStore::redb(&path).unwrap();
+        let saved = view(&reopened);
+        assert_eq!(saved["lists"][0], swapped["lists"][0]);
+        assert_eq!(saved["lists"][1], detached["lists"][0]);
+    }
+
+    #[test]
     fn board_edits_check_the_final_cells_before_writing_any_category() {
         let s = TaskStore::memory().unwrap();
         seed(&s);
@@ -1375,7 +1437,7 @@ mod tests {
 
         let before = view(&s);
         let mut change = json!({
-          "lists":[{"listId":l,"row":0,"column":2,"rowSpan":3}],
+          "lists":[{"listId":l,"row":0,"column":2,"rowSpan":3,"joinLeft":true}],
           "issues":[{"issueId":a,"row":0,"column":0,"labelIds":[label],"title":"Built"}],
           "labels":[{"labelId":label,"name":"Done"}],
           "boxes":[{"boxId":p,"position":-1}],
@@ -1403,6 +1465,7 @@ mod tests {
         assert_eq!(board["issues"][1]["issueId"], *b);
         assert_eq!(board["issues"][2]["listPosition"], 1);
         assert_eq!(board["lists"][0]["column"], 2);
+        assert_eq!(board["lists"][0]["joinLeft"], true);
         assert_eq!(board["labels"][0]["name"], "Done");
         assert_eq!(board["boxes"][0]["position"], -1);
 
@@ -1910,6 +1973,20 @@ mod tests {
                 lists["lists"]
             );
         }
+        let enabled = call(
+            "pm",
+            "update_board",
+            json!({"lists":[{"listId":list,"joinLeft":true}]}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(enabled["lists"][0]["joinLeft"], true);
+        for stream in &mut streams {
+            let event = stream.next().await.unwrap();
+            assert_eq!(event["type"], "bot-board-snapshot");
+            assert_eq!(event["payload"]["lists"], enabled["lists"]);
+        }
+
         let args = json!({"issues":[{"title":"New","row":0,"column":0}]});
         call("editor", "create_issues", args.clone()).await.unwrap();
         let result = call("pm", "create_issues", args).await.unwrap();

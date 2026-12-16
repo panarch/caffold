@@ -587,6 +587,7 @@ mod tests {
                     name: "QA".into(),
                     color: "blue".into(),
                     bounds: ListBounds::new(2, 0, 2).unwrap(),
+                    join_left: true,
                     position: 0,
                 }])?;
                 t.insert_issues(&[issue])

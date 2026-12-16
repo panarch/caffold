@@ -2373,10 +2373,29 @@ mod tests {
         let lists = call(
             13,
             "create_lists",
-            json!({"lists":[{"name":"Review","row":-2,"column":0,"rowSpan":2,"color":"gray"}]}),
+            json!({"lists":[
+                {"name":"Inbox","row":-2,"column":0,"rowSpan":2,"color":"gray"},
+                {"name":"Review","row":-2,"column":1,"rowSpan":2,"color":"blue","joinLeft":true},
+                {"name":"Ready","row":-2,"column":2,"rowSpan":2,"color":"green","joinLeft":true},
+                {"name":"Build","row":-2,"column":3,"rowSpan":2,"color":"blue","joinLeft":false},
+                {"name":"Check","row":-2,"column":4,"rowSpan":2,"color":"green","joinLeft":true},
+                {"name":"PR","row":-2,"column":5,"rowSpan":2,"color":"gray","joinLeft":false},
+                {"name":"CI","row":-2,"column":6,"rowSpan":2,"color":"blue","joinLeft":true},
+                {"name":"Merge","row":-2,"column":7,"rowSpan":2,"color":"green","joinLeft":true}
+            ]}),
         )
         .await;
-        let list = &lists["lists"][0]["listId"];
+        let rows = lists["lists"].as_array().unwrap();
+        let joins: Vec<_> = rows
+            .iter()
+            .map(|l| l["joinLeft"].as_bool().unwrap())
+            .collect();
+        assert_eq!(joins, [false, true, true, false, true, false, true, true]);
+        let list = &rows[1]["listId"];
+        assert_eq!(
+            rows[1]["path"],
+            format!("/bots/bot/board?list={}", list.as_str().unwrap())
+        );
 
         call(
             14,
@@ -2389,7 +2408,8 @@ mod tests {
         .await;
 
         let detail = call(15, "get_issues", json!({"issueIds":[id(0),id(1)]})).await;
-        assert_eq!(detail["lists"][0]["name"], "Testing");
+        assert_eq!(detail["lists"][1]["name"], "Testing");
+        assert_eq!(detail["lists"][1]["joinLeft"], true);
         assert_eq!(detail["issues"][0]["listId"], *list);
         assert_eq!(detail["issues"][0]["listPosition"], 0);
         assert!(detail["issues"][1]["listId"].is_null());
@@ -2400,7 +2420,8 @@ mod tests {
             json!({"issues":[{"issueId":id(0),"row":0,"column":0}]}),
         )
         .await;
-        call(17, "delete_lists", json!({"listIds":[list]})).await;
+        let ids: Vec<_> = rows.iter().map(|l| &l["listId"]).collect();
+        call(17, "delete_lists", json!({"listIds":ids})).await;
         assert_eq!(call(18, "get_board", json!({})).await["lists"], json!([]));
     }
 

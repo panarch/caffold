@@ -153,6 +153,8 @@ pub(crate) struct NewList {
     pub row: i32,
     pub column: i32,
     pub row_span: i64,
+    #[serde(default)]
+    pub join_left: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -165,6 +167,7 @@ pub(crate) struct EditList {
     pub row: Option<i32>,
     pub column: Option<i32>,
     pub row_span: Option<i64>,
+    pub join_left: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -305,11 +308,13 @@ const TOOLS: &[Tool] = &[
         name: "create_lists",
         help: "Create ordered lists, including empty ones. Reserve one column from (row, \
             column) and rowSpan rows (at least two). Position controls menu order only. \
+            Set joinLeft (default false) to share the gap with the adjacent list to the left \
+            when both start on the same row and have equal rowSpan. \
             Use returned IDs and paths.",
         batch: Batch {
             key: "lists",
             required: &["name", "color", "row", "column", "rowSpan"],
-            optional: &["position"],
+            optional: &["position", "joinLeft"],
         },
         parse: |a| items(a).map(BoardCall::CreateLists),
     },
@@ -378,7 +383,9 @@ const EDITS: &[Batch] = &[
     Batch {
         key: "lists",
         required: &["listId"],
-        optional: &["name", "color", "position", "row", "column", "rowSpan"],
+        optional: &[
+            "name", "color", "position", "row", "column", "rowSpan", "joinLeft",
+        ],
     },
     Batch {
         key: "boxes",
@@ -407,6 +414,7 @@ pub(super) fn definitions() -> impl Iterator<Item = Value> {
         a cell, or listId for a list (clears box). listPosition is a final zero-based \
         slot, omitted arrivals append. Swaps are allowed. Omitted fields stay \
         unchanged. Clear with description \"\", taskId or boxId null, labelIds []. \
+        lists[].joinLeft toggles the left boundary and follows the list even without a matching neighbor. \
         Existing directed edges require labelId (null clears it).";
 
     TOOLS
@@ -538,6 +546,7 @@ impl Batch {
                     "row" | "column" => {
                         json!({"type":"integer","minimum":i32::MIN,"maximum":i32::MAX})
                     }
+                    "joinLeft" => json!({"type":"boolean"}),
                     "rowSpan" => json!({"type":"integer","minimum":2}),
                     "listPosition" => json!({"type":"integer","minimum":0}),
                     "position" => json!({"type":"integer"}),
@@ -650,6 +659,25 @@ fn items<T: serde::de::DeserializeOwned>(values: &[Value]) -> Result<Vec<T>, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn left_join_requires_a_boolean_when_supplied() {
+        let create = definitions().find(|d| d["name"] == "create_lists").unwrap();
+        let list = &create["inputSchema"]["properties"]["lists"]["items"];
+        assert_eq!(list["properties"]["joinLeft"]["type"], "boolean");
+        let bad = json!({"lists":[{
+            "name":"Queue","row":0,"column":0,"rowSpan":2,"color":"blue","joinLeft":1
+        }]});
+        assert!(parse("create_lists", &bad).unwrap().is_err());
+
+        let update = definitions().find(|d| d["name"] == "update_board").unwrap();
+        let edit = &update["inputSchema"]["properties"]["lists"]["items"];
+        assert_eq!(edit["properties"]["joinLeft"]["type"], "boolean");
+        let null = json!({"lists":[{"listId":"l","joinLeft":null}]});
+        assert!(parse("update_board", &null).unwrap().is_err());
+        let text = json!({"lists":[{"listId":"l","joinLeft":"false"}]});
+        assert!(parse("update_board", &text).unwrap().is_err());
+    }
 
     #[test]
     fn shapes_and_partial_edits_are_checked_before_dispatch() {

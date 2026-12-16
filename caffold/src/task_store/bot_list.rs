@@ -22,6 +22,7 @@ pub(crate) struct BotList {
     #[serde(flatten)]
     pub bounds: ListBounds,
     pub position: i64,
+    pub join_left: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -67,6 +68,7 @@ pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) 
         .add_column("column_index INTEGER NOT NULL")
         .add_column("row_span INTEGER NOT NULL")
         .add_column("position INTEGER NOT NULL")
+        .add_column("join_left BOOLEAN NOT NULL DEFAULT FALSE")
         .execute(glue)?;
     Ok(())
 }
@@ -115,6 +117,7 @@ pub(super) fn update<S: GStore + GStoreMut + Planner>(
         .set("column_index", value(Value::I64(row.column_index)))
         .set("row_span", value(Value::I64(row.row_span)))
         .set("position", value(Value::I64(row.position)))
+        .set("join_left", value(Value::Bool(row.join_left)))
         .execute(glue)?;
     Ok(())
 }
@@ -144,6 +147,7 @@ struct BotListRow {
     column_index: i64,
     row_span: i64,
     position: i64,
+    join_left: bool,
 }
 
 impl From<&BotList> for BotListRow {
@@ -157,6 +161,7 @@ impl From<&BotList> for BotListRow {
             column_index: i64::from(list.bounds.column),
             row_span: list.bounds.row_span,
             position: list.position,
+            join_left: list.join_left,
         }
     }
 }
@@ -177,6 +182,7 @@ impl TryFrom<BotListRow> for BotList {
             color: row.color,
             bounds,
             position: row.position,
+            join_left: row.join_left,
         })
     }
 }
@@ -192,7 +198,7 @@ mod tests {
         create_table(&mut glue).unwrap();
 
         glue.execute(
-            "INSERT INTO bot_lists VALUES ('l', 'b', 'QA', 'gray', -2147483648, 2147483647, 4294967296, 0)"
+            "INSERT INTO bot_lists VALUES ('l', 'b', 'QA', 'gray', -2147483648, 2147483647, 4294967296, 0, FALSE)"
         ).unwrap();
         let lists = list(&mut glue, "b").unwrap();
         assert_eq!(lists[0].bounds.row(), i32::MIN);

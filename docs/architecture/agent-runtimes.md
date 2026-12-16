@@ -1290,6 +1290,12 @@ downward and columns to the right. Each list reserves one column across
 its rows even when empty. A card and a list can swap locations in a single
 `update_board` call. Boxes can overlap.
 
+A list's `joinLeft` flag lets it share the gap with the list one column
+to its left when their starting rows and `rowSpan` match. `create_lists`
+defaults it to false. Omitting it in `update_board` preserves it. The flag
+moves with the list, so a different neighbor can match later. Board reads
+return the stored preference even when the boundary is open.
+
 Moving into a list releases the cell and box. `listPosition` reserves a
 distinct zero-based slot in the final list. Other members retain relative
 order and arrivals without slots follow in request order. Closing or moving

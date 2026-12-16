@@ -1814,6 +1814,7 @@ const reviewList = {
   row: 0,
   column: 0,
   rowSpan: 2,
+  joinLeft: false,
   path: `${url}?list=review`,
 };
 
@@ -2294,7 +2295,7 @@ test(
     };
 
     const board = await visit(page, data, "?list=review");
-    const list = board.locator(".list-frame .tab");
+    const list = board.locator('[data-list="review"] .tab');
     const box = board.locator('[data-box="build"]');
     await expect(list).toBeInViewport();
 
@@ -2317,6 +2318,20 @@ test(
 
     await list.focus();
     await expect(list).toBeFocused();
+
+    // The box now starts inside the joined run, away from either list's left edge.
+    await publish(page, {
+      ...data,
+      lists: [
+        { ...reviewList, listId: "before", name: "기획", column: -1, position: -1 },
+        { ...reviewList, joinLeft: true },
+      ],
+    });
+    await expect(board.locator("[data-joined-left] .tab")).toBeFocused();
+    const joinedHints = await enterActionHints(page);
+    await expect(joinedHints.getByLabel(reviewList.name)).toBeVisible();
+    await expect(joinedHints.getByLabel(boxes[0].name)).toHaveCount(0);
+    await page.keyboard.press("Escape");
 
     await board.locator('[popovertarget="layers"]').click();
     await board.locator("#layers").getByRole("button", { name: "박스", exact: true }).click();
@@ -2536,5 +2551,149 @@ test(
     await page.touchscreen.tap(4, 3);
     await expect(footer).toBeFocused();
     await expect(board.getByRole("dialog")).toHaveCount(0);
+  },
+);
+
+test(
+  "joining adjacent lists shares space while preserving each panel and its footer",
+  { tag: ["@all-viewports", "@webkit"] },
+  async ({ page }, info) => {
+    const next = {
+      ...reviewList,
+      listId: "next",
+      name: "배포",
+      column: 1,
+      position: 1,
+      color: "green",
+      path: `${url}?list=next`,
+    };
+    const data = {
+      ...listBoard,
+      lists: [reviewList, next],
+      issues: [queue[0], { ...queue[1], listId: "next", listPosition: 0 }],
+    };
+    const board = await visit(page, data, "?list=next");
+    const left = board.locator('[data-list="review"]');
+    const right = board.locator('[data-list="next"]');
+    const map = board.locator("caffold-board-minimap");
+    await expect(right.locator(".list-body")).toHaveCSS("width", "208px");
+    const footer = right.locator(".footer");
+    await footer.focus();
+    await publish(page, { ...data, lists: [reviewList, { ...next, joinLeft: true }] });
+
+    const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+    const gain = (128 - 1.5 * rem) / 2;
+    const panel = 208 + gain;
+    await expect(right.locator(".list-body")).toHaveCSS("width", `${panel}px`);
+    await expect(left.locator(".list-body")).toHaveCSS("width", `${panel}px`);
+    await expect(footer).toBeFocused();
+    await expect(left).toHaveCSS("border-top-right-radius", "0px");
+    await expect(right).toHaveCSS("border-left-width", "0px");
+    await expect(right.locator(".list-body")).toHaveCSS("border-top-left-radius", "10px");
+    const a = await left.boundingBox();
+    const b = await right.boundingBox();
+    expect(a.x + a.width).toBeCloseTo(b.x, 1);
+    await expect(map.locator(".list .box").last()).toHaveAttribute("width", String(panel));
+    await captureReviewScreenshot(page, info, "bond-pair");
+
+    await footer.click();
+    await expect(board.locator(".list-reader .list-item-button strong")).toHaveText([titles[1]]);
+    await page.keyboard.press("Escape");
+    await expect(footer).toBeFocused();
+
+    // The routing obstacle stays put, but each list and its map panel change sides.
+    const first = map.locator(".list").first();
+    const second = map.locator(".list").last();
+    const before = await first.getAttribute("transform");
+    const after = await second.getAttribute("transform");
+    await publish(page, {
+      ...data,
+      lists: [{ ...reviewList, column: 1, joinLeft: true }, { ...next, column: 0 }],
+    });
+    await expect(first).toHaveAttribute("transform", after);
+    await expect(second).toHaveAttribute("transform", before);
+    expect((await right.boundingBox()).x).toBeCloseTo(a.x, 1);
+    await expect(footer).toBeFocused();
+
+    await publish(page, data);
+    await expect(right.locator(".list-body")).toHaveCSS("width", "208px");
+    await expect(map.locator(".list .box").last()).toHaveAttribute("width", "208");
+    expect((await right.boundingBox()).x).toBeCloseTo(b.x + gain, 0);
+  },
+);
+
+test(
+  "a joined list link and title fit only the selected column of a long run",
+  { tag: ["@desktop", "@phone", "@webkit"] },
+  async ({ page }, info) => {
+    const lists = Array.from({ length: 11 }, (_, column) => ({
+      ...reviewList,
+      column,
+      position: 10 - column,
+      listId: String(column),
+      path: `${url}?list=${column}`,
+      name: `검수 ${column}`,
+      joinLeft: column > 0,
+    })).reverse();
+    const board = await visit(page, { ...graph, lists, issues: [], edges: [] }, "?list=10");
+    const last = board.locator('[data-list="10"]');
+    const centerDistance = (el) => {
+      const r = el.getBoundingClientRect();
+      const v = el.closest(".viewport").getBoundingClientRect();
+      return Math.abs(r.x + r.width / 2 - v.x - v.width / 2);
+    };
+    await expect(last).toBeInViewport({ ratio: 0.99 });
+    await expect.poll(() => last.evaluate(centerDistance)).toBeLessThan(1);
+    expect((await last.boundingBox()).width).toBeGreaterThan(320);
+
+    await board.locator('[popovertarget="zoom"]').click();
+    await board.getByRole("button", { name: "전체 맞춤" }).click();
+    await page.keyboard.press("Escape");
+    const middle = board.locator('[data-list="5"]');
+    await expect(last).toBeInViewport({ ratio: 0.99 });
+    await middle.locator(".tab").click();
+    await expect.poll(async () => (await middle.boundingBox()).width).toBeGreaterThan(320);
+    await expect.poll(() => middle.evaluate(centerDistance)).toBeLessThan(1);
+    await expect(middle.locator(".footer")).toBeDisabled();
+    await captureReviewScreenshot(page, info, "bond-middle");
+  },
+);
+
+test(
+  "joining lists routes a wire around the entire run and splitting reopens the gap",
+  { tag: "@server-changes" },
+  async ({ page }, info) => {
+    const next = { ...reviewList, listId: "next", column: 1, position: 1, color: "green" };
+    const data = {
+      ...graph,
+      lists: [reviewList, next],
+      issues: [
+        { ...issues[0], row: -1, column: 0 },
+        { ...issues[1], row: 2, column: 1 },
+      ],
+      edges: [{ sourceIssueId: "i0", targetIssueId: "i1", labelId: null }],
+    };
+    const board = await visit(page, data);
+    const wire = board.locator(".wire");
+    const throughInterior = () =>
+      wire.evaluate((line) => {
+        const [a, b] = Array.from(line.getRootNode().querySelectorAll(".list-frame"), (el) =>
+          el.getBoundingClientRect(),
+        );
+        const matrix = line.getScreenCTM();
+        const length = line.getTotalLength();
+        for (let at = 0; at < length; at += 2) {
+          const p = line.getPointAtLength(at).matrixTransform(matrix);
+          if (p.x > a.left && p.x < b.right && p.y > a.top && p.y < a.bottom) return true;
+        }
+        return false;
+      });
+    await expect.poll(throughInterior).toBe(true);
+    await publish(page, { ...data, lists: [reviewList, { ...next, joinLeft: true }] });
+    await expect.poll(throughInterior).toBe(false);
+    await captureReviewScreenshot(page, info, "bond-route");
+
+    await publish(page, data);
+    await expect.poll(throughInterior).toBe(true);
   },
 );
