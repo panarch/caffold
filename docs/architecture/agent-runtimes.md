@@ -726,6 +726,7 @@ It contains only what the interface and Task lifecycle consume:
 - reasoning;
 - tool calls, and other work the agent names;
 - the agent compacting its context;
+- the agent waiting for a time it chose;
 - commands, output, and changed paths;
 - turn and conversation status;
 - token usage where the agent reports it;
@@ -741,9 +742,12 @@ when the agent reports it apart from that name, the input as the agent gave
 it, and what came back in the order the agent reported it: text as text,
 anything else as the JSON it arrived in, and a picture, document, sound, or
 resource's bytes only as the kind they were. A context compaction carries only
-how far it got, the one thing every agent that reports one says about it. Any
-other work that is not a call to a tool is other work, which carries only the
-agent's name for it.
+how far it got, the one thing every agent that reports one says about it. A
+wait carries the time the agent asked for and, once it ends, the time it
+lasted between the start and end the agent recorded; that is shorter when the
+wait was cut short, and unknown when the agent recorded no times. Any other
+work that is not a call to a tool is other work, which carries only the agent's
+name for it.
 
 ### Provider evidence
 
@@ -760,7 +764,13 @@ query, its action (a search, opening a page, or finding text in one), and the
 results it found, but no duration; Caffold shows it as a `web_search` call
 with the query and action as input and each result as JSON. A
 `contextCompaction` item is a context compaction, in progress when it starts and
-completed when it ends. Its other item kinds are other work.
+completed when it ends. A `sleep` item is a wait: its `durationMs` is the time
+asked for, and its `startedAtMs` and `completedAtMs` are when it ran. New input
+ends a sleep early without saying so, and a sleep in a turn that is interrupted
+never completes and is missing from the thread's history once the turn ends.
+Items recorded before Codex kept those times carry none. A
+sleep without `durationMs`, like its other item kinds, is other work. No other
+driver produces a wait.
 Claude names an MCP tool after its server and reports no server apart
 from it. Grok reports an MCP call's server once the call ends, and a call's
 result arrives with its raw output; content sent before that describes the

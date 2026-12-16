@@ -8,8 +8,9 @@
 //! larger. An item gets its own kind because a surface draws it differently —
 //! a command has output to inspect, a file change has paths to open. A tool
 //! the agent called is a [`ItemKind::ToolCall`], with what the agent passed it
-//! and what came back, and the agent compacting its context is a
-//! [`ItemKind::ContextCompaction`]. Anything else the agent did is
+//! and what came back, the agent compacting its context is a
+//! [`ItemKind::ContextCompaction`], and the agent pausing for a time it chose
+//! is a [`ItemKind::Wait`]. Anything else the agent did is
 //! [`ItemKind::OtherWork`], carrying the name the agent used, because that is
 //! all Caffold can honestly say about work whose meaning belongs to the
 //! harness that did it.
@@ -370,6 +371,16 @@ pub(crate) enum ItemKind {
     /// Every agent that reports one means the same thing by it and differs
     /// only in when it says so, which the item's status already carries.
     ContextCompaction,
+    /// The agent pausing for a time it chose before going on.
+    ///
+    /// A wait can end early, when new input arrives, without saying so; how
+    /// long it actually lasted is therefore separate from what was asked.
+    Wait {
+        requested_ms: u64,
+        /// Measured between the agent's own start and end times for the wait.
+        /// Absent while it runs, and when the agent recorded no usable times.
+        waited_ms: Option<u64>,
+    },
     /// Work Caffold has no surface of its own for.
     ///
     /// The name is the agent's, such as a Codex item type, shown as-is because

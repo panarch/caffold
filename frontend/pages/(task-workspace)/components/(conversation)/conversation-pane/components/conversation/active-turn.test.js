@@ -33,6 +33,19 @@ test("a context compaction is what the turn reports only while it runs", (t) => 
   assert.equal(activeTurnPresentation([running], task).state, "컨텍스트 압축 중…");
 });
 
+test("a wait is what the turn reports, with the time asked, only while it runs", (t) => {
+  const task = activeTask();
+  const running = event("wait", "inProgress", { requestedMs: 30_000 });
+  const finished = event("wait", "completed", { requestedMs: 30_000, waitedMs: 30_004 });
+
+  assert.equal(activeTurnPresentation([running], task).state, "Waiting for 30s…");
+  assert.equal(activeTurnPresentation([finished], task).state, "Thinking");
+
+  applyDisplayLocale("ko");
+  t.after(() => applyDisplayLocale("en"));
+  assert.equal(activeTurnPresentation([running], task).state, "30초 대기 중…");
+});
+
 test("preserves active-turn label precedence and work labels", () => {
   const cases = [
     [event("plan", "inProgress"), "Updating plan"],

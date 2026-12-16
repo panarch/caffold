@@ -392,6 +392,12 @@ fn history_item(item: &ConversationItem, warnings: &mut Vec<String>) -> Value {
             json!({ "type": "tool_call", "name": call.name, "server": call.server, "input": call.input, "result": call.result.iter().map(|part| tool_result(part, warnings)).collect::<Vec<_>>(), "durationMs": call.duration_ms })
         }
         ItemKind::ContextCompaction => json!({ "type": "context_compaction" }),
+        ItemKind::Wait {
+            requested_ms,
+            waited_ms,
+        } => {
+            json!({ "type": "wait", "requestedMs": requested_ms, "waitedMs": waited_ms })
+        }
         ItemKind::OtherWork { name } => json!({ "type": "other_work", "name": name }),
         ItemKind::Failure { text } => json!({ "type": "failure", "text": text }),
     };
@@ -749,6 +755,30 @@ mod tests {
         );
         assert_eq!(value["type"], "context_compaction");
         assert_eq!(value["status"], "inProgress");
+        assert!(warnings.is_empty());
+    }
+
+    #[test]
+    fn a_wait_reads_back_as_the_time_asked_and_the_time_it_lasted() {
+        let mut warnings = Vec::new();
+        let wait = |waited_ms| ConversationItem {
+            id: "call_5ff5bc3855714b78916b3ad68c364db5".into(),
+            observed_at_ms: None,
+            status: ActivityStatus::Completed,
+            kind: ItemKind::Wait {
+                requested_ms: 20_000,
+                waited_ms,
+            },
+        };
+
+        let measured = history_item(&wait(Some(15_723)), &mut warnings);
+        let untimed = history_item(&wait(None), &mut warnings);
+
+        assert_eq!(measured["type"], "wait");
+        assert_eq!(measured["status"], "completed");
+        assert_eq!(measured["requestedMs"], 20_000);
+        assert_eq!(measured["waitedMs"], 15_723);
+        assert!(untimed["waitedMs"].is_null());
         assert!(warnings.is_empty());
     }
 

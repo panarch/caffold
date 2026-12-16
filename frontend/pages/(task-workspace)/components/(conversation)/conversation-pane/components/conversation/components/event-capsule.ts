@@ -6,6 +6,7 @@ import {
   contextCompactionLabel,
   formatDate,
   taskEventObservedMs,
+  waitLabel,
 } from "#app/pages/(task-workspace)/task-format.js";
 
 import styles from "./event-capsule.css.js";
@@ -35,6 +36,7 @@ function text(event: TaskEvent) {
   return (
     (event.type === "context_compaction" &&
       contextCompactionLabel(event.payload?.status)) ||
+    (event.type === "wait" && waitLabel(event.payload ?? {})) ||
     event.summary
   );
 }

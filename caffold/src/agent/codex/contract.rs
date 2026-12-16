@@ -7,11 +7,12 @@
 //!
 //! Reading a conversation is the larger half. Codex reports work as one typed
 //! item per capability — a command execution, a file change, a web search —
-//! and eighteen of those exist today. Caffold renders seven of them with a
+//! and eighteen of those exist today. Caffold renders eight of them with a
 //! surface of their own, the two kinds of tool call and web search as
-//! [`ItemKind::ToolCall`], with what the tool was passed and returned, and a
-//! context compaction as [`ItemKind::ContextCompaction`]; the rest become
-//! [`ItemKind::OtherWork`], named after whatever Codex called them.
+//! [`ItemKind::ToolCall`], with what the tool was passed and returned, a
+//! context compaction as [`ItemKind::ContextCompaction`], and a sleep as
+//! [`ItemKind::Wait`]; the rest become [`ItemKind::OtherWork`], named after
+//! whatever Codex called them.
 //! Nothing is dropped for being unrecognized, so a kind added to app-server
 //! arrives as work Caffold can show rather than as a gap in the conversation.
 //!
@@ -518,6 +519,12 @@ pub(crate) fn conversation_item(
             duration_ms: None,
         }),
         "contextCompaction" => ItemKind::ContextCompaction,
+        "sleep" if let Some(requested_ms) = item.get("durationMs").and_then(Value::as_u64) => {
+            ItemKind::Wait {
+                requested_ms,
+                waited_ms: waited_ms(item),
+            }
+        }
         _ => ItemKind::OtherWork {
             name: other_work_name(item, item_type),
         },
@@ -823,6 +830,16 @@ fn dynamic_tool_result(item: &Value) -> Vec<ToolResultPart> {
             }
         })
         .collect()
+}
+
+/// How long a sleep lasted, from the start and end times Codex recorded on it.
+///
+/// Its `durationMs` is the time asked for, which a sleep cut short by new
+/// input did not last.
+fn waited_ms(item: &Value) -> Option<u64> {
+    let started = item.get("startedAtMs").and_then(Value::as_u64)?;
+    let completed = item.get("completedAtMs").and_then(Value::as_u64)?;
+    completed.checked_sub(started)
 }
 
 /// What to call work Caffold does not draw a surface for.
@@ -2031,6 +2048,82 @@ mod tests {
             assert_eq!(decoded.kind, ItemKind::ContextCompaction);
             assert_eq!(decoded.status, reported);
         }
+    }
+
+    #[test]
+    fn a_sleep_waits_for_the_time_it_asked_while_it_runs() {
+        let item: Value = serde_json::from_str(
+            r#"{"type":"sleep","id":"call_03cd86205afb48d59fb9e96001aee979","durationMs":30000,"startedAtMs":1797340372653,"completedAtMs":null}"#,
+        )
+        .unwrap();
+
+        let decoded = conversation_item(&item, ActivityStatus::InProgress).unwrap();
+
+        assert_eq!(decoded.status, ActivityStatus::InProgress);
+        assert_eq!(
+            decoded.kind,
+            ItemKind::Wait {
+                requested_ms: 30_000,
+                waited_ms: None,
+            }
+        );
+    }
+
+    #[test]
+    fn a_sleep_cut_short_by_new_input_lasts_less_than_it_asked() {
+        // Codex keeps the time asked for when new input ends a sleep early. Only
+        // the start and end times it recorded say how long the sleep lasted.
+        let item: Value = serde_json::from_str(
+            r#"{"type":"sleep","id":"call_5ff5bc3855714b78916b3ad68c364db5","durationMs":20000,"startedAtMs":1797167804321,"completedAtMs":1797167820044}"#,
+        )
+        .unwrap();
+
+        let decoded = conversation_item(&item, ActivityStatus::Completed).unwrap();
+
+        assert_eq!(decoded.status, ActivityStatus::Completed);
+        assert_eq!(
+            decoded.kind,
+            ItemKind::Wait {
+                requested_ms: 20_000,
+                waited_ms: Some(15_723),
+            }
+        );
+    }
+
+    #[test]
+    fn a_sleep_without_usable_times_has_no_measured_wait() {
+        // History from before Codex recorded item times, and a recorded end that
+        // precedes its start.
+        let untimed = r#"{"type":"sleep","id":"call_5ShhA0Qnqp7V6fStktsdtVqV","durationMs":30000}"#;
+        let reversed = r#"{"type":"sleep","id":"call_1","durationMs":30000,"startedAtMs":1797167820044,"completedAtMs":1797167804321}"#;
+
+        for item in [untimed, reversed] {
+            let item: Value = serde_json::from_str(item).unwrap();
+
+            let decoded = conversation_item(&item, ActivityStatus::Completed).unwrap();
+
+            assert_eq!(
+                decoded.kind,
+                ItemKind::Wait {
+                    requested_ms: 30_000,
+                    waited_ms: None,
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn a_sleep_without_the_time_it_asked_is_other_work() {
+        let item = json!({ "type": "sleep", "id": "call_1" });
+
+        let decoded = conversation_item(&item, ActivityStatus::Completed).unwrap();
+
+        assert_eq!(
+            decoded.kind,
+            ItemKind::OtherWork {
+                name: "Waiting".to_string()
+            }
+        );
     }
 
     #[test]

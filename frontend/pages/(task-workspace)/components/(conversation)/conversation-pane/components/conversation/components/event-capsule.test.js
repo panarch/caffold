@@ -50,6 +50,30 @@ test("a context compaction says how far it got in the reader's language", (t) =>
   assert.equal(drawn(compaction("failed", "Context compaction failed")).text, "컨텍스트 압축 실패");
 });
 
+test("a wait says the time asked while it runs and the time it lasted once it ends", (t) => {
+  const wait = (summary, payload) => ({ type: "wait", summary, payload });
+  const running = wait("Waiting", { status: "inProgress", requestedMs: 30_000 });
+  const cutShort = wait("Waited", { status: "completed", requestedMs: 20_000, waitedMs: 15_723 });
+
+  assert.deepEqual(
+    [
+      drawn(running),
+      drawn(cutShort),
+      drawn(wait("Waited", { status: "completed", requestedMs: 30_000, waitedMs: null })),
+    ],
+    [
+      { tone: "muted", text: "Waiting for 30s" },
+      { tone: "muted", text: "Waited 16s" },
+      { tone: "muted", text: "Waited" },
+    ],
+  );
+
+  applyDisplayLocale("ko");
+  t.after(() => applyDisplayLocale("en"));
+  assert.equal(drawn(running).text, "30초 대기 중");
+  assert.equal(drawn(cutShort).text, "16초 대기");
+});
+
 test("any other event reads as the server's summary in its tone", () => {
   assert.deepEqual(
     [

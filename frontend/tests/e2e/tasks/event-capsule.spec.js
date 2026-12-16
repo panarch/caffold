@@ -31,11 +31,13 @@ test("a capsule reads the same in a running turn and in its folded work details"
     approvalResolved(now + 1_000),
     compaction("compacted", "completed", now + 2_000),
     compaction("failed", "failed", now + 3_000),
+    waited(now + 3_500),
   ];
   const said = [
     "Approved by OpenAI · 12% concern",
     "Context compacted",
     "Context compaction failed",
+    "Waited 16s",
   ];
 
   await openTask(page, task("active"), [started(), prompt(), ...work]);
@@ -61,7 +63,7 @@ test("a capsule reads the same in a running turn and in its folded work details"
   for (const line of foldedLines) {
     expect(Math.abs(line.startInset - line.endInset)).toBeLessThan(1);
   }
-  expect(foldedLines.map(({ tone }) => tone)).toEqual(["muted", "muted", "danger"]);
+  expect(foldedLines.map(({ tone }) => tone)).toEqual(["muted", "muted", "danger", "muted"]);
   expect(foldedLines[2].look.background).not.toBe(foldedLines[1].look.background);
   expect(foldedLines[2].look.color).not.toBe(foldedLines[1].look.color);
   await captureReviewScreenshot(page, testInfo, "event-capsule-work-details");
@@ -71,6 +73,7 @@ test("a capsule reads the same in a running turn and in its folded work details"
     "Approved by OpenAI · 12% concern",
     "컨텍스트 압축 완료",
     "컨텍스트 압축 실패",
+    "16초 대기",
   ]);
 });
 
@@ -234,6 +237,16 @@ function compaction(itemId, status, anchorMs) {
   return turnEvent(`${turnId}:${itemId}`, "context_compaction", summary, anchorMs, {
     itemId,
     status,
+  });
+}
+
+// A wait that new input ended before the 20 seconds it asked for.
+function waited(anchorMs) {
+  return turnEvent(`${turnId}:wait`, "wait", "Waited", anchorMs, {
+    itemId: "wait",
+    status: "completed",
+    requestedMs: 20_000,
+    waitedMs: 15_723,
   });
 }
 
