@@ -1,7 +1,7 @@
 import { html } from "lit";
 import { customElement } from "lit/decorators.js";
 import { CaffoldElement } from "#app/caffold-element.js";
-import { message } from "#app/localization.js";
+import { message, messageParts } from "#app/localization.js";
 import { ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import type {
@@ -68,6 +68,18 @@ export class CaffoldBotNew extends CaffoldElement {
     return html`<header class="bot-new-header"><h2>${message(copy.newBot)}</h2></header>
       <section class="bot-new-workspace" ${this.surfaces.surface({ id: "new-bot", clipRoots: () => [this] })}>
         <caffold-composer ${drawn(this.input)} @caffold:composer-submit=${this.submit}></caffold-composer>
+        <section class="bot-examples">
+          <h3>${message(copy.examples)}</h3>
+          <p>${messageParts(copy.reviewTasks, {
+            tasks: html`<strong>${message(copy.tasks)}</strong>`,
+          })}</p>
+          <p>${messageParts(copy.organizeBoard, {
+            board: html`<strong>${message(copy.board)}</strong>`,
+          })}</p>
+          <p>${messageParts(copy.checkUpdates, {
+            when: html`<strong>${message(copy.everyMonday)}</strong>`,
+          })}</p>
+        </section>
       </section>`;
   }
 
