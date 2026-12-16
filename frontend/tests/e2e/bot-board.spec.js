@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import sharp from "sharp";
 import {
   activateActionHint,
   activateActionHintIntoPopover,
@@ -412,6 +413,47 @@ test(
       await expect(toggle).toHaveAttribute("title", label);
     }
     await captureReviewScreenshot(page, info, "rtl");
+  },
+);
+
+test(
+  "the dot grid follows both edges of cards across the origin at fractional zoom",
+  { tag: "@server-steady" },
+  async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    const board = await visit(page, { ...graph, issues: issues.slice(3, 6), edges: [] });
+    const cards = board.locator(".card");
+    await expect(cards).toHaveCount(3);
+    await expect(board.locator(".sheet[data-ready]")).toBeVisible();
+
+    // Sample the unobstructed grid two steps above each card, then halfway to the next dot.
+    const checkColumns = async (step) => {
+      const image = await page.screenshot({ scale: "css", animations: "disabled" });
+      const { data, info } = await sharp(image).greyscale().raw().toBuffer({ resolveWithObject: true });
+      const pixel = (x, y) => data[Math.floor(y) * info.width + Math.floor(x)];
+      for (const card of await cards.all()) {
+        const { x, y, width } = await card.boundingBox();
+        const row = y - 2 * step;
+        for (const edge of [x, x + width]) {
+          const dot = pixel(edge, row);
+          expect(pixel(edge + step / 2, row) - dot).toBeGreaterThan(8);
+          expect(pixel(edge, row + step / 2) - dot).toBeGreaterThan(8);
+        }
+      }
+    };
+
+    await checkColumns(16);
+    await board.locator('[popovertarget="zoom"]').click();
+    const field = board.locator("#zoom .percent");
+    await field.fill("67");
+    await field.press("Enter");
+    await page.keyboard.press("Escape");
+    await expect(field).toBeHidden();
+    await board.locator(".viewport").evaluate((el) => new Promise((resolve) => {
+      el.addEventListener("scroll", () => resolve(), { once: true });
+      el.scrollBy({ left: 37, top: -26, behavior: "instant" });
+    }));
+    await checkColumns(16 * 0.67);
   },
 );
 
