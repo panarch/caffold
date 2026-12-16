@@ -46,6 +46,11 @@ async function openPortal(context, mode = "") {
   );
 
   await site.goto(origin + "/portal" + mode);
+  // Load can fire before the first frame, and Chromium fails a screenshot of a
+  // page that has not painted yet.
+  await site.waitForFunction(
+    () => performance.getEntriesByType("paint").length > 0,
+  );
   return site;
 }
 
