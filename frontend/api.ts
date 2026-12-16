@@ -50,6 +50,7 @@ export {
 } from "./api/agents.js";
 export {
   type ActiveBot,
+  type BoardBox,
   type BoardEdge,
   type BoardIssue,
   type BoardLabel,

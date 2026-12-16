@@ -69,7 +69,11 @@ the Bot in the same conversation.
 
 Ask the Bot “Put the release checks we discussed on the board and show
 what needs to happen before we publish.” Open **Board** and use the
-floating conversation to ask for changes. Linking a Task to an issue
+floating conversation to ask for changes. Try “Group the mobile checks
+in a box and send me the link.” If all its issues are closed, the link
+shows the box in **Labels and boxes**.
+
+Linking a Task to an issue
 leaves its subscription unchanged. To stop a linked schedule, ask the
 Bot to cancel it even if the issue is closed.
 

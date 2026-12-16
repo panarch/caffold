@@ -25,6 +25,7 @@ pub(crate) struct BotIssue {
     pub column_index: i64,
     pub task_id: Option<String>,
     pub closed_at: Option<i64>,
+    pub box_id: Option<String>,
 }
 
 pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) -> Result<()> {
@@ -38,6 +39,7 @@ pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) 
         .add_column("column_index INTEGER NOT NULL")
         .add_column("task_id TEXT NULL")
         .add_column("closed_at INTEGER NULL")
+        .add_column("box_id TEXT NULL")
         .execute(glue)?;
     Ok(())
 }
@@ -78,6 +80,7 @@ pub(super) fn update<S: GStore + GStoreMut + Planner>(
     table(TABLE)
         .update()
         .filter(col("issue_id").eq(text(row.issue_id.clone())))
+        .set("box_id", row.box_id.clone().map_or_else(null, text))
         .set("title", text(row.title.clone()))
         .set("description", text(row.description.clone()))
         .set("row_index", value(Value::I64(row.row_index)))
@@ -163,6 +166,23 @@ pub(super) fn page<S: GStore + GStoreMut + Planner>(
         .limit(limit)
         .execute(glue)
         .rows_as::<BotIssue>()?)
+}
+
+pub(super) fn clear_box<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    bot: &str,
+    id: &str,
+) -> Result<()> {
+    table(TABLE)
+        .update()
+        .filter(
+            col("bot_id")
+                .eq(text(bot.to_owned()))
+                .and(col("box_id").eq(text(id.to_owned()))),
+        )
+        .set("box_id", null())
+        .execute(glue)?;
+    Ok(())
 }
 
 pub(super) fn clear_task<S: GStore + GStoreMut + Planner>(

@@ -7,6 +7,7 @@ import {
 } from "#app/action-hints.js";
 import {
   type BoardTask,
+  type BotBoard,
   type BotScheduleList,
   deleteIssue,
   getIssue,
@@ -30,7 +31,7 @@ import "#components/loading-text.js";
 import "#components/markdown-preview.js";
 import type { CaffoldMarkdownPreview } from "#components/markdown-preview.js";
 import { conditions } from "../../schedule-conditions.js";
-import { badge, taskState } from "../presentation.js";
+import { badge, boxColor, taskState } from "../presentation.js";
 import { copy } from "./issue-dialog.locale.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
@@ -52,6 +53,8 @@ export class CaffoldIssueDialog extends CaffoldElement {
   @property({ attribute: false }) accessor botId = "";
   @property({ attribute: false }) accessor schedules: Schedule[] = [];
   @property({ attribute: false }) accessor blockedTitle: string | null = null;
+  @property({ attribute: false }) accessor board: BotBoard | null = null;
+  @property({ attribute: false }) accessor locateBox!: (id: string) => void;
   @property({ attribute: false }) accessor locate!: (id: string) => void;
   @property({ attribute: false }) accessor missing!: () => void;
   @property({ attribute: false }) accessor removed!: () => void;
@@ -76,6 +79,9 @@ export class CaffoldIssueDialog extends CaffoldElement {
     this.dismiss();
     super.disconnectedCallback();
   }
+  get showing() {
+    return Boolean(this.dialog.value?.open);
+  }
   dismiss() {
     this.cancel();
     this.confirmation.value?.close(undefined, { focusOpener: false });
@@ -86,6 +92,10 @@ export class CaffoldIssueDialog extends CaffoldElement {
     this.request = undefined;
     this.animation?.cancel();
     this.animation = undefined;
+  }
+  private closed() {
+    this.reset();
+    this.dispatchEvent(new Event("close"));
   }
   private reset() {
     this.cancel();
@@ -290,7 +300,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
   }
   override render() {
     return html`<caffold-content-dialog ${drawn(this.dialog)} .fitContent=${true} .heading=${this.heading}
-    .closeLabel=${message(copy.close)} .keyboardId=${`${this.botId}:issue`} @close=${this.reset}>
+    .closeLabel=${message(copy.close)} .keyboardId=${`${this.botId}:issue`} @close=${this.closed}>
      <div class="body" tabindex="-1" ${drawn(this.body)}
        ${this.surfaces.surface({ id: "body", label: () => this.heading, clipRoots: () => [this.body.value] })}>
        ${this.failed ? this.retry() : nothing}
@@ -311,6 +321,22 @@ export class CaffoldIssueDialog extends CaffoldElement {
   private markdown() {
     return html`<caffold-markdown-preview ${drawn(this.preview)} @caffold:markdown-follow-link=${this.follow}></caffold-markdown-preview>`;
   }
+  private membership(issue: IssueDetail["issues"][number]) {
+    const board = this.board;
+    if (!board) return nothing;
+    const current =
+      board.issues.find((i) => i.issueId === issue.issueId) ?? issue;
+    if (!current.boxId) return nothing;
+    const box = board.boxes.find((b) => b.boxId === current.boxId);
+    if (!box) return nothing;
+    const content = html`${inlineIcon("Group", "", "small")}<bdi>${box.name}</bdi>`;
+    if (!board.issues.some((i) => i.boxId === box.boxId))
+      return html`<div class="membership" style=${boxColor(box.color)}>${content}</div>`;
+    return html`<button type="button" class="membership" style=${boxColor(box.color)}
+       ${this.hint("box", box.name)} @click=${() => this.locateBox(box.boxId)}>
+       ${content}${inlineIcon("ChevronRight", "", "small")}</button>`;
+  }
+
   private issueBody(data: IssueDetail) {
     const issue = data.issues[0];
     const tags = data.labels.filter((l) => issue.labelIds.includes(l.labelId));
@@ -319,6 +345,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
     const locate = message(copy.locate);
     const remove = message(copy.remove);
     return html`
+    ${this.membership(issue)}
     <div class="title"><h3><bdi>${issue.title}</bdi></h3>${
       issue.closedAt
         ? nothing

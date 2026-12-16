@@ -10,7 +10,7 @@ use super::{
 use crate::{
     agent::task_management_tools::board::BoardCall,
     task_store::{
-        BotIssue, ManagedTask, ManagedWorktree, TaskStore, TaskStoreError, TaskStoreTables,
+        BotBox, BotIssue, ManagedTask, ManagedWorktree, TaskStore, TaskStoreError, TaskStoreTables,
     },
 };
 use serde_json::{Value, json};
@@ -159,6 +159,11 @@ pub(super) fn read(
     };
     let ids = rows.iter().map(|r| r.issue_id.clone()).collect::<Vec<_>>();
     let labels = t.bot_labels(bot)?;
+    let boxes = t.bot_boxes(bot)?;
+    let box_ids = boxes
+        .iter()
+        .map(|b| b.box_id.as_str())
+        .collect::<HashSet<_>>();
     let links = t.issue_labels(&ids)?;
     let mut edges = t.issue_edges(&ids)?;
     let mut neighbors = BTreeMap::new();
@@ -170,7 +175,7 @@ pub(super) fn read(
                     && !neighbors.contains_key(id)
                     && let Some(row) = t.issue(id)?.filter(|r| r.bot_id == bot)
                 {
-                    neighbors.insert(id.clone(), summary(&row));
+                    neighbors.insert(id.clone(), summary(&row, &box_ids));
                 }
             }
         }
@@ -192,7 +197,7 @@ pub(super) fn read(
     let mut active = Vec::new();
     let mut tasks = Vec::new();
     for row in &rows {
-        let mut issue = summary(row);
+        let mut issue = summary(row, &box_ids);
         issue["row"] = json!(row.row_index);
         issue["column"] = json!(row.column_index);
         issue["taskId"] = json!(row.task_id);
@@ -220,8 +225,7 @@ pub(super) fn read(
             }
         }
     }
-    let mut payload =
-        json!({"botId":bot,"issues":issues,"edges":edges,"labels":labels,"tasks":tasks});
+    let mut payload = json!({"botId":bot,"issues":issues,"edges":edges,"labels":labels,"boxes":box_summaries(&boxes),"tasks":tasks});
     if requested.is_some() {
         payload["neighbors"] = json!(neighbors.values().collect::<Vec<_>>());
     }
@@ -294,10 +298,15 @@ pub(super) fn closed(
     let ids = rows.iter().map(|r| r.issue_id.clone()).collect::<Vec<_>>();
     let links = t.issue_labels(&ids)?;
     let labels = t.bot_labels(bot)?;
+    let boxes = t.bot_boxes(bot)?;
+    let box_ids = boxes
+        .iter()
+        .map(|b| b.box_id.as_str())
+        .collect::<HashSet<_>>();
     let issues = rows
         .iter()
         .map(|r| {
-            let mut item = summary(r);
+            let mut item = summary(r, &box_ids);
             item["labels"] = json!(
                 labels
                     .iter()
@@ -332,8 +341,20 @@ fn owned(t: &mut TaskStoreTables<'_>, bot: &str, id: &str, index: usize) -> Resu
         .filter(|r| r.bot_id == bot)
         .ok_or_else(|| mutations::invalid(index, "Unknown issue."))
 }
-fn summary(row: &BotIssue) -> Value {
-    json!({"issueId":row.issue_id,"title":row.title,"closedAt":row.closed_at.map(schedules::instant),"path":path(row)})
+fn box_summaries(boxes: &[BotBox]) -> Vec<Value> {
+    boxes
+        .iter()
+        .map(|row| {
+            let mut item = json!(row);
+            item["path"] = json!(format!("/bots/{}/board?box={}", row.bot_id, row.box_id));
+            item
+        })
+        .collect()
+}
+
+fn summary(row: &BotIssue, box_ids: &HashSet<&str>) -> Value {
+    let box_id = row.box_id.as_deref().filter(|id| box_ids.contains(id));
+    json!({"issueId":row.issue_id,"boxId":box_id,"title":row.title,"closedAt":row.closed_at.map(schedules::instant),"path":path(row)})
 }
 fn path(row: &BotIssue) -> String {
     format!("/bots/{}/board?issue={}", row.bot_id, row.issue_id)
@@ -622,7 +643,7 @@ mod tests {
             assert_eq!(before["issues"][0]["labelIds"][0], *l);
             assert!(before["issues"][0].get("description").is_none());
             let error = submit(
-                "move_issues",
+                "update_issues",
                 json!({"issues": [
                     {"issueId":a,"row":1,"column":1},
                     {"issueId":b,"row":1,"column":1}
@@ -644,7 +665,7 @@ mod tests {
             assert!(write(&s, "b", "close_issues", json!({"issueIds":[a]})).is_err());
             assert_eq!(view(&s), before);
             submit(
-                "move_issues",
+                "update_issues",
                 json!({"issues": [
                     {"issueId":a,"row":0,"column":0},
                     {"issueId":b,"row":-1,"column":0}
@@ -722,7 +743,7 @@ mod tests {
             assert!(conflict.contains("(0, 0)"));
             assert!(
                 submit(
-                    "move_issues",
+                    "update_issues",
                     json!({"issues":[{"issueId":a,"row":2,"column":0}]})
                 )
                 .is_err()
@@ -755,6 +776,368 @@ mod tests {
             assert_eq!(view(&s)["edges"][0]["sourceIssueId"], *b);
         }
     }
+    #[test]
+    fn box_order_is_stable_and_an_overflow_does_not_insert_part_of_a_batch() {
+        let s = TaskStore::memory().unwrap();
+        seed(&s);
+        write(
+            &s,
+            "a",
+            "create_boxes",
+            json!({"boxes":[
+                {"name":"Review","color":"blue","position":-2},
+                {"name":"Publish","color":"green","position":-2},
+                {"name":"Later","color":"pink"}
+            ]}),
+        )
+        .unwrap();
+        let before = view(&s);
+        let boxes = &before["boxes"];
+        assert_eq!(boxes[0]["position"], -2);
+        assert_eq!(boxes[1]["position"], -2);
+        assert!(boxes[0]["boxId"].as_str().unwrap() < boxes[1]["boxId"].as_str().unwrap());
+        assert_eq!(boxes[2]["position"], -1);
+
+        let error = write(
+            &s,
+            "a",
+            "create_boxes",
+            json!({"boxes":[
+                {"name":"Last","color":"red","position":i64::MAX},
+                {"name":"Next","color":"blue"}
+            ]}),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("Item 2"));
+        assert_eq!(view(&s), before);
+    }
+
+    #[test]
+    fn final_cells_and_membership_commit_together() {
+        let s = TaskStore::memory().unwrap();
+        seed(&s);
+        let created = write(
+            &s,
+            "a",
+            "create_boxes",
+            json!({"boxes":[
+                {"name":"Build","color":"blue"},{"name":"Review","color":"amber"}
+            ]}),
+        )
+        .unwrap();
+        let first = &created["boxes"][0]["boxId"];
+        let second = &created["boxes"][1]["boxId"];
+        assert_eq!(created["boxes"][1]["position"], 1);
+        assert_eq!(
+            created["boxes"][1]["path"],
+            format!("/bots/a/board?box={}", second.as_str().unwrap())
+        );
+        let labels = write(
+            &s,
+            "a",
+            "create_labels",
+            json!({"labels":[{"name":"Test","color":"gray"}]}),
+        )
+        .unwrap();
+        let label = &labels["labels"][0]["labelId"];
+        let created = write(
+            &s,
+            "a",
+            "create_issues",
+            json!({"issues":[
+                {"title":"Map","row":0,"column":1,"boxId":first,"description":"Before","labelIds":[label]},
+                {"title":"Phone","row":1,"column":1,"boxId":first},
+                {"title":"Other","row":-1,"column":0,"boxId":null}
+            ]}),
+        ).unwrap();
+        let a = &created["issues"][0]["issueId"];
+        let b = &created["issues"][1]["issueId"];
+        let c = &created["issues"][2]["issueId"];
+        let detail = || {
+            s.read(|t| {
+                read(
+                    t,
+                    "a",
+                    Some(&[a.as_str().unwrap().into(), b.as_str().unwrap().into()]),
+                    true,
+                )
+            })
+            .unwrap()
+            .payload
+        };
+        let before = detail();
+        assert_eq!(before["issues"][1]["boxId"], *first);
+        let duplicate = write(
+            &s,
+            "a",
+            "update_issues",
+            json!({"issues":[
+                {"issueId":a,"row":1,"column":1,"boxId":second,"description":"After","labelIds":[]},
+                {"issueId":b,"row":1,"column":1,"boxId":null}
+            ]}),
+        )
+        .unwrap_err();
+        assert!(duplicate.to_string().contains("Item 2"));
+        assert_eq!(detail(), before);
+        assert!(
+            write(
+                &s,
+                "a",
+                "update_issues",
+                json!({"issues":[{"issueId":a,"row":-1,"column":0,"boxId":null}]})
+            )
+            .is_err()
+        );
+        assert_eq!(detail(), before);
+
+        write(
+            &s,
+            "a",
+            "update_issues",
+            json!({"issues":[
+                {"issueId":a,"row":1,"column":1,"boxId":second,"description":"After","labelIds":[]},
+                {"issueId":b,"row":0,"column":1}
+            ]}),
+        )
+        .unwrap();
+        let after = detail();
+        assert_eq!(after["issues"][0]["boxId"], *second);
+        assert_eq!(after["issues"][0]["row"], 1);
+        assert_eq!(after["issues"][0]["description"], "After");
+        assert_eq!(after["issues"][0]["labelIds"], json!([]));
+        assert_eq!(after["issues"][1]["boxId"], *first);
+        assert_eq!(after["issues"][1]["row"], 0);
+
+        write(&s, "a", "close_issues", json!({"issueIds":[a]})).unwrap();
+        write(
+            &s,
+            "a",
+            "update_issues",
+            json!({"issues":[
+                {"issueId":a,"boxId":first},{"issueId":b,"row":1,"column":1}
+            ]}),
+        )
+        .unwrap();
+        assert_eq!(
+            s.read(|t| closed(t, "a", None)).unwrap()["issues"][0]["boxId"],
+            *first
+        );
+        let conflict = write(
+            &s,
+            "a",
+            "update_issues",
+            json!({"issues":[
+                {"issueId":a,"boxId":null},{"issueId":c,"row":1,"column":1}
+            ]}),
+        )
+        .unwrap_err();
+        assert!(conflict.to_string().contains("Item 2"));
+        assert!(write(&s, "a", "reopen_issues", json!({"issues":[{"issueId":a}]})).is_err());
+        write(
+            &s,
+            "a",
+            "reopen_issues",
+            json!({"issues":[{"issueId":a,"row":0,"column":1}]}),
+        )
+        .unwrap();
+        assert_eq!(detail()["issues"][0]["boxId"], *first);
+        write(
+            &s,
+            "a",
+            "update_issues",
+            json!({"issues":[{"issueId":a,"boxId":null}]}),
+        )
+        .unwrap();
+        let cleared = detail();
+        assert!(cleared["issues"][0]["boxId"].is_null());
+        assert_eq!(cleared["issues"][1]["boxId"], *first);
+    }
+
+    #[test]
+    fn box_edits_and_owner_cleanup_survive_reopening_the_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("boxes.redb");
+        let s = TaskStore::redb(&path).unwrap();
+        seed(&s);
+        let created = write(
+            &s,
+            "a",
+            "create_boxes",
+            json!({"boxes":[
+                {"name":"Build","color":"blue"}
+            ]}),
+        )
+        .unwrap();
+        let id = &created["boxes"][0]["boxId"];
+        write(
+            &s,
+            "b",
+            "create_boxes",
+            json!({"boxes":[
+                {"name":"Private","color":"gray"}
+            ]}),
+        )
+        .unwrap();
+        write(
+            &s,
+            "a",
+            "update_boxes",
+            json!({"boxes":[
+                {"boxId":id,"name":"Review","position":-1}
+            ]}),
+        )
+        .unwrap();
+        s.transaction(|t| t.remove_bot_boxes("b")).unwrap();
+        drop(s);
+
+        let s = TaskStore::redb(&path).unwrap();
+        let board = view(&s);
+        assert_eq!(board["boxes"][0]["boxId"], *id);
+        assert_eq!(board["boxes"][0]["position"], -1);
+        assert_eq!(board["boxes"][0]["name"], "Review");
+        assert_eq!(board["boxes"][0]["color"], "blue");
+        assert!(s.read(|t| t.bot_boxes("b")).unwrap().is_empty());
+    }
+
+    #[test]
+    fn deleting_boxes_clears_only_their_members_including_closed_issues() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("boxes.redb");
+        let s = TaskStore::redb(&path).unwrap();
+        seed(&s);
+        let other = write(
+            &s,
+            "b",
+            "create_boxes",
+            json!({"boxes":[{"name":"Private","color":"red"}]}),
+        )
+        .unwrap();
+        let foreign = &other["boxes"][0]["boxId"];
+        let created = write(
+            &s,
+            "a",
+            "create_boxes",
+            json!({"boxes":[{"name":"QA","color":"pink"}]}),
+        )
+        .unwrap();
+        let id = &created["boxes"][0]["boxId"];
+        let invalid = write(
+            &s,
+            "a",
+            "create_issues",
+            json!({"issues":[{"title":"No","row":0,"column":0,"boxId":foreign}]}),
+        )
+        .unwrap_err();
+        let unknown = write(
+            &s,
+            "a",
+            "create_issues",
+            json!({"issues":[{"title":"No","row":0,"column":0,"boxId":"missing"}]}),
+        )
+        .unwrap_err();
+        assert_eq!(invalid.to_string(), unknown.to_string());
+        assert_eq!(view(&s)["issues"], json!([]));
+        let created = write(
+            &s,
+            "a",
+            "create_issues",
+            json!({"issues":[
+                {"title":"First","row":0,"column":0,"boxId":id,"taskId":"worker"},
+                {"title":"Second","row":0,"column":1,"boxId":id}
+            ]}),
+        )
+        .unwrap();
+        let a = created["issues"][0]["issueId"].as_str().unwrap();
+        let b = created["issues"][1]["issueId"].as_str().unwrap();
+        write(
+            &s,
+            "a",
+            "set_issue_edges",
+            json!({"edges":[{"sourceIssueId":a,"targetIssueId":b}]}),
+        )
+        .unwrap();
+        write(
+            &s,
+            "a",
+            "update_issues",
+            json!({"issues":[{"issueId":b,"boxId":null}]}),
+        )
+        .unwrap();
+        assert_eq!(
+            s.read(|t| t.issue(a)).unwrap().unwrap().box_id.as_deref(),
+            id.as_str()
+        );
+        write(
+            &s,
+            "a",
+            "update_issues",
+            json!({"issues":[{"issueId":b,"boxId":id}]}),
+        )
+        .unwrap();
+        write(&s, "a", "close_issues", json!({"issueIds":[b]})).unwrap();
+        drop(s);
+
+        let s = TaskStore::redb(&path).unwrap();
+        let before = view(&s);
+        assert!(write(&s, "a", "delete_boxes", json!({"boxIds":[id,foreign]})).is_err());
+        assert!(
+            write(
+                &s,
+                "a",
+                "update_boxes",
+                json!({"boxes":[{"boxId":id,"position":2},{"boxId":foreign,"name":"fail"}]})
+            )
+            .is_err()
+        );
+        assert!(
+            write(
+                &s,
+                "a",
+                "update_issues",
+                json!({"issues":[{"issueId":a,"boxId":null},{"issueId":b,"boxId":foreign}]})
+            )
+            .is_err()
+        );
+        assert_eq!(view(&s), before);
+        let deletion = command("delete_boxes", json!({"boxIds":[id]}));
+        let rolled_back = s.transaction(|t| {
+            mutations::apply(t, "a", deletion)?;
+            Err::<(), _>(TaskStoreError::InvalidRow("injected_transaction_failure"))
+        });
+        assert!(rolled_back.is_err());
+        assert_eq!(view(&s), before);
+        assert_eq!(
+            s.read(|t| t.issue(b)).unwrap().unwrap().box_id.as_deref(),
+            id.as_str()
+        );
+
+        write(&s, "a", "delete_boxes", json!({"boxIds":[id]})).unwrap();
+        assert_eq!(view(&s)["boxes"], json!([]));
+        assert!(s.read(|t| t.issue(a)).unwrap().unwrap().box_id.is_none());
+        assert!(s.read(|t| t.issue(b)).unwrap().unwrap().box_id.is_none());
+        write(&s, "a", "reopen_issues", json!({"issues":[{"issueId":b}]})).unwrap();
+        let board = view(&s);
+        assert_eq!(board["edges"][0]["sourceIssueId"], a);
+        assert_eq!(
+            s.read(|t| t.issue(a)).unwrap().unwrap().task_id.as_deref(),
+            Some("worker")
+        );
+        assert_eq!(s.read(|t| t.bot_boxes("b")).unwrap().len(), 1);
+
+        s.transaction(|t| {
+            let mut row = t.issue(a)?.unwrap();
+            row.box_id = Some(foreign.as_str().unwrap().into());
+            t.update_issue(&row)
+        })
+        .unwrap();
+        let detail = s
+            .read(|t| read(t, "a", Some(&[a.into()]), false))
+            .unwrap()
+            .payload;
+        assert_eq!(detail["issues"][0]["boxId"], Value::Null);
+        assert_eq!(detail["boxes"], json!([]));
+    }
+
     #[test]
     fn closed_page_has_a_stable_scoped_cursor_even_for_a_single_batch() {
         let s = TaskStore::memory().unwrap();
@@ -813,6 +1196,33 @@ mod tests {
             )
         };
         assert!(call("worker", "get_board", json!({})).await.is_err());
+        let boxes = call(
+            "pm",
+            "create_boxes",
+            json!({"boxes":[{"name":"Build","color":"blue"}]}),
+        )
+        .await
+        .unwrap();
+        let box_id = &boxes["boxes"][0]["boxId"];
+        for stream in &mut streams {
+            assert_eq!(
+                stream.next().await.unwrap()["payload"]["boxes"],
+                boxes["boxes"]
+            );
+        }
+        call(
+            "pm",
+            "update_boxes",
+            json!({"boxes":[{"boxId":box_id,"name":"Review","color":"amber","position":-2}]}),
+        )
+        .await
+        .unwrap();
+        for stream in &mut streams {
+            let event = stream.next().await.unwrap();
+            assert_eq!(event["payload"]["boxes"][0]["name"], "Review");
+            assert_eq!(event["payload"]["boxes"][0]["color"], "amber");
+            assert_eq!(event["payload"]["boxes"][0]["position"], -2);
+        }
         let args = json!({"issues":[{"title":"New","row":0,"column":0}]});
         call("editor", "create_issues", args.clone()).await.unwrap();
         let result = call("pm", "create_issues", args).await.unwrap();
@@ -821,6 +1231,19 @@ mod tests {
             assert_eq!(
                 s.next().await.unwrap()["payload"]["issues"][0]["issueId"],
                 id
+            );
+        }
+        call(
+            "pm",
+            "update_issues",
+            json!({"issues":[{"issueId":id,"boxId":box_id}]}),
+        )
+        .await
+        .unwrap();
+        for stream in &mut streams {
+            assert_eq!(
+                stream.next().await.unwrap()["payload"]["issues"][0]["boxId"],
+                *box_id
             );
         }
         call(
@@ -848,8 +1271,46 @@ mod tests {
             call("pm", "list_closed_issues", json!({})).await.unwrap()["issues"][0]["issueId"],
             id
         );
+        assert_eq!(
+            streams[0].next().await.unwrap()["payload"]["issues"],
+            json!([])
+        );
+        call(
+            "pm",
+            "update_issues",
+            json!({"issues":[{"issueId":id,"boxId":null}]}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            streams[0].next().await.unwrap()["type"],
+            "bot-board-invalidated"
+        );
         assert!(delete(&state.task_store, &state.task_list_events, "b", id).is_err());
+        call(
+            "pm",
+            "update_issues",
+            json!({"issues":[{"issueId":id,"boxId":box_id}]}),
+        )
+        .await
+        .unwrap();
         delete(&state.task_store, &state.task_list_events, "a", id).unwrap();
+        assert_eq!(
+            call("pm", "get_board", json!({})).await.unwrap()["boxes"][0]["boxId"],
+            *box_id
+        );
+        assert!(
+            call("worker", "delete_boxes", json!({"boxIds":[box_id]}))
+                .await
+                .is_err()
+        );
+        call("pm", "delete_boxes", json!({"boxIds":[box_id]}))
+            .await
+            .unwrap();
+        assert_eq!(
+            call("pm", "get_board", json!({})).await.unwrap()["boxes"],
+            json!([])
+        );
         assert!(
             call("pm", "get_issues", json!({"issueIds":[id]}))
                 .await
@@ -939,7 +1400,7 @@ mod tests {
         write(
             s,
             "a",
-            "move_issues",
+            "update_issues",
             json!({"issues":[{"issueId":other,"row":0,"column":0}]}),
         )
         .unwrap();

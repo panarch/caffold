@@ -15,7 +15,9 @@ pub(crate) enum BoardCall {
     Closed(Option<String>),
     Create(Vec<NewIssue>),
     Edit(Vec<EditIssue>),
-    Move(Vec<Placement>),
+    CreateBoxes(Vec<NewBox>),
+    EditBoxes(Vec<EditBox>),
+    DeleteBoxes(Vec<String>),
     Reopen(Vec<Placement>),
     Close(Vec<String>),
     SetEdges(Vec<Edge>),
@@ -37,6 +39,7 @@ pub(crate) struct NewIssue {
     #[serde(default)]
     pub label_ids: Vec<String>,
     pub task_id: Option<String>,
+    pub box_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -48,6 +51,10 @@ pub(crate) struct EditIssue {
     pub label_ids: Option<Vec<String>>,
     #[serde(default, deserialize_with = "nullable")]
     pub task_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    pub box_id: Option<Option<String>>,
+    pub row: Option<i32>,
+    pub column: Option<i32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -84,6 +91,21 @@ pub(crate) struct EditLabel {
 }
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct NewBox {
+    pub name: String,
+    pub color: String,
+    pub position: Option<i64>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct EditBox {
+    pub box_id: String,
+    pub name: Option<String>,
+    pub color: Option<String>,
+    pub position: Option<i64>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Link {
     pub schedule_id: String,
     pub issue_id: Option<String>,
@@ -106,7 +128,7 @@ struct Tool {
 const TOOLS: &[Tool] = &[
     Tool {
         name: "get_board",
-        help: "Read this bot's open issues, directed edges, all labels and linked Tasks and remaining schedules. Use get_issues for descriptions and closed neighbors.",
+        help: "Read this bot's open issues, directed edges, all labels, all boxes (including empty ones) with paths and linked Tasks and remaining schedules. Use get_issues for descriptions and closed neighbors.",
         key: "",
         required: &[],
         optional: &[],
@@ -134,27 +156,27 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "create_issues",
-        help: "Create issues in free cells. Row increases down, column right from (0,0). Negative coordinates are allowed. Description is Markdown. A linked regular Task is independent of subscriptions.",
+        help: "Create issues in free cells. Row increases down, column right from (0,0). Negative coordinates are allowed. Description is Markdown. Optional boxId assigns one box. A linked regular Task is independent of subscriptions.",
         key: "issues",
         required: &["title", "row", "column"],
-        optional: &["description", "labelIds", "taskId"],
+        optional: &["description", "labelIds", "taskId", "boxId"],
         parse: |a| items(a).map(BoardCall::Create),
     },
     Tool {
         name: "update_issues",
-        help: "Edit only supplied fields of open or closed issues. Clear with description \"\", taskId null or labelIds [].",
+        help: "Edit supplied fields only. Set boxId to assign a box or null to leave it. Supply row and column together to move open issues. Final cells must be free, swaps are allowed. Clear with description \"\", taskId null or labelIds [].",
         key: "issues",
         required: &["issueId"],
-        optional: &["title", "description", "labelIds", "taskId"],
+        optional: &[
+            "title",
+            "description",
+            "labelIds",
+            "taskId",
+            "boxId",
+            "row",
+            "column",
+        ],
         parse: |a| items(a).map(BoardCall::Edit),
-    },
-    Tool {
-        name: "move_issues",
-        help: "Move open issues together. Only final cells must be free. Swaps are allowed.",
-        key: "issues",
-        required: &["issueId", "row", "column"],
-        optional: &[],
-        parse: |a| items(a).map(BoardCall::Move),
     },
     Tool {
         name: "close_issues",
@@ -211,6 +233,30 @@ const TOOLS: &[Tool] = &[
         required: &[],
         optional: &[],
         parse: |a| items(a).map(BoardCall::DeleteLabels),
+    },
+    Tool {
+        name: "create_boxes",
+        help: "Create empty boxes. Omit position to append. Use the returned boxId in create_issues or update_issues, and path for links.",
+        key: "boxes",
+        required: &["name", "color"],
+        optional: &["position"],
+        parse: |a| items(a).map(BoardCall::CreateBoxes),
+    },
+    Tool {
+        name: "update_boxes",
+        help: "Change a box name, color or list position without moving its issues.",
+        key: "boxes",
+        required: &["boxId"],
+        optional: &["name", "color", "position"],
+        parse: |a| items(a).map(BoardCall::EditBoxes),
+    },
+    Tool {
+        name: "delete_boxes",
+        help: "Delete boxes and clear membership on all their open and closed issues. Keep the issues and connections.",
+        key: "boxIds",
+        required: &[],
+        optional: &[],
+        parse: |a| items(a).map(BoardCall::DeleteBoxes),
     },
     Tool {
         name: "set_schedule_issue_links",
@@ -270,7 +316,7 @@ impl Tool {
     fn nullable(&self, field: &str) -> bool {
         matches!(
             (self.key, field),
-            ("links", "issueId") | ("edges", "labelId") | ("issues", "taskId")
+            ("links", "issueId") | ("edges", "labelId") | ("issues", "taskId" | "boxId")
         )
     }
 
@@ -372,10 +418,35 @@ mod tests {
     use super::*;
     #[test]
     fn shapes_and_partial_edits_are_checked_before_dispatch() {
-        assert_eq!(definitions().count(), 14);
+        assert_eq!(definitions().count(), 16);
+        assert!(parse("move_issues", &json!({})).is_none());
         for (name, args) in [
             ("get_board", json!({"botId":"other"})),
             ("get_board", json!([])),
+            ("create_boxes", json!({"boxes":[]})),
+            (
+                "create_boxes",
+                json!({"boxes":[{"name":" ","color":"pink"}]}),
+            ),
+            (
+                "create_boxes",
+                json!({"boxes":[{"name":"Review","color":"bad"}]}),
+            ),
+            ("update_boxes", json!({"boxes":[{"boxId":"a"}]})),
+            (
+                "update_boxes",
+                json!({"boxes":[{"boxId":"a","name":"b"},{"boxId":"a","position":1}]}),
+            ),
+            ("delete_boxes", json!({"boxIds":["a","a"]})),
+            ("update_issues", json!({"issues":[{"issueId":"a","row":0}]})),
+            (
+                "update_issues",
+                json!({"issues":[{"issueId":"a","column":0}]}),
+            ),
+            (
+                "update_issues",
+                json!({"issues":[{"issueId":"a","boxId":" " }]}),
+            ),
             ("list_closed_issues", json!({"cursor":""})),
             ("get_issues", json!({"issueIds":[]})),
             ("get_issues", json!({"issueIds":["a","a"]})),
@@ -384,7 +455,7 @@ mod tests {
                 json!({"issues":[{"title":"  ","row":1,"column":0}]}),
             ),
             (
-                "move_issues",
+                "update_issues",
                 json!({"issues":[{"issueId":"a","row":0.5,"column":1}]}),
             ),
             ("reopen_issues", json!({"issues":[{"issueId":"a","row":1}]})),
@@ -396,10 +467,6 @@ mod tests {
             (
                 "update_issues",
                 json!({"issues":[{"issueId":"a","title":null}]}),
-            ),
-            (
-                "update_issues",
-                json!({"issues":[{"issueId":"a","row":0,"column":1}]}),
             ),
             (
                 "create_labels",
@@ -430,5 +497,27 @@ mod tests {
         };
         assert_eq!(edits[0].task_id, Some(None));
         assert_eq!(edits[1].task_id, None);
+    }
+
+    #[test]
+    fn issue_edits_distinguish_moving_assigning_and_leaving_a_box() {
+        let BoardCall::Edit(edits) = parse(
+            "update_issues",
+            &json!({"issues":[
+                {"issueId":"a","row":0,"column":1},
+                {"issueId":"b","boxId":"review"},
+                {"issueId":"c","boxId":null}
+            ]}),
+        )
+        .unwrap()
+        .unwrap() else {
+            panic!()
+        };
+        assert_eq!(
+            (edits[0].row, edits[0].column, &edits[0].box_id),
+            (Some(0), Some(1), &None)
+        );
+        assert_eq!(edits[1].box_id, Some(Some("review".into())));
+        assert_eq!(edits[2].box_id, Some(None));
     }
 }

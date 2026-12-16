@@ -788,6 +788,11 @@ directed connections with an optional label. The nullable `issue_id` in
 and ended schedules. Archiving a Task keeps its references, and permanent
 deletion clears them. Deleting the Bot removes its board in the same transaction.
 
+Schema v24 adds `bot_boxes` with an ID, Bot owner, name, color and list
+position. The nullable `bot_issues.box_id` starts empty for existing open
+and closed issues. Closing preserves membership. The browser derives each
+outline from open cards. Deleting the Bot also deletes its boxes.
+
 While the store is being prepared, the HTTP server answers `GET /api/task-store/status`
 and the migration retry, and refuses every other request the Tasks app serves,
 agent status included, with 503 `task_store_migration_pending`, or

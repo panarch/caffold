@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  bounds, center, fit, place, savedView, saveView, selectedPreset,
+  bounds, boxFrames, center, fit, place, savedView, saveView, selectedPreset,
   sliderPosition, sliderZoom, step,
 } from "./geometry.js";
 
@@ -24,6 +24,28 @@ test("a signed sparse grid uses each row's tallest card and keeps the origin", (
   assert.equal(boxes.get("d").x, 336);
   assert.equal(boxes.get("e").y, 100000 * 192 - 50);
   assert.equal(boxes.size, 5);
+});
+
+test("frames follow measured members even far from the origin and ignore gaps", () => {
+  const cards = new Map([
+    ["a", { x: -1200, y: -360, width: 208, height: 110 }],
+    ["b", { x: -528, y: -360, width: 208, height: 180 }],
+    ["c", { x: -864, y: -360, width: 208, height: 240 }],
+  ]);
+  const members = [
+    { issueId: "a", boxId: "review" },
+    { issueId: "b", boxId: "review" },
+    { issueId: "c", boxId: "other" },
+    { issueId: "closed", boxId: "empty" },
+  ];
+  const frames = boxFrames(members, cards, 16);
+  assert.deepEqual(frames.get("review"), { x: -1212, y: -400, width: 904, height: 232 });
+  assert.deepEqual(frames.get("other"), { x: -876, y: -400, width: 232, height: 292 });
+  assert.equal(frames.size, 2);
+  const enlarged = boxFrames([{ issueId: "a", boxId: "review" }], cards, 20);
+  assert.deepEqual(enlarged.get("review"), { x: -1215, y: -410, width: 238, height: 175 });
+  assert.equal(boxFrames([{ issueId: "a", boxId: null }], cards, 16).size, 0);
+  assert.equal(cards.get("a").x, -1200);
 });
 
 test("fit includes the empty origin, connection labels and padding without imposing the slider floor", () => {

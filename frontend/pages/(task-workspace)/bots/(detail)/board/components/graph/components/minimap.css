@@ -32,6 +32,18 @@ svg {
   cursor: crosshair;
 }
 
+.frame {
+  fill: color-mix(in srgb, var(--box-color) var(--board-box-fill), transparent);
+  stroke: color-mix(
+    in srgb,
+    var(--box-color) var(--board-box-border),
+    transparent
+  );
+  stroke-width: 0.75;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
 path,
 .box,
 .pill {

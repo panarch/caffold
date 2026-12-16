@@ -1,8 +1,8 @@
 //! Validate the entire batch under the same store transaction as its writes.
-use super::{owned, path, regular_task};
+use super::{box_summaries, owned, path, regular_task};
 use crate::agent::task_management_tools::board::{BoardCall, Edge, Placement};
 use crate::task_store::{
-    BotIssue, BotIssueEdge, BotIssueLabel, BotLabel, TaskStoreError, TaskStoreTables,
+    BotBox, BotIssue, BotIssueEdge, BotIssueLabel, BotLabel, TaskStoreError, TaskStoreTables,
 };
 use chrono::Utc;
 use serde_json::{Value, json};
@@ -17,8 +17,12 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
             let mut rows = Vec::new();
             let mut links = Vec::new();
             let labels = t.bot_labels(bot)?;
+            let boxes = t.bot_boxes(bot)?;
             for (i, item) in batch.into_iter().enumerate() {
                 let id = new_id();
+                if let Some(id) = &item.box_id {
+                    owned_box(&boxes, i, id)?;
+                }
                 check_task(t, i, &item.task_id)?;
                 links.extend(label_links(&labels, i, &id, item.label_ids)?);
                 rows.push(BotIssue {
@@ -29,6 +33,7 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
                     row_index: item.row.into(),
                     column_index: item.column.into(),
                     task_id: item.task_id,
+                    box_id: item.box_id,
                     closed_at: None,
                 });
             }
@@ -39,11 +44,27 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
         }
         BoardCall::Edit(batch) => {
             let labels = t.bot_labels(bot)?;
+            let boxes = t.bot_boxes(bot)?;
             let mut rows = Vec::new();
             let mut replace = Vec::new();
+            let mut moving = false;
             let mut links = Vec::new();
             for (i, item) in batch.into_iter().enumerate() {
                 let mut row = owned(t, bot, &item.issue_id, i)?;
+                if let Some(id) = item.box_id {
+                    if let Some(id) = &id {
+                        owned_box(&boxes, i, id)?;
+                    }
+                    row.box_id = id;
+                }
+                if let (Some(r), Some(c)) = (item.row, item.column) {
+                    if row.closed_at.is_some() {
+                        return Err(invalid(i, "Reopen this issue to move it."));
+                    }
+                    row.row_index = r.into();
+                    row.column_index = c.into();
+                    moving = true;
+                }
                 if let Some(title) = item.title {
                     row.title = title;
                 }
@@ -59,6 +80,9 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
                     replace.push(item.issue_id);
                 }
                 rows.push(row);
+            }
+            if moving {
+                check_cells(t, bot, &rows)?;
             }
             t.remove_issue_labels(&replace)?;
             t.insert_issue_labels(&links)?;
@@ -77,8 +101,7 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
             }
             save(t, &rows)
         }
-        BoardCall::Move(batch) => place(t, bot, batch, false),
-        BoardCall::Reopen(batch) => place(t, bot, batch, true),
+        BoardCall::Reopen(batch) => reopen(t, bot, batch),
         BoardCall::SetEdges(edges) => connect(t, bot, edges, true),
         BoardCall::RemoveEdges(edges) => connect(t, bot, edges, false),
         BoardCall::CreateLabels(batch) => {
@@ -136,6 +159,61 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
             }
             Ok(json!({"deleted":ids}))
         }
+        BoardCall::CreateBoxes(batch) => {
+            let mut last = t.bot_boxes(bot)?.last().map(|b| b.position);
+            let mut rows = Vec::new();
+            for (i, item) in batch.into_iter().enumerate() {
+                let position = match item.position {
+                    Some(p) => p,
+                    None => last
+                        .unwrap_or(-1)
+                        .checked_add(1)
+                        .ok_or_else(|| invalid(i, "Supply an explicit position."))?,
+                };
+                last = Some(last.map_or(position, |p| p.max(position)));
+                rows.push(BotBox {
+                    box_id: new_id(),
+                    bot_id: bot.into(),
+                    name: item.name,
+                    color: item.color,
+                    position,
+                });
+            }
+            t.insert_boxes(&rows)?;
+            Ok(json!({"boxes":box_summaries(&rows)}))
+        }
+        BoardCall::EditBoxes(batch) => {
+            let boxes = t.bot_boxes(bot)?;
+            let mut rows = Vec::new();
+            for (i, item) in batch.into_iter().enumerate() {
+                let mut row = owned_box(&boxes, i, &item.box_id)?.clone();
+                if let Some(name) = item.name {
+                    row.name = name;
+                }
+                if let Some(color) = item.color {
+                    row.color = color;
+                }
+                if let Some(position) = item.position {
+                    row.position = position;
+                }
+                rows.push(row);
+            }
+            for row in &rows {
+                t.update_box(row)?;
+            }
+            Ok(json!({"boxes":box_summaries(&rows)}))
+        }
+        BoardCall::DeleteBoxes(ids) => {
+            let boxes = t.bot_boxes(bot)?;
+            for (i, id) in ids.iter().enumerate() {
+                owned_box(&boxes, i, id)?;
+            }
+            for id in &ids {
+                t.clear_issue_box(bot, id)?;
+                t.delete_box(id)?;
+            }
+            Ok(json!({"deleted":ids}))
+        }
         BoardCall::Link(links) => {
             for (i, link) in links.iter().enumerate() {
                 if t.schedule(&link.schedule_id)?
@@ -156,24 +234,12 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
     }
 }
 
-fn place(
-    t: &mut TaskStoreTables<'_>,
-    bot: &str,
-    batch: Vec<Placement>,
-    reopen: bool,
-) -> Result<Value> {
+fn reopen(t: &mut TaskStoreTables<'_>, bot: &str, batch: Vec<Placement>) -> Result<Value> {
     let mut rows = Vec::new();
     for (i, item) in batch.into_iter().enumerate() {
         let mut row = owned(t, bot, &item.issue_id, i)?;
-        if row.closed_at.is_some() != reopen {
-            return Err(invalid(
-                i,
-                if reopen {
-                    "Already open."
-                } else {
-                    "Reopen this issue to move it."
-                },
-            ));
+        if row.closed_at.is_none() {
+            return Err(invalid(i, "Already open."));
         }
         if let (Some(r), Some(c)) = (item.row, item.column) {
             row.row_index = r.into();
@@ -195,6 +261,10 @@ fn check_cells(t: &mut TaskStoreTables<'_>, bot: &str, rows: &[BotIssue]) -> Res
         }
     }
     for (i, row) in rows.iter().enumerate() {
+        // Keep the original batch index when edits mix open and closed issues.
+        if row.closed_at.is_some() {
+            continue;
+        }
         let cell = (row.row_index, row.column_index);
         if let Some(other) = cells.insert(cell, row.issue_id.clone()) {
             return Err(invalid(
@@ -282,6 +352,13 @@ fn label_links(
         })
         .collect()
 }
+fn owned_box<'a>(boxes: &'a [BotBox], i: usize, id: &str) -> Result<&'a BotBox> {
+    boxes
+        .iter()
+        .find(|b| b.box_id == id)
+        .ok_or_else(|| invalid(i, "Unknown box."))
+}
+
 fn label<'a>(labels: &'a [BotLabel], i: usize, id: &str) -> Result<&'a BotLabel> {
     labels
         .iter()

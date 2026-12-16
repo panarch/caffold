@@ -9,6 +9,7 @@ import {
   type Size,
   type View,
 } from "#app/pages/(task-workspace)/bots/(detail)/board/geometry.js";
+import { boxColor } from "#app/pages/(task-workspace)/bots/(detail)/board/presentation.js";
 import type { Wire } from "#app/pages/(task-workspace)/bots/(detail)/board/routing.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import {
@@ -20,6 +21,7 @@ import {
 
 import styles from "./minimap.css.js";
 
+type MapFrame = Box & { boxId: string; color: string };
 export interface MapCard extends Box {
   id: string;
   title: Box;
@@ -42,6 +44,7 @@ interface Gesture {
 export class CaffoldBoardMinimap extends CaffoldElement {
   static override styles = styles;
   private readonly region = new DrawnRef<SVGRectElement>(this);
+  private frames: MapFrame[] = [];
   private cards: MapCard[] = [];
   private wires: Wire[] = [];
   private colors = new Map<string, string>();
@@ -56,7 +59,13 @@ export class CaffoldBoardMinimap extends CaffoldElement {
     this.hidden = !this.map;
   }
 
-  draw(cards: MapCard[], wires: Wire[], colors: Map<string, string>) {
+  draw(
+    cards: MapCard[],
+    wires: Wire[],
+    colors: Map<string, string>,
+    frames: MapFrame[],
+  ) {
+    this.frames = frames;
     this.cards = cards;
     this.wires = wires;
     this.colors = colors;
@@ -64,6 +73,7 @@ export class CaffoldBoardMinimap extends CaffoldElement {
     // origin must not shrink the real content to a dot here.
     this.content = bounds(cards[0], [
       ...cards,
+      ...frames,
       ...wires.flatMap((w) => (w.label ? [w.bounds, w.label] : [w.bounds])),
     ]);
     this.requestUpdate();
@@ -128,6 +138,12 @@ export class CaffoldBoardMinimap extends CaffoldElement {
       @pointermove=${this.pointer} @pointerup=${this.pointer}
       @pointercancel=${this.pointer} @lostpointercapture=${this.pointer}>
       <g transform=${`translate(${map.x} ${map.y}) scale(${map.scale})`}>
+        ${repeat(
+          this.frames,
+          (f) => f.boxId,
+          (f) =>
+            svg`<rect class="frame" x=${f.x} y=${f.y} width=${f.width} height=${f.height} rx="10" style=${boxColor(f.color)} />`,
+        )}
         ${repeat(
           this.wires,
           (w) => w.key,

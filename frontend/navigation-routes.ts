@@ -7,6 +7,7 @@ export interface ParsedRoute {
   botId?: string;
   board?: boolean;
   issue?: string;
+  box?: string;
   view?: string;
   cwd?: string;
   sectionId?: string;
@@ -490,12 +491,16 @@ const ROUTE_DEFINITIONS = [
     surface: "task-workspace",
     target: "board",
     params: { botId: "string" },
-    query: [{ name: "issue", key: "issue", defaultValue: "" }],
+    query: [
+      { name: "issue", key: "issue", defaultValue: "" },
+      { name: "box", key: "box", defaultValue: "" },
+    ],
     toRoute: ({ botId }, query) => ({
       kind: "bots",
       botId,
       board: true,
       ...query,
+      box: query.issue ? "" : query.box,
     }),
     matchesRoute: (route) =>
       route?.kind === "bots" && Boolean(route.botId && route.board),

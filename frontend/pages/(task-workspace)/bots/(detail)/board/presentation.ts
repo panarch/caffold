@@ -5,6 +5,11 @@ import "#app/pages/(task-workspace)/components/(conversation)/conversation-statu
 import { taskStatusView } from "#app/pages/(task-workspace)/runtime-state.js";
 import { inlineIcon } from "#components/icons.js";
 import { copy } from "./presentation.locale.js";
+export function boxColor(color: string) {
+  const key = /^[a-z]+$/.test(color) ? color : "gray";
+  return `--box-color:var(--board-label-${key}-fg, var(--muted))`;
+}
+
 export function badge(label: BoardLabel) {
   const key = /^[a-z]+$/.test(label.color) ? label.color : "gray";
   const style = `--label-fg:var(--board-label-${key}-fg);--label-bg:var(--board-label-${key}-bg)`;

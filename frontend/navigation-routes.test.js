@@ -469,6 +469,17 @@ test("a board link preserves its bot and issue and ascends to the conversation",
   assert.equal(routeTab(board), "bots");
 });
 
+test("board box links round trip and a named issue has priority", () => {
+  const path = "/bots/pm/board?box=review%2Fphone";
+  const route = parseLinkRoute(path);
+  assert.equal(route.box, "review/phone");
+  assert.equal(routeUrl(route), path);
+  assert.equal(routeUrl(parentRoute(route)), "/bots/pm");
+  assert.equal(routeEquals(route, parseRoute("/bots/pm/board?box=done")), false);
+  assert.equal(routeUrl(parseRoute(`${path}&issue=a`)), "/bots/pm/board?issue=a");
+  assert.equal(routeUrl(parseRoute(`${path}&issue=`)), path);
+});
+
 test("bot files return to one tree and then the conversation without changing place for Source", () => {
   const file = parseRoute("/bots/a/files?file=tickets%2Fconcert%2Fmap.svg");
   assert.equal(routeTarget(file), "file");

@@ -114,6 +114,13 @@ export function getScheduleRuns(
   );
 }
 
+export interface BoardBox {
+  boxId: string;
+  name: string;
+  color: string;
+  position: number;
+  path: string;
+}
 export interface BoardLabel {
   labelId: string;
   name: string;
@@ -121,6 +128,7 @@ export interface BoardLabel {
   position: number;
 }
 export interface IssueRef {
+  boxId: string | null;
   issueId: string;
   title: string;
   closedAt: string | null;
@@ -149,6 +157,7 @@ export type BoardTask =
     > & { archived: false; recovery: boolean })
   | { taskId: string; title: string; archived: true };
 export interface BotBoard {
+  boxes: BoardBox[];
   botId: string;
   issues: BoardIssue[];
   edges: BoardEdge[];

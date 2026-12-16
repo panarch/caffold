@@ -229,6 +229,7 @@ mod tests {
                             row_index: 0,
                             column_index: 0,
                             task_id: Some(task.into()),
+                            box_id: None,
                             closed_at: (task == "archived").then_some(100),
                         }])?;
                     }

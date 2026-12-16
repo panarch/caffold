@@ -1273,20 +1273,23 @@ unchanged. Board changes update open views without submitting prompts.
 
 | Tool | Input and effect |
 |---|---|
-| `get_board` | No arguments. Read open issues with cells and paths, edges between them, all labels, linked Tasks and linked remaining schedules. |
-| `get_issues` | `issueIds` in request order. Include descriptions and neighbors in both directions, even across closed issues. |
-| `list_closed_issues` | Optional `cursor` from the preceding page. Read up to 20 summaries in descending close time and ID order. |
-| `create_issues`, `update_issues` | `issues` with a title and cell on creation or an `issueId` on update. Omitted fields stay unchanged. Clear Markdown with `description: ""`, the Task with `taskId: null` and labels with `labelIds: []`. |
-| `move_issues`, `reopen_issues` | `issues` with `issueId`. Supply both `row` and `column` to move. Reopening can reuse the previous cell. |
+| `get_board` | No arguments. Read open issues with cells and paths, edges between them, all labels and boxes (including empty ones), linked Tasks and linked remaining schedules. |
+| `get_issues` | `issueIds` in request order. Include descriptions and neighbors in both directions, even across closed issues. The response includes the Bot’s boxes. |
+| `list_closed_issues` | Optional `cursor` from the preceding page. Read up to 20 summaries in descending close time and ID order. Use `boxId` with the boxes from `get_board`. |
+| `create_issues`, `update_issues` | `issues` with a title and cell on creation or an `issueId` on update. Omitted fields stay unchanged. Clear Markdown with `description: ""`, the Task with `taskId: null` and labels with `labelIds: []`. Set `boxId` to assign one box or null to leave it. Move an open issue by supplying both `row` and `column`. |
+| `reopen_issues` | `issues` with `issueId`. Reuse the previous cell or supply both `row` and `column`. |
 | `close_issues` | `issueIds`. Free the cells and keep the content and relationships. |
 | `set_issue_edges`, `remove_issue_edges` | `edges` with `sourceIssueId` and `targetIssueId`. Each direction is unique. For an existing edge, supply `labelId` to change its label or null to clear it. |
 | `create_labels`, `update_labels`, `delete_labels` | Create with `labels` containing a name and palette color. Edit by `labelId`, optionally setting `position`. Deleting by `labelIds` clears uses on issues and edges. |
+| `create_boxes`, `update_boxes`, `delete_boxes` | Create with `boxes` containing a name and palette color. Edit by `boxId`. An optional `position` controls list order. Deleting by `boxIds` clears membership on open and closed issues. |
 | `set_schedule_issue_links` | `links` pairing a remaining `scheduleId` with an `issueId` or null. |
 
 Each mutation takes a nonempty array. Caffold validates the whole batch in
 one transaction and publishes after commit. Rows increase downwards, columns
 to the right. Both can be negative. Only the final arrangement must have
-distinct cells, so a single move can swap two issues. A conflict identifies
+distinct open cells, so one `update_issues` call can swap two issues while
+changing their boxes. To move a group, apply the same offset to each open
+member in that call. Overlapping boxes are allowed. A conflict identifies
 the item and occupied cell. Earlier successful calls stand.
 
 ### Bot schedules

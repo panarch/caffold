@@ -51,6 +51,7 @@ canonical query route; Task URLs use path routes:
 /bots/:botId/browser?request=<request-id>
 /bots/:botId/board
 /bots/:botId/board?issue=<issue-id>
+/bots/:botId/board?box=<box-id>
 /bots/:botId/files
 /bots/:botId/files?file=...&view=source
 /notes
@@ -82,7 +83,9 @@ on wide screens, and compact Back leads to the Tasks list.
 
 A Board address names the issue independently of its cell. Each visit or
 activation of the link finds the open card once at its current position or
-opens the closed issue. Scrolling and zooming leave the address unchanged.
+opens the closed issue. A box link fits its open cards and title or reveals
+the box in the popover when it has no open cards. An `issue` takes precedence
+if both keys are present. Scrolling and zooming leave the address unchanged.
 
 Bot Files uses paths relative to the Bot's `files/` directory. Opening a
 `file` reveals its row in the tree. Expanding or collapsing folders leaves
