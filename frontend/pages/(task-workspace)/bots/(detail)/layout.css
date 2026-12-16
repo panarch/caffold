@@ -42,6 +42,15 @@ caffold-conversation-pane {
     env(safe-area-inset-bottom)
   );
 }
+/* On iOS the page can reach the screen's rounded corners, so the button and
+   the card stand further in there. Only iOS's WebKit supports
+   -webkit-touch-callout. */
+@supports (-webkit-touch-callout: none) {
+  .body[data-browser],
+  .body[data-board] {
+    --task-detail-floating-inset: var(--interface-space-10);
+  }
+}
 .body[data-board] > caffold-floating-conversation,
 .body[data-browser] > caffold-floating-conversation {
   position: absolute;

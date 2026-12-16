@@ -2032,7 +2032,10 @@ the body. In Browser view and on file screens, the slot becomes a layer over the
 Detail body that takes the pointer only on the component's button, card, and
 resize handle. A round button at the body's bottom inline end opens the card
 and has a translucent fill that shows the content beneath it. The card's header
-folds it.
+folds it. The button and the card keep 0.75rem from the body's edges, or
+1.25rem on iOS, where the page can reach the screen's rounded corners. The
+layouts that set the inset tell iOS by
+`@supports (-webkit-touch-callout: none)`, which only iOS's WebKit supports.
 Each slot of the screen under it isolates its own stacking, so what that screen
 raises, such as the pane resizer and a foldable's list drawer and its shade,
 stays under the button and the card. The
