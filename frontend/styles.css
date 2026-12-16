@@ -161,6 +161,14 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
+  --board-minimap-bg-rgb: 242 244 246;
+  --board-minimap-border: rgb(66 72 78 / 13%);
+  --board-minimap-shadow: rgb(21 28 32 / 4.5%);
+  --board-minimap-line: #9ba6ad;
+  --board-minimap-bar: #92a0a6;
+  --board-minimap-view-stroke: rgb(79 81 83 / 70%);
+  --board-minimap-view-fill: rgb(80 84 88 / 6%);
+
   /* Issue and connection labels */
   --board-label-gray-fg: #555555;
   --board-label-gray-bg: #e7e7e7;
@@ -315,6 +323,14 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+
+  --board-minimap-bg-rgb: 72 76 80;
+  --board-minimap-border: rgb(226 230 234 / 15%);
+  --board-minimap-shadow: rgb(0 0 0 / 13%);
+  --board-minimap-line: #819196;
+  --board-minimap-bar: #92a3ab;
+  --board-minimap-view-stroke: rgb(224 225 227 / 76%);
+  --board-minimap-view-fill: rgb(220 222 224 / 6%);
 
   /* Issue and connection labels */
   --board-label-gray-fg: #ededed;

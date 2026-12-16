@@ -2450,6 +2450,24 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/bots/(detail)/board/components/graph.locale.js"
             ))))
         }
+        "pages/(task-workspace)/bots/(detail)/board/components/graph/components/minimap.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/components/graph/components/minimap.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/components/graph/components/minimap.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/components/graph/components/minimap.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/components/graph/components/minimap/projection.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/components/graph/components/minimap/projection.js"
+            ))))
+        }
         "pages/(task-workspace)/bots/(detail)/board/components/issue-dialog.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -6208,6 +6226,9 @@ mod tests {
             "board/components/graph.css.js",
             "board/components/graph.js",
             "board/components/graph.locale.js",
+            "board/components/graph/components/minimap.css.js",
+            "board/components/graph/components/minimap.js",
+            "board/components/graph/components/minimap/projection.js",
             "board/components/issue-dialog.css.js",
             "board/components/issue-dialog.js",
             "board/components/issue-dialog.locale.js",

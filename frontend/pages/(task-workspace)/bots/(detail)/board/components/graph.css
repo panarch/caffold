@@ -127,9 +127,23 @@
   background: var(--success);
   border-radius: 50%;
 }
-.error {
+.overlay {
   position: absolute;
-  inset: 0 0 auto;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+
+.map-space {
+  direction: ltr;
+  flex: 1;
+  min-height: 0;
+  margin: var(--task-workspace-edge-line, var(--task-workspace-edge-inset));
+}
+
+.error {
+  pointer-events: auto;
   background: var(--surface);
   color: var(--danger-strong);
   padding: var(--interface-space-4);

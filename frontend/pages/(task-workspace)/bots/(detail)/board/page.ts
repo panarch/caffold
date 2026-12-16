@@ -24,7 +24,7 @@ import "./components/issue-dialog.js";
 import type { CaffoldIssueDialog } from "./components/issue-dialog.js";
 import "./components/tools.js";
 import type { CaffoldBoardTools } from "./components/tools.js";
-import type { ViewPreset } from "./geometry.js";
+import type { Point, ViewPreset } from "./geometry.js";
 import { copy } from "./page.locale.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
@@ -53,6 +53,9 @@ export class CaffoldBotBoard extends CaffoldElement {
   @state() private accessor failed = false;
   @state() private accessor missing = false;
   @state() private accessor jump: string | null = null;
+  @state() private accessor minimap = true;
+  @state() private accessor suspended = false;
+  private readonly noSchedules: BotScheduleList["schedules"] = [];
   private readonly hints = new ActionHints(this);
   private readonly graph = new DrawnRef<CaffoldIssueGraph>(this);
   private readonly dialog = new DrawnRef<CaffoldIssueDialog>(this);
@@ -66,7 +69,9 @@ export class CaffoldBotBoard extends CaffoldElement {
     this.suspend();
     super.disconnectedCallback();
   }
+
   suspend() {
+    this.suspended = true;
     this.subscription?.close();
     this.subscription = undefined;
     this.current = false;
@@ -74,9 +79,11 @@ export class CaffoldBotBoard extends CaffoldElement {
     this.tools.value?.close();
     this.dialog.value?.dismiss();
   }
+
   recover() {
     if (!this.subscription && this.botId) this.subscribe();
   }
+
   protected override updated(changed: PropertyValues<this>) {
     if (changed.has("botId")) {
       this.suspend();
@@ -85,6 +92,11 @@ export class CaffoldBotBoard extends CaffoldElement {
       this.selected = "";
       this.failed = false;
       this.missing = false;
+      try {
+        this.minimap = localStorage.getItem(this.mapKey) !== "closed";
+      } catch {
+        this.minimap = true;
+      }
       this.subscribe();
     }
     if (
@@ -100,7 +112,9 @@ export class CaffoldBotBoard extends CaffoldElement {
       this.resolveLink();
     }
   }
+
   private subscribe() {
+    this.suspended = false;
     const bot = this.botId;
     this.subscription = this.live.subscribeBotBoard(bot, {
       onEvent: (type, payload) => {
@@ -129,6 +143,7 @@ export class CaffoldBotBoard extends CaffoldElement {
       },
     });
   }
+
   private resolveLink() {
     const id = this.pending;
     if (!id || !this.current || !this.data) return;
@@ -190,6 +205,59 @@ export class CaffoldBotBoard extends CaffoldElement {
 
   private readonly adjust = (value: number | ViewPreset) =>
     this.graph.value?.adjust(value);
+
+  // Scrolling in another window can save the view but must never write
+  // this choice. Only an explicit toggle or dismissal writes it.
+  private get mapKey() {
+    return `caffold:bot-board-minimap:${this.botId}`;
+  }
+
+  private get hasGraph() {
+    return Boolean(
+      this.data?.issues.length && (this.schedules || this.schedulesFailed),
+    );
+  }
+
+  private toggleMap() {
+    if (!this.hasGraph || this.suspended) return;
+    this.minimap = !this.minimap;
+    try {
+      localStorage.setItem(this.mapKey, this.minimap ? "open" : "closed");
+    } catch {
+      /* The choice still applies to this board. */
+    }
+  }
+
+  private focusMapButton() {
+    this.tools.value?.focusMinimap();
+  }
+
+  private dismissMap(event: KeyboardEvent) {
+    if (
+      event.key !== "Escape" ||
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.repeat ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      !this.minimap ||
+      this.suspended ||
+      !this.hasGraph ||
+      this.tools.value?.panelOpen
+    )
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.toggleMap();
+    this.focusMapButton();
+  }
+
+  private pan(event: CustomEvent<Point>) {
+    this.graph.value?.pan(event.detail);
+  }
+
   actionHintScope(pull: ActionHintPull) {
     return mergeActionHintScopes(
       this.hints.scope(pull),
@@ -225,23 +293,26 @@ export class CaffoldBotBoard extends CaffoldElement {
     this.live.retry();
     if (this.subscription?.retry()) this.failed = false;
   }
+
   private canvas() {
     const data = this.data;
-    if (
-      !data ||
-      (!this.schedules && !this.schedulesFailed && data.issues.length)
-    ) {
+    if (!data || (data.issues.length && !this.hasGraph)) {
       if (this.failed) return nothing;
       return html`<caffold-loading-text>${message(copy.loading)}</caffold-loading-text>`;
     }
     if (!data.issues.length)
       return html`<div class="empty" role="status"><strong>${message(copy.empty)}</strong><p>${message(copy.description)}</p><p>${message(copy.example)}</p></div>`;
     return html`<caffold-issue-graph ${drawn(this.graph)} .data=${data} .jump=${this.jump}
+     .minimap=${this.minimap && !this.suspended}
+     @keydown=${this.dismissMap} @caffold:minimap-start=${this.focusMapButton}
      .select=${this.select} .zoomChanged=${this.zoomChanged} .cancelJump=${this.cancelJump} .arrived=${this.cancelJump}
-     .schedules=${this.schedules?.schedules ?? []}></caffold-issue-graph>`;
+     .schedules=${this.schedules?.schedules ?? this.noSchedules}></caffold-issue-graph>`;
   }
+
   override render() {
     return html`<caffold-board-tools ${drawn(this.tools)} .data=${this.data} .botId=${this.botId}
+      .minimap=${this.hasGraph && !this.suspended ? this.minimap : null}
+      @caffold:minimap-toggle=${this.toggleMap} @caffold:minimap-pan=${this.pan} @keydown=${this.dismissMap}
       .zoom=${this.zoom} .selected=${this.selected} .adjust=${this.adjust} .select=${this.select}></caffold-board-tools>
      <div class="alerts">
        ${this.failed ? this.notice(false) : nothing}

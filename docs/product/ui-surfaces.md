@@ -111,6 +111,13 @@ toolbar lists closed issues and labels and offers zoom, fit and return
 to origin. Only a closed issue can be permanently deleted. Confirmation
 removes its connections and leaves the linked Tasks and schedules intact.
 
+The minimap in the upper left shows the open issues and outlines the
+visible area. Select a point to center the board there or drag the outline
+to move without changing zoom. The button beside the issue count toggles
+the minimap. It starts open and remembers the last choice for each Bot in
+this browser. With the button focused and the minimap open, the arrow keys
+pan the board. Escape closes the minimap after any open menu.
+
 **Automation** opens a read-only list of [Bot schedules](../architecture/agent-runtimes.md#bot-schedules).
 Each row pairs every condition with its value and ends with the next run.
 Times follow the schedule's zone, shown here when it differs from the browser's.
