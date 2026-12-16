@@ -277,21 +277,27 @@ test("a running tool call is a row of its own, not a status chip", () => {
   assert.equal(entry.identity, "item:thread-1:turn-1:tool-1");
 });
 
-test("a context compaction and a settled approval hand their event to the capsule", () => {
+test("a context compaction, a wait and a settled approval hand their event to the capsule", () => {
   const compaction = turnEvent("thread-1:turn-1:compaction-1", "context_compaction", 2, {
     itemId: "compaction-1",
     status: "inProgress",
   });
-  const approval = turnEvent("thread-1:turn-1:approval-1", "approval_resolved", 3, {
+  const wait = turnEvent("thread-1:turn-1:wait-1", "wait", 3, {
+    itemId: "wait-1",
+    status: "inProgress",
+    requestedMs: 30_000,
+  });
+  const approval = turnEvent("thread-1:turn-1:approval-1", "approval_resolved", 4, {
     approvalId: "approval-1",
   });
 
-  const { entries } = conversationEntries([compaction, approval], activeTask());
+  const { entries } = conversationEntries([compaction, wait, approval], activeTask());
 
   assert.deepEqual(
     entries.map(({ kind, event }) => ({ kind, event })),
     [
       { kind: "status", event: compaction },
+      { kind: "status", event: wait },
       { kind: "status", event: approval },
     ],
   );

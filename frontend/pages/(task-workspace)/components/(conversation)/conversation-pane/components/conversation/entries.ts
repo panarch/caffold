@@ -533,6 +533,7 @@ function shouldShowStandaloneEvent(event: TaskEvent, userPrompts: Set<string>) {
     "tool_call",
     "other_work",
     "context_compaction",
+    "wait",
   ].includes(event.type);
 }
 

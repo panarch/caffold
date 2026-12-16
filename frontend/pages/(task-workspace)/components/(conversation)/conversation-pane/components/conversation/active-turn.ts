@@ -4,6 +4,7 @@ import { taskActiveFlagLabel } from "#app/pages/(task-workspace)/runtime-state.j
 import {
   contextCompactionLabel,
   formatDuration,
+  waitLabel,
 } from "#app/pages/(task-workspace)/task-format.js";
 import { copy } from "./active-turn.locale.js";
 
@@ -64,6 +65,7 @@ const WORKING_EVENT_TYPES = [
   "tool_call",
   "other_work",
   "context_compaction",
+  "wait",
   "reasoning",
   "plan",
   "command_execution",
@@ -86,6 +88,9 @@ function workingLabel(event: TaskEvent) {
     event.payload?.status === "inProgress"
   ) {
     return `${contextCompactionLabel("inProgress")}…`;
+  }
+  if (event.type === "wait" && event.payload?.status === "inProgress") {
+    return `${waitLabel(event.payload)}…`;
   }
   // Work Caffold has no surface for says what it is itself, in the agent's
   // own words, because Caffold has no better name for it.

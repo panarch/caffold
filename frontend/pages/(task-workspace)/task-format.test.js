@@ -16,6 +16,7 @@ import {
   shortId,
   taskEventObservedMs,
   otherWorkPresentation,
+  waitLabel,
 } from "./task-format.js";
 
 test("Task age keeps its compact notation while its accessible label follows the host language", (t) => {
@@ -233,6 +234,26 @@ test("a context compaction reads in the reader's language by how far it got", (t
   assert.equal(contextCompactionLabel("inProgress"), "컨텍스트 압축 중");
   assert.equal(contextCompactionLabel("completed"), "컨텍스트 압축 완료");
   assert.equal(contextCompactionLabel("failed"), "컨텍스트 압축 실패");
+});
+
+test("a wait reads as the time asked while it runs and the time it lasted once it ends", (t) => {
+  const running = { status: "inProgress", requestedMs: 30_000 };
+  // New input ended this one before the 20 seconds it asked for.
+  const cutShort = { status: "completed", requestedMs: 20_000, waitedMs: 15_723 };
+  // Recorded before Codex kept start and end times.
+  const untimed = { status: "completed", requestedMs: 30_000, waitedMs: null };
+
+  assert.equal(waitLabel(running), "Waiting for 30s");
+  assert.equal(waitLabel(cutShort), "Waited 16s");
+  assert.equal(waitLabel(untimed), "Waited");
+  assert.equal(waitLabel({ status: "failed", requestedMs: 30_000 }), null);
+  assert.equal(waitLabel(), null);
+
+  applyDisplayLocale("ko");
+  t.after(() => applyDisplayLocale("en"));
+  assert.equal(waitLabel(running), "30초 대기 중");
+  assert.equal(waitLabel(cutShort), "16초 대기");
+  assert.equal(waitLabel(untimed), "대기 완료");
 });
 
 test("other work with nothing said about it is still nameable", () => {

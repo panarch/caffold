@@ -92,6 +92,70 @@ test("shows context compaction only while its lifecycle item is active", { tag: 
   ).toHaveCount(0);
 });
 
+test("a wait shows the time asked while it runs and the time it lasted once it ends", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  const taskId = "thread_wait_status";
+  const turnId = "turn_wait_status";
+  const startedAtMs = Date.now() - 1_000;
+  const task = activeTask({ taskId, title: "Wait status", turnId, startedAtMs });
+  const turnStarted = turnEvent({
+    id: "event_wait_turn_started",
+    taskId,
+    turnId,
+    type: "turn_started",
+    anchorMs: startedAtMs,
+    payload: { status: "inProgress" },
+  });
+  const initialDetail = taskDetail(task, [turnStarted], 1);
+
+  await routeTaskList(page, [task]);
+  await page.route(
+    new RegExp(`/api/tasks/${taskId}(?:\\?|$)`),
+    (route) => route.fulfill({ json: initialDetail }),
+  );
+
+  await page.goto(`/tasks/${taskId}`);
+  await emitTaskDetailBootstrap(page, { ...initialDetail, taskId });
+  const state = page.locator(".task-turn-active .task-turn-active-state");
+  await expect(state).toHaveText("Thinking");
+  await rememberActiveTurnIdentity(page);
+
+  const waitStarted = {
+    ...turnEvent({
+      id: `${turnId}:call_5ff5bc3855714b78916b3ad68c364db5`,
+      taskId,
+      turnId,
+      type: "wait",
+      anchorMs: startedAtMs + 1_000,
+      payload: {
+        itemId: "call_5ff5bc3855714b78916b3ad68c364db5",
+        status: "inProgress",
+        requestedMs: 20_000,
+        waitedMs: null,
+      },
+    }),
+    summary: "Waiting",
+  };
+  const capsule = page.locator('.task-event-status[data-event-type="wait"] .task-event-capsule');
+  await emitTaskEvent(page, taskId, waitStarted, 2);
+  await expect(state).toHaveText("Waiting for 20s…");
+  await expect(capsule).toHaveText("Waiting for 20s");
+  await expectActiveTurnIdentity(page, true);
+
+  // New input ended the wait before the time it asked for.
+  const waitEnded = {
+    ...waitStarted,
+    summary: "Waited",
+    payload: { ...waitStarted.payload, status: "completed", waitedMs: 15_723 },
+  };
+  await emitTaskEvent(page, taskId, waitEnded, 3);
+  await expect(state).toHaveText("Thinking");
+  await expect(capsule).toHaveText("Waited 16s");
+  await expect(capsule).toHaveCount(1);
+  await expectActiveTurnIdentity(page, true);
+});
+
 test("fits the state phrase to its words and ends a long one in an ellipsis", { tag: "@server-changes" }, async ({
   page,
 }) => {

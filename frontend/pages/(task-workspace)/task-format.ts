@@ -226,6 +226,23 @@ export function contextCompactionLabel(status: unknown) {
   return null;
 }
 
+// A wait reads as the time asked for while it runs and the time it actually
+// took once it ends, which is shorter when new input cut it short. A wait the
+// agent recorded no times for ends without a number rather than with the time
+// asked for. A status Caffold has no words for is left to the server's summary.
+export function waitLabel(payload: TaskEventPayload = {}) {
+  if (payload.status === "inProgress") {
+    return message(copy.waitingFor, {
+      duration: formatDuration(payload.requestedMs),
+    });
+  }
+  if (payload.status !== "completed") return null;
+  if (payload.waitedMs == null) return message(copy.waited);
+  return message(copy.waitedFor, {
+    duration: formatDuration(payload.waitedMs),
+  });
+}
+
 const statusText = {
   completed: copy.statusCompleted,
   failed: copy.statusFailed,

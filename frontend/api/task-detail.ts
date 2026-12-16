@@ -208,6 +208,9 @@ export interface TaskEventPayload {
   outputTruncated?: boolean;
   exitCode?: number | null;
   durationMs?: number | null;
+  // How long a wait was asked to last and, once it ends, how long it did.
+  requestedMs?: number;
+  waitedMs?: number | null;
   approvalId?: string;
   title?: string;
   reason?: string;

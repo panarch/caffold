@@ -885,6 +885,21 @@ pub(in crate::app::tasks) fn task_event_from_item(
             json!({}),
             None,
         ),
+        ItemKind::Wait {
+            requested_ms,
+            waited_ms,
+        } => (
+            "wait",
+            match item.status {
+                ActivityStatus::InProgress => "Waiting",
+                ActivityStatus::Completed => "Waited",
+                ActivityStatus::Failed => "Wait failed",
+                ActivityStatus::Declined => "Wait declined",
+            }
+            .to_string(),
+            json!({ "requestedMs": requested_ms, "waitedMs": waited_ms }),
+            None,
+        ),
         ItemKind::OtherWork { name } => (
             "other_work",
             format!("{name}: {}", activity_word(item.status)),
@@ -2428,6 +2443,49 @@ mod tests {
             serialized.get("updatedMs").is_none(),
             "same-live lifecycle bookkeeping stays behind the Task-event wire boundary"
         );
+    }
+
+    #[test]
+    fn a_wait_is_one_entry_that_ends_with_how_long_it_lasted() {
+        // While a wait runs only the time asked for is known. Merging its end
+        // into its start must still bring the measured time along.
+        let started_item: JsonValue = serde_json::from_str(
+            r#"{"type":"sleep","id":"call_5ff5bc3855714b78916b3ad68c364db5","durationMs":20000,"startedAtMs":1797167804321,"completedAtMs":null}"#,
+        )
+        .unwrap();
+        let completed_item: JsonValue = serde_json::from_str(
+            r#"{"type":"sleep","id":"call_5ff5bc3855714b78916b3ad68c364db5","durationMs":20000,"startedAtMs":1797167804321,"completedAtMs":1797167820044}"#,
+        )
+        .unwrap();
+        let started = codex_item_event(
+            "turn_1",
+            10,
+            ActivityStatus::InProgress,
+            started_item.clone(),
+        )
+        .expect("wait started event");
+        let completed = codex_item_event("turn_1", 20, ActivityStatus::Completed, completed_item)
+            .expect("wait completed event");
+        let failed = codex_item_event("turn_1", 20, ActivityStatus::Failed, started_item)
+            .expect("wait failed event");
+
+        assert_eq!(started.id, completed.id);
+        assert_eq!(started.event_type, "wait");
+        assert_eq!(started.summary, "Waiting");
+        let started_payload = started.payload.as_ref().unwrap();
+        assert_eq!(started_payload["requestedMs"], 20_000);
+        assert!(started_payload["waitedMs"].is_null());
+        assert_eq!(completed.summary, "Waited");
+        assert_eq!(failed.summary, "Wait failed");
+
+        let cache = TurnEventCache::default();
+        cache.record_provider_lifecycle(started);
+        let merged = cache.record_provider_lifecycle(completed);
+        let payload = merged.payload.as_ref().unwrap();
+        assert_eq!(merged.position.anchor_ms, 10);
+        assert_eq!(payload["status"], "completed");
+        assert_eq!(payload["requestedMs"], 20_000);
+        assert_eq!(payload["waitedMs"], 15_723);
     }
 
     #[test]
