@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { copilotSettings } from "./support/copilot-settings.js";
 import { museSettings } from "./support/muse-settings.js";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
+import { setPageDisplayLocale } from "./support/display-locale.js";
 import { captureReviewScreenshot } from "./support/task-fixtures.js";
 import {
   activateActionHint,
@@ -74,7 +75,7 @@ test(
         .locator(".settings-content-scroll")
         .evaluate((e) => e.scrollWidth <= e.clientWidth),
     ).toBe(true);
-    await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ja"));
+    await setPageDisplayLocale(page, "ja");
     const instructions = owner.locator("p").filter({ hasText: "Antigravity CLI 1.5.23 以降をインストールし" });
     await expect(instructions.locator("code")).toHaveText("agy");
     await expect(instructions).toContainText("agy に PATH を通してください。");

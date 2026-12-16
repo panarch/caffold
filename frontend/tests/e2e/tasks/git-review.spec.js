@@ -14,6 +14,7 @@ import {
   waitForActionHintTarget,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { importPageModule } from "../support/page-modules.js";
 import { pngBytes } from "../support/png-fixture.js";
 import { focusLook, pointerHovers } from "../support/focus-look.js";
 import {
@@ -1349,10 +1350,10 @@ test("applies the global ordering to Compare and Commit without refetching", { t
     .toEqual(["nested", "alpha.rs", "example.rs"]);
   expect(counts.compare).toBe(1);
 
-  await page.evaluate(async () => {
-    const { setFileSortMode, setFileTreeDirection } = await import("/assets/settings.js");
-    setFileSortMode("name");
-    setFileTreeDirection("rtl");
+  const settingsModule = await importPageModule(page, "/assets/settings.js");
+  await settingsModule.evaluate((settings) => {
+    settings.setFileSortMode("name");
+    settings.setFileTreeDirection("rtl");
   });
   await expect
     .poll(() => rootTreeNames(compareTree))
@@ -1369,9 +1370,9 @@ test("applies the global ordering to Compare and Commit without refetching", { t
     .toEqual(["alpha.rs", "example.rs", "nested"]);
   expect(counts.commit).toBe(1);
 
-  await page.evaluate(async () => {
-    const { setFileSortMode } = await import("/assets/settings.js");
-    setFileSortMode("folders-first");
+  const logSettingsModule = await importPageModule(page, "/assets/settings.js");
+  await logSettingsModule.evaluate((settings) => {
+    settings.setFileSortMode("folders-first");
   });
   await expect
     .poll(() => rootTreeNames(commitTree))

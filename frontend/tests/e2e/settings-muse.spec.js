@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
+import { setPageDisplayLocale } from "./support/display-locale.js";
 import { museSettings } from "./support/muse-settings.js";
 import { captureReviewScreenshot } from "./support/task-fixtures.js";
 
@@ -70,13 +71,11 @@ test("Muse Settings wraps long values in every display language at phone width",
     Object.keys((await import("/assets/localization.js")).displayLanguages));
   expect(locales).toHaveLength(12);
   for (const locale of locales) {
-    await settings.evaluate(async (element, locale) => {
-      const { applyDisplayLocale } = await import("/assets/localization.js");
-      applyDisplayLocale(locale);
+    await setPageDisplayLocale(page, locale);
+    await settings.evaluate(async (element) => {
       await element.updateComplete;
       await document.fonts.ready;
-    }, locale);
-    await expect(page.locator("html")).toHaveAttribute("lang", locale);
+    });
     await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
 
     const models = settings.getByRole("listitem");

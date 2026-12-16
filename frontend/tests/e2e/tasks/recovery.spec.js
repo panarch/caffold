@@ -6,6 +6,7 @@ import {
   workspaceTargets,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { setPageDisplayLocale } from "../support/display-locale.js";
 import {
   activeListTask,
   activeTaskProjection,
@@ -220,10 +221,10 @@ test("opens archived-in-Codex recovery without opening ordinary Task detail and 
   );
   expect(detailSourcesBeforeRestore).toBe(0);
 
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("es"));
+  await setPageDisplayLocale(page, "es");
   const archived = page.getByRole("button", { name: /Mover a Archivado/ });
   await expect(archived.locator("svg rect")).toBeVisible();
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("en"));
+  await setPageDisplayLocale(page, "en");
   await activateActionHint(page, /Restore to Active/);
   await expect.poll(() => restoreCalls).toBe(1);
   await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));

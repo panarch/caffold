@@ -5,6 +5,7 @@ import {
   workspaceTargets,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { setPageDisplayLocale } from "../support/display-locale.js";
 import { TASK_PERMISSION_FIXTURE } from "../support/task-api-fixture.js";
 import {
   activeListTask,
@@ -1354,14 +1355,14 @@ test("keeps a Section whose Tasks are all pinned and draws pinned rows as Sectio
   expect(pinnedRow.titleRight).toBeLessThanOrEqual(pinnedRow.indicatorsLeft);
   expect(sectionRow.columns).toBe(2);
 
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await setPageDisplayLocale(page, "ko");
   await expect(pinnedHeader.locator(".task-repository-label")).toHaveText("고정됨");
   await expect(pinnedHeader.locator("svg.task-repository-pin-icon")).toBeVisible();
   await expect(emptySection.locator("svg.task-repository-icon")).toBeVisible();
   await expect(emptySection.locator(".task-repository-label")).toHaveText(longSection.split("/").at(-1));
   await expect(pinnedHeader.getByRole("button", { name: /고정됨/ })).toHaveAttribute("title", "고정된 작업");
   await expect(pinnedHeader.locator(".task-repository-label")).toBeVisible();
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("en"));
+  await setPageDisplayLocale(page, "en");
   await expect(pinnedHeader.locator(".task-repository-label")).toHaveText("Pinned");
 });
 
@@ -2397,7 +2398,7 @@ test("keeps Task row indicator columns aligned across worktree and meta states",
   }, activeListTask(updatedAgeTask));
   await expect(updatedTime).toHaveText("1M");
   await expect(updatedTime).toHaveAttribute("aria-label", "1 month ago");
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await setPageDisplayLocale(page, "ko");
   await expect(updatedTime).toHaveText("1M");
   await expect(updatedTime).toHaveAttribute("aria-label", "1개월 전");
   expect(
@@ -2545,7 +2546,7 @@ test("keeps Archived Task indicator columns aligned with unavailable warning act
     unavailableRow.getByRole("button", { name: /Restore/ }),
   ).toHaveCount(0);
   await captureReviewScreenshot(page, testInfo, "tasks-archived-indicator-columns");
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await setPageDisplayLocale(page, "ko");
   const age = page.locator('[data-task-id="thread_archived_indicator_11_months"] .task-row-time');
   await expect(age).toHaveText("11M");
   await expect(age).toHaveAttribute("aria-label", "11개월 전");

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
+import { importPageModule } from "./support/page-modules.js";
 
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
@@ -12,8 +13,8 @@ test("file icons keep their shapes when their descriptions switch to Korean", { 
     return route.fulfill({ json: { name: "Caffold", icon: "default", icons: [], displayLocale } });
   });
   await page.goto("/settings/display-language");
-  await page.evaluate(async () => {
-    await import("/assets/components/file-tree.js");
+  await importPageModule(page, "/assets/components/file-tree.js");
+  await page.evaluate(() => {
     const tree = document.createElement("caffold-file-tree");
     tree.id = "localized-icons";
     document.body.append(tree);
@@ -125,6 +126,7 @@ test("reorders existing rows while preserving structural and reconciled state", 
         { key: "override:directory", kind: "directory", name: "beta" },
       ],
     });
+    await overrideTree.updateComplete;
 
     return {
       foldersFirst,
@@ -468,8 +470,8 @@ test("shows a closed directory's letter in the status column and leaves an open 
   page,
 }) => {
   await page.goto("/settings/files");
-  await page.evaluate(async () => {
-    const { buildFileTreeNodes } = await import("/assets/components/file-tree.js");
+  const fileTreeModule = await importPageModule(page, "/assets/components/file-tree.js");
+  await fileTreeModule.evaluate(({ buildFileTreeNodes }) => {
     const change = (path, status) => ({ key: path, kind: "file", path, status });
     const nodes = buildFileTreeNodes([
       change("voice/model.ts", "A"),
@@ -529,8 +531,8 @@ test("offers its rows as Action Hints: directories toggle, entries open, the ope
 }) => {
   await page.goto("/settings/files");
 
-  const result = await page.evaluate(async () => {
-    await import("/assets/components/file-tree.js");
+  await importPageModule(page, "/assets/components/file-tree.js");
+  const result = await page.evaluate(() => {
     const tree = document.createElement("caffold-file-tree");
     document.body.append(tree);
     const nodes = [
@@ -606,8 +608,8 @@ test("names its scrollport as a Scroll surface after the owner", { tag: "@server
 }) => {
   await page.goto("/settings/files");
 
-  const surfaces = await page.evaluate(async () => {
-    await import("/assets/components/file-tree.js");
+  await importPageModule(page, "/assets/components/file-tree.js");
+  const surfaces = await page.evaluate(() => {
     const tree = document.createElement("caffold-file-tree");
     document.body.append(tree);
     tree.setModel({ entityKey: "review", nodes: [{ key: "a.js", kind: "file", name: "a.js" }] });

@@ -5,6 +5,7 @@ import {
   installBrowserDefaults,
   mockCaffoldUpdate,
 } from "./support/browser-defaults.js";
+import { setPageDisplayLocale } from "./support/display-locale.js";
 import {
   AGENT_MODELS_FIXTURE,
   activeTaskProjection,
@@ -462,8 +463,7 @@ test("marks Settings, About, and the update entry with the green dot while a new
     const dot = await dotEdges(icon);
     expect(labelBox.x - dot.right).toBeGreaterThan(0);
   }
-  await page.evaluate(async () =>
-    (await import("/assets/localization.js")).applyDisplayLocale("ar"));
+  await setPageDisplayLocale(page, "ar");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await captureReviewScreenshot(page, testInfo, "update-dot-ar");
   for (const icon of [tabIcon, ...marks.map(([icon]) => icon)]) {

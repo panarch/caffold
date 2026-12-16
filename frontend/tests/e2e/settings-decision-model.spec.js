@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { activateActionHint, workspaceTargets } from "./support/action-hints.js";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
+import { setPageDisplayLocale } from "./support/display-locale.js";
 import { mockAgentModels } from "./support/task-fixtures.js";
 
 test.beforeEach(async ({ page }) => {
@@ -118,7 +119,7 @@ test("chooses a model, keeps a key for each, and never shows a key again", { tag
     ["DELETE", "openai", null],
     ["criteria", { criteria: "Reading inside the worktree is allowed." }],
   ]);
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await setPageDisplayLocale(page, "ko");
   await expect(page.getByRole("heading", { level: 1, name: "권한 승인 모델" })).toBeVisible();
 });
 

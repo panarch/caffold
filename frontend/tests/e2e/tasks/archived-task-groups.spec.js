@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { setPageDisplayLocale } from "../support/display-locale.js";
 import {
   installEventSourceMock,
   mockAgentModels,
@@ -53,7 +54,7 @@ test("groups removed worktrees under their recorded repository in Archived", { t
   await expect(beta).toContainText("Beta archived task");
   const folder = archived.locator(".task-repository-header").filter({ hasText: "folder" });
   await expect(folder.locator(".task-repository-icon")).toBeVisible();
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await setPageDisplayLocale(page, "ko");
   await expect(folder.locator("button")).toHaveAccessibleName(/보관.*작업 삭제/);
   await expect(folder.locator("svg.task-repository-icon")).toBeVisible();
   const expected = await alpha.locator(".task-repository-header button").boundingBox();

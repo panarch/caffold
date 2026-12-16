@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { activateActionHint } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
 import { setPageDisplayLocale } from "../support/display-locale.js";
+import { importPageModule } from "../support/page-modules.js";
 import {
   activeTaskProjection,
   canonicalTaskState,
@@ -109,9 +110,9 @@ test("a capsule and its time stay centered and inside the line however narrow it
 
     // At the largest interface size the phrase is wider than the line, so it
     // wraps inside the capsule.
-    await page.evaluate(async () => {
-      const { setAppearanceRangeSetting } = await import("/assets/settings.js");
-      setAppearanceRangeSetting("interfaceScalePercent", 120);
+    const settingsModule = await importPageModule(page, "/assets/settings.js");
+    await settingsModule.evaluate((settings) => {
+      settings.setAppearanceRangeSetting("interfaceScalePercent", 120);
     });
     await expect
       .poll(async () => (await capsuleLines(capsule))[0].chip.height)

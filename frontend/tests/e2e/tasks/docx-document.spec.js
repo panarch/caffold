@@ -1,13 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { importPageModule } from "../support/page-modules.js";
 import { installDocxRenderer } from "../support/document-renderer-fixtures.js";
 
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
   await installDocxRenderer(page);
   await page.goto("/settings/files");
-  await page.evaluate(async () => {
-    await import("/assets/components/docx-viewer.js");
+  await importPageModule(page, "/assets/components/docx-viewer.js");
+  await page.evaluate(() => {
     const viewer = document.createElement("caffold-docx-viewer");
     viewer.id = "document-lifecycle-viewer";
     viewer.style.cssText = "position:fixed; inset:80px 1rem 1rem";

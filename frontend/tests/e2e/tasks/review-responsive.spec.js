@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { activateActionHint, enterActionHints } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { setPageDisplayLocale } from "../support/display-locale.js";
+import { importPageModule } from "../support/page-modules.js";
 import { elementHandles } from "../support/element-handles.js";
 import { openCompletedTaskForReview } from "../support/task-review-test.js";
 import { captureReviewScreenshot } from "../support/task-fixtures.js";
@@ -30,10 +32,7 @@ test("keeps the repository menu above active Review controls", { tag: "@all-view
 test("mirrors the Arabic Review navigator and keeps the code and selected file readable", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
   const { tasksPage, taskReview } = await openCompletedTaskForReview(page);
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
-  const setLanguage = (locale) => page.evaluate(async (value) => {
-    (await import("/assets/localization.js")).applyDisplayLocale(value);
-  }, locale);
-  await setLanguage("ar");
+  await setPageDisplayLocale(page, "ar");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   const split = taskReview.locator("caffold-split-view");
   const list = split.locator(".split-view-list");
@@ -97,7 +96,7 @@ test("mirrors the Arabic Review navigator and keeps the code and selected file r
     await expect(detail).toBeVisible();
   }
   await captureReviewScreenshot(page, testInfo, "rtl-task-review");
-  await setLanguage("en");
+  await setPageDisplayLocale(page, "en");
   await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
   await expect(page).toHaveURL(selected);
   await expect(code).toHaveCSS("direction", "ltr");
@@ -496,10 +495,12 @@ test("labels the navigator's choices by its own width and the file's by the Task
         };
       }),
     );
-    const setLanguage = (locale) => page.evaluate(async (language) => {
-      (await import("/assets/localization.js")).applyDisplayLocale(language);
-      await document.fonts.ready;
-    }, locale);
+    const setLanguage = async (locale) => {
+      await setPageDisplayLocale(page, locale);
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+    };
 
     await setLanguage("ko");
     await expect(navigatorAxis.getByRole("button", { name: "변경 사항", exact: true })).toBeVisible();
@@ -997,31 +998,31 @@ test("folds the review navigator into a strip under the corner toggle while a fi
   });
   expect(await lastLetterOffset()).toBeLessThan(0);
 
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await setPageDisplayLocale(page, "ko");
   await expect(label).toHaveText("파일");
   await expect(strip).toHaveAccessibleName("리뷰 탐색기 표시, 파일");
   expect(await lastLetterOffset()).toBeGreaterThan(0);
 
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ja"));
+  await setPageDisplayLocale(page, "ja");
   await expect(label).toHaveText("ファイル");
   await expect(strip).toHaveAccessibleName("レビューナビゲーターを表示, ファイル");
   await expect(taskReview.locator(".viewer-subtitle")).toHaveText("変更 · HEAD と比較");
   expect(await lastLetterOffset()).toBeGreaterThan(0);
   await captureReviewScreenshot(page, testInfo, "review-strip-ja");
 
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("es"));
+  await setPageDisplayLocale(page, "es");
   await expect(label).toHaveText("Archivos");
   await expect(strip).toHaveAccessibleName("Mostrar panel de revisión, Archivos");
   await expect(taskReview.locator(".viewer-subtitle")).toHaveText("Modificado · respecto a HEAD");
   expect(await lastLetterOffset()).toBeLessThan(0);
   await captureReviewScreenshot(page, testInfo, "review-strip-es");
 
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("zh-Hans"));
+  await setPageDisplayLocale(page, "zh-Hans");
   await expect(label).toHaveText("文件");
   await expect(lastLetterOffset()).resolves.toBeGreaterThan(0);
   await captureReviewScreenshot(page, testInfo, "review-strip-zh-hans");
 
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("zh-Hant"));
+  await setPageDisplayLocale(page, "zh-Hant");
   await expect(label).toHaveText("檔案");
   await expect(lastLetterOffset()).resolves.toBeGreaterThan(0);
   await captureReviewScreenshot(page, testInfo, "review-strip-zh-hant");
@@ -1490,14 +1491,14 @@ test("keeps Review reflowed at the appearance extremes", { tag: "@all-viewports"
   await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
   await taskReview.locator('button[data-file-tree-relative-path="planner.rs"]').click();
 
+  const settingsModule = await importPageModule(page, "/assets/settings.js");
   for (const settings of [
     { interfaceScalePercent: 90, conversationTextPx: 11, codeTextPx: 8 },
     { interfaceScalePercent: 120, conversationTextPx: 24, codeTextPx: 24 },
   ]) {
-    await page.evaluate(async (appearance) => {
-      const { setAppearanceRangeSetting } = await import("/assets/settings.js");
+    await settingsModule.evaluate((module, appearance) => {
       for (const [name, value] of Object.entries(appearance)) {
-        setAppearanceRangeSetting(name, value);
+        module.setAppearanceRangeSetting(name, value);
       }
     }, settings);
     const layout = await taskReview.evaluate((review, modeSwitch) => {
@@ -1580,10 +1581,10 @@ test("keeps compact Task segments pixel-aligned on Retina displays", { tag: "@al
     const { tasksPage } = await openCompletedTaskForReview(page);
     await tasksPage.getByRole("button", { name: "Working Tree", exact: true }).click();
 
+    const settingsModule = await importPageModule(page, "/assets/settings.js");
     for (const interfaceScalePercent of [90, 100, 105, 120]) {
-      await page.evaluate(async (value) => {
-        const { setAppearanceRangeSetting } = await import("/assets/settings.js");
-        setAppearanceRangeSetting("interfaceScalePercent", value);
+      await settingsModule.evaluate((settings, value) => {
+        settings.setAppearanceRangeSetting("interfaceScalePercent", value);
       }, interfaceScalePercent);
       // The switches sit in the roots of the screens that draw them.
       const { devicePixelRatio, segments } = await page.locator("caffold-segmented-control").evaluateAll((groups) => ({

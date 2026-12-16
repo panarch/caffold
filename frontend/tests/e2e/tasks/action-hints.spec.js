@@ -5,6 +5,7 @@ import {
   workspaceOcclusionTargets,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { importPageModule } from "../support/page-modules.js";
 import { focusLook, pointerHovers } from "../support/focus-look.js";
 import { TASK_PERMISSION_FIXTURE } from "../support/task-api-fixture.js";
 import {
@@ -1830,16 +1831,14 @@ test("keeps badges aligned and legible at appearance and zoom extremes", { tag: 
   // A mobile browser holds the page at the viewport's fixed scale.
   const pageZooms = !testInfo.project.use.isMobile;
 
+  const settingsModule = await importPageModule(page, "/assets/settings.js");
   for (const scenario of [
     { interfaceScalePercent: 90, pageScaleFactor: 1, themeMode: "light" },
     { interfaceScalePercent: 120, pageScaleFactor: pageZooms ? 1.25 : 1, themeMode: "dark" },
   ]) {
-    await page.evaluate(async ({ interfaceScalePercent, themeMode }) => {
-      const { setAppearanceRangeSetting, setThemeMode } = await import(
-        "/assets/settings.js"
-      );
-      setAppearanceRangeSetting("interfaceScalePercent", interfaceScalePercent);
-      setThemeMode(themeMode);
+    await settingsModule.evaluate((settings, { interfaceScalePercent, themeMode }) => {
+      settings.setAppearanceRangeSetting("interfaceScalePercent", interfaceScalePercent);
+      settings.setThemeMode(themeMode);
     }, scenario);
     await devtools.send("Emulation.setPageScaleFactor", {
       pageScaleFactor: scenario.pageScaleFactor,

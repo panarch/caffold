@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { importPageModule } from "../support/page-modules.js";
 import { elementHandles } from "../support/element-handles.js";
 import {
   installTaskApiFixture,
@@ -67,9 +68,9 @@ test("scales visible Task controls without shrinking their touch targets", { tag
     .scrollIntoViewIfNeeded();
   const compact = await taskInterfaceMetrics(page);
 
-  await page.evaluate(async () => {
-    const { setAppearanceRangeSetting } = await import("/assets/settings.js");
-    setAppearanceRangeSetting("interfaceScalePercent", 120);
+  const settingsModule = await importPageModule(page, "/assets/settings.js");
+  await settingsModule.evaluate((settings) => {
+    settings.setAppearanceRangeSetting("interfaceScalePercent", 120);
   });
   const detailsPopover = page.locator(".task-detail-popover");
   if (await detailsPopover.evaluate((element) => element.matches(":popover-open"))) {

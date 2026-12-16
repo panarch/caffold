@@ -610,7 +610,7 @@ test("unfolds the paths from the location line and copies each value, folding ag
   await expect(location).toHaveAttribute("aria-expanded", "true");
   await expect(paths).toBeVisible();
   const worktree = popover.locator('[data-task-info-path="worktree"]');
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ja"));
+  await setPageDisplayLocale(page, "ja");
   const copyWorktree = worktree.locator(".copy-value-button");
   await expect(copyWorktree).toHaveAccessibleName("ワークツリーパスをコピー");
   await expect(copyWorktree.locator("svg rect")).toBeVisible();
@@ -622,7 +622,7 @@ test("unfolds the paths from the location line and copies each value, folding ag
     `~/${WORKTREE_ROOT.slice("Users/me/".length)}`,
   );
 
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("en"));
+  await setPageDisplayLocale(page, "en");
   await popover.getByRole("button", { name: "Copy Task ID" }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(
     task.taskId,
@@ -757,7 +757,7 @@ test("puts each action's badge on the action's icon, clear of its label", { tag:
       };
     }, { message: name }).toEqual({ centered: true, clearOfLabel: true });
   }
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await setPageDisplayLocale(page, "ko");
   await expect(popover.locator('[data-task-info-action="pin"] .task-detail-action-svg')).toBeVisible();
   await expect(popover.locator('[data-task-info-action="view-browser"] .task-detail-action-svg')).toBeVisible();
   await expect(popover.locator('[data-task-info-action="fork"] .task-detail-action-svg')).toBeVisible();
