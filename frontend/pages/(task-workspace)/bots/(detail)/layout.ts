@@ -180,11 +180,13 @@ export class CaffoldBotDetail extends CaffoldElement {
 
   private get visible(): boolean {
     return Boolean(
-      this.bot &&
-        !this.hidden &&
-        !this.fileRoute &&
-        (!(this.browser || this.boardRoute) || this.card.value?.open),
+      this.bot && !this.hidden && (!this.floating || this.card.value?.open),
     );
+  }
+
+  // Board, Files and the browser keep the conversation in the floating card.
+  private get floating() {
+    return Boolean(this.browser || this.boardRoute || this.fileRoute);
   }
 
   private canHandoff(): boolean {
@@ -206,13 +208,19 @@ export class CaffoldBotDetail extends CaffoldElement {
     if (!same) this.deactivate();
     this.bot = bot;
     if (this.fileRoute && !route.files) this.files.value?.deactivate();
-    if (route.board && (route.issue || route.box) && this.card.value?.sheet)
-      this.card.value.fold();
+    const files = route.files ? route : null;
+    // A Files route always names its file and view, if only as "", so entering
+    // or leaving Files changes them too.
+    const moved =
+      Boolean(route.board && (route.issue || route.box)) ||
+      files?.path !== this.fileRoute?.path ||
+      files?.view !== this.fileRoute?.view;
+    if (moved && this.card.value?.sheet) this.card.value.fold();
     this.boardRoute = route.board ? route : null;
     this.boardLink = linkNavigation;
     this.browser = Boolean(route.browser);
     this.request = route.request ?? "";
-    this.fileRoute = route.files ? route : null;
+    this.fileRoute = files;
     if (!same) this.activate(bot);
     if (this.fileRoute) {
       // Capture the visible list before the phone header yields its height to the file.
@@ -384,6 +392,12 @@ export class CaffoldBotDetail extends CaffoldElement {
   private visibleChanged() {
     this.draw();
     if (!this.visible || !this.bot) return;
+    // Files opens without the conversation, which its card reads when first
+    // opened.
+    if (this.session.taskId !== this.bot.taskId) {
+      void this.load(this.bot);
+      return;
+    }
     this.pane.value?.reconcileViewportResize();
     this.conversation.markDisplayedTaskSeen(this.bot.taskId, this.detail?.task);
   }
@@ -454,13 +468,10 @@ export class CaffoldBotDetail extends CaffoldElement {
     const bot = this.bot;
     this.card.value?.setSnapshot({
       subjectKey: bot?.botId ?? "",
-      presentation:
-        bot && !this.fileRoute
-          ? this.browser || this.boardRoute
-            ? "floating"
-            : "docked"
-          : "hidden",
-      unseen: Boolean(this.detail?.task?.unseen),
+      presentation: bot ? (this.floating ? "floating" : "docked") : "hidden",
+      // Files may not have read the conversation yet. The Bot list row
+      // carries the same Task's state.
+      unseen: Boolean((this.detail?.task ?? bot)?.unseen),
     });
     if (bot) this.conversation.present(Boolean(this.detail), "", this.live);
     this.handoff.value?.retainFor(this.visible ? bot?.botId : undefined);
@@ -556,7 +567,7 @@ export class CaffoldBotDetail extends CaffoldElement {
     }
     return html`
       ${header}
-      <div class="body" ?data-browser=${this.browser} ?data-board=${this.boardOpen}>
+      <div class="body" ?data-browser=${this.browser} ?data-board=${this.boardOpen} ?data-files=${this.filesOpen}>
         ${
           bot && this.boardRoute
             ? html`<caffold-bot-board ${drawn(this.board)} .botId=${bot.botId} .live=${this.live}

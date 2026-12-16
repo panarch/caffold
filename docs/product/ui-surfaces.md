@@ -103,6 +103,10 @@ opens in Preview when supported. The switch to Source appears only when
 both views are available. On a phone the file's Back returns to its row in
 the tree. File details and copied paths start inside Files.
 
+A round button opens the Bot's [floating conversation](#detail) over the
+tree and the open file. Folding it leaves the tree, the file and the place
+in it as they were.
+
 **Board** shows open issues, labels and directed connections across the
 available width. Open the floating conversation to ask the Bot to arrange
 issues or change connections. Select a card to read its description, open

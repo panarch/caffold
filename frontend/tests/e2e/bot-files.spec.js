@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { repositoryPath } from "../repository-paths.mjs";
-import { activateActionHint, activateActionHintIntoPopover, popoverActionHintDialog } from "./support/action-hints.js";
+import {
+  activateActionHint, activateActionHintIntoPopover, enterActionHints, popoverActionHintDialog,
+} from "./support/action-hints.js";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
 import { setPageDisplayLocale } from "./support/display-locale.js";
 import {
@@ -734,6 +736,301 @@ test("a reply received in Files stays unseen until Conversation opens", { tag: "
   expect(marks).toEqual([]);
   await header.getByRole("button", { name: "Conversation", exact: true }).click();
   await expect.poll(() => marks).toEqual(["PUT"]);
+});
+
+// The Bot's conversation in the round button and card over Files. The card's
+// content is the host's light DOM; its frame is in the host's shadow root.
+function floatingConversation(page) {
+  const floating = page.locator("caffold-bot-detail caffold-floating-conversation");
+  return {
+    floating,
+    open: floating.getByRole("button", { name: /^Show the conversation/ }),
+    card: floating.locator(".floating-conversation-card"),
+    header: floating.locator(".floating-conversation-header"),
+    draft: floating.locator('textarea[name="prompt"]'),
+  };
+}
+
+const earlierAnswer = {
+  id: "answer", taskId, type: "assistant_message", position: { anchorMs: 1000, index: 0 },
+  payload: { phase: "final", text: "Your ticket is in Files." },
+};
+
+function overlaps(a, b) {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+test("the conversation opens over the tree and a PDF and folds back to the same row and page", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, info) => {
+  const { root } = location(info);
+  await mkdir(root + "/Tickets", { recursive: true });
+  await Promise.all(Array.from({ length: 64 }, (_, index) =>
+    writeFile(root + "/Tickets/" + index + ".txt", "event")));
+  await copyFile(repositoryPath("frontend/tests/e2e/fixtures/review-document.pdf"), root + "/Tickets/Friday.pdf");
+  const phone = info.project.name === "phone" || info.project.name === "webkit";
+  if (info.project.name === "webkit") await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, { ...detail, events: [earlierAnswer] });
+  await page.locator("caffold-composer:visible textarea[name=prompt]").fill("Which seat is mine?");
+  const header = page.locator("caffold-bot-header");
+  await header.getByRole("button", { name: "Files", exact: true }).click();
+  const pane = page.locator("caffold-bot-files");
+  const list = pane.locator("caffold-file-list");
+  await list.getByText("Tickets", { exact: true }).click();
+  const ticket = list.locator('[data-file-tree-path="Tickets/Friday.pdf"]');
+  await ticket.scrollIntoViewIfNeeded();
+  const scroller = list.locator(".file-tree-scroll");
+  const offset = await scroller.evaluate(el => el.scrollTop);
+  expect(offset).toBeGreaterThan(0);
+  const { open, card, header: fold, draft } = floatingConversation(page);
+
+  await open.click();
+  await expect(card).toBeVisible();
+  await expect(draft).toHaveValue("Which seat is mine?");
+  await fold.click();
+  await expect(card).toBeHidden();
+  await expect(open).toBeFocused();
+  await expect(page).toHaveURL(files);
+  expect(await scroller.evaluate(el => el.scrollTop)).toBe(offset);
+  await expect(ticket).toBeInViewport();
+  await expect(list.locator('[data-file-tree-path="Tickets"]')).toHaveAttribute("aria-expanded", "true");
+
+  await ticket.click();
+  const pdf = pane.locator("caffold-pdf-viewer");
+  await expect(pdf).toHaveAttribute("data-render-state", "pdf");
+  const reading = await pdf.evaluate(el => {
+    el.scrollTop = (el.scrollHeight - el.clientHeight) / 2;
+    return el.scrollTop;
+  });
+  expect(reading).toBeGreaterThan(0);
+  await open.click();
+  await expect(card).toBeVisible();
+  await expect(draft).toHaveValue("Which seat is mine?");
+  await captureReviewScreenshot(page, info, "files-conversation");
+  await fold.click();
+  await expect(card).toBeHidden();
+  await expect(page).toHaveURL(files + "?file=Tickets%2FFriday.pdf");
+  expect(await pdf.evaluate(el => el.scrollTop)).toBe(reading);
+  await expect(ticket).toHaveAttribute("aria-current", "true");
+
+  // A phone shows the open file under its own header alone; the button covers
+  // neither its Back nor its tools.
+  if (!phone) return;
+  await expect(header).toBeHidden();
+  const button = await open.boundingBox();
+  for (const control of [".viewer-close-button", ".viewer-zoom-button", ".file-details-button"]) {
+    const box = await pane.locator(control).boundingBox();
+    expect(overlaps(button, box), control).toBe(false);
+  }
+});
+
+test("a direct visit reads the conversation once its card first opens and talks to the Bot there", { tag: "@server-changes" }, async ({ page }, info) => {
+  const { root } = location(info);
+  await mkdir(root);
+  await writeFile(root + "/plan.txt", "Travel plan");
+  await page.route(/\/api\/bots(?:\?|$)/, (route) => route.fulfill({ json: [
+    { ...activeListTask({ ...task, unseen: true }), botId },
+  ] }));
+  const marks = [];
+  await page.route(`**/api/tasks/${taskId}/seen`, (route) => {
+    marks.push(route.request().method());
+    return route.fulfill({ json: task });
+  });
+  const prompts = [];
+  await page.route(`**/api/tasks/${taskId}/prompts`, (route) => {
+    prompts.push(route.request().postDataJSON());
+    return route.fulfill({ json: { taskId, turnId: "seat", userMessageId: "question", steered: false } });
+  });
+  const subscriptions = () => page.evaluate(id => window.__botSources.filter(source =>
+    source.channel === "task-detail" && source.context === id).length, taskId);
+  await page.goto(files + "?file=plan.txt");
+  const viewer = page.locator("caffold-bot-files caffold-code-viewer");
+  await expect(viewer).toContainText("Travel plan");
+  const { floating, open, card, header, draft } = floatingConversation(page);
+  await expect(open).toHaveAccessibleName("Show the conversation — completed, not viewed");
+  expect(await subscriptions()).toBe(0);
+  expect(marks).toEqual([]);
+
+  await open.click();
+  await expect(floating.getByText("Loading conversation…")).toBeVisible();
+  await expect.poll(subscriptions).toBe(1);
+  await emitTaskDetailBootstrap(page, { ...detail, task: { ...task, unseen: true }, events: [earlierAnswer] });
+  await expect(floating.getByText("Your ticket is in Files.")).toBeVisible();
+  await expect.poll(() => marks).toEqual(["PUT"]);
+
+  await draft.fill("Which seat is mine?");
+  await draft.press("Enter");
+  await expect.poll(() => prompts.length).toBe(1);
+  expect(prompts[0].prompt).toBe("Which seat is mine?");
+  await page.evaluate((id) => {
+    const source = window.__caffoldTaskSse.source(id);
+    const event = (eventId, type, index, payload) => ({
+      taskId: id, revision: 2 + index, eventRevision: 2 + index,
+      event: { id: eventId, taskId: id, type, summary: type, position: { anchorMs: 2000, index }, payload },
+    });
+    source.emit("task-event", event("question", "user_message", 0,
+      { turnId: "seat", itemId: "question", text: "Which seat is mine?" }));
+    source.emit("task-event", event("reply", "assistant_message", 1,
+      { turnId: "seat", phase: "final", text: "Seat 12A, row 12." }));
+  }, taskId);
+  await expect(floating.getByText("Seat 12A, row 12.")).toBeVisible();
+  await expect(draft).toHaveValue("");
+
+  await header.click();
+  await expect(card).toBeHidden();
+  await open.click();
+  await expect(floating.getByText("Seat 12A, row 12.")).toBeVisible();
+  expect(await subscriptions()).toBe(1);
+  expect(prompts).toHaveLength(1);
+  await expect(viewer).toContainText("Travel plan");
+  await expect(page).toHaveURL(files + "?file=plan.txt");
+});
+
+test("the keyboard opens the conversation over a file and Escape folds it back to its button", { tag: "@server-changes" }, async ({ page }, info) => {
+  const { root } = location(info);
+  await mkdir(root);
+  await writeFile(root + "/plan.txt", "Travel plan");
+  await page.goto(files + "?file=plan.txt");
+  await expect(page.locator("caffold-bot-files caffold-code-viewer")).toContainText("Travel plan");
+  const { open, card, header, draft } = floatingConversation(page);
+
+  await activateActionHint(page, "Show the conversation");
+  await expect(card).toBeVisible();
+  await expect(header).toBeFocused();
+  await emitTaskDetailBootstrap(page, detail);
+  await expect(draft).toBeVisible();
+  // The file keeps its hints beside the card's.
+  const dialog = await enterActionHints(page);
+  await expect(dialog.getByRole("button", { name: / — Fold the conversation$/ })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: / — Show details for plan\.txt$/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  await draft.focus();
+  await page.keyboard.press("Escape");
+  await expect(header).toBeFocused();
+  await expect(card).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await expect(open).toBeFocused();
+  await expect(page).toHaveURL(files + "?file=plan.txt");
+});
+
+// The elements under a point, through every open shadow root.
+function hitTags(page, x, y) {
+  return page.evaluate(([pointX, pointY]) => {
+    const tags = [];
+    let element = document.elementFromPoint(pointX, pointY);
+    while (element) {
+      tags.push(element.tagName);
+      const inner = element.shadowRoot?.elementFromPoint(pointX, pointY);
+      element = inner && inner !== element ? inner : null;
+    }
+    return tags;
+  }, [x, y]);
+}
+
+test("the open conversation lies over the Files list drawer and its shade", { tag: "@foldable" }, async ({ page }, info) => {
+  // Wide enough to reach over the drawer, short of the strip that opens it.
+  await page.addInitScript(() => {
+    localStorage.setItem("caffold:floating-conversation-size", JSON.stringify({ width: 700, height: 4000 }));
+  });
+  const { root } = location(info);
+  await mkdir(root);
+  await writeFile(root + "/plan.txt", "Travel plan");
+  await page.goto(files + "?file=plan.txt");
+  const pane = page.locator("caffold-bot-files");
+  await expect(pane.locator("caffold-code-viewer")).toContainText("Travel plan");
+  const { open, card } = floatingConversation(page);
+  await open.click();
+  await expect(card).toBeVisible();
+  await pane.locator(".split-view-strip").click();
+  const drawer = pane.locator(".split-view-list");
+  await expect(pane.locator("caffold-file-list")).toBeInViewport();
+  await drawer.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished)));
+
+  const [drawerBox, cardBox] = await Promise.all([drawer.boundingBox(), card.boundingBox()]);
+  const onTop = async (x, y) => {
+    const tags = await hitTags(page, x, y);
+    return tags[tags.indexOf("CAFFOLD-BOT-DETAIL") + 1];
+  };
+  expect(drawerBox.x + drawerBox.width - cardBox.x).toBeGreaterThan(20);
+  expect(await onTop((cardBox.x + drawerBox.x + drawerBox.width) / 2, cardBox.y + cardBox.height / 2))
+    .toBe("CAFFOLD-FLOATING-CONVERSATION");
+  // The shade over the file stops at the card too.
+  expect(await onTop(cardBox.x + cardBox.width - 40, cardBox.y + cardBox.height - 40))
+    .toBe("CAFFOLD-FLOATING-CONVERSATION");
+});
+
+test("a phone's conversation sheet folds when a link in it or Back changes the file or leaves Files", { tag: "@phone" }, async ({ page }, info) => {
+  const { root } = location(info);
+  await mkdir(root);
+  await writeFile(root + "/ticket.txt", "Friday ticket");
+  await page.goto(`/bots/${botId}/board`);
+  await page.locator("caffold-bot-header").getByRole("button", { name: "Files", exact: true }).click();
+  await expect(page).toHaveURL(files);
+  const { floating, open, card } = floatingConversation(page);
+  await open.click();
+  const target = "files/ticket.txt";
+  await emitTaskDetailBootstrap(page, {
+    ...detail,
+    events: [{ ...earlierAnswer, payload: { phase: "final", text: "[Your ticket](" + target + ")" } }],
+    fileLinks: [{ eventId: "answer", linkId: 0, target, status: "resolved", taskRelativePath: target }],
+  });
+  await expect(card).toBeVisible();
+
+  await floating.getByRole("link", { name: "Your ticket" }).click();
+  await expect(page).toHaveURL(files + "?file=ticket.txt");
+  await expect(card).toBeHidden();
+  await expect(page.locator("caffold-bot-files caffold-code-viewer")).toContainText("Friday ticket");
+
+  await open.click();
+  await expect(card).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(files);
+  await expect(card).toBeHidden();
+
+  await open.click();
+  await expect(card).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(`/bots/${botId}/board`);
+  await expect(card).toBeHidden();
+});
+
+test("the end of a long file and of a phone's list come up above the conversation button", { tag: ["@desktop", "@phone"] }, async ({ page }, info) => {
+  const { root } = location(info);
+  await mkdir(root);
+  await Promise.all(Array.from({ length: 40 }, (_, index) =>
+    writeFile(root + "/ticket-" + String(index).padStart(2, "0") + ".txt", "event")));
+  await writeFile(root + "/long.txt", Array.from({ length: 200 }, (_, index) => "line " + (index + 1)).join("\n"));
+  const pane = page.locator("caffold-bot-files");
+  const { open, card } = floatingConversation(page);
+  // Scrolls the nearest scrollport around an element to its end.
+  const scrollToEnd = locator => locator.evaluate(element => {
+    let node = element;
+    while (node && !(node.scrollHeight > node.clientHeight && getComputedStyle(node).overflowY !== "visible"))
+      node = node.parentElement ?? node.getRootNode().host;
+    node.scrollTop = node.scrollHeight;
+  });
+
+  if (info.project.name === "phone") {
+    await page.goto(files);
+    const rows = pane.locator("caffold-file-list .file-tree-entry");
+    await expect(rows.last()).toHaveAttribute("data-file-tree-path", "ticket-39.txt");
+    await scrollToEnd(rows.last());
+    const [last, button] = await Promise.all([rows.last().boundingBox(), open.boundingBox()]);
+    expect(last.y + last.height).toBeLessThanOrEqual(button.y);
+    return;
+  }
+  await page.goto(files + "?file=long.txt");
+  const lastLine = pane.locator('caffold-code-viewer .code-row[data-line-number="200"]');
+  await expect(lastLine).toBeAttached();
+  await scrollToEnd(lastLine);
+  const [line, button] = await Promise.all([lastLine.boundingBox(), open.boundingBox()]);
+  expect(line.y + line.height).toBeLessThanOrEqual(button.y);
+  // Opening the card leaves the file where it was.
+  await open.click();
+  await expect(card).toBeVisible();
+  expect(await lastLine.boundingBox()).toEqual(line);
 });
 
 test("an unavailable bot directory retries without showing the host path", { tag: "@server-changes" }, async ({ page }) => {
