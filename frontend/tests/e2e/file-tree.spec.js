@@ -526,6 +526,55 @@ test("shows a closed directory's letter in the status column and leaves an open 
   await expect(statuslessFolder.locator(".file-tree-status-code")).toBeHidden();
 });
 
+test("draws every folder glyph in the folder color and dims it with a dimmed name", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  await page.goto("/settings/files");
+  const icons = await page.evaluate(async () => {
+    await import("/assets/components/file-tree.js");
+    const { warmIcons } = await import("/assets/components/icons.js");
+    await warmIcons();
+    const tree = document.createElement("caffold-file-tree");
+    document.body.replaceChildren(tree);
+    tree.setModel({ entityKey: "files", nodes: [
+      { key: "parent", kind: "directory", name: "..", variant: "parent" },
+      { key: "folder", kind: "directory", name: "src" },
+      { key: "open", kind: "directory", name: "docs", expandedByDefault: true, children: { status: "ready", nodes: [] } },
+      { key: "repository", kind: "directory", name: "vendor", git: { isRepoRoot: true } },
+      { key: "linked", kind: "directory", name: "shared", isSymlink: true },
+      { key: "ignored", kind: "directory", name: "node_modules", ignored: true },
+      { key: "hidden", kind: "directory", name: ".cache", hidden: true },
+      { key: "blocked", kind: "directory", name: "private", supported: false },
+      { key: "file", kind: "file", name: "README.md" },
+    ] });
+    await tree.updateComplete;
+    const probe = document.createElement("span");
+    probe.style.color = "var(--tree-folder-icon)";
+    tree.shadowRoot.append(probe);
+    const folderColor = getComputedStyle(probe).color;
+    probe.remove();
+    return Object.fromEntries(
+      [...tree.shadowRoot.querySelectorAll(".file-tree-entry")].map((row) => {
+        const icon = getComputedStyle(row.querySelector(".entry-icon"));
+        const tone = icon.color === folderColor ? "folder" : icon.color === getComputedStyle(row).color ? "name" : icon.color;
+        return [row.dataset.fileTreeKey, `${tone} ${icon.opacity}`];
+      }),
+    );
+  });
+
+  expect(icons).toEqual({
+    parent: "folder 0.55",
+    folder: "folder 1",
+    open: "folder 1",
+    repository: "folder 1",
+    linked: "folder 1",
+    ignored: "folder 0.55",
+    hidden: "folder 0.55",
+    blocked: "name 1",
+    file: "name 1",
+  });
+});
+
 test("offers its rows as Action Hints: directories toggle, entries open, the open one stays out", { tag: "@server-steady" }, async ({
   page,
 }) => {

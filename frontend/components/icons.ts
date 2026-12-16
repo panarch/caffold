@@ -83,6 +83,13 @@ const ARCHIVE_EXTENSIONS = new Set([
   "zst",
 ]);
 
+const FOLDER_ICONS = new Set([
+  "Folder",
+  "FolderGit2",
+  "FolderOpen",
+  "FolderSymlink",
+]);
+
 // These glyphs describe navigation or the start pane.
 const READING_DIRECTION_ICONS = new Set([
   "ArrowLeft",
@@ -116,7 +123,12 @@ export function entryIcon(entry: IconEntry) {
     iconSvg(name, "entry-icon-svg") || iconSvg("File", "entry-icon-svg");
   return svg
     ? html`
-        <span class="entry-kind entry-icon" title=${label}>
+        <span
+          class="entry-kind entry-icon${
+            FOLDER_ICONS.has(name) ? " entry-icon-folder" : ""
+          }"
+          title=${label}
+        >
           ${unsafeHTML(svg)}
           <span class="sr-only">${label}</span>
         </span>
