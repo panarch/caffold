@@ -248,6 +248,18 @@
   color: var(--disabled-text);
 }
 
+/* Rows draw no expand arrow, so a folder's color sets it apart from files.
+   A folder whose name steps back steps back with it. */
+.entry-icon-folder {
+  color: var(--tree-folder-icon);
+}
+
+.file-tree-entry[data-variant="parent"] .entry-icon-folder,
+.file-tree-entry[data-ignored-entry] .entry-icon-folder,
+.file-tree-entry[data-hidden-entry] .entry-icon-folder {
+  opacity: 0.55;
+}
+
 .file-tree-group {
   position: sticky;
   top: 0;

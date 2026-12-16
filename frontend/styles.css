@@ -255,6 +255,7 @@
   --list-hover-bg: #f5f5f5;
   --list-selection-bg: #e5e5e5;
   --tree-indent-guide: rgb(31 31 31 / 12%);
+  --tree-folder-icon: #007cba;
   --tag-border: #d4d4d4;
   --badge-bg: #e7e7e7;
   --badge-text: #555555;
@@ -421,6 +422,7 @@
   --list-hover-bg: #242424;
   --list-selection-bg: #343434;
   --tree-indent-guide: rgb(237 237 237 / 10%);
+  --tree-folder-icon: #008ace;
   --tag-border: #484848;
   --badge-bg: #3b3b3b;
   --badge-text: #ededed;
