@@ -4,36 +4,65 @@ export interface Point {
   x: number;
   y: number;
 }
+
 export interface Size {
   width: number;
   height: number;
 }
+
 export interface Box extends Point, Size {}
 export interface Cell extends Size {
   issueId: string;
   row: number;
   column: number;
 }
+
 export interface View extends Point {
   zoom: number;
 }
-export type BoardTarget = { kind: "issue" | "box"; id: string };
+
+export type BoardTarget = {
+  kind: "issue" | "box" | "list";
+  id: string;
+  locateOnly?: boolean;
+};
+
 export type ViewPreset = "origin" | "fit";
 
-export function place(cards: Cell[]) {
+interface ListCell {
+  listId: string;
+  row: number;
+  column: number;
+  rowSpan: number;
+}
+
+export function place(cards: Cell[], lists: ListCell[] = [], unit = 16) {
   const heights = new Map<number, number>();
   const width = cards[0]?.width ?? 208;
   for (const { row, height } of cards) {
     heights.set(row, Math.max(heights.get(row) ?? 0, height));
   }
+
+  for (const { row, rowSpan } of lists) {
+    if (!heights.has(row)) heights.set(row, 120);
+    if (!heights.has(row + rowSpan)) heights.set(row + rowSpan, 120);
+  }
   if (!heights.has(0)) heights.set(0, 120);
+
   const rows = Array.from(heights.keys()).sort((a, b) => a - b);
   const top = new Map<number, number>();
   let adjustment = 0;
   for (const row of rows) {
     top.set(row, row * 192 + adjustment);
-    adjustment += (heights.get(row) ?? 120) - 120;
+    // Only rows with cards can be shorter than the default. A list
+    // spanning a large gap never needs to materialize the intervening rows.
+    const height = heights.get(row) ?? 120;
+    const covered =
+      height < 120 &&
+      lists.some((l) => l.row <= row && l.row + l.rowSpan > row);
+    adjustment += covered ? 0 : height - 120;
   }
+
   const offset = top.get(0) ?? 0;
   const boxes = new Map<string, Box>();
   for (const c of cards) {
@@ -44,9 +73,23 @@ export function place(cards: Cell[]) {
       height: c.height,
     });
   }
+
   const occupied = cards.find((c) => c.row === 0 && c.column === 0);
   const origin = { x: 0, y: 0, width, height: occupied?.height ?? 120 };
-  return { boxes, origin };
+
+  const listsById = new Map<string, Box>();
+  const side = unit * 0.75;
+  for (const { listId, row, column, rowSpan } of lists) {
+    const start = top.get(row) ?? 0;
+    listsById.set(listId, {
+      x: column * (width + 128) - side,
+      y: start - offset - unit * 2.5,
+      width: width + side * 2,
+      height: (top.get(row + rowSpan) ?? 0) - start - 72 + side + unit * 2.5,
+    });
+  }
+
+  return { boxes, origin, lists: listsById };
 }
 
 export function center(box: Box): Point {
@@ -137,6 +180,7 @@ export function savedView(bot: string): View | null {
   }
   return null;
 }
+
 export function saveView(bot: string, v: View) {
   try {
     localStorage.setItem(key(bot), JSON.stringify(v));
@@ -144,6 +188,7 @@ export function saveView(bot: string, v: View) {
     /* Keep this view in memory. */
   }
 }
+
 function key(bot: string) {
   return `caffold:bot-board:${bot}`;
 }

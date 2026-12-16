@@ -54,6 +54,7 @@ export {
   type BoardEdge,
   type BoardIssue,
   type BoardLabel,
+  type BoardList,
   type BoardTask,
   type BotBoard,
   type BotSchedule,

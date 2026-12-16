@@ -1273,24 +1273,33 @@ unchanged. Board changes update open views without submitting prompts.
 
 | Tool | Input and effect |
 |---|---|
-| `get_board` | No arguments. Read open issues with cells and paths, edges between them, all labels and boxes (including empty ones), linked Tasks and linked remaining schedules. |
-| `get_issues` | `issueIds` in request order. Include descriptions and neighbors in both directions, even across closed issues. The response includes the Bot’s boxes. |
-| `list_closed_issues` | Optional `cursor` from the preceding page. Read up to 20 summaries in descending close time and ID order. Use `boxId` with the boxes from `get_board`. |
-| `create_issues`, `update_issues` | `issues` with a title and cell on creation or an `issueId` on update. Omitted fields stay unchanged. Clear Markdown with `description: ""`, the Task with `taskId: null` and labels with `labelIds: []`. Set `boxId` to assign one box or null to leave it. Move an open issue by supplying both `row` and `column`. |
-| `reopen_issues` | `issues` with `issueId`. Reuse the previous cell or supply both `row` and `column`. |
-| `close_issues` | `issueIds`. Free the cells and keep the content and relationships. |
-| `set_issue_edges`, `remove_issue_edges` | `edges` with `sourceIssueId` and `targetIssueId`. Each direction is unique. For an existing edge, supply `labelId` to change its label or null to clear it. |
-| `create_labels`, `update_labels`, `delete_labels` | Create with `labels` containing a name and palette color. Edit by `labelId`, optionally setting `position`. Deleting by `labelIds` clears uses on issues and edges. |
-| `create_boxes`, `update_boxes`, `delete_boxes` | Create with `boxes` containing a name and palette color. Edit by `boxId`. An optional `position` controls list order. Deleting by `boxIds` clears membership on open and closed issues. |
+| `get_board` | Read open issues with paths and placements, their directed edges, labels, all boxes and lists including empty ones, linked Tasks and remaining schedules. |
+| `get_issues` | Pass `issueIds` in the desired order for descriptions, boxes, lists and neighbors in both directions, including closed issues. |
+| `list_closed_issues` | Pass the optional `cursor` from the preceding page for up to 20 summaries, newest first. |
+| `create_issues`, `reopen_issues` | Supply a title for each new issue or an `issueId` to reopen. Choose a cell (`row` and `column`, optional `boxId`) or a `listId` with optional `listPosition` for each. |
+| `close_issues` | Supply `issueIds` to release placements. Content, labels, connections and linked Tasks and schedules remain. |
+| `create_lists`, `delete_lists` | Each list needs a name, palette color, top-left cell and `rowSpan` of at least two. Delete empty lists by `listIds`. |
+| `create_labels`, `delete_labels` | Supply names and palette colors. Deleting by `labelIds` clears references on issues and edges. |
+| `create_boxes`, `delete_boxes` | Supply names and palette colors. Deleting by `boxIds` releases the cards. |
+| `update_board` | Send one or more of `issues`, `lists`, `boxes`, `labels`, `setEdges` and `removeEdges`. Identify each object by its ID and each directed edge by `sourceIssueId` and `targetIssueId`. |
 | `set_schedule_issue_links` | `links` pairing a remaining `scheduleId` with an `issueId` or null. |
 
-Each mutation takes a nonempty array. Caffold validates the whole batch in
-one transaction and publishes after commit. Rows increase downwards, columns
-to the right. Both can be negative. Only the final arrangement must have
-distinct open cells, so one `update_issues` call can swap two issues while
-changing their boxes. To move a group, apply the same offset to each open
-member in that call. Overlapping boxes are allowed. A conflict identifies
-the item and occupied cell. Earlier successful calls stand.
+Every supplied array must contain at least one item. Caffold checks the
+final state in one transaction and publishes after commit. Signed rows grow
+downward and columns to the right. Each list reserves one column across
+its rows even when empty. A card and a list can swap locations in a single
+`update_board` call. Boxes can overlap.
+
+Moving into a list releases the cell and box. `listPosition` reserves a
+distinct zero-based slot in the final list. Other members retain relative
+order and arrivals without slots follow in request order. Closing or moving
+a member compacts the list. The optional `position` on a list, box or label
+controls its display order independently.
+
+For content edits, omitted fields stay unchanged. Clear a description with
+`""`, a Task or box with `null` and labels with `[]`. Updating an existing
+edge requires `labelId`. Use `null` to clear the label or `removeEdges` to
+remove the connection. A direction can appear only once per request.
 
 ### Bot schedules
 

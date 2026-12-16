@@ -593,16 +593,29 @@ either Content Dialog returns focus to Automation unless a link or a change
 of Bot takes the reader away.
 
 `caffold-bot-board` owns the [board channel](live-updates.md#bot-board)
-and one pending [issue or box link](navigation.md). The workspace gives Board the
-full width while Bot detail keeps the same conversation and Composer in
-`caffold-floating-conversation`. Board tools own zoom input, the labels and boxes popover and
-the closed issue pages. A single Content Dialog replaces its contents when
-the reader follows a connection or opens a linked schedule.
+and one pending [issue, list or box link](navigation.md). The workspace
+gives Board the full width while Bot detail keeps the same conversation
+and Composer in `caffold-floating-conversation`. Board tools own zoom input,
+the labels, boxes and lists popover and the closed issue pages.
+
+The graph and the full list each own their row buttons. Both use
+`caffold-board-list-item` for the title, labels, linked task and schedules.
+The item measures its contents for the minimap. The narrow Content Dialog
+keeps the full list open underneath the selected issue. The issue's Content
+Dialog takes the selected row as its opener. Dismissing it returns focus to
+that row. The board compensates for rows moved or removed by live updates.
+A detail opened directly returns to the board. Neither path adds browser
+history. Connections and linked schedules replace the content of the issue
+dialog.
 
 `caffold-issue-graph` measures the cards and one-line edge labels in
 unscaled CSS pixels. It uses the Bot's cells and the tallest card in each
-row. The first graph with connections loads MSAGL Core from the pinned CDN
-URL in `board/routing.ts` for routing and label placement. If loading fails,
+row. Each list spans one column. Rows covered by a list reserve at least
+120 CSS pixels. Each list frame is a routing obstacle. Only connections
+between standalone cards appear on the canvas. The clipped body exposes
+only fully visible rows to pointer and keyboard activation. The first
+graph with connections loads MSAGL Core from the pinned CDN URL in
+`board/routing.ts` for routing and label placement. If loading fails,
 the cards and the links in issue details remain usable. The graph stores
 the center and zoom per Bot in local storage.
 
@@ -612,8 +625,8 @@ Selecting a box from its title, the popover or an issue detail fits that
 outline. A link to an empty box reveals its row in the popover.
 
 The board page stores the minimap choice separately so scrolling in another
-window cannot change it. The graph passes measured cards, box outlines
-and routed paths to its `caffold-board-minimap`. The minimap fits
+window cannot change it. The graph passes measured cards, list rows,
+box outlines and routed paths to its `caffold-board-minimap`. The minimap fits
 the drawing to the occupied area, excluding unused space around the origin.
 Scrolling and zooming move the viewport rectangle without routing edges.
 The graph handles a minimap move through the same center and zoom it uses

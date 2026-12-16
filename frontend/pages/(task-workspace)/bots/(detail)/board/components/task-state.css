@@ -1,0 +1,17 @@
+:host {
+  display: contents;
+}
+
+.small {
+  flex: none;
+  width: var(--interface-icon-size);
+  height: var(--interface-icon-size);
+  color: var(--muted);
+}
+
+.unseen {
+  width: var(--interface-space-5);
+  height: var(--interface-space-5);
+  background: var(--success);
+  border-radius: 50%;
+}

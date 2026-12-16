@@ -2432,6 +2432,12 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/bots/(detail)/board/component-styles/labels.css.js"
             ))))
         }
+        "pages/(task-workspace)/bots/(detail)/board/component-styles/list-item-button.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/component-styles/list-item-button.css.js"
+            ))))
+        }
         "pages/(task-workspace)/bots/(detail)/board/components/graph.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -2484,6 +2490,36 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
                 "/frontend/pages/(task-workspace)/bots/(detail)/board/components/issue-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/components/list-item.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/components/list-item.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/components/list-item.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/components/list-item.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/components/task-state.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/components/task-state.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/components/task-state.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/components/task-state.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/(detail)/board/components/task-state.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/(detail)/board/components/task-state.locale.js"
             ))))
         }
         "pages/(task-workspace)/bots/(detail)/board/components/tools.css.js" => {
@@ -6223,6 +6259,7 @@ mod tests {
             "schedule-conditions.js",
             "schedule-conditions.locale.js",
             "board/component-styles/labels.css.js",
+            "board/component-styles/list-item-button.css.js",
             "board/components/graph.css.js",
             "board/components/graph.js",
             "board/components/graph.locale.js",
@@ -6232,6 +6269,11 @@ mod tests {
             "board/components/issue-dialog.css.js",
             "board/components/issue-dialog.js",
             "board/components/issue-dialog.locale.js",
+            "board/components/list-item.css.js",
+            "board/components/list-item.js",
+            "board/components/task-state.css.js",
+            "board/components/task-state.js",
+            "board/components/task-state.locale.js",
             "board/components/tools.css.js",
             "board/components/tools.js",
             "board/components/tools.locale.js",

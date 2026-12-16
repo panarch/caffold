@@ -790,8 +790,14 @@ deletion clears them. Deleting the Bot removes its board in the same transaction
 
 Schema v24 adds `bot_boxes` with an ID, Bot owner, name, color and list
 position. The nullable `bot_issues.box_id` starts empty for existing open
-and closed issues. Closing preserves membership. The browser derives each
-outline from open cards. Deleting the Bot also deletes its boxes.
+and closed issues. The browser derives each outline from open cards.
+
+Schema v25 adds `bot_lists` with an owner, name, color, display order,
+top-left cell and row span. The staged migration preserves open cells
+and box membership and releases closed placements. In `bot_issues`, the
+cell coordinates become nullable and `list_id` and `list_position` start
+empty. Closing an issue clears its placement. Deleting a Bot also deletes
+its boxes and lists.
 
 While the store is being prepared, the HTTP server answers `GET /api/task-store/status`
 and the migration retry, and refuses every other request the Tasks app serves,

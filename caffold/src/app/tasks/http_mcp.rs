@@ -2224,6 +2224,9 @@ mod tests {
             "get_board",
             "get_issues",
             "list_closed_issues",
+            "create_lists",
+            "delete_lists",
+            "update_board",
             "create_issues",
             "set_schedule_issue_links",
             "subscribe_task",
@@ -2301,6 +2304,9 @@ mod tests {
             "get_board",
             "get_issues",
             "list_closed_issues",
+            "create_lists",
+            "delete_lists",
+            "update_board",
             "set_schedule_issue_links",
         ] {
             assert!(tools.iter().any(|row| row["name"] == name));
@@ -2323,7 +2329,7 @@ mod tests {
         })).await;
         let id = |i: usize| created["issues"][i]["issueId"].clone();
         let edges=(0..20).map(|i|json!({"sourceIssueId":id(i%15),"targetIssueId":id((i+1+i/15)%15),"labelId":label})).collect::<Vec<_>>();
-        call(4, "set_issue_edges", json!({"edges":edges})).await;
+        call(4, "update_board", json!({"setEdges":edges})).await;
         let board = call(5, "get_board", json!({})).await;
         assert_eq!(board["issues"].as_array().unwrap().len(), 15);
         assert_eq!(board["labels"].as_array().unwrap().len(), 6);
@@ -2364,6 +2370,38 @@ mod tests {
         .await;
         assert_eq!(cleared["issueId"], Value::Null);
         assert_eq!(cleared["nextRunAt"], replacement["nextRunAt"]);
+        let lists = call(
+            13,
+            "create_lists",
+            json!({"lists":[{"name":"Review","row":-2,"column":0,"rowSpan":2,"color":"gray"}]}),
+        )
+        .await;
+        let list = &lists["lists"][0]["listId"];
+
+        call(
+            14,
+            "update_board",
+            json!({
+                "issues": [{"issueId": id(0), "listId": list}],
+                "lists": [{"listId": list, "name": "Testing"}]
+            }),
+        )
+        .await;
+
+        let detail = call(15, "get_issues", json!({"issueIds":[id(0),id(1)]})).await;
+        assert_eq!(detail["lists"][0]["name"], "Testing");
+        assert_eq!(detail["issues"][0]["listId"], *list);
+        assert_eq!(detail["issues"][0]["listPosition"], 0);
+        assert!(detail["issues"][1]["listId"].is_null());
+        assert!(detail["issues"][1]["row"].is_null());
+        call(
+            16,
+            "update_board",
+            json!({"issues":[{"issueId":id(0),"row":0,"column":0}]}),
+        )
+        .await;
+        call(17, "delete_lists", json!({"listIds":[list]})).await;
+        assert_eq!(call(18, "get_board", json!({})).await["lists"], json!([]));
     }
 
     #[tokio::test]

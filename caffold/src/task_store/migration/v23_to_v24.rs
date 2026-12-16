@@ -50,7 +50,7 @@ fn migrate_transaction(glue: &mut Glue<RedbStorage>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::task_store::{bot_box, bot_issue, bot_schedule, migration::tests::write_v23};
+    use crate::task_store::{bot_box, bot_schedule, migration::tests::write_v23};
 
     #[test]
     fn cannot_repeat_the_migration_on_a_current_board() {
@@ -106,17 +106,57 @@ mod tests {
             history
         );
         assert!(bot_box::list(&mut glue, "bot").unwrap().is_empty());
-        let a = bot_issue::get(&mut glue, "a").unwrap().unwrap();
+        // The active issue decoder expects columns that v24 did not yet have.
+        use gluesql::{FromGlueRow, prelude::SelectResultExt};
+        #[derive(FromGlueRow)]
+        struct Stored {
+            bot_id: String,
+            title: String,
+            issue_id: String,
+            row_index: i64,
+            column_index: i64,
+            closed_at: Option<i64>,
+            task_id: Option<String>,
+            description: String,
+            box_id: Option<String>,
+        }
+
+        let rows = glue
+            .execute(
+                "SELECT bot_id,title,issue_id,row_index,column_index,closed_at,task_id,description,box_id
+                 FROM bot_issues ORDER BY issue_id",
+            )
+            .rows_as::<Stored>()
+            .unwrap();
+        assert_eq!(rows.len(), 2);
+        let a = &rows[0];
         assert_eq!(
-            (a.box_id, a.closed_at, a.row_index, a.column_index),
-            (None, None, -1, 0)
+            (
+                a.issue_id.as_str(),
+                &a.box_id,
+                a.closed_at,
+                a.row_index,
+                a.column_index
+            ),
+            ("a", &None, None, -1, 0)
         );
         assert_eq!(a.task_id.as_deref(), Some("task"));
         assert_eq!(a.description, "Body");
-        let b = bot_issue::get(&mut glue, "b").unwrap().unwrap();
+        let b = &rows[1];
         assert_eq!(
-            (b.box_id, b.closed_at, b.row_index, b.column_index),
-            (None, Some(42), -1, 0)
+            (
+                b.issue_id.as_str(),
+                &b.box_id,
+                b.closed_at,
+                b.row_index,
+                b.column_index
+            ),
+            ("b", &None, Some(42), -1, 0)
+        );
+        assert_eq!((&*a.bot_id, &*a.title), ("bot", "First"));
+        assert_eq!(
+            (&*b.bot_id, &*b.title, &*b.description, b.task_id.as_deref()),
+            ("bot", "Second", "", None)
         );
         assert_eq!(
             glue.execute("SELECT * FROM bot_issue_labels; SELECT * FROM bot_issue_edges")

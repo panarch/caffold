@@ -69,6 +69,13 @@
   pointer-events: auto;
   cursor: pointer;
 }
+
+/* Let Tab reveal the underlying box title without tinting the list. */
+.frame[data-covered]:focus-within {
+  z-index: 1;
+  background: transparent;
+}
+
 .tab:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
@@ -171,12 +178,6 @@
   width: var(--interface-icon-size);
   height: var(--interface-icon-size);
 }
-.unseen {
-  width: var(--interface-space-5);
-  height: var(--interface-space-5);
-  background: var(--success);
-  border-radius: 50%;
-}
 .overlay {
   position: absolute;
   inset: 0;
@@ -217,4 +218,95 @@
   flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--interface-space-2);
+}
+
+.list-frame {
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.list-body {
+  position: absolute;
+  inset: calc(2.5rem - 1px) calc(0.75rem - 1px) calc(0.75rem - 1px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 2.75rem;
+  overflow: clip;
+}
+
+.items {
+  position: relative;
+  min-height: 0;
+  overflow: clip;
+}
+
+.items::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1.5rem;
+  background: linear-gradient(to bottom, transparent, var(--surface));
+  pointer-events: none;
+}
+
+.no-members {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  font-size: var(--interface-meta-font-size);
+  color: var(--muted);
+}
+
+.list-item-button:disabled,
+.footer:disabled {
+  pointer-events: none;
+  opacity: 1;
+  -webkit-text-fill-color: currentColor;
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding: 0 1rem;
+  cursor: pointer;
+}
+
+.footer span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--interface-space-2);
+}
+
+.footer .next {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.footer:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .footer:enabled:hover {
+    color: var(--text);
+  }
+}
+
+.list-item-button + .list-item-button::before {
+  content: "";
+  position: absolute;
+  inset: 0 1rem auto;
+  height: 1px;
+  background: var(--border-subtle);
 }

@@ -8,6 +8,7 @@ export interface ParsedRoute {
   board?: boolean;
   issue?: string;
   box?: string;
+  list?: string;
   view?: string;
   cwd?: string;
   sectionId?: string;
@@ -493,6 +494,7 @@ const ROUTE_DEFINITIONS = [
     params: { botId: "string" },
     query: [
       { name: "issue", key: "issue", defaultValue: "" },
+      { name: "list", key: "list", defaultValue: "" },
       { name: "box", key: "box", defaultValue: "" },
     ],
     toRoute: ({ botId }, query) => ({
@@ -500,7 +502,8 @@ const ROUTE_DEFINITIONS = [
       botId,
       board: true,
       ...query,
-      box: query.issue ? "" : query.box,
+      list: query.issue ? "" : query.list,
+      box: query.issue || query.list ? "" : query.box,
     }),
     matchesRoute: (route) =>
       route?.kind === "bots" && Boolean(route.botId && route.board),

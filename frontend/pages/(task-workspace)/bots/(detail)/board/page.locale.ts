@@ -1,5 +1,19 @@
 import type { Messages } from "#app/localization.js";
 export const copy = {
+  missingList: {
+    en: "List not found.",
+    ko: "리스트를 찾을 수 없습니다.",
+    ja: "リストが見つかりません。",
+    es: "Lista no encontrada.",
+    "zh-Hans": "找不到列表。",
+    "zh-Hant": "找不到清單。",
+    pt: "Lista não encontrada.",
+    fr: "Liste introuvable.",
+    de: "Liste nicht gefunden.",
+    it: "Elenco non trovato.",
+    ru: "Список не найден.",
+    ar: "لم يتم العثور على القائمة.",
+  },
   empty: {
     en: "No open issues.",
     ko: "열린 이슈가 없습니다.",

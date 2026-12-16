@@ -1,5 +1,33 @@
 import type { Messages } from "#app/localization.js";
 export const copy = {
+  zero: {
+    en: "0 issues",
+    ko: "이슈 0개",
+    ja: "イシュー0件",
+    es: "0 incidencias",
+    "zh-Hans": "0 个议题",
+    "zh-Hant": "0 個議題",
+    pt: "0 questões",
+    fr: "0 ticket",
+    de: "0 Issues",
+    it: "0 segnalazioni",
+    ru: "0 вопросов",
+    ar: "٠ مسائل",
+  },
+  all: {
+    en: "View all {count}",
+    ko: "전체 {count}개 보기",
+    ja: "全{count}件を表示",
+    es: "Ver todo ({count})",
+    "zh-Hans": "查看全部 {count} 个",
+    "zh-Hant": "檢視全部 {count} 個",
+    pt: "Ver tudo ({count})",
+    fr: "Tout voir ({count})",
+    de: "Alle anzeigen ({count})",
+    it: "Mostra tutti ({count})",
+    ru: "Показать все ({count})",
+    ar: "عرض الكل ({count})",
+  },
   lines: {
     en: "Couldn’t draw connections. Open an issue to see its connections.",
     ko: "연결선을 그리지 못했습니다. 이슈를 열어 연결을 확인하세요.",

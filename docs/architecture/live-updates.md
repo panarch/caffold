@@ -153,8 +153,9 @@ history has no live subscription or polling.
 Only the Board tab requests `bot-board` with the public `botId` and a visit
 generation. The server subscribes before reading, then sends a complete
 `bot-board-snapshot` at entry and reconnection. This contains open issues,
-their `boxId` values, edges between them, labels, all boxes including empty
-ones, and linked Task states. A change to membership alone therefore updates
+their cells, `boxId`, `listId` and `listPosition`, edges between them, labels,
+all boxes and lists including empty ones, and linked Task states. A change
+to membership or order alone therefore updates
 the snapshot, even when all cells stay put. The existing [schedule
 channel](#current-schedules) supplies remaining schedules. Neither Task List
 nor the subscribed Tasks popover needs to be open.

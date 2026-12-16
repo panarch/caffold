@@ -138,12 +138,6 @@ section h4 {
 :host(:dir(rtl)) .next {
   scale: -1 1;
 }
-.unseen {
-  width: var(--interface-space-5);
-  height: var(--interface-space-5);
-  background: var(--success);
-  border-radius: 50%;
-}
 [role="alert"] {
   color: var(--danger-strong);
 }
@@ -169,4 +163,24 @@ caffold-markdown-preview {
   flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--interface-space-2);
+}
+
+.body[data-list] {
+  display: block;
+  padding: 0;
+  overflow-anchor: none;
+  position: relative;
+}
+.no-members {
+  display: block;
+  color: var(--muted);
+  padding: var(--interface-space-10);
+}
+
+.list-item-button + .list-item-button::before {
+  content: "";
+  position: absolute;
+  inset: 0 1rem auto;
+  height: 1px;
+  background: var(--border-subtle);
 }
