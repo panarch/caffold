@@ -411,6 +411,7 @@ fn tool_kind(name: &str, input: &Value, result: Option<&Value>) -> ItemKind {
             input: (!input.is_null()).then(|| input.clone()),
             result: result.map(tool_result).unwrap_or_default(),
             duration_ms: None,
+            image_path: None,
         }),
     }
 }

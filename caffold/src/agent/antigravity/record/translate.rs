@@ -270,6 +270,7 @@ pub(super) fn turn(
                     input: call.and_then(|call| arguments(&call.arguments_json)),
                     result: result.into_iter().collect(),
                     duration_ms: duration_ms(metadata),
+                    image_path: None,
                 });
                 items.push(item("", kind, activity));
             }
@@ -429,6 +430,7 @@ fn step_work(step: &Step, metadata: &StepMetadata, result: Option<ToolResultPart
             input: arguments(&call.arguments_json),
             result: result.into_iter().collect(),
             duration_ms: duration_ms(metadata),
+            image_path: None,
         })),
         None => ItemKind::OtherWork {
             name: format!("Antigravity step {}", step.kind),
@@ -527,6 +529,7 @@ mod tests {
                     "Renamed the current Caffold task to `Greeting`.".into()
                 )],
                 duration_ms: None,
+                image_path: None,
             })
         );
     }
@@ -579,6 +582,7 @@ mod tests {
                 })),
                 result: vec![ToolResultPart::Text("first line\n".into())],
                 duration_ms: None,
+                image_path: None,
             })
         );
     }
@@ -608,6 +612,7 @@ mod tests {
                 input: Some(json!({"directoryId": "folder"})),
                 result: vec![ToolResultPart::Text(r#"{"notes":[]}"#.into())],
                 duration_ms: None,
+                image_path: None,
             })
         );
     }
@@ -665,6 +670,7 @@ mod tests {
                 input: Some(json!({ "query": "Antigravity ACP" })),
                 result: Vec::new(),
                 duration_ms: None,
+                image_path: None,
             })
         );
         assert_eq!(

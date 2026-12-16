@@ -444,6 +444,7 @@ impl Item {
                     vec![ToolResultPart::Text(self.visible_output.clone())]
                 },
                 duration_ms: self.duration_ms,
+                image_path: None,
             }),
             "compaction" => ItemKind::ContextCompaction,
             "reminderChild" => return Ok(None),

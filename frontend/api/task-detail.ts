@@ -226,10 +226,11 @@ export interface TaskEventPayload {
   tool?: ApprovalTool | null;
   reviewed?: { concern?: number; provider?: string } | null;
   // A tool call's MCP server, when the agent reports one apart from its name,
-  // what it was given, and what came back.
+  // what it was given, what came back, and the image file it looked at.
   server?: string | null;
   input?: unknown;
   result?: TaskToolResultPart[];
+  imagePath?: string | null;
   sentByAgent?: SentByAgent;
 }
 

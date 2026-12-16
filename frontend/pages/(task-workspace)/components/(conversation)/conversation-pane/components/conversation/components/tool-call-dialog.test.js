@@ -102,6 +102,29 @@ test("draws a running call's code blocks as not yet complete", () => {
   );
 });
 
+test("shows the image a call looked at after its result, and nothing for other calls", () => {
+  const viewing = html(
+    dialogHost({
+      toolCall: toolCall({
+        name: "view_image",
+        status: "completed",
+        input: { path: "/tmp/cwd/red.png" },
+        result: [],
+        imagePath: "/tmp/cwd/red.png",
+      }),
+    }),
+  );
+  const reading = html(
+    dialogHost({ toolCall: toolCall({ status: "completed", imagePath: null }) }),
+  );
+
+  assert.match(
+    viewing,
+    /data-tool-call-dialog-section="result".*<\/section><section class="task-tool-call-dialog-section" data-tool-call-dialog-section="image" aria-labelledby="task-tool-call-image-title"><h3 id="task-tool-call-image-title">Current image<\/h3><caffold-message-attachments \.attachments=""><\/caffold-message-attachments><\/section>/,
+  );
+  assert.doesNotMatch(reading, /data-tool-call-dialog-section="image"|caffold-message-attachments/);
+});
+
 test("follows the open call to its newest report, and only that call", () => {
   const running = toolCall({ status: "inProgress" });
   const finished = toolCall({
@@ -163,6 +186,7 @@ function dialogHost(properties) {
       openings: 1,
       content: { value: undefined },
       body: { value: undefined },
+      image: { value: undefined },
     }),
     ...Object.getOwnPropertyDescriptors(properties),
   });

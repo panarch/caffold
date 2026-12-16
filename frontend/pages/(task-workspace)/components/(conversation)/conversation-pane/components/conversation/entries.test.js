@@ -306,7 +306,7 @@ test("a context compaction, a wait and a settled approval hand their event to th
 test("other work is a card under the agent's own name for it", () => {
   const running = turnEvent("thread-1:turn-1:work-1", "other_work", 2, {
     itemId: "work-1",
-    name: "Viewing an image",
+    name: "Working with a subagent",
     status: "inProgress",
   });
   const failed = turnEvent("thread-1:turn-1:work-2", "other_work", 3, {
@@ -326,7 +326,7 @@ test("other work is a card under the agent's own name for it", () => {
       .filter((entry) => entry.kind === "tool")
       .map(({ label, text, tone }) => ({ label, text, tone })),
     [
-      { label: "Viewing an image", text: "Status: inProgress", tone: "neutral" },
+      { label: "Working with a subagent", text: "Status: inProgress", tone: "neutral" },
       { label: "Web search", text: "Status: failed", tone: "danger" },
       { label: "Other work", text: "Status: completed", tone: "neutral" },
     ],

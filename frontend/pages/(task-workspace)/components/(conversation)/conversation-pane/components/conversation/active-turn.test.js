@@ -6,12 +6,12 @@ import { activeTurnDuration, activeTurnPresentation } from "./active-turn.js";
 
 test("work Caffold has no surface for says what it is while it runs", () => {
   const task = activeTask();
-  const running = otherWork("Viewing an image", "inProgress");
-  const finished = otherWork("Viewing an image", "completed");
+  const running = otherWork("Working with a subagent", "inProgress");
+  const finished = otherWork("Working with a subagent", "completed");
 
   assert.equal(
     activeTurnPresentation([running], task).state,
-    "Viewing an image…",
+    "Working with a subagent…",
   );
   assert.equal(activeTurnPresentation([finished], task).state, "Thinking");
 });

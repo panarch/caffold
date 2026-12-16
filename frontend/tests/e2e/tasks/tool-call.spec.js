@@ -170,6 +170,70 @@ test("View details shows what a call was given and what came back, piece by piec
   );
 });
 
+test("a call that looked at an image shows the file as it is now, with a preview over the details", { tag: ["@server-steady", "@webkit"] }, async ({
+  page,
+}, testInfo) => {
+  const requested = [];
+  await page.route(/\/api\/task-image\?/, (route) => {
+    requested.push(new URL(route.request().url()).searchParams.get("path"));
+    return route.fulfill({
+      contentType: "image/png",
+      body: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    });
+  });
+  await openTask(page, activeTask(), [started(), prompt(), toolCall("codexImageView", now + 1_000)]);
+
+  const row = page.locator(".task-tool-call > caffold-tool-call");
+  await expect(row.locator(".task-tool-call-summary-label")).toHaveText("view_image");
+  const toolCallDialog = page.locator("caffold-tool-call-dialog");
+  const dialog = toolCallDialog.locator("caffold-content-dialog > dialog");
+  const image = toolCallDialog.locator('[data-tool-call-dialog-section="image"]');
+  expect(requested, "the file is read only once its details open").toEqual([]);
+
+  await row.getByRole("button", { name: "View details" }).click();
+  await expect(dialog).toBeVisible();
+  await expect(image.locator("h3")).toHaveText("Current image");
+  await expect(image.locator(".task-message-attachment-name")).toHaveText("red.png");
+  const preview = image.getByRole("button", { name: "Preview red.png" });
+  await expect(preview.locator("img")).toHaveAttribute("src", /^blob:/);
+  await expect.poll(() => preview.locator("img").evaluate((picture) => picture.naturalWidth)).toBeGreaterThan(0);
+  expect(requested).toEqual([TOOL_CALLS.codexImageView.imagePath]);
+  await captureReviewScreenshot(page, testInfo, "tool-call-details-image");
+
+  // The picture's Preview is one of the details' keyboard hints.
+  const previewHost = page.locator("caffold-tasks-page > caffold-image-preview-dialog");
+  const previewDialog = previewHost.locator(":scope > caffold-content-dialog > dialog");
+  await waitForDialogMotion(dialog);
+  await page.keyboard.press("f");
+  const hints = actionHintDialog(page);
+  const badge = hints.getByRole("button", { name: / — Preview red\.png$/ });
+  await expect(badge).toHaveCount(1);
+  await page.keyboard.type((await badge.getAttribute("data-action-hint-code")).toLowerCase());
+  await expect(hints).toBeHidden();
+  await expect(previewDialog).toBeVisible();
+  await expect(previewDialog.locator("header p")).toHaveText("red.png");
+  await expect
+    .poll(() => previewHost.locator("[data-task-image-preview-image]").evaluate((picture) => picture.naturalWidth))
+    .toBeGreaterThan(0);
+  await captureReviewScreenshot(page, testInfo, "tool-call-details-image-preview");
+  // The preview lies over the details and leaves them as they were.
+  await page.keyboard.press("Escape");
+  await expect(previewDialog).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await expect(preview).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  // Each opening reads the file again, as it is then.
+  const readBefore = requested.length;
+  await row.getByRole("button", { name: "View details" }).click();
+  await expect(preview.locator("img")).toHaveAttribute("src", /^blob:/);
+  expect(requested).toHaveLength(readBefore + 1);
+});
+
 test("a dialog opened on a running call shows its result once the call ends", { tag: "@server-changes" }, async ({
   page,
 }, testInfo) => {
@@ -254,7 +318,7 @@ test("a finished turn's work details hold the call's row and other work's card",
     started(),
     prompt(),
     toolCall("antigravityMcp", now + 1_000),
-    otherWork("imageView", now + 2_000),
+    otherWork("subagent", now + 2_000),
     finalMessage(now + 3_000),
     turnCompleted(now + 4_000),
   ]);
@@ -265,7 +329,7 @@ test("a finished turn's work details hold the call's row and other work's card",
   const row = workDetails.locator(".task-work-details-tool-call > caffold-tool-call");
   await expect(row.locator(".task-tool-call-summary-label")).toHaveText("rename_current_task");
   const card = workDetails.locator('.task-work-details-item[data-event-type="other_work"]');
-  await expect(card.locator("header strong")).toHaveText("Viewing an image");
+  await expect(card.locator("header strong")).toHaveText("Working with a subagent");
   await expect(card).toContainText("Status: completed");
   await captureReviewScreenshot(page, testInfo, "tool-call-work-details");
 

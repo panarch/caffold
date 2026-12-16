@@ -577,6 +577,7 @@ fn tool_item(
             input: (!input.is_null()).then(|| input.clone()),
             result,
             duration_ms: None,
+            image_path: None,
         }))
     } else if output["imagePath"]
         .as_str()
@@ -644,6 +645,7 @@ fn tool_item(
                     input: (!input.is_null()).then(|| input.clone()),
                     result,
                     duration_ms: None,
+                    image_path: None,
                 })
             }
         }
@@ -718,6 +720,7 @@ mod tests {
             input: Some(json!({"directoryId": "folder"})),
             result: vec![],
             duration_ms: None,
+            image_path: None,
         };
         assert_eq!(started.kind, ItemKind::ToolCall(expected.clone()));
 
@@ -761,6 +764,7 @@ mod tests {
                 input: Some(json!({"ToolName": "list_notes"})),
                 result: vec![ToolResultPart::Text("Missing server".into())],
                 duration_ms: None,
+                image_path: None,
             })
         );
     }
@@ -798,6 +802,7 @@ mod tests {
                 input: Some(json!({"toolSummary":"Rename current task"})),
                 result: Vec::new(),
                 duration_ms: None,
+                image_path: None,
             })
         );
     }
@@ -907,6 +912,7 @@ mod tests {
                 input: Some(json!({"Url":"https://example.com", "toolSummary":"Read example"})),
                 result: Vec::new(),
                 duration_ms: None,
+                image_path: None,
             })
         );
     }

@@ -1845,7 +1845,9 @@ intentionally remains outside code-block controls.
 User Message draws a prompt from a snapshot of its text, pictures, delivery
 state, time, uploading file lines, `sentByAgent`, Task ID, and file links, and
 mounts Message Attachments for the pictures; a generated picture's entry mounts
-the same list directly. A person's prompt shows the characters typed into the
+the same list directly, and Tool Call Details mounts it for the image a call
+looked at, drawn anew at each opening so the picture is the file as it is
+then. A person's prompt shows the characters typed into the
 Composer. A prompt with `sentByAgent` is outlined. For a `task-turn-event`,
 User Message shows a localized outcome and links the title to the source Task.
 Its Caffold header button opens the original event. A `schedule-prompt` shows

@@ -2,10 +2,11 @@ import { html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { keyed } from "lit/directives/keyed.js";
 import { mergeActionHintScopes } from "#app/action-hints.js";
-import type { TaskEvent } from "#app/api.js";
+import { type TaskEvent, taskImageUrl } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { message } from "#app/localization.js";
 import { mergeScrollSurfaceScopes, ScrollSurfaces } from "#app/scroll-scope.js";
+import { fileNameFromPath } from "#components/dom.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { copy } from "./tool-call-dialog.locale.js";
 import "#app/pages/(task-workspace)/components/(conversation)/content-dialog.js";
@@ -22,6 +23,8 @@ import {
 } from "#app/pages/(task-workspace)/task-format.js";
 import "./code-block.js";
 import type { CaffoldCodeBlock } from "./code-block.js";
+import "./message-attachments.js";
+import type { CaffoldMessageAttachments } from "./message-attachments.js";
 
 import styles from "./tool-call-dialog.css.js";
 
@@ -30,6 +33,9 @@ import styles from "./tool-call-dialog.css.js";
  * over the Task screen. The dialog follows the same call while it is open, so
  * a result that arrives while it is being read appears in place. It belongs to
  * one Task and closes when another Task opens.
+ *
+ * A call that looked at an image file also shows the file as it is when the
+ * dialog opens, which may no longer be what the agent saw.
  */
 @customElement("caffold-tool-call-dialog")
 export class CaffoldToolCallDialog extends CaffoldElement {
@@ -48,6 +54,7 @@ export class CaffoldToolCallDialog extends CaffoldElement {
   private readonly content = new DrawnRef<CaffoldContentDialog>(this);
   private readonly body = new DrawnRef<HTMLDivElement>(this);
   private readonly codeBlocks = new DrawnRefs<CaffoldCodeBlock>(this);
+  private readonly image = new DrawnRef<CaffoldMessageAttachments>(this);
 
   openToolCall(event: TaskEvent) {
     this.toolCall = event;
@@ -97,6 +104,10 @@ export class CaffoldToolCallDialog extends CaffoldElement {
                 scopeId: `${pull.scopeId}:${key}`,
               }),
             ),
+            this.image.value?.actionHintScope({
+              ...pull,
+              scopeId: `${pull.scopeId}:image`,
+            }),
           ),
         scroll: (pull) =>
           mergeScrollSurfaceScopes(
@@ -125,6 +136,7 @@ export class CaffoldToolCallDialog extends CaffoldElement {
     const durationMs = payload.durationMs;
     const observedMs = taskEventObservedMs(this.toolCall);
     const result = payload.result ?? [];
+    const imagePath = payload.imagePath;
     const clipRoots = () => [this.body.value];
     return html`<caffold-content-dialog
       ${drawn(this.content)}
@@ -253,7 +265,27 @@ export class CaffoldToolCallDialog extends CaffoldElement {
                             : message(copy.noResult)
                         }</pre>`
                   }
-                </section>`,
+                </section>
+                ${
+                  imagePath
+                    ? html`<section
+                        class="task-tool-call-dialog-section"
+                        data-tool-call-dialog-section="image"
+                        aria-labelledby="task-tool-call-image-title"
+                      >
+                        <h3 id="task-tool-call-image-title">${message(copy.currentImage)}</h3>
+                        <caffold-message-attachments
+                          ${drawn(this.image)}
+                          .attachments=${[
+                            {
+                              src: taskImageUrl(imagePath),
+                              name: fileNameFromPath(imagePath),
+                            },
+                          ]}
+                        ></caffold-message-attachments>
+                      </section>`
+                    : nothing
+                }`,
                 )}`
             : nothing
         }</div>

@@ -870,6 +870,7 @@ pub(in crate::app::tasks) fn task_event_from_item(
                 "input": call.input,
                 "result": tool_result_payload(&call.result),
                 "durationMs": call.duration_ms,
+                "imagePath": call.image_path,
             }),
             None,
         ),
@@ -2490,23 +2491,23 @@ mod tests {
 
     #[test]
     fn work_caffold_has_no_surface_for_still_reaches_the_conversation() {
-        // Viewing an image is not a tool call, and Codex's name for it would
-        // mean nothing to a reader. It still has to appear, and it still has to
-        // be one entry that finishes rather than two.
-        let viewing = json!({
-            "type": "imageView",
-            "id": "image_view_1"
+        // Working with a subagent is not a tool call, and Codex's name for it
+        // would mean nothing to a reader. It still has to appear, and it still
+        // has to be one entry that finishes rather than two.
+        let working = json!({
+            "type": "subAgentActivity",
+            "id": "subagent_1"
         });
-        let started = codex_item_event("turn_1", 10, ActivityStatus::InProgress, viewing.clone())
-            .expect("image view started event");
-        let completed = codex_item_event("turn_1", 20, ActivityStatus::Completed, viewing)
-            .expect("image view completed event");
+        let started = codex_item_event("turn_1", 10, ActivityStatus::InProgress, working.clone())
+            .expect("subagent work started event");
+        let completed = codex_item_event("turn_1", 20, ActivityStatus::Completed, working)
+            .expect("subagent work completed event");
 
         assert_eq!(started.id, completed.id);
         assert_eq!(started.event_type, "other_work");
         assert_eq!(
             started.payload.as_ref().unwrap()["name"],
-            "Viewing an image"
+            "Working with a subagent"
         );
         assert_eq!(started.payload.as_ref().unwrap()["status"], "inProgress");
 
@@ -2557,6 +2558,30 @@ mod tests {
         assert!(
             !payload.to_string().contains("iVBORw0KGgo"),
             "a picture's bytes stay out of the conversation"
+        );
+    }
+
+    #[test]
+    fn an_image_view_event_carries_the_image_it_looked_at() {
+        let viewing: JsonValue = serde_json::from_str(
+            r#"{"type":"imageView","id":"exec-04a60da9-213d-4c07-b451-bbda9cadb462","path":"/tmp/caffold-imageview.0tZHri/cwd/red.png","startedAtMs":1797394175632,"completedAtMs":1797394175634}"#,
+        )
+        .unwrap();
+
+        let event = codex_item_event("turn_1", 10, ActivityStatus::Completed, viewing)
+            .expect("image view event");
+
+        assert_eq!(event.event_type, "tool_call");
+        assert_eq!(event.summary, "view_image: completed");
+        let payload = event.payload.expect("image view payload");
+        assert_eq!(
+            payload["input"],
+            json!({ "path": "/tmp/caffold-imageview.0tZHri/cwd/red.png" })
+        );
+        assert_eq!(payload["result"], json!([]));
+        assert_eq!(
+            payload["imagePath"],
+            "/tmp/caffold-imageview.0tZHri/cwd/red.png"
         );
     }
 
