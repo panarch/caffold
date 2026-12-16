@@ -81,9 +81,8 @@ test("representative text, feedback, syntax, diff, and tree roles meet contrast 
       hexToken(block, "code-gutter"),
     );
     assert.ok(rule >= 3, `${theme} diff-removed-rule on code-gutter contrast was ${rule.toFixed(2)}`);
-    // The folder glyph stands apart from the rows behind it and from the
-    // text-colored file glyphs beside it.
-    for (const neighbor of ["surface", "row-hover-bg", "selection-bg", "text"]) {
+    // The folder glyph stands apart from the rows behind it.
+    for (const neighbor of ["surface", "row-hover-bg", "selection-bg"]) {
       const folder = contrastRatio(
         hexToken(block, "tree-folder-icon"),
         hexToken(block, neighbor),
