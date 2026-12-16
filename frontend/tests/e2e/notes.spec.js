@@ -8,6 +8,7 @@ import {
   workspaceTargets,
 } from "./support/action-hints.js";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
+import { importPageModule } from "./support/page-modules.js";
 import { routeHostFaces } from "./support/host-fonts.js";
 import { focusLook, pointerHovers } from "./support/focus-look.js";
 import { captureReviewScreenshot, mockAgentModels } from "./support/task-fixtures.js";
@@ -174,8 +175,8 @@ test.beforeEach(async ({ page }) => {
 
 test("Note details hides the changed-in row when the creating Task also made the last edit", { tag: "@all-viewports" }, async ({ page }) => {
   await page.goto("/settings/files");
-  await page.evaluate(async () => {
-    await import("/assets/pages/(task-workspace)/notes/components/info.js");
+  await importPageModule(page, "/assets/pages/(task-workspace)/notes/components/info.js");
+  await page.evaluate(() => {
     const info = document.createElement("caffold-notes-info");
     info.id = "visibility-note-info";
     info.style.cssText = "position: fixed; top: 80px; right: 1rem;";
@@ -199,8 +200,8 @@ test("Note details hides the changed-in row when the creating Task also made the
 
 test("Note details keeps a wrapped directory line's icon on its first line", { tag: "@server-steady" }, async ({ page }) => {
   await page.goto("/settings/files");
-  await page.evaluate(async () => {
-    await import("/assets/pages/(task-workspace)/notes/components/info.js");
+  await importPageModule(page, "/assets/pages/(task-workspace)/notes/components/info.js");
+  await page.evaluate(() => {
     const info = document.createElement("caffold-notes-info");
     info.id = "wrapped-note-info";
     info.style.cssText = "position: fixed; top: 80px; right: 1rem;";
@@ -239,10 +240,10 @@ test("Note details keeps compact paint, touch targets and native keyboard disclo
   const button = primaryDocument(page).getByRole("button", { name: "Note details" });
   const popover = primaryDocument(page).locator(".notes-info-popover");
   await expect(button).toBeVisible();
+  const settingsModule = await importPageModule(page, "/assets/settings.js");
   for (const scale of [90, 120]) {
-    await page.evaluate(async (value) => {
-      const { setAppearanceRangeSetting } = await import("/assets/settings.js");
-      setAppearanceRangeSetting("interfaceScalePercent", value);
+    await settingsModule.evaluate((settings, value) => {
+      settings.setAppearanceRangeSetting("interfaceScalePercent", value);
     }, scale);
     const metrics = await button.evaluate((element) => {
       const rect = element.getBoundingClientRect();
@@ -1812,9 +1813,9 @@ test("constrained pairs keep long headings and horizontal code inside their pane
   await page.goto("/notes/history?beside=inbox");
   const primary = documentPane(page, "primary");
   const secondary = documentPane(page, "secondary");
+  const settingsModule = await importPageModule(page, "/assets/settings.js");
   for (const [scale, theme] of [[90, "light"], [120, "dark"]]) {
-    await page.evaluate(async ({ scale, theme }) => {
-      const settings = await import("/assets/settings.js");
+    await settingsModule.evaluate((settings, { scale, theme }) => {
       settings.setAppearanceRangeSetting("interfaceScalePercent", scale);
       settings.setThemeMode(theme);
     }, { scale, theme });
@@ -1844,17 +1845,19 @@ test("paired Notes size four equal floating tabs from the selected font and keep
   await expect(documentPane(page, "secondary").locator("caffold-markdown-preview h1")).toHaveText("Inbox");
   const footer = page.locator("caffold-task-workspace-navigation");
   const fontWidths = [];
+  const settingsModule = await importPageModule(page, "/assets/settings.js");
   for (const preset of ["geist-sans", "inter", "pretendard", "system"]) {
     for (const [scale, theme] of [[100, "light"], [90, "light"], [120, "dark"]]) {
       await page.setViewportSize({ width: 1920, height: 704 });
-      await footer.evaluate(async (element, { scale, theme, preset }) => {
-        const settings = await import("/assets/settings.js");
+      await settingsModule.evaluate((settings, { scale, theme, preset }) => {
         settings.setUiTypefacePreset(preset);
         settings.setAppearanceRangeSetting("interfaceScalePercent", scale);
         settings.setThemeMode(theme);
+      }, { scale, theme, preset });
+      await footer.evaluate(async (element) => {
         element.getBoundingClientRect();
         await document.fonts.ready;
-      }, { scale, theme, preset });
+      });
       // Inter and Pretendard come from the host and draw once their faces load.
       if (!["geist-sans", "system"].includes(preset)) {
         await expect.poll(() =>
@@ -2104,10 +2107,10 @@ test("Notes action paint gaps and hit targets match the compact toolbar across I
   const navigation = page.locator("caffold-task-workspace-navigation");
   await expect(documentPane(page, "primary").locator("caffold-markdown-preview h1")).toHaveText("Storage");
   // Font-dependent widths belong to the floating-tab sizing test above.
+  const settingsModule = await importPageModule(page, "/assets/settings.js");
   for (const scale of [90, 100, 120]) {
-    await page.evaluate(async (scale) => {
-      const { setAppearanceRangeSetting } = await import("/assets/settings.js");
-      setAppearanceRangeSetting("interfaceScalePercent", scale);
+    await settingsModule.evaluate((settings, scale) => {
+      settings.setAppearanceRangeSetting("interfaceScalePercent", scale);
     }, scale);
     const expectedGap = await page.evaluate(() => {
       const probe = document.createElement("div");
@@ -2154,9 +2157,9 @@ test("floating navigation shadows scale with the interface and theme and disappe
   await expect(treeNames(page)).toHaveText(["Projects", "Inbox"]);
   const navigation = page.locator("caffold-task-workspace-navigation");
   await expect(navigation).toBeVisible();
+  const settingsModule = await importPageModule(page, "/assets/settings.js");
   for (const [scale, theme] of [[90, "light"], [100, "light"], [120, "dark"]]) {
-    await page.evaluate(async ({ scale, theme }) => {
-      const settings = await import("/assets/settings.js");
+    await settingsModule.evaluate((settings, { scale, theme }) => {
       settings.setAppearanceRangeSetting("interfaceScalePercent", scale);
       settings.setThemeMode(theme);
     }, { scale, theme });

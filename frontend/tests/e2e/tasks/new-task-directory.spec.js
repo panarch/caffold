@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { actionHintDialog, enterActionHints } from "../support/action-hints.js";
 import { elementHandles } from "../support/element-handles.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { importPageModule } from "../support/page-modules.js";
 import { TASK_PERMISSION_FIXTURE } from "../support/task-api-fixture.js";
 import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
 import { activeTaskProjection, canonicalTaskState, captureReviewScreenshot } from "../support/task-fixtures.js";
@@ -341,10 +342,10 @@ test("uses the file tree direction for the folder list and keeps paths left to r
   await expect(tree).toHaveCSS("direction", "ltr");
   await captureReviewScreenshot(page, testInfo, "new-task-rtl-folder-path");
 
-  await page.evaluate(async () => {
-    const { setFileTreeDirection, setFileSortMode } = await import("/assets/settings.js");
-    setFileTreeDirection("rtl");
-    setFileSortMode("name");
+  const settingsModule = await importPageModule(page, "/assets/settings.js");
+  await settingsModule.evaluate((settings) => {
+    settings.setFileTreeDirection("rtl");
+    settings.setFileSortMode("name");
   });
   await expect(tree).toHaveCSS("direction", "rtl");
   await expect.poll(() => rowNames(field)).toEqual(["..", "codger", "gleam", "glues", "gluesql"]);

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { importPageModule } from "../support/page-modules.js";
 import { TASK_PERMISSION_FIXTURE } from "../support/task-api-fixture.js";
 import { activateActionHint, enterActionHints } from "../support/action-hints.js";
 import {
@@ -690,8 +691,8 @@ test(
     const long = `${OLD}/${"a-long-original-folder-name/".repeat(8)}repository`;
     await fixture(page, { original: long });
     await page.goto("/?section=source");
-    await page.evaluate(async () => {
-      const settings = await import("/assets/settings.js");
+    const settingsModule = await importPageModule(page, "/assets/settings.js");
+    await settingsModule.evaluate((settings) => {
       settings.setAppearanceRangeSetting("interfaceScalePercent", 120);
       settings.setThemeMode("dark");
     });

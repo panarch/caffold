@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { activateActionHint } from "./support/action-hints.js";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
 import { setPageDisplayLocale } from "./support/display-locale.js";
+import { importPageModule } from "./support/page-modules.js";
 import {
   activeListTask,
   activeTaskProjection,
@@ -412,10 +413,10 @@ test("shares navigation pane resizing across Tasks and Settings", { tag: "@all-v
   await expect(separator).toBeVisible();
   await expect(separator).toHaveAttribute("aria-valuenow", `${sharedWidth}`);
 
+  const settingsModule = await importPageModule(page, "/assets/settings.js");
   for (const interfaceScalePercent of [90, 120]) {
-    await page.evaluate(async (value) => {
-      const { setAppearanceRangeSetting } = await import("/assets/settings.js");
-      setAppearanceRangeSetting("interfaceScalePercent", value);
+    await settingsModule.evaluate((settings, value) => {
+      settings.setAppearanceRangeSetting("interfaceScalePercent", value);
     }, interfaceScalePercent);
     const geometry = await taskWorkspace.evaluate((element) => {
       const navigationPane = element.shadowRoot.querySelector(
@@ -1129,12 +1130,12 @@ test("floats the same workspace tabs at the bottom left while resizing the pane"
   }
   await captureReviewScreenshot(page, testInfo, "workspace-floating-tasks");
   // Names shorter than the tab's minimum leave it a little wider than tall.
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await setPageDisplayLocale(page, "ko");
   await expect(tabs).toHaveText(["작업", "봇", "노트", "설정"]);
   const korean = await workspaceNavigationGeometry(footer);
   for (const width of korean.buttonWidthsRem) expect(width).toBeCloseTo(3.5, 2);
   expect(Math.min(...korean.buttonWidths)).toBeGreaterThan(Math.max(...korean.buttonHeights));
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("en"));
+  await setPageDisplayLocale(page, "en");
   for (const mode of ["notes", "settings"]) {
     const button = footer.locator(`button[data-workspace-mode="${mode}"]`);
     await button.focus();

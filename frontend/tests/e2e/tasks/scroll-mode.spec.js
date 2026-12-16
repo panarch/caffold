@@ -18,6 +18,7 @@ import {
   openTaskWithBootstrap,
 } from "../support/task-fixtures.js";
 import { AGENT_MODELS_ROUTE, fulfillAgentModels } from "../support/agent-catalog-fixture.js";
+import { importPageModule } from "../support/page-modules.js";
 
 const fixtureHome = fileURLToPath(new URL("../fixtures/home/", import.meta.url));
 
@@ -1262,16 +1263,14 @@ test("keeps selector and HUD visible at appearance and zoom extremes", { tag: "@
   // A mobile browser holds the page at the viewport's fixed scale.
   const pageZooms = !testInfo.project.use.isMobile;
 
+  const settingsModule = await importPageModule(page, "/assets/settings.js");
   for (const [index, scenario] of [
     { interfaceScalePercent: 90, pageScaleFactor: 1, themeMode: "light" },
     { interfaceScalePercent: 120, pageScaleFactor: pageZooms ? 1.25 : 1, themeMode: "dark" },
   ].entries()) {
-    await page.evaluate(async ({ interfaceScalePercent, themeMode }) => {
-      const { setAppearanceRangeSetting, setThemeMode } = await import(
-        "/assets/settings.js"
-      );
-      setAppearanceRangeSetting("interfaceScalePercent", interfaceScalePercent);
-      setThemeMode(themeMode);
+    await settingsModule.evaluate((settings, { interfaceScalePercent, themeMode }) => {
+      settings.setAppearanceRangeSetting("interfaceScalePercent", interfaceScalePercent);
+      settings.setThemeMode(themeMode);
     }, scenario);
     await devtools.send("Emulation.setPageScaleFactor", {
       pageScaleFactor: scenario.pageScaleFactor,

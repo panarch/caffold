@@ -5,6 +5,7 @@ import {
   enterActionHints,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { setPageDisplayLocale } from "../support/display-locale.js";
 import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
 import { isScrolledToBottom } from "../support/task-fixtures.js";
 import {
@@ -780,7 +781,7 @@ test("resizes from its top left corner within the body and keeps the size on thi
 test("resizes the Arabic floating conversation from its top right corner", { tag: "@desktop" }, async ({ page }) => {
   const { openButton, card, floating } = await openWorkingTreeFile(page);
   await openButton.click();
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ar"));
+  await setPageDisplayLocale(page, "ar");
   await expect(card).toBeVisible();
   await expect(card).toHaveCSS("direction", "rtl");
   const handle = floating.locator(".floating-conversation-resize");

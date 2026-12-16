@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { activateActionHint } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { importPageModule } from "../support/page-modules.js";
 import { pngBytes } from "../support/png-fixture.js";
 import { floatingConversationRoom } from "../support/task-review-test.js";
 import {
@@ -232,8 +233,8 @@ test("returns stacked pictures to the one it was reading once they are drawn aga
   // Two tall pictures stack on a stage this narrow, and the stage scrolls.
   const picture = [...pngBytes(200, 1200, () => [37, 99, 235, 255])];
   await page.goto("/settings/files");
-  await page.evaluate(async (bytes) => {
-    await import("/assets/components/file-viewer/components/visual-diff.js");
+  await importPageModule(page, "/assets/components/file-viewer/components/visual-diff.js");
+  await page.evaluate((bytes) => {
     const visual = document.createElement("caffold-visual-diff");
     visual.id = "stacked-visual";
     visual.style.cssText = "position: fixed; top: 80px; left: 1rem; width: 360px; height: 480px;";

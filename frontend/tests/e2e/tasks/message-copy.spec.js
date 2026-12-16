@@ -5,6 +5,7 @@ import {
   workspaceTargets,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { setPageDisplayLocale } from "../support/display-locale.js";
 import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
 import {
   canonicalTaskState,
@@ -258,7 +259,7 @@ test("copies each message's text exactly, showing the outcome on the icon alone,
   const pausedAt = await page.evaluate(() => Date.now() + 60_000);
   await page.clock.pauseAt(pausedAt);
   await expect(finalMessage.locator("h2")).toHaveText("Planner review");
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await setPageDisplayLocale(page, "ko");
   // Each message names its Copy, so the name follows the language shown.
   for (const copy of [finalCopy, personCopy, foldedPromptCopy]) {
     await expect(copy).toHaveAttribute("aria-label", "메시지 복사");
@@ -280,7 +281,7 @@ test("copies each message's text exactly, showing the outcome on the icon alone,
   await expect(finalCopy.locator('svg path[d="m20 6-11 11-5-5"]')).toBeVisible();
   // The outcome is the icon's alone: nothing on the header line moves.
   expect(await headerLayout(finalMessage)).toEqual(finalHeader);
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("en"));
+  await setPageDisplayLocale(page, "en");
   await expect(finalCopy).toHaveAttribute("aria-label", "Copied");
   await expect(finalCopy).toHaveAttribute("data-copy-state", "copied");
   await expect(finalStatus).toHaveAttribute("role", "status");

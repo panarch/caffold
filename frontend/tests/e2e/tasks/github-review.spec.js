@@ -9,6 +9,7 @@ import {
   waitForActionHintTarget,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { importPageModule } from "../support/page-modules.js";
 import { TASK_PERMISSION_FIXTURE } from "../support/task-api-fixture.js";
 import { expectDomainBackChrome } from "../support/domain-header.js";
 import { elementHandles } from "../support/element-handles.js";
@@ -1599,10 +1600,10 @@ test("applies the global ordering to GitHub PR Files without refetching", { tag:
   expect(fixture.counts.pullFiles).toBe(1);
   await expect(tree.locator(".file-tree-scroll")).toHaveCSS("direction", "ltr");
 
-  await page.evaluate(async () => {
-    const { setFileSortMode, setFileTreeDirection } = await import("/assets/settings.js");
-    setFileSortMode("name");
-    setFileTreeDirection("rtl");
+  const settingsModule = await importPageModule(page, "/assets/settings.js");
+  await settingsModule.evaluate((settings) => {
+    settings.setFileSortMode("name");
+    settings.setFileTreeDirection("rtl");
   });
   expect(await rootPullTreeNames(tree)).toEqual(["README.md", "src"]);
   await expect(tree.locator(".file-tree-scroll")).toHaveCSS("direction", "rtl");

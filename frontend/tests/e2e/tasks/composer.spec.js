@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { activateActionHint, workspaceTargets } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { importPageModule } from "../support/page-modules.js";
 import { focusLook, pointerHovers } from "../support/focus-look.js";
 import {
   installTaskApiFixture,
@@ -1065,10 +1066,10 @@ test("places attachment remove controls over thumbnail corners inside the attach
   const strip = form.locator(".task-composer-attachments");
   const removes = form.locator(".task-composer-attachment-remove");
 
+  const settingsModule = await importPageModule(page, "/assets/settings.js");
   for (const interfaceScalePercent of [90, 100, 120]) {
-    await page.evaluate(async (value) => {
-      const { setAppearanceRangeSetting } = await import("/assets/settings.js");
-      setAppearanceRangeSetting("interfaceScalePercent", value);
+    await settingsModule.evaluate((settings, value) => {
+      settings.setAppearanceRangeSetting("interfaceScalePercent", value);
     }, interfaceScalePercent);
     await prompt.focus();
     await page.keyboard.press("Shift+Tab");
@@ -1116,10 +1117,10 @@ test("keeps the attachment remove X legible on its circle in Light and Dark", { 
   const remove = form.locator(".task-composer-attachment-remove");
   await expect(remove).toHaveCount(1);
 
+  const settingsModule = await importPageModule(page, "/assets/settings.js");
   for (const themeMode of ["light", "dark"]) {
-    await page.evaluate(async (value) => {
-      const { setThemeMode } = await import("/assets/settings.js");
-      setThemeMode(value);
+    await settingsModule.evaluate((settings, value) => {
+      settings.setThemeMode(value);
     }, themeMode);
     await expect(page.locator("html")).toHaveAttribute("data-theme", themeMode);
 
@@ -1283,20 +1284,21 @@ test("draws a large picture's thumbnail from a reduced copy and previews the ori
   const scenario = await installTaskLoopFixture(page);
   await page.goto(`/tasks/new?cwd=${encodeURIComponent(scenario.contextPath)}`);
   const form = page.locator('form[data-task-form="create"]');
-  await form.locator("input[data-composer-file-input]").evaluate(async (input) => {
+  const image = await page.evaluateHandle(async () => {
     const canvas = new OffscreenCanvas(1200, 2000);
     const context = canvas.getContext("2d");
     context.fillStyle = "#3b82f6";
     context.fillRect(0, 0, 1200, 2000);
+    return new File([await canvas.convertToBlob({ type: "image/png" })], "tall.png", {
+      type: "image/png",
+    });
+  });
+  await form.locator("input[data-composer-file-input]").evaluate((input, file) => {
     const transfer = new DataTransfer();
-    transfer.items.add(
-      new File([await canvas.convertToBlob({ type: "image/png" })], "tall.png", {
-        type: "image/png",
-      }),
-    );
+    transfer.items.add(file);
     input.files = transfer.files;
     input.dispatchEvent(new Event("change", { bubbles: true }));
-  });
+  }, image);
 
   // Three device pixels for each of the thumbnail's 72px on the short side.
   const thumbnail = form.locator(".task-composer-attachment img");

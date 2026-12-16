@@ -14,6 +14,8 @@ import {
   mockCodexUpdates,
   mockGrokStatus,
 } from "./support/browser-defaults.js";
+import { setPageDisplayLocale } from "./support/display-locale.js";
+import { importPageModule } from "./support/page-modules.js";
 import {
   activeTaskProjection,
   archivedListTask,
@@ -330,9 +332,9 @@ test("draws Settings sections at the Task list's row height and title weight, an
 
   for (const interfaceScalePercent of [100, 120]) {
     await page.goto("/");
-    await page.evaluate(async (value) => {
-      const { setAppearanceRangeSetting } = await import("/assets/settings.js");
-      setAppearanceRangeSetting("interfaceScalePercent", value);
+    const settingsModule = await importPageModule(page, "/assets/settings.js");
+    await settingsModule.evaluate((settings, value) => {
+      settings.setAppearanceRangeSetting("interfaceScalePercent", value);
     }, interfaceScalePercent);
     const taskRow = page.locator("caffold-active-task-row .task-row");
     await expect(taskRow).toHaveCount(1);
@@ -611,8 +613,7 @@ test("About's meerkat stands on the heading's border, facing the description cen
   expect((await expectLayout()).lines).toBe(testInfo.project.name === "phone" ? 2 : 1);
   await captureReviewScreenshot(page, testInfo, "about-heading-en");
 
-  await page.evaluate(async () =>
-    (await import("/assets/localization.js")).applyDisplayLocale("ar"));
+  await setPageDisplayLocale(page, "ar");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(description).toHaveText("مساحة عمل لمراجعة تطوير البرمجيات بمساعدة الوكلاء.");
   // Arabic is drawn in the system's font, so its line count differs by platform.
@@ -1374,7 +1375,7 @@ test("shows what the Claude installation is on its Settings page", { tag: "@serv
   await expect(settings).toContainText("Sessions");
   await expect(settings).toContainText("10 min");
 
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ja"));
+  await setPageDisplayLocale(page, "ja");
   const configDescription = settings.locator("p").filter({ hasText: "Claude Code のログイン情報、設定、会話を保存するフォルダーです" });
   await expect(configDescription.locator("code")).toHaveText("CLAUDE_CONFIG_DIR");
   await expect(configDescription).toContainText("空欄にすると既定のフォルダーを使います。");
@@ -3327,8 +3328,7 @@ test("previews and saves the Files direction independently of the display langua
   await expect(rtl).toBeChecked();
   await expect(scroller).toHaveCSS("direction", "rtl");
 
-  await page.evaluate(async () =>
-    (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await setPageDisplayLocale(page, "ko");
   await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
   await expect(files.getByRole("radio", { name: "오른쪽에서 왼쪽으로" })).toBeChecked();
   await expect(files.locator(".file-tree-scroll")).toHaveCSS("direction", "rtl");
@@ -3387,7 +3387,7 @@ test("selects, persists, and resolves System, Light, and Dark themes", { tag: "@
   await expect(resetTheme).toBeHidden();
   await page.emulateMedia({ colorScheme: "dark" });
   await expectThemeState(page, { mode: "system", resolvedTheme: "dark" });
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await setPageDisplayLocale(page, "ko");
   await expect(appearance.getByRole("radio", { name: "시스템" })).toBeChecked();
   await expect(appearance.getByRole("radio", { name: "라이트" })).toBeVisible();
   await expect(appearance.getByRole("radio", { name: "다크" })).toBeVisible();
@@ -3663,18 +3663,17 @@ test("updates independent ranges live without replacing their DOM", { tag: "@all
     settingsPage.getByRole("button", { name: "Reset code text" }),
   ).toBeVisible();
 
+  await page.evaluate(() => customElements.whenDefined("caffold-composer"));
   const semanticProbe = await page.evaluate(async () => {
-    await customElements.whenDefined("caffold-composer");
     const github = document.createElement("caffold-github-markdown");
     github.html = "<p>Conversation <code>code</code></p>";
-    document.body.append(github);
+    const composer = document.createElement("caffold-composer");
+    composer.setContext({ mode: "create", cwd: "." });
+    document.body.append(github, composer);
     await github.updateComplete;
     const githubBody = github.shadowRoot.querySelector("p");
     const githubCode = github.shadowRoot.querySelector("code");
 
-    const composer = document.createElement("caffold-composer");
-    composer.setContext({ mode: "create", cwd: "." });
-    document.body.append(composer);
     // The Composer draws in its root, and its turn options in theirs.
     const textarea = composer.shadowRoot.querySelector("textarea");
     const modelButton = composer.shadowRoot
@@ -3957,8 +3956,8 @@ test("keeps model picker chrome compact and scales it only with Interface", { ta
   const conversationRange = range(settingsPage, "conversationTextPx");
   const codeRange = range(settingsPage, "codeTextPx");
 
-  await page.evaluate(async () => {
-    await customElements.whenDefined("caffold-composer");
+  await page.evaluate(() => customElements.whenDefined("caffold-composer"));
+  await page.evaluate(() => {
     const host = document.createElement("section");
     host.dataset.appearancePickerProbe = "";
     host.style.cssText =

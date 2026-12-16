@@ -5,6 +5,7 @@ import {
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
 import { dialogFrame, waitForDialogMotion } from "../support/dialog-frame.js";
+import { setPageDisplayLocale } from "../support/display-locale.js";
 import { TASK_PERMISSION_FIXTURE } from "../support/task-api-fixture.js";
 import {
   activeListTask,
@@ -371,14 +372,14 @@ test("keeps compact ages on one line and announces them in the selected language
   expect(geometry.every((row) => row.lines === 1 && row.fits && row.height === geometry[0].height)).toBe(true);
   await captureReviewScreenshot(page, testInfo, "task-switcher-compact-ages-ko");
 
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ja"));
+  await setPageDisplayLocale(page, "ja");
   await expect(rows.locator("time")).toHaveText(["15h", "13d", "11M"]);
   await expect(rows.nth(0)).toHaveAccessibleDescription("15 時間前");
   await expect(rows.nth(1)).toHaveAccessibleDescription("13 日前");
   await expect(rows.nth(2)).toHaveAccessibleDescription("11 か月前");
   await captureReviewScreenshot(page, testInfo, "task-switcher-compact-ages-ja");
 
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("es"));
+  await setPageDisplayLocale(page, "es");
   await expect(rows.locator("time")).toHaveText(["15h", "13d", "11M"]);
   await expect(rows.nth(0)).toHaveAccessibleDescription("hace 15 horas");
   await expect(rows.nth(1)).toHaveAccessibleDescription("hace 13 días");

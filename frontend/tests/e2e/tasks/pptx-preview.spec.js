@@ -7,6 +7,7 @@ import {
   waitForActionHintTarget,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { importPageModule } from "../support/page-modules.js";
 import { presentationDeck } from "../support/presentation-fixture.js";
 import { captureReviewScreenshot } from "../support/task-fixtures.js";
 import { openCompletedTaskForReview } from "../support/task-review-test.js";
@@ -154,8 +155,8 @@ test("page spacing and frames survive lazy mounting and resizing", { tag: "@all-
     }
   });
   await page.goto("/settings/files");
-  await page.evaluate(async (data) => {
-    await import("/assets/components/pptx-viewer.js");
+  await importPageModule(page, "/assets/components/pptx-viewer.js");
+  await page.evaluate((data) => {
     const viewer = document.createElement("caffold-pptx-viewer");
     viewer.id = "page-chrome-viewer";
     viewer.style.cssText = "position: fixed; inset: 80px 1rem 1rem; max-width: calc(100vw - 2rem);";

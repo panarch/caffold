@@ -393,7 +393,7 @@ async function clickComposerPreview(previewTrigger) {
 }
 
 async function pastePortraitImage(locator, name) {
-  await locator.evaluate(async (textarea, fileName) => {
+  const image = await locator.page().evaluateHandle(async (fileName) => {
     const canvas = document.createElement("canvas");
     canvas.width = 120;
     canvas.height = 1200;
@@ -405,8 +405,11 @@ async function pastePortraitImage(locator, name) {
     context.fillStyle = "#36c";
     context.fillRect(0, 800, 120, 400);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    return new File([blob], fileName, { type: "image/png" });
+  }, name);
+  await locator.evaluate((textarea, file) => {
     const clipboardData = new DataTransfer();
-    clipboardData.items.add(new File([blob], fileName, { type: "image/png" }));
+    clipboardData.items.add(file);
     textarea.dispatchEvent(
       new ClipboardEvent("paste", {
         bubbles: true,
@@ -414,7 +417,7 @@ async function pastePortraitImage(locator, name) {
         clipboardData,
       }),
     );
-  }, name);
+  }, image);
 }
 
 async function expectPreviewContained(dialogHost, { portrait = false } = {}) {

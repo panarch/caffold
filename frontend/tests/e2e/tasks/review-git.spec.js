@@ -7,6 +7,8 @@ import {
   workspaceTargets,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { setPageDisplayLocale } from "../support/display-locale.js";
+import { importPageModule } from "../support/page-modules.js";
 import { elementHandles } from "../support/element-handles.js";
 import {
   floatingConversationRoom,
@@ -225,9 +227,9 @@ test("normalizes and compacts shared file-tree statuses", { tag: "@all-viewports
     (await file.boundingBox()).y,
   );
   const statusRequestsBeforeOrderChange = reviewScenario.gitStatusRequests;
-  await page.evaluate(async () => {
-    const { setFileSortMode } = await import("/assets/settings.js");
-    setFileSortMode("name");
+  const settingsModule = await importPageModule(page, "/assets/settings.js");
+  await settingsModule.evaluate((settings) => {
+    settings.setFileSortMode("name");
   });
   expect((await file.boundingBox()).y).toBeLessThan(
     (await directory.boundingBox()).y,
@@ -2393,8 +2395,7 @@ test("lines the previous card's folder up with its file name in either reading d
   };
 
   await expect.poll(async () => (await edges()).left).toBeCloseTo(0, 0);
-  await page.evaluate(async () =>
-    (await import("/assets/localization.js")).applyDisplayLocale("ar"));
+  await setPageDisplayLocale(page, "ar");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect.poll(async () => (await edges()).right).toBeCloseTo(0, 0);
 });

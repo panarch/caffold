@@ -4,6 +4,7 @@ import {
   activateActionHint,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { importPageModule } from "../support/page-modules.js";
 import { dialogFrame, waitForDialogMotion } from "../support/dialog-frame.js";
 import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
 import { captureReviewScreenshot } from "../support/task-fixtures.js";
@@ -262,9 +263,9 @@ test("draws the diagram again in the dark theme while it is open", { tag: "@serv
     window.__mermaidSvg = element.shadowRoot.querySelector("svg");
   });
 
-  await page.evaluate(async () => {
-    const { applyThemeMode } = await import("/assets/theme.js");
-    applyThemeMode("dark");
+  const themeModule = await importPageModule(page, "/assets/theme.js");
+  await themeModule.evaluate((theme) => {
+    theme.applyThemeMode("dark");
   });
   await expect.poll(() => diagram.evaluate((element) =>
     element.shadowRoot.querySelector("svg") !== window.__mermaidSvg)).toBe(true);

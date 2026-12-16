@@ -9,6 +9,8 @@ import {
   popoverActionHintDialog,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { setPageDisplayLocale } from "../support/display-locale.js";
+import { importPageModule } from "../support/page-modules.js";
 import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
 import { installTaskReviewFixture } from "../support/task-review-fixture.js";
 import {
@@ -130,18 +132,17 @@ test("browses source through the shared Files navigator and one root watch", { t
     (await rootFile.boundingBox()).y,
   );
   const listRequestsBeforeOrderChange = listRequests;
-  await page.evaluate(async () => {
-    const { setFileSortMode } = await import("/assets/settings.js");
-    setFileSortMode("name");
+  const settingsModule = await importPageModule(page, "/assets/settings.js");
+  await settingsModule.evaluate((settings) => {
+    settings.setFileSortMode("name");
   });
   expect((await rootFile.boundingBox()).y).toBeLessThan(
     (await rootFolder.boundingBox()).y,
   );
   await rootFolder.focus();
   await expect(rootFolder).toBeFocused();
-  await page.evaluate(async () => {
-    const { setFileTreeDirection } = await import("/assets/settings.js");
-    setFileTreeDirection("rtl");
+  await settingsModule.evaluate((settings) => {
+    settings.setFileTreeDirection("rtl");
   });
   await expect(navigator.locator(".file-tree-scroll")).toHaveCSS("direction", "rtl");
   await expect(rootFolder).toHaveAttribute("aria-expanded", "true");
@@ -1005,7 +1006,7 @@ test("renders a route-owned Markdown Preview without changing file selection", {
     { locale: "ru", source: "Код", preview: "Просмотр" },
   ];
   for (const { locale, source, preview } of localizedChoices) {
-    await page.evaluate(async (language) => (await import("/assets/localization.js")).applyDisplayLocale(language), locale);
+    await setPageDisplayLocale(page, locale);
     await expect(viewerAxis.getByRole("button", { name: preview, exact: true })).toHaveAttribute("aria-pressed", "true");
     const segments = await measureSegments();
     expect(segments.map(({ lines }) => lines)).toEqual(Array(3).fill(showsLabels ? 1 : 0));
@@ -1015,7 +1016,7 @@ test("renders a route-owned Markdown Preview without changing file selection", {
     expect(segments.map(({ name }) => name)).toEqual(["Diff", source, preview]);
     await captureReviewScreenshot(page, testInfo, `tasks-markdown-preview-${locale.toLowerCase()}`);
   }
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("en"));
+  await setPageDisplayLocale(page, "en");
   await expect(previewControl).toHaveAttribute("aria-pressed", "true");
 
   // Without its Markdown renderer the preview shows the file as written.
@@ -2874,8 +2875,8 @@ test("keeps a long Source file's adjacent files with the scroll while a card has
   await page.waitForFunction(() =>
     document.querySelector("caffold-app-shell")?.foregroundRecoverySnapshot?.lastTrigger === "bootstrap",
   );
-  await page.evaluate(async () => {
-    await import("/assets/components/file-viewer.js");
+  await importPageModule(page, "/assets/components/file-viewer.js");
+  await page.evaluate(() => {
     const viewer = document.createElement("caffold-review-file-viewer");
     viewer.style.cssText = "display: block; width: 600px; height: 400px;";
     document.body.append(viewer);

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
+import { importPageModule } from "./support/page-modules.js";
 
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
@@ -8,8 +9,8 @@ test.beforeEach(async ({ page }) => {
 async function placePhrases(page) {
   await page.goto("/");
   await expect(page.locator("caffold-task-workspace-navigation")).toBeVisible();
-  await page.evaluate(async () => {
-    await import("/assets/components/loading-text.js");
+  await importPageModule(page, "/assets/components/loading-text.js");
+  await page.evaluate(() => {
     const delayed = document.createElement("caffold-loading-text");
     delayed.id = "delayed-phrase";
     delayed.textContent = "Loading files...";

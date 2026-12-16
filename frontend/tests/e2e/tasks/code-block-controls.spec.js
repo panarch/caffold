@@ -5,6 +5,8 @@ import {
   workspaceTargets,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { setPageDisplayLocale } from "../support/display-locale.js";
+import { importPageModule } from "../support/page-modules.js";
 import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
 import {
   canonicalTaskState,
@@ -138,10 +140,10 @@ test("keeps the code-block toolbar dense and usable across Task viewports", { ta
   expect(markdownToolbar.endOffsets.slice(1)).toEqual(plainToolbar.endOffsets);
   expect(jsonToolbar.endOffsets.slice(1)).toEqual(plainToolbar.endOffsets);
 
-  await page.evaluate(async () => {
-    const { setAppearanceRangeSetting } = await import("/assets/settings.js");
-    setAppearanceRangeSetting("interfaceScalePercent", 120);
-    setAppearanceRangeSetting("codeTextPx", 20);
+  const settingsModule = await importPageModule(page, "/assets/settings.js");
+  await settingsModule.evaluate((settings) => {
+    settings.setAppearanceRangeSetting("interfaceScalePercent", 120);
+    settings.setAppearanceRangeSetting("codeTextPx", 20);
   });
   for (const block of [blocks.first(), blocks.nth(2), blocks.nth(3)]) {
     const expandedToolbar = await toolbarGeometry(block);
@@ -238,7 +240,7 @@ test("copies each block exactly with bounded success and retryable failure", { t
   const firstCopy = firstBlock.locator('button[data-code-action="copy"]');
   const secondCopy = secondBlock.locator('button[data-code-action="copy"]');
   const firstPre = firstBlock.locator("pre");
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("es"));
+  await setPageDisplayLocale(page, "es");
   await expect(firstCopy).toHaveAccessibleName("Copiar código");
   await expect(firstCopy.locator("svg rect")).toBeVisible();
 
@@ -263,7 +265,7 @@ test("copies each block exactly with bounded success and retryable failure", { t
   await page.keyboard.press("Enter");
   await expect(firstCopy).toHaveAccessibleName("Copiado");
   await expect(firstCopy.locator('svg path[d="m20 6-11 11-5-5"]')).toBeVisible();
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("en"));
+  await setPageDisplayLocale(page, "en");
   await expect(firstCopy).toHaveAttribute("aria-label", "Copied");
   await expect(firstBlock.locator(".code-block-label")).toHaveText("Copied");
   const firstStatus = firstBlock.locator(".code-block-status");
@@ -382,12 +384,12 @@ test("shows complete JSON formatted, and as written a press away", { tag: "@serv
   await format.click();
   await expect(format).toHaveAttribute("aria-pressed", "true");
   await expect.poll(shown).toBe(FORMATTED_JSON);
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("ko"));
+  await setPageDisplayLocale(page, "ko");
   await expect(format).toHaveAccessibleName("JSON 정리 끄기");
   await expect(format).toHaveAttribute("title", "JSON 정리 끄기");
   await format.click();
   await expect(format).toHaveAccessibleName("JSON 정리");
-  await page.evaluate(async () => (await import("/assets/localization.js")).applyDisplayLocale("en"));
+  await setPageDisplayLocale(page, "en");
   await expect(format).toHaveAccessibleName("Format JSON");
   expect(scenario.pageErrors).toEqual([]);
 });

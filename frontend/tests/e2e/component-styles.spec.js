@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
+import { importPageModule } from "./support/page-modules.js";
 import { focusLook, pointerHovers } from "./support/focus-look.js";
 
 test.beforeEach(async ({ page }) => {
@@ -23,11 +24,11 @@ test("components take shared styles as modules and request no stylesheet for the
 test("new consumers declare their own scope, retain local overrides and share one sheet per target", { tag: "@server-steady" }, async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("caffold-task-workspace-navigation")).toBeVisible();
-  await page.evaluate(async () => {
-    const [{ scopedStyle }, { default: compactIconButton }] = await Promise.all([
-      import("/assets/scoped-style.js"),
-      import("/assets/component-styles/compact-icon-button.css.js"),
-    ]);
+  const modules = await Promise.all([
+    importPageModule(page, "/assets/scoped-style.js"),
+    importPageModule(page, "/assets/component-styles/compact-icon-button.css.js"),
+  ]);
+  await page.evaluate(([{ scopedStyle }, { default: compactIconButton }]) => {
     customElements.define("caffold-style-contract", class extends HTMLElement {
       connectedCallback() {
         if (this.shadowRoot) return;
@@ -44,7 +45,7 @@ test("new consumers declare their own scope, retain local overrides and share on
       document.createElement("caffold-style-contract"),
       document.createElement("caffold-style-contract"),
     );
-  });
+  }, modules);
   const hosts = page.locator("caffold-style-contract");
   const button = hosts.first().locator(".contract-actions > .contract-button");
   await expect(button).toHaveCSS("display", "grid");
@@ -79,11 +80,11 @@ test("new consumers declare their own scope, retain local overrides and share on
 test("a busy spin turns only its owner's busy element and stops for reduced motion", { tag: "@server-steady" }, async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("caffold-task-workspace-navigation")).toBeVisible();
-  await page.evaluate(async () => {
-    const [{ scopedStyle }, { default: busySpin }] = await Promise.all([
-      import("/assets/scoped-style.js"),
-      import("/assets/pages/component-styles/busy-spin.css.js"),
-    ]);
+  const modules = await Promise.all([
+    importPageModule(page, "/assets/scoped-style.js"),
+    importPageModule(page, "/assets/pages/component-styles/busy-spin.css.js"),
+  ]);
+  await page.evaluate(([{ scopedStyle }, { default: busySpin }]) => {
     customElements.define("caffold-spin-contract", class extends HTMLElement {
       connectedCallback() {
         if (this.shadowRoot) return;
@@ -98,7 +99,7 @@ test("a busy spin turns only its owner's busy element and stops for reduced moti
     const other = document.createElement("caffold-unregistered-spin");
     other.innerHTML = `<button class="contract-button is-busy"><span class="contract-icon"></span></button>`;
     document.body.append(document.createElement("caffold-spin-contract"), other);
-  });
+  }, modules);
   const busy = page.locator('caffold-spin-contract [data-contract="busy"] > .contract-icon');
   const idle = page.locator('caffold-spin-contract [data-contract="idle"] > .contract-icon');
   const otherOwner = page.locator("caffold-unregistered-spin .contract-icon");
@@ -126,11 +127,11 @@ test("a busy spin turns only its owner's busy element and stops for reduced moti
 test("a compact icon button draws its icon alone on a phone and its square again on focus and in wider windows", { tag: "@phone" }, async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("caffold-task-workspace")).toBeVisible();
-  await page.evaluate(async () => {
-    const [{ scopedStyle }, { default: compactIconButton }] = await Promise.all([
-      import("/assets/scoped-style.js"),
-      import("/assets/component-styles/compact-icon-button.css.js"),
-    ]);
+  const modules = await Promise.all([
+    importPageModule(page, "/assets/scoped-style.js"),
+    importPageModule(page, "/assets/component-styles/compact-icon-button.css.js"),
+  ]);
+  await page.evaluate(([{ scopedStyle }, { default: compactIconButton }]) => {
     customElements.define("caffold-phone-square-contract", class extends HTMLElement {
       connectedCallback() {
         if (this.shadowRoot) return;
@@ -140,7 +141,7 @@ test("a compact icon button draws its icon alone on a phone and its square again
       }
     });
     document.body.append(document.createElement("caffold-phone-square-contract"));
-  });
+  }, modules);
   const button = page.locator("caffold-phone-square-contract .contract-button");
   const square = () =>
     button.evaluate((element) => {
@@ -253,9 +254,11 @@ test("pagination draws into shadow roots its styles stay inside and the document
 test("a drawn ref keeps its element out of the document and lets go once it is no longer drawn", { tag: "@server-steady" }, async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("caffold-task-workspace")).toBeVisible();
-  const result = await page.evaluate(async () => {
-    const { html, LitElement, nothing } = await import("lit");
-    const { DrawnRef, DrawnRefs, drawn } = await import("/assets/components/drawn-refs.js");
+  const modules = await Promise.all([
+    importPageModule(page, "lit"),
+    importPageModule(page, "/assets/components/drawn-refs.js"),
+  ]);
+  const result = await page.evaluate(([{ html, LitElement, nothing }, { DrawnRef, DrawnRefs, drawn }]) => {
     class DrawnRefProbe extends LitElement {
       static properties = { shown: { attribute: false }, keys: { attribute: false } };
       panel = new DrawnRef(this);
@@ -289,7 +292,7 @@ test("a drawn ref keeps its element out of the document and lets go once it is n
       afterDetach,
       undrawn: [probe.panel.value ?? null, probe.rows.get("b") ?? null, probe.rows.get("a")?.textContent],
     };
-  });
+  }, modules);
   expect(result).toEqual({
     beforeAttach: ["section", "b"],
     afterDetach: ["section", "a"],
