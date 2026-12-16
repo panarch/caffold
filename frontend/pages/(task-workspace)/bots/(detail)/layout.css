@@ -30,7 +30,8 @@ caffold-conversation-pane {
   grid-row: 1 / -1;
 }
 .body[data-browser],
-.body[data-board] {
+.body[data-board],
+.body[data-files] {
   --task-detail-floating-inset: var(--interface-space-6);
   --task-detail-floating-button-size: 2.75rem;
   --task-detail-floating-card-width: 25rem;
@@ -47,16 +48,23 @@ caffold-conversation-pane {
    -webkit-touch-callout. */
 @supports (-webkit-touch-callout: none) {
   .body[data-browser],
-  .body[data-board] {
+  .body[data-board],
+  .body[data-files] {
     --task-detail-floating-inset: var(--interface-space-10);
   }
 }
 .body[data-board] > caffold-floating-conversation,
-.body[data-browser] > caffold-floating-conversation {
+.body[data-browser] > caffold-floating-conversation,
+.body[data-files] > caffold-floating-conversation {
   position: absolute;
   inset: 0;
   z-index: 2;
   pointer-events: none;
+}
+/* The list drawer, its shade and the pane resizer Files raises stay under
+   the card. */
+.body[data-files] > caffold-bot-files {
+  isolation: isolate;
 }
 caffold-loading-text {
   position: absolute;

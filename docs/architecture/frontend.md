@@ -627,7 +627,10 @@ and a `FilePlace` to `caffold-review-file-viewer` for labels and copy actions.
 The list and viewer occupy the slots of `caffold-split-view`. The Files page
 cancels superseded reads and watches the displayed folders through
 [Filesystem Watch](live-updates.md#filesystem-watch). Changing Bots discards
-the page. Opening a file needs no conversation or Task Review session.
+the page. Bot detail keeps the conversation in `caffold-floating-conversation`
+over Files as over Board. Opening a file needs no conversation or Task Review
+session. Until the card first [opens the conversation](live-updates.md#bot-list),
+the button's unseen dot follows the Bot's row in the list.
 
 Each detail owns a `TaskDetailSession`. It passes updates to its conversation
 pane, which retains history, pending approvals, submissions and interrupted
@@ -2112,10 +2115,10 @@ Detail's body publishes `--task-detail-floating-clearance`, a registered
 length covering the button and its insets. Browser view uses it on either
 side of notices along the bottom of the stream. Opening, folding or resizing
 the card leaves that space unchanged.
-Review, the Git commit and Compare pages, and GitHub Pull Files pass it to the
-file viewer as `--file-viewer-scroll-end-clearance`, and at the phone width to
-their file trees as `--file-tree-scroll-end-clearance`; Review also keeps its
-find results above it there.
+Review, the Git commit and Compare pages, GitHub Pull Files and Bot Files pass
+it to the file viewer as `--file-viewer-scroll-end-clearance`, and at the phone
+width to their file trees as `--file-tree-scroll-end-clearance`; Review also
+keeps its find results above it there.
 
 ### Integrated Review
 
