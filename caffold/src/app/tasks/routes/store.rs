@@ -204,7 +204,7 @@ mod tests {
         agent::codex::CodexThreadClient,
         app::tasks::test_support::task_state_with_codex_client,
         fs::RootedFs,
-        task_store::{BotIssue, RunBy},
+        task_store::{BotIssue, IssuePlacement, RunBy},
     };
     #[tokio::test]
     async fn deleting_either_membership_clears_only_its_links_after_the_whole_transaction_succeeds()
@@ -226,11 +226,16 @@ mod tests {
                             bot_id: bot.into(),
                             title: "T".into(),
                             description: String::new(),
-                            row_index: 0,
-                            column_index: 0,
                             task_id: Some(task.into()),
-                            box_id: None,
-                            closed_at: (task == "archived").then_some(100),
+                            placement: if task == "archived" {
+                                IssuePlacement::Closed { at: 100 }
+                            } else {
+                                IssuePlacement::Card {
+                                    row: 0,
+                                    column: 0,
+                                    box_id: None,
+                                }
+                            },
                         }])?;
                     }
                 }

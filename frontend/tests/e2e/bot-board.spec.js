@@ -155,7 +155,7 @@ const tasks = issues.map((issue, i) => ({
   unseen: i === 6,
   recovery: false,
 }));
-const graph = { botId, issues, labels, boxes: [], edges, tasks };
+const graph = { botId, issues, labels, lists: [], boxes: [], edges, tasks };
 const schedule = {
   scheduleId: "daily",
   issueId: "i8",
@@ -232,6 +232,7 @@ async function visit(page, board = graph, query = "", blockLibrary = false) {
   if (board) await publish(page, board);
   return page.locator("caffold-bot-board");
 }
+
 async function publish(page, board) {
   await page.evaluate((data) => window.__botBoardSource.emit("bot-board-snapshot", data), board);
 }
@@ -364,7 +365,7 @@ test(
     page.on("request", (r) => {
       if (r.url().includes("@msagl/core")) requests.push(r.url());
     });
-    const board = await visit(page, { botId, boxes: [], issues: [], edges: [], tasks: [], labels: [] });
+    const board = await visit(page, { botId, lists: [], boxes: [], issues: [], edges: [], tasks: [], labels: [] });
     await expect(board.getByText("열린 이슈가 없습니다.")).toBeVisible();
     await expect(board.getByRole("button", { name: "미니맵" })).toBeDisabled();
     await expect(board.locator("caffold-board-minimap")).toHaveCount(0);
@@ -885,6 +886,7 @@ test(
     await captureReviewScreenshot(page, info, "dense");
   },
 );
+
 test("a missing issue and a deleted issue leave the board available", {
   tag: "@server-steady"
 }, async ({ page }) => {
@@ -939,7 +941,7 @@ test("a board retry preserves the last graph and ignores the previous channel", 
   await expect(board.locator(".card")).toHaveCount(9);
   await retry.click();
   await page.waitForFunction(() => window.__botBoardSource !== window.__failedBoard && window.__botBoardSource?.readyState === 1);
-  await publish(page, {botId, boxes: [], issues: [], labels: [], tasks: [], edges: []});
+  await publish(page, {botId, lists: [], boxes: [], issues: [], labels: [], tasks: [], edges: []});
   await page.evaluate(data => window.__failedBoard.emit("bot-board-snapshot", data), graph);
   await expect(board.getByText("열린 이슈가 없습니다.")).toBeVisible();
   await expect(retry).toBeHidden();
@@ -1369,7 +1371,7 @@ test(
     await expect(board.getByRole("dialog")).toBeHidden();
     expect(await card.boundingBox()).toEqual(before);
     await captureReviewScreenshot(page, info, "box-after");
-    await board.getByRole("button", { name: "라벨과 박스" }).click();
+    await board.getByRole("button", { name: "라벨, 박스 및 리스트" }).click();
     const panel = board.locator("#layers");
     await panel.getByRole("button", { name: "박스", exact: true }).click();
     await expect(panel.locator(".box-row").nth(1)).toContainText("2");
@@ -1427,7 +1429,7 @@ test(
     expect(rect.width).toBeLessThanOrEqual(area.width - 47);
     expect(rect.height).toBeLessThanOrEqual(area.height - 47);
     await captureReviewScreenshot(page, info, "box-link");
-    const layerButton = board.getByRole("button", { name: "라벨과 박스" });
+    const layerButton = board.getByRole("button", { name: "라벨, 박스 및 리스트" });
     await layerButton.click();
     const panel = board.locator("#layers");
     await expect(panel.getByRole("button", { name: "라벨", exact: true })).toHaveAttribute(
@@ -1493,7 +1495,7 @@ test(
     await expect(board.locator("caffold-issue-graph")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
-    await board.getByRole("button", { name: "라벨과 박스" }).click();
+    await board.getByRole("button", { name: "라벨, 박스 및 리스트" }).click();
     await expect(panel.locator(".badge")).toHaveCount(20);
     await page.keyboard.press("Escape");
     await publish(page, graph);
@@ -1517,7 +1519,7 @@ test(
 );
 
 test(
-  "a closed issue keeps its box name with a link only while an open member exists",
+  "a closed issue has no membership even if the old box has open members",
   { tag: "@server-changes" },
   async ({ page }) => {
     const data = { ...graph, boxes, edges: [], issues: [] };
@@ -1533,11 +1535,11 @@ test(
     );
     await board.locator('[popovertarget="closed"]').click();
     await board.locator(".closed").first().click();
-    await expect(board.locator("div.membership")).toHaveText(boxes[1].name);
+    await expect(board.locator(".body h3")).toHaveText(closed[0].title);
+    await expect(board.locator(".membership")).toHaveCount(0);
     await publish(page, { ...data, issues: [{ ...issues[4], boxId: "review" }] });
-    await expect(board.locator("button.membership")).toHaveText(boxes[1].name);
-    await publish(page, data);
-    await expect(board.locator("div.membership")).toHaveText(boxes[1].name);
+    await expect(board.locator(".card")).toBeVisible();
+    await expect(board.locator(".membership")).toHaveCount(0);
     await publish(page, { ...data, boxes: [] });
     await expect(board.locator(".membership")).toHaveCount(0);
   },
@@ -1801,5 +1803,738 @@ test(
     await expect(card).toBeVisible();
     await expect.poll(() => card.boundingBox()).toEqual(position);
     expect(await saved()).toEqual(current);
+  },
+);
+
+const reviewList = {
+  listId: "review",
+  name: "앱 검수 대기",
+  color: "blue",
+  position: 0,
+  row: 0,
+  column: 0,
+  rowSpan: 2,
+  path: `${url}?list=review`,
+};
+
+const queue = issues.map((issue, listPosition) => ({
+  ...issue,
+  row: null,
+  column: null,
+  listId: "review",
+  listPosition,
+}));
+
+const listBoard = { ...graph, lists: [reviewList], issues: queue };
+
+test(
+  "two empty lists keep the map, zoom and a destination in Layers",
+  { tag: ["@desktop", "@webkit"] },
+  async ({ page }, info) => {
+    const empty = {
+      ...listBoard,
+      issues: [],
+      edges: [],
+      lists: [
+        reviewList,
+        { ...reviewList, listId: "later", name: "다음 배포", column: 2, position: 1 },
+      ],
+    };
+
+    const board = await visit(page, empty, "?list=review");
+    const frame = board.locator('[data-list="review"]');
+    await expect(frame.locator(".no-members")).toHaveText("이슈가 없습니다.");
+    await expect(frame.locator(".footer")).toBeDisabled();
+    await expect(board.locator("caffold-board-minimap .list")).toHaveCount(2);
+    await expect(board.locator('[popovertarget="zoom"]')).toBeEnabled();
+    await captureReviewScreenshot(page, info, "lists-empty");
+
+    await board.locator('[popovertarget="layers"]').click();
+    await board.getByText("리스트", { exact: true }).click();
+    await board.locator("button.box-row").filter({ hasText: "다음 배포" }).click();
+    await expect(board.locator('[data-list="later"]')).toBeInViewport();
+
+    await publish(page, listBoard);
+    await expect(board.locator(".list-item-button")).toHaveCount(9);
+    await expect(board.locator(".wire")).toHaveCount(0);
+
+    await publish(page, {
+      ...listBoard,
+      issues: [
+        { ...issues[0], column: -1, row: 0 },
+        { ...issues[1], column: 2, row: 0 },
+        ...queue.slice(2),
+      ],
+    });
+    await expect(board.locator(".card")).toHaveCount(2);
+    await expect(board.locator(".wire")).toHaveCount(1);
+    await expect(board.locator(".error")).toHaveCount(0);
+    await expect
+      .poll(() =>
+        frame.evaluate((el) => {
+          const wire = el.getRootNode().querySelector(".wire");
+          const bounds = el.getBoundingClientRect();
+          const matrix = wire.getScreenCTM();
+          const length = wire.getTotalLength();
+          for (let at = 0; at < length; at += 2) {
+            const p = wire.getPointAtLength(at).matrixTransform(matrix);
+            if (p.x > bounds.left && p.x < bounds.right && p.y > bounds.top && p.y < bounds.bottom)
+              return true;
+          }
+          return false;
+        }),
+      )
+      .toBe(false);
+
+    await board.locator('[popovertarget="zoom"]').click();
+    await board.getByRole("button", { name: "전체 맞춤" }).click();
+    await page.keyboard.press("Escape");
+    await expect(frame).toBeInViewport({ ratio: 0.98 });
+    await captureReviewScreenshot(page, info, "lists-route");
+  },
+);
+
+test(
+  "list footer opens every issue, and dismissal returns to the selected row",
+  { tag: ["@all-viewports", "@webkit"] },
+  async ({ page }, info) => {
+    // Five labels fit on one line with the narrower fallback glyphs on Linux.
+    const expectedLabels = [
+      names[0], names[1], names[5], names[10], names[12], names[14], names[18],
+    ];
+    const data = {
+      ...listBoard,
+      issues: queue.map((row, i) =>
+        i === 1
+          ? {
+              ...row,
+              labelIds: ["18", "14", "12", "10", "5", "1", "0"],
+              title: row.title.repeat(2),
+            }
+          : row,
+      ),
+    };
+
+    const board = await visit(page, data, "?list=review");
+    const frame = board.locator('[data-list="review"]');
+    const footer = frame.locator(".footer");
+    await expect(footer).toHaveAccessibleName("앱 검수 대기 · 전체 9개 보기");
+
+    const sizes = await frame.evaluate((el) => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      return {
+        clip: el.querySelector(".items").clientHeight,
+        footer: el.querySelector(".footer").offsetHeight,
+        rem,
+      };
+    });
+    expect(sizes.clip + sizes.footer).toBe(310);
+    expect(sizes.footer).toBeCloseTo(sizes.rem * 2.75, 0);
+    await expect(frame.locator(".list-body")).toHaveJSProperty("offsetWidth", 208);
+    expect(await frame.evaluate((el) => el.offsetWidth)).toBe(Math.round(208 + sizes.rem * 1.5));
+    await expect(frame.locator(".list-item-button").first()).toBeEnabled();
+    await expect(frame.locator(".list-item-button").nth(2)).toBeDisabled();
+
+    const preview = frame.locator(".list-item-button").nth(1).locator(".tags");
+    await expect(preview.locator(".badge")).toHaveText(expectedLabels);
+    await expect(preview).not.toContainText("+5");
+
+    const mapLabels = board.locator("caffold-board-minimap .list .pill");
+    await expect(mapLabels.nth(5)).toBeAttached();
+    expect(await mapLabels.nth(5).getAttribute("y")).not.toBe(await mapLabels.nth(1).getAttribute("y"));
+    await captureReviewScreenshot(page, info, "lists-board");
+
+    const history = await page.evaluate(() => window.history.length);
+    await footer.click();
+    const dialog = board.locator("caffold-content-dialog");
+    const list = board.locator(".list-reader");
+    const body = list.locator(".body");
+    const rows = list.locator(".list-item-button");
+    await expect(rows).toHaveCount(9);
+    await expect(body).toHaveJSProperty("scrollTop", 0);
+    const width = page.viewportSize().width;
+    await expect(list.getByRole("dialog", { name: "앱 검수 대기", exact: true })).toHaveJSProperty(
+      "offsetWidth", width <= 620 ? width : Math.min(36 * sizes.rem, width - 2 * sizes.rem),
+    );
+
+    const tags = rows.nth(1).locator(".tags");
+    await expect(tags.locator(".badge")).toHaveText(expectedLabels);
+    await expect(tags).not.toContainText("+5");
+    expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    if (page.viewportSize().width <= 390) {
+      // Measure within the row while the phone sheet slides into view.
+      const { firstBottom, lastTop } = await tags.locator(".badge").evaluateAll((badges) => ({
+        firstBottom: badges[0].offsetTop + badges[0].offsetHeight,
+        lastTop: badges.at(-1).offsetTop,
+      }));
+      expect(lastTop).toBeGreaterThanOrEqual(firstBottom);
+    }
+    await captureReviewScreenshot(page, info, "lists-all");
+
+    await rows.last().scrollIntoViewIfNeeded();
+    const scroll = await body.evaluate((el) => el.scrollTop);
+    await rows.last().click();
+    await expect(dialog.locator("h3")).toHaveText(titles[8]);
+    await expect(dialog.locator(".membership")).toHaveText("앱 검수 대기");
+    await expect(board.getByRole("dialog", { name: "이슈", exact: true })).toHaveJSProperty(
+      "offsetWidth", width <= 620 ? width : Math.min(56 * sizes.rem, width - 2 * sizes.rem),
+    );
+    await captureReviewScreenshot(page, info, "lists-detail");
+
+    await page.keyboard.press("Escape");
+    await expect(rows.last()).toBeFocused();
+    await expect(body).toHaveJSProperty("scrollTop", scroll);
+
+    await rows.last().click();
+    const detailDialog = board.getByRole("dialog", { name: "이슈", exact: true });
+    await detailDialog.getByRole("button", { name: "닫기", exact: true }).click();
+    await expect(rows.last()).toBeFocused();
+    await expect(body).toHaveJSProperty("scrollTop", scroll);
+    expect(await page.evaluate(() => window.history.length)).toBe(history);
+
+    await page.keyboard.press("Escape");
+    await expect(footer).toBeFocused();
+
+    await publish(page, { ...listBoard, issues: queue.slice(0, 2) });
+    await expect(footer).toHaveText("전체 2개 보기");
+    await expect(frame.locator(".list-item-button:enabled")).toHaveCount(2);
+    await frame.locator(".list-item-button").last().click();
+    await expect(dialog.locator("h3")).toHaveText(titles[1]);
+    await expect(board.locator(".list-reader")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(frame.locator(".list-item-button").last()).toBeFocused();
+  },
+);
+
+test(
+  "a clipped list link opens detail directly and locating it does not reopen it",
+  { tag: ["@desktop", "@phone", "@webkit"] },
+  async ({ page }, info) => {
+    const board = await visit(page, listBoard, "?list=missing&issue=i3&box=unknown");
+    const dialog = board.locator("caffold-content-dialog");
+    await expect(board.locator(".list-item-button:disabled").first()).toBeAttached();
+    await expect(dialog.locator("h3")).toHaveText(titles[3]);
+    await expect(board.locator(".list-reader")).toHaveCount(0);
+    await captureReviewScreenshot(page, info, "lists-direct");
+
+    await dialog.locator(".locate").click();
+    await expect(board.getByRole("dialog")).toHaveCount(0);
+    await expect(board.locator('[data-list="review"]')).toBeInViewport();
+
+    await board.locator(".footer").click();
+    await dialog.locator(".list-item-button").last().click();
+    await expect(dialog.locator("h3")).toHaveText(titles[8]);
+
+    await publish(page, graph);
+    await expect(dialog.locator(".membership")).toHaveCount(0);
+    await expect(dialog.locator("h3")).toHaveText(titles[8]);
+    await page.keyboard.press("Escape");
+    await expect(board.getByRole("dialog")).toHaveCount(0);
+  },
+);
+
+test(
+  "list clipping excludes partial rows from Tab and hints, while a drag pans the board",
+  { tag: ["@desktop", "@webkit"] },
+  async ({ page, browserName }, info) => {
+    const board = await visit(page, listBoard, "?list=review");
+    const frame = board.locator(".list-frame");
+    const footer = frame.locator(".footer");
+    const rows = frame.locator(".list-item-button");
+    await expect(rows.nth(2)).toBeDisabled();
+    await rows.nth(1).focus();
+    await page.keyboard.press(
+      browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab",
+    );
+    await expect(footer).toBeFocused();
+
+    const hints = await enterActionHints(page);
+    await expect(hints.getByLabel(titles[1])).toBeVisible();
+    await expect(hints.getByLabel(titles[2])).toHaveCount(0);
+    await expect(hints.getByLabel("전체 9개 보기")).toBeVisible();
+    await captureReviewScreenshot(page, info, "lists-hints");
+    await page.keyboard.press("Escape");
+
+    const pos = await rows.first().boundingBox();
+    await page.mouse.move(pos.x + 150, pos.y + 26);
+    await page.mouse.down();
+    await page.mouse.move(pos.x + 104, pos.y + 26, { steps: 4 });
+    await page.mouse.up();
+    await expect
+      .poll(async () => Math.round((await rows.first().boundingBox()).x - pos.x))
+      .toBe(-46);
+    await expect(board.getByRole("dialog")).toHaveCount(0);
+
+    await rows.first().click();
+    await expect(board.locator(".body h3")).toHaveText(titles[0]);
+    await publish(page, { ...listBoard, issues: queue.slice(1) });
+    await expect(rows.first()).toHaveAttribute("data-issue", "i1");
+    await page.keyboard.press("Escape");
+    await expect(rows.first()).toBeFocused();
+
+    await footer.click();
+    await publish(page, { ...listBoard, issues: [], edges: [] });
+    await expect(board.locator(".body .no-members")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(frame.locator(".tab")).toBeFocused();
+
+    await publish(page, { ...listBoard, lists: [], issues: [], edges: [] });
+    await expect(board.locator(".empty")).toBeVisible();
+  },
+);
+
+test(
+  "a swipe over a clipped row pans the canvas and a footer tap opens the sheet",
+  { tag: "@phone" },
+  async ({ page }, info) => {
+    const board = await visit(page, listBoard, "?list=review");
+    const frame = board.locator(".list-frame");
+    const row = frame.locator(".list-item-button").nth(2);
+    await expect(row).toBeDisabled();
+    const r = await row.boundingBox();
+    const client = await page.context().newCDPSession(page);
+    const point = { x: r.x + r.width / 2, y: r.y + 6 };
+    await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ ...point, x: point.x - 60 }],
+    });
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect.poll(async () => (await row.boundingBox()).x).toBeLessThan(r.x - 10);
+
+    const footer = await frame.locator(".footer").boundingBox();
+    const start = { x: footer.x + footer.width / 2, y: footer.y + footer.height / 2 };
+    await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ ...start, x: start.x + 50 }],
+    });
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect.poll(async () => (await row.boundingBox()).x).toBeGreaterThan(footer.x + 10);
+    await client.detach();
+    await expect(board.getByRole("dialog")).toHaveCount(0);
+
+    await frame.locator(".footer").tap();
+    await expect(board.locator(".body .list-item-button")).toHaveCount(9);
+
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.locator("html").evaluate((el) => {
+      el.dataset.theme = "dark";
+      el.dir = "rtl";
+    });
+    await captureReviewScreenshot(page, info, "lists-dark-rtl");
+  },
+);
+
+test(
+  "an issue link to a row inside the list centers that row even far from the origin",
+  { tag: ["@desktop", "@phone", "@webkit"] },
+  async ({ page }) => {
+    const board = await visit(
+      page,
+      { ...listBoard, lists: [{ ...reviewList, column: 15, row: -7 }] },
+      "?issue=i1",
+    );
+
+    const row = board.locator('.list-frame [data-issue="i1"]');
+    await expect(row).toBeInViewport();
+    await expect
+      .poll(async () => {
+        const v = await board.locator(".viewport").boundingBox();
+        const box = await row.boundingBox();
+        return Math.abs(box.y + box.height / 2 - v.y - v.height / 2);
+      })
+      .toBeLessThan(2);
+    await expect(board.getByRole("dialog")).toHaveCount(0);
+  },
+);
+
+test(
+  "a missing list waits for the board and takes precedence over a box",
+  { tag: "@server-steady" },
+  async ({ page }) => {
+    const board = await visit(page, null, "?box=unknown&list=gone");
+    const missing = board.getByText("리스트를 찾을 수 없습니다.");
+    await expect(missing).toHaveCount(0);
+
+    await publish(page, listBoard);
+    await expect(missing).toBeVisible();
+    await expect(board.getByRole("dialog")).toHaveCount(0);
+  },
+);
+
+test(
+  "an issue lookup failure can be retried without mistaking it for a missing issue",
+  { tag: "@server-changes" },
+  async ({ page }) => {
+    const board = await visit(page, null, "?issue=past0");
+    await page.route(
+      "**/api/bots/*/issues/past0",
+      (r) => r.fulfill({ status: 503, json: { error: { code: "unavailable" } } }),
+      { times: 1 },
+    );
+
+    await publish(page, listBoard);
+    const retry = board.locator(".alerts .retry");
+    await expect(retry).toHaveCount(1);
+
+    await retry.click();
+    await expect(board.locator(".body h3")).toHaveText(closed[0].title);
+    await expect(retry).toHaveCount(0);
+  },
+);
+
+test(
+  "list order follows live snapshots without losing the reader's position",
+  { tag: ["@phone", "@desktop", "@webkit"] },
+  async ({ page }, info) => {
+    const extra = queue.map((row, i) => ({ ...row, issueId: "extra" + i, listPosition: i + 9 }));
+    const data = { ...listBoard, issues: [...queue, ...extra] };
+    const board = await visit(page, data, "?list=review");
+    const footer = board.locator(".footer");
+    await expect(footer).toHaveText("전체 18개 보기");
+    const picture = board.locator("caffold-board-minimap .list");
+    await expect(picture).toHaveCount(1);
+    const before = await picture.evaluate((el) => el.innerHTML);
+
+    await footer.click();
+    const body = board.locator(".list-reader .body");
+    const last = body.locator(".list-item-button").last();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport();
+    const y = (await last.boundingBox()).y;
+    expect(await picture.evaluate((el) => el.innerHTML)).toBe(before);
+    await last.focus();
+
+    await publish(page, {
+      ...data,
+      issues: [
+        { ...queue[0], issueId: "inserted" },
+        ...data.issues.map((r) => ({ ...r, listPosition: r.listPosition + 1 })),
+      ],
+    });
+    await expect(body.locator(".list-item-button")).toHaveCount(19);
+    await expect(last).toBeFocused();
+    await expect.poll(async () => Math.abs((await last.boundingBox()).y - y)).toBeLessThan(2);
+    await captureReviewScreenshot(page, info, "lists-scrolled");
+    const selected = body.locator('[data-issue="i8"]');
+
+    await selected.click();
+    await expect(board.locator(".body h3")).toHaveText(titles[8]);
+    await publish(page, { ...data, issues: data.issues.filter((i) => i.issueId !== "i8") });
+    await expect(board.locator(".membership")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(body.locator(".list-item-button").nth(9)).toBeFocused();
+  },
+);
+
+test(
+  "list names and counts remain distinct across display locales",
+  { tag: "@phone" },
+  async ({ page }, info) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    const name = "검수 · " + "앱 검수 대기 ".repeat(12);
+    const board = await visit(
+      page,
+      { ...listBoard, lists: [{ ...reviewList, name }] },
+      "?list=review",
+    );
+
+    const footer = board.locator(".footer");
+    await footer.tap();
+    const dialog = board.locator(".list-reader");
+    const total = dialog.locator("p");
+
+    for (const locale of [
+      "en",
+      "ko",
+      "ja",
+      "es",
+      "zh-Hans",
+      "zh-Hant",
+      "pt",
+      "fr",
+      "de",
+      "it",
+      "ru",
+      "ar",
+    ]) {
+      await setPageDisplayLocale(page, locale);
+      await expect(total).toContainText("9");
+      await expect(total).toBeInViewport({ ratio: 0.98 });
+      const text = await footer.innerText();
+      expect(text).toContain("9");
+      await expect(footer).toHaveAttribute("aria-label", name + " · " + text);
+      expect(await dialog.locator(".body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+        true,
+      );
+    }
+    await captureReviewScreenshot(page, info, "lists-locales");
+
+    await page.keyboard.press("Escape");
+    await board.locator('[popovertarget="layers"]').tap();
+    await board.locator("#layers").getByRole("button", { name: "القوائم", exact: true }).tap();
+    await expect(board.locator("#layers .box-row")).toHaveCount(1);
+    await captureReviewScreenshot(page, info, "lists-layers-rtl");
+  },
+);
+
+test(
+  "a box and list sharing a title position stay reachable without competing hints",
+  { tag: ["@desktop", "@webkit"] },
+  async ({ page }, info) => {
+    const data = {
+      ...listBoard,
+      boxes: [boxes[0]],
+      edges: [],
+      issues: [
+        { ...issues[0], row: 0, column: 2, boxId: "build" },
+        { ...issues[1], row: 2, column: 0, boxId: "build" },
+      ],
+    };
+
+    const board = await visit(page, data, "?list=review");
+    const list = board.locator(".list-frame .tab");
+    const box = board.locator('[data-box="build"]');
+    await expect(list).toBeInViewport();
+
+    const hints = await enterActionHints(page);
+    await expect(hints.getByLabel(reviewList.name)).toBeVisible();
+    await expect(hints.getByLabel(boxes[0].name)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    await box.focus();
+    await expect(box).toBeFocused();
+    await expect
+      .poll(() =>
+        box.evaluate((el) => {
+          const { x, y } = el.getBoundingClientRect();
+          return el.getRootNode().elementFromPoint(x + 14, y + 12) === el;
+        }),
+      )
+      .toBe(true);
+    await captureReviewScreenshot(page, info, "lists-overlap");
+
+    await list.focus();
+    await expect(list).toBeFocused();
+
+    await board.locator('[popovertarget="layers"]').click();
+    await board.locator("#layers").getByRole("button", { name: "박스", exact: true }).click();
+    await board.locator("button.box-row").filter({ hasText: boxes[0].name }).click();
+    await expect(board.locator("#layers")).toBeHidden();
+    await expect(board.locator('[data-issue="i1"]')).toBeInViewport();
+  },
+);
+
+test(
+  "a repeated list link in a member description follows the moved list and cancels return",
+  { tag: ["@desktop", "@phone", "@webkit"] },
+  async ({ page }) => {
+    const board = await visit(page, listBoard, "?list=review");
+    await page.route("**/api/bots/*/issues/i0", (route) =>
+      route.fulfill({
+        json: {
+          ...listBoard,
+          issues: [{ ...queue[0], description: `[검수로 이동](${reviewList.path})` }],
+          neighbors: [],
+        },
+      }),
+    );
+
+    await board.locator(".footer").click();
+    await board.locator(".body .list-item-button").first().click();
+    const link = board.getByRole("link", { name: "검수로 이동" });
+    await expect(link).toBeVisible();
+
+    const frame = board.locator(".list-frame");
+    await publish(page, { ...listBoard, lists: [{ ...reviewList, column: 8 }] });
+    await expect(frame).not.toBeInViewport();
+
+    await link.click();
+    await expect(board.getByRole("dialog")).toHaveCount(0);
+    await expect(frame).toBeInViewport({ ratio: 0.98 });
+    await expect(page).toHaveURL(reviewList.path);
+  },
+);
+
+test(
+  "three and eighteen issues keep the same outline and fixed footer",
+  { tag: ["@desktop", "@phone", "@webkit"] },
+  async ({ page }, info) => {
+    const review = queue.slice(0, 3);
+    const later = {
+      ...reviewList,
+      listId: "later",
+      position: 1,
+      column: 1,
+      name: "구현 중",
+      color: "amber",
+    };
+    const backlog = Array.from({ length: 18 }, (_, i) => ({
+      ...queue[i % queue.length],
+      listId: "later",
+      issueId: `later-${i}`,
+      listPosition: i,
+    }));
+
+    const data = {
+      ...listBoard,
+      lists: [reviewList, later],
+      issues: [...review, ...backlog],
+      edges: [],
+    };
+
+    const board = await visit(page, data, "?list=review");
+    const frames = board.locator(".list-frame");
+    await expect(frames).toHaveCount(2);
+    await expect(frames.first().locator(".footer")).toHaveText("전체 3개 보기");
+    await expect(frames.last().locator(".footer")).toHaveText("전체 18개 보기");
+
+    await board.locator('[popovertarget="zoom"]').click();
+    await board.getByRole("button", { name: "전체 맞춤" }).click();
+    await page.keyboard.press("Escape");
+    await expect(frames.last()).toBeInViewport({ ratio: 0.98 });
+    const rects = await frames.evaluateAll((elements) =>
+      elements.map((frame) => [frame.offsetHeight, frame.querySelector(".footer").offsetTop]),
+    );
+    expect(rects[0]).toEqual(rects[1]);
+    await captureReviewScreenshot(page, info, "lists-queues");
+
+    await frames.last().locator(".footer").click();
+    const rows = board.locator(".body .list-item-button");
+    await expect(rows).toHaveCount(18);
+    await rows.last().scrollIntoViewIfNeeded();
+    await expect(rows.last()).toBeInViewport({ ratio: 0.98 });
+    await captureReviewScreenshot(page, info, "lists-reader");
+  },
+);
+
+test(
+  "two readers follow a move and a reorder while only the card endpoints draw a wire",
+  { tag: "@server-changes" },
+  async ({ page, context }) => {
+    const other = await context.newPage();
+    const build = { ...issues[0], row: 0, column: -1 };
+    const release = { ...issues[1], row: 0, column: 2 };
+    const pair = {
+      ...listBoard,
+      boxes: [boxes[0]],
+      issues: [build, release, { ...queue[2], listPosition: 0 }],
+      edges: [edges[1]],
+    };
+
+    const left = await visit(page, pair);
+    const right = await visit(other, pair);
+    await expect(left.locator(".wire")).toHaveCount(1);
+    await expect(right.locator(".wire")).toHaveCount(1);
+    await left.locator(".footer").click();
+
+    const moved = {
+      ...pair,
+      lists: [{ ...reviewList, rowSpan: 3 }],
+      issues: [{ ...release, boxId: "build" }, queue[0], { ...queue[2], listPosition: 1 }],
+      edges: [{ ...edges[1], labelId: "1" }],
+    };
+    await publish(page, moved);
+    await publish(other, moved);
+    await expect(left.locator(".body .list-item-button strong")).toHaveText([titles[0], titles[2]]);
+    await expect(right.locator(".list-frame .list-item-button strong")).toHaveText([titles[0], titles[2]]);
+    await expect(left.locator(".wire")).toHaveCount(0);
+    await expect(right.locator(".wire")).toHaveCount(0);
+    await expect(right.locator('[data-box="build"]')).toBeVisible();
+
+    const ordered = {
+      ...moved,
+      issues: [moved.issues[0], { ...queue[2], listPosition: 0 }, { ...queue[0], listPosition: 1 }],
+    };
+    await publish(page, ordered);
+    await publish(other, ordered);
+    await expect(left.locator(".body .list-item-button strong")).toHaveText([titles[2], titles[0]]);
+    await expect(right.locator(".list-frame .list-item-button strong")).toHaveText([titles[2], titles[0]]);
+
+    await publish(page, pair);
+    await publish(other, pair);
+    await expect(left.locator(".wire")).toHaveCount(1);
+    await expect(right.locator(".wire")).toHaveCount(1);
+    await other.close();
+  },
+);
+
+test(
+  "multiple schedule rows, long task names and a label-free title do not grow the list",
+  { tag: ["@desktop", "@phone", "@webkit"] },
+  async ({ page }) => {
+    const data = {
+      ...listBoard,
+      tasks: [{ ...tasks[4], title: "모바일 앱 검수 ".repeat(18) }],
+      issues: [{ ...queue[4], title: "مراجعة 모바일 ".repeat(18), labelIds: [], listPosition: 0 }],
+      edges: [],
+    };
+
+    const board = await visit(page, data, "?list=review");
+    const frame = board.locator(".list-frame");
+    const row = frame.locator(".list-item-button");
+    await expect(row.locator(".connection")).toHaveCount(1);
+    const height = await frame.evaluate((el) => el.offsetHeight);
+
+    await page.evaluate(
+      (data) => window.__botScheduleListSource.emit("bot-schedule-list-snapshot", data),
+      {
+        botId,
+        schedules: [
+          { ...schedule, issueId: "i4" },
+          { ...schedule, issueId: "i4", scheduleId: "next", name: "다음 테스트 ".repeat(18) },
+        ],
+      },
+    );
+    await expect(row.locator(".connection")).toHaveCount(3);
+    const name = row.locator(".connection bdi").first();
+    expect(await name.evaluate((el) =>
+      el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === "ellipsis",
+    )).toBe(true);
+    await expect(row.locator(".tags")).toHaveCount(0);
+    await expect(row.locator("caffold-conversation-status-chip")).toBeVisible();
+    await expect(frame).toHaveJSProperty("offsetHeight", height);
+
+    await frame.locator(".footer").click();
+    await expect(board.locator(".body .connection")).toHaveCount(3);
+    const full = board.locator(".list-reader .connection bdi").first();
+    expect(await full.evaluate((el) =>
+      el.scrollWidth > el.clientWidth && getComputedStyle(el).whiteSpace === "nowrap",
+    )).toBe(true);
+
+    const next = board.locator(".list-reader .schedule bdi").last();
+    expect(await next.evaluate((el) =>
+      el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === "ellipsis",
+    )).toBe(true);
+    await expect(board.locator(".list-reader .tags")).toHaveCount(0);
+    expect(await board.locator(".list-reader .body").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+  },
+);
+
+test(
+  "platform light dismiss returns only the top dialog to the row and then the footer",
+  { tag: "@phone" },
+  async ({ page }) => {
+    const board = await visit(page, listBoard, "?list=review");
+    const footer = board.locator(".footer");
+    await footer.tap();
+    const list = board.locator(".list-reader");
+    const row = list.locator(".list-item-button").last();
+    await row.scrollIntoViewIfNeeded();
+    const body = list.locator(".body");
+    const scroll = await body.evaluate((el) => el.scrollTop);
+
+    await row.tap();
+    await expect(board.getByRole("heading", { name: titles[8], exact: true })).toBeVisible();
+    await page.touchscreen.tap(4, 3);
+    await expect(row).toBeFocused();
+    await expect(body).toHaveJSProperty("scrollTop", scroll);
+
+    await page.touchscreen.tap(4, 3);
+    await expect(footer).toBeFocused();
+    await expect(board.getByRole("dialog")).toHaveCount(0);
   },
 );

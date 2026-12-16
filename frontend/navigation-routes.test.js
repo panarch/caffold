@@ -653,3 +653,11 @@ test("a Notes pair is reloadable, shares the single-note parent, and rejects dup
   assert.equal(routeUrl(parseRoute("/notes/A?beside=A")), "/notes/A");
   assert.equal(routeUrl(parseRoute("/notes?beside=B")), "/notes");
 });
+
+test("board issue, list and box targets use that priority and preserve the chosen ID", () => {
+  const path = "/bots/pm/board?list=a%2Fb";
+  assert.equal(routeUrl(parseRoute(path)), path);
+  assert.equal(routeUrl(parseRoute(`${path}&box=b`)), path);
+  assert.equal(routeUrl(parseRoute(`${path}&box=b&issue=i`)), "/bots/pm/board?issue=i");
+  assert.equal(routeEquals(parseRoute(path), parseRoute("/bots/pm/board?list=b")), false);
+});

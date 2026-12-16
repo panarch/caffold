@@ -10,6 +10,8 @@ import {
 import type {
   BoardBox,
   BoardIssue,
+  BoardLabel,
+  BoardList,
   BotBoard,
   BotScheduleList,
 } from "#app/api.js";
@@ -35,21 +37,35 @@ import {
   type View,
   type ViewPreset,
 } from "../geometry.js";
-import { badge, boxColor, taskState } from "../presentation.js";
+import {
+  boxColor,
+  emptyListMessage,
+  labelColors,
+  members,
+} from "../presentation.js";
 import { loadRouter, route, type Wire } from "../routing.js";
 import { copy } from "./graph.locale.js";
+import "./list-item.js";
+import "./task-state.js";
 import "./graph/components/minimap.js";
 import type {
   CaffoldBoardMinimap,
   MapCard,
+  MapList,
 } from "./graph/components/minimap.js";
 
 import labelStyle from "../component-styles/labels.css.js";
+import listItemButtonStyle from "../component-styles/list-item-button.css.js";
 import styles from "./graph.css.js";
 
 @customElement("caffold-issue-graph")
 export class CaffoldIssueGraph extends CaffoldElement {
-  static override styles = [scopedStyle(labelStyle, ".badge"), styles];
+  static override styles = [
+    scopedStyle(labelStyle, ".badge"),
+    scopedStyle(listItemButtonStyle, ".list-item-button"),
+    styles,
+  ];
+
   @property({ attribute: false }) accessor data!: BotBoard;
   @property({ type: Boolean }) accessor minimap = false;
   @property({ attribute: false })
@@ -65,6 +81,29 @@ export class CaffoldIssueGraph extends CaffoldElement {
   @property({ attribute: false }) accessor cancelJump!: () => void;
   @property({ attribute: false }) accessor jump: BoardTarget | null = null;
   @property({ attribute: false }) accessor locateBox!: (id: string) => void;
+  @property({ attribute: false }) accessor locateList!: (id: string) => void;
+  @property({ attribute: false }) accessor showList!: (
+    id: string,
+    opener: HTMLElement,
+  ) => void;
+  @property({ attribute: false }) accessor focusTools!: () => void;
+
+  private restoreAfterRender?: () => void;
+  private readonly rows = new DrawnRefs<HTMLButtonElement>(this);
+  private readonly headings = new DrawnRefs<HTMLButtonElement>(this);
+  private readonly footers = new DrawnRefs<HTMLButtonElement>(this);
+  private readonly footerLabels = new DrawnRefs<HTMLElement>(this);
+  private readonly clips = new DrawnRefs<HTMLElement>(this);
+
+  private drag?: {
+    pointer: number;
+    x: number;
+    y: number;
+    left: number;
+    top: number;
+    moved: boolean;
+  };
+
   @state() private accessor frames: (BoardBox & Box)[] = [];
   private press?: { x: number; y: number; pointer: number };
   @property({ attribute: false }) accessor arrived!: () => void;
@@ -88,6 +127,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
   private view: View | null = null;
   private layout = place([]);
   private extent = this.layout.origin;
+  private mapDirty = false;
   private signature = "";
   private router?: Awaited<ReturnType<typeof loadRouter>>;
   private loading = false;
@@ -117,15 +157,61 @@ export class CaffoldIssueGraph extends CaffoldElement {
     });
   }
 
+  private get visibleEdges() {
+    const cards = new Set(
+      this.data.issues.filter((i) => !i.listId).map((i) => i.issueId),
+    );
+    return this.data.edges.filter(
+      (e) => cards.has(e.sourceIssueId) && cards.has(e.targetIssueId),
+    );
+  }
+
   private get usedLabels() {
-    const ids = new Set(this.data.edges.map((e) => e.labelId));
+    const ids = new Set(this.visibleEdges.map((e) => e.labelId));
     return this.data.labels.filter((l) => ids.has(l.labelId));
+  }
+
+  // Save neighbors before a snapshot removes a focused row or disables it
+  // under the fold. Native dialog focus restoration handles intact openers.
+  listFallback(opener: Element) {
+    const list = opener.closest<HTMLElement>(".list-frame")?.dataset.list;
+    if (!list) return;
+
+    const clip = this.clips.get(list);
+    const rows = Array.from(
+      clip?.querySelectorAll<HTMLButtonElement>(".list-item-button") ?? [],
+    );
+    const index =
+      opener instanceof HTMLButtonElement ? rows.indexOf(opener) : -1;
+
+    return () => {
+      if (opener.isConnected && !opener.matches(":disabled")) return;
+
+      const neighbors =
+        index < 0
+          ? []
+          : [...rows.slice(index + 1), ...rows.slice(0, index).reverse()];
+
+      const target = [
+        ...neighbors,
+        this.footers.get(list),
+        this.headings.get(list),
+      ].find((el) => el?.isConnected && !el.disabled);
+
+      if (target) target.focus({ preventScroll: true });
+      else this.focusTools();
+    };
+  }
+
+  protected override willUpdate() {
+    const focused = this.shadowRoot?.activeElement;
+    if (focused) this.restoreAfterRender = this.listFallback(focused);
   }
 
   protected override updated(changes: PropertyValues<this>) {
     // The first measurement schedules a render with real card positions.
     // Only that render can start a jump or enable transitions for later moves.
-    const renderedLayout = this.ready;
+    const renderedLayout = this.layout;
     if (
       changes.has("data") ||
       changes.has("schedules") ||
@@ -145,13 +231,38 @@ export class CaffoldIssueGraph extends CaffoldElement {
         const el = this.measures.get(label.labelId);
         if (el) this.sizes.observe(el);
       }
+      for (const list of this.data.lists) {
+        const clip = this.clips.get(list.listId);
+        if (clip) this.sizes.observe(clip);
+      }
+      for (const issue of this.data.issues) {
+        const row = this.rows.get(issue.issueId);
+        if (row) this.sizes.observe(row);
+      }
+
       this.resize.disconnect();
       if (this.viewport.value) this.resize.observe(this.viewport.value);
       if (this.mapSpace.value) this.resize.observe(this.mapSpace.value);
       this.measure();
+
+      // measure() schedules a frame update. Let the rows render before
+      // checking their heights, restoring focus or resolving a list link.
+      if (this.data.lists.length && this.isUpdatePending) return;
     }
-    if (renderedLayout) {
+
+    this.clipRows();
+
+    this.restoreAfterRender?.();
+    this.restoreAfterRender = undefined;
+
+    if (this.ready && renderedLayout === this.layout) {
+      if (this.mapDirty) {
+        this.mapDirty = false;
+        this.drawMap();
+      }
+
       this.position();
+
       const el = this.viewport.value;
       if (
         !this.jump ||
@@ -161,8 +272,42 @@ export class CaffoldIssueGraph extends CaffoldElement {
         !el.clientHeight
       )
         return;
+
       const { kind, id } = this.jump;
-      if (kind === "box") {
+      const viewport = { width: el.clientWidth, height: el.clientHeight };
+      const listId =
+        kind === "list"
+          ? id
+          : this.data.issues.find((i) => i.issueId === id)?.listId;
+
+      if (listId) {
+        const frame = this.layout.lists.get(listId);
+        if (!frame) return;
+
+        const row = kind === "issue" ? this.rows.get(id) : null;
+        if (row && !row.disabled) {
+          const box = {
+            x: frame.x + frame.width / 2,
+            y:
+              frame.y +
+              this.unit * 2.5 +
+              1 +
+              row.offsetTop +
+              row.offsetHeight / 2,
+          };
+          const zoom = Math.min(
+            this.view.zoom,
+            Math.max(1, viewport.width - 48) / row.offsetWidth,
+          );
+          this.move({ ...box, zoom });
+        } else {
+          this.move(fit(frame, viewport));
+          if (kind === "issue" && !this.jump.locateOnly) {
+            const tab = this.headings.get(listId);
+            if (tab) this.select(id, tab);
+          }
+        }
+      } else if (kind === "box") {
         const frame = this.frames.find((f) => f.boxId === id);
         if (!frame) return;
         this.move(
@@ -173,31 +318,65 @@ export class CaffoldIssueGraph extends CaffoldElement {
         if (!target) return;
         this.move({ ...center(target), zoom: this.view.zoom });
       }
+
       this.arrived();
+    }
+  }
+
+  private get unit() {
+    return Number.parseFloat(
+      getComputedStyle(document.documentElement).fontSize,
+    );
+  }
+
+  private clipRows() {
+    for (const issue of this.data.issues) {
+      if (!issue.listId) continue;
+      const row = this.rows.get(issue.issueId),
+        clip = this.clips.get(issue.listId);
+      if (!row || !clip) continue;
+
+      const clipped = row.offsetTop + row.offsetHeight > clip.clientHeight;
+      if (row.disabled !== clipped) row.disabled = clipped;
     }
   }
 
   private measure() {
     if (!this.isConnected || !this.viewport.value?.clientWidth) return;
-    const cells = this.data.issues.map(({ issueId, row, column }) => {
-      const el = this.cards.get(issueId);
-      return {
-        issueId,
-        row,
-        column,
-        width: el?.offsetWidth ?? 0,
-        height: el?.offsetHeight ?? 0,
-      };
-    });
+
+    this.clipRows();
+
+    const cells = this.data.issues.flatMap(
+      ({ issueId, row, column, listId }) => {
+        if (listId || row === null || column === null) return [];
+        const el = this.cards.get(issueId);
+        return {
+          issueId,
+          row,
+          column,
+          width: el?.offsetWidth ?? 0,
+          height: el?.offsetHeight ?? 0,
+        };
+      },
+    );
     if (cells.some((c) => !c.width || !c.height)) return;
+
     const sizes = new Map<string, Size>();
     for (const { labelId } of this.usedLabels) {
       const el = this.measures.get(labelId);
       if (el)
         sizes.set(labelId, { width: el.offsetWidth, height: el.offsetHeight });
     }
-    const { edges } = this.data;
-    const signature = JSON.stringify([cells, edges, Array.from(sizes)]);
+
+    const edges = this.visibleEdges;
+    const layout = place(cells, this.data.lists, this.unit);
+    const signature = JSON.stringify([
+      Array.from(layout.boxes).sort(),
+      Array.from(layout.lists).sort(),
+      edges,
+      Array.from(sizes).sort(),
+    ]);
+
     // Recoloring a label or rewrapping the card's contents can change the
     // map without changing a single input to the router.
     if (signature === this.signature) {
@@ -209,12 +388,16 @@ export class CaffoldIssueGraph extends CaffoldElement {
       return;
     }
     this.signature = signature;
-    this.layout = place(cells);
+    this.layout = layout;
     const { origin, boxes } = this.layout;
     let wires: Wire[] = [];
     try {
-      if (this.router && edges.length)
-        wires = route(this.router, boxes, edges, sizes);
+      if (this.router && edges.length) {
+        const obstacles = new Map(boxes);
+        for (const [id, frame] of layout.lists)
+          obstacles.set(`list:${id}`, frame);
+        wires = route(this.router, obstacles, edges, sizes);
+      }
       this.failed = Boolean(edges.length && !this.router);
     } catch {
       this.failed = true;
@@ -229,23 +412,25 @@ export class CaffoldIssueGraph extends CaffoldElement {
 
   // Membership and appearance change independently of routing inputs.
   private updateFrames() {
+    this.mapDirty = true;
     const { origin, boxes } = this.layout;
     const unit = Number.parseFloat(
       getComputedStyle(document.documentElement).fontSize,
     );
     const frames = boxFrames(this.data.issues, boxes, unit);
+
     this.frames = this.data.boxes.flatMap((box) => {
       const rect = frames.get(box.boxId);
       return rect ? [{ ...box, ...rect }] : [];
     });
     this.extent = bounds(origin, [
       ...boxes.values(),
+      ...this.layout.lists.values(),
       ...this.frames,
       ...this.wires.flatMap((w) =>
         w.label ? [w.bounds, w.label] : [w.bounds],
       ),
     ]);
-    this.drawMap();
   }
 
   private drawMap() {
@@ -284,7 +469,31 @@ export class CaffoldIssueGraph extends CaffoldElement {
         ?.querySelector<HTMLElement>(".badge");
       if (badge?.dataset.color) colors.set(labelId, badge.dataset.color);
     }
-    map.draw(cards, this.wires, colors, this.frames);
+
+    const lists: MapList[] = [];
+    for (const { listId, color } of this.data.lists) {
+      const frame = this.layout.lists.get(listId),
+        clip = this.clips.get(listId);
+      if (!frame || !clip) return;
+
+      const rows: MapList["rows"] = [];
+      for (const issue of members(this.data, listId)) {
+        const row = this.rows.get(issue.issueId);
+        if (!row || row.offsetTop >= clip.clientHeight) break;
+        const item = row.querySelector("caffold-board-list-item")?.measure();
+        if (item) rows.push({ y: row.offsetTop, ...item });
+      }
+      lists.push({
+        ...frame,
+        listId,
+        color,
+        rows,
+        unit: this.unit,
+        clipHeight: clip.clientHeight,
+      });
+    }
+
+    map.draw(cards, this.wires, colors, this.frames, lists);
     this.fitMap();
   }
 
@@ -405,6 +614,10 @@ export class CaffoldIssueGraph extends CaffoldElement {
       rect.right <= cover.left
     )
       return;
+    if (card.closest(".list-frame")) {
+      this.pan({ x: 0, y: rect.top + rect.height / 2 - cover.bottom - 8 });
+      return;
+    }
     if (card.dataset.box) {
       // A frame can span many screens. Keep the focused title in view.
       const frame = this.frames.find((f) => f.boxId === card.dataset.box);
@@ -433,73 +646,307 @@ export class CaffoldIssueGraph extends CaffoldElement {
 
   override render() {
     const data = this.data;
-    const cards = [...data.issues].sort((a, b) =>
-      a.issueId.localeCompare(b.issueId),
-    );
+    const cards = data.issues
+      .filter((issue) => !issue.listId)
+      .sort((a, b) => a.issueId.localeCompare(b.issueId));
+
     return html`
-    <div class="viewport" dir="ltr" ${drawn(this.viewport)}
-       ${this.surfaces.surface({ id: "canvas", axes: ["horizontal", "vertical"] })}
-       @scroll=${this.scrolled} @pointerdown=${this.cancelJump} @wheel=${this.cancelJump}
-       @keydown=${this.cancelJump} @keyup=${this.revealAfterTab}>
-      <div class="sheet" ${drawn(this.sheet)} ?data-ready=${this.ready} ?data-moving=${this.positioned}>
-       <div class="world" ${drawn(this.world)}>
-        ${repeat(
-          this.frames,
-          (f) => f.boxId,
-          (f) => this.frame(f),
-        )}
-        <svg aria-hidden="true" width="1" height="1">
-         ${repeat(
-           this.wires,
-           (w) => w.key,
-           (w) =>
-             svg`<g class="edge"><path class="wire" d=${w.d} /><path d="M -1 0 L -9 -4 L -8 0 L -9 4 Z" transform=${w.arrow} /></g>`,
-         )}
-        </svg>
-        ${repeat(
-          cards,
-          (c) => c.issueId,
-          (c) => this.card(c),
-        )}
-        ${repeat(
-          this.usedLabels,
-          (l) => l.labelId,
-          (l) =>
-            html`<span class="measurement edge-label" aria-hidden="true" ${drawn(this.measures.of(l.labelId))}>${badge(l)}</span>`,
-        )}
-        ${repeat(
-          this.wires,
-          (w) => w.key,
-          (w) => {
-            const label = data.labels.find((l) => l.labelId === w.labelId);
-            if (!w.label || !label) return nothing;
-            return html`<span class="edge edge-label" aria-hidden="true" style=${translate(w.label)} title=${label.name}>${badge(label)}</span>`;
-          },
-        )}
-       </div>
+      <div
+        class="viewport"
+        dir="ltr"
+        ${drawn(this.viewport)}
+        ${this.surfaces.surface({ id: "canvas", axes: ["horizontal", "vertical"] })}
+        @scroll=${this.scrolled}
+        @pointerdown=${this.cancelJump}
+        @wheel=${this.cancelJump}
+        @keydown=${this.cancelJump}
+        @keyup=${this.revealAfterTab}
+      >
+        <div
+          class="sheet"
+          ${drawn(this.sheet)}
+          ?data-ready=${this.ready}
+          ?data-moving=${this.positioned}
+        >
+          <div class="world" ${drawn(this.world)}>
+            ${repeat(
+              this.frames,
+              (frame) => frame.boxId,
+              (frame) => this.frame(frame),
+            )}
+            ${repeat(
+              data.lists,
+              (list) => list.listId,
+              (list) => this.list(list),
+            )}
+            <svg aria-hidden="true" width="1" height="1">
+              ${repeat(
+                this.wires,
+                (wire) => wire.key,
+                (wire) => svg`
+                  <g class="edge">
+                    <path class="wire" d=${wire.d} />
+                    <path d="M -1 0 L -9 -4 L -8 0 L -9 4 Z" transform=${wire.arrow} />
+                  </g>
+                `,
+              )}
+            </svg>
+            ${repeat(
+              cards,
+              (card) => card.issueId,
+              (card) => this.card(card),
+            )}
+            ${repeat(
+              this.usedLabels,
+              (label) => label.labelId,
+              (label) => html`
+                <span
+                  class="measurement edge-label"
+                  aria-hidden="true"
+                  ${drawn(this.measures.of(label.labelId))}
+                >${this.badge(label)}</span>
+              `,
+            )}
+            ${repeat(
+              this.wires,
+              (wire) => wire.key,
+              (wire) => {
+                const label = data.labels.find(
+                  (l) => l.labelId === wire.labelId,
+                );
+                if (!wire.label || !label) return nothing;
+
+                return html`
+                  <span
+                    class="edge edge-label"
+                    aria-hidden="true"
+                    style=${translate(wire.label)}
+                    title=${label.name}
+                  >${this.badge(label)}</span>
+                `;
+              },
+            )}
+          </div>
+        </div>
       </div>
-    </div>
-    <div class="overlay">
-      ${this.failed && data.edges.length ? html`<span class="error" role="alert">${message(copy.lines)}</span>` : nothing}
-      ${
-        this.minimap
-          ? html`<div class="map-space" ${drawn(this.mapSpace)}>
-        <caffold-board-minimap ${drawn(this.map)} @caffold:minimap-start=${this.cancelJump}
-          @caffold:minimap-move=${this.mapMove}></caffold-board-minimap>
-      </div>`
-          : nothing
-      }
-    </div>`;
+      <div class="overlay">
+        ${
+          this.failed && this.visibleEdges.length
+            ? html`<span class="error" role="alert">${message(copy.lines)}</span>`
+            : nothing
+        }
+        ${
+          this.minimap
+            ? html`
+              <div class="map-space" ${drawn(this.mapSpace)}>
+                <caffold-board-minimap
+                  ${drawn(this.map)}
+                  @caffold:minimap-start=${this.cancelJump}
+                  @caffold:minimap-move=${this.mapMove}
+                ></caffold-board-minimap>
+              </div>
+            `
+            : nothing
+        }
+      </div>
+    `;
   }
 
-  private frame(f: BoardBox & Box) {
-    const style = `${translate(f)};width:${f.width}px;height:${f.height}px;${boxColor(f.color)}`;
-    return html`<div class="frame" style=${style}>
-      <button type="button" class="tab" data-box=${f.boxId} title=${f.name} dir="auto"
-        ${this.hints.button({ id: `box:${f.boxId}`, label: f.name, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE, clipRoots: () => [this.viewport.value] })}
-        @pointerdown=${this.startPress} @pointermove=${this.trackPress} @pointerup=${this.trackPress}
-        @pointercancel=${this.cancelPress} @click=${this.chooseBox}>${f.name}</button>
-    </div>`;
+  private badge(label: BoardLabel) {
+    return html`
+      <span
+        class="badge"
+        data-color=${label.color}
+        style=${labelColors(label.color)}
+      ><bdi>${label.name}</bdi></span>
+    `;
+  }
+
+  private frame(frame: BoardBox & Box) {
+    const style = `${translate(frame)};width:${frame.width}px;height:${frame.height}px;${boxColor(frame.color)}`;
+
+    // A box can span a list without occupying any of its cells. Only the
+    // list title is visible when their upper-left corners coincide.
+    const covered = Array.from(this.layout.lists.values()).some(
+      (list) => list.x === frame.x && list.y === frame.y,
+    );
+
+    return html`
+      <div class="frame" ?data-covered=${covered} style=${style}>
+        <button
+          type="button"
+          class="tab"
+          data-box=${frame.boxId}
+          title=${frame.name}
+          dir="auto"
+          ${this.hints.button({
+            id: `box:${frame.boxId}`,
+            label: frame.name,
+            when: !covered,
+            action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+            clipRoots: () => [this.viewport.value],
+          })}
+          @pointerdown=${this.startPress}
+          @pointermove=${this.trackPress}
+          @pointerup=${this.trackPress}
+          @pointercancel=${this.cancelPress}
+          @click=${this.chooseBox}
+        >${frame.name}</button>
+      </div>
+    `;
+  }
+
+  private list(list: BoardList) {
+    const { listId, color, name } = list;
+    const frame = this.layout.lists.get(listId);
+    const style = frame
+      ? `${translate(frame)};width:${frame.width}px;height:${frame.height}px;${boxColor(color)}`
+      : "visibility:hidden";
+
+    const rows = members(this.data, listId);
+    const label = rows.length
+      ? message(copy.all, { count: rows.length })
+      : message(copy.zero);
+
+    return html`
+      <div
+        class="frame list-frame"
+        style=${style}
+        data-list=${listId}
+        @pointerdown=${this.startDrag}
+        @pointermove=${this.dragList}
+        @pointercancel=${this.endDrag}
+        @pointerup=${this.dragList}
+        @lostpointercapture=${this.releaseDrag}
+      >
+        <button
+          class="tab"
+          type="button"
+          dir="auto"
+          title=${name}
+          ${drawn(this.headings.of(listId))}
+          ${this.hints.button({
+            id: `list:${listId}`,
+            label: name,
+            action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+            clipRoots: () => [this.viewport.value],
+          })}
+          @click=${(event: MouseEvent) => {
+            if (this.activate(event)) this.locateList(listId);
+          }}
+        >${name}</button>
+
+        <div class="list-body" dir=${document.documentElement.dir || "ltr"}>
+          <div class="items" ${drawn(this.clips.of(listId))}>
+            ${
+              rows.length
+                ? repeat(
+                    rows,
+                    (issue) => issue.issueId,
+                    (issue) => this.listItemButton(issue, listId),
+                  )
+                : html`<span class="no-members">${emptyListMessage()}</span>`
+            }
+          </div>
+          <button
+            class="footer"
+            type="button"
+            ?disabled=${!rows.length}
+            aria-label=${`${name} · ${label}`}
+            aria-haspopup="dialog"
+            ${drawn(this.footers.of(listId))}
+            ${this.hints.button({
+              id: `all:${listId}`,
+              label,
+              action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+              anchor: () => this.footerLabels.get(listId),
+              clipRoots: () => [this.viewport.value],
+            })}
+            @click=${(event: MouseEvent) => {
+              if (this.activate(event))
+                this.showList(listId, event.currentTarget as HTMLElement);
+            }}
+          >
+            <span ${drawn(this.footerLabels.of(listId))}>
+              ${label}${rows.length ? inlineIcon("ChevronRight", "", "next") : nothing}
+            </span>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  private listItemButton(issue: BoardIssue, listId: string) {
+    const id = issue.issueId;
+
+    return html`
+      <button
+        type="button"
+        class="list-item-button"
+        data-issue=${id}
+        aria-haspopup="dialog"
+        ${drawn(this.rows.of(id))}
+        ${this.hints.button({
+          id: `issue:${id}`,
+          label: issue.title,
+          action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+          clipRoots: () => [this.viewport.value, this.clips.get(listId)],
+        })}
+        @click=${(event: MouseEvent) => {
+          if (this.activate(event))
+            this.select(id, event.currentTarget as HTMLElement);
+        }}
+      >
+        <caffold-board-list-item
+          .issue=${issue}
+          .board=${this.data}
+          .schedules=${this.schedules}
+        ></caffold-board-list-item>
+      </button>
+    `;
+  }
+
+  private startDrag(e: PointerEvent) {
+    const el = this.viewport.value;
+    if (!el || !e.isPrimary || e.button !== 0) return;
+    const target =
+      (e.target as Element).closest("button") ?? (e.currentTarget as Element);
+    target.setPointerCapture(e.pointerId);
+
+    this.drag = {
+      pointer: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      left: el.scrollLeft,
+      top: el.scrollTop,
+      moved: false,
+    };
+  }
+
+  private dragList(e: PointerEvent) {
+    const d = this.drag,
+      el = this.viewport.value;
+    if (!el || d?.pointer !== e.pointerId) return;
+
+    const x = d.x - e.clientX,
+      y = d.y - e.clientY;
+    if (Math.hypot(x, y) > 4) d.moved = true;
+    if (d.moved && e.pointerType === "mouse")
+      el.scrollTo(d.left + x, d.top + y);
+  }
+
+  private releaseDrag(e: PointerEvent) {
+    if (e.buttons) this.endDrag();
+  }
+
+  private endDrag() {
+    this.drag = undefined;
+  }
+
+  private activate(e: MouseEvent) {
+    const click = !e.detail || this.drag?.moved === false;
+    this.endDrag();
+    return click;
   }
 
   private startPress(e: PointerEvent) {
@@ -523,31 +970,64 @@ export class CaffoldIssueGraph extends CaffoldElement {
     // Native keyboard and Action Hint activation have no preceding pointer.
     if (e.detail && !this.press) return;
     this.cancelPress();
+
     const id = (e.currentTarget as HTMLButtonElement).dataset.box;
     if (id) this.locateBox(id);
   }
 
-  private card(c: BoardIssue) {
-    const task = this.data.tasks.find((t) => t.taskId === c.taskId);
-    const schedules = this.schedules.filter((s) => s.issueId === c.issueId);
-    const tags = this.data.labels.filter((l) => c.labelIds.includes(l.labelId));
-    const box = this.layout.boxes.get(c.issueId);
-    return html`<button type="button" class="card" dir="auto" data-issue=${c.issueId}
-      ${drawn(this.cards.of(c.issueId))}
-      ${this.hints.button({ id: `issue:${c.issueId}`, label: c.title, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE, clipRoots: () => [this.viewport.value] })}
-      style=${box ? translate(box) : "visibility:hidden"} aria-haspopup="dialog"
-      @click=${(e: Event) => this.select(c.issueId, e.currentTarget as HTMLElement)}>
-     <strong>${c.title}</strong>
-     ${tags.length ? html`<span class="badges">${tags.map(badge)}</span>` : nothing}
-     ${
-       task || schedules.length
-         ? html`<span class="links">
-       ${task ? html`<span class="link">${inlineIcon("ListTodo", "", "small")}<bdi>${task.title}</bdi>${taskState(task)}</span>` : nothing}
-       ${schedules.map((schedule) => html`<span class="link schedule">${inlineIcon("CalendarClock", "", "small")}<bdi>${schedule.name}</bdi></span>`)}
-     </span>`
-         : nothing
-     }
-   </button>`;
+  private card(issue: BoardIssue) {
+    const { issueId, title } = issue;
+    const task = this.data.tasks.find((item) => item.taskId === issue.taskId);
+    const schedules = this.schedules.filter((item) => item.issueId === issueId);
+    const tags = this.data.labels.filter((label) =>
+      issue.labelIds.includes(label.labelId),
+    );
+    const box = this.layout.boxes.get(issueId);
+
+    const taskLink = task
+      ? html`
+        <span class="link">
+          ${inlineIcon("ListTodo", "", "small")}
+          <bdi>${task.title}</bdi>
+          <caffold-board-task-state .task=${task}></caffold-board-task-state>
+        </span>
+      `
+      : nothing;
+    const scheduleLinks = schedules.map(
+      (schedule) => html`
+        <span class="link schedule">
+          ${inlineIcon("CalendarClock", "", "small")}
+          <bdi>${schedule.name}</bdi>
+        </span>
+      `,
+    );
+
+    return html`
+      <button
+        type="button"
+        class="card"
+        dir="auto"
+        data-issue=${issueId}
+        ${drawn(this.cards.of(issueId))}
+        ${this.hints.button({
+          id: `issue:${issueId}`,
+          label: title,
+          action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+          clipRoots: () => [this.viewport.value],
+        })}
+        style=${box ? translate(box) : "visibility:hidden"}
+        aria-haspopup="dialog"
+        @click=${(event: Event) => this.select(issueId, event.currentTarget as HTMLElement)}
+      >
+        <strong>${title}</strong>
+        ${tags.length ? html`<span class="badges">${tags.map(this.badge)}</span>` : nothing}
+        ${
+          task || schedules.length
+            ? html`<span class="links">${taskLink}${scheduleLinks}</span>`
+            : nothing
+        }
+      </button>
+    `;
   }
 }
 

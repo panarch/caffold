@@ -212,7 +212,7 @@ export class CaffoldBotDetail extends CaffoldElement {
     // A Files route always names its file and view, if only as "", so entering
     // or leaving Files changes them too.
     const moved =
-      Boolean(route.board && (route.issue || route.box)) ||
+      Boolean(route.board && (route.issue || route.list || route.box)) ||
       files?.path !== this.fileRoute?.path ||
       files?.view !== this.fileRoute?.view;
     if (moved && this.card.value?.sheet) this.card.value.fold();
@@ -570,11 +570,19 @@ export class CaffoldBotDetail extends CaffoldElement {
       <div class="body" ?data-browser=${this.browser} ?data-board=${this.boardOpen} ?data-files=${this.filesOpen}>
         ${
           bot && this.boardRoute
-            ? html`<caffold-bot-board ${drawn(this.board)} .botId=${bot.botId} .live=${this.live}
-          .issue=${this.boardRoute.issue ?? ""} .box=${this.boardRoute.box ?? ""} .navigation=${this.boardLink}
-          .schedules=${this.schedules} .schedulesFailed=${this.schedulesFailed}
-          .blockedTitle=${this.taskBlockedTitle} @caffold:retry-bot-schedules=${this.retrySchedules}
-        ></caffold-bot-board>`
+            ? html`<caffold-bot-board
+                ${drawn(this.board)}
+                .botId=${bot.botId}
+                .live=${this.live}
+                .issue=${this.boardRoute.issue ?? ""}
+                .list=${this.boardRoute.list ?? ""}
+                .box=${this.boardRoute.box ?? ""}
+                .navigation=${this.boardLink}
+                .schedules=${this.schedules}
+                .schedulesFailed=${this.schedulesFailed}
+                .blockedTitle=${this.taskBlockedTitle}
+                @caffold:retry-bot-schedules=${this.retrySchedules}
+              ></caffold-bot-board>`
             : nothing
         }
         ${this.browser && bot ? html`<caffold-browser-view ${drawn(this.viewer)} .session=${{ taskId: bot.taskId, request: this.request }} @caffold:browser-request-accepted=${this.browserAccepted}></caffold-browser-view>` : nothing}

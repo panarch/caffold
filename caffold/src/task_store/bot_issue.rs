@@ -1,8 +1,9 @@
-use super::Result;
+use super::{Result, TaskStoreError};
 use gluesql::{
     FromGlueRow, ToGlueRow,
     core::{
         data::Value,
+        executor::Payload,
         query_builder::{Execute, col, null, table, text, value},
         store::{GStore, GStoreMut, Planner},
     },
@@ -11,21 +12,46 @@ use gluesql::{
 
 const TABLE: &str = "bot_issues";
 
-#[derive(Clone, Debug, PartialEq, Eq, FromGlueRow, ToGlueRow, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct BotIssue {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct BotIssue<Position = usize> {
     pub issue_id: String,
-    #[serde(skip)]
     pub bot_id: String,
     pub title: String,
     pub description: String,
-    #[serde(rename = "row")]
-    pub row_index: i64,
-    #[serde(rename = "column")]
-    pub column_index: i64,
     pub task_id: Option<String>,
-    pub closed_at: Option<i64>,
-    pub box_id: Option<String>,
+    pub placement: IssuePlacement<Position>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum IssuePlacement<Position = usize> {
+    Card {
+        row: i32,
+        column: i32,
+        box_id: Option<String>,
+    },
+    List {
+        list_id: String,
+        position: Position,
+    },
+    Closed {
+        at: i64,
+    },
+}
+
+impl IssuePlacement {
+    pub(crate) fn box_id(&self) -> Option<&str> {
+        match self {
+            Self::Card { box_id, .. } => box_id.as_deref(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn closed_at(&self) -> Option<i64> {
+        match self {
+            Self::Closed { at } => Some(*at),
+            _ => None,
+        }
+    }
 }
 
 pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) -> Result<()> {
@@ -35,11 +61,13 @@ pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) 
         .add_column("bot_id TEXT NOT NULL")
         .add_column("title TEXT NOT NULL")
         .add_column("description TEXT NOT NULL")
-        .add_column("row_index INTEGER NOT NULL")
-        .add_column("column_index INTEGER NOT NULL")
+        .add_column("row_index INTEGER NULL")
+        .add_column("column_index INTEGER NULL")
         .add_column("task_id TEXT NULL")
         .add_column("closed_at INTEGER NULL")
         .add_column("box_id TEXT NULL")
+        .add_column("list_id TEXT NULL")
+        .add_column("list_position INTEGER NULL")
         .execute(glue)?;
     Ok(())
 }
@@ -49,7 +77,11 @@ pub(super) fn insert<S: GStore + GStoreMut + Planner>(
     rows: &[BotIssue],
 ) -> Result<()> {
     if !rows.is_empty() {
-        table(TABLE).insert().values_from(rows)?.execute(glue)?;
+        let rows = rows
+            .iter()
+            .map(BotIssueRow::try_from)
+            .collect::<Result<Vec<_>>>()?;
+        table(TABLE).insert().values_from(&rows)?.execute(glue)?;
     }
     Ok(())
 }
@@ -75,51 +107,94 @@ pub(super) fn delete<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>, id: &s
 
 pub(super) fn update<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
-    row: &BotIssue,
+    issue: &BotIssue,
 ) -> Result<()> {
-    table(TABLE)
+    let row = BotIssueRow::try_from(issue)?;
+    let updated = table(TABLE)
         .update()
-        .filter(col("issue_id").eq(text(row.issue_id.clone())))
-        .set("box_id", row.box_id.clone().map_or_else(null, text))
-        .set("title", text(row.title.clone()))
-        .set("description", text(row.description.clone()))
-        .set("row_index", value(Value::I64(row.row_index)))
-        .set("column_index", value(Value::I64(row.column_index)))
-        .set("task_id", row.task_id.clone().map_or_else(null, text))
+        .filter(col("issue_id").eq(text(row.issue_id)))
+        .set("list_id", row.list_id.map_or_else(null, text))
+        .set(
+            "list_position",
+            row.list_position
+                .map_or_else(null, |v| value(Value::I64(v))),
+        )
+        .set("box_id", row.box_id.map_or_else(null, text))
+        .set("title", text(row.title))
+        .set("description", text(row.description))
+        .set(
+            "row_index",
+            row.row_index.map_or_else(null, |v| value(Value::I64(v))),
+        )
+        .set(
+            "column_index",
+            row.column_index.map_or_else(null, |v| value(Value::I64(v))),
+        )
+        .set("task_id", row.task_id.map_or_else(null, text))
         .set(
             "closed_at",
             row.closed_at.map_or_else(null, |at| value(Value::I64(at))),
         )
         .execute(glue)?;
-    Ok(())
+    expect_single_update(updated)
+}
+
+pub(super) fn set_position<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    id: &str,
+    list: &str,
+    position: usize,
+) -> Result<()> {
+    let position = stored_position(position)?;
+    let updated = table(TABLE)
+        .update()
+        .filter(
+            col("issue_id")
+                .eq(text(id.to_owned()))
+                .and(col("list_id").eq(text(list.to_owned()))),
+        )
+        .set("list_position", value(Value::I64(position)))
+        .execute(glue)?;
+    expect_single_update(updated)
+}
+
+fn expect_single_update(payload: Payload) -> Result<()> {
+    match payload {
+        Payload::Update(1) => Ok(()),
+        _ => Err(TaskStoreError::UnexpectedPayload),
+    }
 }
 
 pub(super) fn get<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
     id: &str,
 ) -> Result<Option<BotIssue>> {
-    Ok(table(TABLE)
+    table(TABLE)
         .select()
         .filter(col("issue_id").eq(text(id.to_owned())))
         .execute(glue)
-        .rows_as::<BotIssue>()?
-        .pop())
+        .rows_as::<BotIssueRow>()?
+        .pop()
+        .map(BotIssue::try_from)
+        .transpose()
 }
 
 pub(super) fn open<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
     bot: &str,
 ) -> Result<Vec<BotIssue>> {
-    Ok(table(TABLE)
+    table(TABLE)
         .select()
         .filter(
             col("bot_id")
                 .eq(text(bot.to_owned()))
                 .and(col("closed_at").is_null()),
         )
-        .order_by(vec![col("row_index").asc(), col("column_index").asc()])
         .execute(glue)
-        .rows_as::<BotIssue>()?)
+        .rows_as::<BotIssueRow>()?
+        .into_iter()
+        .map(BotIssue::try_from)
+        .collect()
 }
 
 pub(super) fn ids<S: GStore + GStoreMut + Planner>(
@@ -159,13 +234,16 @@ pub(super) fn page<S: GStore + GStoreMut + Planner>(
                 .or(time.eq(key).and(col("issue_id").lt(text(id.to_owned())))),
         );
     }
-    Ok(table(TABLE)
+    table(TABLE)
         .select()
         .filter(filter)
         .order_by(vec![col("closed_at").desc(), col("issue_id").desc()])
         .limit(limit)
         .execute(glue)
-        .rows_as::<BotIssue>()?)
+        .rows_as::<BotIssueRow>()?
+        .into_iter()
+        .map(BotIssue::try_from)
+        .collect()
 }
 
 pub(super) fn clear_box<S: GStore + GStoreMut + Planner>(
@@ -219,4 +297,233 @@ pub(super) fn closed_task_ids<S: GStore + GStoreMut + Planner>(
         .into_iter()
         .map(|r| r.task_id)
         .collect())
+}
+
+#[derive(FromGlueRow, ToGlueRow)]
+struct BotIssueRow {
+    issue_id: String,
+    bot_id: String,
+    title: String,
+    description: String,
+    row_index: Option<i64>,
+    column_index: Option<i64>,
+    task_id: Option<String>,
+    closed_at: Option<i64>,
+    box_id: Option<String>,
+    list_id: Option<String>,
+    list_position: Option<i64>,
+}
+
+impl TryFrom<BotIssueRow> for BotIssue {
+    type Error = TaskStoreError;
+
+    fn try_from(row: BotIssueRow) -> Result<Self> {
+        let placement = match (
+            row.closed_at,
+            row.row_index,
+            row.column_index,
+            row.box_id,
+            row.list_id,
+            row.list_position,
+        ) {
+            (None, Some(r), Some(c), box_id, None, None) => IssuePlacement::Card {
+                row: i32::try_from(r).map_err(|_| invalid_placement())?,
+                column: i32::try_from(c).map_err(|_| invalid_placement())?,
+                box_id,
+            },
+            (None, None, None, None, Some(list_id), Some(position)) => IssuePlacement::List {
+                list_id,
+                position: usize::try_from(position).map_err(|_| invalid_placement())?,
+            },
+            (Some(at), None, None, None, None, None) => IssuePlacement::Closed { at },
+            _ => return Err(invalid_placement()),
+        };
+
+        Ok(Self {
+            issue_id: row.issue_id,
+            bot_id: row.bot_id,
+            title: row.title,
+            description: row.description,
+            task_id: row.task_id,
+            placement,
+        })
+    }
+}
+
+impl TryFrom<&BotIssue> for BotIssueRow {
+    type Error = TaskStoreError;
+
+    fn try_from(issue: &BotIssue) -> Result<Self> {
+        let mut row = Self {
+            issue_id: issue.issue_id.clone(),
+            bot_id: issue.bot_id.clone(),
+            title: issue.title.clone(),
+            description: issue.description.clone(),
+            task_id: issue.task_id.clone(),
+            row_index: None,
+            column_index: None,
+            box_id: None,
+            list_id: None,
+            list_position: None,
+            closed_at: None,
+        };
+
+        match &issue.placement {
+            IssuePlacement::Card {
+                row: r,
+                column,
+                box_id,
+            } => {
+                row.row_index = Some(i64::from(*r));
+                row.column_index = Some(i64::from(*column));
+                row.box_id = box_id.clone();
+            }
+            IssuePlacement::List { list_id, position } => {
+                row.list_id = Some(list_id.clone());
+                row.list_position = Some(stored_position(*position)?);
+            }
+            IssuePlacement::Closed { at } => row.closed_at = Some(*at),
+        }
+
+        Ok(row)
+    }
+}
+
+fn stored_position(position: usize) -> Result<i64> {
+    i64::try_from(position).map_err(|_| invalid_placement())
+}
+
+fn invalid_placement() -> TaskStoreError {
+    TaskStoreError::InvalidRow("bot_issues placement")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gluesql::prelude::MemoryStorage;
+
+    fn memory() -> Glue<MemoryStorage> {
+        let mut glue = Glue::new(MemoryStorage::default());
+        create_table(&mut glue).unwrap();
+        glue
+    }
+
+    #[test]
+    fn a_shift_only_updates_a_member_of_the_expected_list() {
+        let mut glue = memory();
+        let mut issue = BotIssue {
+            issue_id: "i".into(),
+            bot_id: "b".into(),
+            title: "Test".into(),
+            description: String::new(),
+            task_id: Some("t".into()),
+            placement: IssuePlacement::Card {
+                row: i32::MIN,
+                column: i32::MAX,
+                box_id: Some("box".into()),
+            },
+        };
+
+        insert(&mut glue, std::slice::from_ref(&issue)).unwrap();
+        assert!(matches!(
+            set_position(&mut glue, "i", "l", 1),
+            Err(TaskStoreError::UnexpectedPayload)
+        ));
+        assert_eq!(get(&mut glue, "i").unwrap().unwrap(), issue);
+
+        issue.placement = IssuePlacement::List {
+            list_id: "l".into(),
+            position: 0,
+        };
+        update(&mut glue, &issue).unwrap();
+        assert!(matches!(
+            set_position(&mut glue, "i", "other", 1),
+            Err(TaskStoreError::UnexpectedPayload)
+        ));
+        assert_eq!(get(&mut glue, "i").unwrap().unwrap(), issue);
+
+        set_position(&mut glue, "i", "l", 1).unwrap();
+        assert_eq!(
+            get(&mut glue, "i").unwrap().unwrap().placement,
+            IssuePlacement::List {
+                list_id: "l".into(),
+                position: 1
+            }
+        );
+
+        issue.placement = IssuePlacement::Closed { at: 10 };
+        update(&mut glue, &issue).unwrap();
+        assert!(matches!(
+            set_position(&mut glue, "i", "l", 2),
+            Err(TaskStoreError::UnexpectedPayload)
+        ));
+        assert_eq!(get(&mut glue, "i").unwrap().unwrap(), issue);
+    }
+
+    #[test]
+    fn rejects_out_of_range_card_coordinates_before_returning_an_issue() {
+        let mut glue = memory();
+        glue.execute(
+            "INSERT INTO bot_issues VALUES ('i','b','Card','',2147483648,0,NULL,NULL,NULL,NULL,NULL)",
+        ).unwrap();
+        assert!(matches!(
+            get(&mut glue, "i"),
+            Err(TaskStoreError::InvalidRow("bot_issues placement"))
+        ));
+
+        glue.execute("UPDATE bot_issues SET row_index = 0, column_index = -2147483649")
+            .unwrap();
+        assert!(matches!(
+            open(&mut glue, "b"),
+            Err(TaskStoreError::InvalidRow("bot_issues placement"))
+        ));
+    }
+
+    #[test]
+    fn rejects_incomplete_or_mixed_list_placement() {
+        let mut glue = memory();
+        glue.execute(
+            "INSERT INTO bot_issues VALUES ('i','b','Member','',NULL,NULL,NULL,NULL,NULL,'l',NULL)",
+        )
+        .unwrap();
+        assert!(matches!(
+            get(&mut glue, "i"),
+            Err(TaskStoreError::InvalidRow("bot_issues placement"))
+        ));
+
+        glue.execute("UPDATE bot_issues SET list_position = -1")
+            .unwrap();
+        assert!(matches!(
+            get(&mut glue, "i"),
+            Err(TaskStoreError::InvalidRow("bot_issues placement"))
+        ));
+
+        glue.execute("UPDATE bot_issues SET list_position = 0, box_id = 'box'")
+            .unwrap();
+        assert!(matches!(
+            open(&mut glue, "b"),
+            Err(TaskStoreError::InvalidRow("bot_issues placement"))
+        ));
+
+        glue.execute("UPDATE bot_issues SET box_id = NULL, row_index = 0, column_index = 0")
+            .unwrap();
+        assert!(matches!(
+            open(&mut glue, "b"),
+            Err(TaskStoreError::InvalidRow("bot_issues placement"))
+        ));
+    }
+
+    #[test]
+    fn rejects_a_closed_issue_that_kept_its_cell() {
+        let mut glue = memory();
+        glue.execute(
+            "INSERT INTO bot_issues VALUES ('i','b','Closed','',1,2,NULL,10,NULL,NULL,NULL)",
+        )
+        .unwrap();
+
+        assert!(matches!(
+            page(&mut glue, "b", None, 20),
+            Err(TaskStoreError::InvalidRow("bot_issues placement"))
+        ));
+    }
 }

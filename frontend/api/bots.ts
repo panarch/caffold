@@ -121,30 +121,48 @@ export interface BoardBox {
   position: number;
   path: string;
 }
+
 export interface BoardLabel {
   labelId: string;
   name: string;
   color: string;
   position: number;
 }
+
+export interface BoardList {
+  listId: string;
+  name: string;
+  color: string;
+  position: number;
+  path: string;
+  row: number;
+  column: number;
+  rowSpan: number;
+}
+
 export interface IssueRef {
+  listId: string | null;
+  listPosition: number | null;
   boxId: string | null;
   issueId: string;
   title: string;
   closedAt: string | null;
   path: string;
 }
+
 export interface BoardIssue extends IssueRef {
-  row: number;
-  column: number;
+  row: number | null;
+  column: number | null;
   labelIds: string[];
   taskId: string | null;
 }
+
 export interface BoardEdge {
   sourceIssueId: string;
   targetIssueId: string;
   labelId: string | null;
 }
+
 export type BoardTask =
   | (Pick<
       ActiveTask,
@@ -156,24 +174,30 @@ export type BoardTask =
       | "worktree"
     > & { archived: false; recovery: boolean })
   | { taskId: string; title: string; archived: true };
+
 export interface BotBoard {
   boxes: BoardBox[];
+  lists: BoardList[];
   botId: string;
   issues: BoardIssue[];
   edges: BoardEdge[];
   labels: BoardLabel[];
   tasks: BoardTask[];
 }
+
 export interface IssueDetail extends BotBoard {
   issues: (BoardIssue & { description: string })[];
   neighbors: IssueRef[];
 }
+
 export interface ClosedIssue extends IssueRef {
   labels: BoardLabel[];
 }
+
 function issueEndpoint(bot: string, id: string) {
   return `/api/bots/${encodeURIComponent(bot)}/issues/${encodeURIComponent(id)}`;
 }
+
 export function getIssue(bot: string, id: string, signal: AbortSignal) {
   return requestJson<IssueDetail>(
     issueEndpoint(bot, id),
@@ -181,9 +205,11 @@ export function getIssue(bot: string, id: string, signal: AbortSignal) {
     { signal, timeoutMs: SLOW_LINK_TIMEOUT_MS },
   );
 }
+
 export function deleteIssue(bot: string, id: string) {
   return requestJson<null>(issueEndpoint(bot, id), {}, { method: "DELETE" });
 }
+
 export function getClosedIssues(
   bot: string,
   cursor: string | null,

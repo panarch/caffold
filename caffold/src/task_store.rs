@@ -17,6 +17,7 @@ mod bot_issue;
 mod bot_issue_edge;
 mod bot_issue_label;
 mod bot_label;
+mod bot_list;
 mod bot_schedule;
 mod bot_schedule_run;
 mod bot_task_subscription;
@@ -33,10 +34,11 @@ mod push_vapid_key;
 mod schema_migration;
 
 pub(crate) use bot_box::BotBox;
-pub(crate) use bot_issue::BotIssue;
+pub(crate) use bot_issue::{BotIssue, IssuePlacement};
 pub(crate) use bot_issue_edge::BotIssueEdge;
 pub(crate) use bot_issue_label::BotIssueLabel;
 pub(crate) use bot_label::BotLabel;
+pub(crate) use bot_list::{BotList, ListBounds};
 pub(crate) use bot_schedule::BotSchedule;
 pub(crate) use bot_schedule_run::BotScheduleRun;
 pub(crate) use managed_bot::ManagedBot;
@@ -319,6 +321,53 @@ impl TaskStoreTables<'_> {
         match self {
             Self::Memory(glue) => bot_box::list(glue, bot),
             Self::Redb(glue) => bot_box::list(glue, bot),
+        }
+    }
+
+    pub(crate) fn insert_lists(&mut self, rows: &[BotList]) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_list::insert(glue, rows),
+            Self::Redb(glue) => bot_list::insert(glue, rows),
+        }
+    }
+
+    pub(crate) fn remove_bot_lists(&mut self, bot: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_list::remove_bot(glue, bot),
+            Self::Redb(glue) => bot_list::remove_bot(glue, bot),
+        }
+    }
+
+    pub(crate) fn delete_list(&mut self, id: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_list::delete(glue, id),
+            Self::Redb(glue) => bot_list::delete(glue, id),
+        }
+    }
+
+    pub(crate) fn update_list(&mut self, row: &BotList) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_list::update(glue, row),
+            Self::Redb(glue) => bot_list::update(glue, row),
+        }
+    }
+
+    pub(crate) fn bot_lists(&mut self, bot: &str) -> Result<Vec<BotList>> {
+        match self {
+            Self::Memory(glue) => bot_list::list(glue, bot),
+            Self::Redb(glue) => bot_list::list(glue, bot),
+        }
+    }
+
+    pub(crate) fn set_issue_position(
+        &mut self,
+        id: &str,
+        list: &str,
+        position: usize,
+    ) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_issue::set_position(glue, id, list, position),
+            Self::Redb(glue) => bot_issue::set_position(glue, id, list, position),
         }
     }
 

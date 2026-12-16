@@ -14,36 +14,61 @@ pub(crate) enum BoardCall {
     Issues(Vec<String>),
     Closed(Option<String>),
     Create(Vec<NewIssue>),
-    Edit(Vec<EditIssue>),
+    Update(BoardUpdate),
+    CreateLists(Vec<NewList>),
+    DeleteLists(Vec<String>),
     CreateBoxes(Vec<NewBox>),
-    EditBoxes(Vec<EditBox>),
     DeleteBoxes(Vec<String>),
-    Reopen(Vec<Placement>),
+    Reopen(Vec<ReopenIssue>),
     Close(Vec<String>),
-    SetEdges(Vec<Edge>),
-    RemoveEdges(Vec<Edge>),
     CreateLabels(Vec<NewLabel>),
-    EditLabels(Vec<EditLabel>),
     DeleteLabels(Vec<String>),
     Link(Vec<Link>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct NewIssue {
     pub title: String,
-    pub row: i32,
-    pub column: i32,
     #[serde(default)]
     pub description: String,
     #[serde(default)]
     pub label_ids: Vec<String>,
     pub task_id: Option<String>,
-    pub box_id: Option<String>,
+    #[serde(flatten)]
+    pub target: IssueTarget,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReopenIssue {
+    pub issue_id: String,
+    #[serde(flatten)]
+    pub target: IssueTarget,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(
+    untagged,
+    rename_all_fields = "camelCase",
+    deny_unknown_fields,
+    expecting = "Supply integer row and column with optional boxId, or listId with optional zero-based listPosition."
+)]
+pub(crate) enum IssueTarget {
+    Card {
+        row: i32,
+        column: i32,
+        #[serde(default, deserialize_with = "nullable")]
+        box_id: Option<Option<String>>,
+    },
+    List {
+        list_id: String,
+        list_position: Option<usize>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct EditIssue {
     pub issue_id: String,
     pub title: Option<String>,
@@ -51,18 +76,26 @@ pub(crate) struct EditIssue {
     pub label_ids: Option<Vec<String>>,
     #[serde(default, deserialize_with = "nullable")]
     pub task_id: Option<Option<String>>,
-    #[serde(default, deserialize_with = "nullable")]
-    pub box_id: Option<Option<String>>,
-    pub row: Option<i32>,
-    pub column: Option<i32>,
+    #[serde(flatten)]
+    pub placement: PlacementEdit,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct Placement {
-    pub issue_id: String,
-    pub row: Option<i32>,
-    pub column: Option<i32>,
+#[serde(
+    untagged,
+    rename_all_fields = "camelCase",
+    deny_unknown_fields,
+    expecting = "Check integer row and column, string boxId or listId, and zero-based integer listPosition."
+)]
+pub(crate) enum PlacementEdit {
+    Move(IssueTarget),
+    Reorder {
+        list_position: usize,
+    },
+    Current {
+        #[serde(default, deserialize_with = "nullable")]
+        box_id: Option<Option<String>>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -111,35 +144,82 @@ pub(crate) struct Link {
     pub issue_id: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct NewList {
+    pub name: String,
+    pub color: String,
+    pub position: Option<i64>,
+    pub row: i32,
+    pub column: i32,
+    pub row_span: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct EditList {
+    pub list_id: String,
+    pub name: Option<String>,
+    pub color: Option<String>,
+    pub position: Option<i64>,
+    pub row: Option<i32>,
+    pub column: Option<i32>,
+    pub row_span: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct BoardUpdate {
+    pub issues: Vec<EditIssue>,
+    pub lists: Vec<EditList>,
+    pub boxes: Vec<EditBox>,
+    pub labels: Vec<EditLabel>,
+    pub set_edges: Vec<Edge>,
+    pub remove_edges: Vec<Edge>,
+}
+
 // Missing preserves the old reference. Explicit null removes it.
 fn nullable<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<String>>, D::Error> {
     Option::<String>::deserialize(d).map(Some)
 }
 
 type BatchParser = fn(&[Value]) -> Result<BoardCall, String>;
+
 struct Tool {
     name: &'static str,
     help: &'static str,
+    batch: Batch,
+    parse: BatchParser,
+}
+
+struct Batch {
     key: &'static str,
     required: &'static [&'static str],
     optional: &'static [&'static str],
-    parse: BatchParser,
 }
+
 const TOOLS: &[Tool] = &[
     Tool {
         name: "get_board",
-        help: "Read this bot's open issues, directed edges, all labels, all boxes (including empty ones) with paths and linked Tasks and remaining schedules. Use get_issues for descriptions and closed neighbors.",
-        key: "",
-        required: &[],
-        optional: &[],
+        help: "Read this bot's open issues, directed edges, all labels, all boxes and lists \
+            (including empty ones), list membership and order with paths and linked Tasks \
+            and remaining schedules. Use get_issues for descriptions and closed \
+            neighbors.",
+        batch: Batch {
+            key: "",
+            required: &[],
+            optional: &[],
+        },
         parse: |_| Ok(BoardCall::Board),
     },
     Tool {
         name: "list_closed_issues",
-        help: "Read this bot's latest 20 closed issues. Use nextCursor as cursor for older issues.",
-        key: "cursor",
-        required: &[],
-        optional: &[],
+        help: "Read this bot's latest 20 closed issues. Use nextCursor as cursor for older \
+            issues.",
+        batch: Batch {
+            key: "cursor",
+            required: &[],
+            optional: &[],
+        },
         parse: |a| {
             Ok(BoardCall::Closed(
                 a.first().and_then(Value::as_str).map(str::to_owned),
@@ -148,178 +228,261 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "get_issues",
-        help: "Read open or closed issues in order, including Markdown and incoming and outgoing connections.",
-        key: "issueIds",
-        required: &[],
-        optional: &[],
+        help: "Read open or closed issues in order, including Markdown and incoming and \
+            outgoing connections.",
+        batch: Batch {
+            key: "issueIds",
+            required: &[],
+            optional: &[],
+        },
         parse: |a| items(a).map(BoardCall::Issues),
     },
     Tool {
         name: "create_issues",
-        help: "Create issues in free cells. Row increases down, column right from (0,0). Negative coordinates are allowed. Description is Markdown. Optional boxId assigns one box. A linked regular Task is independent of subscriptions.",
-        key: "issues",
-        required: &["title", "row", "column"],
-        optional: &["description", "labelIds", "taskId", "boxId"],
+        help: "Create issues with row and column or listId and optional final zero-based \
+            listPosition (default append). Row increases down, column right from (0,0). \
+            Negative coordinates are allowed. Description is Markdown. Optional boxId \
+            assigns one box. A linked regular Task is independent of subscriptions.",
+        batch: Batch {
+            key: "issues",
+            required: &["title"],
+            optional: &[
+                "description",
+                "labelIds",
+                "taskId",
+                "boxId",
+                "row",
+                "column",
+                "listId",
+                "listPosition",
+            ],
+        },
         parse: |a| items(a).map(BoardCall::Create),
     },
     Tool {
-        name: "update_issues",
-        help: "Edit supplied fields only. Set boxId to assign a box or null to leave it. Supply row and column together to move open issues. Final cells must be free, swaps are allowed. Clear with description \"\", taskId null or labelIds [].",
+        name: "close_issues",
+        help: "Close open issues. Clear their cells, boxes and lists and compact list order \
+            and retain connections, Tasks and schedules.",
+        batch: Batch {
+            key: "issueIds",
+            required: &[],
+            optional: &[],
+        },
+        parse: |a| items(a).map(BoardCall::Close),
+    },
+    Tool {
+        name: "reopen_issues",
+        help: "Reopen each issue with a new row and column (optional boxId), or listId and \
+            optional final zero-based listPosition.",
+        batch: Batch {
+            key: "issues",
+            required: &["issueId"],
+            optional: &["row", "column", "boxId", "listId", "listPosition"],
+        },
+        parse: |a| items(a).map(BoardCall::Reopen),
+    },
+    Tool {
+        name: "create_labels",
+        help: "Define labels shared by issues and connections. Omit position to append.",
+        batch: Batch {
+            key: "labels",
+            required: &["name", "color"],
+            optional: &["position"],
+        },
+        parse: |a| items(a).map(BoardCall::CreateLabels),
+    },
+    Tool {
+        name: "delete_labels",
+        help: "Delete labels and clear their uses. Keep the issues and connections.",
+        batch: Batch {
+            key: "labelIds",
+            required: &[],
+            optional: &[],
+        },
+        parse: |a| items(a).map(BoardCall::DeleteLabels),
+    },
+    Tool {
+        name: "create_lists",
+        help: "Create ordered lists, including empty ones. Reserve one column from (row, \
+            column) and rowSpan rows (at least two). Position controls menu order only. \
+            Use returned IDs and paths.",
+        batch: Batch {
+            key: "lists",
+            required: &["name", "color", "row", "column", "rowSpan"],
+            optional: &["position"],
+        },
+        parse: |a| items(a).map(BoardCall::CreateLists),
+    },
+    Tool {
+        name: "delete_lists",
+        help: "Delete empty lists only. Move all members out with update_board first.",
+        batch: Batch {
+            key: "listIds",
+            required: &[],
+            optional: &[],
+        },
+        parse: |a| items(a).map(BoardCall::DeleteLists),
+    },
+    Tool {
+        name: "create_boxes",
+        help: "Create empty boxes. Omit position to append. Use the returned boxId in \
+            create_issues or update_board, and path for links.",
+        batch: Batch {
+            key: "boxes",
+            required: &["name", "color"],
+            optional: &["position"],
+        },
+        parse: |a| items(a).map(BoardCall::CreateBoxes),
+    },
+    Tool {
+        name: "delete_boxes",
+        help: "Delete boxes and clear membership on their issues. Keep the issues and \
+            connections.",
+        batch: Batch {
+            key: "boxIds",
+            required: &[],
+            optional: &[],
+        },
+        parse: |a| items(a).map(BoardCall::DeleteBoxes),
+    },
+    Tool {
+        name: "set_schedule_issue_links",
+        help: "Link remaining schedules to an issue or pass null to unlink. Timing and \
+            delivery stay unchanged.",
+        batch: Batch {
+            key: "links",
+            required: &["scheduleId", "issueId"],
+            optional: &[],
+        },
+        parse: |a| items(a).map(BoardCall::Link),
+    },
+];
+
+const UPDATE: &str = "update_board";
+const EDITS: &[Batch] = &[
+    Batch {
         key: "issues",
         required: &["issueId"],
         optional: &[
             "title",
             "description",
-            "labelIds",
             "taskId",
+            "labelIds",
             "boxId",
             "row",
             "column",
+            "listId",
+            "listPosition",
         ],
-        parse: |a| items(a).map(BoardCall::Edit),
     },
-    Tool {
-        name: "close_issues",
-        help: "Close open issues. Free their cells and retain connections, Tasks and schedules.",
-        key: "issueIds",
-        required: &[],
-        optional: &[],
-        parse: |a| items(a).map(BoardCall::Close),
+    Batch {
+        key: "lists",
+        required: &["listId"],
+        optional: &["name", "color", "position", "row", "column", "rowSpan"],
     },
-    Tool {
-        name: "reopen_issues",
-        help: "Reopen closed issues at their previous cells or specify both row and column.",
-        key: "issues",
-        required: &["issueId"],
-        optional: &["row", "column"],
-        parse: |a| items(a).map(BoardCall::Reopen),
-    },
-    Tool {
-        name: "set_issue_edges",
-        help: "Connect different issues in the specified direction. For an existing connection supply a new labelId or null to clear.",
-        key: "edges",
-        required: &["sourceIssueId", "targetIssueId"],
-        optional: &["labelId"],
-        parse: |a| items(a).map(BoardCall::SetEdges),
-    },
-    Tool {
-        name: "remove_issue_edges",
-        help: "Remove only these directed connections.",
-        key: "edges",
-        required: &["sourceIssueId", "targetIssueId"],
-        optional: &[],
-        parse: |a| items(a).map(BoardCall::RemoveEdges),
-    },
-    Tool {
-        name: "create_labels",
-        help: "Define labels shared by issues and connections. Omit position to append.",
-        key: "labels",
-        required: &["name", "color"],
-        optional: &["position"],
-        parse: |a| items(a).map(BoardCall::CreateLabels),
-    },
-    Tool {
-        name: "update_labels",
-        help: "Rename, recolor or reorder labels everywhere. Lower positions come first.",
-        key: "labels",
-        required: &["labelId"],
-        optional: &["name", "color", "position"],
-        parse: |a| items(a).map(BoardCall::EditLabels),
-    },
-    Tool {
-        name: "delete_labels",
-        help: "Delete labels and clear their uses. Keep the issues and connections.",
-        key: "labelIds",
-        required: &[],
-        optional: &[],
-        parse: |a| items(a).map(BoardCall::DeleteLabels),
-    },
-    Tool {
-        name: "create_boxes",
-        help: "Create empty boxes. Omit position to append. Use the returned boxId in create_issues or update_issues, and path for links.",
-        key: "boxes",
-        required: &["name", "color"],
-        optional: &["position"],
-        parse: |a| items(a).map(BoardCall::CreateBoxes),
-    },
-    Tool {
-        name: "update_boxes",
-        help: "Change a box name, color or list position without moving its issues.",
+    Batch {
         key: "boxes",
         required: &["boxId"],
         optional: &["name", "color", "position"],
-        parse: |a| items(a).map(BoardCall::EditBoxes),
     },
-    Tool {
-        name: "delete_boxes",
-        help: "Delete boxes and clear membership on all their open and closed issues. Keep the issues and connections.",
-        key: "boxIds",
-        required: &[],
-        optional: &[],
-        parse: |a| items(a).map(BoardCall::DeleteBoxes),
+    Batch {
+        key: "labels",
+        required: &["labelId"],
+        optional: &["name", "color", "position"],
     },
-    Tool {
-        name: "set_schedule_issue_links",
-        help: "Link remaining schedules to an issue or pass null to unlink. Timing and delivery stay unchanged.",
-        key: "links",
-        required: &["scheduleId", "issueId"],
+    Batch {
+        key: "setEdges",
+        required: &["sourceIssueId", "targetIssueId"],
+        optional: &["labelId"],
+    },
+    Batch {
+        key: "removeEdges",
+        required: &["sourceIssueId", "targetIssueId"],
         optional: &[],
-        parse: |a| items(a).map(BoardCall::Link),
     },
 ];
 
 pub(super) fn definitions() -> impl Iterator<Item = Value> {
-    TOOLS.iter().map(Tool::definition)
+    const HELP: &str = "Atomically edit one or more nonempty arrays. Use row and column together for \
+        a cell, or listId for a list (clears box). listPosition is a final zero-based \
+        slot, omitted arrivals append. Swaps are allowed. Omitted fields stay \
+        unchanged. Clear with description \"\", taskId or boxId null, labelIds []. \
+        Existing directed edges require labelId (null clears it).";
+
+    TOOLS
+        .iter()
+        .map(|t| definition(t.name, t.help, std::slice::from_ref(&t.batch)))
+        .chain(std::iter::once_with(|| definition(UPDATE, HELP, EDITS)))
 }
+
 pub(super) fn contains(name: &str) -> bool {
-    TOOLS.iter().any(|t| t.name == name)
+    name == UPDATE || TOOLS.iter().any(|t| t.name == name)
 }
+
 pub(super) fn parse(name: &str, args: &Value) -> Option<Result<BoardCall, String>> {
+    if name == UPDATE {
+        return Some(parse_update(args).map(BoardCall::Update));
+    }
     TOOLS.iter().find(|t| t.name == name).map(|t| t.call(args))
 }
 
-impl Tool {
-    fn definition(&self) -> Value {
-        let string = json!({"type":"string","minLength":1});
-        let mut schema =
-            json!({"type":"object","properties":{},"required":[],"additionalProperties":false});
-        match self.key {
-            "" => {}
-            "cursor" => schema["properties"]["cursor"] = string,
-            key => {
-                let mut item = string.clone();
-                if !self.required.is_empty() {
-                    item = json!({"type":"object","properties":{},"required":self.required,"additionalProperties":false});
-                    for &field in self.required.iter().chain(self.optional) {
-                        item["properties"][field] = match field {
-                            "row" | "column" => {
-                                json!({"type":"integer","minimum":i32::MIN,"maximum":i32::MAX})
-                            }
-                            "position" => json!({"type":"integer"}),
-                            "color" => json!({"type":"string","enum":COLORS}),
-                            "labelIds" => json!({"type":"array","items":string,"uniqueItems":true}),
-                            "description" => json!({"type":"string"}),
-                            _ if self.nullable(field) => {
-                                json!({"type":["string","null"],"minLength":1})
-                            }
-                            _ => string.clone(),
-                        };
-                    }
-                }
-                schema["properties"][key] = json!({"type":"array","items":item,"minItems":1});
-                schema["required"] = json!([key]);
-            }
+fn parse_update(args: &Value) -> Result<BoardUpdate, String> {
+    let obj = args
+        .as_object()
+        .filter(|o| !o.is_empty())
+        .ok_or("Supply at least one nonempty array.")?;
+
+    let mut update = BoardUpdate::default();
+    for (key, value) in obj {
+        let batch = EDITS
+            .iter()
+            .find(|b| b.key == key)
+            .ok_or_else(|| format!("Unknown update_board field {key}."))?;
+        let values = value
+            .as_array()
+            .filter(|a| !a.is_empty())
+            .ok_or_else(|| format!("Supply one or more {key}."))?;
+        batch.validate(values, true)?;
+
+        let context = |err: String| format!("{key} {err}");
+        match key.as_str() {
+            "issues" => update.issues = items(values).map_err(context)?,
+            "lists" => update.lists = items(values).map_err(context)?,
+            "boxes" => update.boxes = items(values).map_err(context)?,
+            "labels" => update.labels = items(values).map_err(context)?,
+            "setEdges" => update.set_edges = items(values).map_err(context)?,
+            "removeEdges" => update.remove_edges = items(values).map_err(context)?,
+            _ => unreachable!(),
         }
-        json!({"name":self.name,"description":self.help,"inputSchema":schema})
+    }
+    Ok(update)
+}
+
+fn definition(name: &str, help: &str, batches: &[Batch]) -> Value {
+    let mut schema = json!({
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+    });
+    if name == UPDATE {
+        schema["minProperties"] = json!(1);
     }
 
-    fn nullable(&self, field: &str) -> bool {
-        matches!(
-            (self.key, field),
-            ("links", "issueId") | ("edges", "labelId") | ("issues", "taskId" | "boxId")
-        )
+    for batch in batches {
+        if batch.key.is_empty() {
+            continue;
+        }
+        schema["properties"][batch.key] = batch.schema();
+        if name != UPDATE && batch.key != "cursor" {
+            schema["required"] = json!([batch.key]);
+        }
     }
 
+    json!({"name":name,"description":help,"inputSchema":schema})
+}
+
+impl Tool {
     fn call(&self, args: &Value) -> Result<BoardCall, String> {
         let empty = serde_json::Map::new();
         let obj = if args.is_null() {
@@ -329,11 +492,12 @@ impl Tool {
         };
         if let Some(key) = obj
             .keys()
-            .find(|k| self.key.is_empty() || k.as_str() != self.key)
+            .find(|k| self.batch.key.is_empty() || k.as_str() != self.batch.key)
         {
             return Err(format!("{} does not accept {key}.", self.name));
         }
-        let values = match self.key {
+
+        let values = match self.batch.key {
             "" => &[][..],
             "cursor" => match obj.get("cursor") {
                 None => &[],
@@ -349,6 +513,55 @@ impl Tool {
                 .ok_or_else(|| format!("Supply one or more {key}."))?
                 .as_slice(),
         };
+        self.batch.validate(values, false)?;
+        (self.parse)(values)
+    }
+}
+
+impl Batch {
+    fn schema(&self) -> Value {
+        let string = json!({"type":"string","minLength":1});
+        if self.key == "cursor" {
+            return string;
+        }
+
+        let mut item = string.clone();
+        if !self.required.is_empty() {
+            item = json!({
+                "type": "object",
+                "properties": {},
+                "required": self.required,
+                "additionalProperties": false
+            });
+            for &field in self.required.iter().chain(self.optional) {
+                item["properties"][field] = match field {
+                    "row" | "column" => {
+                        json!({"type":"integer","minimum":i32::MIN,"maximum":i32::MAX})
+                    }
+                    "rowSpan" => json!({"type":"integer","minimum":2}),
+                    "listPosition" => json!({"type":"integer","minimum":0}),
+                    "position" => json!({"type":"integer"}),
+                    "color" => json!({"type":"string","enum":COLORS}),
+                    "labelIds" => json!({"type":"array","items":string,"uniqueItems":true}),
+                    "description" => json!({"type":"string"}),
+                    _ if self.nullable(field) => {
+                        json!({"type":["string","null"],"minLength":1})
+                    }
+                    _ => string.clone(),
+                };
+            }
+        }
+        json!({"type":"array","items":item,"minItems":1})
+    }
+
+    fn nullable(&self, field: &str) -> bool {
+        matches!(
+            (self.key, field),
+            ("links", "issueId") | ("setEdges", "labelId") | ("issues", "taskId" | "boxId")
+        )
+    }
+
+    fn validate(&self, values: &[Value], edit: bool) -> Result<(), String> {
         let mut targets = HashSet::new();
         for (i, v) in values.iter().enumerate() {
             let err = |why: &str| format!("{} item {}: {why}", self.key, i + 1);
@@ -360,6 +573,7 @@ impl Tool {
                 }
                 continue;
             }
+
             let fields = v.as_object().ok_or_else(|| err("Expected an object."))?;
             for key in self.required {
                 if !fields.contains_key(*key) {
@@ -377,6 +591,7 @@ impl Tool {
                     return Err(err(&format!("Invalid {key}.")));
                 }
             }
+
             if let Some(ids) = v["labelIds"].as_array() {
                 let mut seen = HashSet::new();
                 if ids.iter().any(|id| {
@@ -392,16 +607,35 @@ impl Tool {
             if fields.contains_key("row") != fields.contains_key("column") {
                 return Err(err("Supply row and column together."));
             }
-            if self.name.starts_with("update_") && fields.len() < 2 {
+
+            if self.key == "issues" {
+                let cell = fields.contains_key("row");
+                let list = fields.contains_key("listId");
+                let position = fields.contains_key("listPosition");
+                if !edit && !cell && !list {
+                    return Err(err("Supply row and column or listId."));
+                }
+                if (list || position) && (cell || fields.contains_key("boxId")) {
+                    return Err(err("Choose either a cell with optional boxId or a list."));
+                }
+                if v["listPosition"].as_i64().is_some_and(|p| p < 0) {
+                    return Err(err("listPosition starts at zero."));
+                }
+            }
+            if v["rowSpan"].as_i64().is_some_and(|n| n < 2) {
+                return Err(err("rowSpan must be at least 2."));
+            }
+            if edit && fields.len() < 2 {
                 return Err(err("Supply changes."));
             }
+
             let id = self.required[0];
             if id.ends_with("Id") && !targets.insert((v[id].as_str(), v["targetIssueId"].as_str()))
             {
                 return Err(err("Duplicate target."));
             }
         }
-        (self.parse)(values)
+        Ok(())
     }
 }
 
@@ -416,11 +650,56 @@ fn items<T: serde::de::DeserializeOwned>(values: &[Value]) -> Result<Vec<T>, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn shapes_and_partial_edits_are_checked_before_dispatch() {
-        assert_eq!(definitions().count(), 16);
+        assert_eq!(definitions().count(), 14);
         assert!(parse("move_issues", &json!({})).is_none());
+        for old in [
+            "update_issues",
+            "update_boxes",
+            "update_labels",
+            "set_issue_edges",
+            "remove_issue_edges",
+        ] {
+            assert!(!contains(old));
+            assert!(parse(old, &json!({})).is_none());
+        }
+
         for (name, args) in [
+            ("update_board", json!({})),
+            ("update_board", json!({"lists":[]})),
+            (
+                "update_board",
+                json!({"lists":[{"listId":"l","rowSpan":1}]}),
+            ),
+            ("update_board", json!({"lists":[{"listId":"l","row":1}]})),
+            (
+                "update_board",
+                json!({"issues":[{"issueId":"i","listId":null}]}),
+            ),
+            (
+                "update_board",
+                json!({"issues":[{"issueId":"i","listPosition":null}]}),
+            ),
+            (
+                "update_board",
+                json!({"issues":[{"issueId":"i","listPosition":-1}]}),
+            ),
+            (
+                "update_board",
+                json!({"issues":[{"issueId":"i","listId":"l","boxId":null}]}),
+            ),
+            (
+                "update_board",
+                json!({"issues":[{"issueId":"i","listId":"l","row":1,"column":1}]}),
+            ),
+            (
+                "update_board",
+                json!({"lists":[{"listId":"l","position":false}]}),
+            ),
+            ("update_board", json!({"botId":"elsewhere"})),
+            ("reopen_issues", json!({"issues":[{"issueId":"i"}]})),
             ("get_board", json!({"botId":"other"})),
             ("get_board", json!([])),
             ("create_boxes", json!({"boxes":[]})),
@@ -432,19 +711,19 @@ mod tests {
                 "create_boxes",
                 json!({"boxes":[{"name":"Review","color":"bad"}]}),
             ),
-            ("update_boxes", json!({"boxes":[{"boxId":"a"}]})),
+            ("update_board", json!({"boxes":[{"boxId":"a"}]})),
             (
-                "update_boxes",
+                "update_board",
                 json!({"boxes":[{"boxId":"a","name":"b"},{"boxId":"a","position":1}]}),
             ),
             ("delete_boxes", json!({"boxIds":["a","a"]})),
-            ("update_issues", json!({"issues":[{"issueId":"a","row":0}]})),
+            ("update_board", json!({"issues":[{"issueId":"a","row":0}]})),
             (
-                "update_issues",
+                "update_board",
                 json!({"issues":[{"issueId":"a","column":0}]}),
             ),
             (
-                "update_issues",
+                "update_board",
                 json!({"issues":[{"issueId":"a","boxId":" " }]}),
             ),
             ("list_closed_issues", json!({"cursor":""})),
@@ -455,17 +734,17 @@ mod tests {
                 json!({"issues":[{"title":"  ","row":1,"column":0}]}),
             ),
             (
-                "update_issues",
+                "update_board",
                 json!({"issues":[{"issueId":"a","row":0.5,"column":1}]}),
             ),
             ("reopen_issues", json!({"issues":[{"issueId":"a","row":1}]})),
-            ("update_issues", json!({"issues":[{"issueId":"a"}]})),
+            ("update_board", json!({"issues":[{"issueId":"a"}]})),
             (
-                "update_issues",
+                "update_board",
                 json!({"issues":[{"issueId":"a","labelIds":["a","a"]}]}),
             ),
             (
-                "update_issues",
+                "update_board",
                 json!({"issues":[{"issueId":"a","title":null}]}),
             ),
             (
@@ -477,18 +756,18 @@ mod tests {
                 json!({"links":[{"scheduleId":"a"}]}),
             ),
             (
-                "remove_issue_edges",
-                json!({"edges":[{"sourceIssueId":"a","targetIssueId":"b","labelId":"x"}]}),
+                "update_board",
+                json!({"removeEdges":[{"sourceIssueId":"a","targetIssueId":"b","labelId":"x"}]}),
             ),
             (
-                "set_issue_edges",
-                json!({"edges":[{"sourceIssueId":"a","targetIssueId":"b"},{"sourceIssueId":"a","targetIssueId":"b"}]}),
+                "update_board",
+                json!({"setEdges":[{"sourceIssueId":"a","targetIssueId":"b"},{"sourceIssueId":"a","targetIssueId":"b"}]}),
             ),
         ] {
             assert!(parse(name, &args).unwrap().is_err(), "{name} {args}");
         }
-        let BoardCall::Edit(edits) = parse(
-            "update_issues",
+        let BoardCall::Update(BoardUpdate { issues: edits, .. }) = parse(
+            "update_board",
             &json!({"issues":[{"issueId":"x","taskId":null},{"issueId":"y","description":""}]}),
         )
         .unwrap()
@@ -500,9 +779,25 @@ mod tests {
     }
 
     #[test]
+    fn malformed_destinations_cannot_fall_back_to_a_title_only_edit() {
+        let member = json!({"issues":[{"issueId":"i","title":"X","listId":false}]});
+        assert!(parse("update_board", &member).unwrap().is_err());
+
+        let slot = json!({"issues":[{"issueId":"i","title":"X","listPosition":"0"}]});
+        let error = parse("update_board", &slot).unwrap().unwrap_err();
+        assert!(error.contains("listPosition"), "{error}");
+
+        let card = json!({"issues":[{"issueId":"i","title":"X","row":0,"column":2147483648_i64}]});
+        assert!(parse("update_board", &card).unwrap().is_err());
+
+        let boxed = json!({"issues":[{"issueId":"i","title":"X","boxId":42}]});
+        assert!(parse("update_board", &boxed).unwrap().is_err());
+    }
+
+    #[test]
     fn issue_edits_distinguish_moving_assigning_and_leaving_a_box() {
-        let BoardCall::Edit(edits) = parse(
-            "update_issues",
+        let BoardCall::Update(BoardUpdate { issues: edits, .. }) = parse(
+            "update_board",
             &json!({"issues":[
                 {"issueId":"a","row":0,"column":1},
                 {"issueId":"b","boxId":"review"},
@@ -514,10 +809,22 @@ mod tests {
             panic!()
         };
         assert_eq!(
-            (edits[0].row, edits[0].column, &edits[0].box_id),
-            (Some(0), Some(1), &None)
+            edits[0].placement,
+            PlacementEdit::Move(IssueTarget::Card {
+                row: 0,
+                column: 1,
+                box_id: None,
+            })
         );
-        assert_eq!(edits[1].box_id, Some(Some("review".into())));
-        assert_eq!(edits[2].box_id, Some(None));
+        assert_eq!(
+            edits[1].placement,
+            PlacementEdit::Current {
+                box_id: Some(Some("review".into()))
+            }
+        );
+        assert_eq!(
+            edits[2].placement,
+            PlacementEdit::Current { box_id: Some(None) }
+        );
     }
 }

@@ -122,3 +122,19 @@ test("viewport storage is local to each bot and access failures are harmless", (
   saveView("b", v);
   assert.equal(savedView("b"), null);
 });
+
+test("lists reserve one column with a minimum row height even without any cards", () => {
+  const list = { listId: "l", row: -2, column: 2, rowSpan: 2 };
+
+  const empty = place([], [list]);
+  assert.deepEqual(empty.lists.get("l"), { x: 660, y: -424, width: 232, height: 364 });
+
+  const mixed = place([card("a", -2, 0, 156), card("b", -1, 0, 50)], [list]);
+  assert.deepEqual(mixed.lists.get("l"), { x: 660, y: -460, width: 232, height: 400 });
+  assert.equal(mixed.boxes.get("b").y, -192);
+
+  const distant = place([], [{ ...list, row: -100000000, rowSpan: 100000001 }], 20);
+  assert.deepEqual(distant.lists.get("l"), {
+    x: 657, y: -19200000050, width: 238, height: 19200000185,
+  });
+});

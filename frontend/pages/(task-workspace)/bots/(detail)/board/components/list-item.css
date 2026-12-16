@@ -1,0 +1,46 @@
+:host {
+  display: grid;
+  position: relative;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--interface-space-3);
+  padding: 0.75rem 1rem;
+}
+
+strong {
+  overflow-wrap: anywhere;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--interface-space-2);
+}
+
+.connection {
+  display: grid;
+  grid-template-columns: var(--interface-icon-size) minmax(0, 1fr) var(
+      --interface-icon-size
+    );
+  align-items: center;
+  gap: var(--interface-space-3);
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  line-height: 1.125rem;
+}
+
+.small {
+  width: var(--interface-icon-size);
+  height: var(--interface-icon-size);
+}
+
+.connection bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schedule bdi {
+  grid-column: 2 / -1;
+}

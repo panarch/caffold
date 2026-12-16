@@ -62,8 +62,11 @@ const BOT_GUIDE: &str = concat!(
     "At (row 0, column 0), rows increase down and columns right. Use negative numbers above or to the left. ",
     "An issue can belong to one box. Boxes frame their open members and may overlap. Check boxId, ",
     "keep members together and leave titles visible. To move a group, apply the same row and column ",
-    "offset to each open member in one update_issues call. Use directed connections and cite returned ",
-    "issue and box paths as Markdown links. Keep edge labels short. ",
+    "offset to each open member in one update_board call. Use directed connections and cite returned ",
+    "issue, list and box paths as Markdown links. Keep edge labels short. ",
+    "For a queue, create_lists reserves one column and rowSpan rows (at least two). ",
+    "Place issues in a list with listId instead of coordinates or a box. listPosition is the final zero-based slot. ",
+    "Use update_board to move and edit together. Closing clears placement. Reopen with a new cell or list. ",
     "Linking a Task never subscribes you to it. ",
     "Use list_schedules before creating a requested schedule or repeating an interrupted call. ",
     "Honor the requested time zone and confirm the first run. A Caffold schedule-prompt contains ",
@@ -226,22 +229,20 @@ mod tests {
     fn a_bot_only_discovers_its_own_self_tools_alongside_the_shared_ones() {
         let tasks = caffold_mcp_tools();
         let bots = bot_tools(&tasks);
-        assert_eq!(tasks.len() + 25, bots.len());
+        assert_eq!(tasks.len() + 23, bots.len());
         for name in [
             "get_board",
             "get_issues",
             "list_closed_issues",
             "create_issues",
-            "update_issues",
+            "update_board",
             "create_boxes",
-            "update_boxes",
+            "create_lists",
+            "delete_lists",
             "delete_boxes",
             "close_issues",
             "reopen_issues",
-            "set_issue_edges",
-            "remove_issue_edges",
             "create_labels",
-            "update_labels",
             "delete_labels",
             "set_schedule_issue_links",
             "create_schedule",

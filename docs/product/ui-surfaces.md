@@ -111,9 +111,15 @@ in it as they were.
 available width. Open the floating conversation to ask the Bot to arrange
 issues or change connections. Select a card to read its description, open
 a Task or follow a connection or schedule within the same dialog. The
-toolbar lists closed issues and labels and offers zoom, fit and return
+toolbar lists closed issues, labels, boxes and lists and offers zoom, fit and return
 to origin. Only a closed issue can be permanently deleted. Confirmation
 removes its connections and leaves the linked Tasks and schedules intact.
+
+A list is one card wide. Titles and labels wrap, and each linked task
+or schedule takes one line. Select the list title to fit the list or
+use the footer to read every issue at normal size. Closing an issue opened
+from the full list returns to the selected row. Connections involving list
+members remain available in issue details.
 
 The minimap in the upper left shows the open issues and outlines the
 visible area. Select a point to center the board there or drag the outline

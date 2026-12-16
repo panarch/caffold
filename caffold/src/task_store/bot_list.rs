@@ -1,0 +1,222 @@
+use super::{Result, TaskStoreError};
+use gluesql::{
+    FromGlueRow, ToGlueRow,
+    core::{
+        data::Value,
+        query_builder::{Execute, col, table, text, value},
+        store::{GStore, GStoreMut, Planner},
+    },
+    prelude::{Glue, SelectResultExt},
+};
+
+const TABLE: &str = "bot_lists";
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BotList {
+    pub list_id: String,
+    #[serde(skip)]
+    pub bot_id: String,
+    pub name: String,
+    pub color: String,
+    #[serde(flatten)]
+    pub bounds: ListBounds,
+    pub position: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ListBounds {
+    row: i32,
+    column: i32,
+    row_span: i64,
+}
+
+impl ListBounds {
+    pub(crate) fn new(row: i32, column: i32, row_span: i64) -> Option<Self> {
+        // Compare before adding. Even the exclusive end of a valid list may exceed i32::MAX.
+        let available = i64::from(i32::MAX) - i64::from(row) + 1;
+        (2..=available).contains(&row_span).then_some(Self {
+            row,
+            column,
+            row_span,
+        })
+    }
+
+    pub(crate) fn row(self) -> i32 {
+        self.row
+    }
+
+    pub(crate) fn column(self) -> i32 {
+        self.column
+    }
+
+    pub(crate) fn row_span(self) -> i64 {
+        self.row_span
+    }
+}
+
+pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) -> Result<()> {
+    table(TABLE)
+        .create_table_if_not_exists()
+        .add_column("list_id TEXT PRIMARY KEY")
+        .add_column("bot_id TEXT NOT NULL")
+        .add_column("name TEXT NOT NULL")
+        .add_column("color TEXT NOT NULL")
+        .add_column("row_index INTEGER NOT NULL")
+        .add_column("column_index INTEGER NOT NULL")
+        .add_column("row_span INTEGER NOT NULL")
+        .add_column("position INTEGER NOT NULL")
+        .execute(glue)?;
+    Ok(())
+}
+
+pub(super) fn insert<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    rows: &[BotList],
+) -> Result<()> {
+    if !rows.is_empty() {
+        let rows = rows.iter().map(BotListRow::from).collect::<Vec<_>>();
+        table(TABLE).insert().values_from(&rows)?.execute(glue)?;
+    }
+    Ok(())
+}
+
+pub(super) fn remove_bot<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    bot: &str,
+) -> Result<()> {
+    table(TABLE)
+        .delete()
+        .filter(col("bot_id").eq(text(bot.to_owned())))
+        .execute(glue)?;
+    Ok(())
+}
+
+pub(super) fn delete<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>, id: &str) -> Result<()> {
+    table(TABLE)
+        .delete()
+        .filter(col("list_id").eq(text(id.to_owned())))
+        .execute(glue)?;
+    Ok(())
+}
+
+pub(super) fn update<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    list: &BotList,
+) -> Result<()> {
+    let row = BotListRow::from(list);
+    table(TABLE)
+        .update()
+        .filter(col("list_id").eq(text(row.list_id)))
+        .set("name", text(row.name))
+        .set("color", text(row.color))
+        .set("row_index", value(Value::I64(row.row_index)))
+        .set("column_index", value(Value::I64(row.column_index)))
+        .set("row_span", value(Value::I64(row.row_span)))
+        .set("position", value(Value::I64(row.position)))
+        .execute(glue)?;
+    Ok(())
+}
+
+pub(super) fn list<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    bot: &str,
+) -> Result<Vec<BotList>> {
+    table(TABLE)
+        .select()
+        .filter(col("bot_id").eq(text(bot.to_owned())))
+        .order_by(vec![col("position").asc(), col("list_id").asc()])
+        .execute(glue)
+        .rows_as::<BotListRow>()?
+        .into_iter()
+        .map(BotList::try_from)
+        .collect()
+}
+
+#[derive(FromGlueRow, ToGlueRow)]
+struct BotListRow {
+    list_id: String,
+    bot_id: String,
+    name: String,
+    color: String,
+    row_index: i64,
+    column_index: i64,
+    row_span: i64,
+    position: i64,
+}
+
+impl From<&BotList> for BotListRow {
+    fn from(list: &BotList) -> Self {
+        Self {
+            list_id: list.list_id.clone(),
+            bot_id: list.bot_id.clone(),
+            name: list.name.clone(),
+            color: list.color.clone(),
+            row_index: i64::from(list.bounds.row),
+            column_index: i64::from(list.bounds.column),
+            row_span: list.bounds.row_span,
+            position: list.position,
+        }
+    }
+}
+
+impl TryFrom<BotListRow> for BotList {
+    type Error = TaskStoreError;
+
+    fn try_from(row: BotListRow) -> Result<Self> {
+        let invalid = || TaskStoreError::InvalidRow("bot_lists bounds");
+        let top = i32::try_from(row.row_index).map_err(|_| invalid())?;
+        let column = i32::try_from(row.column_index).map_err(|_| invalid())?;
+        let bounds = ListBounds::new(top, column, row.row_span).ok_or_else(invalid)?;
+
+        Ok(Self {
+            list_id: row.list_id,
+            bot_id: row.bot_id,
+            name: row.name,
+            color: row.color,
+            bounds,
+            position: row.position,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gluesql::prelude::MemoryStorage;
+
+    #[test]
+    fn stored_lists_must_fit_the_signed_grid_including_their_last_cell() {
+        let mut glue = Glue::new(MemoryStorage::default());
+        create_table(&mut glue).unwrap();
+
+        glue.execute(
+            "INSERT INTO bot_lists VALUES ('l', 'b', 'QA', 'gray', -2147483648, 2147483647, 4294967296, 0)"
+        ).unwrap();
+        let lists = list(&mut glue, "b").unwrap();
+        assert_eq!(lists[0].bounds.row(), i32::MIN);
+        assert_eq!(lists[0].bounds.column(), i32::MAX);
+        assert_eq!(lists[0].bounds.row_span(), 4294967296);
+
+        glue.execute("UPDATE bot_lists SET row_span = 4294967297")
+            .unwrap();
+        assert!(matches!(
+            list(&mut glue, "b"),
+            Err(TaskStoreError::InvalidRow("bot_lists bounds"))
+        ));
+
+        glue.execute("UPDATE bot_lists SET row_span = 1").unwrap();
+        assert!(matches!(
+            list(&mut glue, "b"),
+            Err(TaskStoreError::InvalidRow("bot_lists bounds"))
+        ));
+
+        glue.execute("UPDATE bot_lists SET row_span = 2, column_index = 2147483648")
+            .unwrap();
+        assert!(matches!(
+            list(&mut glue, "b"),
+            Err(TaskStoreError::InvalidRow("bot_lists bounds"))
+        ));
+    }
+}

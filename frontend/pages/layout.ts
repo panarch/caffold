@@ -1048,7 +1048,7 @@ export class CaffoldAppShell extends CaffoldElement {
 
 function routeNamesListItem(route: ParsedRoute) {
   if (route.kind === "bots" && route.board)
-    return Boolean(route.issue || route.box);
+    return Boolean(route.issue || route.list || route.box);
   return route.kind === "notes"
     ? Boolean(route.noteId)
     : routeTarget(route) === "review-file";

@@ -71,7 +71,11 @@ Ask the Bot “Put the release checks we discussed on the board and show
 what needs to happen before we publish.” Open **Board** and use the
 floating conversation to ask for changes. Try “Group the mobile checks
 in a box and send me the link.” If all its issues are closed, the link
-shows the box in **Labels and boxes**.
+shows the box in **Labels, boxes and lists**.
+
+For a longer queue, try “Put the checks in a list in review order.”
+Select **View all** at the bottom to read the full list at normal size.
+When reopening an issue, tell the Bot where to put it.
 
 Linking a Task to an issue
 leaves its subscription unchanged. To stop a linked schedule, ask the

@@ -6,7 +6,12 @@ import {
   ActionHints,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
-import { type BotBoard, type BotScheduleList, getIssue } from "#app/api.js";
+import {
+  type BotBoard,
+  type BotScheduleList,
+  getIssue,
+  taskResponseError,
+} from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import { message } from "#app/localization.js";
@@ -38,9 +43,11 @@ export class CaffoldBotBoard extends CaffoldElement {
     scopedStyle(actionIcon, ".icon"),
     styles,
   ];
+
   @property({ attribute: false }) accessor botId = "";
   @property({ attribute: false }) accessor live!: WorkspaceLiveUpdates;
   @property({ attribute: false }) accessor issue = "";
+  @property({ attribute: false }) accessor list = "";
   @property({ attribute: false }) accessor box = "";
   @property({ attribute: false }) accessor navigation: symbol | undefined =
     undefined;
@@ -52,6 +59,7 @@ export class CaffoldBotBoard extends CaffoldElement {
   @state() private accessor zoom = 1;
   @state() private accessor selected: ViewPreset | "" = "";
   @state() private accessor failed = false;
+  @state() private accessor lookupFailed = false;
   @state() private accessor missing: BoardTarget["kind"] | null = null;
   @state() private accessor jump: BoardTarget | null = null;
   @state() private accessor minimap = true;
@@ -103,6 +111,7 @@ export class CaffoldBotBoard extends CaffoldElement {
     if (
       changed.has("botId") ||
       changed.has("issue") ||
+      changed.has("list") ||
       changed.has("box") ||
       changed.has("navigation")
     ) {
@@ -111,6 +120,7 @@ export class CaffoldBotBoard extends CaffoldElement {
       this.tools.value?.close();
       this.missing = null;
       if (this.issue) this.pending = { kind: "issue", id: this.issue };
+      else if (this.list) this.pending = { kind: "list", id: this.list };
       else if (this.box) this.pending = { kind: "box", id: this.box };
       this.resolveLink();
     }
@@ -150,7 +160,19 @@ export class CaffoldBotBoard extends CaffoldElement {
   private resolveLink() {
     const target = this.pending;
     if (!target || !this.current || !this.data) return;
+
     const { id } = target;
+
+    if (target.kind === "list") {
+      if (this.dialog.value?.showing) return;
+      if (this.data.lists.some((l) => l.listId === id)) this.jump = target;
+      else {
+        this.cancelJump();
+        this.missing = "list";
+      }
+      return;
+    }
+
     if (target.kind === "box") {
       if (this.dialog.value?.showing) return;
       if (!this.data.boxes.some((b) => b.boxId === id)) {
@@ -164,15 +186,18 @@ export class CaffoldBotBoard extends CaffoldElement {
       }
       return;
     }
+
     if (this.data.issues.some((i) => i.issueId === id)) {
       this.lookup?.abort();
       this.lookup = undefined;
+      this.lookupFailed = false;
       this.jump = target;
       return;
     }
     this.jump = null;
-    if (!this.lookup) void this.checkClosed(id);
+    if (!this.lookup && !this.lookupFailed) void this.checkClosed(id);
   }
+
   private async showEmptyBox(target: BoardTarget) {
     await this.updateComplete;
     if (this.pending !== target || this.jump || !this.current) return;
@@ -195,42 +220,72 @@ export class CaffoldBotBoard extends CaffoldElement {
         this.cancelJump();
         this.dialog.value?.open(id, undefined, detail);
       } else this.jump = this.pending;
-    } catch {
-      if (this.lookup === request) this.notFound();
+    } catch (error) {
+      if (this.lookup !== request) return;
+      this.lookup = undefined;
+      if (taskResponseError(error).status === 404) this.notFound();
+      else this.lookupFailed = true;
     }
   }
+
   private readonly cancelJump = () => {
     this.lookup?.abort();
     this.lookup = undefined;
+    this.lookupFailed = false;
     this.pending = null;
     this.jump = null;
   };
+
   private readonly notFound = () => {
     this.cancelJump();
     this.missing = "issue";
   };
+
   private readonly locate = (id: string) => {
     this.cancelJump();
     this.missing = null;
-    this.pending = { kind: "issue", id };
+    this.pending = { kind: "issue", id, locateOnly: true };
     this.resolveLink();
   };
-  private readonly locateBox = (id: string) => {
+
+  private readonly showList = (id: string, opener: HTMLElement) => {
+    this.cancelJump();
+    this.missing = null;
+    this.dialog.value?.openList(
+      id,
+      opener,
+      this.graph.value?.listFallback(opener),
+    );
+  };
+
+  private readonly locateBox = (id: string) => this.findLayer("box", id);
+
+  private readonly locateList = (id: string) => this.findLayer("list", id);
+
+  private findLayer(kind: "list" | "box", id: string) {
     this.cancelJump();
     this.missing = null;
     this.tools.value?.close();
     this.dialog.value?.dismiss();
-    this.pending = { kind: "box", id };
+    this.pending = { kind, id };
     this.resolveLink();
-  };
+  }
+
   private readonly select = (id: string, opener: HTMLElement) => {
     this.cancelJump();
     this.missing = null;
-    this.dialog.value?.open(id, opener);
+    this.dialog.value?.open(
+      id,
+      opener,
+      undefined,
+      this.graph.value?.listFallback(opener),
+    );
   };
+
   private readonly removed = () => {
     this.tools.value?.refresh();
   };
+
   private readonly zoomChanged = (zoom: number, selected: ViewPreset | "") => {
     this.zoom = zoom;
     this.selected = selected;
@@ -247,7 +302,8 @@ export class CaffoldBotBoard extends CaffoldElement {
 
   private get hasGraph() {
     return Boolean(
-      this.data?.issues.length && (this.schedules || this.schedulesFailed),
+      (this.data?.issues.length || this.data?.lists.length) &&
+        (this.schedules || this.schedulesFailed),
     );
   }
 
@@ -260,6 +316,8 @@ export class CaffoldBotBoard extends CaffoldElement {
       /* The choice still applies to this board. */
     }
   }
+
+  private readonly focusTools = () => this.tools.value?.focusLayers();
 
   private focusMapButton() {
     this.tools.value?.focusMinimap();
@@ -298,21 +356,111 @@ export class CaffoldBotBoard extends CaffoldElement {
       this.tools.value?.actionHintScope(pull),
     );
   }
+
   keyboardNavigationContexts(scopeId: string) {
     return mergeKeyboardNavigationContexts(
       this.dialog.value?.keyboardNavigationContexts() ?? [],
       this.tools.value?.keyboardNavigationContexts(scopeId) ?? [],
     );
   }
+
   scrollSurfaceScope() {
     return this.graph.value?.scrollSurfaceScope();
   }
+
+  override render() {
+    return html`
+      <caffold-board-tools
+        ${drawn(this.tools)}
+        .data=${this.data}
+        .botId=${this.botId}
+        .minimap=${this.hasGraph && !this.suspended ? this.minimap : null}
+        .zoom=${this.zoom}
+        .selected=${this.selected}
+        .adjust=${this.adjust}
+        .locateBox=${this.locateBox}
+        .locateList=${this.locateList}
+        .select=${this.select}
+        @caffold:minimap-toggle=${this.toggleMap}
+        @caffold:minimap-pan=${this.pan}
+        @keydown=${this.dismissMap}
+      ></caffold-board-tools>
+      <div class="alerts">
+        ${this.failed ? this.notice(false) : nothing}
+        ${this.schedulesFailed ? this.notice(true) : nothing}
+        ${this.lookupFailed ? this.lookupNotice() : nothing}
+        ${
+          this.missing
+            ? html`<div class="notice" role="status">${message(this.missingCopy)}</div>`
+            : nothing
+        }
+      </div>
+      ${this.canvas()}
+      <caffold-issue-dialog
+        ${drawn(this.dialog)}
+        @close=${this.resolveLink}
+        .botId=${this.botId}
+        .schedules=${this.schedules?.schedules ?? []}
+        .blockedTitle=${this.blockedTitle}
+        .locate=${this.locate}
+        .board=${this.data}
+        .locateBox=${this.locateBox}
+        .locateList=${this.locateList}
+        .missing=${this.notFound}
+        .removed=${this.removed}
+      ></caffold-issue-dialog>
+    `;
+  }
+
+  private get missingCopy() {
+    if (this.missing === "list") return copy.missingList;
+    if (this.missing === "box") return copy.missingBox;
+    return copy.missing;
+  }
+
+  private lookupNotice() {
+    const label = message(copy.retry);
+
+    return html`
+      <div class="notice" role="alert">
+        ${message(copy.unavailable)}
+        <button
+          class="retry"
+          type="button"
+          ${this.hints.button({
+            id: "issue:retry",
+            label,
+            action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+          })}
+          @click=${() => {
+            this.lookupFailed = false;
+            this.resolveLink();
+          }}
+        >${inlineIcon("RefreshCw", "", "icon")}${label}</button>
+      </div>
+    `;
+  }
+
   private notice(schedule: boolean) {
     const retry = message(copy.retry);
-    return html`<div class="notice" role="alert">${message(schedule ? copy.scheduleError : copy.unavailable)}
-     <button class="retry" type="button" ${this.hints.button({ id: schedule ? "schedule:retry" : "board:retry", label: retry, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })}
-      @click=${() => this.retry(schedule)}>${inlineIcon("RefreshCw", "", "icon")}${retry}</button></div>`;
+
+    return html`
+      <div class="notice" role="alert">
+        ${message(schedule ? copy.scheduleError : copy.unavailable)}
+        <button
+          class="retry"
+          type="button"
+          ${this.hints.button({
+            id: schedule ? "schedule:retry" : "board:retry",
+            label: retry,
+            action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+          })}
+          @click=${() => this.retry(schedule)}
+        >${inlineIcon("RefreshCw", "", "icon")}${retry}</button>
+      </div>
+    `;
   }
+
   private retry(schedule: boolean) {
     if (schedule) {
       this.dispatchEvent(
@@ -329,31 +477,42 @@ export class CaffoldBotBoard extends CaffoldElement {
 
   private canvas() {
     const data = this.data;
-    if (!data || (data.issues.length && !this.hasGraph)) {
+    if (
+      !data ||
+      ((data.issues.length || data.lists.length) && !this.hasGraph)
+    ) {
       if (this.failed) return nothing;
       return html`<caffold-loading-text>${message(copy.loading)}</caffold-loading-text>`;
     }
-    if (!data.issues.length)
-      return html`<div class="empty" role="status"><strong>${message(copy.empty)}</strong><p>${message(copy.description)}</p><p>${message(copy.example)}</p></div>`;
-    return html`<caffold-issue-graph ${drawn(this.graph)} .data=${data} .jump=${this.jump}
-     .minimap=${this.minimap && !this.suspended}
-     @keydown=${this.dismissMap} @caffold:minimap-start=${this.focusMapButton}
-     .select=${this.select} .locateBox=${this.locateBox} .zoomChanged=${this.zoomChanged} .cancelJump=${this.cancelJump} .arrived=${this.cancelJump}
-     .schedules=${this.schedules?.schedules ?? this.noSchedules}></caffold-issue-graph>`;
-  }
 
-  override render() {
-    return html`<caffold-board-tools ${drawn(this.tools)} .data=${this.data} .botId=${this.botId}
-      .minimap=${this.hasGraph && !this.suspended ? this.minimap : null}
-      @caffold:minimap-toggle=${this.toggleMap} @caffold:minimap-pan=${this.pan} @keydown=${this.dismissMap}
-      .zoom=${this.zoom} .selected=${this.selected} .adjust=${this.adjust} .locateBox=${this.locateBox} .select=${this.select}></caffold-board-tools>
-     <div class="alerts">
-       ${this.failed ? this.notice(false) : nothing}
-       ${this.schedulesFailed ? this.notice(true) : nothing}
-       ${this.missing ? html`<div class="notice" role="status">${message(this.missing === "box" ? copy.missingBox : copy.missing)}</div>` : nothing}
-     </div>
-     ${this.canvas()}
-     <caffold-issue-dialog ${drawn(this.dialog)} @close=${this.resolveLink} .botId=${this.botId} .schedules=${this.schedules?.schedules ?? []}
-      .blockedTitle=${this.blockedTitle} .locate=${this.locate} .board=${this.data} .locateBox=${this.locateBox} .missing=${this.notFound} .removed=${this.removed}></caffold-issue-dialog>`;
+    if (!data.issues.length && !data.lists.length) {
+      return html`
+        <div class="empty" role="status">
+          <strong>${message(copy.empty)}</strong>
+          <p>${message(copy.description)}</p>
+          <p>${message(copy.example)}</p>
+        </div>
+      `;
+    }
+
+    return html`
+      <caffold-issue-graph
+        ${drawn(this.graph)}
+        .data=${data}
+        .jump=${this.jump}
+        .minimap=${this.minimap && !this.suspended}
+        @keydown=${this.dismissMap}
+        @caffold:minimap-start=${this.focusMapButton}
+        .select=${this.select}
+        .showList=${this.showList}
+        .focusTools=${this.focusTools}
+        .locateBox=${this.locateBox}
+        .locateList=${this.locateList}
+        .zoomChanged=${this.zoomChanged}
+        .cancelJump=${this.cancelJump}
+        .arrived=${this.cancelJump}
+        .schedules=${this.schedules?.schedules ?? this.noSchedules}
+      ></caffold-issue-graph>
+    `;
   }
 }

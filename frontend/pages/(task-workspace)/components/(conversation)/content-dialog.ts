@@ -67,6 +67,10 @@ export class CaffoldContentDialog extends CaffoldElement {
   @property({ type: Boolean, reflect: true })
   accessor wide = false;
 
+  // A single column of content on a wide screen.
+  @property({ type: Boolean, reflect: true })
+  accessor narrow = false;
+
   // As tall as what it shows, up to the height it has otherwise.
   @property({ type: Boolean, reflect: true, attribute: "fit-content" })
   accessor fitContent = false;

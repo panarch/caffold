@@ -9,6 +9,7 @@ import {
 } from "#app/action-hints.js";
 import {
   type BoardBox,
+  type BoardLabel,
   type BotBoard,
   type ClosedIssue,
   getClosedIssues,
@@ -36,7 +37,7 @@ import {
   step,
   type ViewPreset,
 } from "../geometry.js";
-import { badge, boxColor } from "../presentation.js";
+import { boxColor, labelColors, openIssueCount } from "../presentation.js";
 import { copy } from "./tools.locale.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
@@ -58,6 +59,7 @@ export class CaffoldBoardTools extends CaffoldElement {
     scopedStyle(labelStyle, ".badge"),
     styles,
   ];
+
   @property({ attribute: false }) accessor botId = "";
   @property({ attribute: false }) accessor data: BotBoard | null = null;
   @property({ attribute: false }) accessor minimap: boolean | null = null;
@@ -70,8 +72,9 @@ export class CaffoldBoardTools extends CaffoldElement {
   @property({ attribute: false }) accessor adjust!: (
     value: number | ViewPreset,
   ) => void;
+  @property({ attribute: false }) accessor locateList!: (id: string) => void;
   @property({ attribute: false }) accessor locateBox!: (id: string) => void;
-  @state() private accessor layer: "labels" | "boxes" = "labels";
+  @state() private accessor layer: "labels" | "boxes" | "lists" = "labels";
   private readonly layers = new DrawnRef<CaffoldSegmentedControl>(this);
   private readonly boxRows = new DrawnRefs<HTMLElement>(this);
   private readonly hints = new ActionHints(this);
@@ -214,6 +217,7 @@ export class CaffoldBoardTools extends CaffoldElement {
       choices: [
         { value: "labels", label: message(copy.labels), icon: "Tags" },
         { value: "boxes", label: message(copy.boxes), icon: "Group" },
+        { value: "lists", label: message(copy.lists), icon: "List" },
       ],
     });
     this.presets.value?.setSnapshot({
@@ -244,10 +248,12 @@ export class CaffoldBoardTools extends CaffoldElement {
     }
   }
 
+  private badge(label: BoardLabel) {
+    return html`<span class="badge" style=${labelColors(label.color)}><bdi>${label.name}</bdi></span>`;
+  }
+
   override render() {
-    const count = this.data
-      ? message(copy.count, { count: this.data.issues.length })
-      : "";
+    const count = this.data ? openIssueCount(this.data.issues.length) : "";
     const label = message(copy.minimap);
     return html`<button type="button" class="tool" ${drawn(this.buttons.of("minimap"))}
       ${this.hints.button({ id: "board:minimap", label, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE, when: this.minimap !== null })}
@@ -259,6 +265,10 @@ export class CaffoldBoardTools extends CaffoldElement {
 
   get panelOpen() {
     return this.panel !== null;
+  }
+
+  focusLayers() {
+    this.buttons.get("layers")?.focus({ preventScroll: true });
   }
 
   focusMinimap() {
@@ -307,7 +317,8 @@ export class CaffoldBoardTools extends CaffoldElement {
 
   private tool(id: Panel, icon: string) {
     const label = message(copy[id]);
-    const disabled = id === "zoom" && !this.data?.issues.length;
+    const disabled =
+      id === "zoom" && !this.data?.issues.length && !this.data?.lists.length;
     return html`<button type="button" class="tool" ${drawn(this.buttons.of(id))}
      ${this.hints.button({ id: `board:${id}`, label, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE, when: !disabled })}
      popovertarget=${id} aria-label=${label} title=${label} ?disabled=${disabled}>${inlineIcon(icon, "", "icon")}</button>
@@ -329,13 +340,52 @@ export class CaffoldBoardTools extends CaffoldElement {
     return html`<caffold-segmented-control ${drawn(this.layers)}
       @caffold:segmented-control-intent=${this.chooseLayer}
       ></caffold-segmented-control>
-      ${this.layer === "boxes" ? this.boxList(this.data) : this.labelList(this.data)}`;
+      ${this.layerContent(this.data)}`;
+  }
+
+  private layerContent(data: BotBoard) {
+    if (this.layer === "boxes") return this.boxList(data);
+    if (this.layer === "labels") return this.labelList(data);
+    if (!data.lists.length) return html`<p>${message(copy.noneLists)}</p>`;
+
+    const counts = new Map<string, number>();
+    for (const { listId } of data.issues) {
+      if (listId) counts.set(listId, (counts.get(listId) ?? 0) + 1);
+    }
+
+    return repeat(
+      data.lists,
+      (list) => list.listId,
+      ({ listId, name, color }) => {
+        const count = counts.get(listId) ?? 0;
+
+        return html`
+          <button
+            type="button"
+            class="box-row"
+            ${this.hints.button({
+              id: `list:${listId}`,
+              label: name,
+              action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+              clipRoots: () => [this.panels.get("layers")],
+            })}
+            @click=${() => this.locateList(listId)}
+          >
+            <span class="ink" style=${boxColor(color)}>${inlineIcon("List", "", "icon")}</span>
+            <bdi>${name}</bdi>
+            <span aria-label=${openIssueCount(count)}>${count}</span>
+            ${inlineIcon("ChevronRight", "", "icon")}
+          </button>
+        `;
+      },
+    );
   }
 
   private chooseLayer(e: CustomEvent<SegmentedControlIntentDetail>) {
     e.stopPropagation();
     const { value } = e.detail;
-    if (value === "labels" || value === "boxes") this.layer = value;
+    if (value === "lists" || value === "labels" || value === "boxes")
+      this.layer = value;
   }
 
   async showBox(id: string) {
@@ -369,17 +419,42 @@ export class CaffoldBoardTools extends CaffoldElement {
 
   private boxRow(box: BoardBox, count: number) {
     const { boxId, name } = box;
-    const content = html`<span class="ink" style=${boxColor(box.color)}>${inlineIcon("Group", "", "icon")}</span><bdi>${name}</bdi>`;
-    if (!count)
-      return html`<div class="box-row empty-box" ${drawn(this.boxRows.of(boxId))}>${content}<span>${message(copy.emptyBox)}</span></div>`;
-    return html`<button type="button" class="box-row" ${drawn(this.boxRows.of(boxId))}
-      ${this.hints.button({ id: `box:${boxId}`, label: name, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE, clipRoots: () => [this.panels.get("layers")] })}
-      @click=${() => this.locateBox(boxId)}>${content}<span aria-label=${message(copy.count, { count })}>${count}</span>${inlineIcon("ChevronRight", "", "icon")}</button>`;
+    const content = html`
+      <span class="ink" style=${boxColor(box.color)}>${inlineIcon("Group", "", "icon")}</span>
+      <bdi>${name}</bdi>
+    `;
+
+    if (!count) {
+      return html`
+        <div class="box-row empty-box" ${drawn(this.boxRows.of(boxId))}>
+          ${content}<span>${message(copy.emptyBox)}</span>
+        </div>
+      `;
+    }
+
+    return html`
+      <button
+        type="button"
+        class="box-row"
+        ${drawn(this.boxRows.of(boxId))}
+        ${this.hints.button({
+          id: `box:${boxId}`,
+          label: name,
+          action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+          clipRoots: () => [this.panels.get("layers")],
+        })}
+        @click=${() => this.locateBox(boxId)}
+      >
+        ${content}
+        <span aria-label=${openIssueCount(count)}>${count}</span>
+        ${inlineIcon("ChevronRight", "", "icon")}
+      </button>
+    `;
   }
 
   private labelList(data: BotBoard) {
     if (!data.labels.length) return html`<p>${message(copy.noneLabels)}</p>`;
-    return html`<div class="labels">${data.labels.map(badge)}</div>`;
+    return html`<div class="labels">${data.labels.map(this.badge)}</div>`;
   }
 
   private closedList() {
@@ -395,7 +470,7 @@ export class CaffoldBoardTools extends CaffoldElement {
       ${this.hints.button({ id: `closed:${row.issueId}`, label: row.title, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE, clipRoots: () => [this.panels.get("closed")] })}
       @click=${() => this.openIssue(row.issueId)} aria-haspopup="dialog">
       <bdi>${row.title}</bdi><time dir="ltr" datetime=${row.closedAt ?? ""} aria-label=${age.label}>${age.text}</time>
-      ${row.labels.length ? html`<span class="badges">${row.labels.map(badge)}</span>` : nothing}
+      ${row.labels.length ? html`<span class="badges">${row.labels.map(this.badge)}</span>` : nothing}
      </button>`;
       },
     )}${this.footer(retry)}`;

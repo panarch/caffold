@@ -12,6 +12,7 @@ import {
 import { boxColor } from "#app/pages/(task-workspace)/bots/(detail)/board/presentation.js";
 import type { Wire } from "#app/pages/(task-workspace)/bots/(detail)/board/routing.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
+import type { ListItemGeometry } from "../../list-item.js";
 import {
   destination,
   type Projection,
@@ -22,6 +23,14 @@ import {
 import styles from "./minimap.css.js";
 
 type MapFrame = Box & { boxId: string; color: string };
+export interface MapList extends Box {
+  listId: string;
+  color: string;
+  unit: number;
+  clipHeight: number;
+  rows: (ListItemGeometry & { y: number })[];
+}
+
 export interface MapCard extends Box {
   id: string;
   title: Box;
@@ -45,6 +54,7 @@ export class CaffoldBoardMinimap extends CaffoldElement {
   static override styles = styles;
   private readonly region = new DrawnRef<SVGRectElement>(this);
   private frames: MapFrame[] = [];
+  private lists: MapList[] = [];
   private cards: MapCard[] = [];
   private wires: Wire[] = [];
   private colors = new Map<string, string>();
@@ -64,14 +74,17 @@ export class CaffoldBoardMinimap extends CaffoldElement {
     wires: Wire[],
     colors: Map<string, string>,
     frames: MapFrame[],
+    lists: MapList[],
   ) {
     this.frames = frames;
+    this.lists = lists;
     this.cards = cards;
     this.wires = wires;
     this.colors = colors;
     // The graph's scroll extent also includes an empty origin. A distant
     // origin must not shrink the real content to a dot here.
-    this.content = bounds(cards[0], [
+    this.content = bounds(cards[0] ?? lists[0], [
+      ...lists,
       ...cards,
       ...frames,
       ...wires.flatMap((w) => (w.label ? [w.bounds, w.label] : [w.bounds])),
@@ -149,6 +162,7 @@ export class CaffoldBoardMinimap extends CaffoldElement {
           (w) => w.key,
           (w) => svg`<path d=${w.d} />`,
         )}
+        ${repeat(this.lists, (l) => l.listId, list)}
         ${repeat(this.cards, (c) => c.id, card)}
         ${repeat(
           this.wires,
@@ -219,6 +233,52 @@ export class CaffoldBoardMinimap extends CaffoldElement {
     if (g && surface?.hasPointerCapture(g.id))
       surface.releasePointerCapture(g.id);
   }
+}
+
+function list(list: MapList) {
+  const side = list.unit * 0.75;
+  const top = list.unit * 2.5;
+  const width = list.width - 2 * side;
+  const height = list.height - top - side;
+
+  return svg`
+    <g transform=${`translate(${list.x} ${list.y})`} class="list">
+      <rect
+        class="frame"
+        width=${list.width}
+        height=${list.height}
+        rx="10"
+        style=${boxColor(list.color)}
+      />
+      <rect class="box" x=${side} y=${top} width=${width} height=${height} rx="10"/>
+      <svg x=${side} y=${top} width=${width} height=${list.clipHeight} overflow="hidden">
+        ${list.rows.map((row) => listRow(row, width))}
+      </svg>
+    </g>
+  `;
+}
+
+function listRow(row: MapList["rows"][number], width: number) {
+  const { title, lineHeight, rtl } = row;
+  const lines = Math.round(title.height / lineHeight);
+
+  return svg`
+    <g transform=${`translate(0 ${row.y})`}>
+      ${row.y ? svg`<rect class="divider" x="16" width=${width - 32} height="3"/>` : nothing}
+      ${Array.from({ length: lines }, (_, index) => {
+        const length = Math.min(title.width, index ? 88 : 138);
+        const x = rtl ? title.x + title.width - length : title.x;
+        const y = title.y + (index + 0.5) * lineHeight - 6;
+        return svg`<rect class="bar" x=${x} y=${y} width=${length} height="12" rx="5"/>`;
+      })}
+      ${row.labels.map((label) => pill(label, label.color))}
+      ${row.connections.map((link) => {
+        const x = rtl ? link.x + link.width - 122 : link.x;
+        const y = link.y + link.height / 2 - 4.5;
+        return svg`<rect class="bar" x=${x} y=${y} width="122" height="9" rx="5"/>`;
+      })}
+    </g>
+  `;
 }
 
 function card(c: MapCard) {

@@ -158,6 +158,7 @@ async fn remove(
                 t.remove_bot_issues(&bot_id)?;
                 t.remove_bot_labels(&bot_id)?;
                 t.remove_bot_boxes(&bot_id)?;
+                t.remove_bot_lists(&bot_id)?;
                 let ids = t.schedule_ids(&bot_id)?;
                 t.remove_schedule_runs(&ids)?;
                 t.remove_bot_schedules(&bot_id)?;
@@ -323,7 +324,10 @@ mod tests {
         agent::codex::{CodexThreadClient, CodexThreadError, MockCodexResponse},
         app::tasks::{active_list, test_support::task_state_with_codex_client},
         fs::RootedFs,
-        task_store::{BotSchedule, BotScheduleRun, ManagedTask, RunBy, TaskStore},
+        task_store::{
+            BotBox, BotIssue, BotList, BotSchedule, BotScheduleRun, IssuePlacement, ListBounds,
+            ManagedTask, RunBy, TaskStore,
+        },
     };
     use axum::{body::Body, http::HeaderMap};
     use serde_json::{Value, json};
@@ -555,25 +559,34 @@ mod tests {
                 Ok(())
             })
             .unwrap();
-        let issue = crate::task_store::BotIssue {
+        let issue = BotIssue {
             issue_id: "issue".into(),
             bot_id: bot_id.clone(),
             title: "Plan".into(),
             description: String::new(),
-            row_index: 0,
-            column_index: 0,
-            closed_at: None,
-            box_id: Some("b".into()),
+            placement: IssuePlacement::Card {
+                row: 0,
+                column: 0,
+                box_id: Some("b".into()),
+            },
             task_id: Some("worker".into()),
         };
         state
             .task_store
             .transaction(|t| {
-                t.insert_boxes(&[crate::task_store::BotBox {
+                t.insert_boxes(&[BotBox {
                     box_id: "b".into(),
                     bot_id: bot_id.clone(),
                     name: "Review".into(),
                     color: "blue".into(),
+                    position: 0,
+                }])?;
+                t.insert_lists(&[BotList {
+                    list_id: "l".into(),
+                    bot_id: bot_id.clone(),
+                    name: "QA".into(),
+                    color: "blue".into(),
+                    bounds: ListBounds::new(2, 0, 2).unwrap(),
                     position: 0,
                 }])?;
                 t.insert_issues(&[issue])
@@ -655,6 +668,7 @@ mod tests {
             .read(|t| {
                 assert!(t.issue("issue")?.is_none());
                 assert!(t.bot_boxes(&bot_id)?.is_empty());
+                assert!(t.bot_lists(&bot_id)?.is_empty());
                 assert!(t.schedule("s")?.is_none());
                 assert!(t.schedule_runs(&["s".into()], None, 20)?.is_empty());
                 Ok(())
