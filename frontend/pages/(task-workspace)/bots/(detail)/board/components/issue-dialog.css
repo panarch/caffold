@@ -121,11 +121,14 @@ dl div {
 dl div {
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
 }
+/* The body scrolls the description with the rows after it, so the preview is
+   no scrollport here and its row never shrinks below the Markdown. */
 caffold-markdown-preview {
   --markdown-preview-max-width: 100%;
   overflow: visible;
   padding: 0;
   min-width: 0;
+  min-height: auto;
 }
 .badges {
   display: flex;

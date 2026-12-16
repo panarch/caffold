@@ -574,6 +574,68 @@ test(
 );
 
 test(
+  "a long description stays above the issue's connections and scrolls with them",
+  { tag: ["@desktop", "@phone", "@webkit"] },
+  async ({ page }, info) => {
+    const description = [
+      "## 사용하면서 발견한 점",
+      "",
+      `봇 메모리를 정리한 뒤 노트에서 폴더와 문서가 같은 색이라, 이름이 여럿 섞이면 어느 행을 펼치고 어느 행을 열어 읽을지 한눈에 구별하기 어려웠다. [0.35.0 마이너 릴리즈](${url}?issue=i0) 이후의 독립적인 검토 항목이다.`,
+      "",
+      "## 같은 목록으로 비교할 두 안",
+      "",
+      "- **A · 기존 Lucide에 색상 추가** — [Folder](https://lucide.dev/icons/folder)와 [Folder Open](https://lucide.dev/icons/folder-open)에만 테마별 강조색을 주고 [File Text](https://lucide.dev/icons/file-text)는 중립색으로 둔다. 기존 아이콘의 선과 모양은 유지한다.",
+      "- **B · Pierre Icons의 SVG만 사용** — 마크다운 스트리밍에 쓰는 `@pierre/words`와 같은 Pierre의 [아이콘 모음](https://diffs.com/icons)과 [전용 저장소의 SVG 원본](https://github.com/pierrecomputer/vscode-icons/tree/main/svgs)을 확인했다. `@pierre/vscode-icons`의 `folder-duo.svg`, `folder-open-duo.svg`, `file-text-duo.svg`로 먼저 비교한다. [Trees](https://trees.software/)는 표현 참고용이다. Caffold의 기존 트리 컴포넌트와 조작 방식은 유지한다.",
+      "",
+      "## 확인할 장면",
+      "",
+      "1. 노트에 폴더와 확장자 없는 한글 제목이 함께 있는 화면을 기준으로 현재 모습과 두 안을 나란히 본다. 좁은 화면과 라이트·다크 모드에서 펼침, 선택, 포커스가 잘 구분되는지 확인한다.",
+      "2. 노트는 `frontend/pages/(task-workspace)/notes/tree.ts`에서 제목을 파일명으로 넘긴다. 확장자가 없어도 노트임을 알아볼 수 있게 한다. 실제 파일은 봇 Files와 작업 Review에서 Git 상태색, 링크·잠금 아이콘과 섞이지 않는지 본다.",
+      "3. `frontend/components/file-tree.ts` → `icons.ts`의 기존 아이콘 선택 경로를 기준으로 비교한다. Pierre 안은 필요한 SVG만 포함할 때 테마별 색 적용, [MIT 고지](https://github.com/pierrecomputer/vscode-icons/blob/main/LICENSE.md), 용량과 유지 비용을 확인한다.",
+      "",
+      "먼저 시안을 비교해 색상만으로 충분한지, 아이콘 교체가 더 읽기 쉬운지 함께 결정한다. 구현과 담당 Task는 미정이다.",
+    ].join("\n");
+
+    // Shorter than the description on every screen, so the dialog stops at
+    // its greatest height.
+    await page.setViewportSize({ width: page.viewportSize().width, height: 600 });
+    const board = await visit(page);
+    await page.route("**/api/bots/*/issues/i4", (r) =>
+      r.fulfill({
+        json: {
+          ...graph,
+          issues: [{ ...issues[4], taskId: null, labelIds: [], description }],
+          edges: [{ sourceIssueId: closed[0].issueId, targetIssueId: "i4", labelId: null }],
+          neighbors: [closed[0]],
+        },
+      }),
+    );
+
+    await board.locator('[data-issue="i4"]').click();
+    const body = board.locator("caffold-content-dialog .body");
+    await expect(body.locator("caffold-markdown-preview p").last()).toHaveText(/담당 Task는 미정이다/);
+    const incoming = body.locator("section").filter({ hasText: "들어오는 연결" });
+    await expect(incoming).toBeVisible();
+    // One frame: the dialog is still moving into place as it opens.
+    const gap = await body.evaluate((el) => {
+      const text = el.querySelector("caffold-markdown-preview").shadowRoot.querySelector("article");
+      return el.querySelector("section").getBoundingClientRect().top - text.getBoundingClientRect().bottom;
+    });
+    expect(gap).toBeGreaterThanOrEqual(0);
+
+    await body.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    expect(await body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    const row = incoming.getByRole("button", { name: new RegExp(closed[0].title) });
+    await expect(row).toBeInViewport({ ratio: 1 });
+    await captureReviewScreenshot(page, info, "long-description");
+    await row.click();
+    await expect(body.getByRole("button", { name: "영구 삭제" })).toBeVisible();
+  },
+);
+
+test(
   "the closed issue and its confirmation use the same danger button and cancel returns focus",
   { tag: ["@all-viewports", "@webkit"] },
   async ({ page }) => {
