@@ -1063,12 +1063,34 @@ test("draws a light divider only between two unselected mobile workspace tabs", 
   await installTaskRoutes(page, workspaceTask());
   await page.goto("/");
 
-  const tabs = page.locator(
-    "caffold-task-workspace-navigation button[data-workspace-mode]",
-  );
-  await expect(tabs).toHaveText(["Tasks", "Bots", "Notes", "Settings"]);
-  const dividers = () =>
-    tabs.evaluateAll((buttons) => {
+  const navigation = page.locator("caffold-task-workspace-navigation");
+  const tabs = navigation.getByRole("button");
+  const current = navigation.locator("button[aria-current]");
+  await expect(tabs).toHaveText(["Bots", "Tasks", "Notes", "Settings"]);
+
+  const hidden = { opacity: 0, width: 1, heightRem: 0.875 };
+  const visible = { opacity: 0.72, width: 1, heightRem: 0.875 };
+
+  await expect(current).toHaveText(["Tasks"]);
+  expect(await dividers()).toEqual([null, hidden, hidden, visible]);
+  await captureReviewScreenshot(page, testInfo, "workspace-tabs-tasks");
+
+  await navigation.getByRole("button", { name: "Bots" }).click();
+  await expect(current).toHaveText(["Bots"]);
+  expect(await dividers()).toEqual([null, hidden, visible, visible]);
+  await captureReviewScreenshot(page, testInfo, "workspace-tabs-bots");
+
+  await navigation.getByRole("button", { name: "Notes" }).click();
+  await expect(current).toHaveText(["Notes"]);
+  expect(await dividers()).toEqual([null, visible, hidden, hidden]);
+
+  await navigation.getByRole("button", { name: "Settings" }).click();
+  await expect(current).toHaveText(["Settings"]);
+  expect(await dividers()).toEqual([null, visible, visible, hidden]);
+  await captureReviewScreenshot(page, testInfo, "workspace-tabs-settings");
+
+  function dividers() {
+    return tabs.evaluateAll((buttons) => {
       const rootFontSize = Number.parseFloat(
         getComputedStyle(document.documentElement).fontSize,
       );
@@ -1084,23 +1106,51 @@ test("draws a light divider only between two unselected mobile workspace tabs", 
         };
       });
     });
-  const divider = (opacity) => ({ opacity, width: 1, heightRem: 0.875 });
+  }
+});
 
-  await expect(tabs.nth(0)).toHaveAttribute("aria-current", "");
-  expect(await dividers()).toEqual([null, divider(0), divider(0.72), divider(0.72)]);
-  await captureReviewScreenshot(page, testInfo, "workspace-tabs-tasks");
+test("Tab follows workspace order and Enter keeps focus", { tag: ["@server-steady", "@webkit"] }, async ({
+  page,
+  browserName,
+}) => {
+  await page.goto("/");
+  // macOS WebKit includes buttons in keyboard navigation with Option+Tab.
+  const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  const navigation = page.locator("caffold-task-workspace-navigation");
+  const tasks = navigation.getByRole("button", { name: "Tasks", exact: true });
+  await expect(tasks).toHaveAttribute("aria-current", "");
+  await tasks.focus();
 
-  await tabs.nth(1).click();
-  await expect(tabs.nth(1)).toHaveAttribute("aria-current", "");
-  expect(await dividers()).toEqual([null, divider(0), divider(0), divider(0.72)]);
+  const bots = navigation.getByRole("button", { name: "Bots", exact: true });
+  await page.keyboard.press(`Shift+${tab}`);
+  await expect(bots).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/bots");
+  await expect(bots).toBeFocused();
+  await expect(bots).toHaveAttribute("aria-current", "");
 
-  await tabs.nth(2).click();
-  await expect(tabs.nth(2)).toHaveAttribute("aria-current", "");
-  expect(await dividers()).toEqual([null, divider(0.72), divider(0), divider(0)]);
-  await tabs.nth(3).click();
-  await expect(tabs.nth(3)).toHaveAttribute("aria-current","");
-  expect(await dividers()).toEqual([null, divider(0.72),divider(0.72),divider(0)]);
-  await captureReviewScreenshot(page, testInfo, "workspace-tabs-settings");
+  await page.keyboard.press(tab);
+  await expect(tasks).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/");
+  await expect(tasks).toBeFocused();
+  await expect(tasks).toHaveAttribute("aria-current", "");
+
+  const notes = navigation.getByRole("button", { name: "Notes", exact: true });
+  await page.keyboard.press(tab);
+  await expect(notes).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/notes");
+  await expect(notes).toBeFocused();
+  await expect(notes).toHaveAttribute("aria-current", "");
+
+  const settings = navigation.getByRole("button", { name: "Settings", exact: true });
+  await page.keyboard.press(tab);
+  await expect(settings).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/settings");
+  await expect(settings).toBeFocused();
+  await expect(settings).toHaveAttribute("aria-current", "");
 });
 
 test("floats the same workspace tabs at the bottom left while resizing the pane", { tag: ["@desktop", "@foldable"] }, async ({ page }, testInfo) => {
@@ -1109,8 +1159,9 @@ test("floats the same workspace tabs at the bottom left while resizing the pane"
   const footer = workspace.locator("caffold-task-workspace-navigation");
   const tabs = footer.locator("button[data-workspace-mode]");
   const resizer = workspace.getByRole("separator", { name: "Resize navigation pane" });
-  await expect(tabs).toHaveText(["Tasks", "Bots", "Notes", "Settings"]);
+  await expect(tabs).toHaveText(["Bots", "Tasks", "Notes", "Settings"]);
   await page.evaluate(() => document.fonts.ready);
+
   let naturalWidth;
   for (const key of ["End", "Home", "End"]) {
     await resizer.press(key);
@@ -1129,22 +1180,26 @@ test("floats the same workspace tabs at the bottom left while resizing the pane"
     expect(geometry.roundedSelection).toBe(true);
   }
   await captureReviewScreenshot(page, testInfo, "workspace-floating-tasks");
+
   // Names shorter than the tab's minimum leave it a little wider than tall.
   await setPageDisplayLocale(page, "ko");
-  await expect(tabs).toHaveText(["작업", "봇", "노트", "설정"]);
+  await expect(tabs).toHaveText(["봇", "작업", "노트", "설정"]);
   const korean = await workspaceNavigationGeometry(footer);
   for (const width of korean.buttonWidthsRem) expect(width).toBeCloseTo(3.5, 2);
   expect(Math.min(...korean.buttonWidths)).toBeGreaterThan(Math.max(...korean.buttonHeights));
+
   await setPageDisplayLocale(page, "en");
-  for (const mode of ["notes", "settings"]) {
-    const button = footer.locator(`button[data-workspace-mode="${mode}"]`);
-    await button.focus();
-    await button.press("Enter");
-    await expect(page).toHaveURL(`/${mode}`);
-    await expect(button).toBeFocused();
-    await expect(button).toHaveAttribute("aria-current", "");
-    expect((await footer.boundingBox()).width).toBeCloseTo(naturalWidth, 1);
-  }
+  const notes = footer.getByRole("button", { name: "Notes" });
+  await notes.click();
+  await expect(page).toHaveURL("/notes");
+  await expect(notes).toHaveAttribute("aria-current", "");
+  expect((await footer.boundingBox()).width).toBeCloseTo(naturalWidth, 1);
+
+  const settings = footer.getByRole("button", { name: "Settings" });
+  await settings.click();
+  await expect(page).toHaveURL("/settings");
+  await expect(settings).toHaveAttribute("aria-current", "");
+  expect((await footer.boundingBox()).width).toBeCloseTo(naturalWidth, 1);
   await captureReviewScreenshot(page, testInfo, "workspace-floating-settings");
 });
 
@@ -1371,6 +1426,7 @@ async function workspaceNavigationGeometry(footer) {
   return footer.evaluate((element) => {
     const group = element.shadowRoot.querySelector(".task-workspace-navigation");
     const buttons = [...group.querySelectorAll("button")];
+    const selected = group.querySelector("button[aria-current]");
     const pane = element.parentElement.querySelector(":scope > .task-workspace-master-pane");
     const content = [...pane.children].find((child) => getComputedStyle(child).display !== "none");
     const box = element.getBoundingClientRect();
@@ -1388,7 +1444,7 @@ async function workspaceNavigationGeometry(footer) {
       paneLeft: paneBox.left, paneBottom: paneBox.bottom, paneWidth: pane.clientWidth,
       contentBottom: content.getBoundingClientRect().bottom,
       groupWidth: groupBox.width,
-      roundedSelection: Number.parseFloat(getComputedStyle(buttons[0]).borderRadius) > 0,
+      roundedSelection: Number.parseFloat(getComputedStyle(selected).borderRadius) > 0,
       trailingDivider: getComputedStyle(group, "::after").content,
       buttonWidths: buttonBoxes.map((box) => box.width),
       buttonWidthsRem: buttonBoxes.map((box) => box.width / rootFontSize),

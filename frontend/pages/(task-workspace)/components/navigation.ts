@@ -21,18 +21,18 @@ type WorkspaceMode = "tasks" | "bots" | "notes" | "settings";
 
 const MODES: readonly { mode: WorkspaceMode; label: string; icon: string }[] = [
   {
-    mode: "tasks",
-    get label() {
-      return message(copy.tasks);
-    },
-    icon: "ListTodo",
-  },
-  {
     mode: "bots",
     get label() {
       return message(copy.bots);
     },
     icon: "Bot",
+  },
+  {
+    mode: "tasks",
+    get label() {
+      return message(copy.tasks);
+    },
+    icon: "ListTodo",
   },
   {
     mode: "notes",
@@ -51,7 +51,7 @@ const MODES: readonly { mode: WorkspaceMode; label: string; icon: string }[] = [
 ];
 
 /**
- * The workspace's Tasks, Bots, Notes, and Settings buttons, with the one shown
+ * The workspace's Bots, Tasks, Notes, and Settings buttons, with the one shown
  * marked current and Settings marked while an update waits.
  */
 @customElement("caffold-task-workspace-navigation")

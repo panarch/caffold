@@ -71,8 +71,8 @@ The return arrow cancels selection and brings back the Note you were reading.
 **Close side by side** returns to the tree and the first Note,
 including when you are choosing a replacement.
 
-**Tasks**, **Notes**, and **Settings** stay at the bottom of the navigation pane.
-Switch away and return to Notes to keep the same pair and reading positions.
+Use the tabs at the bottom of the first Note to switch away. Choose **Notes**
+to return to the same pair and reading positions.
 On a narrow screen, the first Note fills the screen. Widening it brings the
 pair back.
 
