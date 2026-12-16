@@ -741,8 +741,10 @@ A tool call carries the agent's own name for the tool, the MCP server only
 when the agent reports it apart from that name, the input as the agent gave
 it, and what came back in the order the agent reported it: text as text,
 anything else as the JSON it arrived in, and a picture, document, sound, or
-resource's bytes only as the kind they were. A context compaction carries only
-how far it got, the one thing every agent that reports one says about it. A
+resource's bytes only as the kind they were. A call that looked at an image
+file also carries the file's path as the agent reported it. A context
+compaction carries only how far it got, the one thing every agent that
+reports one says about it. A
 wait carries the time the agent asked for and, once it ends, the time it
 lasted between the start and end the agent recorded; that is shorter when the
 wait was cut short, and unknown when the agent recorded no times. Any other
@@ -762,7 +764,12 @@ Codex reports an MCP or dynamic tool call with its arguments, result, and
 duration, and an MCP call with its server. It reports a web search with its
 query, its action (a search, opening a page, or finding text in one), and the
 results it found, but no duration; Caffold shows it as a `web_search` call
-with the query and action as input and each result as JSON. A
+with the query and action as input and each result as JSON. It reports an
+`imageView` item with only the path of the image the agent looked at, and
+only for a view that succeeded: a failed view leaves no item, and the picture
+the agent was given is in neither the item nor the thread's history. Caffold
+shows it as a `view_image` call with the path as its input and as the image
+it looked at; one without a path is other work. A
 `contextCompaction` item is a context compaction, in progress when it starts and
 completed when it ends. A `sleep` item is a wait: its `durationMs` is the time
 asked for, and its `startedAtMs` and `completedAtMs` are when it ran. New input
@@ -1355,8 +1362,9 @@ and item pagination, preserving the turn's preceding messages and tool results.
 
 Items use Caffold's conversation vocabulary: user and assistant messages,
 reasoning, plans, commands with available output and exit code, file-change
-paths, tools with available input/results, generated-image references, other
-work and failures. The projection is not a byte-for-byte transcript export.
+paths, tools with available input/results and the image path a call looked
+at, generated-image references, other work and failures. The projection is
+not a byte-for-byte transcript export.
 Known unreadable Claude records and omitted inline image/binary content produce
 warnings. File-change records contain paths; the receiving agent inspects the
 current files and Git diff for their content. A native read failure is reported

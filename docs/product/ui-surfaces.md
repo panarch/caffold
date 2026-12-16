@@ -593,7 +593,10 @@ with each piece of what came back, in order: text as text, other content as
 JSON, and binary content such as a picture as a note of its kind. The input
 and each text or JSON piece are code blocks named JSON or Plain text, with the
 JSON formatting, Wrap, and Copy of the code blocks in an agent's answer; Copy
-takes the text as shown. A call still
+takes the text as shown. A call that looked at an image file adds a **Current
+image** section below Result: the file as it is when the dialog opens, which
+may no longer be what the agent saw, shown as a prompt's picture is, with the
+same preview. A call still
 running offers View details too; its Result says no result has arrived yet and
 fills in when one does. Finished tool calls that ran one after another fold
 the same way finished commands do, into one **Called N tools** card that never

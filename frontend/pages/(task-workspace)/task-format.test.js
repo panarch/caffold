@@ -215,8 +215,8 @@ test("other work reads by the agent's own name for it", () => {
     text: "Status: inProgress",
     tone: "neutral",
   });
-  assert.deepEqual(otherWorkPresentation({ name: "Viewing an image", status: "failed" }), {
-    label: "Viewing an image",
+  assert.deepEqual(otherWorkPresentation({ name: "Working with a subagent", status: "failed" }), {
+    label: "Working with a subagent",
     text: "Status: failed",
     tone: "danger",
   });

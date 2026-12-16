@@ -365,6 +365,7 @@ mod tests {
                 input: None,
                 result: Vec::new(),
                 duration_ms: None,
+                image_path: None,
             }),
         });
         let (_, later) = state
@@ -388,6 +389,7 @@ mod tests {
                 input: None,
                 result: Vec::new(),
                 duration_ms: None,
+                image_path: None,
             }),
         });
         state.pending_approvals.insert(
@@ -429,6 +431,7 @@ mod tests {
                 input: None,
                 result: Vec::new(),
                 duration_ms: None,
+                image_path: None,
             }),
         });
         let (turn, _) = state
@@ -454,6 +457,7 @@ mod tests {
                 input: None,
                 result: Vec::new(),
                 duration_ms: None,
+                image_path: None,
             }),
         });
 

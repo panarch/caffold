@@ -454,6 +454,8 @@ pub(crate) struct ToolCall {
     /// Empty until the tool answers.
     pub(crate) result: Vec<ToolResultPart>,
     pub(crate) duration_ms: Option<u64>,
+    /// The image file the call looked at, at the path the agent reported.
+    pub(crate) image_path: Option<String>,
 }
 
 /// One piece of what a tool returned, in the order the agent reported it.

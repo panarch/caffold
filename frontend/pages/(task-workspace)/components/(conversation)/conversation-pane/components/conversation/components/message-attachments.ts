@@ -49,12 +49,12 @@ interface FetchedPicture {
 }
 
 /**
- * The pictures a message carries, each opening a larger preview.
+ * The pictures a message or a tool call shows, each opening a larger preview.
  *
- * A prompt's images and an image the agent generated are shown the same way,
- * so both messages mount this list and hand it only the pictures to show. The
- * message places the list; `align-end` lines the pictures up on the side a
- * prompt sits on.
+ * A prompt's images, an image the agent generated, and the image a tool call
+ * looked at are shown the same way, so each mounts this list and hands it
+ * only the pictures to show. Each places the list itself; `align-end` lines
+ * the pictures up on the side a prompt sits on.
  *
  * A picture the server holds is fetched in cells once it nears the viewport
  * and drawn from that copy; a picture carried in the message itself is drawn

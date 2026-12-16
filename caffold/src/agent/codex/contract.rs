@@ -7,12 +7,12 @@
 //!
 //! Reading a conversation is the larger half. Codex reports work as one typed
 //! item per capability — a command execution, a file change, a web search —
-//! and eighteen of those exist today. Caffold renders eight of them with a
-//! surface of their own, the two kinds of tool call and web search as
-//! [`ItemKind::ToolCall`], with what the tool was passed and returned, a
-//! context compaction as [`ItemKind::ContextCompaction`], and a sleep as
-//! [`ItemKind::Wait`]; the rest become [`ItemKind::OtherWork`], named after
-//! whatever Codex called them.
+//! and eighteen of those exist today. Caffold renders nine of them with a
+//! surface of their own, the two kinds of tool call, web search, and viewing
+//! an image as [`ItemKind::ToolCall`], with what the tool was passed and
+//! returned, a context compaction as [`ItemKind::ContextCompaction`], and a
+//! sleep as [`ItemKind::Wait`]; the rest become [`ItemKind::OtherWork`], named
+//! after whatever Codex called them.
 //! Nothing is dropped for being unrecognized, so a kind added to app-server
 //! arrives as work Caffold can show rather than as a gap in the conversation.
 //!
@@ -500,6 +500,7 @@ pub(crate) fn conversation_item(
             input: tool_input(item),
             result: mcp_tool_result(item),
             duration_ms: item.get("durationMs").and_then(Value::as_u64),
+            image_path: None,
         }),
         "dynamicToolCall" => ItemKind::ToolCall(ToolCall {
             name: text_field(item, "tool").unwrap_or_else(|| item_type.to_string()),
@@ -507,6 +508,7 @@ pub(crate) fn conversation_item(
             input: tool_input(item),
             result: dynamic_tool_result(item),
             duration_ms: item.get("durationMs").and_then(Value::as_u64),
+            image_path: None,
         }),
         "webSearch" => ItemKind::ToolCall(ToolCall {
             name: "web_search".to_string(),
@@ -517,6 +519,17 @@ pub(crate) fn conversation_item(
                 .map(ToolResultPart::Json)
                 .collect(),
             duration_ms: None,
+            image_path: None,
+        }),
+        // Codex reports a view only once it has succeeded, and never the
+        // picture the agent was given.
+        "imageView" if let Some(path) = text_field(item, "path") => ItemKind::ToolCall(ToolCall {
+            name: "view_image".to_string(),
+            server: None,
+            input: Some(json!({ "path": path })),
+            result: Vec::new(),
+            duration_ms: None,
+            image_path: Some(path),
         }),
         "contextCompaction" => ItemKind::ContextCompaction,
         "sleep" if let Some(requested_ms) = item.get("durationMs").and_then(Value::as_u64) => {
@@ -1754,14 +1767,14 @@ mod tests {
 
     #[test]
     fn work_that_is_not_a_tool_call_keeps_only_a_name() {
-        let item = json!({ "type": "imageView", "id": "item_1" });
+        let item = json!({ "type": "subAgentActivity", "id": "item_1" });
 
         let decoded = conversation_item(&item, ActivityStatus::Completed).unwrap();
 
         assert_eq!(
             decoded.kind,
             ItemKind::OtherWork {
-                name: "Viewing an image".to_string()
+                name: "Working with a subagent".to_string()
             }
         );
     }
@@ -1802,6 +1815,7 @@ mod tests {
                     ToolResultPart::Json(json!({ "notes": [] })),
                 ],
                 duration_ms: Some(42),
+                image_path: None,
             })
         );
     }
@@ -1966,6 +1980,7 @@ mod tests {
                 input: None,
                 result: Vec::new(),
                 duration_ms: None,
+                image_path: None,
             })
         );
 
@@ -1986,6 +2001,7 @@ mod tests {
                     ToolResultPart::Json(finished["results"][1].clone()),
                 ],
                 duration_ms: None,
+                image_path: None,
             })
         );
 
@@ -2033,6 +2049,66 @@ mod tests {
             assert_eq!(call.input, Some(serde_json::from_str(input).unwrap()));
             assert!(call.result.is_empty());
         }
+    }
+
+    #[tokio::test]
+    async fn an_image_view_is_a_tool_call_naming_the_image_live_and_in_history() {
+        let started: Value = serde_json::from_str(
+            r#"{"type":"imageView","id":"exec-04a60da9-213d-4c07-b451-bbda9cadb462","path":"/tmp/caffold-imageview.0tZHri/cwd/red.png","startedAtMs":1797394175632,"completedAtMs":null}"#,
+        )
+        .unwrap();
+        let finished: Value = serde_json::from_str(
+            r#"{"type":"imageView","id":"exec-04a60da9-213d-4c07-b451-bbda9cadb462","path":"/tmp/caffold-imageview.0tZHri/cwd/red.png","startedAtMs":1797394175632,"completedAtMs":1797394175634}"#,
+        )
+        .unwrap();
+        let live = |method: &'static str, item: Value| async move {
+            let params = json!({
+                "threadId": "thread_1", "turnId": "turn_1",
+                "startedAtMs": 1797394175632_u64, "completedAtMs": 1797394175634_u64,
+                "item": item,
+            });
+            match reported(method, params).await.map(|event| event.kind) {
+                Some(SessionEventKind::ItemChanged { item, .. }) => item,
+                other => panic!("{method} reported {other:?}"),
+            }
+        };
+        let viewing = ItemKind::ToolCall(ToolCall {
+            name: "view_image".to_string(),
+            server: None,
+            input: Some(json!({ "path": "/tmp/caffold-imageview.0tZHri/cwd/red.png" })),
+            result: Vec::new(),
+            duration_ms: None,
+            image_path: Some("/tmp/caffold-imageview.0tZHri/cwd/red.png".to_string()),
+        });
+
+        let running = live("item/started", started).await;
+        assert_eq!(running.status, ActivityStatus::InProgress);
+        assert_eq!(running.kind, viewing);
+
+        let done = live("item/completed", finished.clone()).await;
+        assert_eq!(done.id, "exec-04a60da9-213d-4c07-b451-bbda9cadb462");
+        assert_eq!(done.status, ActivityStatus::Completed);
+        assert_eq!(done.kind, viewing);
+
+        let wire: CodexTurn = serde_json::from_value(json!({
+            "id": "turn_1", "status": "completed", "items": [finished],
+        }))
+        .unwrap();
+        assert_eq!(Turn::from(&wire).items, vec![done]);
+    }
+
+    #[test]
+    fn an_image_view_without_a_path_is_other_work() {
+        let item = json!({ "type": "imageView", "id": "exec-1" });
+
+        let decoded = conversation_item(&item, ActivityStatus::Completed).unwrap();
+
+        assert_eq!(
+            decoded.kind,
+            ItemKind::OtherWork {
+                name: "Viewing an image".to_string()
+            }
+        );
     }
 
     #[test]

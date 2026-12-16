@@ -1,6 +1,7 @@
 // Tool call payloads as the backend sends them for each agent: the agent's own
 // name for the tool, a server only when the agent reports one apart from the
-// name, the input as the agent gave it, and what came back in pieces.
+// name, the input as the agent gave it, what came back in pieces, and the
+// image file a call looked at.
 const longRead = Array.from(
   { length: 40 },
   (_, line) => `${String(line + 1).padStart(4)}\t// line ${line + 1} of conversation.rs`,
@@ -21,6 +22,15 @@ export const TOOL_CALLS = {
       { type: "text", text: '{"noteId":"n-1","contentVersion":1}' },
       { type: "json", value: { noteId: "n-1", contentVersion: 1 } },
     ],
+  },
+  codexImageView: {
+    name: "view_image",
+    server: null,
+    status: "completed",
+    durationMs: null,
+    input: { path: "/tmp/caffold-imageview.0tZHri/cwd/red.png" },
+    result: [],
+    imagePath: "/tmp/caffold-imageview.0tZHri/cwd/red.png",
   },
   claudeMcp: {
     name: "mcp__caffold__create_note",
@@ -150,5 +160,5 @@ export const TOOL_CALLS = {
 };
 
 export const OTHER_WORK = {
-  imageView: { name: "Viewing an image", status: "completed" },
+  subagent: { name: "Working with a subagent", status: "completed" },
 };

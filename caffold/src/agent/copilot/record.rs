@@ -473,6 +473,7 @@ impl Record {
                     input: data.get("arguments").cloned(),
                     result: vec![],
                     duration_ms: None,
+                    image_path: None,
                 })
             }
             "tool.execution_complete" => {

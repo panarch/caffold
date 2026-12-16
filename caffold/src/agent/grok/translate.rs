@@ -210,6 +210,7 @@ fn tool_kind(
         input: input.filter(|input| !input.is_null()).cloned(),
         result: tool_result(raw_output, content),
         duration_ms: None,
+        image_path: None,
     })
 }
 
@@ -659,6 +660,7 @@ mod tests {
                 input: Some(json!({ "name": "x" })),
                 result: Vec::new(),
                 duration_ms: None,
+                image_path: None,
             })
         );
 
@@ -737,6 +739,7 @@ mod tests {
                     "{\"directoryId\":\"d-1\"}".to_string()
                 )],
                 duration_ms: None,
+                image_path: None,
             })
         );
         assert_eq!(failed.status, ActivityStatus::Failed);

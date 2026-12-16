@@ -389,7 +389,7 @@ fn history_item(item: &ConversationItem, warnings: &mut Vec<String>) -> Value {
             json!({ "type": "generated_image", "savedPath": image.saved_path, "revisedPrompt": image.revised_prompt })
         }
         ItemKind::ToolCall(call) => {
-            json!({ "type": "tool_call", "name": call.name, "server": call.server, "input": call.input, "result": call.result.iter().map(|part| tool_result(part, warnings)).collect::<Vec<_>>(), "durationMs": call.duration_ms })
+            json!({ "type": "tool_call", "name": call.name, "server": call.server, "input": call.input, "result": call.result.iter().map(|part| tool_result(part, warnings)).collect::<Vec<_>>(), "durationMs": call.duration_ms, "imagePath": call.image_path })
         }
         ItemKind::ContextCompaction => json!({ "type": "context_compaction" }),
         ItemKind::Wait {
@@ -456,7 +456,7 @@ fn invalid_cursor() -> AgentError {
 mod tests {
     use super::*;
     use crate::agent::codex::{CodexThreadClient, MockCodexResponse};
-    use crate::agent::{ActivityStatus, Turn, TurnOrigin, TurnStatus};
+    use crate::agent::{ActivityStatus, ToolCall, Turn, TurnOrigin, TurnStatus};
 
     #[test]
     fn each_target_driver_names_its_existing_mcp_tool_without_installing_a_reader() {
@@ -779,6 +779,34 @@ mod tests {
         assert_eq!(measured["requestedMs"], 20_000);
         assert_eq!(measured["waitedMs"], 15_723);
         assert!(untimed["waitedMs"].is_null());
+        assert!(warnings.is_empty());
+    }
+
+    #[test]
+    fn an_image_view_reads_back_with_the_image_it_looked_at() {
+        let mut warnings = Vec::new();
+        let value = history_item(
+            &ConversationItem {
+                id: "exec-04a60da9-213d-4c07-b451-bbda9cadb462".into(),
+                observed_at_ms: None,
+                status: ActivityStatus::Completed,
+                kind: ItemKind::ToolCall(ToolCall {
+                    name: "view_image".into(),
+                    server: None,
+                    input: Some(json!({ "path": "/tmp/caffold-imageview.0tZHri/cwd/red.png" })),
+                    result: Vec::new(),
+                    duration_ms: None,
+                    image_path: Some("/tmp/caffold-imageview.0tZHri/cwd/red.png".into()),
+                }),
+            },
+            &mut warnings,
+        );
+        assert_eq!(value["type"], "tool_call");
+        assert_eq!(value["name"], "view_image");
+        assert_eq!(
+            value["imagePath"],
+            "/tmp/caffold-imageview.0tZHri/cwd/red.png"
+        );
         assert!(warnings.is_empty());
     }
 
