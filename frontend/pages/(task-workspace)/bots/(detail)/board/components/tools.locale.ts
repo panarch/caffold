@@ -1,5 +1,19 @@
 import type { Messages } from "#app/localization.js";
 export const copy = {
+  minimap: {
+    en: "Minimap",
+    ko: "미니맵",
+    ja: "ミニマップ",
+    es: "Minimapa",
+    "zh-Hans": "小地图",
+    "zh-Hant": "小地圖",
+    pt: "Minimapa",
+    fr: "Mini-carte",
+    de: "Minikarte",
+    it: "Minimappa",
+    ru: "Мини-карта",
+    ar: "الخريطة المصغّرة",
+  },
   count: {
     en: "Open issues {count}",
     ko: "열린 이슈 {count}개",

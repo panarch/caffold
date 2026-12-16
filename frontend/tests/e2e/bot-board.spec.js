@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { activateActionHintIntoPopover, popoverActionHintDialog } from "./support/action-hints.js";
+import {
+  activateActionHint,
+  activateActionHintIntoPopover,
+  enterActionHints,
+  popoverActionHintDialog,
+} from "./support/action-hints.js";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
 import {
   activeListTask,
@@ -252,7 +257,10 @@ test(
     for (const name of ["자동화", "구독한 작업", "봇 정보"]) {
       expected.push(...(await columns(header.getByRole("button", { name, exact: true }))));
     }
-    expect(await columns(tools.locator("button.tool"))).toEqual(expected);
+    expect(await columns(tools.locator("button.tool[popovertarget]"))).toEqual(expected);
+    await expect(tools.locator("button.tool[aria-pressed=true] + .count")).toBeVisible();
+    await expect(tools.getByRole("button", { name: "미니맵" })).not.toHaveAttribute("popovertarget");
+    await expect(board.locator("caffold-board-minimap .box")).toHaveCount(9);
     await captureReviewScreenshot(page, info, "board");
     await tools.locator('[popovertarget="zoom"]').click();
     const zoom = tools.locator("#zoom");
@@ -356,6 +364,8 @@ test(
     });
     const board = await visit(page, { botId, issues: [], edges: [], tasks: [], labels: [] });
     await expect(board.getByText("열린 이슈가 없습니다.")).toBeVisible();
+    await expect(board.getByRole("button", { name: "미니맵" })).toBeDisabled();
+    await expect(board.locator("caffold-board-minimap")).toHaveCount(0);
     await captureReviewScreenshot(page, info, "empty");
     await publish(page, {
       ...graph,
@@ -373,6 +383,7 @@ test(
     });
     await expect(board.locator(".card")).toBeVisible();
     await expect(board.locator(".card .badge")).toHaveCount(20);
+    await expect(board.locator("caffold-board-minimap .pill")).toHaveCount(20);
     await expect(board.locator(".link")).toHaveCount(1);
     await captureReviewScreenshot(page, info, "long");
     expect(requests).toEqual([]);
@@ -391,7 +402,11 @@ test(
       "ar",
     ]) {
       await setPageDisplayLocale(page, locale);
-      await expect(board.locator(".tool svg")).toHaveCount(3);
+      await expect(board.locator(".tool svg")).toHaveCount(4);
+      const toggle = board.locator(".tool[aria-pressed]");
+      const label = await toggle.getAttribute("aria-label");
+      expect(label).toBeTruthy();
+      await expect(toggle).toHaveAttribute("title", label);
     }
     await captureReviewScreenshot(page, info, "rtl");
   },
@@ -566,6 +581,7 @@ test(
   async ({ page }, info) => {
     const board = await visit(page, graph, "", true);
     await expect(board.getByText(/연결선을 그리지 못했습니다/)).toBeVisible();
+    await expect(board.locator("caffold-board-minimap .box")).toHaveCount(9);
     await board.locator('[data-issue="i4"]').click();
     await expect(board.locator("caffold-content-dialog .body").getByRole("button", { name: /배포 전 통합 검수/ })).toBeVisible();
     await page.keyboard.press("Escape");
@@ -751,7 +767,7 @@ test(
       const expected = [];
       for (const name of ["자동화", "구독한 작업", "봇 정보"])
         expected.push(...(await centers(header.getByRole("button", { name, exact: true }))));
-      expect(await centers(board.locator("button.tool"))).toEqual(expected);
+      expect(await centers(board.locator("button.tool[popovertarget]"))).toEqual(expected);
     }
     await page.emulateMedia({ reducedMotion: "reduce" });
     const swapped = issues.map((i) => (i.issueId === "i4" ? { ...i, row: -3, column: -2 } : i));
@@ -925,4 +941,367 @@ test("a board retry preserves the last graph and ignores the previous channel", 
   await page.evaluate(data => window.__failedBoard.emit("bot-board-snapshot", data), graph);
   await expect(board.getByText("열린 이슈가 없습니다.")).toBeVisible();
   await expect(retry).toBeHidden();
+});
+
+test(
+  "the minimap and its pressed button start on Back's edge and leave a toolbar gap before the count",
+  { tag: "@all-viewports" },
+  async ({ page }, info) => {
+    // Keep Back above the board for both mouse and touch layouts.
+    const phone = info.project.name === "phone";
+    if (!phone) await page.setViewportSize({ width: 844, height: 390 });
+    const board = await visit(page);
+    const map = board.locator("caffold-board-minimap");
+    await expect(map.locator(".view")).toBeVisible();
+
+    const back = page.locator(".task-workspace-back");
+    const face = (button) => {
+      const box = button.getBoundingClientRect();
+      const surface = getComputedStyle(button, "::before");
+      return {
+        left: box.left + parseFloat(surface.left),
+        right: box.right - parseFloat(surface.right),
+      };
+    };
+    const start = phone ? (await back.locator("svg").boundingBox()).x : (await back.evaluate(face)).left;
+    const toggle = board.getByRole("button", { name: "미니맵" });
+    const pressed = await toggle.evaluate(face);
+    expect(pressed.left).toBeCloseTo(start, 1);
+    expect((await map.boundingBox()).x).toBeCloseTo(start, 1);
+
+    const closed = await board.locator('[popovertarget="closed"]').evaluate(face);
+    const labels = await board.locator('[popovertarget="labels"]').evaluate(face);
+    const count = board.locator("caffold-board-tools .count");
+    const before = await count.boundingBox();
+    expect(before.x - pressed.right).toBeCloseTo(labels.left - closed.right, 1);
+
+    await toggle.click();
+    await expect(map).toHaveCount(0);
+    expect(await toggle.evaluate(face)).toEqual(pressed);
+    expect(await count.boundingBox()).toEqual(before);
+  },
+);
+
+test(
+  "the minimap follows the canvas and preserves the original paths and card proportions",
+  { tag: "@all-viewports" },
+  async ({ page }, info) => {
+    const board = await visit(page);
+    const map = board.locator("caffold-board-minimap");
+    await expect(map.locator("path")).toHaveCount(edges.length);
+    const paths = await board
+      .locator(".wire")
+      .evaluateAll((w) => w.map((e) => e.getAttribute("d")));
+    expect(await map.locator("path").evaluateAll((w) => w.map((e) => e.getAttribute("d")))).toEqual(
+      paths,
+    );
+    const card = board.locator(".card").first();
+    const shape = map.locator(".box").first();
+    await expect(shape).toHaveAttribute("width", "208");
+    await expect(shape).toHaveAttribute(
+      "height",
+      String(await card.evaluate((e) => e.offsetHeight)),
+    );
+    const label = card.locator(".badge").first();
+    const pill = map.locator(".pill").first();
+    await expect(pill).toHaveAttribute("width", String(await label.evaluate((e) => e.offsetWidth)));
+    await expect(pill).toHaveCSS("fill", await label.evaluate((e) => getComputedStyle(e).color));
+    await expect(map.locator(".link-row")).toHaveCount(10);
+    await expect(map).toHaveCSS("opacity", "1");
+    await expect(map).toHaveCSS("backdrop-filter", "blur(10px)");
+    await expect(map).toHaveCSS("background-color", "rgba(242, 244, 246, 0.36)");
+    const area = await board.locator(".viewport").boundingBox();
+    const frame = await map.boundingBox();
+    const margin = frame.x - area.x;
+    expect(margin).toBeCloseTo(frame.y - area.y, 1);
+    expect(frame.width).toBe(
+      Math.max(128, Math.min(192, 2 * Math.round(Math.min(area.width / 8, area.height / 4) / 2))),
+    );
+    expect(frame.height / frame.width).toBeGreaterThanOrEqual(0.75);
+    expect(frame.height / frame.width).toBeLessThanOrEqual(1.25);
+    await captureReviewScreenshot(page, info, "minimap");
+    await page.locator("html").evaluate((e) => (e.dataset.theme = "dark"));
+    await expect(map).toHaveCSS("background-color", "rgba(72, 76, 80, 0.36)");
+    await expect(pill).toHaveCSS("fill", await label.evaluate((e) => getComputedStyle(e).color));
+    await captureReviewScreenshot(page, info, "minimap-dark");
+  },
+);
+
+test(
+  "a minimap click recenters and dragging the visible area keeps its grab point at 125%",
+  { tag: ["@desktop", "@phone", "@webkit"] },
+  async ({ page, hasTouch }, info) => {
+    const board = await visit(page);
+    const map = board.locator("caffold-board-minimap");
+    await expect(map.locator(".view")).toBeVisible();
+    await board.locator('[popovertarget="zoom"]').click();
+    const input = board.locator(".percent");
+    await input.fill("125");
+    await input.press("Enter");
+    await page.keyboard.press("Escape");
+    await expect(input).toBeHidden();
+    const key = `caffold:bot-board:${botId}`;
+    const view = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key);
+    const before = await view();
+    expect(before.zoom).toBe(1.25);
+
+    const visible = map.locator(".view");
+    const box = await visible.boundingBox();
+    const x = Math.round(box.x + box.width / 2 - 6);
+    const y = Math.round(box.y + box.height / 2 - 3);
+    const scale = await map
+      .locator(".box")
+      .first()
+      .evaluate((el) => el.getScreenCTM().a);
+    if (hasTouch) {
+      await page.touchscreen.tap(x, y);
+    } else {
+      await page.mouse.click(x, y);
+    }
+    const clicked = await view();
+    expect(clicked.zoom).toBe(1.25);
+    expect(clicked.x).toBeLessThan(before.x);
+    await expect(board.getByRole("dialog")).toHaveCount(0);
+
+    const start = await visible.boundingBox();
+    const grabX = Math.round(start.x + start.width / 3);
+    const grabY = Math.round(start.y + start.height / 3);
+    if (hasTouch) {
+      const client = await page.context().newCDPSession(page);
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: grabX, y: grabY }],
+      });
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: grabX + 18, y: grabY + 8 }],
+      });
+      await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await client.detach();
+    } else {
+      await page.mouse.move(grabX, grabY);
+      await page.mouse.down();
+      await page.mouse.move(grabX + 2, grabY);
+      expect(await view()).toEqual(clicked);
+      await page.mouse.move(grabX + 18, grabY + 8);
+      await page.mouse.up();
+    }
+    const moved = await view();
+    expect(moved.zoom).toBe(1.25);
+    expect((moved.x - clicked.x) * scale).toBeCloseTo(18, 0);
+    expect((moved.y - clicked.y) * scale).toBeCloseTo(8, 0);
+    await expect(board.getByRole("dialog")).toHaveCount(0);
+    await captureReviewScreenshot(page, info, "minimap-moved");
+  },
+);
+
+test("a late scroll from a detached board cannot overwrite the view saved on exit", {
+  tag: ["@server-changes", "@webkit"]
+}, async ({ page }) => {
+  const board = await visit(page);
+  const viewport = board.locator(".viewport");
+  const card = board.locator('[data-issue="i4"]');
+  await expect(card).toBeVisible();
+  const key = `caffold:bot-board:${botId}`;
+  const saved = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key);
+  await viewport.evaluate((el) => el.scrollBy(80, 0));
+  await expect.poll(saved).toMatchObject({ x: 184, zoom: 1 });
+  const view = await saved();
+  const position = await card.boundingBox();
+  const previous = await viewport.elementHandle();
+
+  // Require the exit itself to save the view before a queued scroll arrives.
+  await page.evaluate((key) => localStorage.removeItem(key), key);
+  await publish(page, { ...graph, issues: [], edges: [] });
+  await expect(viewport).toHaveCount(0);
+  expect(await saved()).toEqual(view);
+  await previous.evaluate((el) => el.dispatchEvent(new Event("scroll")));
+  expect(await saved()).toEqual(view);
+
+  await publish(page, graph);
+  await expect(card).toBeVisible();
+  await expect.poll(() => card.boundingBox()).toEqual(position);
+});
+
+test("a connected board saves a scroll to the top left corner", {
+  tag: ["@server-steady", "@webkit"]
+}, async ({ page }) => {
+  const board = await visit(page);
+  await expect(board.locator('[data-issue="i4"]')).toBeVisible();
+  await board.locator(".viewport").evaluate((el) => el.scrollTo(0, 0));
+  const key = `caffold:bot-board:${botId}`;
+  await expect
+    .poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key))
+    .toEqual({ x: -336, y: -192, zoom: 1 });
+});
+
+test("the minimap remembers a choice through empty states and tab switches without overwriting the view", {
+  tag: ["@server-changes", "@webkit"]
+}, async ({ page }) => {
+  const board = await visit(page);
+  const map = board.locator("caffold-board-minimap");
+  const button = board.getByRole("button", { name: "미니맵" });
+  await expect(map.locator(".box")).toHaveCount(9);
+  const key = `caffold:bot-board:${botId}`;
+  const saved = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key);
+  await button.press("ArrowRight");
+  await expect.poll(saved).toMatchObject({ x: 184, zoom: 1 });
+  const view = await saved();
+  await button.press("Space");
+  await expect(map).toHaveCount(0);
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  expect(await saved()).toEqual(view);
+  await publish(page, { ...graph, issues: [], edges: [] });
+  await expect(button).toBeDisabled();
+  await publish(page, graph);
+  await expect(button).toBeEnabled();
+  await expect(map).toHaveCount(0);
+
+  const header = page.locator("caffold-bot-header");
+  await header.getByRole("button", { name: "대화", exact: true }).click();
+  await expect(board).toHaveCount(0);
+  await header.getByRole("button", { name: "보드", exact: true }).click();
+  await page.waitForFunction(() => window.__botBoardSource?.readyState === 1);
+  await publish(page, graph);
+  await expect(button).toBeEnabled();
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await button.press("Enter");
+  await expect(map.locator(".box")).toHaveCount(9);
+  await expect(button).toBeFocused();
+  expect(await saved()).toEqual(view);
+});
+
+test(
+  "the minimap shares the keyboard with board menus and suppresses only the covered card hints",
+  { tag: ["@desktop", "@webkit"] },
+  async ({ page }, info) => {
+    const board = await visit(page);
+    const toggle = board.getByRole("button", { name: "미니맵", exact: true });
+    const map = board.locator("caffold-board-minimap");
+    await expect(map.locator(".box")).toHaveCount(9);
+    await board.locator('[popovertarget="labels"]').press("Enter");
+    await expect(board.locator("#labels")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(board.locator("#labels")).toBeHidden();
+    await expect(map).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(toggle).toBeFocused();
+    await expect(map).toHaveCount(0);
+    await activateActionHint(page, "미니맵");
+    await expect(map.locator(".view")).toBeVisible();
+    const viewport = board.locator(".viewport");
+    const first = board.locator('[data-issue="i0"]');
+    const area = await viewport.boundingBox();
+    const rect = await first.boundingBox();
+    await viewport.evaluate((el, { x, y }) => el.scrollBy(x, y), {
+      x: rect.x - area.x - 30,
+      y: rect.y - area.y - 30,
+    });
+    await expect.poll(async () => Math.round((await first.boundingBox()).x - area.x)).toBe(30);
+    const hints = await enterActionHints(page);
+    await expect(hints.getByLabel(titles[1])).toBeVisible();
+    await expect(hints.getByLabel(titles[0])).toHaveCount(0);
+    await captureReviewScreenshot(page, info, "minimap-hints");
+    await page.keyboard.press("Escape");
+    await expect(map).toBeVisible();
+    await toggle.click();
+    const uncovered = await enterActionHints(page);
+    await expect(uncovered.getByLabel(titles[0])).toBeVisible();
+  },
+);
+
+test("a map with a distant card excludes the empty origin, then tracks a live expansion above it", {
+  tag: "@server-changes"
+}, async ({ page }) => {
+  const distant = { ...issues[4], row: -50, column: 120 };
+  const board = await visit(page, { ...graph, issues: [distant], edges: [] });
+  const map = board.locator("caffold-board-minimap");
+  const region = map.locator(".view");
+  const box = map.locator(".box").first();
+  await expect(box).toBeVisible();
+  expect((await box.boundingBox()).width).toBeGreaterThan(90);
+  await expect(region).toBeHidden();
+  await map.locator("svg").click();
+  await expect(region).toBeVisible();
+  const card = board.locator('[data-issue="i4"]');
+  const relativeCenter = () =>
+    card.evaluate((c) => {
+      const b = c.getBoundingClientRect(),
+        v = c.closest(".viewport").getBoundingClientRect();
+      return Math.round(b.y + b.height / 2 - v.y - v.height / 2);
+    });
+  await expect.poll(async () => Math.abs(await relativeCenter())).toBeLessThan(3);
+  const before = await relativeCenter();
+  await publish(page, {
+    ...graph,
+    issues: [distant, { ...issues[2], column: 120, row: -60 }],
+    edges: [],
+  });
+  await expect(map.locator(".box")).toHaveCount(2);
+  await expect.poll(relativeCenter).toBe(before);
+  const lower = await box.boundingBox();
+  const upper = await map.locator(".box").last().boundingBox();
+  expect(upper.y + upper.height).toBeLessThan(lower.y);
+  expect((await region.boundingBox()).y).toBeGreaterThan(upper.y);
+});
+
+test("a live color change updates map labels without replacing paths, and scrolling moves only the outline", {
+  tag: "@server-changes"
+}, async ({ page }) => {
+  const board = await visit(page);
+  const map = board.locator("caffold-board-minimap");
+  const wire = map.locator("path").first();
+  const before = await wire.getAttribute("d");
+  const original = await wire.elementHandle();
+  const pill = map.locator(".pill").first();
+  const color = await pill.evaluate((e) => getComputedStyle(e).fill);
+  const region = map.locator(".view");
+  await publish(page, {
+    ...graph,
+    labels: labels.map((l, i) => (i === 0 ? { ...l, color: "red" } : l)),
+  });
+  await expect(pill).not.toHaveCSS("fill", color);
+  const label = board.locator('[data-issue="i0"] .badge');
+  await expect(pill).toHaveCSS("fill", await label.evaluate((e) => getComputedStyle(e).color));
+  const y = await region.getAttribute("y");
+  await board.locator(".viewport").evaluate((el) => el.scrollBy(0, 210));
+  await expect(region).not.toHaveAttribute("y", y);
+  await expect(wire).toHaveAttribute("d", before);
+  expect(await original.evaluate((el) => el.isConnected)).toBe(true);
+});
+
+test("tabbing to a card hidden under the map reveals it and returning from its detail keeps the view", {
+  tag: ["@desktop", "@webkit"]
+}, async ({ page, browserName }) => {
+  const extra = { ...issues[3], issueId: "far", column: 8, row: 8 };
+  const board = await visit(page, { ...graph, issues: [...issues, extra] });
+  const map = board.locator("caffold-board-minimap");
+  await expect(map.locator(".view")).toBeVisible();
+  await board.locator('[popovertarget="zoom"]').click();
+  const percent = board.locator(".percent");
+  await percent.fill("50");
+  await percent.press("Enter");
+  await page.keyboard.press("Escape");
+  const first = board.locator('[data-issue="i0"]');
+  await board.locator('[data-issue="i1"]').focus();
+  const rect = await first.boundingBox();
+  const frame = await map.boundingBox();
+  await board
+    .locator(".viewport")
+    .evaluate((el, [x, y]) => el.scrollBy(x, y), [rect.x - frame.x - 4, rect.y - frame.y - 8]);
+  const covered = async () => {
+    const box = await first.boundingBox();
+    return box.x + box.width < frame.x + frame.width && box.y + box.height < frame.y + frame.height;
+  };
+  await expect.poll(covered).toBe(true);
+  const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  await page.keyboard.press(`Shift+${tab}`);
+  await expect(first).toBeFocused();
+  await expect.poll(covered).toBe(false);
+  const after = await first.boundingBox();
+  await page.keyboard.press("Enter");
+  await expect(board.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(first).toBeFocused();
+  expect(await first.boundingBox()).toEqual(after);
 });

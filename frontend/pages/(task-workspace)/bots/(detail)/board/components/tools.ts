@@ -25,6 +25,7 @@ import type {
   SegmentedControlIntentDetail,
 } from "#components/segmented-control.js";
 import {
+  type Point,
   sliderPosition,
   sliderZoom,
   step,
@@ -54,6 +55,7 @@ export class CaffoldBoardTools extends CaffoldElement {
   ];
   @property({ attribute: false }) accessor botId = "";
   @property({ attribute: false }) accessor data: BotBoard | null = null;
+  @property({ attribute: false }) accessor minimap: boolean | null = null;
   @property({ attribute: false }) accessor zoom = 1;
   @property({ attribute: false }) accessor selected: ViewPreset | "" = "";
   @property({ attribute: false }) accessor select!: (
@@ -223,8 +225,61 @@ export class CaffoldBoardTools extends CaffoldElement {
     const count = this.data
       ? message(copy.count, { count: this.data.issues.length })
       : "";
-    return html`<span class="count" title=${count}>${count}</span>
+    const label = message(copy.minimap);
+    return html`<button type="button" class="tool" ${drawn(this.buttons.of("minimap"))}
+      ${this.hints.button({ id: "board:minimap", label, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE, when: this.minimap !== null })}
+      title=${label} aria-label=${label} aria-pressed=${String(this.minimap === true)} ?disabled=${this.minimap === null}
+      @click=${this.toggleMap} @keydown=${this.pan}>${inlineIcon("PictureInPicture2", "", "icon")}</button>
+    <span class="count" title=${count}>${count}</span>
     ${this.tool("closed", "CircleCheck")}${this.tool("labels", "Tags")}${this.tool("zoom", "ZoomIn")}`;
+  }
+
+  get panelOpen() {
+    return this.panel !== null;
+  }
+
+  focusMinimap() {
+    this.buttons.get("minimap")?.focus({ preventScroll: true });
+  }
+
+  private toggleMap() {
+    this.dispatchEvent(new CustomEvent("caffold:minimap-toggle"));
+  }
+
+  private pan(event: KeyboardEvent) {
+    if (
+      !this.minimap ||
+      this.panelOpen ||
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return;
+    let x = 0,
+      y = 0;
+    switch (event.key) {
+      case "ArrowLeft":
+        x = -80;
+        break;
+      case "ArrowRight":
+        x = 80;
+        break;
+      case "ArrowUp":
+        y = -80;
+        break;
+      case "ArrowDown":
+        y = 80;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    this.dispatchEvent(
+      new CustomEvent("caffold:minimap-pan", { detail: { x, y } }),
+    );
   }
 
   private tool(id: Panel, icon: string) {
@@ -378,5 +433,11 @@ export class CaffoldBoardTools extends CaffoldElement {
     this.draft = null;
     if (/^\d+(\.\d+)?$/.test(raw) && Number(raw) > 0)
       this.adjust(Math.min(400, Math.max(10, Number(raw))) / 100);
+  }
+}
+
+declare global {
+  interface HTMLElementEventMap {
+    "caffold:minimap-pan": CustomEvent<Point>;
   }
 }

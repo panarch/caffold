@@ -606,6 +606,14 @@ URL in `board/routing.ts` for routing and label placement. If loading fails,
 the cards and the links in issue details remain usable. The graph stores
 the center and zoom per Bot in local storage.
 
+The board page stores the minimap choice separately so scrolling in another
+window cannot change it. The graph passes measured card contents, final
+boxes and routed paths to its `caffold-board-minimap`. The minimap fits
+the drawing to the occupied area, excluding unused space around the origin.
+Scrolling and zooming move the viewport rectangle without routing edges.
+The graph handles a minimap move through the same center and zoom it uses
+for navigation.
+
 `caffold-bot-files` resolves `GET /api/bots/{id}/files-root` from the
 registered Bot and its managed working directory. It uses the returned
 logical path with the workspace file APIs. Its route selects the file and
