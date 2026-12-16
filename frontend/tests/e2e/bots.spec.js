@@ -157,7 +157,7 @@ test(
 );
 
 test(
-  "opens a new bot without a directory or a creation request",
+  "a new bot shows three examples below the composer before creation",
   { tag: "@all-viewports" },
   async ({ page }, testInfo) => {
     let created = false;
@@ -169,16 +169,32 @@ test(
         json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ko" },
       }),
     );
+    const newBot = page.locator("caffold-bot-new:visible");
+    const workspace = newBot.locator(".bot-new-workspace");
+    const composer = workspace.locator("caffold-composer");
+    const examples = workspace.locator(".bot-examples");
+
     await page.goto("/bots");
     await page.locator("caffold-bot-navigator").getByRole("button", { name: "새 봇" }).click();
     await expect(page).toHaveURL("/bots/new");
-    await expect(page.getByRole("heading", { name: "새 봇" })).toBeVisible();
-    await expect(page.locator("caffold-bot-new:visible caffold-task-directory-field")).toHaveCount(0);
-    const newBot = page.locator("caffold-bot-new:visible");
-    await expect(newBot.locator("caffold-composer")).toBeVisible();
-    await expect(newBot.getByRole("heading", { name: "이런 일을 맡길 수 있어요" })).toBeVisible();
-    await expect(newBot.getByText("지금 진행 중인 작업을 살펴보고")).toBeVisible();
+    await expect(newBot.getByRole("heading", { name: "새 봇" })).toBeVisible();
+    await expect(newBot.locator("caffold-task-directory-field")).toHaveCount(0);
+    await expect(composer).toBeVisible();
     expect(created).toBe(false);
+
+    await expect(examples.getByRole("heading", { name: "이런 일을 맡길 수 있어요" })).toBeVisible();
+    await expect(examples.locator("p:visible")).toHaveText([
+      "지금 진행 중인 작업을 살펴보고 내가 확인하거나 결정해야 할 일이 있는지 알려줘.",
+      "프로젝트별로 진행 중인 일을 보드에 정리하고, 서로 연결된 작업도 표시해 줘.",
+      "매주 월요일 오전 10시에 내가 쓰는 개발 도구들의 업데이트를 확인하고 중요한 변화만 알려줘.",
+    ]);
+
+    await page.evaluate(() => document.fonts.ready);
+    const inputBox = await composer.boundingBox();
+    const examplesBox = await examples.boundingBox();
+    expect(examplesBox.y).toBeGreaterThanOrEqual(inputBox.y + inputBox.height);
+    expect(await workspace.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await examples.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await captureReviewScreenshot(page, testInfo, "bot-new");
   },
 );
@@ -204,32 +220,39 @@ test("the first message creates one bot and goes to that conversation", { tag: "
       },
     });
   });
-  await page.goto("/bots/new");
-  const prompt = page.locator('caffold-bot-new:visible textarea[name="prompt"]');
   const sent = await routeTaskUploads(page);
+  const newBot = page.locator("caffold-bot-new");
+  const prompt = newBot.locator('textarea[name="prompt"]');
+  const examples = newBot.locator(".bot-examples");
+
+  await page.goto("/bots/new");
   await prompt.fill("Track Antigravity releases");
-  const examples = page.locator("caffold-bot-new .bot-examples");
   await expect(examples).toBeVisible();
-  await page.locator("caffold-bot-new:visible input[data-composer-file-input]").setInputFiles({
+
+  await newBot.locator("input[data-composer-file-input]").setInputFiles({
     name: "changes.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("sample change"),
   });
+  await expect(newBot.getByTitle("changes.txt")).toBeVisible();
   await expect(examples).toBeVisible();
+
   await prompt.press("Enter");
   await expect(page).toHaveURL(`/bots/${botId}`);
   await expect(examples).toBeHidden();
+  await expect(page.locator("caffold-bot-header")).toBeVisible();
+
   expect(creations).toHaveLength(1);
   expect(creations[0]).toMatchObject({
     titleSource: "Track Antigravity releases",
   });
   expect(creations[0]).not.toHaveProperty("cwd");
   expect(creations[0]).not.toHaveProperty("bot");
+
   await expect.poll(() => prompts.length).toBe(1);
   expect(sent.uploads).toHaveLength(1);
   expect(sent.uploads[0].taskId).toBe(taskId);
   expect(prompts[0].prompt).toBe(withAttachedFiles("Track Antigravity releases", [sent.uploads[0].path]));
-  await expect(page.locator("caffold-bot-header")).toBeVisible();
 });
 
 test("deleting a bot confirms the selected ID and returns to Bots", { tag: "@server-changes" }, async ({
