@@ -116,6 +116,7 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
       await assertCopyRowFits(row, { locale, action, viewport: page.viewportSize() });
     }
   }
+
   await page.setViewportSize({ width: 933, height: 700 });
   await page.evaluate(async () => {
     const { applyDisplayLocale } = await import("/assets/localization.js");
@@ -127,11 +128,12 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
     await new Promise(requestAnimationFrame);
   });
   assert.deepEqual(await navigationLabels(), [
-    { label: "Tareas", lines: 1, fits: true },
     { label: "Bots", lines: 1, fits: true },
+    { label: "Tareas", lines: 1, fits: true },
     { label: "Notas", lines: 1, fits: true },
     { label: "Ajustes", lines: 1, fits: true },
   ]);
+
   await page.getByRole("button", { name: "Ajustes" }).locator("span").last().evaluate((label) => {
     label.textContent = "Configuración";
   });
@@ -148,7 +150,6 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
     label.style.whiteSpace = "nowrap";
   });
   await assert.rejects(assertCopyRowFits(clipped, { action: "copy-path", width: 1 }), assert.AssertionError);
-
 });
 
 test("Japanese and Chinese text wrap at normal break points without stranding punctuation", async (t) => {
