@@ -1898,11 +1898,19 @@ test(
   "list footer opens every issue, and dismissal returns to the selected row",
   { tag: ["@all-viewports", "@webkit"] },
   async ({ page }, info) => {
+    // Five labels fit on one line with the narrower fallback glyphs on Linux.
+    const expectedLabels = [
+      names[0], names[1], names[5], names[10], names[12], names[14], names[18],
+    ];
     const data = {
       ...listBoard,
       issues: queue.map((row, i) =>
         i === 1
-          ? { ...row, labelIds: ["18", "14", "10", "1", "0"], title: row.title.repeat(2) }
+          ? {
+              ...row,
+              labelIds: ["18", "14", "12", "10", "5", "1", "0"],
+              title: row.title.repeat(2),
+            }
           : row,
       ),
     };
@@ -1928,10 +1936,8 @@ test(
     await expect(frame.locator(".list-item-button").nth(2)).toBeDisabled();
 
     const preview = frame.locator(".list-item-button").nth(1).locator(".tags");
-    await expect(preview.locator(".badge")).toHaveText([
-      names[0], names[1], names[10], names[14], names[18],
-    ]);
-    await expect(preview).not.toContainText("+3");
+    await expect(preview.locator(".badge")).toHaveText(expectedLabels);
+    await expect(preview).not.toContainText("+5");
 
     const mapLabels = board.locator("caffold-board-minimap .list .pill");
     await expect(mapLabels.nth(5)).toBeAttached();
@@ -1952,10 +1958,8 @@ test(
     );
 
     const tags = rows.nth(1).locator(".tags");
-    await expect(tags.locator(".badge")).toHaveText([
-      names[0], names[1], names[10], names[14], names[18],
-    ]);
-    await expect(tags).not.toContainText("+3");
+    await expect(tags.locator(".badge")).toHaveText(expectedLabels);
+    await expect(tags).not.toContainText("+5");
     expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     if (page.viewportSize().width <= 390) {
       // Measure within the row while the phone sheet slides into view.
