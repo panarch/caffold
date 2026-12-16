@@ -593,9 +593,9 @@ either Content Dialog returns focus to Automation unless a link or a change
 of Bot takes the reader away.
 
 `caffold-bot-board` owns the [board channel](live-updates.md#bot-board)
-and one pending [issue link](navigation.md). The workspace gives Board the
+and one pending [issue or box link](navigation.md). The workspace gives Board the
 full width while Bot detail keeps the same conversation and Composer in
-`caffold-floating-conversation`. Board tools own zoom input, the labels and
+`caffold-floating-conversation`. Board tools own zoom input, the labels and boxes popover and
 the closed issue pages. A single Content Dialog replaces its contents when
 the reader follows a connection or opens a linked schedule.
 
@@ -606,9 +606,14 @@ URL in `board/routing.ts` for routing and label placement. If loading fails,
 the cards and the links in issue details remain usable. The graph stores
 the center and zoom per Bot in local storage.
 
+The graph bounds each box around its measured open members. Membership
+changes update the outlines, fit bounds and minimap without rerouting edges.
+Selecting a box from its title, the popover or an issue detail fits that
+outline. A link to an empty box reveals its row in the popover.
+
 The board page stores the minimap choice separately so scrolling in another
-window cannot change it. The graph passes measured card contents, final
-boxes and routed paths to its `caffold-board-minimap`. The minimap fits
+window cannot change it. The graph passes measured cards, box outlines
+and routed paths to its `caffold-board-minimap`. The minimap fits
 the drawing to the occupied area, excluding unused space around the origin.
 Scrolling and zooming move the viewport rectangle without routing edges.
 The graph handles a minimap move through the same center and zoom it uses

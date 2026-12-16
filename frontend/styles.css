@@ -161,6 +161,9 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
+  --board-box-fill: 5.5%;
+  --board-box-border: 29%;
+  --board-box-tab: 13%;
   --board-minimap-bg-rgb: 242 244 246;
   --board-minimap-border: rgb(66 72 78 / 13%);
   --board-minimap-shadow: rgb(21 28 32 / 4.5%);
@@ -324,6 +327,9 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
+  --board-box-fill: 7%;
+  --board-box-border: 33%;
+  --board-box-tab: 16%;
   --board-minimap-bg-rgb: 72 76 80;
   --board-minimap-border: rgb(226 230 234 / 15%);
   --board-minimap-shadow: rgb(0 0 0 / 13%);

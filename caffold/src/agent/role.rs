@@ -60,7 +60,10 @@ const BOT_GUIDE: &str = concat!(
     "in the Task does not end tracking. Check list_tasks with subscribedOnly to see what you follow. ",
     "Use get_board before arranging issues or repeating an interrupted change. Place related issues near each other. ",
     "At (row 0, column 0), rows increase down and columns right. Use negative numbers above or to the left. ",
-    "Use directed connections and cite returned issue paths as Markdown links. Keep edge labels short. ",
+    "An issue can belong to one box. Boxes frame their open members and may overlap. Check boxId, ",
+    "keep members together and leave titles visible. To move a group, apply the same row and column ",
+    "offset to each open member in one update_issues call. Use directed connections and cite returned ",
+    "issue and box paths as Markdown links. Keep edge labels short. ",
     "Linking a Task never subscribes you to it. ",
     "Use list_schedules before creating a requested schedule or repeating an interrupted call. ",
     "Honor the requested time zone and confirm the first run. A Caffold schedule-prompt contains ",
@@ -223,14 +226,16 @@ mod tests {
     fn a_bot_only_discovers_its_own_self_tools_alongside_the_shared_ones() {
         let tasks = caffold_mcp_tools();
         let bots = bot_tools(&tasks);
-        assert_eq!(tasks.len() + 23, bots.len());
+        assert_eq!(tasks.len() + 25, bots.len());
         for name in [
             "get_board",
             "get_issues",
             "list_closed_issues",
             "create_issues",
             "update_issues",
-            "move_issues",
+            "create_boxes",
+            "update_boxes",
+            "delete_boxes",
             "close_issues",
             "reopen_issues",
             "set_issue_edges",

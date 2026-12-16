@@ -67,6 +67,52 @@ p {
   margin: var(--interface-space-4) 0;
   color: var(--muted);
 }
+#layers {
+  box-sizing: border-box;
+  width: min(18.75rem, calc(100vw - 1.5rem));
+  container-type: inline-size;
+}
+#layers caffold-segmented-control {
+  width: 100%;
+  --segmented-control-column-size: minmax(0, 1fr);
+  margin-bottom: var(--interface-space-5);
+}
+.box-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--interface-space-4);
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--interface-space-5) var(--interface-space-3);
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-radius: 4px;
+  text-align: start;
+  font: inherit;
+  font-weight: 550;
+}
+.box-row .icon {
+  margin-block: calc((1lh - var(--interface-icon-size)) / 2);
+}
+.box-row bdi {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ink {
+  display: flex;
+  color: var(--box-color);
+}
+button.box-row {
+  cursor: pointer;
+}
+.empty-box {
+  color: var(--disabled-text);
+}
+.empty-box .ink {
+  opacity: 0.65;
+}
 .labels {
   display: flex;
   flex-direction: column;
@@ -111,11 +157,13 @@ time {
   height: 1px;
 }
 @media (hover: hover) {
+  button.box-row:hover,
   .closed:hover {
     background: var(--control-hover-bg);
   }
 }
 
+.box-row:focus-visible,
 .closed:focus-visible {
   outline: none;
   background: var(--control-hover-bg);
@@ -141,6 +189,7 @@ time {
 }
 
 @container (max-width: 16rem) {
+  #layers caffold-segmented-control,
   #zoom caffold-segmented-control {
     --segmented-control-label-display: none;
   }

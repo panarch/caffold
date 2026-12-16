@@ -12,6 +12,7 @@ use thiserror::Error;
 
 use crate::agent::NORMAL_SPEED;
 
+mod bot_box;
 mod bot_issue;
 mod bot_issue_edge;
 mod bot_issue_label;
@@ -31,6 +32,7 @@ mod push_installation;
 mod push_vapid_key;
 mod schema_migration;
 
+pub(crate) use bot_box::BotBox;
 pub(crate) use bot_issue::BotIssue;
 pub(crate) use bot_issue_edge::BotIssueEdge;
 pub(crate) use bot_issue_label::BotIssueLabel;
@@ -275,6 +277,48 @@ impl TaskStoreTables<'_> {
         match self {
             Self::Memory(glue) => bot_issue::clear_task(glue, task),
             Self::Redb(glue) => bot_issue::clear_task(glue, task),
+        }
+    }
+
+    pub(crate) fn clear_issue_box(&mut self, bot: &str, id: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_issue::clear_box(glue, bot, id),
+            Self::Redb(glue) => bot_issue::clear_box(glue, bot, id),
+        }
+    }
+
+    pub(crate) fn insert_boxes(&mut self, rows: &[BotBox]) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_box::insert(glue, rows),
+            Self::Redb(glue) => bot_box::insert(glue, rows),
+        }
+    }
+
+    pub(crate) fn remove_bot_boxes(&mut self, bot: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_box::remove_bot(glue, bot),
+            Self::Redb(glue) => bot_box::remove_bot(glue, bot),
+        }
+    }
+
+    pub(crate) fn delete_box(&mut self, id: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_box::delete(glue, id),
+            Self::Redb(glue) => bot_box::delete(glue, id),
+        }
+    }
+
+    pub(crate) fn update_box(&mut self, row: &BotBox) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_box::update(glue, row),
+            Self::Redb(glue) => bot_box::update(glue, row),
+        }
+    }
+
+    pub(crate) fn bot_boxes(&mut self, bot: &str) -> Result<Vec<BotBox>> {
+        match self {
+            Self::Memory(glue) => bot_box::list(glue, bot),
+            Self::Redb(glue) => bot_box::list(glue, bot),
         }
     }
 

@@ -17,6 +17,7 @@ export interface Cell extends Size {
 export interface View extends Point {
   zoom: number;
 }
+export type BoardTarget = { kind: "issue" | "box"; id: string };
 export type ViewPreset = "origin" | "fit";
 
 export function place(cards: Cell[]) {
@@ -64,6 +65,33 @@ export function bounds(origin: Box, boxes: Iterable<Box>): Box {
     bottom = Math.max(bottom, b.y + b.height);
   }
   return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+// Only occupied member rectangles count. The origin and intervening cards
+// can be arbitrarily far from the first member.
+export function boxFrames(
+  issues: readonly { issueId: string; boxId: string | null }[],
+  cards: ReadonlyMap<string, Box>,
+  unit: number,
+) {
+  const frames = new Map<string, Box>();
+  for (const { issueId, boxId } of issues) {
+    if (!boxId) continue;
+    const card = cards.get(issueId);
+    if (!card) continue;
+    const previous = frames.get(boxId);
+    frames.set(boxId, previous ? bounds(previous, [card]) : card);
+  }
+  const side = unit * 0.75;
+  const top = unit * 2.5;
+  for (const [id, b] of frames)
+    frames.set(id, {
+      x: b.x - side,
+      y: b.y - top,
+      width: b.width + 2 * side,
+      height: b.height + top + side,
+    });
+  return frames;
 }
 
 export function fit(box: Box, viewport: Size): View {

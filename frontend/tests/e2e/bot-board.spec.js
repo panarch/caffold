@@ -124,6 +124,7 @@ const issues = titles.map((title, i) => ({
   row: Math.floor(i / 3) - 1,
   labelIds: [[0], [2], [2, 3], [0, 1], [1, 5], [3], [2], [6], [4]][i].map(String),
   taskId: `worker${i}`,
+  boxId: null,
   closedAt: null,
   path: `${url}?issue=i${i}`,
 }));
@@ -154,7 +155,7 @@ const tasks = issues.map((issue, i) => ({
   unseen: i === 6,
   recovery: false,
 }));
-const graph = { botId, issues, labels, edges, tasks };
+const graph = { botId, issues, labels, boxes: [], edges, tasks };
 const schedule = {
   scheduleId: "daily",
   issueId: "i8",
@@ -172,6 +173,7 @@ const closed = Array.from({ length: 23 }, (_, n) => ({
       n
     ] ?? `이전 이슈 ${n}`,
   labels: [labels[n % 6]],
+  boxId: null,
   closedAt: new Date(Date.now() - (n + 1) * 3600000).toISOString(),
 }));
 
@@ -227,7 +229,7 @@ async function visit(page, board = graph, query = "", blockLibrary = false) {
     (data) => window.__botScheduleListSource.emit("bot-schedule-list-snapshot", data),
     { botId, schedules: [schedule] },
   );
-  await publish(page, board);
+  if (board) await publish(page, board);
   return page.locator("caffold-bot-board");
 }
 async function publish(page, board) {
@@ -306,13 +308,13 @@ test(
     await expect(remove).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
-    await tools.locator('[popovertarget="labels"]').click();
+    await tools.locator('[popovertarget="layers"]').click();
     await expect(tools.locator(".badge")).toHaveCount(20);
     await captureReviewScreenshot(page, info, "labels");
     await page.keyboard.press("Escape");
     await page.locator("html").evaluate((el) => (el.dataset.theme = "dark"));
     await captureReviewScreenshot(page, info, "dark");
-    await tools.locator('[popovertarget="labels"]').click();
+    await tools.locator('[popovertarget="layers"]').click();
     await expect(tools.locator(".badge")).toHaveCount(20);
     await captureReviewScreenshot(page, info, "labels-dark");
   },
@@ -362,7 +364,7 @@ test(
     page.on("request", (r) => {
       if (r.url().includes("@msagl/core")) requests.push(r.url());
     });
-    const board = await visit(page, { botId, issues: [], edges: [], tasks: [], labels: [] });
+    const board = await visit(page, { botId, boxes: [], issues: [], edges: [], tasks: [], labels: [] });
     await expect(board.getByText("열린 이슈가 없습니다.")).toBeVisible();
     await expect(board.getByRole("button", { name: "미니맵" })).toBeDisabled();
     await expect(board.locator("caffold-board-minimap")).toHaveCount(0);
@@ -937,7 +939,7 @@ test("a board retry preserves the last graph and ignores the previous channel", 
   await expect(board.locator(".card")).toHaveCount(9);
   await retry.click();
   await page.waitForFunction(() => window.__botBoardSource !== window.__failedBoard && window.__botBoardSource?.readyState === 1);
-  await publish(page, {botId, issues: [], labels: [], tasks: [], edges: []});
+  await publish(page, {botId, boxes: [], issues: [], labels: [], tasks: [], edges: []});
   await page.evaluate(data => window.__failedBoard.emit("bot-board-snapshot", data), graph);
   await expect(board.getByText("열린 이슈가 없습니다.")).toBeVisible();
   await expect(retry).toBeHidden();
@@ -970,7 +972,7 @@ test(
     expect((await map.boundingBox()).x).toBeCloseTo(start, 1);
 
     const closed = await board.locator('[popovertarget="closed"]').evaluate(face);
-    const labels = await board.locator('[popovertarget="labels"]').evaluate(face);
+    const labels = await board.locator('[popovertarget="layers"]').evaluate(face);
     const count = board.locator("caffold-board-tools .count");
     const before = await count.boundingBox();
     expect(before.x - pressed.right).toBeCloseTo(labels.left - closed.right, 1);
@@ -1179,10 +1181,10 @@ test(
     const toggle = board.getByRole("button", { name: "미니맵", exact: true });
     const map = board.locator("caffold-board-minimap");
     await expect(map.locator(".box")).toHaveCount(9);
-    await board.locator('[popovertarget="labels"]').press("Enter");
-    await expect(board.locator("#labels")).toBeVisible();
+    await board.locator('[popovertarget="layers"]').press("Enter");
+    await expect(board.locator("#layers")).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(board.locator("#labels")).toBeHidden();
+    await expect(board.locator("#layers")).toBeHidden();
     await expect(map).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(toggle).toBeFocused();
@@ -1305,3 +1307,499 @@ test("tabbing to a card hidden under the map reveals it and returning from its d
   await expect(first).toBeFocused();
   expect(await first.boundingBox()).toEqual(after);
 });
+
+const boxes = [
+  { boxId: "build", name: "구현 및 검증", color: "blue" },
+  { boxId: "review", name: "앱 검수 대기", color: "amber" },
+  { boxId: "merge", name: "메인 병합 대기", color: "violet" },
+].map((b, position) => ({ ...b, position, path: `${url}?box=${b.boxId}` }));
+
+// Compare the flanking icons and count or empty state with the first line of the name.
+function boxRowOffsets(row) {
+  const name = row.querySelector("bdi");
+  const center = name.getBoundingClientRect().top + parseFloat(getComputedStyle(name).lineHeight) / 2;
+  const parts = row.querySelectorAll("svg, bdi + span");
+  return Array.from(parts, (part) => {
+    const rect = part.getBoundingClientRect();
+    return Math.round(Math.abs(rect.top + rect.height / 2 - center));
+  });
+}
+
+test(
+  "box frames follow membership without replacing wires or moving the reader",
+  { tag: ["@server-changes", "@webkit"] },
+  async ({ page }, info) => {
+    const data = {
+      ...graph,
+      boxes,
+      issues: issues.map((i, n) => ({
+        ...i,
+        boxId: n === 3 || n === 4 ? "build" : n === 5 ? "review" : null,
+      })),
+    };
+    const board = await visit(page, data);
+    const map = board.locator("caffold-board-minimap");
+    const build = board.locator('[data-box="build"]');
+    const review = board.locator('[data-box="review"]');
+    await expect(build).toBeVisible();
+    await expect(map.locator(".frame")).toHaveCount(2);
+    await expect(map.locator(".frame").first()).toHaveAttribute("width", "568");
+    await expect(map.locator(".frame").last()).toHaveAttribute("width", "232");
+    await expect(map.locator("text,button")).toHaveCount(0);
+    const wire = board.locator(".wire").first();
+    const node = await wire.elementHandle();
+    const path = await wire.getAttribute("d");
+    const card = board.locator('[data-issue="i4"]');
+    const before = await card.boundingBox();
+    await captureReviewScreenshot(page, info, "box-before");
+    await card.click();
+    const dialog = board.locator("caffold-issue-dialog");
+    await expect(dialog.locator(".membership")).toHaveText("구현 및 검증");
+    const moved = {
+      ...data,
+      issues: data.issues.map((i) => (i.issueId === "i4" ? { ...i, boxId: "review" } : i)),
+    };
+    await publish(page, moved);
+    await expect(dialog.locator(".membership")).toHaveText("앱 검수 대기");
+    await expect(map.locator(".frame").first()).toHaveAttribute("width", "232");
+    await expect(map.locator(".frame").last()).toHaveAttribute("width", "568");
+    await expect(wire).toHaveAttribute("d", path);
+    expect(await node.evaluate((el) => el.isConnected)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(board.getByRole("dialog")).toBeHidden();
+    expect(await card.boundingBox()).toEqual(before);
+    await captureReviewScreenshot(page, info, "box-after");
+    await board.getByRole("button", { name: "라벨과 박스" }).click();
+    const panel = board.locator("#layers");
+    await panel.getByRole("button", { name: "박스", exact: true }).click();
+    await expect(panel.locator(".box-row").nth(1)).toContainText("2");
+    await publish(page, {
+      ...moved,
+      boxes: boxes.map((b) => (b.boxId === "review" ? { ...b, name: "폰 검수", color: "red" } : b)),
+    });
+    await expect(review).toHaveText("폰 검수");
+    await expect(panel.locator(".box-row").nth(1)).toContainText("폰 검수");
+    await expect(map.locator(".frame").last()).toHaveAttribute("style", /board-label-red/);
+    await expect(build).toHaveText("구현 및 검증");
+    await page.keyboard.press("Escape");
+    await publish(page, { ...moved, boxes: [], issues });
+    await expect(board.locator(".world .frame")).toHaveCount(0);
+    await expect(map.locator(".frame")).toHaveCount(0);
+    expect(await card.boundingBox()).toEqual(before);
+    await board.locator('[popovertarget="layers"]').click();
+    await panel.getByRole("button", { name: "박스", exact: true }).click();
+    await expect(panel.getByText("아직 박스가 없습니다.")).toBeVisible();
+  },
+);
+
+test(
+  "box links, labels, title tabs and details find one frame and leave the full board fit intact",
+  { tag: ["@all-viewports", "@webkit"] },
+  async ({ page }, info) => {
+    const data = {
+      ...graph,
+      boxes,
+      edges: [],
+      issues: [
+        { ...issues[4], title: "미니맵으로 위치 확인하기", boxId: "review" },
+        { ...issues[5], title: "iPhone에서 플로팅 대화 버튼 확인", boxId: "review", column: 2 },
+        { ...issues[3], column: -4, boxId: "build" },
+      ],
+    };
+    const board = await visit(page, data, "?box=review");
+    const frame = board
+      .locator(".world .frame")
+      .filter({ has: page.locator('[data-box="review"]') });
+    const viewport = board.locator(".viewport");
+    const target = board.locator('[data-box="review"]');
+    const distance = () =>
+      frame.evaluate((el) => {
+        const b = el.getBoundingClientRect(),
+          v = el.closest(".viewport").getBoundingClientRect();
+        return Math.max(
+          Math.abs(b.x + b.width / 2 - v.x - v.width / 2),
+          Math.abs(b.y + b.height / 2 - v.y - v.height / 2),
+        );
+      });
+    await expect.poll(distance).toBeLessThan(2);
+    const rect = await frame.boundingBox();
+    const area = await viewport.boundingBox();
+    expect(rect.width).toBeLessThanOrEqual(area.width - 47);
+    expect(rect.height).toBeLessThanOrEqual(area.height - 47);
+    await captureReviewScreenshot(page, info, "box-link");
+    const layerButton = board.getByRole("button", { name: "라벨과 박스" });
+    await layerButton.click();
+    const panel = board.locator("#layers");
+    await expect(panel.getByRole("button", { name: "라벨", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await panel.getByRole("button", { name: "박스", exact: true }).click();
+    await expect(panel.locator(".box-row")).toHaveCount(3);
+    await expect(panel.locator(".empty-box")).toContainText("비어 있음");
+    const firstRow = panel.locator("button.box-row").first();
+    await expect.poll(() => firstRow.evaluate(boxRowOffsets)).toEqual([0, 0, 0]);
+    await captureReviewScreenshot(page, info, "box-list");
+    await panel.getByRole("button", { name: /구현 및 검증/ }).click();
+    await expect(panel).toBeHidden();
+    const single = board.locator('[data-issue="i3"]');
+    await expect.poll(async () => Math.round((await single.boundingBox()).width)).toBe(208);
+    await expect.poll(distance).toBeGreaterThan(100);
+    await layerButton.click();
+    await panel.getByRole("button", { name: "박스", exact: true }).click();
+    await panel.getByRole("button", { name: /앱 검수 대기/ }).click();
+    await expect.poll(distance).toBeLessThan(2);
+    await viewport.evaluate((el) => el.scrollBy(-35, 0));
+    await expect.poll(distance).toBeGreaterThan(20);
+    await target.press("Enter");
+    await expect.poll(distance).toBeLessThan(2);
+    await board.locator('[data-issue="i4"]').click();
+    const membership = board.locator("button.membership");
+    await expect(membership).toContainText("앱 검수 대기");
+    await expect.poll(() => membership.evaluate(boxRowOffsets)).toEqual([0, 0]);
+    await captureReviewScreenshot(page, info, "box-detail");
+    await membership.click();
+    await expect(board.getByRole("dialog")).toBeHidden();
+    await expect.poll(distance).toBeLessThan(2);
+    await board.locator('[popovertarget="zoom"]').click();
+    await board.getByRole("button", { name: "전체 맞춤" }).click();
+    await expect.poll(distance).toBeGreaterThan(20);
+    await page.keyboard.press("Escape");
+    await captureReviewScreenshot(page, info, "box-fit");
+  },
+);
+
+test(
+  "a delayed empty box link scrolls only the Layers panel and reopens on Labels",
+  { tag: ["@server-changes", "@webkit"] },
+  async ({ page }) => {
+    const board = await visit(page, null, "?box=last");
+    await expect(board.getByText("이 박스를 찾을 수 없습니다.")).toHaveCount(0);
+    const many = Array.from({ length: 40 }, (_, n) => ({
+      ...boxes[0],
+      boxId: String(n),
+      name: `묶음 ${n}`,
+    }));
+    await publish(page, {
+      ...graph,
+      issues: [],
+      edges: [],
+      boxes: [...many, { ...boxes[2], boxId: "last" }],
+    });
+    const panel = board.locator("#layers");
+    await expect(panel.locator(".empty-box").last()).toBeInViewport();
+    expect(await panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await expect(panel.locator("button.box-row")).toHaveCount(0);
+    await expect(board.locator("caffold-issue-graph")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await board.getByRole("button", { name: "라벨과 박스" }).click();
+    await expect(panel.locator(".badge")).toHaveCount(20);
+    await page.keyboard.press("Escape");
+    await publish(page, graph);
+    await expect(board.locator(".card")).toHaveCount(9);
+    await expect(board.getByText("이 박스를 찾을 수 없습니다.")).toHaveCount(0);
+  },
+);
+
+test(
+  "a missing box keeps the board usable until another selection",
+  { tag: "@all-viewports" },
+  async ({ page }, info) => {
+    const board = await visit(page, graph, "?box=foreign");
+    await expect(board.locator(".alerts [role=status]")).toHaveText("이 박스를 찾을 수 없습니다.");
+    await captureReviewScreenshot(page, info, "missing-box");
+    await board.locator('[data-issue="i4"]').click();
+    await expect(board.locator(".alerts [role=status]")).toHaveCount(0);
+    await expect(board.getByRole("dialog")).toBeVisible();
+    await expect(board.locator(".membership")).toHaveCount(0);
+  },
+);
+
+test(
+  "a closed issue keeps its box name with a link only while an open member exists",
+  { tag: "@server-changes" },
+  async ({ page }) => {
+    const data = { ...graph, boxes, edges: [], issues: [] };
+    const board = await visit(page, data);
+    await page.route("**/api/bots/*/issues/past0", (r) =>
+      r.fulfill({
+        json: {
+          ...data,
+          issues: [{ ...closed[0], labelIds: [], description: "", boxId: "review" }],
+          neighbors: [],
+        },
+      }),
+    );
+    await board.locator('[popovertarget="closed"]').click();
+    await board.locator(".closed").first().click();
+    await expect(board.locator("div.membership")).toHaveText(boxes[1].name);
+    await publish(page, { ...data, issues: [{ ...issues[4], boxId: "review" }] });
+    await expect(board.locator("button.membership")).toHaveText(boxes[1].name);
+    await publish(page, data);
+    await expect(board.locator("div.membership")).toHaveText(boxes[1].name);
+    await publish(page, { ...data, boxes: [] });
+    await expect(board.locator(".membership")).toHaveCount(0);
+  },
+);
+
+test(
+  "long box names wrap in Layers and details while tabs keep a single line",
+  { tag: ["@all-viewports", "@webkit"] },
+  async ({ page }, info) => {
+    if (info.project.name === "phone") await page.setViewportSize({ width: 320, height: 640 });
+    const name =
+      "앱 검수 대기 · 모바일과 데스크톱에서 사용자가 직접 확인할 변경사항 " + "검수".repeat(20);
+    const data = {
+      ...graph,
+      issues: [{ ...issues[4], boxId: "review" }],
+      edges: [],
+      boxes: [{ ...boxes[1], name }, { ...boxes[2], name: "متابعة " + "المراجعة".repeat(7) }],
+    };
+    const board = await visit(page, data, "?box=review");
+    const tab = board.getByRole("button", { name, exact: true });
+    await expect(tab).toBeVisible();
+    expect(await tab.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    await captureReviewScreenshot(page, info, "box-long-tab");
+    await page.locator("html").evaluate((el) => {
+      el.dataset.theme = "dark";
+      el.style.setProperty("--interface-scale", "1.25");
+    });
+    await board.locator('[data-issue="i4"]').click();
+    const membership = board.locator("button.membership");
+    await expect(membership).toHaveText(name);
+    expect(await membership.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await expect.poll(() => membership.evaluate(boxRowOffsets)).toEqual([0, 0]);
+    await captureReviewScreenshot(page, info, "box-long-dark");
+    await page.keyboard.press("Escape");
+    await expect(board.getByRole("dialog")).toBeHidden();
+    await setPageDisplayLocale(page, "ar");
+    await board.locator('[popovertarget="layers"]').click();
+    const panel = board.locator("#layers");
+    await panel.getByRole("button", { name: "المربعات", exact: true }).click();
+    const open = panel.locator("button.box-row");
+    const empty = panel.locator(".empty-box");
+    await expect(open.locator("bdi")).toHaveText(name);
+    await expect.poll(() => open.evaluate(boxRowOffsets)).toEqual([0, 0, 0]);
+    await expect.poll(() => empty.evaluate(boxRowOffsets)).toEqual([0, 0]);
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await captureReviewScreenshot(page, info, "box-long-rtl");
+  },
+);
+
+test(
+  "overlapping boxes keep their own members and a repeated Markdown link fits the moved frame",
+  { tag: ["@server-changes", "@webkit"] },
+  async ({ page }, info) => {
+    const data = {
+      ...graph,
+      boxes,
+      edges: [],
+      issues: [
+        { ...issues[0], boxId: "build" },
+        { ...issues[8], boxId: "build" },
+        { ...issues[4], boxId: "review" },
+        issues[3],
+      ],
+    };
+    const board = await visit(page, data, "?box=review");
+    const frame = board.locator(".world .frame").last();
+    const distance = () =>
+      frame.evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        const v = el.closest(".viewport").getBoundingClientRect();
+        return Math.abs(b.x + b.width / 2 - v.x - v.width / 2);
+      });
+    await expect.poll(distance).toBeLessThan(2);
+    await captureReviewScreenshot(page, info, "box-overlap");
+    await board.locator('[data-issue="i3"]').click();
+    await expect(board.getByRole("dialog")).toBeVisible();
+    await expect(board.locator(".membership")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(board.getByRole("dialog")).toBeHidden();
+    await page.route("**/api/bots/*/issues/i4", (r) =>
+      r.fulfill({
+        json: {
+          ...data,
+          issues: [{ ...data.issues[2], description: `[이 박스 다시 보기](${url}?box=review)` }],
+          neighbors: [],
+        },
+      }),
+    );
+    const card = board.locator('[data-issue="i4"]');
+    await card.click();
+    await expect(board.locator("button.membership")).toHaveText("앱 검수 대기");
+    await publish(page, {
+      ...data,
+      issues: data.issues.map((i) => (i.issueId === "i4" ? { ...i, column: 1 } : i)),
+    });
+    await expect.poll(distance).toBeGreaterThan(320);
+    await board.getByRole("link", { name: "이 박스 다시 보기" }).click();
+    await expect(board.getByRole("dialog")).toBeHidden();
+    await expect.poll(distance).toBeLessThan(2);
+    await expect(page).toHaveURL(url + "?box=review");
+  },
+);
+
+test(
+  "a title drag cancels selection while keyboard and Action Hints can find the box",
+  { tag: ["@desktop", "@webkit"] },
+  async ({ page }) => {
+    const board = await visit(
+      page,
+      { ...graph, boxes, edges: [], issues: [{ ...issues[4], boxId: "review" }] },
+      "?box=review",
+    );
+    const tab = board.locator('[data-box="review"]');
+    await expect(tab).toBeVisible();
+    const viewport = board.locator(".viewport");
+    const left = async () => Math.round((await tab.boundingBox()).x);
+    const start = await left();
+    await viewport.evaluate((el) => el.scrollBy(-45, 0));
+    await expect.poll(left).toBe(start + 45);
+    const p = await tab.boundingBox();
+    await page.mouse.move(p.x + 10, p.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(p.x + 35, p.y + 10);
+    await page.mouse.up();
+    await expect.poll(left).toBe(start + 45);
+    await activateActionHint(page, "앱 검수 대기");
+    await expect.poll(left).toBe(start);
+    await viewport.evaluate((el) => el.scrollBy(-45, 0));
+    await expect.poll(left).toBe(start + 45);
+    await tab.press("Space");
+    await expect.poll(left).toBe(start);
+    const trigger = board.locator('[popovertarget="layers"]');
+    await trigger.press("Enter");
+    const panel = board.locator("#layers");
+    await panel.getByRole("button", { name: "박스", exact: true }).press("Space");
+    await expect(panel.locator(".empty-box")).toHaveCount(2);
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(trigger).toBeFocused();
+  },
+);
+
+test(
+  "a box link waits for a successful snapshot and ignores the retired channel",
+  { tag: "@server-steady" },
+  async ({ page }) => {
+    const board = await visit(page, null, "?box=review");
+    await page.evaluate(() => {
+      window.__failedBoard = window.__botBoardSource;
+      window.__failedBoard.emitChannelError();
+    });
+    await board.getByRole("button", { name: "다시 시도" }).click();
+    await page.waitForFunction(
+      () =>
+        window.__botBoardSource !== window.__failedBoard &&
+        window.__botBoardSource?.readyState === 1,
+    );
+    await page.evaluate((data) => window.__failedBoard.emit("bot-board-snapshot", data), graph);
+    await expect(board.locator(".notice")).toHaveCount(0);
+    await publish(page, { ...graph, boxes, issues: [], edges: [] });
+    await expect(board.locator("#layers")).toBeVisible();
+    await expect(board.locator(".empty-box")).toHaveCount(3);
+    await expect(board.locator(".notice")).toHaveCount(0);
+  },
+);
+
+test(
+  "Tab reveals a title covered by the minimap even when the box spans multiple screens",
+  { tag: ["@desktop", "@webkit"] },
+  async ({ page, browserName }) => {
+    const board = await visit(page, {
+      ...graph,
+      boxes,
+      issues: [
+        { ...issues[0], boxId: "build" },
+        { ...issues[8], boxId: "build", row: 12, column: 6 },
+      ],
+      edges: [],
+    });
+    const title = board.locator('[data-box="build"]');
+    const map = board.locator("caffold-board-minimap");
+    await expect(title).toBeVisible();
+    await board.locator('[data-issue="i0"]').focus();
+    const r = await title.boundingBox();
+    const cover = await map.boundingBox();
+    await board
+      .locator(".viewport")
+      .evaluate((el, [x, y]) => el.scrollBy(x, y), [r.x - cover.x - 6, r.y - cover.y - 6]);
+    const top = async () => (await title.boundingBox()).y;
+    await expect.poll(top).toBeLessThan(cover.y + 10);
+    const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+    await page.keyboard.press(`Shift+${tab}`);
+    await expect(title).toBeFocused();
+    await expect.poll(top).toBeGreaterThan(cover.y + cover.height);
+    await expect(title).toBeInViewport();
+  },
+);
+
+test("a touch scroll from a box title is not a tap", { tag: "@phone" }, async ({ page }) => {
+  const board = await visit(
+    page,
+    { ...graph, boxes, edges: [], issues: [{ ...issues[4], boxId: "review" }] },
+    "?box=review",
+  );
+  const title = board.locator('[data-box="review"]');
+  await expect(title).toBeVisible();
+  const viewport = board.locator(".viewport");
+  const left = async () => Math.round((await title.boundingBox()).x);
+  const center = await left();
+  await viewport.evaluate((el) => el.scrollBy(-40, 0));
+  await expect.poll(left).toBe(center + 40);
+  await title.tap();
+  await expect.poll(left).toBe(center);
+  const r = await title.boundingBox();
+  const client = await page.context().newCDPSession(page);
+  const point = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ ...point, x: point.x - 60 }],
+  });
+  await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(left).toBeLessThan(center - 10);
+  await client.detach();
+});
+
+test(
+  "an empty snapshot and a detached scroll keep the reader's view after a box link",
+  { tag: ["@server-changes", "@webkit"] },
+  async ({ page }) => {
+    const data = {
+      ...graph,
+      boxes,
+      edges: [],
+      issues: [
+        { ...issues[3], boxId: "review" },
+        { ...issues[5], boxId: "review", column: 5 },
+      ],
+    };
+    const board = await visit(page, data, "?box=review");
+    const card = board.locator('[data-issue="i3"]');
+    const viewport = board.locator(".viewport");
+    const saved = () =>
+      page.evaluate((key) => JSON.parse(localStorage.getItem(key)), `caffold:bot-board:${botId}`);
+    await expect.poll(async () => (await saved())?.zoom).toBeLessThan(1);
+    const initial = await saved();
+    // The linked card must already be inside its frame on first presentation.
+    const outline = board.locator(".world .frame");
+    const inset = (await card.boundingBox()).x - (await outline.boundingBox()).x;
+    expect(inset).toBeCloseTo(12 * initial.zoom, 1);
+    await viewport.evaluate((el) => el.scrollBy(51, 0));
+    await expect.poll(async () => (await saved()).x).toBeGreaterThan(initial.x + 45);
+    const current = await saved();
+    const position = await card.boundingBox();
+    const previous = await viewport.elementHandle();
+    await publish(page, { ...data, issues: [] });
+    await expect(viewport).toHaveCount(0);
+    await previous.evaluate((el) => el.dispatchEvent(new Event("scroll")));
+    expect(await saved()).toEqual(current);
+    await publish(page, data);
+    await expect(card).toBeVisible();
+    await expect.poll(() => card.boundingBox()).toEqual(position);
+    expect(await saved()).toEqual(current);
+  },
+);

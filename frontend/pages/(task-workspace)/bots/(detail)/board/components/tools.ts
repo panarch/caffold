@@ -7,7 +7,12 @@ import {
   ActionHints,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
-import { type BotBoard, type ClosedIssue, getClosedIssues } from "#app/api.js";
+import {
+  type BoardBox,
+  type BotBoard,
+  type ClosedIssue,
+  getClosedIssues,
+} from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
 import "#app/keyboard-navigation/components/presentation.js";
@@ -31,7 +36,7 @@ import {
   step,
   type ViewPreset,
 } from "../geometry.js";
-import { badge } from "../presentation.js";
+import { badge, boxColor } from "../presentation.js";
 import { copy } from "./tools.locale.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
@@ -41,7 +46,7 @@ import detailsPopover from "#app/component-styles/details-popover.css.js";
 import labelStyle from "../component-styles/labels.css.js";
 import styles from "./tools.css.js";
 
-type Panel = "closed" | "labels" | "zoom";
+type Panel = "closed" | "layers" | "zoom";
 @customElement("caffold-board-tools")
 export class CaffoldBoardTools extends CaffoldElement {
   static override styles = [
@@ -65,6 +70,10 @@ export class CaffoldBoardTools extends CaffoldElement {
   @property({ attribute: false }) accessor adjust!: (
     value: number | ViewPreset,
   ) => void;
+  @property({ attribute: false }) accessor locateBox!: (id: string) => void;
+  @state() private accessor layer: "labels" | "boxes" = "labels";
+  private readonly layers = new DrawnRef<CaffoldSegmentedControl>(this);
+  private readonly boxRows = new DrawnRefs<HTMLElement>(this);
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly surfaces = new ScrollSurfaces(this);
@@ -100,6 +109,7 @@ export class CaffoldBoardTools extends CaffoldElement {
     this.observer = undefined;
     window.clearInterval(this.clock);
     this.panel = null;
+    this.layer = "labels";
     this.holdingSlider = false;
     this.draft = null;
     this.closed = [];
@@ -110,6 +120,11 @@ export class CaffoldBoardTools extends CaffoldElement {
   actionHintScope(pull: ActionHintPull) {
     return mergeActionHintScopes(
       this.hints.scope(pull),
+      this.layers.value?.actionHintScope({
+        ...pull,
+        scopeId: `${pull.scopeId}:layers`,
+        actionId: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+      }),
       this.presets.value?.actionHintScope({
         ...pull,
         scopeId: `${pull.scopeId}:zoom`,
@@ -193,6 +208,14 @@ export class CaffoldBoardTools extends CaffoldElement {
   }
 
   protected override updated() {
+    this.layers.value?.setSnapshot({
+      label: message(copy.layers),
+      selected: this.layer,
+      choices: [
+        { value: "labels", label: message(copy.labels), icon: "Tags" },
+        { value: "boxes", label: message(copy.boxes), icon: "Group" },
+      ],
+    });
     this.presets.value?.setSnapshot({
       label: message(copy.zoom),
       selected: this.selected,
@@ -231,7 +254,7 @@ export class CaffoldBoardTools extends CaffoldElement {
       title=${label} aria-label=${label} aria-pressed=${String(this.minimap === true)} ?disabled=${this.minimap === null}
       @click=${this.toggleMap} @keydown=${this.pan}>${inlineIcon("PictureInPicture2", "", "icon")}</button>
     <span class="count" title=${count}>${count}</span>
-    ${this.tool("closed", "CircleCheck")}${this.tool("labels", "Tags")}${this.tool("zoom", "ZoomIn")}`;
+    ${this.tool("closed", "CircleCheck")}${this.tool("layers", "Layers")}${this.tool("zoom", "ZoomIn")}`;
   }
 
   get panelOpen() {
@@ -292,7 +315,7 @@ export class CaffoldBoardTools extends CaffoldElement {
       ${this.keyboard.popover({ id: `${this.botId}:board:${id}`, label, sessionBound: true })}
       ${this.surfaces.surface({ id, label: () => label })}
       @beforetoggle=${this.toggle} @caffold:keyboard-session-dismiss=${this.close}>
-       ${id === "zoom" ? nothing : html`<h3>${label}</h3>`}
+       ${id === "closed" ? html`<h3>${label}</h3>` : nothing}
        ${this.panel === id ? this.panelContent(id) : nothing}
        <caffold-keyboard-navigation-presentation ${this.keyboard.presentation()}></caffold-keyboard-navigation-presentation>
     </div>`;
@@ -303,9 +326,60 @@ export class CaffoldBoardTools extends CaffoldElement {
     if (id === "closed") return this.closedList();
     if (!this.data)
       return html`<caffold-loading-text>${message(copy.loading)}</caffold-loading-text>`;
-    if (!this.data.labels.length)
-      return html`<p>${message(copy.noneLabels)}</p>`;
-    return html`<div class="labels">${this.data.labels.map(badge)}</div>`;
+    return html`<caffold-segmented-control ${drawn(this.layers)}
+      @caffold:segmented-control-intent=${this.chooseLayer}
+      ></caffold-segmented-control>
+      ${this.layer === "boxes" ? this.boxList(this.data) : this.labelList(this.data)}`;
+  }
+
+  private chooseLayer(e: CustomEvent<SegmentedControlIntentDetail>) {
+    e.stopPropagation();
+    const { value } = e.detail;
+    if (value === "labels" || value === "boxes") this.layer = value;
+  }
+
+  async showBox(id: string) {
+    const panel = this.panels.get("layers");
+    if (!panel) return;
+    // Use the real invoker so the browser keeps the normal popover anchor.
+    if (!panel.matches(":popover-open")) this.buttons.get("layers")?.click();
+    this.layer = "boxes";
+    await this.updateComplete;
+    if (!panel.matches(":popover-open") || this.layer !== "boxes") return;
+    const row = this.boxRows.get(id);
+    if (row)
+      panel.scrollTop = Math.max(
+        0,
+        row.offsetTop + row.offsetHeight - panel.clientHeight,
+      );
+  }
+
+  private boxList(data: BotBoard) {
+    if (!data.boxes.length) return html`<p>${message(copy.noneBoxes)}</p>`;
+    const counts = new Map<string, number>();
+    for (const { boxId } of data.issues) {
+      if (boxId) counts.set(boxId, (counts.get(boxId) ?? 0) + 1);
+    }
+    return repeat(
+      data.boxes,
+      (b) => b.boxId,
+      (b) => this.boxRow(b, counts.get(b.boxId) ?? 0),
+    );
+  }
+
+  private boxRow(box: BoardBox, count: number) {
+    const { boxId, name } = box;
+    const content = html`<span class="ink" style=${boxColor(box.color)}>${inlineIcon("Group", "", "icon")}</span><bdi>${name}</bdi>`;
+    if (!count)
+      return html`<div class="box-row empty-box" ${drawn(this.boxRows.of(boxId))}>${content}<span>${message(copy.emptyBox)}</span></div>`;
+    return html`<button type="button" class="box-row" ${drawn(this.boxRows.of(boxId))}
+      ${this.hints.button({ id: `box:${boxId}`, label: name, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE, clipRoots: () => [this.panels.get("layers")] })}
+      @click=${() => this.locateBox(boxId)}>${content}<span aria-label=${message(copy.count, { count })}>${count}</span>${inlineIcon("ChevronRight", "", "icon")}</button>`;
+  }
+
+  private labelList(data: BotBoard) {
+    if (!data.labels.length) return html`<p>${message(copy.noneLabels)}</p>`;
+    return html`<div class="labels">${data.labels.map(badge)}</div>`;
   }
 
   private closedList() {

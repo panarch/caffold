@@ -157,6 +157,7 @@ async fn remove(
                 t.remove_issue_labels(&issues)?;
                 t.remove_bot_issues(&bot_id)?;
                 t.remove_bot_labels(&bot_id)?;
+                t.remove_bot_boxes(&bot_id)?;
                 let ids = t.schedule_ids(&bot_id)?;
                 t.remove_schedule_runs(&ids)?;
                 t.remove_bot_schedules(&bot_id)?;
@@ -562,11 +563,21 @@ mod tests {
             row_index: 0,
             column_index: 0,
             closed_at: None,
+            box_id: Some("b".into()),
             task_id: Some("worker".into()),
         };
         state
             .task_store
-            .transaction(|t| t.insert_issues(&[issue]))
+            .transaction(|t| {
+                t.insert_boxes(&[crate::task_store::BotBox {
+                    box_id: "b".into(),
+                    bot_id: bot_id.clone(),
+                    name: "Review".into(),
+                    color: "blue".into(),
+                    position: 0,
+                }])?;
+                t.insert_issues(&[issue])
+            })
             .unwrap();
         let schedule = BotSchedule {
             issue_id: Some("issue".into()),
@@ -643,6 +654,7 @@ mod tests {
             .task_store
             .read(|t| {
                 assert!(t.issue("issue")?.is_none());
+                assert!(t.bot_boxes(&bot_id)?.is_empty());
                 assert!(t.schedule("s")?.is_none());
                 assert!(t.schedule_runs(&["s".into()], None, 20)?.is_empty());
                 Ok(())

@@ -47,6 +47,40 @@ small {
 small {
   display: block;
 }
+.membership {
+  display: inline-flex;
+  justify-self: start;
+  align-items: flex-start;
+  max-width: 100%;
+  text-align: start;
+  gap: var(--interface-space-4);
+  color: var(--box-color);
+  font: inherit;
+  font-weight: 600;
+  padding: var(--interface-space-3);
+  margin: calc(-1 * var(--interface-space-3));
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+}
+.membership .small {
+  margin-block: calc((1lh - var(--interface-icon-size)) / 2);
+}
+.membership bdi {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+button.membership {
+  cursor: pointer;
+}
+@media (hover: hover) {
+  button.membership:hover {
+    background: var(--control-hover-bg);
+  }
+}
+.membership:focus-visible {
+  outline: 2px solid var(--focus-ring);
+}
 .locate {
   color: var(--control-fg);
   flex: none;

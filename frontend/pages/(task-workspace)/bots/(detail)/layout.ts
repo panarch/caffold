@@ -206,7 +206,7 @@ export class CaffoldBotDetail extends CaffoldElement {
     if (!same) this.deactivate();
     this.bot = bot;
     if (this.fileRoute && !route.files) this.files.value?.deactivate();
-    if (route.board && route.issue && this.card.value?.sheet)
+    if (route.board && (route.issue || route.box) && this.card.value?.sheet)
       this.card.value.fold();
     this.boardRoute = route.board ? route : null;
     this.boardLink = linkNavigation;
@@ -560,7 +560,7 @@ export class CaffoldBotDetail extends CaffoldElement {
         ${
           bot && this.boardRoute
             ? html`<caffold-bot-board ${drawn(this.board)} .botId=${bot.botId} .live=${this.live}
-          .issue=${this.boardRoute.issue ?? ""} .navigation=${this.boardLink}
+          .issue=${this.boardRoute.issue ?? ""} .box=${this.boardRoute.box ?? ""} .navigation=${this.boardLink}
           .schedules=${this.schedules} .schedulesFailed=${this.schedulesFailed}
           .blockedTitle=${this.taskBlockedTitle} @caffold:retry-bot-schedules=${this.retrySchedules}
         ></caffold-bot-board>`

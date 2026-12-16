@@ -7,7 +7,12 @@ import {
   ActionHints,
   withActionHintOcclusionRoots,
 } from "#app/action-hints.js";
-import type { BoardIssue, BotBoard, BotScheduleList } from "#app/api.js";
+import type {
+  BoardBox,
+  BoardIssue,
+  BotBoard,
+  BotScheduleList,
+} from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { message } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
@@ -15,8 +20,10 @@ import { ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
 import {
+  type BoardTarget,
   type Box,
   bounds,
+  boxFrames,
   center,
   fit,
   type Point,
@@ -28,7 +35,7 @@ import {
   type View,
   type ViewPreset,
 } from "../geometry.js";
-import { badge, taskState } from "../presentation.js";
+import { badge, boxColor, taskState } from "../presentation.js";
 import { loadRouter, route, type Wire } from "../routing.js";
 import { copy } from "./graph.locale.js";
 import "./graph/components/minimap.js";
@@ -56,7 +63,10 @@ export class CaffoldIssueGraph extends CaffoldElement {
     selected: ViewPreset | "",
   ) => void;
   @property({ attribute: false }) accessor cancelJump!: () => void;
-  @property({ attribute: false }) accessor jump: string | null = null;
+  @property({ attribute: false }) accessor jump: BoardTarget | null = null;
+  @property({ attribute: false }) accessor locateBox!: (id: string) => void;
+  @state() private accessor frames: (BoardBox & Box)[] = [];
+  private press?: { x: number; y: number; pointer: number };
   @property({ attribute: false }) accessor arrived!: () => void;
   @state() private accessor wires: Wire[] = [];
   @state() private accessor failed = false;
@@ -113,6 +123,9 @@ export class CaffoldIssueGraph extends CaffoldElement {
   }
 
   protected override updated(changes: PropertyValues<this>) {
+    // The first measurement schedules a render with real card positions.
+    // Only that render can start a jump or enable transitions for later moves.
+    const renderedLayout = this.ready;
     if (
       changes.has("data") ||
       changes.has("schedules") ||
@@ -137,15 +150,30 @@ export class CaffoldIssueGraph extends CaffoldElement {
       if (this.mapSpace.value) this.resize.observe(this.mapSpace.value);
       this.measure();
     }
-    if (this.ready) {
+    if (renderedLayout) {
       this.position();
-      if (this.jump && this.layout.boxes.has(this.jump)) {
-        const target = this.layout.boxes.get(this.jump);
-        if (target && this.view) {
-          this.move({ ...center(target), zoom: this.view.zoom });
-          this.arrived();
-        }
+      const el = this.viewport.value;
+      if (
+        !this.jump ||
+        this.loading ||
+        !this.view ||
+        !el?.clientWidth ||
+        !el.clientHeight
+      )
+        return;
+      const { kind, id } = this.jump;
+      if (kind === "box") {
+        const frame = this.frames.find((f) => f.boxId === id);
+        if (!frame) return;
+        this.move(
+          fit(frame, { width: el.clientWidth, height: el.clientHeight }),
+        );
+      } else {
+        const target = this.layout.boxes.get(id);
+        if (!target) return;
+        this.move({ ...center(target), zoom: this.view.zoom });
       }
+      this.arrived();
     }
   }
 
@@ -173,7 +201,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
     // Recoloring a label or rewrapping the card's contents can change the
     // map without changing a single input to the router.
     if (signature === this.signature) {
-      this.drawMap();
+      this.updateFrames();
       return;
     }
     if (edges.length && !this.router && !this.failed) {
@@ -192,16 +220,32 @@ export class CaffoldIssueGraph extends CaffoldElement {
       this.failed = true;
     }
     this.wires = wires;
-    this.extent = bounds(origin, [
-      ...boxes.values(),
-      ...wires.flatMap((w) => (w.label ? [w.bounds, w.label] : [w.bounds])),
-    ]);
     if (!this.view) {
       this.view = savedView(this.data.botId) ?? { ...center(origin), zoom: 1 };
     }
     this.ready = true;
+    this.updateFrames();
+  }
+
+  // Membership and appearance change independently of routing inputs.
+  private updateFrames() {
+    const { origin, boxes } = this.layout;
+    const unit = Number.parseFloat(
+      getComputedStyle(document.documentElement).fontSize,
+    );
+    const frames = boxFrames(this.data.issues, boxes, unit);
+    this.frames = this.data.boxes.flatMap((box) => {
+      const rect = frames.get(box.boxId);
+      return rect ? [{ ...box, ...rect }] : [];
+    });
+    this.extent = bounds(origin, [
+      ...boxes.values(),
+      ...this.frames,
+      ...this.wires.flatMap((w) =>
+        w.label ? [w.bounds, w.label] : [w.bounds],
+      ),
+    ]);
     this.drawMap();
-    this.requestUpdate();
   }
 
   private drawMap() {
@@ -240,7 +284,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
         ?.querySelector<HTMLElement>(".badge");
       if (badge?.dataset.color) colors.set(labelId, badge.dataset.color);
     }
-    map.draw(cards, this.wires, colors);
+    map.draw(cards, this.wires, colors, this.frames);
     this.fitMap();
   }
 
@@ -361,6 +405,13 @@ export class CaffoldIssueGraph extends CaffoldElement {
       rect.right <= cover.left
     )
       return;
+    if (card.dataset.box) {
+      // A frame can span many screens. Keep the focused title in view.
+      const frame = this.frames.find((f) => f.boxId === card.dataset.box);
+      if (frame)
+        this.move({ ...this.view, y: frame.y + card.offsetHeight / 2 });
+      return;
+    }
     const box = this.layout.boxes.get(card.dataset.issue ?? "");
     if (box) this.move({ ...center(box), zoom: this.view.zoom });
   }
@@ -392,6 +443,11 @@ export class CaffoldIssueGraph extends CaffoldElement {
        @keydown=${this.cancelJump} @keyup=${this.revealAfterTab}>
       <div class="sheet" ${drawn(this.sheet)} ?data-ready=${this.ready} ?data-moving=${this.positioned}>
        <div class="world" ${drawn(this.world)}>
+        ${repeat(
+          this.frames,
+          (f) => f.boxId,
+          (f) => this.frame(f),
+        )}
         <svg aria-hidden="true" width="1" height="1">
          ${repeat(
            this.wires,
@@ -434,6 +490,41 @@ export class CaffoldIssueGraph extends CaffoldElement {
           : nothing
       }
     </div>`;
+  }
+
+  private frame(f: BoardBox & Box) {
+    const style = `${translate(f)};width:${f.width}px;height:${f.height}px;${boxColor(f.color)}`;
+    return html`<div class="frame" style=${style}>
+      <button type="button" class="tab" data-box=${f.boxId} title=${f.name} dir="auto"
+        ${this.hints.button({ id: `box:${f.boxId}`, label: f.name, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE, clipRoots: () => [this.viewport.value] })}
+        @pointerdown=${this.startPress} @pointermove=${this.trackPress} @pointerup=${this.trackPress}
+        @pointercancel=${this.cancelPress} @click=${this.chooseBox}>${f.name}</button>
+    </div>`;
+  }
+
+  private startPress(e: PointerEvent) {
+    (e.currentTarget as HTMLButtonElement).setPointerCapture(e.pointerId);
+    this.press = { x: e.clientX, y: e.clientY, pointer: e.pointerId };
+  }
+
+  private trackPress(e: PointerEvent) {
+    if (
+      this.press?.pointer === e.pointerId &&
+      Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) > 4
+    )
+      this.cancelPress();
+  }
+
+  private cancelPress() {
+    this.press = undefined;
+  }
+
+  private chooseBox(e: MouseEvent) {
+    // Native keyboard and Action Hint activation have no preceding pointer.
+    if (e.detail && !this.press) return;
+    this.cancelPress();
+    const id = (e.currentTarget as HTMLButtonElement).dataset.box;
+    if (id) this.locateBox(id);
   }
 
   private card(c: BoardIssue) {
