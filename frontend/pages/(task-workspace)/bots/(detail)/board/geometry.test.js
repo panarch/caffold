@@ -124,17 +124,93 @@ test("viewport storage is local to each bot and access failures are harmless", (
 });
 
 test("lists reserve one column with a minimum row height even without any cards", () => {
-  const list = { listId: "l", row: -2, column: 2, rowSpan: 2 };
+  const list = { listId: "l", row: -2, column: 2, rowSpan: 2, joinLeft: false };
 
   const empty = place([], [list]);
-  assert.deepEqual(empty.lists.get("l"), { x: 660, y: -424, width: 232, height: 364 });
+  assert.deepEqual(empty.lists.get("l"), {
+    x: 660, y: -424, width: 232, height: 364, joinedLeft: false, joinedRight: false,
+  });
+  assert.deepEqual(empty.listObstacles, [{ x: 660, y: -424, width: 232, height: 364 }]);
 
   const mixed = place([card("a", -2, 0, 156), card("b", -1, 0, 50)], [list]);
-  assert.deepEqual(mixed.lists.get("l"), { x: 660, y: -460, width: 232, height: 400 });
+  assert.deepEqual(mixed.lists.get("l"), {
+    x: 660, y: -460, width: 232, height: 400, joinedLeft: false, joinedRight: false,
+  });
   assert.equal(mixed.boxes.get("b").y, -192);
 
   const distant = place([], [{ ...list, row: -100000000, rowSpan: 100000001 }], 20);
   assert.deepEqual(distant.lists.get("l"), {
-    x: 657, y: -19200000050, width: 238, height: 19200000185,
+    x: 657, y: -19200000050, width: 238, height: 19200000185, joinedLeft: false, joinedRight: false,
   });
+});
+
+test("only the right list opts into a shared boundary, independently of menu order", () => {
+  const a = { listId: "a", row: 0, column: -1, rowSpan: 3, joinLeft: false };
+  const b = { ...a, listId: "b", column: 0, joinLeft: true };
+  const c = { ...a, listId: "c", column: 1 };
+  const menu = Object.freeze([b, c, a]);
+  const cards = [card("short", 0, 5, 40), card("tall", 1, 5, 190)];
+  const separate = place(cards, [a, { ...b, joinLeft: false }, c]);
+
+  const pair = place(cards, menu);
+  assert.deepEqual(pair.boxes, separate.boxes);
+  assert.deepEqual(pair.origin, separate.origin);
+  assert.deepEqual(pair.listObstacles, [
+    { x: -348, y: -40, width: 568, height: 626 },
+    { x: 324, y: -40, width: 232, height: 626 },
+  ]);
+  assert.equal(pair.lists.get("a").width - 24, 260);
+  assert.equal(pair.lists.get("a").joinedRight, true);
+  assert.equal(pair.lists.get("b").x, -64);
+  assert.equal(pair.lists.get("b").joinedLeft, true);
+  assert.equal(pair.lists.get("b").joinedRight, false);
+  assert.deepEqual(pair.lists.get("c"), separate.lists.get("c"));
+
+  const three = place(cards, [b, { ...c, joinLeft: true }, a], 20);
+  assert.deepEqual(three.listObstacles, [{ x: -351, y: -50, width: 910, height: 639 }]);
+  assert.equal(three.lists.get("b").joinedRight, true);
+  assert.equal(three.lists.get("b").joinedLeft, true);
+  assert.equal(three.lists.get("a").width, 910 / 3);
+  assert.equal(three.lists.get("c").x + three.lists.get("c").width, 559);
+});
+
+test("a missing or mismatched neighbor breaks just that boundary until a replacement fits", () => {
+  const a = { listId: "a", row: -4, column: 0, rowSpan: 2, joinLeft: true };
+  const c = { ...a, listId: "c", column: 2 };
+  const d = { ...a, listId: "d", column: 3 };
+  const gap = place([], [a, c, d]);
+  assert.equal(gap.listObstacles.length, 2);
+  assert.equal(gap.lists.get("c").joinedLeft, false);
+  assert.equal(gap.lists.get("c").joinedRight, true);
+
+  const occupied = place([card("card", -4, 1, 120)], [a, c, d]);
+  assert.deepEqual(occupied.lists, gap.lists);
+
+  const b = { ...a, listId: "replacement", column: 1, joinLeft: false };
+  const shifted = place([], [a, { ...b, row: -3 }, c, d]);
+  assert.deepEqual(shifted.lists.get("c"), gap.lists.get("c"));
+  const taller = place([], [a, { ...b, rowSpan: 3 }, c, d]);
+  assert.deepEqual(taller.lists.get("c"), gap.lists.get("c"));
+
+  const restored = place([], [a, b, c, d]);
+  assert.equal(restored.lists.get("a").joinedRight, false);
+  assert.equal(restored.lists.get("c").joinedLeft, true);
+  assert.equal(restored.lists.get("c").joinedRight, true);
+  assert.ok(Math.abs(restored.lists.get("c").width - 904 / 3) < 1e-10);
+});
+
+test("long runs divide the original extent without accumulating rounding error", () => {
+  const items = Array.from({ length: 37 }, (_, column) => ({
+    listId: String(column), column, row: 1, rowSpan: 2, joinLeft: true,
+  }));
+  const layout = place([], items);
+  const span = 36 * 336 + 232;
+  assert.deepEqual(layout.listObstacles, [{ x: -12, y: 152, width: span, height: 364 }]);
+  let edge = -12;
+  for (const frame of layout.lists.values()) {
+    assert.equal(frame.x, edge);
+    assert.ok(Math.abs(frame.width - span / 37) < 1e-10);
+    edge += frame.width;
+  }
+  assert.equal(edge, span - 12);
 });

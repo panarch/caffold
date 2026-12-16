@@ -799,6 +799,11 @@ cell coordinates become nullable and `list_id` and `list_position` start
 empty. Closing an issue clears its placement. Deleting a Bot also deletes
 its boxes and lists.
 
+Schema v26 adds `bot_lists.join_left`, a non-null boolean that defaults
+to false. Existing lists stay separate. The store keeps only the
+[preference](agent-runtimes.md#bot-issue-boards) and leaves the current
+grouping to the board layout.
+
 While the store is being prepared, the HTTP server answers `GET /api/task-store/status`
 and the migration retry, and refuses every other request the Tasks app serves,
 agent status included, with 503 `task_store_migration_pending`, or

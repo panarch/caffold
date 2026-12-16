@@ -5,6 +5,7 @@ import { CaffoldElement } from "#app/caffold-element.js";
 import {
   type Box,
   bounds,
+  type ListFrame,
   type Point,
   type Size,
   type View,
@@ -23,7 +24,7 @@ import {
 import styles from "./minimap.css.js";
 
 type MapFrame = Box & { boxId: string; color: string };
-export interface MapList extends Box {
+export interface MapList extends ListFrame {
   listId: string;
   color: string;
   unit: number;
@@ -243,19 +244,25 @@ function list(list: MapList) {
 
   return svg`
     <g transform=${`translate(${list.x} ${list.y})`} class="list">
-      <rect
-        class="frame"
-        width=${list.width}
-        height=${list.height}
-        rx="10"
-        style=${boxColor(list.color)}
-      />
+      <path class="frame" d=${listOutline(list)} style=${boxColor(list.color)} />
       <rect class="box" x=${side} y=${top} width=${width} height=${height} rx="10"/>
       <svg x=${side} y=${top} width=${width} height=${list.clipHeight} overflow="hidden">
         ${list.rows.map((row) => listRow(row, width))}
       </svg>
     </g>
   `;
+}
+
+function listOutline({ width, height, joinedLeft, joinedRight }: ListFrame) {
+  // An open left side fills to the edge without stroking the divider twice.
+  const start = joinedLeft ? "M0 0" : "M10 0";
+  const right = joinedRight
+    ? `H${width} V${height}`
+    : `H${width - 10} a10 10 0 0 1 10 10 V${height - 10} a10 10 0 0 1 -10 10`;
+  const left = joinedLeft
+    ? "H0"
+    : "H10 a10 10 0 0 1 -10 -10 V10 a10 10 0 0 1 10 -10 Z";
+  return `${start} ${right} ${left}`;
 }
 
 function listRow(row: MapList["rows"][number], width: number) {

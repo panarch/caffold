@@ -67,6 +67,7 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
                     name: item.name,
                     color: item.color,
                     bounds: list_bounds(i, item.row, item.column, item.row_span)?,
+                    join_left: item.join_left,
                     position,
                 });
             }
@@ -257,6 +258,10 @@ fn update(t: &mut TaskStoreTables<'_>, bot: &str, batch: BoardUpdate) -> Result<
         }
         if let Some(v) = item.position {
             row.position = v;
+        }
+
+        if let Some(join_left) = item.join_left {
+            row.join_left = join_left;
         }
 
         row.bounds = list_bounds(

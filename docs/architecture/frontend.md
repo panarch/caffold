@@ -610,10 +610,13 @@ dialog.
 
 `caffold-issue-graph` measures the cards and one-line edge labels in
 unscaled CSS pixels. It uses the Bot's cells and the tallest card in each
-row. Each list spans one column. Rows covered by a list reserve at least
-120 CSS pixels. Each list frame is a routing obstacle. Only connections
-between standalone cards appear on the canvas. The clipped body exposes
-only fully visible rows to pointer and keyboard activation. The first
+row. Each list reserves one column and at least 120 CSS pixels per row.
+The graph divides a [joined run](agent-runtimes.md#bot-issue-boards)
+equally between its outer edges. Each list keeps its own hit area, fit
+target and minimap panel. The router receives one obstacle for the run
+or for a standalone list. Only connections between standalone cards
+appear on the canvas. The clipped body exposes only fully visible rows
+to pointer and keyboard activation. The first
 graph with connections loads MSAGL Core from the pinned CDN URL in
 `board/routing.ts` for routing and label placement. If loading fails,
 the cards and the links in issue details remain usable. The graph stores
