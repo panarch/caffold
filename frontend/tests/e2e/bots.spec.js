@@ -174,7 +174,10 @@ test(
     await expect(page).toHaveURL("/bots/new");
     await expect(page.getByRole("heading", { name: "새 봇" })).toBeVisible();
     await expect(page.locator("caffold-bot-new:visible caffold-task-directory-field")).toHaveCount(0);
-    await expect(page.locator("caffold-bot-new:visible caffold-composer")).toBeVisible();
+    const newBot = page.locator("caffold-bot-new:visible");
+    await expect(newBot.locator("caffold-composer")).toBeVisible();
+    await expect(newBot.getByRole("heading", { name: "이런 일을 맡길 수 있어요" })).toBeVisible();
+    await expect(newBot.getByText("지금 진행 중인 작업을 살펴보고")).toBeVisible();
     expect(created).toBe(false);
     await captureReviewScreenshot(page, testInfo, "bot-new");
   },
@@ -205,13 +208,17 @@ test("the first message creates one bot and goes to that conversation", { tag: "
   const prompt = page.locator('caffold-bot-new:visible textarea[name="prompt"]');
   const sent = await routeTaskUploads(page);
   await prompt.fill("Track Antigravity releases");
+  const examples = page.locator("caffold-bot-new .bot-examples");
+  await expect(examples).toBeVisible();
   await page.locator("caffold-bot-new:visible input[data-composer-file-input]").setInputFiles({
     name: "changes.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("sample change"),
   });
+  await expect(examples).toBeVisible();
   await prompt.press("Enter");
   await expect(page).toHaveURL(`/bots/${botId}`);
+  await expect(examples).toBeHidden();
   expect(creations).toHaveLength(1);
   expect(creations[0]).toMatchObject({
     titleSource: "Track Antigravity releases",

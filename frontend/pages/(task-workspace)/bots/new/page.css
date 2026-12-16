@@ -44,8 +44,51 @@
 .bot-new-workspace {
   display: grid;
   align-content: start;
-  gap: 0.75rem;
+  gap: var(--interface-space-16);
   min-height: 0;
   overflow: auto;
   padding-top: clamp(1.125rem, 6vh, 4.5rem);
+}
+
+caffold-composer {
+  padding-bottom: 0;
+}
+
+.bot-examples {
+  display: grid;
+  gap: var(--interface-space-7);
+  width: calc(min(100% - 1.75rem, 952px) - 1.75rem);
+  margin: 0 auto var(--interface-space-16);
+  padding-inline: var(--task-composer-prompt-padding-inline);
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+@media (max-width: 959px) {
+  .bot-examples {
+    width: calc(100% - 1.25rem);
+  }
+}
+
+.bot-examples:lang(ko) {
+  word-break: keep-all;
+}
+
+.bot-examples h3,
+.bot-examples p {
+  margin: 0;
+}
+
+.bot-examples h3 {
+  color: var(--text);
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.bot-examples strong {
+  color: var(--control-fg);
+  font-weight: 600;
 }
