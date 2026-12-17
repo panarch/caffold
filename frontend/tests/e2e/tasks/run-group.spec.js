@@ -119,6 +119,38 @@ test("a command joins its group when it starts and the folded row stays put", { 
   await captureReviewScreenshot(page, testInfo, "command-group-expanded");
 });
 
+test("a second running command shares the first row without moving the working status", { tag: ["@all-viewports", "@webkit"] }, async ({
+  page,
+}) => {
+  const first = commandEvent("list", now + 1_000, { command: "ls", status: "inProgress" });
+  const second = commandEvent("path", now + 2_000, { command: "pwd", status: "inProgress" });
+  await openTask(page, activeTask(), [
+    started(),
+    prompt(),
+    ...Array.from({ length: 24 }, (_, index) => progress(index, now + 500 + index)),
+    first,
+  ]);
+
+  const scroller = page.locator(".task-conversation-scroll");
+  const status = scroller.locator(".task-turn-active");
+  await expect(scroller.locator('.task-command > caffold-command[data-command-tone="active"]')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  expect(await scroller.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
+  await expect(status).toBeInViewport({ ratio: 1 });
+  const before = await status.boundingBox();
+  const height = await scroller.evaluate((element) => element.scrollHeight);
+
+  await emitTaskEvent(page, second, 2);
+  const group = scroller.locator(".task-run-group > caffold-run-group");
+  await expect(group.locator(".task-run-group-summary")).toHaveAccessibleName("2 commands Running");
+  await expect(group.locator('[data-command-tone="active"]')).toHaveCount(2);
+  await expect(scroller.locator(".task-command")).toHaveCount(0);
+  expect(await scroller.evaluate((element) => element.scrollHeight)).toBe(height);
+  expect(Math.abs((await status.boundingBox()).y - before.y)).toBeLessThanOrEqual(1);
+  expect(await isScrolledToBottom(scroller)).toBe(true);
+});
+
 test("the empty thinking around commands folds in as rows as tall as a command", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
