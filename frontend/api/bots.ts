@@ -122,11 +122,18 @@ export interface BoardBox {
   path: string;
 }
 
+export interface BoardLabelSection {
+  sectionId: string;
+  name: string;
+  position: number;
+}
+
 export interface BoardLabel {
   labelId: string;
   name: string;
   color: string;
   position: number;
+  sectionId: string | null;
 }
 
 export interface BoardList {
@@ -183,6 +190,7 @@ export interface BotBoard {
   issues: BoardIssue[];
   edges: BoardEdge[];
   labels: BoardLabel[];
+  labelSections: BoardLabelSection[];
   tasks: BoardTask[];
 }
 

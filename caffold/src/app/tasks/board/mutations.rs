@@ -2,18 +2,19 @@
 
 mod placement;
 
-use super::{box_summaries, list_summaries, owned, path, regular_task};
+use super::{box_summaries, list_summaries, ordered_labels, owned, path, regular_task};
 use crate::agent::task_management_tools::board::{
-    BoardCall, BoardUpdate, Edge, IssueTarget, PlacementEdit, ReopenIssue,
+    BoardCall, BoardUpdate, Edge, EditLabel, EditLabelSection, IssueTarget, PlacementEdit,
+    ReopenIssue,
 };
 use crate::task_store::{
-    BotBox, BotIssue, BotIssueEdge, BotIssueLabel, BotLabel, BotList, IssuePlacement, ListBounds,
-    TaskStoreError, TaskStoreTables,
+    BotBox, BotIssue, BotIssueEdge, BotIssueLabel, BotLabel, BotLabelSection, BotList,
+    IssuePlacement, ListBounds, TaskStoreError, TaskStoreTables,
 };
 use chrono::Utc;
 use placement::{Destination, PendingIssue, Resolved, map_placement};
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 type Result<T> = std::result::Result<T, TaskStoreError>;
@@ -117,24 +118,28 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
         }
         BoardCall::Reopen(batch) => reopen(t, bot, batch),
         BoardCall::CreateLabels(batch) => {
-            let mut last = t.bot_labels(bot)?.last().map_or(-1, |r| r.position);
+            let (sections, labels) = ordered_labels(t, bot)?;
+            let mut last = last_positions(&labels);
             let mut rows = Vec::new();
+
             for (i, item) in batch.into_iter().enumerate() {
-                let position = match item.position {
-                    Some(p) => p,
-                    None => last
-                        .checked_add(1)
-                        .ok_or_else(|| invalid(i, "Supply an explicit position."))?,
-                };
-                last = last.max(position);
+                if let Some(id) = &item.section_id {
+                    owned_section(&sections, i, id)?;
+                }
+
+                let end = last.entry(item.section_id.clone()).or_default();
+                let position = label_position(end, item.position)
+                    .ok_or_else(|| invalid(i, "Supply an explicit position."))?;
                 rows.push(BotLabel {
                     label_id: new_id(),
                     bot_id: bot.into(),
                     name: item.name,
                     color: item.color,
                     position,
+                    section_id: item.section_id,
                 });
             }
+
             t.insert_labels(&rows)?;
             Ok(json!({"labels":rows}))
         }
@@ -147,6 +152,68 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
                 t.remove_label_links(id)?;
                 t.clear_edge_label(id)?;
                 t.delete_label(id)?;
+            }
+            Ok(json!({"deleted":ids}))
+        }
+        BoardCall::CreateLabelSections(batch) => {
+            let sections = t.bot_label_sections(bot)?;
+            let mut names = sections
+                .iter()
+                .map(|s| s.name.clone())
+                .collect::<HashSet<_>>();
+            let mut last = sections.last().map(|section| section.position);
+            let mut rows = Vec::new();
+
+            for (i, item) in batch.into_iter().enumerate() {
+                if !names.insert(item.name.clone()) {
+                    return Err(invalid(i, DUPLICATE_SECTION));
+                }
+
+                let position = label_position(&mut last, item.position)
+                    .ok_or_else(|| invalid(i, "Supply an explicit position."))?;
+                rows.push(BotLabelSection {
+                    section_id: new_id(),
+                    bot_id: bot.into(),
+                    name: item.name,
+                    position,
+                });
+            }
+
+            t.insert_label_sections(&rows)?;
+            Ok(json!({"labelSections":rows}))
+        }
+        BoardCall::DeleteLabelSections(ids) => {
+            let (sections, labels) = ordered_labels(t, bot)?;
+            let mut deleted = HashMap::new();
+            for (i, id) in ids.iter().enumerate() {
+                owned_section(&sections, i, id)?;
+                deleted.insert(id, i);
+            }
+
+            // Move labels in display order, regardless of the order of section IDs.
+            let mut last = labels
+                .iter()
+                .filter(|label| label.section_id.is_none())
+                .map(|label| label.position)
+                .max();
+            let mut moved = Vec::new();
+            for mut row in labels {
+                let Some(&i) = row.section_id.as_ref().and_then(|id| deleted.get(id)) else {
+                    continue;
+                };
+
+                row.section_id = None;
+                row.position = label_position(&mut last, None).ok_or_else(|| {
+                    invalid(i, "No position left after the uncategorized labels.")
+                })?;
+                moved.push(row);
+            }
+
+            for row in &moved {
+                t.update_label(row)?;
+            }
+            for id in &ids {
+                t.delete_label_section(id)?;
             }
             Ok(json!({"deleted":ids}))
         }
@@ -205,26 +272,14 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
 }
 
 fn update(t: &mut TaskStoreTables<'_>, bot: &str, batch: BoardUpdate) -> Result<Value> {
-    let labels = t.bot_labels(bot)?;
+    let (sections, labels) = ordered_labels(t, bot)?;
     let boxes = t.bot_boxes(bot)?;
     let lists = t.bot_lists(bot)?;
 
-    let mut edited_labels = Vec::new();
-    for (i, item) in batch.labels.into_iter().enumerate() {
-        let mut row = label(&labels, i, &item.label_id)
-            .map_err(in_batch("labels"))?
-            .clone();
-        if let Some(v) = item.name {
-            row.name = v;
-        }
-        if let Some(v) = item.color {
-            row.color = v;
-        }
-        if let Some(v) = item.position {
-            row.position = v;
-        }
-        edited_labels.push(row);
-    }
+    let edited_labels =
+        edit_labels(&labels, &sections, batch.labels).map_err(in_batch("labels"))?;
+    let edited_sections =
+        edit_label_sections(&sections, batch.label_sections).map_err(in_batch("labelSections"))?;
 
     let mut edited_boxes = Vec::new();
     for (i, item) in batch.boxes.into_iter().enumerate() {
@@ -315,6 +370,9 @@ fn update(t: &mut TaskStoreTables<'_>, bot: &str, batch: BoardUpdate) -> Result<
     for row in &edited_labels {
         t.update_label(row)?;
     }
+    for row in &edited_sections {
+        t.update_label_section(row)?;
+    }
     for row in &edited_boxes {
         t.update_box(row)?;
     }
@@ -345,6 +403,9 @@ fn update(t: &mut TaskStoreTables<'_>, bot: &str, batch: BoardUpdate) -> Result<
     if !edited_labels.is_empty() {
         response["labels"] = json!(edited_labels);
     }
+    if !edited_sections.is_empty() {
+        response["labelSections"] = json!(edited_sections);
+    }
     if !edited_boxes.is_empty() {
         response["boxes"] = json!(box_summaries(&edited_boxes));
     }
@@ -352,6 +413,82 @@ fn update(t: &mut TaskStoreTables<'_>, bot: &str, batch: BoardUpdate) -> Result<
         response["lists"] = json!(list_summaries(&edited_lists));
     }
     Ok(response)
+}
+
+fn edit_labels(
+    labels: &[BotLabel],
+    sections: &[BotLabelSection],
+    edits: Vec<EditLabel>,
+) -> Result<Vec<BotLabel>> {
+    if edits.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut last = last_positions(labels);
+    let mut rows = Vec::new();
+
+    for (i, item) in edits.into_iter().enumerate() {
+        let mut row = label(labels, i, &item.label_id)?.clone();
+        if let Some(name) = item.name {
+            row.name = name;
+        }
+        if let Some(color) = item.color {
+            row.color = color;
+        }
+
+        let target = item.section_id.unwrap_or_else(|| row.section_id.clone());
+        let moving = target != row.section_id;
+        if moving && let Some(id) = &target {
+            owned_section(sections, i, id)?;
+        }
+
+        if moving || item.position.is_some() {
+            row.section_id = target;
+            let end = last.entry(row.section_id.clone()).or_default();
+            row.position = label_position(end, item.position)
+                .ok_or_else(|| invalid(i, "Supply an explicit position."))?;
+        }
+
+        rows.push(row);
+    }
+    Ok(rows)
+}
+
+fn edit_label_sections(
+    sections: &[BotLabelSection],
+    edits: Vec<EditLabelSection>,
+) -> Result<Vec<BotLabelSection>> {
+    if edits.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    // Check the final names so two sections can swap names in one call.
+    let edited = edits
+        .iter()
+        .map(|item| &item.section_id)
+        .collect::<HashSet<_>>();
+    let mut names = sections
+        .iter()
+        .filter(|section| !edited.contains(&section.section_id))
+        .map(|section| section.name.clone())
+        .collect::<HashSet<_>>();
+    let mut rows = Vec::new();
+
+    for (i, item) in edits.into_iter().enumerate() {
+        let mut row = owned_section(sections, i, &item.section_id)?.clone();
+        if let Some(name) = item.name {
+            row.name = name;
+        }
+        if let Some(position) = item.position {
+            row.position = position;
+        }
+
+        if !names.insert(row.name.clone()) {
+            return Err(invalid(i, DUPLICATE_SECTION));
+        }
+        rows.push(row);
+    }
+    Ok(rows)
 }
 
 fn in_batch(name: &'static str) -> impl FnOnce(TaskStoreError) -> TaskStoreError {
@@ -578,6 +715,44 @@ fn owned_box<'a>(boxes: &'a [BotBox], i: usize, id: &str) -> Result<&'a BotBox> 
         .iter()
         .find(|b| b.box_id == id)
         .ok_or_else(|| invalid(i, "Unknown box."))
+}
+
+fn owned_section<'a>(
+    sections: &'a [BotLabelSection],
+    i: usize,
+    id: &str,
+) -> Result<&'a BotLabelSection> {
+    sections
+        .iter()
+        .find(|s| s.section_id == id)
+        .ok_or_else(|| invalid(i, "Unknown section."))
+}
+
+const DUPLICATE_SECTION: &str = "Another label section already has this name.";
+
+/// The highest position in each label list, keyed by section with `None` for
+/// uncategorized labels.
+fn last_positions(labels: &[BotLabel]) -> HashMap<Option<String>, Option<i64>> {
+    // ordered_labels supplies each group in ascending position order.
+    let mut last = HashMap::new();
+    for label in labels {
+        last.insert(label.section_id.clone(), Some(label.position));
+    }
+    last
+}
+
+/// An omitted position goes after `last`, which also counts earlier items in
+/// the same call so several appends keep their request order. `None` means
+/// the next position would overflow.
+fn label_position(last: &mut Option<i64>, position: Option<i64>) -> Option<i64> {
+    const STEP: i64 = 1024;
+
+    let position = match position {
+        Some(p) => p,
+        None => last.unwrap_or(-STEP).checked_add(STEP)?,
+    };
+    *last = Some(last.map_or(position, |p| p.max(position)));
+    Some(position)
 }
 
 fn label<'a>(labels: &'a [BotLabel], i: usize, id: &str) -> Result<&'a BotLabel> {

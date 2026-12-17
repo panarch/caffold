@@ -812,6 +812,12 @@ keys starting at zero reject board snapshots and placement edits for
 negative keys or gaps, even with the same v26 schema. Before reverting
 to such a build, preserve the current store and use a compatible backup.
 
+Schema v27 adds `bot_label_sections` with an ID, Bot owner, name and display
+position, and a nullable `bot_labels.section_id`. Existing labels keep their
+IDs, order and uses and start uncategorized. A label's `position` orders it
+within its section or among uncategorized labels. Deleting the Bot also
+deletes its label sections.
+
 While the store is being prepared, the HTTP server answers `GET /api/task-store/status`
 and the migration retry, and refuses every other request the Tasks app serves,
 agent status included, with 503 `task_store_migration_pending`, or

@@ -1289,15 +1289,16 @@ open views without submitting prompts.
 
 | Tool | Input and effect |
 |---|---|
-| `get_board` | Tasks must pass `botId`. Bots may omit it for their own board. Read open issues with paths and placements, their directed edges, labels, all boxes and lists including empty ones, linked Tasks and remaining schedules. |
+| `get_board` | Tasks must pass `botId`. Bots may omit it for their own board. Read open issues with paths and placements, their directed edges, `labels` with `sectionId`, all `labelSections`, boxes and lists including empty ones, linked Tasks and remaining schedules. |
 | `get_issues` | Tasks must pass `botId`. Bots may omit it for their own board. Pass `issueIds` in the desired order for descriptions, boxes, lists and neighbors in both directions, including closed issues. An ID from another board fails the whole call. |
 | `list_closed_issues` | Pass the optional `cursor` from the preceding page for up to 20 summaries, newest first. |
 | `create_issues`, `reopen_issues` | Supply a title for each new issue or an `issueId` to reopen. Choose a cell (`row` and `column`, optional `boxId`) or a `listId` with optional `listPosition` for each. |
 | `close_issues` | Supply `issueIds` to release placements. Content, labels, connections and linked Tasks and schedules remain. |
 | `create_lists`, `delete_lists` | Each list needs a name, palette color, top-left cell and `rowSpan` of at least two. Delete empty lists by `listIds`. |
-| `create_labels`, `delete_labels` | Supply names and palette colors. Deleting by `labelIds` clears references on issues and edges. |
+| `create_labels`, `delete_labels` | Supply names, palette colors and optional `sectionId` and `position`. Deleting by `labelIds` clears references on issues and edges. |
+| `create_label_sections`, `delete_label_sections` | Send `labelSections` with a name and optional `position` for each. The result gives the new `sectionId` values in request order. Delete by `sectionIds`. |
 | `create_boxes`, `delete_boxes` | Supply names and palette colors. Deleting by `boxIds` releases the cards. |
-| `update_board` | Send one or more of `issues`, `lists`, `boxes`, `labels`, `setEdges` and `removeEdges`. Identify each object by its ID and each directed edge by `sourceIssueId` and `targetIssueId`. |
+| `update_board` | Send one or more of `issues`, `lists`, `boxes`, `labels`, `labelSections`, `setEdges` and `removeEdges`. Identify each object by its ID and each directed edge by `sourceIssueId` and `targetIssueId`. |
 | `set_schedule_issue_links` | `links` pairing a remaining `scheduleId` with an `issueId` or null. |
 
 Every supplied array must contain at least one item. Caffold checks the
@@ -1315,8 +1316,24 @@ return the stored preference even when the boundary is open.
 Moving into a list releases the cell and box. `listPosition` reserves a
 distinct zero-based slot in the final list. Other members retain relative
 order and arrivals without slots follow in request order. Closing or moving
-a member compacts the list. The optional `position` on a list, box or label
-controls its display order independently.
+a member compacts the list. The optional `position` on a list or box
+controls its menu order independently.
+
+Labels follow label section order, then their order within each section,
+with uncategorized labels last. Both levels sort by increasing `position`
+and break ties by ID. A new label defaults to uncategorized. In
+`update_board`, omit `sectionId` to keep membership or set it to `null`
+to clear it. New sections, new labels and labels changing membership
+append in request order unless given a position. Automatic positions
+start at 0 and advance by 1024 from the highest position in the
+destination. Board reads return the stored signed integers, so a Bot
+can place a label at 512 between 0 and 1024 without moving its neighbors.
+Assigning the same section preserves the position by default.
+
+Label section names must be unique within the Bot after all edits, so one
+`update_board` call can swap names. Deleting sections appends their labels
+to the uncategorized group in prior display order. Issues and edges keep
+their label references.
 
 For content edits, omitted fields stay unchanged. Clear a description with
 `""`, a Task or box with `null` and labels with `[]`. Updating an existing

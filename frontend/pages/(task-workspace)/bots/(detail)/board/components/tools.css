@@ -120,6 +120,19 @@ button.box-row {
   gap: var(--interface-space-4);
   padding: var(--interface-space-3);
 }
+.label-section + .label-section {
+  margin-top: var(--interface-space-4);
+}
+h4 {
+  margin: 0 var(--interface-space-3);
+  font-size: var(--task-group-font-size);
+  font-weight: 600;
+  color: var(--muted);
+}
+.label-section p {
+  margin: var(--interface-space-3);
+  padding-inline-start: var(--interface-space-4);
+}
 .closed {
   cursor: pointer;
   border: 0;

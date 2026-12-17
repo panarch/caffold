@@ -157,6 +157,7 @@ async fn remove(
                 t.remove_issue_labels(&issues)?;
                 t.remove_bot_issues(&bot_id)?;
                 t.remove_bot_labels(&bot_id)?;
+                t.remove_bot_label_sections(&bot_id)?;
                 t.remove_bot_boxes(&bot_id)?;
                 t.remove_bot_lists(&bot_id)?;
                 let ids = t.schedule_ids(&bot_id)?;
@@ -325,8 +326,8 @@ mod tests {
         app::tasks::{active_list, test_support::task_state_with_codex_client},
         fs::RootedFs,
         task_store::{
-            BotBox, BotIssue, BotList, BotSchedule, BotScheduleRun, IssuePlacement, ListBounds,
-            ManagedTask, RunBy, TaskStore,
+            BotBox, BotIssue, BotLabelSection, BotList, BotSchedule, BotScheduleRun,
+            IssuePlacement, ListBounds, ManagedTask, RunBy, TaskStore,
         },
     };
     use axum::{body::Body, http::HeaderMap};
@@ -581,6 +582,12 @@ mod tests {
                     color: "blue".into(),
                     position: 0,
                 }])?;
+                t.insert_label_sections(&[BotLabelSection {
+                    section_id: "scope".into(),
+                    bot_id: bot_id.clone(),
+                    name: "Scope".into(),
+                    position: 0,
+                }])?;
                 t.insert_lists(&[BotList {
                     list_id: "l".into(),
                     bot_id: bot_id.clone(),
@@ -669,6 +676,7 @@ mod tests {
             .read(|t| {
                 assert!(t.issue("issue")?.is_none());
                 assert!(t.bot_boxes(&bot_id)?.is_empty());
+                assert!(t.bot_label_sections(&bot_id)?.is_empty());
                 assert!(t.bot_lists(&bot_id)?.is_empty());
                 assert!(t.schedule("s")?.is_none());
                 assert!(t.schedule_runs(&["s".into()], None, 20)?.is_empty());

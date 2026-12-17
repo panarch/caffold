@@ -2305,6 +2305,8 @@ mod tests {
             "delete_lists",
             "update_board",
             "create_issues",
+            "create_label_sections",
+            "delete_label_sections",
             "set_schedule_issue_links",
             "subscribe_task",
             "unsubscribe_task",
@@ -2380,17 +2382,7 @@ mod tests {
         let host = memory_host("http://127.0.0.1:5177".into());
         host.attach_runtime(state.task_runtime);
         let session = bind_thread(&host, "caller").await;
-        let call = async |id: u64, name: &str, arguments: Value| {
-            let request = json!({"jsonrpc":"2.0","id":id,"method":"tools/call",
-                "params":{"name":name,"arguments":arguments}});
-            let response = response_json(bound_request(&host, &session, request).await).await;
-            let text = response["result"]["content"][0]["text"].as_str().unwrap();
-            if response["result"]["isError"] == true {
-                Err(text.to_owned())
-            } else {
-                Ok(serde_json::from_str::<Value>(text).unwrap())
-            }
-        };
+        let call = |id, name, args| call_board_tool(&host, &session, id, name, args);
 
         let list = json!({"jsonrpc":"2.0","id":1,"method":"tools/list"});
         let result = response_json(bound_request(&host, &session, list).await).await;
@@ -2418,6 +2410,15 @@ mod tests {
         for (name, arguments) in [
             ("list_closed_issues", json!({})),
             ("close_issues", json!({"issueIds":["spec"]})),
+            (
+                "create_label_sections",
+                json!({"labelSections":[{"name":"Scope"}]}),
+            ),
+            (
+                "update_board",
+                json!({"labelSections":[{"sectionId":"scope","name":"Review"}]}),
+            ),
+            ("delete_label_sections", json!({"sectionIds":["scope"]})),
         ] {
             assert_eq!(
                 call(6, name, arguments).await.unwrap_err(),
@@ -2432,6 +2433,93 @@ mod tests {
             methods.collect::<Vec<_>>(),
             ["thread/read", "thread/list", "thread/list"]
         );
+    }
+
+    #[tokio::test]
+    async fn a_bot_assigns_labels_and_edits_sections_in_one_board_update() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(Vec::new());
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        state
+            .task_store
+            .transaction(|tables| {
+                let bot = ManagedTask::new("pm", RunBy::Codex, None, None, None);
+                tables.insert_managed_task(&bot)?;
+                tables.insert_bot("bot", "pm")
+            })
+            .unwrap();
+
+        let host = memory_host("http://127.0.0.1:5177".into());
+        host.bindings.bots.register("pm");
+        host.attach_runtime(state.task_runtime);
+        let session = bind_thread(&host, "pm").await;
+        let call = |id, name, args| call_board_tool(&host, &session, id, name, args);
+
+        let labels = call(
+            1,
+            "create_labels",
+            json!({"labels":[{"name":"Merge","color":"blue"}]}),
+        )
+        .await
+        .unwrap();
+        let label = &labels["labels"][0]["labelId"];
+
+        let sections = call(
+            2,
+            "create_label_sections",
+            json!({"labelSections":[
+                {"name":"Scope"}, {"name":"Status"}
+            ]}),
+        )
+        .await
+        .unwrap();
+        let scope = &sections["labelSections"][0]["sectionId"];
+        let before = call(3, "get_board", json!({})).await.unwrap();
+        assert_eq!(before["labelSections"], sections["labelSections"]);
+        assert_eq!(before["labels"], labels["labels"]);
+
+        let edit = |name: &str| {
+            json!({
+                "labels": [{"labelId": label, "sectionId": scope}],
+                "labelSections": [{"sectionId": scope, "name": name}]
+            })
+        };
+        let error = call(4, "update_board", edit("Status")).await.unwrap_err();
+        assert_eq!(
+            error,
+            "labelSections Item 1: Another label section already has this name."
+        );
+        assert_eq!(call(5, "get_board", json!({})).await.unwrap(), before);
+
+        let updated = call(6, "update_board", edit("Review")).await.unwrap();
+        assert_eq!(updated["labels"][0]["sectionId"], *scope);
+        assert_eq!(updated["labelSections"][0]["name"], "Review");
+
+        let after = call(7, "get_board", json!({})).await.unwrap();
+        assert_eq!(after["labels"], updated["labels"]);
+        assert_eq!(after["labelSections"][0], updated["labelSections"][0]);
+    }
+
+    async fn call_board_tool(
+        host: &HttpMcpHost<CodexMcpBindings>,
+        session: &TestSession,
+        id: u64,
+        name: &str,
+        arguments: Value,
+    ) -> Result<Value, String> {
+        let request = json!({
+            "jsonrpc": "2.0", "id": id, "method": "tools/call",
+            "params": {"name": name, "arguments": arguments}
+        });
+        let response = response_json(bound_request(host, session, request).await).await;
+        let result = &response["result"];
+        let text = result["content"][0]["text"].as_str().unwrap();
+
+        if result["isError"].as_bool().unwrap() {
+            Err(text.to_owned())
+        } else {
+            Ok(serde_json::from_str(text).unwrap())
+        }
     }
 
     #[tokio::test]
@@ -2455,12 +2543,9 @@ mod tests {
         let list = json!({"jsonrpc":"2.0","id":1,"method":"tools/list"});
         let result = response_json(bound_request(&host, &session, list).await).await;
         let tools = result["result"]["tools"].as_array().unwrap();
-        let call = async |id: u64, name: &str, arguments: Value| -> Value {
-            let request = json!({"jsonrpc":"2.0","id":id,"method":"tools/call",
-                "params":{"name":name,"arguments":arguments}});
-            let response = response_json(bound_request(&host, &session, request).await).await;
-            assert_eq!(response["result"]["isError"], false, "{response}");
-            serde_json::from_str(response["result"]["content"][0]["text"].as_str().unwrap())
+        let call = async |id, name: &str, args| {
+            call_board_tool(&host, &session, id, name, args)
+                .await
                 .unwrap()
         };
 

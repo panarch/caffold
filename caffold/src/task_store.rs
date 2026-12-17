@@ -17,6 +17,7 @@ mod bot_issue;
 mod bot_issue_edge;
 mod bot_issue_label;
 mod bot_label;
+mod bot_label_section;
 mod bot_list;
 mod bot_schedule;
 mod bot_schedule_run;
@@ -40,6 +41,7 @@ pub(crate) use bot_issue::{BotIssue, IssuePlacement};
 pub(crate) use bot_issue_edge::BotIssueEdge;
 pub(crate) use bot_issue_label::BotIssueLabel;
 pub(crate) use bot_label::BotLabel;
+pub(crate) use bot_label_section::BotLabelSection;
 pub(crate) use bot_list::{BotList, ListBounds};
 pub(crate) use bot_schedule::BotSchedule;
 pub(crate) use bot_schedule_run::BotScheduleRun;
@@ -418,6 +420,41 @@ impl TaskStoreTables<'_> {
         match self {
             Self::Memory(glue) => bot_label::list(glue, bot),
             Self::Redb(glue) => bot_label::list(glue, bot),
+        }
+    }
+
+    pub(crate) fn insert_label_sections(&mut self, rows: &[BotLabelSection]) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_label_section::insert(glue, rows),
+            Self::Redb(glue) => bot_label_section::insert(glue, rows),
+        }
+    }
+
+    pub(crate) fn remove_bot_label_sections(&mut self, bot: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_label_section::remove_bot(glue, bot),
+            Self::Redb(glue) => bot_label_section::remove_bot(glue, bot),
+        }
+    }
+
+    pub(crate) fn delete_label_section(&mut self, id: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_label_section::delete(glue, id),
+            Self::Redb(glue) => bot_label_section::delete(glue, id),
+        }
+    }
+
+    pub(crate) fn update_label_section(&mut self, row: &BotLabelSection) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_label_section::update(glue, row),
+            Self::Redb(glue) => bot_label_section::update(glue, row),
+        }
+    }
+
+    pub(crate) fn bot_label_sections(&mut self, bot: &str) -> Result<Vec<BotLabelSection>> {
+        match self {
+            Self::Memory(glue) => bot_label_section::list(glue, bot),
+            Self::Redb(glue) => bot_label_section::list(glue, bot),
         }
     }
 

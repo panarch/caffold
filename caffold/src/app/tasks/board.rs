@@ -11,8 +11,8 @@ use super::{
 use crate::{
     agent::task_management_tools::board::BoardCall,
     task_store::{
-        BotBox, BotIssue, BotList, IssuePlacement, ManagedTask, ManagedWorktree, TaskStore,
-        TaskStoreError, TaskStoreTables,
+        BotBox, BotIssue, BotLabel, BotLabelSection, BotList, IssuePlacement, ManagedTask,
+        ManagedWorktree, TaskStore, TaskStoreError, TaskStoreTables,
     },
 };
 use serde_json::{Value, json};
@@ -182,7 +182,7 @@ pub(super) fn read(
     };
 
     let ids = rows.iter().map(|r| r.issue_id.clone()).collect::<Vec<_>>();
-    let labels = t.bot_labels(bot)?;
+    let (sections, labels) = ordered_labels(t, bot)?;
     let boxes = t.bot_boxes(bot)?;
     let box_ids = boxes
         .iter()
@@ -298,6 +298,7 @@ pub(super) fn read(
         "issues": issues,
         "edges": edges,
         "labels": labels,
+        "labelSections": sections,
         "boxes": box_summaries(&boxes),
         "tasks": tasks
     });
@@ -379,7 +380,7 @@ pub(super) fn closed(
     };
     let ids = rows.iter().map(|r| r.issue_id.clone()).collect::<Vec<_>>();
     let links = t.issue_labels(&ids)?;
-    let labels = t.bot_labels(bot)?;
+    let (_, labels) = ordered_labels(t, bot)?;
     let no_boxes = HashSet::new();
     let no_positions = HashMap::new();
     let issues = rows
@@ -398,6 +399,38 @@ pub(super) fn closed(
         })
         .collect::<Result<Vec<_>>>()?;
     Ok(json!({"issues":issues,"nextCursor":next}))
+}
+
+/// Every label view follows named sections in order, the labels inside each
+/// section, then uncategorized labels. A reference to a section this Bot does
+/// not own reads as uncategorized.
+fn ordered_labels(
+    t: &mut TaskStoreTables<'_>,
+    bot: &str,
+) -> Result<(Vec<BotLabelSection>, Vec<BotLabel>)> {
+    let sections = t.bot_label_sections(bot)?;
+    let rank = sections
+        .iter()
+        .enumerate()
+        .map(|(i, section)| (section.section_id.as_str(), i))
+        .collect::<HashMap<_, _>>();
+
+    let mut labels = t.bot_labels(bot)?;
+    for label in &mut labels {
+        label.section_id = label
+            .section_id
+            .take()
+            .filter(|id| rank.contains_key(id.as_str()));
+    }
+
+    // The sort is stable, so each list keeps the store's position order.
+    labels.sort_by_key(|label| {
+        label
+            .section_id
+            .as_deref()
+            .map_or(sections.len(), |id| rank[id])
+    });
+    Ok((sections, labels))
 }
 
 // Only open issues that name the Task themselves. Their edge neighbors stay out.
@@ -2298,6 +2331,583 @@ mod tests {
     }
 
     #[test]
+    fn every_label_view_follows_section_order_then_uncategorized_labels() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sections.redb");
+
+        for s in [
+            TaskStore::memory().unwrap(),
+            TaskStore::redb(&path).unwrap(),
+        ] {
+            seed(&s);
+            let submit = |name, args| write(&s, "a", name, args).unwrap();
+            let labels = submit(
+                "create_labels",
+                json!({"labels":[
+                    {"name":"앱 검수","color":"blue"},
+                    {"name":"버그","color":"red"},
+                    {"name":"구현 중","color":"amber"},
+                    {"name":"병합","color":"green"}
+                ]}),
+            );
+            let label = |i: usize| labels["labels"][i]["labelId"].as_str().unwrap();
+            let (review, bug, building, merge) = (label(0), label(1), label(2), label(3));
+
+            let board = view(&s);
+            assert_eq!(label_ids(&board["labels"]), [review, bug, building, merge]);
+            assert!(board["labels"][0]["sectionId"].is_null());
+            assert_eq!(board["labelSections"], json!([]));
+
+            let sections = submit(
+                "create_label_sections",
+                json!({"labelSections":[
+                    {"name":"진행 상태"},{"name":"위임 범위"},{"name":"비어 있음"}
+                ]}),
+            );
+            let section = |i: usize| &sections["labelSections"][i]["sectionId"];
+
+            submit(
+                "update_board",
+                json!({"labels":[
+                    {"labelId":building,"sectionId":section(0)},
+                    {"labelId":merge,"sectionId":section(1)},
+                    {"labelId":review,"sectionId":section(1)}
+                ]}),
+            );
+
+            let created = submit(
+                "create_issues",
+                json!({"issues":[
+                    {"title":"Open","row":0,"column":0,"labelIds":[bug,merge,review,building]},
+                    {"title":"Closed","row":0,"column":1,"labelIds":[bug,review,building]}
+                ]}),
+            );
+            let open = created["issues"][0]["issueId"].as_str().unwrap();
+            let shut = &created["issues"][1]["issueId"];
+            submit("close_issues", json!({"issueIds":[shut]}));
+
+            let detail = || {
+                s.read(|t| read(t, "a", Some(&[open.into()]), true))
+                    .unwrap()
+                    .payload
+            };
+            let closed_labels =
+                || s.read(|t| closed(t, "a", None)).unwrap()["issues"][0]["labels"].clone();
+
+            let board = view(&s);
+            let order = [building, merge, review, bug];
+            assert_eq!(board["labelSections"], sections["labelSections"]);
+            assert_eq!(label_ids(&board["labels"]), order);
+            assert_eq!(board["labels"][2]["sectionId"], *section(1));
+            assert_eq!(label_ids(&board["issues"][0]["labelIds"]), order);
+            assert_eq!(label_ids(&detail()["labels"]), order);
+            assert_eq!(label_ids(&detail()["issues"][0]["labelIds"]), order);
+            assert_eq!(label_ids(&closed_labels()), [building, review, bug]);
+
+            submit(
+                "update_board",
+                json!({"labelSections":[
+                    {"sectionId":section(0),"position":1},
+                    {"sectionId":section(1),"position":0}
+                ]}),
+            );
+
+            let order = [merge, review, building, bug];
+            assert_eq!(label_ids(&view(&s)["issues"][0]["labelIds"]), order);
+            assert_eq!(label_ids(&detail()["issues"][0]["labelIds"]), order);
+            assert_eq!(label_ids(&closed_labels()), [review, building, bug]);
+        }
+    }
+
+    #[test]
+    fn label_sections_and_assignments_survive_reopening_the_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sections.redb");
+        let s = TaskStore::redb(&path).unwrap();
+        seed(&s);
+        let scope = new_sections(&s, "a", &["Scope"]).remove(0);
+        write(
+            &s,
+            "a",
+            "create_labels",
+            json!({"labels":[
+                {"name":"A","color":"blue","sectionId":scope},{"name":"B","color":"red"}
+            ]}),
+        )
+        .unwrap();
+        let stored = view(&s);
+        drop(s);
+
+        let reopened = TaskStore::redb(&path).unwrap();
+        assert_eq!(view(&reopened), stored);
+        assert_eq!(stored["labelSections"][0]["name"], "Scope");
+        assert_eq!(stored["labels"][0]["sectionId"], scope.as_str());
+    }
+
+    #[test]
+    fn labels_pointing_at_a_missing_or_foreign_section_read_as_uncategorized() {
+        let s = TaskStore::memory().unwrap();
+        seed(&s);
+        let scope = new_sections(&s, "a", &["Scope"]).remove(0);
+        let private = new_sections(&s, "b", &["Private"]).remove(0);
+        write(
+            &s,
+            "a",
+            "create_labels",
+            json!({"labels":[
+                {"name":"Kept","color":"blue","sectionId":scope},
+                {"name":"Foreign","color":"blue","sectionId":scope},
+                {"name":"Missing","color":"blue","sectionId":scope},
+                {"name":"Plain","color":"blue"}
+            ]}),
+        )
+        .unwrap();
+
+        s.transaction(|t| {
+            for mut row in t.bot_labels("a")? {
+                row.section_id = match row.name.as_str() {
+                    "Foreign" => Some(private.clone()),
+                    "Missing" => Some("gone".into()),
+                    _ => continue,
+                };
+                t.update_label(&row)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+
+        let board = view(&s);
+        assert_eq!(
+            label_placements(&board["labels"]),
+            [
+                ("Kept", Some(scope.as_str()), 0),
+                ("Plain", None, 0),
+                ("Foreign", None, 1024),
+                ("Missing", None, 2048),
+            ]
+        );
+        assert!(!board.to_string().contains("Private"));
+    }
+
+    #[test]
+    fn moving_a_label_appends_it_to_its_new_list_unless_a_position_is_given() {
+        let s = TaskStore::memory().unwrap();
+        seed(&s);
+        let sections = new_sections(&s, "a", &["Scope", "State"]);
+        let (scope, state) = (sections[0].as_str(), sections[1].as_str());
+        let labels = write(
+            &s,
+            "a",
+            "create_labels",
+            json!({"labels":[
+                {"name":"A","color":"blue","sectionId":scope},
+                {"name":"B","color":"blue","sectionId":scope},
+                {"name":"C","color":"blue"},
+                {"name":"D","color":"blue"},
+                {"name":"E","color":"blue","sectionId":state}
+            ]}),
+        )
+        .unwrap();
+        let label = |i: usize| &labels["labels"][i]["labelId"];
+
+        let edited = write(
+            &s,
+            "a",
+            "update_board",
+            json!({"labels":[
+                {"labelId":label(0),"name":"A2"},
+                {"labelId":label(1),"sectionId":scope},
+                {"labelId":label(2),"sectionId":scope},
+                {"labelId":label(3),"sectionId":state,"position":-5},
+                {"labelId":label(4),"sectionId":null}
+            ]}),
+        )
+        .unwrap();
+
+        let after = [
+            ("A2", Some(scope), 0),
+            ("B", Some(scope), 1024),
+            ("C", Some(scope), 2048),
+            ("D", Some(state), -5),
+            ("E", None, 2048),
+        ];
+        assert_eq!(label_placements(&edited["labels"]), after);
+        let board = view(&s);
+        assert_eq!(label_placements(&board["labels"]), after);
+    }
+
+    #[test]
+    fn label_section_names_are_unique_per_bot_after_the_whole_call() {
+        let s = TaskStore::memory().unwrap();
+        seed(&s);
+        let sections = new_sections(&s, "a", &["Scope", "State"]);
+        let (scope, state) = (&sections[0], &sections[1]);
+        new_sections(&s, "b", &["Scope"]);
+        let before = view(&s);
+
+        for (tool, args, item) in [
+            (
+                "create_label_sections",
+                json!({"labelSections":[{"name":"Scope"}]}),
+                "Item 1",
+            ),
+            (
+                "create_label_sections",
+                json!({"labelSections":[{"name":"New"},{"name":"New"}]}),
+                "Item 2",
+            ),
+            (
+                "update_board",
+                json!({"labelSections":[{"sectionId":state,"name":"Scope"}]}),
+                "labelSections Item 1",
+            ),
+        ] {
+            let error = write(&s, "a", tool, args).unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                format!("{item}: Another label section already has this name."),
+                "{tool}"
+            );
+            assert_eq!(view(&s), before);
+        }
+
+        write(
+            &s,
+            "a",
+            "update_board",
+            json!({"labelSections":[
+                {"sectionId":scope,"name":"State"},{"sectionId":state,"name":"Scope"}
+            ]}),
+        )
+        .unwrap();
+        let board = view(&s);
+        assert_eq!(board["labelSections"][0]["name"], "State");
+        assert_eq!(board["labelSections"][1]["name"], "Scope");
+    }
+
+    #[test]
+    fn label_writes_reject_a_section_this_bot_does_not_own() {
+        let s = TaskStore::memory().unwrap();
+        seed(&s);
+        let scope = new_sections(&s, "a", &["Scope"]).remove(0);
+        let foreign = new_sections(&s, "b", &["Scope"]).remove(0);
+        let labels = write(
+            &s,
+            "a",
+            "create_labels",
+            json!({"labels":[
+                {"name":"A","color":"blue","sectionId":scope},{"name":"B","color":"blue"}
+            ]}),
+        )
+        .unwrap();
+        let label = |i: usize| &labels["labels"][i]["labelId"];
+        let before = view(&s);
+
+        for (tool, args, expected) in [
+            (
+                "create_labels",
+                json!({"labels":[
+                    {"name":"F","color":"red"},{"name":"G","color":"red","sectionId":"missing"}
+                ]}),
+                "Item 2: Unknown section.",
+            ),
+            (
+                "create_labels",
+                json!({"labels":[
+                    {"name":"F","color":"red"},{"name":"G","color":"red","sectionId":foreign}
+                ]}),
+                "Item 2: Unknown section.",
+            ),
+            (
+                "update_board",
+                json!({"labels":[
+                    {"labelId":label(0),"sectionId":null},{"labelId":label(1),"sectionId":foreign}
+                ]}),
+                "labels Item 2: Unknown section.",
+            ),
+            (
+                "update_board",
+                json!({"labelSections":[
+                    {"sectionId":scope,"name":"X"},{"sectionId":foreign,"name":"Y"}
+                ]}),
+                "labelSections Item 2: Unknown section.",
+            ),
+            (
+                "delete_label_sections",
+                json!({"sectionIds":[scope, foreign]}),
+                "Item 2: Unknown section.",
+            ),
+        ] {
+            let error = write(&s, "a", tool, args).unwrap_err();
+            assert_eq!(error.to_string(), expected, "{tool}");
+            assert_eq!(view(&s), before);
+        }
+    }
+
+    #[test]
+    fn omitted_positions_append_to_the_end_of_each_list() {
+        let s = TaskStore::memory().unwrap();
+        seed(&s);
+        let submit = |name, args| write(&s, "a", name, args).unwrap();
+
+        let sections = submit(
+            "create_label_sections",
+            json!({"labelSections":[{"name":"Scope","position":5},{"name":"State"}]}),
+        );
+        assert_eq!(sections["labelSections"][1]["position"], 1029);
+        let scope = sections["labelSections"][0]["sectionId"].as_str().unwrap();
+        let state = sections["labelSections"][1]["sectionId"].as_str().unwrap();
+
+        let labels = submit(
+            "create_labels",
+            json!({"labels":[
+                {"name":"A","color":"blue","sectionId":scope},
+                {"name":"B","color":"blue","sectionId":scope},
+                {"name":"C","color":"blue"},
+                {"name":"D","color":"blue","sectionId":null},
+                {"name":"E","color":"blue","sectionId":state,"position":-3}
+            ]}),
+        );
+        assert_eq!(
+            label_placements(&labels["labels"]),
+            [
+                ("A", Some(scope), 0),
+                ("B", Some(scope), 1024),
+                ("C", None, 0),
+                ("D", None, 1024),
+                ("E", Some(state), -3),
+            ]
+        );
+
+        let later = submit(
+            "create_labels",
+            json!({"labels":[{"name":"F","color":"blue","sectionId":scope}]}),
+        );
+        assert_eq!(
+            label_placements(&later["labels"]),
+            [("F", Some(scope), 2048)]
+        );
+        let later = submit(
+            "create_label_sections",
+            json!({"labelSections":[{"name":"Later"}]}),
+        );
+        assert_eq!(later["labelSections"][0]["position"], 2053);
+    }
+
+    #[test]
+    fn an_append_with_no_position_left_rejects_the_whole_call() {
+        let s = TaskStore::memory().unwrap();
+        seed(&s);
+        let scope = new_sections(&s, "a", &["Scope"]).remove(0);
+        let labels = write(
+            &s,
+            "a",
+            "create_labels",
+            json!({"labels":[
+                {"name":"A","color":"blue","sectionId":scope},
+                {"name":"Max","color":"blue","position":i64::MAX}
+            ]}),
+        )
+        .unwrap();
+        let label = |i: usize| &labels["labels"][i]["labelId"];
+        let before = view(&s);
+
+        for (tool, args, error) in [
+            (
+                "create_labels",
+                json!({"labels":[
+                    {"name":"B","color":"red","sectionId":scope},{"name":"C","color":"red"}
+                ]}),
+                "Item 2: Supply an explicit position.",
+            ),
+            (
+                "update_board",
+                json!({"labels":[
+                    {"labelId":label(1),"name":"Last"},{"labelId":label(0),"sectionId":null}
+                ]}),
+                "labels Item 2: Supply an explicit position.",
+            ),
+            (
+                "create_label_sections",
+                json!({"labelSections":[{"name":"Last","position":i64::MAX},{"name":"Next"}]}),
+                "Item 2: Supply an explicit position.",
+            ),
+            (
+                "delete_label_sections",
+                json!({"sectionIds":[scope]}),
+                "Item 1: No position left after the uncategorized labels.",
+            ),
+        ] {
+            let rejected = write(&s, "a", tool, args).unwrap_err();
+            assert_eq!(rejected.to_string(), error, "{tool}");
+            assert_eq!(view(&s), before);
+        }
+    }
+
+    #[test]
+    fn deleting_an_empty_label_section_needs_no_uncategorized_position() {
+        let s = TaskStore::memory().unwrap();
+        seed(&s);
+        let sections = new_sections(&s, "a", &["Empty", "Keep"]);
+        let labels = write(
+            &s,
+            "a",
+            "create_labels",
+            json!({"labels":[{"name":"Last","color":"blue","position":i64::MAX}]}),
+        )
+        .unwrap();
+
+        write(
+            &s,
+            "a",
+            "delete_label_sections",
+            json!({"sectionIds":[sections[0]]}),
+        )
+        .unwrap();
+
+        let board = view(&s);
+        assert_eq!(board["labels"], labels["labels"]);
+        assert_eq!(
+            board["labelSections"],
+            json!([{"sectionId":sections[1],"name":"Keep","position":1024}])
+        );
+    }
+
+    #[test]
+    fn deleting_label_sections_moves_their_labels_after_uncategorized_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = TaskStore::redb(dir.path().join("sections.redb")).unwrap();
+        seed(&s);
+        let submit = |name, args| write(&s, "a", name, args).unwrap();
+        let sections = new_sections(&s, "a", &["위임 범위", "진행 상태"]);
+        let (scope, progress) = (&sections[0], &sections[1]);
+        new_sections(&s, "b", &["진행 상태"]);
+        let labels = submit(
+            "create_labels",
+            json!({"labels":[
+                {"name":"구현 중","color":"amber","sectionId":progress},
+                {"name":"병합","color":"green","sectionId":scope,"position":1},
+                {"name":"앱 검수","color":"blue","sectionId":scope,"position":0},
+                {"name":"버그","color":"red"}
+            ]}),
+        );
+        let label = |i: usize| labels["labels"][i]["labelId"].as_str().unwrap();
+        let (building, merge, review, bug) = (label(0), label(1), label(2), label(3));
+
+        let created = submit(
+            "create_issues",
+            json!({"issues":[
+                {"title":"One","row":0,"column":0,"labelIds":[bug,building,merge,review]},
+                {"title":"Two","row":0,"column":1}
+            ]}),
+        );
+        let one = &created["issues"][0]["issueId"];
+        let two = &created["issues"][1]["issueId"];
+
+        submit(
+            "update_board",
+            json!({"setEdges":[{"sourceIssueId":one,"targetIssueId":two,"labelId":building}]}),
+        );
+        assert_eq!(
+            label_ids(&view(&s)["labels"]),
+            [review, merge, building, bug]
+        );
+
+        submit(
+            "delete_label_sections",
+            json!({"sectionIds":[progress, scope]}),
+        );
+
+        let board = view(&s);
+        assert_eq!(board["labelSections"], json!([]));
+        assert_eq!(
+            label_placements(&board["labels"]),
+            [
+                ("버그", None, 0),
+                ("앱 검수", None, 1024),
+                ("병합", None, 2048),
+                ("구현 중", None, 3072),
+            ]
+        );
+        assert_eq!(
+            label_ids(&board["issues"][0]["labelIds"]),
+            [bug, review, merge, building]
+        );
+        assert_eq!(board["edges"][0]["labelId"], building);
+        assert_eq!(s.read(|t| t.bot_label_sections("b")).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_label_section_deletion_commits_its_moves_and_deletes_together() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = TaskStore::redb(dir.path().join("sections.redb")).unwrap();
+        seed(&s);
+        let scope = new_sections(&s, "a", &["Scope"]).remove(0);
+        write(
+            &s,
+            "a",
+            "create_labels",
+            json!({"labels":[{"name":"A","color":"blue","sectionId":scope}]}),
+        )
+        .unwrap();
+        let before = view(&s);
+
+        let deletion = command("delete_label_sections", json!({"sectionIds":[scope]}));
+        let rolled_back = s.transaction(|t| {
+            mutations::apply(t, "a", deletion)?;
+            Err::<(), _>(TaskStoreError::InvalidRow("injected_transaction_failure"))
+        });
+
+        assert!(rolled_back.is_err());
+        assert_eq!(view(&s), before);
+    }
+
+    fn new_sections(s: &TaskStore, bot: &str, names: &[&str]) -> Vec<String> {
+        let items = names
+            .iter()
+            .map(|name| json!({"name":name}))
+            .collect::<Vec<_>>();
+
+        let created = write(
+            s,
+            bot,
+            "create_label_sections",
+            json!({"labelSections":items}),
+        )
+        .unwrap();
+        created["labelSections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["sectionId"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    fn label_ids(rows: &Value) -> Vec<&str> {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r.as_str().or(r["labelId"].as_str()).unwrap())
+            .collect()
+    }
+
+    /// Each label's name, section and position, in response order.
+    fn label_placements(labels: &Value) -> Vec<(&str, Option<&str>, i64)> {
+        labels
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| {
+                (
+                    l["name"].as_str().unwrap(),
+                    l["sectionId"].as_str(),
+                    l["position"].as_i64().unwrap(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
     fn linked_issues_are_the_open_issues_naming_the_task_on_every_board() {
         let dir = tempfile::tempdir().unwrap();
         for s in [
@@ -2473,6 +3083,36 @@ mod tests {
             assert_eq!(event["payload"]["boxes"][0]["color"], "amber");
             assert_eq!(event["payload"]["boxes"][0]["position"], -2);
         }
+
+        let sections = call(
+            "pm",
+            "create_label_sections",
+            json!({"labelSections":[{"name":"Scope"}]}),
+        )
+        .await
+        .unwrap();
+        for stream in &mut streams {
+            assert_eq!(
+                stream.next().await.unwrap()["payload"]["labelSections"],
+                sections["labelSections"]
+            );
+        }
+
+        let section = &sections["labelSections"][0]["sectionId"];
+        call(
+            "pm",
+            "update_board",
+            json!({"labelSections":[{"sectionId":section,"name":"Review scope"}]}),
+        )
+        .await
+        .unwrap();
+        for stream in &mut streams {
+            assert_eq!(
+                stream.next().await.unwrap()["payload"]["labelSections"][0]["name"],
+                "Review scope"
+            );
+        }
+
         let lists = call(
             "pm",
             "create_lists",
