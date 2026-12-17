@@ -93,6 +93,7 @@ const names = [
 ];
 const labels = colors.map((color, position) => ({
   labelId: String(position),
+  sectionId: null,
   position,
   color,
   name: names[position],
@@ -157,7 +158,7 @@ const tasks = issues.map((issue, i) => ({
   unseen: i === 6,
   recovery: false,
 }));
-const graph = { botId, issues, labels, lists: [], boxes: [], edges, tasks };
+const graph = { botId, issues, labels, labelSections: [], lists: [], boxes: [], edges, tasks };
 const schedule = {
   scheduleId: "daily",
   issueId: "i8",
@@ -383,7 +384,7 @@ test(
     page.on("request", (r) => {
       if (r.url().includes("@msagl/core")) requests.push(r.url());
     });
-    const board = await visit(page, { botId, lists: [], boxes: [], issues: [], edges: [], tasks: [], labels: [] });
+    const board = await visit(page, { botId, labelSections: [], lists: [], boxes: [], issues: [], edges: [], tasks: [], labels: [] });
     await expect(board.getByText("열린 이슈가 없습니다.")).toBeVisible();
     await expect(board.getByRole("button", { name: "미니맵" })).toBeDisabled();
     await expect(board.locator("caffold-board-minimap")).toHaveCount(0);
@@ -1581,7 +1582,7 @@ test("a board retry preserves the last graph and ignores the previous channel", 
   await expect(board.locator(".card")).toHaveCount(9);
   await retry.click();
   await page.waitForFunction(() => window.__botBoardSource !== window.__failedBoard && window.__botBoardSource?.readyState === 1);
-  await publish(page, {botId, lists: [], boxes: [], issues: [], labels: [], tasks: [], edges: []});
+  await publish(page, {botId, labelSections: [], lists: [], boxes: [], issues: [], labels: [], tasks: [], edges: []});
   await page.evaluate(data => window.__failedBoard.emit("bot-board-snapshot", data), graph);
   await expect(board.getByText("열린 이슈가 없습니다.")).toBeVisible();
   await expect(retry).toBeHidden();
@@ -3545,3 +3546,291 @@ test(
     await captureReviewScreenshot(page, info, "titles-rtl");
   },
 );
+
+test(
+  "label sections group the Labels tab under their headings",
+  { tag: ["@all-viewports"] },
+  async ({ page }, info) => {
+    if (info.project.name === "phone") await page.setViewportSize({ width: 320, height: 640 });
+    const board = await visit(page, sectionedBoard(["progress", "scope", "weekly"]));
+    const layers = board.locator('[popovertarget="layers"]');
+    const panel = board.locator("#layers");
+    const headings = panel.locator("h4");
+    const sections = panel.locator(".label-section");
+
+    await layers.click();
+    await expect(headings).toHaveText(["진행 상태", sectionNames.scope, "주간 점검", "미분류"]);
+    await expect(sections.nth(0).locator(".badge")).toHaveText(["진행 중", "검토 중"]);
+    await expect(sections.nth(1).locator(".badge")).toHaveText(["배포", "기획"]);
+    await expect(sections.nth(2).locator("p")).toHaveText("라벨이 없습니다.");
+    await expect(sections.nth(3).locator(".badge")).toHaveCount(16);
+    await expect(panel.locator("p")).toHaveCount(1);
+
+    const wraps = await headings
+      .nth(1)
+      .evaluate((el) => el.offsetHeight > parseFloat(getComputedStyle(el).lineHeight) * 1.5);
+    expect(wraps).toBe(true);
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    expect(await headings.evaluateAll((els) => els.map((el) => el.tabIndex))).toEqual([-1, -1, -1, -1]);
+    const insets = await sections.evaluateAll(sectionInsets);
+    const name = insets[0].name;
+    expect(name).toBeGreaterThan(0);
+    expect(insets).toEqual([{ badge: 0, name }, { badge: 0, name }, { notice: name }, { badge: 0, name }]);
+    await captureReviewScreenshot(page, info, "label-sections");
+
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await page.locator("html").evaluate((el) => (el.dataset.theme = "dark"));
+    await layers.click();
+    await expect(headings).toHaveCount(4);
+    await captureReviewScreenshot(page, info, "label-sections-dark");
+
+    await setPageDisplayLocale(page, "ar");
+    await expect(headings.last()).toHaveText("غير مصنّفة");
+    await expect(sections.nth(2).locator("p")).toHaveText("لا توجد تصنيفات.");
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    expect(await sections.evaluateAll(sectionInsets)).toEqual(insets);
+    await captureReviewScreenshot(page, info, "label-sections-rtl");
+  },
+);
+
+test(
+  "a label section change reorders badges on cards, an open detail and the closed list",
+  { tag: ["@server-changes", "@webkit"] },
+  async ({ page }, info) => {
+    const served = { board: sectionedBoard(["progress", "scope", "weekly"]) };
+    const board = await visit(page, served.board);
+    await serveLabels(page, served);
+    const update = async (next) => {
+      served.board = next;
+      await publish(page, next);
+    };
+
+    const card = board.locator('[data-issue="i3"]');
+    const tags = board.locator("caffold-issue-dialog .badges .badge");
+    await expect(card.locator(".badge")).toHaveText(["진행 중", "기획"]);
+    await card.click();
+    await expect(tags).toHaveText(["진행 중", "기획"]);
+    await captureReviewScreenshot(page, info, "label-sections-detail");
+    await update(sectionedBoard(["scope", "progress", "weekly"]));
+    await expect(tags).toHaveText(["기획", "진행 중"]);
+    await expect(card.locator(".badge")).toHaveText(["기획", "진행 중"]);
+    await page.keyboard.press("Escape");
+    await expect(board.getByRole("dialog")).toBeHidden();
+    await expect(card).toBeFocused();
+
+    const closed = board.locator('[popovertarget="closed"]');
+    const closedTags = board.locator(".closed .badge");
+    await closed.focus();
+    await page.keyboard.press("Enter");
+    await expect(closedTags).toHaveText(["기획", "진행 중", "검토 중"]);
+    await captureReviewScreenshot(page, info, "label-sections-closed");
+    await update(sectionedBoard(["progress", "scope", "weekly"]));
+    await expect(closedTags).toHaveText(["진행 중", "검토 중", "기획"]);
+    await page.keyboard.press("Escape");
+    await expect(closed).toBeFocused();
+  },
+);
+
+test(
+  "renaming a label section preserves the board position and connection paths",
+  { tag: ["@server-changes"] },
+  async ({ page }) => {
+    const order = ["progress", "scope", "weekly"];
+    const board = await visit(page, sectionedBoard(order));
+    const card = board.locator('[data-issue="i3"]');
+    const wire = board.locator(".wire").first();
+    await expect(wire).toHaveAttribute("d", /^M/);
+    const node = await wire.elementHandle();
+    const path = await wire.getAttribute("d");
+    const before = await card.boundingBox();
+
+    const headings = board.locator("#layers h4");
+    await board.locator('[popovertarget="layers"]').click();
+    await expect(headings.first()).toHaveText("진행 상태");
+    await publish(page, sectionedBoard(order, { rename: { progress: "작업 상태" } }));
+    await expect(headings.first()).toHaveText("작업 상태");
+    await expect(wire).toHaveAttribute("d", path);
+    expect(await node.evaluate((el) => el.isConnected)).toBe(true);
+    expect(await card.boundingBox()).toEqual(before);
+  },
+);
+
+test(
+  "the Labels tab follows each stored section state",
+  { tag: ["@server-changes"] },
+  async ({ page }, info) => {
+    const board = await visit(page, graph);
+    const panel = board.locator("#layers");
+    const headings = panel.locator("h4");
+    const notices = panel.locator("p");
+    const badges = panel.locator(".badge");
+    await board.locator('[popovertarget="layers"]').click();
+
+    await publish(page, { ...graph, labels: [] });
+    await expect(headings).toHaveCount(0);
+    await expect(notices).toHaveText(["라벨이 없습니다."]);
+
+    await publish(page, graph);
+    await expect(badges).toHaveCount(20);
+    await expect(headings).toHaveCount(0);
+    await expect(notices).toHaveCount(0);
+
+    await publish(page, sectionedBoard(["progress", "scope", "weekly"]));
+    await expect(headings).toHaveText(["진행 상태", sectionNames.scope, "주간 점검", "미분류"]);
+    await expect(notices).toHaveText(["라벨이 없습니다."]);
+    await captureReviewScreenshot(page, info, "label-sections-live");
+
+    const all = labels.map((_, n) => n);
+    const members = { progress: all.slice(0, 10), scope: all.slice(10) };
+    await publish(page, sectionedBoard(["progress", "scope"], { members }));
+    await expect(headings).toHaveText(["진행 상태", sectionNames.scope]);
+    await expect(badges).toHaveCount(20);
+    await expect(notices).toHaveCount(0);
+
+    await publish(page, { ...sectionedBoard(["progress", "scope", "weekly"]), labels: [] });
+    await expect(headings).toHaveText(["진행 상태", sectionNames.scope, "주간 점검"]);
+    await expect(notices).toHaveText(Array(3).fill("라벨이 없습니다."));
+    await expect(badges).toHaveCount(0);
+  },
+);
+
+test(
+  "label sections scroll inside the panel and keep their place through a rename",
+  { tag: ["@server-changes", "@webkit"] },
+  async ({ page }) => {
+    const order = ["progress", "scope", "weekly"];
+    const board = await visit(page, sectionedBoard(order));
+    const panel = board.locator("#layers");
+    await board.locator('[popovertarget="layers"]').press("Enter");
+    await expect(panel).toBeVisible();
+
+    const last = panel.locator(".badge").last();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport();
+    const offset = await panel.evaluate((el) => el.scrollTop);
+    expect(offset).toBeGreaterThan(0);
+
+    await publish(page, sectionedBoard(order, { rename: { progress: "작업 상태" } }));
+    await expect(panel.locator("h4").first()).toHaveText("작업 상태");
+    expect(await panel.evaluate((el) => el.scrollTop)).toBe(offset);
+    await expect(last).toBeInViewport();
+  },
+);
+
+test(
+  "Action Hints in the label sections panel target the tabs and skip read-only headings",
+  { tag: ["@server-steady", "@webkit"] },
+  async ({ page }) => {
+    const board = await visit(page, sectionedBoard(["progress", "scope", "weekly"]));
+    await expect(board.locator(".card")).toHaveCount(9);
+    await activateActionHintIntoPopover(page, "라벨, 박스 및 리스트");
+    await expect(board.locator("#layers h4")).toHaveCount(4);
+
+    const hints = popoverActionHintDialog(page);
+    await expect(hints.getByRole("button", { name: /박스 선택$/ })).toBeVisible();
+    await expect(hints.getByRole("button", { name: /리스트 선택$/ })).toBeVisible();
+    await expect(hints.getByRole("button")).toHaveCount(2);
+  },
+);
+
+test(
+  "switching the layers tabs by keyboard redraws label sections and Escape returns focus",
+  { tag: ["@server-steady", "@webkit"] },
+  async ({ page }) => {
+    const board = await visit(page, sectionedBoard(["progress", "scope", "weekly"]));
+    const layers = board.locator('[popovertarget="layers"]');
+    const panel = board.locator("#layers");
+    const headings = panel.locator("h4");
+    await layers.focus();
+    await page.keyboard.press("Enter");
+    await expect(headings).toHaveCount(4);
+
+    await panel.getByRole("button", { name: "박스", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(headings).toHaveCount(0);
+    await panel.getByRole("button", { name: "라벨", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(headings).toHaveCount(4);
+
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(layers).toBeFocused();
+  },
+);
+
+const sectionNames = {
+  progress: "진행 상태",
+  scope: `위임 범위 · 사용자에게 넘기기 전에 앱 검수와 병합 순서를 확인하는 단계 ${"검수".repeat(12)}`,
+  weekly: "주간 점검",
+};
+
+// Order a snapshot like the server: named sections, their labels, then uncategorized labels.
+function sectionedBoard(order, options = {}) {
+  const { rename = {}, members = { progress: [1, 3], scope: [4, 0] } } = options;
+  const placed = order.flatMap((id) =>
+    (members[id] ?? []).map((n, position) => ({ ...labels[n], sectionId: id, position })),
+  );
+  const taken = new Set(placed.map((l) => l.labelId));
+  const ordered = [...placed, ...labels.filter((l) => !taken.has(l.labelId))];
+  const rank = new Map(ordered.map((l, i) => [l.labelId, i]));
+  return {
+    ...graph,
+    labels: ordered,
+    labelSections: order.map((sectionId, position) => ({
+      sectionId,
+      position,
+      name: rename[sectionId] ?? sectionNames[sectionId],
+    })),
+    issues: issues.map((i) => ({
+      ...i,
+      labelIds: i.labelIds.toSorted((a, b) => rank.get(a) - rank.get(b)),
+    })),
+  };
+}
+
+// Details and closed rows read the label order of the latest snapshot.
+async function serveLabels(page, served) {
+  await page.route("**/api/bots/*/closed-issues*", (r) =>
+    r.fulfill({ json: { issues: [closedRow(served.board)], nextCursor: null } }),
+  );
+  await page.route("**/api/bots/*/issues/*", (r) => {
+    const id = new URL(r.request().url()).pathname.split("/").at(-1);
+    const issue = served.board.issues.find((i) => i.issueId === id);
+    if (!issue) return r.fallback();
+    return r.fulfill({
+      json: { ...served.board, edges: [], issues: [{ ...issue, description: "" }], neighbors: [] },
+    });
+  });
+}
+
+function closedRow(board) {
+  return {
+    issueId: "done",
+    title: "라벨 순서를 확인한 닫힌 이슈",
+    boxId: null,
+    closedAt: new Date(Date.now() - 3600000).toISOString(),
+    path: `${url}?issue=done`,
+    labels: board.labels.filter((l) => ["0", "1", "3"].includes(l.labelId)),
+  };
+}
+
+// How far each section's first badge, its label name, or the empty notice starts from the heading's start edge.
+function sectionInsets(sections) {
+  return sections.map((section) => {
+    const rtl = getComputedStyle(section).direction === "rtl";
+    const start = (rect) => (rtl ? -rect.right : rect.left);
+    const textStart = (el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return start(range.getBoundingClientRect());
+    };
+    const heading = start(section.querySelector("h4").getBoundingClientRect());
+    const badge = section.querySelector(".badge");
+    if (!badge) return { notice: Math.round(textStart(section.querySelector("p")) - heading) };
+    return {
+      badge: Math.round(start(badge.getBoundingClientRect()) - heading),
+      name: Math.round(textStart(badge) - heading),
+    };
+  });
+}

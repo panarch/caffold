@@ -30,6 +30,8 @@ pub(crate) enum BoardCall {
     Close(Vec<String>),
     CreateLabels(Vec<NewLabel>),
     DeleteLabels(Vec<String>),
+    CreateLabelSections(Vec<NewLabelSection>),
+    DeleteLabelSections(Vec<String>),
     Link(Vec<Link>),
 }
 
@@ -120,15 +122,35 @@ pub(crate) struct NewLabel {
     pub name: String,
     pub color: String,
     pub position: Option<i64>,
+    pub section_id: Option<String>,
 }
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct EditLabel {
     pub label_id: String,
     pub name: Option<String>,
     pub color: Option<String>,
+    #[serde(default, deserialize_with = "nullable")]
+    pub section_id: Option<Option<String>>,
     pub position: Option<i64>,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct NewLabelSection {
+    pub name: String,
+    pub position: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct EditLabelSection {
+    pub section_id: String,
+    pub name: Option<String>,
+    pub position: Option<i64>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct NewBox {
@@ -183,6 +205,7 @@ pub(crate) struct BoardUpdate {
     pub lists: Vec<EditList>,
     pub boxes: Vec<EditBox>,
     pub labels: Vec<EditLabel>,
+    pub label_sections: Vec<EditLabelSection>,
     pub set_edges: Vec<Edge>,
     pub remove_edges: Vec<Edge>,
 }
@@ -204,14 +227,14 @@ const READS: &[Read] = &[
     Read {
         name: "get_board",
         issues: false,
-        bot_help: "Read this bot's open issues, directed edges, all labels, all boxes and lists \
-            (including empty ones), list membership and order with paths and linked Tasks \
-            and remaining schedules. Use get_issues for descriptions and closed \
-            neighbors.",
-        task_help: "Read one bot's open issues, directed edges, all labels, all boxes and lists \
-            (including empty ones), list membership and order with paths and linked Tasks \
-            and remaining schedules. Use get_issues for descriptions and closed \
-            neighbors.",
+        bot_help: "Read this bot's open issues, directed edges, labels in display order, \
+            all label sections, boxes and lists (including empty ones), list membership \
+            and order with paths, linked Tasks and remaining schedules. Use get_issues \
+            for descriptions and closed neighbors.",
+        task_help: "Read one bot's open issues, directed edges, labels in display order, \
+            all label sections, boxes and lists (including empty ones), list membership \
+            and order with paths, linked Tasks and remaining schedules. Use get_issues \
+            for descriptions and closed neighbors.",
     },
     Read {
         name: "get_issues",
@@ -307,11 +330,12 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "create_labels",
-        help: "Define labels shared by issues and connections. Omit position to append.",
+        help: "Define labels shared by issues and connections. Set sectionId to group a label. \
+            Omitted or null means uncategorized. Omit position to append.",
         batch: Batch {
             key: "labels",
             required: &["name", "color"],
-            optional: &["position"],
+            optional: &["sectionId", "position"],
         },
         parse: |a| items(a).map(BoardCall::CreateLabels),
     },
@@ -324,6 +348,28 @@ const TOOLS: &[Tool] = &[
             optional: &[],
         },
         parse: |a| items(a).map(BoardCall::DeleteLabels),
+    },
+    Tool {
+        name: "create_label_sections",
+        help: "Create empty label sections with unique names. Omit position to append. \
+            Use the returned sectionId in create_labels or update_board.",
+        batch: Batch {
+            key: "labelSections",
+            required: &["name"],
+            optional: &["position"],
+        },
+        parse: |a| items(a).map(BoardCall::CreateLabelSections),
+    },
+    Tool {
+        name: "delete_label_sections",
+        help: "Delete label sections. Append their labels in display order after the \
+            uncategorized labels, keeping all issue and connection references.",
+        batch: Batch {
+            key: "sectionIds",
+            required: &[],
+            optional: &[],
+        },
+        parse: |a| items(a).map(BoardCall::DeleteLabelSections),
     },
     Tool {
         name: "create_lists",
@@ -416,7 +462,12 @@ const EDITS: &[Batch] = &[
     Batch {
         key: "labels",
         required: &["labelId"],
-        optional: &["name", "color", "position"],
+        optional: &["name", "color", "sectionId", "position"],
+    },
+    Batch {
+        key: "labelSections",
+        required: &["sectionId"],
+        optional: &["name", "position"],
     },
     Batch {
         key: "setEdges",
@@ -436,6 +487,9 @@ pub(super) fn definitions() -> impl Iterator<Item = Value> {
         slot, omitted arrivals append. Swaps are allowed. Omitted fields stay \
         unchanged. Clear with description \"\", taskId or boxId null, labelIds []. \
         lists[].joinLeft toggles the left boundary and follows the list even without a matching neighbor. \
+        Set labels[].sectionId to move a label, or null to uncategorize it. Moves append \
+        unless position is given. Badges follow section order then label order, with \
+        uncategorized labels last. Label section names must be unique after all edits. \
         Existing directed edges require labelId (null clears it).";
 
     READS
@@ -491,6 +545,7 @@ fn parse_update(args: &Value) -> Result<BoardUpdate, String> {
             "lists" => update.lists = items(values).map_err(context)?,
             "boxes" => update.boxes = items(values).map_err(context)?,
             "labels" => update.labels = items(values).map_err(context)?,
+            "labelSections" => update.label_sections = items(values).map_err(context)?,
             "setEdges" => update.set_edges = items(values).map_err(context)?,
             "removeEdges" => update.remove_edges = items(values).map_err(context)?,
             _ => unreachable!(),
@@ -656,7 +711,10 @@ impl Batch {
     fn nullable(&self, field: &str) -> bool {
         matches!(
             (self.key, field),
-            ("links", "issueId") | ("setEdges", "labelId") | ("issues", "taskId" | "boxId")
+            ("links", "issueId")
+                | ("setEdges", "labelId")
+                | ("issues", "taskId" | "boxId")
+                | ("labels", "sectionId")
         )
     }
 
@@ -771,7 +829,7 @@ mod tests {
 
     #[test]
     fn shapes_and_partial_edits_are_checked_before_dispatch() {
-        assert_eq!(definitions().count(), 14);
+        assert_eq!(definitions().count(), 16);
         assert!(parse("move_issues", &json!({})).is_none());
         for old in [
             "update_issues",
@@ -869,6 +927,28 @@ mod tests {
                 "create_labels",
                 json!({"labels":[{"name":"x","color":"not-a-color"}]}),
             ),
+            (
+                "update_board",
+                json!({"labels":[{"labelId":"a","sectionId":" "}]}),
+            ),
+            (
+                "create_label_sections",
+                json!({"labelSections":[{"name":" "}]}),
+            ),
+            (
+                "create_label_sections",
+                json!({"labelSections":[{"name":"Scope","color":"blue"}]}),
+            ),
+            ("update_board", json!({"labelSections":[{"sectionId":"a"}]})),
+            (
+                "update_board",
+                json!({"labelSections":[{"sectionId":null,"name":"Scope"}]}),
+            ),
+            (
+                "update_board",
+                json!({"labelSections":[{"sectionId":"a","name":"b"},{"sectionId":"a","position":1}]}),
+            ),
+            ("delete_label_sections", json!({"sectionIds":["a","a"]})),
             (
                 "set_schedule_issue_links",
                 json!({"links":[{"scheduleId":"a"}]}),
@@ -1011,5 +1091,46 @@ mod tests {
             edits[2].placement,
             PlacementEdit::Current { box_id: Some(None) }
         );
+    }
+
+    #[test]
+    fn new_labels_take_an_optional_section_and_position() {
+        let BoardCall::CreateLabels(labels) = parse(
+            "create_labels",
+            &json!({"labels":[
+                {"name":"Bug","color":"red","sectionId":null},
+                {"name":"Merge","color":"green","sectionId":"scope","position":3}
+            ]}),
+        )
+        .unwrap()
+        .unwrap() else {
+            panic!()
+        };
+
+        assert_eq!(labels[0].section_id, None);
+        assert_eq!(
+            (labels[1].section_id.as_deref(), labels[1].position),
+            (Some("scope"), Some(3))
+        );
+    }
+
+    #[test]
+    fn label_edits_distinguish_keeping_moving_and_uncategorizing() {
+        let BoardCall::Update(update) = parse(
+            "update_board",
+            &json!({"labels":[
+                {"labelId":"merge","name":"Merge"},
+                {"labelId":"ci-running","sectionId":"progress"},
+                {"labelId":"misc","sectionId":null}
+            ]}),
+        )
+        .unwrap()
+        .unwrap() else {
+            panic!()
+        };
+
+        assert_eq!(update.labels[0].section_id, None);
+        assert_eq!(update.labels[1].section_id, Some(Some("progress".into())));
+        assert_eq!(update.labels[2].section_id, Some(None));
     }
 }

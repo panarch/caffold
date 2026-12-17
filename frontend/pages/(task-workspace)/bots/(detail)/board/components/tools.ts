@@ -1,4 +1,4 @@
-import { html, nothing, type PropertyValues } from "lit";
+import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import {
@@ -453,8 +453,41 @@ export class CaffoldBoardTools extends CaffoldElement {
   }
 
   private labelList(data: BotBoard) {
-    if (!data.labels.length) return html`<p>${message(copy.noneLabels)}</p>`;
-    return html`<div class="labels">${data.labels.map(this.badge)}</div>`;
+    if (!data.labelSections.length) {
+      if (!data.labels.length) return html`<p>${message(copy.noneLabels)}</p>`;
+      return html`<div class="labels">${data.labels.map(this.badge)}</div>`;
+    }
+
+    const bySection = new Map<string | null, BoardLabel[]>();
+    for (const label of data.labels) {
+      const group = bySection.get(label.sectionId);
+      if (group) group.push(label);
+      else bySection.set(label.sectionId, [label]);
+    }
+
+    const sections = repeat(
+      data.labelSections,
+      (s) => s.sectionId,
+      (s) =>
+        this.labelSection(
+          html`<bdi>${s.name}</bdi>`,
+          bySection.get(s.sectionId) ?? [],
+        ),
+    );
+
+    const uncategorized = bySection.get(null) ?? [];
+    const rest = uncategorized.length
+      ? this.labelSection(message(copy.uncategorized), uncategorized)
+      : nothing;
+
+    return html`${sections}${rest}`;
+  }
+
+  private labelSection(title: string | TemplateResult, labels: BoardLabel[]) {
+    const content = labels.length
+      ? html`<div class="labels">${labels.map(this.badge)}</div>`
+      : html`<p>${message(copy.noneLabels)}</p>`;
+    return html`<section class="label-section"><h4>${title}</h4>${content}</section>`;
   }
 
   private closedList() {

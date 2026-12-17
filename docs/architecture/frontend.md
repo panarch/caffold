@@ -598,6 +598,12 @@ gives Board the full width while Bot detail keeps the same conversation
 and Composer in `caffold-floating-conversation`. Board tools own the zoom panel,
 the labels, boxes and lists popover and the closed issue pages.
 
+The Labels tab groups labels under their section names. Empty sections
+show a notice, and any remaining labels appear under Uncategorized at the
+end. With no label sections, the tab shows one list without a heading.
+Cards, list rows, issue details and closed rows keep the
+[server's badge order](agent-runtimes.md#bot-issue-boards).
+
 The graph and the full list each own their row buttons. Both use
 `caffold-board-list-item` for the title, labels, linked task and schedules.
 The item measures its contents for the minimap. The narrow Content Dialog

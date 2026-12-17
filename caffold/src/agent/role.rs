@@ -273,7 +273,7 @@ mod tests {
     fn a_bot_only_discovers_its_own_self_tools_alongside_the_shared_ones() {
         let tasks = caffold_mcp_tools();
         let bots = bot_tools(&tasks);
-        assert_eq!(tasks.len() + 21, bots.len());
+        assert_eq!(tasks.len() + 23, bots.len());
         for name in ["get_board", "get_issues"] {
             assert_eq!(ConversationRole::Task.resolve(name).unwrap(), name);
             assert_eq!(ConversationRole::Bot.resolve(name).unwrap(), name);
@@ -298,6 +298,8 @@ mod tests {
             "reopen_issues",
             "create_labels",
             "delete_labels",
+            "create_label_sections",
+            "delete_label_sections",
             "set_schedule_issue_links",
             "create_schedule",
             "list_schedules",

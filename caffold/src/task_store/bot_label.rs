@@ -3,7 +3,7 @@ use gluesql::{
     FromGlueRow, ToGlueRow,
     core::{
         data::Value,
-        query_builder::{Execute, col, table, text, value},
+        query_builder::{Execute, col, null, table, text, value},
         store::{GStore, GStoreMut, Planner},
     },
     prelude::{Glue, SelectResultExt},
@@ -20,6 +20,7 @@ pub(crate) struct BotLabel {
     pub name: String,
     pub color: String,
     pub position: i64,
+    pub section_id: Option<String>,
 }
 
 pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) -> Result<()> {
@@ -30,6 +31,7 @@ pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) 
         .add_column("name TEXT NOT NULL")
         .add_column("color TEXT NOT NULL")
         .add_column("position INTEGER NOT NULL")
+        .add_column("section_id TEXT NULL")
         .execute(glue)?;
     Ok(())
 }
@@ -73,6 +75,7 @@ pub(super) fn update<S: GStore + GStoreMut + Planner>(
         .set("name", text(row.name.clone()))
         .set("color", text(row.color.clone()))
         .set("position", value(Value::I64(row.position)))
+        .set("section_id", row.section_id.clone().map_or_else(null, text))
         .execute(glue)?;
     Ok(())
 }
