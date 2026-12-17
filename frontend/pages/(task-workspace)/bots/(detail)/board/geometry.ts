@@ -190,6 +190,26 @@ export function fit(box: Box, viewport: Size): View {
   };
 }
 
+// Offsets from the viewport center are in screen pixels. The board point
+// under the initial offset follows the fingers even as their midpoint moves.
+export function pinchView(
+  start: View,
+  from: Point,
+  to: Point,
+  ratio: number,
+  fitZoom: number,
+): View {
+  // A large board can fit below the slider minimum. A restored view can
+  // be smaller still after a resize, so the first movement must not jump.
+  const minimum = Math.min(0.1, fitZoom, start.zoom);
+  const zoom = Math.min(4, Math.max(minimum, start.zoom * ratio));
+  return {
+    x: start.x + from.x / start.zoom - to.x / zoom,
+    y: start.y + from.y / start.zoom - to.y / zoom,
+    zoom,
+  };
+}
+
 // A native scroll offset rounds to the nearest CSS pixel. Compare centers
 // on screen so the same rounding applies above and below 100%.
 export function selectedPreset(

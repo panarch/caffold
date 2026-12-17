@@ -19,6 +19,7 @@ import { CaffoldElement } from "#app/caffold-element.js";
 import { message } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { ScrollSurfaces } from "#app/scroll-scope.js";
+import { containsAcrossShadowRoots } from "#app/shadow-roots.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
 import {
@@ -29,6 +30,7 @@ import {
   center,
   fit,
   type Point,
+  pinchView,
   place,
   type Size,
   savedView,
@@ -57,6 +59,9 @@ import type {
 import labelStyle from "../component-styles/labels.css.js";
 import listItemButtonStyle from "../component-styles/list-item-button.css.js";
 import styles from "./graph.css.js";
+
+// WebKit reports a trackpad pinch as a cumulative scale.
+type PinchEvent = TouchEvent | (MouseEvent & { scale: number });
 
 @customElement("caffold-issue-graph")
 export class CaffoldIssueGraph extends CaffoldElement {
@@ -106,6 +111,12 @@ export class CaffoldIssueGraph extends CaffoldElement {
 
   @state() private accessor frames: (BoardBox & Box)[] = [];
   private press?: { x: number; y: number; pointer: number };
+  private pinch?: {
+    input: "touch" | "trackpad";
+    view: View;
+    offset: Point;
+    distance: number;
+  };
   @property({ attribute: false }) accessor arrived!: () => void;
   @state() private accessor wires: Wire[] = [];
   @state() private accessor failed = false;
@@ -135,6 +146,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
   private positioned = false;
 
   override disconnectedCallback() {
+    this.cancelPinch();
     this.sizes.disconnect();
     this.resize.disconnect();
     this.persist();
@@ -662,6 +674,76 @@ export class CaffoldIssueGraph extends CaffoldElement {
     else this.move({ ...v, zoom: value });
   }
 
+  private wheel(event: WheelEvent) {
+    this.cancelJump();
+    const el = this.viewport.value;
+    if (!event.ctrlKey || !el || !this.view) return;
+
+    // Chromium delivers trackpad magnification as Ctrl+wheel in pixels.
+    event.preventDefault();
+    if (this.pinch) return;
+    const offset = this.offsetFromCenter(el, event.clientX, event.clientY);
+    const ratio = Math.exp(-event.deltaY / 100);
+    this.move(
+      pinchView(this.view, offset, offset, ratio, this.fittedView(el).zoom),
+    );
+  }
+
+  // Idle -> touch or trackpad on start. A new start resets the anchor.
+  // Touch wins if WebKit sends both. Only the owner can move or end it.
+  // Losing the pair, suspension and disconnection also return to idle.
+  private trackPinch(event: PinchEvent) {
+    const el = this.viewport.value;
+    if (!el || !this.view) return;
+    const input = "touches" in event ? "touch" : "trackpad";
+    const active = this.pinch;
+    if (input === "trackpad" && active?.input === "touch") {
+      event.preventDefault();
+      return;
+    }
+
+    const start = event.type === "touchstart" || event.type === "gesturestart";
+    if (!start && active?.input !== input) return;
+    const contact = pinchContact(event, el);
+    if (!contact) {
+      if (active?.input === input && event.cancelable) event.preventDefault();
+      this.cancelPinch();
+      return;
+    }
+
+    if (event.cancelable) event.preventDefault();
+    const { x, y, distance } = contact;
+    const offset = this.offsetFromCenter(el, x, y);
+    if (start) {
+      this.cancelJump();
+      this.cancelPress();
+      this.endDrag();
+      this.pinch = { input, view: this.view, offset, distance };
+    } else if (active) {
+      this.move(
+        pinchView(
+          active.view,
+          active.offset,
+          offset,
+          distance / active.distance,
+          this.fittedView(el).zoom,
+        ),
+      );
+    }
+  }
+
+  cancelPinch() {
+    this.pinch = undefined;
+  }
+
+  private offsetFromCenter(el: HTMLElement, x: number, y: number): Point {
+    const rect = el.getBoundingClientRect();
+    return {
+      x: x - rect.left - el.clientWidth / 2,
+      y: y - rect.top - el.clientHeight / 2,
+    };
+  }
+
   override render() {
     const data = this.data;
     const cards = data.issues
@@ -676,7 +758,14 @@ export class CaffoldIssueGraph extends CaffoldElement {
         ${this.surfaces.surface({ id: "canvas", axes: ["horizontal", "vertical"] })}
         @scroll=${this.scrolled}
         @pointerdown=${this.cancelJump}
-        @wheel=${this.cancelJump}
+        @wheel=${this.wheel}
+        @touchstart=${this.trackPinch}
+        @touchmove=${this.trackPinch}
+        @touchend=${this.trackPinch}
+        @touchcancel=${this.trackPinch}
+        @gesturestart=${this.trackPinch}
+        @gesturechange=${this.trackPinch}
+        @gestureend=${this.trackPinch}
         @keydown=${this.cancelJump}
         @keyup=${this.revealAfterTab}
       >
@@ -1050,6 +1139,31 @@ export class CaffoldIssueGraph extends CaffoldElement {
       </button>
     `;
   }
+}
+
+function pinchContact(event: PinchEvent, viewport: HTMLElement) {
+  if (!("touches" in event)) {
+    if (event.type === "gestureend" || !(event.scale > 0)) return null;
+    return { x: event.clientX, y: event.clientY, distance: event.scale };
+  }
+
+  if (event.type === "touchend" || event.type === "touchcancel") return null;
+  if (event.touches.length !== 2) return null;
+  const [a, b] = event.touches;
+  // Touch lists span the whole document, including the minimap and dialogs.
+  if (
+    !containsAcrossShadowRoots(viewport, a.target as Node) ||
+    !containsAcrossShadowRoots(viewport, b.target as Node)
+  )
+    return null;
+
+  const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  if (!distance) return null;
+  return {
+    x: (a.clientX + b.clientX) / 2,
+    y: (a.clientY + b.clientY) / 2,
+    distance,
+  };
 }
 
 // The positioned card is the offset parent for these in-flow parts.

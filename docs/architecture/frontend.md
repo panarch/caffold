@@ -595,7 +595,7 @@ of Bot takes the reader away.
 `caffold-bot-board` owns the [board channel](live-updates.md#bot-board)
 and one pending [issue, list or box link](navigation.md). The workspace
 gives Board the full width while Bot detail keeps the same conversation
-and Composer in `caffold-floating-conversation`. Board tools own zoom input,
+and Composer in `caffold-floating-conversation`. Board tools own the zoom panel,
 the labels, boxes and lists popover and the closed issue pages.
 
 The graph and the full list each own their row buttons. Both use
@@ -623,7 +623,10 @@ to pointer and keyboard activation. The first
 graph with connections loads MSAGL Core from the pinned CDN URL in
 `board/routing.ts` for routing and label placement. If loading fails,
 the cards and the links in issue details remain usable. The graph stores
-the center and zoom per Bot in local storage.
+the center and zoom per Bot in local storage. Its scrollport handles
+two-finger touch, Ctrl+wheel and WebKit pinch gestures. The graph adjusts
+the center and scale together to keep the board point under the moving
+midpoint or pointer. The zoom panel and minimap follow that same view.
 
 The graph bounds each box around its measured open members. Membership
 changes update the outlines, fit bounds and minimap without rerouting edges.

@@ -554,6 +554,183 @@ test(
   },
 );
 
+test("a touch pinch follows the moving midpoint without opening the card", {
+  tag: ["@foldable", "@phone"]
+}, async ({ page }, info) => {
+  const board = await visit(page);
+  const card = board.locator('[data-issue="i4"]');
+  await expect(card).toBeVisible();
+  const before = await card.boundingBox();
+  const x = Math.round(before.x + 76);
+  const y = Math.round(before.y + 40);
+  const client = await page.context().newCDPSession(page);
+  const touch = (type, touchPoints) => client.send("Input.dispatchTouchEvent", { type, touchPoints });
+  await touch("touchStart", [{ x: x - 30, y }, { x: x + 30, y }]);
+  await touch("touchMove", [{ x: x - 40, y: y + 10 }, { x: x + 50, y: y + 10 }]);
+  await expect.poll(async () => (await card.boundingBox()).width).toBeCloseTo(before.width * 1.5, 0);
+  await touch("touchMove", [{ x: x - 50, y: y + 20 }, { x: x + 70, y: y + 20 }]);
+  await touch("touchEnd", []);
+  const after = await card.boundingBox();
+  expect(after.width).toBeCloseTo(before.width * 2, 0);
+  expect(Math.abs(after.x + (x - before.x) * 2 - (x + 10))).toBeLessThan(2);
+  expect(Math.abs(after.y + (y - before.y) * 2 - (y + 20))).toBeLessThan(2);
+  expect(await page.evaluate(() => visualViewport.scale)).toBe(1);
+  await expect(board.getByRole("dialog")).toHaveCount(0);
+  await captureReviewScreenshot(page, info, "pinch");
+
+  await touch("touchStart", [{ x, y }]);
+  await touch("touchMove", [{ x: x - 60, y }]);
+  await touch("touchEnd", []);
+  await expect.poll(async () => (await card.boundingBox()).x).toBeLessThan(after.x - 10);
+  await client.detach();
+});
+
+test("a pinch needs two uninterrupted contacts inside the board canvas", {
+  tag: "@foldable"
+}, async ({ page }) => {
+  const board = await visit(page);
+  const card = board.locator('[data-issue="i4"]');
+  await expect(board.locator("caffold-board-minimap .view")).toBeVisible();
+  const before = await card.boundingBox();
+  const touch = (type, targets) => card.evaluate((el, { type, targets }) => {
+    const map = el.getRootNode().querySelector("caffold-board-minimap");
+    const touches = targets.map((offset, identifier) => new Touch({
+      identifier,
+      target: offset === "map" ? map : el,
+      clientX: offset === "map" ? 50 : el.getBoundingClientRect().x + offset,
+      clientY: el.getBoundingClientRect().y + 20,
+    }));
+    return el.dispatchEvent(new TouchEvent(type, { touches, bubbles: true, cancelable: true }));
+  }, { type, targets });
+  expect(await touch("touchstart", ["map", 60])).toBe(true);
+  await touch("touchmove", ["map", 100]);
+  await touch("touchend", []);
+  expect(await card.boundingBox()).toEqual(before);
+
+  expect(await touch("touchstart", [40, 80])).toBe(false);
+  await touch("touchstart", [40, 80, 120]);
+  await touch("touchend", [40, 80]);
+  await touch("touchmove", [20, 100]);
+  await touch("touchend", []);
+  expect(await card.boundingBox()).toEqual(before);
+});
+
+test("a cancelled pinch on a list row releases the next tap and ignores duplicate gestures", {
+  tag: "@foldable"
+}, async ({ page }) => {
+  const board = await visit(page, listBoard, "?list=review");
+  const row = board.locator(".list-frame .list-item-button").first();
+  await expect(row).toBeEnabled();
+  const before = await row.boundingBox();
+  const x = Math.round(before.x + before.width / 2);
+  const y = Math.round(before.y + before.height / 2);
+  const client = await page.context().newCDPSession(page);
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchStart", touchPoints: [{ x: x - 30, y }, { x: x + 30, y }],
+  });
+  // A browser may also report the same touch pair as a gesture.
+  await row.evaluate((el) => {
+    for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "scale", { value: type === "gesturestart" ? 1 : 3 });
+      el.dispatchEvent(event);
+    }
+  });
+  expect((await row.boundingBox()).width).toBe(before.width);
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchMove", touchPoints: [{ x: x - 45, y }, { x: x + 45, y }],
+  });
+  await expect.poll(async () => (await row.boundingBox()).width).toBeCloseTo(before.width * 1.5, 0);
+  await client.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+  await client.detach();
+  await expect(board.getByRole("dialog")).toHaveCount(0);
+  await row.tap();
+  await expect(board.locator(".body h3")).toHaveText(titles[0]);
+});
+
+test("a trackpad pinch zooms the board under the pointer and ordinary wheel still scrolls", {
+  tag: "@desktop"
+}, async ({ page }, info) => {
+  const board = await visit(page);
+  const card = board.locator('[data-issue="i4"]');
+  const region = board.locator("caffold-board-minimap .view");
+  await expect(region).toBeVisible();
+  const mapWidth = (await region.boundingBox()).width;
+  const before = await card.boundingBox();
+  const x = Math.round(before.x + 36);
+  const y = Math.round(before.y + 24);
+  const client = await page.context().newCDPSession(page);
+  await client.send("Input.synthesizePinchGesture", { x, y, scaleFactor: 2, gestureSourceType: "mouse" });
+  await client.detach();
+  await expect.poll(async () => (await card.boundingBox()).width).toBeCloseTo(before.width * 2, 0);
+  const after = await card.boundingBox();
+  expect(Math.abs(after.x + (x - before.x) * 2 - x)).toBeLessThan(2);
+  expect(Math.abs(after.y + (y - before.y) * 2 - y)).toBeLessThan(2);
+  expect(await page.evaluate(() => visualViewport.scale)).toBe(1);
+  expect((await region.boundingBox()).width).toBeLessThan(mapWidth);
+  await captureReviewScreenshot(page, info, "pinch");
+
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, 60);
+  await expect.poll(async () => (await card.boundingBox()).y).toBeLessThan(after.y - 10);
+  await board.locator('[popovertarget="zoom"]').click();
+  await expect(board.locator("#zoom .percent")).toHaveValue("200%");
+});
+
+test("a pinch from below ten percent restores its scale and position on return", {
+  tag: ["@desktop", "@webkit"]
+}, async ({ page }) => {
+  const wide = { ...graph, issues: [issues[4], { ...issues[5], column: 100 }], edges: [] };
+  const board = await visit(page, wide);
+  const card = board.locator('[data-issue="i4"]');
+  await expect(card).toBeVisible();
+  await board.locator('[popovertarget="zoom"]').click();
+  await board.getByRole("button", { name: "전체 맞춤" }).click();
+  await page.keyboard.press("Escape");
+  const before = await card.boundingBox();
+  expect(before.width).toBeLessThan(10);
+  const viewport = board.locator(".viewport");
+  await viewport.dispatchEvent("wheel", {
+    ctrlKey: true, clientX: before.x + 100, clientY: before.y, deltaY: -100 * Math.log(2),
+  });
+  const after = await card.boundingBox();
+  expect(after.width).toBeCloseTo(before.width * 2, 1);
+  expect(after.x).toBeLessThan(before.x - 95);
+  const header = page.locator("caffold-bot-header");
+  await header.getByRole("button", { name: "대화", exact: true }).click();
+  await expect(board).toHaveCount(0);
+  await header.getByRole("button", { name: "보드", exact: true }).click();
+  await page.waitForFunction(() => window.__botBoardSource?.readyState === 1);
+  await publish(page, wide);
+  await expect(card).toBeVisible();
+  expect(await card.boundingBox()).toEqual(after);
+});
+
+test("WebKit gesture scales are cumulative and stop at gesture end", {
+  tag: ["@desktop", "@webkit"]
+}, async ({ page }) => {
+  const board = await visit(page);
+  const card = board.locator('[data-issue="i4"]');
+  await expect(card).toBeVisible();
+  const before = await card.boundingBox();
+  const clientX = Math.round(before.x + 32);
+  const clientY = Math.round(before.y + 18);
+  const gesture = (type, scale) => card.evaluate((el, init) => {
+    const event = new MouseEvent(init.type, { ...init, bubbles: true, cancelable: true });
+    Object.defineProperty(event, "scale", { value: init.scale });
+    return el.dispatchEvent(event);
+  }, { type, scale, clientX, clientY });
+  expect(await gesture("gesturestart", 1)).toBe(false);
+  await gesture("gesturechange", 1.25);
+  await gesture("gesturechange", 1.5);
+  await gesture("gestureend", 1.5);
+  await gesture("gesturechange", 2);
+  const after = await card.boundingBox();
+  expect(after.width).toBeCloseTo(before.width * 1.5, 0);
+  expect(Math.abs(after.x + (clientX - before.x) * 1.5 - clientX)).toBeLessThan(2);
+  expect(Math.abs(after.y + (clientY - before.y) * 1.5 - clientY)).toBeLessThan(2);
+});
+
 test("the board slider drags continuously and steps from the released position", {
   tag: "@server-steady"
 }, async ({ page }) => {
