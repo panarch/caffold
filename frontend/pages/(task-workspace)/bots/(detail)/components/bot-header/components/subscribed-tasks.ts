@@ -5,6 +5,8 @@ import {
   ACTION_HINT_ACTION,
   type ActionHintPull,
   ActionHints,
+  mergeActionHintScopes,
+  withActionHintOcclusionRoots,
 } from "#app/action-hints.js";
 import type { ActiveTask, BotTaskList } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -54,6 +56,7 @@ export class CaffoldBotSubscribedTasks extends CaffoldElement {
   private readonly keyboard = new KeyboardContexts(this);
   private readonly trigger = new DrawnRef<HTMLButtonElement>(this);
   private readonly tasks = new DrawnRef<HTMLElement>(this);
+  private readonly heading = new DrawnRef<HTMLElement>(this);
   private clock?: number;
 
   override disconnectedCallback() {
@@ -73,7 +76,13 @@ export class CaffoldBotSubscribedTasks extends CaffoldElement {
   keyboardNavigationContexts(scopeId: string) {
     return this.keyboard.contexts({
       scopeId,
-      actionHints: (pull) => this.hints.scope(pull),
+      actionHints: (pull) =>
+        mergeActionHintScopes(
+          withActionHintOcclusionRoots(
+            this.hints.scope(pull),
+            this.heading.value ? [this.heading.value] : [],
+          ),
+        ),
     });
   }
 
@@ -106,7 +115,7 @@ export class CaffoldBotSubscribedTasks extends CaffoldElement {
         @beforetoggle=${this.toggleTasks}
         @caffold:keyboard-session-dismiss=${this.close}
       >
-        <h3>${tasks}</h3>
+        <div class="heading" ${drawn(this.heading)}><h3>${tasks}</h3></div>
         ${this.tasksOpen && this.failed ? this.taskError() : nothing}
         ${this.tasksOpen ? this.taskContent() : nothing}
         <caffold-keyboard-navigation-presentation

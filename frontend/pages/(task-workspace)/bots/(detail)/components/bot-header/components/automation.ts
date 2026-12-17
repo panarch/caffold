@@ -6,6 +6,7 @@ import {
   type ActionHintPull,
   ActionHints,
   mergeActionHintScopes,
+  withActionHintOcclusionRoots,
 } from "#app/action-hints.js";
 import type { BotSchedule, BotScheduleList, ScheduleRun } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -60,6 +61,7 @@ export class CaffoldBotAutomation extends CaffoldElement {
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly trigger = new DrawnRef<HTMLButtonElement>(this);
   private readonly panel = new DrawnRef<HTMLElement>(this);
+  private readonly heading = new DrawnRef<HTMLElement>(this);
   private readonly dialog = new DrawnRef<CaffoldContentDialog>(this);
   private readonly body = new DrawnRef<HTMLDivElement>(this);
   private readonly end = new DrawnRef<HTMLElement>(this);
@@ -100,7 +102,13 @@ export class CaffoldBotAutomation extends CaffoldElement {
     return mergeKeyboardNavigationContexts(
       this.keyboard.contexts({
         scopeId,
-        actionHints: (pull) => this.hints.scope(pull),
+        actionHints: (pull) =>
+          mergeActionHintScopes(
+            withActionHintOcclusionRoots(
+              this.hints.scope(pull),
+              this.heading.value ? [this.heading.value] : [],
+            ),
+          ),
       }),
       this.dialog.value?.keyboardNavigationContexts({
         actionHints: (pull) =>
@@ -213,7 +221,7 @@ export class CaffoldBotAutomation extends CaffoldElement {
         ${this.keyboard.popover({ id: `${this.botId}:automation`, label, sessionBound: true })}
         class="popover automation" id="automation" popover="auto" aria-label=${label}
         @beforetoggle=${this.toggle} @caffold:keyboard-session-dismiss=${this.hidePanel}>
-        <h3>${label}</h3>
+        <div class="heading" ${drawn(this.heading)}><h3>${label}</h3></div>
         <div class="section">
           <h4>${inlineIcon("CalendarClock", "", "icon")}${message(copy.schedules)}</h4>
           <button ${this.hints.button({ id: "history", label: history, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })}

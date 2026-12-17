@@ -6,6 +6,7 @@ import {
   type ActionHintPull,
   ActionHints,
   mergeActionHintScopes,
+  withActionHintOcclusionRoots,
 } from "#app/action-hints.js";
 import {
   type BoardBox,
@@ -82,6 +83,7 @@ export class CaffoldBoardTools extends CaffoldElement {
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly buttons = new DrawnRefs<HTMLButtonElement>(this);
   private readonly panels = new DrawnRefs<HTMLElement>(this);
+  private readonly pinned = new DrawnRefs<HTMLElement>(this);
   private readonly presets = new DrawnRef<CaffoldSegmentedControl>(this);
   private holdingSlider = false;
   private readonly sentinel = new DrawnRef<HTMLElement>(this);
@@ -121,8 +123,12 @@ export class CaffoldBoardTools extends CaffoldElement {
   }
 
   actionHintScope(pull: ActionHintPull) {
+    const pinned = this.panel && this.pinned.get(this.panel);
     return mergeActionHintScopes(
-      this.hints.scope(pull),
+      withActionHintOcclusionRoots(
+        this.hints.scope(pull),
+        pinned ? [pinned] : [],
+      ),
       this.layers.value?.actionHintScope({
         ...pull,
         scopeId: `${pull.scopeId}:layers`,
@@ -326,7 +332,7 @@ export class CaffoldBoardTools extends CaffoldElement {
       ${this.keyboard.popover({ id: `${this.botId}:board:${id}`, label, sessionBound: true })}
       ${this.surfaces.surface({ id, label: () => label })}
       @beforetoggle=${this.toggle} @caffold:keyboard-session-dismiss=${this.close}>
-       ${id === "closed" ? html`<h3>${label}</h3>` : nothing}
+       ${id === "closed" ? html`<h3 ${drawn(this.pinned.of(id))}>${label}</h3>` : nothing}
        ${this.panel === id ? this.panelContent(id) : nothing}
        <caffold-keyboard-navigation-presentation ${this.keyboard.presentation()}></caffold-keyboard-navigation-presentation>
     </div>`;
@@ -337,10 +343,15 @@ export class CaffoldBoardTools extends CaffoldElement {
     if (id === "closed") return this.closedList();
     if (!this.data)
       return html`<caffold-loading-text>${message(copy.loading)}</caffold-loading-text>`;
-    return html`<caffold-segmented-control ${drawn(this.layers)}
-      @caffold:segmented-control-intent=${this.chooseLayer}
-      ></caffold-segmented-control>
-      ${this.layerContent(this.data)}`;
+    return html`
+      <div class="layer-tabs" ${drawn(this.pinned.of(id))}>
+        <caffold-segmented-control
+          ${drawn(this.layers)}
+          @caffold:segmented-control-intent=${this.chooseLayer}
+        ></caffold-segmented-control>
+      </div>
+      ${this.layerContent(this.data)}
+    `;
   }
 
   private layerContent(data: BotBoard) {

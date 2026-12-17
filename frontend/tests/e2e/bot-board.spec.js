@@ -8,6 +8,7 @@ import {
   popoverActionHintDialog,
 } from "./support/action-hints.js";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
+import { pinnedBand } from "./support/pinned-band.js";
 import {
   activeListTask,
   activeTaskProjection,
@@ -1132,6 +1133,55 @@ test("a closed deep link rechecks a concurrent reopen and ignores a late respons
   response.resolve();
   await expect(board.locator("caffold-content-dialog .body").getByRole("button", { name: /프로덕션 배포/ })).toBeVisible();
 });
+
+test(
+  "the closed issues heading stays put as rows scroll under it, clear of Tab and hints",
+  { tag: ["@server-steady", "@webkit"] },
+  async ({ page, browserName }) => {
+    const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+    const board = await visit(page);
+    const tools = board.locator("caffold-board-tools");
+    const opener = tools.locator('[popovertarget="closed"]');
+    const closed = tools.locator("#closed");
+    const heading = closed.getByRole("heading", { name: "닫힌 이슈" });
+    const rows = closed.locator(".closed");
+    await opener.press("Enter");
+    await expect(rows).toHaveCount(20);
+    const rest = await pinnedBand(heading);
+    expect(rest.covers).toBe(true);
+    await rows.last().scrollIntoViewIfNeeded();
+    await expect(rows).toHaveCount(23);
+    await closed.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    expect(await pinnedBand(heading)).toEqual(rest);
+
+    // Tab back to a row the heading partly covers brings it out below.
+    await closed.evaluate((el) => {
+      const bottom = el.querySelector("h3").getBoundingClientRect().bottom;
+      const row = el.querySelectorAll(".closed")[5].getBoundingClientRect();
+      el.scrollTop += row.top - bottom + 10;
+    });
+    await rows.nth(6).focus();
+    await page.keyboard.press(`Shift+${tab}`);
+    await expect(rows.nth(5)).toBeFocused();
+    const band = await heading.boundingBox();
+    expect((await rows.nth(5).boundingBox()).y).toBeGreaterThan(band.y + band.height);
+
+    // A row with its middle behind the heading takes no hint.
+    await closed.evaluate((el) => {
+      const bottom = el.querySelector("h3").getBoundingClientRect().bottom;
+      const row = el.querySelectorAll(".closed")[4].getBoundingClientRect();
+      el.scrollTop += row.top - bottom + row.height * 0.75;
+    });
+    await page.keyboard.press("f");
+    const hints = popoverActionHintDialog(page);
+    await expect(hints.getByRole("button", { name: / — 이전 이슈 5$/ })).toBeVisible();
+    await expect(hints.getByRole("button", { name: / — 이전 이슈 4$/ })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(hints).toBeHidden();
+    await expect(closed).toBeHidden();
+    await expect(opener).toBeFocused();
+  },
+);
 
 test("a card waits for its one detail request, opens with the content and returns focus to the card", {
   tag: ["@server-changes", "@webkit"]
@@ -2569,6 +2619,71 @@ test(
     await page.keyboard.press("Escape");
     await expect(frame).toBeInViewport({ ratio: 0.98 });
     await captureReviewScreenshot(page, info, "lists-route");
+  },
+);
+
+test(
+  "the layer tabs stay put as labels, boxes and lists scroll under them, clear of Tab and hints",
+  { tag: ["@server-steady", "@webkit"] },
+  async ({ page, browserName }) => {
+    const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+    const lists = Array.from({ length: 20 }, (_, n) => ({
+      ...reviewList,
+      listId: `list-${n}`,
+      name: `리스트 ${n}`,
+      column: n * 2,
+      position: n,
+    }));
+    const board = await visit(page, { ...listBoard, issues: [], edges: [], lists });
+    const opener = board.locator('[popovertarget="layers"]');
+    const layers = board.locator("#layers");
+    const tabs = layers.locator(".layer-tabs");
+    const rows = layers.locator("button.box-row");
+    await opener.press("Enter");
+    await expect(layers.locator(".badge")).toHaveCount(20);
+    const rest = await pinnedBand(tabs);
+    expect(rest.covers).toBe(true);
+    const scrolled = await layers.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+      return el.scrollTop;
+    });
+    expect(scrolled).toBeGreaterThan(0);
+    expect(await pinnedBand(tabs)).toEqual(rest);
+
+    await tabs.getByRole("button", { name: "박스", exact: true }).click();
+    await expect(layers.getByText("아직 박스가 없습니다.")).toBeVisible();
+    expect(await pinnedBand(tabs)).toEqual(rest);
+    await tabs.getByRole("button", { name: "리스트", exact: true }).click();
+    await expect(rows).toHaveCount(20);
+    await layers.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    expect(await pinnedBand(tabs)).toEqual(rest);
+
+    // Tab back to a row the tabs partly cover brings it out below.
+    await layers.evaluate((el) => {
+      const bottom = el.querySelector(".layer-tabs").getBoundingClientRect().bottom;
+      const row = el.querySelectorAll("button.box-row")[5].getBoundingClientRect();
+      el.scrollTop += row.top - bottom + 10;
+    });
+    await rows.nth(6).focus();
+    await page.keyboard.press(`Shift+${tab}`);
+    await expect(rows.nth(5)).toBeFocused();
+    const band = await tabs.boundingBox();
+    expect((await rows.nth(5).boundingBox()).y).toBeGreaterThan(band.y + band.height);
+
+    // A row with its middle behind the tabs takes no hint.
+    await layers.evaluate((el) => {
+      const bottom = el.querySelector(".layer-tabs").getBoundingClientRect().bottom;
+      const row = el.querySelectorAll("button.box-row")[4].getBoundingClientRect();
+      el.scrollTop += row.top - bottom + row.height * 0.75;
+    });
+    await page.keyboard.press("f");
+    const hints = popoverActionHintDialog(page);
+    await expect(hints.getByRole("button", { name: / — 리스트 5$/ })).toBeVisible();
+    await expect(hints.getByRole("button", { name: / — 리스트 4$/ })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(hints).toBeHidden();
+    await expect(layers).toBeHidden();
+    await expect(opener).toBeFocused();
   },
 );
 
