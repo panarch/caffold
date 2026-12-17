@@ -1,20 +1,35 @@
 import assert from "node:assert/strict";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import test from "node:test";
 
 const repoRoot = resolve(import.meta.dirname, "../../..");
 const installer = resolve(repoRoot, "desktop/macos/install-local");
+
+const archiveScript = resolve(repoRoot, "desktop/macos/app-archive.sh");
+
+function restoredMarker(directory, zip) {
+  const destination = mkdtempSync(join(directory, "../restored-"));
+  execFileSync("unzip", ["-q", join(directory, zip), "-d", destination]);
+  const app = join(destination, zip.slice(0, -4));
+  for (const path of ["MacOS/CaffoldServer", "Resources/caffold", "Resources/caffold-runner"]) {
+    assert.equal(statSync(join(app, "Contents", path)).mode & 0o777, 0o755);
+  }
+  return readFileSync(join(app, "marker"), "utf8").trim();
+}
 
 function withFakeProcessTools(psOutput, listenerOutput, operation) {
   const directory = mkdtempSync(join(tmpdir(), "caffold-install-test-"));
@@ -126,9 +141,9 @@ test("failed replacement restores the previous app only after the new runtime st
       assert.deepEqual(readdirSync(join(directory, "installed")), ["Caffold Server.app"]);
 
       const [failedBundle] = readdirSync(failureDir);
-      assert.match(failedBundle, /^Caffold Server-\d{8}-\d{6}-22222222\.app$/);
-      assert.equal(readFileSync(join(failureDir, failedBundle, "marker"), "utf8").trim(), "new");
-      assert.deepEqual(lsregisterCalls, [`-u ${join(failureDir, failedBundle)}`]);
+      assert.match(failedBundle, /^Caffold Server-\d{8}-\d{6}-001-22222222\.app\.zip$/);
+      assert.equal(restoredMarker(failureDir, failedBundle), "new");
+      assert.deepEqual(lsregisterCalls, [`-u ${join(failureDir, failedBundle.slice(0, -4))}`]);
     },
   );
 });
@@ -137,12 +152,13 @@ test("rollback keeps the three newest failed bundles", () => {
   const failures = olderBundles(3);
   replaceInstalledApp(
     { healthyMarker: "old", failures },
-    ({ result, failureDir, lsregisterCalls }) => {
+    ({ result, failureDir, lsregisterCalls, archiveCalls }) => {
+      assert.deepEqual(archiveCalls, ["-c", "-x", "verify"]);
       assert.notEqual(result.status, 0);
       const kept = readdirSync(failureDir).sort();
       assert.equal(kept.length, 3);
       assert.deepEqual(kept.slice(0, 2), failures.slice(1));
-      assert.equal(readFileSync(join(failureDir, kept[2], "marker"), "utf8").trim(), "new");
+      assert.equal(restoredMarker(failureDir, kept[2]), "new");
       assert.equal(lsregisterCalls.at(-1), `-u ${join(failureDir, failures[0])}`);
     },
   );
@@ -155,9 +171,9 @@ test("successful replacement unregisters the build and the replaced app", () => 
       assert.equal(result.status, 0, result.stderr);
       assert.equal(readFileSync(join(targetApp, "marker"), "utf8").trim(), "new");
       const [backup] = readdirSync(backupDir);
-      assert.match(backup, /^Caffold Server-\d{8}-\d{6}-11111111-dirty\.app$/);
-      assert.equal(readFileSync(join(backupDir, backup, "marker"), "utf8").trim(), "old");
-      assert.deepEqual(lsregisterCalls, [`-u ${sourceApp}`, `-u ${join(backupDir, backup)}`]);
+      assert.match(backup, /^Caffold Server-\d{8}-\d{6}-001-11111111-dirty\.app\.zip$/);
+      assert.equal(restoredMarker(backupDir, backup), "old");
+      assert.deepEqual(lsregisterCalls, [`-u ${sourceApp}`, `-u ${join(backupDir, backup.slice(0, -4))}`]);
     },
   );
 });
@@ -167,15 +183,106 @@ test("successful replacement prunes app backups to the ten newest", () => {
   const dataBackup = "caffold-v11-before-notes-20260101-000000.redb";
   replaceInstalledApp(
     { healthyMarker: "new", backups: [...backups, dataBackup] },
-    ({ result, backupDir, lsregisterCalls }) => {
+    ({ result, backupDir, lsregisterCalls, archiveCalls }) => {
+      assert.deepEqual(archiveCalls, ["-c", "-x", "verify"]);
       assert.equal(result.status, 0, result.stderr);
-      const kept = readdirSync(backupDir).filter((name) => name.endsWith(".app")).sort();
+      const kept = readdirSync(backupDir).filter((name) => name.includes(".app")).sort();
       assert.equal(kept.length, 10);
       assert.deepEqual(kept.slice(0, 9), backups.slice(1));
-      assert.equal(readFileSync(join(backupDir, kept[9], "marker"), "utf8").trim(), "old");
+      assert.equal(restoredMarker(backupDir, kept[9]), "old");
       assert.ok(readdirSync(backupDir).includes(dataBackup), "other backups must stay");
       assert.equal(lsregisterCalls.at(-1), `-u ${join(backupDir, backups[0])}`);
-      assert.ok(result.stdout.includes(`removed:   ${join(backupDir, backups[0])}`), result.stdout);
+      assert.ok(result.stdout.includes(`removed:   ${join(backupDir, backups[0])}\n`), result.stdout);
+    },
+  );
+});
+
+test("an open expired app does not stop rotation or evict a keeper", () => {
+  const backups = olderBundles(12);
+  backups[1] += ".zip";
+  replaceInstalledApp(
+    { healthyMarker: "new", backups, simulate: "oneBusy" },
+    ({ result, backupDir, archiveCalls, lsregisterCalls }) => {
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stderr, /Cannot confirm .* is idle/);
+      assert.ok(result.stderr.includes(join(backupDir, backups[2])));
+      const kept = readdirSync(backupDir).sort();
+      assert.deepEqual(kept.slice(0, -1), backups.slice(2));
+      assert.equal(restoredMarker(backupDir, kept.at(-1)), "old");
+      assert.deepEqual(archiveCalls, ["-c", "-x", "verify"]);
+      assert.ok(!lsregisterCalls.some((line) => line.endsWith(".zip")));
+    },
+  );
+});
+
+test("a failed removal leaves the expired ZIP and continues with the next app", () => {
+  const backups = olderBundles(11);
+  backups[1] += ".zip";
+  replaceInstalledApp(
+    { healthyMarker: "new", backups, simulate: "remove" },
+    ({ result, backupDir, archiveCalls }) => {
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stderr, /Permission denied/);
+      assert.ok(result.stderr.includes(`Could not discard ${join(backupDir, backups[1])}`));
+      assert.equal(readFileSync(join(backupDir, backups[1]), "utf8"), "data\n");
+      assert.deepEqual(readdirSync(backupDir).sort().slice(0, -1), backups.slice(1));
+      assert.deepEqual(archiveCalls, ["-c", "-x", "verify"]);
+    },
+  );
+});
+
+test("a pending archive error leaves the app and continues with independent copies", () => {
+  const backups = olderBundles(10);
+  for (const index of [8, 9]) {
+    backups[index] = backups[index].replace("-00000000.app", "-001-00000000.app");
+  }
+  replaceInstalledApp(
+    { healthyMarker: "new", backups, simulate: "pending" },
+    ({ result, backupDir }) => {
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stderr, /No space left/);
+      assert.ok(result.stderr.includes(join(backupDir, backups[9])));
+      assert.ok(existsSync(join(backupDir, backups[9], "marker")));
+      assert.equal(restoredMarker(backupDir, backups[8] + ".zip"), backups[8]);
+      assert.ok(!existsSync(join(backupDir, backups[0])));
+      assert.equal(readdirSync(backupDir).length, 10);
+    },
+  );
+});
+
+test("when the new backup cannot be archived, old backups stay and pending work continues", () => {
+  const backups = olderBundles(10);
+  backups[9] = backups[9].replace("-00000000.app", "-001-00000000.app");
+  replaceInstalledApp(
+    { healthyMarker: "new", backups, simulate: "current" },
+    ({ result, backupDir }) => {
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stderr, /Keeping earlier copies/);
+      assert.ok(existsSync(join(backupDir, backups[0], "marker")));
+      assert.equal(restoredMarker(backupDir, backups[9] + ".zip"), backups[9]);
+      const kept = readdirSync(backupDir).sort();
+      assert.equal(kept.length, 11);
+      assert.equal(readFileSync(join(backupDir, kept.at(-1), "marker"), "utf8").trim(), "old");
+    },
+  );
+});
+
+test("an unhealthy rollback leaves recovery copies untouched", () => {
+  const failures = olderBundles(3);
+  replaceInstalledApp(
+    { healthyMarker: "neither", failures },
+    ({ result, failureDir, archiveCalls, run }) => {
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, /restored but did not become healthy/);
+      assert.deepEqual(archiveCalls, []);
+      const kept = readdirSync(failureDir).sort();
+      assert.deepEqual(kept.slice(0, 3), failures);
+      assert.match(kept[3], /\.app\.recovering$/);
+      const recovery = join(failureDir, kept[3], "marker");
+      const retry = run(installer, [], "", { FAKE_HEALTHY_MARKER: "old" });
+      assert.match(retry.stderr, /previous app was restored and is healthy/);
+      assert.equal(readFileSync(recovery, "utf8").trim(), "new");
+      assert.equal(readdirSync(failureDir).length, 4);
     },
   );
 });
@@ -194,10 +301,89 @@ test("unregistering tolerates an unregistered path and reports any other failure
     const [backup] = readdirSync(backupDir);
     assert.doesNotMatch(result.stderr, /-10814/);
     assert.ok(
-      result.stderr.includes(`LaunchServices did not unregister ${join(backupDir, backup)}`),
+      result.stderr.includes(`LaunchServices did not unregister ${join(backupDir, backup.slice(0, -4))}`),
       result.stderr,
     );
     assert.ok(!result.stderr.includes(sourceApp), result.stderr);
+  });
+});
+
+for (const simulate of ["space", "content", "mode", "signature", "busy", "referenced", "inspection"]) {
+  test(`retirement preserves the input on ${simulate} and can be retried`, () => {
+    replaceInstalledApp({ healthyMarker: "new", simulate }, ({ result, run, backupDir, targetApp }) => {
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stderr, /Could not retire/);
+      assert.equal(readFileSync(join(targetApp, "marker"), "utf8").trim(), "new");
+      const pending = readdirSync(backupDir).find((name) => name.endsWith(".app"));
+      const path = join(backupDir, pending);
+      assert.equal(readFileSync(join(path, "marker"), "utf8").trim(), "old");
+      const retry = run("/bin/bash", [archiveScript, "--retire", path]);
+      assert.equal(retry.status, 0, retry.stderr);
+      assert.deepEqual(readdirSync(backupDir), [pending + ".zip"]);
+      assert.equal(restoredMarker(backupDir, pending + ".zip"), "old");
+    });
+  });
+}
+
+test("repeated installation preserves external input, links and unrelated backups", () => {
+  replaceInstalledApp({ healthyMarker: "new" }, ({ result, run, sourceApp, backupDir, targetApp }) => {
+    assert.equal(result.status, 0, result.stderr);
+    const link = join(backupDir, olderBundles(1)[0]);
+    symlinkSync(sourceApp, link);
+    const separate = join(backupDir, "Caffold Server-20260101-other.app");
+    mkdirSync(separate);
+    const again = run(installer, ["--skip-build"]);
+    assert.equal(again.status, 0, again.stderr);
+    assert.ok(existsSync(separate) && existsSync(link));
+    assert.ok(existsSync(sourceApp) && existsSync(targetApp));
+    assert.equal(readdirSync(backupDir).filter((name) => name.endsWith(".zip")).length, 2);
+  });
+});
+
+test("an interrupted publication never replaces a conflicting ZIP", () => {
+  replaceInstalledApp({ healthyMarker: "new", simulate: "space" }, ({ run, backupDir }) => {
+    const [name] = readdirSync(backupDir);
+    const pending = join(backupDir, name);
+    writeFileSync(pending + ".zip", "unrelated");
+    const retry = run("/bin/bash", [archiveScript, "--retire", pending]);
+    assert.notEqual(retry.status, 0);
+    assert.equal(readFileSync(pending + ".zip", "utf8"), "unrelated");
+    assert.equal(readFileSync(join(pending, "marker"), "utf8").trim(), "old");
+  });
+});
+
+test("installation builds privately and cleans only its own staging directory", () => {
+  replaceInstalledApp({ healthyMarker: "new" }, ({ directory, sourceApp, run }) => {
+    const checkout = join(directory, "checkout");
+    const scripts = join(checkout, "desktop", "macos");
+    const build = join(checkout, "target", "caffold-server", "Caffold Server.app");
+    mkdirSync(scripts, { recursive: true });
+    mkdirSync(build, { recursive: true });
+    writeFileSync(join(build, "explicit"), "keep");
+    const local = join(scripts, "install-local");
+    copyFileSync(installer, local);
+    copyFileSync(archiveScript, join(scripts, "app-archive.sh"));
+    writeFileSync(join(directory, "bin", "git"), '#!/bin/sh\necho "$FAKE_BUILD_ID"\n', { mode: 0o755 });
+    writeFileSync(join(directory, "bin", "cargo"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    writeFileSync(join(scripts, "package-app"), `#!/bin/sh
+set -eu
+test "$1" = build
+test "$2" = --output-dir
+mkdir "$3"
+cp -R "$FAKE_SOURCE" "$3/Caffold Server.app"
+test "$FAKE_ERROR" != build
+`, { mode: 0o755 });
+
+    for (const error of ["build", ""]) {
+      const result = run(local, [], error, {
+        CAFFOLD_SERVER_APP_SOURCE: "",
+        CAFFOLD_LOCAL_INSTALL_SKIP_BUILD: "false",
+        FAKE_SOURCE: sourceApp,
+      });
+      assert.equal(result.status, error ? 1 : 0, result.stderr);
+      assert.equal(readFileSync(join(build, "explicit"), "utf8"), "keep");
+      assert.deepEqual(readdirSync(join(directory, "installed")), ["Caffold Server.app"]);
+    }
   });
 });
 
@@ -209,7 +395,7 @@ function olderBundles(count) {
 }
 
 function replaceInstalledApp(
-  { healthyMarker, lsregister, backups = [], failures = [] },
+  { healthyMarker, lsregister, backups = [], failures = [], simulate = "" },
   operation,
 ) {
   const directory = mkdtempSync(join(tmpdir(), "caffold-install-replace-"));
@@ -220,6 +406,7 @@ function replaceInstalledApp(
   const failureDir = join(directory, "install-failures");
   const stateFile = join(directory, "runtime-state");
   const lsregisterLog = join(directory, "lsregister.log");
+  const archiveLog = join(directory, "archive.log");
   const commit = spawnSync("git", ["rev-parse", "--short=8", "HEAD"], {
     cwd: repoRoot,
     encoding: "utf8",
@@ -266,9 +453,44 @@ function replaceInstalledApp(
   }
   writeFileSync(stateFile, "stopped\n");
 
-  tool("codesign", "exit 0");
-  tool("plutil", 'if [ "$1" = -extract ]; then /bin/cat "$6"; fi');
-  tool("ditto", 'exec /bin/cp -R "$1" "$2"');
+  tool("rm", `
+    case "$FAKE_ERROR:$*" in
+      remove:*-000001-00000000.app.zip) echo "Permission denied" >&2; exit 1 ;;
+    esac
+    exec /bin/rm "$@"
+  `);
+  tool("codesign", `
+    case "$*" in
+      */restore/*) echo verify >>"$FAKE_ARCHIVE_LOG"
+                   if [ "$FAKE_ERROR" = signature ]; then exit 1; fi ;;
+    esac
+  `);
+  tool("plutil", `
+    if [ "$1" = -extract ]; then
+      case "$2" in
+        CFBundleIdentifier) echo io.panarch.caffold.server ;;
+        *) /bin/cat "$6" ;;
+      esac
+    fi
+  `);
+  tool("ditto", `
+    case "$1" in
+      -c) echo -c >>"$FAKE_ARCHIVE_LOG"
+          case "$FAKE_ERROR:$5" in
+            space:*|current:*11111111-dirty.app|pending:*-000009-001-00000000.app)
+              echo "No space left" >&2; exit 1 ;;
+          esac
+          cd "$(dirname "$5")"
+          exec zip -qr "$6" "$(basename "$5")" ;;
+      -x) echo -x >>"$FAKE_ARCHIVE_LOG"
+          unzip -q "$3" -d "$4"
+          case "$FAKE_ERROR" in
+            content) echo changed >"$4"/*.app/marker ;;
+            mode) chmod 644 "$4"/*.app/Contents/Resources/caffold-runner ;;
+          esac ;;
+      *) exec /bin/cp -R "$1" "$2" ;;
+    esac
+  `);
   tool(
     "open",
     'marker="$(/bin/cat "$1/marker")"\nprintf "%s\\n" "$marker" >"$FAKE_STATE_FILE"',
@@ -279,42 +501,62 @@ function replaceInstalledApp(
     'state="$(/bin/cat "$FAKE_STATE_FILE")"\nif [ "$state" = "$FAKE_HEALTHY_MARKER" ]; then\n  printf \'{"status":"ok","buildId":"%s"}\\n\' "$FAKE_BUILD_ID"\n  exit 0\nfi\nexit 22',
   );
   tool("lsregister", lsregister ?? 'printf "%s\\n" "$*" >>"$FAKE_LSREGISTER_LOG"');
-  tool(
-    "lsof",
-    'state="$(/bin/cat "$FAKE_STATE_FILE")"\nif [ "$state" != stopped ]; then printf "902\\n"; fi',
-  );
-  tool(
-    "ps",
-    'state="$(/bin/cat "$FAKE_STATE_FILE")"\nif [ "$1" = -axo ]; then\n  if [ "$state" != stopped ]; then\n    printf " 901 %s/Contents/MacOS/CaffoldServer\\n" "$FAKE_TARGET_APP"\n    printf " 902 %s/Contents/Resources/caffold serve --port 5178\\n" "$FAKE_TARGET_APP"\n  fi\nelse\n  printf "%s/Contents/Resources/caffold serve --port 5178\\n" "$FAKE_TARGET_APP"\nfi',
-  );
+  tool("lsof", `
+    if [ "$1" = -nP ]; then
+      case "$FAKE_ERROR:$*" in
+        busy:*|oneBusy:*-000002-00000000.app) echo p430; exit 0 ;;
+      esac
+      exit 1
+    fi
+    if [ "$(cat "$FAKE_STATE_FILE")" != stopped ]; then echo 902; fi
+  `);
+  tool("ps", `
+    case "$1" in
+      -axww)
+        if [ "$FAKE_ERROR" = inspection ]; then exit 1; fi
+        if [ "$FAKE_ERROR" = referenced ]; then
+          echo 430 runner "$CAFFOLD_SERVER_BACKUP_DIR"/*.app/Contents/Resources/caffold copilot-adapter
+        fi ;;
+      -axo)
+        if [ "$(cat "$FAKE_STATE_FILE")" != stopped ]; then
+          echo " 901 $FAKE_TARGET_APP/Contents/MacOS/CaffoldServer"
+          echo " 902 $FAKE_TARGET_APP/Contents/Resources/caffold serve --port 5178"
+        fi ;;
+      *) echo "$FAKE_TARGET_APP/Contents/Resources/caffold serve --port 5178" ;;
+    esac
+  `);
 
   try {
-    const result = spawnSync(installer, [], {
+    const env = {
+      ...process.env,
+      PATH: `${fakeBin}:/usr/bin:/bin:/usr/sbin:/sbin`,
+      FAKE_STATE_FILE: stateFile,
+      FAKE_TARGET_APP: targetApp,
+      FAKE_HEALTHY_MARKER: healthyMarker,
+      FAKE_BUILD_ID: commit,
+      FAKE_LSREGISTER_LOG: lsregisterLog,
+      FAKE_ARCHIVE_LOG: archiveLog,
+      CAFFOLD_SERVER_APP_SOURCE: sourceApp,
+      CAFFOLD_SERVER_APP_TARGET: targetApp,
+      CAFFOLD_SERVER_BACKUP_DIR: backupDir,
+      CAFFOLD_LOCAL_INSTALL_SKIP_BUILD: "true",
+      CAFFOLD_SERVER_STOP_ATTEMPTS: "1",
+      CAFFOLD_SERVER_STOP_INTERVAL: "0",
+      CAFFOLD_SERVER_HEALTH_ATTEMPTS: "1",
+      CAFFOLD_SERVER_HEALTH_INTERVAL: "0",
+    };
+    const run = (program, args, error = "", overrides = {}) => spawnSync(program, args, {
       cwd: repoRoot,
       encoding: "utf8",
-      env: {
-        ...process.env,
-        PATH: `${fakeBin}:/usr/bin:/bin:/usr/sbin:/sbin`,
-        FAKE_STATE_FILE: stateFile,
-        FAKE_TARGET_APP: targetApp,
-        FAKE_HEALTHY_MARKER: healthyMarker,
-        FAKE_BUILD_ID: commit,
-        FAKE_LSREGISTER_LOG: lsregisterLog,
-        CAFFOLD_SERVER_APP_SOURCE: sourceApp,
-        CAFFOLD_SERVER_APP_TARGET: targetApp,
-        CAFFOLD_SERVER_BACKUP_DIR: backupDir,
-        CAFFOLD_LOCAL_INSTALL_SKIP_BUILD: "true",
-        CAFFOLD_SERVER_STOP_ATTEMPTS: "1",
-        CAFFOLD_SERVER_STOP_INTERVAL: "0",
-        CAFFOLD_SERVER_HEALTH_ATTEMPTS: "1",
-        CAFFOLD_SERVER_HEALTH_INTERVAL: "0",
-      },
+      env: { ...env, FAKE_ERROR: error, ...overrides },
     });
+    const result = run(installer, [], simulate);
     const lsregisterCalls = existsSync(lsregisterLog)
       ? readFileSync(lsregisterLog, "utf8").split("\n").filter(Boolean)
       : [];
     return operation({
       result,
+      run,
       directory,
       sourceApp,
       targetApp,
@@ -322,6 +564,7 @@ function replaceInstalledApp(
       failureDir,
       stateFile,
       lsregisterCalls,
+      archiveCalls: existsSync(archiveLog) ? readFileSync(archiveLog, "utf8").trim().split("\n") : [],
     });
   } finally {
     rmSync(directory, { recursive: true, force: true });

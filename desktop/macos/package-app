@@ -16,9 +16,6 @@ SWIFT_SOURCES=(
   "${SCRIPT_DIR}/CaffoldServer/Updater.swift"
 )
 APP_DIR="${DIST_DIR}/Caffold Server.app"
-CONTENTS_DIR="${APP_DIR}/Contents"
-MACOS_DIR="${CONTENTS_DIR}/MacOS"
-RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 ARCH="$(uname -m)"
 VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' "${REPO_DIR}/caffold/Cargo.toml" | head -n 1)"
 WEB_VERSION="$(sed -n 's/^[[:space:]]*"version": "\([^"]*\)",/\1/p' "${REPO_DIR}/frontend/package.json" | head -n 1)"
@@ -65,7 +62,9 @@ build_release() {
 }
 
 prepare_bundle() {
-  rm -rf -- "${APP_DIR}"
+  local CONTENTS_DIR="${APP_DIR}/Contents"
+  local MACOS_DIR="${CONTENTS_DIR}/MacOS"
+  local RESOURCES_DIR="${CONTENTS_DIR}/Resources"
   mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 
   cp "${REPO_DIR}/target/release/caffold" "${RESOURCES_DIR}/caffold"
@@ -116,10 +115,12 @@ install_readme() {
 }
 
 package_archive() {
-  rm -f -- "${ARCHIVE}" "${CHECKSUM}"
-  ditto -c -k --sequesterRsrc --keepParent "${APP_DIR}" "${ARCHIVE}"
-  verify_archive "${ARCHIVE}" "${BUILD_TIMESTAMP}"
-  write_checksum
+  local staged="${archive_work}/${ARCHIVE_BASENAME}"
+  ditto -c -k --sequesterRsrc --keepParent "${APP_DIR}" "${staged}"
+  verify_archive "${staged}" "${BUILD_TIMESTAMP}"
+  write_checksum "${staged}"
+  mv -f -- "${staged}" "${ARCHIVE}"
+  mv -f -- "${staged}.sha256" "${CHECKSUM}"
 }
 
 verify_bundle() {
@@ -308,8 +309,8 @@ verify_archive_command() {
 
 write_checksum() {
   local digest
-  digest="$(shasum -a 256 "${ARCHIVE}" | awk '{print $1}')"
-  printf '%s  %s\n' "${digest}" "${ARCHIVE_BASENAME}" >"${CHECKSUM}"
+  digest="$(shasum -a 256 "$1" | awk '{print $1}')"
+  printf '%s  %s\n' "${digest}" "${ARCHIVE_BASENAME}" >"$1.sha256"
 }
 
 build() {
@@ -318,6 +319,9 @@ build() {
   validate_source_versions
   mkdir -p "${DIST_DIR}"
   build_release
+  if [[ "${APP_DIR}" == "${DIST_DIR}/Caffold Server.app" ]]; then
+    rm -rf -- "${APP_DIR}"
+  fi
   prepare_bundle
   verify_bundle
 
@@ -328,6 +332,10 @@ build() {
 }
 
 archive() {
+  mkdir -p "${DIST_DIR}"
+  archive_work="$(mktemp -d "${DIST_DIR}/.archive.XXXXXX")"
+  trap 'rm -rf -- "${archive_work}"' EXIT
+  APP_DIR="${archive_work}/${PRODUCT_NAME}.app"
   build
   package_archive
   echo "archive: ${ARCHIVE}"
@@ -369,7 +377,8 @@ usage() {
 usage: desktop/macos/package-app {build|archive|verify-archive|status|metadata}
 
 Commands:
-  build           build and verify the release app bundle
+  build [--output-dir <new directory>]
+                  build and verify the release app bundle
   archive         build, archive, re-extract, verify, and checksum the app
   verify-archive [archive] [--expected-version <version>]
                   re-extract and verify an archive against explicit release identity
@@ -380,6 +389,11 @@ EOF
 
 case "${1:-build}" in
   build)
+    # install-local owns this fresh directory and its cleanup.
+    if [[ "${2:-}" == --output-dir ]]; then
+      mkdir -- "$3"
+      APP_DIR="$3/${PRODUCT_NAME}.app"
+    fi
     build
     ;;
   archive)

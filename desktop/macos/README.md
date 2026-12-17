@@ -43,7 +43,9 @@ Create and verify a versioned zip archive with:
 desktop/macos/package-app archive
 ```
 
-The command uses the committed Cargo lockfile and verifies both the bundle and its archived copy. It writes:
+The command uses the committed Cargo lockfile and verifies a temporary bundle
+and its archived copy. It preserves any explicit `build` output and writes
+the following files.
 
 ```text
 target/caffold-server/Caffold-Server-<version>-macos-arm64.zip

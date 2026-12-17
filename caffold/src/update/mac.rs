@@ -71,6 +71,12 @@ async fn prepare(
     request: &UpdateRequest,
 ) -> Result<Attempt, String> {
     let app = &request.app;
+    if app.extension().is_none_or(|extension| extension != "app") || app.is_symlink() {
+        return Err(format!(
+            "Expected a real application bundle at {}.",
+            app.display()
+        ));
+    }
     match host.homebrew_record().await {
         HomebrewRecord::NoHomebrew => {
             return Err(
@@ -124,22 +130,13 @@ async fn prepare(
     Ok(attempt)
 }
 
-/// Copies the app aside after dropping the copies older attempts kept.
+/// Keep earlier recovery copies until this attempt has its own verified ZIP.
 async fn back_up(
     host: &impl Host,
     records: &AttemptRecords,
     attempt: &Attempt,
     app: &Path,
 ) -> Result<(), String> {
-    let retired = records
-        .retired_bundles(&attempt.id)
-        .map_err(|error| format!("Caffold could not read earlier updates: {error}"))?;
-    for bundle in retired {
-        host.forget_bundle(&bundle).await;
-    }
-    records
-        .prune(&attempt.id)
-        .map_err(|error| format!("Caffold could not remove earlier backups: {error}"))?;
     let backup = records.backup(&attempt.id, app);
     host.copy_bundle(app, &backup)
         .await
@@ -186,13 +183,71 @@ pub(super) async fn run_attempt(
     let Ok(mut attempt) = records.load(id) else {
         return;
     };
+    if attempt.outcome != AttemptOutcome::Running
+        || request
+            .app
+            .extension()
+            .is_none_or(|extension| extension != "app")
+    {
+        return;
+    }
     attempt.pid = host.pid();
     let _ = records.save(&attempt);
     let (outcome, reason) = update(host, records, request, &mut attempt).await;
+    if let Err(error) = retain_bundles(host, records, id, &request.app, outcome).await {
+        log(&format!("Bundle retention incomplete: {error}"));
+    }
     attempt.finish(outcome, reason);
     log(&format!("Finished: {:?}.", attempt.outcome));
     let _ = records.save(&attempt);
     let _ = records.release(id);
+}
+
+/// The attempt still owns the update lock here. Archival failures cannot
+/// change which version is serving or trigger another rollback.
+async fn retain_bundles(
+    host: &impl Host,
+    records: &AttemptRecords,
+    id: &str,
+    app: &Path,
+    outcome: AttemptOutcome,
+) -> Result<(), String> {
+    let bundle = match outcome {
+        AttemptOutcome::Succeeded | AttemptOutcome::UpToDate | AttemptOutcome::HomebrewFailed => {
+            records.backup(id, app)
+        }
+        AttemptOutcome::RolledBack => records.failed(id, app),
+        AttemptOutcome::RestoreFailed | AttemptOutcome::Interrupted | AttemptOutcome::Running => {
+            log(&format!(
+                "Keeping recovery files in {}.",
+                records.directory(id).display()
+            ));
+            return Ok(());
+        }
+    };
+    host.archive_bundle(&bundle).await.map_err(|error| {
+        format!(
+            "Could not retire {}. Keeping earlier copies until the new archive is verified. {error}",
+            bundle.display()
+        )
+    })?;
+    let retired = records
+        .retired_bundles(id, app)
+        .map_err(|error| format!("Could not read earlier updates: {error}"))?;
+    for expired in retired {
+        if expired
+            .extension()
+            .is_some_and(|extension| extension == "app")
+        {
+            host.forget_bundle(&expired).await;
+        }
+        if let Err(error) = host.discard_bundle(&expired).await {
+            log(&format!("Could not discard {}: {error}", expired.display()));
+        }
+    }
+    records
+        .prune(id)
+        .map_err(|error| format!("Could not prune earlier records: {error}"))
 }
 
 async fn update(
@@ -419,9 +474,10 @@ pub(super) trait Host: Processes {
     async fn bundle_version(&self, app: &Path) -> Result<Version, String>;
     async fn copy_bundle(&self, from: &Path, to: &Path) -> Result<(), String>;
     async fn move_bundle(&self, from: &Path, to: &Path) -> Result<(), String>;
-    /// Removes a copy of the app from LaunchServices, so the system never
-    /// opens it in place of the installed one.
+    /// Request path-specific removal from LaunchServices.
     async fn forget_bundle(&self, bundle: &Path);
+    async fn archive_bundle(&self, bundle: &Path) -> Result<(), String>;
+    async fn discard_bundle(&self, bundle: &Path) -> Result<(), String>;
     /// The command line of the process listening on `port`.
     async fn server_owner(&self, port: u16) -> Option<String>;
     async fn server_version(&self, port: u16) -> Option<String>;
@@ -466,6 +522,8 @@ mod tests {
         starts: Vec<Version>,
         foreign_server: bool,
         copy_fails: bool,
+        archive_fails: bool,
+        busy_bundle: Option<PathBuf>,
         worker_starts: bool,
         log: RefCell<Vec<String>>,
     }
@@ -486,6 +544,8 @@ mod tests {
                 starts: vec![installed, version(offer)],
                 foreign_server: false,
                 copy_fails: false,
+                archive_fails: false,
+                busy_bundle: None,
                 worker_starts: true,
                 log: RefCell::new(Vec::new()),
             }
@@ -581,6 +641,27 @@ mod tests {
 
         async fn forget_bundle(&self, bundle: &Path) {
             self.did(format!("forget {}", bundle.display()));
+        }
+
+        async fn archive_bundle(&self, bundle: &Path) -> Result<(), String> {
+            self.did(format!("archive {}", bundle.display()));
+            if self.archive_fails {
+                return Err("No space left on device".to_owned());
+            }
+            let version = self.bundles.borrow_mut().remove(bundle).ok_or("missing")?;
+            self.bundles
+                .borrow_mut()
+                .insert(bundle.with_extension("app.zip"), version);
+            Ok(())
+        }
+
+        async fn discard_bundle(&self, bundle: &Path) -> Result<(), String> {
+            self.did(format!("discard {}", bundle.display()));
+            if self.busy_bundle.as_deref() == Some(bundle) {
+                return Err("runner still active".to_owned());
+            }
+            self.bundles.borrow_mut().remove(bundle).ok_or("missing")?;
+            Ok(())
         }
 
         async fn server_owner(&self, _port: u16) -> Option<String> {
@@ -687,12 +768,97 @@ mod tests {
             .unwrap();
         let quit = steps.iter().position(|step| step == "quit").unwrap();
         assert!(upgrade < quit, "{steps:?}");
-        assert_eq!(steps.last().map(String::as_str), Some("launch 0.18.3"));
+        let backup = records.backup(&attempt.id, Path::new(APP));
+        assert_eq!(steps[steps.len() - 2], "launch 0.18.3");
+        assert_eq!(
+            steps.last().unwrap(),
+            &format!("archive {}", backup.display())
+        );
+        assert!(!mac.bundles.borrow().contains_key(&backup));
         assert!(
             !records
                 .directory(&attempt.id)
                 .join("../../update.lock")
                 .exists()
+        );
+    }
+
+    #[tokio::test]
+    async fn archive_failure_preserves_the_backup_without_rolling_back_a_healthy_update() {
+        let (_directory, records) = records();
+        let mut mac = FakeMac::new("0.18.2", "0.18.3");
+        mac.archive_fails = true;
+
+        let attempt = attempt(&mac, &records).await;
+
+        assert_eq!(attempt.outcome, AttemptOutcome::Succeeded);
+        assert_eq!(*mac.running.borrow(), Some(version("0.18.3")));
+        assert_eq!(
+            mac.bundles
+                .borrow()
+                .get(&records.backup(&attempt.id, Path::new(APP))),
+            Some(&version("0.18.2"))
+        );
+    }
+
+    #[tokio::test]
+    async fn discards_expired_copies_independently_after_the_next_backup_is_safe() {
+        use std::fs;
+
+        let (_directory, records) = records();
+        let mut mac = FakeMac::new("0.18.2", "0.18.3");
+        mac.archive_fails = true;
+        let earlier = attempt(&mac, &records).await;
+        let pending = records.backup(&earlier.id, Path::new(APP));
+        // The fake host holds the bundle contents. The real records owner
+        // discovers pending paths on disk.
+        fs::create_dir_all(&pending).unwrap();
+        mac.busy_bundle = Some(pending.clone());
+        let other = attempt(&mac, &records).await;
+        let expired = records.backup(&other.id, Path::new(APP));
+        fs::create_dir_all(&expired).unwrap();
+        assert!(!mac.steps().iter().any(|step| step.starts_with("discard ")));
+        mac.archive_fails = false;
+
+        let next = attempt(&mac, &records).await;
+
+        let current = records.backup(&next.id, Path::new(APP));
+        assert!(mac.steps().ends_with(&[
+            format!("archive {}", current.display()),
+            format!("forget {}", pending.display()),
+            format!("discard {}", pending.display()),
+            format!("forget {}", expired.display()),
+            format!("discard {}", expired.display()),
+        ]));
+        assert!(mac.bundles.borrow().contains_key(&pending));
+        assert!(!mac.bundles.borrow().contains_key(&expired));
+    }
+
+    #[tokio::test]
+    async fn discards_the_previous_zip_without_unregistering_or_archiving_it_again() {
+        use std::fs;
+
+        let (_directory, records) = records();
+        let mac = FakeMac::new("0.18.2", "0.18.3");
+        let first = attempt(&mac, &records).await;
+        let expired = records
+            .backup(&first.id, Path::new(APP))
+            .with_extension("app.zip");
+        fs::create_dir_all(expired.parent().unwrap()).unwrap();
+        fs::write(&expired, "expired").unwrap();
+
+        let next = attempt(&mac, &records).await;
+
+        let current = records.backup(&next.id, Path::new(APP));
+        assert!(mac.steps().ends_with(&[
+            format!("archive {}", current.display()),
+            format!("discard {}", expired.display()),
+        ]));
+        assert!(!mac.bundles.borrow().contains_key(&expired));
+        assert!(
+            mac.bundles
+                .borrow()
+                .contains_key(&current.with_extension("app.zip"))
         );
     }
 
@@ -736,6 +902,13 @@ mod tests {
         let attempt = attempt(&mac, &records).await;
 
         assert_eq!(attempt.outcome, AttemptOutcome::UpToDate);
+        assert!(
+            mac.bundles.borrow().contains_key(
+                &records
+                    .backup(&attempt.id, Path::new(APP))
+                    .with_extension("app.zip")
+            )
+        );
         assert!(!mac.steps().contains(&"quit".to_string()));
         assert_eq!(*mac.running.borrow(), Some(version("0.18.2")));
     }
@@ -749,6 +922,13 @@ mod tests {
         let attempt = attempt(&mac, &records).await;
 
         assert_eq!(attempt.outcome, AttemptOutcome::HomebrewFailed);
+        assert!(
+            mac.bundles.borrow().contains_key(
+                &records
+                    .backup(&attempt.id, Path::new(APP))
+                    .with_extension("app.zip")
+            )
+        );
         assert_eq!(attempt.reason.as_deref(), Some("Error: Download failed"));
         assert!(!mac.steps().contains(&"quit".to_string()));
         assert_eq!(*mac.running.borrow(), Some(version("0.18.2")));
@@ -769,7 +949,11 @@ mod tests {
         assert_eq!(
             mac.bundles
                 .borrow()
-                .get(&records.failed(&attempt.id, Path::new(APP)))
+                .get(
+                    &records
+                        .failed(&attempt.id, Path::new(APP))
+                        .with_extension("app.zip")
+                )
                 .cloned(),
             Some(version("0.18.3"))
         );
@@ -779,7 +963,14 @@ mod tests {
             "forget {}",
             records.failed(&attempt.id, Path::new(APP)).display()
         )));
-        assert_eq!(steps.last().map(String::as_str), Some("launch 0.18.2"));
+        assert_eq!(steps[steps.len() - 2], "launch 0.18.2");
+        assert_eq!(
+            steps.last().unwrap(),
+            &format!(
+                "archive {}",
+                records.failed(&attempt.id, Path::new(APP)).display()
+            )
+        );
     }
 
     #[tokio::test]
@@ -806,6 +997,7 @@ mod tests {
         let attempt = attempt(&mac, &records).await;
 
         assert_eq!(attempt.outcome, AttemptOutcome::RestoreFailed);
+        assert!(!mac.steps().iter().any(|step| step.starts_with("archive ")));
         assert_eq!(
             attempt.reason.as_deref(),
             Some("0.18.3 could not start, and 0.18.2 could not be restored")
@@ -909,7 +1101,12 @@ mod tests {
             "Caffold could not back up /Applications/Caffold Server.app: No space left on device"
         ));
         assert_eq!(records.latest_finished().unwrap(), None);
-        assert!(records.retired_bundles("none").unwrap().is_empty());
+        assert!(
+            records
+                .retired_bundles("none", Path::new(APP))
+                .unwrap()
+                .is_empty()
+        );
         assert!(
             records
                 .begin("0.18.2".to_string(), false, OWN_PID, |pid| mac.alive(pid))

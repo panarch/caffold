@@ -37,19 +37,19 @@ release, and the archives carry the release's version.
 
    ```sh
    desktop/macos/package-app archive
-   mkdir -p /tmp/caffold-update-test
-   cp target/caffold-server/Caffold-Server-NEXT-macos-arm64.zip /tmp/caffold-update-test/working.zip
+   test_dir="$(mktemp -d /tmp/caffold-update-test.XXXXXX)"
+   cp target/caffold-server/Caffold-Server-NEXT-macos-arm64.zip "$test_dir/working.zip"
    ```
 
 3. Build an archive whose server never starts, from the same app:
 
    ```sh
-   rm -rf /tmp/caffold-update-test/broken
-   ditto "target/caffold-server/Caffold Server.app" "/tmp/caffold-update-test/broken/Caffold Server.app"
-   printf '#!/bin/sh\nexit 1\n' > "/tmp/caffold-update-test/broken/Caffold Server.app/Contents/Resources/caffold"
-   chmod +x "/tmp/caffold-update-test/broken/Caffold Server.app/Contents/Resources/caffold"
-   codesign --force --deep --sign - "/tmp/caffold-update-test/broken/Caffold Server.app"
-   ditto -c -k --sequesterRsrc --keepParent "/tmp/caffold-update-test/broken/Caffold Server.app" /tmp/caffold-update-test/broken.zip
+   ditto -x -k "$test_dir/working.zip" "$test_dir/broken"
+   printf '#!/bin/sh\nexit 1\n' > "$test_dir/broken/Caffold Server.app/Contents/Resources/caffold"
+   chmod +x "$test_dir/broken/Caffold Server.app/Contents/Resources/caffold"
+   codesign --force --deep --sign - "$test_dir/broken/Caffold Server.app"
+   ditto -c -k --sequesterRsrc --keepParent "$test_dir/broken/Caffold Server.app" "$test_dir/broken.zip"
+   rm -rf -- "${test_dir:?}/broken"
    ```
 
 4. Set a version lower than `NEXT` in the same three files and install it as
@@ -61,11 +61,11 @@ release, and the archives carry the release's version.
    git checkout -- caffold/Cargo.toml frontend/package.json Cargo.lock
    ```
 
-5. Point the tap at an archive. Each scenario names which one:
+5. In the same shell, point the tap at an archive. Each scenario names which one.
 
    ```sh
    tap="$(brew --repository panarch/tap)/Casks/caffold.rb"
-   archive=/tmp/caffold-update-test/working.zip
+   archive="$test_dir/working.zip"
    sed -i '' \
      -e "s|^  version .*|  version \"NEXT\"|" \
      -e "s|^  sha256 .*|  sha256 \"$(shasum -a 256 "$archive" | awk '{print $1}')\"|" \
@@ -90,7 +90,9 @@ Point the tap at `working.zip`. On a phone connected over Tailscale:
    that **Updates** shows `NEXT` with **Last update** reading **Updated to
    NEXT**, and that the Mac shows no alert. The open window offers the new
    build; verify that the dot stays until you reload and is gone after.
-4. Verify that the new server did not inherit the agent's environment:
+4. Confirm that the latest attempt's `backup/` holds a verified `.app.zip`
+   and check the [installed Mac inventory](macos-local-app.md#inventory-existing-copies-read-only).
+5. Verify that the new server did not inherit the agent's environment:
 
    ```sh
    ps eww -o command= -p "$(lsof -tiTCP:5178 -sTCP:LISTEN)" | tr ' ' '\n' | grep -E '^(CLAUDE|CAFFOLD)'
@@ -108,7 +110,9 @@ Install the lower version again with step 4 of Prepare, and point the tap at
    previous version is serving again, and that **Show Records** opens
    `~/Library/Application Support/Caffold/data/caffold-updates`.
 3. Verify that the latest attempt's `log.txt` shows `brew reinstall`, and that
-   its `failed/` holds the broken app.
+   its `failed/` holds the broken app as a verified `.app.zip`. Inspect
+   retention warnings in the log and follow the [recovery guide](macos-local-app.md#restore-a-zip)
+   to check a copy in a temporary directory without replacing the app.
 4. Open Caffold in a browser. Verify that the **Caffold update was rolled back**
    dialog appears once, and not again after a reload, and that **Last update**
    reads **Rolled back to** the lower version **— NEXT could not start**.
