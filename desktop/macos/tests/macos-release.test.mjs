@@ -237,8 +237,10 @@ test("release checks the source before versioning and packaging on macOS", () =>
   assert.equal(macos.match(/git commit -m "Release v/g)?.length, 1);
   const stableOrCandidate = "startsWith(inputs.action, 'release-') || startsWith(inputs.action, 'rc-')";
   for (const [name, condition] of [
+    ["Check the release notes preview", "inputs.action == 'dry-run'"],
     ["Bump the release version locally", stableOrCandidate],
     ["Require an unused release version", stableOrCandidate],
+    ["Finalize the reviewed release notes", "startsWith(inputs.action, 'release-')"],
     ["Commit the release version locally", stableOrCandidate],
     ["Push the verified release commit", "startsWith(inputs.action, 'release-')"],
     ["Push the verified release candidate tag", "startsWith(inputs.action, 'rc-')"],
@@ -248,7 +250,10 @@ test("release checks the source before versioning and packaging on macOS", () =>
   assert.match(macos, /if \[\[ "\$\{RELEASE_ACTION\}" == rc-\* \]\]; then\n\s+args\+=\(--rc\)/);
   const ordered = [
     "npm ci --omit=dev",
-    "node scripts/bump-release-version.mjs", 'git commit -m "Release v${RELEASE_VERSION}"',
+    "node scripts/bump-release-version.mjs", "node scripts/prepare-release-notes.mjs finalize",
+    'git add -- "${files[@]}"', "git diff --cached --no-renames --name-only",
+    "git diff --cached --check", "node --test docs/tests/*.test.mjs",
+    'git commit -m "Release v${RELEASE_VERSION}"',
     "desktop/macos/test-contracts", "desktop/macos/test-runtime",
     "cargo test --locked", "cargo clippy --locked --all-targets -- -D warnings",
     "desktop/macos/release --dry-run", "uses: actions/upload-artifact@",
@@ -281,9 +286,9 @@ test("release checks the source before versioning and packaging on macOS", () =>
   assert.match(releaseJob, /package-app verify-archive/);
   assert.match(releaseJob, /--expected-version "\$\{RELEASE_VERSION\}"/);
   assert.match(releaseJob, /shasum -a 256 -c/);
-  const existingReleaseIndex = releaseJob.indexOf(
-    'if gh release view "${tag}"',
-  );
+  assert.match(releaseJob, /node scripts\/prepare-release-notes\.mjs render/);
+  assert.ok(releaseJob.includes('--notes-file "${notes_file}"'));
+  const existingReleaseIndex = releaseJob.indexOf('if [[ -n "${state}" ]]');
   const newReleaseIndex = releaseJob.indexOf(
     "          else\n            release_args=(",
     existingReleaseIndex,
@@ -361,8 +366,8 @@ test("release checks the source before versioning and packaging on macOS", () =>
 
 test("a release candidate is a pre-release whose notes start from the candidate before it", () => {
   const releaseJob = workflowJob(readFileSync(releaseWorkflow, "utf8"), "publish_release");
-  const start = releaseJob.indexOf('            notes_start=""');
-  const end = releaseJob.indexOf('            release_args+=(--notes-start-tag "${notes_start}")');
+  const start = releaseJob.indexOf('notes_start=""');
+  const end = releaseJob.indexOf('release_args+=(--generate-notes --notes-start-tag "${notes_start}")');
   assert.ok(start >= 0 && end > start && releaseJob.indexOf("            release_args=(") < start);
   // Actions runs these steps with bash -e.
   const notesFor = (version) => run("bash", ["-c", `

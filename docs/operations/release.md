@@ -13,7 +13,7 @@ new one does not start; see [Application update lifecycle](#application-update-l
 
 `caffold/Cargo.toml` is the application version source; `frontend/package.json` and the Caffold package entry in `Cargo.lock` must contain the same value. `scripts/bump-release-version.mjs` validates all three values before changing them. It increments a stable version by `major`, `minor`, or `patch`; with `--rc`, it writes the next [release candidate](#release-candidates) of that increment instead.
 
-The manual Release workflow first runs the shared Ubuntu checks on the dispatch commit. For `release-*` and `rc-*` actions, the subsequent macOS job creates one local `Release v<version>` commit that changes only `caffold/Cargo.toml`, `frontend/package.json`, and `Cargo.lock`. macOS tests, packaging, and publication use this commit's SHA. After macOS verification and artifact upload succeed, a `release-*` job pushes it to `main`; an `rc-*` job pushes only its tag. The Linux job then builds that pushed commit. The shared browser and other Ubuntu checks run before the version bump.
+The manual Release workflow first runs the shared Ubuntu checks on the dispatch commit. For a new stable release or candidate, the macOS job creates one local `Release v<version>` commit. A release candidate changes only the three version files. A stable release also finalizes the [reviewed notes](#reviewed-release-notes) and updates the documentation index in that commit. After macOS verification and artifact upload succeed, a `release-*` job pushes it to `main` and an `rc-*` job pushes only its tag. Linux packaging and publication use the commit that macOS verified.
 
 The app bundle uses:
 
@@ -83,11 +83,48 @@ The symbol ceilings are those of the `manylinux_2_28` image the release builds
 in, so the archives run on every distribution with glibc 2.28 or later. A build
 on a newer distribution can pass for its own machine and fail the ceilings.
 
+## Reviewed release notes
+
+Every new stable release, including a patch, needs a reviewed English draft in
+`docs/releases/next.md`. Keep the draft on its review branch while the scope
+changes. Before merging the notes PR, check the changes from the latest stable
+tag through the intended `main` commit and verify any upgrade instructions.
+If a patch intervenes, preserve the longer draft on its branch and review the
+patch against the entire commit being shipped. Recheck the next draft against
+the new stable tag afterwards.
+
+- Set the first line to `# Caffold vX.Y.Z` using the exact target version.
+  Include prose below it, even for a one-sentence patch. Start sections at
+  level two. The workflow supplies the final Full changelog link.
+- Add one inline link labeled `Next release` with the target `releases/next.md`
+  to `docs/README.md`. Keep older version links in the index.
+- Use absolute HTTPS links. For an optional screenshot, commit a small WebP
+  from a fixture under `docs/releases/assets/` and give it a unique path.
+  Use a standalone Markdown image with descriptive alt text and a path such as
+  `assets/board.webp` relative to the draft. Keep the image with the notes.
+- To preview a committed, versioned draft, run
+  `node scripts/prepare-release-notes.mjs preview` from the repository root.
+  This checks the draft and prints the publication Markdown without editing the
+  checkout. Tag-based image and comparison URLs resolve after publication.
+
+Confirm any changes merged since review before approving the workflow run.
+The macOS job checks the previous application version against the latest stable
+GitHub Release. It rejects a missing, empty or mistargeted draft, a conflicting
+destination, or a missing or duplicate index link. It writes
+`docs/releases/vX.Y.Z.md` with the comparison from the previous stable tag,
+replaces the draft link and removes `next.md`. It checks the staged paths and
+reruns the documentation contracts against the updated index before committing.
+
+Publication reads the versioned document at the release SHA. The first line
+supplies the GitHub title without its Markdown prefix. The remaining text goes
+to `gh release create --notes-file` with image paths expanded to raw URLs at
+the release tag. The repository document keeps its heading and relative paths.
+
 ## GitHub workflow
 
 `.github/workflows/release.yml` exposes preparation, versioning, publication, and recovery through one manual `Release` workflow. Its required `action` input has eight unambiguous choices:
 
-- `dry-run` verifies and packages the currently committed version without repository or public mutation.
+- `dry-run` verifies and packages the committed version. It checks a versioned draft if present and leaves the draft in place.
 - `release-patch`, `release-minor`, and `release-major` increment the current version locally, verify that exact release commit, then push and publish it.
 - `rc-patch`, `rc-minor`, and `rc-major` publish the next release candidate of that increment as a GitHub pre-release and leave `main`, the Homebrew Cask, and the website unchanged; see [Release candidates](#release-candidates).
 - `resume` does not change the version. It reconciles the currently committed version with its tag, GitHub Release, and Homebrew Cask after a partial failure.
@@ -98,7 +135,7 @@ commit, and takes no release-specific inputs:
 
 - `frontend-tests.yml`: frontend types, TypeScript formatting and lints, units, and contracts.
 - `documentation-contracts.yml`: documentation contracts.
-- `repository-tooling-tests.yml`: release version tooling.
+- `repository-tooling-tests.yml`: release versioning and notes, including local publication and recovery tests with a simulated GitHub CLI.
 - `macos-packaging-contracts.yml`: portable packaging and installer contracts.
 - `linux-packaging-contracts.yml`: the install script against a local release and stand-ins for systemd, the Linux packaging checks, and the Linux workflow definitions.
 - `browser-tests.yml`: two Playwright shards each for desktop, server-changes, server-steady, foldable, and phone, and one webkit job for `@webkit` tests in WebKit, with one worker and an isolated fixture workspace per job. Browser configuration and retry behavior match ordinary CI.
@@ -110,7 +147,7 @@ minimum remains macOS 14. This workflow keeps source preparation, native
 verification, packaging, and source push in one macOS job:
 
 1. requires `main`, checks out the dispatch commit with full history and no persisted credentials, and confirms that `main` still points to that commit;
-2. for a new release or release candidate, bumps the three version files, rejects an already-used version, and creates the release commit once locally;
+2. for a new release or release candidate, bumps the three version files, rejects an already-used version, finalizes notes for stable releases and creates the release commit once locally;
 3. runs packaging contracts, Swift application tests, and Rust formatting, tests, and Clippy on that source;
 4. builds and verifies the macOS archive, then uploads the zip and SHA-256 file as seven-day artifacts; and
 5. for a new release, confirms the checked-out source is unchanged and `main` has not moved, then pushes the exact packaged commit to `main`; for a release candidate, confirms the source is unchanged and pushes only the version tag at that commit.
@@ -125,23 +162,42 @@ The `macOS Release` workflow also supports manual dispatch from `main`, with `ac
 
 With `action: dry-run`, no publication job runs. The artifact is for inspecting the runner-built output and is not a stable distribution URL.
 
-With any `release-*` action or `resume`, two publication jobs run after the macOS and Linux jobs succeed, including the macOS job's source push for a new release; a release candidate runs only the first. `publish_release` receives `contents: write` only for `panarch/caffold`; it creates or reconciles the GitHub Release without receiving the tap token. After that succeeds, `publish_homebrew` uses the `release` environment, keeps only `contents: read` for Caffold, and receives the `HOMEBREW_TAP_TOKEN` environment secret, whose fine-grained access is limited to `panarch/homebrew-tap`. Together they:
+After macOS and Linux succeed, a `release-*` action or `resume` publishes to
+GitHub, Homebrew and the website in order. A release candidate stops after
+GitHub. The `publish_release` job uses `contents: write` for Caffold without
+receiving the tap token. The `publish_homebrew` job uses the `release`
+environment, keeps only `contents: read` for Caffold, and receives the
+`HOMEBREW_TAP_TOKEN` environment secret, whose fine-grained access is limited
+to `panarch/homebrew-tap`. These two jobs work through the following steps.
 
 1. download and recheck the exact artifacts produced by the verification jobs: the macOS zip and the two Linux archives with their checksums;
-2. create the immutable version tag and GitHub Release with those five assets, or on `resume` verify the existing tag, download the already-published assets, revalidate the macOS archive's checksum, release version, bundle, architecture, and signature, and recheck both Linux archives against their checksums;
+2. create the version tag and GitHub Release with those six assets, or on `resume` verify the existing tag, download the already-published assets, revalidate the macOS archive's checksum, release version, bundle, architecture, and signature, and recheck both Linux archives against their checksums;
 3. pass those canonical published assets to the Homebrew job, then render `Casks/caffold.rb` with their verified version and SHA-256;
 4. create an unpublished local tap commit when the rendered Cask changed, register that exact commit with Homebrew, trust only the generated Caffold Cask, run Homebrew style and strict Cask audit, install the app and bundled CLI, check that quarantine was removed, and uninstall the smoke-test copy; and
 5. push the already-verified tap commit only after the release and Homebrew installation checks pass.
 
-The generated notes of a new GitHub Release list the changes since the latest stable release; a release candidate after the first lists them since the candidate before it. The job names that starting tag instead of leaving it to GitHub, so a stable release never starts from a release candidate. A release candidate's notes open with the command that installs it on Linux, using the install script at the candidate's own tag: `curl -fsSL https://raw.githubusercontent.com/panarch/caffold/v<version>/distribution/linux/install.sh | sh -s -- --version <version>`.
+After the Homebrew job succeeds, `publish_site` pushes the release commit to the `site` branch with `contents: write` and no tap token. Cloudflare Workers Builds deploys `https://caffold.dev` from that branch, as described in the [website README](../../website/README.md#deployment), so the published user manual changes only once the release it describes installs from Homebrew. The push only fast-forwards. A failed push leaves the release and Cask in place, and `resume` repeats it. The install script at `https://caffold.dev/install.sh` is the website's copy of `distribution/linux/install.sh`, which `website/docs/install.sh` links to, so the script that installs the newest stable release changes with the same push.
 
-The GitHub Release and Homebrew publication jobs never edit or commit Caffold source. After a GitHub Release exists, its tag and validated assets remain canonical, so a later workflow-fix commit with the same application version can `resume` a failed tap update without replacing the release. Archive verification checks the published version rather than a value derived from the verifying commit, so a later workflow commit revalidates the same assets. When no release exists yet, an existing version tag must still point to the selected release commit before assets can be published.
+### Retrying a stable release
 
-After the Homebrew job succeeds, `publish_site` pushes the release commit to the `site` branch with `contents: write` and no tap token. Cloudflare Workers Builds deploys `https://caffold.dev` from that branch, as described in the [website README](../../website/README.md#deployment), so the published user manual changes only once the release it describes installs from Homebrew. The push only fast-forwards; a failed push leaves the release and Cask in place, and `resume` repeats it. The install script at `https://caffold.dev/install.sh` is the website's copy of `distribution/linux/install.sh`, which `website/docs/install.sh` links to, so the script that installs the newest stable release changes with the same push.
+Check whether the `Release v<version>` commit reached `main` before retrying.
 
-`resume` is desired-state reconciliation, not continuation from a stored step number. Completed external state is validated and reused; missing state is created in order. Conflicting tag ownership, invalid or missing canonical assets, or mismatched release metadata stop with an error instead of being overwritten.
+| Last completed step | Recovery |
+| --- | --- |
+| The version commit is still local to the runner | Fix the failure and repeat the same `release-*` action. The draft is still on `main`. |
+| The version commit reached `main` | Run `resume`. It rebuilds the committed version and uses its finalized notes. An existing unpublished tag must point to the selected commit. Only versions through v0.35.0 use generated notes during recovery. |
+| GitHub published the release, even if the runner lost the response | Run `resume`. It checks the tag and published assets, then continues to Homebrew and the site. Later edits to the release text or the next draft do not block recovery. |
+
+If GitHub still shows a draft after an interrupted upload, inspect it and
+resolve the incomplete upload before running `resume`. A failed lookup or a
+conflicting tag stops the workflow. It never overwrites a published release.
 
 ## Release candidates
+
+Candidates leave `next.md` and its index entry in place. GitHub generates
+their notes from the latest stable release for the first candidate and from
+the previous candidate thereafter. The notes open with the Linux install
+command using the candidate's own tag, `curl -fsSL https://raw.githubusercontent.com/panarch/caffold/v<version>/distribution/linux/install.sh | sh -s -- --version <version>`.
 
 A release candidate publishes a build for testing from its GitHub Release page without offering it to installed apps. `rc-patch`, `rc-minor`, and `rc-major` take the next patch, minor, or major version after the stable version on `main` and number each candidate one past the highest existing `v<version>-rc.<n>` tag, starting from 1. From `0.22.2`, `rc-minor` publishes `0.23.0-rc.1`; running it again after more changes reach `main` publishes `0.23.0-rc.2`, and `release-minor` later publishes `0.23.0`.
 

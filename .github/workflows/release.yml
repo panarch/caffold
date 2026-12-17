@@ -97,6 +97,12 @@ jobs:
           persist-credentials: false
           ref: ${{ needs.macos.outputs.release_sha }}
 
+      - name: Install Node.js 26
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          package-manager-cache: false
+
       - name: Download the verified artifact
         uses: actions/download-artifact@v8
         with:
@@ -125,15 +131,28 @@ jobs:
           done
 
       - name: Publish or verify the immutable GitHub Release
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_ACTION: ${{ inputs.action }}
         run: |
           tag="v${RELEASE_VERSION}"
           artifact_dir="${GITHUB_WORKSPACE}/target/caffold-server"
           linux_dir="${GITHUB_WORKSPACE}/target/caffold-linux"
 
-          if gh release view "${tag}" >/dev/null 2>&1; then
-            if ! gh api "repos/${GITHUB_REPOSITORY}/commits/${tag}" --jq .sha >/dev/null 2>&1; then
+          # Include interrupted uploads. Only a successful, empty lookup allows creation.
+          state="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" |
+            jq -r --arg tag "${tag}" '.[] | select(.tag_name == $tag) |
+              if .draft then "draft" elif .prerelease then "rc" else "stable" end')"
+          remote_tag="$(git ls-remote --refs origin "refs/tags/${tag}")"
+
+          if [[ -n "${state}" ]]; then
+            # A published release owns its notes. Resume only needs its verified assets.
+            case "${RELEASE_ACTION}:${state}" in
+              rc-*:rc|release-*:stable|resume:stable) ;;
+              *) echo "Inspect the ${state} release for ${tag} before retrying." >&2; exit 1 ;;
+            esac
+            if [[ -z "${remote_tag}" ]]; then
               echo "${tag} has a release without a matching tag." >&2
               exit 1
             fi
@@ -167,24 +186,33 @@ jobs:
               "${tag}"
               "${artifact_dir}/${RELEASE_ARCHIVE}#Caffold Server ${RELEASE_VERSION} for macOS arm64"
               "${artifact_dir}/${RELEASE_CHECKSUM}#SHA-256 checksum for macOS arm64"
-              --title "Caffold ${tag}"
-              --generate-notes
             )
-            # The notes start from a named tag rather than GitHub's choice, so a
-            # stable release never starts from a release candidate: a later
-            # candidate starts from the one before it, every other release from
-            # the latest stable one.
-            notes_start=""
-            if [[ "${RELEASE_VERSION}" =~ ^(.+)-rc\.([1-9][0-9]*)$ ]]; then
-              release_args+=(--prerelease)
-              if (( BASH_REMATCH[2] > 1 )); then
-                notes_start="v${BASH_REMATCH[1]}-rc.$(( BASH_REMATCH[2] - 1 ))"
+            # v0.35.0 was the last stable release with generated notes.
+            legacy=false
+            if [[ "${RELEASE_ACTION}" == resume && "${RELEASE_VERSION}" =~ ^0\.([0-9]+)\.([0-9]+)$ ]]; then
+              if (( BASH_REMATCH[1] < 35 || (BASH_REMATCH[1] == 35 && BASH_REMATCH[2] == 0) )); then
+                legacy=true
               fi
             fi
-            if [[ -z "${notes_start}" ]]; then
-              notes_start="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
+            if [[ "${RELEASE_ACTION}" == rc-* || "${legacy}" == true ]]; then
+              release_args+=(--title "Caffold ${tag}")
+              notes_start=""
+              if [[ "${RELEASE_VERSION}" =~ ^(.+)-rc\.([1-9][0-9]*)$ ]]; then
+                release_args+=(--prerelease)
+                if (( BASH_REMATCH[2] > 1 )); then
+                  notes_start="v${BASH_REMATCH[1]}-rc.$(( BASH_REMATCH[2] - 1 ))"
+                fi
+              fi
+              if [[ -z "${notes_start}" ]]; then
+                notes_start="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
+              fi
+              release_args+=(--generate-notes --notes-start-tag "${notes_start}")
+            else
+              notes_file="${RUNNER_TEMP}/release-notes.md"
+              title="$(node scripts/prepare-release-notes.mjs render "${RELEASE_VERSION}" "${RELEASE_SHA}" "${notes_file}")"
+              trap 'rm -f -- "${notes_file}"' EXIT
+              release_args+=(--title "${title}" --notes-file "${notes_file}")
             fi
-            release_args+=(--notes-start-tag "${notes_start}")
             for arch in x86_64 aarch64; do
               archive="Caffold-${RELEASE_VERSION}-linux-${arch}.tar.gz"
               release_args+=(
@@ -199,7 +227,8 @@ jobs:
               notes="$(printf 'Install this release candidate on Linux:\n\n```sh\ncurl -fsSL %s | sh -s -- --version %s\n```\n' "${install_script}" "${RELEASE_VERSION}")"
               release_args+=(--notes "${notes}")
             fi
-            if tag_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${tag}" --jq .sha 2>/dev/null)"; then
+            if [[ -n "${remote_tag}" ]]; then
+              tag_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${tag}" --jq .sha)"
               if [[ "${tag_sha}" != "${RELEASE_SHA}" ]]; then
                 echo "${tag} points to ${tag_sha}, not ${RELEASE_SHA}." >&2
                 exit 1

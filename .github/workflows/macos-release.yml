@@ -96,6 +96,10 @@ jobs:
         run: npm ci --omit=dev
         working-directory: frontend
 
+      - name: Check the release notes preview
+        if: inputs.action == 'dry-run'
+        run: node scripts/prepare-release-notes.mjs preview >"${RUNNER_TEMP}/release-preview.md"
+
       - name: Bump the release version locally
         if: startsWith(inputs.action, 'release-') || startsWith(inputs.action, 'rc-')
         id: bump
@@ -115,31 +119,60 @@ jobs:
           RELEASE_VERSION: ${{ steps.bump.outputs.version }}
         run: |
           tag="v${RELEASE_VERSION}"
-          if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null 2>&1; then
+          remote_tag="$(git ls-remote --refs origin "refs/tags/${tag}")"
+          if [[ -n "${remote_tag}" ]]; then
             echo "${tag} already exists." >&2
             exit 1
           fi
-          if gh release view "${tag}" >/dev/null 2>&1; then
+          # A failed lookup must stop the run. Include drafts left by interrupted uploads.
+          releases="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name')"
+          if grep -Fxq "${tag}" <<<"${releases}"; then
             echo "Release ${tag} already exists." >&2
             exit 1
           fi
 
-      - name: Commit the release version locally
-        if: startsWith(inputs.action, 'release-') || startsWith(inputs.action, 'rc-')
+      - name: Finalize the reviewed release notes
+        if: startsWith(inputs.action, 'release-')
         env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_VERSION: ${{ steps.bump.outputs.previous_version }}
           RELEASE_VERSION: ${{ steps.bump.outputs.version }}
         run: |
-          changed_files="$(git diff --name-only | LC_ALL=C sort)"
-          expected_files="$(printf '%s\n' Cargo.lock caffold/Cargo.toml frontend/package.json | LC_ALL=C sort)"
-          if [[ "${changed_files}" != "${expected_files}" ]]; then
-            echo "Version bump changed unexpected files:" >&2
-            printf '%s\n' "${changed_files}" >&2
+          latest="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
+          if [[ "${latest}" != "v${PREVIOUS_VERSION}" ]]; then
+            echo "Expected v${PREVIOUS_VERSION} as the latest stable release, found ${latest}." >&2
             exit 1
           fi
-          git diff --check
+          node scripts/prepare-release-notes.mjs finalize "${PREVIOUS_VERSION}" "${RELEASE_VERSION}"
+
+      - name: Commit the release version locally
+        if: startsWith(inputs.action, 'release-') || startsWith(inputs.action, 'rc-')
+        shell: bash
+        env:
+          RELEASE_ACTION: ${{ inputs.action }}
+          RELEASE_VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          files=(Cargo.lock caffold/Cargo.toml frontend/package.json)
+          if [[ "${RELEASE_ACTION}" == release-* ]]; then
+            files+=(docs/README.md docs/releases/next.md "docs/releases/v${RELEASE_VERSION}.md")
+          fi
+          git add -- "${files[@]}"
+          # Count a rename as a deletion and an addition, even for very short notes.
+          staged="$(git diff --cached --no-renames --name-only | LC_ALL=C sort)"
+          allowed="$(printf '%s\n' "${files[@]}" | LC_ALL=C sort)"
+          untracked="$(git ls-files --others --exclude-standard)"
+          if [[ "${staged}" != "${allowed}" || -n "${untracked}" ]] || ! git diff --quiet; then
+            echo "Unexpected release changes:" >&2
+            git status --short >&2
+            exit 1
+          fi
+          git diff --cached --check
+          if [[ "${RELEASE_ACTION}" == release-* ]]; then
+            # Local link checks enumerate tracked Markdown through the index.
+            node --test docs/tests/*.test.mjs
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Cargo.lock caffold/Cargo.toml frontend/package.json
           git commit -m "Release v${RELEASE_VERSION}"
 
       - name: Record the release source
