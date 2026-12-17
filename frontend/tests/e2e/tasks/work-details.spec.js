@@ -132,7 +132,7 @@ test("owns disclosure presentation and preserves its identity across canonical u
     requestAnimationFrame(() => requestAnimationFrame(resolve))
   ));
   hintDialog = await enterActionHints(page);
-  await expect(hintDialog.getByLabel("Expand Ran 2 commands")).toBeVisible();
+  await expect(hintDialog.getByLabel("Expand 2 commands")).toBeVisible();
   await page.keyboard.press("Escape");
   await captureReviewScreenshot(page, testInfo, "task-work-details-expanded");
 

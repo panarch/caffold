@@ -11,21 +11,26 @@
   display: block;
   min-width: 0;
   max-width: 100%;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-subtle);
   color: var(--text);
 }
 
 details {
   min-width: 0;
   max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+}
+
+details[data-running]:not([open]) {
+  border-color: var(--warning-border);
+  background-color: var(--warning-subtle);
 }
 
 .task-run-group-summary {
   display: flex;
   align-items: center;
-  gap: var(--interface-space-4);
+  gap: var(--interface-space-2);
   min-width: 0;
   min-height: var(--task-run-group-row-size);
   padding: 0.4375rem 0.6875rem;
@@ -41,10 +46,15 @@ details[open] > .task-run-group-summary {
 
 .task-run-group-label {
   display: inline-flex;
-  align-items: center;
-  gap: 0.4375rem;
   min-width: 0;
+  align-items: center;
+  gap: var(--interface-space-2);
   white-space: nowrap;
+}
+
+.task-run-group-label-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .task-run-group-chevron {
@@ -72,15 +82,77 @@ details[open] .task-run-group-chevron-expanded {
   display: block;
 }
 
+/* The spinner comes and goes before the counts, leaving their positions alone. */
 .task-run-group-results {
-  display: inline-flex;
-  gap: var(--interface-space-4);
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--interface-space-3);
   margin-inline-start: auto;
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-run-group-results > span:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--interface-space-1);
+}
+
+.task-run-group-icon,
+.task-run-group-spinner {
+  width: var(--interface-icon-small-size);
+  height: var(--interface-icon-small-size);
+}
+
+/* Keep the rotating square's corners inside the circular indicator's slot. */
+.task-run-group-progress {
+  overflow: clip;
+}
+
+.task-run-group-spinner {
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
 }
 
 .task-run-group-failed {
   color: var(--danger);
+}
+
+/* Short calls barely tint the card. Only colors and opacity ease in. */
+@media (prefers-reduced-motion: no-preference) {
+  details:not([open]) {
+    transition:
+      background-color 160ms ease-out,
+      border-color 160ms ease-out;
+  }
+
+  .task-run-group-progress {
+    transition:
+      opacity 160ms ease-out,
+      display 160ms allow-discrete;
+  }
+
+  .task-run-group-progress[hidden] {
+    opacity: 0;
+  }
+
+  details[data-running]:not([open]),
+  .task-run-group-progress:not([hidden]) {
+    transition-duration: 650ms;
+    transition-timing-function: ease-in;
+  }
+
+  @starting-style {
+    details[data-running]:not([open]) {
+      border-color: var(--border);
+      background-color: var(--surface-subtle);
+    }
+
+    .task-run-group-progress:not([hidden]) {
+      opacity: 0;
+    }
+  }
 }
 
 .task-run-group-list {

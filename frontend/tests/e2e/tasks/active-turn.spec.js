@@ -227,15 +227,16 @@ test("keeps the working status in place as the new command row opens", { tag: ["
     anchorMs: startedAtMs,
     payload: { text: "Check the contents of this file.\n".repeat(60) },
   });
-  const first = turnEvent({
-    id: "first",
+  // A command after a tool opens a new row. Two commands would share one.
+  const tool = turnEvent({
+    id: "tool",
     taskId,
     turnId,
-    type: "command_execution",
+    type: "tool_call",
     anchorMs: startedAtMs + 1,
-    payload: { itemId: "first", status: "inProgress", command: "ls" },
+    payload: { itemId: "tool", status: "inProgress", name: "read_file" },
   });
-  const detail = taskDetail(task, [prompt, first], 1);
+  const detail = taskDetail(task, [prompt, tool], 1);
   await routeTaskList(page, [task]);
   await page.route(
     new RegExp(`/api/tasks/${taskId}(?:\\?|$)`),
@@ -246,7 +247,7 @@ test("keeps the working status in place as the new command row opens", { tag: ["
 
   const status = page.locator(".task-turn-active");
   const state = status.locator(".task-turn-active-state");
-  await expect(state).toHaveText("Running command");
+  await expect(state).toHaveText("read_file…");
   await page.evaluate(() => document.fonts.ready);
   const scroller = page.locator(".task-conversation-scroll");
   expect(await scroller.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
@@ -277,6 +278,7 @@ test("keeps the working status in place as the new command row opens", { tag: ["
   });
   expect(sizes.middle).toBeGreaterThan(sizes.start);
   expect(sizes.end).toBeGreaterThan(sizes.middle);
+  await expect(state).toHaveText("Running command");
   await expect(status).toBeInViewport({ ratio: 1 });
   expect(Math.abs((await status.boundingBox()).y - before.y)).toBeLessThanOrEqual(1);
   expect(await state.evaluate((label) => {

@@ -452,7 +452,7 @@ test("hands the final answer the turn's own completion time", () => {
   );
 });
 
-test("a running turn folds finished commands in a row into one entry", () => {
+test("a running turn folds consecutive commands into one entry as they start", () => {
   const first = commandEvent("a", 2, "completed");
   const hidden = turnEvent("thread-1:turn-1:started", "turn_started", 3, {
     status: "inProgress",
@@ -474,7 +474,6 @@ test("a running turn folds finished commands in a row into one entry", () => {
 
   assert.deepEqual(entries.map(({ kind }) => kind), [
     "run-group",
-    "command",
     "assistant-message",
     "command",
   ]);
@@ -483,17 +482,17 @@ test("a running turn folds finished commands in a row into one entry", () => {
     identity,
     eventId: "a",
     runKind: "command",
-    events: [first, second],
+    events: [first, second, running],
   });
   assert.deepEqual(
     entries
       .filter(({ kind }) => kind === "command")
       .map(({ identity }) => identity),
-    ["item:thread-1:turn-1:c", "item:thread-1:turn-1:d"],
+    ["item:thread-1:turn-1:d"],
   );
 });
 
-test("a running turn folds finished tool calls in a row into their own entry", () => {
+test("a running turn groups tool calls separately from commands as they start", () => {
   const firstCommand = commandEvent("a", 2, "completed");
   const secondCommand = commandEvent("b", 3, "completed");
   const firstCall = toolCallEvent("c", 4, "completed");
@@ -508,7 +507,6 @@ test("a running turn folds finished tool calls in a row into their own entry", (
   assert.deepEqual(entries.map(({ kind }) => kind), [
     "run-group",
     "run-group",
-    "tool-call",
   ]);
   assert.equal(entries[0].runKind, "command");
   assert.deepEqual(entries[1], {
@@ -516,8 +514,21 @@ test("a running turn folds finished tool calls in a row into their own entry", (
     identity: "tool-call-group:item:thread-1:turn-1:c",
     eventId: "c",
     runKind: "tool-call",
-    events: [firstCall, secondCall],
+    events: [firstCall, secondCall, running],
   });
+});
+
+test("a call without a result stays separate when live status is unavailable", () => {
+  const finished = toolCallEvent("a", 2, "completed");
+  const pending = toolCallEvent("b", 3, "inProgress");
+  const { entries } = conversationEntries(
+    [finished, pending],
+    activeTask(),
+    [],
+    { controlsDisabled: true },
+  );
+
+  assert.deepEqual(entries.map(({ kind }) => kind), ["tool-call", "tool-call"]);
 });
 
 test("a pending approval keeps the commands on either side apart", () => {
@@ -530,7 +541,7 @@ test("a pending approval keeps the commands on either side apart", () => {
     command: "rm -rf build",
     decisions: ["allow", "denyAndStop"],
   });
-  const after = commandEvent("c", 4, "completed");
+  const after = commandEvent("c", 4, "inProgress");
 
   const kinds = conversationEntries(
     [before, approval, after],
@@ -628,10 +639,7 @@ test("a running turn folds the empty thinking between its commands into the grou
     activeTask(),
   );
 
-  assert.deepEqual(entries.map(({ kind }) => kind), [
-    "run-group",
-    "command",
-  ]);
+  assert.deepEqual(entries.map(({ kind }) => kind), ["run-group"]);
   // The group stands where its first entry stood, under that entry's id.
   assert.equal(entries[0].eventId, "t1");
   assert.equal(entries[0].identity, "command-group:item:thread-1:turn-1:a");
@@ -641,6 +649,7 @@ test("a running turn folds the empty thinking between its commands into the grou
     between,
     second,
     closing,
+    running,
   ]);
 });
 

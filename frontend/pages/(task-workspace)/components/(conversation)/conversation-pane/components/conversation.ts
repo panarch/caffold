@@ -1056,7 +1056,7 @@ export class CaffoldConversation extends CaffoldElement {
         eventIdentityKey(entry) === commandKey,
     );
     if (command) {
-      this.commandDialog.value?.openCommand(command);
+      this.commandDialog.value?.openCommand(command, event.detail.opener);
     }
   }
 
@@ -1080,7 +1080,7 @@ export class CaffoldConversation extends CaffoldElement {
         entry.type === "tool_call" && eventIdentityKey(entry) === toolCallKey,
     );
     if (toolCall) {
-      this.toolCallDialog.value?.openToolCall(toolCall);
+      this.toolCallDialog.value?.openToolCall(toolCall, event.detail.opener);
     }
   }
 

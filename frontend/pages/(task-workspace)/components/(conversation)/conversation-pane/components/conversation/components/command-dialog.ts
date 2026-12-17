@@ -19,7 +19,7 @@ import {
   formatStatus,
   taskEventObservedMs,
 } from "#app/pages/(task-workspace)/task-format.js";
-import { commandResult, isFinishedCommand } from "../finished-runs.js";
+import { runStatus } from "../runs.js";
 import "./code-block.js";
 import type { CaffoldCodeBlock } from "./code-block.js";
 
@@ -68,13 +68,13 @@ export class CaffoldCommandDialog extends CaffoldElement {
   // keeps it.
   private openings = 0;
 
-  openCommand(event: TaskEvent) {
+  openCommand(event: TaskEvent, opener: HTMLButtonElement) {
     this.cancelOutput();
     this.showCommand(event);
     this.openings += 1;
     this.requestUpdate();
     this.performUpdate();
-    this.content.value?.show();
+    this.content.value?.show({ opener });
     // A new command starts at its top; its output block is a new one.
     const body = this.body.value;
     if (body) {
@@ -315,9 +315,7 @@ function commandView(event: TaskEvent): CommandView {
     key: eventIdentityKey(event),
     command: `${payload.command ?? ""}`.trim(),
     cwd: `${payload.cwd ?? ""}`.trim(),
-    status: isFinishedCommand(event)
-      ? commandResult(event)
-      : `${payload.status ?? ""}`.trim() || "unknown",
+    status: runStatus(event) || "unknown",
     output: `${payload.output ?? ""}`,
     fullOutputId: payload.outputTruncated ? (payload.itemId ?? null) : null,
     exitCode: finiteNumber(payload.exitCode),

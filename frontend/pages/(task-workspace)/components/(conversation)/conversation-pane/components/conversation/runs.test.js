@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  commandResult,
-  groupFinishedRuns,
-  isFinishedCommand,
+  groupRuns,
+  isFinishedStatus,
   runGroupIdentity,
-} from "./finished-runs.js";
+  runStatus,
+} from "./runs.js";
 
 test("folds two or more finished commands in a row and leaves one alone", () => {
   const first = command("a", "completed");
@@ -16,27 +16,58 @@ test("folds two or more finished commands in a row and leaves one alone", () => 
   const message = event("message", "assistant_message");
 
   assert.deepEqual(
-    groupFinishedRuns([first, second, third, message, lone]),
+    groupRuns([first, second, third, message, lone]),
     [{ kind: "command", group: [first, second, third] }, { event: message }, { event: lone }],
   );
 });
 
-test("a running command stays on its own and separates the finished ones", () => {
+test("in history a command without a result stays on its own", () => {
   const before = command("a", "completed");
   const running = command("b", "inProgress");
   const after = command("c", "completed");
   const unknown = command("d", "");
 
   assert.deepEqual(
-    groupFinishedRuns([before, running, after, unknown]),
+    groupRuns([before, running, after, unknown]),
     [{ event: before }, { event: running }, { event: after }, { event: unknown }],
   );
   // Once it ends, the commands on either side join it in one group.
   const ended = command("b", "completed");
   assert.deepEqual(
-    groupFinishedRuns([before, ended, after]),
+    groupRuns([before, ended, after]),
     [{ kind: "command", group: [before, ended, after] }],
   );
+});
+
+test("a live group grows when a command starts and keeps its identity when it ends", () => {
+  const first = command("a", "completed");
+  const running = command("b", "inProgress");
+  const unknown = command("c", "");
+  const ended = command("b", "completed");
+  const options = { includeInProgress: true };
+
+  const live = groupRuns([first, running, unknown], options);
+  assert.deepEqual(live, [
+    { kind: "command", group: [first, running] },
+    { event: unknown },
+  ]);
+
+  const [finished] = groupRuns([first, ended], options);
+  assert.equal(
+    runGroupIdentity(live[0].kind, live[0].group),
+    runGroupIdentity(finished.kind, finished.group),
+  );
+});
+
+test("two parallel tool calls form a group before either returns", () => {
+  const first = toolCall("a", "inProgress");
+  const second = toolCall("b", "inProgress");
+  const options = { includeInProgress: true };
+
+  assert.deepEqual(groupRuns([first], options), [{ event: first }]);
+  assert.deepEqual(groupRuns([first, second], options), [
+    { kind: "tool-call", group: [first, second] },
+  ]);
 });
 
 test("only what the reader can see keeps two commands apart", () => {
@@ -48,7 +79,7 @@ test("only what the reader can see keeps two commands apart", () => {
   const isShown = (candidate) => candidate.type !== "turn_started";
 
   assert.deepEqual(
-    groupFinishedRuns([first, hidden, second, shown, third], isShown),
+    groupRuns([first, hidden, second, shown, third], { isShown }),
     [
       { event: hidden },
       { kind: "command", group: [first, second] },
@@ -69,7 +100,7 @@ test("empty thinking around and between commands folds in with them", () => {
   const answer = event("answer", "assistant_message");
 
   assert.deepEqual(
-    groupFinishedRuns([opening, first, between, second, closing, answer]),
+    groupRuns([opening, first, between, second, closing, answer]),
     [{ kind: "command", group: [opening, first, between, second, closing] }, { event: answer }],
   );
 });
@@ -81,7 +112,7 @@ test("empty thinking beside a single command stays as it is", () => {
   const running = command("b", "inProgress");
 
   assert.deepEqual(
-    groupFinishedRuns([opening, only, closing, running]),
+    groupRuns([opening, only, closing, running]),
     [{ event: opening }, { event: only }, { event: closing }, { event: running }],
   );
 });
@@ -94,7 +125,7 @@ test("thinking with something to read keeps commands apart", () => {
   const third = command("c", "completed");
 
   assert.deepEqual(
-    groupFinishedRuns([first, summary, second, content, third]),
+    groupRuns([first, summary, second, content, third]),
     [
       { event: first },
       { event: summary },
@@ -132,7 +163,7 @@ test("folds finished tool calls in a row the way it folds commands", () => {
   const lone = toolCall("d", "declined");
 
   assert.deepEqual(
-    groupFinishedRuns([first, second, running, lone]),
+    groupRuns([first, second, running, lone]),
     [
       { kind: "tool-call", group: [first, second] },
       { event: running },
@@ -149,7 +180,7 @@ test("a command and a tool call never share a group", () => {
   const lastCommand = command("e", "completed");
 
   assert.deepEqual(
-    groupFinishedRuns([
+    groupRuns([
       firstCommand,
       secondCommand,
       firstCall,
@@ -172,7 +203,7 @@ test("empty thinking stays with the run it closes", () => {
   const secondCall = toolCall("d", "completed");
 
   assert.deepEqual(
-    groupFinishedRuns([
+    groupRuns([
       firstCommand,
       secondCommand,
       between,
@@ -192,7 +223,7 @@ test("other work between tool calls keeps them apart", () => {
   const second = toolCall("b", "completed");
 
   assert.deepEqual(
-    groupFinishedRuns([first, work, second]),
+    groupRuns([first, work, second]),
     [{ event: first }, { event: work }, { event: second }],
   );
 });
@@ -208,18 +239,22 @@ test("a group of tool calls is known by its first call", () => {
   );
 });
 
-test("reads how a command ended from its status and exit code", () => {
-  assert.equal(isFinishedCommand(command("a", "completed")), true);
-  assert.equal(isFinishedCommand(command("a", "failed")), true);
-  assert.equal(isFinishedCommand(command("a", "declined")), true);
-  assert.equal(isFinishedCommand(command("a", "inProgress")), false);
-  assert.equal(isFinishedCommand(command("a", "")), false);
+test("only a completed command's exit code can change the reported status", () => {
+  assert.equal(runStatus(command("a", "completed", 1)), "failed");
+  assert.equal(runStatus(command("a", "completed", 0)), "completed");
+  assert.equal(runStatus(command("a", "failed")), "failed");
+  assert.equal(runStatus(command("a", "declined", 1)), "declined");
+  assert.equal(runStatus(command("a", "inProgress", 1)), "inProgress");
+  assert.equal(runStatus(command("a", "", 1)), "");
+  assert.equal(runStatus({ type: "tool_call", payload: { status: "completed", exitCode: 1 } }), "completed");
+});
 
-  assert.equal(commandResult(command("a", "completed")), "completed");
-  assert.equal(commandResult(command("a", "failed")), "failed");
-  assert.equal(commandResult(command("a", "completed", 1)), "failed");
-  assert.equal(commandResult(command("a", "completed", 0)), "completed");
-  assert.equal(commandResult(command("a", "declined", 1)), "declined");
+test("recognizes only finished statuses in history", () => {
+  assert.equal(isFinishedStatus("completed"), true);
+  assert.equal(isFinishedStatus("failed"), true);
+  assert.equal(isFinishedStatus("declined"), true);
+  assert.equal(isFinishedStatus("inProgress"), false);
+  assert.equal(isFinishedStatus(""), false);
 });
 
 function command(itemId, status, exitCode) {

@@ -723,7 +723,7 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/tool-call.css.js",
   "/assets/pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/tool-call.js",
   "/assets/pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/tool-call/model.js",
-  "/assets/pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/finished-runs.js",
+  "/assets/pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/runs.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice/components/broken-delete-dialog.css.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice/components/broken-delete-dialog.js",
   "/assets/pages/(task-workspace)/components/(conversation)/conversation-pane/components/follow-up-composer-dock.css.js",

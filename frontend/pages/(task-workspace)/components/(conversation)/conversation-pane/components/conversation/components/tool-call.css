@@ -15,6 +15,11 @@
   background: var(--danger-faint);
 }
 
+:host([data-tool-call-tone="active"]) {
+  border-color: var(--warning-border);
+  background: var(--warning-subtle);
+}
+
 :host([data-tool-call-grouped]) {
   border: 0;
   border-radius: 0;

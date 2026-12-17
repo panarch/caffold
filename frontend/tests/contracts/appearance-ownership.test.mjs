@@ -431,6 +431,7 @@ test("busy elements turn through one registered spin with reduced-motion fallbac
     "components/file-viewer/components/code-name-menu .code-name-menu-spinner",
     "pages/(task-workspace)/components/(conversation)/composer .task-primary-action-button.is-busy > .task-primary-action-icon",
     "pages/(task-workspace)/components/(conversation)/composer .task-voice-button.is-busy > .task-voice-icon",
+    "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/run-group .task-run-group-spinner",
     "pages/(task-workspace)/components/(conversation)/conversation-status-chip .task-status-spinner",
     "pages/(task-workspace)/components/(conversation)/turn-options/components/model-picker .task-picker-spinner",
     "pages/(task-workspace)/components/(conversation)/turn-options/components/permission-picker .task-picker-spinner",

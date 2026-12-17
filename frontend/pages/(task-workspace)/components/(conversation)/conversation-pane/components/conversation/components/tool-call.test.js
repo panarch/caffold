@@ -56,7 +56,8 @@ test("asks for the details of the call it draws", () => {
     dispatchEvent: (intent) => sent.push(intent),
   });
 
-  toolCall.requestDetails.call(owner, { stopPropagation() {} });
+  const opener = { type: "button" };
+  toolCall.requestDetails.call(owner, { currentTarget: opener, stopPropagation() {} });
 
   assert.equal(sent.length, 1);
   assert.equal(sent[0].type, "caffold:tool-call-intent");
@@ -65,5 +66,6 @@ test("asks for the details of the call it draws", () => {
   assert.deepEqual(sent[0].detail, {
     type: "tool-call-details",
     toolCallKey: toolCallPresentation(event).key,
+    opener,
   });
 });

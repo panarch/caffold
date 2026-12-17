@@ -591,13 +591,18 @@ View output opens **Command output** with the whole command, its working
 directory, status, and what it printed; open while the command runs, it follows
 the command and fills in when the command ends.
 
-Finished commands that ran one after another fold into one **Ran N commands**
-card that counts the failed and declined ones; opening it shows each command's
-row with its **View output**. The empty thinking an agent records around its
-commands folds in with them, as a **Thinking** row holding only its time. A
-command still running stays on its own and joins the card when it ends. A
-finished turn's work details fold their commands the same way, and a card stays
-open or closed as it was left.
+When a second consecutive command starts, both share one **N commands**
+card. Its header stays one line tall and counts every command as it starts.
+The header lines up with the rows inside. While any command runs, the
+folded card takes on a yellow border and background. A spinner appears
+before the failure and decline icons and their counts, keeping those
+counts in place. The tint and spinner fade in so short calls draw little
+attention. The tooltip and accessible name describe the statuses.
+Opening the card shows each command with **View output**.
+A running command keeps its yellow tint.
+Empty thinking around the commands folds in as a **Thinking** row holding
+only its time. A finished turn's work details group finished commands and
+keep each card open or closed as it was left.
 
 A tool call reads as one line laid out as a command's: how far along
 it is, the agent's own name for the tool, the MCP server and duration when the
@@ -613,9 +618,11 @@ image** section below Result: the file as it is when the dialog opens, which
 may no longer be what the agent saw, shown as a prompt's picture is, with the
 same preview. A call still
 running offers View details too; its Result says no result has arrived yet and
-fills in when one does. Finished tool calls that ran one after another fold
-the same way finished commands do, into one **Called N tools** card that never
-holds a command. Work that is not a call to a tool keeps a card with the
+fills in when one does. Consecutive tool calls share an **N tool calls**
+card from the second call onward, with the same progress and result counts
+as commands. Running calls have a yellow tint both on their own and inside
+the open card. Commands and tool calls always group separately.
+Work that is not a call to a tool keeps a card with the
 agent's name for it and its status.
 
 The agent compacting its context reads as one centered capsule with its time:

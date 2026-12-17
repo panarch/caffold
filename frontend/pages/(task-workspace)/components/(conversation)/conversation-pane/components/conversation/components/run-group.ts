@@ -14,13 +14,10 @@ import {
   formatDate,
   taskEventObservedMs,
 } from "#app/pages/(task-workspace)/task-format.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
-import {
-  type FinishedRunKind,
-  isCommandEvent,
-  runGroupIdentity,
-} from "../finished-runs.js";
+import { isCommandEvent, type RunKind, runGroupIdentity } from "../runs.js";
 import { copy } from "./run-group.locale.js";
 import "./command.js";
 import "./tool-call.js";
@@ -29,6 +26,7 @@ import type { CaffoldCommand } from "./command.js";
 import { runGroupPresentation } from "./run-group/model.js";
 import type { CaffoldToolCall } from "./tool-call.js";
 
+import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./run-group.css.js";
 
 const CHEVRON = "task-run-group-chevron-icon";
@@ -43,7 +41,7 @@ export interface RunGroupDisclosureIntentDetail {
   open: boolean;
 }
 
-// Finished commands or tool calls that ran one after another, folded into one
+// Consecutive commands or tool calls, folded into one
 // entry that opens to a row for each. Each row keeps its element while the
 // group grows, so a row someone is looking at or has focused is not drawn
 // again under them.
@@ -52,11 +50,14 @@ export class CaffoldRunGroup extends CaffoldElement {
   @property({ attribute: false })
   accessor identity = "";
   @property({ attribute: false })
-  accessor runKind: FinishedRunKind = "command";
+  accessor runKind: RunKind = "command";
   @property({ attribute: false, hasChanged: changedEventList })
   accessor events: TaskEvent[] = [];
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(busySpin, ".task-run-group-spinner"),
+    styles,
+  ];
 
   private readonly hints = new ActionHints(this, {
     clipRoots: () => [this],
@@ -76,6 +77,7 @@ export class CaffoldRunGroup extends CaffoldElement {
       <details
         ${drawn(this.details)}
         class="task-run-group-disclosure"
+        ?data-running=${presentation.inProgress}
         ?open=${open}
         @toggle=${this.followDisclosure}
       >
@@ -112,15 +114,24 @@ export class CaffoldRunGroup extends CaffoldElement {
               )}
             </span>
           </span>
-          <span class="task-run-group-results">
+          <span class="sr-only">${presentation.statusLabel}</span>
+          <span
+            class="task-run-group-results"
+            aria-hidden="true"
+            title=${presentation.statusLabel}
+          >
+            <span
+              class="task-run-group-progress"
+              ?hidden=${!presentation.inProgress}
+            ><span class="task-run-group-spinner"></span></span>
             <span
               class="task-run-group-failed"
               ?hidden=${!presentation.failed}
-            >${presentation.failed}</span>
+            >${inlineIcon("TriangleAlert", "", "task-run-group-icon")}${presentation.failed}</span>
             <span
               class="task-run-group-declined"
               ?hidden=${!presentation.declined}
-            >${presentation.declined}</span>
+            >${inlineIcon("CircleSlash", "", "task-run-group-icon")}${presentation.declined}</span>
           </span>
         </summary>
         <ol ${drawn(this.list)} class="task-run-group-list">${repeat(
