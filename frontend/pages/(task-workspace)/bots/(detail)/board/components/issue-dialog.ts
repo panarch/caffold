@@ -635,7 +635,6 @@ export class CaffoldIssueDialog extends CaffoldElement {
         }
       </div>
       ${tags.length ? html`<div class="badges">${tags.map(this.badge)}</div>` : nothing}
-      ${issue.description ? this.markdown() : nothing}
 
       ${
         task
@@ -668,6 +667,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
           `
           : nothing
       }
+      ${issue.description ? this.markdown() : nothing}
       ${this.links(data, true)}
       ${this.links(data, false)}
 

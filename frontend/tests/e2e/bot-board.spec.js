@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import sharp from "sharp";
 import {
+  actionHintDialog,
   activateActionHint,
   activateActionHintIntoPopover,
   enterActionHints,
@@ -635,7 +636,7 @@ test(
 );
 
 test(
-  "a long description stays above the issue's connections and scrolls with them",
+  "a long description follows the linked Task and schedules and scrolls with the connections",
   { tag: ["@desktop", "@phone", "@webkit"] },
   async ({ page }, info) => {
     const description = [
@@ -661,11 +662,16 @@ test(
     // its greatest height.
     await page.setViewportSize({ width: page.viewportSize().width, height: 600 });
     const board = await visit(page);
+    const next = { ...schedule, issueId: "i4", scheduleId: "next", name: "다음 테스트 ".repeat(8) };
+    await page.evaluate(
+      (data) => window.__botScheduleListSource.emit("bot-schedule-list-snapshot", data),
+      { botId, schedules: [{ ...schedule, issueId: "i4" }, next] },
+    );
     await page.route("**/api/bots/*/issues/i4", (r) =>
       r.fulfill({
         json: {
           ...graph,
-          issues: [{ ...issues[4], taskId: null, labelIds: [], description }],
+          issues: [{ ...issues[4], labelIds: [], description }],
           edges: [{ sourceIssueId: closed[0].issueId, targetIssueId: "i4", labelId: null }],
           neighbors: [closed[0]],
         },
@@ -675,14 +681,22 @@ test(
     await board.locator('[data-issue="i4"]').click();
     const body = board.locator("caffold-content-dialog .body");
     await expect(body.locator("caffold-markdown-preview p").last()).toHaveText(/담당 Task는 미정이다/);
+    for (const name of [taskNames[4], schedule.name, next.name.trim()]) {
+      await expect(body.getByRole("button", { name: new RegExp(name) })).toBeInViewport({ ratio: 1 });
+    }
+    expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
     const incoming = body.locator("section").filter({ hasText: "들어오는 연결" });
     await expect(incoming).toBeVisible();
     // One frame: the dialog is still moving into place as it opens.
-    const gap = await body.evaluate((el) => {
-      const text = el.querySelector("caffold-markdown-preview").shadowRoot.querySelector("article");
-      return el.querySelector("section").getBoundingClientRect().top - text.getBoundingClientRect().bottom;
+    const gaps = await body.evaluate((el) => {
+      const preview = el.querySelector("caffold-markdown-preview");
+      const text = preview.shadowRoot.querySelector("article").getBoundingClientRect();
+      return [
+        text.top - preview.previousElementSibling.getBoundingClientRect().bottom,
+        preview.nextElementSibling.getBoundingClientRect().top - text.bottom,
+      ];
     });
-    expect(gap).toBeGreaterThanOrEqual(0);
+    for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(0);
 
     await body.evaluate((el) => {
       el.scrollTop = el.scrollHeight;
@@ -693,6 +707,152 @@ test(
     await captureReviewScreenshot(page, info, "long-description");
     await row.click();
     await expect(body.getByRole("button", { name: "영구 삭제" })).toBeVisible();
+  },
+);
+
+test(
+  "the linked Task and schedules lead the description, and a missing one leaves no space",
+  { tag: "@server-steady" },
+  async ({ page }) => {
+    const board = await visit(page);
+    const long = {
+      ...schedule,
+      issueId: "i5",
+      scheduleId: "long",
+      // Wider than the row even where Hangul falls back to narrow boxes, as in CI.
+      name: "다음 테스트 ".repeat(40),
+      recurrence: {
+        frequency: "weekly",
+        interval: 2,
+        weekdays: ["MO", "WE", "FR", "SA", "SU"].map((day) => ({ day })),
+        times: ["09:00", "13:30", "18:00", "22:15"],
+      },
+    };
+    await page.evaluate(
+      (data) => window.__botScheduleListSource.emit("bot-schedule-list-snapshot", data),
+      {
+        botId,
+        schedules: [
+          schedule,
+          { ...schedule, issueId: "i5", scheduleId: "morning" },
+          long,
+          { ...schedule, issueId: "i5", scheduleId: "once", name: "출시 당일 최종 점검", recurrence: null },
+        ],
+      },
+    );
+    const answer = (n, change, data = graph) =>
+      page.route(`**/api/bots/*/issues/i${n}`, (r) =>
+        r.fulfill({
+          json: {
+            ...data,
+            issues: [{ ...issues[n], description: "배포 전에 **언어별 결과**를 확인한다.", ...change }],
+            neighbors: issues.filter((i) => i.issueId !== `i${n}`),
+          },
+        }),
+      );
+    await answer(8, { taskId: null }, {
+      ...graph,
+      edges: [...edges, { sourceIssueId: "i8", targetIssueId: "i6", labelId: null }],
+    });
+    await answer(6, { taskId: null });
+    await answer(7, { description: "" });
+
+    const body = board.locator("caffold-content-dialog .body");
+    const blocks = () =>
+      body.evaluate((el) => {
+        const gap = Number.parseFloat(getComputedStyle(el).rowGap);
+        const children = [...el.children];
+        return {
+          names: children.map((child) =>
+            child.localName === "caffold-markdown-preview"
+              ? "description"
+              : (child.querySelector("h4")?.textContent ?? child.className),
+          ),
+          separated: children.map((child) => getComputedStyle(child).borderTopWidth !== "0px"),
+          // Layout offsets, so the replacing animation's scale does not count.
+          gapless: children
+            .slice(1)
+            .map((child, i) => Math.abs(child.offsetTop - children[i].offsetTop - children[i].offsetHeight - gap) <= 1),
+        };
+      });
+    const shows = async (n) => {
+      await expect(body.getByRole("heading", { name: titles[n], exact: true })).toBeVisible();
+      if (n === 7) await expect(body.locator("caffold-markdown-preview")).toHaveCount(0);
+      else await expect(body.locator("caffold-markdown-preview p").first()).toBeVisible();
+    };
+    const follow = (direction, n) =>
+      body.locator("section").filter({ hasText: direction }).getByRole("button", { name: new RegExp(titles[n]) }).click();
+    const linkedTask = "연결된 작업";
+    const linkedSchedules = "연결된 일정";
+    const incoming = "들어오는 연결";
+    const outgoing = "나가는 연결";
+
+    await board.locator('[data-issue="i4"]').click();
+    await shows(4);
+    expect(await blocks()).toEqual({
+      names: ["title", "badges", linkedTask, "description", incoming, outgoing],
+      separated: [false, false, true, true, true, true],
+      gapless: [true, true, true, true, true],
+    });
+    await expect(body.getByRole("button", { name: new RegExp(taskNames[4]) }).locator("caffold-board-task-state")).toHaveCount(1);
+
+    await follow(outgoing, 5);
+    await shows(5);
+    expect(await blocks()).toEqual({
+      names: ["title", "badges", linkedTask, linkedSchedules, "description", incoming, outgoing],
+      separated: [false, false, true, true, true, true, true],
+      gapless: [true, true, true, true, true, true],
+    });
+    const rows = body.locator("section").filter({ hasText: linkedSchedules }).getByRole("button");
+    await expect(rows).toHaveCount(3);
+    for (const summary of await rows.locator("small").allTextContents()) expect(summary).not.toBe("");
+    expect(await rows.nth(1).locator("bdi").evaluate((el) => {
+      const name = el.getBoundingClientRect(),
+        summary = el.querySelector("small").getBoundingClientRect();
+      return [summary.top - name.top > summary.height * 1.5, el.scrollWidth <= el.clientWidth];
+    })).toEqual([true, true]);
+    await expect(rows.nth(1)).toContainText(long.name.trim());
+
+    await follow(outgoing, 8);
+    await shows(8);
+    expect(await blocks()).toEqual({
+      names: ["title", "badges", linkedSchedules, "description", incoming, outgoing],
+      separated: [false, false, true, true, true, true],
+      gapless: [true, true, true, true, true],
+    });
+
+    await follow(outgoing, 6);
+    await shows(6);
+    expect(await blocks()).toEqual({
+      names: ["title", "badges", "description", incoming, outgoing],
+      separated: [false, false, false, true, true],
+      gapless: [true, true, true, true],
+    });
+
+    await follow(outgoing, 7);
+    await shows(7);
+    expect(await blocks()).toEqual({
+      names: ["title", "badges", linkedTask, incoming, outgoing],
+      separated: [false, false, true, true, true],
+      gapless: [true, true, true, true],
+    });
+  },
+);
+
+test(
+  "the linked Task row in issue details opens its Task from an Action Hint",
+  { tag: "@server-steady" },
+  async ({ page }) => {
+    const board = await visit(page);
+    await board.locator('[data-issue="i5"]').click();
+    const row = board.locator("caffold-content-dialog .body").getByRole("button", { name: new RegExp(taskNames[5]) });
+    await expect(row).toBeVisible();
+
+    await page.keyboard.press("f");
+    const badge = actionHintDialog(page).getByLabel(taskNames[5]);
+    await expect(badge).toBeVisible();
+    await page.keyboard.type((await badge.getAttribute("data-action-hint-code")).toLowerCase());
+    await expect(page).toHaveURL("/tasks/worker5");
   },
 );
 
