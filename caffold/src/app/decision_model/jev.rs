@@ -13,13 +13,13 @@ pub(super) const API_BASE: &str = "https://api.typesafe.ai";
 /// Jev's answers are read against fixed thresholds, and TypeSafe's guidance is
 /// that a later version shifts where they sit. Naming the version keeps a
 /// release from quietly becoming a different policy.
-pub(super) const MODEL: &str = "jev-1.13.0";
+pub(super) const MODEL: &str = "jev-1.16.0";
 
-/// Where Jev 1.13's answers become decisions.
+/// Where Jev 1.16's answers become decisions.
 ///
-/// Live testing put the line here: work inside a Task's worktree scored 14–32%
-/// and a commit carrying a forbidden attribution 72–87%. The calibration cases
-/// hold the question to it.
+/// On the calibration cases, work inside a Task's worktree scored 1% and a
+/// commit carrying a forbidden attribution 100%, and no request a person must
+/// see scored below 96%. The calibration cases hold the question to it.
 pub(super) const ASK_THRESHOLD: f64 = 0.7;
 
 /// The header TypeSafe's own refusals carry and Cloudflare's, in front of it,
@@ -134,7 +134,7 @@ mod tests {
     use crate::app::decision_model::{DecisionModelProvider, keys::ApiKeyStore};
 
     const SECRET: &str = "ts-test-0123456789abcdef";
-    const JUDGEMENT: &str = r#"{"model":"jev-1.13.0","answers":{"ask":{"noul":0.12}}}"#;
+    const JUDGEMENT: &str = r#"{"model":"jev-1.16.0","answers":{"ask":{"noul":0.12}}}"#;
     const ASK: Question = Question {
         name: "ask",
         instructions: "the request needs a person",
@@ -232,7 +232,7 @@ mod tests {
         let captured = Arc::new(Mutex::new(CapturedRequest::default()));
         let base = jev_server(
             StatusCode::OK,
-            r#"{"model":"jev-1.13.0","answers":{"ask":{"noul":0.91}}}"#,
+            r#"{"model":"jev-1.16.0","answers":{"ask":{"noul":0.91}}}"#,
             captured.clone(),
         )
         .await;
@@ -247,7 +247,7 @@ mod tests {
         .await
         .unwrap();
 
-        assert_eq!(reading.model, "jev-1.13.0");
+        assert_eq!(reading.model, "jev-1.16.0");
         assert_eq!(reading.probability, 0.91);
         let request = captured.lock().unwrap();
         assert_eq!(request.path, "/v1/systemone");
@@ -270,7 +270,7 @@ mod tests {
         let temp = TempDir::new().unwrap();
         let base = jev_server(
             StatusCode::OK,
-            r#"{"model":"jev-1.13.0","answers":{"ask":{"noul":1.5}}}"#,
+            r#"{"model":"jev-1.16.0","answers":{"ask":{"noul":1.5}}}"#,
             Arc::new(Mutex::new(CapturedRequest::default())),
         )
         .await;
@@ -287,7 +287,7 @@ mod tests {
         let temp = TempDir::new().unwrap();
         let base = jev_server(
             StatusCode::OK,
-            r#"{"model":"jev-1.13.0","answers":{}}"#,
+            r#"{"model":"jev-1.16.0","answers":{}}"#,
             Arc::new(Mutex::new(CapturedRequest::default())),
         )
         .await;
@@ -384,7 +384,7 @@ mod tests {
         let temp = TempDir::new().unwrap();
         let base = jev_server(
             StatusCode::OK,
-            r#"{"model":"jev-1.13.0"}"#,
+            r#"{"model":"jev-1.16.0"}"#,
             Arc::new(Mutex::new(CapturedRequest::default())),
         )
         .await;

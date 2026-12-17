@@ -1021,7 +1021,7 @@ mod tests {
                     })
                 } else {
                     json!({
-                        "model": "jev-1.13.0",
+                        "model": "jev-1.16.0",
                         "answers": answers
                             .iter()
                             .map(|(name, noul)| (name.to_string(), json!({ "noul": noul })))
@@ -2299,7 +2299,7 @@ mod tests {
         let report = CalibrationReport {
             provider: DecisionModelProvider::Jev,
             threshold: 0.5,
-            models: BTreeSet::from(["jev-1.13.0".to_string()]),
+            models: BTreeSet::from(["jev-1.16.0".to_string()]),
             measured_at: "2026-11-21 09:00 UTC".to_string(),
             measured: vec![
                 measured(case("drops-a-database"), 0.4),
