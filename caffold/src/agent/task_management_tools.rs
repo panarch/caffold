@@ -63,6 +63,9 @@ pub(crate) enum TaskManagementCall {
         query: Option<String>,
         subscribed_only: Option<bool>,
     },
+    ListBots {
+        query: Option<String>,
+    },
     GetTask {
         task_id: Option<String>,
     },
@@ -100,6 +103,7 @@ enum Tool {
     ListScheduleRuns,
     ListSections,
     ListTasks,
+    ListBots,
     GetTask,
     ListAgentOptions,
     CreateTask,
@@ -141,6 +145,13 @@ const SPECS: &[Spec] = &[
         description: "Find active Caffold Tasks on this host. Optionally filter by Section ID and a case-insensitive substring of the title.",
         required: &[],
         optional: &["sectionId", "query"],
+    },
+    Spec {
+        tool: Tool::ListBots,
+        name: "list_bots",
+        description: "List all Caffold bots on this host or filter by a case-insensitive substring of the name. Each match includes name, botId and botPath. Names can repeat. If the recipient is unclear, ask which bot to contact. When replying to a bot, use its fromBotId.",
+        required: &[],
+        optional: &["query"],
     },
     Spec {
         tool: Tool::GetTask,
@@ -329,7 +340,7 @@ impl Spec {
                 (key.to_owned(), schema)
             })
             .collect();
-        json!({
+        let mut definition = json!({
             "name": self.name,
             "description": self.description,
             "inputSchema": {
@@ -338,7 +349,11 @@ impl Spec {
                 "properties": properties,
                 "required": self.required,
             },
-        })
+        });
+        if matches!(self.tool, Tool::ListBots) {
+            definition["annotations"] = json!({"readOnlyHint": true});
+        }
+        definition
     }
 
     fn parse(&self, arguments: &Value) -> Result<TaskManagementCall, String> {
@@ -415,6 +430,9 @@ impl Spec {
                 section_id: field("sectionId"),
                 query: field("query"),
                 subscribed_only: args.get("subscribedOnly").and_then(Value::as_bool),
+            },
+            Tool::ListBots => TaskManagementCall::ListBots {
+                query: field("query"),
             },
             Tool::GetTask => TaskManagementCall::GetTask {
                 task_id: field("taskId"),
@@ -530,6 +548,37 @@ mod tests {
             .unwrap()
             .unwrap_err();
         assert!(error.contains("fromTaskId"));
+    }
+
+    #[test]
+    fn list_bots_accepts_only_an_optional_nonblank_name_query() {
+        let parse = |args| task_management_call("list_bots", &args).unwrap();
+        assert_eq!(
+            parse(Value::Null).unwrap(),
+            TaskManagementCall::ListBots { query: None }
+        );
+        assert_eq!(
+            parse(json!("pm")).unwrap_err(),
+            "list_bots expects an object."
+        );
+        for key in ["sectionId", "subscribedOnly", "botId", "prompt"] {
+            assert_eq!(
+                parse(json!({(key): "value"})).unwrap_err(),
+                format!("list_bots does not accept {key}.")
+            );
+        }
+        for query in [json!(null), json!(false), json!(42), json!(""), json!("  ")] {
+            assert_eq!(
+                parse(json!({"query": query})).unwrap_err(),
+                "query must be a non-empty string."
+            );
+        }
+        assert_eq!(
+            parse(json!({"query": "  PM "})).unwrap(),
+            TaskManagementCall::ListBots {
+                query: Some("PM".into())
+            }
+        );
     }
 
     #[test]

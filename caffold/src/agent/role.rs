@@ -231,6 +231,28 @@ mod tests {
     }
 
     #[test]
+    fn list_bots_has_one_shared_schema_for_tasks_and_bots_on_both_transports() {
+        let http = caffold_mcp_tools();
+        let claude = mcp_tool_listing();
+        let expected = json!({
+            "type": "object",
+            "properties": {"query": {"type": "string", "minLength": 1}},
+            "required": [],
+            "additionalProperties": false
+        });
+        for tasks in [&http, claude["tools"].as_array().unwrap()] {
+            let bots = bot_tools(tasks);
+            for catalog in [tasks, &bots] {
+                let mut listed = catalog.iter().filter(|t| t["name"] == "list_bots");
+                let tool = listed.next().unwrap();
+                assert_eq!(tool["inputSchema"], expected);
+                assert_eq!(tool["annotations"]["readOnlyHint"], true);
+                assert!(listed.next().is_none());
+            }
+        }
+    }
+
+    #[test]
     fn get_task_describes_linked_issues_as_reference_material_for_both_roles() {
         let http = caffold_mcp_tools();
         let claude = mcp_tool_listing();
