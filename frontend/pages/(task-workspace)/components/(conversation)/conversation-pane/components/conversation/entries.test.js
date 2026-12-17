@@ -644,6 +644,278 @@ test("a running turn folds the empty thinking between its commands into the grou
   ]);
 });
 
+test("folds a finished turn that only acknowledged an agent's prompt into a row named by that prompt", () => {
+  const prompt = turnEvent("prompt", "user_message", 1, {
+    text: "The board changed.",
+    sentByAgent: TASK_PROMPT,
+  });
+  const check = commandEvent("board", 2, "completed");
+  const answer = turnEvent("answer", "assistant_message", 3, {
+    phase: "final",
+    text: "[ACK]",
+  });
+  const end = turnEvent("end", "turn_completed", 4, { status: "completed" });
+
+  const { entries } = conversationEntries(
+    [prompt, check, answer, end],
+    idleTask(),
+  );
+
+  assert.deepEqual(entries.map(({ kind }) => kind), ["acknowledged-turn"]);
+  assert.equal(entries[0].turnId, "turn-1");
+  assert.equal(entries[0].prompt.eventId, prompt.id);
+  assert.equal(entries[0].prompt.sentByAgent, TASK_PROMPT);
+  assert.deepEqual(entries[0].entries.map(({ kind }) => kind), [
+    "user-message",
+    "turn-work",
+    "assistant-message",
+  ]);
+});
+
+test("folds the same turn live, with its answer marked final, and reloaded, without a phase", () => {
+  // Claude marks the answer final as it streams; the transcript it reloads
+  // from says nothing about phase.
+  const turn = (answer) => [
+    turnEvent("prompt", "user_message", 1, {
+      text: "A turn finished.",
+      sentByAgent: TASK_TURN_EVENT,
+    }),
+    turnEvent("answer", "assistant_message", 2, answer),
+    turnEvent("end", "turn_completed", 3, { status: "completed" }),
+  ];
+
+  const live = conversationEntries(
+    turn({ phase: "final", text: "[ACK]" }),
+    idleTask(),
+  );
+  const reloaded = conversationEntries(turn({ text: "[ACK]\n" }), idleTask());
+
+  assert.deepEqual(live.entries.map(({ kind }) => kind), ["acknowledged-turn"]);
+  assert.deepEqual(
+    reloaded.entries.map(({ identity }) => identity),
+    live.entries.map(({ identity }) => identity),
+  );
+});
+
+test("keeps a turn unfolded unless it finished acknowledging a prompt nobody typed", () => {
+  const prompt = (sentByAgent) =>
+    turnEvent("prompt", "user_message", 1, {
+      text: "Check the board.",
+      sentByAgent,
+    });
+  const answer = (text, extra = {}) =>
+    turnEvent("answer", "assistant_message", 3, {
+      phase: "final",
+      text,
+      ...extra,
+    });
+  const end = (status) =>
+    turnEvent("end", "turn_completed", 4, { status });
+  const cases = {
+    "a person's prompt": [prompt(undefined), answer("[ACK]"), end("completed")],
+    "a person writing during the turn": [
+      prompt(TASK_PROMPT),
+      turnEvent("steer", "user_message", 2, { text: "Also tell me." }),
+      answer("[ACK]"),
+      end("completed"),
+    ],
+    "a notice within a person's turn": [
+      prompt(undefined),
+      turnEvent("notice", "user_message", 2, {
+        text: "A turn finished.",
+        sentByAgent: TASK_TURN_EVENT,
+      }),
+      answer("[ACK]"),
+      end("completed"),
+    ],
+    "two notices in one turn": [
+      prompt(TASK_PROMPT),
+      turnEvent("notice", "user_message", 2, {
+        text: "A turn finished.",
+        sentByAgent: TASK_TURN_EVENT,
+      }),
+      answer("[ACK]"),
+      end("completed"),
+    ],
+    "a failed turn": [prompt(TASK_PROMPT), answer("[ACK]"), end("failed")],
+    "an interrupted turn": [
+      prompt(TASK_PROMPT),
+      answer("[ACK]"),
+      end("interrupted"),
+    ],
+    "a turn with no end": [prompt(TASK_PROMPT), answer("[ACK]")],
+    "a turn with no answer": [prompt(TASK_PROMPT), end("completed")],
+    "an answer without brackets": [
+      prompt(TASK_PROMPT),
+      answer("ACK"),
+      end("completed"),
+    ],
+    "an answer in other words": [
+      prompt(TASK_PROMPT),
+      answer("확인했어"),
+      end("completed"),
+    ],
+    "[ACK] inside a sentence": [
+      prompt(TASK_PROMPT),
+      answer("[ACK] The board is up to date."),
+      end("completed"),
+    ],
+    "only a progress message": [
+      prompt(TASK_PROMPT),
+      answer("[ACK]", { phase: "progress" }),
+      end("completed"),
+    ],
+    "suggested prompts": [
+      prompt(TASK_PROMPT),
+      answer("[ACK]", { suggestedPrompts: ["Open the board"] }),
+      end("completed"),
+    ],
+    "a failed Task's event": [
+      prompt({ ...TASK_TURN_EVENT, kind: "failed" }),
+      answer("[ACK]"),
+      end("completed"),
+    ],
+    "a worktree follow-up": [
+      prompt({
+        type: "worktree-continuation",
+        instruction: "Go on.",
+        header: HEADER,
+      }),
+      answer("[ACK]"),
+      end("completed"),
+    ],
+    "a browser input result": [
+      prompt({
+        type: "browser-secret-result",
+        requestId: "R1",
+        status: "applied",
+        fromTaskId: "T2",
+        header: HEADER,
+      }),
+      answer("[ACK]"),
+      end("completed"),
+    ],
+    "an agent failure": [
+      prompt(TASK_PROMPT),
+      turnEvent("failure", "agent_failure", 2, { text: "API Error" }),
+      answer("[ACK]"),
+      end("completed"),
+    ],
+    "a generated picture": [
+      prompt(TASK_PROMPT),
+      turnEvent("picture", "generated_image", 2, { itemId: "picture" }),
+      answer("[ACK]"),
+      end("completed"),
+    ],
+  };
+
+  for (const [name, events] of Object.entries(cases)) {
+    const { entries } = conversationEntries(events, idleTask());
+
+    assert.ok(
+      !entries.some(({ kind }) => kind === "acknowledged-turn"),
+      `${name} folded`,
+    );
+  }
+});
+
+test("keeps a turn holding a pending approval unfolded", () => {
+  const prompt = turnEvent("prompt", "user_message", 1, {
+    text: "Run the release.",
+    sentByAgent: SCHEDULE_PROMPT,
+  });
+  const approval = turnEvent("approval", "approval_requested", 2, {
+    approvalId: "approval-1",
+  });
+  const answer = turnEvent("answer", "assistant_message", 3, {
+    phase: "final",
+    text: "[ACK]",
+  });
+  const end = turnEvent("end", "turn_completed", 4, { status: "completed" });
+
+  const { entries } = conversationEntries(
+    [prompt, approval, answer, end],
+    idleTask(),
+    [approval],
+  );
+
+  assert.ok(entries.some(({ kind }) => kind === "approvals"));
+  assert.ok(!entries.some(({ kind }) => kind === "acknowledged-turn"));
+});
+
+test("folds only the acknowledged one of three notices from a Task, in place", () => {
+  const notice = (turnId, anchorMs, answerText) => [
+    turnEvent(`${turnId}:prompt`, "user_message", anchorMs, {
+      turnId,
+      text: "A turn finished.",
+      sentByAgent: TASK_TURN_EVENT,
+    }),
+    turnEvent(`${turnId}:answer`, "assistant_message", anchorMs + 1, {
+      turnId,
+      phase: "final",
+      text: answerText,
+    }),
+    turnEvent(`${turnId}:end`, "turn_completed", anchorMs + 2, {
+      turnId,
+      status: "completed",
+    }),
+  ];
+
+  const { entries } = conversationEntries(
+    [
+      ...notice("turn-1", 1, "The build broke; I opened an issue."),
+      ...notice("turn-2", 10, "[ACK]"),
+      ...notice("turn-3", 20, "The release is out."),
+    ],
+    idleTask(),
+  );
+
+  assert.deepEqual(entries.map(({ kind }) => kind), [
+    "user-message",
+    "assistant-message",
+    "acknowledged-turn",
+    "user-message",
+    "assistant-message",
+  ]);
+  assert.equal(entries[2].turnId, "turn-2");
+});
+
+const HEADER = '```caffold\ntype = "task-prompt"\n```';
+
+const TASK_PROMPT = {
+  type: "task-prompt",
+  fromTaskId: "T2",
+  requestId: "R2",
+  header: HEADER,
+};
+
+const TASK_TURN_EVENT = {
+  type: "task-turn-event",
+  taskId: "T2",
+  title: "Bot board",
+  taskPath: "/tasks/T2",
+  kind: "completed",
+  header: HEADER,
+};
+
+const SCHEDULE_PROMPT = {
+  type: "schedule-prompt",
+  scheduleId: "S1",
+  name: "Nightly release",
+  scheduledAt: "2026-12-17T21:00:00+09:00",
+  attemptedAt: "2026-12-17T21:00:01+09:00",
+  timeZone: "Asia/Seoul",
+  header: HEADER,
+};
+
+function idleTask() {
+  return {
+    id: "thread-1",
+    taskId: "thread-1",
+    threadStatus: { type: "idle" },
+  };
+}
+
 function emptyThinking(itemId, anchorMs) {
   return turnEvent(itemId, "reasoning", anchorMs, {
     itemId,

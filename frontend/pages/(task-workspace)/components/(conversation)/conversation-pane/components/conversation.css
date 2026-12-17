@@ -216,6 +216,90 @@
   max-width: 100%;
 }
 
+/* An acknowledged turn reads like a Work details summary, and its toggle
+   covers the whole row. */
+.task-acknowledged-turn {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 0.5625rem;
+  justify-self: start;
+  max-width: min(100%, 850px);
+  min-height: var(--interface-compact-control-size);
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+}
+
+.task-acknowledged-turn-toggle {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.task-acknowledged-turn-toggle::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.task-acknowledged-turn-toggle:focus-visible {
+  outline: none;
+}
+
+.task-acknowledged-turn:has(
+  > .task-acknowledged-turn-toggle:focus-visible
+)::before {
+  position: absolute;
+  inset: calc(0rem - var(--interface-space-1))
+    calc(0rem - var(--interface-space-3));
+  z-index: -1;
+  border-radius: 4px;
+  background: var(--control-hover-bg);
+  content: "";
+}
+
+@media (hover: hover) {
+  .task-acknowledged-turn:hover::before {
+    position: absolute;
+    inset: calc(0rem - var(--interface-space-1))
+      calc(0rem - var(--interface-space-3));
+    z-index: -1;
+    border-radius: 4px;
+    background: var(--control-hover-bg);
+    content: "";
+  }
+}
+
+.task-acknowledged-turn-chevron {
+  display: block;
+  width: var(--interface-icon-small-size);
+  height: var(--interface-icon-small-size);
+  stroke-width: 2.2;
+}
+
+.task-acknowledged-turn-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-acknowledged-turn > time {
+  flex: none;
+}
+
+/* Folded turns in a row stack like a list: each row's height spaces them. */
+.task-acknowledged-turn + .task-acknowledged-turn {
+  margin-block-start: calc(0rem - var(--task-conversation-entry-gap));
+}
+
 .task-turn-active {
   width: min(100%, 850px);
 }

@@ -67,7 +67,8 @@ export type ConversationEntry =
   | RunGroupEntry
   | FileChangeEntry
   | TurnWorkEntry
-  | ApprovalsEntry;
+  | ApprovalsEntry
+  | AcknowledgedTurnEntry;
 
 interface EventEntry {
   identity: string;
@@ -157,6 +158,17 @@ export interface ApprovalsEntry {
   kind: "approvals";
   identity: string;
   requests: TaskEventPayload[];
+}
+
+// A finished turn that only acknowledged a prompt Caffold or another agent
+// sent, folded into one row named by that prompt. Open, the row is followed by
+// the entries the turn shows unfolded.
+export interface AcknowledgedTurnEntry {
+  kind: "acknowledged-turn";
+  identity: string;
+  turnId: string;
+  prompt: UserMessageEntry & { sentByAgent: SentByAgent };
+  entries: ConversationEntry[];
 }
 
 interface ActiveTurnStatus extends ActiveTurnPresentation {
@@ -402,7 +414,7 @@ function completedTurnEntries(
   pendingApprovalIds: Set<string>,
   filePathPresentationBase: string,
 ): Array<[TaskEvent[], ConversationEntry | null]> {
-  const output: Array<[TaskEvent[], ConversationEntry | null]> = [];
+  const output: Array<[TaskEvent[], ConversationEntry]> = [];
   // A background task opens its own turn. Every user message in it is steering.
   const openingPrompt = group.events.some(
     (event) =>
@@ -474,7 +486,77 @@ function completedTurnEntries(
       }),
     ]);
   }
-  return output;
+
+  const prompt = acknowledgedPrompt(
+    group,
+    openingPrompt,
+    terminalEvent,
+    finalAssistantEvent,
+    approvals,
+  );
+  if (!prompt) {
+    return output;
+  }
+  return [
+    [
+      group.events,
+      {
+        kind: "acknowledged-turn",
+        identity: `${prompt.taskId}:acknowledged-turn:${turnGroupDisclosureIdentity(group)}`,
+        turnId: group.turnId,
+        prompt,
+        entries: output.map(([, entry]) => entry),
+      },
+    ],
+  ];
+}
+
+// The prompt a finished turn did nothing but acknowledge, or null when the
+// turn cannot be read that way: Caffold or another agent sent its only prompt,
+// the turn completed, the agent wrote exactly [ACK] as its answer, and the turn
+// holds no pending approval, picture or failure. A failed Task's event, a
+// worktree follow-up and a browser input result carry a failure or a person's
+// own request, so their turns stay unfolded.
+function acknowledgedPrompt(
+  group: TurnGroup,
+  openingPrompt: TaskEvent | undefined,
+  terminalEvent: TaskEvent | undefined,
+  finalAssistantEvent: TaskEvent | undefined,
+  pendingApprovals: TaskEvent[],
+) {
+  const prompt = openingPrompt ? userMessageEntry(openingPrompt) : null;
+  if (prompt?.kind !== "user-message" || !prompt.sentByAgent) {
+    return null;
+  }
+
+  const sender = prompt.sentByAgent;
+  const sentWithoutPerson =
+    sender.type === "task-prompt" ||
+    sender.type === "schedule-prompt" ||
+    (sender.type === "task-turn-event" && sender.kind === "completed");
+  const onlyPrompt =
+    group.events.filter((event) => event.type === "user_message").length === 1;
+  const completed =
+    terminalEvent?.type === "turn_completed" &&
+    terminalEvent.payload?.status === "completed";
+  const answer = finalAssistantEvent?.payload ?? {};
+  const acknowledgement =
+    `${answer.text ?? ""}`.trim() === "[ACK]" &&
+    assistantMessagePhase(answer.phase) !== "progress" &&
+    !answer.suggestedPrompts?.length;
+  const shownApart =
+    pendingApprovals.length > 0 ||
+    group.events.some((event) =>
+      ["generated_image", "agent_failure", "task_failed"].includes(event.type),
+    );
+
+  return sentWithoutPerson &&
+    onlyPrompt &&
+    completed &&
+    acknowledgement &&
+    !shownApart
+    ? { ...prompt, sentByAgent: sender }
+    : null;
 }
 
 function runningTurnEntry(

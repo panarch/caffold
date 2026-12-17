@@ -20,6 +20,10 @@ for.
   [Approvals](approvals.md).
 - **How each turn ended**: completed, interrupted, or failed, with the error
   the agent reported.
+- **Acknowledged notices**: when another Task's notice, an agent's message, or
+  a schedule needed nothing from you, the agent answers `[ACK]` and the turn
+  folds into one line with the kind of message that started it and its time.
+  Choose the line to unfold the turn.
 
 ![The same turn with its work unfolded: a progress message, the test command, and the changed files](../assets/screenshots/task-work-details-light-desktop.webp#only-light)
 ![The same turn with its work unfolded: a progress message, the test command, and the changed files](../assets/screenshots/task-work-details-dark-desktop.webp#only-dark)

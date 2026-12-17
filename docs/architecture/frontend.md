@@ -864,7 +864,8 @@ folder rows outside Git and its `..` row, and the New Task directory field for
 its folder rows.
 Work Details declares its root summary,
 Run Group declares its summary,
-Thinking declares its own summary, Git Log
+Thinking declares its own summary, Conversation declares an acknowledged
+turn's toggle, Git Log
 declares its commit-body toggle, and GitHub Markdown declares the `summary` of
 each `details` in the GitHub content it renders. Target identity stays stable
 across open state while the accessible Hint label changes between Expand and
@@ -1903,6 +1904,23 @@ merge only the direct retained children they mount. A stream patch can
 therefore retire only the replaced
 entry, approval card, or child owner while unaffected sibling, App Shell, and
 Composer codes remain frozen, without introducing a descendant-DOM scan.
+
+A finished turn becomes one acknowledged-turn entry when its only prompt
+carries a `task-prompt`, a `schedule-prompt`, or a completed `task-turn-event`
+`sentByAgent`, it completed, its final answer is exactly `[ACK]` once trimmed
+and is not a progress message, and it holds no pending approval, generated
+picture, or failure. Live events and reloaded history carry each of these, so
+both fold the same turns. The entry keeps the entries the turn would otherwise
+show. Conversation draws it as one row: a toggle covering the row, a title cut
+short to fit, and the prompt's time. The title is the label the prompt's
+message header carries, Task update from Caffold, Caffold scheduled prompt, or
+Sent by an agent, without the sender's name or the message; the opened turn
+shows them as an unfolded one does. The toggle's name and Hint label carry that
+title. A row that follows another such row drops the entry gap, so folded rows
+stack by their own height. Opening the row draws the turn's entries after it as
+siblings, and Conversation remembers the opened rows by entry identity and
+holds the toggle in place as it opens or closes. A reading anchor on one of
+those entries falls on the row once the turn folds.
 
 Markdown draws an agent message, a reasoning summary, or a prompt an agent sent
 from its text with Words, the `@pierre/words` Markdown renderer, a pinned
