@@ -606,7 +606,10 @@ Dialog takes the selected row as its opener. Dismissing it returns focus to
 that row. The board compensates for rows moved or removed by live updates.
 A detail opened directly returns to the board. Neither path adds browser
 history. Connections and linked schedules replace the content of the issue
-dialog.
+dialog. A selected card or row opens that dialog only after its issue is
+read. A newer selection, closing the full list or leaving the board discards
+a pending read. A missing issue shows the board's notice instead, and a
+failed read opens the dialog with Retry.
 
 `caffold-issue-graph` measures the cards and one-line edge labels in
 unscaled CSS pixels. It uses the Bot's cells and the tallest card in each

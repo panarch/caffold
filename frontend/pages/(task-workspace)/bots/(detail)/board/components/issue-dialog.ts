@@ -146,7 +146,10 @@ export class CaffoldIssueDialog extends CaffoldElement {
   private listClosed() {
     this.listId = "";
     this.anchor = undefined;
-    if (!this.dialog.value?.open) this.returnToBoard();
+    if (this.dialog.value?.open) return;
+
+    this.reset();
+    this.returnToBoard();
   }
 
   private returnToBoard() {
@@ -230,21 +233,26 @@ export class CaffoldIssueDialog extends CaffoldElement {
     this.fallback = fallback;
     this.listId = "";
     this.anchor = undefined;
-    this.showIssue(id, opener, initial);
+    void this.showIssue(id, opener, initial);
   }
 
-  private showIssue(id: string, opener?: HTMLElement, initial?: IssueDetail) {
+  // The dialog opens with what it read, so its height starts from the content.
+  private async showIssue(
+    id: string,
+    opener?: HTMLElement,
+    initial?: IssueDetail,
+  ) {
     this.reset();
     this.target = id;
     this.detail = initial ?? null;
+
+    if (!initial && !(await this.read(id))) return;
 
     this.requestUpdate();
     this.performUpdate();
 
     this.dialog.value?.show({ opener });
     if (this.body.value) this.body.value.scrollTop = 0;
-
-    if (!initial) void this.read(id);
   }
 
   openList(id: string, opener: HTMLElement, fallback?: () => void) {
@@ -316,6 +324,8 @@ export class CaffoldIssueDialog extends CaffoldElement {
     void this.read(this.target);
   }
 
+  // Resolves true while this read is the latest and has an issue or a
+  // failure to show.
   private async read(id: string) {
     this.cancel();
     this.target = id;
@@ -326,7 +336,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
 
     try {
       const data = await getIssue(this.botId, id, request.signal);
-      if (request !== this.request) return;
+      if (request !== this.request) return false;
       if (data.botId !== this.botId || data.issues[0]?.issueId !== id)
         throw new Error("Unexpected issue");
       if (!data.issues[0].closedAt) this.confirmation.value?.close();
@@ -337,16 +347,19 @@ export class CaffoldIssueDialog extends CaffoldElement {
         });
       } else this.detail = data;
     } catch (error) {
-      if (request !== this.request) return;
+      if (request !== this.request) return false;
       if (taskResponseError(error).status === 404) {
         this.confirmation.value?.close();
-        this.dialog.value?.close();
+        // A detail that never opened has no close event to clean up after it.
+        if (this.dialog.value?.open) this.dialog.value.close();
+        else this.closed();
         this.missing();
-        return;
+        return false;
       }
       this.failed = true;
       if (this.issue?.issueId !== id) this.detail = null;
     }
+    return request === this.request;
   }
 
   private async replace(commit: () => void) {
@@ -554,7 +567,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
         @click=${(event: Event) => {
           const opener = event.currentTarget as HTMLButtonElement;
           this.remember(opener);
-          this.showIssue(issue.issueId, opener);
+          void this.showIssue(issue.issueId, opener);
         }}
       >
         <caffold-board-list-item
