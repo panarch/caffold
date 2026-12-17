@@ -771,11 +771,101 @@ test("a closed deep link rechecks a concurrent reopen and ignores a late respons
   });
   await board.locator('[data-issue="i4"]').click();
   await waiting.promise;
-  await page.keyboard.press("Escape");
-  await expect(board.getByRole("dialog")).toBeHidden();
+  await expect(board.getByRole("dialog")).toHaveCount(0);
   await board.locator('[data-issue="i5"]').click();
   response.resolve();
   await expect(board.locator("caffold-content-dialog .body").getByRole("button", { name: /프로덕션 배포/ })).toBeVisible();
+});
+
+test("a card waits for its one detail request, opens with the content and returns focus to the card", {
+  tag: ["@server-changes", "@webkit"]
+}, async ({ page }) => {
+  const board = await visit(page);
+  const card = board.locator('[data-issue="i4"]');
+  const body = board.locator("caffold-content-dialog .body");
+  const requested = [];
+  const response = Promise.withResolvers();
+  await page.route("**/api/bots/*/issues/i4", async (route) => {
+    requested.push(route.request().url());
+    await response.promise;
+    await route.fallback();
+  });
+
+  await card.click();
+  await expect.poll(() => requested.length).toBe(1);
+  await expect(board.getByRole("dialog")).toHaveCount(0);
+
+  response.resolve();
+  await expect(body.locator("h3")).toHaveText(titles[4]);
+  await expect(body.getByText("홈페이지와 영상", { exact: true })).toBeVisible();
+  await expect(body.locator("caffold-loading-text")).toHaveCount(0);
+  expect(requested).toHaveLength(1);
+
+  await page.keyboard.press("Escape");
+  await expect(board.getByRole("dialog")).toHaveCount(0);
+  await expect(card).toBeFocused();
+});
+
+test("a failed detail opens with Retry, which reads the issue again", {
+  tag: "@server-changes"
+}, async ({ page }) => {
+  const board = await visit(page);
+  const body = board.locator("caffold-content-dialog .body");
+  await page.route(
+    "**/api/bots/*/issues/i4",
+    (route) => route.fulfill({ status: 503, json: { error: { code: "unavailable" } } }),
+    { times: 1 },
+  );
+
+  await board.locator('[data-issue="i4"]').click();
+  await expect(body.getByRole("alert")).toHaveText("이슈를 불러오지 못했습니다.");
+  await expect(body.locator("h3")).toHaveCount(0);
+
+  await body.getByRole("button", { name: "다시 시도" }).click();
+  await expect(body.locator("h3")).toHaveText(titles[4]);
+  await expect(body.getByRole("alert")).toHaveCount(0);
+});
+
+test("a card whose issue is gone shows the board notice instead of a dialog", {
+  tag: "@server-steady"
+}, async ({ page }) => {
+  const board = await visit(page);
+  await page.route("**/api/bots/*/issues/i4", (route) =>
+    route.fulfill({ status: 404, json: { error: { code: "issue_not_found" } } }),
+  );
+
+  await board.locator('[data-issue="i4"]').click();
+  await expect(board.getByText("이 이슈를 찾을 수 없습니다.")).toBeVisible();
+  await expect(board.getByRole("dialog")).toHaveCount(0);
+});
+
+test("leaving the board before a card's detail answers opens nothing on return", {
+  tag: "@server-changes"
+}, async ({ page }) => {
+  const board = await visit(page);
+  const header = page.locator("caffold-bot-header");
+  const started = Promise.withResolvers();
+  const response = Promise.withResolvers();
+  await page.route("**/api/bots/*/issues/i4", async (route) => {
+    started.resolve(route.request());
+    await response.promise;
+    await route.fallback().catch(() => {});
+  });
+
+  await board.locator('[data-issue="i4"]').click();
+  const held = await started.promise;
+
+  const abandoned = page.waitForEvent("requestfailed", (request) => request === held);
+  await header.getByRole("button", { name: "대화", exact: true }).click();
+  await expect(board).toHaveCount(0);
+  await abandoned;
+  response.resolve();
+
+  await header.getByRole("button", { name: "보드", exact: true }).click();
+  await page.waitForFunction(() => window.__botBoardSource?.readyState === 1);
+  await publish(page, graph);
+  await expect(board.locator('[data-issue="i4"]')).toBeVisible();
+  await expect(board.getByRole("dialog")).toHaveCount(0);
 });
 
 test(
@@ -2046,6 +2136,62 @@ test(
     await expect(board.locator(".list-reader")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(frame.locator(".list-item-button").last()).toBeFocused();
+  },
+);
+
+test(
+  "closing the full list before a row's detail answers opens nothing and returns to the footer",
+  { tag: ["@server-changes", "@webkit"] },
+  async ({ page }) => {
+    const board = await visit(page, listBoard, "?list=review");
+    const footer = board.locator('[data-list="review"] .footer');
+    const rows = board.locator(".list-reader .list-item-button");
+    const started = Promise.withResolvers();
+    const response = Promise.withResolvers();
+    await page.route("**/api/bots/*/issues/i8", async (route) => {
+      started.resolve(route.request());
+      await response.promise;
+      await route.fallback().catch(() => {});
+    });
+
+    await footer.click();
+    await rows.last().click();
+    const held = await started.promise;
+    await expect(board.getByRole("dialog")).toHaveCount(1);
+
+    const abandoned = page.waitForEvent("requestfailed", (request) => request === held);
+    await page.keyboard.press("Escape");
+    await abandoned;
+    response.resolve();
+    await expect(board.getByRole("dialog")).toHaveCount(0);
+    await expect(footer).toBeFocused();
+
+    await footer.click();
+    await rows.last().click();
+    await expect(board.getByRole("dialog", { name: "이슈", exact: true })).toBeVisible();
+    await expect(board.locator("caffold-content-dialog:not(.list-reader) h3")).toHaveText(titles[8]);
+  },
+);
+
+test(
+  "a full-list row whose issue is gone shows the notice and keeps the list's place",
+  { tag: ["@server-changes", "@webkit"] },
+  async ({ page }) => {
+    const board = await visit(page, listBoard, "?list=review");
+    const rows = board.locator(".list-reader .list-item-button");
+    await page.route("**/api/bots/*/issues/i8", (route) =>
+      route.fulfill({ status: 404, json: { error: { code: "issue_not_found" } } }),
+    );
+
+    await board.locator('[data-list="review"] .footer').click();
+    await rows.last().click();
+    await expect(board.getByText("이 이슈를 찾을 수 없습니다.")).toBeVisible();
+    await expect(board.getByRole("dialog")).toHaveCount(1);
+    await expect(rows.last()).toBeFocused();
+
+    await publish(page, { ...listBoard, issues: queue.slice(0, 8) });
+    await expect(rows).toHaveCount(8);
+    await expect(rows.last()).toBeFocused();
   },
 );
 
