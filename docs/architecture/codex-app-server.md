@@ -205,8 +205,11 @@ every Codex thread a notification source.
 Caffold keeps an ephemeral session store for that boundary; it does not
 persist a second task ledger.
 
-- The first task detail or live-channel viewer resumes the thread with `excludeTurns`
-  and an initial page of the latest eight turns with full items.
+- When a Task Detail viewer opens an unsubscribed thread, Caffold resumes it
+  with `excludeTurns` and an initial page of the latest eight turns with full
+  items. A prompt can resume the thread first without that page. If the page
+  is still missing, the first viewer gets it through `thread/turns/list` on
+  the same subscription.
 - Additional browser viewers share the same subscribed session and do not
   repeat the resume bootstrap.
 - A new Codex thread is prepared before Caffold claims or publishes it.
@@ -425,8 +428,8 @@ define supported scopes, cancellation, argument display, and unsupported forms.
 
 ## Incremental History
 
-`thread/resume` requests the latest eight turns with full items, and
-`thread/turns/list` requests older turns in the same units. The Codex adapter
+After the [initial page](#thread-subscription-lifecycle), `thread/turns/list`
+requests older turns in the same units. The Codex adapter
 rejects a partial response to a full history read. Native `Full`, `Summary`, and
 `NotLoaded` inclusion flags end at this boundary: common history is full,
 whereas turn notifications report lifecycle and any individually named items.

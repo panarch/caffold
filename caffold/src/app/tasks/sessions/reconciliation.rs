@@ -90,6 +90,8 @@ fn merge_external_resume_response(
     response: OpenedConversation,
     base_revision: u64,
 ) -> MetadataMergeOutcome {
+    // An adapter may include live turns even when no history was requested.
+    state.history_base_revision = response.turns_page.as_ref().map(|_| base_revision);
     let response = retain_opened_history(state, response, base_revision);
     apply_thread_settings(state, response.settings);
     let OpenedSession {
@@ -136,7 +138,6 @@ fn merge_external_snapshot_with_active_cwd(
     }
     if let Some(page) = latest_turns {
         merge_external_turns_page(&mut state.turns_page, page, preserve_newer_turns);
-        state.history_base_revision = Some(base_revision);
     }
     let next_active_turn_id = newer_active_turn_id
         .filter(|turn_id| turn_is_in_progress(state, turn_id))

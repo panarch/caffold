@@ -121,6 +121,22 @@ impl TaskSessions {
                         return Err(error);
                     }
                 };
+                let mut state = entry.state.lock().await;
+                if !state.same_observation(generation, observation_epoch) {
+                    return Err(AgentError::Failed(format!(
+                        "conversation {task_id} changed connection while locating its active turn"
+                    )));
+                }
+                state
+                    .events
+                    .accept_history_page(&thread, &page, current.revision, None);
+                state.events.trim(task_id);
+                merge_latest_turns_page(&mut state.turns_page, SessionTurnPage::from(&page));
+                state.history_base_revision = Some(current.revision);
+                state.revision = state.revision.saturating_add(1);
+                state.last_sync_ms = Some(now_unix_ms());
+                state.last_error = None;
+
                 // An agent can be working with no turn a prompt could join —
                 // Claude is, while a subagent it backgrounded outlives the turn
                 // that launched it — and a prompt then starts one.
@@ -132,23 +148,9 @@ impl TaskSessions {
                 else {
                     return Ok(PromptTarget::Start { cwd: thread.cwd });
                 };
-                let mut state = entry.state.lock().await;
-                if !state.same_observation(generation, observation_epoch) {
-                    return Err(AgentError::Failed(format!(
-                        "conversation {task_id} changed connection while locating its active turn"
-                    )));
-                }
                 state.active_turn_id = Some(turn_id.clone());
                 state.active_turn_cwd = Some(thread.cwd.clone());
                 state.terminal_candidate_turn_id = Some(turn_id.clone());
-                state
-                    .events
-                    .accept_history_page(&thread, &page, current.revision, None);
-                state.events.trim(task_id);
-                merge_latest_turns_page(&mut state.turns_page, SessionTurnPage::from(&page));
-                state.revision = state.revision.saturating_add(1);
-                state.last_sync_ms = Some(now_unix_ms());
-                state.last_error = None;
                 turn_id
             };
             Ok(PromptTarget::Steer { turn_id })
@@ -1053,17 +1055,16 @@ mod tests {
 
     #[tokio::test]
     async fn active_status_whose_latest_turns_show_none_running_starts_a_turn() {
+        let mut resume = resume_response(
+            ThreadStatus::Active {
+                active_flags: Vec::new(),
+            },
+            Vec::new(),
+            Vec::new(),
+        );
+        resume.initial_turns_page = None;
         let client = CodexThreadClient::mock(vec![
-            MockCodexResponse::ok(
-                "thread/resume",
-                resume_response(
-                    ThreadStatus::Active {
-                        active_flags: Vec::new(),
-                    },
-                    Vec::new(),
-                    Vec::new(),
-                ),
-            ),
+            MockCodexResponse::ok("thread/resume", resume),
             MockCodexResponse::ok(
                 "thread/turns/list",
                 wire_page(
@@ -1074,15 +1075,15 @@ mod tests {
             ),
         ]);
         let sessions = TaskSessions::default();
-        let _viewer = sessions
-            .acquire_viewer(&client.driver(), 1, "thread-1")
-            .await
-            .expect("viewer");
-
         assert!(matches!(
             sessions.prepare_prompt(&client.driver(), 1, "thread-1").await,
             Ok(PromptTarget::Start { cwd }) if cwd == "Workspace/rust/codger"
         ));
+        let page = sessions
+            .ensure_subscribed(&client.driver(), 1, "thread-1")
+            .await
+            .unwrap();
+        assert_eq!(page.turns_page.unwrap().turns[0].id, "turn-finished");
         assert_eq!(
             methods(&client).await,
             vec!["thread/resume", "thread/turns/list"]
