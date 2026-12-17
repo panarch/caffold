@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  bounds, boxFrames, center, fit, place, savedView, saveView, selectedPreset,
+  bounds, boxFrames, center, fit, pinchView, place, savedView, saveView, selectedPreset,
   sliderPosition, sliderZoom, step,
 } from "./geometry.js";
 
@@ -57,6 +57,23 @@ test("fit includes the empty origin, connection labels and padding without impos
   assert.equal(step(0.333, false), 0.33);
   assert.equal(step(1, true), 1.25);
   assert.equal(step(4, true), 4);
+});
+
+test("a pinch keeps the same board point under a moving midpoint even at the zoom limit", () => {
+  const start = { x: -100, y: 40, zoom: 2 };
+  const from = { x: 60, y: -30 };
+  const to = { x: 80, y: 20 };
+  assert.deepEqual(pinchView(start, from, to, 0.5, 1), { x: -150, y: 5, zoom: 1 });
+  assert.deepEqual(pinchView(start, from, to, 3, 1), { x: -90, y: 20, zoom: 4 });
+});
+
+test("zooming out can reach a tiny fit and zooming in starts at the restored scale", () => {
+  const start = { x: 0, y: 0, zoom: 1 };
+  const offset = { x: 0, y: 0 };
+  assert.equal(pinchView(start, offset, offset, 0.01, 0.3).zoom, 0.1);
+  const tiny = pinchView(start, offset, offset, 0.01, 0.04);
+  assert.equal(tiny.zoom, 0.04);
+  assert.equal(pinchView(tiny, offset, offset, 1.25, 0.08).zoom, 0.05);
 });
 
 test("the current center and zoom select a preset, with fit winning at the origin", () => {

@@ -85,6 +85,7 @@ export class CaffoldBotBoard extends CaffoldElement {
     this.subscription = undefined;
     this.current = false;
     this.cancelJump();
+    this.graph.value?.cancelPinch();
     this.tools.value?.close();
     this.dialog.value?.dismiss();
   }

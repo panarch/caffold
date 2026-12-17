@@ -115,6 +115,10 @@ toolbar lists closed issues, labels, boxes and lists and offers zoom, fit and re
 to origin. Only a closed issue can be permanently deleted. Confirmation
 removes its connections and leaves the linked Tasks and schedules intact.
 
+Pinch on the board to zoom around the point between your fingers. On a
+trackpad, pinch with the pointer over the part you want to inspect. One
+finger on a touchscreen or a regular scroll gesture pans the board.
+
 An independent list is one card wide. Adjacent lists can share the gap
 between them to give each panel more space. Titles and labels wrap, and
 each linked task or schedule takes one line. Select a title to fit just
