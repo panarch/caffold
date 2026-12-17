@@ -74,14 +74,16 @@
 .tab {
   position: absolute;
   top: -1px;
-  left: -1px;
+  inset-inline-start: -1px;
   box-sizing: border-box;
   max-width: calc(100% + 2px - var(--interface-space-6));
   height: 1.6875rem;
   padding: 0 var(--interface-space-6);
   border: 1px solid
     color-mix(in srgb, var(--box-color) var(--board-box-border), transparent);
-  border-radius: 10px 0;
+  border-radius: 0;
+  border-start-start-radius: 10px;
+  border-end-end-radius: 10px;
   background: color-mix(
     in srgb,
     var(--box-color) var(--board-box-tab),
@@ -92,8 +94,6 @@
   font-size: 0.875rem;
   font-weight: 600;
   white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
   pointer-events: auto;
   cursor: pointer;
 }
@@ -168,8 +168,15 @@
 }
 .edge-label .badge {
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A name clips in its own direction, so its first words stay in view. */
+.tab bdi,
+.edge-label bdi {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .measurement {
   visibility: hidden;
@@ -201,6 +208,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A name in the other direction still starts beside the icon. Chromium
+   resolves `match-parent` against the name's own direction. */
+.link:dir(ltr) bdi {
+  text-align: left;
+}
+.link:dir(rtl) bdi {
+  text-align: right;
 }
 .small {
   width: var(--interface-icon-size);
@@ -277,10 +293,12 @@
   border-bottom-left-radius: 0;
 }
 
-.list-frame[data-joined-left] .tab {
-  left: 0;
-  border-left: 0;
-  border-top-left-radius: 0;
+/* A title at the divider starts beside it instead of drawing it again. */
+.list-frame[data-joined-left]:dir(ltr) .tab,
+.list-frame[data-joined-right]:dir(rtl) .tab {
+  inset-inline-start: 0;
+  border-inline-start: 0;
+  border-start-start-radius: 0;
 }
 
 .list-frame[data-joined-left] .list-body {

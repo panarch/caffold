@@ -41,6 +41,15 @@ strong {
   white-space: nowrap;
 }
 
+/* A name in the other direction still starts beside the icon. Chromium
+   resolves `match-parent` against the name's own direction. */
+.connection:dir(ltr) bdi {
+  text-align: left;
+}
+.connection:dir(rtl) bdi {
+  text-align: right;
+}
+
 .schedule bdi {
   grid-column: 2 / -1;
 }

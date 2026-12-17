@@ -239,6 +239,22 @@ async function publish(page, board) {
   await page.evaluate((data) => window.__botBoardSource.emit("bot-board-snapshot", data), board);
 }
 
+// Whether a name too long for its box is cut at its end, so its first letter
+// stays in view at whichever side its own direction starts.
+function truncatedAtEnd(name) {
+  const text = document.createTreeWalker(name, NodeFilter.SHOW_TEXT).nextNode();
+  const range = document.createRange();
+  range.setStart(text, 0);
+  range.setEnd(text, 1);
+  const letter = range.getBoundingClientRect();
+  const clip = name.getBoundingClientRect();
+  return (
+    name.scrollWidth > name.clientWidth &&
+    letter.left >= clip.left - 0.5 &&
+    letter.right <= clip.right + 0.5
+  );
+}
+
 test(
   "the board follows the bot and navigates related issues and schedules in one dialog",
   { tag: ["@all-viewports", "@webkit"] },
@@ -1165,10 +1181,9 @@ test(
     const long = board.locator(".edge.edge-label").getByText(names[18]);
     await expect(long).toBeVisible();
     expect(
-      await long.evaluate((el) => {
-        const b = el.closest(".badge");
-        return b.scrollWidth > b.clientWidth && getComputedStyle(b).whiteSpace === "nowrap";
-      }),
+      await long.evaluate(
+        (el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).whiteSpace === "nowrap",
+      ),
     ).toBe(true);
     await board.locator('[popovertarget="zoom"]').click();
     await board.getByRole("button", { name: "전체 맞춤" }).click();
@@ -1176,6 +1191,160 @@ test(
     for (const item of await board.locator(".card,.edge.edge-label").all())
       await expect(item).toBeInViewport({ ratio: 0.99 });
     await captureReviewScreenshot(page, info, "dense");
+  },
+);
+
+test(
+  "cards lay out from the interface's reading start while each title keeps its direction",
+  { tag: ["@server-steady", "@webkit"] },
+  async ({ page }, info) => {
+    const data = {
+      ...graph,
+      edges: [],
+      issues: [
+        { ...issues[0], row: 0, column: 0 },
+        { ...issues[4], title: "مراجعة الترجمة النهائية!", row: 0, column: 1 },
+        { ...issues[8], title: "v2.0 출시 (beta)!", row: 0, column: 2 },
+      ],
+    };
+    const board = await visit(page, data);
+    await expect(board.locator(".card .link")).toHaveCount(4);
+
+    // Offsets from the reading start of each part's own row, whether the Task
+    // state sits nearer the reading end, and where the last character of the
+    // title sits within its text.
+    const layout = () =>
+      board.locator(".card").evaluateAll((cards) => {
+        const rtl = document.documentElement.dir === "rtl";
+        const start = (r) => (rtl ? -r.right : r.left);
+        const end = (r) => (rtl ? -r.left : r.right);
+        const box = (el) => el.getBoundingClientRect();
+        // WebKit can round to -0, which toEqual tells apart from 0.
+        const px = (n) => Math.round(n) + 0;
+
+        return cards.map((card) => {
+          const title = card.querySelector("strong bdi");
+          const direction = getComputedStyle(title).direction;
+          const lines = title.getClientRects();
+          const last = lines[lines.length - 1];
+          const text = document.createTreeWalker(title, NodeFilter.SHOW_TEXT).nextNode();
+          const mark = document.createRange();
+          mark.setStart(text, text.length - 1);
+          mark.setEnd(text, text.length);
+          const letter = mark.getBoundingClientRect();
+          const task = card.querySelector(".link:not(.schedule)");
+          const state = task
+            .querySelector("caffold-board-task-state")
+            .shadowRoot.querySelector("svg, caffold-conversation-status-chip");
+
+          return {
+            direction,
+            title: px(start(lines[0]) - start(box(title.parentElement))),
+            label: px(start(box(card.querySelector(".badge"))) - start(box(card.querySelector(".badges")))),
+            icons: Array.from(card.querySelectorAll(".link"), (link) =>
+              px(start(box(link.querySelector("svg"))) - start(box(link))),
+            ),
+            state: state
+              ? end(box(task)) - end(box(state)) < start(box(state)) - start(box(task))
+              : null,
+            lastCharacter: px(direction === "rtl" ? letter.left - last.left : last.right - letter.right),
+          };
+        });
+      });
+
+    const expected = [
+      { direction: "ltr", title: 0, label: 0, icons: [0], state: true, lastCharacter: 0 },
+      { direction: "rtl", title: 0, label: 0, icons: [0], state: true, lastCharacter: 0 },
+      { direction: "ltr", title: 0, label: 0, icons: [0, 0], state: null, lastCharacter: 0 },
+    ];
+    for (const locale of ["ko", "ar", "en"]) {
+      await setPageDisplayLocale(page, locale);
+      await expect.poll(layout).toEqual(expected);
+    }
+    await captureReviewScreenshot(page, info, "cards-rtl");
+  },
+);
+
+test(
+  "a task or schedule name in the other direction starts beside its icon and shows its start when clipped",
+  { tag: ["@server-steady", "@webkit"] },
+  async ({ page }) => {
+    const arabic = { worker1: "مراجعة التصميم", worker2: "ترجمة الواجهة" };
+    const long = { worker3: "모바일 앱 검수 ".repeat(8), worker4: "مراجعة الترجمة ".repeat(8) };
+    const data = {
+      ...listBoard,
+      edges: [],
+      tasks: tasks.map((task) => ({ ...task, title: arabic[task.taskId] ?? long[task.taskId] ?? task.title })),
+      issues: [
+        { ...issues[0], row: 0, column: 2 },
+        { ...issues[1], row: 0, column: 3 },
+        { ...issues[4], row: 0, column: 4 },
+        { ...queue[8], listPosition: 0 },
+        { ...queue[2], listPosition: 1 },
+        { ...queue[3], listPosition: 2 },
+      ],
+    };
+    const board = await visit(page, data);
+    const names = board.locator(".link bdi, .connection bdi");
+    await expect(names).toHaveCount(7);
+    const clipped = [names.filter({ hasText: "모바일 앱 검수" }), names.filter({ hasText: "مراجعة الترجمة" })];
+
+    // How far each name that fits sits from the reading-start edge of its
+    // column, the side its icon is on.
+    const fromIcon = () =>
+      names.evaluateAll((els) => {
+        const rtl = document.documentElement.dir === "rtl";
+        // WebKit can round to -0, which toEqual tells apart from 0.
+        const px = (n) => Math.round(n) + 0;
+
+        return Object.fromEntries(
+          els.filter((name) => name.scrollWidth <= name.clientWidth).map((name) => {
+            const range = document.createRange();
+            range.selectNodeContents(name);
+            const text = range.getBoundingClientRect();
+            const column = name.getBoundingClientRect();
+            return [name.textContent, px(rtl ? column.right - text.right : text.left - column.left)];
+          }),
+        );
+      });
+
+    const expected = {
+      [taskNames[0]]: 0,
+      [arabic.worker1]: 0,
+      [taskNames[8]]: 0,
+      [schedule.name]: 0,
+      [arabic.worker2]: 0,
+    };
+    for (const locale of ["ko", "ar", "en"]) {
+      await setPageDisplayLocale(page, locale);
+      await expect.poll(fromIcon).toEqual(expected);
+      for (const name of clipped) expect(await name.evaluate(truncatedAtEnd)).toBe(true);
+    }
+  },
+);
+
+test(
+  "a clipped connection label shows the start of its name in either direction",
+  { tag: ["@server-steady", "@webkit"] },
+  async ({ page }) => {
+    const arabic = { labelId: "ar", position: 20, color: "teal", name: "مراجعة نهائية قبل إصدار التطبيق" };
+    const data = {
+      ...graph,
+      labels: [...labels, arabic],
+      issues: [issues[0], issues[1], issues[3], issues[4]],
+      edges: [
+        { sourceIssueId: "i0", targetIssueId: "i1", labelId: "18" },
+        { sourceIssueId: "i3", targetIssueId: "i4", labelId: "ar" },
+      ],
+    };
+    const board = await visit(page, data);
+    const shown = board.locator(".edge.edge-label bdi");
+    await expect(shown).toHaveText([names[18], arabic.name]);
+
+    for (const locale of ["ko", "ar"]) {
+      await setPageDisplayLocale(page, locale);
+      for (const name of await shown.all()) expect(await name.evaluate(truncatedAtEnd)).toBe(true);
+    }
   },
 );
 
@@ -1602,6 +1771,42 @@ test("tabbing to a card hidden under the map reveals it and returning from its d
   expect(await first.boundingBox()).toEqual(after);
 });
 
+test("the minimap draws card and list titles from the new reading start after a language switch", {
+  tag: "@server-steady"
+}, async ({ page }) => {
+  const board = await visit(page, {
+    ...listBoard,
+    edges: [],
+    issues: [{ ...issues[0], row: 0, column: 2 }, { ...queue[1], listPosition: 0 }],
+  });
+  const map = board.locator("caffold-board-minimap");
+  await expect(map.locator(".list .bar")).not.toHaveCount(0);
+
+  // Whether the first title bar of the card and of the list row is nearer the
+  // reading-start edge of its panel than the other edge.
+  const fromStart = () =>
+    map.evaluate((el) => {
+      const rtl = document.documentElement.dir === "rtl";
+      const root = el.shadowRoot;
+      const card = root.querySelector("g:not(.list) > .box");
+      const row = root.querySelector(".list svg");
+      return [
+        [card.parentElement.querySelector(".bar"), Number(card.getAttribute("width"))],
+        [row.querySelector(".bar"), Number(row.getAttribute("width"))],
+      ].map(([bar, width]) => {
+        const left = Number(bar.getAttribute("x"));
+        const right = width - left - Number(bar.getAttribute("width"));
+        return rtl ? right < left : left < right;
+      });
+    });
+
+  await expect.poll(fromStart).toEqual([true, true]);
+  await setPageDisplayLocale(page, "ar");
+  await expect.poll(fromStart).toEqual([true, true]);
+  await setPageDisplayLocale(page, "en");
+  await expect.poll(fromStart).toEqual([true, true]);
+});
+
 const boxes = [
   { boxId: "build", name: "구현 및 검증", color: "blue" },
   { boxId: "review", name: "앱 검수 대기", color: "amber" },
@@ -1853,7 +2058,7 @@ test(
     const board = await visit(page, data, "?box=review");
     const tab = board.getByRole("button", { name, exact: true });
     await expect(tab).toBeVisible();
-    expect(await tab.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await tab.locator("bdi").evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
     await captureReviewScreenshot(page, info, "box-long-tab");
     await page.locator("html").evaluate((el) => {
       el.dataset.theme = "dark";
@@ -2658,7 +2863,7 @@ test(
       .poll(() =>
         box.evaluate((el) => {
           const { x, y } = el.getBoundingClientRect();
-          return el.getRootNode().elementFromPoint(x + 14, y + 12) === el;
+          return el.contains(el.getRootNode().elementFromPoint(x + 14, y + 12));
         }),
       )
       .toBe(true);
@@ -2686,6 +2891,52 @@ test(
     await board.locator("button.box-row").filter({ hasText: boxes[0].name }).click();
     await expect(board.locator("#layers")).toBeHidden();
     await expect(board.locator('[data-issue="i1"]')).toBeInViewport();
+  },
+);
+
+test(
+  "a list covers a box title only at the reading start where the title sits",
+  { tag: ["@server-steady", "@webkit"] },
+  async ({ page }) => {
+    const data = {
+      ...listBoard,
+      boxes: [boxes[0]],
+      edges: [],
+      lists: [{ ...reviewList, column: 2 }],
+      issues: [
+        { ...issues[0], row: 0, column: 0, boxId: "build" },
+        { ...issues[1], row: 2, column: 2, boxId: "build" },
+      ],
+    };
+    const board = await visit(page, data, "?box=build");
+    const box = board.locator('[data-box="build"]');
+    const frame = box.locator("..");
+    await expect(box).toBeInViewport();
+
+    // The list sits on the box's top-right corner, away from a left-to-right title.
+    await expect(frame).not.toHaveAttribute("data-covered");
+    const open = await enterActionHints(page);
+    await expect(open.getByLabel(boxes[0].name)).toBeVisible();
+    await expect(open.getByLabel(reviewList.name)).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await setPageDisplayLocale(page, "ar");
+    await expect(frame).toHaveAttribute("data-covered");
+    const covered = await enterActionHints(page);
+    await expect(covered.getByLabel(reviewList.name)).toBeVisible();
+    await expect(covered.getByLabel(boxes[0].name)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    await box.focus();
+    await expect(box).toBeFocused();
+    await expect
+      .poll(() =>
+        box.evaluate((el) => {
+          const { right, top, height } = el.getBoundingClientRect();
+          return el.contains(el.getRootNode().elementFromPoint(right - 14, top + height / 2));
+        }),
+      )
+      .toBe(true);
   },
 );
 
@@ -3043,5 +3294,75 @@ test(
 
     await publish(page, data);
     await expect.poll(throughInterior).toBe(true);
+  },
+);
+
+test(
+  "box and list titles start at the interface's reading start whatever their own language",
+  { tag: ["@server-steady", "@webkit"] },
+  async ({ page }, info) => {
+    const data = {
+      ...graph,
+      edges: [],
+      boxes: [
+        { ...boxes[0], name: "구현 및 검증 · " + "검수 ".repeat(30) },
+        { ...boxes[1], name: "متابعة المراجعة" },
+      ],
+      lists: [
+        { ...reviewList, listId: "plan", name: "기획", column: 3 },
+        { ...reviewList, name: "مراجعة " + "التطبيق ".repeat(8), column: 4, joinLeft: true, position: 1 },
+      ],
+      issues: [
+        { ...issues[0], row: 0, column: 0, boxId: "build" },
+        { ...issues[1], row: 0, column: 1, boxId: "review" },
+      ],
+    };
+    const board = await visit(page, data);
+    const tabs = board.locator(".tab");
+    await expect(tabs).toHaveCount(4);
+
+    // Each title's offset from its frame's reading-start edge, the corner and
+    // border it draws there, and the direction of its name.
+    const placement = () =>
+      tabs.evaluateAll((els) =>
+        els.map((tab) => {
+          const rtl = document.documentElement.dir === "rtl";
+          const frame = tab.parentElement.getBoundingClientRect();
+          const box = tab.getBoundingClientRect();
+          const style = getComputedStyle(tab);
+          return [
+            Math.round(rtl ? frame.right - box.right : box.left - frame.left),
+            style[rtl ? "borderTopRightRadius" : "borderTopLeftRadius"],
+            style[rtl ? "borderRightWidth" : "borderLeftWidth"],
+            getComputedStyle(tab.querySelector("bdi")).direction,
+          ];
+        }),
+      );
+
+    // A joined title at the divider starts beside it with a square corner.
+    // The left list draws that divider, so in RTL its title starts 1px inside.
+    const leftToRight = [
+      [0, "10px", "1px", "ltr"],
+      [0, "10px", "1px", "rtl"],
+      [0, "10px", "1px", "ltr"],
+      [0, "0px", "0px", "rtl"],
+    ];
+    const rightToLeft = [
+      [0, "10px", "1px", "ltr"],
+      [0, "10px", "1px", "rtl"],
+      [1, "0px", "0px", "ltr"],
+      [0, "10px", "1px", "rtl"],
+    ];
+    for (const [locale, expected] of [
+      ["ko", leftToRight],
+      ["ar", rightToLeft],
+      ["en", leftToRight],
+    ]) {
+      await setPageDisplayLocale(page, locale);
+      await expect.poll(placement).toEqual(expected);
+      for (const tab of [tabs.first(), tabs.last()])
+        expect(await tab.locator("bdi").evaluate(truncatedAtEnd)).toBe(true);
+    }
+    await captureReviewScreenshot(page, info, "titles-rtl");
   },
 );

@@ -630,6 +630,11 @@ changes update the outlines, fit bounds and minimap without rerouting edges.
 Selecting a box from its title, the popover or an issue detail fits that
 outline. A link to an empty box reveals its row in the popover.
 
+The canvas keeps left-to-right coordinates for scrolling, positions and
+joined runs. Boxes, lists and cards on it follow the interface direction.
+Box and list titles sit in the top corner where reading starts, and each
+title, name and label keeps its own direction.
+
 The board page stores the minimap choice separately so scrolling in another
 window cannot change it. The graph passes measured cards, list rows,
 box outlines and routed paths to its `caffold-board-minimap`. The minimap fits
