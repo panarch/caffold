@@ -10,6 +10,7 @@ import {
   installEventSourceMock,
   mockAgentModels,
 } from "../support/task-fixtures.js";
+import { textReach } from "../support/text-reach.js";
 
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
@@ -214,6 +215,10 @@ test("limits terminal command output activation to View output", { tag: "@all-vi
       });
       expect(target.actionHeight).toBeGreaterThanOrEqual(target.targetFloor);
       expect(target.actionHeight).toBeLessThanOrEqual(target.rowHeight);
+      // Its box reaches past the text on both sides.
+      const reach = await textReach(entry.action);
+      expect(reach.left).toBeCloseTo(reach.reach, 1);
+      expect(reach.right).toBeCloseTo(reach.reach, 1);
     }
 
     for (const entry of [surface.completed, surface.failed]) {

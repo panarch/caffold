@@ -8,6 +8,8 @@ details {
   color: var(--muted);
 }
 
+/* The summary's box reaches past its text on both sides without moving it, so
+   a press and its highlight cover the space beside the label too. */
 details > summary {
   position: relative;
   isolation: isolate;
@@ -15,7 +17,8 @@ details > summary {
   align-items: center;
   gap: 0.5625rem;
   min-height: var(--interface-compact-control-size);
-  padding: 0 0 0.125rem;
+  margin-inline: calc(0rem - var(--interface-space-3));
+  padding: 0 var(--interface-space-3) 0.125rem;
   font-size: var(--interface-meta-font-size);
   line-height: var(--interface-line-height);
   cursor: pointer;
@@ -33,8 +36,7 @@ details > summary:focus-visible {
 
 details > summary:focus-visible::before {
   position: absolute;
-  inset: calc(0rem - var(--interface-space-1))
-    calc(0rem - var(--interface-space-3));
+  inset: calc(0rem - var(--interface-space-1)) 0;
   z-index: -1;
   border-radius: 4px;
   background: var(--control-hover-bg);
@@ -44,8 +46,7 @@ details > summary:focus-visible::before {
 @media (hover: hover) {
   details > summary:hover::before {
     position: absolute;
-    inset: calc(0rem - var(--interface-space-1))
-      calc(0rem - var(--interface-space-3));
+    inset: calc(0rem - var(--interface-space-1)) 0;
     z-index: -1;
     border-radius: 4px;
     background: var(--control-hover-bg);

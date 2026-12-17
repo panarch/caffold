@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { activateActionHint } from "../support/action-hints.js";
+import {
+  activateActionHint,
+  enterActionHints,
+} from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
 import { waitForDialogMotion } from "../support/dialog-frame.js";
 import {
@@ -10,6 +13,7 @@ import {
   installEventSourceMock,
   mockAgentModels,
 } from "../support/task-fixtures.js";
+import { textReach } from "../support/text-reach.js";
 
 const taskId = "thread_agent_message";
 const senderId = "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d93";
@@ -120,6 +124,10 @@ test("a message an agent sent is outlined and says so before its time", { tag: "
   });
   expect(label).toMatchObject({ beforeTime: true, sameLine: true });
   expect(label.height).toBeCloseTo(label.control, 1);
+  // Its box reaches past its text on both sides.
+  const reach = await textReach(sentBy);
+  expect(reach.left).toBeCloseTo(reach.reach, 1);
+  expect(reach.right).toBeCloseTo(reach.reach, 1);
   await captureReviewScreenshot(page, testInfo, "agent-message-conversation");
 
   const time = await agent.locator("time").textContent();
@@ -563,9 +571,21 @@ test("a turn that only acknowledged a Task's notice folds into one row that open
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await captureReviewScreenshot(page, testInfo, "acknowledged-turn-folded");
 
-  // A click anywhere on the row opens it, here on its time.
-  const box = await row.boundingBox();
-  await row.click({ position: { x: box.width - 2, y: box.height / 2 } });
+  // The toggle is the row: it holds the label and the time, which stay at the
+  // conversation's edge while its box reaches past them on both sides.
+  await expect(toggle.locator(".task-acknowledged-turn-title")).toHaveCount(1);
+  await expect(toggle.locator("time")).toHaveCount(1);
+  const reach = await textReach(toggle);
+  const listLeft = await row.evaluate(
+    (element) => element.parentElement.getBoundingClientRect().left,
+  );
+  expect(reach.shownLeft).toBeCloseTo(listLeft, 1);
+  expect(reach.left).toBeCloseTo(reach.reach, 1);
+  expect(reach.right).toBeCloseTo(reach.reach, 1);
+
+  // A click anywhere on the row opens it, here just past its time.
+  const box = await toggle.boundingBox();
+  await toggle.click({ position: { x: box.width - 2, y: box.height / 2 } });
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   expect(await followingRows(row, 3)).toEqual([
     "turn-2:notice",
@@ -780,6 +800,20 @@ test("a folded row reads in the display language and opens from Action Hints", {
   const toggle = page
     .locator(".task-acknowledged-turn")
     .getByRole("button", { name: "Caffold 예약 요청" });
+  // The row starts with its chevron, so the badge covers the chevron and
+  // leaves the label clear.
+  const hintDialog = await enterActionHints(page);
+  const [badgeBox, chevronBox] = await Promise.all([
+    hintDialog.getByLabel("펼치기 Caffold 예약 요청").boundingBox(),
+    toggle.locator(".task-acknowledged-turn-chevron").boundingBox(),
+  ]);
+  const center = (box) => [box.x + box.width / 2, box.y + box.height / 2];
+  const [badgeX, badgeY] = center(badgeBox);
+  const [chevronX, chevronY] = center(chevronBox);
+  expect(Math.abs(badgeX - chevronX)).toBeLessThanOrEqual(1);
+  expect(Math.abs(badgeY - chevronY)).toBeLessThanOrEqual(1);
+  await page.keyboard.press("Escape");
+
   await activateActionHint(page, "펼치기 Caffold 예약 요청");
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await activateActionHint(page, "접기 Caffold 예약 요청");

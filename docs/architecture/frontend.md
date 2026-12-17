@@ -1738,7 +1738,12 @@ viewport for placement. Conversation pads its scroller from those values and is
 the `task-conversation` container its rows read inside that padding: a user
 message takes up to 92% of its row at 840px and narrower, and at 600px command
 and tool-call summaries leave out their metadata and the working row takes two
-lines. The Composer's form is the `task-composer` container for its tools row,
+lines. An acknowledged turn's row, the Work Details summary, View output, View
+details, and a prompt header's button that opens Agent Message keep their text
+where it sits and reach `--interface-space-3` past it on both sides, so a press
+and its highlight cover the space beside the text. The scroller's padding, a
+row's own padding, and the space before a header's Copy hold that reach. The
+Composer's form is the `task-composer` container for its tools row,
 and the turn options measure the room their owner gives them, the
 `turn-options` container, to show only the approval-mode shield where the row
 has 20rem or less, in a Composer and in the dialogs that offer them alike.
@@ -1916,16 +1921,17 @@ carries a `task-prompt`, a `schedule-prompt`, or a completed `task-turn-event`
 and is not a progress message, and it holds no pending approval, generated
 picture, or failure. Live events and reloaded history carry each of these, so
 both fold the same turns. The entry keeps the entries the turn would otherwise
-show. Conversation draws it as one row: a toggle covering the row, a title cut
+show. Conversation draws it as one row, a toggle holding a chevron, a title cut
 short to fit, and the prompt's time. The title is the label the prompt's
 message header carries, Task update from Caffold, Caffold scheduled prompt, or
 Sent by an agent, without the sender's name or the message; the opened turn
-shows them as an unfolded one does. The toggle's name and Hint label carry that
-title. A row that follows another such row drops the entry gap, so folded rows
-stack by their own height. Opening the row draws the turn's entries after it as
-siblings, and Conversation remembers the opened rows by entry identity and
-holds the toggle in place as it opens or closes. A reading anchor on one of
-those entries falls on the row once the turn folds.
+shows them as an unfolded one does. The toggle's name reads that title and the
+time, and its Hint label carries the title. A row that follows another such
+row drops the entry gap, so folded rows stack by their own height. Opening the
+row draws the turn's entries after it as siblings, and Conversation remembers
+the opened rows by entry identity and holds the toggle in place as it opens or
+closes. A reading anchor on one of those entries falls on the row once the turn
+folds.
 
 Markdown draws an agent message, a reasoning summary, or a prompt an agent sent
 from its text with Words, the `@pierre/words` Markdown renderer, a pinned

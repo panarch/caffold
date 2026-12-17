@@ -215,6 +215,7 @@ export class CaffoldConversation extends CaffoldElement {
   );
   // Each entry's parts, by what they are and the entry's identity.
   private readonly parts = new DrawnRefs<Element>(this);
+  private readonly acknowledgedChevrons = new DrawnRefs<HTMLElement>(this);
   private readonly approvals = new DrawnRefs<CaffoldApproval>(this);
   private readonly hints: ActionHints = new ActionHints(this, {
     clipRoots: () => [this, this.scrollerElement.value, this.history.value],
@@ -834,20 +835,27 @@ export class CaffoldConversation extends CaffoldElement {
               id: `acknowledged-turn:${encodeURIComponent(entry.identity)}`,
               label: `${message(open ? copy.collapse : copy.expand)} ${title}`,
               action: ACTION_HINT_ACTION.DISCLOSURE_TOGGLE,
+              anchor: () => this.acknowledgedChevrons.get(entry.identity),
+              badgeAt: "center",
             })}
             type="button"
             class="task-acknowledged-turn-toggle"
             aria-expanded=${open ? "true" : "false"}
-            aria-label=${title}
             data-acknowledged-turn=${entry.identity}
             @click=${this.toggleAcknowledgedTurn}
-          >${inlineIcon(
-            open ? "ChevronDown" : "ChevronRight",
-            "",
-            "task-acknowledged-turn-chevron",
-          )}</button>
-          <span class="task-acknowledged-turn-title">${title}</span>
-          ${observedTime(entry.prompt.time)}
+          >
+            <span
+              ${drawn(this.acknowledgedChevrons.of(entry.identity))}
+              class="task-acknowledged-turn-chevron"
+              aria-hidden="true"
+            >${inlineIcon(
+              open ? "ChevronDown" : "ChevronRight",
+              "",
+              "task-acknowledged-turn-chevron-icon",
+            )}</span>
+            <span class="task-acknowledged-turn-title">${title}</span>
+            ${observedTime(entry.prompt.time)}
+          </button>
         </li>`;
       }
     }

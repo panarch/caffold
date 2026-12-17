@@ -13,6 +13,7 @@ import {
   installEventSourceMock,
   mockAgentModels,
 } from "../support/task-fixtures.js";
+import { textReach } from "../support/text-reach.js";
 import { OTHER_WORK, TOOL_CALLS } from "../support/tool-call-fixture.js";
 
 const taskId = "thread_tool_call";
@@ -66,6 +67,12 @@ test("a tool call is one line that measures as a finished command's", { tag: "@a
     commandRow.label,
     1,
   );
+  // View details reaches past its text on both sides, as View output does.
+  const reach = await textReach(
+    rows.nth(0).getByRole("button", { name: "View details" }),
+  );
+  expect(reach.left).toBeCloseTo(reach.reach, 1);
+  expect(reach.right).toBeCloseTo(reach.reach, 1);
 
   const codex = rows.nth(0);
   await expect(codex.locator(".task-tool-call-summary-status")).toHaveText("Completed");

@@ -6,6 +6,7 @@ import {
 import { installBrowserDefaults } from "../support/browser-defaults.js";
 import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
 import { captureReviewScreenshot } from "../support/task-fixtures.js";
+import { textReach } from "../support/text-reach.js";
 
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
@@ -74,6 +75,13 @@ test("owns disclosure presentation and preserves its identity across canonical u
   await expect
     .poll(() => chevronCenterDelta(".task-work-details-chevron-collapsed"))
     .toBeLessThanOrEqual(1);
+  // The label stays at the owner's edge while the summary's box reaches past
+  // the label and count on both sides.
+  const reach = await textReach(summary);
+  const ownerLeft = (await owner.boundingBox()).x;
+  expect(reach.shownLeft).toBeCloseTo(ownerLeft, 1);
+  expect(reach.left).toBeCloseTo(reach.reach, 1);
+  expect(reach.right).toBeCloseTo(reach.reach, 1);
   await summary.scrollIntoViewIfNeeded();
   await page.evaluate(() => new Promise((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(resolve))
