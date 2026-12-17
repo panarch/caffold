@@ -95,6 +95,11 @@ turn. The answer comes from the live report, before any merge with history.
 When the current observation has no final answer, the notice carries the status
 alone.
 
+For both Tasks and Bots, a successful turn whose final answer is exactly
+`[ACK]` after trimming outer whitespace skips the completion notice
+regardless of who sent the inputs. The runtime compares the answer before
+building the notification preview. Progress messages do not count.
+
 The native driver identifies the final message before it reports the turn
 end. Claude uses the live message ID on its normal message stop together with
 the successful result. Grok uses the current turn's last contiguous assistant

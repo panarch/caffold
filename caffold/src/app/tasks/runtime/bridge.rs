@@ -218,18 +218,23 @@ impl TaskRuntime {
 
     fn deliver_terminal_push(&self, task: &str, turn: &TurnState, completed_answer: Option<&str>) {
         let muted = self.completion_push_mutes.take(task, &turn.id);
-        if muted && turn.status == TurnStatus::Completed {
+        let acknowledged = completed_answer.map(str::trim) == Some("[ACK]");
+
+        if turn.status == TurnStatus::Completed && (muted || acknowledged) {
             return;
         }
+
         let Some(push) = self.push.as_ref() else {
             return;
         };
+
         let status = match turn.status {
             TurnStatus::Completed => push::TerminalPushStatus::Completed,
             TurnStatus::Failed => push::TerminalPushStatus::Failed,
             TurnStatus::Interrupted => push::TerminalPushStatus::Interrupted,
             TurnStatus::InProgress => return,
         };
+
         let queued = push.notify_terminal(task, &turn.id, status, completed_answer);
         eprintln!("Web Push terminal delivery queued for {queued} active installation(s)");
     }
@@ -494,6 +499,18 @@ mod tests {
             .unwrap()
             .unwrap();
         let held = runtime.sessions.reserve_mutation("second").await;
+
+        // An acknowledgement still reaches both subscribers.
+        let answer = codex_report(
+            "item/completed",
+            json!({
+                "threadId": "worker", "turnId": "turn-active",
+                "item": {"id": "answer", "type": "agentMessage", "phase": "final_answer", "text": "[ACK]"}
+            }),
+        )
+        .await;
+        runtime.handle_session_event(1, answer).await;
+
         let completed = codex_report(
             "turn/completed",
             json!({
@@ -937,6 +954,103 @@ mod tests {
         assert_eq!(payload["status"], "interrupted");
         assert!(!runtime.completion_push_mutes.take(task, "stopped"));
         assert!(deliveries.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn only_an_exact_acknowledgement_mutes_a_successful_task_completion() {
+        let store = TaskStore::memory().unwrap();
+        let task = ManagedTask::new("worker", RunBy::Codex, None, None, None);
+        store.claim(task, 1).unwrap();
+        store
+            .upsert_push_installation(subscribed_installation(), 1)
+            .unwrap();
+
+        let (push, mut deliveries) = PushService::test_channel(store.clone());
+        let runtime = test_runtime_with_store(TaskEvents::default(), store).with_push_service(push);
+
+        for (status, answer, expect_push) in [
+            ("completed", Some(" \n[ACK]\t"), false),
+            ("completed", Some("**[ACK]**"), true),
+            ("completed", Some("Done [ACK]"), true),
+            ("completed", Some("[ack]"), true),
+            ("completed", None, true),
+            ("failed", Some("[ACK]"), true),
+            ("interrupted", Some("[ACK]"), true),
+        ] {
+            let ended = codex_report(
+                "turn/completed",
+                json!({"threadId": "worker", "turn": {"id": "turn", "status": status}}),
+            )
+            .await;
+
+            runtime.handle_terminal_push(&ended, true, answer).await;
+
+            assert_eq!(
+                deliveries.try_recv().is_ok(),
+                expect_push,
+                "{status} {answer:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_bot_skips_a_final_acknowledgement_even_when_a_person_wrote() {
+        for (phase, expect_push) in [("final_answer", false), ("commentary", true)] {
+            let store = TaskStore::memory().unwrap();
+            let bot = ManagedTask::new("pm", RunBy::Codex, None, None, None);
+            store.claim(bot, 1).unwrap();
+            store
+                .transaction(|tables| tables.insert_bot("coordinator", "pm"))
+                .unwrap();
+            store
+                .upsert_push_installation(subscribed_installation(), 1)
+                .unwrap();
+
+            let (push, mut deliveries) = PushService::test_channel(store.clone());
+            let runtime =
+                test_runtime_with_store(TaskEvents::default(), store).with_push_service(push);
+
+            let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+                "thread/resume",
+                active_codex_resume("pm"),
+            )]);
+            let _viewer = runtime
+                .sessions
+                .acquire_viewer(&client.driver(), 1, "pm")
+                .await
+                .unwrap();
+
+            for item in [
+                json!({
+                    "id": "question", "type": "userMessage",
+                    "content": [{"type": "text", "text": "Did you get this?"}]
+                }),
+                json!({"id": "reply", "type": "agentMessage", "phase": phase, "text": "[ACK]"}),
+            ] {
+                let event = codex_report(
+                    "item/completed",
+                    json!({"threadId": "pm", "turnId": "turn-active", "item": item}),
+                )
+                .await;
+                runtime.handle_session_event(1, event).await;
+            }
+
+            let ended = codex_report(
+                "turn/completed",
+                json!({"threadId": "pm", "turn": {"id": "turn-active", "status": "completed"}}),
+            )
+            .await;
+            runtime.handle_session_event(1, ended).await;
+
+            assert_eq!(deliveries.try_recv().is_ok(), expect_push, "{phase}");
+
+            let history = runtime.events.for_thread("pm");
+            let reply = history
+                .iter()
+                .find(|event| event.event_type == "assistant_message")
+                .unwrap();
+            assert_eq!(reply.payload.as_ref().unwrap()["text"], "[ACK]");
+        }
     }
 
     #[tokio::test]
