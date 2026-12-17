@@ -216,49 +216,40 @@
   max-width: 100%;
 }
 
-/* An acknowledged turn reads like a Work details summary, and its toggle
-   covers the whole row. */
+/* An acknowledged turn reads like a Work details summary: its toggle is the
+   row, reaching past the text as far as the summary does. */
 .task-acknowledged-turn {
+  display: flex;
+  justify-self: start;
+  max-width: min(100%, 850px);
+}
+
+.task-acknowledged-turn-toggle {
   position: relative;
   isolation: isolate;
   display: flex;
   align-items: center;
   gap: 0.5625rem;
-  justify-self: start;
-  max-width: min(100%, 850px);
+  min-width: 0;
   min-height: var(--interface-compact-control-size);
+  margin-inline: calc(0rem - var(--interface-space-3));
+  padding: 0 var(--interface-space-3);
+  border: 0;
+  background: none;
   color: var(--muted);
   font-size: var(--interface-meta-font-size);
   line-height: var(--interface-line-height);
-}
-
-.task-acknowledged-turn-toggle {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
+  text-align: start;
   cursor: pointer;
-}
-
-.task-acknowledged-turn-toggle::after {
-  position: absolute;
-  inset: 0;
-  content: "";
 }
 
 .task-acknowledged-turn-toggle:focus-visible {
   outline: none;
 }
 
-.task-acknowledged-turn:has(
-  > .task-acknowledged-turn-toggle:focus-visible
-)::before {
+.task-acknowledged-turn-toggle:focus-visible::before {
   position: absolute;
-  inset: calc(0rem - var(--interface-space-1))
-    calc(0rem - var(--interface-space-3));
+  inset: calc(0rem - var(--interface-space-1)) 0;
   z-index: -1;
   border-radius: 4px;
   background: var(--control-hover-bg);
@@ -266,10 +257,9 @@
 }
 
 @media (hover: hover) {
-  .task-acknowledged-turn:hover::before {
+  .task-acknowledged-turn-toggle:hover::before {
     position: absolute;
-    inset: calc(0rem - var(--interface-space-1))
-      calc(0rem - var(--interface-space-3));
+    inset: calc(0rem - var(--interface-space-1)) 0;
     z-index: -1;
     border-radius: 4px;
     background: var(--control-hover-bg);
@@ -278,6 +268,12 @@
 }
 
 .task-acknowledged-turn-chevron {
+  flex: none;
+  width: var(--interface-icon-small-size);
+  height: var(--interface-icon-small-size);
+}
+
+.task-acknowledged-turn-chevron-icon {
   display: block;
   width: var(--interface-icon-small-size);
   height: var(--interface-icon-small-size);
@@ -291,7 +287,7 @@
   white-space: nowrap;
 }
 
-.task-acknowledged-turn > time {
+.task-acknowledged-turn-toggle > time {
   flex: none;
 }
 

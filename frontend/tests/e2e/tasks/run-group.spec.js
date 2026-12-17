@@ -138,10 +138,11 @@ test("the empty thinking around commands folds in as rows as tall as a command",
   expect(
     await card.evaluate((element) => {
       const row = element.shadowRoot.querySelector(".task-command-summary");
-      const action = row.querySelector(".task-command-summary-action");
+      const text = document.createRange();
+      text.selectNodeContents(row.querySelector(".task-command-summary-action"));
       return row.getBoundingClientRect().right -
         parseFloat(getComputedStyle(row).paddingRight) -
-        action.getBoundingClientRect().right;
+        text.getBoundingClientRect().right;
     }),
   ).toBeCloseTo(0, 1);
 
@@ -186,10 +187,16 @@ test("the empty thinking around commands folds in as rows as tall as a command",
     ))]
   );
   expect(heights).toHaveLength(1);
-  // Every row ends at the same right edge, View output and time alike.
+  // Every row's text ends at the same right edge, View output and time alike.
   const rightEdges = await group
     .locator(".task-command-summary-action, .task-run-group-thinking-row > time")
-    .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().right));
+    .evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const text = document.createRange();
+        text.selectNodeContents(node);
+        return text.getBoundingClientRect().right;
+      }),
+    );
   expect(Math.max(...rightEdges) - Math.min(...rightEdges)).toBeLessThan(0.5);
   await expectNothingClipped(group);
   await captureReviewScreenshot(page, testInfo, "command-group-thinking");

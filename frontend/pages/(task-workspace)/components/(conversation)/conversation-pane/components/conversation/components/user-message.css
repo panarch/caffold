@@ -43,12 +43,15 @@
   margin-inline-start: var(--interface-space-4);
 }
 
-/* As tall as any control to press, without making the header line taller. */
+/* As tall as any control to press, and reaching past its text on both sides,
+   without making the header line taller or moving the text. Its text stays
+   0.4375rem before Copy. */
 .task-user-message-sent-by-agent {
   height: var(--interface-control-size);
   margin-block: calc((1lh - var(--interface-control-size)) / 2);
-  margin-inline-end: 0.4375rem;
-  padding: 0;
+  margin-inline: calc(0rem - var(--interface-space-3))
+    calc(0.4375rem - var(--interface-space-3));
+  padding: 0 var(--interface-space-3);
   border: 0;
   border-radius: 4px;
   background: transparent;

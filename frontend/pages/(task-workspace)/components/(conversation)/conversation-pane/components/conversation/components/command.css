@@ -72,12 +72,13 @@
 }
 
 /* The last column even when the row has no duration to show, so every
-   View output ends at the row's edge. */
+   View output ends at the row's edge. Its box reaches past the text on both
+   sides, into the row's padding, without moving it. */
 .task-command-summary-action {
   grid-column: -2 / -1;
   height: var(--interface-control-size);
-  margin-block: -0.4375rem;
-  padding: 0;
+  margin: -0.4375rem calc(0rem - var(--interface-space-3));
+  padding: 0 var(--interface-space-3);
   border: 0;
   border-radius: 4px;
   background: transparent;
