@@ -3,7 +3,7 @@ use crate::agent::{Conversation, TurnState};
 use crate::app::error::ApiError;
 use crate::app::tasks::{
     active_list::{self, ActiveTask},
-    board, bots,
+    board, bot_path, bots,
     presence::active_record,
     projection::{apply_turn_states_projection, task_record_from_conversation},
     runtime::TaskRuntime,
@@ -60,14 +60,12 @@ impl TaskRuntime {
         {
             return Err(unknown_section());
         }
-        let query = query.map(|text| text.to_lowercase());
+        let matches_name = name_filter(query);
         rows.retain(|row| {
             section_id
                 .as_deref()
                 .is_none_or(|id| row.section_id() == Some(id))
-                && query
-                    .as_ref()
-                    .is_none_or(|text| row.display_name.to_lowercase().contains(text))
+                && matches_name(&row.display_name)
         });
         let mut codex_threads = HashMap::new();
         if rows.iter().any(|row| matches!(row.run_by, RunBy::Codex)) {
@@ -100,6 +98,28 @@ impl TaskRuntime {
             tasks.push(summary(&row, section, &observed));
         }
         Ok(json!({"tasks":tasks}))
+    }
+
+    pub(super) async fn management_bots(&self, query: Option<String>) -> Result<Value, ApiError> {
+        let store = self.task_store.clone();
+        let rows = tokio::task::spawn_blocking(move || store.read(bots::registered))
+            .await
+            .map_err(internal)?
+            .map_err(internal)?;
+
+        let matches_name = name_filter(query);
+        let bots = rows
+            .into_iter()
+            .filter(|(_, row)| matches_name(&row.display_name))
+            .map(|(id, row)| {
+                json!({
+                    "name": row.display_name,
+                    "botId": id,
+                    "botPath": bot_path(&id),
+                })
+            })
+            .collect::<Vec<_>>();
+        Ok(json!({"bots": bots}))
     }
 
     pub(super) async fn management_task(&self, id: &str) -> Result<Value, ApiError> {
@@ -192,6 +212,15 @@ impl TaskRuntime {
         body["latestTurnStatus"] = json!(record.and_then(|r| r.latest_turn_status));
         body["linkedIssues"] = json!(linked_issues);
         Ok(body)
+    }
+}
+
+fn name_filter(query: Option<String>) -> impl Fn(&str) -> bool {
+    let query = query.map(|text| text.to_lowercase());
+    move |name| {
+        query
+            .as_ref()
+            .is_none_or(|text| name.to_lowercase().contains(text))
     }
 }
 
@@ -319,6 +348,22 @@ mod tests {
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].0, "thread/list");
         assert!(state.task_sessions.snapshot("worker").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn list_bots_distinguishes_an_empty_host_from_a_broken_registration() {
+        let store = TaskStore::memory().unwrap();
+        let runtime = test_runtime(store.clone());
+        assert_eq!(
+            runtime.management_bots(None).await.unwrap(),
+            json!({"bots":[]})
+        );
+
+        store
+            .transaction(|tables| tables.insert_bot("pm", "missing"))
+            .unwrap();
+        let error = runtime.management_bots(None).await.unwrap_err();
+        assert!(matches!(error, ApiError::Internal(_)));
     }
 
     #[tokio::test]

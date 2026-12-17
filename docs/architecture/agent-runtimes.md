@@ -1166,6 +1166,7 @@ Task tools reject a Bot's underlying conversation ID.
 | --- | --- | --- |
 | `list_sections` | None | Registered Section IDs, names, logical paths and directory status, including empty Sections. |
 | `list_tasks` | Optional `sectionId`, title substring `query` and (Bots only) boolean `subscribedOnly` | Active Task IDs, titles, Section membership, observed status, recency and Task links. Pinned Tasks keep their Section. |
+| `list_bots` | Omit `query` for all Bots on this host or supply a case-insensitive name substring | The `bots` array follows Bot List order. Each entry contains only `name`, `botId` and `botPath`. Bots with the same name have distinct IDs and paths. Lookup sends no messages. |
 | `get_task` | Optional `taskId`, defaults to the caller | Task summary, workspace, saved agent settings, active turn and latest observed turn status. Dormant Tasks can have unknown state. `linkedIssues` lists the open issues on any Bot's board that link this Task, each with `botId`, `issueId`, `title` and `path`. |
 | `list_agent_options` | Optional `provider`, `model`, and either `sectionId` or `taskId` | With no arguments, agent installations. With a selection, models, efforts, speeds and the Composer's permission modes for the target workspace and model. |
 | `create_task` | `sectionId`, optional `title`, `provider`, `model`, `effort`, `speed`, `permissionMode` | A new, empty Task and its applied selection. The Section's settings supply defaults. With no Section selection, the caller's agent and model are preferred. |
@@ -1278,7 +1279,8 @@ The bound Bot owns one board, and only its session changes it. Changes and
 `list_closed_issues` take no owner argument and act on the caller's own board.
 `get_board` and `get_issues` read the board of the registered Bot named by
 `botId`, with the same response its owner receives. Regular Tasks receive
-only these two reads and can find the Bot through `get_task`'s `linkedIssues`.
+only these two board reads. They can find a Bot by name with `list_bots` or
+through `get_task`'s `linkedIssues`.
 Reading a board sends no notifications and starts no turns. Read the board
 before choosing cells or making connections. A link to a regular Task leaves its
 [subscription](#bot-subscriptions-to-tasks) unchanged. Board changes update

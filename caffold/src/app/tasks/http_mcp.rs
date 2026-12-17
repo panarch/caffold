@@ -2129,6 +2129,85 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn list_bots_finds_every_match_for_an_unlinked_task_or_bot_without_delivery() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(Vec::new());
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        let store = state.task_store;
+        store
+            .transaction(|tables| {
+                let worker = ManagedTask::new("worker", RunBy::Codex, None, None, None);
+                tables.insert_managed_task(&worker)?;
+                for (id, session, name) in [
+                    ("a", "first", "📌 개발 PM"),
+                    ("b", "second", "📌 개발 PM"),
+                    ("c", "third", "검토 PM"),
+                ] {
+                    let mut bot = ManagedTask::new(session, RunBy::Codex, None, None, None);
+                    bot.display_name = name.into();
+                    bot.codex_cwd = Some(format!("/private/{session}"));
+                    tables.insert_managed_task(&bot)?;
+                    tables.insert_bot(id, session)?;
+                }
+                Ok(())
+            })
+            .unwrap();
+        store
+            .upsert_push_installation(subscribed_installation(), 1)
+            .unwrap();
+        let (push, mut deliveries) = PushService::test_channel(store);
+        let host = memory_host("http://127.0.0.1:5177".into());
+        host.bindings.bots.register("third");
+        host.attach_runtime(state.task_runtime.with_push_service(push));
+
+        let first = json!({"name":"📌 개발 PM","botId":"a","botPath":"/bots/a"});
+        let second = json!({"name":"📌 개발 PM","botId":"b","botPath":"/bots/b"});
+        let third = json!({"name":"검토 PM","botId":"c","botPath":"/bots/c"});
+        for caller in ["worker", "third"] {
+            let session = bind_thread(&host, caller).await;
+            let list = async |query: Option<&str>| {
+                let mut params = json!({"name":"list_bots"});
+                if let Some(query) = query {
+                    params["arguments"] = json!({"query":query});
+                }
+                let request = json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":params});
+                let response = response_json(bound_request(&host, &session, request).await).await;
+                assert_eq!(response["result"]["isError"], false, "{response}");
+                let text = response["result"]["content"][0]["text"].as_str().unwrap();
+                serde_json::from_str::<Value>(text).unwrap()
+            };
+
+            assert_eq!(list(None).await, json!({"bots":[third, second, first]}));
+            assert_eq!(
+                list(Some("pM")).await,
+                json!({"bots":[third, second, first]})
+            );
+            for query in ["  개발 pM ", "개발", "📌"] {
+                assert_eq!(list(Some(query)).await, json!({"bots":[second, first]}));
+            }
+            assert_eq!(list(Some("검")).await, json!({"bots":[third]}));
+            assert_eq!(list(Some("first")).await, json!({"bots":[]}));
+            assert_eq!(list(Some("a")).await, json!({"bots":[]}));
+
+            let invalid = json!({"jsonrpc":"2.0","id":5,"method":"tools/call",
+                "params":{"name":"list_bots","arguments":{"subscribedOnly":true}}});
+            let response = response_json(bound_request(&host, &session, invalid).await).await;
+            assert_eq!(response["result"]["isError"], true);
+            assert_eq!(
+                response["result"]["content"][0]["text"],
+                "list_bots does not accept subscribedOnly."
+            );
+        }
+
+        assert!(client.mock_requests().await.is_empty());
+        assert!(deliveries.try_recv().is_err());
+        for id in ["worker", "first", "second", "third"] {
+            assert!(state.task_sessions.snapshot(id).await.is_none());
+        }
+    }
+
+    #[tokio::test]
     async fn notify_user_addresses_only_the_bound_task_or_bot() {
         let root = tempfile::tempdir().unwrap();
         let client = CodexThreadClient::mock(Vec::new());

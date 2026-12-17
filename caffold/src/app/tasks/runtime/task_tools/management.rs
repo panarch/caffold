@@ -73,6 +73,7 @@ impl TaskRuntime {
                 };
                 self.management_tasks(section_id, query, subscriber).await
             }
+            TaskManagementCall::ListBots { query } => self.management_bots(query).await,
             TaskManagementCall::GetTask { task_id } => {
                 if task_id.is_none()
                     && bots::is_bot(&self.task_store, caller)

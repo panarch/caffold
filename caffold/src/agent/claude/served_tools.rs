@@ -379,6 +379,23 @@ mod tests {
     }
 
     #[test]
+    fn list_bots_routes_both_claude_roles_to_the_same_lookup() {
+        let request = json!({"params":{"name":"list_bots","arguments":{"query":"PM"}}});
+        for role in [ConversationRole::Task, ConversationRole::Bot] {
+            let ask = tool_ask_for(role, &request, "lookup", &json!(1)).unwrap();
+            let AskedTool::ManageTask(call) = ask.asked else {
+                panic!("expected a bot lookup");
+            };
+            assert_eq!(
+                *call,
+                TaskManagementCall::ListBots {
+                    query: Some("PM".into())
+                }
+            );
+        }
+    }
+
+    #[test]
     fn only_a_bot_can_schedule_through_claude() {
         for (name, arguments) in [
             (
