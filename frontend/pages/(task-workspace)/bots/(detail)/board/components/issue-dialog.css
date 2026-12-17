@@ -85,7 +85,8 @@ button.membership {
   color: var(--control-fg);
   flex: none;
 }
-section {
+section,
+section + caffold-markdown-preview {
   border-top: 1px solid var(--border-subtle);
   padding-top: var(--interface-space-6);
 }
