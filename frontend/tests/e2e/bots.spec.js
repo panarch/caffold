@@ -10,6 +10,7 @@ import { waitForDialogMotion } from "./support/dialog-frame.js";
 import { setPageDisplayLocale } from "./support/display-locale.js";
 import { formDialog, formDialogWindow } from "./support/form-dialog.js";
 import { installBrowserDefaults, mockTaskStoreStatus } from "./support/browser-defaults.js";
+import { pinnedBand } from "./support/pinned-band.js";
 import {
   AGENT_MODELS_FIXTURE,
   captureReviewScreenshot,
@@ -674,6 +675,57 @@ test("the subscribed Tasks can retry their own channel and scroll a long list", 
   await expect(popup.locator("section > button")).toHaveCount(tasks.length);
   await header.getByRole("heading", { name: task.title }).click();
   await expect(popup).toBeHidden();
+});
+
+test("the subscribed Tasks heading stays put as rows scroll under it, clear of Tab and hints", { tag: ["@server-steady", "@webkit"] }, async ({ page, browserName }) => {
+  const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  await setPageDisplayLocale(page, "ko");
+  const list = subscriptions();
+  const tasks = list.sections[1].tasks;
+  for (let i = 1; i <= 20; i++) {
+    tasks.push({ ...tasks[0], taskId: "older-" + i, title: `이전 검토 ${i}` });
+  }
+  await publishSubscriptions(page, list);
+  const header = page.locator("caffold-bot-header");
+  const opener = header.locator('[popovertarget="tasks"]');
+  const popup = header.locator("#tasks");
+  const band = popup.locator(".heading");
+  const rows = popup.locator("section > button");
+  await opener.press("Enter");
+  await expect(rows).toHaveCount(25);
+  const rest = await pinnedBand(band);
+  expect(rest.covers).toBe(true);
+  await popup.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  expect(await pinnedBand(band)).toEqual(rest);
+
+  // Tab back to a row the heading partly covers brings it out below.
+  await popup.evaluate((el) => {
+    const bottom = el.querySelector(".heading").getBoundingClientRect().bottom;
+    const row = el.querySelectorAll("section > button")[6].getBoundingClientRect();
+    el.scrollTop += row.top - bottom + 10;
+  });
+  await rows.nth(7).focus();
+  await page.keyboard.press(`Shift+${tab}`);
+  await expect(rows.nth(6)).toBeFocused();
+  const heading = await band.boundingBox();
+  expect((await rows.nth(6).boundingBox()).y).toBeGreaterThan(heading.y + heading.height);
+
+  // A row with its middle behind the heading takes no hint.
+  await popup.evaluate((el) => {
+    const bottom = el.querySelector(".heading").getBoundingClientRect().bottom;
+    const row = el.querySelectorAll("section > button")[6].getBoundingClientRect();
+    el.scrollTop += row.top - bottom + row.height * 0.75;
+  });
+  await page.keyboard.press("f");
+  const hints = popoverActionHintDialog(page);
+  await expect(hints.getByRole("button", { name: / — 작업 열기: 이전 검토 3$/ })).toBeVisible();
+  await expect(hints.getByRole("button", { name: / — 작업 열기: 이전 검토 2$/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(hints).toBeHidden();
+  await expect(popup).toBeHidden();
+  await expect(opener).toBeFocused();
 });
 
 test("subscribed Tasks fit long RTL labels and maximum text size", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, info) => {
@@ -2329,6 +2381,54 @@ test(
     await expect(panel).toBeHidden();
   },
 );
+
+test("the Automation heading stays put as schedules scroll under it, clear of Tab and hints", {
+  tag: ["@server-steady", "@webkit"]
+}, async ({ page, browserName }) => {
+  const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  await publishSchedules(page, [1, 2, 3].flatMap((n) =>
+    schedules().map((row) => ({ ...row, scheduleId: `${row.scheduleId}-${n}`, name: `${row.name} ${n}` }))));
+  const automation = page.locator("caffold-bot-automation");
+  const opener = automation.locator('[popovertarget="automation"]');
+  const panel = automation.locator("#automation");
+  const band = panel.locator(".heading");
+  const rows = panel.locator(".schedule");
+  await opener.press("Enter");
+  await expect(rows).toHaveCount(12);
+  const rest = await pinnedBand(band);
+  expect(rest.covers).toBe(true);
+  await panel.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  expect(await pinnedBand(band)).toEqual(rest);
+
+  // Tab back to a schedule the heading partly covers brings it out below.
+  await panel.evaluate((el) => {
+    const bottom = el.querySelector(".heading").getBoundingClientRect().bottom;
+    const row = el.querySelectorAll(".schedule")[5].getBoundingClientRect();
+    el.scrollTop += row.top - bottom + 10;
+  });
+  await rows.nth(6).focus();
+  await page.keyboard.press(`Shift+${tab}`);
+  await expect(rows.nth(5)).toBeFocused();
+  const heading = await band.boundingBox();
+  expect((await rows.nth(5).boundingBox()).y).toBeGreaterThan(heading.y + heading.height);
+
+  // Run history, behind the heading, takes no hint.
+  await panel.evaluate((el) => {
+    const bottom = el.querySelector(".heading").getBoundingClientRect().bottom;
+    const history = el.querySelector(".history").getBoundingClientRect();
+    el.scrollTop += history.top + history.height / 2 - bottom + 5;
+  });
+  await page.keyboard.press("f");
+  const hints = popoverActionHintDialog(page);
+  await expect(hints.getByRole("button", { name: / — 서비스 상태 점검 1$/ })).toBeVisible();
+  await expect(hints.getByRole("button", { name: / — Run history$/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(hints).toBeHidden();
+  await expect(panel).toBeHidden();
+  await expect(opener).toBeFocused();
+});
 
 test("Action Hints reach Automation even with no schedules", {
   tag: ["@server-changes", "@webkit"]

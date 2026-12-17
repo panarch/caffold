@@ -63,6 +63,28 @@ h3 {
   font-size: var(--workspace-header-title-size);
   border-bottom: 1px solid var(--border);
 }
+/* The heading and the layer tabs stay over the rows that scroll. Sticky stops
+   inside the panel's 0.75rem padding, so they stick that much higher and fill
+   it, and scroll-padding keeps a row that Tab reaches below them. */
+h3,
+.layer-tabs {
+  position: sticky;
+  top: -0.75rem;
+  z-index: 1;
+  margin-top: -0.75rem;
+  padding-top: 0.75rem;
+  background: var(--surface);
+}
+#closed {
+  scroll-padding-top: calc(
+    0.75rem +
+    var(--workspace-header-title-size) *
+    var(--interface-line-height) +
+    var(--interface-space-4) +
+    1px +
+    var(--interface-space-3)
+  );
+}
 p {
   margin: var(--interface-space-4) 0;
   color: var(--muted);
@@ -71,6 +93,12 @@ p {
   box-sizing: border-box;
   width: min(18.75rem, calc(100vw - 1.5rem));
   container-type: inline-size;
+  scroll-padding-top: calc(
+    0.75rem +
+    var(--interface-compact-visual-size) +
+    var(--interface-space-5) +
+    var(--interface-space-3)
+  );
 }
 #layers caffold-segmented-control {
   width: 100%;

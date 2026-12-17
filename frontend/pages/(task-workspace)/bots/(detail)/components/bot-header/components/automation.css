@@ -8,6 +8,26 @@
   padding-inline: 0;
   font-size: var(--task-list-font-size);
   line-height: var(--interface-line-height);
+  scroll-padding-top: calc(
+    0.75rem +
+    var(--workspace-header-title-size) *
+    var(--interface-line-height) +
+    var(--interface-space-4) +
+    1px +
+    var(--interface-space-4)
+  );
+}
+/* The heading stays over the schedules that scroll, across the full width.
+   Sticky stops inside the popover's 0.75rem padding, so it sticks that much
+   higher and fills it, and scroll-padding keeps a row that Tab reaches as far
+   below it as the Schedules heading starts. */
+.heading {
+  position: sticky;
+  top: -0.75rem;
+  z-index: 1;
+  margin-top: -0.75rem;
+  padding-top: 0.75rem;
+  background: var(--surface);
 }
 h3,
 h4,
