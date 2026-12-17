@@ -578,6 +578,7 @@ test("a touch pinch follows the moving midpoint without opening the card", {
   await expect(board.getByRole("dialog")).toHaveCount(0);
   await captureReviewScreenshot(page, info, "pinch");
 
+  await expect(board.locator(".viewport")).toHaveCSS("scrollbar-width", "none");
   await touch("touchStart", [{ x, y }]);
   await touch("touchMove", [{ x: x - 60, y }]);
   await touch("touchEnd", []);
@@ -670,6 +671,7 @@ test("a trackpad pinch zooms the board under the pointer and ordinary wheel stil
   expect((await region.boundingBox()).width).toBeLessThan(mapWidth);
   await captureReviewScreenshot(page, info, "pinch");
 
+  await expect(board.locator(".viewport")).toHaveCSS("scrollbar-width", "auto");
   await page.mouse.move(x, y);
   await page.mouse.wheel(0, 60);
   await expect.poll(async () => (await card.boundingBox()).y).toBeLessThan(after.y - 10);
