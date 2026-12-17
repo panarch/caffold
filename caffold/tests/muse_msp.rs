@@ -2,8 +2,9 @@
 
 mod support;
 
+use reqwest::Client;
 use serde_json::{Value, json};
-use std::{fs, os::unix::net::UnixListener, time::Duration};
+use std::{fs, os::unix::net::UnixListener, path::PathBuf, time::Duration};
 use support::{Backend, TurnState};
 
 struct Peer {
@@ -48,28 +49,60 @@ impl Peer {
         })).await.unwrap()
     }
 
-    fn binding(&self, id: &str) -> Value {
-        let path = self
-            .app
-            .data_dir()
-            .join("muse-bindings")
-            .join(format!("{id}.json"));
-        serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
-    }
-
     fn set_tools_digest(&self, id: &str, digest: &str) {
-        let path = self
-            .app
-            .data_dir()
-            .join("muse-bindings")
-            .join(format!("{id}.json"));
-
         let mut binding = self.binding(id);
         binding["toolsDigest"] = json!(digest);
-        fs::write(path, binding.to_string()).unwrap();
+        self.write_binding(id, &binding);
     }
 
-    fn external_session(&self, id: &str, status: &str) -> std::path::PathBuf {
+    fn binding(&self, id: &str) -> Value {
+        serde_json::from_slice(&fs::read(self.binding_path(id)).unwrap()).unwrap()
+    }
+
+    fn write_binding(&self, id: &str, binding: &Value) {
+        fs::write(self.binding_path(id), binding.to_string()).unwrap();
+    }
+
+    fn binding_path(&self, id: &str) -> PathBuf {
+        self.app
+            .data_dir()
+            .join("muse-bindings")
+            .join(format!("{id}.json"))
+    }
+
+    async fn recorded_history(&self, task: &str) -> Value {
+        let binding = self.binding(task);
+        let client = Client::new();
+        let request = |id: u8, method: &str, params: Value| {
+            let body = json!({"jsonrpc":"2.0", "id":id, "method":method, "params":params});
+            client
+                .post(self.app.url("/api/muse/mcp"))
+                .header(
+                    "x-caffold-mcp-binding",
+                    binding["mcpBinding"].as_str().unwrap(),
+                )
+                .header("content-type", "application/json")
+                .body(body.to_string())
+        };
+        let init = request(1, "initialize", json!({"protocolVersion":"2025-06-18"}))
+            .send()
+            .await
+            .unwrap();
+        let params = json!({"name":"read_task_history", "arguments":{"taskId":task, "limit":1}});
+        let result = request(2, "tools/call", params)
+            .header("mcp-session-id", &init.headers()["mcp-session-id"])
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
+        let reply: Value = serde_json::from_str(&result).unwrap();
+        assert_eq!(reply["result"]["isError"], false, "{reply}");
+        serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap()).unwrap()
+    }
+
+    fn external_session(&self, id: &str, status: &str) -> PathBuf {
         let dir = self.home.path().join("muse/sessions/2026/12/12").join(id);
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("session.jsonl");
@@ -1085,38 +1118,188 @@ async fn another_connected_server_cannot_stand_in_for_an_unknown_caffold_state()
 }
 
 #[tokio::test]
-async fn a_retry_finishes_a_quarantined_directory_before_forgetting_the_task() {
-    let mut peer = Peer::start("erase").await;
+async fn a_device_change_keeps_the_same_session_for_both_tasks_and_forks() {
+    let mut peer = Peer::start("managedFork").await;
     let created = peer.create().await;
-    let id = created["detail"]["taskId"].as_str().unwrap();
-    let archived = peer
+    let parent = created["detail"]["taskId"].as_str().unwrap();
+    let fork = peer
         .app
-        .post(&format!("/api/tasks/{id}/archive"), json!({}))
+        .post(&format!("/api/tasks/{parent}/fork"), json!({"cwd":"notes"}))
         .await
         .unwrap();
+    let child = fork["detail"]["taskId"].as_str().unwrap();
 
-    assert!(archived.get("error").is_none(), "{archived}");
+    // Simulate a remount by changing only the old device number in each binding.
     peer.app.stop_backend().await;
-    let path = peer
-        .app
-        .data_dir()
-        .join("muse-bindings")
-        .join(format!("{id}.json"));
-
-    let mut binding: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    binding["erasing"] = json!(true);
-    fs::write(&path, binding.to_string()).unwrap();
-    let dir = std::path::Path::new(binding["log"].as_str().unwrap())
-        .parent()
-        .unwrap();
-    let parked = dir.with_file_name(format!(".caffold-erasing-{id}"));
-    fs::rename(dir, &parked).unwrap();
+    for task in [parent, child] {
+        let mut binding = peer.binding(task);
+        assert_eq!(binding["version"], 1);
+        assert_eq!(binding["nativeId"] == task, task == parent);
+        binding["directory"][0] = json!(binding["directory"][0].as_u64().unwrap() + 1);
+        peer.write_binding(task, &binding);
+    }
+    let before = peer.requests().len();
     peer.app.spawn().await;
 
-    let deleted = peer.app.delete(&format!("/api/tasks/{id}")).await.unwrap();
-    assert_eq!(deleted["taskId"], id, "{deleted}");
-    assert!(!parked.exists());
-    assert!(!path.exists());
+    for task in [parent, child] {
+        let binding = peer.binding(task);
+        let native = binding["nativeId"].as_str().unwrap();
+        let preview = peer
+            .app
+            .post(
+                "/api/task-forks/preview",
+                json!({"provider":"muse","sourceId":native}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(preview["sourceId"], native, "{preview}");
+        assert!(peer.binding(task) == binding);
+
+        let route = format!("/api/tasks/{task}");
+        for action in ["archive", "restore"] {
+            let result = peer
+                .app
+                .post(&format!("{route}/{action}"), json!({}))
+                .await
+                .unwrap();
+            assert!(result.get("error").is_none(), "{result}");
+        }
+
+        let sent = peer
+            .app
+            .post(
+                &format!("{route}/prompts"),
+                json!({"prompt":"After remount"}),
+            )
+            .await
+            .unwrap();
+        assert!(sent["turnId"].is_string(), "{sent}");
+        assert!(
+            peer.requests()[before..]
+                .iter()
+                .any(|r| r["method"] == "session/resume" && r["sessionId"] == native)
+        );
+        peer.app
+            .task(task)
+            .wait_for(TurnState::Idle, Duration::from_secs(8))
+            .await;
+
+        let history = peer.recorded_history(task).await;
+        assert_eq!(history["source"]["taskId"], task);
+        assert!(!history["turns"].as_array().unwrap().is_empty());
+        let first = sent["turnId"].as_str().unwrap();
+        let older = peer
+            .app
+            .get(&format!("{route}?cursor={first}"))
+            .await
+            .unwrap();
+        assert_eq!(older["events"], json!([]), "{older}");
+
+        let archived = peer
+            .app
+            .post(&format!("{route}/archive"), json!({}))
+            .await
+            .unwrap();
+        assert!(archived.get("error").is_none(), "{archived}");
+        let deleted = peer.app.delete(&route).await.unwrap();
+        assert_eq!(deleted["taskId"], task, "{deleted}");
+    }
+}
+
+#[tokio::test]
+async fn a_different_session_or_log_cannot_be_restored_or_deleted() {
+    use std::os::unix::fs::symlink;
+    use uuid::Uuid;
+
+    let peer = Peer::start("erase").await;
+    let created = peer.create().await;
+    let id = created["detail"]["taskId"].as_str().unwrap();
+    let route = format!("/api/tasks/{id}");
+    let archived = peer
+        .app
+        .post(&format!("{route}/archive"), json!({}))
+        .await
+        .unwrap();
+    assert!(archived.get("error").is_none(), "{archived}");
+
+    let binding = peer.binding(id);
+    let log = binding["log"].as_str().unwrap();
+    let original: Value = serde_json::from_slice(&fs::read(log).unwrap()).unwrap();
+    let other = peer.home.path().join("other.jsonl");
+    let link = peer.home.path().join("link.jsonl");
+    fs::copy(log, &other).unwrap();
+    symlink(log, &link).unwrap();
+
+    for (field, value) in [
+        ("sessionId", json!(Uuid::now_v7())),
+        ("path", json!(other)),
+        ("path", json!(link)),
+    ] {
+        let mut reply = original.clone();
+        reply["session"][field] = value;
+        fs::write(log, reply.to_string()).unwrap();
+
+        let restored = peer
+            .app
+            .post(&format!("{route}/restore"), json!({}))
+            .await
+            .unwrap();
+        assert!(restored.get("error").is_some(), "{restored}");
+        let deleted = peer.app.delete(&route).await.unwrap();
+        assert!(deleted.get("error").is_some(), "{deleted}");
+        assert_eq!(fs::read_to_string(log).unwrap(), reply.to_string());
+        assert!(peer.binding(id) == binding);
+    }
+}
+
+#[tokio::test]
+async fn a_retry_only_removes_the_directory_recorded_when_deletion_started() {
+    use std::path::Path;
+
+    for already_moved in [false, true] {
+        let mut peer = Peer::start("erase").await;
+        let created = peer.create().await;
+        let id = created["detail"]["taskId"].as_str().unwrap();
+        let route = format!("/api/tasks/{id}");
+        let archived = peer
+            .app
+            .post(&format!("{route}/archive"), json!({}))
+            .await
+            .unwrap();
+        assert!(archived.get("error").is_none(), "{archived}");
+
+        // Simulate interruption on either side of the move to quarantine.
+        peer.app.stop_backend().await;
+        let mut binding = peer.binding(id);
+        binding["erasing"] = json!(true);
+        let log = Path::new(binding["log"].as_str().unwrap());
+        let dir = log.parent().unwrap();
+        let parked = dir.with_file_name(format!(".caffold-erasing-{id}"));
+        let remaining = if already_moved {
+            fs::rename(dir, &parked).unwrap();
+            parked.join("session.jsonl")
+        } else {
+            log.to_owned()
+        };
+
+        let mut mismatch = binding.clone();
+        mismatch["directory"][0] = json!(binding["directory"][0].as_u64().unwrap() + 1);
+        peer.write_binding(id, &mismatch);
+        peer.app.spawn().await;
+        let denied = peer.app.delete(&route).await.unwrap();
+        assert!(denied.get("error").is_some(), "{denied}");
+        assert!(remaining.is_file());
+        assert!(peer.binding(id) == mismatch);
+
+        peer.app.stop_backend().await;
+        peer.write_binding(id, &binding);
+        peer.app.spawn().await;
+        let deleted = peer.app.delete(&route).await.unwrap();
+        assert_eq!(deleted["taskId"], id, "{deleted}");
+        assert!(!dir.exists());
+        assert!(!parked.exists());
+        assert!(!peer.binding_path(id).exists());
+    }
 }
 
 #[tokio::test]

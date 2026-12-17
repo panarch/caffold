@@ -145,23 +145,21 @@ impl MuseClient {
         let native = binding.as_ref().map_or(id, |b| b.native_id.as_str());
         let reply = connection.read_session(native, with_turns).await?;
         let session = &reply["session"];
-        let (mut conversation, settings, directory) = if let Some(b) = binding.as_ref() {
+        let (path, directory) = connection.session_log(session)?;
+        let (mut conversation, settings) = if let Some(b) = binding.as_ref() {
             (
                 b.conversation(session)?,
                 session_options(&b.settings, session),
-                b.directory,
             )
         } else {
             // External history never acquires a Task, a drive lease or MCP credentials.
-            let (path, directory) = connection.session_log(session)?;
-
             let cwd = session["workspaceRoot"].as_str().unwrap_or_default();
             let settings = TurnOptions {
                 model: session["modelId"].as_str().map(String::from),
                 permission_mode: Some(ASK.into()),
                 ..TurnOptions::default()
             };
-            (conversation(id, cwd, &path, session)?, settings, directory)
+            (conversation(id, cwd, &path, session)?, settings)
         };
         conversation.id = id.into();
         conversation.background_work =
@@ -292,11 +290,6 @@ impl Binding {
         if field(s, "sessionId")? != self.native_id
             || path.canonicalize().map_err(failed)? != self.log
             || !path.symlink_metadata().map_err(failed)?.is_file()
-            || directory_id(
-                self.log
-                    .parent()
-                    .ok_or_else(|| failed("Invalid Muse session path."))?,
-            )? != self.directory
         {
             return Err(AgentError::Held(
                 "Muse session identity has changed.".into(),

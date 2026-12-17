@@ -675,8 +675,11 @@ when an older binding stored `muse:default`.
 
 A private binding under `muse-bindings/` records the Task and native session
 IDs, working directory, MCP endpoint and header, tool definition digest,
-applied options, whether input was attempted, and the native log's location
-and directory identity. A fresh Task reserves a UUID for `session/start`.
+applied options, whether input was attempted, and the native log's location.
+On reopen, the native ID and canonical path must match the binding and the
+log must be a regular file. Device numbers can change across mounts, so
+reopening ignores the directory metadata stored in v1 bindings.
+A fresh Task reserves a UUID for `session/start`.
 A fork records the different ID Muse returns after checking its parent and
 command. Only an empty, never-submitted original session may be recreated
 automatically.
@@ -709,9 +712,10 @@ bytes. The dialog keeps the preview available if the read fails.
 
 Archive releases the session and preserves the binding. Permanent deletion
 requires the released session's exact `sessions/YYYY/MM/DD/<id>/session.jsonl`
-path and original directory identity. With the native session lock held, the
-driver verifies release and moves the directory aside. A retry can finish
-removing that same directory. The original path must be absent and Muse must
+path. The driver captures the directory identity when deletion starts.
+With the native session lock held, it verifies release, saves that identity
+in the binding and moves the directory aside. A retry can finish removing
+only that same directory. The original path must be absent and Muse must
 report session not found before Caffold removes the Task. A failure to unlink
 the private binding after that commit is logged and removal still reaches
 the Task list. Muse maintains its shared index and retention policy independently.
