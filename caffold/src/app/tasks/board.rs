@@ -172,19 +172,6 @@ pub(super) fn read(
                 IssuePlacement::Closed { .. } => (None, 0, None),
             });
 
-            let mut previous = None;
-            for issue in &rows {
-                if let IssuePlacement::List { list_id, position } = &issue.placement {
-                    let next = match previous {
-                        Some((last, n)) if last == list_id => n + 1,
-                        _ => 0,
-                    };
-                    if *position != next {
-                        return Err(TaskStoreError::InvalidRow("bot_issues list_position"));
-                    }
-                    previous = Some((list_id, next));
-                }
-            }
             rows
         }
     };
@@ -196,14 +183,15 @@ pub(super) fn read(
         .iter()
         .map(|b| b.box_id.as_str())
         .collect::<HashSet<_>>();
-    let list_ids = lists
-        .iter()
-        .map(|l| l.list_id.as_str())
-        .collect::<HashSet<_>>();
     let links = t.issue_labels(&ids)?;
     let mut edges = t.issue_edges(&ids)?;
     let mut neighbors = BTreeMap::new();
+    let mut positions: HashMap<_, Vec<i64>> = lists
+        .iter()
+        .map(|list| (list.list_id.as_str(), Vec::new()))
+        .collect();
     let included = ids.iter().collect::<HashSet<_>>();
+
     if requested.is_some() {
         for edge in &edges {
             for id in [&edge.source_issue_id, &edge.target_issue_id] {
@@ -211,11 +199,44 @@ pub(super) fn read(
                     && !neighbors.contains_key(id)
                     && let Some(row) = t.issue(id)?.filter(|r| r.bot_id == bot)
                 {
-                    neighbors.insert(id.clone(), summary(&row, &box_ids, &list_ids)?);
+                    neighbors.insert(id.clone(), row);
                 }
             }
         }
+
+        // Details and neighbors need their slots in the full lists they belong to.
+        let mut selected = HashSet::new();
+        for issue in rows.iter().chain(neighbors.values()) {
+            if let IssuePlacement::List { list_id, .. } = &issue.placement {
+                selected.insert(list_id.as_str());
+            }
+        }
+
+        for (list, position) in t.issue_list_positions(bot, &selected)? {
+            positions
+                .get_mut(list.as_str())
+                .ok_or(TaskStoreError::InvalidRow("bot_issues placement"))?
+                .push(position);
+        }
+    } else {
+        // The full board is already sorted by list and stored position.
+        for issue in &rows {
+            if let IssuePlacement::List { list_id, position } = &issue.placement {
+                positions
+                    .get_mut(list_id.as_str())
+                    .ok_or(TaskStoreError::InvalidRow("bot_issues placement"))?
+                    .push(*position);
+            }
+        }
     }
+
+    if positions
+        .values()
+        .any(|keys| keys.windows(2).any(|pair| pair[0] == pair[1]))
+    {
+        return Err(TaskStoreError::InvalidRow("bot_issues list_position"));
+    }
+
     let known = |id: &String| included.contains(id) || neighbors.contains_key(id);
     edges.retain(|e| known(&e.source_issue_id) && known(&e.target_issue_id));
     edges.sort_by(|a, b| {
@@ -233,7 +254,7 @@ pub(super) fn read(
     let mut active = Vec::new();
     let mut tasks = Vec::new();
     for row in &rows {
-        let mut issue = summary(row, &box_ids, &list_ids)?;
+        let mut issue = summary(row, &box_ids, &positions)?;
         let cell = match row.placement {
             IssuePlacement::Card { row, column, .. } => Some((row, column)),
             _ => None,
@@ -276,7 +297,11 @@ pub(super) fn read(
         "tasks": tasks
     });
     if requested.is_some() {
-        payload["neighbors"] = json!(neighbors.values().collect::<Vec<_>>());
+        let summaries = neighbors
+            .values()
+            .map(|row| summary(row, &box_ids, &positions))
+            .collect::<Result<Vec<_>>>()?;
+        payload["neighbors"] = Value::Array(summaries);
     }
     if mcp {
         let linked = t
@@ -350,11 +375,12 @@ pub(super) fn closed(
     let ids = rows.iter().map(|r| r.issue_id.clone()).collect::<Vec<_>>();
     let links = t.issue_labels(&ids)?;
     let labels = t.bot_labels(bot)?;
-    let empty = HashSet::new();
+    let no_boxes = HashSet::new();
+    let no_positions = HashMap::new();
     let issues = rows
         .iter()
         .map(|r| {
-            let mut item = summary(r, &empty, &empty)?;
+            let mut item = summary(r, &no_boxes, &no_positions)?;
             item["labels"] = json!(
                 labels
                     .iter()
@@ -414,13 +440,18 @@ fn box_summaries(boxes: &[BotBox]) -> Vec<Value> {
         .collect()
 }
 
-fn summary(row: &BotIssue, box_ids: &HashSet<&str>, list_ids: &HashSet<&str>) -> Result<Value> {
+fn summary(
+    row: &BotIssue,
+    box_ids: &HashSet<&str>,
+    positions: &HashMap<&str, Vec<i64>>,
+) -> Result<Value> {
     let member = match &row.placement {
         IssuePlacement::List { list_id, position } => {
-            if !list_ids.contains(list_id.as_str()) {
-                return Err(TaskStoreError::InvalidRow("bot_issues placement"));
-            }
-            Some((list_id, position))
+            let slot = positions
+                .get(list_id.as_str())
+                .and_then(|keys| keys.binary_search(position).ok())
+                .ok_or(TaskStoreError::InvalidRow("bot_issues placement"))?;
+            Some((list_id, slot))
         }
         _ => None,
     };
@@ -450,9 +481,10 @@ mod tests {
         },
         app::tasks::{live::TaskLiveSource, test_support::task_state_with_codex_client},
         fs::RootedFs,
-        task_store::RunBy,
+        task_store::{RunBy, take_issue_updates},
     };
     use futures_util::StreamExt;
+
     fn seed(s: &TaskStore) {
         s.transaction(|t| {
             for id in ["pm", "editor", "worker"] {
@@ -923,7 +955,7 @@ mod tests {
             &s,
             "a",
             "create_issues",
-            json!({"issues":[{"title":"A","listId":id}]}),
+            json!({"issues":[{"title":"A","listId":id},{"title":"B","listId":id}]}),
         )
         .unwrap();
         let issue = rows["issues"][0]["issueId"].as_str().unwrap();
@@ -936,12 +968,18 @@ mod tests {
             s.read(|t| read(t, "a", None, false)),
             Err(TaskStoreError::InvalidRow("bot_issues list_position"))
         ));
-        let gap = s.read(|t| t.issue(issue)).unwrap().unwrap();
+        let requested = [issue.to_owned()];
+        assert!(matches!(
+            s.read(|t| read(t, "a", Some(&requested), true)),
+            Err(TaskStoreError::InvalidRow("bot_issues list_position"))
+        ));
+
+        let duplicate = s.read(|t| t.issue(issue)).unwrap().unwrap();
         assert!(matches!(
             write(&s, "a", "update_board", edit.clone()),
             Err(TaskStoreError::InvalidRow("bot_issues placement"))
         ));
-        assert_eq!(s.read(|t| t.issue(issue)).unwrap().unwrap(), gap);
+        assert_eq!(s.read(|t| t.issue(issue)).unwrap().unwrap(), duplicate);
 
         s.transaction(|t| {
             t.set_issue_position(issue, id.as_str().unwrap(), 0)?;
@@ -1030,6 +1068,332 @@ mod tests {
         .unwrap_err();
         assert!(open.to_string().contains("Already open"));
         assert_eq!(view(&s), board);
+    }
+
+    #[test]
+    fn prepending_to_a_hundred_members_writes_only_the_new_issue() {
+        let (store, list, _) = queue();
+
+        let created = write(
+            &store,
+            "a",
+            "create_issues",
+            json!({"issues":[{"title":"First","listId":list,"listPosition":0}]}),
+        )
+        .unwrap();
+
+        assert!(take_issue_updates().is_empty());
+        let first = created["issues"][0]["issueId"].as_str().unwrap();
+        assert_eq!(
+            stored_placement(&store, first),
+            IssuePlacement::List {
+                list_id: list,
+                position: -1
+            }
+        );
+        let board = view(&store);
+        assert_eq!(board["issues"][0]["issueId"], first);
+        assert_eq!(board["issues"][1]["issueId"], "i0");
+        assert_eq!(board["issues"][100]["issueId"], "i99");
+        assert_eq!(board["issues"][100]["listPosition"], 100);
+    }
+
+    #[test]
+    fn appending_to_a_hundred_members_writes_only_the_new_issue() {
+        let (store, list, _) = queue();
+
+        let created = write(
+            &store,
+            "a",
+            "create_issues",
+            json!({"issues":[{"title":"Last","listId":list}]}),
+        )
+        .unwrap();
+
+        assert!(take_issue_updates().is_empty());
+        let last = created["issues"][0]["issueId"].as_str().unwrap();
+        assert_eq!(
+            stored_placement(&store, last),
+            IssuePlacement::List {
+                list_id: list,
+                position: 100
+            }
+        );
+        assert_eq!(view(&store)["issues"][100]["issueId"], last);
+    }
+
+    #[test]
+    fn moving_a_member_to_either_end_updates_only_that_member() {
+        let (store, list, _) = queue();
+
+        write(
+            &store,
+            "a",
+            "update_board",
+            json!({"issues":[{"issueId":"i40","listPosition":0}]}),
+        )
+        .unwrap();
+
+        assert_eq!(take_issue_updates(), ["i40"]);
+        assert_eq!(
+            stored_placement(&store, "i40"),
+            IssuePlacement::List {
+                list_id: list.clone(),
+                position: -1
+            }
+        );
+        assert_eq!(view(&store)["issues"][0]["issueId"], "i40");
+
+        write(
+            &store,
+            "a",
+            "update_board",
+            json!({"issues":[{"issueId":"i40","listPosition":99}]}),
+        )
+        .unwrap();
+
+        assert_eq!(take_issue_updates(), ["i40"]);
+        assert_eq!(
+            stored_placement(&store, "i40"),
+            IssuePlacement::List {
+                list_id: list,
+                position: 100
+            }
+        );
+        assert_eq!(view(&store)["issues"][99]["issueId"], "i40");
+    }
+
+    #[test]
+    fn closing_leaves_a_gap_that_a_middle_insert_reuses_without_updates() {
+        let (store, list, _) = queue();
+
+        write(&store, "a", "close_issues", json!({"issueIds":["i40"]})).unwrap();
+
+        assert_eq!(take_issue_updates(), ["i40"]);
+        let board = view(&store);
+        assert_eq!(board["issues"][40]["issueId"], "i41");
+        assert_eq!(board["issues"][40]["listPosition"], 40);
+
+        let created = write(
+            &store,
+            "a",
+            "create_issues",
+            json!({"issues":[{"title":"Replacement","listId":list,"listPosition":40}]}),
+        )
+        .unwrap();
+
+        assert!(take_issue_updates().is_empty());
+        let replacement = created["issues"][0]["issueId"].as_str().unwrap();
+        assert_eq!(
+            stored_placement(&store, replacement),
+            IssuePlacement::List {
+                list_id: list,
+                position: 40
+            }
+        );
+    }
+
+    #[test]
+    fn moving_to_another_list_updates_only_the_departing_member() {
+        let (store, _, later) = queue();
+
+        write(
+            &store,
+            "a",
+            "update_board",
+            json!({"issues":[{"issueId":"i40","listId":later}]}),
+        )
+        .unwrap();
+
+        assert_eq!(take_issue_updates(), ["i40"]);
+        assert_eq!(
+            stored_placement(&store, "i40"),
+            IssuePlacement::List {
+                list_id: later,
+                position: 0
+            }
+        );
+        assert_eq!(view(&store)["issues"][40]["issueId"], "i41");
+    }
+
+    #[test]
+    fn moving_to_a_cell_updates_only_the_departing_member() {
+        let (store, _, _) = queue();
+
+        write(
+            &store,
+            "a",
+            "update_board",
+            json!({"issues":[{"issueId":"i41","row":3,"column":0}]}),
+        )
+        .unwrap();
+
+        assert_eq!(take_issue_updates(), ["i41"]);
+        let board = view(&store);
+        assert_eq!(board["issues"][0]["issueId"], "i41");
+        assert_eq!(board["issues"][42]["issueId"], "i42");
+        assert_eq!(board["issues"][42]["listPosition"], 41);
+    }
+
+    #[test]
+    fn a_packed_insert_shifts_only_the_shorter_run() {
+        let (store, list, _) = queue();
+
+        write(
+            &store,
+            "a",
+            "create_issues",
+            json!({"issues":[{"title":"Priority","listId":list,"listPosition":2}]}),
+        )
+        .unwrap();
+
+        assert_eq!(take_issue_updates(), ["i0", "i1"]);
+        let board = view(&store);
+        assert_eq!(board["issues"][1]["issueId"], "i1");
+        assert_eq!(board["issues"][2]["title"], "Priority");
+        assert_eq!(board["issues"][3]["issueId"], "i2");
+    }
+
+    #[test]
+    fn exchanging_two_final_slots_does_not_shift_other_members() {
+        let (store, _, _) = queue();
+
+        write(
+            &store,
+            "a",
+            "update_board",
+            json!({"issues":[
+                {"issueId":"i80","listPosition":10},
+                {"issueId":"i10","listPosition":80}
+            ]}),
+        )
+        .unwrap();
+
+        assert_eq!(take_issue_updates(), ["i80", "i10"]);
+        let board = view(&store);
+        assert_eq!(board["issues"][10]["issueId"], "i80");
+        assert_eq!(board["issues"][80]["issueId"], "i10");
+    }
+
+    #[test]
+    fn concurrent_exchanges_in_the_same_list_preserve_both_results() {
+        use std::{sync::Barrier, thread};
+
+        let (store, _, _) = queue();
+        let start = Barrier::new(2);
+        let first = json!({"issues":[
+            {"issueId":"i0","listPosition":99},
+            {"issueId":"i99","listPosition":0}
+        ]});
+        let second = json!({"issues":[
+            {"issueId":"i1","listPosition":98},
+            {"issueId":"i98","listPosition":1}
+        ]});
+
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                start.wait();
+                write(&store, "a", "update_board", first).unwrap();
+            });
+
+            start.wait();
+            write(&store, "a", "update_board", second).unwrap();
+        });
+
+        let board = view(&store);
+        assert_eq!(board["issues"][0]["issueId"], "i99");
+        assert_eq!(board["issues"][1]["issueId"], "i98");
+        assert_eq!(board["issues"][98]["issueId"], "i1");
+        assert_eq!(board["issues"][99]["issueId"], "i0");
+    }
+
+    #[test]
+    fn a_failed_transaction_rolls_back_both_the_shift_and_the_insert_on_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rollback.redb");
+        let store = TaskStore::redb(&path).unwrap();
+        seed(&store);
+        let lists = write(
+            &store,
+            "a",
+            "create_lists",
+            json!({"lists":[{"name":"Q","color":"blue","row":0,"column":0,"rowSpan":2}]}),
+        )
+        .unwrap();
+        let list = &lists["lists"][0]["listId"];
+        let created = write(
+            &store,
+            "a",
+            "create_issues",
+            json!({"issues":[
+                {"title":"A","listId":list},{"title":"B","listId":list},{"title":"C","listId":list}
+            ]}),
+        )
+        .unwrap();
+        let first = created["issues"][0]["issueId"].as_str().unwrap();
+        let before = stored_placement(&store, first);
+        let board = view(&store);
+
+        take_issue_updates();
+        let insert = command(
+            "create_issues",
+            json!({"issues":[{"title":"Middle","listId":list,"listPosition":1}]}),
+        );
+        let failed = store.transaction(|t| {
+            mutations::apply(t, "a", insert)?;
+            Err::<(), _>(TaskStoreError::InvalidRow("after insert"))
+        });
+
+        assert!(matches!(
+            failed,
+            Err(TaskStoreError::InvalidRow("after insert"))
+        ));
+        assert_eq!(take_issue_updates(), [first]);
+        drop(store);
+
+        let reopened = TaskStore::redb(&path).unwrap();
+        assert_eq!(stored_placement(&reopened, first), before);
+        assert_eq!(view(&reopened), board);
+    }
+
+    // Start each write measurement with consecutive positions in a pair of joined lists.
+    fn queue() -> (TaskStore, String, String) {
+        let store = TaskStore::memory().unwrap();
+        seed(&store);
+        let lists = write(
+            &store,
+            "a",
+            "create_lists",
+            json!({"lists":[
+                {"name":"Queue","color":"blue","row":0,"column":0,"rowSpan":2},
+                {"name":"Later","color":"gray","row":0,"column":1,"rowSpan":2,"joinLeft":true}
+            ]}),
+        )
+        .unwrap();
+        let queue = lists["lists"][0]["listId"].as_str().unwrap();
+        let later = lists["lists"][1]["listId"].as_str().unwrap();
+
+        let issues = (0..100)
+            .map(|position| BotIssue {
+                issue_id: format!("i{position}"),
+                bot_id: "a".into(),
+                title: format!("Issue {position}"),
+                description: String::new(),
+                task_id: None,
+                placement: IssuePlacement::List {
+                    list_id: queue.into(),
+                    position,
+                },
+            })
+            .collect::<Vec<_>>();
+        store.transaction(|t| t.insert_issues(&issues)).unwrap();
+
+        take_issue_updates();
+        (store, queue.into(), later.into())
+    }
+
+    fn stored_placement(store: &TaskStore, id: &str) -> IssuePlacement {
+        store.read(|t| t.issue(id)).unwrap().unwrap().placement
     }
 
     #[test]

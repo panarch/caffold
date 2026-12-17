@@ -2426,6 +2426,137 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reopened_list_slots_agree_over_mcp_web_and_live_snapshots() {
+        use crate::{
+            app::tasks::{TaskState, live::TaskLiveSource},
+            task_store::{BotIssue, BotIssueEdge, BotList, IssuePlacement, ListBounds},
+        };
+        use futures_util::StreamExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("board.redb");
+        let store = TaskStore::redb(&path).unwrap();
+        store
+            .transaction(|t| {
+                t.insert_managed_task(&ManagedTask::new("pm", RunBy::Codex, None, None, None))?;
+                t.insert_bot("bot", "pm")?;
+                let lists = [("queue", 0, 7, false), ("later", 1, 8, true)].map(
+                    |(id, column, position, join_left)| BotList {
+                        list_id: id.into(),
+                        bot_id: "bot".into(),
+                        name: id.into(),
+                        color: "blue".into(),
+                        bounds: ListBounds::new(0, column, 2).unwrap(),
+                        position,
+                        join_left,
+                    },
+                );
+                t.insert_lists(&lists)?;
+
+                // Joined lists may reuse the same stored position independently.
+                let rows = [
+                    ("a", "queue", 9),
+                    ("b", "queue", -3),
+                    ("c", "queue", 0),
+                    ("d", "later", 9),
+                ]
+                .map(|(id, list, position)| BotIssue {
+                    issue_id: id.into(),
+                    bot_id: "bot".into(),
+                    title: id.into(),
+                    description: String::new(),
+                    task_id: None,
+                    placement: IssuePlacement::List {
+                        list_id: list.into(),
+                        position,
+                    },
+                });
+                t.insert_issues(&rows)?;
+                t.insert_issue_edges(&[BotIssueEdge {
+                    source_issue_id: "a".into(),
+                    target_issue_id: "b".into(),
+                    label_id: None,
+                }])
+            })
+            .unwrap();
+        drop(store);
+
+        let state = TaskState::new(
+            Arc::new(RootedFs::new(root.path()).unwrap()),
+            String::new(),
+            broadcast::channel(16).0,
+            TaskStore::redb(&path).unwrap(),
+            root.path().join("worktrees"),
+            ClaudeClient::mock().0,
+            GrokClient::unreachable(),
+        )
+        .unwrap();
+        state
+            .task_runtime
+            .install_test_client(1, CodexThreadClient::mock(vec![]))
+            .await;
+
+        let host = memory_host("http://127.0.0.1:5177".into());
+        host.bindings.bots.register("pm");
+        host.attach_runtime(state.task_runtime.clone());
+        let session = bind_thread(&host, "pm").await;
+
+        let call = async |id: u64, name: &str, arguments: Value| -> Value {
+            let request = json!({
+                "jsonrpc":"2.0", "id":id, "method":"tools/call",
+                "params":{"name":name,"arguments":arguments}
+            });
+
+            let response = response_json(bound_request(&host, &session, request).await).await;
+            assert_eq!(response["result"]["isError"], false, "{response}");
+            serde_json::from_str(response["result"]["content"][0]["text"].as_str().unwrap())
+                .unwrap()
+        };
+
+        let board = call(1, "get_board", json!({})).await;
+        assert_eq!(board["lists"][0]["position"], 7);
+        assert_eq!(board["lists"][1]["position"], 8);
+        assert_eq!(board["lists"][1]["joinLeft"], true);
+
+        let issues = &board["issues"];
+        assert_eq!(issues[0]["issueId"], "b");
+        assert_eq!(issues[0]["listPosition"], 0);
+        assert_eq!(issues[1]["issueId"], "c");
+        assert_eq!(issues[1]["listPosition"], 1);
+        assert_eq!(issues[2]["issueId"], "a");
+        assert_eq!(issues[2]["listPosition"], 2);
+        assert_eq!(issues[3]["issueId"], "d");
+        assert_eq!(issues[3]["listPosition"], 0);
+
+        let detail = call(2, "get_issues", json!({"issueIds":["a","c","d"]})).await;
+        assert_eq!(detail["issues"][0]["listPosition"], 2);
+        assert_eq!(detail["issues"][1]["listPosition"], 1);
+        assert_eq!(detail["issues"][2]["listPosition"], 0);
+        assert_eq!(detail["neighbors"][0]["issueId"], "b");
+        assert_eq!(detail["neighbors"][0]["listPosition"], 0);
+
+        let source = TaskLiveSource::new(&state);
+        let mut live = Box::pin(source.bot_board("bot".into()));
+        let snapshot = live.next().await.unwrap();
+
+        assert_eq!(snapshot["payload"]["lists"], board["lists"]);
+        assert_eq!(snapshot["payload"]["issues"], *issues);
+
+        let web = router(state);
+        for issue in issues.as_array().unwrap() {
+            let id = issue["issueId"].as_str().unwrap();
+            let request = Request::get(format!("/api/bots/bot/issues/{id}"))
+                .body(Body::empty())
+                .unwrap();
+            let response = web.clone().oneshot(request).await.unwrap();
+            let body = response_json(response).await;
+
+            assert_eq!(body["issues"][0]["issueId"], id);
+            assert_eq!(body["issues"][0]["listPosition"], issue["listPosition"]);
+        }
+    }
+
+    #[tokio::test]
     async fn a_bound_bot_lists_and_manages_its_schedules_over_mcp() {
         let root = tempfile::tempdir().unwrap();
         let client = CodexThreadClient::mock(Vec::new());
