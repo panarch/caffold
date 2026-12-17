@@ -1,6 +1,6 @@
 use std::{collections::HashMap, sync::Arc};
 
-use tokio::sync::{Mutex, watch};
+use tokio::sync::{Mutex, MutexGuard, watch};
 
 use crate::agent::AgentError;
 use crate::agent::{Conversation, Driver, ThreadStatus, TurnState, TurnStatus};
@@ -141,46 +141,51 @@ impl TaskSessions {
             return Ok(None);
         };
         let _operation = entry.operation.lock().await;
-        let Some((driver, base_revision, observation_epoch)) = ({
-            let state = entry.state.lock().await;
-            if state.generation == generation && state.lifecycle == SessionLifecycle::Subscribed {
-                state
-                    .driver
-                    .clone()
-                    .map(|driver| (driver, state.revision, state.observation_epoch))
-            } else {
-                None
-            }
-        }) else {
+        let state = entry.state.lock().await;
+        if state.generation != generation || state.lifecycle != SessionLifecycle::Subscribed {
+            return Ok(None);
+        }
+        entry.read_latest_turns(task_id, state).await
+    }
+}
+
+impl SessionEntry {
+    /// The caller holds the subscription operation lock. Live reports can
+    /// still advance the session while the provider reads its latest page.
+    pub(super) async fn read_latest_turns(
+        &self,
+        task_id: &str,
+        state: MutexGuard<'_, SessionState>,
+    ) -> Result<Option<SessionSnapshot>, AgentError> {
+        let Some(driver) = state.driver.clone() else {
             return Ok(None);
         };
+        let generation = state.generation;
+        let observation_epoch = state.observation_epoch;
+        let base_revision = state.revision;
+        drop(state);
 
-        let latest = match driver
+        let latest = driver
             .read_turns(task_id, None, INITIAL_TURNS_PAGE_SIZE)
-            .await
-        {
-            Ok(latest) => latest,
-            Err(error) => {
-                let mut state = entry.state.lock().await;
-                if state.same_observation(generation, observation_epoch)
-                    && state.lifecycle == SessionLifecycle::Subscribed
-                {
-                    let message = error.to_string();
-                    if state.last_error.as_deref() != Some(message.as_str()) {
-                        state.last_error = Some(message);
-                        state.revision = state.revision.saturating_add(1);
-                    }
-                    return Err(error);
-                }
-                return Ok(None);
-            }
-        };
-        let mut state = entry.state.lock().await;
+            .await;
+        let mut state = self.state.lock().await;
         if !state.same_observation(generation, observation_epoch)
             || state.lifecycle != SessionLifecycle::Subscribed
         {
             return Ok(None);
         }
+        // A refresh failure invalidates an existing baseline. A first-read
+        // failure reaches the viewer but must leave bootstrap free to retry.
+        if let Err(error) = &latest
+            && state.history_base_revision.is_some()
+        {
+            let message = error.to_string();
+            if state.last_error.as_deref() != Some(message.as_str()) {
+                state.last_error = Some(message);
+                state.revision = state.revision.saturating_add(1);
+            }
+        }
+        let latest = latest?;
         let before = state.turns_page.clone();
         let previous_history_base_revision = state.history_base_revision;
         let recovered = state.last_error.take().is_some();
@@ -264,7 +269,7 @@ async fn read_native_history(
     }))
 }
 
-fn history_connection_changed(task_id: &str) -> AgentError {
+pub(super) fn history_connection_changed(task_id: &str) -> AgentError {
     AgentError::Failed(format!(
         "conversation {task_id} changed connection while reading its history"
     ))

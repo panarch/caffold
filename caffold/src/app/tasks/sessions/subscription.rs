@@ -17,7 +17,7 @@ use super::{
 };
 use super::{
     reconciliation::{apply_opened_conversation, apply_prompt_resume, apply_stale_refresh},
-    turns::{active_turn_id, update_active_turn},
+    turns::{active_turn_id, history_connection_changed, update_active_turn},
 };
 
 /// How long a conversation stays subscribed after the last viewer, request, or
@@ -198,6 +198,15 @@ impl TaskSessions {
                 };
                 let subscribed = state.generation == generation
                     && state.lifecycle == SessionLifecycle::Subscribed;
+                // A prompt can start watching without requesting history. Live
+                // turns alone cannot tell a viewer where the older page begins.
+                if subscribed && kind == OpenKind::History && state.history_base_revision.is_none()
+                {
+                    return entry
+                        .read_latest_turns(&task_id, state)
+                        .await?
+                        .ok_or_else(|| history_connection_changed(&task_id));
+                }
                 if subscribed && !matches!(kind, OpenKind::Refresh | OpenKind::Recheck) {
                     return Ok(snapshot(&state));
                 }
@@ -254,6 +263,7 @@ impl TaskSessions {
                 Err(error) => {
                     if !preserve_subscription {
                         state.transition(SubscriptionTransition::Failed);
+                        state.revision = state.revision.saturating_add(1);
                     }
                     state.last_error = Some(error.to_string());
                     Err(error)
@@ -276,7 +286,6 @@ impl TaskSessions {
         let entry = self.entry(&thread.id).await;
         let _operation = entry.operation.lock().await;
         let mut state = entry.state.lock().await;
-        let history_base_revision = turns_page.as_ref().map(|_| state.revision);
         if let Some(page) = turns_page.as_ref() {
             state
                 .events
@@ -303,7 +312,8 @@ impl TaskSessions {
         state.speed = settings.speed;
         state.commands = commands;
         state.turns_page = turns_page;
-        state.history_base_revision = history_base_revision;
+        // A new conversation starts empty. A fork supplies its inherited page.
+        state.history_base_revision = Some(state.revision);
         state.runtime_lease = false;
         state.revision = state.revision.saturating_add(1);
         state.status_revision = state.revision;
@@ -844,6 +854,57 @@ mod tests {
             assert_eq!(state.lifecycle, SessionLifecycle::Error);
             assert_eq!(state.last_error.as_deref(), Some("observation ended"));
         }
+    }
+
+    #[tokio::test]
+    async fn the_first_history_read_after_a_prompt_cannot_cross_a_connection_loss() {
+        let mut resume = resume_response(
+            ThreadStatus::Idle,
+            vec![wire_turn("inline", TurnStatus::Completed)],
+            vec![],
+        );
+        resume.initial_turns_page = None;
+        let (pending, release) = MockCodexResponse::gated_ok(
+            "thread/turns/list",
+            wire_page(vec![wire_turn("stale", TurnStatus::Completed)], None, None),
+        );
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", resume),
+            pending,
+        ]);
+        let sessions = TaskSessions::default();
+        sessions
+            .prepare_prompt(&client.driver(), 1, "thread-1")
+            .await
+            .unwrap();
+        let before = sessions.events.for_thread("thread-1");
+        let opening = {
+            let sessions = sessions.clone();
+            let driver = client.driver();
+            tokio::spawn(async move { sessions.ensure_subscribed(&driver, 1, "thread-1").await })
+        };
+        wait_for_method_count(&client, "thread/turns/list", 1).await;
+        sessions
+            .codex_connection_lost(1, "disconnected".into())
+            .await;
+        release.send(()).unwrap();
+
+        assert!(opening.await.unwrap().is_err());
+        assert!(
+            sessions
+                .refresh_latest_turns(1, "thread-1")
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            methods(&client).await,
+            ["thread/resume", "thread/turns/list"]
+        );
+        assert_eq!(sessions.events.for_thread("thread-1"), before);
+        let state = sessions.snapshot("thread-1").await.unwrap();
+        assert_eq!(state.history_base_revision, None);
+        assert_eq!(state.last_error.as_deref(), Some("disconnected"));
     }
 
     #[tokio::test]

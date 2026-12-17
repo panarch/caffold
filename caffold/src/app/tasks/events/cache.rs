@@ -707,15 +707,27 @@ impl ThreadEvents {
             .map(|turn| turn.id.clone())
             .collect::<Vec<_>>();
         if cursor.is_none()
-            && self.latest_revision > base_revision
             && let Some(previous) = self.pages.get(&None)
         {
+            // A prompt can be live before the provider's log includes it.
+            // Keep that leading journal even when the read began after it.
             let mut newer = previous
                 .ids
                 .iter()
+                .take_while(|id| {
+                    self.latest_revision > base_revision
+                        || self.turns.get(*id).is_some_and(|turn| {
+                            turn.complete_live && turn.history_revision.is_none()
+                        })
+                })
                 .filter(|id| !ids.contains(id))
                 .cloned()
                 .collect::<Vec<_>>();
+            if self.latest_revision <= base_revision
+                && let Some(latest) = newer.first()
+            {
+                self.latest = Some(latest.clone());
+            }
             newer.append(&mut ids);
             ids = newer;
         }

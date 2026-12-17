@@ -533,7 +533,6 @@ impl DetailContext {
         {
             Ok(snapshot) => snapshot,
             Err(error) => {
-                self.sessions.fail_external_sync(task_id, &error).await;
                 let gone = matches!(error, AgentError::ConversationGone(_));
                 self.broadcast_error(task_id, ApiError::from(error).into_error_body())
                     .await;
@@ -571,7 +570,7 @@ impl DetailContext {
         let older_page =
             cursor.turns.is_some() || cursor.before.is_some() || cursor.turn_id.is_some();
         let page = response_page.or_else(|| self.events.cached_history_page(&task_id, &cursor));
-        let history_loading = snapshot.turns_page.is_none();
+        let history_loading = snapshot.history_base_revision.is_none();
         let event_epoch = page.as_ref().map(|page| page.epoch.clone());
         let event_reset_revision = page
             .as_ref()
@@ -894,7 +893,10 @@ fn opening_messages(
             error,
         }))
     };
-    if error.is_some() || detail.task.is_none() || detail.history_loading {
+    if error.is_some()
+        || detail.task.is_none()
+        || (detail.history_loading && detail.events.is_empty())
+    {
         return VecDeque::from([sync(detail, "stream-bootstrap", error)]);
     }
     VecDeque::from([
@@ -1408,12 +1410,14 @@ mod request_tests {
     use crate::agent::antigravity::AntigravityClient;
     use crate::agent::codex::{CodexThread, MockCodexResponse, TurnsPage};
     use crate::agent::driver::REVIEWED_PERMISSION_MODE;
+    use crate::agent::grok::GrokTurnOptions;
     use crate::app::tasks::sessions::SessionTurnPage;
     use crate::app::tasks::worktrees::inspect_ready_worktree;
+    use crate::task_store::RunBy;
     use std::time::Duration;
 
     use futures_util::StreamExt;
-    use serde_json::json;
+    use serde_json::{Value, json};
     use tokio::sync::broadcast;
 
     use super::super::{
@@ -2469,6 +2473,227 @@ mod request_tests {
                 return pages;
             }
         }
+    }
+
+    #[tokio::test]
+    async fn first_viewer_after_a_bot_prompt_can_page_through_the_claude_transcript() {
+        let root = tempfile::tempdir().unwrap();
+        let cwd = root.path().display().to_string();
+        let task = "claude-worker";
+        let (state, runner) = task_state_with_agents(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+        )
+        .await;
+        state.task_runtime.watch_claude();
+        let row = |id: &str, index: usize| {
+            json!({
+                "type": "user", "uuid": id, "promptSource": "sdk",
+                "timestamp": format!("2026-08-20T10:00:{index:02}.000Z"),
+                "message": {"role": "user", "content": id}
+            })
+            .to_string()
+        };
+        let mut ids = (0..TASK_DETAIL_TURNS_PAGE_SIZE)
+            .map(|index| format!("prior-{index}"))
+            .collect::<Vec<_>>();
+        let mut transcript = ids
+            .iter()
+            .enumerate()
+            .map(|(i, id)| row(id, i))
+            .collect::<Vec<_>>();
+        let claude = state.task_runtime.claude();
+        claude.write_test_transcript(&cwd, task, &transcript.join("\n"));
+
+        let latest = send_rename_request(
+            &state,
+            task,
+            RunBy::Claude {
+                cwd: cwd.clone(),
+                config_dir: None,
+            },
+        )
+        .await;
+        transcript.push(row(&latest, ids.len()));
+        ids.push(latest);
+        claude.write_test_transcript(&cwd, task, &transcript.join("\n"));
+        let mut events = state.task_events.subscribe();
+        runner
+            .say(
+                task,
+                json!({
+                    "type": "result", "subtype": "success", "is_error": false,
+                    "stop_reason": "end_turn", "session_id": task
+                }),
+            )
+            .await;
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while events.recv().await.unwrap().event.event_type != "turn_completed" {}
+        })
+        .await
+        .unwrap();
+
+        let mut stream = state.detail.stream(task).await.unwrap();
+        let syncs = syncs_through_session_bootstrap(&mut stream).await;
+        assert!(syncs[0].detail.history_loading);
+        assert!(syncs[0].detail.events.is_empty());
+        assert_eq!(syncs[1].reason, "stream-page");
+        assert!(syncs[1].detail.history_loading);
+        assert!(syncs[1].detail.events_range.is_none());
+        assert!(syncs[1].detail.events_page.next_cursor.is_none());
+        let page = &syncs.last().unwrap().detail;
+        assert!(!page.history_loading);
+        assert!(page.events_page.next_cursor.is_some());
+        let pages = walk_history(&state, task).await;
+        assert_eq!(pages.len(), 2);
+        assert_eq!(event_ids(&pages[0]), event_ids(page));
+        assert!(pages[1].events_page.next_cursor.is_none());
+        let prompts = pages
+            .iter()
+            .rev()
+            .flat_map(|page| &page.events)
+            .filter(|event| event.event_type == "user_message")
+            .filter_map(task_event_turn_id)
+            .collect::<Vec<_>>();
+        assert_eq!(prompts, ids);
+    }
+
+    #[tokio::test]
+    async fn first_viewers_share_grok_history_while_the_bot_prompt_is_still_running() {
+        let root = tempfile::tempdir().unwrap();
+        let fs = RootedFs::new(root.path()).unwrap();
+        let cwd = fs.root().display().to_string();
+        let (state, leader, memory, _host) =
+            task_state_with_grok(fs, CodexThreadClient::mock(vec![])).await;
+        let task = state
+            .task_runtime
+            .grok()
+            .start_conversation(&cwd, &GrokTurnOptions::default())
+            .await
+            .unwrap()
+            .id;
+        // The leader's log still ends at the previous turn.
+        let stored = serde_json::from_str(include_str!(
+            "../../agent/grok/fixtures/updates-result.json"
+        ))
+        .unwrap();
+        memory.lock().unwrap().updates.insert(task.clone(), stored);
+        let latest = send_rename_request(&state, &task, RunBy::Grok { cwd }).await;
+        assert!(leader.requests("_x.ai/session/updates").is_empty());
+
+        tokio::join!(
+            state.detail.bootstrap(&task, 0),
+            state.detail.bootstrap(&task, 0)
+        );
+        let page = state.detail.get(&task, None).await.unwrap();
+        assert!(!page.history_loading);
+        assert!(page.events_page.next_cursor.is_none());
+        let turns = page
+            .events
+            .iter()
+            .filter(|event| event.event_type == "turn_started")
+            .filter_map(task_event_turn_id)
+            .collect::<Vec<_>>();
+        assert_eq!(turns.last(), Some(&latest.as_str()), "{turns:?}");
+        assert_eq!(turns.len(), 6, "five recorded turns and the live one");
+        assert_eq!(turns.iter().collect::<HashSet<_>>().len(), turns.len());
+        assert_eq!(leader.requests("_x.ai/session/updates").len(), 1);
+        assert_eq!(leader.requests("session/new").len(), 1);
+        assert!(leader.requests("session/load").is_empty());
+    }
+
+    async fn send_rename_request(state: &TaskState, task: &str, run_by: RunBy) -> String {
+        let worker = ManagedTask::new(task, run_by, None, None, None);
+        state
+            .task_store
+            .transaction(|tables| {
+                tables.insert_managed_task(&worker)?;
+                tables.insert_managed_task(&ManagedTask::new(
+                    "pm",
+                    RunBy::Codex,
+                    None,
+                    None,
+                    None,
+                ))?;
+                tables.insert_bot("test-bot", "pm")
+            })
+            .unwrap();
+        let sent = state
+            .task_runtime
+            .execute_mcp_tool(
+                "pm",
+                "send_task_prompt",
+                json!({"taskId": task, "prompt": "Rename the Task."}),
+            )
+            .await
+            .unwrap();
+        let receipt: Value = serde_json::from_str(&sent).unwrap();
+        receipt["turnId"].as_str().unwrap().to_owned()
+    }
+
+    #[tokio::test]
+    async fn a_failed_first_history_read_can_retry_and_reuse_an_empty_page() {
+        let root = tempfile::tempdir().unwrap();
+        let task = "worker";
+        let mut resume = resumed_task(task, root.path());
+        resume["initialTurnsPage"] = json!(null);
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", resume),
+            MockCodexResponse::ok(
+                "turn/start",
+                json!({
+                    "turn": {"id": "live", "status": "inProgress", "items": []}
+                }),
+            ),
+            MockCodexResponse::error(
+                "thread/turns/list",
+                CodexThreadError::Protocol("history unavailable".into()),
+            ),
+            MockCodexResponse::ok(
+                "thread/turns/list",
+                json!({
+                    "data": [], "nextCursor": null, "backwardsCursor": null
+                }),
+            ),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        send_rename_request(&state, task, RunBy::Codex).await;
+
+        let mut first = state.detail.stream(task).await.unwrap();
+        assert!(next_sync(&mut first).await.detail.history_loading);
+        assert_eq!(next_sync(&mut first).await.reason, "stream-page");
+        let failure = next_sync(&mut first).await;
+        assert_eq!(failure.reason, "canonical-source-error");
+        assert!(failure.error.is_some());
+        drop(first);
+
+        let mut retry = state.detail.stream(task).await.unwrap();
+        let syncs = syncs_through_session_bootstrap(&mut retry).await;
+        let page = &syncs.last().unwrap().detail;
+        assert!(!page.history_loading);
+        assert!(page.events_page.next_cursor.is_none());
+        assert_eq!(
+            page.events
+                .iter()
+                .filter(|event| event.event_type == "user_message")
+                .count(),
+            1
+        );
+        state.detail.bootstrap(task, page.revision).await;
+        let requests = client.mock_requests().await;
+        assert_eq!(
+            requests
+                .iter()
+                .map(|(method, _)| method.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "thread/resume",
+                "turn/start",
+                "thread/turns/list",
+                "thread/turns/list"
+            ]
+        );
     }
 
     #[tokio::test]

@@ -84,9 +84,8 @@ pub(in crate::app::tasks) struct SessionSnapshot {
     pub(in crate::app::tasks) runtime_lease: bool,
     pub(in crate::app::tasks) generation: u64,
     pub(in crate::app::tasks) revision: u64,
-    /// Session revision captured before the provider read that supplied the
-    /// current latest-turns page began.
-    #[cfg(test)]
+    /// Revision at creation or at the start of the latest provider history
+    /// read. A prompt can populate `turns_page` before either is observed.
     pub(in crate::app::tasks) history_base_revision: Option<u64>,
     #[allow(dead_code)]
     pub(in crate::app::tasks) last_sync_ms: Option<u64>,
@@ -252,6 +251,7 @@ impl SessionState {
 
     fn withdraw_history(&mut self, task_id: &str) {
         self.observation_epoch = self.observation_epoch.saturating_add(1);
+        self.history_base_revision = None;
         self.events.invalidate_continuity(task_id);
     }
 }
@@ -303,7 +303,7 @@ struct SessionState {
     /// Distinguishes reads across detach/reattach even if the provider generation is unchanged.
     observation_epoch: u64,
     revision: u64,
-    /// Read-start revision for the provider history in `turns_page`.
+    /// Creation or read-start revision of the current history baseline.
     history_base_revision: Option<u64>,
     status_revision: u64,
     name_revision: u64,
@@ -547,7 +547,6 @@ fn snapshot(state: &SessionState) -> SessionSnapshot {
         runtime_lease: state.runtime_lease,
         generation: state.generation,
         revision: state.revision,
-        #[cfg(test)]
         history_base_revision: state.history_base_revision,
         last_sync_ms: state.last_sync_ms,
         last_error: state.last_error.clone(),

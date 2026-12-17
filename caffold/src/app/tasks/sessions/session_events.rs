@@ -178,6 +178,7 @@ fn apply_session_event_state(
                 .events
                 .accept_history_page(conversation, turns_page, state.revision, None);
             state.turns_page = Some(SessionTurnPage::from(turns_page));
+            state.history_base_revision = Some(state.revision);
             state.active_turn_id = active_turn_id(conversation, state.turns_page.as_ref());
             state.terminal_candidate_turn_id = state.active_turn_id.clone();
             state.active_turn_cwd = state
