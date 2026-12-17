@@ -9,11 +9,15 @@ use gluesql::{
     },
     prelude::{Glue, SelectResultExt},
 };
+use std::collections::HashSet;
+
+#[cfg(test)]
+pub(crate) use tests::take_issue_updates;
 
 const TABLE: &str = "bot_issues";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct BotIssue<Position = usize> {
+pub(crate) struct BotIssue<Position = i64> {
     pub issue_id: String,
     pub bot_id: String,
     pub title: String,
@@ -23,7 +27,7 @@ pub(crate) struct BotIssue<Position = usize> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum IssuePlacement<Position = usize> {
+pub(crate) enum IssuePlacement<Position = i64> {
     Card {
         row: i32,
         column: i32,
@@ -77,10 +81,7 @@ pub(super) fn insert<S: GStore + GStoreMut + Planner>(
     rows: &[BotIssue],
 ) -> Result<()> {
     if !rows.is_empty() {
-        let rows = rows
-            .iter()
-            .map(BotIssueRow::try_from)
-            .collect::<Result<Vec<_>>>()?;
+        let rows = rows.iter().map(BotIssueRow::from).collect::<Vec<_>>();
         table(TABLE).insert().values_from(&rows)?.execute(glue)?;
     }
     Ok(())
@@ -109,7 +110,7 @@ pub(super) fn update<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
     issue: &BotIssue,
 ) -> Result<()> {
-    let row = BotIssueRow::try_from(issue)?;
+    let row = BotIssueRow::from(issue);
     let updated = table(TABLE)
         .update()
         .filter(col("issue_id").eq(text(row.issue_id)))
@@ -136,16 +137,19 @@ pub(super) fn update<S: GStore + GStoreMut + Planner>(
             row.closed_at.map_or_else(null, |at| value(Value::I64(at))),
         )
         .execute(glue)?;
-    expect_single_update(updated)
+    expect_single_update(updated)?;
+
+    #[cfg(test)]
+    tests::record_update(&issue.issue_id);
+    Ok(())
 }
 
 pub(super) fn set_position<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
     id: &str,
     list: &str,
-    position: usize,
+    position: i64,
 ) -> Result<()> {
-    let position = stored_position(position)?;
     let updated = table(TABLE)
         .update()
         .filter(
@@ -155,7 +159,11 @@ pub(super) fn set_position<S: GStore + GStoreMut + Planner>(
         )
         .set("list_position", value(Value::I64(position)))
         .execute(glue)?;
-    expect_single_update(updated)
+    expect_single_update(updated)?;
+
+    #[cfg(test)]
+    tests::record_update(id);
+    Ok(())
 }
 
 fn expect_single_update(payload: Payload) -> Result<()> {
@@ -195,6 +203,44 @@ pub(super) fn open<S: GStore + GStoreMut + Planner>(
         .into_iter()
         .map(BotIssue::try_from)
         .collect()
+}
+
+pub(super) fn list_positions<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    bot: &str,
+    lists: &HashSet<&str>,
+) -> Result<Vec<(String, i64)>> {
+    #[derive(FromGlueRow)]
+    struct Member {
+        list_id: String,
+        list_position: i64,
+    }
+
+    if lists.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let ids = lists
+        .iter()
+        .map(|id| text((*id).to_owned()))
+        .collect::<Vec<_>>();
+    let rows = table(TABLE)
+        .select()
+        .filter(
+            col("bot_id")
+                .eq(text(bot.to_owned()))
+                .and(col("closed_at").is_null())
+                .and(col("list_id").in_list(ids)),
+        )
+        .project(vec![col("list_id"), col("list_position")])
+        .order_by(vec![col("list_position").asc()])
+        .execute(glue)
+        .rows_as::<Member>()?;
+
+    Ok(rows
+        .into_iter()
+        .map(|r| (r.list_id, r.list_position))
+        .collect())
 }
 
 pub(super) fn ids<S: GStore + GStoreMut + Planner>(
@@ -331,10 +377,9 @@ impl TryFrom<BotIssueRow> for BotIssue {
                 column: i32::try_from(c).map_err(|_| invalid_placement())?,
                 box_id,
             },
-            (None, None, None, None, Some(list_id), Some(position)) => IssuePlacement::List {
-                list_id,
-                position: usize::try_from(position).map_err(|_| invalid_placement())?,
-            },
+            (None, None, None, None, Some(list_id), Some(position)) => {
+                IssuePlacement::List { list_id, position }
+            }
             (Some(at), None, None, None, None, None) => IssuePlacement::Closed { at },
             _ => return Err(invalid_placement()),
         };
@@ -350,10 +395,8 @@ impl TryFrom<BotIssueRow> for BotIssue {
     }
 }
 
-impl TryFrom<&BotIssue> for BotIssueRow {
-    type Error = TaskStoreError;
-
-    fn try_from(issue: &BotIssue) -> Result<Self> {
+impl From<&BotIssue> for BotIssueRow {
+    fn from(issue: &BotIssue) -> Self {
         let mut row = Self {
             issue_id: issue.issue_id.clone(),
             bot_id: issue.bot_id.clone(),
@@ -380,17 +423,13 @@ impl TryFrom<&BotIssue> for BotIssueRow {
             }
             IssuePlacement::List { list_id, position } => {
                 row.list_id = Some(list_id.clone());
-                row.list_position = Some(stored_position(*position)?);
+                row.list_position = Some(*position);
             }
             IssuePlacement::Closed { at } => row.closed_at = Some(*at),
         }
 
-        Ok(row)
+        row
     }
-}
-
-fn stored_position(position: usize) -> Result<i64> {
-    i64::try_from(position).map_err(|_| invalid_placement())
 }
 
 fn invalid_placement() -> TaskStoreError {
@@ -401,6 +440,7 @@ fn invalid_placement() -> TaskStoreError {
 mod tests {
     use super::*;
     use gluesql::prelude::MemoryStorage;
+    use std::cell::RefCell;
 
     fn memory() -> Glue<MemoryStorage> {
         let mut glue = Glue::new(MemoryStorage::default());
@@ -442,12 +482,12 @@ mod tests {
         ));
         assert_eq!(get(&mut glue, "i").unwrap().unwrap(), issue);
 
-        set_position(&mut glue, "i", "l", 1).unwrap();
+        set_position(&mut glue, "i", "l", -1).unwrap();
         assert_eq!(
             get(&mut glue, "i").unwrap().unwrap().placement,
             IssuePlacement::List {
                 list_id: "l".into(),
-                position: 1
+                position: -1
             }
         );
 
@@ -458,6 +498,27 @@ mod tests {
             Err(TaskStoreError::UnexpectedPayload)
         ));
         assert_eq!(get(&mut glue, "i").unwrap().unwrap(), issue);
+    }
+
+    #[test]
+    fn list_positions_read_only_the_requested_lists_of_one_bot_in_signed_order() {
+        let mut glue = memory();
+        glue.execute(
+            "INSERT INTO bot_issues VALUES
+              ('a','bot','A','',NULL,NULL,NULL,NULL,NULL,'one',9),
+              ('b','bot','B','',NULL,NULL,NULL,NULL,NULL,'one',-2),
+              ('c','bot','C','',NULL,NULL,NULL,NULL,NULL,'two',0),
+              ('d','bot','D','',NULL,NULL,NULL,NULL,NULL,'other',1),
+              ('e','other','E','',NULL,NULL,NULL,NULL,NULL,'one',2)",
+        )
+        .unwrap();
+
+        let positions = list_positions(&mut glue, "bot", &HashSet::from(["one", "two"])).unwrap();
+
+        assert_eq!(
+            positions,
+            [("one".into(), -2), ("two".into(), 0), ("one".into(), 9)]
+        );
     }
 
     #[test]
@@ -491,13 +552,6 @@ mod tests {
             Err(TaskStoreError::InvalidRow("bot_issues placement"))
         ));
 
-        glue.execute("UPDATE bot_issues SET list_position = -1")
-            .unwrap();
-        assert!(matches!(
-            get(&mut glue, "i"),
-            Err(TaskStoreError::InvalidRow("bot_issues placement"))
-        ));
-
         glue.execute("UPDATE bot_issues SET list_position = 0, box_id = 'box'")
             .unwrap();
         assert!(matches!(
@@ -525,5 +579,19 @@ mod tests {
             page(&mut glue, "b", None, 20),
             Err(TaskStoreError::InvalidRow("bot_issues placement"))
         ));
+    }
+
+    // Both UPDATE paths write list_position. Record only confirmed writes on
+    // this test thread, including writes a transaction later rolls back.
+    thread_local! {
+        static ISSUE_UPDATES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub(super) fn record_update(id: &str) {
+        ISSUE_UPDATES.with_borrow_mut(|ids| ids.push(id.to_owned()));
+    }
+
+    pub(crate) fn take_issue_updates() -> Vec<String> {
+        ISSUE_UPDATES.with(RefCell::take)
     }
 }

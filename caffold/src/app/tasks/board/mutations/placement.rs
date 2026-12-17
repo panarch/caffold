@@ -4,7 +4,7 @@ use super::{Result, invalid};
 use crate::task_store::{BotIssue, BotList, IssuePlacement, TaskStoreError};
 use std::collections::{HashMap, HashSet};
 
-// Only requests may omit a position. Storage accepts BotIssue with a concrete rank.
+// Requests use final zero-based slots. Stored positions are signed and may have gaps.
 pub(super) type PendingIssue = BotIssue<Option<usize>>;
 pub(super) type Destination = IssuePlacement<Option<usize>>;
 
@@ -16,7 +16,7 @@ pub(super) struct Resolved {
 pub(super) struct Shift {
     pub issue_id: String,
     pub list_id: String,
-    pub position: usize,
+    pub position: i64,
 }
 
 pub(super) fn resolve(
@@ -92,14 +92,14 @@ pub(super) fn resolve(
     }
 
     let mut issues = Vec::with_capacity(changes.len());
-    for (issue, rank) in changes.into_iter().zip(assigned) {
-        issues.push(map_placement(issue, |target| finalize(target, rank))?);
+    for (issue, position) in changes.into_iter().zip(assigned) {
+        issues.push(map_placement(issue, |target| finalize(target, position))?);
     }
 
     Ok(Resolved { issues, shifted })
 }
 
-fn finalize(target: Destination, rank: Option<usize>) -> Result<IssuePlacement> {
+fn finalize(target: Destination, position: Option<i64>) -> Result<IssuePlacement> {
     match target {
         Destination::Card {
             row,
@@ -110,9 +110,9 @@ fn finalize(target: Destination, rank: Option<usize>) -> Result<IssuePlacement> 
             column,
             box_id,
         }),
-        Destination::List { list_id, position } => Ok(IssuePlacement::List {
+        Destination::List { list_id, .. } => Ok(IssuePlacement::List {
             list_id,
-            position: position.or(rank).ok_or_else(broken)?,
+            position: position.ok_or_else(broken)?,
         }),
         Destination::Closed { at } => Ok(IssuePlacement::Closed { at }),
     }
@@ -134,51 +134,85 @@ pub(super) fn map_placement<P, Q>(
 
 #[derive(Default)]
 struct Order<'a> {
-    previous: Vec<(usize, &'a str, Option<usize>)>,
+    previous: Vec<(i64, &'a str, Option<usize>)>,
     requests: Vec<(usize, Option<usize>)>,
 }
 
 enum Member<'a> {
-    Unchanged { id: &'a str, old: usize },
-    Edited(usize),
+    Retained {
+        id: &'a str,
+        old: i64,
+        edit: Option<usize>,
+    },
+    Placed(usize),
 }
 
-impl Order<'_> {
+impl<'a> Order<'a> {
     fn assign(
         mut self,
         id: &str,
         changes: &[PendingIssue],
-        assigned: &mut [Option<usize>],
+        assigned: &mut [Option<i64>],
         shifted: &mut Vec<Shift>,
     ) -> Result<()> {
         self.previous.sort_unstable_by_key(|r| r.0);
+        if self.previous.windows(2).any(|pair| pair[0].0 == pair[1].0) {
+            return Err(broken());
+        }
+
+        // Departures leave gaps. Only lists receiving a request need new positions.
+        if self.requests.is_empty() {
+            return Ok(());
+        }
+
+        let members = self.final_order(id, changes)?;
+        let old = members
+            .iter()
+            .map(|member| match member {
+                Member::Retained { old, .. } => Some(*old),
+                Member::Placed(_) => None,
+            })
+            .collect::<Vec<_>>();
+
+        let positions = storage_positions(&old);
+
+        for (member, position) in members.into_iter().zip(positions) {
+            match member {
+                Member::Placed(i) | Member::Retained { edit: Some(i), .. } => {
+                    assigned[i] = Some(position);
+                }
+                Member::Retained { id: key, old, .. } if old != position => shifted.push(Shift {
+                    issue_id: key.to_owned(),
+                    list_id: id.to_owned(),
+                    position,
+                }),
+                Member::Retained { .. } => {}
+            }
+        }
+
+        Ok(())
+    }
+
+    fn final_order(self, id: &str, changes: &[PendingIssue]) -> Result<Vec<Member<'a>>> {
         let mut remaining = Vec::new();
         let mut staying = HashSet::new();
-
-        for (rank, (old, key, edit)) in self.previous.into_iter().enumerate() {
-            if old != rank {
-                return Err(broken());
-            }
-
-            match edit {
-                None => remaining.push(Member::Unchanged { id: key, old }),
-                Some(i) => {
-                    if matches!(&changes[i].placement, Destination::List { list_id, position: None } if list_id == id)
-                    {
-                        staying.insert(i);
-                        remaining.push(Member::Edited(i));
-                    }
+        for (old, key, edit) in self.previous {
+            if let Some(i) = edit {
+                if !matches!(&changes[i].placement, Destination::List { list_id, position: None } if list_id == id)
+                {
+                    continue;
                 }
+                staying.insert(i);
             }
+            remaining.push(Member::Retained { id: key, old, edit });
         }
 
         // Reserve explicit slots first. The rest keep relative order, then arrivals append.
         let count = remaining.len() + self.requests.len() - staying.len();
-        let mut taken = HashSet::new();
-
+        let mut reserved = HashMap::new();
         for (i, position) in self.requests {
             if let Some(p) = position {
-                if p >= count || !taken.insert(p) {
+                if p >= count || reserved.insert(p, Member::Placed(i)).is_some() {
                     return Err(invalid(
                         i,
                         &format!(
@@ -188,24 +222,72 @@ impl Order<'_> {
                     ));
                 }
             } else if !staying.contains(&i) {
-                remaining.push(Member::Edited(i));
+                remaining.push(Member::Placed(i));
             }
         }
 
-        for (rank, member) in (0..count).filter(|n| !taken.contains(n)).zip(remaining) {
-            match member {
-                Member::Edited(i) => assigned[i] = Some(rank),
-                Member::Unchanged { id: key, old } if old != rank => shifted.push(Shift {
-                    issue_id: key.to_owned(),
-                    list_id: id.to_owned(),
-                    position: rank,
-                }),
-                Member::Unchanged { .. } => {}
-            }
-        }
-
-        Ok(())
+        let mut remaining = remaining.into_iter();
+        (0..count)
+            .map(|slot| {
+                reserved
+                    .remove(&slot)
+                    .or_else(|| remaining.next())
+                    .ok_or_else(broken)
+            })
+            .collect()
     }
+}
+
+// Two stored positions can both stay if their distance covers the final slot
+// distance. Subtract the slot from each position: the longest nondecreasing
+// subsequence of these offsets keeps the most rows, even for a batch of moves.
+fn storage_positions(old: &[Option<i64>]) -> Vec<i64> {
+    if old.is_empty() {
+        return Vec::new();
+    }
+
+    // An offset must leave room on both ends for every other slot in the slice.
+    let max_offset = i64::MAX - (old.len() - 1) as i64;
+    let mut tails: Vec<(i64, usize)> = Vec::new();
+    let mut predecessor = vec![None; old.len()];
+    for (slot, &position) in old.iter().enumerate() {
+        let Some(offset) = position.and_then(|p| p.checked_sub(slot as i64)) else {
+            continue;
+        };
+        if offset > max_offset {
+            continue;
+        }
+
+        // Keep the smallest ending offset for each length and remember its chain.
+        let length = tails.partition_point(|&(end, _)| end <= offset);
+        if length > 0 {
+            predecessor[slot] = Some(tails[length - 1]);
+        }
+        if length == tails.len() {
+            tails.push((offset, slot));
+        } else {
+            tails[length] = (offset, slot);
+        }
+    }
+
+    // Pack each run from its retained left neighbor. Before the first one,
+    // count back from it. With no retained value, start at zero.
+    let mut positions = vec![0; old.len()];
+    let mut end = old.len();
+    let mut anchor = tails.last().copied();
+    let mut offset = 0;
+    while let Some((start, slot)) = anchor {
+        offset = start;
+        positions[slot..end].fill(offset);
+        end = slot;
+        anchor = predecessor[slot];
+    }
+    positions[..end].fill(offset);
+
+    for (slot, position) in positions.iter_mut().enumerate() {
+        *position += slot as i64;
+    }
+    positions
 }
 
 #[derive(Clone, Copy)]
@@ -284,4 +366,49 @@ fn card<'a>(
 
 fn broken() -> TaskStoreError {
     TaskStoreError::InvalidRow("bot_issues placement")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_order_needs_no_positions() {
+        assert!(storage_positions(&[]).is_empty());
+    }
+
+    #[test]
+    fn placements_without_retained_members_start_at_zero() {
+        let positions = storage_positions(&[None, None, None]);
+
+        assert_eq!(positions, [0, 1, 2]);
+    }
+
+    #[test]
+    fn prepending_at_the_minimum_moves_only_the_blocked_run() {
+        let positions = storage_positions(&[None, Some(i64::MIN), Some(i64::MIN + 2)]);
+
+        assert_eq!(positions, [i64::MIN, i64::MIN + 1, i64::MIN + 2]);
+    }
+
+    #[test]
+    fn appending_at_the_maximum_moves_only_the_blocked_run() {
+        let positions = storage_positions(&[Some(i64::MAX - 2), Some(i64::MAX), None]);
+
+        assert_eq!(positions, [i64::MAX - 2, i64::MAX - 1, i64::MAX]);
+    }
+
+    #[test]
+    fn a_gap_spanning_the_signed_range_remains_usable() {
+        let positions = storage_positions(&[Some(i64::MIN), None, Some(i64::MAX)]);
+
+        assert_eq!(positions, [i64::MIN, i64::MIN + 1, i64::MAX]);
+    }
+
+    #[test]
+    fn several_insertions_share_a_shift_without_crossing_an_available_gap() {
+        let positions = storage_positions(&[Some(-5), Some(-4), None, Some(-3), None, Some(0)]);
+
+        assert_eq!(positions, [-5, -4, -3, -2, -1, 0]);
+    }
 }

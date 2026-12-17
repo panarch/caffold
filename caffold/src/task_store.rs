@@ -34,6 +34,8 @@ mod push_vapid_key;
 mod schema_migration;
 
 pub(crate) use bot_box::BotBox;
+#[cfg(test)]
+pub(crate) use bot_issue::take_issue_updates;
 pub(crate) use bot_issue::{BotIssue, IssuePlacement};
 pub(crate) use bot_issue_edge::BotIssueEdge;
 pub(crate) use bot_issue_label::BotIssueLabel;
@@ -249,6 +251,17 @@ impl TaskStoreTables<'_> {
         }
     }
 
+    pub(crate) fn issue_list_positions(
+        &mut self,
+        bot: &str,
+        lists: &HashSet<&str>,
+    ) -> Result<Vec<(String, i64)>> {
+        match self {
+            Self::Memory(glue) => bot_issue::list_positions(glue, bot, lists),
+            Self::Redb(glue) => bot_issue::list_positions(glue, bot, lists),
+        }
+    }
+
     pub(crate) fn issue_ids(&mut self, bot: &str) -> Result<Vec<String>> {
         match self {
             Self::Memory(glue) => bot_issue::ids(glue, bot),
@@ -359,12 +372,7 @@ impl TaskStoreTables<'_> {
         }
     }
 
-    pub(crate) fn set_issue_position(
-        &mut self,
-        id: &str,
-        list: &str,
-        position: usize,
-    ) -> Result<()> {
+    pub(crate) fn set_issue_position(&mut self, id: &str, list: &str, position: i64) -> Result<()> {
         match self {
             Self::Memory(glue) => bot_issue::set_position(glue, id, list, position),
             Self::Redb(glue) => bot_issue::set_position(glue, id, list, position),

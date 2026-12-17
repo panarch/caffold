@@ -804,6 +804,14 @@ to false. Existing lists stay separate. The store keeps only the
 [preference](agent-runtimes.md#bot-issue-boards) and leaves the current
 grouping to the board layout.
 
+Within each list, `list_position` is a unique signed sort key. Gaps let
+issues leave without renumbering the remaining rows. Board reads assign
+zero-based `listPosition` values in ascending key order, including for
+individual issues and their neighbors. Builds that require consecutive
+keys starting at zero reject board snapshots and placement edits for
+negative keys or gaps, even with the same v26 schema. Before reverting
+to such a build, preserve the current store and use a compatible backup.
+
 While the store is being prepared, the HTTP server answers `GET /api/task-store/status`
 and the migration retry, and refuses every other request the Tasks app serves,
 agent status included, with 503 `task_store_migration_pending`, or
