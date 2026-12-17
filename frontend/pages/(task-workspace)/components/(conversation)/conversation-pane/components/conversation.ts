@@ -85,6 +85,7 @@ import {
   type WorkDetailsDisclosureIntentDetail,
 } from "./conversation/components/work-details.js";
 import {
+  type AcknowledgedTurnEntry,
   type ConversationEntry,
   conversationEntries,
 } from "./conversation/entries.js";
@@ -129,6 +130,7 @@ type DisclosureTarget = { open: boolean } & (
   | { owner: "thinking"; row: DrawnRef<Element> }
   | { owner: "work-details"; identity: string; key: string }
   | { owner: "run-group"; identity: string }
+  | { owner: "acknowledged-turn"; toggle: DrawnRef<Element> }
 );
 
 // The transcript components whose rendered sizes determine the reader's place.
@@ -188,6 +190,8 @@ export class CaffoldConversation extends CaffoldElement {
   active = true;
   // Which Thinking disclosures each Task's reader left open or closed.
   private readonly thinkingChoices = new Map<string, Map<string, boolean>>();
+  // The acknowledged turns the reader opened, by entry identity.
+  private readonly openAcknowledgedTurns = new Set<string>();
   // How far a message's files have gone up. It is kept here to hand to a
   // message drawn anew, as when its Task is opened again mid-upload.
   private uploadProgressByEvent = new Map<string, UploadProgress>();
@@ -223,7 +227,7 @@ export class CaffoldConversation extends CaffoldElement {
       const list = this.list.value;
       return scroller && column && list ? { scroller, column, list } : null;
     },
-    groupHolding: (eventId) => this.runGroupEntryHolding(eventId),
+    groupHolding: (eventId) => this.entryHolding(eventId),
     markdownLoading: () => this.hasPendingMarkdownRender(),
   });
 
@@ -349,11 +353,17 @@ export class CaffoldConversation extends CaffoldElement {
       return nothing;
     }
     const controlsDisabled = isTaskTransportStale(this.snapshot.transportState);
-    const { entries, activeTurn } = conversationEntries(
+    const { entries: folded, activeTurn } = conversationEntries(
       this.snapshot.events,
       task,
       pendingApprovals(this.snapshot.events),
       { controlsDisabled },
+    );
+    const entries = folded.flatMap((entry) =>
+      entry.kind === "acknowledged-turn" &&
+      this.openAcknowledgedTurns.has(entry.identity)
+        ? [entry, ...entry.entries]
+        : [entry],
     );
     this.shownEntries = entries;
     return html`
@@ -809,6 +819,37 @@ export class CaffoldConversation extends CaffoldElement {
             ></caffold-approval>`,
           )}</section>
         </li>`;
+      case "acknowledged-turn": {
+        const open = this.openAcknowledgedTurns.has(entry.identity);
+        const title = acknowledgedTurnTitle(entry.prompt);
+        return html`<li
+          ${drawn(this.parts.of(`entry:${entry.identity}`))}
+          class="task-event task-acknowledged-turn"
+          data-turn-id=${entry.turnId}
+          data-conversation-entry-key=${entry.identity}
+        >
+          <button
+            ${drawn(this.parts.of(`acknowledged-turn:${entry.identity}`))}
+            ${this.hints.disclosure({
+              id: `acknowledged-turn:${encodeURIComponent(entry.identity)}`,
+              label: `${message(open ? copy.collapse : copy.expand)} ${title}`,
+              action: ACTION_HINT_ACTION.DISCLOSURE_TOGGLE,
+            })}
+            type="button"
+            class="task-acknowledged-turn-toggle"
+            aria-expanded=${open ? "true" : "false"}
+            aria-label=${title}
+            data-acknowledged-turn=${entry.identity}
+            @click=${this.toggleAcknowledgedTurn}
+          >${inlineIcon(
+            open ? "ChevronDown" : "ChevronRight",
+            "",
+            "task-acknowledged-turn-chevron",
+          )}</button>
+          <span class="task-acknowledged-turn-title">${title}</span>
+          ${observedTime(entry.prompt.time)}
+        </li>`;
+      }
     }
   }
 
@@ -899,6 +940,31 @@ export class CaffoldConversation extends CaffoldElement {
       this.thinkingChoices.set(taskId, choices);
     }
     choices.set(entry.disclosureKey, open);
+  }
+
+  // Opening an acknowledged turn draws its rows after it in place, so the held
+  // toggle, not the place read before drawing, decides where the reader stays.
+  private toggleAcknowledgedTurn(event: Event) {
+    const toggle = event.currentTarget;
+    if (!(toggle instanceof HTMLElement)) return;
+    const identity = toggle.dataset.acknowledgedTurn ?? "";
+    const open = !this.openAcknowledgedTurns.has(identity);
+
+    this.holdDisclosureAnchor(
+      {
+        owner: "acknowledged-turn",
+        toggle: this.parts.of(`acknowledged-turn:${identity}`),
+        open,
+      },
+      toggle.getBoundingClientRect().top,
+      toggle,
+    );
+    if (open) {
+      this.openAcknowledgedTurns.add(identity);
+    } else {
+      this.openAcknowledgedTurns.delete(identity);
+    }
+    this.drawNow();
   }
 
   private retryDetail(event: Event) {
@@ -1119,18 +1185,25 @@ export class CaffoldConversation extends CaffoldElement {
     );
   }
 
-  // The entry a reader was anchored on may have folded into a group since;
-  // the group's entry then stands where the reader was looking.
-  private runGroupEntryHolding(eventId: string) {
-    const holding = this.shownEntries.find(
-      (entry) =>
+  // The entry a reader was anchored on may have folded into a group or an
+  // acknowledged turn since; that entry then stands where the reader was
+  // looking.
+  private entryHolding(eventId: string) {
+    const holding = this.shownEntries.find((entry) => {
+      if (entry.kind === "acknowledged-turn") {
+        return entry.entries.some(
+          (inner) => "eventId" in inner && inner.eventId === eventId,
+        );
+      }
+      return (
         entry.kind === "run-group" &&
         (
           this.parts.get(`run-group:${entry.identity}`) as
             | CaffoldRunGroup
             | undefined
-        )?.holdsEvent(eventId),
-    );
+        )?.holdsEvent(eventId)
+      );
+    });
     return holding
       ? ((this.parts.get(`entry:${holding.identity}`) as HTMLElement) ?? null)
       : null;
@@ -1182,6 +1255,15 @@ function disclosureState(scroller: HTMLElement, pending: DisclosureTarget) {
       ? { open: owner.disclosureOpen(), top: owner.disclosureAnchorTop() }
       : null;
   }
+  if (pending.owner === "acknowledged-turn") {
+    const toggle = pending.toggle.value;
+    return toggle
+      ? {
+          open: toggle.getAttribute("aria-expanded") === "true",
+          top: toggle.getBoundingClientRect().top,
+        }
+      : null;
+  }
   const owner = pending.row.value;
   return owner instanceof CaffoldThinking
     ? { open: owner.disclosureOpen(), top: owner.disclosureAnchorTop() }
@@ -1206,6 +1288,21 @@ function componentsNamed<K extends keyof HTMLElementTagNameMap>(
     (component): component is LitElement & HTMLElementTagNameMap[K] =>
       component.localName === name,
   );
+}
+
+// The label an acknowledged turn's prompt carries in its message header; the
+// opened turn names the sender as an unfolded one does.
+function acknowledgedTurnTitle({
+  sentByAgent,
+}: AcknowledgedTurnEntry["prompt"]) {
+  switch (sentByAgent.type) {
+    case "task-turn-event":
+      return message(copy.taskEvent);
+    case "schedule-prompt":
+      return message(copy.scheduledRequest);
+    default:
+      return message(copy.sentByAgent);
+  }
 }
 
 // The name an entry's keyboard and scroll actions are known by.

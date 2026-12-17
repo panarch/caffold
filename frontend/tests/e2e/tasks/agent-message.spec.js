@@ -543,6 +543,296 @@ test("the same four browser input receipts follow the display language", { tag: 
   ).toHaveCount(1);
 });
 
+test("a turn that only acknowledged a Task's notice folds into one row that opens in place", { tag: ["@all-viewports", "@webkit"] }, async ({
+  page,
+}, testInfo) => {
+  await openTask(page, [
+    ...finishedTurn("turn-1", now, [notice()], "The build broke, so I opened #12."),
+    ...finishedTurn("turn-2", now + 60_000, [notice()], "[ACK]"),
+    ...finishedTurn("turn-3", now + 120_000, [notice()], "The release is out."),
+  ]);
+
+  const row = page.locator(".task-acknowledged-turn");
+  await expect(row).toHaveCount(1);
+  await expect(row).toHaveAttribute("data-turn-id", "turn-2");
+  await expect(row.locator(".task-acknowledged-turn-title")).toHaveText(
+    "Task update from Caffold",
+  );
+  await expect(page.locator("caffold-user-message")).toHaveCount(2);
+  const toggle = row.getByRole("button", { name: "Task update from Caffold" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await captureReviewScreenshot(page, testInfo, "acknowledged-turn-folded");
+
+  // A click anywhere on the row opens it, here on its time.
+  const box = await row.boundingBox();
+  await row.click({ position: { x: box.width - 2, y: box.height / 2 } });
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(await followingRows(row, 3)).toEqual([
+    "turn-2:notice",
+    "work:turn-2",
+    "turn-2:answer",
+  ]);
+  // Markdown draws the answer, so its brackets do not show.
+  await expect(page.locator('[data-event-id="turn-2:answer"] caffold-markdown')).toHaveText("ACK");
+  await expect(row.locator("time")).toHaveText(
+    await page.locator('[data-event-id="turn-2:notice"] time').textContent(),
+  );
+  await captureReviewScreenshot(page, testInfo, "acknowledged-turn-expanded");
+
+  await toggle.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(toggle).toBeFocused();
+  expect(await followingRows(row, 1)).toEqual(["turn-3:notice"]);
+  await page.keyboard.press("Space");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(toggle).toBeFocused();
+});
+
+test("a folded row opened at the end of the conversation stays where it was", { tag: ["@server-steady", "@webkit"] }, async ({
+  page,
+}) => {
+  const long = (label) => `${label}\n\n${`${label} keeps the page tall. `.repeat(30)}`;
+  await openTask(page, [
+    ...finishedTurn("turn-1", now, [userMessage("prompt", long("Step 1"))], long("Answer 1")),
+    ...finishedTurn("turn-2", now + 60_000, [notice()], "[ACK]"),
+    ...finishedTurn("turn-3", now + 120_000, [userMessage("prompt", "Anything else?")], "No."),
+  ]);
+  const row = page.locator(".task-acknowledged-turn");
+  const toggle = row.getByRole("button", { name: "Task update from Caffold" });
+  const top = () => row.evaluate((element) => element.getBoundingClientRect().top);
+
+  // Each press keeps the row where it was pressed; WebKit scrolls by whole
+  // pixels, so each press may round once.
+  const closed = await top();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator('[data-event-id="turn-2:answer"] caffold-markdown')).toHaveText("ACK");
+  await expect.poll(async () => Math.abs((await top()) - closed)).toBeLessThan(1);
+
+  const opened = await top();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect.poll(async () => Math.abs((await top()) - opened)).toBeLessThan(1);
+});
+
+test("an acknowledged direct message and schedule fold under their header's label, one row after another", { tag: "@all-viewports" }, async ({
+  page,
+}, testInfo) => {
+  await openTask(page, [
+    ...finishedTurn(
+      "turn-1",
+      now,
+      [userMessage("request", "Board issue 01a27ee9 moved to Review.\n\nNothing else changed.", { sentByAgent: taskPrompt() })],
+      "[ACK]",
+    ),
+    ...finishedTurn(
+      "turn-2",
+      now + 60_000,
+      [userMessage("schedule", "Check the nightly release.", { sentByAgent: schedulePrompt() })],
+      "[ACK]",
+    ),
+  ]);
+
+  await expect(page.locator(".task-acknowledged-turn-title")).toHaveText([
+    "Sent by an agent",
+    "Caffold scheduled prompt",
+  ]);
+  const rows = await page.locator(".task-acknowledged-turn").evaluateAll((rows) =>
+    rows.map((row) => {
+      const box = row.getBoundingClientRect();
+      const time = row.querySelector("time").getBoundingClientRect();
+      const list = row.parentElement.getBoundingClientRect();
+      return {
+        top: box.top,
+        bottom: box.bottom,
+        timeShown: time.width > 0 && time.right <= list.right + 0.5,
+      };
+    }),
+  );
+  expect(rows.map(({ timeShown }) => timeShown)).toEqual([true, true]);
+  // The second row starts where the first ends; each row's height spaces them.
+  expect(Math.abs(rows[1].top - rows[0].bottom)).toBeLessThan(1);
+  await captureReviewScreenshot(page, testInfo, "acknowledged-turn-sources");
+});
+
+test("a turn acknowledged live folds as it does reloaded", { tag: "@server-changes" }, async ({ page }) => {
+  const history = finishedTurn("turn-1", now, [userMessage("prompt", "Watch the board.")]);
+  await openTask(page, history);
+  const acknowledged = finishedTurn("turn-2", now + 60_000, [notice()], "[ACK]");
+
+  for (const [index, event] of acknowledged.entries()) {
+    await page.evaluate(
+      (update) => window.__caffoldTaskSse.source(update.taskId).emit("task-event", update),
+      { taskId, revision: index + 2, eventRevision: index + 2, event },
+    );
+  }
+
+  const row = page.locator(".task-acknowledged-turn");
+  await expect(row).toHaveCount(1);
+  const liveKey = await row.getAttribute("data-conversation-entry-key");
+
+  // The Task's detail route answers from this history.
+  history.push(...acknowledged);
+  await page.reload();
+  await emitTaskDetailBootstrap(page, taskDetail(completedTask(), history, 1));
+  await expect(row).toHaveCount(1);
+  await expect(row).toHaveAttribute("data-conversation-entry-key", liveKey);
+});
+
+test("the acknowledged row being read stays put as older history and a new turn arrive", { tag: ["@server-changes", "@webkit"] }, async ({
+  page,
+}) => {
+  const long = (label) => `${label}\n\n${`${label} keeps the page tall. `.repeat(30)}`;
+  const older = finishedTurn("turn-1", now, [userMessage("prompt", long("Older step"))], long("Older answer"));
+  const latest = [
+    ...finishedTurn("turn-2", now + 60_000, [notice()], "[ACK]"),
+    ...[3, 4, 5].flatMap((step) =>
+      finishedTurn(
+        `turn-${step}`,
+        now + step * 60_000,
+        [userMessage("prompt", long(`Step ${step}`))],
+        long(`Answer ${step}`),
+      ),
+    ),
+  ];
+  const task = completedTask();
+  const latestDetail = { ...taskDetail(task, latest, 1), eventsPage: { nextCursor: "older" } };
+  const olderStarted = Promise.withResolvers();
+  const olderResponse = Promise.withResolvers();
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({ json: activeTaskProjection([task]) }),
+  );
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), async (route) => {
+    const cursor = new URL(route.request().url()).searchParams.get("cursor");
+    if (cursor !== "older") return route.fulfill({ json: latestDetail });
+    olderStarted.resolve();
+    await olderResponse.promise;
+    return route.fulfill({
+      json: {
+        ...taskDetail(task, older, 2),
+        eventsRange: { from: older[0].position, to: older.at(-1).position },
+      },
+    });
+  });
+  await page.goto(`/tasks/${taskId}`);
+  await emitTaskDetailBootstrap(page, latestDetail);
+  const rows = page.locator(".task-acknowledged-turn");
+  const row = page.locator('.task-acknowledged-turn[data-turn-id="turn-2"]');
+  await expect(rows).toHaveCount(1);
+
+  const offset = () =>
+    row.evaluate(
+      (element) =>
+        element.getBoundingClientRect().top -
+        element.closest(".task-conversation-scroll").getBoundingClientRect().top,
+    );
+  await page.locator(".task-conversation-scroll").evaluate((scroller) => {
+    scroller.scrollTop = -scroller.scrollHeight;
+    scroller.dispatchEvent(new Event("scroll"));
+  });
+  await olderStarted.promise;
+  const read = await offset();
+  olderResponse.resolve();
+  await expect(page.locator('[data-event-id="turn-1:prompt"]')).toBeAttached();
+  await expect.poll(async () => Math.abs((await offset()) - read)).toBeLessThan(1);
+
+  const next = finishedTurn("turn-6", now + 600_000, [notice()], "[ACK]");
+  for (const [index, event] of next.entries()) {
+    await page.evaluate(
+      (update) => window.__caffoldTaskSse.source(update.taskId).emit("task-event", update),
+      { taskId, revision: index + 3, eventRevision: index + 3, event },
+    );
+  }
+  await expect(rows).toHaveCount(2);
+  await expect.poll(async () => Math.abs((await offset()) - read)).toBeLessThan(1);
+});
+
+test("a folded row reads in the display language and opens from Action Hints", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  await page.route("**/api/server/settings", (route) =>
+    route.fulfill({
+      json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ko" },
+    }),
+  );
+  await openTask(page, [
+    ...finishedTurn("turn-1", now, [notice()], "[ACK]"),
+    ...finishedTurn(
+      "turn-2",
+      now + 60_000,
+      [userMessage("request", "Board updated.", { sentByAgent: taskPrompt() })],
+      "[ACK]",
+    ),
+    ...finishedTurn(
+      "turn-3",
+      now + 120_000,
+      [userMessage("schedule", "Check the nightly release.", { sentByAgent: schedulePrompt() })],
+      "[ACK]",
+    ),
+  ]);
+
+  await expect(page.locator(".task-acknowledged-turn-title")).toHaveText([
+    "Caffold 작업 알림",
+    "에이전트가 보냄",
+    "Caffold 예약 요청",
+  ]);
+
+  const toggle = page
+    .locator(".task-acknowledged-turn")
+    .getByRole("button", { name: "Caffold 예약 요청" });
+  await activateActionHint(page, "펼치기 Caffold 예약 요청");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await activateActionHint(page, "접기 Caffold 예약 요청");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+});
+
+// What follows a row in the conversation, by event, or by turn for its work.
+function followingRows(row, count) {
+  return row.evaluate((element, count) => {
+    const keys = [];
+    for (let next = element.nextElementSibling; next && keys.length < count; next = next.nextElementSibling) {
+      keys.push(next.dataset.eventId ?? `work:${next.dataset.turnId}`);
+    }
+    return keys;
+  }, count);
+}
+
+function notice() {
+  return userMessage("notice", "Bot board finished a turn.", {
+    sentByAgent: {
+      type: "task-turn-event",
+      taskId: senderId,
+      title: "Bot board",
+      taskPath: `/tasks/${senderId}`,
+      kind: "completed",
+      header: [
+        "```caffold",
+        'type = "task-turn-event"',
+        `taskId = "${senderId}"`,
+        'kind = "completed"',
+        "```",
+      ].join("\n"),
+    },
+  });
+}
+
+function schedulePrompt() {
+  return {
+    type: "schedule-prompt",
+    scheduleId: "nightly-release",
+    name: "Nightly release",
+    scheduledAt: "2026-01-03T21:00:00Z",
+    attemptedAt: "2026-01-03T21:00:01Z",
+    timeZone: "UTC",
+    header: [
+      "```caffold",
+      'type = "schedule-prompt"',
+      'scheduleId = "nightly-release"',
+      "```",
+    ].join("\n"),
+  };
+}
+
 function taskPrompt({ replyTo } = {}) {
   const header = [
     "```caffold",
@@ -567,7 +857,7 @@ function userMessage(itemId, text, payload = {}) {
 
 // A finished turn: the messages it was given, then a command, the answer, and
 // its end, each with the time Caffold saw it.
-function finishedTurn(turnId, anchorMs, messages) {
+function finishedTurn(turnId, anchorMs, messages, answer = "Done.") {
   const event = (id, type, offset, payload) => ({
     id: `${turnId}:${id}`,
     taskId,
@@ -592,7 +882,7 @@ function finishedTurn(turnId, anchorMs, messages) {
     event("answer", "assistant_message", 20_000, {
       itemId: "answer",
       phase: "final",
-      text: "Done.",
+      text: answer,
     }),
     event("completed", "turn_completed", 30_000, { status: "completed" }),
   ];

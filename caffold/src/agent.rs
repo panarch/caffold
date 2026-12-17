@@ -50,7 +50,8 @@ pub(crate) const CAFFOLD_CLARIFICATION_FEEDBACK: &str = concat!(
 );
 
 /// The provider-neutral conventions Caffold gives every managed agent session:
-/// the optional current plan, then how to point the person at a Note.
+/// the optional current plan, how to point the person at a Note, and how to
+/// end a turn another agent or Caffold started when the person needs nothing.
 ///
 /// The plan files remain optional filesystem state: the instruction explains
 /// how to participate when a written plan is useful without turning every Task
@@ -78,7 +79,14 @@ pub(crate) const CAFFOLD_SESSION_INSTRUCTIONS: &str = concat!(
     "as [Release checklist](/notes/<noteId>) for one Note, or ",
     "[Theme tokens beside Release checklist](/notes/<noteId>?beside=<otherNoteId>) to show two ",
     "Notes side by side. Write the path exactly as shown, with no scheme or host. A bare path ",
-    "stays plain text that the person cannot open, so always write it as a link."
+    "stays plain text that the person cannot open, so always write it as a link.",
+    "\n\n",
+    "A prompt that opens with a fenced caffold block was sent by Caffold or another agent, not ",
+    "typed by the person. When a task-prompt, task-turn-event or schedule-prompt starts a turn ",
+    "and you have finished the work it needs, including any reply to its sender, and have ",
+    "nothing to tell the person, make your entire final response exactly [ACK], brackets ",
+    "included. Answer normally when the person wrote during the turn, or when you have an ",
+    "important result, a failure, or a request for approval or a decision."
 );
 
 pub(crate) use approval::{
@@ -101,14 +109,22 @@ mod tests {
     use super::CAFFOLD_SESSION_INSTRUCTIONS;
 
     #[test]
-    fn the_session_instructions_give_the_plan_and_then_the_note_links() {
-        let (plan, notes) = CAFFOLD_SESSION_INSTRUCTIONS
-            .split_once("\n\n")
-            .expect("one paragraph each");
+    fn the_session_instructions_give_the_plan_the_note_links_and_then_the_acknowledgement() {
+        let paragraphs = CAFFOLD_SESSION_INSTRUCTIONS
+            .split("\n\n")
+            .collect::<Vec<_>>();
+
+        let [plan, notes, acknowledgement] = paragraphs[..] else {
+            panic!("three paragraphs, got {paragraphs:?}");
+        };
         assert!(plan.starts_with("Caffold supports an optional current plan"));
         assert!(!notes.contains('\n'));
         assert!(notes.contains("no scheme or host"));
         assert!(notes.contains("[Release checklist](/notes/<noteId>) for one Note"));
         assert!(notes.contains("(/notes/<noteId>?beside=<otherNoteId>) to show two"));
+        assert!(!acknowledgement.contains('\n'));
+        assert!(acknowledgement.contains("task-prompt, task-turn-event or schedule-prompt"));
+        assert!(acknowledgement.contains("exactly [ACK], brackets included"));
+        assert!(acknowledgement.contains("when the person wrote during the turn"));
     }
 }

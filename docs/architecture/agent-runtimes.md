@@ -962,7 +962,7 @@ only decisions its agent can carry out. See
 ## Session instructions
 
 Caffold owns one provider-neutral instruction that every managed agent session
-receives, in two paragraphs.
+receives, in three paragraphs.
 
 The first describes the optional
 [current plan document pair](../product/workflows.md#current-plan-documents).
@@ -978,6 +978,14 @@ scheme or host. The agent cannot know which address the person reaches Caffold
 at, and Caffold's rendered Markdown opens such a link in place
 ([Notes](frontend.md#notes)) but leaves a bare path as text. The Notes tools'
 descriptions and answers carry no links.
+
+The third tells an agent how to end a turn that a `task-prompt`,
+`task-turn-event`, or `schedule-prompt` started once the work it needs is done,
+including any reply to its sender, and nothing is left for the person: its
+whole final response is exactly `[ACK]`. It answers normally when the person
+wrote during the turn, or when it has an important result, a failure, or a
+request for approval or a decision. Only Conversation treats such a turn
+differently: it folds it ([Conversation](frontend.md#conversation)).
 
 Each driver carries that same text through its native initialization
 boundary. Codex returns it as the Caffold MCP server's `instructions` on MCP

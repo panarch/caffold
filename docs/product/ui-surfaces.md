@@ -650,6 +650,15 @@ the message shows, when it shows one. **Header the agent received** below
 shows the block the agent read above the message, as plain text with Wrap and
 Copy.
 
+Caffold asks an agent to answer only `[ACK]` when another Task's notice of a
+finished turn, a message from an agent, or a schedule needed nothing from the
+person. A turn that ends that way folds into one line in its place: the label
+its message carries, **Task update from Caffold**, **Sent by an agent**, or
+**Caffold scheduled prompt**, then its time. Folded lines in a row sit with no
+space between them. Choosing a line opens the turn as it would otherwise read.
+A turn the person wrote in, a failed or interrupted turn, and any other answer
+stay as they are.
+
 Every agent response and every prompt carries a **Copy** action beside its
 time: the answer of a finished turn, a message shown inline while a turn is in
 progress, a message folded into a finished turn's work details, and a prompt a
