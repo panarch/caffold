@@ -86,7 +86,7 @@ test("Release builds Linux from the macOS job's release commit before it publish
 test("a new release publishes both Linux archives, and a candidate's notes say how to install it", () => {
   const publish = workflowJob(release, "publish_release");
   const start = publish.indexOf("            for arch in x86_64 aarch64; do\n              archive=");
-  const end = publish.indexOf('            if tag_sha="$(');
+  const end = publish.indexOf('            if [[ -n "${remote_tag}" ]]');
   assert.ok(start >= 0 && end > start);
   const argumentsFor = (version) => execFileSync("bash", ["-c", `
     set -e

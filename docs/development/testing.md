@@ -85,7 +85,7 @@ one records where it runs from and what it needs:
 | `cargo test -p caffold --lib voice -- --ignored --list` | repository root | Rust test toolchain | discover the voice live checks; a transcription check needs a Whisper model file or a provider API key and a speech recording, and the Grok key check needs only internet access |
 | `cargo test -p caffold --lib decision_model::tests::live_ -- --ignored --test-threads=1` | repository root | TypeSafe and OpenAI API keys | the approval models' thresholds against the calibration cases, with provider usage; see [Approval model checks](#approval-model-checks) |
 | `node --test docs/tests/*.test.mjs` | repository root | Node | documentation index, links, entrypoints, and this command index |
-| `node --test scripts/tests/*.test.mjs` | repository root | Node | release version tooling |
+| `node --test scripts/tests/*.test.mjs` | repository root | Node, Git, Bash, jq, shasum | release versioning, notes and publication recovery in temporary repositories with a simulated GitHub CLI |
 | `desktop/macos/test-contracts` | repository root | Node | macOS packaging, release, and installer contracts, from `desktop/macos/tests/` |
 | `desktop/macos/test-runtime` | repository root | macOS, Xcode tools | Swift wrapper lifecycle and external stack capture |
 | `desktop/macos/test-system-status` | repository root | macOS, Xcode tools | Swift system-status behavior |
@@ -139,7 +139,7 @@ verification it performs:
 | Frontend Tests | `frontend-tests.yml` | TypeScript types, formatting and lints of `.ts` and `.css` files, colocated units, and frontend contracts |
 | Frontend Localization Layout | `localization-layout.yml` | translated controls fit the available width |
 | Documentation Contracts | `documentation-contracts.yml` | the documentation index, links, and command index, and the user manual's strict build |
-| Repository Tooling Tests | `repository-tooling-tests.yml` | the release version tooling, by calling it |
+| Repository Tooling Tests | `repository-tooling-tests.yml` | release versioning, notes and publication recovery |
 | macOS Packaging Contracts | `macos-packaging-contracts.yml` | packaging, release, and installer definitions |
 | Linux Packaging Contracts | `linux-packaging-contracts.yml` | the install script, the Linux packaging checks, and the Linux release definitions |
 | Browser Tests / _project_ | `browser-tests.yml` | browser behavior, two Playwright shards per Chromium project and one WebKit job |
@@ -164,7 +164,9 @@ workflows.
 
 After all shared checks pass, `.github/workflows/macos-release.yml` prepares
 the release in one macOS job. For a new release or release candidate it bumps
-the version and commits it locally, then runs Swift application tests, Rust
+the version. Stable releases also finalize the reviewed notes and rerun the
+documentation contracts after staging the new files. The job creates one
+local commit, then runs Swift application tests, Rust
 tests and lints, and the arm64 package build and verification. It uploads the
 package before pushing the verified release commit, or only its tag for a
 release candidate. Browser and other Ubuntu checks therefore run before the
