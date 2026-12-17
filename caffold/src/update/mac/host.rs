@@ -11,7 +11,7 @@ use tokio::process::Command;
 
 use super::{HomebrewRecord, Host, UpdateRequest};
 use crate::update::{
-    Processes,
+    Processes, log,
     process::{CommandOutput, detached, run, succeed},
     server_version,
 };
@@ -20,6 +20,7 @@ const CASK: &str = "panarch/tap/caffold";
 const APP_ID: &str = "io.panarch.caffold.server";
 const BREW_DIRECTORIES: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
 const LSREGISTER: &str = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+const APP_ARCHIVE: &str = include_str!("../../../../desktop/macos/app-archive.sh");
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// This Mac, through the commands the update needs.
@@ -74,12 +75,29 @@ impl Host for MacHost {
     }
 
     async fn forget_bundle(&self, bundle: &Path) {
-        let _ = run(
+        let result = run(
             Path::new(LSREGISTER),
             &[OsStr::new("-u"), bundle.as_os_str()],
             COMMAND_TIMEOUT,
         )
-        .await;
+        .await
+        .and_then(succeed);
+        if let Err(error) = result
+            && !error.contains("-10814")
+        {
+            log(&format!(
+                "LaunchServices did not unregister {}: {error}",
+                bundle.display()
+            ));
+        }
+    }
+
+    async fn archive_bundle(&self, bundle: &Path) -> Result<(), String> {
+        self.retire_bundle("--retire", bundle).await
+    }
+
+    async fn discard_bundle(&self, bundle: &Path) -> Result<(), String> {
+        self.retire_bundle("--discard", bundle).await
     }
 
     async fn server_owner(&self, port: u16) -> Option<String> {
@@ -164,6 +182,20 @@ impl Host for MacHost {
 }
 
 impl MacHost {
+    async fn retire_bundle(&self, action: &str, bundle: &Path) -> Result<(), String> {
+        // The app has no checkout at runtime. Use the same retirement rules
+        // as install-local, passing the path as data and only using system tools.
+        let output = Command::new("/bin/bash")
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+            .args(["-c", APP_ARCHIVE, "app-archive", action])
+            .arg(bundle)
+            .output()
+            .await
+            .map_err(|error| error.to_string())?;
+        succeed(CommandOutput::from(output))
+    }
+
     /// Command lines of every process, for matching against the app.
     async fn app_processes(&self) -> Vec<String> {
         let Ok(output) = run(Path::new("/bin/ps"), &["-axo", "command="], COMMAND_TIMEOUT).await
@@ -263,10 +295,13 @@ async fn listener_pid(port: u16) -> Option<u32> {
 /// A destination must not exist: `ditto` would merge into it and `mv` would
 /// move into it.
 fn prepare_destination(to: &Path) -> Result<(), String> {
-    if to.exists() {
+    if to.try_exists().map_err(|error| error.to_string())? || to.is_symlink() {
         return Err(format!("{} already exists", to.display()));
     }
     if let Some(parent) = to.parent() {
+        if parent.is_symlink() {
+            return Err(format!("{} is a symbolic link", parent.display()));
+        }
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
     Ok(())
@@ -438,6 +473,116 @@ mod tests {
             Ok(Version::new(0, 18, 2))
         );
         assert!(!backup.exists());
+    }
+
+    #[tokio::test]
+    async fn archives_a_signed_backup_and_restores_its_executables() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let backup = root
+            .path()
+            .join("caffold-updates/attempts/20261004T121000Z/backup/Caffold Server.app");
+        let contents = backup.join("Contents");
+        fs::create_dir_all(contents.join("Resources")).unwrap();
+        fs::create_dir_all(contents.join("MacOS")).unwrap();
+        fs::write(
+            contents.join("Info.plist"),
+            include_bytes!("../../../../desktop/macos/Info.plist"),
+        )
+        .unwrap();
+        let binaries = [
+            "MacOS/CaffoldServer",
+            "Resources/caffold",
+            "Resources/caffold-runner",
+        ];
+        for binary in binaries {
+            fs::copy("/usr/bin/true", contents.join(binary)).unwrap();
+        }
+        let sign = Command::new("/usr/bin/codesign")
+            .args(["--force", "--deep", "--sign", "-"])
+            .arg(&backup)
+            .output()
+            .await
+            .unwrap();
+        succeed(CommandOutput::from(sign)).unwrap();
+        let wrapper = fs::read(contents.join(binaries[0])).unwrap();
+
+        MacHost.archive_bundle(&backup).await.unwrap();
+
+        assert!(!backup.exists());
+        let archive = backup.with_extension("app.zip");
+        let extract = Command::new("/usr/bin/ditto")
+            .args(["-x", "-k"])
+            .arg(archive)
+            .arg(root.path())
+            .output()
+            .await
+            .unwrap();
+        succeed(CommandOutput::from(extract)).unwrap();
+        let restored = root.path().join("Caffold Server.app");
+        let verify = Command::new("/usr/bin/codesign")
+            .args(["--verify", "--deep", "--strict"])
+            .arg(&restored)
+            .output()
+            .await
+            .unwrap();
+        succeed(CommandOutput::from(verify)).unwrap();
+        let contents = restored.join("Contents");
+        assert_eq!(fs::read(contents.join(binaries[0])).unwrap(), wrapper);
+        for binary in binaries {
+            let mode = fs::metadata(contents.join(binary))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_ne!(mode & 0o111, 0);
+        }
+    }
+
+    #[tokio::test]
+    async fn discards_an_expired_unsigned_copy_only_after_its_runner_is_closed() {
+        let root = tempfile::tempdir().unwrap();
+        let backup = root
+            .path()
+            .join("caffold-updates/attempts/20261004T121000Z/backup/Caffold Server.app");
+        let resources = backup.join("Contents/Resources");
+        fs::create_dir_all(&resources).unwrap();
+        fs::write(
+            backup.join("Contents/Info.plist"),
+            include_bytes!("../../../../desktop/macos/Info.plist"),
+        )
+        .unwrap();
+        let runner = resources.join("caffold-runner");
+        fs::write(&runner, "old runner").unwrap();
+        let open = fs::File::open(&runner).unwrap();
+
+        assert!(MacHost.discard_bundle(&backup).await.is_err());
+        assert!(runner.exists());
+        drop(open);
+        MacHost.discard_bundle(&backup).await.unwrap();
+        assert!(!backup.exists());
+        assert!(!backup.with_extension("app.zip").exists());
+    }
+
+    #[tokio::test]
+    async fn keeps_a_conflicting_or_open_expired_archive() {
+        let root = tempfile::tempdir().unwrap();
+        let failed = root
+            .path()
+            .join("caffold-updates/attempts/20261004T121000Z/failed/Caffold Server.app");
+        let archive = failed.with_extension("app.zip");
+        fs::create_dir_all(&failed).unwrap();
+        fs::write(&archive, "expired").unwrap();
+
+        assert!(MacHost.discard_bundle(&failed).await.is_err());
+        assert!(MacHost.discard_bundle(&archive).await.is_err());
+        fs::remove_dir(&failed).unwrap();
+        let open = fs::File::open(&archive).unwrap();
+        assert!(MacHost.discard_bundle(&archive).await.is_err());
+        assert_eq!(fs::read_to_string(&archive).unwrap(), "expired");
+        drop(open);
+        MacHost.discard_bundle(&archive).await.unwrap();
+        assert!(!archive.exists());
     }
 
     #[tokio::test]

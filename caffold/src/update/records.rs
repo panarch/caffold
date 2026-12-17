@@ -1,5 +1,8 @@
 #[cfg(target_os = "macos")]
 use std::path::Path;
+
+#[cfg(target_os = "macos")]
+use super::log;
 use std::{
     fs::{self, OpenOptions},
     io::{self, Write},
@@ -121,6 +124,10 @@ impl AttemptRecords {
         pid: u32,
         alive: impl Fn(u32) -> bool,
     ) -> Result<Attempt, BeginError> {
+        #[cfg(target_os = "macos")]
+        if self.root.is_symlink() || self.root.join(ATTEMPTS).is_symlink() {
+            return Err(io::Error::other("Update records must use real directories").into());
+        }
         fs::create_dir_all(self.root.join(ATTEMPTS))?;
         if self.running(&alive)?.is_some() {
             return Err(BeginError::Busy);
@@ -178,8 +185,23 @@ impl AttemptRecords {
     }
 
     pub(super) fn load(&self, id: &str) -> io::Result<Attempt> {
-        let body = fs::read(self.directory(id).join(RECORD))?;
-        serde_json::from_slice(&body).map_err(io::Error::other)
+        if id.is_empty()
+            || id.contains('/')
+            || matches!(id, "." | "..")
+            || self.directory(id).is_symlink()
+        {
+            return Err(io::Error::other("Invalid attempt directory"));
+        }
+        let record = self.directory(id).join(RECORD);
+        if record.is_symlink() {
+            return Err(io::Error::other("Invalid attempt record"));
+        }
+        let attempt: Attempt =
+            serde_json::from_slice(&fs::read(record)?).map_err(io::Error::other)?;
+        if attempt.id != id {
+            return Err(io::Error::other("Attempt id does not match its directory"));
+        }
+        Ok(attempt)
     }
 
     /// Gives the lock up if this attempt still holds it.
@@ -212,24 +234,105 @@ impl AttemptRecords {
     }
 
     #[cfg(target_os = "macos")]
-    /// App bundles older attempts still hold, which `prune` will delete.
-    pub(super) fn retired_bundles(&self, current: &str) -> io::Result<Vec<PathBuf>> {
+    /// Only completed attempts for this app are eligible. A failed restore
+    /// or interruption can leave the only usable copy here.
+    pub(super) fn retired_bundles(&self, current: &str, app: &Path) -> io::Result<Vec<PathBuf>> {
         let mut bundles = Vec::new();
-        for id in self.ids()?.into_iter().filter(|id| id != current) {
+        let installed = app.canonicalize().unwrap_or_else(|_| app.to_owned());
+        for attempt in self.attempts()? {
+            if attempt.id == current
+                || matches!(
+                    attempt.outcome,
+                    AttemptOutcome::Running
+                        | AttemptOutcome::Interrupted
+                        | AttemptOutcome::RestoreFailed
+                )
+            {
+                continue;
+            }
             for kind in [BACKUP, FAILED] {
-                let directory = self.directory(&id).join(kind);
-                let Ok(entries) = fs::read_dir(&directory) else {
+                let directory = self.directory(&attempt.id).join(kind);
+                let bundle = self.bundle_in(&attempt.id, kind, app);
+                if directory.is_symlink() || bundle.is_symlink() || bundle == app {
                     continue;
-                };
-                for entry in entries {
-                    bundles.push(entry?.path());
+                }
+                let archive = bundle.with_extension("app.zip");
+                if bundle.is_dir() {
+                    // The installation path may use a link in a parent directory.
+                    match bundle.canonicalize() {
+                        Ok(path) if installed.starts_with(&path) => continue,
+                        Ok(_) => bundles.push(bundle),
+                        Err(error) => {
+                            log(&format!("Could not resolve {}: {error}", bundle.display()))
+                        }
+                    }
+                } else if archive.is_file() && !archive.is_symlink() {
+                    bundles.push(archive);
                 }
             }
         }
-        bundles.sort();
         Ok(bundles)
     }
 
+    #[cfg(target_os = "macos")]
+    /// Only remove empty artifact directories and expired metadata. The host
+    /// handles each eligible copy separately, including any open-file checks.
+    pub(super) fn prune(&self, current: &str) -> io::Result<()> {
+        let attempts = self.attempts()?;
+        let dropped = attempts.len().saturating_sub(KEPT_ATTEMPTS);
+        for (index, attempt) in attempts.iter().enumerate() {
+            let id = &attempt.id;
+            if id == current || attempt.outcome == AttemptOutcome::Running {
+                continue;
+            }
+            for kind in [BACKUP, FAILED] {
+                let directory = self.directory(id).join(kind);
+                if directory.is_symlink() {
+                    continue;
+                }
+                if let Err(error) = fs::remove_dir(&directory)
+                    && !matches!(
+                        error.kind(),
+                        io::ErrorKind::NotFound | io::ErrorKind::DirectoryNotEmpty
+                    )
+                {
+                    log(&format!(
+                        "Could not remove {}: {error}",
+                        directory.display()
+                    ));
+                }
+            }
+            if index < dropped
+                && let Err(error) = self.remove_expired_record(id)
+            {
+                log(&format!(
+                    "Could not prune {}: {error}",
+                    self.directory(id).display()
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
+    fn remove_expired_record(&self, id: &str) -> io::Result<()> {
+        let directory = self.directory(id);
+        for entry in fs::read_dir(&directory)? {
+            let entry = entry?;
+            if !matches!(entry.file_name().to_str(), Some(RECORD | LOG))
+                || !entry.file_type()?.is_file()
+            {
+                return Ok(());
+            }
+        }
+        if self.log(id).try_exists()? {
+            fs::remove_file(self.log(id))?;
+        }
+        fs::remove_file(directory.join(RECORD))?;
+        fs::remove_dir(directory)
+    }
+
+    #[cfg(target_os = "linux")]
     /// Keeps the newest attempts and the app bundles of `current` only.
     pub(super) fn prune(&self, current: &str) -> io::Result<()> {
         let ids = self.ids()?;
@@ -274,7 +377,7 @@ impl AttemptRecords {
 
     #[cfg(target_os = "macos")]
     fn bundle_in(&self, id: &str, kind: &str, app: &Path) -> PathBuf {
-        let name = app.file_name().unwrap_or(app.as_os_str());
+        let name = app.file_name().expect("updates require an app bundle name");
         self.directory(id).join(kind).join(name)
     }
 
@@ -506,6 +609,22 @@ mod tests {
     }
 
     #[test]
+    fn refuses_traversal_and_records_claiming_another_directory() {
+        let (_directory, records) = records();
+        let mut attempt = finished(&records, AttemptOutcome::Succeeded);
+        let id = attempt.id.clone();
+        assert!(records.load(&format!("../attempts/{id}")).is_err());
+
+        attempt.id = "../other".to_owned();
+        fs::write(
+            records.directory(&id).join(RECORD),
+            serde_json::to_vec(&attempt).unwrap(),
+        )
+        .unwrap();
+        assert!(records.load(&id).is_err());
+    }
+
+    #[test]
     fn gives_attempts_started_in_the_same_second_their_own_directory() {
         let (_directory, records) = records();
 
@@ -538,12 +657,14 @@ mod tests {
         for _ in 0..12 {
             let attempt = finished(&records, AttemptOutcome::RolledBack);
             fs::create_dir_all(records.backup(&attempt.id, app)).unwrap();
-            fs::create_dir_all(records.failed(&attempt.id, app)).unwrap();
+            let failed = records.failed(&attempt.id, app);
+            fs::create_dir_all(failed.parent().unwrap()).unwrap();
+            fs::write(failed.with_extension("app.zip"), "expired").unwrap();
             ids.push(attempt.id);
         }
         let current = ids.last().unwrap().clone();
 
-        let retired = records.retired_bundles(&current).unwrap();
+        let retired = records.retired_bundles(&current, app).unwrap();
         assert_eq!(retired.len(), 22);
         assert!(
             retired
@@ -551,17 +672,102 @@ mod tests {
                 .all(|bundle| !bundle.starts_with(records.directory(&current)))
         );
 
+        for bundle in retired {
+            if bundle.is_dir() {
+                fs::remove_dir(bundle).unwrap();
+            } else {
+                fs::remove_file(bundle).unwrap();
+            }
+        }
         records.prune(&current).unwrap();
 
         assert_eq!(records.ids().unwrap(), ids[2..].to_vec());
         assert!(records.backup(&current, app).exists());
-        assert!(records.failed(&current, app).exists());
+        assert!(
+            records
+                .failed(&current, app)
+                .with_extension("app.zip")
+                .exists()
+        );
         for id in &ids[2..11] {
             assert!(records.directory(id).join(RECORD).exists());
             assert!(!records.directory(id).join(BACKUP).exists());
             assert!(!records.directory(id).join(FAILED).exists());
         }
-        assert!(records.retired_bundles(&current).unwrap().is_empty());
+        assert!(records.retired_bundles(&current, app).unwrap().is_empty());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn one_blocked_directory_does_not_stop_expired_record_cleanup() {
+        let (_directory, records) = records();
+        let ids: Vec<_> = (0..12)
+            .map(|_| finished(&records, AttemptOutcome::Succeeded).id)
+            .collect();
+        let unexpected = records.directory(&ids[0]).join(BACKUP);
+        fs::write(&unexpected, "keep").unwrap();
+
+        records.prune(ids.last().unwrap()).unwrap();
+
+        assert_eq!(fs::read_to_string(unexpected).unwrap(), "keep");
+        assert!(records.load(&ids[0]).is_ok());
+        assert!(!records.directory(&ids[1]).exists());
+        assert!(records.directory(&ids[2]).exists());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn rotation_leaves_recovery_files_other_apps_and_link_targets_alone() {
+        use std::os::unix::fs::symlink;
+
+        let (directory, records) = records();
+        let app = Path::new("Caffold Server.app");
+        let interrupted = finished(&records, AttemptOutcome::Interrupted);
+        let failed = finished(&records, AttemptOutcome::RestoreFailed);
+        let completed = finished(&records, AttemptOutcome::Succeeded);
+        let pending = records.backup(&interrupted.id, app);
+        let recovery = records.failed(&failed.id, app);
+        let other = records.backup(&completed.id, Path::new("Other.app"));
+        for path in [&pending, &recovery, &other] {
+            fs::create_dir_all(path).unwrap();
+        }
+        let protected_zip = records.backup(&failed.id, app).with_extension("app.zip");
+        fs::create_dir_all(protected_zip.parent().unwrap()).unwrap();
+        fs::write(&protected_zip, "recovery").unwrap();
+        let external = directory.path().join("Caffold Server.app.zip");
+        fs::write(&external, "external").unwrap();
+        symlink(
+            directory.path(),
+            records.directory(&completed.id).join(FAILED),
+        )
+        .unwrap();
+        for _ in 0..10 {
+            finished(&records, AttemptOutcome::Succeeded);
+        }
+        let current = finished(&records, AttemptOutcome::Succeeded);
+
+        assert!(
+            records
+                .retired_bundles(&current.id, app)
+                .unwrap()
+                .is_empty()
+        );
+        let target = records.backup(&completed.id, app);
+        fs::create_dir_all(&target).unwrap();
+        let alias = directory.path().join("installed");
+        symlink(target.parent().unwrap(), &alias).unwrap();
+        assert!(
+            records
+                .retired_bundles(&current.id, &alias.join(app))
+                .unwrap()
+                .is_empty()
+        );
+        records.prune(&current.id).unwrap();
+
+        assert!(target.is_dir());
+        assert!(pending.is_dir() && recovery.is_dir() && other.is_dir());
+        assert_eq!(fs::read_to_string(external).unwrap(), "external");
+        assert_eq!(fs::read_to_string(protected_zip).unwrap(), "recovery");
     }
 
     #[test]
@@ -571,7 +777,12 @@ mod tests {
         assert_eq!(records.latest_finished().unwrap(), None);
         assert_eq!(records.running(alive).unwrap(), None);
         #[cfg(target_os = "macos")]
-        assert!(records.retired_bundles("none").unwrap().is_empty());
+        assert!(
+            records
+                .retired_bundles("none", Path::new("Caffold Server.app"))
+                .unwrap()
+                .is_empty()
+        );
         records.prune("none").unwrap();
     }
 

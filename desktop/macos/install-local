@@ -9,7 +9,8 @@ TARGET_APP="${CAFFOLD_SERVER_APP_TARGET:-/Applications/Caffold Server.app}"
 TARGET_DIR="$(dirname -- "${TARGET_APP}")"
 TARGET_EXECUTABLE="${TARGET_APP}/Contents/MacOS/CaffoldServer"
 TARGET_SERVER="${TARGET_APP}/Contents/Resources/caffold"
-STAGING_APP="${TARGET_DIR}/.Caffold Server.installing.$$.app"
+work=""
+lock="${TARGET_DIR}/.Caffold Server.installing.lock"
 BACKUP_ROOT="${CAFFOLD_SERVER_BACKUP_DIR:-${HOME}/Library/Application Support/Caffold/install-backups}"
 BACKUP_KEEP=10
 FAILURE_ROOT="$(dirname -- "${BACKUP_ROOT}")/install-failures"
@@ -28,15 +29,14 @@ PATH="${PATH}:/System/Library/Frameworks/CoreServices.framework/Frameworks/Launc
 
 backup_app=""
 backup_created=false
-replacement_started=false
-install_finished=false
 
 usage() {
   cat <<'EOF'
-Usage: desktop/macos/install-local [--check-stopped]
+Usage: desktop/macos/install-local [--check-stopped|--skip-build]
 
 Build, validate, and safely replace the local Caffold Server application.
 
+  --skip-build     Install the supplied or previously built app.
   --check-stopped  Check that the target app, its bundled server, and its port
                    listener are all stopped without changing anything.
 EOF
@@ -177,7 +177,7 @@ verify_running_server() {
 start_and_verify() {
   local expected_commit="$1"
   local context="$2"
-  open "${TARGET_APP}"
+  open "${TARGET_APP}" || return 1
   verify_running_server "${expected_commit}" "${context}"
 }
 
@@ -194,44 +194,88 @@ retired_app_path() {
   local directory="$1"
   local commit
   commit="$(plutil -extract CaffoldBuildCommit raw -o - "${TARGET_APP}/Contents/Info.plist" 2>/dev/null || true)"
-  echo "${directory}/Caffold Server-${INSTALL_TIME}-${commit:-unknown}.app"
+  [[ "${commit}" =~ ^[0-9a-f]{8}(-dirty)?$ ]] || commit=unknown
+  local sequence prefix matches
+  for ((sequence = 1; sequence <= 999; sequence++)); do
+    printf -v prefix '%s/Caffold Server-%s-%03d' "${directory}" "${INSTALL_TIME}" "${sequence}"
+    matches=("${prefix}"-*.app*)
+    if [[ ! -e "${matches[0]}" && ! -L "${matches[0]}" ]]; then
+      # An interrupted install or failed restore must stay outside later rotations.
+      echo "${prefix}-${commit}.app.recovering"
+      return
+    fi
+  done
+  echo "No unused backup name in ${directory}." >&2
+  return 1
 }
 
-prune_bundles() {
-  local directory="$1"
-  local keep="$2"
+# Fix the window before any work. The current copy always gets the newest
+# slot, even after a clock change. A skipped copy never displaces a keeper.
+retain_bundles() {
+  local directory="$1" keep="$2" current="${3%.recovering}" bundle index count=0
+  local can_discard=true action
   local bundles=()
-  local bundle index
-  # Names start with the date and time, so name order is age order.
-  for bundle in "${directory}"/Caffold\ Server-[0-9]*.app; do
-    if [[ -d "${bundle}" ]]; then
-      bundles+=("${bundle}")
-    fi
-  done
-  for ((index = 0; index + keep < ${#bundles[@]}; index += 1)); do
-    unregister_app "${bundles[index]}"
-    if rm -rf -- "${bundles[index]}"; then
-      echo "removed:   ${bundles[index]}"
+  local pattern='^Caffold Server-[0-9]{8}-[0-9]{6}-([0-9]{3}-)?([0-9a-f]{8}(-dirty)?|unknown)\.app(\.zip)?$'
+  for bundle in "${directory}"/Caffold\ Server-*; do
+    [[ "${bundle##*/}" =~ ${pattern} && ! -L "${bundle}" ]] || continue
+    [[ "${bundle%.zip}" != "${current}" ]] || continue
+    if [[ "${bundle}" == *.zip ]]; then
+      [[ -f "${bundle}" && ! -e "${bundle%.zip}" && ! -L "${bundle%.zip}" ]] || continue
     else
-      echo "Could not remove ${bundles[index]}." >&2
+      [[ -d "${bundle}" ]] || continue
+      if [[ "${bundle}" -ef "${SOURCE_APP}" || "${bundle}" -ef "${TARGET_APP}" ]]; then
+        echo "Keeping installation input or target ${bundle}." >&2
+        continue
+      fi
+    fi
+    bundles[count++]="${bundle}"
+  done
+
+  if [[ -n "${current}" ]]; then
+    if [[ ! -e "${current}" && ! -L "${current}" ]] && mv -- "$3" "${current}"; then
+      bundles[count++]="${current}"
+    else
+      echo "Could not move $3 to ${current}. Keeping earlier copies." >&2
+      can_discard=false
+    fi
+  fi
+
+  for ((index = count - 1; index >= 0; index--)); do
+    bundle="${bundles[index]}"
+    if ((index + keep < count)); then
+      [[ "${can_discard}" == true ]] || continue
+      action=--discard
+    else
+      # Retry numbered apps. Kept legacy copies await the operator's inventory.
+      [[ "${bundle}" == *.app && "${bundle##*/}" =~ -[0-9]{6}-[0-9]{3}- ]] || continue
+      action=--retire
+    fi
+
+    if [[ "${bundle}" == *.app ]]; then
+      unregister_app "${bundle}"
+    fi
+    if ! CAFFOLD_SERVER_BACKUP_DIR="${BACKUP_ROOT}" /bin/bash "${SCRIPT_DIR}/app-archive.sh" "${action}" "${bundle}"; then
+      echo "Could not ${action#--} ${bundle}. Check the error above and retry after recovery." >&2
+      if [[ "${bundle}" == "${current}" ]]; then
+        echo "Keeping earlier copies until the new archive is verified." >&2
+        can_discard=false
+      fi
+      continue
+    fi
+    if [[ "${action}" == --discard ]]; then
+      echo "removed:   ${bundle}"
     fi
   done
+}
+
+cleanup() {
+  if [[ -n "${work}" ]]; then
+    rm -rf -- "${work}"
+  fi
+  rmdir "${lock}"
 }
 
 rollback_on_error() {
-  local status=$?
-  trap - EXIT
-  if [[ "${status}" -eq 0 || "${install_finished}" == true ]]; then
-    return
-  fi
-
-  if [[ "${replacement_started}" != true ]]; then
-    if [[ -d "${STAGING_APP}" ]]; then
-      rm -rf -- "${STAGING_APP}"
-    fi
-    return
-  fi
-
   echo "Installation failed; restoring the previous app." >&2
   if ! stop_installed_app "The newly installed Caffold Server"; then
     echo "Rollback was not attempted because the new runtime still owns resources." >&2
@@ -241,25 +285,26 @@ rollback_on_error() {
     return
   fi
 
+  local failed_app=""
   if [[ -d "${TARGET_APP}" ]]; then
-    local failed_app
     failed_app="$(retired_app_path "${FAILURE_ROOT}")"
     mv -- "${TARGET_APP}" "${failed_app}"
-    unregister_app "${failed_app}"
-    echo "failed app: ${failed_app}" >&2
+    echo "Failed app moved to ${failed_app} during recovery." >&2
   fi
-  if [[ "${backup_created}" == true && -d "${backup_app}" ]]; then
+  if [[ "${backup_created}" == true ]]; then
+    if [[ ! -d "${backup_app}" || -L "${backup_app}" ]]; then
+      echo "Backup unavailable at ${backup_app}. Check the recovery files." >&2
+      return 1
+    fi
     mv -- "${backup_app}" "${TARGET_APP}"
     if start_and_verify "" "The restored Caffold Server"; then
       echo "The previous app was restored and is healthy." >&2
     else
       echo "The previous app was restored but did not become healthy." >&2
+      return
     fi
   fi
-  if [[ -d "${STAGING_APP}" ]]; then
-    rm -rf -- "${STAGING_APP}"
-  fi
-  prune_bundles "${FAILURE_ROOT}" "${FAILURE_KEEP}"
+  retain_bundles "${FAILURE_ROOT}" "${FAILURE_KEEP}" "${failed_app}"
 }
 
 case "${TARGET_APP}" in
@@ -297,6 +342,7 @@ fi
 
 case "${1:-}" in
   "") ;;
+  --skip-build) SKIP_BUILD=true ;;
   --check-stopped)
     if installed_runtime_stopped; then
       echo "Caffold Server runtime is fully stopped."
@@ -316,15 +362,32 @@ case "${1:-}" in
     ;;
 esac
 
-trap rollback_on_error EXIT
-
+mkdir -p "${TARGET_DIR}" "${BACKUP_ROOT}" "${FAILURE_ROOT}"
+if [[ -L "${TARGET_APP}" || -L "${BACKUP_ROOT}" || -L "${FAILURE_ROOT}" ||
+      ( -e "${TARGET_APP}" && ! -d "${TARGET_APP}" ) ]]; then
+  echo "Expected a real app and backup directories." >&2
+  exit 1
+fi
+if ! mkdir "${lock}"; then
+  echo "Check for another installation before removing ${lock}." >&2
+  exit 1
+fi
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+work="$(mktemp -d "${TARGET_DIR}/.Caffold-install.XXXXXX")"
+STAGING_APP="${work}/Caffold Server.app"
 if [[ "${SKIP_BUILD}" == false ]]; then
   (cd "${REPO_DIR}" && cargo clean -p caffold --release)
-  "${PACKAGE_SCRIPT}" build
+  "${PACKAGE_SCRIPT}" build --output-dir "${work}/build"
+  if [[ -z "${CAFFOLD_SERVER_APP_SOURCE:-}" ]]; then
+    SOURCE_APP="${work}/build/Caffold Server.app"
+  fi
 fi
 validate_app "${SOURCE_APP}"
-
-mkdir -p "${TARGET_DIR}" "${BACKUP_ROOT}" "${FAILURE_ROOT}"
+if [[ "${SOURCE_APP}" -ef "${TARGET_APP}" || -L "${SOURCE_APP}" ]]; then
+  echo "Source and installation target must be distinct, real apps." >&2
+  exit 1
+fi
 ditto "${SOURCE_APP}" "${STAGING_APP}"
 validate_app "${STAGING_APP}"
 
@@ -333,25 +396,30 @@ if ! stop_installed_app "The installed Caffold Server"; then
   exit 1
 fi
 
-replacement_started=true
 if [[ -d "${TARGET_APP}" ]]; then
   backup_app="$(retired_app_path "${BACKUP_ROOT}")"
   mv -- "${TARGET_APP}" "${backup_app}"
   backup_created=true
 fi
+# Keep cleanup armed even when rollback itself fails under errexit.
+trap 'set +e; (set -e; rollback_on_error); cleanup' EXIT
 mv -- "${STAGING_APP}" "${TARGET_APP}"
 
 start_and_verify "${EXPECTED_COMMIT}" "The new Caffold Server"
-install_finished=true
-
-# The installed app is the only copy LaunchServices may know for this bundle id.
-unregister_app "${SOURCE_APP}"
-if [[ "${backup_created}" == true ]]; then
-  unregister_app "${backup_app}"
-fi
+trap cleanup EXIT
 
 echo "installed: ${TARGET_APP}"
-if [[ "${backup_created}" == true ]]; then
-  echo "backup:    ${backup_app}"
+if [[ ! "${SOURCE_APP}" -ef "/Applications/Caffold Server.app" ]]; then
+  unregister_app "${SOURCE_APP}"
 fi
-prune_bundles "${BACKUP_ROOT}" "${BACKUP_KEEP}"
+retain_bundles "${BACKUP_ROOT}" "${BACKUP_KEEP}" "${backup_app}"
+if [[ "${backup_created}" == true ]]; then
+  if [[ ! -d "${backup_app}" ]]; then
+    backup_app="${backup_app%.recovering}"
+  fi
+  if [[ -d "${backup_app}" ]]; then
+    echo "backup:    ${backup_app}"
+  else
+    echo "backup:    ${backup_app}.zip"
+  fi
+fi

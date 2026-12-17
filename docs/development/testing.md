@@ -86,16 +86,16 @@ one records where it runs from and what it needs:
 | `cargo test -p caffold --lib decision_model::tests::live_ -- --ignored --test-threads=1` | repository root | TypeSafe and OpenAI API keys | the approval models' thresholds against the calibration cases, with provider usage; see [Approval model checks](#approval-model-checks) |
 | `node --test docs/tests/*.test.mjs` | repository root | Node | documentation index, links, entrypoints, and this command index |
 | `node --test scripts/tests/*.test.mjs` | repository root | Node, Git, Bash, jq, shasum | release versioning, notes and publication recovery in temporary repositories with a simulated GitHub CLI |
-| `desktop/macos/test-contracts` | repository root | Node | macOS packaging, release, and installer contracts, from `desktop/macos/tests/` |
+| `desktop/macos/test-contracts` | repository root | Node, Bash, zip, unzip | macOS packaging, release, and installer contracts, from `desktop/macos/tests/` |
 | `desktop/macos/test-runtime` | repository root | macOS, Xcode tools | Swift wrapper lifecycle and external stack capture |
 | `desktop/macos/test-system-status` | repository root | macOS, Xcode tools | Swift system-status behavior |
 | `desktop/macos/test-updater` | repository root | macOS, Xcode tools | Swift updater behavior |
 | `distribution/linux/test-contracts` | repository root | Node | the Linux install script against a local release and stand-ins for systemd, the Linux packaging checks, and the Linux release workflows, from `distribution/linux/tests/` |
 
 The macOS contracts verify shell scripts, workflow definitions, and
-documentation, so they run on any platform and belong in the ordinary pull
-request checks. Only the Swift programs and the one packaging-metadata check
-need a macOS host; that check skips itself elsewhere. The Linux contracts run
+documentation. The portable installer tests use `zip` and `unzip` for their
+stand-in for `ditto`. The packaging metadata and signed deployment-target
+checks skip themselves outside macOS arm64. The Linux contracts run
 the install script with checked-in stand-ins for `systemctl`, `loginctl`,
 `curl`'s requests to the server, and the ELF tools, so they also run on any
 platform. Building and checking a real Linux archive needs Linux; see
@@ -616,7 +616,8 @@ runtime test verifies owned-child shutdown and real stack capture during HTTP
 failure. It requires local sockets and permission for `/usr/bin/sample` to
 inspect disposable children.
 
-The packaging, release, and local-install contracts need only Node:
+Run the packaging, release, and local-install contracts with Node, Bash,
+`zip` and `unzip` available.
 
 ```sh
 desktop/macos/test-contracts
@@ -624,8 +625,9 @@ desktop/macos/test-contracts
 
 The local-install contract uses controlled fake system tools to verify that an
 orphaned bundled server blocks replacement and that rollback stops a failed
-runtime before restoring the backup. The one check that reads real packaging
-metadata skips itself off macOS arm64.
+runtime before restoring the backup. It exercises retention and retries with
+temporary apps. The macOS Rust update tests also archive and restore a signed
+fixture with the system tools.
 
 When changing the application wrapper, process lifecycle, packaging, updater,
 or installer, also run:
