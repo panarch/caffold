@@ -251,6 +251,13 @@ impl TaskStoreTables<'_> {
         }
     }
 
+    pub(crate) fn open_issues_for_task(&mut self, task: &str) -> Result<Vec<BotIssue>> {
+        match self {
+            Self::Memory(glue) => bot_issue::open_for_task(glue, task),
+            Self::Redb(glue) => bot_issue::open_for_task(glue, task),
+        }
+    }
+
     pub(crate) fn issue_list_positions(
         &mut self,
         bot: &str,

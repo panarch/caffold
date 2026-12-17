@@ -3,7 +3,7 @@ use crate::agent::{Conversation, TurnState};
 use crate::app::error::ApiError;
 use crate::app::tasks::{
     active_list::{self, ActiveTask},
-    bots,
+    board, bots,
     presence::active_record,
     projection::{apply_turn_states_projection, task_record_from_conversation},
     runtime::TaskRuntime,
@@ -108,16 +108,16 @@ impl TaskRuntime {
         let store = self.task_store.clone();
         let task = row.task_id.clone();
         let section = row.section_id().map(str::to_owned);
-        let (section, worktree) = tokio::task::spawn_blocking(move || {
-            let section = store
-                .read(|tables| {
-                    section
-                        .as_deref()
-                        .map(|id| tables.managed_section(id))
-                        .transpose()
-                })?
-                .flatten();
-            Ok::<_, TaskStoreError>((section, store.worktree_for_task(&task)?))
+        let (section, linked_issues, worktree) = tokio::task::spawn_blocking(move || {
+            let (section, linked_issues) = store.read(|tables| {
+                let section = section
+                    .as_deref()
+                    .map(|id| tables.managed_section(id))
+                    .transpose()?
+                    .flatten();
+                Ok((section, board::linked_issues(tables, &task)?))
+            })?;
+            Ok::<_, TaskStoreError>((section, linked_issues, store.worktree_for_task(&task)?))
         })
         .await
         .map_err(internal)?
@@ -190,6 +190,7 @@ impl TaskRuntime {
             None => json!(record.as_ref().and_then(|r| r.active_turn.as_ref())),
         };
         body["latestTurnStatus"] = json!(record.and_then(|r| r.latest_turn_status));
+        body["linkedIssues"] = json!(linked_issues);
         Ok(body)
     }
 }
@@ -359,6 +360,91 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<Value>(&error).unwrap()["code"],
             "task_not_found"
+        );
+    }
+
+    #[tokio::test]
+    async fn every_caller_reads_the_same_open_linked_issues_of_a_task() {
+        use crate::task_store::{BotIssue, IssuePlacement};
+
+        let store = TaskStore::memory().unwrap();
+        let claude = || RunBy::Claude {
+            cwd: "/project".into(),
+            config_dir: None,
+        };
+        for id in ["A", "B"] {
+            store
+                .claim(ManagedTask::new(id, claude(), None, None, None), 1)
+                .unwrap();
+        }
+        let issue = |id: &str, placement: IssuePlacement| BotIssue {
+            issue_id: id.into(),
+            bot_id: "bot".into(),
+            title: format!("Issue {id}"),
+            description: "Body".into(),
+            task_id: Some("A".into()),
+            placement,
+        };
+        store
+            .transaction(|tables| {
+                tables.insert_managed_task(&ManagedTask::new(
+                    "session",
+                    claude(),
+                    None,
+                    None,
+                    None,
+                ))?;
+                tables.insert_bot("bot", "session")?;
+                let card = IssuePlacement::Card {
+                    row: 0,
+                    column: 0,
+                    box_id: None,
+                };
+                tables.insert_issues(&[
+                    issue("open", card),
+                    issue("closed", IssuePlacement::Closed { at: 9 }),
+                ])
+            })
+            .unwrap();
+        let runtime = test_runtime(store);
+        let get_task = async |caller: &str, arguments: Value| {
+            let response = runtime
+                .execute_mcp_tool(caller, "get_task", arguments)
+                .await;
+            response.map(|text| serde_json::from_str::<Value>(&text).unwrap())
+        };
+
+        let linked = json!([{
+            "botId":"bot", "issueId":"open", "title":"Issue open",
+            "path":"/bots/bot/board?issue=open"
+        }]);
+        for (caller, arguments) in [
+            ("A", json!({})),
+            ("B", json!({"taskId":"A"})),
+            ("session", json!({"taskId":"A"})),
+        ] {
+            let task = get_task(caller, arguments).await.unwrap();
+            assert_eq!(task["linkedIssues"], linked, "{caller}");
+        }
+        let unlinked = get_task("B", json!({})).await.unwrap();
+        assert_eq!(unlinked["linkedIssues"], json!([]));
+        assert_eq!(
+            get_task("session", json!({})).await.unwrap_err(),
+            "get_task requires the ID of a regular Task."
+        );
+
+        let listed = runtime
+            .execute_mcp_tool("A", "list_tasks", json!({}))
+            .await
+            .unwrap();
+        let listed: Value = serde_json::from_str(&listed).unwrap();
+        assert_eq!(listed["tasks"].as_array().unwrap().len(), 2);
+        assert!(
+            listed["tasks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|task| task.get("linkedIssues").is_none())
         );
     }
 }
