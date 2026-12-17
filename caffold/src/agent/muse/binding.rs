@@ -31,6 +31,8 @@ pub(super) struct Binding {
     pub(super) endpoint: String,
     #[serde(default)]
     pub(super) tools_digest: String,
+    // Kept for v1 compatibility. Only an in-progress deletion relies on
+    // this snapshot because device numbers can change across mounts.
     pub(super) directory: (u64, u64),
     pub(super) erasing: bool,
 }

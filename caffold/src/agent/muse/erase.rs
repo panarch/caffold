@@ -14,6 +14,11 @@ impl MuseClient {
         let mut b = self.binding(task)?;
         let c = self.connection().await?;
         let (dir, parked) = paths(&c.home, &b)?;
+
+        // A retry must use the directory recorded when deletion started.
+        if !b.erasing && occupied(&dir)? {
+            b.directory = directory_id(&dir)?;
+        }
         self.close_conversation(task).await?;
 
         let mut held = None;
@@ -27,8 +32,14 @@ impl MuseClient {
             if session["session"]["status"] != "notLoaded" {
                 return Err(invalid());
             }
-            b.erasing = true;
-            self.bindings()?.write(&b)?;
+
+            // Check ownership after waiting for Muse, before marking the
+            // Task as deleting, and again before moving the directory.
+            if !b.erasing {
+                verify_lock(&dir, &b, &lock)?;
+                b.erasing = true;
+                self.bindings()?.write(&b)?;
+            }
             verify_lock(&dir, &b, &lock)?;
             fs::rename(&dir, &parked).map_err(failed)?;
             held = Some(lock);
