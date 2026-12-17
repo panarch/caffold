@@ -1,4 +1,4 @@
-import { html, type PropertyValues } from "lit";
+import { html } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import {
   ACTION_HINT_ACTION,
@@ -19,6 +19,7 @@ import styles from "./tool-call.css.js";
 export interface ToolCallIntentDetail {
   type: "tool-call-details";
   toolCallKey: string;
+  opener: HTMLButtonElement;
 }
 
 // One tool the agent called, on one line laid out as a finished command's,
@@ -35,10 +36,8 @@ export class CaffoldToolCall extends CaffoldElement {
     clipRoots: () => [this],
   });
 
-  override willUpdate(changed: PropertyValues<this>) {
-    if (changed.has("event")) {
-      this.presentation = toolCallPresentation(this.event);
-    }
+  override willUpdate() {
+    this.presentation = toolCallPresentation(this.event);
   }
 
   override render() {
@@ -89,11 +88,12 @@ export class CaffoldToolCall extends CaffoldElement {
     if (!toolCallKey) {
       return;
     }
+    const opener = event.currentTarget as HTMLButtonElement;
     this.dispatchEvent(
       new CustomEvent<ToolCallIntentDetail>("caffold:tool-call-intent", {
         bubbles: true,
         composed: true,
-        detail: { type: "tool-call-details", toolCallKey },
+        detail: { type: "tool-call-details", toolCallKey, opener },
       }),
     );
   }

@@ -33,11 +33,7 @@ import {
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
 import { type UserMessageEntry, userMessageEntry } from "../entries.js";
-import {
-  type FinishedRunKind,
-  groupFinishedRuns,
-  runGroupIdentity,
-} from "../finished-runs.js";
+import { groupRuns, type RunKind, runGroupIdentity } from "../runs.js";
 import { copy } from "./work-details.locale.js";
 import "./assistant-message.js";
 import type { CaffoldAssistantMessage } from "./assistant-message.js";
@@ -78,7 +74,7 @@ type WorkItem =
       kind: "run-group";
       key: string;
       identity: string;
-      runKind: FinishedRunKind;
+      runKind: RunKind;
       events: TaskEvent[];
     }
   | {
@@ -562,7 +558,7 @@ function workItems(events: TaskEvent[], filePathPresentationBase: string) {
     combinedType = "";
   };
 
-  for (const segment of groupFinishedRuns(events)) {
+  for (const segment of groupRuns(events)) {
     if (segment.group) {
       flushCombinedEvents();
       const identity = runGroupIdentity(segment.kind, segment.group);

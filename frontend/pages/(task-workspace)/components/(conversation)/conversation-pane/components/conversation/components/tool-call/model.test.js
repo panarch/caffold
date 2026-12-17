@@ -19,7 +19,7 @@ test("reads how far along the call is in the words a command row uses", () => {
       ["Completed", "neutral"],
       ["Failed", "danger"],
       ["Declined", "neutral"],
-      ["In progress", "neutral"],
+      ["In progress", "active"],
     ],
   );
 });

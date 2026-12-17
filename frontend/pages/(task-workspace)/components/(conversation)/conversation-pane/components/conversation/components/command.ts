@@ -1,4 +1,4 @@
-import { html, type PropertyValues } from "lit";
+import { html } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import {
   ACTION_HINT_ACTION,
@@ -19,6 +19,7 @@ import styles from "./command.css.js";
 export interface CommandIntentDetail {
   type: "command-output";
   commandKey: string;
+  opener: HTMLButtonElement;
 }
 
 // One command an agent ran, on one row that keeps its size from when the
@@ -37,10 +38,8 @@ export class CaffoldCommand extends CaffoldElement {
     clipRoots: () => [this],
   });
 
-  override willUpdate(changed: PropertyValues<this>) {
-    if (changed.has("event")) {
-      this.presentation = commandPresentation(this.event);
-    }
+  override willUpdate() {
+    this.presentation = commandPresentation(this.event);
   }
 
   override render() {
@@ -96,11 +95,12 @@ export class CaffoldCommand extends CaffoldElement {
     if (!commandKey) {
       return;
     }
+    const opener = event.currentTarget as HTMLButtonElement;
     this.dispatchEvent(
       new CustomEvent<CommandIntentDetail>("caffold:command-intent", {
         bubbles: true,
         composed: true,
-        detail: { type: "command-output", commandKey },
+        detail: { type: "command-output", commandKey, opener },
       }),
     );
   }

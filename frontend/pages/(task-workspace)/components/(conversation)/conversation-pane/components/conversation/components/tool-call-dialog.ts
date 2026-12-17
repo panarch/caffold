@@ -8,6 +8,7 @@ import { message } from "#app/localization.js";
 import { mergeScrollSurfaceScopes, ScrollSurfaces } from "#app/scroll-scope.js";
 import { fileNameFromPath } from "#components/dom.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
+import { runStatus } from "../runs.js";
 import { copy } from "./tool-call-dialog.locale.js";
 import "#app/pages/(task-workspace)/components/(conversation)/content-dialog.js";
 import type { CaffoldContentDialog } from "#app/pages/(task-workspace)/components/(conversation)/content-dialog.js";
@@ -56,11 +57,11 @@ export class CaffoldToolCallDialog extends CaffoldElement {
   private readonly codeBlocks = new DrawnRefs<CaffoldCodeBlock>(this);
   private readonly image = new DrawnRef<CaffoldMessageAttachments>(this);
 
-  openToolCall(event: TaskEvent) {
+  openToolCall(event: TaskEvent, opener: HTMLButtonElement) {
     this.toolCall = event;
     this.openings += 1;
     this.performUpdate();
-    this.content.value?.show();
+    this.content.value?.show({ opener });
     // A new call starts at its top and its first column.
     const body = this.body.value;
     for (const scrollport of body
@@ -130,7 +131,7 @@ export class CaffoldToolCallDialog extends CaffoldElement {
 
   override render() {
     const payload = this.toolCall?.payload ?? {};
-    const status = `${payload.status ?? ""}`.trim();
+    const status = runStatus(this.toolCall);
     const statusLabel = STATUS_LABELS[status] ?? formatStatus(status);
     const server = `${payload.server ?? ""}`.trim();
     const durationMs = payload.durationMs;

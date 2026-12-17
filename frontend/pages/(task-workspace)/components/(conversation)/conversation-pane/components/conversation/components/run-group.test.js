@@ -118,7 +118,7 @@ test("draws each tool call as a row of the group and offers its View details whi
     html,
     /<li\s+class="task-run-group-item"\s+data-item-key="b"\s*>\s*<caffold-tool-call\s+data-tool-call-grouped\s/,
   );
-  assert.match(html, />Called 2 tools</);
+  assert.match(html, />2 tool calls</);
   assert.match(html, />1 failed</);
 
   owner.hints = { scope: () => ({ targets: [{ id: "disclosure" }] }) };

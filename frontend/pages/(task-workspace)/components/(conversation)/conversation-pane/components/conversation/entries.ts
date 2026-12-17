@@ -45,12 +45,7 @@ import {
 } from "./active-turn.js";
 import type { MessageAttachment } from "./components/message-attachments.js";
 import { copy } from "./entries.locale.js";
-import {
-  type FinishedRunKind,
-  type FinishedRunSegment,
-  groupFinishedRuns,
-  runGroupIdentity,
-} from "./finished-runs.js";
+import { groupRuns, type RunKind, runGroupIdentity } from "./runs.js";
 
 // The entries a conversation shows, in order, each with what it draws. An
 // entry's `identity`, which comes from the backend's event identity, keeps its
@@ -135,7 +130,7 @@ export interface RunGroupEntry {
   kind: "run-group";
   identity: string;
   eventId: string;
-  runKind: FinishedRunKind;
+  runKind: RunKind;
   events: TaskEvent[];
 }
 
@@ -389,9 +384,10 @@ function turnGroupEntries(
     );
   }
 
-  return groupFinishedRuns(group.events, (event) =>
-    isShownWhileTurnRuns(event, options.pendingApprovalIds),
-  ).map((segment: FinishedRunSegment) =>
+  return groupRuns(group.events, {
+    includeInProgress: isActive,
+    isShown: (event) => isShownWhileTurnRuns(event, options.pendingApprovalIds),
+  }).map((segment) =>
     segment.group
       ? [segment.group, runGroupEntry(segment.kind, segment.group)]
       : [
@@ -743,11 +739,8 @@ function toolEntry(
 
 // The entry stands where the group's first entry stood, under that entry's
 // event id, so a reader anchored on it keeps their place when the next command
-// or tool call finishes beside it.
-function runGroupEntry(
-  runKind: FinishedRunKind,
-  events: TaskEvent[],
-): RunGroupEntry {
+// or tool call starts beside it.
+function runGroupEntry(runKind: RunKind, events: TaskEvent[]): RunGroupEntry {
   return {
     kind: "run-group",
     identity: runGroupIdentity(runKind, events),

@@ -5,6 +5,7 @@ import {
   formatDuration,
   formatStatus,
 } from "#app/pages/(task-workspace)/task-format.js";
+import { runStatus } from "../../runs.js";
 import { copy } from "./model.locale.js";
 
 export type ToolCallPresentation = ReturnType<typeof toolCallPresentation>;
@@ -13,7 +14,7 @@ export type ToolCallPresentation = ReturnType<typeof toolCallPresentation>;
 // the tool, and the server and duration when the agent reported them.
 export function toolCallPresentation(event: TaskEvent | null) {
   const payload = event?.payload ?? {};
-  const status = `${payload.status ?? ""}`.trim();
+  const status = runStatus(event);
   const server = `${payload.server ?? ""}`.trim();
   const durationMs = payload.durationMs;
   const duration =
@@ -26,8 +27,14 @@ export function toolCallPresentation(event: TaskEvent | null) {
     metadata: [server, duration].filter(Boolean).join(" · "),
     status: status || "unknown",
     statusLabel: STATUS_LABELS[status] ?? formatStatus(status),
-    tone: status === "failed" ? ("danger" as const) : ("neutral" as const),
+    tone: toolCallTone(status),
   };
+}
+
+function toolCallTone(status: string) {
+  if (status === "inProgress") return "active";
+  if (status === "failed") return "danger";
+  return "neutral";
 }
 
 const STATUS_LABELS: Record<string, string> = {

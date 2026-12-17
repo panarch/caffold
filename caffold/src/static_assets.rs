@@ -3596,10 +3596,10 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/thinking.js"
             ))))
         }
-        "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/finished-runs.js" => {
+        "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/runs.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/finished-runs.js"
+                "/frontend/pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/runs.js"
             ))))
         }
         "pages/(task-workspace)/tasks/(detail)/(task)/components/task-detail-notice/components/broken-delete-dialog.css.js" => {
@@ -5476,7 +5476,7 @@ mod tests {
             "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/command/model.js",
             "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/tool-call/model.js",
             "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/run-group/model.js",
-            "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/finished-runs.js",
+            "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/runs.js",
         ] {
             let asset = get(path).unwrap_or_else(|| panic!("missing Task state module {path}"));
             assert_eq!(

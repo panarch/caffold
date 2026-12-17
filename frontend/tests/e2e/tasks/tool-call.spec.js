@@ -44,7 +44,9 @@ test("a tool call is one line that measures as a finished command's", { tag: "@a
     toolCall("codexMcp", now + 2_000),
     progress("between", now + 2_500),
     toolCall("failed", now + 3_000),
+    progress("retry", now + 3_500),
     toolCall("grokRunning", now + 4_000),
+    progress("checking", now + 4_500),
     toolCall("longName", now + 5_000),
   ]);
 
@@ -97,6 +99,7 @@ test("a tool call is one line that measures as a finished command's", { tag: "@a
   }
   await expect(rows.nth(1)).toHaveAttribute("data-tool-call-tone", "danger");
   await expect(rows.nth(1).locator(".task-tool-call-summary-status")).toHaveText("Failed");
+  await expect(rows.nth(2)).toHaveAttribute("data-tool-call-tone", "active");
   await expect(rows.nth(2).locator(".task-tool-call-summary-status")).toHaveText(
     "In progress",
   );

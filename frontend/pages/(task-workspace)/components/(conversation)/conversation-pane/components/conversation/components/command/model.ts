@@ -5,7 +5,7 @@ import {
   formatDuration,
   formatStatus,
 } from "#app/pages/(task-workspace)/task-format.js";
-import { commandResult, isFinishedCommand } from "../../finished-runs.js";
+import { isFinishedStatus, runStatus } from "../../runs.js";
 import { copy } from "./model.locale.js";
 
 export type CommandPresentation = ReturnType<typeof commandPresentation>;
@@ -16,16 +16,14 @@ export type CommandPresentation = ReturnType<typeof commandPresentation>;
 export function commandPresentation(event: TaskEvent | null) {
   const payload = event?.payload ?? {};
   const command = `${payload.command ?? ""}`.trim();
-  const rawStatus = `${payload.status ?? ""}`.trim();
+  const status = runStatus(event);
   const exitCode = finiteNumber(payload.exitCode);
   const duration = finiteNumber(payload.durationMs);
-  const terminal = isFinishedCommand(event);
-  const result = commandResult(event);
-  const status = terminal ? result : rawStatus || "unknown";
+  const terminal = isFinishedStatus(status);
   const metadata = terminal
     ? [
         duration !== null ? formatDuration(duration) : "",
-        result === "failed" && exitCode !== null
+        status === "failed" && exitCode !== null
           ? message(copy.exitExitCode, { exitCode })
           : "",
       ].filter(Boolean)
@@ -44,13 +42,13 @@ export function commandPresentation(event: TaskEvent | null) {
       command.replace(/\s+/g, " ") || message(copy.commandUnavailable),
     commandDirection: command ? "ltr" : "auto",
     metadata: metadata.join(" · "),
-    status,
-    statusLabel: STATUS_LABELS[status] ?? formatStatus(status),
+    status: status || "unknown",
+    statusLabel: STATUS_LABELS[status] ?? formatStatus(status || "unknown"),
     tone: terminal
-      ? result === "failed"
+      ? status === "failed"
         ? "danger"
         : "neutral"
-      : rawStatus
+      : status
         ? "active"
         : "neutral",
   };
