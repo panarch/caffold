@@ -257,6 +257,7 @@ fn tool_ask_for(
 #[cfg(test)]
 mod tests {
     use crate::agent::notes_tools::NoteContent;
+    use crate::agent::task_management_tools::board::BoardCall;
     use crate::agent::task_management_tools::{MembershipAction, PromptTarget};
 
     use serde_json::json;
@@ -432,6 +433,32 @@ mod tests {
                 task_id: "T".into(),
             }
         );
+    }
+
+    #[test]
+    fn a_task_can_ask_for_a_named_board_read_but_not_for_other_board_tools() {
+        let read =
+            json!({"params":{"name":"get_issues","arguments":{"botId":"B","issueIds":["I"]}}});
+        let ask = tool_ask_for(ConversationRole::Task, &read, "a", &json!(1)).unwrap();
+        let AskedTool::ManageTask(call) = ask.asked else {
+            panic!("expected a board read");
+        };
+        assert_eq!(
+            *call,
+            TaskManagementCall::Board(BoardCall::Issues {
+                bot_id: Some("B".into()),
+                issue_ids: vec!["I".into()],
+            })
+        );
+
+        for (name, arguments) in [
+            ("list_closed_issues", json!({})),
+            ("close_issues", json!({"issueIds":["I"]})),
+        ] {
+            let ask = json!({"params":{"name":name,"arguments":arguments}});
+            let denied = tool_ask_for(ConversationRole::Task, &ask, "b", &json!(2));
+            assert_eq!(denied.unwrap_err(), format!("Only bots can call {name}."));
+        }
     }
 
     #[tokio::test]

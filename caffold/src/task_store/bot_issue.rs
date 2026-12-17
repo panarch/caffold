@@ -243,6 +243,27 @@ pub(super) fn list_positions<S: GStore + GStoreMut + Planner>(
         .collect())
 }
 
+// Issue IDs are time-ordered, so each bot's issues stay in creation order
+// wherever they move on the board.
+pub(super) fn open_for_task<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    task: &str,
+) -> Result<Vec<BotIssue>> {
+    table(TABLE)
+        .select()
+        .filter(
+            col("task_id")
+                .eq(text(task.to_owned()))
+                .and(col("closed_at").is_null()),
+        )
+        .order_by(vec![col("bot_id").asc(), col("issue_id").asc()])
+        .execute(glue)
+        .rows_as::<BotIssueRow>()?
+        .into_iter()
+        .map(BotIssue::try_from)
+        .collect()
+}
+
 pub(super) fn ids<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
     bot: &str,

@@ -1,6 +1,8 @@
-//! Bot-only board tools. A mutation always describes one atomic batch.
+//! Board tools. Bots change only their own board, and a mutation always
+//! describes one atomic batch. Two reads name any bot's board, and they are the
+//! only board tools regular Tasks receive.
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::collections::HashSet;
 
 const COLORS: &[&str] = &[
@@ -10,8 +12,13 @@ const COLORS: &[&str] = &[
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum BoardCall {
-    Board,
-    Issues(Vec<String>),
+    Board {
+        bot_id: Option<String>,
+    },
+    Issues {
+        bot_id: Option<String>,
+        issue_ids: Vec<String>,
+    },
     Closed(Option<String>),
     Create(Vec<NewIssue>),
     Update(BoardUpdate),
@@ -185,6 +192,43 @@ fn nullable<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<Stri
     Option::<String>::deserialize(d).map(Some)
 }
 
+// A bot may omit botId to read its own board. A regular Task must name one.
+struct Read {
+    name: &'static str,
+    issues: bool,
+    bot_help: &'static str,
+    task_help: &'static str,
+}
+
+const READS: &[Read] = &[
+    Read {
+        name: "get_board",
+        issues: false,
+        bot_help: "Read this bot's open issues, directed edges, all labels, all boxes and lists \
+            (including empty ones), list membership and order with paths and linked Tasks \
+            and remaining schedules. Use get_issues for descriptions and closed \
+            neighbors.",
+        task_help: "Read one bot's open issues, directed edges, all labels, all boxes and lists \
+            (including empty ones), list membership and order with paths and linked Tasks \
+            and remaining schedules. Use get_issues for descriptions and closed \
+            neighbors.",
+    },
+    Read {
+        name: "get_issues",
+        issues: true,
+        bot_help: "Read open or closed issues in order, including Markdown and incoming and \
+            outgoing connections.",
+        task_help: "Read one bot's open or closed issues in order, including Markdown and \
+            incoming and outgoing connections.",
+    },
+];
+
+const ISSUE_IDS: Batch = Batch {
+    key: "issueIds",
+    required: &[],
+    optional: &[],
+};
+
 type BatchParser = fn(&[Value]) -> Result<BoardCall, String>;
 
 struct Tool {
@@ -200,20 +244,8 @@ struct Batch {
     optional: &'static [&'static str],
 }
 
+// Tools that act only on the calling bot's own board, like update_board below.
 const TOOLS: &[Tool] = &[
-    Tool {
-        name: "get_board",
-        help: "Read this bot's open issues, directed edges, all labels, all boxes and lists \
-            (including empty ones), list membership and order with paths and linked Tasks \
-            and remaining schedules. Use get_issues for descriptions and closed \
-            neighbors.",
-        batch: Batch {
-            key: "",
-            required: &[],
-            optional: &[],
-        },
-        parse: |_| Ok(BoardCall::Board),
-    },
     Tool {
         name: "list_closed_issues",
         help: "Read this bot's latest 20 closed issues. Use nextCursor as cursor for older \
@@ -228,17 +260,6 @@ const TOOLS: &[Tool] = &[
                 a.first().and_then(Value::as_str).map(str::to_owned),
             ))
         },
-    },
-    Tool {
-        name: "get_issues",
-        help: "Read open or closed issues in order, including Markdown and incoming and \
-            outgoing connections.",
-        batch: Batch {
-            key: "issueIds",
-            required: &[],
-            optional: &[],
-        },
-        parse: |a| items(a).map(BoardCall::Issues),
     },
     Tool {
         name: "create_issues",
@@ -417,17 +438,29 @@ pub(super) fn definitions() -> impl Iterator<Item = Value> {
         lists[].joinLeft toggles the left boundary and follows the list even without a matching neighbor. \
         Existing directed edges require labelId (null clears it).";
 
-    TOOLS
+    READS
         .iter()
-        .map(|t| definition(t.name, t.help, std::slice::from_ref(&t.batch)))
+        .map(Read::bot_definition)
+        .chain(
+            TOOLS
+                .iter()
+                .map(|t| definition(t.name, t.help, std::slice::from_ref(&t.batch))),
+        )
         .chain(std::iter::once_with(|| definition(UPDATE, HELP, EDITS)))
 }
 
-pub(super) fn contains(name: &str) -> bool {
+pub(super) fn task_definitions() -> impl Iterator<Item = Value> {
+    READS.iter().map(Read::task_definition)
+}
+
+pub(super) fn bot_only(name: &str) -> bool {
     name == UPDATE || TOOLS.iter().any(|t| t.name == name)
 }
 
 pub(super) fn parse(name: &str, args: &Value) -> Option<Result<BoardCall, String>> {
+    if let Some(read) = READS.iter().find(|r| r.name == name) {
+        return Some(read.call(args));
+    }
     if name == UPDATE {
         return Some(parse_update(args).map(BoardCall::Update));
     }
@@ -478,9 +511,6 @@ fn definition(name: &str, help: &str, batches: &[Batch]) -> Value {
     }
 
     for batch in batches {
-        if batch.key.is_empty() {
-            continue;
-        }
         schema["properties"][batch.key] = batch.schema();
         if name != UPDATE && batch.key != "cursor" {
             schema["required"] = json!([batch.key]);
@@ -490,9 +520,35 @@ fn definition(name: &str, help: &str, batches: &[Batch]) -> Value {
     json!({"name":name,"description":help,"inputSchema":schema})
 }
 
-impl Tool {
+impl Read {
+    fn bot_definition(&self) -> Value {
+        let batches = if self.issues {
+            std::slice::from_ref(&ISSUE_IDS)
+        } else {
+            &[]
+        };
+        let mut definition = definition(self.name, self.bot_help, batches);
+        definition["inputSchema"]["properties"]["botId"] = json!({
+            "type": "string",
+            "minLength": 1,
+            "description": "The bot whose board to read, as in get_task linkedIssues or a \
+                /bots/<botId>/board path."
+        });
+        definition
+    }
+
+    fn task_definition(&self) -> Value {
+        let mut definition = self.bot_definition();
+        definition["description"] = json!(self.task_help);
+        let required = definition["inputSchema"]["required"]
+            .as_array_mut()
+            .expect("required is a list");
+        required.insert(0, json!("botId"));
+        definition
+    }
+
     fn call(&self, args: &Value) -> Result<BoardCall, String> {
-        let empty = serde_json::Map::new();
+        let empty = Map::new();
         let obj = if args.is_null() {
             &empty
         } else {
@@ -500,15 +556,49 @@ impl Tool {
         };
         if let Some(key) = obj
             .keys()
-            .find(|k| self.batch.key.is_empty() || k.as_str() != self.batch.key)
+            .find(|k| *k != "botId" && !(self.issues && *k == ISSUE_IDS.key))
         {
+            return Err(format!("{} does not accept {key}.", self.name));
+        }
+        let bot_id = obj
+            .get("botId")
+            .map(|v| {
+                v.as_str()
+                    .filter(|s| !s.trim().is_empty())
+                    .map(str::to_owned)
+                    .ok_or("Expected a non-empty botId.")
+            })
+            .transpose()?;
+        if !self.issues {
+            return Ok(BoardCall::Board { bot_id });
+        }
+
+        let values = obj
+            .get(ISSUE_IDS.key)
+            .and_then(Value::as_array)
+            .filter(|a| !a.is_empty())
+            .ok_or("Supply one or more issueIds.")?;
+        ISSUE_IDS.validate(values, false)?;
+        let issue_ids = items(values)?;
+        Ok(BoardCall::Issues { bot_id, issue_ids })
+    }
+}
+
+impl Tool {
+    fn call(&self, args: &Value) -> Result<BoardCall, String> {
+        let empty = Map::new();
+        let obj = if args.is_null() {
+            &empty
+        } else {
+            args.as_object().ok_or("Expected an object.")?
+        };
+        if let Some(key) = obj.keys().find(|k| k.as_str() != self.batch.key) {
             return Err(format!("{} does not accept {key}.", self.name));
         }
 
         let values = match self.batch.key {
-            "" => &[][..],
             "cursor" => match obj.get("cursor") {
-                None => &[],
+                None => &[][..],
                 Some(v) if v.as_str().is_some_and(|s| !s.trim().is_empty()) => {
                     std::slice::from_ref(v)
                 }
@@ -690,7 +780,7 @@ mod tests {
             "set_issue_edges",
             "remove_issue_edges",
         ] {
-            assert!(!contains(old));
+            assert!(!bot_only(old));
             assert!(parse(old, &json!({})).is_none());
         }
 
@@ -728,7 +818,7 @@ mod tests {
             ),
             ("update_board", json!({"botId":"elsewhere"})),
             ("reopen_issues", json!({"issues":[{"issueId":"i"}]})),
-            ("get_board", json!({"botId":"other"})),
+            ("get_board", json!({"taskId":"other"})),
             ("get_board", json!([])),
             ("create_boxes", json!({"boxes":[]})),
             (
@@ -794,6 +884,10 @@ mod tests {
         ] {
             assert!(parse(name, &args).unwrap().is_err(), "{name} {args}");
         }
+        assert_eq!(
+            parse("list_closed_issues", &Value::Null).unwrap(),
+            Ok(BoardCall::Closed(None))
+        );
         let BoardCall::Update(BoardUpdate { issues: edits, .. }) = parse(
             "update_board",
             &json!({"issues":[{"issueId":"x","taskId":null},{"issueId":"y","description":""}]}),
@@ -804,6 +898,69 @@ mod tests {
         };
         assert_eq!(edits[0].task_id, Some(None));
         assert_eq!(edits[1].task_id, None);
+    }
+
+    #[test]
+    fn reads_name_a_board_and_only_a_bot_may_omit_it() {
+        let bots = definitions().collect::<Vec<_>>();
+        let tasks = task_definitions().collect::<Vec<_>>();
+        let names = tasks.iter().map(|t| t["name"].as_str().unwrap());
+        assert_eq!(names.collect::<Vec<_>>(), ["get_board", "get_issues"]);
+        assert_eq!(tasks[0]["inputSchema"]["required"], json!(["botId"]));
+        assert_eq!(
+            tasks[1]["inputSchema"]["required"],
+            json!(["botId", "issueIds"])
+        );
+        for task in &tasks {
+            let bot = bots.iter().find(|t| t["name"] == task["name"]).unwrap();
+            assert_eq!(
+                bot["inputSchema"]["properties"],
+                task["inputSchema"]["properties"]
+            );
+            let required = bot["inputSchema"]["required"].as_array().unwrap();
+            assert!(!required.contains(&json!("botId")));
+            assert_ne!(bot["description"], task["description"]);
+        }
+        for tool in &bots {
+            let name = tool["name"].as_str().unwrap();
+            let shared = tasks.iter().any(|t| t["name"] == name);
+            assert_eq!(bot_only(name), !shared, "{name}");
+            if !shared {
+                assert!(tool["inputSchema"]["properties"].get("botId").is_none());
+            }
+        }
+
+        assert_eq!(
+            parse("get_board", &Value::Null).unwrap(),
+            Ok(BoardCall::Board { bot_id: None })
+        );
+        assert_eq!(
+            parse("get_issues", &json!({"botId":"b","issueIds":["y","x"]})).unwrap(),
+            Ok(BoardCall::Issues {
+                bot_id: Some("b".into()),
+                issue_ids: vec!["y".into(), "x".into()],
+            })
+        );
+        for (name, args) in [
+            ("get_board", json!({"botId":""})),
+            ("get_board", json!({"botId":"  "})),
+            ("get_board", json!({"botId":null})),
+            ("get_board", json!({"botId":7})),
+            ("get_board", json!({"botId":"b","issueIds":["x"]})),
+            ("get_issues", json!({"botId":"b"})),
+            ("get_issues", json!({"botId":"b","issueIds":[]})),
+            ("get_issues", json!({"botId":"b","issueIds":["x","x"]})),
+            ("get_issues", json!({"botId":"b","issueIds":[" "]})),
+            ("get_issues", json!({"botId":"b","issueIds":[null]})),
+            (
+                "get_issues",
+                json!({"botId":"b","issueIds":["x"],"taskId":"t"}),
+            ),
+            ("list_closed_issues", json!({"botId":"b"})),
+            ("close_issues", json!({"botId":"b","issueIds":["x"]})),
+        ] {
+            assert!(parse(name, &args).unwrap().is_err(), "{name} {args}");
+        }
     }
 
     #[test]

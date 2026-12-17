@@ -2221,8 +2221,6 @@ mod tests {
                 .is_none()
         );
         for tool in [
-            "get_board",
-            "get_issues",
             "list_closed_issues",
             "create_lists",
             "delete_lists",
@@ -2268,6 +2266,93 @@ mod tests {
             "Only bots can call restore_task."
         );
         assert!(client.mock_requests().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_regular_session_reads_a_named_board_but_cannot_change_it() {
+        use crate::task_store::{BotIssue, IssuePlacement};
+
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(vec![]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        manage_test_thread(&state, "caller", root.path()).await;
+        let issue = BotIssue {
+            issue_id: "spec".into(),
+            bot_id: "bot".into(),
+            title: "Spec".into(),
+            description: "Read me".into(),
+            task_id: Some("caller".into()),
+            placement: IssuePlacement::Card {
+                row: 0,
+                column: 0,
+                box_id: None,
+            },
+        };
+        state
+            .task_store
+            .transaction(|tables| {
+                let bot = ManagedTask::new("bot-session", RunBy::Codex, None, None, None);
+                tables.insert_managed_task(&bot)?;
+                tables.insert_bot("bot", "bot-session")?;
+                tables.insert_issues(&[issue])
+            })
+            .unwrap();
+        let host = memory_host("http://127.0.0.1:5177".into());
+        host.attach_runtime(state.task_runtime);
+        let session = bind_thread(&host, "caller").await;
+        let call = async |id: u64, name: &str, arguments: Value| {
+            let request = json!({"jsonrpc":"2.0","id":id,"method":"tools/call",
+                "params":{"name":name,"arguments":arguments}});
+            let response = response_json(bound_request(&host, &session, request).await).await;
+            let text = response["result"]["content"][0]["text"].as_str().unwrap();
+            if response["result"]["isError"] == true {
+                Err(text.to_owned())
+            } else {
+                Ok(serde_json::from_str::<Value>(text).unwrap())
+            }
+        };
+
+        let list = json!({"jsonrpc":"2.0","id":1,"method":"tools/list"});
+        let result = response_json(bound_request(&host, &session, list).await).await;
+        let tools = result["result"]["tools"].as_array().unwrap();
+        for (name, required) in [
+            ("get_board", json!(["botId"])),
+            ("get_issues", json!(["botId", "issueIds"])),
+        ] {
+            let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
+            assert_eq!(tool["inputSchema"]["required"], required);
+        }
+
+        let linked = call(2, "get_task", json!({})).await.unwrap()["linkedIssues"].clone();
+        assert_eq!(linked[0]["botId"], "bot");
+        let detail = json!({"botId":linked[0]["botId"],"issueIds":[linked[0]["issueId"]]});
+        let read = call(3, "get_issues", detail).await.unwrap();
+        assert_eq!(read["issues"][0]["description"], "Read me");
+        let board = call(4, "get_board", json!({"botId":"bot"})).await.unwrap();
+        assert_eq!(board["issues"][0]["title"], "Spec");
+
+        assert_eq!(
+            call(5, "get_board", json!({})).await.unwrap_err(),
+            "Supply botId to read a bot's board."
+        );
+        for (name, arguments) in [
+            ("list_closed_issues", json!({})),
+            ("close_issues", json!({"issueIds":["spec"]})),
+        ] {
+            assert_eq!(
+                call(6, name, arguments).await.unwrap_err(),
+                format!("Only bots can call {name}.")
+            );
+        }
+        // get_task reads the caller's thread. Each board read lists threads to
+        // describe the linked Task. Nothing starts a turn.
+        let requests = client.mock_requests().await;
+        let methods = requests.iter().map(|(method, _)| method.as_str());
+        assert_eq!(
+            methods.collect::<Vec<_>>(),
+            ["thread/read", "thread/list", "thread/list"]
+        );
     }
 
     #[tokio::test]

@@ -1166,7 +1166,7 @@ Task tools reject a Bot's underlying conversation ID.
 | --- | --- | --- |
 | `list_sections` | None | Registered Section IDs, names, logical paths and directory status, including empty Sections. |
 | `list_tasks` | Optional `sectionId`, title substring `query` and (Bots only) boolean `subscribedOnly` | Active Task IDs, titles, Section membership, observed status, recency and Task links. Pinned Tasks keep their Section. |
-| `get_task` | Optional `taskId`, defaults to the caller | Task summary, workspace, saved agent settings, active turn and latest observed turn status. Dormant Tasks can have unknown state. |
+| `get_task` | Optional `taskId`, defaults to the caller | Task summary, workspace, saved agent settings, active turn and latest observed turn status. Dormant Tasks can have unknown state. `linkedIssues` lists the open issues on any Bot's board that link this Task, each with `botId`, `issueId`, `title` and `path`. |
 | `list_agent_options` | Optional `provider`, `model`, and either `sectionId` or `taskId` | With no arguments, agent installations. With a selection, models, efforts, speeds and the Composer's permission modes for the target workspace and model. |
 | `create_task` | `sectionId`, optional `title`, `provider`, `model`, `effort`, `speed`, `permissionMode` | A new, empty Task and its applied selection. The Section's settings supply defaults. With no Section selection, the caller's agent and model are preferred. |
 | `send_bot_prompt` | `botId`, `prompt`, optional `replyTo`, `muteCompletionPush` and new-turn settings | Delivery details with `botId` and `botPath`. |
@@ -1274,15 +1274,20 @@ unconfirmed submission can lose an event. The subscription survives.
 
 ### Bot issue boards
 
-The bound Bot owns one board. Board tools require a Bot session and take no
-owner argument. Read the board before choosing cells or making connections.
-A link to a regular Task leaves its [subscription](#bot-subscriptions-to-tasks)
-unchanged. Board changes update open views without submitting prompts.
+The bound Bot owns one board, and only its session changes it. Changes and
+`list_closed_issues` take no owner argument and act on the caller's own board.
+`get_board` and `get_issues` read the board of the registered Bot named by
+`botId`, with the same response its owner receives. Regular Tasks receive
+only these two reads and can find the Bot through `get_task`'s `linkedIssues`.
+Reading a board sends no notifications and starts no turns. Read the board
+before choosing cells or making connections. A link to a regular Task leaves its
+[subscription](#bot-subscriptions-to-tasks) unchanged. Board changes update
+open views without submitting prompts.
 
 | Tool | Input and effect |
 |---|---|
-| `get_board` | Read open issues with paths and placements, their directed edges, labels, all boxes and lists including empty ones, linked Tasks and remaining schedules. |
-| `get_issues` | Pass `issueIds` in the desired order for descriptions, boxes, lists and neighbors in both directions, including closed issues. |
+| `get_board` | Tasks must pass `botId`. Bots may omit it for their own board. Read open issues with paths and placements, their directed edges, labels, all boxes and lists including empty ones, linked Tasks and remaining schedules. |
+| `get_issues` | Tasks must pass `botId`. Bots may omit it for their own board. Pass `issueIds` in the desired order for descriptions, boxes, lists and neighbors in both directions, including closed issues. An ID from another board fails the whole call. |
 | `list_closed_issues` | Pass the optional `cursor` from the preceding page for up to 20 summaries, newest first. |
 | `create_issues`, `reopen_issues` | Supply a title for each new issue or an `issueId` to reopen. Choose a cell (`row` and `column`, optional `boxId`) or a `listId` with optional `listPosition` for each. |
 | `close_issues` | Supply `issueIds` to release placements. Content, labels, connections and linked Tasks and schedules remain. |

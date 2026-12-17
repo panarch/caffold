@@ -1,4 +1,5 @@
 //! One Bot owns its graph. Linked Tasks and schedules keep their original owners.
+//! Any conversation may read a named board, but only the owner changes it.
 mod mutations;
 use super::{
     active_list::{ActiveTask, observe_tasks, tasks_in_managed_worktrees},
@@ -29,13 +30,17 @@ pub(super) async fn execute(
     call: BoardCall,
 ) -> std::result::Result<Value, String> {
     let result = tokio::task::spawn_blocking(move || match call {
-        BoardCall::Board | BoardCall::Issues(_) | BoardCall::Closed(_) => store.read(|t| {
+        BoardCall::Board { bot_id } => store.read(|t| {
+            let bot = board_to_read(t, &caller, bot_id)?;
+            read(t, &bot, None, true)
+        }),
+        BoardCall::Issues { bot_id, issue_ids } => store.read(|t| {
+            let bot = board_to_read(t, &caller, bot_id)?;
+            read(t, &bot, Some(&issue_ids), true)
+        }),
+        BoardCall::Closed(cursor) => store.read(|t| {
             let bot = schedules::owner(t, &caller)?;
-            match call {
-                BoardCall::Closed(cursor) => closed(t, &bot, cursor.as_deref()).map(View::plain),
-                BoardCall::Issues(ids) => read(t, &bot, Some(&ids), true),
-                _ => read(t, &bot, None, true),
-            }
+            closed(t, &bot, cursor.as_deref()).map(View::plain)
         }),
         command => {
             let links = matches!(command, BoardCall::Link(_));
@@ -393,6 +398,30 @@ pub(super) fn closed(
         })
         .collect::<Result<Vec<_>>>()?;
     Ok(json!({"issues":issues,"nextCursor":next}))
+}
+
+// Only open issues that name the Task themselves. Their edge neighbors stay out.
+pub(super) fn linked_issues(t: &mut TaskStoreTables<'_>, task: &str) -> Result<Vec<Value>> {
+    Ok(t.open_issues_for_task(task)?
+        .iter()
+        .map(|row| {
+            json!({"botId":row.bot_id,"issueId":row.issue_id,"title":row.title,"path":path(row)})
+        })
+        .collect())
+}
+
+fn board_to_read(
+    t: &mut TaskStoreTables<'_>,
+    caller: &str,
+    bot_id: Option<String>,
+) -> Result<String> {
+    match bot_id {
+        Some(bot) => Ok(bot),
+        None if t.bot_for_task(caller)?.is_none() => Err(TaskStoreError::BoardInput(
+            "Supply botId to read a bot's board.".into(),
+        )),
+        None => schedules::owner(t, caller),
+    }
 }
 
 fn require_bot(t: &mut TaskStoreTables<'_>, bot: &str) -> Result<()> {
@@ -2268,6 +2297,127 @@ mod tests {
         assert_eq!(all.len(), 23);
     }
 
+    #[test]
+    fn linked_issues_are_the_open_issues_naming_the_task_on_every_board() {
+        let dir = tempfile::tempdir().unwrap();
+        for s in [
+            TaskStore::memory().unwrap(),
+            TaskStore::redb(dir.path().join("test.redb")).unwrap(),
+        ] {
+            seed(&s);
+            s.transaction(|t| {
+                t.insert_managed_task(&ManagedTask::new(
+                    "reviewer",
+                    RunBy::Codex,
+                    None,
+                    None,
+                    None,
+                ))
+            })
+            .unwrap();
+            let linked = |task: &str| s.read(|t| linked_issues(t, task)).unwrap();
+            let ids = |task: &str| {
+                linked(task)
+                    .iter()
+                    .map(|issue| issue["issueId"].as_str().unwrap().to_owned())
+                    .collect::<Vec<_>>()
+            };
+            assert!(linked("worker").is_empty());
+
+            let created = write(
+                &s,
+                "a",
+                "create_issues",
+                json!({"issues":[
+                    {"title":"Right","row":0,"column":1,"taskId":"worker"},
+                    {"title":"Left","row":0,"column":0,"taskId":"worker","description":"Body"},
+                    {"title":"Neighbor","row":1,"column":0},
+                    {"title":"Reopened","row":2,"column":0,"taskId":"worker"}
+                ]}),
+            )
+            .unwrap();
+            let id = |i: usize| created["issues"][i]["issueId"].as_str().unwrap().to_owned();
+            let lists = write(
+                &s,
+                "a",
+                "create_lists",
+                json!({"lists":[{"name":"Queue","color":"blue","row":5,"column":0,"rowSpan":2}]}),
+            )
+            .unwrap();
+            let queued = write(
+                &s,
+                "a",
+                "create_issues",
+                json!({"issues":[
+                    {"title":"Queued","listId":lists["lists"][0]["listId"],"taskId":"worker"}
+                ]}),
+            )
+            .unwrap()["issues"][0]["issueId"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            let other = write(
+                &s,
+                "b",
+                "create_issues",
+                json!({"issues":[{"title":"Other board","row":0,"column":0,"taskId":"worker"}]}),
+            )
+            .unwrap()["issues"][0]["issueId"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            write(
+                &s,
+                "a",
+                "update_board",
+                json!({"setEdges":[{"sourceIssueId":id(1),"targetIssueId":id(2)}]}),
+            )
+            .unwrap();
+            write(&s, "a", "close_issues", json!({"issueIds":[id(3)]})).unwrap();
+
+            assert_eq!(
+                linked("worker")[1],
+                json!({
+                    "botId":"a", "issueId":id(1), "title":"Left",
+                    "path":format!("/bots/a/board?issue={}", id(1))
+                })
+            );
+            assert_eq!(ids("worker"), [id(0), id(1), queued.clone(), other.clone()]);
+            assert!(linked("reviewer").is_empty());
+
+            write(
+                &s,
+                "a",
+                "reopen_issues",
+                json!({"issues":[{"issueId":id(3),"row":-3,"column":-1}]}),
+            )
+            .unwrap();
+            assert_eq!(
+                ids("worker"),
+                [id(0), id(1), id(3), queued.clone(), other.clone()]
+            );
+
+            write(
+                &s,
+                "a",
+                "update_board",
+                json!({"issues":[
+                    {"issueId":id(0),"taskId":"reviewer"},
+                    {"issueId":id(1),"taskId":null},
+                    {"issueId":queued,"row":4,"column":0}
+                ]}),
+            )
+            .unwrap();
+            assert_eq!(ids("worker"), [id(3), queued.clone(), other.clone()]);
+            assert_eq!(ids("reviewer"), [id(0)]);
+
+            write(&s, "b", "close_issues", json!({"issueIds":[other]})).unwrap();
+            delete(&s, &TaskListEvents::new(), "b", &other).unwrap();
+            write(&s, "a", "close_issues", json!({"issueIds":[id(3), queued]})).unwrap();
+            assert!(linked("worker").is_empty());
+        }
+    }
+
     #[tokio::test]
     async fn independent_boards_receive_commits_and_detail_only_invalidations() {
         let dir = tempfile::tempdir().unwrap();
@@ -2460,6 +2610,240 @@ mod tests {
             call("editor", "get_board", json!({})).await.unwrap()["issues"][0]["title"],
             "New"
         );
+    }
+
+    #[tokio::test]
+    async fn reads_name_any_board_while_changes_stay_with_the_owner() {
+        let dir = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(vec![]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(dir.path()).unwrap(), client.clone()).await;
+        seed(&state.task_store);
+        let call = |caller: &str, name: &str, args: Value| {
+            execute(
+                &state.task_runtime,
+                &state.task_sessions,
+                state.task_store.clone(),
+                state.task_list_events.clone(),
+                caller.to_owned(),
+                command(name, args),
+            )
+        };
+        let boxes = call(
+            "pm",
+            "create_boxes",
+            json!({"boxes":[{"name":"Review","color":"blue"}]}),
+        )
+        .await
+        .unwrap();
+        let box_id = &boxes["boxes"][0]["boxId"];
+        let created = call(
+            "pm",
+            "create_issues",
+            json!({"issues":[
+                {"title":"Spec","description":"**Body**","row":0,"column":0,"boxId":box_id},
+                {"title":"Done","description":"Closed body","row":0,"column":1,"boxId":box_id}
+            ]}),
+        )
+        .await
+        .unwrap();
+        let open = &created["issues"][0]["issueId"];
+        let done = &created["issues"][1]["issueId"];
+        call(
+            "pm",
+            "update_board",
+            json!({"setEdges":[{"sourceIssueId":done,"targetIssueId":open}]}),
+        )
+        .await
+        .unwrap();
+        let lists = call(
+            "pm",
+            "create_lists",
+            json!({"lists":[{"name":"Queue","color":"amber","row":2,"column":0,"rowSpan":2}]}),
+        )
+        .await
+        .unwrap();
+        let list = &lists["lists"][0]["listId"];
+        let queued = call(
+            "pm",
+            "create_issues",
+            json!({"issues":[
+                {"title":"Q1","listId":list},
+                {"title":"Q2","listId":list},
+                {"title":"Q3","listId":list}
+            ]}),
+        )
+        .await
+        .unwrap();
+        let q = |i: usize| queued["issues"][i]["issueId"].as_str().unwrap().to_owned();
+        call(
+            "pm",
+            "update_board",
+            json!({"issues":[{"issueId":q(1),"row":5,"column":3}]}),
+        )
+        .await
+        .unwrap();
+        let front = call(
+            "pm",
+            "create_issues",
+            json!({"issues":[{"title":"Q0","listId":list,"listPosition":0}]}),
+        )
+        .await
+        .unwrap()["issues"][0]["issueId"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        // Stored positions are not the slots a reader sees.
+        let members = [front, q(0), q(2)];
+        let stored = state
+            .task_store
+            .read(|t| {
+                let mut stored = Vec::new();
+                for id in &members {
+                    match t.issue(id)?.unwrap().placement {
+                        IssuePlacement::List { position, .. } => stored.push(position),
+                        _ => panic!("{id} left the list"),
+                    }
+                }
+                Ok(stored)
+            })
+            .unwrap();
+        assert_ne!(stored, [0, 1, 2]);
+        call("pm", "close_issues", json!({"issueIds":[done]}))
+            .await
+            .unwrap();
+        let elsewhere = call(
+            "editor",
+            "create_issues",
+            json!({"issues":[{"title":"Elsewhere","row":0,"column":0}]}),
+        )
+        .await
+        .unwrap();
+        let foreign = &elsewhere["issues"][0]["issueId"];
+        let mut stream = Box::pin(TaskLiveSource::new(&state).bot_board("a".into()));
+        let first = stream.next().await.unwrap();
+        assert_eq!(first["payload"]["issues"][0]["title"], "Spec");
+
+        let own = call("pm", "get_board", json!({})).await.unwrap();
+        assert_eq!(own["boxes"][0]["boxId"], *box_id);
+        assert_eq!(own["issues"][0]["boxId"], *box_id);
+        let slots = own["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|issue| issue["listId"] == *list)
+            .map(|issue| (issue["issueId"].as_str().unwrap(), &issue["listPosition"]))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            slots,
+            [
+                (members[0].as_str(), &json!(0)),
+                (members[1].as_str(), &json!(1)),
+                (members[2].as_str(), &json!(2))
+            ]
+        );
+        for caller in ["pm", "editor", "worker"] {
+            let named = call(caller, "get_board", json!({"botId":"a"})).await;
+            assert_eq!(named.unwrap(), own, "{caller}");
+        }
+        let error = call("worker", "get_board", json!({})).await.unwrap_err();
+        assert_eq!(error, "Supply botId to read a bot's board.");
+
+        let detail = json!([done, open, members[2]]);
+        let own = call("pm", "get_issues", json!({"issueIds":detail}))
+            .await
+            .unwrap();
+        assert_eq!(own["issues"][0]["description"], "Closed body");
+        assert!(own["issues"][0]["closedAt"].is_string());
+        assert_eq!(own["issues"][1]["boxId"], *box_id);
+        assert_eq!(own["issues"][2]["listPosition"], 2);
+        assert_eq!(own["edges"][0]["sourceIssueId"], *done);
+        let named = json!({"botId":"a","issueIds":detail});
+        for caller in ["pm", "editor", "worker"] {
+            let read = call(caller, "get_issues", named.clone()).await;
+            assert_eq!(read.unwrap(), own, "{caller}");
+        }
+
+        for (name, args, reason) in [
+            (
+                "get_issues",
+                json!({"botId":"a","issueIds":[open, foreign]}),
+                "Item 2: Unknown issue.",
+            ),
+            (
+                "get_issues",
+                json!({"botId":"b","issueIds":[open]}),
+                "Item 1: Unknown issue.",
+            ),
+            (
+                "get_issues",
+                json!({"botId":"missing","issueIds":[open]}),
+                "Unknown bot.",
+            ),
+            ("get_board", json!({"botId":"missing"}), "Unknown bot."),
+            ("get_board", json!({"botId":"pm"}), "Unknown bot."),
+        ] {
+            let error = call("worker", name, args.clone()).await.unwrap_err();
+            assert_eq!(error, reason, "{name} {args}");
+        }
+
+        let before = call("pm", "get_board", json!({})).await.unwrap();
+        for (name, args) in [
+            ("list_closed_issues", json!({})),
+            (
+                "create_issues",
+                json!({"issues":[{"title":"Not mine","row":5,"column":5}]}),
+            ),
+            ("close_issues", json!({"issueIds":[open]})),
+            (
+                "update_board",
+                json!({"issues":[{"issueId":open,"title":"Taken"}]}),
+            ),
+        ] {
+            assert!(call("worker", name, args).await.is_err(), "{name}");
+        }
+        assert!(
+            call("editor", "close_issues", json!({"issueIds":[open]}))
+                .await
+                .is_err()
+        );
+        let closed = call("editor", "list_closed_issues", json!({}))
+            .await
+            .unwrap();
+        assert_eq!(closed["issues"], json!([]));
+        call(
+            "editor",
+            "create_issues",
+            json!({"issues":[{"title":"Mine","row":1,"column":0}]}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(call("pm", "get_board", json!({})).await.unwrap(), before);
+        let editor = call("editor", "get_board", json!({})).await.unwrap();
+        assert_eq!(editor["issues"][1]["title"], "Mine");
+
+        // The next thing open views see is this change, not anything a read did.
+        call(
+            "pm",
+            "update_board",
+            json!({"issues":[{"issueId":open,"title":"Spec v2"}]}),
+        )
+        .await
+        .unwrap();
+        let next = stream.next().await.unwrap();
+        assert_eq!(next["payload"]["issues"][0]["title"], "Spec v2");
+        state
+            .task_store
+            .read(|t| {
+                assert!(t.subscribed_bots("worker")?.is_empty());
+                for bot in ["a", "b"] {
+                    assert!(t.subscribed_tasks(bot)?.is_empty());
+                    assert!(t.current_schedules(bot)?.is_empty());
+                }
+                Ok(())
+            })
+            .unwrap();
+        assert!(client.mock_requests().await.is_empty());
     }
 
     #[tokio::test]
