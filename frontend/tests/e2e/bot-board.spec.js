@@ -719,7 +719,8 @@ test(
       ...schedule,
       issueId: "i5",
       scheduleId: "long",
-      name: "다음 테스트 ".repeat(18),
+      // Wider than the row even where Hangul falls back to narrow boxes, as in CI.
+      name: "다음 테스트 ".repeat(40),
       recurrence: {
         frequency: "weekly",
         interval: 2,
