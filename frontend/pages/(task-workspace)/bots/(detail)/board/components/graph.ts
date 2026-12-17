@@ -126,6 +126,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
   private view: View | null = null;
   private layout = place([]);
   private extent = this.layout.origin;
+  private rtl = false;
   private mapDirty = false;
   private signature = "";
   private router?: Awaited<ReturnType<typeof loadRouter>>;
@@ -205,6 +206,12 @@ export class CaffoldIssueGraph extends CaffoldElement {
   protected override willUpdate() {
     const focused = this.shadowRoot?.activeElement;
     if (focused) this.restoreAfterRender = this.listFallback(focused);
+
+    // A change of reading direction moves titles, labels and links inside
+    // cards and rows without resizing them, so nothing else redraws the minimap.
+    const rtl = this.matches(":dir(rtl)");
+    if (rtl !== this.rtl) this.mapDirty = true;
+    this.rtl = rtl;
   }
 
   protected override updated(changes: PropertyValues<this>) {
@@ -679,7 +686,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
           ?data-ready=${this.ready}
           ?data-moving=${this.positioned}
         >
-          <div class="world">
+          <div class="world" dir=${this.rtl ? "rtl" : "ltr"}>
             ${repeat(
               this.frames,
               (frame) => frame.boxId,
@@ -776,13 +783,14 @@ export class CaffoldIssueGraph extends CaffoldElement {
   private frame(frame: BoardBox & Box) {
     const style = `${translate(frame)};width:${frame.width}px;height:${frame.height}px;${boxColor(frame.color)}`;
 
-    // An interior list's left edge shifts when it shares a gap. The box
-    // title can still start behind that row of lists.
+    // The title sits at the box's reading start. An interior list's edges
+    // shift when it shares a gap, so this compares each joined run's outer edges.
+    const start = (box: Box) => (this.rtl ? -box.x - box.width : box.x);
     const covered = this.layout.listObstacles.some(
       (list) =>
         list.y === frame.y &&
-        list.x <= frame.x &&
-        frame.x < list.x + list.width,
+        start(list) <= start(frame) &&
+        start(frame) < start(list) + list.width,
     );
 
     return html`
@@ -792,7 +800,6 @@ export class CaffoldIssueGraph extends CaffoldElement {
           class="tab"
           data-box=${frame.boxId}
           title=${frame.name}
-          dir="auto"
           ${this.hints.button({
             id: `box:${frame.boxId}`,
             label: frame.name,
@@ -805,7 +812,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
           @pointerup=${this.trackPress}
           @pointercancel=${this.cancelPress}
           @click=${this.chooseBox}
-        >${frame.name}</button>
+        ><bdi>${frame.name}</bdi></button>
       </div>
     `;
   }
@@ -838,7 +845,6 @@ export class CaffoldIssueGraph extends CaffoldElement {
         <button
           class="tab"
           type="button"
-          dir="auto"
           title=${name}
           ${drawn(this.headings.of(listId))}
           ${this.hints.button({
@@ -850,9 +856,9 @@ export class CaffoldIssueGraph extends CaffoldElement {
           @click=${(event: MouseEvent) => {
             if (this.activate(event)) this.locateList(listId);
           }}
-        >${name}</button>
+        ><bdi>${name}</bdi></button>
 
-        <div class="list-body" dir=${document.documentElement.dir || "ltr"}>
+        <div class="list-body">
           <div class="items" ${drawn(this.clips.of(listId))}>
             ${
               rows.length
@@ -1022,7 +1028,6 @@ export class CaffoldIssueGraph extends CaffoldElement {
       <button
         type="button"
         class="card"
-        dir="auto"
         data-issue=${issueId}
         ${drawn(this.cards.of(issueId))}
         ${this.hints.button({
@@ -1035,7 +1040,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
         aria-haspopup="dialog"
         @click=${(event: Event) => this.select(issueId, event.currentTarget as HTMLElement)}
       >
-        <strong>${title}</strong>
+        <strong><bdi>${title}</bdi></strong>
         ${tags.length ? html`<span class="badges">${tags.map(this.badge)}</span>` : nothing}
         ${
           task || schedules.length
