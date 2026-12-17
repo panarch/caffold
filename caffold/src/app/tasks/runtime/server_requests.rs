@@ -1142,7 +1142,7 @@ mod tests {
                 (
                     [("content-type", "application/json")],
                     serde_json::to_string(&json!({
-                        "model": "jev-1.13.0",
+                        "model": "jev-1.16.0",
                         "answers": answers,
                     }))
                     .unwrap(),
@@ -1638,7 +1638,7 @@ mod tests {
         // the directory the Task was claimed from.
         assert!(request["state"]["request"]["cwd"].is_null());
         assert_eq!(request["state"]["working_directory"], cwd);
-        assert_eq!(request["model"], "jev-1.13.0");
+        assert_eq!(request["model"], "jev-1.16.0");
     }
 
     #[tokio::test]
