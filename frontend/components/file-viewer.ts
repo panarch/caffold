@@ -40,6 +40,7 @@ import {
   formatBytes,
   formatLineStats,
 } from "./dom.js";
+import "./file-viewer/components/audio-viewer.js";
 import "./file-viewer/components/details.js";
 import type {
   CodeNameMessage,
@@ -140,7 +141,8 @@ const WRAP_STORAGE_KEY = "caffold:file-viewer-wrap";
 const WRAP_CHANGE_EVENT = "caffold:file-viewer-wrap-change";
 
 // A document preview hands its file to the viewer of its kind, with where the
-// file opens and, for each kind but a workbook, the size it is drawn at.
+// file opens to each kind but audio and the size it is drawn at to each kind
+// but a workbook or audio.
 interface DocumentViewerBinding {
   file: DocumentPreviewFile | null;
   position: ReadingPosition | null;
@@ -157,6 +159,13 @@ const DOCUMENT_VIEWERS: Record<
   DocumentPreviewKind,
   (binding: DocumentViewerBinding) => TemplateResult
 > = {
+  audio: (binding) =>
+    html`<caffold-audio-viewer
+      ${drawn(binding.viewer)}
+      ?inert=${binding.waiting}
+      .file=${binding.file}
+      .waiting=${binding.waiting}
+    ></caffold-audio-viewer>`,
   pdf: (binding) =>
     html`<caffold-pdf-viewer
       ${drawn(binding.viewer)}
@@ -1560,11 +1569,13 @@ function showsFileContent(state: ViewerState) {
 }
 
 // Zoom serves the preview of an image or of a document, but not of a workbook,
-// whose cells scroll both ways at their own size.
+// whose cells scroll both ways at their own size, or of audio.
 function isZoomable(state: ViewerState) {
   return (
     state.status === "image" ||
-    (state.status === "document" && state.document.kind !== "xlsx")
+    (state.status === "document" &&
+      state.document.kind !== "xlsx" &&
+      state.document.kind !== "audio")
   );
 }
 

@@ -1,0 +1,63 @@
+import type { Messages } from "#app/localization.js";
+
+export const copy = {
+  audioPreview: {
+    en: "Audio preview",
+    ko: "오디오 미리보기",
+    ja: "オーディオプレビュー",
+    es: "Vista previa de audio",
+    "zh-Hans": "音频预览",
+    "zh-Hant": "音訊預覽",
+    pt: "Prévia de áudio",
+    fr: "Aperçu audio",
+    de: "Audiovorschau",
+    it: "Anteprima audio",
+    ru: "Предпросмотр аудио",
+    ar: "معاينة الصوت",
+  },
+  loadingAudio: {
+    en: "Loading audio...",
+    ko: "오디오 불러오는 중…",
+    ja: "オーディオを読み込み中…",
+    es: "Cargando audio…",
+    "zh-Hans": "正在加载音频…",
+    "zh-Hant": "正在載入音訊…",
+    pt: "Carregando áudio...",
+    fr: "Chargement de l'audio...",
+    de: "Audio wird geladen…",
+    it: "Caricamento audio...",
+    ru: "Загрузка аудио...",
+    ar: "جارٍ تحميل الصوت…",
+  },
+  audioCouldNotBeLoaded: {
+    en: "This audio file could not be loaded. You can still save it with Download in Show details.",
+    ko: "이 오디오 파일을 불러오지 못했습니다. 상세 정보 표시의 다운로드로 파일은 저장할 수 있습니다.",
+    ja: "このオーディオファイルを読み込めませんでした。「詳細を表示する」の「ダウンロード」で保存できます。",
+    es: "No se pudo cargar este archivo de audio. Aún puedes guardarlo con Descargar en Mostrar detalles.",
+    "zh-Hans": "无法加载此音频文件。你仍可以在“显示详情”中用“下载”保存它。",
+    "zh-Hant":
+      "無法載入此音訊檔案。你仍可以在「顯示詳細資料」中用「下載」儲存它。",
+    pt: "Não foi possível carregar este arquivo de áudio. Você ainda pode salvá-lo com Baixar em Mostrar detalhes.",
+    fr: "Impossible de charger ce fichier audio. Vous pouvez toujours l'enregistrer avec Télécharger dans Afficher les détails.",
+    de: "Diese Audiodatei konnte nicht geladen werden. Mit Download unter Einzelheiten können Sie sie trotzdem speichern.",
+    it: "Impossibile caricare questo file audio. Puoi comunque salvarlo con Scarica in Mostra dettagli.",
+    ru: "Не удалось загрузить этот аудиофайл. Его можно сохранить кнопкой «Скачать» в разделе «Показать детали».",
+    ar: "تعذّر تحميل ملف الصوت هذا. لا يزال بإمكانك حفظه باستخدام «تنزيل» في «عرض التفاصيل».",
+  },
+  browserCannotPlayAudio: {
+    en: "This browser cannot play this audio file. Save it with Download in Show details to play it in another app.",
+    ko: "이 브라우저에서는 이 오디오 파일을 재생할 수 없습니다. 상세 정보 표시의 다운로드로 저장해 다른 앱에서 재생하세요.",
+    ja: "このブラウザーではこのオーディオファイルを再生できません。「詳細を表示する」の「ダウンロード」で保存し、別のアプリで再生してください。",
+    es: "Este navegador no puede reproducir este archivo de audio. Guárdalo con Descargar en Mostrar detalles para reproducirlo en otra app.",
+    "zh-Hans":
+      "此浏览器无法播放此音频文件。请在“显示详情”中用“下载”保存后，在其他应用中播放。",
+    "zh-Hant":
+      "此瀏覽器無法播放此音訊檔案。請在「顯示詳細資料」中用「下載」儲存後，在其他 App 中播放。",
+    pt: "Este navegador não consegue reproduzir este arquivo de áudio. Salve-o com Baixar em Mostrar detalhes para reproduzi-lo em outro app.",
+    fr: "Ce navigateur ne peut pas lire ce fichier audio. Enregistrez-le avec Télécharger dans Afficher les détails pour le lire dans une autre app.",
+    de: "Dieser Browser kann diese Audiodatei nicht abspielen. Speichern Sie sie mit Download unter Einzelheiten, um sie in einer anderen App abzuspielen.",
+    it: "Questo browser non può riprodurre questo file audio. Salvalo con Scarica in Mostra dettagli per riprodurlo in un'altra app.",
+    ru: "Этот браузер не может воспроизвести этот аудиофайл. Сохраните его кнопкой «Скачать» в разделе «Показать детали», чтобы открыть в другом приложении.",
+    ar: "لا يستطيع هذا المتصفح تشغيل ملف الصوت هذا. احفظه باستخدام «تنزيل» في «عرض التفاصيل» لتشغيله في تطبيق آخر.",
+  },
+} satisfies Messages;

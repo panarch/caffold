@@ -2275,8 +2275,9 @@ representation together. A change is shown as Diff, its text, or as Visual,
 the pictures on each side; a file is shown as Source, its text, or as Preview.
 Text files support Source, Markdown adds Preview,
 raster images use Preview, PDFs, Word documents (`.docx`), PowerPoint
-decks (`.pptx`), Excel workbooks (`.xlsx`, `.xlsm`), and Hangul documents
-(`.hwp`, `.hwpx`) use Preview alone, and SVG supports both its source text and
+decks (`.pptx`), Excel workbooks (`.xlsx`, `.xlsm`), Hangul documents
+(`.hwp`, `.hwpx`), and audio files (`.wav`, `.m4a`, `.mp3`, `.aac`, `.flac`)
+use Preview alone, and SVG supports both its source text and
 image Preview. Every image the viewer can preview has Visual, and only raster
 images lack Diff. A representation the file lacks gives way to the other one
 of its pair, so opening a PNG from Diff shows Visual and opening code from
@@ -2397,17 +2398,17 @@ a fetched picture is drawn, its place in Review, the conversation, a Markdown
 preview, and the image preview shows "Loading image...", as a document viewer
 does for its document.
 
-PDFs, Word documents, PowerPoint decks, Excel workbooks, and Hangul documents
-share one document state in the file viewer, which mounts the viewer for the
-document's kind and hands it the file fetched from `/api/document`. That route
-answers each kind with its own content type, up to 100 MiB, and refuses any
-other extension. The viewer owns rendering, document lifetime, and local
-scroll. It keeps the open document until it is handed another file or a newer
-copy of this one, or leaves the page, and opens a file at the place its owner
-hands with it and a newer copy where the one before it was read. It returns to
-that place once the pages have their sizes. PDF, PowerPoint, and Hangul reserve
-page or slide space before drawing, and Word pages have their sizes once fitted
-to the width.
+PDFs, Word documents, PowerPoint decks, Excel workbooks, Hangul documents, and
+audio files share one document state in the file viewer, which mounts the
+viewer for the document's kind and hands it the file fetched from
+`/api/document`. That route answers each kind with its own content type, up to
+100 MiB, and refuses any other extension. The viewer owns rendering, document
+lifetime, and local scroll. It keeps the open document until it is handed
+another file or a newer copy of this one, or leaves the page, and opens a file
+at the place its owner hands with it and a newer copy where the one before it
+was read. It returns to that place once the pages have their sizes. PDF,
+PowerPoint, and Hangul reserve page or slide space before drawing, and Word
+pages have their sizes once fitted to the width.
 
 `caffold-pdf-viewer` imports its pinned pdf.js release at first use, hands it
 the fetched bytes rather than the address, and draws a page as it approaches
@@ -2476,6 +2477,18 @@ sheets have no tab. The viewer keeps where each sheet was scrolled, so a sheet
 chosen again opens there, and a newer copy of the same file keeps the sheet
 being read and those places.
 
+`caffold-audio-viewer` plays the fetched file in the browser's own `<audio>`
+controls, which preload only the file's metadata and never start by
+themselves, from a Blob URL it holds only while it is on the page. Its
+timeline stays left to right in a right-to-left language, as media timelines
+do. Another file, a newer copy, no file, and leaving the page pause what plays
+and revoke the URL, and a newer copy opens paused where the one before it had
+played to; the file viewer's wait for the next file pauses it as it takes away
+its input. The media element's `error` shows that the browser cannot play the
+file, and a failed read that it could not be loaded. The player has no reading
+place and no scroll surface. An Action Hint focuses it, and the keys it then
+answers are the browser's.
+
 A load request leaves the file viewer's shown content, header included, in
 place until the next state arrives. Once the wait passes 180 ms over file
 content (source, a diff, a preview, an image, a document, or Visual), the
@@ -2493,7 +2506,7 @@ The shared file stack owns keyboard surfaces at the same boundaries. File List
 merges its Refresh button with the public file-tree selection and directory
 disclosure scope, File Navigator forwards caller semantics, and File Viewer
 publishes its current source, diff, Markdown, image, PDF, Word, PowerPoint,
-Excel, Hangul, or notice leaf plus its existing Back and Source/Preview
+Excel, Hangul, audio, or notice leaf plus its existing Back and Source/Preview
 actions, and merges File details' button, popover context, folder line, Copy,
 and conditional Download.
 Integrated Review chooses the current navigator and viewer roles and merges
@@ -2842,8 +2855,8 @@ Reusable RootedFs capabilities remain shared:
 
 - `caffold-file-navigator` and the `caffold-file-list` it shares with Bot Files;
 - `caffold-review-file-viewer`;
-- source, text, diff, supported image, PDF, Word, PowerPoint, Excel, and Hangul
-  presentation;
+- source, text, diff, supported image, PDF, Word, PowerPoint, Excel, Hangul,
+  and audio presentation;
 - shared watch subscription primitives;
 - the New Task directory field;
 - Integrated Review Files navigation;
@@ -2858,7 +2871,7 @@ path and a reader that returns entries in the same relative space.
 reveals its ancestors in the tree.
 
 `caffold-review-file-viewer` hosts the reusable source, diff, text, image,
-PDF, Word, PowerPoint, Excel, and Hangul leaves used by review surfaces.
+PDF, Word, PowerPoint, Excel, Hangul, and audio leaves used by review surfaces.
 Navigation, presentation, and filesystem-watch primitives stay shared while
 each active surface owns its selection and request lifetime.
 
@@ -2886,8 +2899,9 @@ last line, through which the column behind the line numbers runs to the
 viewer's bottom, or in the row under the code without scroll-driven animations,
 and Visual under the pictures. Image at a percent, PDF, Word, PowerPoint, and
 Hangul leave that room after what they scroll without changing the size a page
-or picture fits, Markdown Preview takes it as its scroll-end clearance, and
-Excel leaves it at the end of its sheet tabs. Choosing
+or picture fits, Markdown Preview takes it as its scroll-end clearance,
+Excel leaves it at the end of its sheet tabs, and the audio player sits in the
+middle of the room above it. Choosing
 one sends `caffold:file-viewer-open-adjacent` with its path. Integrated Review
 hands over the changed files around one opened from Changes, in the order the
 list shows them, a file in both Working Tree groups counted where it first
@@ -2909,8 +2923,8 @@ it connects; the one whose Wrap is pressed stores the new choice and sends
 follows it, those Git and GitHub keep hidden included.
 
 The previews of a picture, a PDF, a Word document, a PowerPoint deck, and a
-Hangul document offer Zoom in the same place in the header; a workbook has
-none. The file viewer owns the choice as a `ViewerZoom` from
+Hangul document offer Zoom in the same place in the header; a workbook and an
+audio file have none. The file viewer owns the choice as a `ViewerZoom` from
 `components/viewer-zoom.ts`: a fit, `width` or `page`, which follows the room
 the viewer has and never enlarges a page past its own size, or a percent, one
 scale for every page. A picture or document shown after another file, or

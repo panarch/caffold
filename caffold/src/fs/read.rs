@@ -448,6 +448,12 @@ fn document_content_type(path: &Path) -> Option<&'static str> {
         "pptx" => Some("application/vnd.openxmlformats-officedocument.presentationml.presentation"),
         "xlsx" => Some("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
         "xlsm" => Some("application/vnd.ms-excel.sheet.macroEnabled.12"),
+        // An audio file is read whole for its preview, as a document is.
+        "aac" => Some("audio/aac"),
+        "flac" => Some("audio/flac"),
+        "m4a" => Some("audio/mp4"),
+        "mp3" => Some("audio/mpeg"),
+        "wav" => Some("audio/wav"),
         _ => None,
     }
 }
@@ -713,6 +719,11 @@ mod tests {
                 "macros.xlsm",
                 "application/vnd.ms-excel.sheet.macroEnabled.12",
             ),
+            ("voice.aac", "audio/aac"),
+            ("master.flac", "audio/flac"),
+            ("theme.M4A", "audio/mp4"),
+            ("podcast.mp3", "audio/mpeg"),
+            ("take.wav", "audio/wav"),
         ];
         for (name, _) in documents {
             fs::write(temp.path().join(name), name.as_bytes()).unwrap();
@@ -742,6 +753,7 @@ mod tests {
             "report.doc",
             "deck.ppt",
             "budget.xls",
+            "loop.ogg",
             "notes.txt",
             "archive",
         ];
@@ -781,7 +793,10 @@ mod tests {
     fn reads_a_document_of_100_mib_and_refuses_a_larger_one_of_every_kind() {
         let temp = tempfile::tempdir().unwrap();
         sparse_file(&temp.path().join("limit.xlsx"), 100 * 1024 * 1024);
-        for extension in ["pdf", "docx", "pptx", "xlsx", "xlsm", "hwp", "hwpx"] {
+        for extension in [
+            "pdf", "docx", "pptx", "xlsx", "xlsm", "hwp", "hwpx", "aac", "flac", "m4a", "mp3",
+            "wav",
+        ] {
             sparse_file(
                 &temp.path().join(format!("large.{extension}")),
                 100 * 1024 * 1024 + 1,
@@ -799,7 +814,10 @@ mod tests {
                 .len(),
             100 * 1024 * 1024
         );
-        for extension in ["pdf", "docx", "pptx", "xlsx", "xlsm", "hwp", "hwpx"] {
+        for extension in [
+            "pdf", "docx", "pptx", "xlsx", "xlsm", "hwp", "hwpx", "aac", "flac", "m4a", "mp3",
+            "wav",
+        ] {
             assert!(
                 matches!(
                     rooted
