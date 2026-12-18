@@ -10,6 +10,7 @@ import {
   activeListTask, activeTaskProjection, canonicalTaskState, captureReviewScreenshot,
   emitTaskDetailBootstrap, installEventSourceMock, mockAgentModels,
 } from "./support/task-fixtures.js";
+import { toneWav } from "./support/wav-fixture.js";
 
 // Keep the bot-list fixture in control across reloads.
 test.use({ serviceWorkers: "block" });
@@ -426,6 +427,21 @@ test("direct links open previews with relative details and only offer supported 
   await page.keyboard.press("Escape");
   await expect(pane.locator(".viewer-change-control")).toHaveCount(0);
   expect(requests).toEqual([]);
+});
+
+test("an audio file plays in place with no other representation and keeps its Download", { tag: "@server-steady" }, async ({ page }, info) => {
+  const { root } = location(info);
+  await mkdir(root + "/Sounds", { recursive: true });
+  await writeFile(root + "/Sounds/take.wav", toneWav(1));
+  await page.goto(files + "?file=Sounds%2Ftake.wav");
+  const pane = page.locator("caffold-bot-files");
+  const player = pane.locator("caffold-audio-viewer audio");
+  await expect.poll(() => player.evaluate(el => el.duration)).toBeCloseTo(1, 1);
+  expect(await player.evaluate(el => el.paused)).toBe(true);
+  await expect(pane.locator(".viewer-change-control")).toHaveCount(0);
+  await pane.getByRole("button", { name: "Show details for take.wav" }).click();
+  await expect(pane.locator(".file-details-popover").getByRole("link", { name: "Download" }))
+    .toHaveAttribute("href", /\/api\/download\?path=.*Sounds%2Ftake\.wav$/);
 });
 
 test("Action Hints open the tab, file, representation, details and original download", { tag: "@server-steady" }, async ({ page }, info) => {

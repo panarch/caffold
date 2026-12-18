@@ -1,0 +1,30 @@
+/* The player, its loading, or why there is none sits in the middle of the
+   viewer, above what the file viewer's owner floats over its bottom. The
+   player keeps the width the browser draws it at, narrowed to the room
+   there is. */
+:host {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 1rem 1rem calc(1rem + var(--file-viewer-scroll-end-clearance, 0rem));
+}
+
+.audio-viewer-player {
+  max-width: 100%;
+}
+
+caffold-loading-text {
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+  text-align: center;
+}
+
+.audio-viewer-message {
+  margin: 0;
+  color: var(--muted);
+  text-align: center;
+}

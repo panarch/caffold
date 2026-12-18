@@ -35,7 +35,13 @@ const IMAGE_TYPES: Readonly<Record<string, (typeof copy)["image"]>> = {
   webp: copy.webpImage,
 };
 
-export type DocumentPreviewKind = "docx" | "hwp" | "pdf" | "pptx" | "xlsx";
+export type DocumentPreviewKind =
+  | "audio"
+  | "docx"
+  | "hwp"
+  | "pdf"
+  | "pptx"
+  | "xlsx";
 
 // The file a document viewer opens: the fetched file, or the promise of one
 // that fails when the fetch does. A newer copy replaces the file shown.
@@ -44,13 +50,19 @@ export interface DocumentPreviewFile {
   newerCopy: boolean;
 }
 
-// The documents a library-backed viewer draws, by file extension.
+// The files a viewer of their own shows from the whole file, by extension:
+// documents a library draws, and audio the browser plays.
 const DOCUMENT_KINDS = new Map<string, DocumentPreviewKind>([
+  ["aac", "audio"],
   ["docx", "docx"],
+  ["flac", "audio"],
   ["hwp", "hwp"],
   ["hwpx", "hwp"],
+  ["m4a", "audio"],
+  ["mp3", "audio"],
   ["pdf", "pdf"],
   ["pptx", "pptx"],
+  ["wav", "audio"],
   ["xlsm", "xlsx"],
   ["xlsx", "xlsx"],
 ]);

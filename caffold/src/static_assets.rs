@@ -205,6 +205,12 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/components/file-viewer/code-names.locale.js"
         )))),
+        "components/file-viewer/components/audio-viewer.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/components/file-viewer/components/audio-viewer.locale.js"
+            ))))
+        }
         "components/file-viewer/components/code-name-menu.locale.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -4312,6 +4318,14 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/files/components/tree.js"
             ))))
         }
+        "components/file-viewer/components/audio-viewer.css.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/file-viewer/components/audio-viewer.css.js"
+        )))),
+        "components/file-viewer/components/audio-viewer.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/file-viewer/components/audio-viewer.js"
+        )))),
         "components/file-viewer/components/code-name-menu.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -4847,6 +4861,7 @@ mod tests {
             "components/file-list.css",
             "components/file-tree.css",
             "components/file-viewer.css",
+            "components/file-viewer/components/audio-viewer.css",
             "components/file-viewer/components/code-name-menu.css",
             "components/file-viewer/components/code-viewer.css",
             "components/file-viewer/components/diff-viewer.css",
@@ -5202,6 +5217,7 @@ mod tests {
             "chunked-fetch/transfer.js",
             "components/file-viewer/syntax-spans.js",
             "components/file-viewer/code-names.js",
+            "components/file-viewer/components/audio-viewer.js",
             "components/file-viewer/components/code-name-menu.js",
             "components/file-viewer/components/visual-diff/difference.js",
             "components/file-viewer/components/zoom-control.js",

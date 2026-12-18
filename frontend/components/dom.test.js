@@ -12,6 +12,14 @@ test("file previews determine whether source can also be offered", () => {
   assert.deepEqual(fileRepresentationCapabilities("tickets/entry.PDF"), {
     source: false, previewKind: "document", documentKind: "pdf",
   });
+  for (const path of ["take.wav", "theme.M4A", "voice.aac", "podcast.mp3", "master.flac"]) {
+    assert.deepEqual(fileRepresentationCapabilities(`renders/${path}`), {
+      source: false, previewKind: "document", documentKind: "audio",
+    }, path);
+  }
+  assert.deepEqual(fileRepresentationCapabilities("loop.ogg"), {
+    source: true, previewKind: null,
+  });
   assert.deepEqual(fileRepresentationCapabilities("photo.jpg"), {
     source: false, previewKind: "image",
   });

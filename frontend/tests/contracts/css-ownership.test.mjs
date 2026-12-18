@@ -19,6 +19,7 @@ const shadowRootStyles = new Map([
   ["components/file-list.css", "caffold-file-list"],
   ["components/file-tree.css", "caffold-file-tree"],
   ["components/file-viewer.css", "caffold-review-file-viewer"],
+  ["components/file-viewer/components/audio-viewer.css", "caffold-audio-viewer"],
   ["components/file-viewer/components/code-name-menu.css", "caffold-code-name-menu"],
   ["components/file-viewer/components/code-viewer.css", "caffold-code-viewer"],
   ["components/file-viewer/components/diff-viewer.css", "caffold-diff-viewer"],
