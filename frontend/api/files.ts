@@ -75,6 +75,39 @@ export function documentUrl(path: string) {
   return url.toString();
 }
 
+// A video's player streams the video itself, so reading a video at `url` asks
+// only for its first byte, to learn its size and the version the server names
+// it by. The player then streams from an address naming that version, which
+// the server refuses once the file changes, so it never plays parts of two
+// versions. A server that names no version sends the whole file, which is let
+// go of.
+export async function readVideoFacts(url: string, signal: AbortSignal) {
+  const response = await fetch(url, {
+    headers: { Range: "bytes=0-0" },
+    signal,
+  });
+  void response.body?.cancel();
+  let size: string | null = null;
+  if (response.status === 206) {
+    size =
+      /^bytes 0-0\/(\d+)$/.exec(
+        response.headers.get("Content-Range") ?? "",
+      )?.[1] ?? null;
+  } else if (response.status === 200) {
+    size = response.headers.get("Content-Length");
+  }
+  if (size === null || !/^\d+$/.test(size)) {
+    throw new Error(`Video request failed with HTTP ${response.status}`);
+  }
+  const version =
+    /^(?:W\/)?"([^"]*)"$/.exec(response.headers.get("ETag") ?? "")?.[1] || null;
+  const address = new URL(url, window.location.origin);
+  if (version) {
+    address.searchParams.set("version", version);
+  }
+  return { address: address.toString(), version, bytes: Number(size) };
+}
+
 export function downloadUrl(path: string) {
   const url = new URL("/api/download", window.location.origin);
   url.searchParams.set("path", path);

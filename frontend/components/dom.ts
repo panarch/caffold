@@ -41,6 +41,7 @@ export type DocumentPreviewKind =
   | "hwp"
   | "pdf"
   | "pptx"
+  | "video"
   | "xlsx";
 
 // The file a document viewer opens: the fetched file, or the promise of one
@@ -50,8 +51,15 @@ export interface DocumentPreviewFile {
   newerCopy: boolean;
 }
 
-// The files a viewer of their own shows from the whole file, by extension:
-// documents a library draws, and audio the browser plays.
+// The address a video plays from, or the promise of one that fails when the
+// file cannot be read. A newer copy replaces the video shown.
+export interface VideoPreviewSource {
+  address: string | Promise<string>;
+  newerCopy: boolean;
+}
+
+// The files a viewer of their own shows, by extension: documents a library
+// draws, and audio and video the browser plays.
 const DOCUMENT_KINDS = new Map<string, DocumentPreviewKind>([
   ["aac", "audio"],
   ["docx", "docx"],
@@ -59,10 +67,14 @@ const DOCUMENT_KINDS = new Map<string, DocumentPreviewKind>([
   ["hwp", "hwp"],
   ["hwpx", "hwp"],
   ["m4a", "audio"],
+  ["m4v", "video"],
+  ["mov", "video"],
   ["mp3", "audio"],
+  ["mp4", "video"],
   ["pdf", "pdf"],
   ["pptx", "pptx"],
   ["wav", "audio"],
+  ["webm", "video"],
   ["xlsm", "xlsx"],
   ["xlsx", "xlsx"],
 ]);
@@ -220,8 +232,7 @@ export function changeRepresentationChoices(
   };
 }
 
-// The kind of document a library-backed viewer draws, or null for any other
-// file.
+// The kind of file a viewer of its own shows, or null for any other file.
 export function documentPreviewKind(path: string) {
   const extension = fileNameFromPath(path)
     .toLowerCase()

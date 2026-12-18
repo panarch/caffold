@@ -1,25 +1,19 @@
-use std::{io, time::SystemTime};
+use std::time::SystemTime;
 
 use axum::{
-    body::{Body, Bytes},
+    body::Body,
     extract::{Query, State},
     http::{HeaderMap, HeaderValue, header},
     response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Utc};
-use futures_util::{Stream, stream};
-use tokio::io::AsyncReadExt;
 
-use crate::{
-    app::{
-        content_disposition::attachment_disposition,
-        error::ApiError,
-        workspace::{PathQuery, WorkspaceState},
-    },
-    fs::DownloadFile,
+use super::file_chunks;
+use crate::app::{
+    content_disposition::attachment_disposition,
+    error::ApiError,
+    workspace::{PathQuery, WorkspaceState},
 };
-
-const DOWNLOAD_CHUNK_BYTES: usize = 64 * 1024;
 
 pub(super) async fn download(
     State(state): State<WorkspaceState>,
@@ -41,7 +35,11 @@ pub(super) async fn download(
         headers.insert(header::LAST_MODIFIED, modified);
     }
 
-    Ok((headers, Body::from_stream(file_chunks(download))).into_response())
+    Ok((
+        headers,
+        Body::from_stream(file_chunks(download.file, download.size)),
+    )
+        .into_response())
 }
 
 // The time as an HTTP date, the form `Last-Modified` carries: whole seconds in
@@ -49,21 +47,6 @@ pub(super) async fn download(
 fn http_date(time: SystemTime) -> Option<HeaderValue> {
     let date = DateTime::<Utc>::from(time).format("%a, %d %b %Y %H:%M:%S GMT");
     HeaderValue::from_str(&date.to_string()).ok()
-}
-
-// The stream stops at the size the response announced, so a file that grows
-// while it downloads cannot overrun its Content-Length.
-fn file_chunks(download: DownloadFile) -> impl Stream<Item = io::Result<Bytes>> {
-    let reader = tokio::fs::File::from_std(download.file).take(download.size);
-    stream::try_unfold(reader, |mut reader| async move {
-        let mut chunk = vec![0; DOWNLOAD_CHUNK_BYTES];
-        let read = reader.read(&mut chunk).await?;
-        if read == 0 {
-            return Ok(None);
-        }
-        chunk.truncate(read);
-        Ok(Some((Bytes::from(chunk), reader)))
-    })
 }
 
 #[cfg(test)]
@@ -83,7 +66,7 @@ mod tests {
     use serde_json::Value;
     use tower::ServiceExt;
 
-    use super::super::router;
+    use super::super::{FILE_CHUNK_BYTES, router};
     use super::*;
     use crate::fs::RootedFs;
 
@@ -102,7 +85,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let bytes = [
             &[0, 159, 146, 150][..],
-            &vec![b'a'; DOWNLOAD_CHUNK_BYTES * 2 + 1],
+            &vec![b'a'; FILE_CHUNK_BYTES * 2 + 1],
         ]
         .concat();
         std::fs::write(root.path().join("보고서 \"최종\".bin"), &bytes).unwrap();

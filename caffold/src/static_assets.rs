@@ -233,6 +233,12 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/components/file-viewer/components/diff-viewer.locale.js"
             ))))
         }
+        "components/file-viewer/components/video-viewer.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/components/file-viewer/components/video-viewer.locale.js"
+            ))))
+        }
         "components/file-viewer/components/visual-diff.locale.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -4352,6 +4358,14 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/components/file-viewer/components/diff-viewer.js"
         )))),
+        "components/file-viewer/components/video-viewer.css.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/file-viewer/components/video-viewer.css.js"
+        )))),
+        "components/file-viewer/components/video-viewer.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/components/file-viewer/components/video-viewer.js"
+        )))),
         "components/file-viewer/components/visual-diff.css.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/components/file-viewer/components/visual-diff.css.js"
@@ -4865,6 +4879,7 @@ mod tests {
             "components/file-viewer/components/code-name-menu.css",
             "components/file-viewer/components/code-viewer.css",
             "components/file-viewer/components/diff-viewer.css",
+            "components/file-viewer/components/video-viewer.css",
             "components/file-viewer/components/visual-diff.css",
             "components/file-viewer/components/zoom-control.css",
             "components/file-viewer/components/details.css",
@@ -5219,6 +5234,7 @@ mod tests {
             "components/file-viewer/code-names.js",
             "components/file-viewer/components/audio-viewer.js",
             "components/file-viewer/components/code-name-menu.js",
+            "components/file-viewer/components/video-viewer.js",
             "components/file-viewer/components/visual-diff/difference.js",
             "components/file-viewer/components/zoom-control.js",
             "components/file-viewer/components/details.js",

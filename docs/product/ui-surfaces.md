@@ -831,13 +831,13 @@ view's where Review is narrow, whether or not a file is open.
 This is also the product path for general file/source inspection through the
 reusable file navigator, source viewer, text viewer, supported image viewer, PDF
 viewer, Word document viewer, PowerPoint viewer, Excel viewer, Hangul document
-viewer, and audio player. The file's details read as Task details does: the
-file's name with its language, image type, or change status, then the folder
-it sits in, which unfolds its full path, and Repository for a diff or Visual,
-each with Copy, then its size and when it changed, or what a diff compares
-with. In Source and Preview they offer Download, which saves the file itself,
-including a large or binary file that no viewer can show. The details of a diff
-or Visual offer no Download.
+viewer, audio player, and video player. The file's details read as Task details
+does: the file's name with its language, image type, or change status, then
+the folder it sits in, which unfolds its full path, and Repository for a diff
+or Visual, each with Copy, then its size and when it changed, or what a diff
+compares with. In Source and Preview they offer Download, which saves the file
+itself, including a large or binary file that no viewer can show. The details
+of a diff or Visual offer no Download.
 A Markdown file's Preview leaves out a leading YAML frontmatter block, which
 Source shows.
 In Diff and Source, Wrap in the file's header fits long lines to the viewer's
@@ -853,14 +853,22 @@ size, which for a document is the size it prints at. A percent from 10% to
 400% draws every page at that share of its own size: − and + move through set
 steps, the slider's middle is 100%, and a percent can be typed. Every file
 opens at Fit width, and reading the same file again keeps the size. A change of
-size keeps the page read, or the middle of a picture, in place. A workbook and
-an audio file have no Zoom.
+size keeps the page read, or the middle of a picture, in place. A workbook, an
+audio file, and a video have no Zoom.
 
 The Preview of a WAV, M4A, MP3, AAC, or FLAC file is the browser's own audio
 player, which never starts by itself and plays, pauses, and seeks the file once
 it has been read whole. Leaving the file or Review stops it. When the browser
 cannot play the file, or the file cannot be read, Preview says so and points to
 Download in the file's details.
+
+The Preview of an MP4, M4V, MOV, or WebM file is the browser's own video
+player, which never starts by itself and offers full screen. It fills the view
+at the video's own proportions, drawing a small video larger. It plays as it
+streams the file, so a video of any size starts without being read whole and
+can be sought to any place. Leaving the file or Review stops it. When the
+browser cannot play the file, or the file cannot be read, Preview says so and
+points to Download in the file's details.
 
 Where a file view is narrow, as on a phone, its line numbers scroll sideways
 with the code, and Diff shows one number for each line: the old file's on a

@@ -48,8 +48,9 @@ The file viewer offers the modes the selected file supports.
   line where lines were removed;
 - **Preview**, for Markdown, images, PDF files, Word documents (`.docx`),
   PowerPoint decks (`.pptx`), Excel workbooks (`.xlsx`, `.xlsm`), Hangul
-  documents (`.hwp`, `.hwpx`), and audio files (`.wav`, `.m4a`, `.mp3`,
-  `.aac`, `.flac`), which play in your browser's own player.
+  documents (`.hwp`, `.hwpx`), audio files (`.wav`, `.m4a`, `.mp3`, `.aac`,
+  `.flac`), and videos (`.mp4`, `.m4v`, `.mov`, `.webm`), which play in your
+  browser's own player.
 
 In **Source** and **Preview**, **Show details** in the file header
 has **Download**, which saves the file to your device, including a large or

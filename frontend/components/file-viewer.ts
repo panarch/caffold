@@ -39,9 +39,11 @@ import {
   type DocumentPreviewKind,
   formatBytes,
   formatLineStats,
+  type VideoPreviewSource,
 } from "./dom.js";
 import "./file-viewer/components/audio-viewer.js";
 import "./file-viewer/components/details.js";
+import "./file-viewer/components/video-viewer.js";
 import type {
   CodeNameMessage,
   CodeNamePosition,
@@ -140,11 +142,12 @@ export type ReadingPosition =
 const WRAP_STORAGE_KEY = "caffold:file-viewer-wrap";
 const WRAP_CHANGE_EVENT = "caffold:file-viewer-wrap-change";
 
-// A document preview hands its file to the viewer of its kind, with where the
-// file opens to each kind but audio and the size it is drawn at to each kind
-// but a workbook or audio.
+// A document preview hands its file to the viewer of its kind, or its address
+// to a video's, with where the file opens to each kind but audio and video and
+// the size it is drawn at to each kind but a workbook, audio, or video.
 interface DocumentViewerBinding {
   file: DocumentPreviewFile | null;
+  video: VideoPreviewSource | null;
   position: ReadingPosition | null;
   viewer: DrawnRef<DocumentViewer>;
   zoom: ViewerZoom;
@@ -166,6 +169,13 @@ const DOCUMENT_VIEWERS: Record<
       .file=${binding.file}
       .waiting=${binding.waiting}
     ></caffold-audio-viewer>`,
+  video: (binding) =>
+    html`<caffold-video-viewer
+      ${drawn(binding.viewer)}
+      ?inert=${binding.waiting}
+      .source=${binding.video}
+      .waiting=${binding.waiting}
+    ></caffold-video-viewer>`,
   pdf: (binding) =>
     html`<caffold-pdf-viewer
       ${drawn(binding.viewer)}
@@ -773,6 +783,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
         panelClass = "viewer-panel file-panel document-panel";
         body = DOCUMENT_VIEWERS[state.document.kind]({
           file: this.previewFiles.document,
+          video: this.previewFiles.video,
           position: this.documentPosition,
           viewer: this.documentViewer,
           zoom: this.zoom,
@@ -974,7 +985,12 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
       // A new viewer holds nothing yet, so the file is fetched for it.
       this.previewFiles.release("file");
     }
-    this.previewFiles.showDocument(documentUrl(previewDocument.path), recheck);
+    const url = documentUrl(previewDocument.path);
+    if (previewDocument.kind === "video") {
+      this.previewFiles.showVideo(url, recheck);
+    } else {
+      this.previewFiles.showDocument(url, recheck);
+    }
   }
 
   // Shows the two sides of a change as pictures. A side git keeps is fetched
@@ -1569,13 +1585,14 @@ function showsFileContent(state: ViewerState) {
 }
 
 // Zoom serves the preview of an image or of a document, but not of a workbook,
-// whose cells scroll both ways at their own size, or of audio.
+// whose cells scroll both ways at their own size, or of audio or video.
 function isZoomable(state: ViewerState) {
   return (
     state.status === "image" ||
     (state.status === "document" &&
       state.document.kind !== "xlsx" &&
-      state.document.kind !== "audio")
+      state.document.kind !== "audio" &&
+      state.document.kind !== "video")
   );
 }
 

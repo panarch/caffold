@@ -1,16 +1,19 @@
 mod byte_range;
 mod download;
 
-use std::{path::Path, time::Duration};
+use std::{io, path::Path, time::Duration};
 
 use axum::{
     Json, Router,
+    body::{Body, Bytes},
     extract::{Query, State},
     http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::get,
 };
+use futures_util::{Stream, stream};
 use serde::Deserialize;
+use tokio::io::AsyncReadExt;
 
 use byte_range::RequestedBytes;
 use download::download;
@@ -18,7 +21,7 @@ use download::download;
 use super::{PathQuery, WorkspaceState};
 use crate::{
     app::{error::ApiError, etag},
-    fs::{FileBytes, FsError, ListResponse, OpenedBinary, RootedFs},
+    fs::{FileBody, FileBytes, FsError, ListResponse, OpenedBinary, RootedFs},
 };
 
 pub(super) fn router() -> Router<WorkspaceState> {
@@ -33,6 +36,7 @@ pub(super) fn router() -> Router<WorkspaceState> {
 }
 
 const LIST_DIRECTORY_TIMEOUT: Duration = Duration::from_secs(5);
+const FILE_CHUNK_BYTES: usize = 64 * 1024;
 
 /// A viewer's request for a text file, compared with `base` when one is
 /// named: `HEAD`, or a ref whose merge base with HEAD is compared.
@@ -240,14 +244,35 @@ fn file_changed(addressed: &str) -> ApiError {
     }
 }
 
-fn binary_response(file: FileBytes) -> impl IntoResponse {
-    (
-        [(
-            header::CONTENT_TYPE,
-            HeaderValue::from_static(file.content_type),
-        )],
-        file.bytes,
-    )
+fn binary_response(file: FileBytes) -> Response {
+    let content_type = [(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static(file.content_type),
+    )];
+    match file.body {
+        FileBody::Read(bytes) => (content_type, bytes).into_response(),
+        FileBody::Streamed { file, len } => (
+            content_type,
+            [(header::CONTENT_LENGTH, HeaderValue::from(len))],
+            Body::from_stream(file_chunks(file, len)),
+        )
+            .into_response(),
+    }
+}
+
+// The stream stops at the length the response announced, so a file that grows
+// while it is sent cannot overrun its Content-Length.
+fn file_chunks(file: std::fs::File, len: u64) -> impl Stream<Item = io::Result<Bytes>> {
+    let reader = tokio::fs::File::from_std(file).take(len);
+    stream::try_unfold(reader, |mut reader| async move {
+        let mut chunk = vec![0; FILE_CHUNK_BYTES];
+        let read = reader.read(&mut chunk).await?;
+        if read == 0 {
+            return Ok(None);
+        }
+        chunk.truncate(read);
+        Ok(Some((Bytes::from(chunk), reader)))
+    })
 }
 
 fn task_image_logical_path(fs: &RootedFs, path: &Path) -> Result<String, FsError> {
@@ -306,15 +331,16 @@ mod tests {
             .to_vec()
     }
 
-    // An image, a document, and a conversation image holding the same ten
-    // bytes, each with the address its route reads it from.
+    // An image, a document, a video, and a conversation image holding the
+    // same ten bytes, each with the address its route reads it from.
     fn ten_byte_files(root: &Path) -> Vec<String> {
-        for name in ["digits.png", "digits.pdf"] {
+        for name in ["digits.png", "digits.pdf", "digits.webm"] {
             std::fs::write(root.join(name), b"0123456789").unwrap();
         }
         vec![
             "/api/image?path=digits.png".to_string(),
             "/api/document?path=digits.pdf".to_string(),
+            "/api/document?path=digits.webm".to_string(),
             format!("/api/task-image?path={}", root.join("digits.png").display()),
         ]
     }
@@ -478,7 +504,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_image_or_document_is_sent_in_the_part_a_range_asks_for() {
+    async fn an_image_document_or_video_is_sent_in_the_part_a_range_asks_for() {
         let root = tempfile::tempdir().unwrap();
 
         for uri in ten_byte_files(root.path()) {
@@ -792,6 +818,54 @@ mod tests {
             let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
             assert_eq!(body, name.as_bytes(), "{name}");
         }
+    }
+
+    #[tokio::test]
+    async fn a_video_of_any_size_is_streamed_with_its_length() {
+        let root = tempfile::tempdir().unwrap();
+        let bytes = vec![b'v'; FILE_CHUNK_BYTES * 2 + 1];
+        std::fs::write(root.path().join("clip.webm"), &bytes).unwrap();
+        let large = 100 * 1024 * 1024 + 1;
+        std::fs::File::create(root.path().join("long.mp4"))
+            .unwrap()
+            .set_len(large)
+            .unwrap();
+
+        let whole = request(app(root.path()), "/api/document?path=clip.webm").await;
+        assert_eq!(whole.status(), StatusCode::OK);
+        assert_eq!(whole.headers()[header::CONTENT_TYPE], "video/webm");
+        assert_eq!(
+            whole.headers()[header::CONTENT_LENGTH],
+            bytes.len().to_string()
+        );
+        assert_eq!(body(whole).await, bytes);
+
+        let open_ended = request_with(
+            app(root.path()),
+            "/api/document?path=long.mp4",
+            &[(header::RANGE, "bytes=0-")],
+        )
+        .await;
+        assert_eq!(open_ended.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(open_ended.headers()[header::CONTENT_TYPE], "video/mp4");
+        assert_eq!(
+            open_ended.headers()[header::CONTENT_RANGE],
+            format!("bytes 0-{}/{large}", large - 1)
+        );
+        assert_eq!(
+            open_ended.headers()[header::CONTENT_LENGTH],
+            large.to_string()
+        );
+
+        let end = request_with(
+            app(root.path()),
+            "/api/document?path=long.mp4",
+            &[(header::RANGE, "bytes=-3")],
+        )
+        .await;
+        assert_eq!(end.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(end.headers()[header::CONTENT_LENGTH], "3");
+        assert_eq!(body(end).await, [0, 0, 0]);
     }
 
     #[tokio::test]
