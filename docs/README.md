@@ -13,7 +13,7 @@ describes how the site is built.
 
 ## Release notes
 
-- [Next release](releases/next.md)
+- [v0.36.0](releases/v0.36.0.md)
 
 ## Product
 
