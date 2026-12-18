@@ -21,7 +21,7 @@ pub use github::{
     GithubPullReview, GithubPullSummary, GithubPullsResponse, GithubRepositoryInfo,
     GithubStatusResponse,
 };
-pub use read::{FileBytes, FileResponse, MAX_FILE_BYTES, MAX_IMAGE_BYTES, OpenedBinary};
+pub use read::{FileBody, FileBytes, FileResponse, MAX_FILE_BYTES, MAX_IMAGE_BYTES, OpenedBinary};
 
 #[derive(Debug, Clone)]
 pub struct RootedFs {
@@ -2085,13 +2085,13 @@ mod tests {
         assert_eq!(image.size(), 7);
         let whole = image.read().unwrap();
         assert_eq!(whole.content_type, "image/png");
-        assert_eq!(whole.bytes, b"picture");
+        assert!(matches!(whole.body, FileBody::Read(bytes) if bytes == b"picture"));
         let part = rooted
             .open_git_image("repo", "repo/picture.png", &picture_id)
             .unwrap()
             .read_part(2, 4)
             .unwrap();
-        assert_eq!(part.bytes, b"ctu");
+        assert!(matches!(part.body, FileBody::Read(bytes) if bytes == b"ctu"));
 
         assert!(matches!(
             rooted.open_git_image("repo", "repo/notes.txt", &notes_id),

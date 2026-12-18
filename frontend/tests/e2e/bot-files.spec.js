@@ -444,6 +444,21 @@ test("an audio file plays in place with no other representation and keeps its Do
     .toHaveAttribute("href", /\/api\/download\?path=.*Sounds%2Ftake\.wav$/);
 });
 
+test("a video plays in place with no other representation and keeps its Download", { tag: "@server-steady" }, async ({ page }, info) => {
+  const { root } = location(info);
+  await mkdir(root + "/Clips", { recursive: true });
+  await copyFile(repositoryPath("frontend/tests/e2e/fixtures/landscape-video.webm"), root + "/Clips/demo.webm");
+  await page.goto(files + "?file=Clips%2Fdemo.webm");
+  const pane = page.locator("caffold-bot-files");
+  const player = pane.locator("caffold-video-viewer video");
+  await expect.poll(() => player.evaluate(el => el.duration)).toBeCloseTo(30, 1);
+  expect(await player.evaluate(el => el.paused)).toBe(true);
+  await expect(pane.locator(".viewer-change-control")).toHaveCount(0);
+  await pane.getByRole("button", { name: "Show details for demo.webm" }).click();
+  await expect(pane.locator(".file-details-popover").getByRole("link", { name: "Download" }))
+    .toHaveAttribute("href", /\/api\/download\?path=.*Clips%2Fdemo\.webm$/);
+});
+
 test("Action Hints open the tab, file, representation, details and original download", { tag: "@server-steady" }, async ({ page }, info) => {
   const { root } = location(info);
   await mkdir(root);

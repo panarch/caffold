@@ -1,0 +1,63 @@
+import type { Messages } from "#app/localization.js";
+
+export const copy = {
+  videoPreview: {
+    en: "Video preview",
+    ko: "비디오 미리보기",
+    ja: "ビデオプレビュー",
+    es: "Vista previa de video",
+    "zh-Hans": "视频预览",
+    "zh-Hant": "影片預覽",
+    pt: "Prévia de vídeo",
+    fr: "Aperçu vidéo",
+    de: "Videovorschau",
+    it: "Anteprima video",
+    ru: "Предпросмотр видео",
+    ar: "معاينة الفيديو",
+  },
+  loadingVideo: {
+    en: "Loading video...",
+    ko: "비디오 불러오는 중…",
+    ja: "ビデオを読み込み中…",
+    es: "Cargando video…",
+    "zh-Hans": "正在加载视频…",
+    "zh-Hant": "正在載入影片…",
+    pt: "Carregando vídeo...",
+    fr: "Chargement de la vidéo...",
+    de: "Video wird geladen…",
+    it: "Caricamento video...",
+    ru: "Загрузка видео...",
+    ar: "جارٍ تحميل الفيديو…",
+  },
+  videoCouldNotBeLoaded: {
+    en: "This video file could not be loaded. You can still save it with Download in Show details.",
+    ko: "이 비디오 파일을 불러오지 못했습니다. 상세 정보 표시의 다운로드로 파일은 저장할 수 있습니다.",
+    ja: "このビデオファイルを読み込めませんでした。「詳細を表示する」の「ダウンロード」で保存できます。",
+    es: "No se pudo cargar este archivo de video. Aún puedes guardarlo con Descargar en Mostrar detalles.",
+    "zh-Hans": "无法加载此视频文件。你仍可以在“显示详情”中用“下载”保存它。",
+    "zh-Hant":
+      "無法載入此影片檔案。你仍可以在「顯示詳細資料」中用「下載」儲存它。",
+    pt: "Não foi possível carregar este arquivo de vídeo. Você ainda pode salvá-lo com Baixar em Mostrar detalhes.",
+    fr: "Impossible de charger ce fichier vidéo. Vous pouvez toujours l'enregistrer avec Télécharger dans Afficher les détails.",
+    de: "Diese Videodatei konnte nicht geladen werden. Mit Download unter Einzelheiten können Sie sie trotzdem speichern.",
+    it: "Impossibile caricare questo file video. Puoi comunque salvarlo con Scarica in Mostra dettagli.",
+    ru: "Не удалось загрузить этот видеофайл. Его можно сохранить кнопкой «Скачать» в разделе «Показать детали».",
+    ar: "تعذّر تحميل ملف الفيديو هذا. لا يزال بإمكانك حفظه باستخدام «تنزيل» في «عرض التفاصيل».",
+  },
+  browserCannotPlayVideo: {
+    en: "This browser cannot play this video file. Save it with Download in Show details to play it in another app.",
+    ko: "이 브라우저에서는 이 비디오 파일을 재생할 수 없습니다. 상세 정보 표시의 다운로드로 저장해 다른 앱에서 재생하세요.",
+    ja: "このブラウザーではこのビデオファイルを再生できません。「詳細を表示する」の「ダウンロード」で保存し、別のアプリで再生してください。",
+    es: "Este navegador no puede reproducir este archivo de video. Guárdalo con Descargar en Mostrar detalles para reproducirlo en otra app.",
+    "zh-Hans":
+      "此浏览器无法播放此视频文件。请在“显示详情”中用“下载”保存后，在其他应用中播放。",
+    "zh-Hant":
+      "此瀏覽器無法播放此影片檔案。請在「顯示詳細資料」中用「下載」儲存後，在其他 App 中播放。",
+    pt: "Este navegador não consegue reproduzir este arquivo de vídeo. Salve-o com Baixar em Mostrar detalhes para reproduzi-lo em outro app.",
+    fr: "Ce navigateur ne peut pas lire ce fichier vidéo. Enregistrez-le avec Télécharger dans Afficher les détails pour le lire dans une autre app.",
+    de: "Dieser Browser kann diese Videodatei nicht abspielen. Speichern Sie sie mit Download unter Einzelheiten, um sie in einer anderen App abzuspielen.",
+    it: "Questo browser non può riprodurre questo file video. Salvalo con Scarica in Mostra dettagli per riprodurlo in un'altra app.",
+    ru: "Этот браузер не может воспроизвести этот видеофайл. Сохраните его кнопкой «Скачать» в разделе «Показать детали», чтобы открыть в другом приложении.",
+    ar: "لا يستطيع هذا المتصفح تشغيل ملف الفيديو هذا. احفظه باستخدام «تنزيل» في «عرض التفاصيل» لتشغيله في تطبيق آخر.",
+  },
+} satisfies Messages;

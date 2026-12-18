@@ -71,6 +71,43 @@ test("replaces a document without an ETag on every successful check", async (t) 
   assert.equal(await previews.document.file.text(), "second");
 });
 
+test("hands a video the address of the version its first byte names, and a newer address once the version changes", async (t) => {
+  const previousWindow = globalThis.window;
+  globalThis.window = { location: { origin: PREVIEW_ORIGIN } };
+  t.after(() => {
+    globalThis.window = previousWindow;
+  });
+  let version = "v1";
+  const ranges = [];
+  t.mock.method(globalThis, "fetch", async (_url, { headers }) => {
+    ranges.push(headers.Range);
+    return new Response("v", {
+      status: 206,
+      headers: { "Content-Range": "bytes 0-0/2048", ETag: `"${version}"` },
+    });
+  });
+  const changed = t.mock.fn();
+  const previews = new PreviewFiles(changed);
+  const url = address("clip.webm");
+
+  previews.showVideo(url, false);
+  const first = previews.video;
+  assert.equal(first.newerCopy, false);
+  assert.equal(await first.address, `${url}&version=v1`);
+  await t.waitFor(() => assert.equal(previews.size, 2048));
+
+  previews.showVideo(url, true);
+  await t.waitFor(() => assert.equal(previews.slots.file.phase, "shown"));
+  assert.equal(previews.video, first);
+
+  version = "v2";
+  previews.showVideo(url, true);
+  await t.waitFor(() => assert.equal(previews.video.newerCopy, true));
+  assert.equal(previews.video.address, `${url}&version=v2`);
+  assert.deepEqual(ranges, ["bytes=0-0", "bytes=0-0", "bytes=0-0"]);
+  assert.equal(changed.mock.callCount(), 2);
+});
+
 test("rechecks requested during the first read or a recheck coalesce into one following read", async (t) => {
   const server = fileServer(t, { "queued.pdf": { text: "copy", version: "v1" } });
   const previews = new PreviewFiles(() => {});

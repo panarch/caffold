@@ -1,12 +1,13 @@
 //! Reads a whole file for a viewer to show, as text or as bytes. Each kind of
 //! viewer accepts its own file types and size limit; a download is the file as
-//! it is and lives with `RootedFs::open_download` instead.
+//! it is and lives with `RootedFs::open_download` instead. A video is not read
+//! but streamed from its file, so it has no size limit.
 //!
 //! Opening a file runs every check that does not need its contents and names
 //! the file's version, so a viewer that already shows that version need not
-//! read it again. An image or document can also be read one part at a time.
-//! An image can also come from a blob git keeps, named by its id, which is
-//! also its version. A text file can be read against a git base, which adds
+//! read it again. An image, document or video can also be read one part at a
+//! time. An image can also come from a blob git keeps, named by its id, which
+//! is also its version. A text file can be read against a git base, which adds
 //! where its lines differ from that base.
 
 use std::{
@@ -53,10 +54,20 @@ pub struct FileLineChanges {
 }
 
 /// A file a viewer shows as bytes, with the Content-Type its extension names.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct FileBytes {
     pub content_type: &'static str,
-    pub bytes: Vec<u8>,
+    pub body: FileBody,
+}
+
+#[derive(Debug)]
+pub enum FileBody {
+    Read(Vec<u8>),
+    /// A video's file, at the first byte to send, and how many bytes to send.
+    Streamed {
+        file: fs::File,
+        len: u64,
+    },
 }
 
 /// A text file opened for a viewer and not read yet, and the base it is
@@ -75,7 +86,7 @@ struct ChangeBase {
     untracked: bool,
 }
 
-/// An image or document opened for a viewer and not read yet.
+/// An image, document or video opened for a viewer and not read yet.
 pub struct OpenedBinary {
     source: BinarySource,
     content_type: &'static str,
@@ -83,6 +94,7 @@ pub struct OpenedBinary {
 
 enum BinarySource {
     File(Opened),
+    Video(Opened),
     Blob(OpenedBlob),
 }
 
@@ -183,6 +195,12 @@ impl RootedFs {
 
     pub fn open_document(&self, requested_path: &str) -> Result<OpenedBinary, FsError> {
         let resolved = self.resolve_existing(requested_path)?;
+        if let Some(content_type) = video_content_type(&resolved.logical) {
+            return Ok(OpenedBinary {
+                source: BinarySource::Video(open_bounded(resolved, requested_path, u64::MAX)?),
+                content_type,
+            });
+        }
         let content_type = document_content_type(&resolved.logical).ok_or_else(|| {
             FsError::UnsupportedDocument {
                 path: requested_path.to_string(),
@@ -250,45 +268,52 @@ impl OpenedBinary {
     /// A blob is named by its id, which changes whenever its contents do.
     pub fn version(&self) -> Option<String> {
         match &self.source {
-            BinarySource::File(opened) => opened.version(),
+            BinarySource::File(opened) | BinarySource::Video(opened) => opened.version(),
             BinarySource::Blob(blob) => Some(blob.id.clone()),
         }
     }
 
     pub fn read(self) -> Result<FileBytes, FsError> {
-        let bytes = match self.source {
-            BinarySource::File(opened) => opened.read()?.bytes,
-            BinarySource::Blob(blob) => git::read_blob(&blob.repository, &blob.id, MAX_IMAGE_BYTES)
-                .ok_or_else(|| blob.read_failed())?,
+        let body = match self.source {
+            BinarySource::File(opened) => FileBody::Read(opened.read()?.bytes),
+            BinarySource::Video(opened) => FileBody::Streamed {
+                len: opened.metadata.len(),
+                file: opened.file,
+            },
+            BinarySource::Blob(blob) => FileBody::Read(
+                git::read_blob(&blob.repository, &blob.id, MAX_IMAGE_BYTES)
+                    .ok_or_else(|| blob.read_failed())?,
+            ),
         };
         Ok(FileBytes {
             content_type: self.content_type,
-            bytes,
+            body,
         })
     }
 
     /// The size the file had when it was checked.
     pub fn size(&self) -> u64 {
         match &self.source {
-            BinarySource::File(opened) => opened.metadata.len(),
+            BinarySource::File(opened) | BinarySource::Video(opened) => opened.metadata.len(),
             BinarySource::Blob(blob) => blob.size,
         }
     }
 
     /// Reads bytes `first` through `last`, both within the checked size, and
-    /// keeps nothing else: a file is read from `first`, while a blob streams
-    /// past the bytes before it.
+    /// keeps nothing else: a file is read from `first`, a video is left to
+    /// stream from there, and a blob streams past the bytes before it.
     pub fn read_part(self, first: u64, last: u64) -> Result<FileBytes, FsError> {
-        let bytes = match self.source {
-            BinarySource::File(opened) => opened.read_part(first, last)?,
-            BinarySource::Blob(blob) => {
+        let body = match self.source {
+            BinarySource::File(opened) => FileBody::Read(opened.read_part(first, last)?),
+            BinarySource::Video(opened) => opened.stream_part(first, last)?,
+            BinarySource::Blob(blob) => FileBody::Read(
                 git::read_blob_part(&blob.repository, &blob.id, first, last)
-                    .ok_or_else(|| blob.read_failed())?
-            }
+                    .ok_or_else(|| blob.read_failed())?,
+            ),
         };
         Ok(FileBytes {
             content_type: self.content_type,
-            bytes,
+            body,
         })
     }
 }
@@ -380,6 +405,20 @@ impl Opened {
             })?;
         Ok(bytes)
     }
+
+    fn stream_part(mut self, first: u64, last: u64) -> Result<FileBody, FsError> {
+        self.file
+            .seek(SeekFrom::Start(first))
+            .map_err(|source| FsError::Io {
+                action: "read file",
+                path: self.requested_path,
+                source,
+            })?;
+        Ok(FileBody::Streamed {
+            file: self.file,
+            len: last - first + 1,
+        })
+    }
 }
 
 // The file is checked before it is opened, so opening never waits on something
@@ -454,6 +493,16 @@ fn document_content_type(path: &Path) -> Option<&'static str> {
         "m4a" => Some("audio/mp4"),
         "mp3" => Some("audio/mpeg"),
         "wav" => Some("audio/wav"),
+        _ => None,
+    }
+}
+
+fn video_content_type(path: &Path) -> Option<&'static str> {
+    let extension = path.extension()?.to_string_lossy().to_lowercase();
+    match extension.as_str() {
+        "m4v" | "mp4" => Some("video/mp4"),
+        "mov" => Some("video/quicktime"),
+        "webm" => Some("video/webm"),
         _ => None,
     }
 }
@@ -540,12 +589,13 @@ mod tests {
         fs::write(&digits, b"0123456789").unwrap();
         let rooted = RootedFs::new(temp.path()).unwrap();
         let part = |first, last| {
-            rooted
-                .open_image("digits.png")
-                .unwrap()
-                .read_part(first, last)
-                .unwrap()
-                .bytes
+            sent(
+                rooted
+                    .open_image("digits.png")
+                    .unwrap()
+                    .read_part(first, last)
+                    .unwrap(),
+            )
         };
 
         assert_eq!(rooted.open_image("digits.png").unwrap().size(), 10);
@@ -664,7 +714,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(image.content_type, "image/svg+xml; charset=utf-8");
-        assert!(image.bytes.starts_with(b"<svg"));
+        assert!(sent(image).starts_with(b"<svg"));
     }
 
     #[test]
@@ -724,6 +774,10 @@ mod tests {
             ("theme.M4A", "audio/mp4"),
             ("podcast.mp3", "audio/mpeg"),
             ("take.wav", "audio/wav"),
+            ("demo.mp4", "video/mp4"),
+            ("trailer.M4V", "video/mp4"),
+            ("screen.mov", "video/quicktime"),
+            ("clip.webm", "video/webm"),
         ];
         for (name, _) in documents {
             fs::write(temp.path().join(name), name.as_bytes()).unwrap();
@@ -732,17 +786,12 @@ mod tests {
         let rooted = RootedFs::new(temp.path()).unwrap();
 
         for (name, content_type) in documents {
-            assert_eq!(
-                rooted
-                    .open_document(name)
-                    .and_then(OpenedBinary::read)
-                    .unwrap(),
-                FileBytes {
-                    content_type,
-                    bytes: name.as_bytes().to_vec(),
-                },
-                "{name}"
-            );
+            let file = rooted
+                .open_document(name)
+                .and_then(OpenedBinary::read)
+                .unwrap();
+            assert_eq!(file.content_type, content_type, "{name}");
+            assert_eq!(sent(file), name.as_bytes(), "{name}");
         }
     }
 
@@ -754,6 +803,7 @@ mod tests {
             "deck.ppt",
             "budget.xls",
             "loop.ogg",
+            "film.mkv",
             "notes.txt",
             "archive",
         ];
@@ -806,12 +856,13 @@ mod tests {
         let rooted = RootedFs::new(temp.path()).unwrap();
 
         assert_eq!(
-            rooted
-                .open_document("limit.xlsx")
-                .and_then(OpenedBinary::read)
-                .unwrap()
-                .bytes
-                .len(),
+            sent(
+                rooted
+                    .open_document("limit.xlsx")
+                    .and_then(OpenedBinary::read)
+                    .unwrap()
+            )
+            .len(),
             100 * 1024 * 1024
         );
         for extension in [
@@ -828,6 +879,44 @@ mod tests {
                 "{extension}"
             );
         }
+    }
+
+    #[test]
+    fn streams_a_video_of_any_size_from_the_part_asked_for() {
+        let temp = tempfile::tempdir().unwrap();
+        let large = 100 * 1024 * 1024 + 1;
+        sparse_file(&temp.path().join("long.mp4"), large);
+        fs::write(temp.path().join("digits.webm"), b"0123456789").unwrap();
+        let rooted = RootedFs::new(temp.path()).unwrap();
+        let part = |first, last| {
+            rooted
+                .open_document("digits.webm")
+                .unwrap()
+                .read_part(first, last)
+                .unwrap()
+        };
+
+        let long = rooted.open_document("long.mp4").unwrap();
+        assert_eq!(long.size(), large);
+        assert!(matches!(
+            long.read().unwrap().body,
+            FileBody::Streamed { len, .. } if len == large
+        ));
+        assert!(matches!(
+            rooted
+                .open_document("long.mp4")
+                .unwrap()
+                .read_part(large - 2, large - 1)
+                .unwrap()
+                .body,
+            FileBody::Streamed { len: 2, .. }
+        ));
+        assert!(matches!(
+            part(0, 9).body,
+            FileBody::Streamed { len: 10, .. }
+        ));
+        assert_eq!(sent(part(3, 6)), b"3456");
+        assert_eq!(sent(part(9, 9)), b"9");
     }
 
     #[test]
@@ -859,5 +948,16 @@ mod tests {
     // megabytes is tested without the disk traffic.
     fn sparse_file(path: &Path, len: u64) {
         fs::File::create(path).unwrap().set_len(len).unwrap();
+    }
+
+    fn sent(file: FileBytes) -> Vec<u8> {
+        match file.body {
+            FileBody::Read(bytes) => bytes,
+            FileBody::Streamed { file, len } => {
+                let mut bytes = Vec::new();
+                file.take(len).read_to_end(&mut bytes).unwrap();
+                bytes
+            }
+        }
     }
 }
