@@ -11,6 +11,10 @@ owns how to install, set up, and use Caffold, starting at
 [Install](../website/docs/get-started/install.md); [its README](../website/README.md)
 describes how the site is built.
 
+## Release notes
+
+- [Next release](releases/next.md)
+
 ## Product
 
 These documents describe the product, its current behavior, and its direction.
