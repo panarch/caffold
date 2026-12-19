@@ -697,8 +697,11 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     if (
       this.mode === "bots" &&
       containsAcrossShadowRoots(this.botsPage, editable)
-    )
-      return this.botsPage.editingEscapeTarget(editable);
+    ) {
+      return (
+        this.botsPage.editingEscapeTarget(editable) ?? this.workspaceSurface
+      );
+    }
     if (containsAcrossShadowRoots(this.tasksPage, editable)) {
       return this.tasksPage.editingEscapeTarget(editable);
     }
