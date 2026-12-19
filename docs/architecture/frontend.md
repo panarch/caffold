@@ -617,9 +617,10 @@ read. A newer selection, closing the full list or leaving the board discards
 a pending read. A missing issue shows the board's notice instead, and a
 failed read opens the dialog with Retry.
 
-`caffold-issue-graph` measures the cards and one-line edge labels in
-unscaled CSS pixels. It uses the Bot's cells and the tallest card in each
-row. Each list reserves one column and at least 120 CSS pixels per row.
+`caffold-issue-graph` measures the cards, box titles and one-line edge
+labels in unscaled CSS pixels. It uses the Bot's cells and the tallest
+card in each row. Each list reserves one column and at least 120 CSS
+pixels per row.
 The graph divides a [joined run](agent-runtimes.md#bot-issue-boards)
 equally between its outer edges. Each list keeps its own hit area, fit
 target and minimap panel. The router receives one obstacle for the run
@@ -635,9 +636,12 @@ the center and scale together to keep the board point under the moving
 midpoint or pointer. The zoom panel and minimap follow that same view.
 
 The graph bounds each box around its measured open members. Membership
-changes update the outlines, fit bounds and minimap without rerouting edges.
-Selecting a box from its title, the popover or an issue detail fits that
-outline. A link to an empty box reveals its row in the popover.
+changes update the outlines, fit bounds and minimap. Edges may cross an
+outline and its interior but route around its title. Anything that moves
+or resizes a title, such as its name, membership, the interface size or
+font, or the reading direction, reroutes them. Selecting a box from its
+title, the popover or an issue detail fits that outline. A link to an
+empty box reveals its row in the popover.
 
 The canvas keeps left-to-right coordinates for scrolling, positions and
 joined runs. Boxes, lists and cards on it follow the interface direction.

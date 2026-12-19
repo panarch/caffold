@@ -179,6 +179,29 @@ export function boxFrames(
   return frames;
 }
 
+// A title sits on its frame's top edge at the reading start. Like its tab, a
+// long one stops 0.75rem (--interface-space-6) before the frame's other end.
+export function boxTitles(
+  frames: ReadonlyMap<string, Box>,
+  sizes: ReadonlyMap<string, Size>,
+  rtl: boolean,
+  unit: number,
+) {
+  const titles = new Map<string, Box>();
+  for (const [id, frame] of frames) {
+    const size = sizes.get(id);
+    if (!size) continue;
+    const width = Math.min(size.width, frame.width - unit * 0.75);
+    titles.set(id, {
+      x: rtl ? frame.x + frame.width - width : frame.x,
+      y: frame.y,
+      width,
+      height: size.height,
+    });
+  }
+  return titles;
+}
+
 export function fit(box: Box, viewport: Size): View {
   return {
     ...center(box),
