@@ -233,8 +233,8 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
     </button>`;
   }
 
-  // The one thing a row says beside its title: why it needs recovering, that
-  // it finished unseen, what the agent is doing, or when it last finished.
+  // The one thing a row says beside its title: why it needs recovering, what
+  // the agent is doing, that it finished unseen, or when it last finished.
   private rowMeta(task: ListedTask, recovery: string) {
     const taskId = taskIdOf(task);
     if (recovery) {
@@ -247,15 +247,15 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
         >${icon}</span
       >`;
     }
-    if (task.unseen && taskId !== this.snapshot.selectedTaskId) {
-      return unseenCompleteMark(taskId, "task-row-meta");
-    }
     if (taskStatusView(task)) {
       return html`<caffold-conversation-status-chip
         class="task-row-meta"
         .task=${task}
         staggered
       ></caffold-conversation-status-chip>`;
+    }
+    if (task.unseen && taskId !== this.snapshot.selectedTaskId) {
+      return unseenCompleteMark(taskId, "task-row-meta");
     }
     const ms = task.lastCompletedMs ?? task.recencyMs ?? task.updatedMs;
     const date = new Date(ms);

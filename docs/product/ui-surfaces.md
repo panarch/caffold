@@ -198,9 +198,9 @@ provider cannot confirm the conversation exists.
 A Section header or the Pinned header folds its group's Task rows and unfolds
 them again; a chevron after the name shows which. A group with no row of its
 own, and the heading of Tasks awaiting recovery, does not fold. A folded header
-shows the state of the Tasks it hides, in a row's own order: the unseen
-completion of any Task but the open one, or else the most pressing of awaiting
-approval, awaiting input, failed, running, and background work. Opening a Task
+shows the state of the Tasks it hides, in a row's own order: the most pressing
+of awaiting approval, awaiting input, failed, running, and background work, or
+else the unseen completion of any Task but the open one. Opening a Task
 of a folded group from elsewhere, such as the Task Switcher or a link, unfolds
 that group; folding the open Task's group keeps it folded. Each browser keeps
 which groups are folded. Headers that show no rows, folded or of a Section

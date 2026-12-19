@@ -200,12 +200,12 @@ export class CaffoldBotSubscribedTasks extends CaffoldElement {
       const label = message(copy.sectionPlacementPending);
       return html`<span title=${label}>${inlineIcon("TriangleAlert", label, "task-recovery")}</span>`;
     }
+    if (taskStatusView(task)) {
+      return html`<caffold-conversation-status-chip .task=${task} staggered></caffold-conversation-status-chip>`;
+    }
     if (task.unseen) {
       const label = message(copy.completedNotViewed);
       return html`<span class="task-unseen" role="img" title=${label} aria-label=${label}></span>`;
-    }
-    if (taskStatusView(task)) {
-      return html`<caffold-conversation-status-chip .task=${task} staggered></caffold-conversation-status-chip>`;
     }
     const ms = task.lastCompletedMs ?? task.recencyMs ?? task.updatedMs;
     const date = new Date(ms);

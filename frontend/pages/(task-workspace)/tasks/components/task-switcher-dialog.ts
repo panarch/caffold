@@ -341,24 +341,24 @@ function rowLabel(title: string, sectionName: string) {
 /**
  * The one thing a row says about where its Task stands.
  *
- * This is the Task list's own cell: an unviewed completion outranks what the
- * Task is doing now, and a Task doing nothing says when it last finished. The
+ * This is the Task list's own cell: what the Task is doing now outranks an
+ * unviewed completion, and a Task doing nothing says when it last finished. The
  * Task open now is the one being viewed, so it has no unviewed completion.
  */
 function rowMeta(task: ListedTask, open: boolean) {
-  if (task.unseen && !open) {
-    return html`<span
-      class="task-switcher-row-meta task-switcher-row-unseen"
-      title=${message(copy.completedNotViewed)}
-      aria-label=${message(copy.completedNotViewed)}
-    ></span>`;
-  }
   if (taskStatusView(task)) {
     return html`<caffold-conversation-status-chip
       class="task-switcher-row-meta task-switcher-row-status"
       .task=${task}
       staggered
     ></caffold-conversation-status-chip>`;
+  }
+  if (task.unseen && !open) {
+    return html`<span
+      class="task-switcher-row-meta task-switcher-row-unseen"
+      title=${message(copy.completedNotViewed)}
+      aria-label=${message(copy.completedNotViewed)}
+    ></span>`;
   }
   const ms = taskCompletedMs(task);
   const date = new Date(ms);
