@@ -191,6 +191,11 @@
   visibility: hidden;
   pointer-events: none;
 }
+
+/* A measured title sits outside any frame; routing applies the tab's limit. */
+.measurement.tab {
+  max-width: none;
+}
 .links {
   display: grid;
   gap: var(--interface-space-3);

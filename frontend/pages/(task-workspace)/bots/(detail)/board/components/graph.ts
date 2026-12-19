@@ -27,6 +27,7 @@ import {
   type Box,
   bounds,
   boxFrames,
+  boxTitles,
   center,
   fit,
   type Point,
@@ -129,6 +130,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
   private readonly mapSpace = new DrawnRef<HTMLDivElement>(this);
   private readonly cards = new DrawnRefs<HTMLButtonElement>(this);
   private readonly measures = new DrawnRefs<HTMLElement>(this);
+  private readonly titleMeasures = new DrawnRefs<HTMLElement>(this);
   private readonly sizes = new ResizeObserver(() => this.measure());
   private readonly resize = new ResizeObserver(() => {
     this.fitMap();
@@ -137,7 +139,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
   private view: View | null = null;
   private layout = place([]);
   private extent = this.layout.origin;
-  private rtl = false;
+  @state() private accessor rtl = false;
   private mapDirty = false;
   private signature = "";
   private router?: Awaited<ReturnType<typeof loadRouter>>;
@@ -221,19 +223,21 @@ export class CaffoldIssueGraph extends CaffoldElement {
 
     // A change of reading direction moves titles, labels and links inside
     // cards and rows without resizing them, so nothing else redraws the minimap.
+    // Box titles move to the other end of their frames, so wires reroute too.
     const rtl = this.matches(":dir(rtl)");
     if (rtl !== this.rtl) this.mapDirty = true;
     this.rtl = rtl;
   }
 
-  protected override updated(changes: PropertyValues<this>) {
+  protected override updated(changes: PropertyValues) {
     // The first measurement schedules a render with real card positions.
     // Only that render can start a jump or enable transitions for later moves.
     const renderedLayout = this.layout;
     if (
       changes.has("data") ||
       changes.has("schedules") ||
-      changes.has("minimap")
+      changes.has("minimap") ||
+      changes.has("rtl")
     ) {
       this.sizes.disconnect();
       for (const issue of this.data.issues) {
@@ -247,6 +251,10 @@ export class CaffoldIssueGraph extends CaffoldElement {
       }
       for (const label of this.usedLabels) {
         const el = this.measures.get(label.labelId);
+        if (el) this.sizes.observe(el);
+      }
+      for (const box of this.data.boxes) {
+        const el = this.titleMeasures.get(box.boxId);
         if (el) this.sizes.observe(el);
       }
       for (const list of this.data.lists) {
@@ -385,12 +393,26 @@ export class CaffoldIssueGraph extends CaffoldElement {
       if (el)
         sizes.set(labelId, { width: el.offsetWidth, height: el.offsetHeight });
     }
+    const titleSizes = new Map<string, Size>();
+    for (const { boxId } of this.data.boxes) {
+      const el = this.titleMeasures.get(boxId);
+      if (el)
+        titleSizes.set(boxId, {
+          width: el.offsetWidth,
+          height: el.offsetHeight,
+        });
+    }
 
     const edges = this.visibleEdges;
     const layout = place(cells, this.data.lists, this.unit);
+    const frames = boxFrames(this.data.issues, layout.boxes, this.unit);
+    // A title under a list stays an obstacle: the list already holds wires
+    // off it, and any part showing past the list is still avoided.
+    const titles = boxTitles(frames, titleSizes, this.rtl, this.unit);
     const signature = JSON.stringify([
       Array.from(layout.boxes).sort(),
       layout.listObstacles,
+      Array.from(titles).sort(),
       edges,
       Array.from(sizes).sort(),
     ]);
@@ -404,7 +426,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
     // destinations even when the wires can be reused.
     this.layout = layout;
     if (signature === this.signature) {
-      this.updateFrames();
+      this.updateFrames(frames);
       return;
     }
     this.signature = signature;
@@ -415,6 +437,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
         const obstacles = new Map(boxes);
         for (const [index, frame] of layout.listObstacles.entries())
           obstacles.set(`list:${index}`, frame);
+        for (const [id, title] of titles) obstacles.set(`title:${id}`, title);
         wires = route(this.router, obstacles, edges, sizes);
       }
       this.failed = Boolean(edges.length && !this.router);
@@ -426,17 +449,13 @@ export class CaffoldIssueGraph extends CaffoldElement {
       this.view = savedView(this.data.botId) ?? { ...center(origin), zoom: 1 };
     }
     this.ready = true;
-    this.updateFrames();
+    this.updateFrames(frames);
   }
 
-  // Membership and appearance change independently of routing inputs.
-  private updateFrames() {
+  // A new color, or a name of the same width, changes no routing input.
+  private updateFrames(frames: ReadonlyMap<string, Box>) {
     this.mapDirty = true;
     const { origin, boxes } = this.layout;
-    const unit = Number.parseFloat(
-      getComputedStyle(document.documentElement).fontSize,
-    );
-    const frames = boxFrames(this.data.issues, boxes, unit);
 
     this.frames = this.data.boxes.flatMap((box) => {
       const rect = frames.get(box.boxId);
@@ -812,6 +831,17 @@ export class CaffoldIssueGraph extends CaffoldElement {
                   aria-hidden="true"
                   ${drawn(this.measures.of(label.labelId))}
                 >${this.badge(label)}</span>
+              `,
+            )}
+            ${repeat(
+              data.boxes,
+              (box) => box.boxId,
+              (box) => html`
+                <span
+                  class="measurement tab"
+                  aria-hidden="true"
+                  ${drawn(this.titleMeasures.of(box.boxId))}
+                ><bdi>${box.name}</bdi></span>
               `,
             )}
             ${repeat(

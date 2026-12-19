@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  bounds, boxFrames, center, fit, pinchView, place, savedView, saveView, selectedPreset,
-  sliderPosition, sliderZoom, step,
+  bounds, boxFrames, boxTitles, center, fit, pinchView, place, savedView, saveView,
+  selectedPreset, sliderPosition, sliderZoom, step,
 } from "./geometry.js";
 
 function card(issueId, row, column, height) {
@@ -46,6 +46,26 @@ test("frames follow measured members even far from the origin and ignore gaps", 
   assert.deepEqual(enlarged.get("review"), { x: -1215, y: -410, width: 238, height: 175 });
   assert.equal(boxFrames([{ issueId: "a", boxId: null }], cards, 16).size, 0);
   assert.equal(cards.get("a").x, -1200);
+});
+
+test("a box title starts at the reading start and stops short of a narrow frame's other end", () => {
+  const frames = new Map([
+    ["wide", { x: -12, y: -40, width: 568, height: 172 }],
+    ["narrow", { x: 324, y: 152, width: 232, height: 172 }],
+    ["unmeasured", { x: 0, y: 0, width: 232, height: 100 }],
+  ]);
+  const sizes = new Map([
+    ["wide", { width: 150, height: 27 }],
+    ["narrow", { width: 400, height: 27 }],
+  ]);
+  assert.deepEqual(Object.fromEntries(boxTitles(frames, sizes, false, 16)), {
+    wide: { x: -12, y: -40, width: 150, height: 27 },
+    narrow: { x: 324, y: 152, width: 220, height: 27 },
+  });
+  assert.deepEqual(Object.fromEntries(boxTitles(frames, sizes, true, 20)), {
+    wide: { x: 406, y: -40, width: 150, height: 27 },
+    narrow: { x: 339, y: 152, width: 217, height: 27 },
+  });
 });
 
 test("fit includes the empty origin, connection labels and padding without imposing the slider floor", () => {

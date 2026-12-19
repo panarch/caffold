@@ -2055,7 +2055,7 @@ function boxRowOffsets(row) {
 }
 
 test(
-  "box frames follow membership without replacing wires or moving the reader",
+  "box frames follow membership without moving the reader or a wire away from the moved title",
   { tag: ["@server-changes", "@webkit"] },
   async ({ page }, info) => {
     const data = {
@@ -2092,6 +2092,7 @@ test(
     await expect(dialog.locator(".membership")).toHaveText("앱 검수 대기");
     await expect(map.locator(".frame").first()).toHaveAttribute("width", "232");
     await expect(map.locator(".frame").last()).toHaveAttribute("width", "568");
+    // The moved title reroutes the board, but this wire keeps its path and node.
     await expect(wire).toHaveAttribute("d", path);
     expect(await node.evaluate((el) => el.isConnected)).toBe(true);
     await page.keyboard.press("Escape");
@@ -3235,6 +3236,191 @@ test(
   },
 );
 
+const titleBoxes = [
+  { boxId: "i18n", name: "다국어 · 번역과 검수", color: "teal" },
+  { boxId: "ci", name: "CI", color: "blue" },
+  { boxId: "site", name: "구현 · 사이트와 CI, 그리고 배포 전에 확인할 항목 전부", color: "violet" },
+  { boxId: "under", name: "리스트 아래 제목", color: "amber" },
+].map((b, position) => ({ ...b, position, path: `${url}?box=${b.boxId}` }));
+
+function titleCard(issueId, title, row, column, boxId = null) {
+  const path = `${url}?issue=${issueId}`;
+  return { issueId, title, row, column, boxId, labelIds: [], taskId: null, closedAt: null, path };
+}
+
+function titleEdge([sourceIssueId, targetIssueId, labelId = null]) {
+  return { sourceIssueId, targetIssueId, labelId };
+}
+
+// Each wire that passes through a box title, as [wire index, box id].
+function titleCrossings(viewport) {
+  const root = viewport.getRootNode();
+  const titles = Array.from(root.querySelectorAll(".frame:not(.list-frame) > .tab"), (tab) => [
+    tab.dataset.box,
+    tab.getBoundingClientRect(),
+  ]);
+  return Array.from(root.querySelectorAll(".wire")).flatMap((wire, index) => {
+    const matrix = wire.getScreenCTM();
+    const length = wire.getTotalLength();
+    return titles.flatMap(([box, r]) => {
+      for (let at = 0; at <= length; at++) {
+        const p = wire.getPointAtLength(at).matrixTransform(matrix);
+        if (p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom) return [[index, box]];
+      }
+      return [];
+    });
+  });
+}
+
+function straight(d) {
+  return new Set(d.slice(1).split("L").map((point) => point.split(" ")[0])).size === 1;
+}
+
+test(
+  "wires go around box titles, even close above a first card, and still cross box interiors",
+  { tag: "@server-steady" },
+  async ({ page }, info) => {
+    const data = {
+      ...graph,
+      boxes: titleBoxes,
+      lists: [{ ...reviewList, column: 4 }],
+      issues: [
+        titleCard("s0", "시연과 문서의 기준 버전 정하기", -1, 0),
+        titleCard("s1", "릴리스 노트 정리", -1, 1),
+        titleCard("s2", "새 웹사이트가 정식 태그에서 읽기", -1, 2),
+        titleCard("s4", "지금은 docs에 영문 기록 보관", -1, 4),
+        titleCard("a1", "웹사이트 12개 언어 · 본문과 예시 화면 번역", 0, 0, "i18n"),
+        titleCard("a2", "웹사이트 언어 전환 · 읽던 문단과 테마 유지", 1, 0, "i18n"),
+        titleCard("b1", "두 저장소의 미리보기와 배포 연결하기", 0, 1, "ci"),
+        titleCard("c1", "웹사이트 탐색과 F·S 모드 · 시안 반영", 0, 2, "site"),
+        titleCard("u1", "리스트 옆 카드", 0, 5, "under"),
+        titleCard("u2", "리스트 아래 카드", 2, 4, "under"),
+      ],
+      edges: [
+        ["s0", "a1"],
+        ["s1", "b1"],
+        ["s2", "c1"],
+        ["a1", "a2"],
+        ["s2", "a2", "16"],
+        ["s4", "u2"],
+      ].map(titleEdge),
+    };
+    const board = await visit(page, data);
+    const viewport = board.locator(".viewport");
+    const wires = board.locator(".wire");
+    await expect(wires).toHaveCount(6);
+    await expect(board.locator('[data-box="under"]').locator("..")).toHaveAttribute("data-covered");
+    await captureReviewScreenshot(page, info, "box-title-wires");
+    await board.locator('[popovertarget="zoom"]').click();
+    await board.getByRole("button", { name: "전체 맞춤" }).click();
+    await page.keyboard.press("Escape");
+    await captureReviewScreenshot(page, info, "box-title-wires-fit");
+
+    await expect.poll(() => viewport.evaluate(titleCrossings)).toEqual([]);
+    // A title that ends before the card's middle leaves its wire straight,
+    // and a wire between members runs inside its box.
+    expect(straight(await wires.nth(1).getAttribute("d"))).toBe(true);
+    expect(straight(await wires.nth(3).getAttribute("d"))).toBe(true);
+    // The list over the last title still keeps its wire outside.
+    const throughList = await wires.nth(5).evaluate((wire) => {
+      const r = wire.getRootNode().querySelector(".list-frame").getBoundingClientRect();
+      const matrix = wire.getScreenCTM();
+      for (let at = 0; at <= wire.getTotalLength(); at++) {
+        const p = wire.getPointAtLength(at).matrixTransform(matrix);
+        if (p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom) return true;
+      }
+      return false;
+    });
+    expect(throughList).toBe(false);
+    const label = await board.locator(".edge.edge-label").boundingBox();
+    for (const tab of await board.locator(".frame:not(.list-frame) > .tab").all()) {
+      const r = await tab.boundingBox();
+      const apart =
+        label.x >= r.x + r.width ||
+        label.x + label.width <= r.x ||
+        label.y >= r.y + r.height ||
+        label.y + label.height <= r.y;
+      expect(apart).toBe(true);
+    }
+  },
+);
+
+test(
+  "a box title's name, members, size and reading direction reroute only the wires it would cross",
+  { tag: "@server-changes" },
+  async ({ page }, info) => {
+    const box = { ...titleBoxes[0], name: "Review QA" };
+    const data = {
+      ...graph,
+      boxes: [box],
+      issues: [
+        titleCard("s0", "시연과 문서의 기준 버전 정하기", -1, 0),
+        titleCard("s1", "릴리스 노트 정리", -1, 1),
+        titleCard("m0", "웹사이트 12개 언어 · 본문과 예시 화면 번역", 0, 0, "i18n"),
+        titleCard("m1", "두 저장소의 미리보기와 배포 연결하기", 0, 1, "i18n"),
+      ],
+      edges: [["s0", "m0"], ["s1", "m1"]].map(titleEdge),
+    };
+    const board = await visit(page, data);
+    const viewport = board.locator(".viewport");
+    const wires = board.locator(".wire");
+    const shape = async () => [
+      straight(await wires.first().getAttribute("d")),
+      straight(await wires.last().getAttribute("d")),
+    ];
+    const scale = (value) =>
+      page.locator("html").evaluate((el, v) => el.style.setProperty("--interface-scale", v), value);
+    await expect(wires).toHaveCount(2);
+
+    // The title ends before the first card's middle at the smallest interface
+    // size and reaches past it at the largest.
+    await scale("0.9");
+    await expect.poll(shape).toEqual([true, true]);
+    await scale("1.2");
+    await expect.poll(shape).toEqual([false, true]);
+    expect(await viewport.evaluate(titleCrossings)).toEqual([]);
+    await scale("0.9");
+    await expect.poll(shape).toEqual([true, true]);
+
+    const name = "다국어 · 번역과 검수, 사이트 배포 준비";
+    const renamed = { ...data, boxes: [{ ...box, name }] };
+    await publish(page, renamed);
+    await expect(board.locator('[data-box="i18n"]')).toHaveText(name);
+    await expect.poll(shape).toEqual([false, true]);
+    expect(await viewport.evaluate(titleCrossings)).toEqual([]);
+    await captureReviewScreenshot(page, info, "box-title-renamed");
+
+    // In a right-to-left interface the title starts over the other column.
+    await setPageDisplayLocale(page, "ar");
+    await expect.poll(shape).toEqual([true, false]);
+    expect(await viewport.evaluate(titleCrossings)).toEqual([]);
+    await captureReviewScreenshot(page, info, "box-title-rtl");
+    await setPageDisplayLocale(page, "ko");
+    await expect.poll(shape).toEqual([false, true]);
+
+    // Leaving the box moves the title over the remaining member.
+    await publish(page, {
+      ...renamed,
+      issues: renamed.issues.map((i) => (i.issueId === "m0" ? { ...i, boxId: null } : i)),
+    });
+    await expect.poll(shape).toEqual([true, false]);
+    expect(await viewport.evaluate(titleCrossings)).toEqual([]);
+    await captureReviewScreenshot(page, info, "box-title-membership");
+
+    // Moving the remaining member to another column takes the title along.
+    const before = await wires.last().getAttribute("d");
+    await publish(page, {
+      ...renamed,
+      issues: renamed.issues.map((i) =>
+        i.issueId === "m0" ? { ...i, boxId: null } : i.issueId === "m1" ? { ...i, column: 3 } : i,
+      ),
+    });
+    await expect(wires.last()).not.toHaveAttribute("d", before);
+    expect(await viewport.evaluate(titleCrossings)).toEqual([]);
+    expect(straight(await wires.first().getAttribute("d"))).toBe(true);
+  },
+);
+
 test(
   "a repeated list link in a member description follows the moved list and cancels return",
   { tag: ["@desktop", "@phone", "@webkit"] },
@@ -3613,7 +3799,7 @@ test(
       ],
     };
     const board = await visit(page, data);
-    const tabs = board.locator(".tab");
+    const tabs = board.locator(".frame > .tab");
     await expect(tabs).toHaveCount(4);
 
     // Each title's offset from its frame's reading-start edge, the corner and
