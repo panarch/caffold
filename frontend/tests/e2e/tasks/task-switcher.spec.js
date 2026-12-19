@@ -119,6 +119,27 @@ test("draws no unviewed completion on the Task open now", { tag: "@server-steady
   ).toHaveCount(1);
 });
 
+test("draws what a Task is doing before its unviewed completion", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  const tasks = switcherTasks();
+  tasks[0].unseen = true;
+  await installSwitcherFixture(page, tasks);
+  await page.goto("/tasks/switcher_middle");
+  await expect(page.locator("caffold-task-detail")).toBeVisible();
+
+  const dialog = await openSwitcher(page);
+  const working = dialog.locator('[data-task-id="switcher_newest"]');
+  await expect(working.locator("caffold-conversation-status-chip")).toHaveAttribute(
+    "data-status",
+    "running",
+  );
+  await expect(working.locator(".task-switcher-row-unseen")).toHaveCount(0);
+  await expect(
+    dialog.locator('[data-task-id="switcher_oldest"] .task-switcher-row-unseen'),
+  ).toHaveCount(1);
+});
+
 test("keeps running spinner phases through updates and reopening", { tag: "@server-changes" }, async ({
   page,
 }) => {

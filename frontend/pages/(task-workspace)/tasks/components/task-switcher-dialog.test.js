@@ -195,6 +195,33 @@ test("draws no unviewed completion on the Task open now", () => {
   assert.doesNotMatch(row("thread-other"), /task-switcher-row-unseen/);
 });
 
+test("draws what a Task is doing before its unviewed completion", () => {
+  const switcher = openedSwitcher();
+  switcher.dialog.open = false;
+  const rows = [
+    entry("thread-running", {
+      threadStatus: { type: "active", activeFlags: [] },
+      unseen: true,
+      lastCompletedMs: 3_000,
+    }),
+    entry("thread-background", {
+      backgroundWork: true,
+      unseen: true,
+      lastCompletedMs: 2_000,
+    }),
+    entry("thread-resting", { unseen: true, lastCompletedMs: 1_000 }),
+  ];
+  const row = (taskId) =>
+    html(switcher).match(new RegExp(`data-task-id="${taskId}".*?</li>`))[0];
+
+  switcher.open({ rows });
+  for (const taskId of ["thread-running", "thread-background"]) {
+    assert.match(row(taskId), /<caffold-conversation-status-chip class="task-switcher-row-meta task-switcher-row-status"/);
+    assert.doesNotMatch(row(taskId), /task-switcher-row-unseen/);
+  }
+  assert.match(row("thread-resting"), /task-switcher-row-unseen/);
+});
+
 test("takes no snapshot while it is closed", () => {
   const switcher = openedSwitcher();
   switcher.dialog.open = false;

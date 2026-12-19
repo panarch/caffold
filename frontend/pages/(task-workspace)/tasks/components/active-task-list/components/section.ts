@@ -502,22 +502,22 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
   }
 
   // What a folded header says for the rows it hides, in a row's own order:
-  // the first Task that finished unseen, or else the most pressing state.
+  // the most pressing state, or else the first Task that finished unseen.
   private foldedMark(section: ListedSection) {
+    const pressing = mostPressing(section.tasks);
+    if (pressing) {
+      return html`<caffold-conversation-status-chip
+        class="task-repository-mark"
+        .task=${pressing}
+        staggered
+      ></caffold-conversation-status-chip>`;
+    }
     const { selectedTaskId } = this.snapshot;
     const unseen = section.tasks.find(
       (task) => task.unseen && taskIdOf(task) !== selectedTaskId,
     );
-    if (unseen) {
-      return unseenCompleteMark(taskIdOf(unseen), "task-repository-mark");
-    }
-    const pressing = mostPressing(section.tasks);
-    return pressing
-      ? html`<caffold-conversation-status-chip
-          class="task-repository-mark"
-          .task=${pressing}
-          staggered
-        ></caffold-conversation-status-chip>`
+    return unseen
+      ? unseenCompleteMark(taskIdOf(unseen), "task-repository-mark")
       : nothing;
   }
 

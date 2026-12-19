@@ -1554,26 +1554,18 @@ test("a folded header shows what its hidden Tasks are doing and follows them", {
   await page.goto("/tasks");
   const alpha = foldGroup(page, "section-alpha");
   const beta = foldGroup(page, "section-beta");
+  const betaStatus = beta.locator(".task-repository-end > caffold-conversation-status-chip");
+  const betaUnseen = beta.locator(".task-repository-end > .task-unseen-complete");
   await expect(alpha.locator(".task-repository-select")).toHaveAttribute("aria-expanded", "false");
 
-  // An unseen finish comes first, as in a row.
-  await expect(beta.locator(".task-repository-end > .task-unseen-complete")).toBeVisible();
-  await expect(beta.locator(".task-repository-end > caffold-conversation-status-chip")).toHaveCount(0);
+  // What a hidden Task is doing comes first, as in a row, so another Task's
+  // unseen finish does not hide the approval it waits for.
+  await expect(betaStatus).toHaveAttribute("data-status", "waiting_for_approval");
+  await expect(betaStatus).toContainText("approval");
+  await expect(betaStatus.locator(".task-status-icon")).toBeVisible();
+  await expect(betaUnseen).toHaveCount(0);
   await expect(
     alpha.locator(".task-repository-end > caffold-conversation-status-chip .task-status-spinner"),
-  ).toBeVisible();
-
-  await page.evaluate((update) => {
-    window.__taskListEventSource.emit("task-updated", update);
-  }, activeListTask({ ...tasks.betaUnseen, unseen: false }));
-  await expect(beta.locator(".task-repository-end > .task-unseen-complete")).toHaveCount(0);
-  // Approval comes before anything else a hidden Task is doing.
-  await expect(beta.locator(".task-repository-end > caffold-conversation-status-chip")).toHaveCount(1);
-  await expect(
-    beta.locator(".task-repository-end > caffold-conversation-status-chip"),
-  ).toContainText("approval");
-  await expect(
-    beta.locator(".task-repository-end > caffold-conversation-status-chip .task-status-icon"),
   ).toBeVisible();
 
   await page.evaluate((update) => {
@@ -1585,10 +1577,74 @@ test("a folded header shows what its hidden Tasks are doing and follows them", {
   await expect(alpha.locator(".task-repository-end > caffold-conversation-status-chip")).toHaveCount(0);
   await expect(alpha.locator(".task-repository-end > .task-unseen-complete")).toHaveCount(0);
 
+  // With nothing left to report, the unseen finish shows.
+  await page.evaluate((update) => {
+    window.__taskListEventSource.emit("task-updated", update);
+  }, activeListTask({
+    ...tasks.betaApproval,
+    ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
+  }));
+  await expect(betaUnseen).toBeVisible();
+  await expect(betaStatus).toHaveCount(0);
+
   // Unfolded, the rows speak for themselves.
   await beta.locator(".task-repository-select").click();
-  await expect(beta.locator(".task-repository-end > caffold-conversation-status-chip")).toHaveCount(0);
+  await expect(betaUnseen).toHaveCount(0);
+  await expect(
+    beta.locator('.task-row[data-task-id="thread_fold_beta_unseen"] .task-unseen-complete'),
+  ).toBeVisible();
   await expect(beta.locator(".task-repository-end > .section-open")).toBeVisible();
+});
+
+test("a row shows what its Task is doing over an unseen finish, which shows again once it rests", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  const tasks = await installFoldFixture(page);
+  await page.goto("/tasks");
+  const row = foldGroup(page, "section-beta").locator(
+    '.task-row[data-task-id="thread_fold_beta_unseen"]',
+  );
+  const status = row.locator("caffold-conversation-status-chip");
+  const unseen = row.locator(".task-unseen-complete");
+  const update = (state) =>
+    page.evaluate((task) => {
+      window.__taskListEventSource.emit("task-updated", task);
+    }, activeListTask({ ...tasks.betaUnseen, ...state }));
+  const resting = canonicalTaskState("idle", { latestTurnStatus: "completed" });
+  await expect(unseen).toBeVisible();
+
+  // A follow-up starts before anyone opens the finished turn.
+  for (const [state, shown] of [
+    [canonicalTaskState("active", { latestTurnStatus: "inProgress" }), "running"],
+    [
+      canonicalTaskState("active", {
+        activeFlags: ["waitingOnApproval"],
+        latestTurnStatus: "inProgress",
+      }),
+      "waiting_for_approval",
+    ],
+    [
+      canonicalTaskState("active", {
+        activeFlags: ["waitingOnUserInput"],
+        latestTurnStatus: "inProgress",
+      }),
+      "waiting_on_user_input",
+    ],
+    [canonicalTaskState("systemError", { latestTurnStatus: "failed" }), "failed"],
+    [{ ...resting, backgroundWork: true }, "background"],
+  ]) {
+    await update({ ...state, unseen: true });
+    await expect(status).toHaveAttribute("data-status", shown);
+    await expect(unseen).toHaveCount(0);
+  }
+
+  await update({ ...resting, unseen: true });
+  await expect(unseen).toBeVisible();
+  await expect(status).toHaveCount(0);
+
+  await update({ ...resting, unseen: false });
+  await expect(unseen).toHaveCount(0);
+  await expect(row.locator(".task-row-time")).toBeVisible();
 });
 
 test("folds and unfolds a Section from the keyboard", { tag: "@server-steady" }, async ({
@@ -1662,7 +1718,7 @@ test("lays the Section header on the columns its rows keep", { tag: ["@desktop",
   });
   await page.goto("/tasks");
   const beta = foldGroup(page, "section-beta");
-  await expect(beta.locator(".task-repository-end > .task-unseen-complete")).toBeVisible();
+  await expect(beta.locator(".task-repository-end > caffold-conversation-status-chip")).toBeVisible();
   const measure = (key) =>
     foldGroup(page, key).locator("caffold-active-task-section").evaluate((host) => {
       const root = host.shadowRoot;

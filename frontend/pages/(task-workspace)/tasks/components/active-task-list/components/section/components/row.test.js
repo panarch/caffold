@@ -46,7 +46,7 @@ function snapshot(overrides = {}) {
   };
 }
 
-test("draws one thing beside the title: recovery, an unseen finish, the agent's status, or the time", () => {
+test("draws one thing beside the title: recovery, the agent's status, an unseen finish, or the time", () => {
   const draw = (overrides) => html(rowHost({ snapshot: snapshot(overrides) }));
 
   const idle = draw();
@@ -67,6 +67,22 @@ test("draws one thing beside the title: recovery, an unseen finish, the agent's 
     "the open Task has been seen",
   );
 
+  for (const state of [
+    { threadStatus: { type: "active", activeFlags: [] } },
+    { threadStatus: { type: "active", activeFlags: ["waitingOnApproval"] } },
+    { threadStatus: { type: "active", activeFlags: ["waitingOnUserInput"] } },
+    { threadStatus: { type: "systemError" } },
+    { threadStatus: { type: "idle" }, backgroundWork: true },
+  ]) {
+    const working = draw({ task: listedTask({ ...state, unseen: true }) });
+    assert.match(
+      working,
+      /<caffold-conversation-status-chip class="task-row-meta"/,
+      `${JSON.stringify(state)} comes before an unseen finish`,
+    );
+    assert.doesNotMatch(working, /task-unseen-complete/);
+  }
+
   const recovery = draw({
     task: listedTask({
       recovery: { reason: "codexArchived", actions: ["restoreToActive"] },
@@ -76,6 +92,15 @@ test("draws one thing beside the title: recovery, an unseen finish, the agent's 
   assert.match(recovery, /data-task-recovery-reason="codexArchived"/);
   assert.match(recovery, /title="Alpha — Archived in Codex"/);
   assert.match(recovery, /<span class="task-row-recovery-status" title="Archived in Codex">/);
+  const busyRecovery = draw({
+    task: listedTask({
+      threadStatus: { type: "active", activeFlags: [] },
+      unseen: true,
+      recovery: { reason: "codexArchived", actions: ["restoreToActive"] },
+    }),
+  });
+  assert.match(busyRecovery, /<span class="task-row-recovery-status" title="Archived in Codex">/);
+  assert.doesNotMatch(busyRecovery, /caffold-conversation-status-chip|task-unseen-complete/);
 });
 
 test("draws the title beside a handle while Tasks reorder", () => {

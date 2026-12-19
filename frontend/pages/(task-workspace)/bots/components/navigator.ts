@@ -236,12 +236,12 @@ export class CaffoldBotNavigator extends CaffoldElement {
   }
 
   private activity(bot: ActiveBot) {
+    if (taskStatusView(bot)) {
+      return html`<caffold-conversation-status-chip class="meta" .task=${bot} staggered></caffold-conversation-status-chip>`;
+    }
     if (bot.unseen && bot.botId !== this.current?.botId) {
       const label = message(copy.completedNotViewed);
       return html`<span class="meta unseen" title=${label} aria-label=${label}></span>`;
-    }
-    if (taskStatusView(bot)) {
-      return html`<caffold-conversation-status-chip class="meta" .task=${bot} staggered></caffold-conversation-status-chip>`;
     }
     const ms = bot.lastCompletedMs ?? bot.updatedMs;
     const age = formatRelativeAgePresentation(ms);

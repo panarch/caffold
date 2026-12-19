@@ -153,7 +153,7 @@ test("draws a header that folds the Section, a New Task button that opens it and
   assert.doesNotMatch(pinned, /section-reorder-handle|section-open/);
 });
 
-test("a folded header shows the first unseen finish, or else the most pressing state", () => {
+test("a folded header shows the most pressing state, or else the first unseen finish", () => {
   const tasks = [
     { taskId: "thread-a", threadStatus: { type: "active", activeFlags: [] } },
     { taskId: "thread-b", threadStatus: { type: "idle" }, unseen: true },
@@ -161,6 +161,10 @@ test("a folded header shows the first unseen finish, or else the most pressing s
       taskId: "thread-c",
       threadStatus: { type: "active", activeFlags: ["waitingOnApproval"] },
     },
+  ];
+  const resting = [
+    { taskId: "thread-d", threadStatus: { type: "idle" } },
+    tasks[1],
   ];
   const draw = (sectionTasks, overrides = {}) =>
     html(sectionHost({
@@ -170,21 +174,35 @@ test("a folded header shows the first unseen finish, or else the most pressing s
       }),
       folded: true,
     }));
+  const mark = (sectionTasks) => {
+    const section = sectionHost({
+      snapshot: snapshot({ section: { ...snapshot().section, tasks: sectionTasks } }),
+      folded: true,
+    });
+    return section.foldedMark(section.snapshot.section);
+  };
 
-  assert.match(draw(tasks), /<span class="task-repository-end"><span class="task-repository-mark task-unseen-complete"/);
+  const pressing = draw(tasks);
   assert.match(
-    draw(tasks, { selectedTaskId: "thread-b" }),
+    pressing,
     /<span class="task-repository-end"><caffold-conversation-status-chip class="task-repository-mark" \.task="" staggered>/,
+    "another Task's unseen finish does not hide what a hidden Task is doing",
+  );
+  assert.doesNotMatch(pressing, /task-unseen-complete/);
+  assert.equal(mark(tasks).values[0], tasks[2], "approval comes before running");
+  const background = {
+    taskId: "thread-e",
+    threadStatus: { type: "idle" },
+    backgroundWork: true,
+  };
+  assert.equal(mark([tasks[1], background]).values[0], background);
+
+  assert.match(draw(resting), /<span class="task-repository-end"><span class="task-repository-mark task-unseen-complete"/);
+  assert.doesNotMatch(
+    draw(resting, { selectedTaskId: "thread-b" }),
+    /task-repository-mark/,
     "the open Task has been seen",
   );
-  const pressing = sectionHost({
-    snapshot: snapshot({
-      section: { ...snapshot().section, tasks },
-      selectedTaskId: "thread-b",
-    }),
-    folded: true,
-  });
-  assert.equal(pressing.foldedMark(pressing.snapshot.section).values[0], tasks[2], "approval comes before running");
   assert.doesNotMatch(
     draw([{ taskId: "thread-a", threadStatus: { type: "idle" } }]),
     /task-repository-mark/,

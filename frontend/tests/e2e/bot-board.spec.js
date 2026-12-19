@@ -1183,6 +1183,33 @@ test(
   },
 );
 
+test("a linked Task shows what it is doing over an unseen finish, and being archived over both", { tag: "@server-changes" }, async ({ page }) => {
+  const linked = (state) => ({
+    ...graph,
+    tasks: graph.tasks.map((t, i) => (i === 1 ? { ...t, unseen: true, ...state } : t)),
+  });
+  const board = await visit(page, linked(canonicalTaskState("active", { activeFlags: ["waitingOnApproval"] })));
+  const taskState = board.locator('[data-issue="i1"] caffold-board-task-state');
+  const status = taskState.locator("caffold-conversation-status-chip");
+  const unseen = taskState.locator(".unseen");
+
+  await expect(status).toHaveAttribute("data-status", "waiting_for_approval");
+  await expect(unseen).toHaveCount(0);
+
+  await publish(page, linked({ backgroundWork: true }));
+  await expect(status).toHaveAttribute("data-status", "background");
+  await expect(unseen).toHaveCount(0);
+
+  await publish(page, linked({}));
+  await expect(unseen).toBeVisible();
+  await expect(status).toHaveCount(0);
+
+  await publish(page, linked({ ...canonicalTaskState("active"), archived: true }));
+  await expect(taskState.locator(".sr-only")).toHaveText("보관된 작업");
+  await expect(status).toHaveCount(0);
+  await expect(unseen).toHaveCount(0);
+});
+
 test("a card waits for its one detail request, opens with the content and returns focus to the card", {
   tag: ["@server-changes", "@webkit"]
 }, async ({ page }) => {

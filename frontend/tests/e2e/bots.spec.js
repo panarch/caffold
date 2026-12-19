@@ -624,6 +624,37 @@ test("subscribed Tasks explain why opening is blocked in the current language", 
   await expect(first).toBeDisabled();
 });
 
+test("a subscribed Task shows what it is doing over an unseen finish, and awaiting recovery over both", { tag: "@server-changes" }, async ({ page }) => {
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  const row = activeListTask({ ...worker, unseen: true });
+  const publish = (state) =>
+    publishSubscriptions(page, {
+      botId,
+      sections: [{ id: "code", name: "Caffold", tasks: [{ ...row, ...state }] }],
+      unsectioned: [{ ...row, taskId: "unplaced", title: "Unplaced", ...canonicalTaskState("active") }],
+    });
+  await publish(canonicalTaskState("active"));
+  const header = page.locator("caffold-bot-header");
+  await header.locator('[popovertarget="tasks"]').click();
+  const [placed, unplaced] = [0, 1].map((n) => header.locator("#tasks section > button").nth(n));
+  const status = placed.locator("caffold-conversation-status-chip");
+  const unseen = placed.locator(".task-unseen");
+
+  await expect(status).toHaveAttribute("data-status", "running");
+  await expect(unseen).toHaveCount(0);
+  await expect(unplaced.locator(".task-recovery")).toBeVisible();
+  await expect(unplaced.locator("caffold-conversation-status-chip, .task-unseen")).toHaveCount(0);
+
+  await publish({ backgroundWork: true });
+  await expect(status).toHaveAttribute("data-status", "background");
+  await expect(unseen).toHaveCount(0);
+
+  await publish({});
+  await expect(unseen).toBeVisible();
+  await expect(status).toHaveCount(0);
+});
+
 test("the subscribed Tasks can retry their own channel and scroll a long list", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, info) => {
   await page.goto(`/bots/${botId}`);
   await emitTaskDetailBootstrap(page, detail);
@@ -1355,6 +1386,30 @@ test(
     await expect(page.locator("caffold-bot-navigator")).toBeVisible();
   },
 );
+
+test("a bot row shows what its conversation is doing over an unseen reply", { tag: "@server-changes" }, async ({ page }) => {
+  await page.goto("/bots");
+  const notes = { ...task, botId: "notes-bot", taskId: "notes", title: "🗂️ 프로젝트 기록", unseen: true };
+  const row = page.locator("caffold-bot-navigator .open").filter({ hasText: notes.title });
+  const status = row.locator("caffold-conversation-status-chip");
+  const unseen = row.locator(".unseen");
+  const publish = (state) =>
+    page.evaluate((rows) => window.__botListSource.emit("bot-list-snapshot", rows), [{ ...notes, ...state }]);
+  await expect(unseen).toBeVisible();
+  await page.waitForFunction(() => window.__botListSource?.readyState === 1);
+
+  await publish(canonicalTaskState("active", { activeFlags: ["waitingOnUserInput"] }));
+  await expect(status).toHaveAttribute("data-status", "waiting_on_user_input");
+  await expect(unseen).toHaveCount(0);
+
+  await publish({ backgroundWork: true });
+  await expect(status).toHaveAttribute("data-status", "background");
+  await expect(unseen).toHaveCount(0);
+
+  await publish({});
+  await expect(unseen).toBeVisible();
+  await expect(status).toHaveCount(0);
+});
 
 test("a bot list update preserves the draft and a deleted bot cannot be opened", { tag: "@server-changes" }, async ({ page }) => {
   await page.goto(`/bots/${botId}`);

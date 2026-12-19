@@ -27,19 +27,19 @@ export class CaffoldBoardTaskState extends CaffoldElement {
       return inlineIcon("TriangleAlert", message(copy.recovery), "small");
     }
 
-    if (task.unseen) {
-      const label = message(copy.unseen);
-      return html`
-        <span class="unseen" role="img" title=${label} aria-label=${label}></span>
-      `;
-    }
-
     if (taskStatusView(task)) {
       return html`
         <caffold-conversation-status-chip
           .task=${task}
           staggered
         ></caffold-conversation-status-chip>
+      `;
+    }
+
+    if (task.unseen) {
+      const label = message(copy.unseen);
+      return html`
+        <span class="unseen" role="img" title=${label} aria-label=${label}></span>
       `;
     }
 
