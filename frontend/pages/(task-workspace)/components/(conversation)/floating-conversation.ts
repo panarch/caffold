@@ -185,6 +185,16 @@ export class CaffoldFloatingConversation extends CaffoldElement {
     return this.hints.scope(pull);
   }
 
+  // What the conversation shows over the screen under it, the open card or
+  // the folded button, which hides that screen's Action Hint targets beneath.
+  actionHintOcclusionRoots(): Element[] {
+    if (!this.floating) {
+      return [];
+    }
+    const shown = this.open ? this.card.value : this.openButton.value;
+    return shown ? [shown] : [];
+  }
+
   protected override updated(changed: PropertyValues) {
     if (this.dataset.presentation !== this.presentation) {
       this.dataset.presentation = this.presentation;

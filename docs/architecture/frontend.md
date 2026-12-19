@@ -1035,7 +1035,9 @@ explicit `occlusionRoots` through the shared scope composer: any positive
 intersection with the clipped anchor excludes that target, even when its
 center remains uncovered. Edge contact and empty hidden roots do not exclude
 targets. Task Workspace supplies its navigation host only to its content mode
-scope; the navigation's own actions remain available. The controller renders
+scope; the navigation's own actions remain available. Bot detail likewise
+supplies what its floating conversation shows, the open card or the folded
+button, only to the Board's scope. The controller renders
 the remaining targets in one viewport-sized native modal dialog. The target set
 is monotonic for that session: later descriptors never receive codes, and a
 retired or initially offscreen target can participate only after a fresh `F`.

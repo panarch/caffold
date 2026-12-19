@@ -1932,6 +1932,84 @@ test(
   },
 );
 
+test(
+  "the floating conversation suppresses only the board hints under its card or button",
+  { tag: "@desktop" },
+  async ({ page }, info) => {
+    const board = await visit(page);
+    const conversation = page.locator("caffold-bot-detail caffold-floating-conversation");
+    const show = conversation.getByRole("button", { name: "대화 표시", exact: true });
+    const card = conversation.locator(".floating-conversation-card");
+    const issue = (n) => board.locator(`[data-issue="i${n}"]`);
+    await expect(issue(8)).toBeVisible();
+    await show.click();
+    await expect(card).toBeVisible();
+    // The card lies over the last column's middle card and the bottom of its
+    // first; the column beside them stays clear.
+    expect(await overlap(card, issue(5))).toBe("inside");
+    expect(await overlap(card, issue(2))).toBe("partly");
+    expect(await overlap(card, issue(4))).toBe("clear");
+    const hints = await enterActionHints(page);
+    await expect(hints.getByLabel(titles[4])).toBeVisible();
+    await captureReviewScreenshot(page, info, "floating-conversation-hints");
+    await expect(hints.getByLabel(titles[5])).toHaveCount(0);
+    await expect(hints.getByLabel(titles[2])).toHaveCount(0);
+    await expect(hints.getByRole("button", { name: / — 대화 접기$/ })).toBeVisible();
+    await expect(hints.getByRole("button", { name: / — 대화 창 크기 조절$/ })).toBeVisible();
+    await page.keyboard.type(
+      (await hints.getByLabel(titles[4]).getAttribute("data-action-hint-code")).toLowerCase(),
+    );
+    const body = board.locator("caffold-content-dialog .body");
+    await expect(body.locator("h3")).toHaveText(titles[4]);
+    await page.keyboard.press("Escape");
+    await expect(board.getByRole("dialog")).toHaveCount(0);
+
+    // A smaller card uncovers the card it no longer reaches.
+    await conversation.getByRole("button", { name: "대화 창 크기 조절" }).focus();
+    for (let step = 0; step < 3; step++) await page.keyboard.press("Shift+ArrowDown");
+    await expect.poll(async () => (await card.boundingBox()).height).toBe(320);
+    expect(await overlap(card, issue(2))).toBe("clear");
+    expect(await overlap(card, issue(5))).toBe("partly");
+    const resized = await enterActionHints(page);
+    await expect(resized.getByLabel(titles[2])).toBeVisible();
+    await expect(resized.getByLabel(titles[5])).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(resized).toBeHidden();
+
+    // Folded, only the round button covers the board.
+    await conversation.getByRole("button", { name: /대화 접기/ }).click();
+    await expect(card).toBeHidden();
+    const folded = await enterActionHints(page);
+    await expect(folded.getByLabel(titles[5])).toBeVisible();
+    await expect(folded.getByLabel(titles[8])).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(folded).toBeHidden();
+    const viewport = board.locator(".viewport");
+    const spot = await show.boundingBox();
+    const rect = await issue(8).boundingBox();
+    await viewport.evaluate((el, { x, y }) => el.scrollBy(x, y), {
+      x: rect.x - (spot.x - 120),
+      y: rect.y - (spot.y - 80),
+    });
+    await expect.poll(() => overlap(show, issue(8))).toBe("partly");
+    expect(await overlap(show, issue(5))).toBe("clear");
+    const button = await enterActionHints(page);
+    await expect(button.getByLabel(titles[5])).toBeVisible();
+    await captureReviewScreenshot(page, info, "folded-conversation-hints");
+    await expect(button.getByLabel(titles[8])).toHaveCount(0);
+    await expect(button.getByRole("button", { name: / — 대화 표시$/ })).toBeVisible();
+  },
+);
+
+// How much of `target` the box of `cover` lies over.
+async function overlap(cover, target) {
+  const [a, b] = await Promise.all([cover.boundingBox(), target.boundingBox()]);
+  const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const height = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  if (width <= 0 || height <= 0) return "clear";
+  return width >= b.width && height >= b.height ? "inside" : "partly";
+}
+
 test("a map with a distant card excludes the empty origin, then tracks a live expansion above it", {
   tag: "@server-changes"
 }, async ({ page }) => {

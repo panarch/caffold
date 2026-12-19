@@ -4,6 +4,7 @@ import {
   ACTION_HINT_ACTION,
   ActionHints,
   mergeActionHintScopes,
+  withActionHintOcclusionRoots,
 } from "#app/action-hints.js";
 import {
   type ActiveBot,
@@ -423,7 +424,10 @@ export class CaffoldBotDetail extends CaffoldElement {
       { mutationRoots: [this, this.renderRoot] },
       this.hints.scope(pull),
       this.header.value?.actionHintScope(pull),
-      this.board.value?.actionHintScope(pull),
+      withActionHintOcclusionRoots(
+        this.board.value?.actionHintScope(pull),
+        this.card.value?.actionHintOcclusionRoots() ?? [],
+      ),
       this.fileRoute ? this.files.value?.actionHintScope(scopeId) : null,
       this.card.value?.actionHintScope(pull),
       this.viewer.value?.actionHintScope(pull),
