@@ -8,7 +8,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 
-use super::{CreatedTaskResponse, commands::new_task_agent};
+use super::CreatedTaskResponse;
 use crate::agent::TurnOptions;
 use crate::app::error::{ApiError, ErrorBody};
 use crate::app::tasks::bots;
@@ -54,7 +54,10 @@ async fn create_owned(
     let cwd = state.task_runtime.working_directory(&managed).await?;
     state.fs.logical_path_for_absolute(FilePath::new(&cwd))?;
     let source_agent = state.task_runtime.agent_for(&managed).await?;
-    let target = new_task_agent(&state, Some(&request.provider), &cwd).await?;
+    let target = state
+        .task_runtime
+        .new_task_agent_by_name(Some(&request.provider), &cwd)
+        .await?;
     let prompt = handoff_prompt(&source, &cwd, target.driver().history_tool_reference());
     let created = state
         .lifecycle

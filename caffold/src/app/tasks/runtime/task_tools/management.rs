@@ -7,9 +7,9 @@ use crate::agent::driver::AgentInstallation;
 use crate::agent::task_management_tools::{
     AgentOptionsTarget, MembershipAction, TaskManagementCall, TaskTurnSelection,
 };
+use crate::agent::{NORMAL_SPEED, TurnOptions};
 use crate::app::error::ApiError;
-use crate::app::tasks::task_path;
-use crate::app::tasks::{board, bots};
+use crate::app::tasks::{board, bot_path, bots, task_path};
 use crate::app::tasks::{lifecycle::CreateTask, presence::active_record, runtime::TaskRuntime};
 use crate::fs::RootedFs;
 use crate::task_store::{
@@ -104,6 +104,40 @@ impl TaskRuntime {
                     runtime
                         .management_create(managed, section_id, title, provider, selection)
                         .await
+                })
+                .await
+                .map_err(|e| e.to_string())?
+            }
+            TaskManagementCall::CreateBot {
+                title_source,
+                provider,
+                selection,
+            } => {
+                let runtime = self.clone();
+                tokio::spawn(async move {
+                    let lifecycle = runtime
+                        .lifecycle
+                        .as_ref()
+                        .ok_or_else(|| internal("Task lifecycle unavailable."))?;
+                    let created = lifecycle
+                        .create_bot(
+                            &runtime,
+                            provider.as_deref(),
+                            title_source,
+                            TurnOptions {
+                                model: selection.model,
+                                effort: selection.effort,
+                                speed: selection.speed.unwrap_or_else(|| NORMAL_SPEED.into()),
+                                permission_mode: selection.permission_mode,
+                            },
+                        )
+                        .await?;
+                    Ok(json!({
+                        "botId": created.bot_id,
+                        "botPath": bot_path(&created.bot_id),
+                        "name": created.task.display_name,
+                        "agentSettings": agent_settings(&created.task),
+                    }))
                 })
                 .await
                 .map_err(|e| e.to_string())?
@@ -376,12 +410,11 @@ fn tool_error(error: ApiError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent::NORMAL_SPEED;
     use crate::agent::codex::{CodexThreadClient, MockCodexResponse};
     use crate::agent::driver::{ModelOption, REVIEWED_PERMISSION_MODE};
     use crate::app::decision_model::test_reviewer;
     use crate::app::tasks::test_support::{
-        manage_test_thread, task_state_with_codex_client, task_state_with_grok,
+        manage_test_thread, resumed_task, task_state_with_codex_client, task_state_with_grok,
         task_state_with_reviewer, task_thread_list,
     };
     use crate::task_store::RunBy;
@@ -895,6 +928,107 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<Value>(&unknown).unwrap()["code"],
             "unsupported_agent_option"
+        );
+    }
+
+    #[tokio::test]
+    async fn empty_bot_creation_uses_the_bot_defaults_and_the_providers_applied_settings() {
+        let root = tempfile::tempdir().unwrap();
+        let resumed = resumed_task("reviewer", root.path());
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok(
+                "thread/start",
+                json!({"thread":resumed["thread"],"model":"chosen-by-agent"}),
+            ),
+            MockCodexResponse::ok("thread/name/set", json!({})),
+            MockCodexResponse::ok("thread/inject_items", json!({})),
+            MockCodexResponse::ok("thread/resume", resumed),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        let caller = ManagedTask::new("caller", RunBy::Codex, None, Some("other".into()), None);
+        state
+            .task_store
+            .transaction(|tables| {
+                tables.insert_managed_task(&caller)?;
+                tables.insert_bot("pm", "caller")
+            })
+            .unwrap();
+
+        let result = state
+            .task_runtime
+            .execute_mcp_tool("caller", "create_bot", json!({}))
+            .await
+            .unwrap();
+        let created: Value = serde_json::from_str(&result).unwrap();
+        assert_eq!(created["name"], "Thread reviewer");
+        let settings = &created["agentSettings"];
+        assert_eq!(settings["provider"], "codex");
+        assert_eq!(settings["model"], "chosen-by-agent");
+        assert_eq!(settings["speed"], NORMAL_SPEED);
+        assert_ne!(settings["permissionMode"], REVIEWED_PERMISSION_MODE);
+        assert!(
+            client
+                .mock_requests()
+                .await
+                .iter()
+                .all(|(method, _)| method != "turn/start")
+        );
+    }
+
+    #[tokio::test]
+    async fn rejected_bot_settings_leave_only_the_callers_folder_and_registration() {
+        use uuid::Uuid;
+
+        let root = tempfile::tempdir().unwrap();
+        let state = task_state_with_codex_client(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+        )
+        .await;
+        let id = Uuid::now_v7().to_string();
+        let directory = state.lifecycle.new_bot_directory(&id).unwrap();
+        let mut caller = ManagedTask::new("caller", RunBy::Codex, None, None, None);
+        caller.codex_cwd = Some(directory.display().to_string());
+        let store = &state.task_store;
+        store
+            .transaction(|tables| {
+                tables.insert_managed_task(&caller)?;
+                tables.insert_bot(&id, "caller")
+            })
+            .unwrap();
+        state.task_runtime.claude().offer_models(vec![]).await;
+
+        let error = state
+            .task_runtime
+            .execute_mcp_tool(
+                "caller",
+                "create_bot",
+                json!({"provider":"claude","model":"missing"}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            serde_json::from_str::<Value>(&error).unwrap()["code"],
+            "unsupported_model"
+        );
+        assert!(directory.is_dir());
+        assert_eq!(
+            std::fs::read_dir(directory.parent().unwrap())
+                .unwrap()
+                .count(),
+            1
+        );
+        let registered = store.read(bots::registered).unwrap();
+        assert_eq!(registered.len(), 1);
+        assert_eq!(registered[0].0, id);
+        assert!(
+            state
+                .task_runtime
+                .claude()
+                .live_conversations()
+                .await
+                .is_empty()
         );
     }
 

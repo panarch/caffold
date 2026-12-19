@@ -1,14 +1,9 @@
-use super::{
-    TaskDetailResponse, commands::new_task_agent, normal_speed, store::task_store_api_error,
-};
+use super::{TaskDetailResponse, normal_speed, store::task_store_api_error};
 use crate::{
     agent::{AgentError, ThreadStatus, TurnOptions},
     app::{
         error::ApiError,
-        tasks::{
-            TaskState, board, bots, bots::ActiveBot, lifecycle::CreateTask,
-            presence::active_record, schedules,
-        },
+        tasks::{TaskState, board, bots, bots::ActiveBot, presence::active_record, schedules},
     },
     task_store::TaskStoreError,
 };
@@ -19,7 +14,6 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use uuid::Uuid;
 
 pub(super) fn routes() -> Router<TaskState> {
     Router::new()
@@ -64,44 +58,24 @@ async fn create(
     Json(input): Json<NewBot>,
 ) -> Result<Json<CreatedBot>, ApiError> {
     tokio::spawn(async move {
-        let bot_id = Uuid::now_v7().to_string();
-        let directory = state.lifecycle.new_bot_directory(&bot_id)?;
-        let cwd = directory.to_string_lossy().into_owned();
-        let created = async {
-            let agent = new_task_agent(&state, input.provider.as_deref(), &cwd).await?;
-            state
-                .lifecycle
-                .create_bot(
-                    bot_id,
-                    &agent,
-                    CreateTask {
-                        cwd,
-                        title_source: input.title_source,
-                        turn_options: TurnOptions {
-                            model: input.model,
-                            effort: input.effort,
-                            speed: input.speed,
-                            permission_mode: input.permission_mode,
-                        },
-                    },
-                )
-                .await
-                .map(|id| (id, agent))
-        }
-        .await;
-        let (id, agent) = match created {
-            Ok(id) => id,
-            Err(error) => {
-                if let Err(e) = std::fs::remove_dir_all(&directory) {
-                    eprintln!(
-                        "Failed to clean up new bot folder {}: {e}",
-                        directory.display()
-                    );
-                }
-                return Err(error);
-            }
-        };
-        let detail = state.detail.read(&agent, &id, None).await?;
+        let created = state
+            .lifecycle
+            .create_bot(
+                &state.task_runtime,
+                input.provider.as_deref(),
+                input.title_source,
+                TurnOptions {
+                    model: input.model,
+                    effort: input.effort,
+                    speed: input.speed,
+                    permission_mode: input.permission_mode,
+                },
+            )
+            .await?;
+        let detail = state
+            .detail
+            .read(&created.agent, &created.task.task_id, None)
+            .await?;
         Ok(Json(CreatedBot { detail }))
     })
     .await
@@ -332,9 +306,17 @@ mod tests {
     };
     use axum::{body::Body, http::HeaderMap};
     use serde_json::{Value, json};
+    use uuid::Uuid;
 
     #[tokio::test]
     async fn a_bot_keeps_its_own_id_and_folder_when_the_agent_reports_another() {
+        use crate::app::tasks::TaskRecord;
+        use axum::{
+            body::to_bytes,
+            http::{Request, StatusCode},
+        };
+        use tower::ServiceExt;
+
         let root = tempfile::tempdir().unwrap();
         let id = "test-bot";
         let thread = json!({"id":id,"preview":"check","status":{"type":"idle"},"cwd":root.path(),"createdAt":1.0,"updatedAt":1.0,"turns":[]});
@@ -351,9 +333,20 @@ mod tests {
             MockCodexResponse::ok("thread/delete", json!({})),
         ]);
         let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
-        let input = serde_json::from_value(json!({"titleSource":"Review releases"})).unwrap();
-        let created = create(State(state.clone()), Json(input)).await.unwrap().0;
-        let record = created.detail.task.unwrap();
+        let request = Request::post("/api/bots")
+            .header("content-type", "application/json")
+            .body(Body::from(r#"{"titleSource":"Review releases"}"#))
+            .unwrap();
+        let response = routes()
+            .with_state(state.clone())
+            .oneshot(request)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let created: Value = serde_json::from_slice(&body).unwrap();
+        let record: TaskRecord = serde_json::from_value(created["detail"]["task"].clone()).unwrap();
+        assert_eq!(record.title, "[REQ] Review releases");
         let bot_id = record.bot_id.unwrap();
         assert_ne!(bot_id, id);
         assert_eq!(record.task_id, id);

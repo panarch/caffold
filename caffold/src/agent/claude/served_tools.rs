@@ -311,7 +311,9 @@ mod tests {
         assert!(!tools.iter().any(|t| t["name"] == "archive_task"));
         assert!(!tools.iter().any(|t| t["name"] == "restore_task"));
         assert!(!tools.iter().any(|t| t["name"] == "subscribe_task"));
+        assert!(tools.iter().any(|t| t["name"] == "create_task"));
         for name in [
+            "create_bot",
             "create_schedule",
             "list_schedules",
             "cancel_schedule",
@@ -350,6 +352,8 @@ mod tests {
         assert!(tools.iter().any(|t| t["name"] == "restore_task"));
         assert!(tools.iter().any(|t| t["name"] == "subscribe_task"));
         for name in [
+            "create_task",
+            "create_bot",
             "create_schedule",
             "list_schedules",
             "cancel_schedule",
@@ -393,6 +397,26 @@ mod tests {
                 }
             );
         }
+    }
+
+    #[test]
+    fn only_a_bot_can_request_bot_creation_through_claude() {
+        let request = json!({"params":{"name":"create_bot","arguments":{}}});
+        let denied = tool_ask_for(ConversationRole::Task, &request, "t", &json!(1));
+        assert_eq!(denied.unwrap_err(), "Only bots can call create_bot.");
+
+        let ask = tool_ask_for(ConversationRole::Bot, &request, "b", &json!(2)).unwrap();
+        let AskedTool::ManageTask(call) = ask.asked else {
+            panic!("expected bot creation");
+        };
+        assert_eq!(
+            *call,
+            TaskManagementCall::CreateBot {
+                title_source: String::new(),
+                provider: None,
+                selection: Default::default(),
+            }
+        );
     }
 
     #[test]

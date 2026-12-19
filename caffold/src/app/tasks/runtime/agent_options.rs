@@ -71,6 +71,22 @@ impl TaskRuntime {
         self.new_task_agent(provider, cwd).await
     }
 
+    pub(in crate::app::tasks) async fn new_task_agent_by_name(
+        &self,
+        provider: Option<&str>,
+        cwd: &str,
+    ) -> Result<TaskAgent, ApiError> {
+        let name = provider
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or("codex");
+        let provider = TaskProvider::from_name(name).ok_or_else(|| ApiError::BadRequest {
+            code: "unsupported_provider",
+            message: "Caffold does not drive that agent.".into(),
+        })?;
+        self.new_task_agent(provider, cwd).await
+    }
+
     pub(in crate::app::tasks) async fn new_task_agent(
         &self,
         provider: TaskProvider,

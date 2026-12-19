@@ -273,7 +273,7 @@ mod tests {
     fn a_bot_only_discovers_its_own_self_tools_alongside_the_shared_ones() {
         let tasks = caffold_mcp_tools();
         let bots = bot_tools(&tasks);
-        assert_eq!(tasks.len() + 23, bots.len());
+        assert_eq!(tasks.len() + 24, bots.len());
         for name in ["get_board", "get_issues"] {
             assert_eq!(ConversationRole::Task.resolve(name).unwrap(), name);
             assert_eq!(ConversationRole::Bot.resolve(name).unwrap(), name);
@@ -287,6 +287,7 @@ mod tests {
             assert!(!required.contains(&json!("botId")));
         }
         for name in [
+            "create_bot",
             "list_closed_issues",
             "create_issues",
             "update_board",

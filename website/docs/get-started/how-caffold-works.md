@@ -56,6 +56,11 @@ For example, ask "Find the Task that checks CLI releases. Ask it what changed
 and have it report back here." You can also ask the Bot to start a Task in a
 project. Open **Tasks** to follow that work directly.
 
+You can ask a Bot to create another Bot. To give it work right away, include
+the first request. For example, “Create a Bot for release checks and ask it
+to find the Tasks tracking CLI updates.” Otherwise, open the new Bot in
+**Bots** when you're ready to send its first message.
+
 To keep following a Task, tell the Bot "Subscribe to the CLI release Task
 and let me know when it needs my attention." Caffold tells the Bot when a
 turn finishes or fails, even if you continue the work directly in the Task.
