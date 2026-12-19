@@ -80,6 +80,11 @@ pub(crate) enum TaskManagementCall {
         provider: Option<String>,
         selection: TaskTurnSelection,
     },
+    CreateBot {
+        title_source: String,
+        provider: Option<String>,
+        selection: TaskTurnSelection,
+    },
     SendTaskPrompt(TaskPrompt),
     NotifyUser {
         message: String,
@@ -107,6 +112,7 @@ enum Tool {
     GetTask,
     ListAgentOptions,
     CreateTask,
+    CreateBot,
     SendTaskPrompt,
     SendBotPrompt,
     NotifyUser,
@@ -205,6 +211,20 @@ const SPECS: &[Spec] = &[
 ];
 
 const BOT_SPECS: &[Spec] = &[
+    Spec {
+        tool: Tool::CreateBot,
+        name: "create_bot",
+        description: "Create an empty Caffold bot in its own folder. Optional titleSource supplies a temporary name preview. The provider defaults to Codex. Use the returned botId with send_bot_prompt to send the first request, including any exact name to keep.",
+        required: &[],
+        optional: &[
+            "titleSource",
+            "provider",
+            "model",
+            "effort",
+            "speed",
+            "permissionMode",
+        ],
+    },
     Spec {
         tool: Tool::CreateSchedule,
         name: "create_schedule",
@@ -453,6 +473,11 @@ impl Spec {
                 provider: field("provider"),
                 selection: selection(),
             },
+            Tool::CreateBot => TaskManagementCall::CreateBot {
+                title_source: field("titleSource").unwrap_or_default(),
+                provider: field("provider"),
+                selection: selection(),
+            },
             Tool::SendTaskPrompt | Tool::SendBotPrompt => {
                 TaskManagementCall::SendTaskPrompt(TaskPrompt {
                     target: if matches!(self.tool, Tool::SendBotPrompt) {
@@ -485,6 +510,23 @@ impl Spec {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bot_creation_rejects_messages_placement_and_identity_arguments() {
+        for key in [
+            "prompt",
+            "replyTo",
+            "sectionId",
+            "cwd",
+            "botId",
+            "fromBotId",
+        ] {
+            let error = task_management_call("create_bot", &json!({(key):"value"}))
+                .unwrap()
+                .unwrap_err();
+            assert_eq!(error, format!("create_bot does not accept {key}."));
+        }
+    }
 
     #[test]
     fn schedule_arguments_are_strict_and_preserve_the_prompt() {

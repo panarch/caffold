@@ -20,9 +20,9 @@ use crate::app::tasks::task_activity_ms;
 
 use crate::app::tasks::{ApprovalResolveError, TaskAgent, TaskDetailResponse, TaskState};
 use crate::fs::MAX_IMAGE_BYTES;
+use crate::task_store::RecentPrompt;
 #[cfg(test)]
 use crate::task_store::{ManagedWorktree, ManagedWorktreeState, RunBy};
-use crate::task_store::{RecentPrompt, TaskProvider};
 #[cfg(test)]
 use crate::{app::tasks::TaskRecord, task_store::ManagedTask};
 use axum::Json;
@@ -47,7 +47,10 @@ async fn create_task_owned(
     request: CreateTaskRequest,
 ) -> Result<Json<CreatedTaskResponse>, ApiError> {
     let cwd = task_cwd(&state, request.cwd.as_deref())?;
-    let agent = new_task_agent(&state, request.provider.as_deref(), &cwd).await?;
+    let agent = state
+        .task_runtime
+        .new_task_agent_by_name(request.provider.as_deref(), &cwd)
+        .await?;
     let turn_options = TurnOptions {
         model: request.model,
         effort: request.effort,
@@ -324,33 +327,6 @@ pub(super) async fn require_codex_thread_connection(
     state: &TaskState,
 ) -> Result<CodexConnection, CodexThreadError> {
     state.detail.connection().await
-}
-
-/// The agent a Task about to be created will belong to.
-///
-/// Every other route reads the agent off the Task. This one has no Task yet, so
-/// the choice comes from the model that was picked: the list a person chose
-/// from said which agent each model belongs to, and that choice is carried back
-/// here rather than guessed at from the model's name.
-pub(super) async fn new_task_agent(
-    state: &TaskState,
-    provider: Option<&str>,
-    cwd: &str,
-) -> Result<TaskAgent, ApiError> {
-    let provider = provider
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .unwrap_or("codex");
-    state
-        .task_runtime
-        .new_task_agent(
-            TaskProvider::from_name(provider).ok_or_else(|| ApiError::BadRequest {
-                code: "unsupported_provider",
-                message: "Caffold does not drive that agent.".into(),
-            })?,
-            cwd,
-        )
-        .await
 }
 
 /// Tell the runtime a connection failed, when the agent has one to lose.
@@ -4651,7 +4627,6 @@ mod claude_tests {
     use crate::task_store::{ManagedTask, RunBy};
 
     use super::http_calls::{call, post};
-    use super::new_task_agent;
 
     const SESSION: &str = "claude-thread-1";
     const WAIT: Duration = Duration::from_secs(5);
@@ -4669,7 +4644,9 @@ mod claude_tests {
 
         claude.run_new_tasks_under(&settings).await;
         assert_eq!(
-            new_task_agent(&state, Some("claude"), &cwd)
+            state
+                .task_runtime
+                .new_task_agent_by_name(Some("claude"), &cwd)
                 .await
                 .unwrap()
                 .run_by(&cwd),

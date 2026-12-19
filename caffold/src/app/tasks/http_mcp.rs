@@ -2275,7 +2275,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_regular_session_cannot_discover_or_call_archive_and_restore() {
+    async fn a_regular_session_cannot_discover_or_call_bot_only_tools() {
         let root = tempfile::tempdir().unwrap();
         let client = CodexThreadClient::mock(vec![]);
         let state =
@@ -2288,6 +2288,10 @@ mod tests {
         let list = json!({"jsonrpc":"2.0","id":1,"method":"tools/list"});
         let result = response_json(bound_request(&host, &session, list).await).await;
         let tools = result["result"]["tools"].as_array().unwrap();
+        assert!(tools.iter().any(|tool| tool["name"] == "create_task"));
+        assert!(!tools.iter().any(|tool| tool["name"] == "create_bot"));
+        let denied = call_bound_tool(&host, &session, 6, "create_bot", json!({})).await;
+        assert_eq!(denied.unwrap_err(), "Only bots can call create_bot.");
         assert!(!tools.iter().any(|tool| tool["name"] == "archive_task"));
         assert!(!tools.iter().any(|tool| tool["name"] == "restore_task"));
         let tasks = tools
@@ -2350,6 +2354,170 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn both_tasks_and_bots_can_create_empty_tasks_in_a_section() {
+        use crate::app::tasks::test_support::task_state_with_agents;
+
+        let root = tempfile::tempdir().unwrap();
+        let (state, runner) = task_state_with_agents(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+        )
+        .await;
+        state
+            .task_store
+            .transaction(|tables| {
+                tables.insert_managed_section_at_top("project", "")?;
+                for id in ["task", "coordinator"] {
+                    tables.insert_managed_task(&ManagedTask::new(
+                        id,
+                        RunBy::Codex,
+                        None,
+                        None,
+                        None,
+                    ))?;
+                }
+                tables.insert_bot("pm", "coordinator")
+            })
+            .unwrap();
+        let host = memory_host("http://127.0.0.1:5177".into());
+        host.bindings.bots.register("coordinator");
+        host.attach_runtime(state.task_runtime);
+
+        for caller in ["task", "coordinator"] {
+            let session = bind_thread(&host, caller).await;
+            let created = call_bound_tool(
+                &host,
+                &session,
+                1,
+                "create_task",
+                json!({"sectionId":"project","provider":"claude","title":"Review CLI"}),
+            )
+            .await
+            .unwrap();
+            let id = created["taskId"].as_str().unwrap();
+            assert_eq!(created["sectionId"], "project");
+            assert_eq!(created["taskPath"], format!("/tasks/{id}"));
+            assert!(runner.prompts(id).await.is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn a_bot_creates_an_empty_bot_then_sends_its_first_request_by_bot_id() {
+        use crate::agent::driver::{ModelOption, REVIEWED_PERMISSION_MODE, SpeedOption};
+        use crate::app::decision_model::test_reviewer;
+        use crate::app::tasks::{bots, test_support::task_state_with_reviewer};
+
+        let root = tempfile::tempdir().unwrap();
+        let reviewer = test_reviewer(root.path(), "http://127.0.0.1:1".into(), "test-key", "");
+        let (state, runner) = task_state_with_reviewer(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+            Some(reviewer),
+        )
+        .await;
+        let store = &state.task_store;
+        store
+            .transaction(|tables| {
+                let mut caller = ManagedTask::new("caller", RunBy::Codex, None, None, None);
+                caller.codex_cwd = Some(root.path().display().to_string());
+                tables.insert_managed_task(&caller)?;
+                tables.insert_bot("pm", "caller")
+            })
+            .unwrap();
+        state
+            .task_runtime
+            .claude()
+            .offer_models(vec![ModelOption {
+                model: "opus".into(),
+                display_name: "Opus".into(),
+                description: None,
+                is_default: true,
+                default_effort: Some("high".into()),
+                efforts: vec!["high".into(), "xhigh".into()],
+                speeds: vec![SpeedOption {
+                    id: "fast".into(),
+                    name: "Fast".into(),
+                    description: None,
+                }],
+                supports_auto_mode: true,
+            }])
+            .await;
+        let host = memory_host("http://127.0.0.1:5177".into());
+        host.bindings.bots.register("caller");
+        host.attach_runtime(state.task_runtime);
+        let session = bind_thread(&host, "caller").await;
+        let list = json!({"jsonrpc":"2.0","id":1,"method":"tools/list"});
+        let result = response_json(bound_request(&host, &session, list).await).await;
+        let tools = result["result"]["tools"].as_array().unwrap();
+        assert!(tools.iter().any(|tool| tool["name"] == "create_task"));
+        let create = tools
+            .iter()
+            .find(|tool| tool["name"] == "create_bot")
+            .unwrap();
+        let schema = &create["inputSchema"];
+        assert_eq!(schema["required"], json!([]));
+        assert_eq!(schema["additionalProperties"], false);
+        assert!(schema["properties"].get("prompt").is_none());
+        let settings = json!({
+            "provider": "claude", "model": "opus", "effort": "xhigh",
+            "speed": "fast", "permissionMode": REVIEWED_PERMISSION_MODE,
+        });
+        let mut arguments = settings.clone();
+        arguments["titleSource"] = json!("Review\n  releases");
+        for key in arguments.as_object().unwrap().keys() {
+            assert_eq!(schema["properties"][key]["type"], "string");
+        }
+
+        let call = |id, name, args| call_bound_tool(&host, &session, id, name, args);
+        let created = call(2, "create_bot", arguments).await.unwrap();
+        let id = created["botId"].as_str().unwrap();
+        let task_id = bots::task_id(store, id).await.unwrap();
+        assert_ne!(id, task_id);
+        let saved = store.get(&task_id).unwrap().unwrap();
+        assert!(state.lifecycle.bot_directory(id, &saved).unwrap().is_dir());
+        assert!(runner.prompts(&task_id).await.is_empty());
+        assert_eq!(
+            created,
+            json!({
+                "botId": id, "botPath": format!("/bots/{id}"),
+                "name": "[REQ] Review releases", "agentSettings": settings,
+            })
+        );
+        let listed = call(3, "list_bots", json!({"query":"releases"}))
+            .await
+            .unwrap();
+        assert_eq!(
+            listed["bots"],
+            json!([{
+                "botId": id, "botPath": created["botPath"], "name": created["name"]
+            }])
+        );
+
+        let sent = call(
+            4,
+            "send_bot_prompt",
+            json!({"botId":id,"prompt":"Check the release."}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(sent["fromBotId"], "pm");
+        assert_eq!(sent["botId"], id);
+        assert_eq!(sent["steered"], false);
+        assert_eq!(
+            sent["appliedSettings"]["permissionMode"],
+            REVIEWED_PERMISSION_MODE
+        );
+        let prompts = runner.prompts(&task_id).await;
+        assert_eq!(prompts.len(), 1);
+        assert!(
+            prompts[0]["message"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .ends_with("Check the release.")
+        );
+    }
+
+    #[tokio::test]
     async fn a_regular_session_reads_a_named_board_but_cannot_change_it() {
         use crate::task_store::{BotIssue, IssuePlacement};
 
@@ -2382,7 +2550,7 @@ mod tests {
         let host = memory_host("http://127.0.0.1:5177".into());
         host.attach_runtime(state.task_runtime);
         let session = bind_thread(&host, "caller").await;
-        let call = |id, name, args| call_board_tool(&host, &session, id, name, args);
+        let call = |id, name, args| call_bound_tool(&host, &session, id, name, args);
 
         let list = json!({"jsonrpc":"2.0","id":1,"method":"tools/list"});
         let result = response_json(bound_request(&host, &session, list).await).await;
@@ -2453,7 +2621,7 @@ mod tests {
         host.bindings.bots.register("pm");
         host.attach_runtime(state.task_runtime);
         let session = bind_thread(&host, "pm").await;
-        let call = |id, name, args| call_board_tool(&host, &session, id, name, args);
+        let call = |id, name, args| call_bound_tool(&host, &session, id, name, args);
 
         let labels = call(
             1,
@@ -2500,7 +2668,7 @@ mod tests {
         assert_eq!(after["labelSections"][0], updated["labelSections"][0]);
     }
 
-    async fn call_board_tool(
+    async fn call_bound_tool(
         host: &HttpMcpHost<CodexMcpBindings>,
         session: &TestSession,
         id: u64,
@@ -2544,7 +2712,7 @@ mod tests {
         let result = response_json(bound_request(&host, &session, list).await).await;
         let tools = result["result"]["tools"].as_array().unwrap();
         let call = async |id, name: &str, args| {
-            call_board_tool(&host, &session, id, name, args)
+            call_bound_tool(&host, &session, id, name, args)
                 .await
                 .unwrap()
         };

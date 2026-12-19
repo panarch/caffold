@@ -16,7 +16,7 @@ use crate::{
 };
 
 use super::{
-    TaskAgent, TaskRecord,
+    TaskAgent, TaskRecord, TaskRuntime,
     active_list::ActiveTask,
     events::now_ms,
     live::TaskListEvents,
@@ -48,6 +48,12 @@ pub(in crate::app::tasks) struct CreatedTask {
     pub(in crate::app::tasks) active_task: ActiveTask,
     pub(in crate::app::tasks) placement: ActiveTaskTopPlacement,
     _request: RequestLease,
+}
+
+pub(super) struct CreatedBot {
+    pub(super) bot_id: String,
+    pub(super) task: ManagedTask,
+    pub(super) agent: TaskAgent,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -257,10 +263,51 @@ impl TaskLifecycle {
 
     pub(super) async fn create_bot(
         &self,
+        runtime: &TaskRuntime,
+        provider: Option<&str>,
+        title_source: String,
+        turn_options: TurnOptions,
+    ) -> Result<CreatedBot, ApiError> {
+        let bot_id = Uuid::now_v7().to_string();
+        let directory = self.new_bot_directory(&bot_id)?;
+        let cwd = directory.to_string_lossy().into_owned();
+        let created = async {
+            let agent = runtime.new_task_agent_by_name(provider, &cwd).await?;
+            let task = self
+                .claim_bot(
+                    bot_id.clone(),
+                    &agent,
+                    CreateTask {
+                        cwd,
+                        title_source,
+                        turn_options,
+                    },
+                )
+                .await?;
+            Ok(CreatedBot {
+                bot_id,
+                task,
+                agent,
+            })
+        }
+        .await;
+        if created.is_err()
+            && let Err(error) = std::fs::remove_dir_all(&directory)
+        {
+            eprintln!(
+                "Failed to clean up new bot folder {}: {error}",
+                directory.display()
+            );
+        }
+        created
+    }
+
+    async fn claim_bot(
+        &self,
         bot_id: String,
         agent: &TaskAgent,
         request: CreateTask,
-    ) -> Result<String, ApiError> {
+    ) -> Result<ManagedTask, ApiError> {
         let cwd = request.cwd.clone();
         let mut opened = self.open_conversation(agent, request, Opening::Bot).await?;
         let task = &mut opened.managed;
@@ -272,7 +319,6 @@ impl TaskLifecycle {
         }
         let store = self.store.clone();
         let row = task.clone();
-        let id = task.task_id.clone();
         let result = tokio::task::spawn_blocking(move || {
             store.transaction(|tables| {
                 tables.insert_managed_task(&row)?;
@@ -283,12 +329,15 @@ impl TaskLifecycle {
         .map_err(|e| ApiError::Internal(e.to_string()))?
         .map_err(|e| ApiError::Internal(e.to_string()));
         if let Err(error) = result {
-            agent.driver().discard_unclaimed_conversation(&id).await;
+            agent
+                .driver()
+                .discard_unclaimed_conversation(&task.task_id)
+                .await;
             return Err(error);
         }
         self.register_conversation(agent, &opened).await;
         self.list_events.refresh_bots();
-        Ok(id)
+        Ok(opened.managed)
     }
 
     async fn open_conversation(
@@ -961,6 +1010,57 @@ mod tests {
         let conversation = Conversation::from(&thread);
         let resolved = resolve_conversation_cwd(&lifecycle.fs, &conversation);
         task_record_from_conversation(&conversation, &[], resolved.as_ref())
+    }
+
+    #[tokio::test]
+    async fn failed_bot_registration_releases_the_open_conversation_and_its_folder() {
+        use crate::agent::codex::{CodexThreadClient, MockCodexResponse};
+        use crate::app::tasks::{
+            bots,
+            test_support::{resumed_task, task_state_with_codex_client},
+        };
+        use serde_json::json;
+
+        let root = tempfile::tempdir().unwrap();
+        let id = "archived";
+        let resumed = resumed_task(id, root.path());
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/start", json!({"thread":resumed["thread"]})),
+            MockCodexResponse::ok("thread/name/set", json!({})),
+            MockCodexResponse::ok("thread/inject_items", json!({})),
+            MockCodexResponse::ok("thread/resume", resumed),
+            MockCodexResponse::ok_for("thread/archive", json!({"threadId":id}), json!({})),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        let store = &state.task_store;
+        store
+            .claim(ManagedTask::new(id, RunBy::Codex, None, None, None), 1)
+            .unwrap();
+        store.archive(id, 2).unwrap().unwrap();
+
+        let result = state
+            .lifecycle
+            .create_bot(
+                &state.task_runtime,
+                None,
+                String::new(),
+                TurnOptions::default(),
+            )
+            .await;
+        assert!(matches!(result, Err(ApiError::Internal(_))));
+        assert!(store.get_archived(id).unwrap().is_some());
+        assert!(store.read(bots::registered).unwrap().is_empty());
+        assert_eq!(
+            std::fs::read_dir(&state.lifecycle.bot_root)
+                .unwrap()
+                .count(),
+            0
+        );
+        assert_eq!(
+            client.mock_requests().await.last().unwrap().0,
+            "thread/archive"
+        );
     }
 
     #[tokio::test]
