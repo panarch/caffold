@@ -159,7 +159,7 @@ export class CaffoldBotsPage extends CaffoldElement {
   }
 
   editingEscapeTarget(editable: Element | null) {
-    return this.detail.value?.editingEscapeTarget(editable) ?? this;
+    return this.detail.value?.editingEscapeTarget(editable) ?? null;
   }
 
   override render() {

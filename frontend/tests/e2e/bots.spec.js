@@ -1571,6 +1571,77 @@ test("a draft belongs to its bot after switching workspace tabs", { tag: "@serve
   await expect(draft).toHaveValue("Check the compatibility notes");
 });
 
+test("Escape leaves the Bot composer with its draft once the command menu and composition let go", { tag: ["@server-steady", "@webkit"] }, async ({ page }) => {
+  const withCommands = {
+    ...detail,
+    commands: [{ name: "compact", description: "Free up context", argumentHint: null }],
+  };
+  await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
+    route.fulfill({ json: withCommands }),
+  );
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, withCommands);
+  const prompt = page.locator('caffold-bot-detail textarea[name="prompt"]:visible');
+  const menu = page.locator("caffold-bot-detail caffold-command-menu");
+  const surface = page.locator(".task-workspace-surface");
+
+  await prompt.focus();
+  await page.keyboard.press("Escape");
+  await expect(surface).toBeFocused();
+  await expect(prompt).toHaveValue("");
+
+  await prompt.focus();
+  await page.keyboard.type("Check the f");
+  await expect(prompt).toHaveValue("Check the f");
+  await page.keyboard.press("Escape");
+  await expect(surface).toBeFocused();
+  await expect(prompt).toHaveValue("Check the f");
+
+  await prompt.fill("/c");
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(prompt).toBeFocused();
+
+  await prompt.evaluate((textarea) => {
+    textarea.dispatchEvent(new CompositionEvent("compositionstart", {
+      bubbles: true,
+      composed: true,
+      data: "ㅎ",
+    }));
+    textarea.dispatchEvent(new KeyboardEvent("keydown", {
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+      code: "Escape",
+      isComposing: true,
+      key: "Escape",
+    }));
+  });
+  await expect(prompt).toBeFocused();
+  await prompt.evaluate((textarea) => {
+    textarea.dispatchEvent(new CompositionEvent("compositionend", {
+      bubbles: true,
+      composed: true,
+      data: "ㅎ",
+    }));
+  });
+  await page.keyboard.press("Escape");
+  await expect(surface).toBeFocused();
+  await expect(prompt).toHaveValue("/c");
+  await expect(page).toHaveURL(`/bots/${botId}`);
+});
+
+test("Escape leaves the new Bot composer with its draft", { tag: "@server-steady" }, async ({ page }) => {
+  await page.goto("/bots/new");
+  const prompt = page.locator('caffold-bot-new textarea[name="prompt"]');
+  await prompt.fill("Track Antigravity releases");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".task-workspace-surface")).toBeFocused();
+  await expect(prompt).toHaveValue("Track Antigravity releases");
+  await expect(page).toHaveURL("/bots/new");
+});
+
 test("a bot browser removes just the accepted input request and stays with the bot", { tag: "@server-changes" }, async ({ page }) => {
   const id = "3f9c2a71-5b0e-4d8a-9c41-7e2b6d0f18a3";
   const origin = "https://releases.example";

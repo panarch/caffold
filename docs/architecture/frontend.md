@@ -1111,11 +1111,12 @@ Composition and unregistered modal or popover owners keep their own key and
 Escape ownership.
 
 Task Workspace gives a Task or Settings editable the detail pane as its Editing
-escape destination, except a field in Detail's open floating conversation, which
-leaves editing for the card's header, and a terminal's input: `Escape` there
-belongs to the program in the terminal. Tasks answers whether an element is that
-input through Detail and the terminal screen rather than by inspecting their
-DOM.
+escape destination and any other editable, a Bot's Composer included, the
+workspace surface. A field in an open floating conversation leaves editing for
+the card's header instead, and a terminal's input has no destination: `Escape`
+there belongs to the program in the terminal. Tasks answers whether an element
+is that input through Detail and the terminal screen rather than by inspecting
+their DOM.
 
 An editable inside a registered modal may publish one exact same-modal Editing
 escape destination. A non-composing `Escape` received by the coordinator ends
