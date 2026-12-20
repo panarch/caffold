@@ -1694,7 +1694,7 @@ test("a board retry preserves the last graph and ignores the previous channel", 
 });
 
 test(
-  "the minimap and its pressed button start on Back's edge and leave a toolbar gap before the count",
+  "the minimap and its pressed button start on Back's edge in either reading direction and leave a toolbar gap before the count",
   { tag: "@all-viewports" },
   async ({ page }, info) => {
     // Keep Back above the board for both mouse and touch layouts.
@@ -1729,6 +1729,16 @@ test(
     await expect(map).toHaveCount(0);
     expect(await toggle.evaluate(face)).toEqual(pressed);
     expect(await count.boundingBox()).toEqual(before);
+
+    await toggle.click();
+    await expect(map.locator(".view")).toBeVisible();
+    await setPageDisplayLocale(page, "ar");
+    const mirrored = await board.getByRole("button", { name: "الخريطة المصغّرة" }).evaluate(face);
+    const icon = await back.locator("svg").boundingBox();
+    const end = phone ? icon.x + icon.width : (await back.evaluate(face)).right;
+    expect(mirrored.right).toBeCloseTo(end, 1);
+    const frame = await map.boundingBox();
+    expect(frame.x + frame.width).toBeCloseTo(end, 1);
   },
 );
 
