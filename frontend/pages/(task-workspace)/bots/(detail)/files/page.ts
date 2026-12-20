@@ -88,34 +88,35 @@ export class CaffoldBotFiles extends CaffoldElement {
 
   override render() {
     return html`
-      <caffold-split-view
-        ${drawn(this.split)}
-        class="file-panes"
-        storage-key="caffold:pane-width:bot-files"
-        collapsed-storage-key="caffold:pane-collapsed:bot-files"
-        resizer-label=${message(copy.resizePane)}
-        .paneName=${copy.files}
-        start-min="220" end-min="360"
-      >
-        <caffold-file-list slot="list" tabindex="-1" ${drawn(this.list)}
-          @caffold:file-list-folders=${this.syncWatches}
-          @caffold:open-file=${this.openFile}
-          @caffold:refresh-file-list=${this.refresh}
+      <div class="file-panes">
+        <caffold-split-view
+          ${drawn(this.split)}
+          storage-key="caffold:pane-width:bot-files"
+          collapsed-storage-key="caffold:pane-collapsed:bot-files"
+          resizer-label=${message(copy.resizePane)}
+          .paneName=${copy.files}
+          start-min="220" end-min="360"
         >
-          ${
-            this.failed
-              ? html`<button slot="header-end" type="button" class="tool"
-                    ${this.hints.button({ id: "retry", label: message(copy.retry), action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })}
-                    title=${message(copy.retry)} aria-label=${message(copy.retry)} @click=${this.refresh}
-                  >${inlineIcon("RefreshCw", "", "icon")}</button>`
-              : nothing
-          }
-        </caffold-file-list>
-        <caffold-review-file-viewer slot="detail" compact-chrome ${drawn(this.viewer)}
-          @caffold:close-file-viewer=${this.back}
-          @caffold:file-viewer-change-intent=${this.changeView}
-        ></caffold-review-file-viewer>
-      </caffold-split-view>`;
+          <caffold-file-list slot="list" tabindex="-1" ${drawn(this.list)}
+            @caffold:file-list-folders=${this.syncWatches}
+            @caffold:open-file=${this.openFile}
+            @caffold:refresh-file-list=${this.refresh}
+          >
+            ${
+              this.failed
+                ? html`<button slot="header-end" type="button" class="tool"
+                      ${this.hints.button({ id: "retry", label: message(copy.retry), action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })}
+                      title=${message(copy.retry)} aria-label=${message(copy.retry)} @click=${this.refresh}
+                    >${inlineIcon("RefreshCw", "", "icon")}</button>`
+                : nothing
+            }
+          </caffold-file-list>
+          <caffold-review-file-viewer slot="detail" compact-chrome ${drawn(this.viewer)}
+            @caffold:close-file-viewer=${this.back}
+            @caffold:file-viewer-change-intent=${this.changeView}
+          ></caffold-review-file-viewer>
+        </caffold-split-view>
+      </div>`;
   }
 
   override firstUpdated() {

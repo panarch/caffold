@@ -2516,6 +2516,64 @@ test("keeps a phone's Task header and GitHub row over an open PR file, its headi
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}/github/pulls/1983/files`);
 });
 
+test("heads PR Files' list and an open file as tall as Git's headings, their controls inside", { tag: "@all-viewports" }, async ({
+  page,
+}, testInfo) => {
+  await installLinkedWorktreeGithubFixture(page);
+  await page.route(/\/api\/git\/log(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      repository: { rootPath: WORKTREE_ROOT, branch: "query-plan-limit-offset", dirty: false },
+      commits: [],
+      page: 1,
+      perPage: 50,
+      totalCommits: 0,
+      totalPages: 1,
+      hasPrevious: false,
+      hasNext: false,
+    },
+  }));
+  // A heading's height and the controls in its row that run past its top or
+  // bottom.
+  const heading = (header, row) => header.evaluate((element, row) => {
+    const bounds = element.getBoundingClientRect();
+    const outside = [...element.querySelector(row).children]
+      .filter((control) => control.getClientRects().length > 0)
+      .filter((control) => {
+        const box = control.getBoundingClientRect();
+        return box.top < bounds.top - 0.5 || box.bottom > bounds.bottom + 0.5;
+      })
+      .map((control) => control.className);
+    return { height: bounds.height, outside };
+  }, row);
+
+  await page.goto(`/tasks/${THREAD_ID}/git/log`);
+  const logHeading = page.locator("caffold-git-log-list-page .log-list-panel > header");
+  await expect(logHeading).toBeVisible();
+  const level = { height: (await logHeading.boundingBox()).height, outside: [] };
+
+  const filesUrl = `/tasks/${THREAD_ID}/github/pulls/1983/files`;
+  const files = page.locator("caffold-github-pull-files-page");
+  const listHeading = files.locator("caffold-github-pull-files-tree .github-pull-files-panel > header");
+  const fileRow = files.locator(`button[data-file-tree-path="${PULL_FILE_PATH}"]`);
+  await page.goto(filesUrl);
+  await expect(fileRow).toBeVisible();
+  expect(await heading(listHeading, ".github-pull-files-title-row")).toEqual(level);
+
+  await fileRow.click();
+  await expect(page.locator("caffold-diff-viewer")).toContainText("new Task-owned review");
+  const fileHeading = files.locator("caffold-review-file-viewer .viewer-panel > header");
+  expect(await heading(fileHeading, ".viewer-title-row")).toEqual(level);
+
+  if (testInfo.project.name === "phone") {
+    await files.getByRole("button", { name: "Back to PR files" }).click();
+  } else {
+    await page.goBack();
+  }
+  await expect(page).toHaveURL(filesUrl);
+  await expect(fileRow).toBeVisible();
+  expect(await heading(listHeading, ".github-pull-files-title-row")).toEqual(level);
+});
+
 test("collapses the PR file tree from the corner toggle only while a diff is open", { tag: "@desktop" }, async ({
   page,
 }) => {

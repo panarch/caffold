@@ -429,6 +429,9 @@ the boundary. Use these rules when reviewing CSS:
 - A container that components drawn inside a root query is named on an
   element in that root, not on `:host`: WebKit hides a host's container name
   from those components' roots.
+- A shared style's target hosts no shadow root of its own: WebKit matches no
+  `@scope` rule of a shadow root against a shadow host. To apply one to a
+  component, wrap the component in a plain element and target that.
 - Shared styles live directly under a `component-styles/` directory, and a
   component declares its own use of them. Shared CSS must not name feature
   consumers, and registration must not discover targets by scanning the DOM.

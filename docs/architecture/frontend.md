@@ -2651,9 +2651,9 @@ carries the commit's hash and subject, after Back to log at 900px and wider
 where no workspace Back stands above it, and Log's carries the branch, its
 commit count, the Fetch relationship, and Fetch. A moved ref
 rereads the open mode, so neither Compare nor a commit offers a Refresh.
-Detail gives Integrated Review's and Git's slots one heading height,
-`--review-header-height`, a compact touch target with room above and below it
-only where a pointer aims. Git's file viewers draw the compact chrome
+Detail gives Integrated Review's, Git's, and GitHub's slots one heading
+height, `--review-header-height`, a compact touch target with room above and
+below it only where a pointer aims. Git's file viewers draw the compact chrome
 Integrated Review's does, and every list and file heading ends its last
 control at the workspace's edge inset, as the Detail header does. On a phone,
 where compact buttons draw no square, the workspace publishes

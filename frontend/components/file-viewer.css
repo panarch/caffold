@@ -52,16 +52,12 @@
   container: file-viewer-header / inline-size;
 }
 
+/* The heading's height already holds any room above and below its controls. */
 .viewer-panel > header {
   box-sizing: border-box;
   height: var(--review-header-height, 2.625rem);
   min-height: 0;
   overflow: hidden;
-  padding-top: 0.25rem;
-  padding-bottom: 0.25rem;
-}
-
-:host([compact-chrome]) .viewer-panel > header {
   padding-top: 0;
   padding-bottom: 0;
 }
