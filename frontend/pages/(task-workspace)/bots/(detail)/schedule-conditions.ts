@@ -1,4 +1,4 @@
-import type { BotSchedule, ScheduleWeekday } from "#app/api.js";
+import type { BotSchedule, ScheduleDetail, ScheduleWeekday } from "#app/api.js";
 import { displayLocale, isolateText, message } from "#app/localization.js";
 import { copy } from "./schedule-conditions.locale.js";
 
@@ -17,7 +17,7 @@ export type Condition = [string, string];
 // Values come from the server's interpretation of the original rule, never
 // from guessing the interval between the current time and the next run.
 export function conditions(
-  schedule: BotSchedule & { nextRunAt?: string },
+  schedule: (BotSchedule & { nextRunAt?: string | null }) | ScheduleDetail,
   compact: boolean,
   now = new Date(),
   localZone = browserZone(),
@@ -37,6 +37,16 @@ export function conditions(
   const rows: Condition[] = [];
   const add = (key: keyof typeof copy, value: string) =>
     rows.push([message(copy[key]), value]);
+
+  if (!compact && "active" in schedule) {
+    const status = schedule.active
+      ? copy.active
+      : schedule.nextScheduleId
+        ? copy.replaced
+        : copy.ended;
+    add("status", message(status));
+  }
+
   if (!compact) add("start", fullTime(`${startLocal}:00Z`, "UTC"));
   if (!r) add("frequency", message(copy.once));
   else {
@@ -158,6 +168,26 @@ export function conditions(
         : fullTime(nextRunAt, timeZone),
     );
   return rows;
+}
+
+export function versions(schedule: ScheduleDetail) {
+  const links = [];
+
+  if (schedule.previousScheduleId)
+    links.push({
+      id: schedule.previousScheduleId,
+      label: message(copy.previousVersion),
+      icon: "ArrowDownLeft",
+    });
+
+  if (schedule.nextScheduleId)
+    links.push({
+      id: schedule.nextScheduleId,
+      label: message(copy.nextVersion),
+      icon: "ArrowUpRight",
+    });
+
+  return links;
 }
 
 function browserZone() {

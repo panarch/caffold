@@ -49,6 +49,7 @@ pub(crate) enum ScheduleCall {
         rrule: Option<String>,
     },
     Cancel(String),
+    Read(String),
     List,
     Runs(Option<String>),
 }
@@ -105,6 +106,7 @@ enum Tool {
     ReplaceSchedule,
     CancelSchedule,
     ListSchedules,
+    ReadSchedule,
     ListScheduleRuns,
     ListSections,
     ListTasks,
@@ -235,14 +237,21 @@ const BOT_SPECS: &[Spec] = &[
     Spec {
         tool: Tool::ListSchedules,
         name: "list_schedules",
-        description: "List all remaining schedules for this bot including overdue prompts and their original timing.",
+        description: "List remaining schedules for this bot including overdue runs and their original timing. Use read_schedule for the prompt.",
         required: &[],
+        optional: &[],
+    },
+    Spec {
+        tool: Tool::ReadSchedule,
+        name: "read_schedule",
+        description: "Read one schedule for this bot, including ended schedules. Returns the full prompt, timing, active flag and previousScheduleId and nextScheduleId for adjacent replacements when known.",
+        required: &["scheduleId"],
         optional: &[],
     },
     Spec {
         tool: Tool::ReplaceSchedule,
         name: "replace_schedule",
-        description: "Replace a remaining schedule with a new ID. Omit both time fields to keep its remaining runs. Supply dtstart alone to change to one run or with rrule for new repetition. Past prompts remain in history.",
+        description: "Replace a remaining schedule with a new ID. Omit both time fields to keep its remaining runs. Supply dtstart alone to change to one run or with rrule for new repetition. Read the previous prompt with read_schedule, even before its first run.",
         required: &["scheduleId", "name", "prompt"],
         optional: &["dtstart", "rrule", "issueId"],
     },
@@ -256,7 +265,7 @@ const BOT_SPECS: &[Spec] = &[
     Spec {
         tool: Tool::ListScheduleRuns,
         name: "list_schedule_runs",
-        description: "Read the latest 20 submission attempts for this bot, including ended schedules. Pass nextCursor as cursor for older entries. Acceptance is independent of task results. Missing history cannot prove non-delivery.",
+        description: "Read the latest 20 submission attempts for this bot, including ended schedules. Use read_schedule with schedule.scheduleId for the prompt. Pass nextCursor as cursor for older entries. Acceptance is independent of task results. Missing history cannot prove non-delivery.",
         required: &[],
         optional: &["cursor"],
     },
@@ -439,6 +448,9 @@ impl Spec {
                 })
             }
             Tool::ListSchedules => TaskManagementCall::Schedule(ScheduleCall::List),
+            Tool::ReadSchedule => {
+                TaskManagementCall::Schedule(ScheduleCall::Read(required("scheduleId")?))
+            }
             Tool::CancelSchedule => {
                 TaskManagementCall::Schedule(ScheduleCall::Cancel(required("scheduleId")?))
             }
@@ -542,6 +554,11 @@ mod tests {
             ),
             ("cancel_schedule", json!({"scheduleId":"s","botId":"b"})),
             ("list_schedules", json!({"query":"!"})),
+            ("read_schedule", json!({})),
+            ("read_schedule", json!({"scheduleId":""})),
+            ("read_schedule", json!({"scheduleId":" "})),
+            ("read_schedule", json!({"scheduleId":false})),
+            ("read_schedule", json!({"scheduleId":"s","botId":"b"})),
             ("list_schedule_runs", json!({"cursor":false})),
         ] {
             assert!(task_management_call(name, &args).unwrap().is_err());

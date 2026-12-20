@@ -81,10 +81,35 @@ export interface ScheduleRecurrence {
 export interface BotSchedule {
   scheduleId: string;
   name: string;
-  prompt: string;
   startLocal: string;
   timeZone: string;
   recurrence: ScheduleRecurrence | null;
+}
+
+export interface ScheduleDetail extends BotSchedule {
+  prompt: string;
+  active: boolean;
+  nextRunAt: string | null;
+  issueId: string | null;
+  dtstart: string;
+  rrule?: string;
+  previousScheduleId: string | null;
+  nextScheduleId: string | null;
+}
+
+export async function getSchedule(
+  bot: string,
+  id: string,
+  signal: AbortSignal,
+) {
+  const detail = await requestJson<ScheduleDetail>(
+    `/api/bots/${encodeURIComponent(bot)}/schedules/${encodeURIComponent(id)}`,
+    {},
+    { signal, timeoutMs: SLOW_LINK_TIMEOUT_MS },
+  );
+
+  if (detail.scheduleId !== id) throw new Error("Unexpected schedule");
+  return detail;
 }
 
 export interface BotScheduleList {

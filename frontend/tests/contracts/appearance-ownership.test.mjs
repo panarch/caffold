@@ -429,6 +429,8 @@ test("busy elements turn through one registered spin with reduced-motion fallbac
   // Each component names the target in its own root.
   assert.deepEqual(declarations.sort(), [
     "components/file-viewer/components/code-name-menu .code-name-menu-spinner",
+    "pages/(task-workspace)/bots/(detail)/board/components/issue-dialog .spinner",
+    "pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation .spinner",
     "pages/(task-workspace)/components/(conversation)/composer .task-primary-action-button.is-busy > .task-primary-action-icon",
     "pages/(task-workspace)/components/(conversation)/composer .task-voice-button.is-busy > .task-voice-icon",
     "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/run-group .task-run-group-spinner",

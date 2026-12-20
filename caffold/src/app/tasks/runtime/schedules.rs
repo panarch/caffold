@@ -181,6 +181,7 @@ mod tests {
         let mut pm = ManagedTask::new("pm", RunBy::Codex, None, None, None);
         pm.codex_cwd = Some(cwd.display().to_string());
         let first = BotSchedule {
+            previous_schedule_id: None,
             issue_id: None,
             bot_id: bot.clone(),
             schedule_id: Uuid::now_v7().to_string(),
@@ -350,6 +351,7 @@ mod tests {
             ),
         ] {
             let row = BotSchedule {
+                previous_schedule_id: None,
                 issue_id: None,
                 bot_id: bot.clone(),
                 schedule_id: Uuid::now_v7().to_string(),
@@ -383,7 +385,7 @@ mod tests {
                 .iter()
                 .find(|run| run["runId"] == attempt.run_id)
                 .unwrap();
-            assert_eq!(receipt["schedule"]["prompt"], row.prompt);
+            assert!(receipt["schedule"].get("prompt").is_none());
             assert_eq!(receipt["result"], result);
             assert_eq!(receipt["reason"], json!(reason));
             assert!(!runtime.completion_push_mutes.take("pm", "user"));
@@ -430,6 +432,7 @@ mod tests {
                     .to_string(),
             );
             let row = BotSchedule {
+                previous_schedule_id: None,
                 issue_id: None,
                 bot_id: bot.clone(),
                 schedule_id: Uuid::now_v7().to_string(),
@@ -512,6 +515,7 @@ mod tests {
         for name in [
             "create_schedule",
             "list_schedules",
+            "read_schedule",
             "replace_schedule",
             "cancel_schedule",
             "list_schedule_runs",
@@ -535,7 +539,7 @@ mod tests {
         .unwrap();
         let list = live.next().await.unwrap();
         assert_eq!(list["type"], "bot-schedule-list-snapshot");
-        assert_eq!(list["payload"]["schedules"][0]["prompt"], body);
+        assert!(list["payload"]["schedules"][0].get("prompt").is_none());
         assert_eq!(other.next().await.unwrap(), list);
         assert_eq!(
             Box::pin(source.bot_schedule_list(bot.clone()))
@@ -589,7 +593,7 @@ mod tests {
         assert_eq!(receipt["result"], "accepted");
         assert_eq!(receipt["scheduledAt"], header["scheduledAt"]);
         assert_eq!(receipt["attemptedAt"], header["attemptedAt"]);
-        assert_eq!(receipt["schedule"]["prompt"], body);
+        assert!(receipt["schedule"].get("prompt").is_none());
         state.shutdown.send(()).unwrap();
         assert!(live.next().await.is_none());
         assert!(other.next().await.is_none());

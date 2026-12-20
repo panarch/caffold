@@ -1830,13 +1830,14 @@ function schedules(zone = "Asia/Seoul") {
 }
 
 async function publishSchedules(page, schedules) {
+  if (schedules.length) await mockScheduleDetails(page, schedules);
   await page.waitForFunction(
     () => window.__botScheduleListSource?.readyState === 1,
   );
   await page.evaluate(
     (data) =>
       window.__botScheduleListSource.emit("bot-schedule-list-snapshot", data),
-    { botId, schedules },
+    { botId, schedules: schedules.map(summary) },
   );
 }
 
@@ -1866,6 +1867,218 @@ function scheduledMessage(schedule) {
 
 test.describe("Bot schedules", () => {
   test.use({ timezoneId: "Asia/Seoul" });
+
+  test("a schedule retries a failed move and only reads the requested version", {
+    tag: ["@server-changes", "@webkit"]
+  }, async ({ page }) => {
+    const [row] = schedules();
+    const current = { ...row, previousScheduleId: "older", prompt: "현재 원문" };
+    const older = {
+      ...row,
+      scheduleId: "older",
+      nextRunAt: null,
+      nextScheduleId: row.scheduleId,
+      prompt: "처음 원문",
+    };
+
+    await page.goto(`/bots/${botId}`);
+    await emitTaskDetailBootstrap(page, detail);
+    await setPageDisplayLocale(page, "ko");
+    await publishSchedules(page, [current]);
+    await mockScheduleDetails(page, [older]);
+
+    const ids = [];
+    const initial = Promise.withResolvers();
+    const move = Promise.withResolvers();
+    await page.route("**/api/bots/*/schedules/*", async (route) => {
+      ids.push(route.request().url().split("/").at(-1));
+      if (ids.length === 1) await initial.promise;
+      else if (ids.length === 3) {
+        await move.promise;
+        return route.fulfill({ status: 500, json: { error: { message: "failed" } } });
+      }
+      return route.fallback();
+    });
+
+    const owner = page.locator("caffold-bot-automation");
+    const trigger = owner.locator(".tool");
+    const body = owner.locator("caffold-content-dialog .body");
+
+    await trigger.click();
+    await expect(owner.locator(".schedule")).toBeVisible();
+    expect(ids).toEqual([]);
+
+    await owner.locator(".schedule").click();
+    await expect(body).toHaveAttribute("aria-busy", "true");
+    await expect.poll(() => ids.length).toBe(1);
+
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+
+    await trigger.click();
+    await owner.locator(".schedule").click();
+    await expect(body).toContainText("현재 원문");
+    initial.resolve();
+    await expect(body.getByRole("button", { name: "다음 버전" })).toHaveCount(0);
+
+    await waitForDialogMotion(owner.locator("caffold-content-dialog > dialog"));
+    await page.keyboard.press("f");
+    const hint = actionHintDialog(page).getByRole("button", { name: / — 이전 버전$/ });
+    await expect(hint).toBeVisible();
+    await page.keyboard.type(
+      (await hint.getAttribute("data-action-hint-code")).toLowerCase(),
+    );
+
+    await expect(body.locator(".versions .spinner")).toBeVisible();
+    await expect(body).toContainText("현재 원문");
+
+    move.resolve();
+    await expect(body.getByRole("alert")).toBeVisible();
+    await expect(body).toContainText("현재 원문");
+
+    await body.getByRole("button", { name: "다시 시도" }).press("Enter");
+    await expect(body).toContainText("처음 원문");
+    await expect(body).toBeFocused();
+    await expect(body.getByRole("button", { name: "이전 버전" })).toHaveCount(0);
+
+    await body.getByRole("button", { name: "다음 버전" }).click();
+    await expect(body).toContainText("현재 원문");
+    expect(ids).toEqual([row.scheduleId, row.scheduleId, "older", "older", row.scheduleId]);
+
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+  });
+
+  test(
+    "versions preserve a run and return focus to its link",
+    { tag: ["@all-viewports", "@webkit"] },
+    async ({ page }, info) => {
+      const [first] = schedules();
+      const { nextRunAt, ...base } = first;
+      const a = {
+        ...base,
+        scheduleId: "A",
+        prompt: "A 원문" + "\n\n첫 요청".repeat(40),
+        nextScheduleId: "B",
+      };
+      const b = {
+        ...base,
+        scheduleId: "B",
+        prompt: "B 원문",
+        previousScheduleId: "A",
+        nextScheduleId: "C",
+      };
+      const c = { ...first, scheduleId: "C", prompt: "C 원문", previousScheduleId: "B" };
+
+      const runs = ["accepted", "rejected"].map((result, i) => ({
+        runId: "run-" + i,
+        schedule: b,
+        scheduledAt: nextRunAt,
+        attemptedAt: nextRunAt,
+        result,
+        reason: i ? "Offline" : null,
+      }));
+
+      await page.route("**/api/bots/*/schedule-runs*", (route) =>
+        route.fulfill({ json: { runs: logRows(runs), nextCursor: null } }),
+      );
+
+      await page.goto(`/bots/${botId}`);
+      await emitTaskDetailBootstrap(page, detail);
+      await setPageDisplayLocale(page, "ko");
+      await publishSchedules(page, [c]);
+      await mockScheduleDetails(page, [a, b, c]);
+
+      const ids = [];
+      const hold = Promise.withResolvers();
+      await page.route("**/api/bots/*/schedules/*", async (route) => {
+        ids.push(route.request().url().split("/").at(-1));
+        if (ids.length === 1) {
+          await hold.promise;
+          return route.fulfill({ status: 500, json: { error: { message: "failed" } } });
+        }
+        return route.fallback();
+      });
+
+      const owner = page.locator("caffold-bot-automation");
+      await owner.locator(".tool").click();
+      await owner.locator(".history").click();
+
+      const log = owner.locator(".body").first();
+      const rows = log.locator(".run");
+      await expect(rows).toHaveCount(2);
+      expect(ids).toEqual([]);
+
+      const firstRow = rows.first();
+      const initial = await runRowPosition(firstRow);
+      await firstRow.click();
+      await expect(firstRow.locator(".spinner")).toBeVisible();
+      await expect(firstRow).toHaveAttribute("aria-expanded", "false");
+      expect(await runRowPosition(firstRow)).toEqual(initial);
+      await expectSpinnerSize(firstRow);
+
+      hold.resolve();
+      await log.getByRole("button", { name: "다시 시도" }).click();
+      await expect(log.locator(".details")).toContainText("수락");
+      await expect(rows.first()).toBeFocused();
+
+      await rows.last().click();
+      await expect(log.locator(".details").last()).toContainText("거절");
+      await expect(log.locator(".details")).toHaveText([/교체됨/, /교체됨/]);
+
+      const link = log
+        .locator(".details")
+        .last()
+        .getByRole("button", { name: "이전 버전" });
+      await link.scrollIntoViewIfNeeded();
+      await link.focus();
+      const top = await log.evaluate((el) => el.scrollTop);
+      await link.press("Enter");
+
+      const modal = owner
+        .locator("caffold-content-dialog")
+        .filter({ has: page.getByRole("dialog", { name: "일정", exact: true }) });
+      await expect(modal).toContainText("A 원문");
+      await expect(modal).not.toContainText("Offline");
+
+      const body = modal.locator(".body");
+      await waitForDialogMotion(modal.getByRole("dialog", { name: "일정", exact: true }));
+
+      await page.keyboard.press("s");
+      await page.keyboard.press("j");
+      await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      expect(await log.evaluate((el) => el.scrollTop)).toBe(top);
+      await page.keyboard.press("Escape");
+
+      await modal.getByRole("button", { name: "다음 버전" }).click();
+      await expect(modal).toContainText("B 원문");
+      await expect(body).toBeFocused();
+      expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
+      await expect(modal).toContainText("교체됨");
+      await captureReviewScreenshot(page, info, "schedule-versions");
+
+      await modal.getByRole("button", { name: "다음 버전" }).click();
+      await expect(modal).toContainText("C 원문");
+      await expect(modal).toContainText("활성");
+      await expect(modal.getByRole("button", { name: "다음 버전" })).toHaveCount(0);
+
+      await page.keyboard.press("Escape");
+      await expect(link).toBeFocused();
+      expect(await log.evaluate((el) => el.scrollTop)).toBe(top);
+      await expect(log.locator(".details")).toHaveCount(2);
+      await expect(log.locator(".details").last()).toContainText("Offline");
+      expect(ids).toEqual(["B", "B", "B", "A", "B", "C"]);
+
+      await log
+        .locator(".details")
+        .last()
+        .getByRole("button", { name: "다음 버전" })
+        .click();
+      await expect(modal).toContainText("C 원문");
+      await modal.getByRole("button", { name: "닫기" }).click();
+      await expect(log.locator(".details")).toHaveCount(2);
+    },
+  );
 
   test(
     "Automation keeps the draft, follows the selected schedule and returns to Orbit",
@@ -1916,7 +2129,10 @@ test.describe("Bot schedules", () => {
       await expect(dialog.locator("dd").last()).toContainText("19");
       expect(await paragraph.evaluate((p) => p.isConnected)).toBe(true);
       expect(await page.evaluate(() => window.getSelection().toString())).toContain("별도 조치");
+      await mockScheduleDetails(page, [{ ...current[1], nextRunAt: null }]);
       await publishSchedules(page, []);
+      await expect(dialog).toContainText("종료됨");
+      await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
       await expect(trigger).toBeFocused();
       await trigger.press("Enter");
@@ -2002,7 +2218,7 @@ test.describe("Bot schedules", () => {
     const code = await target.getAttribute("data-action-hint-code");
     await page.keyboard.type(code.toLowerCase());
     await expect(page).toHaveURL(files);
-    await expect(dialog).not.toHaveAttribute("open", "");
+    await expect(dialog).toBeHidden();
     await expect(page.locator("caffold-bot-files")).toBeVisible();
     expect(await page.evaluate(() => performance.timeOrigin)).toBe(origin);
   });
@@ -2055,6 +2271,7 @@ test.describe("Bot schedules", () => {
               : null,
         };
       });
+      await mockScheduleDetails(page, runs.map((run) => run.schedule));
       const latest = {
         ...runs[0],
         runId: "next",
@@ -2074,10 +2291,10 @@ test.describe("Bot schedules", () => {
           });
         return route.fulfill({
           json: cursor
-            ? { runs: runs.slice(20), nextCursor: null }
+            ? { runs: logRows(runs.slice(20)), nextCursor: null }
             : requests.length > 2
-              ? { runs: [latest, ...runs.slice(0, 19)], nextCursor: "older" }
-              : { runs: runs.slice(0, 20), nextCursor: "more" },
+              ? { runs: logRows([latest, ...runs.slice(0, 19)]), nextCursor: "older" }
+              : { runs: logRows(runs.slice(0, 20)), nextCursor: "more" },
         });
       });
       await page.goto(`/bots/${botId}`);
@@ -2146,11 +2363,22 @@ test.describe("Bot schedules", () => {
       result: "accepted",
       reason: null,
     }));
-    await page.route("**/api/bots/*/schedule-runs*", route =>
-      route.fulfill({ json: { runs, nextCursor: null } }));
+
+    const earlier = {
+      ...runs[1].schedule,
+      scheduleId: "old",
+      prompt: "First version",
+      nextScheduleId: runs[1].schedule.scheduleId,
+    };
+    runs[1].schedule.previousScheduleId = earlier.scheduleId;
+    await mockScheduleDetails(page, [...runs.map((run) => run.schedule), earlier]);
+    await page.route("**/api/bots/*/schedule-runs*", (route) =>
+      route.fulfill({ json: { runs: logRows(runs), nextCursor: null } }),
+    );
+
     await page.goto(`/bots/${botId}`);
     await emitTaskDetailBootstrap(page, detail);
-    await publishSchedules(page, schedules());
+    await publishSchedules(page, []);
     const owner = page.locator("caffold-bot-automation");
     await owner.locator(".tool").click();
     await owner.locator(".history").click();
@@ -2169,6 +2397,25 @@ test.describe("Bot schedules", () => {
     await rows.first().click();
     await expect(prompts).toHaveCount(1);
     await expect(prompts.locator("code")).toHaveText("status");
+
+    await owner.getByRole("button", { name: "Previous version" }).click();
+    const modal = owner.locator("caffold-content-dialog").last();
+    await expect(modal).toContainText(earlier.prompt);
+    await waitForDialogMotion(modal.getByRole("dialog", { name: "Schedule", exact: true }));
+
+    await page.keyboard.press("f");
+    const hints = actionHintDialog(page);
+    const copy = hints.getByRole("button", { name: / — Copy Prompt$/ });
+    await expect(copy).toHaveCount(1);
+    await expect(hints.getByRole("button", { name: / — Next version$/ })).toBeVisible();
+    await expect(hints.getByRole("button", { name: / — Previous version$/ })).toHaveCount(0);
+
+    await page.keyboard.type(
+      (await copy.getAttribute("data-action-hint-code")).toLowerCase(),
+    );
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe(earlier.prompt);
   });
 
   test(
@@ -2183,8 +2430,9 @@ test.describe("Bot schedules", () => {
         result: i ? "unconfirmed" : "rejected",
         reason: i ? null : "The bot's managed directory is unavailable.",
       }));
+      await mockScheduleDetails(page, runs.map((run) => run.schedule));
       await page.route("**/api/bots/*/schedule-runs*", (route) =>
-        route.fulfill({ json: { runs, nextCursor: null } }),
+        route.fulfill({ json: { runs: logRows(runs), nextCursor: null } }),
       );
       await page.goto(`/bots/${botId}`);
       await emitTaskDetailBootstrap(page, detail);
@@ -2274,8 +2522,9 @@ test.describe("Bot schedules", () => {
         result: "unconfirmed",
         reason,
       };
+      await mockScheduleDetails(page, [schedule]);
       await page.route("**/api/bots/*/schedule-runs*", (route) =>
-        route.fulfill({ json: { runs: [run], nextCursor: null } }),
+        route.fulfill({ json: { runs: logRows([run]), nextCursor: null } }),
       );
       await page.goto(`/bots/${botId}`);
       await emitTaskDetailBootstrap(page, detail);
@@ -2338,6 +2587,7 @@ test.describe("Bot schedules", () => {
   }, async ({ page }) => {
     const [first] = schedules();
     const { nextRunAt, ...schedule } = first;
+    await mockScheduleDetails(page, [schedule]);
     const requests = [];
     await page.route("**/api/bots/*/schedule-runs*", (route) => {
       const cursor = new URL(route.request().url()).searchParams.get("cursor");
@@ -2351,7 +2601,7 @@ test.describe("Bot schedules", () => {
         reason: null,
       };
       return route.fulfill({
-        json: { runs: [run], nextCursor: cursor ? null : "older" },
+        json: { runs: logRows([run]), nextCursor: cursor ? null : "older" },
       });
     });
     await page.goto(`/bots/${botId}`);
@@ -2451,6 +2701,50 @@ test.describe("Bot schedules", () => {
     }
   });
 });
+
+function summary({ prompt, active, previousScheduleId, nextScheduleId, ...schedule }) {
+  return schedule;
+}
+
+async function mockScheduleDetails(page, rows) {
+  await page.route("**/api/bots/*/schedules/*", (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-1);
+    const row = rows.find((s) => s.scheduleId === id);
+    if (!row) return route.fallback();
+
+    return route.fulfill({
+      json: {
+        active: Boolean(row.nextRunAt),
+        previousScheduleId: null,
+        nextScheduleId: null,
+        nextRunAt: null,
+        ...row,
+      },
+    });
+  });
+}
+
+function logRows(rows) {
+  return rows.map((run) => ({ ...run, schedule: summary(run.schedule) }));
+}
+
+function runRowPosition(row) {
+  return row.evaluate((element) => {
+    const name = element.querySelector(".name");
+    return [element.offsetHeight, name.offsetLeft, name.offsetWidth];
+  });
+}
+
+async function expectSpinnerSize(row) {
+  const { rem, slot, ring } = await row.locator(".indicator").evaluate((el) => ({
+    rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+    slot: [el.offsetWidth, el.offsetHeight],
+    ring: [el.firstElementChild.offsetWidth, el.firstElementChild.offsetHeight],
+  }));
+
+  expect(slot).toEqual([Math.round(rem), Math.round(rem)]);
+  expect(ring).toEqual([Math.round(rem * 0.875), Math.round(rem * 0.875)]);
+}
 
 test(
   "Automation channel retry and long translated conditions stay in the popover",

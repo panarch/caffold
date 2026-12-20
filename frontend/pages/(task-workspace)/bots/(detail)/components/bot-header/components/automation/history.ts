@@ -1,4 +1,5 @@
-import { getScheduleRuns, type ScheduleRun } from "#app/api.js";
+import { getSchedule, getScheduleRuns, type ScheduleRun } from "#app/api.js";
+import { ScheduleRead } from "#app/pages/(task-workspace)/bots/(detail)/schedule-read.js";
 
 // A request belongs to one opening of the dialog. The request object is also
 // its identity when returning to the same bot and cursor after closing.
@@ -16,12 +17,13 @@ type State =
 
 export class RunHistory {
   private state: State = { kind: "closed" };
-  readonly expanded = new Set<string>();
+  readonly expanded = new Map<string, ScheduleRead>();
   rows: ScheduleRun[] = [];
 
   constructor(
     private readonly changed: () => void,
     private readonly read = getScheduleRuns,
+    private readonly detail = getSchedule,
   ) {}
 
   get status() {
@@ -32,12 +34,28 @@ export class RunHistory {
     if (this.state.kind === "closed") this.load(botId, null);
   }
 
+  toggle(bot: string, run: ScheduleRun) {
+    const current = this.expanded.get(run.runId);
+    if (current?.detail || current?.pending) {
+      this.expanded.delete(run.runId);
+      current.close();
+      return;
+    }
+
+    const read = current ?? new ScheduleRead(this.changed, this.detail);
+    this.expanded.set(run.runId, read);
+    void read.open(bot, run.schedule.scheduleId);
+  }
+
   close() {
     if (this.state.kind === "closed") return;
     if (this.state.kind === "loading") this.state.request.controller.abort();
     this.state = { kind: "closed" };
     this.rows = [];
+
+    for (const read of this.expanded.values()) read.close();
     this.expanded.clear();
+
     this.changed();
   }
 

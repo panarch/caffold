@@ -34,6 +34,8 @@ export interface KeyboardNavigationContext {
   id: string;
   kind: KeyboardNavigationContextKind;
   root: HTMLElement;
+  // Native dialogs kept open beneath this owner, excluded like those under help.
+  coveredModals?: readonly Element[];
   presentation: CaffoldKeyboardNavigationPresentation;
   // Whether a session that opened it continues into it, `S` stays with
   // Scroll mode while its Action Hints are open, and dismissing a session

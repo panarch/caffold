@@ -2596,6 +2596,10 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/bots/(detail)/schedule-conditions.js"
             ))))
         }
+        "pages/(task-workspace)/bots/(detail)/schedule-read.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/bots/(detail)/schedule-read.js"
+        )))),
         "pages/(task-workspace)/bots/(detail)/schedule-conditions.locale.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -6289,6 +6293,7 @@ mod tests {
         }
         for asset in [
             "schedule-conditions.js",
+            "schedule-read.js",
             "schedule-conditions.locale.js",
             "board/component-styles/labels.css.js",
             "board/component-styles/list-item-button.css.js",

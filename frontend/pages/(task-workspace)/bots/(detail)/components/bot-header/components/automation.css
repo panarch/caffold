@@ -211,10 +211,66 @@ dl > div {
 .run time {
   font-variant-numeric: tabular-nums;
 }
-.run > .icon {
+
+.body:focus {
+  outline: none;
+}
+
+.versions {
+  border-block: 1px solid var(--border-subtle);
+  padding-block: var(--interface-space-6);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  text-align: start;
+  gap: var(--interface-space-4);
+  width: calc(100% + 2 * var(--interface-space-3));
+  margin-inline: calc(-1 * var(--interface-space-3));
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  padding: var(--interface-space-4) var(--interface-space-3);
+  cursor: pointer;
+}
+
+.row bdi {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+
+.row:focus-visible {
+  background: var(--control-hover-bg);
+  outline: none;
+}
+
+@media (hover: hover) {
+  .row:hover:not(:disabled) {
+    background: var(--control-hover-bg);
+  }
+}
+
+:host(:dir(rtl)) .next {
+  scale: -1 1;
+}
+
+.row .icon,
+.indicator {
   color: var(--muted);
   flex: none;
 }
+
+.indicator {
+  display: grid;
+  place-items: center;
+  width: var(--interface-icon-size);
+  height: var(--interface-icon-size);
+}
+
 .run + .details {
   padding-block: var(--interface-space-4) var(--interface-space-10);
 }

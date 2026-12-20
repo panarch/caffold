@@ -1102,7 +1102,7 @@ export class KeyboardNavigationController {
     return KEYBOARD_NAVIGATION_NODE.NORMAL;
   }
 
-  // The context in front: the one open popover, else the one open modal,
+  // The context in front: the one open popover, else the foreground modal,
   // else the workspace. Nothing when that is ambiguous or unregistered.
   private resolveInteractionContext({
     ignoreOwnedSelector = false,
@@ -1115,8 +1115,18 @@ export class KeyboardNavigationController {
     if (!contexts) {
       return null;
     }
-    const covered = this.shortcutSession?.coveredModals ?? [];
-    const modals = openModalDialogs().filter(
+
+    // Help covers the dialogs present when it opened. A single active modal
+    // owner can likewise keep its own list open underneath it.
+    const open = openModalDialogs();
+    const owners = contexts.filter(
+      ({ kind, root }) => kind === "modal" && open.includes(root),
+    );
+    const owner =
+      this.shortcutSession ?? (owners.length === 1 ? owners[0] : null);
+    const covered = owner?.coveredModals ?? [];
+
+    const modals = open.filter(
       (modal) =>
         !covered.includes(modal) &&
         !(
@@ -1140,6 +1150,7 @@ export class KeyboardNavigationController {
       }
       return context;
     }
+
     if (modals.length) {
       if (modals.length !== 1) {
         return null;

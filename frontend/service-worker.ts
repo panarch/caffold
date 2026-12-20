@@ -504,6 +504,7 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/bots/(detail)/board/presentation.locale.js",
   "/assets/pages/(task-workspace)/bots/(detail)/board/routing.js",
   "/assets/pages/(task-workspace)/bots/(detail)/schedule-conditions.js",
+  "/assets/pages/(task-workspace)/bots/(detail)/schedule-read.js",
   "/assets/pages/(task-workspace)/bots/(detail)/schedule-conditions.locale.js",
   "/assets/pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation/history.js",
   "/assets/pages/(task-workspace)/bots/(detail)/components/bot-header/components/subscribed-tasks.js",

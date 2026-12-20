@@ -549,6 +549,16 @@ impl TaskStoreTables<'_> {
         }
     }
 
+    pub(crate) fn schedule_neighbors(
+        &mut self,
+        row: &BotSchedule,
+    ) -> Result<(Option<String>, Option<String>)> {
+        match self {
+            Self::Memory(glue) => bot_schedule::neighbors(glue, row),
+            Self::Redb(glue) => bot_schedule::neighbors(glue, row),
+        }
+    }
+
     pub(crate) fn current_schedules(&mut self, bot: &str) -> Result<Vec<BotSchedule>> {
         match self {
             Self::Memory(glue) => bot_schedule::current(glue, bot),
@@ -2136,6 +2146,7 @@ mod tests {
                     ("b", "kept", Some(946684800000)),
                 ] {
                     t.insert_schedule(&BotSchedule {
+                        previous_schedule_id: None,
                         issue_id: None,
                         schedule_id: id.into(),
                         bot_id: bot.into(),

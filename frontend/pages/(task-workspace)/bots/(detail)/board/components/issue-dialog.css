@@ -90,6 +90,12 @@ section + caffold-markdown-preview {
   border-top: 1px solid var(--border-subtle);
   padding-top: var(--interface-space-6);
 }
+
+.versions {
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: var(--interface-space-6);
+}
+
 section h4 {
   margin-bottom: var(--interface-space-4);
 }
@@ -136,6 +142,12 @@ section h4 {
   flex: none;
   color: var(--muted);
 }
+
+.indicator {
+  display: grid;
+  place-items: center;
+}
+
 :host(:dir(rtl)) .next {
   scale: -1 1;
 }

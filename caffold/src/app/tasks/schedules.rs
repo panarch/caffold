@@ -42,9 +42,12 @@ impl Schedules {
                     .map_err(error)?;
                 let schedules = rows
                     .iter()
-                    .map(|row| current(row, true))
+                    .map(|row| settings(row, true))
                     .collect::<Result<Vec<_>, _>>()?;
                 Ok(json!({"schedules":schedules}))
+            }
+            ScheduleCall::Read(id) => {
+                detail(&self.store, Reader::Task(&caller), &id).map_err(error)
             }
             ScheduleCall::Runs(cursor) => {
                 let id = self.store.read(|t| owner(t, &caller)).map_err(error)?;
@@ -91,9 +94,9 @@ impl Schedules {
                     .store
                     .transaction(|t| {
                         let bot_id = owner(t, &caller)?;
-                        let original = match replace {
+                        let original = match &replace {
                             Some(id) => {
-                                let Some(row) = t.schedule(&id)?.filter(|row| row.bot_id == bot_id)
+                                let Some(row) = t.schedule(id)?.filter(|row| row.bot_id == bot_id)
                                 else {
                                     return Ok(None);
                                 };
@@ -134,7 +137,9 @@ impl Schedules {
                         let (dtstart, rrule, next_run_at) = timing
                             .or(inherited)
                             .ok_or(TaskStoreError::InvalidRow("dtstart"))?;
+
                         let row = BotSchedule {
+                            previous_schedule_id: replace,
                             issue_id,
                             schedule_id: Uuid::now_v7().to_string(),
                             bot_id,
@@ -144,13 +149,18 @@ impl Schedules {
                             rrule,
                             next_run_at: Some(next_run_at),
                         };
+
                         t.insert_schedule(&row)?;
                         Ok(Some(row))
                     })
                     .map_err(error)?
                     .ok_or(ENDED)?;
+
                 self.events.refresh_bot_schedules();
-                current(&saved, true)
+
+                let mut result = settings(&saved, true)?;
+                result["prompt"] = json!(saved.prompt);
+                Ok(result)
             }
         })
         .await
@@ -256,9 +266,50 @@ pub(super) fn snapshot(store: &TaskStore, id: &str) -> Result<Value, String> {
         .map_err(error)?;
     let schedules = rows
         .iter()
-        .map(|row| current(row, false))
+        .map(|row| settings(row, false))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(json!({"botId":id,"schedules":schedules}))
+}
+
+pub(super) enum Reader<'a> {
+    Bot(&'a str),
+    Task(&'a str),
+}
+
+pub(super) fn detail(store: &TaskStore, reader: Reader<'_>, id: &str) -> Result<Value, ApiError> {
+    let found = store
+        .read(|t| {
+            let bot = match reader {
+                Reader::Task(task) => owner(t, task)?,
+                Reader::Bot(bot_id) => {
+                    let Some(bot) = t.managed_bot(bot_id)? else {
+                        return Ok(None);
+                    };
+                    owner(t, &bot.task_id)?
+                }
+            };
+
+            let Some(row) = t.schedule(id)?.filter(|row| row.bot_id == bot) else {
+                return Ok(None);
+            };
+
+            let (previous, next) = t.schedule_neighbors(&row)?;
+            Ok(Some((row, previous, next)))
+        })
+        .map_err(|e| ApiError::Internal(error(e)))?;
+
+    let (row, previous, next) = found.ok_or_else(|| ApiError::NotFound {
+        code: "schedule_not_found",
+        message: "Schedule not found.".into(),
+    })?;
+
+    let mut item = settings(&row, true).map_err(ApiError::Internal)?;
+    item["active"] = json!(row.next_run_at.is_some());
+    item["prompt"] = json!(row.prompt);
+    item["previousScheduleId"] = json!(previous);
+    item["nextScheduleId"] = json!(next);
+
+    Ok(item)
 }
 
 const PAGE: usize = 20;
@@ -302,7 +353,7 @@ pub(super) fn history(
         .map(|r| format!("{id}:{}:{}", r.attempted_at, r.run_id));
     let settings = settings
         .into_iter()
-        .map(|(id, row)| Ok((id, details(&row)?)))
+        .map(|(id, row)| Ok((id, summary(&row)?)))
         .collect::<Result<HashMap<_, _>, String>>()
         .map_err(ApiError::Internal)?;
     let items = runs
@@ -334,24 +385,25 @@ pub(super) fn owner(t: &mut TaskStoreTables<'_>, caller: &str) -> Result<String,
     Err(TaskStoreError::InvalidRow("active bot required"))
 }
 
-fn details(row: &BotSchedule) -> Result<Value, String> {
+fn summary(row: &BotSchedule) -> Result<Value, String> {
     let mut item = Timing::parse(&row.dtstart, row.rrule.as_deref())?.describe();
     item["scheduleId"] = json!(row.schedule_id);
     item["name"] = json!(row.name);
-    item["prompt"] = json!(row.prompt);
     Ok(item)
 }
 
-fn current(row: &BotSchedule, raw: bool) -> Result<Value, String> {
-    let mut item = details(row)?;
+fn settings(row: &BotSchedule, raw: bool) -> Result<Value, String> {
+    let mut item = summary(row)?;
     item["issueId"] = json!(row.issue_id);
     item["nextRunAt"] = json!(row.next_run_at.map(instant));
+
     if raw {
         item["dtstart"] = json!(row.dtstart);
         if let Some(rule) = &row.rrule {
             item["rrule"] = json!(rule);
         }
     }
+
     Ok(item)
 }
 
@@ -375,7 +427,7 @@ fn cursor<'a>(bot: &str, raw: &'a str) -> Result<(i64, &'a str), ApiError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::task_store::{ManagedTask, RunBy};
+    use crate::task_store::{BotIssue, IssuePlacement, ManagedTask, RunBy};
 
     fn service() -> Schedules {
         let store = TaskStore::memory().unwrap();
@@ -407,6 +459,201 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn first_run_is_not_required_to_navigate_both_ways_and_only_within_one_bot() {
+        let s = service();
+
+        let a = save_version(&s, None, "  first\n").await;
+        let b = save_version(&s, Some(&a), "second").await;
+        let c = save_version(&s, Some(&b), "third").await;
+
+        assert_eq!(history(&s.store, "a", None).unwrap()["runs"], json!([]));
+
+        for (id, prompt, previous, next) in [
+            (&a, "  first\n", None, Some(&b)),
+            (&b, "second", Some(&a), Some(&c)),
+            (&c, "third", Some(&b), None),
+        ] {
+            let call = ScheduleCall::Read(id.clone());
+            let item = s.clone().execute("pm".into(), call.clone()).await.unwrap();
+
+            assert_eq!(item, detail(&s.store, Reader::Bot("a"), id).unwrap());
+            assert_eq!(item["prompt"], prompt);
+            assert_eq!(item["active"], id == &c);
+            assert_eq!(item["previousScheduleId"], json!(previous));
+            assert_eq!(item["nextScheduleId"], json!(next));
+
+            assert!(detail(&s.store, Reader::Bot("b"), id).is_err());
+            assert!(
+                s.clone()
+                    .execute("review".into(), call.clone())
+                    .await
+                    .is_err()
+            );
+            assert!(s.clone().execute("regular".into(), call).await.is_err());
+        }
+
+        s.clone()
+            .execute("pm".into(), ScheduleCall::Cancel(c.clone()))
+            .await
+            .unwrap();
+
+        let last = detail(&s.store, Reader::Bot("a"), &c).unwrap();
+        let middle = detail(&s.store, Reader::Bot("a"), &b).unwrap();
+
+        assert_eq!(last["active"], false);
+        assert_eq!(last["previousScheduleId"], b);
+        assert_eq!(last["nextScheduleId"], Value::Null);
+        assert_eq!(middle["nextScheduleId"], c);
+    }
+
+    #[tokio::test]
+    async fn a_cross_bot_link_is_hidden_in_both_directions() {
+        let s = service();
+        let saved = s
+            .clone()
+            .execute("pm".into(), command(None, Some("20990101T000000Z"), None))
+            .await
+            .unwrap();
+        let id = saved["scheduleId"].as_str().unwrap();
+
+        // Simulate a bad stored link that replace_schedule would reject.
+        let foreign = BotSchedule {
+            schedule_id: "foreign".into(),
+            bot_id: "b".into(),
+            previous_schedule_id: Some(id.into()),
+            ..row(&s, id)
+        };
+        s.store
+            .transaction(|t| t.insert_schedule(&foreign))
+            .unwrap();
+
+        let source = detail(&s.store, Reader::Bot("a"), id).unwrap();
+        let target = detail(&s.store, Reader::Bot("b"), "foreign").unwrap();
+
+        assert_eq!(source["nextScheduleId"], Value::Null);
+        assert_eq!(target["previousScheduleId"], Value::Null);
+    }
+
+    async fn save_version(service: &Schedules, previous: Option<&str>, prompt: &str) -> String {
+        let request = ScheduleCall::Save {
+            replace: previous.map(str::to_owned),
+            issue_id: None,
+            name: "Daily".into(),
+            prompt: prompt.into(),
+            dtstart: previous.is_none().then(|| "20990101T000000Z".into()),
+            rrule: None,
+        };
+
+        let saved = service.clone().execute("pm".into(), request).await.unwrap();
+        saved["scheduleId"].as_str().unwrap().to_owned()
+    }
+
+    #[tokio::test]
+    async fn replacing_can_change_issues_and_timing_only_for_valid_input() {
+        let s = service();
+
+        s.store
+            .transaction(|t| {
+                t.insert_issues(&["a", "b"].map(|bot| BotIssue {
+                    bot_id: bot.into(),
+                    issue_id: format!("issue-{bot}"),
+                    title: "Release".into(),
+                    description: String::new(),
+                    task_id: None,
+                    placement: IssuePlacement::Closed { at: 1 },
+                }))
+            })
+            .unwrap();
+
+        let start = "20990101T000000Z";
+        let first = s
+            .clone()
+            .execute("pm".into(), command(None, Some(start), Some("FREQ=DAILY")))
+            .await
+            .unwrap();
+        let id = first["scheduleId"].as_str().unwrap();
+        let original = row(&s, id);
+
+        let change = |bot: &str| ScheduleCall::Save {
+            issue_id: Some(Some(format!("issue-{bot}"))),
+            replace: Some(id.into()),
+            name: "Once".into(),
+            prompt: "Review".into(),
+            dtstart: Some("20990201T000000Z".into()),
+            rrule: None,
+        };
+
+        for invalid in [change("b"), command(Some(id), None, Some("FREQ=DAILY"))] {
+            assert!(s.clone().execute("pm".into(), invalid).await.is_err());
+            assert_eq!(row(&s, id), original);
+        }
+
+        let once = s.clone().execute("pm".into(), change("a")).await.unwrap();
+        assert_eq!(once["issueId"], "issue-a");
+        assert_eq!(once["dtstart"], "20990201T000000Z");
+        assert!(once.get("rrule").is_none());
+
+        let repeated = s
+            .clone()
+            .execute(
+                "pm".into(),
+                command(
+                    once["scheduleId"].as_str(),
+                    Some(start),
+                    Some("FREQ=WEEKLY"),
+                ),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(repeated["issueId"], "issue-a");
+        assert_eq!(repeated["rrule"], "FREQ=WEEKLY");
+        assert_eq!(repeated["dtstart"], start);
+    }
+
+    #[tokio::test]
+    async fn concurrent_replacement_or_cancellation_retires_the_original_once() {
+        for cancel in [true, false] {
+            let s = service();
+            let saved = s
+                .clone()
+                .execute("pm".into(), command(None, Some("20990101T000000Z"), None))
+                .await
+                .unwrap();
+            let id = saved["scheduleId"].as_str().unwrap();
+            let stale = row(&s, id);
+
+            let other = if cancel {
+                ScheduleCall::Cancel(id.into())
+            } else {
+                command(Some(id), None, None)
+            };
+
+            let (one, two) = tokio::join!(
+                s.clone()
+                    .execute("pm".into(), command(Some(id), None, None)),
+                s.clone().execute("pm".into(), other)
+            );
+
+            assert_ne!(one.is_ok(), two.is_ok());
+            assert!(
+                s.claim(&stale, "pm", || stale.next_run_at.unwrap())
+                    .unwrap()
+                    .is_none()
+            );
+
+            let winner = one.or(two).unwrap();
+            let next = &detail(&s.store, Reader::Bot("a"), id).unwrap()["nextScheduleId"];
+
+            if winner["cancelled"] == true {
+                assert!(next.is_null());
+            } else {
+                assert_eq!(next, &winner["scheduleId"]);
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn current_list_orders_only_owned_remaining_schedules_and_preserves_timing_text() {
         let s = service();
         assert_eq!(
@@ -435,10 +682,23 @@ mod tests {
             .execute("pm".into(), ScheduleCall::List)
             .await
             .unwrap();
-        assert_eq!(list["schedules"], json!([earlier, old]));
+
+        let summary = |v: &Value| {
+            let mut row = v.clone();
+            assert_eq!(
+                row.as_object_mut().unwrap().remove("prompt").unwrap(),
+                "  verify\n"
+            );
+
+            row
+        };
+
+        assert_eq!(list["schedules"], json!([summary(&earlier), summary(&old)]));
+
         let live = snapshot(&s.store, "a").unwrap();
         let last = &live["schedules"][1];
         assert!(last.get("rrule").is_none() && last.get("dtstart").is_none());
+        assert!(last.get("prompt").is_none());
         assert_eq!(last["timeZone"], "Asia/Seoul");
         assert_eq!(last["startLocal"], "2099-12-15T09:00");
         assert_eq!(last["recurrence"]["count"], 2);
@@ -455,7 +715,7 @@ mod tests {
         assert!(new.get("rrule").is_none());
         assert!(new["recurrence"].is_null());
         let list = s.execute("pm".into(), ScheduleCall::List).await.unwrap();
-        assert_eq!(list["schedules"], json!([earlier, new]));
+        assert_eq!(list["schedules"], json!([summary(&earlier), summary(&new)]));
     }
 
     #[tokio::test]
@@ -628,7 +888,7 @@ mod tests {
         assert_eq!(end["runs"].as_array().unwrap().len(), 1);
         let schedule = &end["runs"][0]["schedule"];
         assert_eq!(schedule["name"], "Original");
-        assert_eq!(schedule["prompt"], "  verify\n");
+        assert!(schedule.get("prompt").is_none());
         assert!(schedule.get("nextRunAt").is_none());
         assert_eq!(
             history(&s.store, "b", None).unwrap()["runs"]

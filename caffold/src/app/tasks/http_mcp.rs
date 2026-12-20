@@ -2318,6 +2318,7 @@ mod tests {
             "replace_schedule",
             "cancel_schedule",
             "list_schedules",
+            "read_schedule",
             "list_schedule_runs",
         ] {
             assert!(!tools.iter().any(|entry| entry["name"] == tool));
@@ -2988,7 +2989,7 @@ mod tests {
             .unwrap();
         let host = memory_host("http://127.0.0.1:5177".into());
         host.bindings.bots.register("bot-session");
-        host.attach_runtime(state.task_runtime);
+        host.attach_runtime(state.task_runtime.clone());
         let session = bind_thread(&host, "bot-session").await;
 
         let list = json!({"jsonrpc":"2.0","id":1,"method":"tools/list"});
@@ -3002,10 +3003,12 @@ mod tests {
             serde_json::from_str(response["result"]["content"][0]["text"].as_str().unwrap())
                 .unwrap()
         };
+
         for (name, required) in [
             ("create_schedule", json!(["name", "prompt", "dtstart"])),
             ("replace_schedule", json!(["scheduleId", "name", "prompt"])),
             ("list_schedules", json!([])),
+            ("read_schedule", json!(["scheduleId"])),
             ("cancel_schedule", json!(["scheduleId"])),
             ("list_schedule_runs", json!([])),
         ] {
@@ -3013,6 +3016,7 @@ mod tests {
             assert_eq!(tool["inputSchema"]["required"], required);
             assert_eq!(tool["inputSchema"]["additionalProperties"], false);
         }
+
         let created = call(
             10,
             "create_schedule",
@@ -3020,31 +3024,115 @@ mod tests {
         )
         .await;
         assert_eq!(created["prompt"], "  report  ");
-        assert_eq!(
-            call(11, "list_schedules", json!({})).await["schedules"],
-            json!([created])
-        );
+
+        let mut expected = created.clone();
+        expected.as_object_mut().unwrap().remove("prompt");
+
+        let list = call(11, "list_schedules", json!({})).await;
+        assert_eq!(list["schedules"], json!([expected]));
+
         let changed = call(
             12,
             "replace_schedule",
-            json!({"scheduleId":created["scheduleId"],"name":"Briefing","prompt":"brief"}),
+            json!({
+                "scheduleId": created["scheduleId"],
+                "name": "Briefing",
+                "prompt": "brief",
+            }),
         )
         .await;
         assert_ne!(changed["scheduleId"], created["scheduleId"]);
         assert_eq!(changed["dtstart"], created["dtstart"]);
-        assert_eq!(
-            call(
-                13,
-                "cancel_schedule",
-                json!({"scheduleId":changed["scheduleId"]})
-            )
-            .await["cancelled"],
-            true
-        );
-        assert_eq!(
-            call(14, "list_schedule_runs", json!({})).await,
-            json!({"runs":[],"nextCursor":null})
-        );
+
+        let first = call(
+            13,
+            "read_schedule",
+            json!({"scheduleId": created["scheduleId"]}),
+        )
+        .await;
+        assert_eq!(first["prompt"], "  report  ");
+        assert_eq!(first["active"], false);
+        assert_eq!(first["nextScheduleId"], changed["scheduleId"]);
+        assert_eq!(first.get("previousScheduleId"), Some(&Value::Null));
+
+        let second = call(
+            14,
+            "read_schedule",
+            json!({"scheduleId": changed["scheduleId"]}),
+        )
+        .await;
+        assert_eq!(second["previousScheduleId"], created["scheduleId"]);
+        assert_eq!(second["prompt"], "brief");
+        assert_eq!(second["active"], true);
+
+        let cancelled = call(
+            15,
+            "cancel_schedule",
+            json!({"scheduleId": changed["scheduleId"]}),
+        )
+        .await;
+        assert_eq!(cancelled["cancelled"], true);
+
+        let empty = call(16, "list_schedule_runs", json!({})).await;
+        assert_eq!(empty, json!({"runs": [], "nextCursor": null}));
+
+        // Compare the same two pages and original prompt at the HTTP and MCP boundaries.
+        let original = created["scheduleId"].as_str().unwrap();
+        insert_schedule_runs(&state.task_store, original, 21);
+
+        let web = router(state);
+        let get = async |path: &str| {
+            let request = Request::get(format!("/api/bots/bot/{path}"))
+                .body(Body::empty())
+                .unwrap();
+            response_json(web.clone().oneshot(request).await.unwrap()).await
+        };
+
+        let page = call(17, "list_schedule_runs", json!({})).await;
+        assert_eq!(page, get("schedule-runs").await);
+        assert_eq!(page["runs"].as_array().unwrap().len(), 20);
+
+        let cursor = page["nextCursor"].as_str().unwrap();
+        let last = call(18, "list_schedule_runs", json!({"cursor": cursor})).await;
+        assert_eq!(last, get(&format!("schedule-runs?cursor={cursor}")).await);
+        assert_eq!(last["runs"].as_array().unwrap().len(), 1);
+        assert_eq!(last["nextCursor"], Value::Null);
+
+        let summary = &last["runs"][0]["schedule"];
+        assert!(summary.get("prompt").is_none());
+        assert_eq!(summary["scheduleId"], original);
+
+        let from_history = call(
+            19,
+            "read_schedule",
+            json!({"scheduleId": summary["scheduleId"]}),
+        )
+        .await;
+
+        assert_eq!(first, get(&format!("schedules/{original}")).await);
+        assert_eq!(first, from_history);
+    }
+
+    fn insert_schedule_runs(store: &TaskStore, schedule_id: &str, count: u128) {
+        use crate::task_store::BotScheduleRun;
+        use uuid::Uuid;
+
+        store
+            .transaction(|t| {
+                for i in 1..=count {
+                    t.insert_schedule_run(&BotScheduleRun {
+                        run_id: Uuid::from_u128(i).to_string(),
+                        schedule_id: schedule_id.into(),
+                        scheduled_at: 1,
+                        attempted_at: 2,
+                        result: "accepted".into(),
+                        reason: None,
+                    })?;
+                }
+
+                Ok(())
+            })
+            .unwrap();
     }
 
     #[tokio::test]

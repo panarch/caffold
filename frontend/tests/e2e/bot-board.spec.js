@@ -8,6 +8,7 @@ import {
   popoverActionHintDialog,
 } from "./support/action-hints.js";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
+import { waitForDialogMotion } from "./support/dialog-frame.js";
 import { pinnedBand } from "./support/pinned-band.js";
 import {
   activeListTask,
@@ -168,7 +169,6 @@ const schedule = {
   timeZone: "Asia/Seoul",
   nextRunAt: "2026-12-16T00:00:00Z",
   recurrence: { frequency: "daily", interval: 1, times: ["09:00"] },
-  prompt: "배포 후 **상태** 확인",
 };
 const closed = Array.from({ length: 23 }, (_, n) => ({
   issueId: `past${n}`,
@@ -202,6 +202,33 @@ async function visit(page, board = graph, query = "", blockLibrary = false) {
       },
     });
   });
+
+  await page.route("**/api/bots/*/schedules/daily", (r) =>
+    r.fulfill({
+      json: {
+        ...schedule,
+        active: true,
+        prompt: "배포 후 **상태** 확인",
+        previousScheduleId: "prior",
+        nextScheduleId: null,
+      },
+    }),
+  );
+
+  await page.route("**/api/bots/*/schedules/prior", (r) =>
+    r.fulfill({
+      json: {
+        ...schedule,
+        scheduleId: "prior",
+        active: false,
+        nextRunAt: null,
+        prompt: "이전 배포 요건",
+        previousScheduleId: null,
+        nextScheduleId: "daily",
+      },
+    }),
+  );
+
   await page.route("**/api/bots/*/issues/*", (r) => {
     if (r.request().method() === "DELETE") return r.fulfill({ json: null });
     const id = new URL(r.request().url()).pathname.split("/").at(-1);
@@ -262,6 +289,18 @@ test(
   { tag: ["@all-viewports", "@webkit"] },
   async ({ page }, info) => {
     const board = await visit(page);
+
+    const requests = [];
+    const opening = Promise.withResolvers();
+    await page.route("**/api/bots/*/schedules/*", async (route) => {
+      requests.push(route.request().url().split("/").at(-1));
+      if (requests.length === 1) {
+        await opening.promise;
+        return route.fulfill({ status: 500, json: { error: { message: "failed" } } });
+      }
+      return route.fallback();
+    });
+
     const surface = board.locator("caffold-issue-graph");
     const tools = board.locator("caffold-board-tools");
     await expect(surface.locator(".card")).toHaveCount(9);
@@ -305,10 +344,31 @@ test(
     await captureReviewScreenshot(page, info, "issue");
     await dialog.getByRole("button", { name: /프로덕션 배포/ }).click();
     await expect(dialog.getByRole("button", { name: /배포 후 상태 확인/ })).toBeVisible();
+    expect(requests).toEqual([]);
+
     await dialog.getByRole("button", { name: /배포 후 상태 확인/ }).click();
+    await expect(dialog.locator(".spinner")).toBeVisible();
+
+    opening.resolve();
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /배포 후 상태 확인/ })).toBeVisible();
+
+    await dialog.getByRole("button", { name: "다시 시도" }).press("Enter");
     await expect(dialog.locator("caffold-copy-value")).toBeVisible();
-    await expect(dialog.getByText("상태", { exact: true })).toBeVisible();
+    await expect(dialog).toBeFocused();
+    await expect(dialog.locator("strong")).toHaveText("상태");
+    await expect(dialog.locator("dt").first()).toHaveText("상태");
     await captureReviewScreenshot(page, info, "schedule");
+
+    await dialog.getByRole("button", { name: "이전 버전" }).click();
+    await expect(dialog).toContainText("이전 배포 요건");
+    await expect(dialog).toContainText("교체됨");
+    await expect(board.getByRole("dialog")).toHaveCount(1);
+
+    await dialog.getByRole("button", { name: "다음 버전" }).click();
+    await expect(dialog).toContainText("활성");
+    expect(requests).toEqual(["daily", "daily", "prior", "daily"]);
+
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(card).toBeFocused();
@@ -2904,6 +2964,88 @@ test(
     await expect(frame.locator(".list-item-button").last()).toBeFocused();
   },
 );
+
+test("the issue and its linked schedule own hints above the full board list", {
+  tag: ["@server-steady", "@webkit"]
+}, async ({ page }) => {
+  const board = await visit(page, listBoard, "?list=review");
+  await board.locator('[data-list="review"] .footer').click();
+  const row = board.locator(".list-reader .list-item-button").last();
+  await row.click();
+
+  const detail = board.locator("caffold-issue-dialog caffold-content-dialog:not(.list-reader)");
+  const body = detail.locator(".body");
+  await expect(body.getByRole("button", { name: /배포 후 상태 확인/ })).toBeVisible();
+  await waitForDialogMotion(detail.getByRole("dialog", { name: "이슈", exact: true }));
+
+  await page.keyboard.press("f");
+  const hints = actionHintDialog(page);
+  const scheduleHint = hints.getByRole("button", { name: / — 배포 후 상태 확인$/ });
+  await expect(scheduleHint).toBeVisible();
+  await expect(hints.getByLabel(titles[0])).toHaveCount(0);
+  await page.keyboard.type((await scheduleHint.getAttribute("data-action-hint-code")).toLowerCase());
+
+  await expect(body.getByRole("button", { name: "이전 버전" })).toBeVisible();
+  await expect(body).toBeFocused();
+  await waitForDialogMotion(body);
+
+  await page.keyboard.press("f");
+  const prior = hints.getByRole("button", { name: / — 이전 버전$/ });
+  await expect(prior).toBeVisible();
+  await page.keyboard.type((await prior.getAttribute("data-action-hint-code")).toLowerCase());
+  await expect(body).toContainText("이전 배포 요건");
+
+  await page.keyboard.press("Escape");
+  await expect(row).toBeFocused();
+
+  await page.keyboard.press("f");
+  await expect(hints.getByLabel(titles[8])).toBeVisible();
+  await expect(prior).toHaveCount(0);
+  await page.keyboard.press("Escape");
+});
+
+test("scroll mode moves the issue above a full list and returns to the same row", {
+  tag: ["@server-steady", "@webkit"]
+}, async ({ page }) => {
+  const board = await visit(page, listBoard, "?list=review");
+  await page.route("**/api/bots/*/issues/i8", (route) =>
+    route.fulfill({
+      json: {
+        ...listBoard,
+        neighbors: queue.slice(0, 8),
+        issues: [{ ...queue[8], description: "검토할 변경 사항\n\n".repeat(60) }],
+      },
+    }),
+  );
+
+  await board.locator('[data-list="review"] .footer').click();
+  const list = board.locator(".list-reader .body");
+  const row = list.locator(".list-item-button").last();
+  await row.click();
+  const initial = await list.evaluate((el) => el.scrollTop);
+
+  const detail = board.locator("caffold-issue-dialog caffold-content-dialog:not(.list-reader)");
+  const body = detail.locator(".body");
+  await expect(body.locator("caffold-markdown-preview")).toContainText("검토할 변경 사항");
+  await waitForDialogMotion(detail.getByRole("dialog", { name: "이슈", exact: true }));
+
+  await page.keyboard.press("?");
+  const help = page.locator("caffold-keyboard-shortcut-dialog > dialog:modal");
+  await expect(help).toBeVisible();
+  await page.keyboard.press("?");
+  await expect(help).toBeHidden();
+
+  await page.keyboard.press("s");
+  await page.keyboard.press("j");
+  await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect(list).toHaveJSProperty("scrollTop", initial);
+
+  await page.keyboard.press("Escape");
+  await expect(body).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(row).toBeFocused();
+  await expect(list).toHaveJSProperty("scrollTop", initial);
+});
 
 test(
   "closing the full list before a row's detail answers opens nothing and returns to the footer",

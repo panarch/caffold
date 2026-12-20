@@ -23,6 +23,7 @@ pub(crate) struct BotSchedule {
     pub rrule: Option<String>,
     pub next_run_at: Option<i64>,
     pub issue_id: Option<String>,
+    pub previous_schedule_id: Option<String>,
 }
 
 pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) -> Result<()> {
@@ -36,6 +37,7 @@ pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) 
         .add_column("rrule TEXT NULL")
         .add_column("next_run_at INTEGER NULL")
         .add_column("issue_id TEXT NULL")
+        .add_column("previous_schedule_id TEXT NULL")
         .execute(glue)?;
     Ok(())
 }
@@ -61,6 +63,46 @@ pub(super) fn get<S: GStore + GStoreMut + Planner>(
         .execute(glue)
         .rows_as::<BotSchedule>()?
         .pop())
+}
+
+// Project just the adjacent ID. Both ends must belong to the requested bot.
+pub(super) fn neighbors<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    row: &BotSchedule,
+) -> Result<(Option<String>, Option<String>)> {
+    let previous = match &row.previous_schedule_id {
+        Some(id) => neighbor(glue, &row.bot_id, id, "schedule_id")?,
+        None => None,
+    };
+
+    let next = neighbor(glue, &row.bot_id, &row.schedule_id, "previous_schedule_id")?;
+
+    Ok((previous, next))
+}
+
+fn neighbor<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    bot: &str,
+    id: &str,
+    key: &str,
+) -> Result<Option<String>> {
+    Ok(table(TABLE)
+        .select()
+        .filter(
+            col("bot_id")
+                .eq(text(bot.to_owned()))
+                .and(col(key).eq(text(id.to_owned()))),
+        )
+        .project(vec![col("schedule_id")])
+        .execute(glue)
+        .rows_as::<Id>()?
+        .pop()
+        .map(|row| row.schedule_id))
+}
+
+#[derive(FromGlueRow)]
+struct Id {
+    schedule_id: String,
 }
 
 pub(super) fn current<S: GStore + GStoreMut + Planner>(
@@ -120,11 +162,6 @@ pub(super) fn ids<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
     bot: &str,
 ) -> Result<Vec<String>> {
-    #[derive(FromGlueRow)]
-    struct Id {
-        schedule_id: String,
-    }
-
     Ok(table(TABLE)
         .select()
         .filter(col("bot_id").eq(text(bot.to_owned())))

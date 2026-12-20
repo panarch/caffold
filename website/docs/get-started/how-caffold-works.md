@@ -70,7 +70,10 @@ all subscriptions. If you restore it, ask the Bot to subscribe again.
 
 Ask the Bot "Check for CLI releases every Monday at 9 am in Seoul and
 notify me if anything changed." To change or cancel the schedule, ask
-the Bot in the same conversation.
+the Bot in the same conversation. To check what you asked for before a
+change, open **Automation**, select the schedule and follow **Previous
+version**. This also works before the first run. Older schedules without
+a recorded replacement link have no version controls.
 
 Ask the Bot “Put the release checks we discussed on the board and show
 what needs to happen before we publish.” Open **Board** and use the

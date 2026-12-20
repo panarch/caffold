@@ -8,7 +8,7 @@ import {
   mergeActionHintScopes,
   withActionHintOcclusionRoots,
 } from "#app/action-hints.js";
-import type { BotSchedule, BotScheduleList, ScheduleRun } from "#app/api.js";
+import type { BotScheduleList, ScheduleDetail, ScheduleRun } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import {
   KeyboardContexts,
@@ -31,7 +31,9 @@ import {
   type Condition,
   conditions,
   fullTime,
+  versions,
 } from "#app/pages/(task-workspace)/bots/(detail)/schedule-conditions.js";
+import { ScheduleRead } from "#app/pages/(task-workspace)/bots/(detail)/schedule-read.js";
 import type { CaffoldMarkdownPreview } from "#components/markdown-preview.js";
 import { RunHistory } from "./automation/history.js";
 import { copy } from "./automation.locale.js";
@@ -40,6 +42,8 @@ import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import detailsPopover from "#app/component-styles/details-popover.css.js";
+import loadingRing from "#app/pages/(task-workspace)/components/(conversation)/turn-options/component-styles/loading-ring.css.js";
+import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./automation.css.js";
 
 @customElement("caffold-bot-automation")
@@ -49,13 +53,19 @@ export class CaffoldBotAutomation extends CaffoldElement {
     scopedStyle(actionIcon, ".icon"),
     scopedStyle(detailsPopover, ".popover"),
     scopedStyle(buttonStyle, ".retry"),
+    scopedStyle(loadingRing, ".spinner"),
+    scopedStyle(busySpin, ".spinner"),
     styles,
   ];
   @property({ attribute: false }) accessor botId = "";
   @property({ attribute: false }) accessor list: BotScheduleList | null = null;
   @property({ attribute: false }) accessor failed = false;
   @state() private accessor open = false;
-  @state() private accessor selected: string | null = null;
+
+  private readonly selected = new ScheduleRead(() => this.requestUpdate());
+  private readonly detailDialog = new DrawnRef<CaffoldContentDialog>(this);
+  private readonly detailBody = new DrawnRef<HTMLElement>(this);
+
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly surfaces = new ScrollSurfaces(this);
@@ -66,6 +76,7 @@ export class CaffoldBotAutomation extends CaffoldElement {
   private readonly body = new DrawnRef<HTMLDivElement>(this);
   private readonly end = new DrawnRef<HTMLElement>(this);
   private readonly history = new RunHistory(() => this.requestUpdate());
+  private runButtons = new DrawnRefs<HTMLButtonElement>(this);
   private previews = new DrawnRefs<CaffoldMarkdownPreview>(this);
   private copies = new DrawnRefs<CaffoldCopyValue>(this);
   private readonly rendered = new WeakMap<CaffoldMarkdownPreview, string>();
@@ -81,15 +92,23 @@ export class CaffoldBotAutomation extends CaffoldElement {
     this.hidePanel();
     this.open = false;
     window.clearInterval(this.clock);
+
+    this.detailDialog.value?.close(undefined, { focusOpener: false });
+    this.resetDetail();
+
     this.dialog.value?.close(undefined, { focusOpener: false });
     this.resetDialog();
+  }
+
+  private resetDetail() {
+    this.selected.close();
   }
 
   private resetDialog() {
     this.observer?.disconnect();
     this.observer = undefined;
     this.history.close();
-    this.selected = null;
+    this.runButtons = new DrawnRefs(this);
     this.previews = new DrawnRefs(this);
     this.copies = new DrawnRefs(this);
   }
@@ -99,6 +118,9 @@ export class CaffoldBotAutomation extends CaffoldElement {
   }
 
   keyboardNavigationContexts(scopeId: string) {
+    const detail = this.selected.opened;
+    const dialog = detail ? this.detailDialog : this.dialog;
+
     return mergeKeyboardNavigationContexts(
       this.keyboard.contexts({
         scopeId,
@@ -110,7 +132,8 @@ export class CaffoldBotAutomation extends CaffoldElement {
             ),
           ),
       }),
-      this.dialog.value?.keyboardNavigationContexts({
+      dialog.value?.keyboardNavigationContexts({
+        covers: detail ? this.dialog.value : undefined,
         actionHints: (pull) =>
           mergeActionHintScopes(
             this.hints.scope(pull),
@@ -145,7 +168,7 @@ export class CaffoldBotAutomation extends CaffoldElement {
   }
 
   private promptClipRoots(roots: Element[] = []) {
-    const body = this.body.value;
+    const body = this.selected.opened ? this.detailBody.value : this.body.value;
     return body ? [body, ...roots] : roots;
   }
 
@@ -153,23 +176,21 @@ export class CaffoldBotAutomation extends CaffoldElement {
     return this.list?.botId === this.botId ? this.list.schedules : undefined;
   }
 
-  private get selectedSchedule() {
-    return this.schedules?.find((row) => row.scheduleId === this.selected);
-  }
-
   private shownPrompts() {
-    const shown = (id: string, schedule: BotSchedule) => {
+    const shown = (id: string, schedule?: ScheduleDetail | null) => {
       const preview = this.previews.get(id);
-      return preview ? [{ id, schedule, preview }] : [];
+      return preview && schedule ? [{ id, schedule, preview }] : [];
     };
-    const selected = this.selectedSchedule;
-    if (selected) return shown(selected.scheduleId, selected);
-    return this.history.rows.flatMap(({ runId, schedule }) =>
-      this.history.expanded.has(runId) ? shown(runId, schedule) : [],
+
+    if (this.selected.opened) return shown("detail", this.selected.detail);
+
+    return this.history.rows.flatMap(({ runId }) =>
+      shown(runId, this.history.expanded.get(runId)?.detail),
     );
   }
 
   protected override update(changes: PropertyValues<this>) {
+    if (changes.has("botId") && changes.get("botId")) this.close();
     const focus = this.shadowRoot?.activeElement;
     const inside = focus && this.panel.value?.contains(focus);
     super.update(changes);
@@ -177,14 +198,20 @@ export class CaffoldBotAutomation extends CaffoldElement {
       this.trigger.value?.focus({ preventScroll: true });
   }
 
-  protected override updated() {
-    if (this.selected && !this.selectedSchedule) this.dialog.value?.close();
+  protected override updated(changes: PropertyValues<this>) {
+    if (changes.has("list") && this.schedules) {
+      this.selected.refresh(this.botId, this.schedules);
+      for (const read of this.history.expanded.values())
+        read.refresh(this.botId, this.schedules);
+    }
+
     // Paging or a new next-run time must leave a reader's selection intact.
     for (const { preview, schedule } of this.shownPrompts()) {
       if (this.rendered.get(preview) === schedule.prompt) continue;
       preview.setMarkdown(schedule.prompt, { frontmatter: false });
       this.rendered.set(preview, schedule.prompt);
     }
+
     if (this.history.status !== "ready") {
       this.observer?.disconnect();
       this.observer = undefined;
@@ -206,7 +233,6 @@ export class CaffoldBotAutomation extends CaffoldElement {
   override render() {
     const label = message(copy.automation);
     const history = message(copy.history);
-    const title = this.selected ? message(copy.schedule) : history;
     return html`
       <button
         ${drawn(this.trigger)}
@@ -228,17 +254,79 @@ export class CaffoldBotAutomation extends CaffoldElement {
             type="button" class="history" aria-label=${history} title=${history} aria-haspopup="dialog"
             @click=${() => this.show(null)}>${inlineIcon("History", "", "icon")}</button>
         </div>
-        ${this.open && this.failed ? this.errorNotice("schedules") : nothing}
+        ${
+          this.open && this.failed
+            ? this.errorNotice(
+                "schedules:retry",
+                message(copy.failed),
+                this.retrySchedules,
+              )
+            : nothing
+        }
         ${this.open ? this.scheduleList() : nothing}
         <caffold-keyboard-navigation-presentation ${this.keyboard.presentation()}></caffold-keyboard-navigation-presentation>
       </div>
-      <caffold-content-dialog ${drawn(this.dialog)} .fitContent=${Boolean(this.selected)}
-        .heading=${title} .subheading=${this.selected ? "" : message(copy.historyHint)}
-        .closeLabel=${message(copy.close)} .keyboardId=${`${this.botId}:${this.selected ? "schedule" : "history"}`}
-        @close=${this.resetDialog}>
-        <div class="body" ${drawn(this.body)}
-          ${this.surfaces.surface({ id: "body", label: () => title, clipRoots: () => [this.body.value] })}>
-          ${this.dialogBody()}
+      ${this.historyDialog(history)}
+      ${this.scheduleDialog()}
+    `;
+  }
+
+  private historyDialog(heading: string) {
+    if (this.history.status === "closed") return nothing;
+
+    return html`
+      <caffold-content-dialog
+        ${drawn(this.dialog)}
+        .heading=${heading}
+        .subheading=${message(copy.historyHint)}
+        .closeLabel=${message(copy.close)}
+        .keyboardId=${`${this.botId}:history`}
+        @close=${this.resetDialog}
+      >
+        <div
+          class="body"
+          ${drawn(this.body)}
+          ${this.surfaces.surface({
+            id: "body",
+            label: () => heading,
+            clipRoots: () => [this.body.value],
+          })}
+        >
+          ${this.runList()}
+        </div>
+      </caffold-content-dialog>
+    `;
+  }
+
+  private scheduleDialog() {
+    if (!this.selected.opened) return nothing;
+
+    const title = message(copy.schedule);
+    const { detail, pending, failed } = this.selected;
+
+    return html`
+      <caffold-content-dialog
+        ${drawn(this.detailDialog)}
+        .fitContent=${true}
+        .heading=${title}
+        .closeLabel=${message(copy.close)}
+        .keyboardId=${`${this.botId}:schedule`}
+        @close=${this.resetDetail}
+      >
+        <div
+          class="body"
+          tabindex="-1"
+          aria-busy=${String(pending)}
+          ${drawn(this.detailBody)}
+          ${this.surfaces.surface({
+            id: "body",
+            label: () => title,
+            clipRoots: () => [this.detailBody.value],
+          })}
+        >
+          ${failed ? this.readError(failed) : nothing}
+          ${pending && !detail ? this.loading() : nothing}
+          ${detail ? this.details(detail) : nothing}
         </div>
       </caffold-content-dialog>
     `;
@@ -257,13 +345,34 @@ export class CaffoldBotAutomation extends CaffoldElement {
       this.panel.value.hidePopover();
   }
 
-  private show(id: string | null) {
+  private show(id: string | null, opener = this.trigger.value) {
     this.hidePanel();
-    this.selected = id;
-    if (!id) this.history.open(this.botId);
+
+    if (!id) {
+      this.history.open(this.botId);
+      this.performUpdate();
+      this.dialog.value?.show({ opener });
+      return;
+    }
+
+    this.detailDialog.value?.cancelReplacement();
+    const moving = Boolean(this.selected.detail);
+    void this.selected.open(
+      this.botId,
+      id,
+      moving ? (commit) => this.replace(commit) : undefined,
+    );
+
     this.performUpdate();
-    this.dialog.value?.show({ opener: this.trigger.value });
-    if (this.body.value) this.body.value.scrollTop = 0;
+    if (!this.detailDialog.value?.open)
+      this.detailDialog.value?.show({ opener });
+  }
+
+  private async replace(commit: () => void) {
+    await this.detailDialog.value?.replaceBody(this.detailBody.value, () => {
+      commit();
+      this.performUpdate();
+    });
   }
 
   private scheduleList() {
@@ -299,42 +408,60 @@ export class CaffoldBotAutomation extends CaffoldElement {
     return html`<caffold-loading-text>${message(copy.loading)}</caffold-loading-text>`;
   }
 
-  private errorNotice(source: "schedules" | "history") {
-    const history = source === "history";
+  private errorNotice(id: string, text: string, retry: () => void) {
     const label = message(copy.retry);
-    return html`<div class="notice">
-      <span role="alert">${message(history ? copy.failedHistory : copy.failed)}</span>
-      <button type="button" class="retry"
-        ${this.hints.button({
-          id: `${source}:retry`,
-          label,
-          action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-        })}
-        @click=${() => {
-          if (history) this.history.retry();
-          else
-            this.dispatchEvent(
-              new CustomEvent("caffold:retry-bot-schedules", {
-                bubbles: true,
-                composed: true,
-              }),
-            );
-        }}>
-        ${inlineIcon("RefreshCw", "", "icon")}${label}
-      </button>
-    </div>`;
+
+    return html`
+      <div class="notice">
+        <span role="alert">${text}</span>
+        <button
+          type="button"
+          class="retry"
+          ${this.hints.button({
+            id,
+            label,
+            action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+          })}
+          @click=${retry}
+        >
+          ${inlineIcon("RefreshCw", "", "icon")}${label}
+        </button>
+      </div>
+    `;
   }
 
-  private dialogBody() {
-    const selected = this.selectedSchedule;
-    if (selected) return this.details(selected);
-    if (this.history.status !== "closed") return this.runList();
-    return nothing;
+  private retrySchedules() {
+    this.dispatchEvent(
+      new CustomEvent("caffold:retry-bot-schedules", {
+        bubbles: true,
+        composed: true,
+      }),
+    );
   }
 
-  private details(schedule: BotSchedule, run?: ScheduleRun) {
-    const id = run?.runId ?? schedule.scheduleId;
+  private readError(id: string, run?: ScheduleRun) {
+    return this.errorNotice(
+      `retry:${run?.runId ?? id}`,
+      message(copy.failed),
+      () => this.retryRead(id, run),
+    );
+  }
+
+  private retryRead(id: string, run?: ScheduleRun) {
+    if (run) {
+      this.runButtons.get(run.runId)?.focus({ preventScroll: true });
+      void this.history.expanded.get(run.runId)?.open(this.botId, id);
+      return;
+    }
+
+    this.detailBody.value?.focus({ preventScroll: true });
+    this.show(id);
+  }
+
+  private details(schedule: ScheduleDetail, run?: ScheduleRun) {
+    const id = run?.runId ?? "detail";
     const label = message(copy.prompt);
+
     const fields: Condition[] = [];
     if (run) {
       fields.push(
@@ -349,12 +476,20 @@ export class CaffoldBotAutomation extends CaffoldElement {
       );
     }
     fields.push(...conditions(schedule, false));
+
     return html`<section class="details">
       ${run ? nothing : html`<h3><bdi>${schedule.name}</bdi></h3>`}
       <dl>
         ${run ? this.submissionDetails(run) : nothing}
-        ${fields.map(([label, value]) => html`<div><dt>${label}</dt><dd><bdi>${value}</bdi></dd></div>`)}
+        ${fields.map(
+          ([label, value]) => html`
+            <div>
+              <dt>${label}</dt>
+              <dd><bdi>${value}</bdi></dd>
+            </div>`,
+        )}
       </dl>
+      ${this.versionLinks(schedule, run)}
       <div class="prompt">
         <div class="prompt-heading">
           <h3>${label}</h3>
@@ -366,10 +501,46 @@ export class CaffoldBotAutomation extends CaffoldElement {
         </div>
         <caffold-markdown-preview
           ${drawn(this.previews.of(id))}
-          @caffold:markdown-follow-link=${() => this.dialog.value?.close(undefined, { focusOpener: false })}
+          @caffold:markdown-follow-link=${() => this.close()}
         ></caffold-markdown-preview>
       </div>
     </section>`;
+  }
+
+  private versionLinks(schedule: ScheduleDetail, run?: ScheduleRun) {
+    const links = versions(schedule);
+    if (!links.length) return nothing;
+
+    const id = run?.runId ?? "detail";
+
+    return html`
+      <div class="versions">
+        ${links.map(
+          (link) => html`
+            <button
+              type="button"
+              class="row"
+              ${this.hints.button({
+                id: `version:${id}:${link.id}`,
+                label: link.label,
+                action: ACTION_HINT_ACTION.DIALOG_BUTTON,
+              })}
+              @click=${(event: Event) =>
+                this.show(link.id, event.currentTarget as HTMLButtonElement)}
+            >
+              ${inlineIcon(link.icon, "", "icon")}
+              <bdi>${link.label}</bdi>
+              <span class="indicator" aria-hidden="true">
+                ${
+                  !run && this.selected.spinningId === link.id
+                    ? html`<span class="spinner"></span>`
+                    : inlineIcon("ChevronRight", "", "icon next")
+                }
+              </span>
+            </button>`,
+        )}
+      </div>
+    `;
   }
 
   private submissionDetails(run: ScheduleRun) {
@@ -410,27 +581,40 @@ export class CaffoldBotAutomation extends CaffoldElement {
           const start =
             i === 0 || date.format(new Date(rows[i - 1].attemptedAt)) !== day;
           const hour = time.format(new Date(run.attemptedAt));
-          const open = expanded.has(run.runId);
+
+          const read = expanded.get(run.runId);
+          const open = Boolean(read?.detail);
+
           return html`
-          ${start ? html`<h3 class="day">${day}</h3>` : nothing}
-          <button type="button" class="run" aria-expanded=${String(open)}
-            ${this.hints.button({
-              id: `run:${run.runId}`,
-              label: run.schedule.name,
-              action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-              clipRoots: () => [this.body.value],
-            })}
-            @click=${() => {
-              if (open) expanded.delete(run.runId);
-              else expanded.add(run.runId);
-              this.requestUpdate();
-            }}>
-            <time datetime=${run.attemptedAt}>${hour}</time><bdi class="name">${run.schedule.name}</bdi>
-            ${run.result === "accepted" ? nothing : this.outcome(run)}
-            ${inlineIcon(open ? "ChevronUp" : "ChevronDown", "", "icon")}
-          </button>
-          ${open ? this.details(run.schedule, run) : nothing}
-        `;
+            ${start ? html`<h3 class="day">${day}</h3>` : nothing}
+            <button
+              type="button"
+              class="run"
+              ${drawn(this.runButtons.of(run.runId))}
+              ${this.hints.button({
+                id: `run:${run.runId}`,
+                label: run.schedule.name,
+                action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+                clipRoots: () => [this.body.value],
+              })}
+              aria-expanded=${String(open)}
+              aria-busy=${String(Boolean(read?.pending))}
+              @click=${() => this.history.toggle(this.botId, run)}
+            >
+              <time datetime=${run.attemptedAt}>${hour}</time>
+              <bdi class="name">${run.schedule.name}</bdi>
+              ${run.result === "accepted" ? nothing : this.outcome(run)}
+              <span class="indicator" aria-hidden="true">
+                ${
+                  read?.spinningId
+                    ? html`<span class="spinner"></span>`
+                    : inlineIcon(open ? "ChevronUp" : "ChevronDown", "", "icon")
+                }
+              </span>
+            </button>
+            ${read?.failed ? this.readError(read.failed, run) : nothing}
+            ${read?.detail ? this.details(read.detail, run) : nothing}
+          `;
         },
       )}
       ${this.historyFooter()}
@@ -440,7 +624,11 @@ export class CaffoldBotAutomation extends CaffoldElement {
   private historyFooter() {
     switch (this.history.status) {
       case "failed":
-        return this.errorNotice("history");
+        return this.errorNotice(
+          "history:retry",
+          message(copy.failedHistory),
+          () => this.history.retry(),
+        );
       case "loading":
         return this.loading();
       case "ready":
