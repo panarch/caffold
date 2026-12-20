@@ -2,35 +2,33 @@ use super::Result;
 use gluesql::{
     FromGlueRow, ToGlueRow,
     core::{
-        query_builder::{Execute, ExprNode, col, null, table, text},
+        query_builder::{Execute, ExprNode, col, table, text},
         store::{GStore, GStoreMut, Planner},
     },
     prelude::{Glue, SelectResultExt},
 };
 
-const TABLE: &str = "bot_issue_edges";
+const TABLE: &str = "bot_node_edges";
 
-#[derive(Clone, Debug, PartialEq, Eq, FromGlueRow, ToGlueRow, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, FromGlueRow, ToGlueRow, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct BotIssueEdge {
-    pub source_issue_id: String,
-    pub target_issue_id: String,
-    pub label_id: Option<String>,
+pub(crate) struct BotNodeEdge {
+    pub source_node_id: String,
+    pub target_node_id: String,
 }
 
 pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) -> Result<()> {
     table(TABLE)
         .create_table_if_not_exists()
-        .add_column("source_issue_id TEXT NOT NULL")
-        .add_column("target_issue_id TEXT NOT NULL")
-        .add_column("label_id TEXT NULL")
+        .add_column("source_node_id TEXT NOT NULL")
+        .add_column("target_node_id TEXT NOT NULL")
         .execute(glue)?;
     Ok(())
 }
 
 pub(super) fn insert<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
-    rows: &[BotIssueEdge],
+    rows: &[BotNodeEdge],
 ) -> Result<()> {
     if !rows.is_empty() {
         table(TABLE).insert().values_from(rows)?.execute(glue)?;
@@ -39,15 +37,15 @@ pub(super) fn insert<S: GStore + GStoreMut + Planner>(
 }
 
 fn connected(ids: &[String]) -> ExprNode<'static> {
-    col("source_issue_id")
+    col("source_node_id")
         .in_list(ids.iter().cloned().map(text).collect::<Vec<_>>())
-        .or(col("target_issue_id").in_list(ids.iter().cloned().map(text).collect::<Vec<_>>()))
+        .or(col("target_node_id").in_list(ids.iter().cloned().map(text).collect::<Vec<_>>()))
 }
 
 pub(super) fn connected_rows<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
     ids: &[String],
-) -> Result<Vec<BotIssueEdge>> {
+) -> Result<Vec<BotNodeEdge>> {
     if ids.is_empty() {
         return Ok(vec![]);
     }
@@ -55,7 +53,7 @@ pub(super) fn connected_rows<S: GStore + GStoreMut + Planner>(
         .select()
         .filter(connected(ids))
         .execute(glue)
-        .rows_as::<BotIssueEdge>()?)
+        .rows_as::<BotNodeEdge>()?)
 }
 
 pub(super) fn remove<S: GStore + GStoreMut + Planner>(
@@ -69,18 +67,6 @@ pub(super) fn remove<S: GStore + GStoreMut + Planner>(
     Ok(())
 }
 
-pub(super) fn clear_label<S: GStore + GStoreMut + Planner>(
-    glue: &mut Glue<S>,
-    id: &str,
-) -> Result<()> {
-    table(TABLE)
-        .update()
-        .filter(col("label_id").eq(text(id.to_owned())))
-        .set("label_id", null())
-        .execute(glue)?;
-    Ok(())
-}
-
 pub(super) fn delete<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
     source: &str,
@@ -89,9 +75,9 @@ pub(super) fn delete<S: GStore + GStoreMut + Planner>(
     table(TABLE)
         .delete()
         .filter(
-            col("source_issue_id")
+            col("source_node_id")
                 .eq(text(source.to_owned()))
-                .and(col("target_issue_id").eq(text(target.to_owned()))),
+                .and(col("target_node_id").eq(text(target.to_owned()))),
         )
         .execute(glue)?;
     Ok(())

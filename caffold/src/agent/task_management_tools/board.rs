@@ -110,10 +110,8 @@ pub(crate) enum PlacementEdit {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Edge {
-    pub source_issue_id: String,
-    pub target_issue_id: String,
-    #[serde(default, deserialize_with = "nullable")]
-    pub label_id: Option<Option<String>>,
+    pub source_node_id: String,
+    pub target_node_id: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -227,11 +225,11 @@ const READS: &[Read] = &[
     Read {
         name: "get_board",
         issues: false,
-        bot_help: "Read this bot's open issues, directed edges, labels in display order, \
+        bot_help: "Read this bot's open issues, directed edges among issues, lists and boxes, labels in display order, \
             all label sections, boxes and lists (including empty ones), list membership \
             and order with paths, linked Tasks and remaining schedules. Use get_issues \
             for descriptions and closed neighbors.",
-        task_help: "Read one bot's open issues, directed edges, labels in display order, \
+        task_help: "Read one bot's open issues, directed edges among issues, lists and boxes, labels in display order, \
             all label sections, boxes and lists (including empty ones), list membership \
             and order with paths, linked Tasks and remaining schedules. Use get_issues \
             for descriptions and closed neighbors.",
@@ -330,7 +328,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "create_labels",
-        help: "Define labels shared by issues and connections. Set sectionId to group a label. \
+        help: "Define labels for issues. Set sectionId to group a label. \
             Omitted or null means uncategorized. Omit position to append.",
         batch: Batch {
             key: "labels",
@@ -363,7 +361,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "delete_label_sections",
         help: "Delete label sections. Append their labels in display order after the \
-            uncategorized labels, keeping all issue and connection references.",
+            uncategorized labels, keeping their issue assignments.",
         batch: Batch {
             key: "sectionIds",
             required: &[],
@@ -387,7 +385,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "delete_lists",
-        help: "Delete empty lists only. Move all members out with update_board first.",
+        help: "Delete empty lists and their incident edges. Move all members out with update_board first.",
         batch: Batch {
             key: "listIds",
             required: &[],
@@ -408,8 +406,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "delete_boxes",
-        help: "Delete boxes and clear membership on their issues. Keep the issues and \
-            connections.",
+        help: "Delete boxes and their incident edges. Keep the member issues and their other connections.",
         batch: Batch {
             key: "boxIds",
             required: &[],
@@ -471,12 +468,12 @@ const EDITS: &[Batch] = &[
     },
     Batch {
         key: "setEdges",
-        required: &["sourceIssueId", "targetIssueId"],
-        optional: &["labelId"],
+        required: &["sourceNodeId", "targetNodeId"],
+        optional: &[],
     },
     Batch {
         key: "removeEdges",
-        required: &["sourceIssueId", "targetIssueId"],
+        required: &["sourceNodeId", "targetNodeId"],
         optional: &[],
     },
 ];
@@ -490,7 +487,9 @@ pub(super) fn definitions() -> impl Iterator<Item = Value> {
         Set labels[].sectionId to move a label, or null to uncategorize it. Moves append \
         unless position is given. Badges follow section order then label order, with \
         uncategorized labels last. Label section names must be unique after all edits. \
-        Existing directed edges require labelId (null clears it).";
+        For setEdges and removeEdges, use sourceNodeId and targetNodeId with the IDs of \
+        two different issues, lists or boxes on this board. One edge per direction. \
+        Remove any direct edge between an issue and its destination list or box in the same edit.";
 
     READS
         .iter()
@@ -711,10 +710,7 @@ impl Batch {
     fn nullable(&self, field: &str) -> bool {
         matches!(
             (self.key, field),
-            ("links", "issueId")
-                | ("setEdges", "labelId")
-                | ("issues", "taskId" | "boxId")
-                | ("labels", "sectionId")
+            ("links", "issueId") | ("issues", "taskId" | "boxId") | ("labels", "sectionId")
         )
     }
 
@@ -787,8 +783,12 @@ impl Batch {
             }
 
             let id = self.required[0];
-            if id.ends_with("Id") && !targets.insert((v[id].as_str(), v["targetIssueId"].as_str()))
-            {
+            let target = if id == "sourceNodeId" {
+                v["targetNodeId"].as_str()
+            } else {
+                None
+            };
+            if id.ends_with("Id") && !targets.insert((v[id].as_str(), target)) {
                 return Err(err("Duplicate target."));
             }
         }
@@ -955,11 +955,11 @@ mod tests {
             ),
             (
                 "update_board",
-                json!({"removeEdges":[{"sourceIssueId":"a","targetIssueId":"b","labelId":"x"}]}),
+                json!({"removeEdges":[{"sourceNodeId":"a","targetNodeId":"b","labelId":"x"}]}),
             ),
             (
                 "update_board",
-                json!({"setEdges":[{"sourceIssueId":"a","targetIssueId":"b"},{"sourceIssueId":"a","targetIssueId":"b"}]}),
+                json!({"setEdges":[{"sourceNodeId":"a","targetNodeId":"b"},{"sourceNodeId":"a","targetNodeId":"b"}]}),
             ),
         ] {
             assert!(parse(name, &args).unwrap().is_err(), "{name} {args}");

@@ -619,24 +619,36 @@ keeps the full list open underneath the selected issue. The issue's Content
 Dialog takes the selected row as its opener. Dismissing it returns focus to
 that row. The board compensates for rows moved or removed by live updates.
 A detail opened directly returns to the board. Neither path adds browser
-history. Connections and linked schedules replace the content of the issue
-dialog. A selected card or row opens that dialog only after its issue is
+history. Neighboring issues and linked schedules replace the content of
+the issue dialog. Following a connected list or box locates it on the board. A selected card or row opens that dialog only after its issue is
 read. A newer selection, closing the full list or leaving the board discards
 a pending read. A missing issue shows the board's notice instead, and a
 failed read opens the dialog with Retry.
 
-`caffold-issue-graph` measures the cards, box titles and one-line edge
-labels in unscaled CSS pixels. It uses the Bot's cells and the tallest
+`caffold-issue-graph` measures cards and box titles in unscaled CSS
+pixels. It uses the Bot's cells and the tallest
 card in each row. Each list reserves one column and at least 120 CSS
-pixels per row.
+pixels per row. Before routing, the graph reserves at least 40 pixels
+between facing outlines. The largest frame margins needed at each row
+or column boundary apply across the grid. Empty ranges use the default
+pitch. Adding or removing a connection leaves placement unchanged.
+The 16-pixel dot grid stays anchored to the origin through pan and zoom.
+
 The graph divides a [joined run](agent-runtimes.md#bot-issue-boards)
 equally between its outer edges. Each list keeps its own hit area, fit
 target and minimap panel. The router receives one obstacle for the run
-or for a standalone list. Only connections between standalone cards
-appear on the canvas. The clipped body exposes only fully visible rows
+or for a standalone list. A connection to a list or box uses its own
+outline as the port boundary. The graph suggests an exposed side and
+draws the endpoints MSAGL computes along the outline, so connections
+on one side can spread apart.
+
+The graph hides connections within the same joined run and those
+with a closed issue, a list member or an empty box at either end. A box
+with open members and each member card have separate endpoints. The
+minimap uses the same paths. The clipped body exposes only fully visible rows
 to pointer and keyboard activation. The first
 graph with connections loads MSAGL Core from the pinned CDN URL in
-`board/routing.ts` for routing and label placement. If loading fails,
+`board/routing.ts` for routing. If loading fails,
 the cards and the links in issue details remain usable. The graph stores
 the center and zoom per Bot in local storage. Its scrollport handles
 two-finger touch, Ctrl+wheel and WebKit pinch gestures. The graph adjusts

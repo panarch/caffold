@@ -1,5 +1,5 @@
 import type { BoardEdge } from "#app/api.js";
-import type { Box, Point, Size } from "./geometry.js";
+import type { Box, ListFrame, Point } from "./geometry.js";
 import { center } from "./geometry.js";
 
 // Use only MSAGL's geometry distribution, loaded on the first connected graph.
@@ -17,18 +17,17 @@ interface Segment {
 interface Geometry {
   targetArrowhead: { tipPosition: Point; length: number };
   curve: Segment & { segs?: Segment[] };
-  label?: { center: Point };
+  sourcePort?: object;
+  targetPort?: object;
 }
 interface Core {
   Graph: new (id: string) => { addNode(node: object): void };
   Node: new (id: string) => object;
-  Edge: new (a: object, b: object) => { label?: object };
+  Edge: new (a: object, b: object) => object;
   GeomGraph: new (graph: object) => object;
   GeomNode: new (node: object) => { boundaryCurve: unknown };
   GeomEdge: new (edge: object) => Geometry;
-  GeomLabel: new (label: object, size: object) => object;
-  Label: new (edge: object) => object;
-  Size: new (w: number, h: number) => object;
+  FloatingPort: new (curve: unknown, point: Point) => { Curve: unknown };
   Point: new (x: number, y: number) => Point;
   Arrowhead: new () => Geometry["targetArrowhead"];
   CancelToken: new () => object;
@@ -49,16 +48,11 @@ interface Core {
     radius: number,
     separation: number,
   ): void;
-  EdgeLabelPlacement: {
-    constructorGA(graph: object, edges: Geometry[]): { run(): void };
-  };
 }
 export interface Wire {
   key: string;
   d: string;
   arrow: string;
-  label?: Box;
-  labelId: string | null;
   bounds: Box;
 }
 
@@ -73,7 +67,8 @@ export function route(
   core: Core,
   boxes: Map<string, Box>,
   edges: BoardEdge[],
-  sizes: Map<string, Size>,
+  endpoints: ReadonlyMap<string, Box>,
+  titles: ReadonlyMap<string, Box>,
 ): Wire[] {
   const graph = new core.Graph("board");
   const geometry = new core.GeomGraph(graph);
@@ -82,31 +77,20 @@ export function route(
     const node = new core.Node(id);
     graph.addNode(node);
     nodes.set(id, node);
-    const p = center(b);
-    new core.GeomNode(node).boundaryCurve =
-      core.CurveFactory.mkRectangleWithRoundedCorners(
-        b.width,
-        b.height,
-        10,
-        10,
-        new core.Point(p.x, -p.y),
-      );
+    new core.GeomNode(node).boundaryCurve = boundary(b);
   }
-  const paths = edges.map(({ sourceIssueId, targetIssueId, labelId }) => {
-    const a = nodes.get(sourceIssueId),
-      b = nodes.get(targetIssueId);
-    if (!a || !b) throw new Error("Missing endpoint");
-    const edge = new core.Edge(a, b);
-    const g = new core.GeomEdge(edge);
+
+  const paths = edges.map(({ sourceNodeId, targetNodeId }) => {
+    const a = endpoint(sourceNodeId, targetNodeId);
+    const b = endpoint(targetNodeId, sourceNodeId);
+    const g = new core.GeomEdge(new core.Edge(a.node, b.node));
+    if (a.port) g.sourcePort = a.port;
+    if (b.port) g.targetPort = b.port;
     g.targetArrowhead = new core.Arrowhead();
     g.targetArrowhead.length = 9;
-    const size = labelId ? sizes.get(labelId) : null;
-    if (size) {
-      edge.label = new core.Label(edge);
-      new core.GeomLabel(edge.label, new core.Size(size.width, size.height));
-    }
     return g;
   });
+
   core.routeRectilinearEdges(
     geometry,
     paths,
@@ -115,9 +99,9 @@ export function route(
     10,
     14,
   );
-  core.EdgeLabelPlacement.constructorGA(geometry, paths).run();
+
   return paths.map((g, i) => {
-    const { sourceIssueId, targetIssueId, labelId } = edges[i];
+    const { sourceNodeId, targetNodeId } = edges[i];
     const points = [g.curve.start];
     for (const segment of g.curve.segs ?? [g.curve]) {
       if (
@@ -140,25 +124,14 @@ export function route(
     const angle = (Math.atan2(p.y - t.y, t.x - p.x) * 180) / Math.PI;
     const d = `M${points.map((point) => `${point.x.toFixed(2)} ${(-point.y).toFixed(2)}`).join("L")}`;
     const arrow = `translate(${t.x} ${-t.y}) rotate(${angle})`;
-    const size = labelId ? sizes.get(labelId) : null;
-    const label =
-      g.label && size
-        ? {
-            x: g.label.center.x - size.width / 2,
-            y: -g.label.center.y - size.height / 2,
-            ...size,
-          }
-        : undefined;
     const xs = points.map((pt) => pt.x),
       ys = points.map((pt) => -pt.y);
     const x = Math.min(...xs) - 5,
       y = Math.min(...ys) - 5;
     return {
-      key: `${sourceIssueId}:${targetIssueId}:${d}`,
+      key: `${sourceNodeId}:${targetNodeId}:${d}`,
       d,
       arrow,
-      labelId,
-      label,
       bounds: {
         x,
         y,
@@ -167,4 +140,55 @@ export function route(
       },
     };
   });
+
+  // Route around a joined run as one obstacle, and let wires cross a box.
+  // Only the port uses the individual panel or box boundary. Its location
+  // guides the approach while MSAGL separates wires along the boundary.
+  function endpoint(id: string, other: string) {
+    const node = nodes.get(id);
+    if (node) return { node };
+
+    const frame = endpoints.get(id);
+    const destination = endpoints.get(other);
+    if (!frame || !destination) throw new Error("Missing endpoint");
+
+    const { x, y } = contact(frame, center(destination), titles.get(id));
+    const curve = boundary(frame);
+    const anchor = new core.Node(id);
+    new core.GeomNode(anchor).boundaryCurve = curve;
+    const port = new core.FloatingPort(curve, new core.Point(x, -y));
+    // MSAGL 1.1.25 does not retain the constructor's curve argument.
+    port.Curve = curve;
+    return { node: anchor, port };
+  }
+
+  function boundary(box: Box) {
+    const p = center(box);
+    return core.CurveFactory.mkRectangleWithRoundedCorners(
+      box.width,
+      box.height,
+      10,
+      10,
+      new core.Point(p.x, -p.y),
+    );
+  }
+}
+
+// Aim at an exposed side, avoiding joined seams and the box title.
+function contact(frame: Box & Partial<ListFrame>, toward: Point, title?: Box) {
+  const middle = center(frame);
+  const options = [{ x: middle.x, y: frame.y + frame.height }];
+  const left = title?.x === frame.x ? title.x + title.width : frame.x;
+  const right = title && title.x !== frame.x ? title.x : frame.x + frame.width;
+  if (right - left >= 32)
+    options.push({
+      x: Math.max(left + 16, Math.min(right - 16, middle.x)),
+      y: frame.y,
+    });
+  if (!frame.joinedLeft) options.push({ x: frame.x, y: middle.y });
+  if (!frame.joinedRight)
+    options.push({ x: frame.x + frame.width, y: middle.y });
+
+  const distance = (p: Point) => Math.hypot(p.x - toward.x, p.y - toward.y);
+  return options.reduce((best, p) => (distance(p) < distance(best) ? p : best));
 }

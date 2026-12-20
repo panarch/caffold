@@ -130,14 +130,15 @@ async fn remove(
         let target = id.clone();
         tokio::task::spawn_blocking(move || {
             store.transaction(|t| {
-                let issues = t.issue_ids(&bot_id)?;
-                t.remove_issue_edges(&issues)?;
-                t.remove_issue_labels(&issues)?;
-                t.remove_bot_issues(&bot_id)?;
+                let nodes = t.node_ids(&bot_id)?;
+                t.remove_node_edges(&nodes)?;
+                t.remove_issue_labels(&nodes)?;
+                t.remove_bot_issues(&nodes)?;
                 t.remove_bot_labels(&bot_id)?;
                 t.remove_bot_label_sections(&bot_id)?;
-                t.remove_bot_boxes(&bot_id)?;
-                t.remove_bot_lists(&bot_id)?;
+                t.remove_bot_boxes(&nodes)?;
+                t.remove_bot_lists(&nodes)?;
+                t.remove_nodes(&nodes)?;
                 let ids = t.schedule_ids(&bot_id)?;
                 t.remove_schedule_runs(&ids)?;
                 t.remove_bot_schedules(&bot_id)?;
@@ -316,7 +317,7 @@ mod tests {
         app::tasks::{active_list, test_support::task_state_with_codex_client},
         fs::RootedFs,
         task_store::{
-            BotBox, BotIssue, BotLabelSection, BotList, BotSchedule, BotScheduleRun,
+            BotBox, BotIssue, BotLabelSection, BotList, BotNodeEdge, BotSchedule, BotScheduleRun,
             IssuePlacement, ListBounds, ManagedTask, RunBy, TaskStore,
         },
     };
@@ -584,29 +585,39 @@ mod tests {
         state
             .task_store
             .transaction(|t| {
-                t.insert_boxes(&[BotBox {
-                    box_id: "b".into(),
-                    bot_id: bot_id.clone(),
-                    name: "Review".into(),
-                    color: "blue".into(),
-                    position: 0,
-                }])?;
+                board::insert_boxes(
+                    t,
+                    &[BotBox {
+                        box_id: "b".into(),
+                        bot_id: bot_id.clone(),
+                        name: "Review".into(),
+                        color: "blue".into(),
+                        position: 0,
+                    }],
+                )?;
                 t.insert_label_sections(&[BotLabelSection {
                     section_id: "scope".into(),
                     bot_id: bot_id.clone(),
                     name: "Scope".into(),
                     position: 0,
                 }])?;
-                t.insert_lists(&[BotList {
-                    list_id: "l".into(),
-                    bot_id: bot_id.clone(),
-                    name: "QA".into(),
-                    color: "blue".into(),
-                    bounds: ListBounds::new(2, 0, 2).unwrap(),
-                    join_left: true,
-                    position: 0,
-                }])?;
-                t.insert_issues(&[issue])
+                board::insert_lists(
+                    t,
+                    &[BotList {
+                        list_id: "l".into(),
+                        bot_id: bot_id.clone(),
+                        name: "QA".into(),
+                        color: "blue".into(),
+                        bounds: ListBounds::new(2, 0, 2).unwrap(),
+                        join_left: true,
+                        position: 0,
+                    }],
+                )?;
+                board::insert_issues(t, &[issue])?;
+                t.insert_node_edges(&[BotNodeEdge {
+                    source_node_id: "l".into(),
+                    target_node_id: "b".into(),
+                }])
             })
             .unwrap();
         let schedule = BotSchedule {
@@ -688,6 +699,8 @@ mod tests {
             .task_store
             .read(|t| {
                 assert!(t.issue("issue")?.is_none());
+                assert!(t.node_ids(&bot_id)?.is_empty());
+                assert!(t.node_edges(&["b".into(), "l".into()])?.is_empty());
                 assert!(t.bot_boxes(&bot_id)?.is_empty());
                 assert!(t.bot_label_sections(&bot_id)?.is_empty());
                 assert!(t.bot_lists(&bot_id)?.is_empty());

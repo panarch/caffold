@@ -829,6 +829,15 @@ predecessor in one transaction. A reverse lookup finds the next version within
 the same Bot, including ended rows. All pre-upgrade rows start with a null
 link. A shared name or start time cannot establish that two rows are related.
 
+Schema v29 moves board ownership from `bot_issues`, `bot_lists` and
+`bot_boxes` into `bot_nodes`. Each object's original ID is its `node_id`
+primary key. Reads join on that key to find the owning `bot_id`. The
+upgrade copies every directed pair from `bot_issue_edges` to
+`bot_node_edges` (`source_node_id`, `target_node_id`), including links
+to closed issues. Only the label assignment on each connection is
+discarded. Labels, issue assignments and external references retain
+their IDs. The version record and table changes commit together.
+
 While the store is being prepared, the HTTP server answers `GET /api/task-store/status`
 and the migration retry, and refuses every other request the Tasks app serves,
 agent status included, with 503 `task_store_migration_pending`, or

@@ -11,7 +11,7 @@ use super::{
 use crate::{
     agent::task_management_tools::board::BoardCall,
     task_store::{
-        BotBox, BotIssue, BotLabel, BotLabelSection, BotList, IssuePlacement, ManagedTask,
+        BotBox, BotIssue, BotLabel, BotLabelSection, BotList, BotNode, IssuePlacement, ManagedTask,
         ManagedWorktree, TaskStore, TaskStoreError, TaskStoreTables,
     },
 };
@@ -63,6 +63,42 @@ pub(super) async fn execute(
     Ok(result.project(runtime, sessions).await)
 }
 
+pub(super) fn insert_issues(t: &mut TaskStoreTables<'_>, rows: &[BotIssue]) -> Result<()> {
+    let nodes = rows
+        .iter()
+        .map(|row| BotNode {
+            node_id: &row.issue_id,
+            bot_id: &row.bot_id,
+        })
+        .collect::<Vec<_>>();
+    t.insert_nodes(&nodes)?;
+    t.insert_issues(rows)
+}
+
+pub(super) fn insert_lists(t: &mut TaskStoreTables<'_>, rows: &[BotList]) -> Result<()> {
+    let nodes = rows
+        .iter()
+        .map(|row| BotNode {
+            node_id: &row.list_id,
+            bot_id: &row.bot_id,
+        })
+        .collect::<Vec<_>>();
+    t.insert_nodes(&nodes)?;
+    t.insert_lists(rows)
+}
+
+pub(super) fn insert_boxes(t: &mut TaskStoreTables<'_>, rows: &[BotBox]) -> Result<()> {
+    let nodes = rows
+        .iter()
+        .map(|row| BotNode {
+            node_id: &row.box_id,
+            bot_id: &row.bot_id,
+        })
+        .collect::<Vec<_>>();
+    t.insert_nodes(&nodes)?;
+    t.insert_boxes(rows)
+}
+
 pub(super) fn delete(
     store: &TaskStore,
     events: &TaskListEvents,
@@ -75,10 +111,11 @@ pub(super) fn delete(
             return Err(TaskStoreError::IssueOpen);
         }
         let ids = [row.issue_id];
-        t.remove_issue_edges(&ids)?;
+        t.remove_node_edges(&ids)?;
         t.remove_issue_labels(&ids)?;
         t.clear_schedule_issue(issue)?;
-        t.delete_issue(issue)
+        t.delete_issue(issue)?;
+        t.remove_nodes(&ids)
     })?;
     events.refresh_board(bot.into());
     events.refresh_bot_schedules();
@@ -157,11 +194,7 @@ pub(super) fn read(
     require_bot(t, bot)?;
     let lists = t.bot_lists(bot)?;
     let rows = match requested {
-        Some(ids) => ids
-            .iter()
-            .enumerate()
-            .map(|(i, id)| owned(t, bot, id, i))
-            .collect::<Result<Vec<_>>>()?,
+        Some(ids) => owned_issues(t, bot, ids)?,
         None => {
             let mut rows = t.open_issues(bot)?;
             let rank: HashMap<_, _> = lists
@@ -184,29 +217,43 @@ pub(super) fn read(
     let ids = rows.iter().map(|r| r.issue_id.clone()).collect::<Vec<_>>();
     let (sections, labels) = ordered_labels(t, bot)?;
     let boxes = t.bot_boxes(bot)?;
-    let box_ids = boxes
-        .iter()
-        .map(|b| b.box_id.as_str())
-        .collect::<HashSet<_>>();
     let links = t.issue_labels(&ids)?;
-    let mut edges = t.issue_edges(&ids)?;
-    let mut neighbors = BTreeMap::new();
-    let mut positions: HashMap<_, Vec<i64>> = lists
-        .iter()
-        .map(|list| (list.list_id.as_str(), Vec::new()))
-        .collect();
-    let included = ids.iter().collect::<HashSet<_>>();
 
+    // Only issues in the main result contribute schedules. Neighbors stay separate.
+    let mut nodes = HashMap::new();
+    for issue in &rows {
+        nodes.insert(issue.issue_id.as_str(), BoardNode::Issue);
+    }
+    for list in &lists {
+        nodes.insert(
+            list.list_id.as_str(),
+            BoardNode::List {
+                positions: Vec::new(),
+            },
+        );
+    }
+    for item in &boxes {
+        nodes.insert(item.box_id.as_str(), BoardNode::Box);
+    }
+
+    // Details follow only the selected issues. The canvas also includes edges
+    // between layers, even when there are no open issues.
+    let mut endpoints = ids;
+    if requested.is_none() {
+        endpoints.extend(lists.iter().map(|l| l.list_id.clone()));
+        endpoints.extend(boxes.iter().map(|b| b.box_id.clone()));
+    }
+    let mut edges = t.node_edges(&endpoints)?;
+    let mut neighbors = BTreeMap::new();
     if requested.is_some() {
-        for edge in &edges {
-            for id in [&edge.source_issue_id, &edge.target_issue_id] {
-                if !included.contains(id)
-                    && !neighbors.contains_key(id)
-                    && let Some(row) = t.issue(id)?.filter(|r| r.bot_id == bot)
-                {
-                    neighbors.insert(id.clone(), row);
-                }
-            }
+        let others = edges
+            .iter()
+            .flat_map(|e| [&e.source_node_id, &e.target_node_id])
+            .filter(|id| !nodes.contains_key(id.as_str()))
+            .cloned()
+            .collect::<HashSet<_>>();
+        for row in t.issues_by_ids(bot, &others.into_iter().collect::<Vec<_>>())? {
+            neighbors.insert(row.issue_id.clone(), row);
         }
 
         // Details and neighbors need their slots in the full lists they belong to.
@@ -218,35 +265,23 @@ pub(super) fn read(
         }
 
         for (list, position) in t.issue_list_positions(bot, &selected)? {
-            positions
-                .get_mut(list.as_str())
-                .ok_or(TaskStoreError::InvalidRow("bot_issues placement"))?
-                .push(position);
+            record_position(&mut nodes, &list, position)?;
         }
     } else {
         // The full board is already sorted by list and stored position.
         for issue in &rows {
             if let IssuePlacement::List { list_id, position } = &issue.placement {
-                positions
-                    .get_mut(list_id.as_str())
-                    .ok_or(TaskStoreError::InvalidRow("bot_issues placement"))?
-                    .push(*position);
+                record_position(&mut nodes, list_id, *position)?;
             }
         }
     }
 
-    if positions
-        .values()
-        .any(|keys| keys.windows(2).any(|pair| pair[0] == pair[1]))
-    {
-        return Err(TaskStoreError::InvalidRow("bot_issues list_position"));
-    }
-
-    let known = |id: &String| included.contains(id) || neighbors.contains_key(id);
-    edges.retain(|e| known(&e.source_issue_id) && known(&e.target_issue_id));
+    let known = |id: &str| nodes.contains_key(id) || neighbors.contains_key(id);
+    edges.retain(|e| known(&e.source_node_id) && known(&e.target_node_id));
     edges.sort_by(|a, b| {
-        (&a.source_issue_id, &a.target_issue_id).cmp(&(&b.source_issue_id, &b.target_issue_id))
+        (&a.source_node_id, &a.target_node_id).cmp(&(&b.source_node_id, &b.target_node_id))
     });
+
     let mut assignments: HashMap<&str, HashSet<&str>> = HashMap::new();
     for link in &links {
         assignments
@@ -259,7 +294,7 @@ pub(super) fn read(
     let mut active = Vec::new();
     let mut tasks = Vec::new();
     for row in &rows {
-        let mut issue = summary(row, &box_ids, &positions)?;
+        let mut issue = summary(row, &nodes)?;
         let cell = match row.placement {
             IssuePlacement::Card { row, column, .. } => Some((row, column)),
             _ => None,
@@ -305,7 +340,7 @@ pub(super) fn read(
     if requested.is_some() {
         let summaries = neighbors
             .values()
-            .map(|row| summary(row, &box_ids, &positions))
+            .map(|row| summary(row, &nodes))
             .collect::<Result<Vec<_>>>()?;
         payload["neighbors"] = Value::Array(summaries);
     }
@@ -313,7 +348,12 @@ pub(super) fn read(
         let linked = t
             .current_schedules(bot)?
             .into_iter()
-            .filter(|s| s.issue_id.as_ref().is_some_and(|id| included.contains(id)))
+            .filter(|s| {
+                matches!(
+                    s.issue_id.as_deref().and_then(|id| nodes.get(id)),
+                    Some(BoardNode::Issue)
+                )
+            })
             .map(|s| {
                 json!({
                     "scheduleId": s.schedule_id, "issueId": s.issue_id, "name": s.name,
@@ -381,12 +421,11 @@ pub(super) fn closed(
     let ids = rows.iter().map(|r| r.issue_id.clone()).collect::<Vec<_>>();
     let links = t.issue_labels(&ids)?;
     let (_, labels) = ordered_labels(t, bot)?;
-    let no_boxes = HashSet::new();
-    let no_positions = HashMap::new();
+    let no_nodes = HashMap::new();
     let issues = rows
         .iter()
         .map(|r| {
-            let mut item = summary(r, &no_boxes, &no_positions)?;
+            let mut item = summary(r, &no_nodes)?;
             item["labels"] = json!(
                 labels
                     .iter()
@@ -480,6 +519,23 @@ fn owned(t: &mut TaskStoreTables<'_>, bot: &str, id: &str, index: usize) -> Resu
         .ok_or_else(|| mutations::invalid(index, "Unknown issue."))
 }
 
+// One ownership join per batch. Preserve input order for responses and errors.
+fn owned_issues(t: &mut TaskStoreTables<'_>, bot: &str, ids: &[String]) -> Result<Vec<BotIssue>> {
+    let mut rows = t
+        .issues_by_ids(bot, ids)?
+        .into_iter()
+        .map(|row| (row.issue_id.clone(), row))
+        .collect::<HashMap<_, _>>();
+
+    ids.iter()
+        .enumerate()
+        .map(|(i, id)| {
+            rows.remove(id)
+                .ok_or_else(|| mutations::invalid(i, "Unknown issue."))
+        })
+        .collect()
+}
+
 fn list_summaries(lists: &[BotList]) -> Vec<Value> {
     lists
         .iter()
@@ -502,17 +558,32 @@ fn box_summaries(boxes: &[BotBox]) -> Vec<Value> {
         .collect()
 }
 
-fn summary(
-    row: &BotIssue,
-    box_ids: &HashSet<&str>,
-    positions: &HashMap<&str, Vec<i64>>,
-) -> Result<Value> {
+enum BoardNode {
+    Issue,
+    List { positions: Vec<i64> },
+    Box,
+}
+
+fn record_position(nodes: &mut HashMap<&str, BoardNode>, list: &str, position: i64) -> Result<()> {
+    let Some(BoardNode::List { positions }) = nodes.get_mut(list) else {
+        return Err(TaskStoreError::InvalidRow("bot_issues placement"));
+    };
+    if positions.last() == Some(&position) {
+        return Err(TaskStoreError::InvalidRow("bot_issues list_position"));
+    }
+    positions.push(position);
+    Ok(())
+}
+
+fn summary(row: &BotIssue, nodes: &HashMap<&str, BoardNode>) -> Result<Value> {
     let member = match &row.placement {
         IssuePlacement::List { list_id, position } => {
+            let Some(BoardNode::List { positions }) = nodes.get(list_id.as_str()) else {
+                return Err(TaskStoreError::InvalidRow("bot_issues placement"));
+            };
             let slot = positions
-                .get(list_id.as_str())
-                .and_then(|keys| keys.binary_search(position).ok())
-                .ok_or(TaskStoreError::InvalidRow("bot_issues placement"))?;
+                .binary_search(position)
+                .map_err(|_| TaskStoreError::InvalidRow("bot_issues placement"))?;
             Some((list_id, slot))
         }
         _ => None,
@@ -520,7 +591,7 @@ fn summary(
 
     Ok(json!({
         "issueId": row.issue_id,
-        "boxId": row.placement.box_id().filter(|id| box_ids.contains(id)),
+        "boxId": row.placement.box_id().filter(|id| matches!(nodes.get(*id), Some(BoardNode::Box))),
         "listId": member.map(|(id, _)| id),
         "listPosition": member.map(|(_, position)| position),
         "title": row.title,
@@ -578,6 +649,267 @@ mod tests {
 
     fn view(s: &TaskStore) -> Value {
         s.read(|t| read(t, "a", None, true)).unwrap().payload
+    }
+
+    fn edge(source: &Value, target: &Value) -> Value {
+        json!({"sourceNodeId":source, "targetNodeId":target})
+    }
+
+    #[test]
+    fn every_pair_of_kinds_shares_one_directed_graph_scoped_to_a_bot() {
+        let s = TaskStore::memory().unwrap();
+        seed(&s);
+        let call = |name, input| write(&s, "a", name, input);
+        let lists = call(
+            "create_lists",
+            json!({"lists":[
+                {"name":"Build","color":"blue","row":0,"column":0,"rowSpan":2},
+                {"name":"Ship","color":"teal","row":0,"column":1,"rowSpan":2,"joinLeft":true}
+            ]}),
+        )
+        .unwrap();
+        let boxes = call(
+            "create_boxes",
+            json!({"boxes":[
+                {"name":"Site","color":"blue"},{"name":"QA","color":"teal"}
+            ]}),
+        )
+        .unwrap();
+        let l = &lists["lists"][0]["listId"];
+        let r = &lists["lists"][1]["listId"];
+        let a = &boxes["boxes"][0]["boxId"];
+        let b = &boxes["boxes"][1]["boxId"];
+
+        let layers = [edge(l, r), edge(l, b), edge(a, r), edge(a, b)];
+        call("update_board", json!({"setEdges":layers})).unwrap();
+        let empty = view(&s);
+        assert_eq!(empty["issues"], json!([]));
+        assert_eq!(empty["edges"].as_array().unwrap().len(), 4);
+
+        let created = call(
+            "create_issues",
+            json!({"issues":[
+                {"title":"Video","row":3,"column":0},{"title":"Preview","listId":l}
+            ]}),
+        )
+        .unwrap();
+        let i = &created["issues"][0]["issueId"];
+        let j = &created["issues"][1]["issueId"];
+        let more = [edge(i, j), edge(i, r), edge(i, b), edge(a, j), edge(r, i)];
+        call("update_board", json!({"setEdges":more})).unwrap();
+        let before = view(&s);
+        let edges = before["edges"].as_array().unwrap();
+        assert_eq!(edges.len(), 9);
+        assert!(layers.iter().chain(&more).all(|e| edges.contains(e)));
+
+        let foreign = write(
+            &s,
+            "b",
+            "create_boxes",
+            json!({"boxes":[{"name":"Other","color":"red"}]}),
+        )
+        .unwrap();
+        let other = &foreign["boxes"][0]["boxId"];
+        for invalid in [
+            edge(l, other),
+            edge(other, a),
+            edge(r, r),
+            edge(a, &json!("missing")),
+            edge(i, b),
+            edge(l, j),
+            edge(j, l),
+            json!({"sourceNodeId":i,"targetNodeId":a,"labelId":null}),
+            json!({"sourceIssueId":i,"targetIssueId":j}),
+        ] {
+            assert!(call("update_board", json!({"setEdges":[edge(b,l),invalid]})).is_err());
+        }
+        assert!(call("update_board", json!({"removeEdges":[edge(b,l)]})).is_err());
+        assert!(
+            call(
+                "update_board",
+                json!({"setEdges":[edge(l,a)],"removeEdges":[edge(l,a)]})
+            )
+            .is_err()
+        );
+        assert_eq!(view(&s), before);
+
+        call("close_issues", json!({"issueIds":[i]})).unwrap();
+        assert_eq!(view(&s)["edges"].as_array().unwrap().len(), 5);
+        let detail = s
+            .read(|t| read(t, "a", Some(&[i.as_str().unwrap().into()]), true))
+            .unwrap()
+            .payload;
+        assert_eq!(detail["edges"].as_array().unwrap().len(), 4);
+        assert_eq!(detail["neighbors"].as_array().unwrap().len(), 1);
+        assert_eq!(detail["neighbors"][0]["issueId"], *j);
+        assert!(
+            call(
+                "reopen_issues",
+                json!({"issues":[{"issueId":i,"listId":r}]})
+            )
+            .is_err()
+        );
+        assert!(
+            call(
+                "reopen_issues",
+                json!({"issues":[{"issueId":i,"row":3,"column":0,"boxId":b}]})
+            )
+            .is_err()
+        );
+
+        call("delete_lists", json!({"listIds":[r]})).unwrap();
+        call("delete_boxes", json!({"boxIds":[b]})).unwrap();
+        call(
+            "reopen_issues",
+            json!({"issues":[{"issueId":i,"row":3,"column":0}]}),
+        )
+        .unwrap();
+        let after = view(&s);
+        assert_eq!(after["edges"].as_array().unwrap().len(), 2);
+        assert!(after["edges"].as_array().unwrap().contains(&edge(i, j)));
+        assert!(after["edges"].as_array().unwrap().contains(&edge(a, j)));
+    }
+
+    #[test]
+    fn detail_keeps_neighbors_in_their_full_list_without_including_their_schedules() {
+        use crate::task_store::BotSchedule;
+
+        let (s, list, later) = queue();
+        write(
+            &s,
+            "a",
+            "update_board",
+            json!({"setEdges":[
+                {"sourceNodeId":"i1","targetNodeId":"i0"},
+                {"sourceNodeId":"i1","targetNodeId":"i8"},
+                {"sourceNodeId":"i8","targetNodeId":"i0"},
+                {"sourceNodeId":"i0","targetNodeId":later},
+                {"sourceNodeId":"i8","targetNodeId":later}
+            ]}),
+        )
+        .unwrap();
+        s.transaction(|t| {
+            for id in ["i1", "i8"] {
+                t.insert_schedule(&BotSchedule {
+                    schedule_id: format!("schedule-{id}"),
+                    bot_id: "a".into(),
+                    name: "Review".into(),
+                    prompt: "Check the build".into(),
+                    dtstart: "20990101T000000Z".into(),
+                    rrule: None,
+                    next_run_at: Some(4070908800000),
+                    issue_id: Some(id.into()),
+                    previous_schedule_id: None,
+                })?;
+            }
+            Ok(())
+        })
+        .unwrap();
+
+        let requested = ["i1".into(), "i0".into()];
+        let detail = s
+            .read(|t| read(t, "a", Some(&requested), true))
+            .unwrap()
+            .payload;
+        assert_eq!(detail["issues"][0]["issueId"], "i1");
+        assert_eq!(detail["issues"][1]["issueId"], "i0");
+        assert_eq!(detail["edges"].as_array().unwrap().len(), 4);
+        assert_eq!(detail["neighbors"].as_array().unwrap().len(), 1);
+        assert_eq!(detail["neighbors"][0]["issueId"], "i8");
+        assert_eq!(detail["neighbors"][0]["listId"], list);
+        assert_eq!(detail["neighbors"][0]["listPosition"], 8);
+        assert_eq!(detail["schedules"].as_array().unwrap().len(), 1);
+        assert_eq!(detail["schedules"][0]["issueId"], "i1");
+    }
+
+    #[test]
+    fn missing_and_foreign_endpoints_do_not_leak_into_board_or_detail_reads() {
+        use crate::task_store::BotNodeEdge;
+
+        let (s, _, _) = queue();
+        let other = write(
+            &s,
+            "b",
+            "create_issues",
+            json!({"issues":[
+                {"title":"Private","row":0,"column":0}
+            ]}),
+        )
+        .unwrap();
+        let foreign = other["issues"][0]["issueId"].as_str().unwrap();
+        let stored = [("i0", foreign), ("missing", "i0")].map(|(from, to)| BotNodeEdge {
+            source_node_id: from.into(),
+            target_node_id: to.into(),
+        });
+        s.transaction(|t| t.insert_node_edges(&stored)).unwrap();
+
+        let requested = ["i0".into()];
+        assert_eq!(view(&s)["edges"], json!([]));
+        let detail = s
+            .read(|t| read(t, "a", Some(&requested), false))
+            .unwrap()
+            .payload;
+        assert_eq!(detail["neighbors"], json!([]));
+        assert_eq!(detail["edges"], json!([]));
+        assert_eq!(s.read(|t| t.node_edges(&requested)).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn membership_and_edges_are_checked_together_before_shifting_rows() {
+        let s = TaskStore::memory().unwrap();
+        seed(&s);
+        let call = |name, input| write(&s, "a", name, input);
+        let lists = call(
+            "create_lists",
+            json!({"lists":[{"name":"Review","color":"red","row":0,"column":1,"rowSpan":2}]}),
+        )
+        .unwrap();
+        let l = &lists["lists"][0]["listId"];
+        let boxes = call(
+            "create_boxes",
+            json!({"boxes":[{"name":"Ready","color":"red"}]}),
+        )
+        .unwrap();
+        let b = &boxes["boxes"][0]["boxId"];
+        let created = call(
+            "create_issues",
+            json!({"issues":[
+                {"title":"Card","row":0,"column":0,"boxId":b},{"title":"Resident","listId":l}
+            ]}),
+        )
+        .unwrap();
+        let i = &created["issues"][0]["issueId"];
+        let edit = |patch| call("update_board", patch);
+        for forbidden in [edge(i, b), edge(b, i)] {
+            assert!(edit(json!({"setEdges":[forbidden]})).is_err());
+        }
+        edit(json!({"setEdges":[edge(i,l),edge(l,i)]})).unwrap();
+
+        let before = view(&s);
+        let moves = json!([{"issueId":i,"listId":l,"listPosition":0,"title":"Moved"}]);
+        for patch in [
+            json!({"issues":moves}),
+            json!({"issues":moves,"removeEdges":[edge(i,l)],"boxes":[{"boxId":b,"name":"Rename"}]}),
+        ] {
+            let error = edit(patch).unwrap_err().to_string();
+            assert!(
+                error.contains(i.as_str().unwrap()) && error.contains(l.as_str().unwrap()),
+                "{error}"
+            );
+            assert_eq!(view(&s), before);
+        }
+
+        let updated = edit(
+            json!({"issues":moves,"setEdges":[edge(b,i)],"removeEdges":[edge(i,l),edge(l,i)]}),
+        )
+        .unwrap();
+        assert_eq!(updated["setEdges"], 1);
+        assert_eq!(updated["removeEdges"], 2);
+        assert_eq!(view(&s)["edges"], json!([edge(b, i)]));
+        let back = json!([{"issueId":i,"row":0,"column":0,"boxId":b}]);
+        assert!(edit(json!({"issues":back})).is_err());
+        edit(json!({"issues":back,"removeEdges":[edge(b,i)]})).unwrap();
+        assert_eq!(view(&s)["edges"], json!([]));
     }
 
     #[tokio::test]
@@ -794,7 +1126,7 @@ mod tests {
             let labels = submit(
                 "create_labels",
                 json!({"labels": [
-                    {"name":"long edge label","color":"amber"},
+                    {"name":"Review","color":"amber"},
                     {"name":"unused","color":"slate"}
                 ]}),
             )
@@ -818,7 +1150,7 @@ mod tests {
                 );
                 mutations::apply(t, "a", call)?;
                 let duplicate = t.issue(a.as_str().unwrap())?.unwrap();
-                t.insert_issues(&[duplicate])
+                insert_issues(t, &[duplicate])
             });
             assert!(failed.is_err());
             assert_eq!(view(&s), before);
@@ -854,14 +1186,14 @@ mod tests {
                 ]}),
             )
             .unwrap();
-            let ab = json!({"sourceIssueId":a,"targetIssueId":b});
-            let ba = json!({"sourceIssueId":b,"targetIssueId":a,"labelId":l});
+            let ab = json!({"sourceNodeId":a,"targetNodeId":b});
+            let ba = json!({"sourceNodeId":b,"targetNodeId":a});
             submit("update_board", json!({"setEdges":[ab,ba]})).unwrap();
             assert!(submit("update_board", json!({"setEdges":[ab]})).is_err());
             assert!(
                 submit(
                     "update_board",
-                    json!({"setEdges":[{"sourceIssueId":a,"targetIssueId":a}]})
+                    json!({"setEdges":[{"sourceNodeId":a,"targetNodeId":a}]})
                 )
                 .is_err()
             );
@@ -897,11 +1229,13 @@ mod tests {
             ]})).unwrap_err().to_string();
             assert!(bad.contains("Item 2"));
             assert_eq!(view(&s), before);
-            submit(
-                "update_board",
-                json!({"setEdges":[{"sourceIssueId":a,"targetIssueId":b,"labelId":l}]}),
-            )
-            .unwrap();
+            assert!(
+                submit(
+                    "update_board",
+                    json!({"setEdges":[{"sourceNodeId":a,"targetNodeId":b,"labelId":l}]})
+                )
+                .is_err()
+            );
             submit(
                 "update_board",
                 json!({"issues":[{"issueId":a,"description":"","labelIds":[],"taskId":null}]}),
@@ -947,7 +1281,7 @@ mod tests {
                     .as_array()
                     .unwrap()
                     .iter()
-                    .all(|e| e["labelId"].is_null())
+                    .all(|e| e.get("labelId").is_none())
             );
             submit("update_board", json!({"removeEdges":[ab]})).unwrap();
             submit(
@@ -958,7 +1292,7 @@ mod tests {
             )
             .unwrap();
             assert_eq!(view(&s)["tasks"], json!([]));
-            assert_eq!(view(&s)["edges"][0]["sourceIssueId"], *b);
+            assert_eq!(view(&s)["edges"][0]["sourceNodeId"], *b);
         }
     }
 
@@ -1448,7 +1782,7 @@ mod tests {
                 },
             })
             .collect::<Vec<_>>();
-        store.transaction(|t| t.insert_issues(&issues)).unwrap();
+        store.transaction(|t| insert_issues(t, &issues)).unwrap();
 
         take_issue_updates();
         (store, queue.into(), later.into())
@@ -1867,7 +2201,7 @@ mod tests {
           "issues":[{"issueId":a,"row":0,"column":0,"labelIds":[label],"title":"Built"}],
           "labels":[{"labelId":label,"name":"Done"}],
           "boxes":[{"boxId":p,"position":-1}],
-          "setEdges":[{"sourceIssueId":a,"targetIssueId":c,"labelId":label}]
+          "setEdges":[{"sourceNodeId":a,"targetNodeId":c}]
         });
         let error = call("update_board", change.clone()).unwrap_err();
         assert!(error.to_string().contains("(1, 2)"), "{error}");
@@ -1900,8 +2234,8 @@ mod tests {
             call(
                 "update_board",
                 json!({
-                    "setEdges": [{"sourceIssueId": a, "targetIssueId": c, "labelId": null}],
-                    "removeEdges": [{"sourceIssueId": a, "targetIssueId": c}]
+                    "setEdges": [{"sourceNodeId": a, "targetNodeId": c}],
+                    "removeEdges": [{"sourceNodeId": a, "targetNodeId": c}]
                 })
             )
             .is_err()
@@ -1925,7 +2259,7 @@ mod tests {
                     {"issueId": a, "listId": l},
                     {"issueId": b, "row": 0, "column": 0, "boxId": p}
                 ],
-                "removeEdges": [{"sourceIssueId": a, "targetIssueId": c}]
+                "removeEdges": [{"sourceNodeId": a, "targetNodeId": c}]
             }),
         )
         .unwrap();
@@ -2120,8 +2454,10 @@ mod tests {
         write(&s, "a", "create_lists", args.clone()).unwrap();
         write(&s, "b", "create_lists", args).unwrap();
         s.transaction(|t| {
-            t.remove_bot_boxes("b")?;
-            t.remove_bot_lists("b")
+            let ids = t.node_ids("b")?;
+            t.remove_bot_boxes(&ids)?;
+            t.remove_bot_lists(&ids)?;
+            t.remove_nodes(&ids)
         })
         .unwrap();
         drop(s);
@@ -2191,7 +2527,7 @@ mod tests {
             &s,
             "a",
             "update_board",
-            json!({"setEdges":[{"sourceIssueId":a,"targetIssueId":b}]}),
+            json!({"setEdges":[{"sourceNodeId":a,"targetNodeId":b}]}),
         )
         .unwrap();
         write(
@@ -2275,7 +2611,7 @@ mod tests {
         )
         .unwrap();
         let board = view(&s);
-        assert_eq!(board["edges"][0]["sourceIssueId"], a);
+        assert_eq!(board["edges"][0]["sourceNodeId"], a);
         assert_eq!(
             s.read(|t| t.issue(a)).unwrap().unwrap().task_id.as_deref(),
             Some("worker")
@@ -2806,7 +3142,7 @@ mod tests {
 
         submit(
             "update_board",
-            json!({"setEdges":[{"sourceIssueId":one,"targetIssueId":two,"labelId":building}]}),
+            json!({"setEdges":[{"sourceNodeId":one,"targetNodeId":two}]}),
         );
         assert_eq!(
             label_ids(&view(&s)["labels"]),
@@ -2833,7 +3169,7 @@ mod tests {
             label_ids(&board["issues"][0]["labelIds"]),
             [bug, review, merge, building]
         );
-        assert_eq!(board["edges"][0]["labelId"], building);
+        assert!(board["edges"][0].get("labelId").is_none());
         assert_eq!(s.read(|t| t.bot_label_sections("b")).unwrap().len(), 1);
     }
 
@@ -2980,7 +3316,7 @@ mod tests {
                 &s,
                 "a",
                 "update_board",
-                json!({"setEdges":[{"sourceIssueId":id(1),"targetIssueId":id(2)}]}),
+                json!({"setEdges":[{"sourceNodeId":id(1),"targetNodeId":id(2)}]}),
             )
             .unwrap();
             write(&s, "a", "close_issues", json!({"issueIds":[id(3)]})).unwrap();
@@ -3292,7 +3628,7 @@ mod tests {
         call(
             "pm",
             "update_board",
-            json!({"setEdges":[{"sourceIssueId":done,"targetIssueId":open}]}),
+            json!({"setEdges":[{"sourceNodeId":done,"targetNodeId":open}]}),
         )
         .await
         .unwrap();
@@ -3397,7 +3733,7 @@ mod tests {
         assert!(own["issues"][0]["closedAt"].is_string());
         assert_eq!(own["issues"][1]["boxId"], *box_id);
         assert_eq!(own["issues"][2]["listPosition"], 2);
-        assert_eq!(own["edges"][0]["sourceIssueId"], *done);
+        assert_eq!(own["edges"][0]["sourceNodeId"], *done);
         let named = json!({"botId":"a","issueIds":detail});
         for caller in ["pm", "editor", "worker"] {
             let read = call(caller, "get_issues", named.clone()).await;
@@ -3516,8 +3852,8 @@ mod tests {
             "a",
             "update_board",
             json!({"setEdges": [
-                {"sourceIssueId":id,"targetIssueId":other},
-                {"sourceIssueId":other,"targetIssueId":id}
+                {"sourceNodeId":id,"targetNodeId":other},
+                {"sourceNodeId":other,"targetNodeId":id}
             ]}),
         )
         .unwrap();
@@ -3582,8 +3918,8 @@ mod tests {
         assert_eq!(status(Request::delete(&path)).await, StatusCode::OK);
         assert_eq!(status(Request::delete(&path)).await, StatusCode::NOT_FOUND);
         s.read(|t| {
-            assert!(t.issue_edges(&[id.into()])?.is_empty());
-            assert_eq!(t.issue_ids("a")?, vec![other.as_str().unwrap().to_string()]);
+            assert!(t.node_edges(&[id.into()])?.is_empty());
+            assert_eq!(t.node_ids("a")?, vec![other.as_str().unwrap().to_string()]);
             for name in ["active", "ended"] {
                 let row = t.schedule(name)?.unwrap();
                 assert!(row.issue_id.is_none());

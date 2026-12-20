@@ -1,6 +1,7 @@
+use super::bot_node;
 use super::{Result, TaskStoreError};
 use gluesql::{
-    FromGlueRow, ToGlueRow,
+    FromGlueRow,
     core::{
         data::Value,
         executor::Payload,
@@ -62,7 +63,6 @@ pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) 
     table(TABLE)
         .create_table_if_not_exists()
         .add_column("issue_id TEXT PRIMARY KEY")
-        .add_column("bot_id TEXT NOT NULL")
         .add_column("title TEXT NOT NULL")
         .add_column("description TEXT NOT NULL")
         .add_column("row_index INTEGER NULL")
@@ -81,20 +81,39 @@ pub(super) fn insert<S: GStore + GStoreMut + Planner>(
     rows: &[BotIssue],
 ) -> Result<()> {
     if !rows.is_empty() {
-        let rows = rows.iter().map(BotIssueRow::from).collect::<Vec<_>>();
-        table(TABLE).insert().values_from(&rows)?.execute(glue)?;
+        let values = rows
+            .iter()
+            .map(|row| {
+                let r = BotIssueRow::from(row);
+                vec![
+                    text(r.issue_id),
+                    text(r.title),
+                    text(r.description),
+                    r.row_index.map_or_else(null, |n| value(Value::I64(n))),
+                    r.column_index.map_or_else(null, |n| value(Value::I64(n))),
+                    r.task_id.map_or_else(null, text),
+                    r.closed_at.map_or_else(null, |n| value(Value::I64(n))),
+                    r.box_id.map_or_else(null, text),
+                    r.list_id.map_or_else(null, text),
+                    r.list_position.map_or_else(null, |n| value(Value::I64(n))),
+                ]
+            })
+            .collect();
+        table(TABLE).insert().values(values).execute(glue)?;
     }
     Ok(())
 }
 
 pub(super) fn remove_bot<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
-    bot: &str,
+    ids: &[String],
 ) -> Result<()> {
-    table(TABLE)
-        .delete()
-        .filter(col("bot_id").eq(text(bot.to_owned())))
-        .execute(glue)?;
+    if !ids.is_empty() {
+        table(TABLE)
+            .delete()
+            .filter(col("issue_id").in_list(ids.iter().cloned().map(text).collect::<Vec<_>>()))
+            .execute(glue)?;
+    }
     Ok(())
 }
 
@@ -179,6 +198,8 @@ pub(super) fn get<S: GStore + GStoreMut + Planner>(
 ) -> Result<Option<BotIssue>> {
     table(TABLE)
         .select()
+        .join(bot_node::TABLE)
+        .on(col("issue_id").eq(col("node_id")))
         .filter(col("issue_id").eq(text(id.to_owned())))
         .execute(glue)
         .rows_as::<BotIssueRow>()?
@@ -187,17 +208,39 @@ pub(super) fn get<S: GStore + GStoreMut + Planner>(
         .transpose()
 }
 
+pub(super) fn by_ids<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    bot: &str,
+    ids: &[String],
+) -> Result<Vec<BotIssue>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    table(TABLE)
+        .select()
+        .join(bot_node::TABLE)
+        .on(col("issue_id")
+            .eq(col("node_id"))
+            .and(col("bot_id").eq(text(bot.to_owned()))))
+        .filter(col("issue_id").in_list(ids.iter().cloned().map(text).collect::<Vec<_>>()))
+        .execute(glue)
+        .rows_as::<BotIssueRow>()?
+        .into_iter()
+        .map(BotIssue::try_from)
+        .collect()
+}
+
 pub(super) fn open<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
     bot: &str,
 ) -> Result<Vec<BotIssue>> {
     table(TABLE)
         .select()
-        .filter(
-            col("bot_id")
-                .eq(text(bot.to_owned()))
-                .and(col("closed_at").is_null()),
-        )
+        .join(bot_node::TABLE)
+        .on(col("issue_id")
+            .eq(col("node_id"))
+            .and(col("bot_id").eq(text(bot.to_owned()))))
+        .filter(col("closed_at").is_null())
         .execute(glue)
         .rows_as::<BotIssueRow>()?
         .into_iter()
@@ -226,12 +269,11 @@ pub(super) fn list_positions<S: GStore + GStoreMut + Planner>(
         .collect::<Vec<_>>();
     let rows = table(TABLE)
         .select()
-        .filter(
-            col("bot_id")
-                .eq(text(bot.to_owned()))
-                .and(col("closed_at").is_null())
-                .and(col("list_id").in_list(ids)),
-        )
+        .join(bot_node::TABLE)
+        .on(col("issue_id")
+            .eq(col("node_id"))
+            .and(col("bot_id").eq(text(bot.to_owned()))))
+        .filter(col("closed_at").is_null().and(col("list_id").in_list(ids)))
         .project(vec![col("list_id"), col("list_position")])
         .order_by(vec![col("list_position").asc()])
         .execute(glue)
@@ -251,6 +293,8 @@ pub(super) fn open_for_task<S: GStore + GStoreMut + Planner>(
 ) -> Result<Vec<BotIssue>> {
     table(TABLE)
         .select()
+        .join(bot_node::TABLE)
+        .on(col("issue_id").eq(col("node_id")))
         .filter(
             col("task_id")
                 .eq(text(task.to_owned()))
@@ -264,34 +308,13 @@ pub(super) fn open_for_task<S: GStore + GStoreMut + Planner>(
         .collect()
 }
 
-pub(super) fn ids<S: GStore + GStoreMut + Planner>(
-    glue: &mut Glue<S>,
-    bot: &str,
-) -> Result<Vec<String>> {
-    #[derive(FromGlueRow)]
-    struct Id {
-        issue_id: String,
-    }
-    Ok(table(TABLE)
-        .select()
-        .filter(col("bot_id").eq(text(bot.to_owned())))
-        .project(vec![col("issue_id")])
-        .execute(glue)
-        .rows_as::<Id>()?
-        .into_iter()
-        .map(|r| r.issue_id)
-        .collect())
-}
-
 pub(super) fn page<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
     bot: &str,
     before: Option<(i64, &str)>,
     limit: i64,
 ) -> Result<Vec<BotIssue>> {
-    let mut filter = col("bot_id")
-        .eq(text(bot.to_owned()))
-        .and(col("closed_at").is_not_null());
+    let mut filter = col("closed_at").is_not_null();
     if let Some((at, id)) = before {
         let time = col("closed_at");
         let key = value(Value::I64(at));
@@ -303,6 +326,10 @@ pub(super) fn page<S: GStore + GStoreMut + Planner>(
     }
     table(TABLE)
         .select()
+        .join(bot_node::TABLE)
+        .on(col("issue_id")
+            .eq(col("node_id"))
+            .and(col("bot_id").eq(text(bot.to_owned()))))
         .filter(filter)
         .order_by(vec![col("closed_at").desc(), col("issue_id").desc()])
         .limit(limit)
@@ -315,16 +342,11 @@ pub(super) fn page<S: GStore + GStoreMut + Planner>(
 
 pub(super) fn clear_box<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
-    bot: &str,
     id: &str,
 ) -> Result<()> {
     table(TABLE)
         .update()
-        .filter(
-            col("bot_id")
-                .eq(text(bot.to_owned()))
-                .and(col("box_id").eq(text(id.to_owned()))),
-        )
+        .filter(col("box_id").eq(text(id.to_owned())))
         .set("box_id", null())
         .execute(glue)?;
     Ok(())
@@ -352,10 +374,13 @@ pub(super) fn closed_task_ids<S: GStore + GStoreMut + Planner>(
     }
     Ok(table(TABLE)
         .select()
+        .join(bot_node::TABLE)
+        .on(col("issue_id")
+            .eq(col("node_id"))
+            .and(col("bot_id").eq(text(bot.to_owned()))))
         .filter(
-            col("bot_id")
-                .eq(text(bot.to_owned()))
-                .and(col("closed_at").is_not_null())
+            col("closed_at")
+                .is_not_null()
                 .and(col("task_id").is_not_null()),
         )
         .project(vec![col("task_id")])
@@ -366,7 +391,7 @@ pub(super) fn closed_task_ids<S: GStore + GStoreMut + Planner>(
         .collect())
 }
 
-#[derive(FromGlueRow, ToGlueRow)]
+#[derive(FromGlueRow)]
 struct BotIssueRow {
     issue_id: String,
     bot_id: String,
@@ -466,6 +491,8 @@ mod tests {
     fn memory() -> Glue<MemoryStorage> {
         let mut glue = Glue::new(MemoryStorage::default());
         create_table(&mut glue).unwrap();
+        crate::task_store::bot_node::create_table(&mut glue).unwrap();
+        glue.execute("INSERT INTO bot_nodes VALUES ('i','b'),('a','bot'),('b','bot'),('c','bot'),('d','bot'),('e','other')").unwrap();
         glue
     }
 
@@ -526,11 +553,11 @@ mod tests {
         let mut glue = memory();
         glue.execute(
             "INSERT INTO bot_issues VALUES
-              ('a','bot','A','',NULL,NULL,NULL,NULL,NULL,'one',9),
-              ('b','bot','B','',NULL,NULL,NULL,NULL,NULL,'one',-2),
-              ('c','bot','C','',NULL,NULL,NULL,NULL,NULL,'two',0),
-              ('d','bot','D','',NULL,NULL,NULL,NULL,NULL,'other',1),
-              ('e','other','E','',NULL,NULL,NULL,NULL,NULL,'one',2)",
+              ('a','A','',NULL,NULL,NULL,NULL,NULL,'one',9),
+              ('b','B','',NULL,NULL,NULL,NULL,NULL,'one',-2),
+              ('c','C','',NULL,NULL,NULL,NULL,NULL,'two',0),
+              ('d','D','',NULL,NULL,NULL,NULL,NULL,'other',1),
+              ('e','E','',NULL,NULL,NULL,NULL,NULL,'one',2)",
         )
         .unwrap();
 
@@ -546,8 +573,9 @@ mod tests {
     fn rejects_out_of_range_card_coordinates_before_returning_an_issue() {
         let mut glue = memory();
         glue.execute(
-            "INSERT INTO bot_issues VALUES ('i','b','Card','',2147483648,0,NULL,NULL,NULL,NULL,NULL)",
-        ).unwrap();
+            "INSERT INTO bot_issues VALUES ('i','Card','',2147483648,0,NULL,NULL,NULL,NULL,NULL)",
+        )
+        .unwrap();
         assert!(matches!(
             get(&mut glue, "i"),
             Err(TaskStoreError::InvalidRow("bot_issues placement"))
@@ -565,7 +593,7 @@ mod tests {
     fn rejects_incomplete_or_mixed_list_placement() {
         let mut glue = memory();
         glue.execute(
-            "INSERT INTO bot_issues VALUES ('i','b','Member','',NULL,NULL,NULL,NULL,NULL,'l',NULL)",
+            "INSERT INTO bot_issues VALUES ('i','Member','',NULL,NULL,NULL,NULL,NULL,'l',NULL)",
         )
         .unwrap();
         assert!(matches!(
@@ -591,10 +619,8 @@ mod tests {
     #[test]
     fn rejects_a_closed_issue_that_kept_its_cell() {
         let mut glue = memory();
-        glue.execute(
-            "INSERT INTO bot_issues VALUES ('i','b','Closed','',1,2,NULL,10,NULL,NULL,NULL)",
-        )
-        .unwrap();
+        glue.execute("INSERT INTO bot_issues VALUES ('i','Closed','',1,2,NULL,10,NULL,NULL,NULL)")
+            .unwrap();
 
         assert!(matches!(
             page(&mut glue, "b", None, 20),

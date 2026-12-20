@@ -445,10 +445,13 @@ mod tests {
                     column: 0,
                     box_id: None,
                 };
-                tables.insert_issues(&[
-                    issue("open", card),
-                    issue("closed", IssuePlacement::Closed { at: 9 }),
-                ])
+                board::insert_issues(
+                    tables,
+                    &[
+                        issue("open", card),
+                        issue("closed", IssuePlacement::Closed { at: 9 }),
+                    ],
+                )
             })
             .unwrap();
         let runtime = test_runtime(store);

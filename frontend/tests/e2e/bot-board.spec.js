@@ -135,19 +135,18 @@ const issues = titles.map((title, i) => ({
 }));
 const edges = [
   [3, 0],
-  [0, 1, 11],
-  [1, 2, 16],
-  [2, 5, 14],
-  [3, 4, 17],
-  [4, 5, 12],
+  [0, 1],
+  [1, 2],
+  [2, 5],
+  [3, 4],
+  [4, 5],
   [3, 6],
-  [6, 7, 15],
-  [7, 5, 13],
-  [5, 8, 18],
-].map(([a, b, l]) => ({
-  sourceIssueId: `i${a}`,
-  targetIssueId: `i${b}`,
-  labelId: l == null ? null : String(l),
+  [6, 7],
+  [7, 5],
+  [5, 8],
+].map(([a, b]) => ({
+  sourceNodeId: `i${a}`,
+  targetNodeId: `i${b}`,
 }));
 const tasks = issues.map((issue, i) => ({
   ...activeListTask({
@@ -340,7 +339,7 @@ test(
     const dialog = board.locator("caffold-content-dialog .body");
     await expect(board.getByRole("dialog")).toHaveCount(1);
     await expect(dialog.getByText("홈페이지와 영상", { exact: true })).toBeVisible();
-    await expect(dialog.getByText(names[18], { exact: true })).toBeVisible();
+    await expect(dialog.getByText(names[18], { exact: true })).toHaveCount(0);
     await captureReviewScreenshot(page, info, "issue");
     await dialog.getByRole("button", { name: /프로덕션 배포/ }).click();
     await expect(dialog.getByRole("button", { name: /배포 후 상태 확인/ })).toBeVisible();
@@ -424,7 +423,7 @@ test(
         i.issueId === "i5" ? { ...i, column: 0 } : i.issueId === "i4" ? { ...i, column: 1 } : i,
       ),
     });
-    await expect.poll(center).toBeLessThan(-330);
+    await expect.poll(center).toBeCloseTo(-248, 0);
     await expect(card).toBeFocused();
     expect(await initial.evaluate((e) => e.isConnected)).toBe(true);
     await publish(page, graph);
@@ -496,7 +495,7 @@ test(
 );
 
 test(
-  "the dot grid follows both edges of cards across the origin at fractional zoom",
+  "the dot grid stays anchored to the origin across unequal dot offsets at fractional zoom",
   { tag: "@server-steady" },
   async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" });
@@ -510,10 +509,12 @@ test(
       const image = await page.screenshot({ scale: "css", animations: "disabled" });
       const { data, info } = await sharp(image).greyscale().raw().toBuffer({ resolveWithObject: true });
       const pixel = (x, y) => data[Math.floor(y) * info.width + Math.floor(x)];
+      const origin = await cards.nth(1).boundingBox();
       for (const card of await cards.all()) {
         const { x, y, width } = await card.boundingBox();
         const row = y - 2 * step;
-        for (const edge of [x, x + width]) {
+        for (const side of [x, x + width]) {
+          const edge = origin.x + Math.round((side - origin.x) / step) * step;
           const dot = pixel(edge, row);
           expect(pixel(edge + step / 2, row) - dot).toBeGreaterThan(8);
           expect(pixel(edge, row + step / 2) - dot).toBeGreaterThan(8);
@@ -744,7 +745,7 @@ test("a trackpad pinch zooms the board under the pointer and ordinary wheel stil
 test("a pinch from below ten percent restores its scale and position on return", {
   tag: ["@desktop", "@webkit"]
 }, async ({ page }) => {
-  const wide = { ...graph, issues: [issues[4], { ...issues[5], column: 100 }], edges: [] };
+  const wide = { ...graph, issues: [issues[4], { ...issues[5], column: 150 }], edges: [] };
   const board = await visit(page, wide);
   const card = board.locator('[data-issue="i4"]');
   await expect(card).toBeVisible();
@@ -929,7 +930,7 @@ test(
         json: {
           ...graph,
           issues: [{ ...issues[4], labelIds: [], description }],
-          edges: [{ sourceIssueId: closed[0].issueId, targetIssueId: "i4", labelId: null }],
+          edges: [{ sourceNodeId: closed[0].issueId, targetNodeId: "i4" }],
           neighbors: [closed[0]],
         },
       }),
@@ -1009,7 +1010,7 @@ test(
       );
     await answer(8, { taskId: null }, {
       ...graph,
-      edges: [...edges, { sourceIssueId: "i8", targetIssueId: "i6", labelId: null }],
+      edges: [...edges, { sourceNodeId: "i8", targetNodeId: "i6" }],
     });
     await answer(6, { taskId: null });
     await answer(7, { description: "" });
@@ -1402,7 +1403,7 @@ test(
     await publish(page, {
       ...graph,
       issues: swapped,
-      edges: [...edges, { sourceIssueId: "i5", targetIssueId: "i4", labelId: "11" }],
+      edges: [...edges, { sourceNodeId: "i5", targetNodeId: "i4" }],
     });
     await expect(board.locator(".wire")).toHaveCount(11);
     await expect(card).toHaveCSS("transition-duration", "0s");
@@ -1467,7 +1468,7 @@ test(
 );
 
 test(
-  "a dense graph with reciprocal edges fits in view and keeps the long label on one line",
+  "a dense graph with reciprocal edges fits in view",
   { tag: ["@desktop", "@webkit"] },
   async ({ page }, info) => {
     const cells = Array.from({ length: 15 }, (_, i) => ({
@@ -1487,25 +1488,17 @@ test(
       [3, 8],
       [8, 13],
     ];
-    const links = pairs.map(([from, to], index) => ({
-      sourceIssueId: `i${from}`,
-      targetIssueId: `i${to}`,
-      labelId: index === 1 ? "18" : index % 3 ? null : "2",
+    const links = pairs.map(([from, to]) => ({
+      sourceNodeId: `i${from}`,
+      targetNodeId: `i${to}`,
     }));
     const board = await visit(page, { ...graph, issues: cells, edges: links });
     await expect(board.locator(".wire")).toHaveCount(20);
     await expect(board.locator(".card")).toHaveCount(15);
-    const long = board.locator(".edge.edge-label").getByText(names[18]);
-    await expect(long).toBeVisible();
-    expect(
-      await long.evaluate(
-        (el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).whiteSpace === "nowrap",
-      ),
-    ).toBe(true);
     await board.locator('[popovertarget="zoom"]').click();
     await board.getByRole("button", { name: "전체 맞춤" }).click();
     await page.keyboard.press("Escape");
-    for (const item of await board.locator(".card,.edge.edge-label").all())
+    for (const item of await board.locator(".card").all())
       await expect(item).toBeInViewport({ ratio: 0.99 });
     await captureReviewScreenshot(page, info, "dense");
   },
@@ -1640,31 +1633,6 @@ test(
   },
 );
 
-test(
-  "a clipped connection label shows the start of its name in either direction",
-  { tag: ["@server-steady", "@webkit"] },
-  async ({ page }) => {
-    const arabic = { labelId: "ar", position: 20, color: "teal", name: "مراجعة نهائية قبل إصدار التطبيق" };
-    const data = {
-      ...graph,
-      labels: [...labels, arabic],
-      issues: [issues[0], issues[1], issues[3], issues[4]],
-      edges: [
-        { sourceIssueId: "i0", targetIssueId: "i1", labelId: "18" },
-        { sourceIssueId: "i3", targetIssueId: "i4", labelId: "ar" },
-      ],
-    };
-    const board = await visit(page, data);
-    const shown = board.locator(".edge.edge-label bdi");
-    await expect(shown).toHaveText([names[18], arabic.name]);
-
-    for (const locale of ["ko", "ar"]) {
-      await setPageDisplayLocale(page, locale);
-      for (const name of await shown.all()) expect(await name.evaluate(truncatedAtEnd)).toBe(true);
-    }
-  },
-);
-
 test("a missing issue and a deleted issue leave the board available", {
   tag: "@server-steady"
 }, async ({ page }) => {
@@ -1699,7 +1667,7 @@ test("an issue link in Markdown returns to the moved card even at the same URL",
   });
   await expect.poll(distance).toBeLessThan(2);
   await publish(page, {...graph, issues: issues.map((issue, i) => i === 4 ? {...issue, column: -1} : i === 3 ? {...issue, column: 0} : issue)});
-  await expect.poll(distance).toBeGreaterThan(330);
+  await expect.poll(distance).toBeCloseTo(248, 0);
   await card.click();
   await board.locator("caffold-content-dialog .body").getByRole("link", { name: "검수 위치" }).click();
   await expect(board.getByRole("dialog")).toBeHidden();
@@ -1914,7 +1882,7 @@ test("a connected board saves a scroll to the top left corner", {
   const key = `caffold:bot-board:${botId}`;
   await expect
     .poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key))
-    .toEqual({ x: -336, y: -192, zoom: 1 });
+    .toEqual({ x: -248, y: -160, zoom: 1 });
 });
 
 test("the minimap remembers a choice through empty states and tab switches without overwriting the view", {
@@ -2004,6 +1972,10 @@ test(
     await expect(issue(8)).toBeVisible();
     await show.click();
     await expect(card).toBeVisible();
+    // Place the right column under the conversation at this grid pitch.
+    const panel = await card.boundingBox();
+    const middle = await issue(5).boundingBox();
+    await board.locator(".viewport").evaluate((el, dx) => el.scrollBy(dx, 0), middle.x - panel.x - 12);
     // The card lies over the last column's middle card and the bottom of its
     // first; the column beside them stays clear.
     expect(await overlap(card, issue(5))).toBe("inside");
@@ -2220,7 +2192,7 @@ function boxRowOffsets(row) {
 }
 
 test(
-  "box frames follow membership without moving the reader or a wire away from the moved title",
+  "box frames and paths follow membership without moving the reader",
   { tag: ["@server-changes", "@webkit"] },
   async ({ page }, info) => {
     const data = {
@@ -2237,7 +2209,7 @@ test(
     const review = board.locator('[data-box="review"]');
     await expect(build).toBeVisible();
     await expect(map.locator(".frame")).toHaveCount(2);
-    await expect(map.locator(".frame").first()).toHaveAttribute("width", "568");
+    await expect(map.locator(".frame").first()).toHaveAttribute("width", "480");
     await expect(map.locator(".frame").last()).toHaveAttribute("width", "232");
     await expect(map.locator("text,button")).toHaveCount(0);
     const wire = board.locator(".wire").first();
@@ -2256,10 +2228,10 @@ test(
     await publish(page, moved);
     await expect(dialog.locator(".membership")).toHaveText("앱 검수 대기");
     await expect(map.locator(".frame").first()).toHaveAttribute("width", "232");
-    await expect(map.locator(".frame").last()).toHaveAttribute("width", "568");
-    // The moved title reroutes the board, but this wire keeps its path and node.
-    await expect(wire).toHaveAttribute("d", path);
-    expect(await node.evaluate((el) => el.isConnected)).toBe(true);
+    await expect(map.locator(".frame").last()).toHaveAttribute("width", "480");
+    // The wider gap moves with the boundary between the two boxes.
+    await expect(wire).not.toHaveAttribute("d", path);
+    expect(await node.evaluate((el) => el.isConnected)).toBe(false);
     await page.keyboard.press("Escape");
     await expect(board.getByRole("dialog")).toBeHidden();
     expect(await card.boundingBox()).toEqual(before);
@@ -2528,7 +2500,7 @@ test(
       ...data,
       issues: data.issues.map((i) => (i.issueId === "i4" ? { ...i, column: 1 } : i)),
     });
-    await expect.poll(distance).toBeGreaterThan(320);
+    await expect.poll(distance).toBeGreaterThan(240);
     await board.getByRole("link", { name: "이 박스 다시 보기" }).click();
     await expect(board.getByRole("dialog")).toBeHidden();
     await expect.poll(distance).toBeLessThan(2);
@@ -2887,7 +2859,7 @@ test(
         rem,
       };
     });
-    expect(sizes.clip + sizes.footer).toBe(310);
+    expect(sizes.clip + sizes.footer).toBe(278);
     expect(sizes.footer).toBeCloseTo(sizes.rem * 2.75, 0);
     await expect(frame.locator(".list-body")).toHaveJSProperty("offsetWidth", 208);
     expect(await frame.evaluate((el) => el.offsetWidth)).toBe(Math.round(208 + sizes.rem * 1.5));
@@ -3495,8 +3467,8 @@ function titleCard(issueId, title, row, column, boxId = null) {
   return { issueId, title, row, column, boxId, labelIds: [], taskId: null, closedAt: null, path };
 }
 
-function titleEdge([sourceIssueId, targetIssueId, labelId = null]) {
-  return { sourceIssueId, targetIssueId, labelId };
+function titleEdge([sourceNodeId, targetNodeId]) {
+  return { sourceNodeId, targetNodeId };
 }
 
 // Each wire that passes through a box title, as [wire index, box id].
@@ -3548,7 +3520,7 @@ test(
         ["s1", "b1"],
         ["s2", "c1"],
         ["a1", "a2"],
-        ["s2", "a2", "16"],
+        ["s2", "a2"],
         ["s4", "u2"],
       ].map(titleEdge),
     };
@@ -3579,16 +3551,6 @@ test(
       return false;
     });
     expect(throughList).toBe(false);
-    const label = await board.locator(".edge.edge-label").boundingBox();
-    for (const tab of await board.locator(".frame:not(.list-frame) > .tab").all()) {
-      const r = await tab.boundingBox();
-      const apart =
-        label.x >= r.x + r.width ||
-        label.x + label.width <= r.x ||
-        label.y >= r.y + r.height ||
-        label.y + label.height <= r.y;
-      expect(apart).toBe(true);
-    }
   },
 );
 
@@ -3775,7 +3737,7 @@ test(
       ...pair,
       lists: [{ ...reviewList, rowSpan: 3 }],
       issues: [{ ...release, boxId: "build" }, queue[0], { ...queue[2], listPosition: 1 }],
-      edges: [{ ...edges[1], labelId: "1" }],
+      edges: [edges[1]],
     };
     await publish(page, moved);
     await publish(other, moved);
@@ -3908,8 +3870,7 @@ test(
     await footer.focus();
     await publish(page, { ...data, lists: [reviewList, { ...next, joinLeft: true }] });
 
-    const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
-    const gain = (128 - 1.5 * rem) / 2;
+    const gain = 40 / 2;
     const panel = 208 + gain;
     await expect(right.locator(".list-body")).toHaveCSS("width", `${panel}px`);
     await expect(left.locator(".list-body")).toHaveCSS("width", `${panel}px`);
@@ -3971,7 +3932,7 @@ test(
     };
     await expect(last).toBeInViewport({ ratio: 0.99 });
     await expect.poll(() => last.evaluate(centerDistance)).toBeLessThan(1);
-    expect((await last.boundingBox()).width).toBeGreaterThan(320);
+    expect((await last.boundingBox()).width).toBeGreaterThan(260);
 
     await board.locator('[popovertarget="zoom"]').click();
     await board.getByRole("button", { name: "전체 맞춤" }).click();
@@ -3979,7 +3940,7 @@ test(
     const middle = board.locator('[data-list="5"]');
     await expect(last).toBeInViewport({ ratio: 0.99 });
     await middle.locator(".tab").click();
-    await expect.poll(async () => (await middle.boundingBox()).width).toBeGreaterThan(320);
+    await expect.poll(async () => (await middle.boundingBox()).width).toBeGreaterThan(260);
     await expect.poll(() => middle.evaluate(centerDistance)).toBeLessThan(1);
     await expect(middle.locator(".footer")).toBeDisabled();
     await captureReviewScreenshot(page, info, "bond-middle");
@@ -3998,7 +3959,7 @@ test(
         { ...issues[0], row: -1, column: 0 },
         { ...issues[1], row: 2, column: 1 },
       ],
-      edges: [{ sourceIssueId: "i0", targetIssueId: "i1", labelId: null }],
+      edges: [{ sourceNodeId: "i0", targetNodeId: "i1" }],
     };
     const board = await visit(page, data);
     const wire = board.locator(".wire");
@@ -4382,3 +4343,358 @@ function sectionInsets(sections) {
     };
   });
 }
+
+function releaseFlow() {
+  const lists = ["구현 및 검증", "앱 검수", "병합 완료"].map((name, index) => ({
+    ...reviewList,
+    name,
+    listId: `stage${index}`,
+    column: index - 1,
+    row: -2,
+    position: index,
+    joinLeft: index > 0,
+    color: ["blue", "amber", "teal"][index],
+    path: `${url}?list=stage${index}`,
+  }));
+  return {
+    ...graph,
+    lists,
+    boxes: [
+      { ...boxes[0], name: "웹사이트" },
+      { ...boxes[2], name: "릴리즈 준비" },
+    ],
+    issues: [
+      {
+        ...issues[0],
+        title: "첫 화면 문구 검토",
+        row: 0,
+        column: -1,
+        boxId: "build",
+        taskId: null,
+      },
+      { ...issues[1], title: "소개 영상 제작", row: 1, column: -1, boxId: "build", taskId: null },
+      { ...issues[2], title: "배포 전 확인", row: 0, column: 0, boxId: "merge", taskId: null },
+      { ...issues[3], title: "영상 삽입 확인", row: 1, column: 0, boxId: "merge", taskId: null },
+      { ...queue[4], title: "홈페이지 구현", listId: "stage0", listPosition: 0 },
+      { ...queue[5], title: "폰에서 직접 확인", listId: "stage1", listPosition: 0 },
+    ],
+    edges: [
+      ["build", "merge"],
+      ["i1", "i3"],
+      ["stage1", "merge"],
+      ["stage0", "stage1"],
+      ["stage1", "stage2"],
+      ["stage0", "stage2"],
+      ["i4", "i3"],
+    ].map(titleEdge),
+  };
+}
+
+async function fitFlow(page, board) {
+  await board.locator('[popovertarget="zoom"]').click();
+  await board.getByRole("button", { name: "전체 맞춤" }).click();
+  await page.keyboard.press("Escape");
+}
+
+// Compare SVG and HTML in screen coordinates, including fractional zoom.
+function hitsBorder(wire, [selector, end]) {
+  const target = wire.getRootNode().querySelector(selector).getBoundingClientRect();
+  const point = wire
+    .getPointAtLength(end ? wire.getTotalLength() : 0)
+    .matrixTransform(wire.getScreenCTM());
+  const dx = Math.min(point.x - target.left, target.right - point.x);
+  const dy = Math.min(point.y - target.top, target.bottom - point.y);
+  return Math.abs(Math.min(dx, dy)) < 1;
+}
+
+test(
+  "a box and its only card reach separate points on the next box",
+  { tag: "@server-steady" },
+  async ({ page }, info) => {
+    const board = await visit(page, {
+      ...graph,
+      boxes: [boxes[0], boxes[2]],
+      issues: [
+        titleCard("video", "소개 영상 제작", 0, 0, "build"),
+        titleCard("verify", "배포 전 확인", 0, 1, "merge"),
+      ],
+      edges: [["build", "merge"], ["video", "merge"]].map(titleEdge),
+    });
+    const wires = board.locator(".wire");
+    await expect(wires).toHaveCount(2);
+    await fitFlow(page, board);
+
+    const target = '.frame:has(> [data-box="merge"])';
+    for (const wire of await wires.all()) {
+      expect(await wire.evaluate(hitsBorder, [target, true])).toBe(true);
+    }
+    expect(await wires.evaluateAll(verticalGap, [0, 1, true])).toBeGreaterThan(8);
+    await captureReviewScreenshot(page, info, "node-converge");
+  },
+);
+
+test(
+  "box and member wires use separate borders and a joined middle list keeps its external link",
+  { tag: ["@all-viewports", "@webkit"] },
+  async ({ page }, info) => {
+    const flow = releaseFlow();
+    const board = await visit(page, { ...flow, edges: [] });
+    const wires = board.locator(".wire");
+    const map = board.locator("caffold-board-minimap");
+    const middle = board.locator('[data-list="stage1"]');
+    await expect(middle).toBeVisible();
+    const original = await middle.boundingBox();
+    await publish(page, flow);
+    await expect(wires).toHaveCount(3);
+    await expect(map.locator("path:not(.frame)")).toHaveCount(3);
+    expect(await middle.boundingBox()).toEqual(original);
+    await fitFlow(page, board);
+
+    const site = '.frame:has(> [data-box="build"])';
+    const release = '.frame:has(> [data-box="merge"])';
+    const stage = '[data-list="stage1"]';
+    for (const [index, start, end] of [
+      [0, site, release],
+      [1, '[data-issue="i1"]', '[data-issue="i3"]'],
+      [2, stage, release],
+    ]) {
+      await expect.poll(() => wires.nth(index).evaluate(hitsBorder, [start, false])).toBe(true);
+      expect(await wires.nth(index).evaluate(hitsBorder, [end, true])).toBe(true);
+    }
+    expect(await board.locator(".viewport").evaluate(titleCrossings)).toEqual([]);
+    await captureReviewScreenshot(page, info, "node-release");
+
+    await page.locator("html").evaluate((el) => (el.dataset.theme = "dark"));
+    await captureReviewScreenshot(page, info, "node-dark");
+    await page.locator("html").evaluate((el) => (el.dataset.theme = "light"));
+
+    await publish(page, { ...flow, lists: flow.lists.map((l) => ({ ...l, joinLeft: false })) });
+    await expect(wires).toHaveCount(6);
+    await expect(map.locator("path:not(.frame)")).toHaveCount(6);
+    await fitFlow(page, board);
+
+    // The direct first-to-last wire must separate at both ends from the two shorter wires.
+    expect(await wires.evaluateAll(verticalGap, [3, 5, false])).toBeGreaterThan(8);
+    expect(await wires.evaluateAll(verticalGap, [4, 5, true])).toBeGreaterThan(8);
+    await captureReviewScreenshot(page, info, "node-split");
+
+    // Detach the third list alone. Only the first pair stays hidden.
+    await publish(page, {
+      ...flow,
+      lists: flow.lists.map((l, i) => ({ ...l, joinLeft: i === 1 })),
+    });
+    await expect(wires).toHaveCount(5);
+    await expect(map.locator("path:not(.frame)")).toHaveCount(5);
+    await captureReviewScreenshot(page, info, "node-pair");
+
+    const inbound = {
+      ...flow,
+      edges: [
+        ["merge", "stage1"],
+        ["stage2", "stage0"],
+      ].map(titleEdge),
+    };
+    await publish(page, inbound);
+    await expect(wires).toHaveCount(1);
+    await expect.poll(() => wires.evaluate(hitsBorder, [stage, true])).toBe(true);
+    await captureReviewScreenshot(page, info, "node-inbound");
+    const swapped = flow.lists.map((l, i) => ({ ...l, listId: flow.lists[(i + 1) % 3].listId }));
+    await publish(page, { ...inbound, lists: swapped });
+    await expect.poll(() => wires.evaluate(hitsBorder, [stage, true])).toBe(true);
+  },
+);
+
+// Measure separation in board units so fitting a narrow screen does not change it.
+function verticalGap(wires, [first, second, end]) {
+  const y = (wire) => wire.getPointAtLength(end ? wire.getTotalLength() : 0).y;
+  return Math.abs(y(wires[first]) - y(wires[second]));
+}
+
+test(
+  "empty lists connect and a hidden box is reachable from issue details before it gains a member",
+  { tag: "@all-viewports" },
+  async ({ page }, info) => {
+    const flow = releaseFlow();
+    const lists = flow.lists.map((l) => ({ ...l, joinLeft: false, row: 0 }));
+    const data = {
+      ...flow,
+      lists,
+      issues: [],
+      edges: [
+        ["stage0", "stage1"],
+        ["stage1", "stage2"],
+      ].map(titleEdge),
+    };
+    const board = await visit(page, data);
+    const wires = board.locator(".wire");
+    await expect(wires).toHaveCount(2);
+    await fitFlow(page, board);
+    await captureReviewScreenshot(page, info, "node-empty");
+
+    const issue = { ...issues[4], title: "프로덕션 배포", row: 2, taskId: null };
+    const connected = {
+      ...data,
+      issues: [issue],
+      edges: [
+        ...data.edges,
+        ...[
+          ["stage1", "i4"],
+          ["i4", "merge"],
+        ].map(titleEdge),
+      ],
+    };
+    await page.route("**/api/bots/*/issues/i4", (r) =>
+      r.fulfill({
+        json: {
+          ...connected,
+          issues: [{ ...issue, description: "앱 검수를 마치면 릴리즈 준비로 넘긴다." }],
+          edges: connected.edges.slice(2),
+          neighbors: [],
+        },
+      }),
+    );
+    await publish(page, connected);
+    await expect(wires).toHaveCount(3);
+    await fitFlow(page, board);
+    const card = board.locator('[data-issue="i4"]');
+    await card.click();
+    const dialog = board.locator("caffold-issue-dialog .body");
+    await expect(dialog.getByText("앱 검수", { exact: true })).toBeVisible();
+    const box = dialog.getByText("릴리즈 준비", { exact: true });
+    await expect(box).toBeVisible();
+    await captureReviewScreenshot(page, info, "node-detail");
+    await box.click();
+    await expect(
+      board.locator("#layers .box-row").filter({ hasText: "릴리즈 준비" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await publish(page, {
+      ...connected,
+      issues: [issue, { ...issues[0], boxId: "merge", row: 2, column: 1 }],
+    });
+    await expect(wires).toHaveCount(4);
+    await fitFlow(page, board);
+    await captureReviewScreenshot(page, info, "node-restored");
+    await card.click();
+    await dialog.getByText("앱 검수", { exact: true }).click();
+    await expect(dialog).toBeHidden();
+  },
+);
+
+test(
+  "connections with the same name keep their kind and open their own target",
+  { tag: ["@server-steady", "@webkit"] },
+  async ({ page }) => {
+    const name = closed[0].title;
+    const issue = { ...issues[4], row: 0, column: 0, taskId: null };
+    const data = {
+      ...graph,
+      issues: [issue],
+      lists: [{ ...reviewList, name, column: 8 }],
+      boxes: [{ ...boxes[2], name }],
+      edges: [["review", "i4"], ["i4", "merge"]].map(titleEdge),
+    };
+    const board = await visit(page, data);
+    await page.route("**/api/bots/*/issues/i4", (route) =>
+      route.fulfill({
+        json: {
+          ...data,
+          issues: [{ ...issue, description: "" }],
+          edges: [...data.edges, titleEdge(["i4", closed[0].issueId])],
+          neighbors: [closed[0]],
+        },
+      }),
+    );
+
+    const card = board.locator('[data-issue="i4"]');
+    await card.click();
+    const body = board.locator("caffold-issue-dialog .body");
+    const incoming = body.locator("section").filter({ hasText: "들어오는 연결" });
+    const outgoing = body.locator("section").filter({ hasText: "나가는 연결" });
+    const list = incoming.getByRole("button", { name: `리스트 ${name}`, exact: true });
+    const box = outgoing.getByRole("button", { name: `박스 ${name}`, exact: true });
+    const past = outgoing.getByRole("button", { name: `${name} 닫힌 이슈`, exact: true });
+    await expect(list).toBeVisible();
+    await expect(box).toBeVisible();
+    await expect(past).toBeVisible();
+
+    await waitForDialogMotion(board.getByRole("dialog", { name: "이슈", exact: true }));
+    await page.keyboard.press("f");
+    const hints = actionHintDialog(page);
+    await expect(hints.getByLabel(name)).toHaveCount(3);
+    await page.keyboard.press("Escape");
+    await expect(hints).toBeHidden();
+
+    await past.press("Enter");
+    await expect(body.getByRole("button", { name: "영구 삭제" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(body).toBeHidden();
+
+    await card.click();
+    await box.press("Enter");
+    await expect(board.locator("#layers .box-row").filter({ hasText: name })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await card.click();
+    const frame = board.locator('[data-list="review"]');
+    await expect(frame).not.toBeInViewport();
+    await list.press("Enter");
+    await expect(body).toBeHidden();
+    await expect(frame).toBeInViewport({ ratio: 1 });
+  },
+);
+
+test(
+  "a list member regains its own wire on the canvas without redirecting through its former list",
+  { tag: "@all-viewports" },
+  async ({ page }, info) => {
+    const list = { ...reviewList, name: "출시 후보", color: "teal" };
+    const card = { ...issues[0], title: "모바일 영상 재생 확인", column: 0, row: 2, taskId: null };
+    const member = { ...queue[2], title: "실기기에서 확인", listPosition: 0, taskId: null };
+    const frame = { ...boxes[2], name: "정식 배포" };
+    const data = {
+      ...graph,
+      lists: [list],
+      boxes: [frame],
+      issues: [
+        member,
+        card,
+        {
+          ...issues[1],
+          row: 3,
+          column: 0,
+          boxId: "merge",
+          title: "릴리즈 노트 게시",
+          taskId: null,
+        },
+      ],
+      edges: [
+        ["review", "i0"],
+        ["i0", "merge"],
+        ["i2", "i0"],
+      ].map(titleEdge),
+    };
+    const board = await visit(page, data);
+    const wires = board.locator(".wire");
+    await expect(wires).toHaveCount(2);
+    await board.locator(".tool[aria-pressed]").click();
+    await fitFlow(page, board);
+    await captureReviewScreenshot(page, info, "node-column");
+
+    await publish(page, {
+      ...data,
+      issues: [
+        { ...member, row: 2, column: -1, listId: null, listPosition: null },
+        ...data.issues.slice(1),
+      ],
+    });
+    await expect(wires).toHaveCount(3);
+    await fitFlow(page, board);
+    const source = '[data-issue="i2"]';
+    await expect.poll(() => wires.last().evaluate(hitsBorder, [source, false])).toBe(true);
+    await captureReviewScreenshot(page, info, "node-card");
+    await publish(page, data);
+    await expect(wires).toHaveCount(2);
+  },
+);

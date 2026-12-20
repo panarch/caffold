@@ -136,13 +136,10 @@
   stroke-linejoin: round;
   fill: none;
 }
-.card,
-.edge-label {
+.card {
   position: absolute;
   top: 0;
   left: 0;
-}
-.card {
   width: 208px;
   padding: 0.875rem 0.9375rem;
   display: flex;
@@ -170,19 +167,8 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-.edge-label {
-  display: flex;
-  width: max-content;
-  max-width: 104px;
-}
-.edge-label .badge {
-  overflow: hidden;
-  white-space: nowrap;
-}
-
 /* A name clips in its own direction, so its first words stay in view. */
-.tab bdi,
-.edge-label bdi {
+.tab bdi {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;

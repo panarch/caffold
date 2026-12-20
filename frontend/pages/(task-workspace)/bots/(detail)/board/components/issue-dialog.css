@@ -119,10 +119,6 @@ section h4 {
   overflow-wrap: anywhere;
   flex: 1;
 }
-.row .badge {
-  max-width: 40%;
-  flex: none;
-}
 .row:focus-visible {
   background: var(--control-hover-bg);
   outline: none;

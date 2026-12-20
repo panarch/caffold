@@ -289,6 +289,7 @@ impl<Bindings: McpBindings> HttpMcpHost<Bindings> {
 
 #[cfg(test)]
 mod tests {
+    use crate::app::tasks::board;
     use std::{
         fs,
         net::SocketAddr,
@@ -2545,7 +2546,7 @@ mod tests {
                 let bot = ManagedTask::new("bot-session", RunBy::Codex, None, None, None);
                 tables.insert_managed_task(&bot)?;
                 tables.insert_bot("bot", "bot-session")?;
-                tables.insert_issues(&[issue])
+                board::insert_issues(tables, &[issue])
             })
             .unwrap();
         let host = memory_host("http://127.0.0.1:5177".into());
@@ -2746,7 +2747,9 @@ mod tests {
             })).collect::<Vec<_>>()
         })).await;
         let id = |i: usize| created["issues"][i]["issueId"].clone();
-        let edges=(0..20).map(|i|json!({"sourceIssueId":id(i%15),"targetIssueId":id((i+1+i/15)%15),"labelId":label})).collect::<Vec<_>>();
+        let edges = (0..20)
+            .map(|i| json!({"sourceNodeId":id(i%15),"targetNodeId":id((i+1+i/15)%15)}))
+            .collect::<Vec<_>>();
         call(4, "update_board", json!({"setEdges":edges})).await;
         let board = call(5, "get_board", json!({})).await;
         assert_eq!(board["issues"].as_array().unwrap().len(), 15);
@@ -2847,7 +2850,7 @@ mod tests {
     async fn reopened_list_slots_agree_over_mcp_web_and_live_snapshots() {
         use crate::{
             app::tasks::{TaskState, live::TaskLiveSource},
-            task_store::{BotIssue, BotIssueEdge, BotList, IssuePlacement, ListBounds},
+            task_store::{BotIssue, BotList, BotNodeEdge, IssuePlacement, ListBounds},
         };
         use futures_util::StreamExt;
 
@@ -2869,7 +2872,7 @@ mod tests {
                         join_left,
                     },
                 );
-                t.insert_lists(&lists)?;
+                board::insert_lists(t, &lists)?;
 
                 // Joined lists may reuse the same stored position independently.
                 let rows = [
@@ -2889,11 +2892,10 @@ mod tests {
                         position,
                     },
                 });
-                t.insert_issues(&rows)?;
-                t.insert_issue_edges(&[BotIssueEdge {
-                    source_issue_id: "a".into(),
-                    target_issue_id: "b".into(),
-                    label_id: None,
+                board::insert_issues(t, &rows)?;
+                t.insert_node_edges(&[BotNodeEdge {
+                    source_node_id: "a".into(),
+                    target_node_id: "b".into(),
                 }])
             })
             .unwrap();
@@ -2960,6 +2962,23 @@ mod tests {
         assert_eq!(snapshot["payload"]["lists"], board["lists"]);
         assert_eq!(snapshot["payload"]["issues"], *issues);
 
+        let mut other = Box::pin(source.bot_board("bot".into()));
+        assert_eq!(other.next().await.unwrap(), snapshot);
+
+        let pair = json!({"sourceNodeId":"queue","targetNodeId":"d"});
+        let joined = json!({"sourceNodeId":"queue","targetNodeId":"later"});
+        call(3, "update_board", json!({"setEdges":[pair,joined]})).await;
+        let graph = call(4, "get_board", json!({})).await;
+        assert_eq!(graph["edges"].as_array().unwrap().len(), 3);
+        for stream in [&mut live, &mut other] {
+            let update = stream.next().await.unwrap();
+            assert_eq!(update["payload"]["edges"], graph["edges"]);
+        }
+
+        let selected = call(5, "get_issues", json!({"issueIds":["d"]})).await;
+        assert_eq!(selected["edges"], json!([pair]));
+        assert_eq!(selected["neighbors"], json!([]));
+
         let web = router(state);
         for issue in issues.as_array().unwrap() {
             let id = issue["issueId"].as_str().unwrap();
@@ -2971,7 +2990,27 @@ mod tests {
 
             assert_eq!(body["issues"][0]["issueId"], id);
             assert_eq!(body["issues"][0]["listPosition"], issue["listPosition"]);
+            if id == "d" {
+                assert_eq!(body["edges"], selected["edges"]);
+            }
         }
+
+        call(6, "close_issues", json!({"issueIds":["d"]})).await;
+        let closed = live.next().await.unwrap();
+        assert!(
+            !closed["payload"]["edges"]
+                .as_array()
+                .unwrap()
+                .contains(&pair)
+        );
+        call(7, "update_board", json!({"removeEdges":[pair]})).await;
+        assert_eq!(live.next().await.unwrap()["type"], "bot-board-invalidated");
+        let mut again = Box::pin(source.bot_board("bot".into()));
+        assert_eq!(again.next().await.unwrap()["payload"], closed["payload"]);
+        assert_eq!(
+            call(8, "get_issues", json!({"issueIds":["d"]})).await["edges"],
+            json!([])
+        );
     }
 
     #[tokio::test]

@@ -58,7 +58,6 @@ export class CaffoldBoardMinimap extends CaffoldElement {
   private lists: MapList[] = [];
   private cards: MapCard[] = [];
   private wires: Wire[] = [];
-  private colors = new Map<string, string>();
   private content?: Box;
   @state() private accessor map: Projection | null = null;
   private view?: View;
@@ -70,25 +69,18 @@ export class CaffoldBoardMinimap extends CaffoldElement {
     this.hidden = !this.map;
   }
 
-  draw(
-    cards: MapCard[],
-    wires: Wire[],
-    colors: Map<string, string>,
-    frames: MapFrame[],
-    lists: MapList[],
-  ) {
+  draw(cards: MapCard[], wires: Wire[], frames: MapFrame[], lists: MapList[]) {
     this.frames = frames;
     this.lists = lists;
     this.cards = cards;
     this.wires = wires;
-    this.colors = colors;
     // The graph's scroll extent also includes an empty origin. A distant
     // origin must not shrink the real content to a dot here.
     this.content = bounds(cards[0] ?? lists[0], [
       ...lists,
       ...cards,
       ...frames,
-      ...wires.flatMap((w) => (w.label ? [w.bounds, w.label] : [w.bounds])),
+      ...wires.map((w) => w.bounds),
     ]);
     this.requestUpdate();
   }
@@ -165,14 +157,6 @@ export class CaffoldBoardMinimap extends CaffoldElement {
         )}
         ${repeat(this.lists, (l) => l.listId, list)}
         ${repeat(this.cards, (c) => c.id, card)}
-        ${repeat(
-          this.wires,
-          (w) => w.key,
-          (w) =>
-            w.label && w.labelId
-              ? pill(w.label, this.colors.get(w.labelId))
-              : nothing,
-        )}
       </g>
       <rect class="view" rx="6" ${drawn(this.region)} />
     </svg>`;

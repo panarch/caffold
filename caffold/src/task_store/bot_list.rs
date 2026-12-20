@@ -1,6 +1,7 @@
+use super::bot_node;
 use super::{Result, TaskStoreError};
 use gluesql::{
-    FromGlueRow, ToGlueRow,
+    FromGlueRow,
     core::{
         data::Value,
         query_builder::{Execute, col, table, text, value},
@@ -61,7 +62,6 @@ pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) 
     table(TABLE)
         .create_table_if_not_exists()
         .add_column("list_id TEXT PRIMARY KEY")
-        .add_column("bot_id TEXT NOT NULL")
         .add_column("name TEXT NOT NULL")
         .add_column("color TEXT NOT NULL")
         .add_column("row_index INTEGER NOT NULL")
@@ -78,20 +78,37 @@ pub(super) fn insert<S: GStore + GStoreMut + Planner>(
     rows: &[BotList],
 ) -> Result<()> {
     if !rows.is_empty() {
-        let rows = rows.iter().map(BotListRow::from).collect::<Vec<_>>();
-        table(TABLE).insert().values_from(&rows)?.execute(glue)?;
+        let values = rows
+            .iter()
+            .map(|row| {
+                let r = BotListRow::from(row);
+                vec![
+                    text(r.list_id),
+                    text(r.name),
+                    text(r.color),
+                    value(Value::I64(r.row_index)),
+                    value(Value::I64(r.column_index)),
+                    value(Value::I64(r.row_span)),
+                    value(Value::I64(r.position)),
+                    value(Value::Bool(r.join_left)),
+                ]
+            })
+            .collect();
+        table(TABLE).insert().values(values).execute(glue)?;
     }
     Ok(())
 }
 
 pub(super) fn remove_bot<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
-    bot: &str,
+    ids: &[String],
 ) -> Result<()> {
-    table(TABLE)
-        .delete()
-        .filter(col("bot_id").eq(text(bot.to_owned())))
-        .execute(glue)?;
+    if !ids.is_empty() {
+        table(TABLE)
+            .delete()
+            .filter(col("list_id").in_list(ids.iter().cloned().map(text).collect::<Vec<_>>()))
+            .execute(glue)?;
+    }
     Ok(())
 }
 
@@ -128,7 +145,10 @@ pub(super) fn list<S: GStore + GStoreMut + Planner>(
 ) -> Result<Vec<BotList>> {
     table(TABLE)
         .select()
-        .filter(col("bot_id").eq(text(bot.to_owned())))
+        .join(bot_node::TABLE)
+        .on(col("list_id")
+            .eq(col("node_id"))
+            .and(col("bot_id").eq(text(bot.to_owned()))))
         .order_by(vec![col("position").asc(), col("list_id").asc()])
         .execute(glue)
         .rows_as::<BotListRow>()?
@@ -137,7 +157,7 @@ pub(super) fn list<S: GStore + GStoreMut + Planner>(
         .collect()
 }
 
-#[derive(FromGlueRow, ToGlueRow)]
+#[derive(FromGlueRow)]
 struct BotListRow {
     list_id: String,
     bot_id: String,
@@ -196,9 +216,12 @@ mod tests {
     fn stored_lists_must_fit_the_signed_grid_including_their_last_cell() {
         let mut glue = Glue::new(MemoryStorage::default());
         create_table(&mut glue).unwrap();
+        crate::task_store::bot_node::create_table(&mut glue).unwrap();
+        glue.execute("INSERT INTO bot_nodes VALUES ('l','b')")
+            .unwrap();
 
         glue.execute(
-            "INSERT INTO bot_lists VALUES ('l', 'b', 'QA', 'gray', -2147483648, 2147483647, 4294967296, 0, FALSE)"
+            "INSERT INTO bot_lists VALUES ('l', 'QA', 'gray', -2147483648, 2147483647, 4294967296, 0, FALSE)"
         ).unwrap();
         let lists = list(&mut glue, "b").unwrap();
         assert_eq!(lists[0].bounds.row(), i32::MIN);
