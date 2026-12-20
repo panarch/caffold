@@ -45,7 +45,7 @@ use crate::{
 };
 
 pub(super) const TASK_DETAIL_TURNS_PAGE_SIZE: usize = 8;
-/// The most events one Task Detail answer carries, whatever a turn holds.
+/// The most history events per answer, before adding context and identity updates.
 pub(super) const TASK_DETAIL_EVENT_LIMIT: usize = 100;
 
 type RefreshTaskList = Arc<dyn Fn(&str) + Send + Sync>;
@@ -567,8 +567,7 @@ impl DetailContext {
             .as_ref()
             .map(|thread| thread.id.clone())
             .ok_or_else(|| ApiError::Agent("subscribed thread metadata is missing".to_string()))?;
-        let older_page =
-            cursor.turns.is_some() || cursor.before.is_some() || cursor.turn_id.is_some();
+        let older_page = cursor != TaskDetailCursor::default();
         let page = response_page.or_else(|| self.events.cached_history_page(&task_id, &cursor));
         let history_loading = snapshot.history_base_revision.is_none();
         let event_epoch = page.as_ref().map(|page| page.epoch.clone());
@@ -579,9 +578,9 @@ impl DetailContext {
         let event_revision = page.as_ref().map(|page| page.revision).unwrap_or_default();
         let older_turns = page.as_ref().and_then(|page| page.next.clone());
         let owns_extent = page.as_ref().is_some_and(|page| page.owns_extent);
-        let mut events = page.map(|page| page.events).unwrap_or_default();
-        let owned_extent = (owns_extent && !history_loading && (!older_page || !events.is_empty()))
-            .then(|| history_extent(&events, older_page));
+        let (history, supplemental) = page
+            .map(|page| (page.events, page.supplemental))
+            .unwrap_or_default();
         let mut conversation = snapshot
             .conversation
             .expect("conversation metadata was checked above");
@@ -598,8 +597,16 @@ impl DetailContext {
             self.project_managed_worktree_cwd(conversation)?
         };
         let pending_approvals = self.runtime.approval_events(&task_id).await;
-        events = compose_pending_approval_events(events, pending_approvals.clone());
-        sort_task_events(&mut events);
+        // Only a genuinely empty current snapshot can clear the whole history.
+        let empty_current = !older_page && supplemental.is_empty() && pending_approvals.is_empty();
+        let owned_extent =
+            (owns_extent && !history_loading && (!history.is_empty() || empty_current))
+                .then(|| history_extent(&history, older_page));
+        let (history, events_range, next_cursor) =
+            window_detail_events(history, owned_extent, &cursor, older_turns);
+        let pending: &[TaskEventRecord] = if older_page { &[] } else { &pending_approvals };
+        let mut events = detail_events(history, supplemental, pending);
+
         let mut task = task_record_from_conversation(&conversation, &events, resolved_cwd.as_ref());
         let turn_states = snapshot
             .turns_page
@@ -607,8 +614,6 @@ impl DetailContext {
             .map(|page| page.turns.iter().rev().cloned().collect::<Vec<_>>())
             .unwrap_or_default();
         apply_turn_states_projection(&mut task, &turn_states);
-        let (mut events, events_range, next_cursor) =
-            window_detail_events(events, owned_extent, &cursor, older_turns);
         if let Some(current) = managed {
             task.bot_id = bot_id;
             apply_managed_task_metadata(&mut task, &current);
@@ -1025,6 +1030,28 @@ impl DetailStream {
     }
 }
 
+/// Attach local observations to the turns in this window. The current
+/// answer also shows active requests that arrived ahead of their turns.
+fn detail_events(
+    mut history: Vec<TaskEventRecord>,
+    mut supplemental: Vec<TaskEventRecord>,
+    pending: &[TaskEventRecord],
+) -> Vec<TaskEventRecord> {
+    if !history.is_empty() && !supplemental.is_empty() {
+        let turns = history
+            .iter()
+            .filter_map(task_event_turn_id)
+            .collect::<HashSet<_>>();
+        supplemental.retain(|event| task_event_turn_id(event).is_none_or(|id| turns.contains(id)));
+    }
+    history.extend(supplemental);
+    if !pending.is_empty() {
+        history = compose_pending_approval_events(history, pending.to_vec());
+    }
+    sort_task_events(&mut history);
+    history
+}
+
 /// The extent a provider-history page would own: its own events, and
 /// everything after them when it is the current page.
 fn history_extent(history: &[TaskEventRecord], older_page: bool) -> TaskEventsRange {
@@ -1411,9 +1438,10 @@ mod request_tests {
     use crate::agent::codex::{CodexThread, MockCodexResponse, TurnsPage};
     use crate::agent::driver::REVIEWED_PERMISSION_MODE;
     use crate::agent::grok::GrokTurnOptions;
-    use crate::app::tasks::sessions::SessionTurnPage;
+    use crate::app::tasks::sessions::{SessionTurnPage, ViewerLease};
     use crate::app::tasks::worktrees::inspect_ready_worktree;
     use crate::task_store::RunBy;
+    use std::path::Path;
     use std::time::Duration;
 
     use futures_util::StreamExt;
@@ -1433,7 +1461,8 @@ mod request_tests {
     use super::*;
     use crate::{
         agent::{
-            self, SessionEvent, SessionEventKind, ThreadStatus, TurnStatus, codex,
+            self, ApprovalDecision, ApprovalDetail, ApprovalOutcome, ApprovalRequest, SessionEvent,
+            SessionEventKind, ThreadStatus, TurnStatus, codex,
             codex::{CodexNotification, CodexRuntimeEvent, CodexThreadClient},
         },
         app::error::ApiError,
@@ -3117,6 +3146,332 @@ mod request_tests {
             turns_list_calls, 1,
             "all slices of the retained turn share one provider read"
         );
+    }
+
+    #[tokio::test]
+    async fn thread_updates_do_not_claim_the_eight_turns_on_the_next_page() {
+        let root = tempfile::tempdir().unwrap();
+        let id = "paged-thread";
+        let turn = |number: usize, items| {
+            let mut turn = long_turn(&format!("turn-{number}"), items);
+            turn["startedAt"] = json!(number * 10);
+            turn["completedAt"] = json!(number * 10 + 1);
+            turn
+        };
+        let recent = (9..=16)
+            .rev()
+            .map(|n| turn(n, if n == 16 { 11 } else { 8 }))
+            .collect::<Vec<_>>();
+        let earlier = (1..=8)
+            .rev()
+            .map(|n| turn(n, if n == 8 { 7 } else { 6 }))
+            .collect::<Vec<_>>();
+        let mut resume = resumed_task(id, root.path());
+        resume["initialTurnsPage"] = json!({"data": recent, "nextCursor": "older"});
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", resume),
+            MockCodexResponse::ok(
+                "thread/turns/list",
+                json!({"data": earlier, "nextCursor": null}),
+            ),
+        ]);
+        let (state, _viewer) = with_thread_updates(root.path(), id, client).await;
+
+        let pages = walk_history(&state, id).await;
+        assert_eq!(pages.len(), 2);
+        let latest = &pages[0];
+        let older = &pages[1];
+        assert_eq!(latest.events.len(), 85);
+        assert_eq!(latest.events[0].event_type, "thread_status_changed");
+        assert_eq!(latest.events[1].event_type, "diff_updated");
+        assert_eq!(json!(latest.events[0])["scope"], "identity");
+        assert_eq!(json!(latest.events[1])["scope"], "identity");
+        assert_eq!(json!(latest.events[2])["scope"], "history");
+        assert_eq!(older.events.len(), 65);
+        assert_eq!(
+            pages
+                .iter()
+                .flat_map(|page| page.events.iter().map(|event| &event.id))
+                .collect::<HashSet<_>>()
+                .len(),
+            85 + 65
+        );
+        assert_eq!(older.events_page.next_cursor, None);
+        assert_eq!(
+            latest.events_range.unwrap().from,
+            Some(latest.events[2].position)
+        );
+        assert!(
+            older.events_range.unwrap().to.unwrap().anchor_ms
+                < latest.events_range.unwrap().from.unwrap().anchor_ms
+        );
+
+        let (reopened, _) = state.detail.cached(id).await.unwrap();
+        assert_eq!(reopened.events_range, latest.events_range);
+        assert_eq!(
+            reopened.events_page.next_cursor,
+            latest.events_page.next_cursor
+        );
+    }
+
+    #[tokio::test]
+    async fn thread_updates_do_not_spend_the_history_limit_or_supply_a_cursor() {
+        for count in [0, 99, 100, 101] {
+            let root = tempfile::tempdir().unwrap();
+            let id = "bounded-thread";
+            let mut resume = resumed_task(id, root.path());
+            if count > 0 {
+                resume["initialTurnsPage"]["data"] = json!([long_turn("turn", count - 2)]);
+            }
+            let client =
+                CodexThreadClient::mock(vec![MockCodexResponse::ok("thread/resume", resume)]);
+            let (state, _viewer) = with_thread_updates(root.path(), id, client).await;
+
+            let pages = walk_history(&state, id).await;
+            assert_eq!(
+                pages.len(),
+                if count > TASK_DETAIL_EVENT_LIMIT {
+                    2
+                } else {
+                    1
+                }
+            );
+            let first = &pages[0];
+            assert_eq!(first.events[0].event_type, "thread_status_changed");
+            assert_eq!(first.events[1].event_type, "diff_updated");
+            if count == 0 {
+                assert_eq!(first.events_range, None);
+                continue;
+            }
+            if let Some(cursor) = first.events_page.next_cursor.as_deref() {
+                let cursor = TaskDetailCursor::decode(cursor);
+                assert_eq!(cursor.turn_id.as_deref(), Some("turn"));
+                assert_eq!(cursor.before, first.events_range.unwrap().from);
+                assert_eq!(cursor.item_id.as_ref(), Some(&first.events[3].id));
+            }
+            let history = pages
+                .iter()
+                .flat_map(|page| {
+                    let from = page.events_range.unwrap().from.unwrap();
+                    page.events
+                        .iter()
+                        .skip_while(move |event| event.position != from)
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(history.len(), count);
+            assert_eq!(
+                history.iter().map(|e| &e.id).collect::<HashSet<_>>().len(),
+                count
+            );
+            assert!(
+                history
+                    .iter()
+                    .all(|e| task_event_turn_id(e) == Some("turn"))
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn supplemental_approvals_cannot_cover_unread_turns_or_supply_a_cursor() {
+        for count in [83, 99] {
+            let root = tempfile::tempdir().unwrap();
+            let id = "approval-history";
+            let mut resume = resumed_task(id, root.path());
+            let mut recent = long_turn("recent", count - 2);
+            recent["startedAt"] = json!(90);
+            recent["completedAt"] = json!(91);
+            resume["initialTurnsPage"] = json!({"data": [recent], "nextCursor": "older"});
+            let client = CodexThreadClient::mock(vec![
+                MockCodexResponse::ok("thread/resume", resume),
+                MockCodexResponse::ok(
+                    "thread/turns/list",
+                    json!({
+                        "data": [long_turn("older", 63)], "nextCursor": null
+                    }),
+                ),
+            ]);
+            let (state, _viewer) = with_thread_updates(root.path(), id, client).await;
+            publish_expired_approval(&state, id, None);
+
+            let pages = walk_history(&state, id).await;
+            assert_eq!(pages.len(), 2);
+            assert_eq!(
+                pages[0].events_range.unwrap().from,
+                Some(TaskEventPosition::at(90_000))
+            );
+            assert_eq!(pages[0].events.len(), count + 4);
+            assert_eq!(pages[1].events.len(), 65);
+            assert!(pages[1].events_page.next_cursor.is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn a_pending_approval_in_the_latest_turn_does_not_cut_an_older_page() {
+        let root = tempfile::tempdir().unwrap();
+        let id = "approval-pages";
+        let mut resume = resumed_task(id, root.path());
+        let mut recent = long_turn("recent", 1);
+        recent["startedAt"] = json!(90);
+        recent["completedAt"] = json!(91);
+        resume["initialTurnsPage"] = json!({"data": [recent], "nextCursor": "older"});
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", resume),
+            MockCodexResponse::ok(
+                "thread/turns/list",
+                json!({
+                    "data": [long_turn("older", 98)], "nextCursor": null
+                }),
+            ),
+        ]);
+        let (state, _viewer) = with_thread_updates(root.path(), id, client.clone()).await;
+        let update = request_approval(&state, root.path(), id, client).await;
+        assert_eq!(update.event_type, "approval_requested");
+        assert_eq!(json!(update)["scope"], "identity");
+
+        let pages = walk_history(&state, id).await;
+        assert_eq!(pages[0].pending_approvals.len(), 1);
+        assert_eq!(json!(pages[0].pending_approvals[0])["scope"], "identity");
+        assert_eq!(
+            pages[0]
+                .events
+                .iter()
+                .filter(|event| event.id == update.id)
+                .count(),
+            1
+        );
+        assert_eq!(pages.len(), 2);
+        assert_eq!(pages[1].events.len(), 100);
+        assert_eq!(
+            pages[1].events_range.unwrap().from,
+            Some(TaskEventPosition::at(1000))
+        );
+        assert!(pages[1].events_page.next_cursor.is_none());
+    }
+
+    #[tokio::test]
+    async fn an_approval_alone_cannot_claim_an_empty_history() {
+        let root = tempfile::tempdir().unwrap();
+        let id = "pending-only";
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/resume",
+            resumed_task(id, root.path()),
+        )]);
+        let (state, _viewer) = with_viewer(root.path(), id, client.clone()).await;
+        let update = request_approval(&state, root.path(), id, client).await;
+
+        let (detail, _) = state.detail.cached(id).await.unwrap();
+        assert_eq!(detail.pending_approvals.len(), 1);
+        assert_eq!(detail.events.len(), 1);
+        assert_eq!(detail.events[0].id, update.id);
+        assert_eq!(detail.events_range, None);
+        assert_eq!(detail.events_page.next_cursor, None);
+    }
+
+    #[tokio::test]
+    async fn an_approval_belongs_with_its_turn_across_a_history_cut() {
+        let root = tempfile::tempdir().unwrap();
+        let id = "split-approval";
+        let mut resume = resumed_task(id, root.path());
+        let mut recent = long_turn("recent", 98);
+        recent["startedAt"] = json!(90);
+        recent["completedAt"] = json!(91);
+        resume["initialTurnsPage"]["data"] = json!([recent, long_turn("older", 1)]);
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok("thread/resume", resume)]);
+        let (state, _viewer) = with_viewer(root.path(), id, client).await;
+        publish_expired_approval(&state, id, Some("older"));
+
+        let pages = walk_history(&state, id).await;
+        assert_eq!(pages.len(), 2);
+        assert_eq!(pages[0].events.len(), 100);
+        assert!(
+            pages[0]
+                .events
+                .iter()
+                .all(|event| task_event_turn_id(event) == Some("recent"))
+        );
+        assert_eq!(pages[1].events.len(), 5);
+        assert!(
+            pages[1]
+                .events
+                .iter()
+                .all(|event| task_event_turn_id(event) == Some("older"))
+        );
+        assert!(pages[1].events_page.next_cursor.is_none());
+    }
+
+    fn publish_expired_approval(state: &TaskState, id: &str, turn_id: Option<&str>) {
+        let request = ApprovalRequest {
+            requires_human: true,
+            id: "question".into(),
+            turn_id: turn_id.map(str::to_string),
+            item_id: None,
+            title: "Run command".into(),
+            reason: None,
+            detail: ApprovalDetail::default(),
+            decisions: vec![ApprovalDecision::Deny],
+        };
+        state
+            .task_events
+            .publish_local(approval_requested_event(id, &request, 30, None));
+        let mut answer = approval_resolved_event(id, &request, ApprovalOutcome::Expired, None);
+        answer.position = TaskEventPosition::at(40);
+        answer.observed_ms = Some(40);
+        state.task_events.publish_local(answer);
+    }
+
+    async fn request_approval(
+        state: &TaskState,
+        root: &Path,
+        id: &str,
+        client: CodexThreadClient,
+    ) -> TaskEventRecord {
+        let mut published = state.task_events.subscribe();
+        state.task_runtime.spawn_test_bridge(client.clone(), 1);
+        let question = codex::decode_server_request(
+            json!(31),
+            "item/permissions/requestApproval",
+            json!({
+                "threadId": id, "turnId": "recent", "itemId": "tool", "cwd": root,
+                "permissions": {"network":{"enabled":true}}, "startedAtMs": 90_500
+            }),
+        )
+        .unwrap();
+        client.mock_publish_event(CodexRuntimeEvent::ServerRequest(question));
+        let update = tokio::time::timeout(Duration::from_secs(2), published.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        update.event
+    }
+
+    async fn with_thread_updates(
+        root: &Path,
+        id: &str,
+        client: CodexThreadClient,
+    ) -> (TaskState, ViewerLease) {
+        let (state, viewer) = with_viewer(root, id, client).await;
+        for (kind, at) in [("thread_status_changed", 10), ("diff_updated", 20)] {
+            state
+                .task_events
+                .publish_provider_lifecycle(task_event_record(id, kind, kind, kind, None, at), 1);
+        }
+        (state, viewer)
+    }
+
+    async fn with_viewer(
+        root: &Path,
+        id: &str,
+        client: CodexThreadClient,
+    ) -> (TaskState, ViewerLease) {
+        let state =
+            task_state_with_codex_client(RootedFs::new(root).unwrap(), client.clone()).await;
+        manage_test_thread(&state, id, root).await;
+        let viewer = state
+            .task_sessions
+            .acquire_viewer(&client.driver(), 1, id)
+            .await
+            .unwrap();
+        (state, viewer)
     }
 
     #[tokio::test]
@@ -4867,6 +5222,7 @@ mod continuity_tests {
                     if frame["type"] == "task-event" {
                         assert_eq!(frame["generation"], 7);
                         assert_eq!(frame["payload"]["event"]["payload"]["turnId"], "turn-3");
+                        assert_eq!(frame["payload"]["event"]["scope"], "history");
                         break;
                     }
                 }

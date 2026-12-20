@@ -193,6 +193,15 @@ test("projection deltas do not reinterpret backend lifecycle state", () => {
   assert.equal(merged[0].payload.replayOnly, true);
 });
 
+test("a range replaces history and refreshes independent identities without deleting them", () => {
+  const approval = event("request", "approval_requested", 10, { approvalId: "q" }, { scope: "identity" });
+  const notice = event("notice", "notice", 20, {}, { scope: "identity" });
+  const history = event("history", "assistant_message", 30);
+  const refreshed = { ...notice, summary: "updated" };
+  const result = applyDetailRange([approval, notice, history], [refreshed], WHOLE_PROJECTION);
+  assert.deepEqual(result, [approval, refreshed]);
+});
+
 test("an optimistic overlay remains separate until exact handoff", () => {
   const originalNow = Date.now;
   Date.now = () => 100;

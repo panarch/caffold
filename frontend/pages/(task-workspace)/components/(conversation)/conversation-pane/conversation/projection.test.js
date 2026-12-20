@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { pendingApprovals } from "#app/pages/(task-workspace)/task-events.js";
 import { ConversationProjection } from "./projection.js";
 
 const item = (id, time, text = id) => ({
@@ -43,6 +44,66 @@ test("repeated boundaries outside membership preserve their retained content and
   assert.equal(events[0].position.anchorMs, 1);
 });
 
+test("a reconnect updates thread status and diff by identity while preserving earlier rows", () => {
+  const model = new ConversationProjection();
+  const updates = (status) => ["thread_status_changed", "diff_updated"].map((type) => ({
+    id: type, type, scope: "identity", taskId: "t", position: { anchorMs: 2, index: 0 }, summary: status,
+  }));
+  let events = model.snapshot([], snapshot([...updates("running"), item("recent", 5)], 1, from(5)));
+  events = model.snapshot(events, snapshot([item("one", 1), item("three", 3)], 2, {
+    from: from(1).from, to: from(3).from,
+  }));
+  assert.equal(events.length, 5);
+
+  model.reset();
+  events = model.snapshot(events, snapshot([...updates("idle"), item("new", 6)], 3, from(6)));
+  assert.deepEqual(events.map((event) => event.summary ?? event.id),
+    ["one", "idle", "idle", "three", "recent", "new"]);
+  assert.equal(model.delta(events, updates("stale")[0], 2), null);
+});
+
+for (const delivery of ["snapshot", "delta"]) {
+  test(`an older page cannot reopen an approval closed by ${delivery}`, () => {
+    const model = new ConversationProjection();
+    const request = {
+      ...item("request", 1), type: "approval_requested", scope: "identity",
+      payload: { approvalId: "question" },
+    };
+    const answer = {
+      ...request, id: "answer", type: "approval_resolved", position: from(3).from,
+    };
+    const initial = delivery === "snapshot" ? [request, answer] : [];
+    let events = model.snapshot([], snapshot([...initial, item("current", 6)], 1, from(6)));
+    if (delivery === "delta") {
+      events = model.delta(events, request, 2);
+      assert.deepEqual(pendingApprovals(events), [request]);
+      events = model.delta(events, answer, 3);
+    }
+    assert.deepEqual(pendingApprovals(events), []);
+    events = model.snapshot(events, snapshot([item("older", 2), item("last", 4)], 4, {
+      from: from(2).from, to: from(4).from,
+    }));
+    assert.deepEqual(pendingApprovals(events), []);
+    assert.deepEqual(events.map(({ id }) => id), ["request", "older", "answer", "last", "current"]);
+  });
+}
+
+test("a turn-linked approval keeps its placement and accepts fresh fields after pagination", () => {
+  const model = new ConversationProjection();
+  const request = {
+    ...item("request", 7), type: "approval_requested", scope: "identity",
+    payload: { turnId: "turn", approvalId: "question", title: "one" },
+  };
+  let events = model.snapshot([], snapshot([item("current", 6), request], 1, from(6)));
+  events = model.snapshot(events, snapshot([item("older", 2)], 2, {
+    from: from(2).from, to: from(2).from,
+  }));
+  const update = { ...request, payload: { ...request.payload, title: "two" } };
+  events = model.snapshot(events, snapshot([update, item("next", 8)], 3, from(8)));
+  assert.deepEqual(pendingApprovals(events).map(({ payload }) => payload.title), ["two"]);
+  assert.equal(model.delta(events, request, 2), null);
+});
+
 test("unscoped snapshots own exact identities only, and optimistic overlays survive deletion", () => {
   const model = new ConversationProjection();
   const optimistic = { ...item("local", 2), payload: { text: "pending", optimistic: true } };
@@ -72,6 +133,7 @@ test("display reconstruction removes old identities outside the latest page and 
   events = model.snapshot(events, { ...snapshot([item("native", 3)], 24, from(3)), eventEpoch: "new", eventResetRevision: 20 });
   assert.deepEqual(events.map(({id}) => id), ["native", "new-live"]);
   assert.equal(model.delta(events, item("old", 1), 19), null);
+  assert.equal(model.delta(events, { ...item("stale", 1), type: "diff_updated", scope: "identity" }, 19), null);
   assert.equal(model.snapshot(events, { ...snapshot([item("old", 1)], 19, from(1)), eventEpoch: "old" }), null);
 });
 

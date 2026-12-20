@@ -137,6 +137,34 @@ export function eventTurnId(event: TaskEvent | null | undefined) {
   return event?.payload?.turnId ?? null;
 }
 
+// Display order also places optimistic prompts and independent updates.
+// Only confirmed history can establish coverage or be deleted by a page.
+export function historyPosition(event: TaskEvent) {
+  return event.payload?.optimistic || event.scope === "identity"
+    ? null
+    : taskEventPosition(event);
+}
+
+export function comparePositions(
+  left: TaskEventPosition,
+  right: TaskEventPosition,
+) {
+  return left.anchorMs - right.anchorMs || left.index - right.index;
+}
+
+export function positionWithinRange(
+  position: TaskEventPosition | null,
+  range: TaskEventsRange,
+) {
+  if (!position) {
+    return false;
+  }
+  return (
+    (!range.from || comparePositions(position, range.from) >= 0) &&
+    (!range.to || comparePositions(position, range.to) <= 0)
+  );
+}
+
 export function isWorkEvent(event: TaskEvent) {
   return [
     "reasoning",
@@ -293,29 +321,8 @@ export function appendOptimisticEvent(
   return sortEventsChronologically([...events, optimisticEvent]);
 }
 
-function comparePositions(left: TaskEventPosition, right: TaskEventPosition) {
-  return left.anchorMs - right.anchorMs || left.index - right.index;
-}
-
-function positionWithinRange(
-  position: TaskEventPosition | null,
-  range: TaskEventsRange,
-) {
-  if (!position) {
-    return false;
-  }
-  return (
-    (!range.from || comparePositions(position, range.from) >= 0) &&
-    (!range.to || comparePositions(position, range.to) <= 0)
-  );
-}
-
-// A Detail answer owns projection membership only within the extent it
-// declares: retained records inside it are replaced by what the answer
-// contains, and everything outside it stays as it is, including an identity
-// the answer repeats from beyond its extent. An answer without an extent owns
-// nothing beyond its own records and updates those by exact identity. An
-// optimistic submission is a local overlay that no extent covers.
+// Replace only the history inside the declared extent. Repeated context
+// cannot move an existing boundary. Independent updates use exact identity.
 export function applyDetailRange(
   retainedEvents: TaskEvent[],
   detailEvents: TaskEvent[],
@@ -328,15 +335,11 @@ export function applyDetailRange(
     if (!key) {
       continue;
     }
-    const owned =
-      !!range &&
-      !event.payload?.optimistic &&
-      positionWithinRange(taskEventPosition(event), range);
-    if (owned) {
+    if (range && positionWithinRange(historyPosition(event), range)) {
       continue;
     }
     byId.set(key, event);
-    if (range) {
+    if (range && event.scope !== "identity") {
       keptOutside.add(key);
     }
   }

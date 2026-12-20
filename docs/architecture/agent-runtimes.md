@@ -895,7 +895,7 @@ timestamps, or proximity cannot authorize a guessed match.
 Retention is by whole turn. While Caffold keeps a Task's subscription, the Task
 protects its latest turn and the newest retained turns with items that fill a
 current-page answer, through the one that completes `TASK_DETAIL_EVENT_LIMIT`
-events. It also protects one historical
+history events. It also protects one historical
 continuation selected by the most recently requested successful older-page read.
 A failed request retains the previous selection; a late response cannot change
 the selection after a newer request. When the total exceeds 300 distinct
@@ -948,12 +948,28 @@ conversation position, or time.
 
 Every Detail answer declares the extent of the projection it owns as an
 inclusive backend position range, `eventsRange`, or declares none. A
-current-page answer with established membership owns its first event onward. An answer bounded to
-`TASK_DETAIL_EVENT_LIMIT` events owns its first kept event onward; the turn
-boundary events it repeats from before that point update by identity without
-widening the extent. An older cursor page, whether older turns or the earlier events of a page
-already answered, owns exactly the span of the events it contains. A
-`historyLoading` answer, retained evidence after an observation gap, or a page
+current page with established membership owns its first history event onward.
+When Caffold keeps only the newest `TASK_DETAIL_EVENT_LIMIT` events, the
+extent starts at the first kept event. Repeated turn boundaries and prompts
+before that position supply context without widening the extent. An older
+page owns only the span of history it returns.
+
+The cache publishes each event with the same `scope` in Detail and live
+deltas. Events with `history` scope supply the positions for the page limit,
+extent and cursor. A turnless observation or a Caffold-owned projection has
+`identity` scope. This includes thread status, diff updates and approval
+requests and outcomes. An approval can name a turn for placement while its
+contents still update by exact identity. These records can precede unread
+turns or fall inside a later page. A page cannot delete them by omission.
+An answer carrying only these updates declares no extent.
+
+Detail selects the history window before merging independent records in
+display order. The current answer also includes the runtime's pending
+requests, preserving the position of each matching request. Older windows
+carry local records from their turns without adding unrelated pending cards.
+A conversation replacement invalidates both scopes at its reset revision.
+
+A `historyLoading` answer, retained evidence after an observation gap, or a page
 with unresolved source membership declares no extent. Such an answer owns the
 exact identities it contains and cannot prove that an absent, previously
 readable item was deleted.
@@ -1563,7 +1579,7 @@ caffold/src/app/tasks/runtime/bridge/    Codex, Claude, Grok, Antigravity, Copil
 caffold/src/app/tasks/http_mcp.rs        shared handler for the agents' HTTP MCP addresses
 caffold/src/app/tasks/detail.rs          canonical Detail and history membership
 caffold/src/app/tasks/events.rs          observation reconciliation and publication
-frontend/pages/(task-workspace)/tasks/task-events.ts
+frontend/pages/(task-workspace)/task-events.ts
                                         exact-identity projection operations
 frontend/pages/(task-workspace)/components/(conversation)/conversation-pane/conversation.ts
                                         per-Task event lists and snapshot/delta application

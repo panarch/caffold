@@ -1,10 +1,12 @@
 import type { TaskDetail, TaskEvent, TaskEventPosition } from "#app/api.js";
 import { localizedError } from "#app/localization.js";
 import {
+  comparePositions,
   eventIdentityKey,
-  taskEventPosition,
+  historyPosition,
+  positionWithinRange,
 } from "#app/pages/(task-workspace)/task-events.js";
-import { comparePositions, projectionRevision } from "./conversation.js";
+import { projectionRevision } from "./conversation.js";
 import { copy } from "./history.locale.js";
 
 type HistoryState = "inactive" | "ready" | "loading" | "blocked";
@@ -136,10 +138,8 @@ export class ConversationHistory {
       this.pagesByThread.set(
         this.taskId,
         this.pages.flatMap((page) => {
-          const kept = positions.filter(
-            (position) =>
-              comparePositions(position, page.from) >= 0 &&
-              comparePositions(position, page.to) <= 0,
+          const kept = positions.filter((position) =>
+            positionWithinRange(position, page),
           );
           return kept.length
             ? [{ ...page, from: kept[0], to: kept[kept.length - 1] }]
@@ -388,11 +388,10 @@ export class ConversationHistory {
   }
 }
 
-// The confirmed items' positions, oldest first.
-function sortedPositions(events: TaskEvent[]) {
+function sortedPositions(events: TaskEvent[], retained?: Set<string>) {
   return events
-    .filter((event) => !event.payload?.optimistic)
-    .map(taskEventPosition)
+    .filter((event) => !retained || retained.has(eventIdentityKey(event)))
+    .map(historyPosition)
     .filter((position): position is TaskEventPosition => Boolean(position))
     .sort(comparePositions);
 }
@@ -404,25 +403,13 @@ function loadedPage(
   const range = detail?.eventsRange;
   const revision = projectionRevision(detail?.eventRevision);
   if (!range || revision === null || detail.historyLoading) return null;
-  const retained =
-    retainedEvents && new Set(retainedEvents.map(eventIdentityKey));
-  const positions = (detail.events ?? [])
-    .filter(
-      (event) =>
-        !event.payload?.optimistic &&
-        (!retained || retained.has(eventIdentityKey(event))),
-    )
-    .map(taskEventPosition)
-    .filter(
-      (position): position is TaskEventPosition =>
-        Boolean(position) &&
-        (!range.from ||
-          comparePositions(position as TaskEventPosition, range.from) >= 0) &&
-        (!range.to ||
-          comparePositions(position as TaskEventPosition, range.to) <= 0),
-    );
+  const retained = retainedEvents
+    ? new Set(retainedEvents.map(eventIdentityKey))
+    : undefined;
+  const positions = sortedPositions(detail.events ?? [], retained).filter(
+    (position) => positionWithinRange(position, range),
+  );
   if (!positions.length) return null;
-  positions.sort(comparePositions);
   return {
     from: positions[0],
     to: positions[positions.length - 1],

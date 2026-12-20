@@ -1546,15 +1546,14 @@ the choices on the next settings delivery. A new stream bootstrap also
 satisfies an existing hold because session revisions start again with the
 server. Steering a running turn preserves its choices.
 
-Detail applies every Detail answer, whether a bootstrap, a notification
-snapshot, or an older cursor page, through one rule keyed on the answer's
-declared `eventsRange`: retained records inside that extent are replaced by
-what the answer contains, retained records outside it stay as they are
-including an identity the answer repeats from beyond its extent, and an answer
-without an extent updates only the identities it contains. Optimistic
-submissions are a local overlay that no extent covers. Within the current
-projection, a delta is a backend-authored patch under exact identity and a
-snapshot is a backend-authored replacement of its extent.
+Detail replaces history inside the snapshot's `eventsRange` and preserves
+rows outside it, including any prompts repeated for context.
+A snapshot without a range updates only the identities it contains.
+The pane uses the server's event `scope` for both snapshots and live updates.
+An event with `identity` scope keeps its displayed position across page
+replacements and updates by identity and revision. Optimistic submissions
+remain a local overlay.
+See [Projection publication](agent-runtimes.md#projection-publication).
 
 For canonical Task events, `position.anchorMs` places an event group in the
 projected timeline, and `position.index` orders events sharing that anchor.
@@ -1571,17 +1570,18 @@ position. A canonical reorder therefore moves an existing entry instead of
 replacing its DOM and state.
 
 The Task Detail session acquires snapshots. Detail selects the Task to show.
-Its private `layout/conversation.ts` retains one event list
+The conversation pane's `conversation-pane/conversation.ts` retains one event list
 per Task. The Conversation view reads the selected Task's list, and a prompt
 response updates the list of the Task that sent it, even after a switch.
 Equivalent records keep the same list on a repeated sync. Snapshots and
 stream events enter that list with their resolved file links.
 
-Within that owner, `layout/conversation/projection.ts` tracks publication
+Within that owner, `conversation-pane/conversation/projection.ts` tracks publication
 revisions for each event identity and membership extent, including deletions.
 An older delta can still update an identity outside a newer page's extent.
-After the submission owner reconciles any confirmed message, `layout/history.ts`
-uses the retained positions to track pages and their cursors.
+After the submission owner reconciles any confirmed message,
+`conversation-pane/history.ts` uses the retained history positions to track
+pages and their cursors.
 
 The session phases are inactive, waiting for bootstrap, waiting for readable
 sync, streaming, REST fallback, unavailable, and absent. It alone transitions
@@ -2052,11 +2052,13 @@ status, error and retry presentation, styles, and Action Hint scope. It receives
 Task identity and request presentation from Conversation and emits load or
 retry intent upward. Equivalent snapshots retain its button or loading phrase DOM.
 Conversation composes that child's scope, forwards its intent, and owns scroll
-triggering and anchoring. Task Detail's private `layout/history.ts` owns pagination and automatic gap
-recovery through one request controller. It joins actual received page spans
-and responses to their continuations; open membership extents do not prove
-loaded history. An unscoped first response contributes one known position as a
-connection anchor, without claiming a loaded interval or triggering traversal.
+triggering and anchoring. The pane's `conversation-pane/history.ts` owns
+pagination and automatic gap recovery through one request controller.
+It joins received history spans and responses to their continuations.
+Only confirmed history positions count toward a span. An open extent does
+not prove that the browser has loaded the whole interval. A first response
+without a range can contribute a single history position as a connection
+anchor without claiming an interval or triggering traversal.
 An unscoped cursor remains a manual paging hint. When no authoritative page
 continuation exists, that hint connects its response to the first position in
 the entry that supplied it, even when their positions do not overlap. The hint
@@ -3390,6 +3392,9 @@ frontend/
 |       |-- task-store-status/...
 |       |-- components/(conversation)/
 |       |   |-- conversation-pane.ts
+|       |   |-- conversation-pane/conversation.ts
+|       |   |-- conversation-pane/conversation/projection.ts
+|       |   |-- conversation-pane/history.ts
 |       |   `-- conversation-pane/components/
 |       |       |-- conversation.ts
 |       |       |-- conversation/reading-position.ts
@@ -3454,8 +3459,6 @@ frontend/
 |               |   `-- components/special-keys.ts
 |               |-- (task)/
 |               |   |-- layout.ts
-|               |   |-- layout/conversation.ts
-|               |   |-- layout/conversation/projection.ts
 |               |   |-- layout/task-metadata.ts
 |               |   |-- layout/turn-interrupt.ts
 |               |   |-- session.ts

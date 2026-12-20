@@ -158,6 +158,8 @@ export interface TaskEventsRange {
 // was observed; `payload` carries what each kind of item says. The Task screen
 // adds `fileLinks` to a message whose file references resolved.
 export interface TaskEvent {
+  // Identity updates have a display position but never belong to a history range.
+  scope?: "history" | "identity";
   id: string;
   taskId: string;
   type: string;

@@ -46,6 +46,8 @@ pub(in crate::app::tasks) struct TaskEventRecord {
     pub(in crate::app::tasks) task_id: String,
     #[serde(rename = "type")]
     pub(in crate::app::tasks) event_type: String,
+    #[serde(default)]
+    pub(in crate::app::tasks) scope: TaskEventScope,
     pub(in crate::app::tasks) summary: String,
     pub(in crate::app::tasks) payload: Option<JsonValue>,
     pub(in crate::app::tasks) position: TaskEventPosition,
@@ -64,6 +66,16 @@ pub(in crate::app::tasks) struct TaskEventRecord {
     pub(in crate::app::tasks) activity_status: Option<ActivityStatus>,
     #[serde(skip)]
     pub(in crate::app::tasks) generated_image: Option<GeneratedImageObservation>,
+}
+
+/// What a snapshot can replace. An approval can be displayed in a turn
+/// without becoming part of that turn's provider history.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(in crate::app::tasks) enum TaskEventScope {
+    #[default]
+    History,
+    Identity,
 }
 
 /// Why a live observation entered the Task projection.
@@ -129,7 +141,9 @@ pub(in crate::app::tasks) struct TaskHistoryCursor {
 pub(in crate::app::tasks) struct TaskHistoryPage {
     pub(in crate::app::tasks) reset_revision: u64,
     pub(in crate::app::tasks) epoch: String,
+    /// Only these events can establish bounds or a continuation.
     pub(in crate::app::tasks) events: Vec<TaskEventRecord>,
+    pub(in crate::app::tasks) supplemental: Vec<TaskEventRecord>,
     pub(in crate::app::tasks) next: Option<TaskHistoryCursor>,
     pub(in crate::app::tasks) owns_extent: bool,
     pub(in crate::app::tasks) revision: u64,
@@ -970,7 +984,7 @@ pub(in crate::app::tasks) fn approval_requested_event(
     reviewed: Option<&Judgement>,
 ) -> TaskEventRecord {
     let detail = &request.detail;
-    task_event_record(
+    let mut event = task_event_record(
         task_id,
         &format!("approval_requested:{}", request.id),
         "approval_requested",
@@ -997,7 +1011,9 @@ pub(in crate::app::tasks) fn approval_requested_event(
             })),
         })),
         anchor_ms,
-    )
+    );
+    event.scope = TaskEventScope::Identity;
+    event
 }
 
 /// An approval that is no longer pending, and who ended it.
@@ -1078,6 +1094,7 @@ pub(in crate::app::tasks) fn task_event_record(
         id: format!("{task_id}:{event_id}"),
         task_id: task_id.to_string(),
         event_type: event_type.to_string(),
+        scope: TaskEventScope::History,
         summary: summary.to_string(),
         payload,
         position: TaskEventPosition::at(anchor_ms),
@@ -3504,7 +3521,7 @@ Version 4.7"#;
         cache.observe_provider_lifecycle(std::slice::from_ref(&command));
         let merged = cache.for_thread("thread_1");
         let mut positioned_command = command;
-        positioned_command.position.index = 0;
+        positioned_command.scope = TaskEventScope::Identity;
 
         assert_eq!(merged, vec![positioned_command]);
     }
