@@ -200,6 +200,7 @@ pub(super) fn task_store_api_error(error: TaskStoreError) -> ApiError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::tasks::board;
     use crate::{
         agent::codex::CodexThreadClient,
         app::tasks::test_support::task_state_with_codex_client,
@@ -221,22 +222,25 @@ mod tests {
                 for task in ["active", "archived"] {
                     t.insert_managed_task(&ManagedTask::new(task, RunBy::Codex, None, None, None))?;
                     for bot in ["a", "b"] {
-                        t.insert_issues(&[BotIssue {
-                            issue_id: format!("{bot}-{task}"),
-                            bot_id: bot.into(),
-                            title: "T".into(),
-                            description: String::new(),
-                            task_id: Some(task.into()),
-                            placement: if task == "archived" {
-                                IssuePlacement::Closed { at: 100 }
-                            } else {
-                                IssuePlacement::Card {
-                                    row: 0,
-                                    column: 0,
-                                    box_id: None,
-                                }
-                            },
-                        }])?;
+                        board::insert_issues(
+                            t,
+                            &[BotIssue {
+                                issue_id: format!("{bot}-{task}"),
+                                bot_id: bot.into(),
+                                title: "T".into(),
+                                description: String::new(),
+                                task_id: Some(task.into()),
+                                placement: if task == "archived" {
+                                    IssuePlacement::Closed { at: 100 }
+                                } else {
+                                    IssuePlacement::Card {
+                                        row: 0,
+                                        column: 0,
+                                        box_id: None,
+                                    }
+                                },
+                            }],
+                        )?;
                     }
                 }
                 t.archive_managed_task("archived", 123)?;

@@ -656,8 +656,8 @@ export class CaffoldIssueDialog extends CaffoldElement {
           : nothing
       }
       ${issue.description ? this.markdown() : nothing}
-      ${this.links(data, true)}
-      ${this.links(data, false)}
+      ${this.links(data, "incoming")}
+      ${this.links(data, "outgoing")}
 
       ${
         issue.closedAt
@@ -736,24 +736,63 @@ export class CaffoldIssueDialog extends CaffoldElement {
     `;
   }
 
-  private links(data: IssueDetail, incoming: boolean) {
-    const id = data.issues[0].issueId;
-    const items = data.edges.flatMap((edge) => {
-      if ((incoming ? edge.targetIssueId : edge.sourceIssueId) !== id)
-        return [];
-      const target = incoming ? edge.sourceIssueId : edge.targetIssueId;
-      const neighbor = data.neighbors.find((r) => r.issueId === target);
-      if (!neighbor) return [];
-      const label = data.labels.find((l) => l.labelId === edge.labelId);
-      return [
-        html`<button class="row" type="button" ${this.hint(`${incoming ? "in" : "out"}:${target}`, neighbor.title)} @click=${() => this.read(target)}>
-        ${inlineIcon(incoming ? "ArrowDownLeft" : "ArrowUpRight", "", "small")}<bdi>${neighbor.title}</bdi>
-        ${neighbor.closedAt ? inlineIcon("CircleCheck", message(copy.closed), "small") : nothing}
-        ${label ? this.badge(label) : nothing}${inlineIcon("ChevronRight", "", "small next")}</button>`,
-      ];
-    });
+  private links(data: IssueDetail, direction: "incoming" | "outgoing") {
+    const issueId = data.issues[0].issueId;
+    const incoming = direction === "incoming";
+    const items = [];
+
+    for (const { sourceNodeId, targetNodeId } of data.edges) {
+      if ((incoming ? targetNodeId : sourceNodeId) !== issueId) continue;
+      const id = incoming ? sourceNodeId : targetNodeId;
+      const target = this.connectionTarget(data, id);
+      if (!target?.title) continue;
+
+      items.push(html`
+        <button
+          class="row"
+          type="button"
+          ${this.hint(`${incoming ? "in" : "out"}:${id}`, target.title)}
+          @click=${target.open}
+        >
+          ${inlineIcon(incoming ? "ArrowDownLeft" : "ArrowUpRight", "", "small")}
+          ${target.icon}
+          <bdi>${target.title}</bdi>
+          ${target.closedAt ? inlineIcon("CircleCheck", message(copy.closed), "small") : nothing}
+          ${inlineIcon("ChevronRight", "", "small next")}
+        </button>
+      `);
+    }
+
     if (!items.length) return nothing;
-    return html`<section><h4>${message(incoming ? copy.incoming : copy.outgoing)}</h4>${items}</section>`;
+    return html`<section><h4>${message(copy[direction])}</h4>${items}</section>`;
+  }
+
+  private connectionTarget(data: IssueDetail, id: string) {
+    const issue = data.neighbors.find((item) => item.issueId === id);
+    if (issue) {
+      return {
+        title: issue.title,
+        closedAt: issue.closedAt,
+        open: () => void this.read(issue.issueId),
+      };
+    }
+
+    const list = data.lists.find((item) => item.listId === id);
+    if (list) {
+      return {
+        title: list.name,
+        icon: inlineIcon("List", message(copy.list), "small"),
+        open: () => this.locateList(list.listId),
+      };
+    }
+
+    const box = data.boxes.find((item) => item.boxId === id);
+    if (!box) return null;
+    return {
+      title: box.name,
+      icon: inlineIcon("Group", message(copy.box), "small"),
+      open: () => this.locateBox(box.boxId),
+    };
   }
 
   private scheduleRow(schedule: Schedule) {

@@ -159,9 +159,11 @@ owned by another Bot both return 404.
 Only the Board tab requests `bot-board` with the public `botId` and a visit
 generation. The server subscribes before reading, then sends a complete
 `bot-board-snapshot` at entry and reconnection. This contains open issues,
-their cells, `boxId`, `listId` and `listPosition`, edges between them, labels
-in display order, all label sections, boxes and lists including empty ones,
-and linked Task states. Renaming a label section or changing list membership,
+their cells, `boxId`, `listId` and `listPosition`, labels in display order,
+all label sections, boxes and lists including empty ones, and linked Task
+states. Directed pairs (`sourceNodeId`, `targetNodeId`) include every
+connection among these open issues, boxes and lists, even when the graph
+hides an endpoint or a connection inside a joined run. Renaming a label section or changing list membership,
 order or `joinLeft` updates the snapshot even when all cells stay put.
 The existing [schedule channel](#current-schedules) supplies remaining
 schedules. Neither Task List nor the subscribed Tasks popover needs to be open.
@@ -174,6 +176,9 @@ The browser requests `GET /api/bots/{id}/issues/{issueId}` for a detail and
 `GET /api/bots/{id}/closed-issues` for 20 closed issues at a time. Pass
 `nextCursor` as `cursor` for older issues. A confirmed `DELETE` on the
 detail route rechecks that the issue is still closed in the same Bot.
+The detail includes incident pairs in both directions. Resolve other
+issues, including closed ones, in `neighbors` and containers in `lists`
+and `boxes`.
 
 ## Task channels
 

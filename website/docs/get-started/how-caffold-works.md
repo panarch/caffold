@@ -85,6 +85,12 @@ For a longer queue, try “Put the checks in a list in review order.”
 Select **View all** at the bottom to read the full list at normal size.
 When reopening an issue, tell the Bot where to put it.
 
+You can ask the Bot to connect a list to a box or an individual issue.
+A connection stays on the board even when its arrow is hidden, such as
+between joined lists or when an issue moves into a list. To move an issue
+into a box or list it directly connects to, ask the Bot to remove that
+connection as part of the move.
+
 Linking a Task to an issue
 leaves its subscription unchanged. To stop a linked schedule, ask the
 Bot to cancel it even if the issue is closed.

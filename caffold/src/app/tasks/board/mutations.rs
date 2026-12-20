@@ -2,13 +2,16 @@
 
 mod placement;
 
-use super::{box_summaries, list_summaries, ordered_labels, owned, path, regular_task};
+use super::{
+    box_summaries, insert_boxes, insert_issues, insert_lists, list_summaries, ordered_labels,
+    owned, owned_issues, path, regular_task,
+};
 use crate::agent::task_management_tools::board::{
     BoardCall, BoardUpdate, Edge, EditLabel, EditLabelSection, IssueTarget, PlacementEdit,
     ReopenIssue,
 };
 use crate::task_store::{
-    BotBox, BotIssue, BotIssueEdge, BotIssueLabel, BotLabel, BotLabelSection, BotList,
+    BotBox, BotIssue, BotIssueLabel, BotLabel, BotLabelSection, BotList, BotNodeEdge,
     IssuePlacement, ListBounds, TaskStoreError, TaskStoreTables,
 };
 use chrono::Utc;
@@ -44,7 +47,7 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
             }
 
             let rows = arrange(t, bot, rows, &[])?;
-            t.insert_issues(&rows)?;
+            insert_issues(t, &rows)?;
             t.insert_issue_labels(&links)?;
             Ok(changed(&rows))
         }
@@ -74,7 +77,7 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
             }
 
             arrange(t, bot, Vec::new(), &rows)?;
-            t.insert_lists(&rows)?;
+            insert_lists(t, &rows)?;
             Ok(json!({"lists":list_summaries(&rows)}))
         }
         BoardCall::DeleteLists(ids) => {
@@ -98,14 +101,16 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
             for id in &ids {
                 t.delete_list(id)?;
             }
+            t.remove_node_edges(&ids)?;
+            t.remove_nodes(&ids)?;
             Ok(json!({"deleted":ids}))
         }
         BoardCall::Close(ids) => {
             let now = Utc::now().timestamp_millis();
             let mut rows = Vec::new();
 
-            for (i, id) in ids.iter().enumerate() {
-                let row = owned(t, bot, id, i)?;
+            let issues = owned_issues(t, bot, &ids)?;
+            for (i, row) in issues.into_iter().enumerate() {
                 if row.placement.closed_at().is_some() {
                     return Err(invalid(i, "Already closed."));
                 }
@@ -150,7 +155,6 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
             }
             for id in &ids {
                 t.remove_label_links(id)?;
-                t.clear_edge_label(id)?;
                 t.delete_label(id)?;
             }
             Ok(json!({"deleted":ids}))
@@ -237,7 +241,7 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
                     position,
                 });
             }
-            t.insert_boxes(&rows)?;
+            insert_boxes(t, &rows)?;
             Ok(json!({"boxes":box_summaries(&rows)}))
         }
         BoardCall::DeleteBoxes(ids) => {
@@ -246,9 +250,11 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
                 owned_box(&boxes, i, id)?;
             }
             for id in &ids {
-                t.clear_issue_box(bot, id)?;
+                t.clear_issue_box(id)?;
                 t.delete_box(id)?;
             }
+            t.remove_node_edges(&ids)?;
+            t.remove_nodes(&ids)?;
             Ok(json!({"deleted":ids}))
         }
         BoardCall::Link(links) => {
@@ -331,8 +337,14 @@ fn update(t: &mut TaskStoreTables<'_>, bot: &str, batch: BoardUpdate) -> Result<
     let mut rows = Vec::new();
     let mut replace = Vec::new();
     let mut links = Vec::new();
-    for (i, item) in batch.issues.into_iter().enumerate() {
-        let row = owned(t, bot, &item.issue_id, i).map_err(in_batch("issues"))?;
+
+    let ids = batch
+        .issues
+        .iter()
+        .map(|item| item.issue_id.clone())
+        .collect::<Vec<_>>();
+    let issues = owned_issues(t, bot, &ids).map_err(in_batch("issues"))?;
+    for (i, (item, row)) in batch.issues.into_iter().zip(issues).enumerate() {
         let mut row = map_placement(row, |current| {
             edit_placement(i, current, item.placement, &boxes)
         })?;
@@ -354,17 +366,10 @@ fn update(t: &mut TaskStoreTables<'_>, bot: &str, batch: BoardUpdate) -> Result<
         rows.push(row);
     }
 
-    for (i, e) in batch.remove_edges.iter().enumerate() {
-        if batch.set_edges.iter().any(|v| {
-            v.source_issue_id == e.source_issue_id && v.target_issue_id == e.target_issue_id
-        }) {
-            return Err(invalid(i, "removeEdges conflicts with setEdges."));
-        }
-    }
-
-    let set = connections(t, bot, batch.set_edges, true).map_err(in_batch("setEdges"))?;
-    let remove = connections(t, bot, batch.remove_edges, false).map_err(in_batch("removeEdges"))?;
-    let resolved = placement::resolve(&t.open_issues(bot)?, rows, &lists, &edited_lists)?;
+    let open = t.open_issues(bot)?;
+    let resolved = placement::resolve(&open, rows, &lists, &edited_lists)?;
+    let edges = connections(t, bot, batch.set_edges, batch.remove_edges)?;
+    check_membership(t, &open, &resolved.issues, &edges)?;
 
     // All categories have passed validation. The enclosing transaction owns rollback.
     for row in &edited_labels {
@@ -389,16 +394,16 @@ fn update(t: &mut TaskStoreTables<'_>, bot: &str, batch: BoardUpdate) -> Result<
         save(t, &rows)?
     };
 
-    for row in set.iter().chain(&remove) {
-        t.delete_issue_edge(&row.source_issue_id, &row.target_issue_id)?;
+    for edge in &edges.remove {
+        t.delete_node_edge(&edge.source_node_id, &edge.target_node_id)?;
     }
-    t.insert_issue_edges(&set)?;
+    t.insert_node_edges(&edges.set)?;
 
-    if !set.is_empty() {
-        response["setEdges"] = json!(set.len());
+    if !edges.set.is_empty() {
+        response["setEdges"] = json!(edges.set.len());
     }
-    if !remove.is_empty() {
-        response["removeEdges"] = json!(remove.len());
+    if !edges.remove.is_empty() {
+        response["removeEdges"] = json!(edges.remove.len());
     }
     if !edited_labels.is_empty() {
         response["labels"] = json!(edited_labels);
@@ -504,8 +509,12 @@ fn reopen(t: &mut TaskStoreTables<'_>, bot: &str, batch: Vec<ReopenIssue>) -> Re
     let mut rows = Vec::new();
     let boxes = t.bot_boxes(bot)?;
 
-    for (i, item) in batch.into_iter().enumerate() {
-        let row = owned(t, bot, &item.issue_id, i)?;
+    let ids = batch
+        .iter()
+        .map(|item| item.issue_id.clone())
+        .collect::<Vec<_>>();
+    let issues = owned_issues(t, bot, &ids)?;
+    for (i, (item, row)) in batch.into_iter().zip(issues).enumerate() {
         if row.placement.closed_at().is_none() {
             return Err(invalid(i, "Already open."));
         }
@@ -515,7 +524,9 @@ fn reopen(t: &mut TaskStoreTables<'_>, bot: &str, batch: Vec<ReopenIssue>) -> Re
         })?);
     }
 
-    let rows = arrange(t, bot, rows, &[])?;
+    let resolved = placement::resolve(&t.open_issues(bot)?, rows, &t.bot_lists(bot)?, &[])?;
+    check_membership(t, &[], &resolved.issues, &EdgeChanges::default())?;
+    let rows = apply_shifts(t, resolved)?;
     save(t, &rows)
 }
 
@@ -633,55 +644,116 @@ fn apply_shifts(t: &mut TaskStoreTables<'_>, resolved: Resolved) -> Result<Vec<B
     Ok(resolved.issues)
 }
 
+#[derive(Default)]
+struct EdgeChanges {
+    set: Vec<BotNodeEdge>,
+    remove: Vec<BotNodeEdge>,
+}
+
 fn connections(
     t: &mut TaskStoreTables<'_>,
     bot: &str,
-    edges: Vec<Edge>,
-    set: bool,
-) -> Result<Vec<BotIssueEdge>> {
-    if edges.is_empty() {
-        return Ok(Vec::new());
+    set: Vec<Edge>,
+    remove: Vec<Edge>,
+) -> Result<EdgeChanges> {
+    let mut changes = EdgeChanges::default();
+    if set.is_empty() && remove.is_empty() {
+        return Ok(changes);
     }
-    let labels = t.bot_labels(bot)?;
-    let ids = edges
+
+    let known = t.node_ids(bot)?.into_iter().collect::<HashSet<_>>();
+    let sources = set
         .iter()
-        .map(|e| e.source_issue_id.clone())
+        .chain(&remove)
+        .map(|e| e.source_node_id.clone())
         .collect::<Vec<_>>();
-    let existing = t
-        .issue_edges(&ids)?
-        .into_iter()
-        .map(|e| (e.source_issue_id, e.target_issue_id))
-        .collect::<HashSet<_>>();
-    let mut rows = Vec::new();
-    for (i, edge) in edges.into_iter().enumerate() {
-        let source = edge.source_issue_id;
-        let target = edge.target_issue_id;
-        if source == target {
-            return Err(invalid(i, "Choose two different issues."));
+    let existing = t.node_edges(&sources)?.into_iter().collect::<HashSet<_>>();
+
+    let validate = |i, edge: Edge| {
+        if edge.source_node_id == edge.target_node_id {
+            return Err(invalid(i, "Choose two different issues, lists or boxes."));
         }
-        owned(t, bot, &source, i)?;
-        owned(t, bot, &target, i)?;
-        let exists = existing.contains(&(source.clone(), target.clone()));
-        if set && exists && edge.label_id.is_none() {
-            return Err(invalid(
+        if !known.contains(&edge.source_node_id) || !known.contains(&edge.target_node_id) {
+            return Err(invalid(i, "Unknown issue, list or box on this board."));
+        }
+        Ok(BotNodeEdge {
+            source_node_id: edge.source_node_id,
+            target_node_id: edge.target_node_id,
+        })
+    };
+
+    for (i, item) in set.into_iter().enumerate() {
+        let edge = validate(i, item).map_err(in_batch("setEdges"))?;
+        if existing.contains(&edge) {
+            return Err(in_batch("setEdges")(invalid(
                 i,
-                "Connection exists. Specify labelId to change it.",
-            ));
+                "Connection already exists.",
+            )));
         }
-        if !set && !exists {
-            return Err(invalid(i, "Unknown directed connection."));
-        }
-        let label_id = edge.label_id.flatten();
-        if let Some(id) = &label_id {
-            label(&labels, i, id)?;
-        }
-        rows.push(BotIssueEdge {
-            source_issue_id: source,
-            target_issue_id: target,
-            label_id,
-        });
+        changes.set.push(edge);
     }
-    Ok(rows)
+
+    for (i, item) in remove.into_iter().enumerate() {
+        let edge = validate(i, item).map_err(in_batch("removeEdges"))?;
+        if !existing.contains(&edge) {
+            return Err(in_batch("removeEdges")(invalid(
+                i,
+                "Unknown directed connection.",
+            )));
+        }
+        changes.remove.push(edge);
+    }
+    Ok(changes)
+}
+
+// Membership is exclusive in both directions. Evaluate the final placement
+// before shifting even a single list member.
+fn check_membership(
+    t: &mut TaskStoreTables<'_>,
+    open: &[BotIssue],
+    changes: &[BotIssue],
+    edges: &EdgeChanges,
+) -> Result<()> {
+    if changes.is_empty() && edges.set.is_empty() {
+        return Ok(());
+    }
+
+    let members = changes
+        .iter()
+        .filter(|r| container(r).is_some())
+        .map(|r| r.issue_id.clone())
+        .collect::<Vec<_>>();
+    let stored = t.node_edges(&members)?;
+    let containers = open
+        .iter()
+        .chain(changes)
+        .map(|r| (r.issue_id.as_str(), container(r)))
+        .collect::<HashMap<_, _>>();
+
+    for edge in stored
+        .iter()
+        .filter(|e| !edges.remove.contains(e))
+        .chain(&edges.set)
+    {
+        let from = &edge.source_node_id;
+        let to = &edge.target_node_id;
+        if containers.get(from.as_str()) == Some(&Some(to.as_str()))
+            || containers.get(to.as_str()) == Some(&Some(from.as_str()))
+        {
+            return Err(TaskStoreError::BoardInput(format!(
+                "Connection {from} -> {to} conflicts with membership. Remove it or choose another placement."
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn container(issue: &BotIssue) -> Option<&str> {
+    match &issue.placement {
+        IssuePlacement::Card { box_id, .. } => box_id.as_deref(),
+        IssuePlacement::List { list_id, .. } => Some(list_id),
+        IssuePlacement::Closed { .. } => None,
+    }
 }
 
 fn check_task(t: &mut TaskStoreTables<'_>, i: usize, task: &Option<String>) -> Result<()> {

@@ -14,6 +14,7 @@ export interface Size {
 
 export interface Box extends Point, Size {}
 export interface Cell extends Size {
+  boxId?: string | null;
   issueId: string;
   row: number;
   column: number;
@@ -42,39 +43,98 @@ export interface ListFrame extends Box {
 }
 
 export function place(cards: Cell[], lists: ListCell[] = [], unit = 16) {
-  const heights = new Map<number, number>();
   const width = cards[0]?.width ?? 208;
-  const pitch = width + 128;
-  for (const { row, height } of cards) {
+  const side = unit * 0.75;
+  const header = unit * 2.5;
+  const heights = new Map<number, number>();
+  const outlines: Span[] = [];
+  const groups = new Map<string, Span>();
+
+  for (const { row, column, height, boxId } of cards) {
     heights.set(row, Math.max(heights.get(row) ?? 0, height));
+    outlines.push({
+      left: column,
+      right: column,
+      top: row,
+      bottom: row,
+      framed: false,
+    });
+    if (!boxId) continue;
+
+    const box = groups.get(boxId);
+    if (box) {
+      box.left = Math.min(box.left, column);
+      box.right = Math.max(box.right, column);
+      box.top = Math.min(box.top, row);
+      box.bottom = Math.max(box.bottom, row);
+    } else {
+      groups.set(boxId, {
+        left: column,
+        right: column,
+        top: row,
+        bottom: row,
+        framed: true,
+      });
+    }
+  }
+  outlines.push(...groups.values());
+
+  // Menu order is independent of the physical grid.
+  const ordered = lists.toSorted(
+    (a, b) => a.row - b.row || a.rowSpan - b.rowSpan || a.column - b.column,
+  );
+  const runs: ListCell[][] = [];
+  for (const list of ordered) {
+    const run = runs.at(-1);
+    if (run && joins(run[run.length - 1], list)) run.push(list);
+    else runs.push([list]);
+  }
+  // Compute the same outside bounds with or without bonding. A joined
+  // run shares the intervening space, leaving no gap at its seams.
+  for (const { row, column, rowSpan } of lists) {
+    outlines.push({
+      left: column,
+      right: column,
+      top: row,
+      bottom: row + rowSpan - 1,
+      framed: true,
+    });
   }
 
-  for (const { row, rowSpan } of lists) {
-    if (!heights.has(row)) heights.set(row, 120);
-    if (!heights.has(row + rowSpan)) heights.set(row + rowSpan, 120);
-  }
-  if (!heights.has(0)) heights.set(0, 120);
-
-  const rows = Array.from(heights.keys()).sort((a, b) => a - b);
-  const top = new Map<number, number>();
-  let adjustment = 0;
-  for (const row of rows) {
-    top.set(row, row * 192 + adjustment);
-    // Only rows with cards can be shorter than the default. A list
-    // spanning a large gap never needs to materialize the intervening rows.
-    const height = heights.get(row) ?? 120;
-    const covered =
+  // Lists reserve at least the empty row height even beside short cards.
+  for (const [row, height] of heights) {
+    if (
       height < 120 &&
-      lists.some((l) => l.row <= row && l.row + l.rowSpan > row);
-    adjustment += covered ? 0 : height - 120;
+      lists.some((l) => l.row <= row && l.row + l.rowSpan > row)
+    )
+      heights.set(row, 120);
   }
 
-  const offset = top.get(0) ?? 0;
+  const horizontal = gaps(
+    outlines,
+    "left",
+    "right",
+    "top",
+    "bottom",
+    side,
+    side,
+  );
+  const vertical = gaps(
+    outlines,
+    "top",
+    "bottom",
+    "left",
+    "right",
+    side,
+    header,
+  );
+  const columns = positions(width, horizontal);
+  const rows = positions(120, vertical, heights);
   const boxes = new Map<string, Box>();
   for (const c of cards) {
     boxes.set(c.issueId, {
-      x: c.column * pitch,
-      y: (top.get(c.row) ?? 0) - offset,
+      x: columns(c.column),
+      y: rows(c.row),
       width: c.width,
       height: c.height,
     });
@@ -85,44 +145,101 @@ export function place(cards: Cell[], lists: ListCell[] = [], unit = 16) {
 
   const listsById = new Map<string, ListFrame>();
   const listObstacles: Box[] = [];
-  const side = unit * 0.75;
-  // Menu order is independent of the physical grid.
-  const ordered = lists.toSorted(
-    (a, b) => a.row - b.row || a.rowSpan - b.rowSpan || a.column - b.column,
-  );
-
-  for (let first = 0; first < ordered.length; ) {
-    const { row, column, rowSpan } = ordered[first];
-    let end = first + 1;
-    while (end < ordered.length && joins(ordered[end - 1], ordered[end])) end++;
-
-    const count = end - first;
-    const start = top.get(row) ?? 0;
-    const x = column * pitch - side;
-    const y = start - offset - unit * 2.5;
-    const span = (count - 1) * pitch + width + side * 2;
-    const height =
-      (top.get(row + rowSpan) ?? 0) - start - 72 + side + unit * 2.5;
-    listObstacles.push({ x, y, width: span, height });
+  const listRuns = new Map<string, Box>();
+  for (const run of runs) {
+    const { row, column, rowSpan } = run[0];
+    const start = rows(row);
+    const last = row + rowSpan - 1;
+    const x = columns(column) - side;
+    const y = start - header;
+    const span = columns(column + run.length - 1) + width + side - x;
+    const height = rows(last) + (heights.get(last) ?? 120) + side - y;
+    const obstacle = { x, y, width: span, height };
+    listObstacles.push(obstacle);
 
     // Share the gaps without moving either outside edge or rounding each panel.
     let left = x;
-    for (let i = first; i < end; i++) {
-      const right = x + (span * (i + 1 - first)) / count;
-      listsById.set(ordered[i].listId, {
+    for (const [i, list] of run.entries()) {
+      const right = x + (span * (i + 1)) / run.length;
+      listRuns.set(list.listId, obstacle);
+      listsById.set(list.listId, {
         x: left,
         y,
         width: right - left,
         height,
-        joinedLeft: i > first,
-        joinedRight: i + 1 < end,
+        joinedLeft: i > 0,
+        joinedRight: i + 1 < run.length,
       });
       left = right;
     }
-    first = end;
   }
 
-  return { boxes, origin, lists: listsById, listObstacles };
+  return { boxes, origin, lists: listsById, listObstacles, listRuns };
+}
+
+const clearance = 40;
+type Side = "left" | "right" | "top" | "bottom";
+type Span = Record<Side, number> & { framed: boolean };
+
+// Only facing outlines need extra space. Track the largest overhang at
+// each boundary, including a box whose edge extends beyond its last card.
+function gaps(
+  spans: Span[],
+  start: Side,
+  end: Side,
+  low: Side,
+  high: Side,
+  after: number,
+  before: number,
+) {
+  const starts = new Map<number, Span[]>();
+  for (const span of spans) {
+    const at = span[start];
+    const group = starts.get(at);
+    if (group) group.push(span);
+    else starts.set(at, [span]);
+  }
+  const extra = new Map<number, number>();
+  for (const a of spans) {
+    const boundary = a[end] + 1;
+    for (const b of starts.get(boundary) ?? []) {
+      if (a[high] < b[low] || a[low] > b[high]) continue;
+      const needed = (a.framed ? after : 0) + (b.framed ? before : 0);
+      if (needed > (extra.get(boundary) ?? 0)) extra.set(boundary, needed);
+    }
+  }
+  return extra;
+}
+
+// Empty ranges cost one multiplication. Only measured sizes and frame
+// margins change the pitch, and corrections are relative to cell zero.
+function positions(
+  size: number,
+  extra: Map<number, number>,
+  measured = new Map<number, number>(),
+) {
+  for (const [index, value] of measured)
+    extra.set(index + 1, (extra.get(index + 1) ?? 0) + value - size);
+
+  const keys = [...extra.keys()].sort((a, b) => a - b);
+  const offsets = [0];
+  for (const key of keys)
+    offsets.push(offsets[offsets.length - 1] + (extra.get(key) ?? 0));
+
+  function adjustment(index: number) {
+    let lo = 0,
+      hi = keys.length;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (keys[mid] <= index) lo = mid + 1;
+      else hi = mid;
+    }
+    return offsets[lo];
+  }
+
+  const origin = adjustment(0);
+  return (index: number) =>
+    index * (size + clearance) + adjustment(index) - origin;
 }
 
 function joins(left: ListCell, right: ListCell) {

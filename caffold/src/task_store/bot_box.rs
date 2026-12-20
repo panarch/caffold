@@ -1,6 +1,7 @@
 use super::Result;
+use super::bot_node;
 use gluesql::{
-    FromGlueRow, ToGlueRow,
+    FromGlueRow,
     core::{
         data::Value,
         query_builder::{Execute, col, table, text, value},
@@ -11,7 +12,7 @@ use gluesql::{
 
 const TABLE: &str = "bot_boxes";
 
-#[derive(Clone, Debug, PartialEq, Eq, FromGlueRow, ToGlueRow, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, FromGlueRow, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct BotBox {
     pub box_id: String,
@@ -26,7 +27,6 @@ pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) 
     table(TABLE)
         .create_table_if_not_exists()
         .add_column("box_id TEXT PRIMARY KEY")
-        .add_column("bot_id TEXT NOT NULL")
         .add_column("name TEXT NOT NULL")
         .add_column("color TEXT NOT NULL")
         .add_column("position INTEGER NOT NULL")
@@ -39,19 +39,32 @@ pub(super) fn insert<S: GStore + GStoreMut + Planner>(
     rows: &[BotBox],
 ) -> Result<()> {
     if !rows.is_empty() {
-        table(TABLE).insert().values_from(rows)?.execute(glue)?;
+        let values = rows
+            .iter()
+            .map(|row| {
+                vec![
+                    text(row.box_id.clone()),
+                    text(row.name.clone()),
+                    text(row.color.clone()),
+                    value(Value::I64(row.position)),
+                ]
+            })
+            .collect();
+        table(TABLE).insert().values(values).execute(glue)?;
     }
     Ok(())
 }
 
 pub(super) fn remove_bot<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
-    bot: &str,
+    ids: &[String],
 ) -> Result<()> {
-    table(TABLE)
-        .delete()
-        .filter(col("bot_id").eq(text(bot.to_owned())))
-        .execute(glue)?;
+    if !ids.is_empty() {
+        table(TABLE)
+            .delete()
+            .filter(col("box_id").in_list(ids.iter().cloned().map(text).collect::<Vec<_>>()))
+            .execute(glue)?;
+    }
     Ok(())
 }
 
@@ -83,7 +96,10 @@ pub(super) fn list<S: GStore + GStoreMut + Planner>(
 ) -> Result<Vec<BotBox>> {
     Ok(table(TABLE)
         .select()
-        .filter(col("bot_id").eq(text(bot.to_owned())))
+        .join(bot_node::TABLE)
+        .on(col("box_id")
+            .eq(col("node_id"))
+            .and(col("bot_id").eq(text(bot.to_owned()))))
         .order_by(vec![col("position").asc(), col("box_id").asc()])
         .execute(glue)
         .rows_as::<BotBox>()?)

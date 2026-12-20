@@ -50,7 +50,13 @@ fn migrate_transaction(glue: &mut Glue<RedbStorage>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::task_store::{bot_box, migration::tests::write_v23};
+    use crate::task_store::migration::tests::write_v23;
+    use gluesql::prelude::SelectResultExt;
+
+    #[derive(FromGlueRow)]
+    struct StoredBox {
+        name: String,
+    }
     use gluesql::FromGlueRow;
 
     #[test]
@@ -70,7 +76,13 @@ mod tests {
         ));
         let mut glue = Glue::new(RedbStorage::new(&path).unwrap());
         assert_eq!(schema_migration::current_version(&mut glue).unwrap(), 24);
-        assert_eq!(bot_box::list(&mut glue, "bot").unwrap()[0].name, "Review");
+        assert_eq!(
+            glue.execute("SELECT name FROM bot_boxes WHERE bot_id = 'bot'")
+                .rows_as::<StoredBox>()
+                .unwrap()[0]
+                .name,
+            "Review"
+        );
     }
 
     #[test]
@@ -106,9 +118,13 @@ mod tests {
                 .unwrap(),
             history
         );
-        assert!(bot_box::list(&mut glue, "bot").unwrap().is_empty());
+        assert!(
+            glue.execute("SELECT name FROM bot_boxes WHERE bot_id = 'bot'")
+                .rows_as::<StoredBox>()
+                .unwrap()
+                .is_empty()
+        );
         // The active issue decoder expects columns that v24 did not yet have.
-        use gluesql::prelude::SelectResultExt;
 
         #[derive(FromGlueRow)]
         struct Stored {

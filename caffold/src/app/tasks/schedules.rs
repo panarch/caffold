@@ -427,6 +427,7 @@ fn cursor<'a>(bot: &str, raw: &'a str) -> Result<(i64, &'a str), ApiError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::tasks::board;
     use crate::task_store::{BotIssue, IssuePlacement, ManagedTask, RunBy};
 
     fn service() -> Schedules {
@@ -554,14 +555,17 @@ mod tests {
 
         s.store
             .transaction(|t| {
-                t.insert_issues(&["a", "b"].map(|bot| BotIssue {
-                    bot_id: bot.into(),
-                    issue_id: format!("issue-{bot}"),
-                    title: "Release".into(),
-                    description: String::new(),
-                    task_id: None,
-                    placement: IssuePlacement::Closed { at: 1 },
-                }))
+                board::insert_issues(
+                    t,
+                    &["a", "b"].map(|bot| BotIssue {
+                        bot_id: bot.into(),
+                        issue_id: format!("issue-{bot}"),
+                        title: "Release".into(),
+                        description: String::new(),
+                        task_id: None,
+                        placement: IssuePlacement::Closed { at: 1 },
+                    }),
+                )
             })
             .unwrap();
 

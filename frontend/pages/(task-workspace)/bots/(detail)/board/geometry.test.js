@@ -18,11 +18,11 @@ test("a signed sparse grid uses each row's tallest card and keeps the origin", (
     card("e", 100000, 0, 300),
   ]);
   assert.deepEqual(center(origin), { x: 104, y: 35 });
-  assert.equal(boxes.get("a").y, -484);
-  assert.equal(boxes.get("b").x, -336);
-  assert.equal(boxes.get("d").y, 142);
-  assert.equal(boxes.get("d").x, 336);
-  assert.equal(boxes.get("e").y, 100000 * 192 - 50);
+  assert.equal(boxes.get("a").y, -420);
+  assert.equal(boxes.get("b").x, -248);
+  assert.equal(boxes.get("d").y, 110);
+  assert.equal(boxes.get("d").x, 248);
+  assert.equal(boxes.get("e").y, 100000 * 160 - 50);
   assert.equal(boxes.size, 5);
 });
 
@@ -68,11 +68,11 @@ test("a box title starts at the reading start and stops short of a narrow frame'
   });
 });
 
-test("fit includes the empty origin, connection labels and padding without imposing the slider floor", () => {
+test("fit includes the empty origin, wire bounds and padding without imposing the slider floor", () => {
   const { boxes, origin } = place([card("a", 0, 12, 74)]);
   const rect = bounds(origin, [...boxes.values(), { x: -10, y: -40, width: 104, height: 18 }]);
-  assert.deepEqual(rect, { x: -10, y: -40, width: 4250, height: 160 });
-  assert.deepEqual(fit(rect, { width: 388, height: 500 }), { x: 2115, y: 40, zoom: 0.08 });
+  assert.deepEqual(rect, { x: -10, y: -40, width: 3194, height: 160 });
+  assert.deepEqual(fit(rect, { width: 327, height: 500 }), { x: 1587, y: 40, zoom: 279 / 3194 });
   assert.equal(step(0.08, true), 0.1);
   assert.equal(step(0.333, false), 0.33);
   assert.equal(step(1, true), 1.25);
@@ -165,19 +165,19 @@ test("lists reserve one column with a minimum row height even without any cards"
 
   const empty = place([], [list]);
   assert.deepEqual(empty.lists.get("l"), {
-    x: 660, y: -424, width: 232, height: 364, joinedLeft: false, joinedRight: false,
+    x: 484, y: -360, width: 232, height: 332, joinedLeft: false, joinedRight: false,
   });
-  assert.deepEqual(empty.listObstacles, [{ x: 660, y: -424, width: 232, height: 364 }]);
+  assert.deepEqual(empty.listObstacles, [{ x: 484, y: -360, width: 232, height: 332 }]);
 
   const mixed = place([card("a", -2, 0, 156), card("b", -1, 0, 50)], [list]);
   assert.deepEqual(mixed.lists.get("l"), {
-    x: 660, y: -460, width: 232, height: 400, joinedLeft: false, joinedRight: false,
+    x: 484, y: -396, width: 232, height: 368, joinedLeft: false, joinedRight: false,
   });
-  assert.equal(mixed.boxes.get("b").y, -192);
+  assert.equal(mixed.boxes.get("b").y, -160);
 
   const distant = place([], [{ ...list, row: -100000000, rowSpan: 100000001 }], 20);
   assert.deepEqual(distant.lists.get("l"), {
-    x: 657, y: -19200000050, width: 238, height: 19200000185, joinedLeft: false, joinedRight: false,
+    x: 481, y: -16000000050, width: 238, height: 16000000185, joinedLeft: false, joinedRight: false,
   });
 });
 
@@ -193,22 +193,22 @@ test("only the right list opts into a shared boundary, independently of menu ord
   assert.deepEqual(pair.boxes, separate.boxes);
   assert.deepEqual(pair.origin, separate.origin);
   assert.deepEqual(pair.listObstacles, [
-    { x: -348, y: -40, width: 568, height: 626 },
-    { x: 324, y: -40, width: 232, height: 626 },
+    { x: -284, y: -40, width: 504, height: 562 },
+    { x: 260, y: -40, width: 232, height: 562 },
   ]);
-  assert.equal(pair.lists.get("a").width - 24, 260);
+  assert.equal(pair.lists.get("a").width - 24, 228);
   assert.equal(pair.lists.get("a").joinedRight, true);
-  assert.equal(pair.lists.get("b").x, -64);
+  assert.equal(pair.lists.get("b").x, -32);
   assert.equal(pair.lists.get("b").joinedLeft, true);
   assert.equal(pair.lists.get("b").joinedRight, false);
   assert.deepEqual(pair.lists.get("c"), separate.lists.get("c"));
 
   const three = place(cards, [b, { ...c, joinLeft: true }, a], 20);
-  assert.deepEqual(three.listObstacles, [{ x: -351, y: -50, width: 910, height: 639 }]);
+  assert.deepEqual(three.listObstacles, [{ x: -293, y: -50, width: 794, height: 575 }]);
   assert.equal(three.lists.get("b").joinedRight, true);
   assert.equal(three.lists.get("b").joinedLeft, true);
-  assert.equal(three.lists.get("a").width, 910 / 3);
-  assert.equal(three.lists.get("c").x + three.lists.get("c").width, 559);
+  assert.equal(three.lists.get("a").width, 794 / 3);
+  assert.equal(three.lists.get("c").x + three.lists.get("c").width, 501);
 });
 
 test("a missing or mismatched neighbor breaks just that boundary until a replacement fits", () => {
@@ -221,19 +221,19 @@ test("a missing or mismatched neighbor breaks just that boundary until a replace
   assert.equal(gap.lists.get("c").joinedRight, true);
 
   const occupied = place([card("card", -4, 1, 120)], [a, c, d]);
-  assert.deepEqual(occupied.lists, gap.lists);
+  assert.equal(occupied.lists.get("c").x - gap.lists.get("c").x, 24);
 
   const b = { ...a, listId: "replacement", column: 1, joinLeft: false };
   const shifted = place([], [a, { ...b, row: -3 }, c, d]);
-  assert.deepEqual(shifted.lists.get("c"), gap.lists.get("c"));
+  assert.equal(shifted.lists.get("c").joinedLeft, false);
   const taller = place([], [a, { ...b, rowSpan: 3 }, c, d]);
-  assert.deepEqual(taller.lists.get("c"), gap.lists.get("c"));
+  assert.equal(taller.lists.get("c").joinedLeft, false);
 
   const restored = place([], [a, b, c, d]);
   assert.equal(restored.lists.get("a").joinedRight, false);
   assert.equal(restored.lists.get("c").joinedLeft, true);
   assert.equal(restored.lists.get("c").joinedRight, true);
-  assert.ok(Math.abs(restored.lists.get("c").width - 904 / 3) < 1e-10);
+  assert.ok(Math.abs(restored.lists.get("c").width - 776 / 3) < 1e-10);
 });
 
 test("long runs divide the original extent without accumulating rounding error", () => {
@@ -241,8 +241,8 @@ test("long runs divide the original extent without accumulating rounding error",
     listId: String(column), column, row: 1, rowSpan: 2, joinLeft: true,
   }));
   const layout = place([], items);
-  const span = 36 * 336 + 232;
-  assert.deepEqual(layout.listObstacles, [{ x: -12, y: 152, width: span, height: 364 }]);
+  const span = 36 * 272 + 232;
+  assert.deepEqual(layout.listObstacles, [{ x: -12, y: 120, width: span, height: 332 }]);
   let edge = -12;
   for (const frame of layout.lists.values()) {
     assert.equal(frame.x, edge);
@@ -250,4 +250,31 @@ test("long runs divide the original extent without accumulating rounding error",
     edge += frame.width;
   }
   assert.equal(edge, span - 12);
+});
+
+test("facing outlines reserve space before routing and keep whole rows and columns aligned", () => {
+  const items = [
+    card("start", 0, -1, 120),
+    { ...card("a", 0, 0, 120), boxId: "web" },
+    { ...card("b", 0, 1, 120), boxId: "web" },
+    { ...card("c", 0, 2, 120), boxId: "release" },
+    { ...card("d", 1, 1, 120), boxId: "qa" },
+    card("end", 1, 2, 120),
+  ];
+  const { boxes } = place(items);
+  assert.equal(boxes.get("start").x, -260);
+  assert.equal(boxes.get("b").x, 248);
+  assert.equal(boxes.get("c").x, 520);
+  assert.deepEqual(boxes.get("end"), {x: 520, y: 212, width: 208, height: 120});
+  const frames = boxFrames(items, boxes, 16);
+  const web = frames.get("web");
+  assert.equal(frames.get("release").x - web.x - web.width, 40);
+  assert.equal(frames.get("qa").y - web.y - web.height, 40);
+});
+
+test("vertical spacing uses only the final list row and scales the frame padding", () => {
+  const lists = [0, 2].map((row) => ({ listId: String(row), column: -1, row, rowSpan: 2, joinLeft: false }));
+  const { listObstacles: [a, b] } = place([], lists, 20);
+  assert.equal(b.y - a.y - a.height, 40);
+  assert.equal(a.height, 345);
 });

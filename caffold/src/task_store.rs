@@ -14,11 +14,12 @@ use crate::agent::NORMAL_SPEED;
 
 mod bot_box;
 mod bot_issue;
-mod bot_issue_edge;
 mod bot_issue_label;
 mod bot_label;
 mod bot_label_section;
 mod bot_list;
+mod bot_node;
+mod bot_node_edge;
 mod bot_schedule;
 mod bot_schedule_run;
 mod bot_task_subscription;
@@ -38,11 +39,12 @@ pub(crate) use bot_box::BotBox;
 #[cfg(test)]
 pub(crate) use bot_issue::take_issue_updates;
 pub(crate) use bot_issue::{BotIssue, IssuePlacement};
-pub(crate) use bot_issue_edge::BotIssueEdge;
 pub(crate) use bot_issue_label::BotIssueLabel;
 pub(crate) use bot_label::BotLabel;
 pub(crate) use bot_label_section::BotLabelSection;
 pub(crate) use bot_list::{BotList, ListBounds};
+pub(crate) use bot_node::BotNode;
+pub(crate) use bot_node_edge::BotNodeEdge;
 pub(crate) use bot_schedule::BotSchedule;
 pub(crate) use bot_schedule_run::BotScheduleRun;
 pub(crate) use managed_bot::ManagedBot;
@@ -211,6 +213,27 @@ impl TaskStoreTables<'_> {
         }
     }
 
+    pub(crate) fn remove_nodes(&mut self, ids: &[String]) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_node::remove(glue, ids),
+            Self::Redb(glue) => bot_node::remove(glue, ids),
+        }
+    }
+
+    pub(crate) fn node_ids(&mut self, bot: &str) -> Result<Vec<String>> {
+        match self {
+            Self::Memory(glue) => bot_node::ids(glue, bot),
+            Self::Redb(glue) => bot_node::ids(glue, bot),
+        }
+    }
+
+    pub(crate) fn insert_nodes(&mut self, rows: &[BotNode<'_>]) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_node::insert(glue, rows),
+            Self::Redb(glue) => bot_node::insert(glue, rows),
+        }
+    }
+
     pub(crate) fn insert_issues(&mut self, rows: &[BotIssue]) -> Result<()> {
         match self {
             Self::Memory(glue) => bot_issue::insert(glue, rows),
@@ -218,10 +241,10 @@ impl TaskStoreTables<'_> {
         }
     }
 
-    pub(crate) fn remove_bot_issues(&mut self, bot: &str) -> Result<()> {
+    pub(crate) fn remove_bot_issues(&mut self, ids: &[String]) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_issue::remove_bot(glue, bot),
-            Self::Redb(glue) => bot_issue::remove_bot(glue, bot),
+            Self::Memory(glue) => bot_issue::remove_bot(glue, ids),
+            Self::Redb(glue) => bot_issue::remove_bot(glue, ids),
         }
     }
 
@@ -243,6 +266,13 @@ impl TaskStoreTables<'_> {
         match self {
             Self::Memory(glue) => bot_issue::get(glue, id),
             Self::Redb(glue) => bot_issue::get(glue, id),
+        }
+    }
+
+    pub(crate) fn issues_by_ids(&mut self, bot: &str, ids: &[String]) -> Result<Vec<BotIssue>> {
+        match self {
+            Self::Memory(glue) => bot_issue::by_ids(glue, bot, ids),
+            Self::Redb(glue) => bot_issue::by_ids(glue, bot, ids),
         }
     }
 
@@ -268,13 +298,6 @@ impl TaskStoreTables<'_> {
         match self {
             Self::Memory(glue) => bot_issue::list_positions(glue, bot, lists),
             Self::Redb(glue) => bot_issue::list_positions(glue, bot, lists),
-        }
-    }
-
-    pub(crate) fn issue_ids(&mut self, bot: &str) -> Result<Vec<String>> {
-        match self {
-            Self::Memory(glue) => bot_issue::ids(glue, bot),
-            Self::Redb(glue) => bot_issue::ids(glue, bot),
         }
     }
 
@@ -304,10 +327,10 @@ impl TaskStoreTables<'_> {
         }
     }
 
-    pub(crate) fn clear_issue_box(&mut self, bot: &str, id: &str) -> Result<()> {
+    pub(crate) fn clear_issue_box(&mut self, id: &str) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_issue::clear_box(glue, bot, id),
-            Self::Redb(glue) => bot_issue::clear_box(glue, bot, id),
+            Self::Memory(glue) => bot_issue::clear_box(glue, id),
+            Self::Redb(glue) => bot_issue::clear_box(glue, id),
         }
     }
 
@@ -318,10 +341,10 @@ impl TaskStoreTables<'_> {
         }
     }
 
-    pub(crate) fn remove_bot_boxes(&mut self, bot: &str) -> Result<()> {
+    pub(crate) fn remove_bot_boxes(&mut self, ids: &[String]) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_box::remove_bot(glue, bot),
-            Self::Redb(glue) => bot_box::remove_bot(glue, bot),
+            Self::Memory(glue) => bot_box::remove_bot(glue, ids),
+            Self::Redb(glue) => bot_box::remove_bot(glue, ids),
         }
     }
 
@@ -353,10 +376,10 @@ impl TaskStoreTables<'_> {
         }
     }
 
-    pub(crate) fn remove_bot_lists(&mut self, bot: &str) -> Result<()> {
+    pub(crate) fn remove_bot_lists(&mut self, ids: &[String]) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_list::remove_bot(glue, bot),
-            Self::Redb(glue) => bot_list::remove_bot(glue, bot),
+            Self::Memory(glue) => bot_list::remove_bot(glue, ids),
+            Self::Redb(glue) => bot_list::remove_bot(glue, ids),
         }
     }
 
@@ -486,38 +509,31 @@ impl TaskStoreTables<'_> {
         }
     }
 
-    pub(crate) fn insert_issue_edges(&mut self, rows: &[BotIssueEdge]) -> Result<()> {
+    pub(crate) fn insert_node_edges(&mut self, rows: &[BotNodeEdge]) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_issue_edge::insert(glue, rows),
-            Self::Redb(glue) => bot_issue_edge::insert(glue, rows),
+            Self::Memory(glue) => bot_node_edge::insert(glue, rows),
+            Self::Redb(glue) => bot_node_edge::insert(glue, rows),
         }
     }
 
-    pub(crate) fn issue_edges(&mut self, ids: &[String]) -> Result<Vec<BotIssueEdge>> {
+    pub(crate) fn node_edges(&mut self, ids: &[String]) -> Result<Vec<BotNodeEdge>> {
         match self {
-            Self::Memory(glue) => bot_issue_edge::connected_rows(glue, ids),
-            Self::Redb(glue) => bot_issue_edge::connected_rows(glue, ids),
+            Self::Memory(glue) => bot_node_edge::connected_rows(glue, ids),
+            Self::Redb(glue) => bot_node_edge::connected_rows(glue, ids),
         }
     }
 
-    pub(crate) fn remove_issue_edges(&mut self, ids: &[String]) -> Result<()> {
+    pub(crate) fn remove_node_edges(&mut self, ids: &[String]) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_issue_edge::remove(glue, ids),
-            Self::Redb(glue) => bot_issue_edge::remove(glue, ids),
+            Self::Memory(glue) => bot_node_edge::remove(glue, ids),
+            Self::Redb(glue) => bot_node_edge::remove(glue, ids),
         }
     }
 
-    pub(crate) fn clear_edge_label(&mut self, id: &str) -> Result<()> {
+    pub(crate) fn delete_node_edge(&mut self, source: &str, target: &str) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_issue_edge::clear_label(glue, id),
-            Self::Redb(glue) => bot_issue_edge::clear_label(glue, id),
-        }
-    }
-
-    pub(crate) fn delete_issue_edge(&mut self, source: &str, target: &str) -> Result<()> {
-        match self {
-            Self::Memory(glue) => bot_issue_edge::delete(glue, source, target),
-            Self::Redb(glue) => bot_issue_edge::delete(glue, source, target),
+            Self::Memory(glue) => bot_node_edge::delete(glue, source, target),
+            Self::Redb(glue) => bot_node_edge::delete(glue, source, target),
         }
     }
 

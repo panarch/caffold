@@ -191,9 +191,8 @@ export interface BoardIssue extends IssueRef {
 }
 
 export interface BoardEdge {
-  sourceIssueId: string;
-  targetIssueId: string;
-  labelId: string | null;
+  sourceNodeId: string;
+  targetNodeId: string;
 }
 
 export type BoardTask =

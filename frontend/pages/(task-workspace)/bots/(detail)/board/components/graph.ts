@@ -129,7 +129,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
   private readonly map = new DrawnRef<CaffoldBoardMinimap>(this);
   private readonly mapSpace = new DrawnRef<HTMLDivElement>(this);
   private readonly cards = new DrawnRefs<HTMLButtonElement>(this);
-  private readonly measures = new DrawnRefs<HTMLElement>(this);
+
   private readonly titleMeasures = new DrawnRefs<HTMLElement>(this);
   private readonly sizes = new ResizeObserver(() => this.measure());
   private readonly resize = new ResizeObserver(() => {
@@ -169,20 +169,6 @@ export class CaffoldIssueGraph extends CaffoldElement {
       label: message(copy.board),
       clipRoots: [this],
     });
-  }
-
-  private get visibleEdges() {
-    const cards = new Set(
-      this.data.issues.filter((i) => !i.listId).map((i) => i.issueId),
-    );
-    return this.data.edges.filter(
-      (e) => cards.has(e.sourceIssueId) && cards.has(e.targetIssueId),
-    );
-  }
-
-  private get usedLabels() {
-    const ids = new Set(this.visibleEdges.map((e) => e.labelId));
-    return this.data.labels.filter((l) => ids.has(l.labelId));
   }
 
   // Save neighbors before a snapshot removes a focused row or disables it
@@ -248,10 +234,6 @@ export class CaffoldIssueGraph extends CaffoldElement {
           for (const part of card.querySelectorAll("strong,.badge,.link"))
             this.sizes.observe(part);
         }
-      }
-      for (const label of this.usedLabels) {
-        const el = this.measures.get(label.labelId);
-        if (el) this.sizes.observe(el);
       }
       for (const box of this.data.boxes) {
         const el = this.titleMeasures.get(box.boxId);
@@ -373,11 +355,12 @@ export class CaffoldIssueGraph extends CaffoldElement {
     this.clipRows();
 
     const cells = this.data.issues.flatMap(
-      ({ issueId, row, column, listId }) => {
+      ({ issueId, row, column, listId, boxId }) => {
         if (listId || row === null || column === null) return [];
         const el = this.cards.get(issueId);
         return {
           issueId,
+          boxId,
           row,
           column,
           width: el?.offsetWidth ?? 0,
@@ -387,12 +370,6 @@ export class CaffoldIssueGraph extends CaffoldElement {
     );
     if (cells.some((c) => !c.width || !c.height)) return;
 
-    const sizes = new Map<string, Size>();
-    for (const { labelId } of this.usedLabels) {
-      const el = this.measures.get(labelId);
-      if (el)
-        sizes.set(labelId, { width: el.offsetWidth, height: el.offsetHeight });
-    }
     const titleSizes = new Map<string, Size>();
     for (const { boxId } of this.data.boxes) {
       const el = this.titleMeasures.get(boxId);
@@ -403,18 +380,28 @@ export class CaffoldIssueGraph extends CaffoldElement {
         });
     }
 
-    const edges = this.visibleEdges;
     const layout = place(cells, this.data.lists, this.unit);
     const frames = boxFrames(this.data.issues, layout.boxes, this.unit);
     // A title under a list stays an obstacle: the list already holds wires
     // off it, and any part showing past the list is still avoided.
     const titles = boxTitles(frames, titleSizes, this.rtl, this.unit);
+    const endpoints = new Map([...layout.boxes, ...layout.lists, ...frames]);
+    const edges = this.data.edges.filter(
+      ({ sourceNodeId: from, targetNodeId: to }) => {
+        if (!endpoints.has(from) || !endpoints.has(to)) return false;
+        const run = layout.listRuns.get(from);
+        return !run || run !== layout.listRuns.get(to);
+      },
+    );
     const signature = JSON.stringify([
       Array.from(layout.boxes).sort(),
       layout.listObstacles,
       Array.from(titles).sort(),
       edges,
-      Array.from(sizes).sort(),
+      edges.map((e) => [
+        endpoints.get(e.sourceNodeId),
+        endpoints.get(e.targetNodeId),
+      ]),
     ]);
 
     if (edges.length && !this.router && !this.failed) {
@@ -422,8 +409,6 @@ export class CaffoldIssueGraph extends CaffoldElement {
       return;
     }
 
-    // Lists can swap places inside the same obstacle. Keep their new
-    // destinations even when the wires can be reused.
     this.layout = layout;
     if (signature === this.signature) {
       this.updateFrames(frames);
@@ -438,7 +423,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
         for (const [index, frame] of layout.listObstacles.entries())
           obstacles.set(`list:${index}`, frame);
         for (const [id, title] of titles) obstacles.set(`title:${id}`, title);
-        wires = route(this.router, obstacles, edges, sizes);
+        wires = route(this.router, obstacles, edges, endpoints, titles);
       }
       this.failed = Boolean(edges.length && !this.router);
     } catch {
@@ -465,9 +450,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
       ...boxes.values(),
       ...this.layout.lists.values(),
       ...this.frames,
-      ...this.wires.flatMap((w) =>
-        w.label ? [w.bounds, w.label] : [w.bounds],
-      ),
+      ...this.wires.map((w) => w.bounds),
     ]);
   }
 
@@ -500,14 +483,6 @@ export class CaffoldIssueGraph extends CaffoldElement {
         ),
       });
     }
-    const colors = new Map<string, string>();
-    for (const { labelId } of this.usedLabels) {
-      const badge = this.measures
-        .get(labelId)
-        ?.querySelector<HTMLElement>(".badge");
-      if (badge?.dataset.color) colors.set(labelId, badge.dataset.color);
-    }
-
     const lists: MapList[] = [];
     for (const { listId, color } of this.data.lists) {
       const frame = this.layout.lists.get(listId),
@@ -531,7 +506,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
       });
     }
 
-    map.draw(cards, this.wires, colors, this.frames, lists);
+    map.draw(cards, this.wires, this.frames, lists);
     this.fitMap();
   }
 
@@ -823,17 +798,6 @@ export class CaffoldIssueGraph extends CaffoldElement {
               (card) => this.card(card),
             )}
             ${repeat(
-              this.usedLabels,
-              (label) => label.labelId,
-              (label) => html`
-                <span
-                  class="measurement edge-label"
-                  aria-hidden="true"
-                  ${drawn(this.measures.of(label.labelId))}
-                >${this.badge(label)}</span>
-              `,
-            )}
-            ${repeat(
               data.boxes,
               (box) => box.boxId,
               (box) => html`
@@ -844,31 +808,12 @@ export class CaffoldIssueGraph extends CaffoldElement {
                 ><bdi>${box.name}</bdi></span>
               `,
             )}
-            ${repeat(
-              this.wires,
-              (wire) => wire.key,
-              (wire) => {
-                const label = data.labels.find(
-                  (l) => l.labelId === wire.labelId,
-                );
-                if (!wire.label || !label) return nothing;
-
-                return html`
-                  <span
-                    class="edge edge-label"
-                    aria-hidden="true"
-                    style=${translate(wire.label)}
-                    title=${label.name}
-                  >${this.badge(label)}</span>
-                `;
-              },
-            )}
           </div>
         </div>
       </div>
       <div class="overlay">
         ${
-          this.failed && this.visibleEdges.length
+          this.failed
             ? html`<span class="error" role="alert">${message(copy.lines)}</span>`
             : nothing
         }
