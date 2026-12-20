@@ -123,6 +123,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
   static override styles = [
     scopedStyle(fileHeader, ".detail-review-slot"),
     scopedStyle(fileHeader, ".detail-git-slot"),
+    scopedStyle(fileHeader, ".detail-github-slot"),
     scopedStyle(fileListHeading, ".detail-review-slot"),
     styles,
   ];

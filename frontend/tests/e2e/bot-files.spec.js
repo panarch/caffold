@@ -100,9 +100,6 @@ test("a ticket opens independently of a pending conversation and returns to the 
     await expect(strip).toBeFocused();
   }
   if (info.project.name === "desktop") {
-    const heights = await Promise.all([list.locator("header"), pane.locator(".viewer-header")].map(el =>
-      el.evaluate(node => node.getBoundingClientRect().height)));
-    expect(heights[0]).toBe(heights[1]);
     const toggle = page.locator(".task-workspace-side-pane-toggle");
     await toggle.click();
     await expect(list).toBeHidden();
@@ -125,6 +122,23 @@ test("a ticket opens independently of a pending conversation and returns to the 
   await page.goForward();
   await expect(pdf).toBeVisible();
   expect(unwanted).toEqual([]);
+});
+
+test("the list heading stands level with an open file's and takes the same title size", { tag: ["@server-steady", "@webkit"] }, async ({ page }, info) => {
+  const { root } = location(info);
+  await mkdir(root, { recursive: true });
+  await writeFile(root + "/Friday.txt", "event");
+  await page.goto(files + "?file=Friday.txt");
+  const pane = page.locator("caffold-bot-files");
+  await expect(pane.locator("caffold-code-viewer")).toContainText("event");
+  const headings = await Promise.all([
+    pane.locator("caffold-file-list .file-list-panel > header"),
+    pane.locator("caffold-review-file-viewer .viewer-panel > header"),
+  ].map(header => header.evaluate(node => ({
+    height: node.getBoundingClientRect().height,
+    titleSize: getComputedStyle(node.querySelector("h2")).fontSize,
+  }))));
+  expect(headings[0]).toEqual(headings[1]);
 });
 
 test("the subscribed Tasks follow a direct Files visit across views until another bot opens", { tag: "@server-changes" }, async ({ page }) => {

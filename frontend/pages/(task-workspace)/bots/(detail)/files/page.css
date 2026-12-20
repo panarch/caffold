@@ -28,6 +28,14 @@
   }
 }
 
+/* The shared header styles go on this wrapper rather than on the split view:
+   WebKit matches no `@scope` rule of a shadow root against an element that
+   hosts a shadow root of its own. The wrapper takes no box, so the split view
+   still fills the host. */
+.file-panes {
+  display: contents;
+}
+
 .icon {
   width: var(--interface-icon-size);
   height: var(--interface-icon-size);
