@@ -380,7 +380,13 @@ export class CaffoldIssueGraph extends CaffoldElement {
         });
     }
 
-    const layout = place(cells, this.data.lists, this.unit, this.layers);
+    const layout = place(
+      cells,
+      this.data.lists,
+      this.unit,
+      this.layers,
+      this.data.edges,
+    );
     const { frames } = layout;
     // A title under a list stays an obstacle: the list already holds wires
     // off it, and any part showing past the list is still avoided.

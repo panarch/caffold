@@ -628,11 +628,17 @@ failed read opens the dialog with Retry.
 `caffold-issue-graph` measures cards and box titles in unscaled CSS
 pixels. It uses the Bot's cells and the tallest
 card in each row. Each list reserves one column and at least 120 CSS
-pixels per row. Before routing, the graph reserves at least 40 pixels
-between facing outlines. The largest frame margins needed at each row
-or column boundary apply across the grid. Empty ranges use the default
-pitch. Adding or removing a connection leaves placement unchanged.
-The 16-pixel dot grid stays anchored to the origin through pan and zoom.
+pixels per row. The grid reserves at least 40 pixels between facing
+outlines. The largest frame margins needed at each row or column boundary
+apply across the grid. Empty ranges use the default pitch. The 16-pixel
+dot grid stays anchored to the origin through pan and zoom.
+
+The graph checks each box independently before drawing frames and routing
+connections. If its direct members are all canvas issues and form a single
+unbroken row or column of two or more cards, the graph centers them in
+their original span with 12 CSS pixels between borders. Any connection
+between those issues restores grid spacing for the entire box so the arrow
+has room. Occupied cells and neighboring rows and columns stay fixed.
 
 The graph divides a [joined run](agent-runtimes.md#bot-issue-boards)
 equally between its outer edges. Each list keeps its own hit area, fit
