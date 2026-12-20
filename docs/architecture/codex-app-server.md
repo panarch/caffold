@@ -437,9 +437,11 @@ A summary final answer or terminal error remains an item update, not a
 replacement for the turn.
 
 History enters the [shared retained projection](agent-runtimes.md#backend-reconciliation)
-once. A Task Detail answer carries the latest 100 events in chronological order,
-plus the existing turn-boundary and user-message context. Neither the response
-limit nor the retention budget causes additional reads to fill unused capacity.
+once. A Task Detail answer carries up to 100 history events in chronological
+order, plus turn boundaries, prompts for context and
+[independent updates](agent-runtimes.md#projection-publication). Neither the
+response limit nor the retention budget causes additional reads to fill
+unused capacity.
 Caffold does not bootstrap Detail with a separate full `thread/read` scan.
 
 The browser returns Caffold's opaque continuation unchanged. It identifies a

@@ -685,7 +685,7 @@ mod tests {
     use super::*;
     use crate::{
         app::tasks::{
-            events::{TaskEventPosition, TaskEventRecord},
+            events::{TaskEventPosition, TaskEventRecord, TaskEventScope},
             recovery::ActiveTaskRecoveryAction,
             test_support::*,
         },
@@ -1395,6 +1395,7 @@ mod tests {
         assert!(!archived.0.tasks[0].conversation_available);
 
         state.task_events.publish_local(TaskEventRecord {
+            scope: TaskEventScope::History,
             id: "cached-event".to_string(),
             task_id: thread_id.to_string(),
             event_type: "agent_message".to_string(),

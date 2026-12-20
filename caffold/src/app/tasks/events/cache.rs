@@ -21,8 +21,9 @@ use uuid::Uuid;
 use super::super::detail::TASK_DETAIL_EVENT_LIMIT;
 use super::{
     TaskEventObservation, TaskEventObservationSource, TaskEventPosition, TaskEventPublication,
-    TaskEventRecord, TaskHistoryCursor, TaskHistoryPage, advance_cached_observation,
-    project_primary_record, provider_lifecycle_regresses, sort_task_events, task_event_turn_id,
+    TaskEventRecord, TaskEventScope, TaskHistoryCursor, TaskHistoryPage,
+    advance_cached_observation, project_primary_record, provider_lifecycle_regresses,
+    sort_task_events, task_event_turn_id,
 };
 
 pub(super) const RETAINED_ITEM_LIMIT: usize = 300;
@@ -128,6 +129,9 @@ impl TurnEventCache {
         thread.access = thread.access.saturating_add(1);
         let revision = thread.revision;
         let turn_id = task_event_turn_id(&event).map(str::to_string);
+        if turn_id.is_none() || source == TaskEventObservationSource::LocalProjection {
+            event.scope = TaskEventScope::Identity;
+        }
         let events = if let Some(turn_id) = turn_id {
             let turn = thread
                 .turns
@@ -257,24 +261,17 @@ impl TurnEventCache {
             ));
         }
         thread.remember_page(cursor, page, base_revision);
-        sort_task_events(&mut events);
-        thread.revision = thread.revision.saturating_add(1);
-        TaskHistoryPage {
-            reset_revision: thread.reset_revision,
-            epoch: thread.epoch.unwrap_or(self.epoch).to_string(),
-            events,
-            next: page.next_cursor.as_ref().map(|cursor| TaskHistoryCursor {
-                turns: Some(cursor.clone()),
-                ..TaskHistoryCursor::default()
-            }),
-            revision: thread.revision,
-            owns_extent: (cursor.is_some()
-                || !thread.turns.values().any(|turn| turn.mixed_sources))
-                && page
-                    .turns
-                    .iter()
-                    .all(|turn| !thread.turns[&turn.id].mixed_sources),
-        }
+        let next = page.next_cursor.as_ref().map(|cursor| TaskHistoryCursor {
+            turns: Some(cursor.clone()),
+            ..TaskHistoryCursor::default()
+        });
+        let owns_extent = (cursor.is_some()
+            || !thread.turns.values().any(|turn| turn.mixed_sources))
+            && page
+                .turns
+                .iter()
+                .all(|turn| !thread.turns[&turn.id].mixed_sources);
+        thread.publish_page(self.epoch, events, next, owns_extent)
     }
 
     #[cfg(test)]
@@ -310,37 +307,27 @@ impl TurnEventCache {
     ) -> Option<TaskHistoryPage> {
         let mut state = self.state.lock().expect("conversation cache lock");
         let thread = state.get_mut(thread_id)?;
+        let current = cursor == &TaskHistoryCursor::default();
+        let mut events = Vec::new();
+        if current {
+            events.extend(thread.supplemental.iter().map(|entry| entry.event.clone()));
+        }
         let Some(page) = thread.pages.get(&cursor.turns) else {
-            if cursor != &TaskHistoryCursor::default() {
+            if !current {
                 return None;
             }
-            let mut events = thread
-                .turns
-                .values()
-                .flat_map(|turn| turn.events.iter())
-                .chain(thread.supplemental.iter())
-                .map(|entry| entry.event.clone())
-                .collect::<Vec<_>>();
-            sort_task_events(&mut events);
-            thread.revision = thread.revision.saturating_add(1);
-            return Some(TaskHistoryPage {
-                reset_revision: thread.reset_revision,
-                epoch: thread.epoch.unwrap_or(self.epoch).to_string(),
-                events,
-                next: None,
-                revision: thread.revision,
-                owns_extent: false,
-            });
+            for turn in thread.turns.values() {
+                events.extend(turn.events.iter().map(|entry| entry.event.clone()));
+            }
+            return Some(thread.publish_page(self.epoch, events, None, false));
         };
         let start = match cursor.turn_id.as_ref() {
             Some(id) => page.ids.iter().position(|candidate| candidate == id)?,
             None => 0,
         };
-        let mut events = Vec::new();
         // A latest snapshot can cover records outside this provider page. An
         // empty read after a gap does not prove that retained evidence vanished.
-        let mut owns_extent = cursor != &TaskHistoryCursor::default()
-            || !thread.turns.values().any(|turn| turn.mixed_sources);
+        let mut owns_extent = !current || !thread.turns.values().any(|turn| turn.mixed_sources);
         let mut next = page.next.as_ref().map(|cursor| TaskHistoryCursor {
             turns: Some(cursor.clone()),
             ..TaskHistoryCursor::default()
@@ -364,19 +351,7 @@ impl TurnEventCache {
                 !turn.mixed_sources && (turn.complete_live || turn.history_revision.is_some());
             events.extend(turn.events.iter().map(|entry| entry.event.clone()));
         }
-        if cursor.turns.is_none() && cursor.before.is_none() && cursor.turn_id.is_none() {
-            events.extend(thread.supplemental.iter().map(|entry| entry.event.clone()));
-        }
-        sort_task_events(&mut events);
-        thread.revision = thread.revision.saturating_add(1);
-        Some(TaskHistoryPage {
-            reset_revision: thread.reset_revision,
-            epoch: thread.epoch.unwrap_or(self.epoch).to_string(),
-            events,
-            next,
-            revision: thread.revision,
-            owns_extent,
-        })
+        Some(thread.publish_page(self.epoch, events, next, owns_extent))
     }
 
     pub(super) fn finish_history_request(
@@ -692,6 +667,31 @@ impl ThreadEvents {
         events
     }
 
+    /// Publish the page and its independent updates at the same watermark.
+    /// Turn-linked local records retain their place beside their tool call.
+    fn publish_page(
+        &mut self,
+        epoch: Uuid,
+        mut events: Vec<TaskEventRecord>,
+        next: Option<TaskHistoryCursor>,
+        owns_extent: bool,
+    ) -> TaskHistoryPage {
+        let supplemental = events
+            .extract_if(.., |event| event.scope == TaskEventScope::Identity)
+            .collect::<Vec<_>>();
+        sort_task_events(&mut events);
+        self.revision = self.revision.saturating_add(1);
+        TaskHistoryPage {
+            reset_revision: self.reset_revision,
+            epoch: self.epoch.unwrap_or(epoch).to_string(),
+            events,
+            supplemental,
+            next,
+            revision: self.revision,
+            owns_extent,
+        }
+    }
+
     fn remember_page(&mut self, cursor: Option<&str>, page: &TurnPage, base_revision: u64) {
         let key = cursor.map(str::to_string);
         if self
@@ -791,7 +791,11 @@ impl ThreadEvents {
                 continue;
             };
             turns.push(id.as_str());
-            events += turn.events.len();
+            events += turn
+                .events
+                .iter()
+                .filter(|entry| entry.event.scope == TaskEventScope::History)
+                .count();
             if events >= TASK_DETAIL_EVENT_LIMIT {
                 break;
             }
@@ -1101,6 +1105,26 @@ mod tests {
     }
 
     #[test]
+    fn an_approval_does_not_displace_the_turn_that_completes_the_latest_window() {
+        let cache = TurnEventCache::default();
+        let page = page_of(vec![history("latest", 200), history("prior", 100)]);
+        let items = |turn, count, at| (0..count).map(|n| item(turn, &n.to_string(), at)).collect();
+        let listed = HashMap::from([
+            ("latest".into(), items("latest", 99, 200)),
+            ("prior".into(), items("prior", 202, 100)),
+        ]);
+        cache.accept_page("thread", &page, listed, 1, None);
+        cache.record_local(approval("latest", "question", 200));
+
+        let current = cache
+            .cached_page("thread", &TaskHistoryCursor::default())
+            .unwrap();
+        assert_eq!(current.events.len(), 301);
+        assert_eq!(current.supplemental.len(), 1);
+        assert!(current.next.is_none());
+    }
+
+    #[test]
     fn the_300_item_budget_uses_whole_turn_lru_and_updates_do_not_add_items() {
         let cache = TurnEventCache::default();
         for (id, count, at, latest) in [
@@ -1354,7 +1378,7 @@ mod tests {
             .unwrap();
         assert!(read.owns_extent);
         assert!(
-            read.events
+            read.supplemental
                 .iter()
                 .any(|event| event.event_type == "approval_requested"),
             "the approval record stays readable"

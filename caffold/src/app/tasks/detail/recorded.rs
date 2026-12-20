@@ -2,7 +2,8 @@
 
 use super::{
     DetailContext, TaskDetailCursor, TaskDetailPublication, TaskDetailResponse, TaskDetailSync,
-    TaskEventsPage, TaskEventsRange, TaskSyncState, loading_detail, window_detail_events,
+    TaskEventsPage, TaskEventsRange, TaskSyncState, detail_events, loading_detail,
+    window_detail_events,
 };
 use crate::app::error::ApiError;
 use crate::app::tasks::{
@@ -126,8 +127,9 @@ impl DetailContext {
                 from: Some(first.position),
                 to: (cursor != TaskDetailCursor::default()).then_some(last.position),
             });
-        let (events, events_range, next_cursor) =
+        let (history, events_range, next_cursor) =
             window_detail_events(page.events, extent, &cursor, page.next);
+        let events = detail_events(history, page.supplemental, &[]);
         let resolved = resolve_conversation_cwd(&self.fs, &conversation);
         let mut record = task_record_from_conversation(&conversation, &events, resolved.as_ref());
         record.title = managed.display_name.clone();

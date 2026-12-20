@@ -196,7 +196,7 @@ mod tests {
 
     use super::*;
     use crate::agent::{ActivityStatus, codex::conversation_item};
-    use crate::app::tasks::events::{TaskEventPosition, task_event_from_item};
+    use crate::app::tasks::events::{TaskEventPosition, TaskEventScope, task_event_from_item};
 
     const ONE_PIXEL_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
@@ -248,6 +248,7 @@ mod tests {
         let bytes = STANDARD.decode(ONE_PIXEL_PNG).expect("fixture png");
         std::fs::write(&png_path, &bytes).expect("write generated image");
         let mut event = TaskEventRecord {
+            scope: TaskEventScope::History,
             id: "thread_1:turn_1:image_1".to_string(),
             task_id: "thread_1".to_string(),
             event_type: "generated_image".to_string(),
@@ -296,6 +297,7 @@ mod tests {
     fn generated_image_store_ignores_events_without_an_asset() {
         let store = GeneratedImageStore::new(None);
         store.observe(&TaskEventRecord {
+            scope: TaskEventScope::History,
             id: "event_1".to_string(),
             task_id: "thread_1".to_string(),
             event_type: "assistant_message".to_string(),

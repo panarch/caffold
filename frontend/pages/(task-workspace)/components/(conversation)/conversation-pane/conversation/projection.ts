@@ -1,14 +1,11 @@
-import type {
-  TaskDetail,
-  TaskEvent,
-  TaskEventPosition,
-  TaskEventsRange,
-} from "#app/api.js";
+import type { TaskDetail, TaskEvent, TaskEventsRange } from "#app/api.js";
 import {
   applyDetailRange,
   applyProjectionDelta,
+  comparePositions,
   eventIdentityKey,
-  taskEventPosition,
+  historyPosition,
+  positionWithinRange,
 } from "#app/pages/(task-workspace)/task-events.js";
 
 interface RevisedRange extends TaskEventsRange {
@@ -47,7 +44,6 @@ export class ConversationProjection {
       current = current.filter(
         (event) => event.payload?.optimistic || this.revision(event) > reset,
       );
-      this.ranges.push({ from: null, to: null, revision: reset });
       this.resetRevision = reset;
     }
     const range = detail.eventsRange ?? null;
@@ -63,7 +59,8 @@ export class ConversationProjection {
         previous &&
         !previous.payload?.optimistic &&
         range &&
-        !within(previous, range)
+        event.scope !== "identity" &&
+        !positionWithinRange(historyPosition(previous), range)
       )
         continue;
       if (revision >= Math.max(this.revision(event), this.revision(previous))) {
@@ -78,7 +75,7 @@ export class ConversationProjection {
       (event) =>
         event.payload?.optimistic ||
         !range ||
-        !within(event, range) ||
+        !positionWithinRange(historyPosition(event), range) ||
         revision < this.revision(event),
     );
     for (const event of accepted)
@@ -108,10 +105,19 @@ export class ConversationProjection {
   private revision(event: TaskEvent | undefined) {
     // A local prompt has no publication revision or server-owned position.
     if (!event || event.payload?.optimistic) return -1;
+    // Conversation replacement invalidates every identity, even outside history.
+    const ownRevision = Math.max(
+      this.items.get(eventIdentityKey(event)) ?? -1,
+      this.resetRevision || -1,
+    );
+    const position = historyPosition(event);
+    if (!position) return ownRevision;
     return this.ranges.reduce(
       (revision, range) =>
-        within(event, range) ? Math.max(revision, range.revision) : revision,
-      this.items.get(eventIdentityKey(event)) ?? -1,
+        positionWithinRange(position, range)
+          ? Math.max(revision, range.revision)
+          : revision,
+      ownRevision,
     );
   }
 }
@@ -120,22 +126,6 @@ export function projectionRevision(value: unknown) {
   return Number.isSafeInteger(value) && (value as number) >= 0
     ? (value as number)
     : null;
-}
-
-export function comparePositions(
-  left: TaskEventPosition,
-  right: TaskEventPosition,
-) {
-  return left.anchorMs - right.anchorMs || left.index - right.index;
-}
-
-function within(event: TaskEvent, range: TaskEventsRange) {
-  const position = taskEventPosition(event);
-  return (
-    position &&
-    (!range.from || comparePositions(position, range.from) >= 0) &&
-    (!range.to || comparePositions(position, range.to) <= 0)
-  );
 }
 
 function containsRange(outer: TaskEventsRange, inner: TaskEventsRange) {

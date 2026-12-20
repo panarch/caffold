@@ -5,7 +5,9 @@ use tokio::sync::{Mutex, MutexGuard, watch};
 use crate::agent::AgentError;
 use crate::agent::{Conversation, Driver, ThreadStatus, TurnState, TurnStatus};
 
-use super::super::events::{TaskHistoryCursor, TaskHistoryPage, task_event_turn_id};
+use super::super::events::{
+    TaskEventRecord, TaskHistoryCursor, TaskHistoryPage, task_event_turn_id,
+};
 
 use super::{
     INITIAL_TURNS_PAGE_SIZE, SessionEntry, SessionLifecycle, SessionSnapshot, SessionState,
@@ -106,10 +108,12 @@ impl TaskSessions {
             .unwrap_or_else(|| {
                 let mut history = page.history.clone();
                 if start > 0 {
-                    history.events.retain(|event| {
+                    let retained = |event: &TaskEventRecord| {
                         task_event_turn_id(event)
                             .is_some_and(|id| page.turn_ids[start..].iter().any(|turn| turn == id))
-                    });
+                    };
+                    history.events.retain(retained);
+                    history.supplemental.retain(retained);
                 }
                 history
             });

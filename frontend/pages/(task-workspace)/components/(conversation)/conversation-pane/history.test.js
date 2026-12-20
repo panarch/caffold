@@ -36,6 +36,39 @@ test("inactive rejects requests; first page never eagerly walks all older histor
   assert.equal(model.cursor, "older");
 });
 
+test("thread updates cannot extend a loaded page into a gap between turns", async () => {
+  const { model, requests } = fixture();
+  model.activate("t");
+  const initial = page(1, 4);
+  initial.events.push({ id: "status", type: "thread_status_changed", scope: "identity", position: position(12) });
+  model.accept(initial);
+  model.accept(page(10, 14, "gap", 2));
+  await settle();
+  assert.deepEqual(requests.map(({ cursor }) => cursor), ["gap"]);
+  requests[0].resolve(page(4, 9, null, 3));
+  await settle();
+  assert.equal(model.pages.length, 1);
+  assert.equal(model.cursor, null);
+});
+
+test("independent updates do not satisfy a pending history request", async () => {
+  const { model, requests, applied } = fixture();
+  model.activate("t");
+  const recent = page(10, 20, "older");
+  const update = { id: "notice", type: "notice", scope: "identity", position: position(1) };
+  model.accept({ ...recent, events: [update, ...recent.events], eventsRange: null });
+  assert.deepEqual(model.pages[0].from, position(10));
+  const pending = model.request();
+  model.accept({ ...page(10, 20, "older", 2), events: [update, ...recent.events] });
+  assert.equal(model.state, "loading");
+  assert.equal(requests.length, 1);
+  requests[0].resolve(page(1, 9, null, 3));
+  await pending;
+  assert.equal(applied.length, 1);
+  assert.equal(model.state, "ready");
+  assert.equal(model.cursor, null);
+});
+
 test("open membership extents do not join missing pages; recovery and scrolling share a request", async () => {
   const { model, requests } = fixture();
   model.activate("t");
@@ -135,7 +168,7 @@ for (const invalid of [
   ["repeated cursor", page(1, 9, "older", 2)],
   ["unscoped response", { ...page(1, 9), eventsRange: null }],
   ["different task", { ...page(1, 9), task: { taskId: "other" } }],
-  ["no progress", page(10, 20, "older", 1)],
+  ["already covered despite a new cursor", page(10, 20, "next", 2)],
 ]) {
   test(`${invalid[0]} stops recovery without applying an invalid page`, async () => {
     const { model, requests, applied } = fixture();
@@ -150,6 +183,19 @@ for (const invalid of [
     assert.equal(applied.length, 0);
   });
 }
+
+test("a stale page that extends only the newer edge blocks the unchanged cursor after apply", async () => {
+  const { model, requests, applied } = fixture();
+  model.activate("t");
+  model.accept(page(10, 20, "older", 3));
+  const pending = model.request();
+  requests[0].resolve(page(12, 21, "next", 2));
+  await pending;
+  assert.equal(applied.length, 1);
+  assert.equal(model.cursor, "older");
+  assert.equal(model.state, "blocked");
+  assert.ok(model.error);
+});
 
 for (const transition of ["deactivate", "reset", "switch"]) {
   for (const failed of [false, true]) {
@@ -330,6 +376,21 @@ test("an unscoped first response anchors later gap recovery without declaring it
   assert.equal(model.pages.length, 1);
   assert.equal(model.cursor, null);
   assert.equal(requests.length, 1);
+});
+
+test("an unscoped entry anchors its continuation at the first turn even with an earlier diff", async () => {
+  const { model, requests } = fixture();
+  model.activate("t");
+  const initial = page(20, 30, "older");
+  initial.events.unshift({ id: "diff", type: "diff_updated", scope: "identity", position: position(1) });
+  model.accept({ ...initial, eventsRange: null });
+  assert.deepEqual(model.pages[0].from, position(20));
+
+  const loading = model.request();
+  requests[0].resolve(page(10, 19, "next", 2));
+  await loading;
+  assert.deepEqual(model.pages[0].from, position(10));
+  assert.equal(model.cursor, "next");
 });
 
 test("a repeated boundary on an initial bounded page does not trigger eager history reads", async () => {

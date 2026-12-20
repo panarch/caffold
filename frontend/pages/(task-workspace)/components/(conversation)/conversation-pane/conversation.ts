@@ -4,10 +4,7 @@ import { taskDetailId } from "#app/pages/(task-workspace)/task-identity.js";
 import { ConversationProjection } from "./conversation/projection.js";
 import { sameDetailValue } from "./detail-value.js";
 
-export {
-  comparePositions,
-  projectionRevision,
-} from "./conversation/projection.js";
+export { projectionRevision } from "./conversation/projection.js";
 
 interface RetainedConversation {
   events: TaskEvent[];
