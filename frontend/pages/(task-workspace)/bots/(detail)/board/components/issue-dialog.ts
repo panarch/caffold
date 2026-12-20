@@ -1,4 +1,4 @@
-import { html, nothing } from "lit";
+import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import {
@@ -14,6 +14,7 @@ import {
   deleteIssue,
   getIssue,
   type IssueDetail,
+  type ScheduleDetail,
   taskResponseError,
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -32,7 +33,8 @@ import { inlineIcon } from "#components/icons.js";
 import "#components/loading-text.js";
 import "#components/markdown-preview.js";
 import type { CaffoldMarkdownPreview } from "#components/markdown-preview.js";
-import { conditions } from "../../schedule-conditions.js";
+import { conditions, versions } from "../../schedule-conditions.js";
+import { ScheduleRead } from "../../schedule-read.js";
 import {
   boxColor,
   emptyListMessage,
@@ -47,6 +49,8 @@ import "./task-state.js";
 import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
+import loadingRing from "#app/pages/(task-workspace)/components/(conversation)/turn-options/component-styles/loading-ring.css.js";
+import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import labelStyle from "../component-styles/labels.css.js";
 import listItemButtonStyle from "../component-styles/list-item-button.css.js";
 import styles from "./issue-dialog.css.js";
@@ -59,6 +63,8 @@ export class CaffoldIssueDialog extends CaffoldElement {
     scopedStyle(actionIcon, ".icon"),
     scopedStyle(buttonStyle, ".button"),
     scopedStyle(compactIconButton, ".locate"),
+    scopedStyle(loadingRing, ".spinner"),
+    scopedStyle(busySpin, ".spinner"),
     scopedStyle(labelStyle, ".badge"),
     scopedStyle(listItemButtonStyle, ".list-item-button"),
     styles,
@@ -91,7 +97,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
   @state() private accessor failed = false;
   @state() private accessor deleting = false;
   @state() private accessor deleteFailed = false;
-  @state() private accessor scheduleId = "";
+  private readonly scheduleRead = new ScheduleRead(() => this.requestUpdate());
   @state() private accessor listId = "";
 
   private anchor?: {
@@ -105,7 +111,6 @@ export class CaffoldIssueDialog extends CaffoldElement {
 
   private target = "";
   private request?: AbortController;
-  private animation?: Animation;
   private readonly rendered = new WeakMap<CaffoldMarkdownPreview, string>();
 
   override disconnectedCallback() {
@@ -121,6 +126,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
     this.fallback = undefined;
     this.anchor = undefined;
     this.cancel();
+    this.scheduleRead.close();
 
     this.confirmation.value?.close(undefined, { focusOpener: false });
     this.dialog.value?.close(undefined, { focusOpener: false });
@@ -130,8 +136,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
   private cancel() {
     this.request?.abort();
     this.request = undefined;
-    this.animation?.cancel();
-    this.animation = undefined;
+    this.dialog.value?.cancelReplacement();
   }
 
   private closed() {
@@ -161,7 +166,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
   private reset() {
     this.cancel();
     this.target = "";
-    this.scheduleId = "";
+    this.scheduleRead.close();
     this.detail = null;
     this.failed = false;
     this.deleteFailed = false;
@@ -176,6 +181,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
       });
     return mergeKeyboardNavigationContexts(
       this.dialog.value?.keyboardNavigationContexts({
+        covers: this.listDialog.value,
         actionHints: (pull) =>
           mergeActionHintScopes(
             this.hints.scope(pull),
@@ -208,7 +214,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
   }
 
   private get schedule() {
-    return this.schedules.find((s) => s.scheduleId === this.scheduleId);
+    return this.scheduleRead.detail;
   }
 
   private get issue() {
@@ -220,7 +226,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
   }
 
   private get heading() {
-    if (this.scheduleId) return message(copy.schedule);
+    if (this.schedule) return message(copy.schedule);
     return message(this.issue?.closedAt ? copy.closed : copy.issue);
   }
 
@@ -314,7 +320,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
 
   refresh(taskId?: string) {
     if (
-      this.scheduleId ||
+      this.scheduleRead.opened ||
       !this.target ||
       this.deleting ||
       !this.dialog.value?.open
@@ -328,6 +334,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
   // failure to show.
   private async read(id: string) {
     this.cancel();
+    this.scheduleRead.close();
     this.target = id;
     this.failed = false;
 
@@ -363,72 +370,46 @@ export class CaffoldIssueDialog extends CaffoldElement {
   }
 
   private async replace(commit: () => void) {
-    const el = this.body.value;
-    if (!el || !this.dialog.value?.open) return;
-    const phone = window.matchMedia("(max-width: 620px)").matches;
-    const reduce = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    const hidden = {
-      opacity: 0,
-      transform: phone ? "translateY(42px)" : "scale(.98)",
-    };
-    const visible = { opacity: 1, transform: "none" };
-    if (!reduce) {
-      const leaving = el.animate([visible, hidden], {
-        duration: phone ? 90 : 65,
-        easing: "ease-in",
-      });
-      this.animation = leaving;
-      try {
-        await leaving.finished;
-      } catch {
-        return;
-      }
-      if (this.animation !== leaving || !this.isConnected) return;
-    }
-    commit();
-
-    this.performUpdate();
-    el.scrollTop = 0;
-    el.focus({ preventScroll: true });
-    if (!reduce)
-      this.animation = el.animate([hidden, visible], {
-        duration: phone ? 130 : 95,
-        easing: "ease-out",
-      });
+    await this.dialog.value?.replaceBody(this.body.value, () => {
+      commit();
+      this.performUpdate();
+    });
   }
 
   private openSchedule(id: string) {
     this.cancel();
-    void this.replace(() => {
-      this.scheduleId = id;
-      this.target = "";
-      this.detail = null;
-      this.failed = false;
-    });
+    this.failed = false;
+
+    void this.scheduleRead.open(this.botId, id, (commit) =>
+      this.replace(() => {
+        commit();
+        this.target = "";
+        this.detail = null;
+      }),
+    );
   }
 
-  protected override updated() {
+  protected override updated(changes: PropertyValues<this>) {
+    if (changes.has("schedules"))
+      this.scheduleRead.refresh(this.botId, this.schedules);
+
     if (this.listId && !this.list) {
       this.anchor = undefined;
       this.listDialog.value?.close(undefined, {
         focusOpener: !this.dialog.value?.open,
       });
-    } else if (this.anchor && !this.target && !this.scheduleId) {
+    } else if (this.anchor && !this.target && !this.scheduleRead.opened) {
       // Rows can rewrap after the list renders. Restore against their new sizes.
       const anchor = this.anchor;
       void this.updateComplete.then(() => {
-        if (this.anchor === anchor && !this.target && !this.scheduleId)
+        if (this.anchor === anchor && !this.target && !this.scheduleRead.opened)
           this.restore();
       });
     }
 
-    if (this.scheduleId && !this.schedule) this.dialog.value?.close();
-
     const preview = this.preview.value;
     const text = this.schedule?.prompt ?? this.issue?.description;
-    if (preview && text && this.rendered.get(preview) !== text) {
+    if (preview && text !== undefined && this.rendered.get(preview) !== text) {
       preview.setMarkdown(text, { frontmatter: false });
       this.rendered.set(preview, text);
     }
@@ -449,6 +430,11 @@ export class CaffoldIssueDialog extends CaffoldElement {
   }
 
   private ask(event: Event) {
+    if (this.scheduleRead.opened) {
+      this.cancel();
+      this.scheduleRead.close();
+    }
+
     this.deleteFailed = false;
     this.confirmation.value?.show({ opener: event.currentTarget as Element });
   }
@@ -495,6 +481,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
         <div
           class="body"
           tabindex="-1"
+          aria-busy=${String(this.scheduleRead.pending)}
           ${drawn(this.body)}
           ${this.surfaces.surface({
             id: "body",
@@ -502,7 +489,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
             clipRoots: () => [this.body.value],
           })}
         >
-          ${this.failed ? this.retry() : nothing}
+          ${this.failed || this.scheduleRead.failed ? this.retry() : nothing}
           ${this.content()}
         </div>
       </caffold-content-dialog>
@@ -587,15 +574,16 @@ export class CaffoldIssueDialog extends CaffoldElement {
   }
 
   private retry() {
+    const schedule = this.scheduleRead.failed;
     const label = message(copy.retry);
 
     return html`
-      <p role="alert">${message(copy.failed)}</p>
+      <p role="alert">${message(schedule ? copy.scheduleFailed : copy.failed)}</p>
       <button
         class="button"
         type="button"
         ${this.hint("retry", label)}
-        @click=${() => this.read(this.target)}
+        @click=${() => (schedule ? this.openSchedule(schedule) : this.read(this.target))}
       >${inlineIcon("RefreshCw", "", "icon")}${label}</button>
     `;
   }
@@ -768,18 +756,84 @@ export class CaffoldIssueDialog extends CaffoldElement {
     return html`<section><h4>${message(incoming ? copy.incoming : copy.outgoing)}</h4>${items}</section>`;
   }
 
-  private scheduleRow(s: Schedule) {
-    const rows = conditions(s, true);
-    const summary = s.recurrence ? rows.slice(0, 2) : rows.slice(-1);
-    return html`<button class="row" type="button" ${this.hint(`schedule:${s.scheduleId}`, s.name)} @click=${() => this.openSchedule(s.scheduleId)}>
-    ${inlineIcon("CalendarClock", "", "small")}<bdi>${s.name}<small>${summary.map(([, value]) => value).join(" · ")}</small></bdi>
-    ${inlineIcon("ChevronRight", "", "small next")}</button>`;
+  private scheduleRow(schedule: Schedule) {
+    const { scheduleId, name } = schedule;
+    const rows = conditions(schedule, true);
+    const summary = schedule.recurrence ? rows.slice(0, 2) : rows.slice(-1);
+
+    return html`
+      <button
+        class="row"
+        type="button"
+        ${this.hint(`schedule:${scheduleId}`, name)}
+        @click=${() => this.openSchedule(scheduleId)}
+      >
+        ${inlineIcon("CalendarClock", "", "small")}
+        <bdi>${name}<small>${summary.map(([, value]) => value).join(" · ")}</small></bdi>
+        ${this.scheduleIndicator(scheduleId)}
+      </button>
+    `;
   }
 
-  private scheduleBody(s: Schedule) {
+  private scheduleBody(schedule: ScheduleDetail) {
     const prompt = message(copy.prompt);
-    return html`<h3><bdi>${s.name}</bdi></h3><dl>${conditions(s, false).map(([name, value]) => html`<div><dt>${name}</dt><dd><bdi>${value}</bdi></dd></div>`)}</dl>
-    <div class="prompt"><h4>${prompt}</h4><caffold-copy-value ${drawn(this.promptCopy)} .value=${s.prompt} .label=${prompt}></caffold-copy-value></div>${this.markdown()}`;
+
+    return html`
+      <h3><bdi>${schedule.name}</bdi></h3>
+      <dl>
+        ${conditions(schedule, false).map(
+          ([name, value]) => html`
+            <div>
+              <dt>${name}</dt>
+              <dd><bdi>${value}</bdi></dd>
+            </div>`,
+        )}
+      </dl>
+      ${this.versionLinks(schedule)}
+      <div class="prompt">
+        <h4>${prompt}</h4>
+        <caffold-copy-value
+          ${drawn(this.promptCopy)}
+          .value=${schedule.prompt}
+          .label=${prompt}
+        ></caffold-copy-value>
+      </div>
+      ${this.markdown()}
+    `;
+  }
+
+  private versionLinks(schedule: ScheduleDetail) {
+    const links = versions(schedule);
+    if (!links.length) return nothing;
+
+    return html`
+      <section class="versions">
+        ${links.map(
+          (link) => html`
+            <button
+              class="row"
+              type="button"
+              ${this.hint(`version:${link.id}`, link.label)}
+              @click=${() => this.openSchedule(link.id)}
+            >
+              ${inlineIcon(link.icon, "", "small")}
+              <bdi>${link.label}</bdi>
+              ${this.scheduleIndicator(link.id)}
+            </button>`,
+        )}
+      </section>
+    `;
+  }
+
+  private scheduleIndicator(id: string) {
+    if (this.scheduleRead.spinningId !== id)
+      return inlineIcon("ChevronRight", "", "small next");
+
+    return html`
+      <span class="small indicator" aria-hidden="true">
+        <span class="spinner"></span>
+      </span>
+    `;
   }
 
   private confirm() {

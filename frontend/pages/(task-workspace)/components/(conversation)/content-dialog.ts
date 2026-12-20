@@ -28,6 +28,7 @@ import styles from "./content-dialog.css.js";
 const LEAVE_FALLBACK_MS = 320;
 
 export interface ContentDialogKeyboard {
+  covers?: CaffoldContentDialog;
   actionHints?: (pull: ActionHintPull) => ActionHintScope | null | undefined;
   scroll?: (pull: ScrollSurfacePull) => ScrollSurfaceScope;
 }
@@ -79,6 +80,7 @@ export class CaffoldContentDialog extends CaffoldElement {
   accessor keyboardId = "";
 
   private opener: HTMLElement | null = null;
+  private replacement?: Animation;
   private leaving: { value: string | undefined; timer: number } | null = null;
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
@@ -94,6 +96,7 @@ export class CaffoldContentDialog extends CaffoldElement {
 
   override disconnectedCallback() {
     super.disconnectedCallback();
+    this.cancelReplacement();
     this.finishLeaving();
   }
 
@@ -120,6 +123,51 @@ export class CaffoldContentDialog extends CaffoldElement {
     }
   }
 
+  // The owner swaps its slotted content between the two motions. Keep the
+  // original opener for when the whole dialog closes.
+  async replaceBody(body: HTMLElement | undefined, updateBody: () => void) {
+    if (!body || !this.open || this.leaving) return;
+
+    const phone = window.matchMedia("(max-width: 620px)").matches;
+    const reduce = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    const hidden = {
+      opacity: 0,
+      transform: phone ? "translateY(42px)" : "scale(.98)",
+    };
+    const visible = { opacity: 1, transform: "none" };
+
+    if (!reduce) {
+      const leaving = body.animate([visible, hidden], {
+        duration: phone ? 90 : 65,
+        easing: "ease-in",
+      });
+      this.replacement = leaving;
+      try {
+        await leaving.finished;
+      } catch {
+        return;
+      }
+      if (this.replacement !== leaving || !this.isConnected) return;
+    }
+
+    updateBody();
+    body.scrollTop = 0;
+    body.focus({ preventScroll: true });
+
+    if (!reduce)
+      this.replacement = body.animate([hidden, visible], {
+        duration: phone ? 130 : 95,
+        easing: "ease-out",
+      });
+  }
+
+  cancelReplacement() {
+    this.replacement?.cancel();
+    this.replacement = undefined;
+  }
+
   // Closes it after its leaving motion. A second close while it leaves waits
   // for the first. A close the person did not ask for, such as leaving the
   // Task, leaves the focus where it is.
@@ -131,6 +179,8 @@ export class CaffoldContentDialog extends CaffoldElement {
     if (!dialog?.open || this.leaving) {
       return;
     }
+
+    this.cancelReplacement();
     if (
       !this.isConnected ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -147,7 +197,7 @@ export class CaffoldContentDialog extends CaffoldElement {
 
   // Its keyboard context, with what the dialog shows added by its owner.
   keyboardNavigationContexts(shown: ContentDialogKeyboard = {}) {
-    return this.keyboard.contexts({
+    const contexts = this.keyboard.contexts({
       actionHints: (pull) =>
         mergeActionHintScopes(
           this.hints.scope(pull),
@@ -155,6 +205,13 @@ export class CaffoldContentDialog extends CaffoldElement {
         ),
       scroll: shown.scroll,
     });
+
+    const coveredModal = shown.covers?.dialog.value;
+    if (coveredModal?.open) {
+      for (const context of contexts) context.coveredModals = [coveredModal];
+    }
+
+    return contexts;
   }
 
   override render() {

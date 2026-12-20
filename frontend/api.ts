@@ -68,10 +68,12 @@ export {
   getBots,
   getClosedIssues,
   getIssue,
+  getSchedule,
   getScheduleRuns,
   type IssueDetail,
   type IssueRef,
   reorderBot,
+  type ScheduleDetail,
   type ScheduleRun,
   type ScheduleWeekday,
 } from "./api/bots.js";

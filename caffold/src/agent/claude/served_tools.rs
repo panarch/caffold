@@ -316,6 +316,7 @@ mod tests {
             "create_bot",
             "create_schedule",
             "list_schedules",
+            "read_schedule",
             "cancel_schedule",
             "replace_schedule",
             "list_schedule_runs",
@@ -356,6 +357,7 @@ mod tests {
             "create_bot",
             "create_schedule",
             "list_schedules",
+            "read_schedule",
             "cancel_schedule",
             "replace_schedule",
             "list_schedule_runs",
@@ -431,6 +433,7 @@ mod tests {
                 json!({"scheduleId":"s","name":"n","prompt":"q"}),
             ),
             ("list_schedules", json!({})),
+            ("read_schedule", json!({"scheduleId":"s"})),
             ("cancel_schedule", json!({"scheduleId":"s"})),
             ("list_schedule_runs", json!({"cursor":"page"})),
         ] {

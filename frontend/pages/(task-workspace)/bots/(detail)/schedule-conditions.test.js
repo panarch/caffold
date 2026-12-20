@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyDisplayLocale, displayLanguages } from "#app/localization.js";
-import { conditions } from "./schedule-conditions.js";
+import { conditions, versions } from "./schedule-conditions.js";
 
 const schedule = {
   startLocal: "2026-12-15T09:00",
@@ -122,4 +122,56 @@ test("all twelve locales render the structured conditions and historical setting
       assert.equal(rows.at(-2)[1], "Asia/Seoul");
     }
   }
+});
+
+test("all twelve locales distinguish three statuses and both version links", () => {
+  for (const locale of Object.keys(displayLanguages)) {
+    applyDisplayLocale(locale);
+
+    const linked = { ...schedule, previousScheduleId: "a", nextScheduleId: "c" };
+    const statuses = [
+      { ...schedule, active: true },
+      { ...linked, active: false, nextRunAt: null },
+      { ...schedule, active: false, nextRunAt: null },
+    ].map((row) => conditions(row, false, now)[0][1]);
+    assert.equal(new Set(statuses).size, 3);
+    assert.ok(statuses.every(Boolean));
+
+    const labels = versions(linked).map((link) => link.label);
+    assert.equal(new Set(labels).size, 2);
+    assert.ok(labels.every(Boolean));
+  }
+});
+
+test("status and version links describe the schedule independently of submission results", () => {
+  applyDisplayLocale("ko");
+
+  const b = {
+    ...schedule,
+    active: false,
+    previousScheduleId: "a",
+    nextScheduleId: "c",
+    nextRunAt: null,
+  };
+  assert.deepEqual(conditions(b, false)[0], ["상태", "교체됨"]);
+  assert.deepEqual(
+    versions(b).map(({ id, label }) => [id, label]),
+    [
+      ["a", "이전 버전"],
+      ["c", "다음 버전"],
+    ],
+  );
+
+  const c = { ...schedule, active: true, previousScheduleId: "b", nextScheduleId: null };
+  assert.deepEqual(conditions(c, false, new Date("2030-01-01"))[0], ["상태", "활성"]);
+  assert.equal(versions(c).length, 1);
+
+  const ended = { ...c, active: false, nextRunAt: null };
+  assert.deepEqual(conditions(ended, false)[0], ["상태", "종료됨"]);
+  assert.deepEqual(versions({ ...ended, previousScheduleId: null }), []);
+
+  assert.deepEqual(
+    conditions(c, true, now, "Asia/Seoul"),
+    conditions(schedule, true, now, "Asia/Seoul"),
+  );
 });

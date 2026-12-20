@@ -821,6 +821,12 @@ IDs, order and uses and start uncategorized. A label's `position` orders it
 within its section or among uncategorized labels. Deleting the Bot also
 deletes its label sections.
 
+Schema v28 adds the nullable `bot_schedules.previous_schedule_id`. Replacing a
+schedule clears the original's next instant and inserts the new row with its
+predecessor in one transaction. A reverse lookup finds the next version within
+the same Bot, including ended rows. All pre-upgrade rows start with a null
+link. A shared name or start time cannot establish that two rows are related.
+
 While the store is being prepared, the HTTP server answers `GET /api/task-store/status`
 and the migration retry, and refuses every other request the Tasks app serves,
 agent status included, with 503 `task_store_migration_pending`, or

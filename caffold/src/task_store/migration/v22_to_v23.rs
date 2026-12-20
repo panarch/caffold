@@ -61,7 +61,8 @@ fn migrate_transaction(glue: &mut Glue<RedbStorage>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::task_store::{bot_schedule, migration::tests::write_v22};
+    use crate::task_store::migration::tests::write_v22;
+    use gluesql::{FromGlueRow, prelude::SelectResultExt};
 
     #[test]
     fn old_promises_reopen_without_links() {
@@ -71,15 +72,32 @@ mod tests {
         Glue::new(RedbStorage::new(&path).unwrap()).execute(
             "INSERT INTO bot_schedules VALUES ('a','b','name','prompt','start',NULL,42),('z','b','ended','body','start',NULL,NULL)"
         ).unwrap();
+
         migrate(&path).unwrap();
+
         let mut glue = Glue::new(RedbStorage::new(&path).unwrap());
-        let row = bot_schedule::get(&mut glue, "a").unwrap().unwrap();
-        assert_eq!(
-            (row.next_run_at, row.issue_id, row.prompt.as_str()),
-            (Some(42), None, "prompt")
-        );
-        let ended = bot_schedule::get(&mut glue, "z").unwrap().unwrap();
-        assert_eq!((ended.next_run_at, ended.issue_id), (None, None));
+        let schedules = glue
+            .execute(
+                "SELECT schedule_id, next_run_at, issue_id, prompt
+                 FROM bot_schedules ORDER BY schedule_id",
+            )
+            .rows_as::<Schedule>()
+            .unwrap();
+
+        let [active, ended] = schedules.as_slice() else {
+            panic!("expected the two original schedules");
+        };
+
+        assert_eq!(active.schedule_id, "a");
+        assert_eq!(active.next_run_at, Some(42));
+        assert_eq!(active.issue_id, None);
+        assert_eq!(active.prompt, "prompt");
+
+        assert_eq!(ended.schedule_id, "z");
+        assert_eq!(ended.next_run_at, None);
+        assert_eq!(ended.issue_id, None);
+        assert_eq!(ended.prompt, "body");
+
         drop(glue);
         assert!(matches!(
             migrate(&path),
@@ -89,5 +107,13 @@ mod tests {
             detect_redb_schema(&path).unwrap(),
             DetectedSchemaVersion::V23
         );
+    }
+
+    #[derive(FromGlueRow)]
+    struct Schedule {
+        schedule_id: String,
+        next_run_at: Option<i64>,
+        issue_id: Option<String>,
+        prompt: String,
     }
 }

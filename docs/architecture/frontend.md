@@ -583,14 +583,22 @@ offers a Retry button. Bot detail handles the retry.
 
 Bot detail also owns the [current schedules channel](live-updates.md#current-schedules).
 The header's `caffold-bot-automation` owns the read-only popover, the selected
-schedule and the run history dialog. A selected ID follows the live snapshot
-until it disappears. History keeps its own pages and expanded rows. Closing
-it disconnects the scroll observer and invalidates the active request. A
-schedule and each expanded run render their own saved prompt in the shared
-Markdown preview. They keep leading YAML in the body and pass the original
-text to `caffold-copy-value`. Rejection reasons remain plain text. Closing
-either Content Dialog returns focus to Automation unless a link or a change
-of Bot takes the reader away.
+schedule and the run history dialog. Selecting a schedule, expanding a run or
+following a version link fetches the corresponding detail. Live updates supply a new next run or issue link directly.
+If an active schedule leaves the list, an open view reads it again to
+distinguish a replacement from an ending.
+The current request owns the result. Closing the view aborts it.
+
+History keeps pages and expanded rows by run ID. A slow read replaces the
+row chevron with a spinner after 180 ms. The row expands once the prompt
+arrives. A version link opens a schedule dialog above history, preserving
+the original submission, scroll position and opener. Further links replace
+that dialog's body. Closing history releases its observer and row requests.
+
+Each view renders the saved prompt in the shared Markdown preview, keeps
+leading YAML in the body and passes the original text to `caffold-copy-value`.
+Rejection reasons remain plain text. Closing the outer dialog returns focus
+to Automation unless a link or a change of Bot takes the reader away.
 
 `caffold-bot-board` owns the [board channel](live-updates.md#bot-board)
 and one pending [issue, list or box link](navigation.md). The workspace
@@ -748,7 +756,12 @@ every popover inside the App Shell. A popover outside the shell, such as a
 password suggestion, counts only while it or a descendant has focus.
 `F` and `S` use the same rule. A single registered popover takes precedence
 over the workspace and must be inside the active modal if one is open.
-An unknown owner, a duplicate root, or competing overlays prevent entry.
+The coordinator excludes covered dialogs before resolving the active modal.
+Shortcut help records the open dialogs when it opens. A detail view names
+the list it keeps open underneath and publishes only the detail context.
+This applies to an issue opened from a full board list, including a move to
+a linked schedule, and to a schedule opened from run history. Unrelated
+dialogs, duplicate roots and competing owners still prevent entry.
 The coordinator does not infer actions or scrollports from overlay descendants.
 
 The coordinator enters Action Hint mode from a non-editing `F` key, or from
@@ -1849,6 +1862,11 @@ then goes back to what opened the dialog, unless the owner closed it, as it does
 when the Task changes. The frame publishes the dialog's modal keyboard context
 with the close button's Action Hint and merges the owner's Action Hints and
 scroll surfaces into it.
+
+When an issue or schedule replaces its content in place, the frame animates
+the body out, lets the owner draw the new content, and resets the body's
+scroll position and focus before the entry motion. A newer request or
+closing the dialog cancels the transition. The original opener stays the same.
 
 The Task switcher keeps its own native dialog and borrows that frame's look: the
 same window and header, a sheet along the bottom edge at 620px and narrower, and

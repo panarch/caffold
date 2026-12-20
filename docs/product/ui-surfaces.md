@@ -141,11 +141,17 @@ Times follow the schedule's zone, shown here when it differs from the browser's.
 Open a row to see the full prompt and its zone. Ask the Bot in Conversation
 to create, replace or cancel a schedule.
 
+The detail shows **Active** while a run remains, **Replaced** when a later
+version links to it, and **Ended** otherwise. **Previous version** and
+**Next version** open one adjacent schedule at a time. Only known links
+appear. You can follow them even before the first submission.
+
 **Run history** remains available when the list is empty. It groups attempts
 by day in the browser's time zone, newest first. Collapsed rows mark only
 rejected and unconfirmed attempts. Expand any rows in place to compare the
 submission result, scheduled and attempted times, zone and original prompt.
-Scrolling loads older attempts. Reopening starts with the latest attempts.
+Opening another version from a run leaves the original attempt in place.
+Close the detail to return to that run. Scrolling loads older attempts. Reopening starts with the latest attempts.
 Both schedule details and expanded runs display the saved prompt as Markdown.
 Copy beside Prompt copies the full source, including its formatting.
 

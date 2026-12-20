@@ -11,6 +11,7 @@ function fixture() {
       requests.push({ bot, cursor, signal, ...request });
       return request.promise;
     },
+    async (_, scheduleId) => ({ scheduleId, prompt: "saved" }),
   );
   return { requests, history };
 }
@@ -36,7 +37,13 @@ test("history admits only one load and retries the same page in place", async ()
   requests[1].resolve({ runs: [{ runId: "1" }], nextCursor: "page2" });
   await Promise.resolve();
   assert.equal(history.status, "ready");
-  history.expanded.add("1");
+
+  const run = { runId: "1", schedule: { scheduleId: "a" } };
+  history.toggle("a", run);
+  await Promise.resolve();
+  const read = history.expanded.get("1");
+  assert.equal(read.detail.prompt, "saved");
+
   history.retry();
   history.open("b");
   history.more();
@@ -54,7 +61,7 @@ test("history admits only one load and retries the same page in place", async ()
     history.rows.map((r) => r.runId),
     ["1", "2"],
   );
-  assert.deepEqual([...history.expanded], ["1"]);
+  assert.deepEqual([...history.expanded.keys()], ["1"]);
   history.more();
   history.open("b");
   history.retry();
@@ -62,6 +69,7 @@ test("history admits only one load and retries the same page in place", async ()
   history.close();
   assert.deepEqual(history.rows, []);
   assert.equal(history.expanded.size, 0);
+  assert.equal(read.opened, false);
 });
 
 test("closing every active state invalidates the opening, even for the same bot and cursor", async () => {

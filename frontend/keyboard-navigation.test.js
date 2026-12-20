@@ -1385,6 +1385,52 @@ test("resolves workspace, exact modal, and registered popover ownership", () => 
   }
 });
 
+test("a detail can cover its own list without admitting competing dialogs", () => {
+  const restoreDom = installEventGlobals();
+  try {
+    const controller = createController();
+    const list = context("history", "modal");
+    const detail = context("schedule", "modal");
+    controller.collectKeyboardNavigationContexts = () => [detail];
+
+    document.modals = [list.root, detail.root];
+    assert.equal(controller.resolveInteractionContext(), null);
+
+    detail.coveredModals = [list.root];
+    assert.equal(controller.resolveInteractionContext()?.root, detail.root);
+
+    document.modals = [detail.root, list.root];
+    assert.equal(controller.resolveInteractionContext()?.root, detail.root);
+    assert.equal(controller.hasUnregisteredInteractionOwner(), false);
+
+    const popup = context("actions", "popover");
+    controller.collectKeyboardNavigationContexts = () => [detail, popup];
+    document.popover = popup.root;
+    assert.equal(controller.resolveInteractionContext(), null);
+
+    const contains = detail.root.contains;
+    detail.root.contains = (node) => node === popup.root || contains.call(detail.root, node);
+    assert.equal(controller.resolveInteractionContext()?.root, popup.root);
+    document.popover = null;
+
+    controller.collectKeyboardNavigationContexts = () => [detail];
+    document.modals = [detail.root, element()];
+    assert.equal(controller.resolveInteractionContext(), null);
+
+    document.modals = [list.root, detail.root, element()];
+    assert.equal(controller.resolveInteractionContext(), null);
+
+    document.modals = [list.root, detail.root];
+    controller.collectKeyboardNavigationContexts = () => [list, detail];
+    assert.equal(controller.resolveInteractionContext(), null);
+
+    document.modals = [list.root];
+    assert.equal(controller.resolveInteractionContext()?.root, list.root);
+  } finally {
+    restoreDom();
+  }
+});
+
 test("shortcut help owns the keyboard over the dialogs it covers", () => {
   const restoreDom = installEventGlobals();
   try {

@@ -1360,10 +1360,17 @@ the Bot from the bound conversation. A name can occur more than once. Check
 | Tool | Arguments | Result |
 |---|---|---|
 | `create_schedule` | `name`, `prompt`, `dtstart`, optional `rrule` and `issueId` | New `scheduleId`, stored request, conditions and `nextRunAt` |
-| `list_schedules` | None | Remaining schedules including overdue prompts, ordered by next instant and ID |
+| `list_schedules` | None | Remaining schedules including overdue runs, ordered by next instant and ID |
+| `read_schedule` | `scheduleId` | One active or ended schedule with its full prompt, timing, `active`, `previousScheduleId` and `nextScheduleId` |
 | `replace_schedule` | `scheduleId`, `name`, `prompt`, optional timing and `issueId` | New schedule and ID. The old ID has no remaining runs. |
 | `cancel_schedule` | `scheduleId` | Ends remaining runs. Submitted prompts stay in their conversations or queues. |
 | `list_schedule_runs` | Optional `cursor` | Latest 20 submission attempts, their original settings and `nextCursor` |
+
+Both lists omit `prompt`. Pass `schedules[].scheduleId` or
+`runs[].schedule.scheduleId` to `read_schedule` to retrieve the saved text.
+Each adjacent ID is null when no link is known. The Bot can follow these
+links even if it replaced a schedule before its first run. Create and replace
+responses still include the full prompt.
 
 A replacement inherits the link to an issue when `issueId` is omitted.
 Pass null to unlink. Closing the issue leaves the schedule active.
@@ -1391,7 +1398,7 @@ The server records the outcome separately. `accepted` includes a new turn,
 queue admission or steering an existing turn. `rejected` indicates a known
 refusal. `unconfirmed` means the server could not establish acceptance.
 For rejected and unconfirmed submissions, history returns any available
-error message in `reason` alongside the original prompt. Work may still
+error message in `reason` alongside the schedule summary. Work may still
 fail after acceptance. A crash after the advance can lose an occurrence
 or its receipt. The server never retries from history or rewinds the
 schedule. Missing receipts cannot establish non-delivery.

@@ -23,6 +23,10 @@ pub(super) fn routes() -> Router<TaskState> {
         .route("/api/bots/{id}/files-root", get(files_root))
         .route("/api/bots/{id}/schedule-runs", get(schedule_runs))
         .route(
+            "/api/bots/{id}/schedules/{schedule_id}",
+            get(schedule_detail),
+        )
+        .route(
             "/api/bots/{id}/issues/{issue}",
             get(issue_detail).delete(delete_issue),
         )
@@ -221,6 +225,18 @@ async fn schedule_runs(
         .await
         .map_err(internal)?
         .map(Json)
+}
+
+async fn schedule_detail(
+    State(state): State<TaskState>,
+    Path((bot, id)): Path<(String, String)>,
+) -> Result<Json<Value>, ApiError> {
+    tokio::task::spawn_blocking(move || {
+        schedules::detail(&state.task_store, schedules::Reader::Bot(&bot), &id)
+    })
+    .await
+    .map_err(internal)?
+    .map(Json)
 }
 
 async fn issue_detail(
@@ -594,6 +610,7 @@ mod tests {
             })
             .unwrap();
         let schedule = BotSchedule {
+            previous_schedule_id: None,
             issue_id: Some("issue".into()),
             schedule_id: "s".into(),
             bot_id: bot_id.clone(),
@@ -637,11 +654,14 @@ mod tests {
         .await
         .unwrap()
         .0;
-        assert_eq!(page["runs"][0]["schedule"]["prompt"], "original");
+        assert!(page["runs"][0]["schedule"].get("prompt").is_none());
         assert_eq!(
             page["runs"][0]["reason"],
             "The bot's managed directory is unavailable."
         );
+
+        assert_schedule_detail_available(&state, &bot_id).await;
+
         assert!(dir.is_dir());
         assert!(
             state
@@ -694,6 +714,39 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    async fn assert_schedule_detail_available(state: &TaskState, bot_id: &str) {
+        use axum::{
+            body::to_bytes,
+            http::{Request, StatusCode},
+        };
+        use tower::ServiceExt;
+
+        let app = routes().with_state(state.clone());
+        let get = async |bot: &str, id: &str| {
+            app.clone()
+                .oneshot(
+                    Request::get(format!("/api/bots/{bot}/schedules/{id}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+        };
+
+        let response = get(bot_id, "s").await;
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let item: Value = serde_json::from_slice(&bytes).unwrap();
+
+        assert_eq!(item["prompt"], "original");
+        assert_eq!(item["active"], false);
+        assert_eq!(item.get("nextScheduleId"), Some(&Value::Null));
+
+        assert_eq!(get(bot_id, "missing").await.status(), StatusCode::NOT_FOUND);
+        assert_eq!(get("missing", "s").await.status(), StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]

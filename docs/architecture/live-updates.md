@@ -136,7 +136,7 @@ another snapshot. A missing Bot or lost receiver ends just this channel.
 Bot detail holds `bot-schedule-list` for the same lifetime as `bot-task-list`,
 with its own generation. The server observes changes before reading the first
 `bot-schedule-list-snapshot`. Each snapshot carries `botId` and all remaining
-`schedules`, including the saved prompts, local start, zone, structured
+`schedules`, including the name, local start, zone, structured
 recurrence, optional issue ID and next UTC instant. Link changes, creation,
 replacement, cancellation and time
 advancement trigger a comparison. Only changed snapshots are sent. A reconnect
@@ -147,6 +147,12 @@ History uses `GET /api/bots/{id}/schedule-runs` on demand. Each page contains
 up to 20 attempts ordered by descending attempt time and run ID. Passing
 `nextCursor` as `cursor` reads strictly older keys in the same Bot. An open
 history has no live subscription or polling.
+
+Both the live list and run history omit prompt text. On opening a schedule
+or expanding a run, the client reads `GET /api/bots/{id}/schedules/{scheduleId}`.
+It returns the same detail as [`read_schedule`](agent-runtimes.md#bot-schedules).
+Expired and replaced schedules remain readable. A missing schedule and one
+owned by another Bot both return 404.
 
 ## Bot board
 

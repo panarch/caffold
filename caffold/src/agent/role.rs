@@ -70,6 +70,7 @@ const BOT_GUIDE: &str = concat!(
     "Use update_board to move and edit together. Closing clears placement. Reopen with a new cell or list. ",
     "Linking a Task never subscribes you to it. ",
     "Use list_schedules before creating a requested schedule or repeating an interrupted call. ",
+    "Use read_schedule with a scheduleId for the full prompt and previous or next version. ",
     "Honor the requested time zone and confirm the first run. A Caffold schedule-prompt contains ",
     "the saved request. Compare scheduledAt and attemptedAt to decide whether delayed work is still appropriate. ",
     "Submission history is independent of work outcomes. New scheduled turns mute successful completion pushes. ",
@@ -273,7 +274,7 @@ mod tests {
     fn a_bot_only_discovers_its_own_self_tools_alongside_the_shared_ones() {
         let tasks = caffold_mcp_tools();
         let bots = bot_tools(&tasks);
-        assert_eq!(tasks.len() + 24, bots.len());
+        assert_eq!(tasks.len() + 25, bots.len());
         for name in ["get_board", "get_issues"] {
             assert_eq!(ConversationRole::Task.resolve(name).unwrap(), name);
             assert_eq!(ConversationRole::Bot.resolve(name).unwrap(), name);
@@ -304,6 +305,7 @@ mod tests {
             "set_schedule_issue_links",
             "create_schedule",
             "list_schedules",
+            "read_schedule",
             "cancel_schedule",
             "replace_schedule",
             "list_schedule_runs",

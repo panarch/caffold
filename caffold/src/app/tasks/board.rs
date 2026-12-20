@@ -3524,6 +3524,7 @@ mod tests {
         s.transaction(|t| {
             for (name, next) in [("active", Some(5000)), ("ended", None)] {
                 t.insert_schedule(&BotSchedule {
+                    previous_schedule_id: None,
                     schedule_id: name.into(),
                     bot_id: "a".into(),
                     name: name.into(),

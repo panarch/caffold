@@ -50,7 +50,8 @@ fn migrate_transaction(glue: &mut Glue<RedbStorage>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::task_store::{bot_box, bot_schedule, migration::tests::write_v23};
+    use crate::task_store::{bot_box, migration::tests::write_v23};
+    use gluesql::FromGlueRow;
 
     #[test]
     fn cannot_repeat_the_migration_on_a_current_board() {
@@ -107,7 +108,8 @@ mod tests {
         );
         assert!(bot_box::list(&mut glue, "bot").unwrap().is_empty());
         // The active issue decoder expects columns that v24 did not yet have.
-        use gluesql::{FromGlueRow, prelude::SelectResultExt};
+        use gluesql::prelude::SelectResultExt;
+
         #[derive(FromGlueRow)]
         struct Stored {
             bot_id: String,
@@ -163,14 +165,15 @@ mod tests {
                 .unwrap(),
             links
         );
-        assert_eq!(
-            bot_schedule::get(&mut glue, "s")
-                .unwrap()
-                .unwrap()
-                .issue_id
-                .as_deref(),
-            Some("b")
-        );
+
+        let schedules = glue
+            .execute("SELECT issue_id FROM bot_schedules WHERE schedule_id = 's'")
+            .rows_as::<ScheduleLink>()
+            .unwrap();
+
+        assert_eq!(schedules.len(), 1);
+        assert_eq!(schedules[0].issue_id.as_deref(), Some("b"));
+
         drop(glue);
 
         assert!(matches!(
@@ -181,5 +184,10 @@ mod tests {
             detect_redb_schema(&path).unwrap(),
             DetectedSchemaVersion::V24
         );
+    }
+
+    #[derive(FromGlueRow)]
+    struct ScheduleLink {
+        issue_id: Option<String>,
     }
 }
