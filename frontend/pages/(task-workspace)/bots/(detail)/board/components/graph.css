@@ -231,7 +231,6 @@
 }
 
 .map-space {
-  direction: ltr;
   flex: 1;
   min-height: 0;
   margin: var(--task-workspace-edge-line, var(--task-workspace-edge-inset));
