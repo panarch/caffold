@@ -4698,3 +4698,88 @@ test(
     await expect(wires).toHaveCount(2);
   },
 );
+
+test(
+  "one box can surround joined columns while its sibling keeps its own link and endpoint",
+  { tag: ["@all-viewports", "@webkit"] },
+  async ({ page }, info) => {
+    const flow = releaseFlow();
+    const data = {
+      ...flow,
+      boxes: [
+        { ...boxes[0], name: "개발", parentBoxId: "site" },
+        { ...boxes[2], name: "공개 준비", parentBoxId: "site" },
+        { boxId: "site", name: "웹사이트 전환", color: "teal" },
+      ],
+      lists: flow.lists.map((l) => ({ ...l, row: 0, parentBoxId: "build" })),
+      issues: [
+        ...flow.issues.filter((i) => i.listId),
+        titleCard("check", "소개 영상 확인", 0, 2, "merge"),
+        titleCard("publish", "문서 공개", 1, 2, "merge"),
+      ],
+      edges: [["build", "merge"], ["stage1", "check"], ["stage0", "stage2"]].map(titleEdge),
+    };
+    const board = await visit(page, data, "?box=site");
+    const outer = board.locator(".world .frame").filter({ has: page.locator('[data-box="site"]') });
+    const viewport = board.locator(".viewport");
+    const centered = (frame) => frame.evaluate((el) => {
+      const b = el.getBoundingClientRect(), v = el.closest(".viewport").getBoundingClientRect();
+      return Math.max(Math.abs(b.x + b.width / 2 - v.x - v.width / 2), Math.abs(b.y + b.height / 2 - v.y - v.height / 2));
+    });
+    await expect(board.locator(".wire")).toHaveCount(2);
+    await expect.poll(() => centered(outer)).toBeLessThan(2);
+    await expect(board.locator("caffold-board-minimap rect.frame")).toHaveCount(3);
+    await expect(board.locator("caffold-board-minimap path.frame")).toHaveCount(3);
+    expect(await viewport.evaluate(titleCrossings)).toEqual([]);
+    await expect(outer).toBeInViewport({ ratio: 0.99 });
+    await captureReviewScreenshot(page, info, "nested-joined");
+
+    const inner = board.locator(".world .frame").filter({ has: page.locator('[data-box="merge"]') });
+    await inner.locator(".tab").click();
+    await expect.poll(() => centered(inner)).toBeLessThan(2);
+    await captureReviewScreenshot(page, info, "nested-child");
+  },
+);
+
+test(
+  "a box with an empty list is navigable and becomes empty only after its list leaves",
+  { tag: ["@server-changes", "@webkit"] },
+  async ({ page }, info) => {
+    const data = {
+      ...graph,
+      boxes: [{ ...boxes[0], parentBoxId: "merge" }, boxes[2]],
+      lists: [{ ...reviewList, column: 4, parentBoxId: "build" }],
+      issues: [],
+      edges: [],
+    };
+    const board = await visit(page, data, "?box=merge");
+    const title = board.locator('[data-box="merge"]');
+    await expect(title).toBeInViewport();
+    await board.locator('[popovertarget="layers"]').click();
+    const panel = board.locator("#layers");
+    await panel.getByRole("button", { name: "박스", exact: true }).click();
+    const rows = panel.locator("button.box-row");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.last()).toContainText("0");
+    await captureReviewScreenshot(page, info, "nested-zero");
+
+    await publish(page, { ...data, boxes: [boxes[0], boxes[2]] });
+    await expect(rows).toHaveCount(1);
+    await expect(title).toHaveCount(0);
+    await expect(board.locator('[data-box="build"]')).toHaveCount(1);
+
+    await publish(page, data);
+    await expect(rows).toHaveCount(2);
+    await expect(title).toBeInViewport();
+
+    await publish(page, { ...data, lists: [{ ...data.lists[0], parentBoxId: null }] });
+    await expect(panel.locator(".empty-box")).toHaveCount(2);
+    await expect(title).toHaveCount(0);
+    await publish(page, data);
+    await rows.last().focus();
+    await page.keyboard.press("Enter");
+    await expect(panel).toBeHidden();
+    await expect(title).toBeInViewport();
+    await captureReviewScreenshot(page, info, "nested-empty-list");
+  },
+);

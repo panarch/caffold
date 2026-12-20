@@ -152,6 +152,7 @@ pub(crate) struct EditLabelSection {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct NewBox {
+    pub parent_box_id: Option<String>,
     pub name: String,
     pub color: String,
     pub position: Option<i64>,
@@ -159,6 +160,8 @@ pub(crate) struct NewBox {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct EditBox {
+    #[serde(default, deserialize_with = "nullable")]
+    pub parent_box_id: Option<Option<String>>,
     pub box_id: String,
     pub name: Option<String>,
     pub color: Option<String>,
@@ -174,6 +177,7 @@ pub(crate) struct Link {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct NewList {
+    pub parent_box_id: Option<String>,
     pub name: String,
     pub color: String,
     pub position: Option<i64>,
@@ -187,6 +191,8 @@ pub(crate) struct NewList {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct EditList {
+    #[serde(default, deserialize_with = "nullable")]
+    pub parent_box_id: Option<Option<String>>,
     pub list_id: String,
     pub name: Option<String>,
     pub color: Option<String>,
@@ -374,12 +380,13 @@ const TOOLS: &[Tool] = &[
         help: "Create ordered lists, including empty ones. Reserve one column from (row, \
             column) and rowSpan rows (at least two). Position controls menu order only. \
             Set joinLeft (default false) to share the gap with the adjacent list to the left \
-            when both start on the same row and have equal rowSpan. \
+            when both start on the same row and have equal rowSpan. Joined lists must share \
+            the same parentBoxId or all be outside boxes. \
             Use returned IDs and paths.",
         batch: Batch {
             key: "lists",
             required: &["name", "color", "row", "column", "rowSpan"],
-            optional: &["position", "joinLeft"],
+            optional: &["position", "joinLeft", "parentBoxId"],
         },
         parse: |a| items(a).map(BoardCall::CreateLists),
     },
@@ -395,18 +402,18 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "create_boxes",
-        help: "Create empty boxes. Omit position to append. Use the returned boxId in \
-            create_issues or update_board, and path for links.",
+        help: "Create empty boxes. Set parentBoxId to nest under an existing box. Omit position \
+            to append. Use the returned boxId for membership and path for links.",
         batch: Batch {
             key: "boxes",
             required: &["name", "color"],
-            optional: &["position"],
+            optional: &["position", "parentBoxId"],
         },
         parse: |a| items(a).map(BoardCall::CreateBoxes),
     },
     Tool {
         name: "delete_boxes",
-        help: "Delete boxes and their incident edges. Keep the member issues and their other connections.",
+        help: "Delete boxes and their incident edges. Children move to the nearest remaining ancestor or the board root.",
         batch: Batch {
             key: "boxIds",
             required: &[],
@@ -448,13 +455,20 @@ const EDITS: &[Batch] = &[
         key: "lists",
         required: &["listId"],
         optional: &[
-            "name", "color", "position", "row", "column", "rowSpan", "joinLeft",
+            "name",
+            "color",
+            "position",
+            "row",
+            "column",
+            "rowSpan",
+            "joinLeft",
+            "parentBoxId",
         ],
     },
     Batch {
         key: "boxes",
         required: &["boxId"],
-        optional: &["name", "color", "position"],
+        optional: &["name", "color", "position", "parentBoxId"],
     },
     Batch {
         key: "labels",
@@ -484,12 +498,14 @@ pub(super) fn definitions() -> impl Iterator<Item = Value> {
         slot, omitted arrivals append. Swaps are allowed. Omitted fields stay \
         unchanged. Clear with description \"\", taskId or boxId null, labelIds []. \
         lists[].joinLeft toggles the left boundary and follows the list even without a matching neighbor. \
+        Set parentBoxId on boxes and lists to nest them, or null to detach. Avoid cycles. \
+        Joined lists must have the same direct parent after all changes. \
         Set labels[].sectionId to move a label, or null to uncategorize it. Moves append \
         unless position is given. Badges follow section order then label order, with \
         uncategorized labels last. Label section names must be unique after all edits. \
         For setEdges and removeEdges, use sourceNodeId and targetNodeId with the IDs of \
         two different issues, lists or boxes on this board. One edge per direction. \
-        Remove any direct edge between an issue and its destination list or box in the same edit.";
+        Remove edges in either direction between ancestors and descendants in the same edit.";
 
     READS
         .iter()
@@ -710,7 +726,10 @@ impl Batch {
     fn nullable(&self, field: &str) -> bool {
         matches!(
             (self.key, field),
-            ("links", "issueId") | ("issues", "taskId" | "boxId") | ("labels", "sectionId")
+            ("links", "issueId")
+                | ("issues", "taskId" | "boxId")
+                | ("labels", "sectionId")
+                | ("boxes" | "lists", "parentBoxId")
         )
     }
 
@@ -807,6 +826,27 @@ fn items<T: serde::de::DeserializeOwned>(values: &[Value]) -> Result<Vec<T>, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_lists_and_boxes_accept_a_nullable_parent_box() {
+        for (tool, key) in [
+            ("create_boxes", "boxes"),
+            ("create_lists", "lists"),
+            ("update_board", "boxes"),
+            ("update_board", "lists"),
+        ] {
+            let spec = definitions().find(|d| d["name"] == tool).unwrap();
+            let fields = &spec["inputSchema"]["properties"][key]["items"]["properties"];
+            assert_eq!(fields["parentBoxId"]["type"], json!(["string", "null"]));
+        }
+        for patch in [
+            json!({"lists":[{"listId":"l","parentBoxId":" "}]}),
+            json!({"boxes":[{"boxId":"b","parentBoxId":true}]}),
+            json!({"issues":[{"issueId":"i","parentBoxId":"b"}]}),
+        ] {
+            assert!(parse("update_board", &patch).unwrap().is_err());
+        }
+    }
 
     #[test]
     fn left_join_requires_a_boolean_when_supplied() {

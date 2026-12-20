@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  bounds, boxFrames, boxTitles, center, fit, pinchView, place, savedView, saveView,
+  bounds, boxFrames, boxLayers, boxTitles, center, fit, pinchView, place, savedView, saveView,
   selectedPreset, sliderPosition, sliderZoom, step,
 } from "./geometry.js";
 
@@ -38,13 +38,14 @@ test("frames follow measured members even far from the origin and ignore gaps", 
     { issueId: "c", boxId: "other" },
     { issueId: "closed", boxId: "empty" },
   ];
-  const frames = boxFrames(members, cards, 16);
+  const layers = ["review","other","empty"].map(boxId => ({ boxId }));
+  const frames = boxFrames(members, cards, 16, [], new Map(), layers);
   assert.deepEqual(frames.get("review"), { x: -1212, y: -400, width: 904, height: 232 });
   assert.deepEqual(frames.get("other"), { x: -876, y: -400, width: 232, height: 292 });
   assert.equal(frames.size, 2);
-  const enlarged = boxFrames([{ issueId: "a", boxId: "review" }], cards, 20);
+  const enlarged = boxFrames([{ issueId: "a", boxId: "review" }], cards, 20, [], new Map(), layers);
   assert.deepEqual(enlarged.get("review"), { x: -1215, y: -410, width: 238, height: 175 });
-  assert.equal(boxFrames([{ issueId: "a", boxId: null }], cards, 16).size, 0);
+  assert.equal(boxFrames([{ issueId: "a", boxId: null }], cards, 16, [], new Map(), layers).size, 0);
   assert.equal(cards.get("a").x, -1200);
 });
 
@@ -261,12 +262,12 @@ test("facing outlines reserve space before routing and keep whole rows and colum
     { ...card("d", 1, 1, 120), boxId: "qa" },
     card("end", 1, 2, 120),
   ];
-  const { boxes } = place(items);
+  const layers = ["web","release","qa"].map(boxId => ({ boxId }));
+  const { boxes, frames } = place(items, [], 16, layers);
   assert.equal(boxes.get("start").x, -260);
   assert.equal(boxes.get("b").x, 248);
   assert.equal(boxes.get("c").x, 520);
   assert.deepEqual(boxes.get("end"), {x: 520, y: 212, width: 208, height: 120});
-  const frames = boxFrames(items, boxes, 16);
   const web = frames.get("web");
   assert.equal(frames.get("release").x - web.x - web.width, 40);
   assert.equal(frames.get("qa").y - web.y - web.height, 40);
@@ -277,4 +278,64 @@ test("vertical spacing uses only the final list row and scales the frame padding
   const { listObstacles: [a, b] } = place([], lists, 20);
   assert.equal(b.y - a.y - a.height, 40);
   assert.equal(a.height, 345);
+});
+
+test("visible boxes count issues through lists without counting the list itself", () => {
+  const boxes = [
+    { boxId: "child", parentBoxId: "parent" },
+    { boxId: "empty", parentBoxId: "parent" },
+    { boxId: "parent" },
+  ];
+  const lists = [{ listId: "l", parentBoxId: "child", row: 0, column: 0, rowSpan: 2 }];
+  const { counts, order } = boxLayers({ boxes, lists, issues: [] });
+  assert.deepEqual(Object.fromEntries(counts), { child: 0, parent: 0 });
+  const issues = [{ listId: "l" }, { boxId: "child" }, { boxId: "parent" }];
+  assert.deepEqual(Object.fromEntries(boxLayers({ boxes, lists, issues }).counts), { child: 2, parent: 3 });
+  const layout = place([], lists, 16, order);
+  assert.equal(layout.frames.size, 2);
+  assert.deepEqual(layout.frames.get("parent"), { x: -36, y: -120, width: 280, height: 436 });
+  assert.equal(boxLayers({ boxes, lists: [], issues: [] }).counts.size, 0);
+});
+
+test("joined runs keep their seams and share one gap with a nested sibling", () => {
+  const layers = ["root", "a", "b"].map((boxId) => ({ boxId, parentBoxId: boxId === "root" ? null : "root" }));
+  const lists = [-2, -1, 0].map((column) => ({
+    listId: String(column), row: 0, column, joinLeft: true, rowSpan: 2, parentBoxId: "a",
+  }));
+  const cards = [{ ...card("side", 0, 1, 218), boxId: "b" }, card("outside", 0, 2, 60)];
+  const layout = place(cards, lists, 16, layers);
+  const a = layout.frames.get("a"), b = layout.frames.get("b"), root = layout.frames.get("root");
+  assert.equal(b.x - a.x - a.width, 40);
+  assert.equal(root.x, a.x - 12);
+  assert.equal(layout.boxes.get("outside").x - root.x - root.width, 40);
+  assert.equal(layout.listObstacles.length, 1);
+  assert.equal(layout.lists.get("0").x + layout.lists.get("0").width, a.x + a.width - 12);
+});
+
+test("deep titles use the available empty row before pushing the next boundary", () => {
+  const layers = Array.from({ length: 9 }, (_, i) => ({ boxId: String(i), parentBoxId: i ? String(i - 1) : null }));
+  const above = card("above", -2, 0, 57);
+  const below = { ...card("below", 0, 0, 128), boxId: "8" };
+  const far = card("far", 0, 100000, 196);
+  const { frames, boxes } = place([above, below, far], [], 16, layers);
+  assert.equal(frames.get("0").y - boxes.get("above").y - 57, 40);
+  assert.equal(boxes.get("far").x, 24800000);
+  assert.equal(frames.get("8").y, -40);
+  assert.equal(frames.get("0").y, -360);
+});
+
+test("a deeper branch can set its parent's top edge from a later row", () => {
+  const layers = Array.from({ length: 9 }, (_, i) => ({
+    boxId: String(i), parentBoxId: i ? String(i - 1) : null,
+  }));
+  const cards = [
+    card("above", -1, 0, 90),
+    { ...card("first", 0, 0, 120), boxId: "0" },
+    { ...card("deep", 1, 1, 120), boxId: "8" },
+  ];
+  const { frames, boxes } = place(cards, [], 16, layers);
+  assert.equal(frames.get("0").y - boxes.get("above").y - 90, 40);
+  assert.equal(boxes.get("deep").y - boxes.get("first").y, 160);
+  const first = boxes.get("first");
+  assert.equal(frames.get("1").x - first.x - first.width, 40);
 });

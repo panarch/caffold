@@ -140,6 +140,7 @@ export function getScheduleRuns(
 }
 
 export interface BoardBox {
+  parentBoxId: string | null;
   boxId: string;
   name: string;
   color: string;
@@ -162,6 +163,7 @@ export interface BoardLabel {
 }
 
 export interface BoardList {
+  parentBoxId: string | null;
   listId: string;
   name: string;
   color: string;

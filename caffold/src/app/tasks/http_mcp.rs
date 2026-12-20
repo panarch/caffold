@@ -2863,6 +2863,7 @@ mod tests {
                 t.insert_bot("bot", "pm")?;
                 let lists = [("queue", 0, 7, false), ("later", 1, 8, true)].map(
                     |(id, column, position, join_left)| BotList {
+                        parent_box_id: None,
                         list_id: id.into(),
                         bot_id: "bot".into(),
                         name: id.into(),
@@ -2979,6 +2980,39 @@ mod tests {
         assert_eq!(selected["edges"], json!([pair]));
         assert_eq!(selected["neighbors"], json!([]));
 
+        let groups = call(
+            6,
+            "create_boxes",
+            json!({"boxes":[
+                {"name":"Release","color":"blue"},{"name":"QA","color":"red"}
+            ]}),
+        )
+        .await;
+        let outer = &groups["boxes"][0]["boxId"];
+        let inner = &groups["boxes"][1]["boxId"];
+        for stream in [&mut live, &mut other] {
+            assert_eq!(
+                stream.next().await.unwrap()["payload"]["boxes"],
+                groups["boxes"]
+            );
+        }
+        let edits = json!({
+            "boxes":[{"boxId":inner,"parentBoxId":outer}],
+            "lists":[{"listId":"queue","parentBoxId":inner},{"listId":"later","parentBoxId":inner}]
+        });
+        let updated = call(7, "update_board", edits).await;
+        assert_eq!(&updated["lists"][0]["parentBoxId"], inner);
+        assert_eq!(&updated["boxes"][0]["parentBoxId"], outer);
+
+        let nested = call(8, "get_issues", json!({"issueIds":["a"]})).await;
+        for stream in [&mut live, &mut other] {
+            let update = stream.next().await.unwrap();
+            assert_eq!(update["type"], "bot-board-snapshot");
+            assert_eq!(update["payload"]["lists"], updated["lists"]);
+            assert_eq!(update["payload"]["boxes"], nested["boxes"]);
+            assert_eq!(update["payload"]["issues"], *issues);
+        }
+
         let web = router(state);
         for issue in issues.as_array().unwrap() {
             let id = issue["issueId"].as_str().unwrap();
@@ -2990,12 +3024,14 @@ mod tests {
 
             assert_eq!(body["issues"][0]["issueId"], id);
             assert_eq!(body["issues"][0]["listPosition"], issue["listPosition"]);
+            assert_eq!(body["lists"], nested["lists"]);
+            assert_eq!(body["boxes"], nested["boxes"]);
             if id == "d" {
                 assert_eq!(body["edges"], selected["edges"]);
             }
         }
 
-        call(6, "close_issues", json!({"issueIds":["d"]})).await;
+        call(9, "close_issues", json!({"issueIds":["d"]})).await;
         let closed = live.next().await.unwrap();
         assert!(
             !closed["payload"]["edges"]
@@ -3003,12 +3039,12 @@ mod tests {
                 .unwrap()
                 .contains(&pair)
         );
-        call(7, "update_board", json!({"removeEdges":[pair]})).await;
+        call(10, "update_board", json!({"removeEdges":[pair]})).await;
         assert_eq!(live.next().await.unwrap()["type"], "bot-board-invalidated");
         let mut again = Box::pin(source.bot_board("bot".into()));
         assert_eq!(again.next().await.unwrap()["payload"], closed["payload"]);
         assert_eq!(
-            call(8, "get_issues", json!({"issueIds":["d"]})).await["edges"],
+            call(11, "get_issues", json!({"issueIds":["d"]})).await["edges"],
             json!([])
         );
     }

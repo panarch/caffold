@@ -1324,7 +1324,7 @@ open views without submitting prompts.
 | `create_lists`, `delete_lists` | Each list needs a name, palette color, top-left cell and `rowSpan` of at least two. Delete empty lists by `listIds`. |
 | `create_labels`, `delete_labels` | Supply names, palette colors and optional `sectionId` and `position`. Deleting by `labelIds` clears assignments on issues. |
 | `create_label_sections`, `delete_label_sections` | Send `labelSections` with a name and optional `position` for each. The result gives the new `sectionId` values in request order. Delete by `sectionIds`. |
-| `create_boxes`, `delete_boxes` | Supply names and palette colors. Deleting by `boxIds` releases the cards. |
+| `create_boxes`, `delete_boxes` | Supply names and palette colors. Deleting by `boxIds` moves each surviving child to its nearest remaining ancestor, or to the board root. |
 | `update_board` | Send one or more of `issues`, `lists`, `boxes`, `labels`, `labelSections`, `setEdges` and `removeEdges`. Identify each object by its ID and each directed edge by `sourceNodeId` and `targetNodeId`. |
 | `set_schedule_issue_links` | `links` pairing a remaining `scheduleId` with an `issueId` or null. |
 
@@ -1334,11 +1334,19 @@ downward and columns to the right. Each list reserves one column across
 its rows even when empty. A card and a list can swap locations in a single
 `update_board` call. Boxes can overlap.
 
+A card uses `boxId` for its direct box. A list or box uses `parentBoxId`
+on creation, on reads and in `update_board`. Choose an existing box on this
+board, omit the field to keep the current parent, or pass null to detach.
+A new object defaults to the board root. A box cannot contain itself, even
+through other boxes. Visual overlap does not change membership.
+
 A list's `joinLeft` flag lets it share the gap with the list one column
 to its left when their starting rows and `rowSpan` match. `create_lists`
 defaults it to false. Omitting it in `update_board` preserves it. The flag
 moves with the list, so a different neighbor can match later. Board reads
-return the stored preference even when the boundary is open.
+return the stored preference even when the boundary is open. Joined lists
+must have the same direct parent, including when a move or resize restores
+a join. Move the whole run or break the affected joins in the same call.
 
 Moving into a list releases the cell and box. `listPosition` reserves a
 distinct zero-based slot in the final list. Other members retain relative
@@ -1367,9 +1375,10 @@ For content edits, omitted fields stay unchanged. Clear a description with
 Use `setEdges` to add a directed pair and `removeEdges` to remove an
 existing one. Both accept only the two endpoint IDs. Use the original
 issue, list or box IDs from this board. Each direction can occur once.
-The endpoints must differ. An issue cannot connect directly to its own
-list or box in either direction. Remove both directions if present when
-moving into that container, in the same `update_board` call. Reopening
+The endpoints must differ. No connection may link an ancestor and a
+descendant in either direction. Moving a box also checks the connections of
+its contents, including issues in lists. Remove any conflicting directions
+in the same `update_board` call. Reopening
 an issue checks its new placement against retained connections. Deleting
 an object removes its incoming and outgoing edges.
 

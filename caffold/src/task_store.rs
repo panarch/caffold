@@ -327,10 +327,22 @@ impl TaskStoreTables<'_> {
         }
     }
 
-    pub(crate) fn clear_issue_box(&mut self, id: &str) -> Result<()> {
+    pub(crate) fn set_node_box(&mut self, id: &str, parent: Option<&str>) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_issue::clear_box(glue, id),
-            Self::Redb(glue) => bot_issue::clear_box(glue, id),
+            Self::Memory(glue) => bot_node::set_box(glue, id, parent),
+            Self::Redb(glue) => bot_node::set_box(glue, id, parent),
+        }
+    }
+
+    pub(crate) fn move_box_children(
+        &mut self,
+        bot: &str,
+        from: &str,
+        to: Option<&str>,
+    ) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_node::move_children(glue, bot, from, to),
+            Self::Redb(glue) => bot_node::move_children(glue, bot, from, to),
         }
     }
 

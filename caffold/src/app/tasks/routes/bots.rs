@@ -588,6 +588,7 @@ mod tests {
                 board::insert_boxes(
                     t,
                     &[BotBox {
+                        parent_box_id: None,
                         box_id: "b".into(),
                         bot_id: bot_id.clone(),
                         name: "Review".into(),
@@ -604,6 +605,7 @@ mod tests {
                 board::insert_lists(
                     t,
                     &[BotList {
+                        parent_box_id: None,
                         list_id: "l".into(),
                         bot_id: bot_id.clone(),
                         name: "QA".into(),

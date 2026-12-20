@@ -62,6 +62,9 @@ export class CaffoldBoardTools extends CaffoldElement {
   ];
 
   @property({ attribute: false }) accessor botId = "";
+  @property({ attribute: false }) accessor boxCounts:
+    | ReadonlyMap<string, number>
+    | undefined = undefined;
   @property({ attribute: false }) accessor data: BotBoard | null = null;
   @property({ attribute: false }) accessor minimap: boolean | null = null;
   @property({ attribute: false }) accessor zoom = 1;
@@ -417,25 +420,21 @@ export class CaffoldBoardTools extends CaffoldElement {
 
   private boxList(data: BotBoard) {
     if (!data.boxes.length) return html`<p>${message(copy.noneBoxes)}</p>`;
-    const counts = new Map<string, number>();
-    for (const { boxId } of data.issues) {
-      if (boxId) counts.set(boxId, (counts.get(boxId) ?? 0) + 1);
-    }
     return repeat(
       data.boxes,
       (b) => b.boxId,
-      (b) => this.boxRow(b, counts.get(b.boxId) ?? 0),
+      (b) => this.boxRow(b, this.boxCounts?.get(b.boxId)),
     );
   }
 
-  private boxRow(box: BoardBox, count: number) {
+  private boxRow(box: BoardBox, count: number | undefined) {
     const { boxId, name } = box;
     const content = html`
       <span class="ink" style=${boxColor(box.color)}>${inlineIcon("Group", "", "icon")}</span>
       <bdi>${name}</bdi>
     `;
 
-    if (!count) {
+    if (count === undefined) {
       return html`
         <div class="box-row empty-box" ${drawn(this.boxRows.of(boxId))}>
           ${content}<span>${message(copy.emptyBox)}</span>
