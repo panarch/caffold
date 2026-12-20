@@ -263,7 +263,9 @@ test("facing outlines reserve space before routing and keep whole rows and colum
     card("end", 1, 2, 120),
   ];
   const layers = ["web","release","qa"].map(boxId => ({ boxId }));
-  const { boxes, frames } = place(items, [], 16, layers);
+  const { boxes, frames } = place(items, [], 16, layers, [
+    { sourceNodeId: "a", targetNodeId: "b" },
+  ]);
   assert.equal(boxes.get("start").x, -260);
   assert.equal(boxes.get("b").x, 248);
   assert.equal(boxes.get("c").x, 520);
@@ -271,6 +273,85 @@ test("facing outlines reserve space before routing and keep whole rows and colum
   const web = frames.get("web");
   assert.equal(frames.get("release").x - web.x - web.width, 40);
   assert.equal(frames.get("qa").y - web.y - web.height, 40);
+});
+
+test("independent checks share their original center without changing other rows or their parent grid", () => {
+  const layers = [{ boxId: "weekly" }, { boxId: "checks", parentBoxId: "weekly" }];
+  const checks = Array.from({ length: 7 }, (_, i) => ({
+    ...card(String(i), -1, i - 3, 80 + i),
+    boxId: "checks",
+  }));
+  const cards = [
+    { ...card("request", -2, 0, 70), boxId: "weekly" },
+    ...checks.toReversed(),
+    { ...card("report", 0, 0, 90), boxId: "weekly" },
+    card("neighbor", 1, -3, 120),
+  ];
+  const edges = checks.flatMap(({ issueId }) => [
+    { sourceNodeId: "request", targetNodeId: issueId },
+    { sourceNodeId: issueId, targetNodeId: "report" },
+  ]);
+
+  const open = place(cards, [], 20, layers, edges);
+  const linked = place(cards, [], 20, layers, [
+    ...edges,
+    { sourceNodeId: "6", targetNodeId: "0" },
+  ]);
+
+  for (const id of ["request", "report", "neighbor"])
+    assert.deepEqual(open.boxes.get(id), linked.boxes.get(id));
+  assert.equal(linked.boxes.get("0").x, linked.boxes.get("neighbor").x);
+  assert.deepEqual(open.origin, linked.origin);
+
+  for (const { issueId, column } of checks) {
+    assert.deepEqual(open.boxes.get(issueId), {
+      ...linked.boxes.get(issueId),
+      x: column * (208 + 12),
+    });
+    assert.equal(linked.boxes.get(issueId).x, column * (208 + 40));
+  }
+
+  const inner = open.frames.get("checks");
+  assert.equal(inner.width, 7 * 208 + 6 * 12 + 2 * 15);
+  assert.equal(open.frames.get("weekly").width, inner.width + 2 * 15);
+});
+
+test("a column centers measured borders even when the next column stretches a row", () => {
+  const cards = [
+    { ...card("bottom", 1, 0, 86), boxId: "resume" },
+    { ...card("top", 0, 0, 133), boxId: "resume" },
+    card("side", 0, 1, 200),
+    card("below", 1, 1, 74),
+  ];
+  const { boxes, frames } = place(cards, [], 16, [{ boxId: "resume" }]);
+  const top = boxes.get("top");
+  const bottom = boxes.get("bottom");
+
+  assert.equal(boxes.get("below").y, 240);
+  assert.equal(top.y + bottom.y + bottom.height, 240 + 86);
+  assert.equal(bottom.y - top.y - top.height, 12);
+  assert.equal(frames.get("resume").y, top.y - 40);
+  assert.equal(frames.get("resume").height, 40 + 133 + 12 + 86 + 12);
+});
+
+test("a gap, second row, empty list or hidden child keeps the whole box on the grid", () => {
+  const pair = ["a", "b"].map((id, i) => ({ ...card(id, 0, i, 70), boxId: "group" }));
+  const group = { boxId: "group" };
+  const child = { boxId: "empty", parentBoxId: "group" };
+  const list = { listId: "queue", column: 3, row: 0, rowSpan: 2, parentBoxId: "group" };
+
+  const single = place(pair.slice(0, 1), [], 16, [group]);
+  assert.equal(single.boxes.get("a").x, 0);
+
+  for (const layout of [
+    place([...pair, { ...pair[1], issueId: "c", column: 3 }], [], 16, [group]),
+    place([...pair, { ...pair[1], issueId: "c", row: 1 }], [], 16, [group]),
+    place(pair, [list], 16, [group]),
+    place(pair, [], 16, [group, child]),
+  ]) {
+    assert.equal(layout.boxes.get("a").x, 0);
+    assert.equal(layout.boxes.get("b").x, 248);
+  }
 });
 
 test("vertical spacing uses only the final list row and scales the frame padding", () => {

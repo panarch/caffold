@@ -86,6 +86,7 @@ export function place(
   lists: ListCell[] = [],
   unit = 16,
   layers: readonly BoardBox[] = [],
+  edges: BotBoard["edges"] = [],
 ) {
   const width = cards[0]?.width ?? 208;
   const side = unit * 0.75;
@@ -167,8 +168,72 @@ export function place(
     }
   }
 
+  // Keep the occupied cells and all other rows and columns on the original grid.
+  compactIssues(cards, boxes, lists, layers, edges);
   const frames = boxFrames(cards, boxes, unit, lists, listRuns, layers);
   return { boxes, origin, lists: listsById, listObstacles, listRuns, frames };
+}
+
+const issueGap = 12;
+
+function compactIssues(
+  cards: Cell[],
+  boxes: ReadonlyMap<string, Box>,
+  lists: ListCell[],
+  layers: readonly BoardBox[],
+  edges: BotBoard["edges"],
+) {
+  type Member = { row: number; column: number; rect: Box };
+  const groups = new Map<string, Member[]>();
+  const parents = new Map<string, string>();
+
+  for (const { issueId, boxId, row, column } of cards) {
+    if (!boxId) continue;
+    const rect = boxes.get(issueId);
+    if (!rect) continue;
+
+    parents.set(issueId, boxId);
+    const group = groups.get(boxId);
+    const member = { row, column, rect };
+    if (group) group.push(member);
+    else groups.set(boxId, [member]);
+  }
+
+  // Even an empty list or a hidden child box rules out its direct parent.
+  for (const { parentBoxId } of lists)
+    if (parentBoxId) groups.delete(parentBoxId);
+  for (const { parentBoxId } of layers)
+    if (parentBoxId) groups.delete(parentBoxId);
+  for (const { sourceNodeId, targetNodeId } of edges) {
+    const parent = parents.get(sourceNodeId);
+    if (parent && parent === parents.get(targetNodeId)) groups.delete(parent);
+  }
+
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => a.row - b.row || a.column - b.column);
+    const first = group[0];
+    const last = group[group.length - 1];
+    const horizontal = group.every(
+      (m, i) => m.row === first.row && m.column === first.column + i,
+    );
+    const vertical = group.every(
+      (m, i) => m.column === first.column && m.row === first.row + i,
+    );
+    if (!horizontal && !vertical) continue;
+
+    const axis = horizontal ? "x" : "y";
+    const size = horizontal ? "width" : "height";
+    const span = last.rect[axis] + last.rect[size] - first.rect[axis];
+    const length = group.reduce((sum, m) => sum + m.rect[size], 0);
+    const gaps = issueGap * (group.length - 1);
+
+    let start = first.rect[axis] + (span - length - gaps) / 2;
+    for (const { rect } of group) {
+      rect[axis] = start;
+      start += rect[size] + issueGap;
+    }
+  }
 }
 
 const clearance = 40;

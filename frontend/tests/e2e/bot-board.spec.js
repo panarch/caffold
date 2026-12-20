@@ -3562,11 +3562,12 @@ test(
     const data = {
       ...graph,
       boxes: [box],
+      // Leave a column open so only the title can deflect the vertical wires.
       issues: [
         titleCard("s0", "시연과 문서의 기준 버전 정하기", -1, 0),
-        titleCard("s1", "릴리스 노트 정리", -1, 1),
+        titleCard("s1", "릴리스 노트 정리", -1, 2),
         titleCard("m0", "웹사이트 12개 언어 · 본문과 예시 화면 번역", 0, 0, "i18n"),
-        titleCard("m1", "두 저장소의 미리보기와 배포 연결하기", 0, 1, "i18n"),
+        titleCard("m1", "두 저장소의 미리보기와 배포 연결하기", 0, 2, "i18n"),
       ],
       edges: [["s0", "m0"], ["s1", "m1"]].map(titleEdge),
     };
@@ -4406,6 +4407,60 @@ function hitsBorder(wire, [selector, end]) {
   const dy = Math.min(point.y - target.top, target.bottom - point.y);
   return Math.abs(Math.min(dx, dy)) < 1;
 }
+
+test(
+  "one internal connection restores grid spacing across a row of parallel checks",
+  { tag: "@server-changes" },
+  async ({ page }) => {
+    const checks = Array.from({ length: 7 }, (_, i) =>
+      titleCard(`i${i}`, `점검 ${i + 1}`, 0, i - 3, "review"),
+    );
+    const data = {
+      ...graph,
+      boxes: [boxes[0], { ...boxes[1], parentBoxId: "build" }],
+      issues: [
+        titleCard("request", "점검 요청", -1, 0, "build"),
+        ...checks,
+        titleCard("summary", "회신 정리", 1, 0, "build"),
+      ],
+      edges: checks.flatMap(({ issueId }) => [
+        titleEdge(["request", issueId]),
+        titleEdge([issueId, "summary"]),
+      ]),
+    };
+    const board = await visit(page, data);
+    const wires = board.locator(".wire");
+    await expect(wires).toHaveCount(14);
+    await fitFlow(page, board);
+
+    const gaps = () =>
+      board.locator('.card[data-issue^="i"]').evaluateAll((cards) => {
+        const rects = cards.map((card) => card.getBoundingClientRect());
+        const zoom = rects[0].width / cards[0].offsetWidth;
+        return rects.slice(1).map((r, i) => Math.round((r.left - rects[i].right) / zoom));
+      });
+    await expect.poll(gaps).toEqual(Array(6).fill(12));
+    await publish(page, { ...data, edges: [...data.edges, titleEdge(["i1", "i2"])] });
+    await expect(wires).toHaveCount(15);
+    await expect.poll(gaps).toEqual(Array(6).fill(40));
+    await publish(page, data);
+    await expect(wires).toHaveCount(14);
+    await expect.poll(gaps).toEqual(Array(6).fill(12));
+
+    for (const [i, check] of checks.entries()) {
+      const selector = `[data-issue="${check.issueId}"]`;
+      const incoming = wires.nth(2 * i);
+      const outgoing = wires.nth(2 * i + 1);
+      await expect.poll(() => incoming.evaluate(hitsBorder, [selector, true])).toBe(true);
+      await expect.poll(() => outgoing.evaluate(hitsBorder, [selector, false])).toBe(true);
+    }
+
+    const detailRequest = page.waitForRequest("**/api/bots/*/issues/i0");
+    await board.locator('[data-issue="i0"]').click();
+    await detailRequest;
+    await expect(board.getByRole("dialog")).toBeVisible();
+  },
+);
 
 test(
   "a box and its only card reach separate points on the next box",
