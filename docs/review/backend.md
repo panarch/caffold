@@ -211,6 +211,17 @@ snapshots and transitions below the supported start version are not kept.
   adapting mechanically to a compiler or dependency API change.
 - Shared transaction, reporting, and temporary-file lifecycle helpers may be
   reused because they do not define a schema or data-conversion contract.
+- With GlueSQL 0.21.0 (`gluesql-redb-storage` 0.21.0) and redb 2.6.3 in
+  `Cargo.lock`, redb can skip checksum finalization if a transaction writes
+  rows and renames the same table ([redb #1126](https://github.com/cberner/redb/pull/1126)).
+  Commit the copied rows before renaming the table, as in v29 to v30. This
+  intermediate commit stays private because only the validated staged copy
+  replaces the original. When Caffold changes GlueSQL or redb, recheck the
+  locked versions and retest the single-transaction sequence. Update the
+  affected versions or remove the restriction once the fix is verified.
+  For regression checks, migrate enough synthetic rows to span multiple
+  pages, close the temporary database cleanly, and require the locked redb's
+  `check_integrity()` to return `Ok(true)`.
 - A transition reads and writes only the store it is given. It does not start,
   ask, or wait on an agent, app-server, runner, network service, or any file
   outside the store. A value an agent would decide is derived from the store's
