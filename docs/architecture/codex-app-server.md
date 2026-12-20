@@ -838,6 +838,12 @@ to closed issues. Only the label assignment on each connection is
 discarded. Labels, issue assignments and external references retain
 their IDs. The version record and table changes commit together.
 
+Schema v30 moves `bot_issues.box_id` to `bot_nodes.box_id`. The staged
+upgrade copies each issue's stored value, including references to missing
+boxes. Lists and boxes start with no parent. A list member keeps only its
+`list_id` and inherits the list's box. The editor checks new relationships
+when processing changes. Startup does not reinterpret existing boards.
+
 While the store is being prepared, the HTTP server answers `GET /api/task-store/status`
 and the migration retry, and refuses every other request the Tasks app serves,
 agent status included, with 503 `task_store_migration_pending`, or

@@ -53,6 +53,7 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
         }
         BoardCall::Update(batch) => update(t, bot, batch),
         BoardCall::CreateLists(batch) => {
+            let boxes = t.bot_boxes(bot)?;
             let mut last = t.bot_lists(bot)?.last().map(|l| l.position);
             let mut rows = Vec::new();
 
@@ -66,6 +67,7 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
                 };
                 last = Some(last.map_or(position, |n| n.max(position)));
                 rows.push(BotList {
+                    parent_box_id: edited_box(i, &boxes, None, Some(item.parent_box_id))?,
                     list_id: new_id(),
                     bot_id: bot.into(),
                     name: item.name,
@@ -222,7 +224,8 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
             Ok(json!({"deleted":ids}))
         }
         BoardCall::CreateBoxes(batch) => {
-            let mut last = t.bot_boxes(bot)?.last().map(|b| b.position);
+            let boxes = t.bot_boxes(bot)?;
+            let mut last = boxes.last().map(|b| b.position);
             let mut rows = Vec::new();
             for (i, item) in batch.into_iter().enumerate() {
                 let position = match item.position {
@@ -234,6 +237,7 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
                 };
                 last = Some(last.map_or(position, |p| p.max(position)));
                 rows.push(BotBox {
+                    parent_box_id: edited_box(i, &boxes, None, Some(item.parent_box_id))?,
                     box_id: new_id(),
                     bot_id: bot.into(),
                     name: item.name,
@@ -246,15 +250,22 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
         }
         BoardCall::DeleteBoxes(ids) => {
             let boxes = t.bot_boxes(bot)?;
+            let mut removed = HashMap::new();
             for (i, id) in ids.iter().enumerate() {
-                owned_box(&boxes, i, id)?;
+                let row = owned_box(&boxes, i, id)?;
+                removed.insert(id.as_str(), row.parent_box_id.as_deref());
             }
-            for id in &ids {
-                t.clear_issue_box(id)?;
-                t.delete_box(id)?;
-            }
+
             t.remove_node_edges(&ids)?;
             t.remove_nodes(&ids)?;
+            for id in &ids {
+                let mut parent = removed[id.as_str()];
+                while let Some(next) = parent.and_then(|p| removed.get(p)) {
+                    parent = *next;
+                }
+                t.move_box_children(bot, id, parent)?;
+                t.delete_box(id)?;
+            }
             Ok(json!({"deleted":ids}))
         }
         BoardCall::Link(links) => {
@@ -301,6 +312,8 @@ fn update(t: &mut TaskStoreTables<'_>, bot: &str, batch: BoardUpdate) -> Result<
         if let Some(v) = item.position {
             row.position = v;
         }
+        row.parent_box_id = edited_box(i, &boxes, row.parent_box_id, item.parent_box_id)
+            .map_err(in_batch("boxes"))?;
         edited_boxes.push(row);
     }
 
@@ -331,6 +344,8 @@ fn update(t: &mut TaskStoreTables<'_>, bot: &str, batch: BoardUpdate) -> Result<
             item.column.unwrap_or(row.bounds.column()),
             item.row_span.unwrap_or(row.bounds.row_span()),
         )?;
+        row.parent_box_id = edited_box(i, &boxes, row.parent_box_id, item.parent_box_id)
+            .map_err(in_batch("lists"))?;
         edited_lists.push(row);
     }
 
@@ -369,7 +384,19 @@ fn update(t: &mut TaskStoreTables<'_>, bot: &str, batch: BoardUpdate) -> Result<
     let open = t.open_issues(bot)?;
     let resolved = placement::resolve(&open, rows, &lists, &edited_lists)?;
     let edges = connections(t, bot, batch.set_edges, batch.remove_edges)?;
-    check_membership(t, &open, &resolved.issues, &edges)?;
+    if !edited_boxes.is_empty()
+        || !edited_lists.is_empty()
+        || !resolved.issues.is_empty()
+        || !edges.set.is_empty()
+    {
+        check_membership(
+            t,
+            boxes.iter().chain(&edited_boxes),
+            lists.iter().chain(&edited_lists),
+            open.iter().chain(&resolved.issues),
+            &edges,
+        )?;
+    }
 
     // All categories have passed validation. The enclosing transaction owns rollback.
     for row in &edited_labels {
@@ -379,9 +406,11 @@ fn update(t: &mut TaskStoreTables<'_>, bot: &str, batch: BoardUpdate) -> Result<
         t.update_label_section(row)?;
     }
     for row in &edited_boxes {
+        t.set_node_box(&row.box_id, row.parent_box_id.as_deref())?;
         t.update_box(row)?;
     }
     for row in &edited_lists {
+        t.set_node_box(&row.list_id, row.parent_box_id.as_deref())?;
         t.update_list(row)?;
     }
 
@@ -524,8 +553,9 @@ fn reopen(t: &mut TaskStoreTables<'_>, bot: &str, batch: Vec<ReopenIssue>) -> Re
         })?);
     }
 
-    let resolved = placement::resolve(&t.open_issues(bot)?, rows, &t.bot_lists(bot)?, &[])?;
-    check_membership(t, &[], &resolved.issues, &EdgeChanges::default())?;
+    let lists = t.bot_lists(bot)?;
+    let resolved = placement::resolve(&t.open_issues(bot)?, rows, &lists, &[])?;
+    check_membership(t, &boxes, &lists, &resolved.issues, &EdgeChanges::default())?;
     let rows = apply_shifts(t, resolved)?;
     save(t, &rows)
 }
@@ -706,30 +736,44 @@ fn connections(
     Ok(changes)
 }
 
-// Membership is exclusive in both directions. Evaluate the final placement
-// before shifting even a single list member.
-fn check_membership(
+// Later rows replace earlier rows, so an exchange can reverse a parent
+// relationship without introducing a temporary cycle.
+fn check_membership<'a>(
     t: &mut TaskStoreTables<'_>,
-    open: &[BotIssue],
-    changes: &[BotIssue],
+    boxes: impl IntoIterator<Item = &'a BotBox>,
+    lists: impl IntoIterator<Item = &'a BotList>,
+    issues: impl IntoIterator<Item = &'a BotIssue>,
     edges: &EdgeChanges,
 ) -> Result<()> {
-    if changes.is_empty() && edges.set.is_empty() {
-        return Ok(());
+    let mut parents = boxes
+        .into_iter()
+        .map(|b| (b.box_id.as_str(), b.parent_box_id.as_deref()))
+        .collect::<HashMap<_, _>>();
+    check_box_cycles(&parents)?;
+    let boxes = parents.keys().copied().collect::<HashSet<_>>();
+
+    for list in lists {
+        parents.insert(&list.list_id, list.parent_box_id.as_deref());
+    }
+    for issue in issues {
+        let parent = match &issue.placement {
+            IssuePlacement::Card { box_id, .. } => {
+                box_id.as_deref().filter(|id| boxes.contains(id))
+            }
+            IssuePlacement::List { list_id, .. } => Some(list_id.as_str()),
+            IssuePlacement::Closed { .. } => None,
+        };
+        parents.insert(&issue.issue_id, parent);
     }
 
-    let members = changes
-        .iter()
-        .filter(|r| container(r).is_some())
-        .map(|r| r.issue_id.clone())
+    // A moved box can turn an unchanged list member into a descendant.
+    // Any conflicting edge must touch at least one container.
+    let containers = parents.values().filter_map(|p| *p).collect::<HashSet<_>>();
+    let ids = containers
+        .into_iter()
+        .map(str::to_owned)
         .collect::<Vec<_>>();
-    let stored = t.node_edges(&members)?;
-    let containers = open
-        .iter()
-        .chain(changes)
-        .map(|r| (r.issue_id.as_str(), container(r)))
-        .collect::<HashMap<_, _>>();
-
+    let stored = t.node_edges(&ids)?;
     for edge in stored
         .iter()
         .filter(|e| !edges.remove.contains(e))
@@ -737,9 +781,7 @@ fn check_membership(
     {
         let from = &edge.source_node_id;
         let to = &edge.target_node_id;
-        if containers.get(from.as_str()) == Some(&Some(to.as_str()))
-            || containers.get(to.as_str()) == Some(&Some(from.as_str()))
-        {
+        if contains(&parents, from, to) || contains(&parents, to, from) {
             return Err(TaskStoreError::BoardInput(format!(
                 "Connection {from} -> {to} conflicts with membership. Remove it or choose another placement."
             )));
@@ -748,12 +790,36 @@ fn check_membership(
     Ok(())
 }
 
-fn container(issue: &BotIssue) -> Option<&str> {
-    match &issue.placement {
-        IssuePlacement::Card { box_id, .. } => box_id.as_deref(),
-        IssuePlacement::List { list_id, .. } => Some(list_id),
-        IssuePlacement::Closed { .. } => None,
+fn check_box_cycles(parents: &HashMap<&str, Option<&str>>) -> Result<()> {
+    let mut checked = HashSet::new();
+    let mut path = HashSet::new();
+    for &start in parents.keys() {
+        let mut current = start;
+        while !checked.contains(current) {
+            if !path.insert(current) {
+                return Err(TaskStoreError::BoardInput(format!(
+                    "Box {current} cannot contain itself. Choose a parent outside its descendants."
+                )));
+            }
+            let Some(&Some(parent)) = parents.get(current) else {
+                break;
+            };
+            current = parent;
+        }
+        checked.extend(path.drain());
     }
+    Ok(())
+}
+
+fn contains(parents: &HashMap<&str, Option<&str>>, ancestor: &str, child: &str) -> bool {
+    let mut current = child;
+    while let Some(&Some(parent)) = parents.get(current) {
+        if parent == ancestor {
+            return true;
+        }
+        current = parent;
+    }
+    false
 }
 
 fn check_task(t: &mut TaskStoreTables<'_>, i: usize, task: &Option<String>) -> Result<()> {
@@ -836,6 +902,7 @@ fn label<'a>(labels: &'a [BotLabel], i: usize, id: &str) -> Result<&'a BotLabel>
 
 fn save(t: &mut TaskStoreTables<'_>, rows: &[BotIssue]) -> Result<Value> {
     for row in rows {
+        t.set_node_box(&row.issue_id, row.placement.box_id())?;
         t.update_issue(row)?;
     }
     Ok(changed(rows))

@@ -165,6 +165,8 @@ states. Directed pairs (`sourceNodeId`, `targetNodeId`) include every
 connection among these open issues, boxes and lists, even when the graph
 hides an endpoint or a connection inside a joined run. Renaming a label section or changing list membership,
 order or `joinLeft` updates the snapshot even when all cells stay put.
+Each box and list includes its direct `parentBoxId`. Changing only this
+field also produces a new snapshot.
 The existing [schedule channel](#current-schedules) supplies remaining
 schedules. Neither Task List nor the subscribed Tasks popover needs to be open.
 

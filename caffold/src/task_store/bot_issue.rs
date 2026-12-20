@@ -69,7 +69,6 @@ pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) 
         .add_column("column_index INTEGER NULL")
         .add_column("task_id TEXT NULL")
         .add_column("closed_at INTEGER NULL")
-        .add_column("box_id TEXT NULL")
         .add_column("list_id TEXT NULL")
         .add_column("list_position INTEGER NULL")
         .execute(glue)?;
@@ -93,7 +92,6 @@ pub(super) fn insert<S: GStore + GStoreMut + Planner>(
                     r.column_index.map_or_else(null, |n| value(Value::I64(n))),
                     r.task_id.map_or_else(null, text),
                     r.closed_at.map_or_else(null, |n| value(Value::I64(n))),
-                    r.box_id.map_or_else(null, text),
                     r.list_id.map_or_else(null, text),
                     r.list_position.map_or_else(null, |n| value(Value::I64(n))),
                 ]
@@ -139,7 +137,6 @@ pub(super) fn update<S: GStore + GStoreMut + Planner>(
             row.list_position
                 .map_or_else(null, |v| value(Value::I64(v))),
         )
-        .set("box_id", row.box_id.map_or_else(null, text))
         .set("title", text(row.title))
         .set("description", text(row.description))
         .set(
@@ -340,18 +337,6 @@ pub(super) fn page<S: GStore + GStoreMut + Planner>(
         .collect()
 }
 
-pub(super) fn clear_box<S: GStore + GStoreMut + Planner>(
-    glue: &mut Glue<S>,
-    id: &str,
-) -> Result<()> {
-    table(TABLE)
-        .update()
-        .filter(col("box_id").eq(text(id.to_owned())))
-        .set("box_id", null())
-        .execute(glue)?;
-    Ok(())
-}
-
 pub(super) fn clear_task<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
     task: &str,
@@ -492,7 +477,7 @@ mod tests {
         let mut glue = Glue::new(MemoryStorage::default());
         create_table(&mut glue).unwrap();
         crate::task_store::bot_node::create_table(&mut glue).unwrap();
-        glue.execute("INSERT INTO bot_nodes VALUES ('i','b'),('a','bot'),('b','bot'),('c','bot'),('d','bot'),('e','other')").unwrap();
+        glue.execute("INSERT INTO bot_nodes (node_id,bot_id) VALUES ('i','b'),('a','bot'),('b','bot'),('c','bot'),('d','bot'),('e','other')").unwrap();
         glue
     }
 
@@ -512,6 +497,7 @@ mod tests {
             },
         };
 
+        bot_node::set_box(&mut glue, "i", issue.placement.box_id()).unwrap();
         insert(&mut glue, std::slice::from_ref(&issue)).unwrap();
         assert!(matches!(
             set_position(&mut glue, "i", "l", 1),
@@ -523,6 +509,7 @@ mod tests {
             list_id: "l".into(),
             position: 0,
         };
+        bot_node::set_box(&mut glue, "i", None).unwrap();
         update(&mut glue, &issue).unwrap();
         assert!(matches!(
             set_position(&mut glue, "i", "other", 1),
@@ -553,11 +540,11 @@ mod tests {
         let mut glue = memory();
         glue.execute(
             "INSERT INTO bot_issues VALUES
-              ('a','A','',NULL,NULL,NULL,NULL,NULL,'one',9),
-              ('b','B','',NULL,NULL,NULL,NULL,NULL,'one',-2),
-              ('c','C','',NULL,NULL,NULL,NULL,NULL,'two',0),
-              ('d','D','',NULL,NULL,NULL,NULL,NULL,'other',1),
-              ('e','E','',NULL,NULL,NULL,NULL,NULL,'one',2)",
+              ('a','A','',NULL,NULL,NULL,NULL,'one',9),
+              ('b','B','',NULL,NULL,NULL,NULL,'one',-2),
+              ('c','C','',NULL,NULL,NULL,NULL,'two',0),
+              ('d','D','',NULL,NULL,NULL,NULL,'other',1),
+              ('e','E','',NULL,NULL,NULL,NULL,'one',2)",
         )
         .unwrap();
 
@@ -573,7 +560,7 @@ mod tests {
     fn rejects_out_of_range_card_coordinates_before_returning_an_issue() {
         let mut glue = memory();
         glue.execute(
-            "INSERT INTO bot_issues VALUES ('i','Card','',2147483648,0,NULL,NULL,NULL,NULL,NULL)",
+            "INSERT INTO bot_issues VALUES ('i','Card','',2147483648,0,NULL,NULL,NULL,NULL)",
         )
         .unwrap();
         assert!(matches!(
@@ -593,7 +580,7 @@ mod tests {
     fn rejects_incomplete_or_mixed_list_placement() {
         let mut glue = memory();
         glue.execute(
-            "INSERT INTO bot_issues VALUES ('i','Member','',NULL,NULL,NULL,NULL,NULL,'l',NULL)",
+            "INSERT INTO bot_issues VALUES ('i','Member','',NULL,NULL,NULL,NULL,'l',NULL)",
         )
         .unwrap();
         assert!(matches!(
@@ -601,14 +588,16 @@ mod tests {
             Err(TaskStoreError::InvalidRow("bot_issues placement"))
         ));
 
-        glue.execute("UPDATE bot_issues SET list_position = 0, box_id = 'box'")
-            .unwrap();
+        glue.execute(
+            "UPDATE bot_issues SET list_position = 0; UPDATE bot_nodes SET box_id = 'box'",
+        )
+        .unwrap();
         assert!(matches!(
             open(&mut glue, "b"),
             Err(TaskStoreError::InvalidRow("bot_issues placement"))
         ));
 
-        glue.execute("UPDATE bot_issues SET box_id = NULL, row_index = 0, column_index = 0")
+        glue.execute("UPDATE bot_nodes SET box_id = NULL; UPDATE bot_issues SET row_index = 0, column_index = 0")
             .unwrap();
         assert!(matches!(
             open(&mut glue, "b"),
@@ -619,7 +608,7 @@ mod tests {
     #[test]
     fn rejects_a_closed_issue_that_kept_its_cell() {
         let mut glue = memory();
-        glue.execute("INSERT INTO bot_issues VALUES ('i','Closed','',1,2,NULL,10,NULL,NULL,NULL)")
+        glue.execute("INSERT INTO bot_issues VALUES ('i','Closed','',1,2,NULL,10,NULL,NULL)")
             .unwrap();
 
         assert!(matches!(

@@ -42,6 +42,8 @@ pub(super) fn resolve(
         spans.push(span);
     }
 
+    check_joined_parents(final_lists.values().map(|(list, _)| *list))?;
+
     let edits: HashMap<_, _> = changes
         .iter()
         .enumerate()
@@ -97,6 +99,29 @@ pub(super) fn resolve(
     }
 
     Ok(Resolved { issues, shifted })
+}
+
+fn check_joined_parents<'a>(lists: impl Iterator<Item = &'a BotList>) -> Result<()> {
+    let cells = lists
+        .map(|list| {
+            let b = list.bounds;
+            ((b.row(), b.column(), b.row_span()), list)
+        })
+        .collect::<HashMap<_, _>>();
+
+    for (&(row, column, span), right) in &cells {
+        if right.join_left
+            && let Some(left_column) = column.checked_sub(1)
+            && let Some(left) = cells.get(&(row, left_column, span))
+            && left.parent_box_id != right.parent_box_id
+        {
+            return Err(TaskStoreError::BoardInput(format!(
+                "Joined lists {} and {} must share a parentBoxId. Move them together or disable joinLeft on {}.",
+                left.list_id, right.list_id, right.list_id
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn finalize(target: Destination, position: Option<i64>) -> Result<IssuePlacement> {

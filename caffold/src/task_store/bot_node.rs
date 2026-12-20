@@ -2,7 +2,7 @@ use super::Result;
 use gluesql::{
     FromGlueRow, ToGlueRow,
     core::{
-        query_builder::{Execute, col, table, text},
+        query_builder::{Execute, col, null, table, text},
         store::{GStore, GStoreMut, Planner},
     },
     prelude::{Glue, SelectResultExt},
@@ -14,6 +14,7 @@ pub(super) const TABLE: &str = "bot_nodes";
 pub(crate) struct BotNode<'a> {
     pub node_id: &'a str,
     pub bot_id: &'a str,
+    pub box_id: Option<&'a str>,
 }
 
 pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) -> Result<()> {
@@ -21,6 +22,7 @@ pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) 
         .create_table_if_not_exists()
         .add_column("node_id TEXT PRIMARY KEY")
         .add_column("bot_id TEXT NOT NULL")
+        .add_column("box_id TEXT NULL")
         .execute(glue)?;
     Ok(())
 }
@@ -32,6 +34,37 @@ pub(super) fn insert<S: GStore + GStoreMut + Planner>(
     if !rows.is_empty() {
         table(TABLE).insert().values_from(rows)?.execute(glue)?;
     }
+    Ok(())
+}
+
+pub(super) fn set_box<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    id: &str,
+    parent: Option<&str>,
+) -> Result<()> {
+    table(TABLE)
+        .update()
+        .filter(col("node_id").eq(text(id.to_owned())))
+        .set("box_id", parent.map_or_else(null, |id| text(id.to_owned())))
+        .execute(glue)?;
+    Ok(())
+}
+
+pub(super) fn move_children<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    bot: &str,
+    from: &str,
+    to: Option<&str>,
+) -> Result<()> {
+    table(TABLE)
+        .update()
+        .filter(
+            col("bot_id")
+                .eq(text(bot.to_owned()))
+                .and(col("box_id").eq(text(from.to_owned()))),
+        )
+        .set("box_id", to.map_or_else(null, |id| text(id.to_owned())))
+        .execute(glue)?;
     Ok(())
 }
 

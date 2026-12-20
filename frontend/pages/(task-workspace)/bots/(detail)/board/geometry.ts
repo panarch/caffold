@@ -1,4 +1,4 @@
-import type { BoardList } from "#app/api.js";
+import type { BoardBox, BoardList, BotBoard } from "#app/api.js";
 
 // All dimensions here are unscaled CSS pixels. Empty rows take space but
 // never allocate nodes, even for negative or widely separated coordinates.
@@ -34,7 +34,7 @@ export type ViewPreset = "origin" | "fit";
 
 type ListCell = Pick<
   BoardList,
-  "listId" | "row" | "column" | "rowSpan" | "joinLeft"
+  "listId" | "parentBoxId" | "row" | "column" | "rowSpan" | "joinLeft"
 >;
 
 export interface ListFrame extends Box {
@@ -42,42 +42,57 @@ export interface ListFrame extends Box {
   joinedRight: boolean;
 }
 
-export function place(cards: Cell[], lists: ListCell[] = [], unit = 16) {
+// Paint parents first. In the reverse order a child can contribute its
+// contents to its parent exactly once, independent of the menu order.
+export function boxLayers({ boxes, lists, issues }: BotBoard) {
+  const order: BoardBox[] = [];
+  const children = new Map<string, BoardBox[]>();
+  for (const box of boxes) {
+    const parent = box.parentBoxId;
+    if (!parent) order.push(box);
+    else {
+      const siblings = children.get(parent);
+      if (siblings) siblings.push(box);
+      else children.set(parent, [box]);
+    }
+  }
+  for (const box of order) {
+    for (const child of children.get(box.boxId) ?? []) order.push(child);
+  }
+
+  // A missing count means no visible contents. Even an empty list has a frame.
+  const counts = new Map<string, number>();
+  const listParents = new Map<string, string>();
+  for (const { listId, parentBoxId } of lists) {
+    if (!parentBoxId) continue;
+    listParents.set(listId, parentBoxId);
+    counts.set(parentBoxId, 0);
+  }
+  for (const issue of issues) {
+    const parent = issue.listId ? listParents.get(issue.listId) : issue.boxId;
+    if (parent) counts.set(parent, (counts.get(parent) ?? 0) + 1);
+  }
+  for (let i = order.length - 1; i >= 0; i--) {
+    const { boxId, parentBoxId } = order[i];
+    const count = counts.get(boxId);
+    if (parentBoxId && count !== undefined)
+      counts.set(parentBoxId, (counts.get(parentBoxId) ?? 0) + count);
+  }
+  return { order, counts };
+}
+
+export function place(
+  cards: Cell[],
+  lists: ListCell[] = [],
+  unit = 16,
+  layers: readonly BoardBox[] = [],
+) {
   const width = cards[0]?.width ?? 208;
   const side = unit * 0.75;
   const header = unit * 2.5;
   const heights = new Map<number, number>();
-  const outlines: Span[] = [];
-  const groups = new Map<string, Span>();
-
-  for (const { row, column, height, boxId } of cards) {
+  for (const { row, height } of cards)
     heights.set(row, Math.max(heights.get(row) ?? 0, height));
-    outlines.push({
-      left: column,
-      right: column,
-      top: row,
-      bottom: row,
-      framed: false,
-    });
-    if (!boxId) continue;
-
-    const box = groups.get(boxId);
-    if (box) {
-      box.left = Math.min(box.left, column);
-      box.right = Math.max(box.right, column);
-      box.top = Math.min(box.top, row);
-      box.bottom = Math.max(box.bottom, row);
-    } else {
-      groups.set(boxId, {
-        left: column,
-        right: column,
-        top: row,
-        bottom: row,
-        framed: true,
-      });
-    }
-  }
-  outlines.push(...groups.values());
 
   // Menu order is independent of the physical grid.
   const ordered = lists.toSorted(
@@ -89,18 +104,6 @@ export function place(cards: Cell[], lists: ListCell[] = [], unit = 16) {
     if (run && joins(run[run.length - 1], list)) run.push(list);
     else runs.push([list]);
   }
-  // Compute the same outside bounds with or without bonding. A joined
-  // run shares the intervening space, leaving no gap at its seams.
-  for (const { row, column, rowSpan } of lists) {
-    outlines.push({
-      left: column,
-      right: column,
-      top: row,
-      bottom: row + rowSpan - 1,
-      framed: true,
-    });
-  }
-
   // Lists reserve at least the empty row height even beside short cards.
   for (const [row, height] of heights) {
     if (
@@ -110,23 +113,13 @@ export function place(cards: Cell[], lists: ListCell[] = [], unit = 16) {
       heights.set(row, 120);
   }
 
-  const horizontal = gaps(
-    outlines,
-    "left",
-    "right",
-    "top",
-    "bottom",
-    side,
-    side,
-  );
-  const vertical = gaps(
-    outlines,
-    "top",
-    "bottom",
-    "left",
-    "right",
-    side,
-    header,
+  const { horizontal, vertical } = gridGaps(
+    cards,
+    lists,
+    layers,
+    heights,
+    width,
+    unit,
   );
   const columns = positions(width, horizontal);
   const rows = positions(120, vertical, heights);
@@ -174,39 +167,144 @@ export function place(cards: Cell[], lists: ListCell[] = [], unit = 16) {
     }
   }
 
-  return { boxes, origin, lists: listsById, listObstacles, listRuns };
+  const frames = boxFrames(cards, boxes, unit, lists, listRuns, layers);
+  return { boxes, origin, lists: listsById, listObstacles, listRuns, frames };
 }
 
 const clearance = 40;
 type Side = "left" | "right" | "top" | "bottom";
-type Span = Record<Side, number> & { framed: boolean };
+type Edges = Record<Side, number>;
+type Span = Edges & { outer: Edges };
 
-// Only facing outlines need extra space. Track the largest overhang at
-// each boundary, including a box whose edge extends beyond its last card.
+// Grid indices tell us which frames face each other. For spacing use their
+// pixel edges: a deep stack of titles can reach above an earlier row.
+function gridGaps(
+  cards: Cell[],
+  lists: ListCell[],
+  layers: readonly BoardBox[],
+  heights: Map<number, number>,
+  width: number,
+  unit: number,
+) {
+  const x = positions(width, new Map());
+  const y = positions(120, new Map(), heights);
+  const side = unit * 0.75;
+  const header = unit * 2.5;
+  const spans: Span[] = [];
+  const groups = new Map<string, Span>();
+
+  function add(span: Span, parent?: string | null) {
+    spans.push(span);
+    if (!parent) return;
+    const group = groups.get(parent);
+    if (!group) {
+      groups.set(parent, { ...span, outer: { ...span.outer } });
+      return;
+    }
+    for (const edge of ["left", "right", "top", "bottom"] as const) {
+      const extent = edge === "left" || edge === "top" ? Math.min : Math.max;
+      group[edge] = extent(group[edge], span[edge]);
+      group.outer[edge] = extent(group.outer[edge], span.outer[edge]);
+    }
+  }
+
+  function cell(column: number, row: number, last: number): Span {
+    return {
+      left: column,
+      right: column,
+      top: row,
+      bottom: last,
+      outer: {
+        left: x(column),
+        right: x(column) + width,
+        top: y(row),
+        bottom: y(last) + (heights.get(last) ?? 120),
+      },
+    };
+  }
+
+  function framed(span: Span) {
+    span.outer.left -= side;
+    span.outer.right += side;
+    span.outer.top -= header;
+    span.outer.bottom += side;
+    return span;
+  }
+
+  for (const { row, column, boxId } of cards)
+    add(cell(column, row, row), boxId);
+
+  // Keep the same outer width when lists join or separate.
+  for (const { row, column, rowSpan, parentBoxId } of lists)
+    add(framed(cell(column, row, row + rowSpan - 1)), parentBoxId);
+
+  for (let i = layers.length - 1; i >= 0; i--) {
+    const { boxId, parentBoxId } = layers[i];
+    const span = groups.get(boxId);
+    if (span) add(framed(span), parentBoxId);
+  }
+  return {
+    horizontal: gaps(spans, "left", "right", x, faceAcrossColumns),
+    vertical: gaps(
+      spans,
+      "top",
+      "bottom",
+      y,
+      (a, b) => a.right >= b.left && a.left <= b.right,
+    ),
+  };
+}
+
+// A stack can reach diagonally into another column. Clear that collision
+// on the horizontal axis alone, keeping the two rows at their usual pitch.
+function faceAcrossColumns(a: Span, b: Span) {
+  if (a.bottom >= b.top && a.top <= b.bottom) return true;
+  return (
+    a.outer.right > b.outer.left &&
+    a.outer.bottom > b.outer.top &&
+    a.outer.top < b.outer.bottom
+  );
+}
+
+// Sweep occupied boundaries only. A stack of titles can reach across an
+// empty row. Charge only the shortfall after any preceding gaps.
 function gaps(
   spans: Span[],
   start: Side,
   end: Side,
-  low: Side,
-  high: Side,
-  after: number,
-  before: number,
+  at: (index: number) => number,
+  face: (a: Span, b: Span) => boolean,
 ) {
   const starts = new Map<number, Span[]>();
+  const ends = new Map<number, Span[]>();
+  let reach = 0;
   for (const span of spans) {
-    const at = span[start];
-    const group = starts.get(at);
-    if (group) group.push(span);
-    else starts.set(at, [span]);
+    const first = starts.get(span[start]);
+    if (first) first.push(span);
+    else starts.set(span[start], [span]);
+    const last = ends.get(span[end]);
+    if (last) last.push(span);
+    else ends.set(span[end], [span]);
+    reach = Math.max(reach, at(span[start]) - span.outer[start]);
   }
+
   const extra = new Map<number, number>();
-  for (const a of spans) {
-    const boundary = a[end] + 1;
-    for (const b of starts.get(boundary) ?? []) {
-      if (a[high] < b[low] || a[low] > b[high]) continue;
-      const needed = (a.framed ? after : 0) + (b.framed ? before : 0);
-      if (needed > (extra.get(boundary) ?? 0)) extra.set(boundary, needed);
+  const indices = new Set([...starts.keys(), ...ends.keys()]);
+  let shift = 0;
+  let facing: { span: Span; limit: number }[] = [];
+  for (const index of [...indices].sort((a, b) => a - b)) {
+    const offset = at(index) + shift;
+    facing = facing.filter(({ limit }) => limit + reach > offset);
+    const previous = shift;
+    for (const next of starts.get(index) ?? []) {
+      for (const { span, limit } of facing) {
+        if (!face(span, next)) continue;
+        shift = Math.max(shift, limit - next.outer[start]);
+      }
     }
+    if (shift > previous) extra.set(index, shift - previous);
+    for (const span of ends.get(index) ?? [])
+      facing.push({ span, limit: span.outer[end] + shift + clearance });
   }
   return extra;
 }
@@ -269,30 +367,41 @@ export function bounds(origin: Box, boxes: Iterable<Box>): Box {
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-// Only occupied member rectangles count. The origin and intervening cards
-// can be arbitrarily far from the first member.
+// Union actual measured rectangles from inside out. Joined lists all
+// have the same parent, so their undivided outside frame is sufficient.
 export function boxFrames(
-  issues: readonly { issueId: string; boxId: string | null }[],
+  issues: readonly Pick<Cell, "issueId" | "boxId">[],
   cards: ReadonlyMap<string, Box>,
   unit: number,
+  lists: ListCell[],
+  runs: ReadonlyMap<string, Box>,
+  layers: readonly BoardBox[],
 ) {
   const frames = new Map<string, Box>();
-  for (const { issueId, boxId } of issues) {
-    if (!boxId) continue;
-    const card = cards.get(issueId);
-    if (!card) continue;
-    const previous = frames.get(boxId);
-    frames.set(boxId, previous ? bounds(previous, [card]) : card);
+  function include(parent: string | null | undefined, rect?: Box) {
+    if (!parent || !rect) return;
+    const previous = frames.get(parent);
+    frames.set(parent, previous ? bounds(previous, [rect]) : rect);
   }
+
+  for (const { issueId, boxId } of issues) include(boxId, cards.get(issueId));
+  for (const { listId, parentBoxId } of lists)
+    include(parentBoxId, runs.get(listId));
   const side = unit * 0.75;
   const top = unit * 2.5;
-  for (const [id, b] of frames)
-    frames.set(id, {
+  for (let i = layers.length - 1; i >= 0; i--) {
+    const { boxId, parentBoxId } = layers[i];
+    const b = frames.get(boxId);
+    if (!b) continue;
+    const frame = {
       x: b.x - side,
       y: b.y - top,
       width: b.width + 2 * side,
       height: b.height + top + side,
-    });
+    };
+    frames.set(boxId, frame);
+    include(parentBoxId, frame);
+  }
   return frames;
 }
 

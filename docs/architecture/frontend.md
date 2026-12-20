@@ -655,8 +655,13 @@ two-finger touch, Ctrl+wheel and WebKit pinch gestures. The graph adjusts
 the center and scale together to keep the board point under the moving
 midpoint or pointer. The zoom panel and minimap follow that same view.
 
-The graph bounds each box around its measured open members. Membership
-changes update the outlines, fit bounds and minimap. Edges may cross an
+The board orders parents before children for painting and counts open
+issues from the inside out. An empty list contributes zero issues but
+keeps its enclosing boxes visible and navigable. The graph wraps measured
+cards, list runs and visible child frames from the inside out. Only the
+outlines facing each other need clearance. Shared ancestors add padding
+around the group. Membership changes update the outlines, fit bounds
+and minimap. Edges may cross an
 outline and its interior but route around its title. Anything that moves
 or resizes a title, such as its name, membership, the interface size or
 font, or the reading direction, reroutes them. Selecting a box from its

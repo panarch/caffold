@@ -29,7 +29,12 @@ import "./components/issue-dialog.js";
 import type { CaffoldIssueDialog } from "./components/issue-dialog.js";
 import "./components/tools.js";
 import type { CaffoldBoardTools } from "./components/tools.js";
-import type { BoardTarget, Point, ViewPreset } from "./geometry.js";
+import {
+  type BoardTarget,
+  boxLayers,
+  type Point,
+  type ViewPreset,
+} from "./geometry.js";
 import { copy } from "./page.locale.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
@@ -73,6 +78,7 @@ export class CaffoldBotBoard extends CaffoldElement {
   private lookup?: AbortController;
   private pending: BoardTarget | null = null;
   private current = false;
+  private layers?: ReturnType<typeof boxLayers>;
 
   override disconnectedCallback() {
     this.suspend();
@@ -98,6 +104,7 @@ export class CaffoldBotBoard extends CaffoldElement {
     if (changed.has("botId")) {
       this.suspend();
       this.data = null;
+      this.layers = undefined;
       this.zoom = 1;
       this.selected = "";
       this.failed = false;
@@ -145,6 +152,7 @@ export class CaffoldBotBoard extends CaffoldElement {
           ? (payload as { changedTaskId?: string }).changedTaskId
           : undefined;
         this.data = data;
+        this.layers = boxLayers(data);
         this.failed = false;
         if (!taskId) this.tools.value?.refresh();
         this.current = true;
@@ -179,7 +187,7 @@ export class CaffoldBotBoard extends CaffoldElement {
       if (!this.data.boxes.some((b) => b.boxId === id)) {
         this.cancelJump();
         this.missing = "box";
-      } else if (this.data.issues.some((i) => i.boxId === id)) {
+      } else if (this.layers?.counts.has(id)) {
         this.jump = target;
       } else {
         this.jump = null;
@@ -374,6 +382,7 @@ export class CaffoldBotBoard extends CaffoldElement {
       <caffold-board-tools
         ${drawn(this.tools)}
         .data=${this.data}
+        .boxCounts=${this.layers?.counts}
         .botId=${this.botId}
         .minimap=${this.hasGraph && !this.suspended ? this.minimap : null}
         .zoom=${this.zoom}
@@ -500,6 +509,7 @@ export class CaffoldBotBoard extends CaffoldElement {
       <caffold-issue-graph
         ${drawn(this.graph)}
         .data=${data}
+        .layers=${this.layers?.order}
         .jump=${this.jump}
         .minimap=${this.minimap && !this.suspended}
         @keydown=${this.dismissMap}

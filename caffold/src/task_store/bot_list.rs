@@ -16,6 +16,7 @@ const TABLE: &str = "bot_lists";
 #[serde(rename_all = "camelCase")]
 pub(crate) struct BotList {
     pub list_id: String,
+    pub parent_box_id: Option<String>,
     #[serde(skip)]
     pub bot_id: String,
     pub name: String,
@@ -160,6 +161,7 @@ pub(super) fn list<S: GStore + GStoreMut + Planner>(
 #[derive(FromGlueRow)]
 struct BotListRow {
     list_id: String,
+    box_id: Option<String>,
     bot_id: String,
     name: String,
     color: String,
@@ -174,6 +176,7 @@ impl From<&BotList> for BotListRow {
     fn from(list: &BotList) -> Self {
         Self {
             list_id: list.list_id.clone(),
+            box_id: list.parent_box_id.clone(),
             bot_id: list.bot_id.clone(),
             name: list.name.clone(),
             color: list.color.clone(),
@@ -197,6 +200,7 @@ impl TryFrom<BotListRow> for BotList {
 
         Ok(Self {
             list_id: row.list_id,
+            parent_box_id: row.box_id,
             bot_id: row.bot_id,
             name: row.name,
             color: row.color,
@@ -217,7 +221,7 @@ mod tests {
         let mut glue = Glue::new(MemoryStorage::default());
         create_table(&mut glue).unwrap();
         crate::task_store::bot_node::create_table(&mut glue).unwrap();
-        glue.execute("INSERT INTO bot_nodes VALUES ('l','b')")
+        glue.execute("INSERT INTO bot_nodes VALUES ('l','b',NULL)")
             .unwrap();
 
         glue.execute(

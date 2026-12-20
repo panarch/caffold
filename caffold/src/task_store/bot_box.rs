@@ -16,6 +16,7 @@ const TABLE: &str = "bot_boxes";
 #[serde(rename_all = "camelCase")]
 pub(crate) struct BotBox {
     pub box_id: String,
+    pub parent_box_id: Option<String>,
     #[serde(skip)]
     pub bot_id: String,
     pub name: String,
@@ -97,10 +98,18 @@ pub(super) fn list<S: GStore + GStoreMut + Planner>(
     Ok(table(TABLE)
         .select()
         .join(bot_node::TABLE)
-        .on(col("box_id")
+        .on(col("bot_boxes.box_id")
             .eq(col("node_id"))
             .and(col("bot_id").eq(text(bot.to_owned()))))
-        .order_by(vec![col("position").asc(), col("box_id").asc()])
+        .project(vec![
+            col("bot_boxes.box_id").alias_as("box_id"),
+            col("bot_nodes.box_id").alias_as("parent_box_id"),
+            col("bot_id").alias_as("bot_id"),
+            col("name").alias_as("name"),
+            col("color").alias_as("color"),
+            col("position").alias_as("position"),
+        ])
+        .order_by(vec![col("position").asc(), col("bot_boxes.box_id").asc()])
         .execute(glue)
         .rows_as::<BotBox>()?)
 }

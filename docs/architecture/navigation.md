@@ -86,8 +86,9 @@ A Board address names the issue independently of its cell. Each visit or
 activation of the link finds the open card once at its current position or
 opens the closed issue. For a list member the board centers a fully exposed
 row or fits the list and opens a clipped issue directly. A list link fits
-its frame even when empty. A box link fits its open cards and title or
-reveals the empty box in the popover. The first nonempty target wins in
+its frame even when empty. A box link fits its visible contents and title, including nested
+boxes and empty lists. With no visible contents it reveals the box in the
+popover. The first nonempty target wins in
 the order `issue`, `list`, `box`. Scrolling and zooming leave the address unchanged.
 
 Bot Files uses paths relative to the Bot's `files/` directory. Opening a

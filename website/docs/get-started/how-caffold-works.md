@@ -78,8 +78,9 @@ a recorded replacement link have no version controls.
 Ask the Bot “Put the release checks we discussed on the board and show
 what needs to happen before we publish.” Open **Board** and use the
 floating conversation to ask for changes. Try “Group the mobile checks
-in a box and send me the link.” If all its issues are closed, the link
-shows the box in **Labels, boxes and lists**.
+in a box and send me the link.” You can include lists and other boxes.
+An empty list keeps the box visible. If nothing inside is visible, the
+link shows the box in **Labels, boxes and lists**.
 
 For a longer queue, try “Put the checks in a list in review order.”
 Select **View all** at the bottom to read the full list at normal size.
@@ -87,9 +88,9 @@ When reopening an issue, tell the Bot where to put it.
 
 You can ask the Bot to connect a list to a box or an individual issue.
 A connection stays on the board even when its arrow is hidden, such as
-between joined lists or when an issue moves into a list. To move an issue
-into a box or list it directly connects to, ask the Bot to remove that
-connection as part of the move.
+between joined lists or when an issue moves into a list. If a move would connect a box or list
+to something inside it, ask the Bot to remove that connection as part of
+the move.
 
 Linking a Task to an issue
 leaves its subscription unchanged. To stop a linked schedule, ask the

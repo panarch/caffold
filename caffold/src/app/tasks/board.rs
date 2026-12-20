@@ -68,6 +68,7 @@ pub(super) fn insert_issues(t: &mut TaskStoreTables<'_>, rows: &[BotIssue]) -> R
         .iter()
         .map(|row| BotNode {
             node_id: &row.issue_id,
+            box_id: row.placement.box_id(),
             bot_id: &row.bot_id,
         })
         .collect::<Vec<_>>();
@@ -80,6 +81,7 @@ pub(super) fn insert_lists(t: &mut TaskStoreTables<'_>, rows: &[BotList]) -> Res
         .iter()
         .map(|row| BotNode {
             node_id: &row.list_id,
+            box_id: row.parent_box_id.as_deref(),
             bot_id: &row.bot_id,
         })
         .collect::<Vec<_>>();
@@ -92,6 +94,7 @@ pub(super) fn insert_boxes(t: &mut TaskStoreTables<'_>, rows: &[BotBox]) -> Resu
         .iter()
         .map(|row| BotNode {
             node_id: &row.box_id,
+            box_id: row.parent_box_id.as_deref(),
             bot_id: &row.bot_id,
         })
         .collect::<Vec<_>>();
@@ -910,6 +913,193 @@ mod tests {
         assert!(edit(json!({"issues":back})).is_err());
         edit(json!({"issues":back,"removeEdges":[edge(b,i)]})).unwrap();
         assert_eq!(view(&s)["edges"], json!([]));
+    }
+
+    fn add_box(s: &TaskStore, name: &str, parent: &Value) -> Value {
+        write(
+            s,
+            "a",
+            "create_boxes",
+            json!({"boxes":[{
+                "name":name,"color":"blue","parentBoxId":parent
+            }]}),
+        )
+        .unwrap()["boxes"][0]["boxId"]
+            .clone()
+    }
+
+    #[test]
+    fn ancestor_checks_include_hidden_members_and_final_parent_exchanges() {
+        let s = TaskStore::memory().unwrap();
+        seed(&s);
+        let call = |name, input| write(&s, "a", name, input);
+        let edit = |input| call("update_board", input);
+        let a = add_box(&s, "Site", &Value::Null);
+        let b = add_box(&s, "Launch", &Value::Null);
+        let c = add_box(&s, "Review", &b);
+        let list = call(
+            "create_lists",
+            json!({"lists":[
+                {"name":"QA","row":0,"column":0,"rowSpan":2,"color":"red","parentBoxId":c}
+            ]}),
+        )
+        .unwrap()["lists"][0]["listId"]
+            .clone();
+        let issue = call(
+            "create_issues",
+            json!({"issues":[{"title":"Phone","listId":list}]}),
+        )
+        .unwrap()["issues"][0]["issueId"]
+            .clone();
+        edit(json!({"setEdges":[edge(&a,&issue),edge(&issue,&a)]})).unwrap();
+        let before = view(&s);
+        let nest = json!([{"boxId":b,"parentBoxId":a}]);
+        for patch in [
+            json!({"boxes":nest}),
+            json!({"boxes":nest,"removeEdges":[edge(&a,&issue)]}),
+            json!({"boxes":[{"boxId":a,"parentBoxId":a}]}),
+            json!({"boxes":[{"boxId":b,"parentBoxId":c}]}),
+            json!({"boxes":[{"boxId":a,"parentBoxId":c},{"boxId":b,"parentBoxId":a}]}),
+            json!({"setEdges":[edge(&b,&issue)]}),
+            json!({"setEdges":[edge(&issue,&b)]}),
+            json!({"setEdges":[edge(&list,&b)]}),
+            json!({"setEdges":[edge(&c,&b)]}),
+        ] {
+            assert!(edit(patch).is_err());
+            assert_eq!(view(&s), before);
+        }
+        edit(json!({"boxes":nest,"removeEdges":[edge(&a,&issue), edge(&issue,&a)]})).unwrap();
+        assert!(edit(json!({"setEdges":[edge(&issue,&a)]})).is_err());
+
+        edit(
+            json!({"boxes":[{"boxId":b,"parentBoxId":c},{"boxId":c,"parentBoxId":null}],
+            "setEdges":[edge(&a,&issue),edge(&b,&list)]}),
+        )
+        .unwrap();
+        let board = view(&s);
+        assert_eq!(board["boxes"][1]["parentBoxId"], c);
+        assert!(board["boxes"][2]["parentBoxId"].is_null());
+        assert_eq!(board["lists"][0]["parentBoxId"], c);
+        assert_eq!(board["issues"], before["issues"]);
+
+        call("close_issues", json!({"issueIds":[issue]})).unwrap();
+        edit(json!({"setEdges":[edge(&issue,&c)]})).unwrap();
+        let reopen = json!({"issues":[{"issueId":issue,"listId":list}]});
+        assert!(call("reopen_issues", reopen.clone()).is_err());
+        edit(json!({"removeEdges":[edge(&issue,&c)]})).unwrap();
+        call("reopen_issues", reopen).unwrap();
+        assert_eq!(view(&s)["issues"], before["issues"]);
+    }
+
+    #[test]
+    fn joined_columns_share_a_direct_parent_only_while_adjacent() {
+        let s = TaskStore::memory().unwrap();
+        seed(&s);
+        let call = |name, input| write(&s, "a", name, input);
+        let edit = |lists| call("update_board", json!({"lists":lists}));
+        let outer = add_box(&s, "Site", &Value::Null);
+        let left = add_box(&s, "Build", &outer);
+        let right = add_box(&s, "Review", &outer);
+        let column = |i, parent: &Value| {
+            json!({"name":"Queue","row":0,"column":i,
+            "rowSpan":2,"joinLeft":true,"parentBoxId":parent,"color":"red"})
+        };
+        let lists = call(
+            "create_lists",
+            json!({"lists":[column(0,&left),column(1,&left),column(2,&left)]}),
+        )
+        .unwrap();
+        let id = |i: usize| &lists["lists"][i]["listId"];
+        let before = view(&s);
+        assert!(call("create_lists", json!({"lists":[column(3,&right)]})).is_err());
+        for patch in [
+            json!([{"listId":id(1),"parentBoxId":right}]),
+            json!([{"listId":id(1),"joinLeft":false,"parentBoxId":right}]),
+            json!([{"listId":id(0),"parentBoxId":null}]),
+        ] {
+            let message = edit(patch).unwrap_err().to_string();
+            assert!(message.contains("joinLeft"), "{message}");
+            assert_eq!(view(&s), before);
+        }
+
+        edit(json!([{"listId":id(1),"parentBoxId":right,"rowSpan":3}])).unwrap();
+        assert!(edit(json!([{"listId":id(1),"rowSpan":2}])).is_err());
+        edit(json!([{"listId":id(1),"rowSpan":2,"row":0,"column":4}])).unwrap();
+        assert!(edit(json!([{"listId":id(1),"row":0,"column":1}])).is_err());
+        edit(json!([{"listId":id(1),"row":0,"column":1,"joinLeft":false},
+                    {"listId":id(2),"joinLeft":false}]))
+        .unwrap();
+        edit(
+            json!([{"listId":id(0),"parentBoxId":right},{"listId":id(1),"joinLeft":true},
+                    {"listId":id(2),"joinLeft":true,"parentBoxId":right}]),
+        )
+        .unwrap();
+        assert!(
+            view(&s)["lists"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|l| l["parentBoxId"] == right)
+        );
+    }
+
+    #[test]
+    fn removing_nested_boxes_skips_all_deleted_parents_in_either_order() {
+        for reverse in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("nested.redb");
+            let s = TaskStore::redb(&path).unwrap();
+            seed(&s);
+            let call = |name, input| write(&s, "a", name, input);
+            let a = add_box(&s, "A", &Value::Null);
+            let b = add_box(&s, "B", &a);
+            let c = add_box(&s, "C", &b);
+            let d = add_box(&s, "D", &c);
+            let lists = call(
+                "create_lists",
+                json!({"lists":[
+                    {"name":"QA","row":0,"column":0,"rowSpan":2,"color":"red","parentBoxId":b}
+                ]}),
+            )
+            .unwrap();
+            let l = &lists["lists"][0]["listId"];
+            call(
+                "create_issues",
+                json!({"issues":[{"title":"Card","row":1,"column":2,"boxId":c},
+                {"title":"Member","listId":l}]}),
+            )
+            .unwrap();
+            call("update_board", json!({"setEdges":[edge(l,&d),edge(&c,l)]})).unwrap();
+            let ids = if reverse {
+                json!([c, b])
+            } else {
+                json!([b, c])
+            };
+            let before = view(&s);
+            let deletion = json!({"boxIds":ids});
+            let result: Result<()> = s.transaction(|t| {
+                mutations::apply(t, "a", command("delete_boxes", deletion.clone()))?;
+                Err(TaskStoreError::UnexpectedPayload)
+            });
+            assert!(result.is_err());
+            assert_eq!(view(&s), before);
+            call("delete_boxes", deletion).unwrap();
+            drop(s);
+
+            let s = TaskStore::redb(&path).unwrap();
+            let after = view(&s);
+            assert_eq!(after["boxes"][1]["boxId"], d);
+            assert_eq!(after["boxes"][1]["parentBoxId"], a);
+            assert_eq!(after["lists"][0]["parentBoxId"], a);
+            assert_eq!(after["issues"][0]["boxId"], a);
+            assert_eq!(after["issues"][1], before["issues"][1]);
+            assert_eq!(after["edges"], json!([edge(l, &d)]));
+            write(&s, "a", "delete_boxes", json!({"boxIds":[a]})).unwrap();
+            let root = view(&s);
+            assert!(root["boxes"][0]["parentBoxId"].is_null());
+            assert!(root["lists"][0]["parentBoxId"].is_null());
+            assert!(root["issues"][0]["boxId"].is_null());
+        }
     }
 
     #[tokio::test]
@@ -2618,21 +2808,35 @@ mod tests {
         );
         assert_eq!(s.read(|t| t.bot_boxes("b")).unwrap().len(), 1);
 
-        s.transaction(|t| {
-            let mut row = t.issue(a)?.unwrap();
-            let IssuePlacement::Card { box_id, .. } = &mut row.placement else {
-                panic!("Expected a card");
-            };
-            *box_id = Some(foreign.as_str().unwrap().into());
-            t.update_issue(&row)
-        })
-        .unwrap();
+        s.transaction(|t| t.set_node_box(a, foreign.as_str()))
+            .unwrap();
         let detail = s
             .read(|t| read(t, "a", Some(&[a.into()]), false))
             .unwrap()
             .payload;
         assert_eq!(detail["issues"][0]["boxId"], Value::Null);
         assert_eq!(detail["boxes"], json!([]));
+        write(
+            &s,
+            "a",
+            "update_board",
+            json!({"issues":[{"issueId":a,"title":"Retitled"}]}),
+        )
+        .unwrap();
+        assert_eq!(
+            s.read(|t| t.issue(a)).unwrap().unwrap().placement.box_id(),
+            foreign.as_str()
+        );
+        assert!(
+            write(
+                &s,
+                "a",
+                "create_boxes",
+                json!({"boxes":[{"name":"X","color":"red","parentBoxId":foreign}]})
+            )
+            .is_err()
+        );
+        assert!(write(&s,"a","create_lists",json!({"lists":[{"name":"X","row":0,"column":5,"rowSpan":2,"color":"red","parentBoxId":foreign}]})).is_err());
     }
 
     #[test]

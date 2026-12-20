@@ -26,7 +26,6 @@ import {
   type BoardTarget,
   type Box,
   bounds,
-  boxFrames,
   boxTitles,
   center,
   fit,
@@ -73,6 +72,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
   ];
 
   @property({ attribute: false }) accessor data!: BotBoard;
+  @property({ attribute: false }) accessor layers!: readonly BoardBox[];
   @property({ type: Boolean }) accessor minimap = false;
   @property({ attribute: false })
   accessor schedules: BotScheduleList["schedules"] = [];
@@ -380,8 +380,8 @@ export class CaffoldIssueGraph extends CaffoldElement {
         });
     }
 
-    const layout = place(cells, this.data.lists, this.unit);
-    const frames = boxFrames(this.data.issues, layout.boxes, this.unit);
+    const layout = place(cells, this.data.lists, this.unit, this.layers);
+    const { frames } = layout;
     // A title under a list stays an obstacle: the list already holds wires
     // off it, and any part showing past the list is still avoided.
     const titles = boxTitles(frames, titleSizes, this.rtl, this.unit);
@@ -442,7 +442,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
     this.mapDirty = true;
     const { origin, boxes } = this.layout;
 
-    this.frames = this.data.boxes.flatMap((box) => {
+    this.frames = this.layers.flatMap((box) => {
       const rect = frames.get(box.boxId);
       return rect ? [{ ...box, ...rect }] : [];
     });
