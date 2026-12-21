@@ -74,7 +74,10 @@ import {
   type WorkspaceIntent,
   type WorkspacePlan,
 } from "./navigation-history.js";
-import { PwaUpdateLifecycle } from "./pwa-update-lifecycle.js";
+import {
+  PwaUpdateLifecycle,
+  type PwaUpdateProgress,
+} from "./pwa-update-lifecycle.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
@@ -113,6 +116,7 @@ declare global {
 // build it has prepared for this window.
 interface PwaUpdateStatus {
   state: "checking" | "ready" | "settled";
+  progress: PwaUpdateProgress;
   preparedUpdate: { ready: boolean; buildId: string | null };
   diagnostics: ReturnType<typeof normalizePwaUpdateDiagnostics>;
 }
@@ -164,6 +168,7 @@ export class CaffoldAppShell extends CaffoldElement {
   private readonly presentedUpdateBuildIds = new Set<string | null>();
   private pwaUpdateStatus: PwaUpdateStatus = {
     state: "checking",
+    progress: null,
     preparedUpdate: { ready: false, buildId: null },
     diagnostics: normalizePwaUpdateDiagnostics(null),
   };
@@ -528,6 +533,7 @@ export class CaffoldAppShell extends CaffoldElement {
       </section>
       <caffold-update-dialog
         ${drawn(this.updateDialog)}
+        .progress=${this.pwaUpdateStatus.progress}
       ></caffold-update-dialog>
       <caffold-update-result-dialog
         ${drawn(this.updateResultDialog)}
@@ -980,6 +986,7 @@ export class CaffoldAppShell extends CaffoldElement {
         state === "checking" || state === "ready" || state === "settled"
           ? state
           : "checking",
+      progress: status?.progress ?? null,
       preparedUpdate: {
         ready: Boolean(status?.preparedUpdate?.ready),
         buildId: status?.preparedUpdate?.buildId ?? null,

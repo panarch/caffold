@@ -823,11 +823,12 @@ test("routes dialog and About reload intents through the app shell", { tag: "@se
   await expect(updateHint.locator("button[data-action-hint-code]")).toHaveCount(2);
   await expect(updateHint.getByRole("button", { name: / — Later$/ })).toBeVisible();
   const reloadCode = await updateHint.getByRole("button", {
-    name: / — Reload$/,
+    name: / — Reload to update$/,
   }).getAttribute("data-action-hint-code");
   expect(reloadCode).toBeTruthy();
   await page.keyboard.type(reloadCode.toLowerCase());
   await expect.poll(() => reloadRequests(page)).toBe(1);
+  await expect(updateDialog).toBeVisible();
 
   await triggerServiceWorkerActivation(page, "next-replacement-build");
   await expect(updateDialog.getByRole("button", { name: "Later" }))
@@ -845,6 +846,98 @@ test("routes dialog and About reload intents through the app shell", { tag: "@se
     .getByRole("button", { name: "Reload to update" })
     .click();
   await expect.poll(() => reloadRequests(page)).toBe(2);
+});
+
+test("keeps update progress and retry visible across the dialog and About", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
+  await installServiceWorkerFixture(page, { controlled: true });
+  await page.goto("/");
+  await waitForServiceWorkerRegistration(page);
+  await openAboutWithoutReload(page);
+  const about = page.locator("caffold-settings-about-page");
+  const opener = about.getByRole("button", { name: "Copy diagnostics" });
+  await opener.focus();
+  await expect(opener).toBeFocused();
+  // Pause at a known instant so a slow browser still sees each button state.
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 60_000));
+  await prepareWaitingServiceWorker(page, "held-update");
+  const dialog = page.locator("caffold-update-dialog caffold-form-dialog");
+  await expect(dialog.getByRole("button", { name: "Later" })).toBeFocused();
+  await dialog.getByRole("button", { name: "Reload to update" }).click();
+  await expect(dialog.getByRole("button", { name: "Applying update" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
+  await expect(dialog.getByRole("status")).toContainText("reload automatically");
+  const spinner = dialog.locator("button[aria-busy=true] svg");
+  await expect(spinner).toHaveCSS("animation-name", "caffold-busy-spin");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(spinner).toHaveCSS("animation-name", "none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await captureReviewScreenshot(page, testInfo, "pwa-applying-dialog");
+
+  // Language changes must also reach an already open modal.
+  await page.evaluate(async () => {
+    const { applyDisplayLocale } = await import("/assets/localization.js");
+    applyDisplayLocale("ko");
+  });
+  await expect(dialog.getByRole("button", { name: "업데이트 적용 중" })).toBeDisabled();
+  const retry = dialog.getByRole("button", { name: "다시 시도" });
+  await page.clock.runFor(4_999);
+  await expect(dialog.getByRole("button", { name: "업데이트 적용 중" })).toBeDisabled();
+  await page.clock.runFor(1);
+  await expect(retry).toBeEnabled();
+  await expect(dialog.getByRole("status")).toContainText("평소보다 오래");
+  await expect(dialog.getByRole("button", { name: "닫기" })).toBeFocused();
+  await captureReviewScreenshot(page, testInfo, "pwa-delayed-dialog");
+  await page.keyboard.press("f");
+  const hints = page.locator("caffold-action-hint-dialog > dialog:modal");
+  await expect(hints.getByRole("button", { name: / — 다시 시도$/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(hints).toBeHidden();
+  await retry.click();
+  await expect(dialog.getByRole("button", { name: "업데이트 적용 중" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(about.locator('[data-action="copy-diagnostics"]')).toBeFocused();
+  await expect(about.getByRole("button", { name: "업데이트 적용 중" })).toBeDisabled();
+  await expect(about.locator("[data-updates-summary]")).toContainText("자동으로 새로고침");
+  await expect(about.locator("button[aria-busy=true] svg")).toHaveCSS("animation-name", "caffold-busy-spin");
+  await expect(about.locator("caffold-settings-detail-list")).toContainText("업데이트 적용 중");
+  await captureReviewScreenshot(page, testInfo, "pwa-applying-about");
+  const scroll = about.locator(".settings-content-scroll");
+  const before = await scroll.evaluate(el => el.scrollTop);
+  await page.clock.runFor(5_000);
+  await expect(about.getByRole("button", { name: "다시 시도" })).toBeEnabled();
+  expect(await scroll.evaluate(el => el.scrollTop)).toBe(before);
+  await expect(about.locator("[data-updates-summary]")).toContainText("평소보다 오래");
+  await expect(about).toContainText("업데이트 지연 중");
+  await captureReviewScreenshot(page, testInfo, "pwa-delayed-about");
+  expect(await serviceWorkerMessageCount(page, "caffold:activate-prepared-build")).toBe(2);
+  expect(await serviceWorkerMessageCount(page, "caffold:get-update-work")).toBe(1);
+  await retireLatestServiceWorker(page);
+  await expect(about).not.toContainText("업데이트 지연 중");
+  await prepareWaitingServiceWorker(page, "next-update");
+  await expect(dialog.getByRole("button", { name: "새로고침하여 업데이트" })).toBeEnabled();
+  await page.evaluate(async () => {
+    const { applyDisplayLocale } = await import("/assets/localization.js");
+    applyDisplayLocale("ar");
+  });
+  await expect(dialog.getByRole("button", { name: "إعادة تحميل للتحديث" })).toBeEnabled();
+  await expect(dialog).toHaveCSS("direction", "rtl");
+  for (const controls of [dialog.locator("button"), about.locator(".settings-about-updates button")]) {
+    expect(await controls.evaluateAll(buttons => buttons.every(button => {
+      const bounds = button.getBoundingClientRect();
+      // The touch target extends beyond the visual box. Measure its text.
+      const range = document.createRange();
+      const text = Array.from(button.childNodes).find(node =>
+        node.nodeType === Node.TEXT_NODE && node.textContent.trim(),
+      );
+      range.selectNodeContents(text);
+      const label = range.getBoundingClientRect();
+      return bounds.left >= 0 && bounds.right <= innerWidth &&
+        label.left >= bounds.left && label.right <= bounds.right &&
+        label.top >= bounds.top && label.bottom <= bounds.bottom;
+    }))).toBe(true);
+  }
 });
 
 test("copies a delayed worker handoff after the replacement document opens", { tag: "@server-changes" }, async ({
@@ -885,6 +978,10 @@ test("copies a delayed worker handoff after the replacement document opens", { t
       /outgoing browser-build-a: .*cache\.match \/assets\/styles\.css \(\d+ ms\)/,
     );
     await expect.poll(() => about.evaluate(el => el.diagnosticsText())).toContain("skipWaiting #1 called");
+    const delayed = formDialog(page, { name: "Update delayed" });
+    await expect(delayed.getByRole("button", { name: "Try again" })).toBeEnabled();
+    await delayed.getByRole("button", { name: "Close" }).click();
+    await expect(about.getByRole("button", { name: "Try again" })).toBeEnabled();
     const navigation = page.waitForNavigation({ waitUntil: "domcontentloaded" });
     await outgoing.evaluate(() => self.releaseCacheRead());
     await navigation;
@@ -918,7 +1015,10 @@ test("records a silent older controller once and distinguishes resume and online
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   const about = page.locator("caffold-settings-about-page");
   await expect.poll(() => about.evaluate(el => el.diagnosticsText()), { timeout: 12_000 }).toContain("outgoing worker: no reply");
-  await about.getByRole("button", { name: "Reload to update" }).click();
+  const delayed = formDialog(page, { name: "Update delayed" });
+  await delayed.getByRole("button", { name: "Close" }).click();
+  await about.getByRole("button", { name: "Try again" }).click();
+  await expect(about.getByRole("button", { name: "Applying update" })).toBeDisabled();
   await expect.poll(() => serviceWorkerMessageCount(page, "caffold:activate-prepared-build")).toBe(4);
   const report = await about.evaluate(el => el.diagnosticsText());
   expect(report).toContain("activate #1 (reload)");
@@ -1328,10 +1428,11 @@ test("recovers when the first controlled-update navigation leaves the old docume
       shell.pwaUpdateLifecycle.runtime.onReloadReady = () =>
         window.location.reload();
     });
+    await page.keyboard.press("Escape");
     await openAboutWithoutReload(page);
     const reloadButton = page
       .locator("caffold-settings-about-page")
-      .getByRole("button", { name: "Reload to update" });
+      .getByRole("button", { name: "Try again" });
     await expect(reloadButton).toBeVisible();
     const navigation = page.waitForNavigation({ waitUntil: "domcontentloaded" });
     await reloadButton.click();

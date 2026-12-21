@@ -437,10 +437,12 @@ test("busy elements turn through one registered spin with reduced-motion fallbac
     "pages/(task-workspace)/components/(conversation)/conversation-status-chip .task-status-spinner",
     "pages/(task-workspace)/components/(conversation)/turn-options/components/model-picker .task-picker-spinner",
     "pages/(task-workspace)/components/(conversation)/turn-options/components/permission-picker .task-picker-spinner",
+    "pages/(task-workspace)/settings/about/page .settings-button.is-busy > .settings-button-icon",
     "pages/(task-workspace)/settings/components/refresh-button button.is-refreshing > span > .settings-button-icon",
     "pages/(task-workspace)/tasks/(detail)/(git)/(log)/list/page .log-fetch-button.is-fetching > .log-fetch-icon",
     "pages/(task-workspace)/tasks/(detail)/(task)/components/summary/components/info/components/actions .task-detail-action-icon.is-busy",
     "pages/(task-workspace)/tasks/components/archived-task-list .task-archived-action-button.is-loading > .task-archived-action-icon",
+    "pages/components/update-dialog .update-dialog-button.is-busy > .update-dialog-button-icon",
     "pages/layout .app-foreground-recovery > .app-foreground-recovery-spinner",
   ]);
 

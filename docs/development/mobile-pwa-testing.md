@@ -114,11 +114,12 @@ foreground recovery state retained by the previous page.
 
 1. Keep installed Caffold build A open, replace the server with build B, and
    wait for **Update ready** with **Prepared update: Ready** in About Caffold.
-2. Tap **Reload to update**. Verify that About Caffold reports UI build B and
-   that the update dialog closes.
-3. Repeat from build A while preventing or interrupting the first navigation.
-   Verify that **Reload to update** remains available in About Caffold, then tap
-   it again and confirm that the document reaches build B.
+2. Tap **Reload to update** in the dialog. Confirm that the window reloads
+   once, the dialog is gone and About Caffold reports UI build B.
+3. Repeat from build A while interrupting the first navigation. Check for
+   **Applying update**, then **Try again** after five seconds. Close the
+   dialog, confirm that About Caffold still offers **Try again**, and tap
+   it. Verify that the window reaches build B.
 4. Repeat once more, terminate the installed PWA after the failed navigation,
    and reopen it. If build A is restored, verify that update readiness is
    reconstructed and that tapping **Reload to update** reaches build B.

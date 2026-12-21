@@ -1,3 +1,9 @@
 :host {
   position: absolute;
 }
+
+.update-dialog-button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

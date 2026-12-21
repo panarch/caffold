@@ -3,6 +3,8 @@ import {
   PwaUpdateRuntime,
 } from "./pwa-update-lifecycle/runtime.js";
 
+export type { PwaUpdateProgress } from "./pwa-update-lifecycle/runtime.js";
+
 // Public feature owner. Registration details and the handoff graph remain private.
 export class PwaUpdateLifecycle {
   private readonly runtime: PwaUpdateRuntime;

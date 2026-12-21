@@ -75,6 +75,12 @@
   background: var(--surface-subtle);
 }
 
+.settings-about-updates .settings-button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .settings-about-updates > div {
   display: grid;
   flex: auto;

@@ -262,10 +262,10 @@ entry cleans the current keyboard session before route or history mutation.
 
 The Update dialog publishes a separate modal context rooted at its exact native
 `<dialog>`. Its retained local presentation stays inside that top-layer root,
-and its Later and Reload buttons use their existing native form paths. Opening
-the dialog first closes a background Hint or Scroll session; the user presses
-`F` again inside the dialog, and the coordinator never predicts an automatic
-handoff.
+and the dialog owns the hints for both actions. Later and Close dismiss the
+dialog. Reload to update and Try again send the intent directly and keep the
+dialog open with focus on Close. Opening the dialog first closes a background
+Hint or Scroll session. The user presses `F` again inside the dialog.
 
 The App Shell owns one `NavigationHistory`. Its workspace policy maps a tab
 choice, link, or other navigation action to a destination, selected tab, and
@@ -443,7 +443,7 @@ tab. `/icons/current/<file>` is the icon the server shows when it is asked, for
 the service worker's notifications, which no page draws.
 
 A replacement is `ready` only after its complete shell cache is available, and
-Reload explicitly transitions to that prepared generation. The shell cache
+Reload to update requests that prepared generation. The shell cache
 holds the document and every `/assets/` file except the manifest, which
 carries the host's name, icon, and localized description and is always read
 from the server. The
@@ -483,12 +483,17 @@ controller completion.
 The browser's current registration and controller are authoritative for worker
 phase. The worker's custom controlled message only requests another controller
 reconciliation. Once the intended generation controls the old document, the
-graph enters `applying` and requests navigation. It remains retryable on explicit
-Reload while the old document remains alive; a later page-resume rechecks worker
-phase but does not repeat an already attempted navigation. The handoff target is
-deliberately page-local and is not persisted. A discarded page reconstructs
-update availability from the server and browser registration, then allows the
-user to request Reload again. Shell-cache pruning remains disabled
+graph enters `applying` and requests navigation. A later page-resume rechecks
+the worker phase without repeating an attempted navigation. An explicit retry
+can repeat that navigation while the old document remains alive. The handoff
+target is page-local. A discarded page reconstructs update availability from
+the server and browser registration.
+
+The runtime publishes progress for the dialog and About independently of the
+graph node. A request, retry or replacement target starts five seconds of
+applying feedback. If the document is still waiting, the action becomes
+available again. The delay notice never triggers activation or navigation.
+Shell-cache pruning remains disabled
 until no handoff target or prepared generation remains and the active worker
 controls the page. About Caffold copy diagnostics includes the Caffold version,
 newest release, last update, handoff node, target and observed worker build IDs,
@@ -496,8 +501,17 @@ and navigation-attempt count. The tab keeps the latest handoff and most recent
 delayed handoff in session storage. Each activation attempt records its trigger
 and the target worker's acknowledgement when it calls `skipWaiting()`. If the
 original worker still controls the page after five seconds, the page asks it
-once for its pending operations and their elapsed times. A missing reply and a
-controller change are recorded separately. Invoking
+once per target for its pending operations and their elapsed times. A retry
+does not restart that clock. The report distinguishes missing replies, observed
+worker state changes and controller takeover.
+
+For a notification click in that sample, the worker reports the current API,
+elapsed times, candidate count and focus attempts. It sends the outcome over
+the same port when the click settles, without extending either event. A page
+or worker can disappear before the outcome arrives. The tab records whether
+it received the outcome. These entries omit routes, client IDs, notification
+content and error messages.
+
 Copy diagnostics also requests the existing Codex proxy's on-demand MCP
 snapshot and appends its runtime generation, app-server version, and per-thread
 server runtime/authentication states. Opening About does not make that request,
@@ -1038,9 +1052,8 @@ The general select activation contract applies to that Base branch control;
 native options and change handling remain with the browser and product state
 owners. These registrations do not create a generic dialog registry or DOM
 discovery path. The App Shell update dialog is outside this Task Workspace
-context set and publishes its own exact modal context. Later and Reload are
-declared by the dialog owner, while native form return values and PWA intent
-handling remain unchanged. Keyboard shortcut help, also owned by the App Shell,
+context set and publishes its own exact modal context. Keyboard shortcut help,
+also owned by the App Shell,
 publishes its own modal context the same way, with its Close button as its
 Action Hint target and its shortcut list as its one Scroll surface.
 
@@ -3403,6 +3416,7 @@ frontend/
 |   |   `-- update-dialog.ts
 |   |-- foreground-recovery.ts
 |   |-- foreground-recovery/...
+|   |-- pwa-update-feedback.ts
 |   |-- pwa-update-lifecycle.ts
 |   |-- pwa-update-lifecycle/...
 |   `-- (task-workspace)/
