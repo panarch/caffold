@@ -11,6 +11,7 @@ SWIFT_SOURCES=(
   "${SCRIPT_DIR}/CaffoldServer.swift"
   "${SCRIPT_DIR}/CaffoldServer/Runtime.swift"
   "${SCRIPT_DIR}/CaffoldServer/Runtime/Diagnostics.swift"
+  "${SCRIPT_DIR}/CaffoldServer/Runtime/ServerListener.swift"
   "${SCRIPT_DIR}/CaffoldServer/SystemStatus.swift"
   "${SCRIPT_DIR}/CaffoldServer/UpdateModel.swift"
   "${SCRIPT_DIR}/CaffoldServer/Updater.swift"
@@ -82,6 +83,7 @@ prepare_bundle() {
     -warnings-as-errors \
     -module-cache-path "${DIST_DIR}/swift-module-cache" \
     -framework AppKit \
+    -lbsm \
     -o "${MACOS_DIR}/CaffoldServer" \
     "${SWIFT_SOURCES[@]}"
 

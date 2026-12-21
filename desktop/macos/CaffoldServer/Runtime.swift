@@ -54,9 +54,20 @@ private func waitForProcessExit(_ process: Process, timeout: TimeInterval) -> Bo
     return !process.isRunning
 }
 
-/// The Caffold server on the configured port, as the app sees it from
-/// outside: the process it started, if any, and whether `/api/health`
-/// answers. Every change goes through `ServerLifecycle.handle`.
+/// PID version changes when a PID is reused or its process execs another image.
+struct ServerIdentity: Equatable {
+    let pid: pid_t
+    let version: Int32
+}
+
+enum ServerPort: Equatable {
+    case available
+    case inUse
+    case external(ServerIdentity)
+    case waitingForExit(ServerIdentity)
+}
+
+/// Only a child of this app changes phase in response to HTTP health.
 enum ServerPhase: Equatable {
     /// The app has just launched and has not heard from the port yet.
     case checking
@@ -69,12 +80,40 @@ enum ServerPhase: Equatable {
     case notResponding
     /// The app is stopping its server to start it again.
     case restarting
-    /// The app is stopping its server because the app is quitting.
+    /// Stopping without a subsequent launch.
     case stopping
-    /// No server of the app's runs, and nothing answers on the port.
     case stopped(ServerStop)
-    /// A server the app did not start answers on the port.
-    case external
+    case external(ServerIdentity)
+    case portInUse
+    case waitingForExit(ServerIdentity)
+
+    var observedServer: ServerIdentity? {
+        switch self {
+        case let .external(server), let .waitingForExit(server): return server
+        default: return nil
+        }
+    }
+
+    var canAccessServer: Bool {
+        switch self {
+        case .ready, .external: return true
+        default: return false
+        }
+    }
+
+    var canStop: Bool {
+        switch self {
+        case .ready, .notResponding, .external: return true
+        default: return false
+        }
+    }
+
+    var canInstallUpdate: Bool {
+        switch self {
+        case .ready, .stopped: return true
+        default: return false
+        }
+    }
 }
 
 enum ServerStop: Equatable {
@@ -84,21 +123,23 @@ enum ServerStop: Equatable {
 }
 
 enum ServerEvent: Equatable {
+    case startRequested
+    case inspected(ServerPort)
     /// A health check sent while `generation` was current answered, or did not.
     case healthAnswered(Bool, generation: Int)
     case launched
     case launchFailed
     case startupExpired
+    case stopRequested
     case restartRequested
-    case restartTimedOut
+    case terminationTimedOut
     case quitRequested
     case exited(Int32)
 }
 
 struct ServerLifecycle {
     private(set) var phase = ServerPhase.checking
-    /// Advances each time the app starts a server, so an answer to a health
-    /// check sent before then cannot change how the new server is shown.
+    /// Invalidate pending observations when a control operation starts or ends.
     private(set) var generation = 0
 
     /// Applies `event` if the current phase accepts it, and returns whether it
@@ -108,8 +149,10 @@ struct ServerLifecycle {
             return false
         }
         guard let next = Self.next(from: phase, on: event) else { return false }
-        if event == .launched {
-            generation += 1
+        switch event {
+        case .healthAnswered, .startupExpired: break
+        case .inspected where next == phase: break
+        default: generation += 1
         }
         phase = next
         return true
@@ -118,21 +161,28 @@ struct ServerLifecycle {
     /// Every allowed transition; any other pair is ignored.
     private static func next(from phase: ServerPhase, on event: ServerEvent) -> ServerPhase? {
         switch (phase, event) {
-        case (.checking, .healthAnswered(true, _)),
-             (.stopped, .healthAnswered(true, _)),
-             (.external, .healthAnswered(true, _)):
-            return .external
-        case (.external, .healthAnswered(false, _)):
-            return .stopped(.notStarted)
+        case (.stopped, .startRequested):
+            return .checking
+        case let (.checking, .inspected(port)),
+             let (.external, .inspected(port)),
+             let (.portInUse, .inspected(port)),
+             let (.waitingForExit, .inspected(port)),
+             let (.stopped, .inspected(port)),
+             let (.stopping, .inspected(port)),
+             let (.restarting, .inspected(port)):
+            switch port {
+            case .available:
+                if case .stopped = phase { return phase }
+                return .stopped(.notStarted)
+            case .inUse: return .portInUse
+            case let .external(server): return .external(server)
+            case let .waitingForExit(server): return .waitingForExit(server)
+            }
         case (.checking, .launched),
-             (.restarting, .launched),
-             (.stopped, .launched),
-             (.external, .launched):
+             (.restarting, .launched):
             return .starting
         case (.checking, .launchFailed),
-             (.restarting, .launchFailed),
-             (.stopped, .launchFailed),
-             (.external, .launchFailed):
+             (.restarting, .launchFailed):
             return .stopped(.failedToStart)
         case (.starting, .healthAnswered(true, _)),
              (.ready, .healthAnswered(true, _)),
@@ -141,22 +191,29 @@ struct ServerLifecycle {
         case (.ready, .healthAnswered(false, _)),
              (.notResponding, .healthAnswered(false, _)),
              (.starting, .startupExpired),
-             (.restarting, .restartTimedOut):
+             (.restarting, .terminationTimedOut),
+             (.stopping, .terminationTimedOut):
             return .notResponding
         case (.starting, .restartRequested),
              (.ready, .restartRequested),
              (.notResponding, .restartRequested),
+             (.external, .restartRequested),
              (.restarting, .exited):
             return .restarting
-        case (.starting, .quitRequested),
+        case (.ready, .stopRequested),
+             (.notResponding, .stopRequested),
+             (.external, .stopRequested),
+             (.starting, .quitRequested),
              (.ready, .quitRequested),
              (.notResponding, .quitRequested),
+             (.stopping, .quitRequested),
              (.restarting, .quitRequested):
             return .stopping
+        case (.stopping, .exited):
+            return .stopped(.notStarted)
         case let (.starting, .exited(status)),
              let (.ready, .exited(status)),
-             let (.notResponding, .exited(status)),
-             let (.stopping, .exited(status)):
+             let (.notResponding, .exited(status)):
             return .stopped(.exited(status))
         default:
             return nil
@@ -232,6 +289,12 @@ extension ServerPhase {
         case .external:
             return ServerPresentation(
                 status: "Running · External · \(address)",
+                control: "Restart Server",
+                controlEnabled: true
+            )
+        case .portInUse, .waitingForExit:
+            return ServerPresentation(
+                status: self == .portInUse ? "Port in Use · \(port)" : "Waiting for server to exit...",
                 control: "Restart Server",
                 controlEnabled: false
             )

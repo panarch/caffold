@@ -15,6 +15,9 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var logHandle: FileHandle?
     private var statusItem: NSStatusItem?
     private var statusMenuItem: NSMenuItem?
+    private var openMenuItem: NSMenuItem?
+    private var settingsMenuItem: NSMenuItem?
+    private var stopMenuItem: NSMenuItem?
     private var restartMenuItem: NSMenuItem?
     private var tailscaleStatusMenuItem: NSMenuItem?
     private var tailscaleToggleMenuItem: NSMenuItem?
@@ -31,7 +34,16 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastTailscaleStatus: TailscaleStatus?
     private var lifecycle = ServerLifecycle()
     private var configureTailscaleAfterRestart = false
-    private var serverNameAfterStart: String?
+    private var inspectionNumber = 0
+
+    private var listener: ServerListener {
+        ServerListener(
+            binary: Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/caffold"),
+            bundle: Bundle.main.bundleURL,
+            dataDirectory: dataDirectory,
+            preferences: preferences
+        )
+    }
 
     private var localURL: URL {
         URL(string: "http://127.0.0.1:\(preferences.port)/")!
@@ -87,19 +99,7 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
         renderServerPhase()
         updater?.checkAutomatically()
 
-        let generation = lifecycle.generation
-        checkHealth { [weak self] answered in
-            guard let self else { return }
-            guard answered else {
-                self.startServer()
-                return
-            }
-            self.apply(.healthAnswered(true, generation: generation))
-            if self.preferences.autoStartTailscaleServe {
-                self.configureTailscaleServe()
-            }
-            self.refreshSystemStatus()
-        }
+        inspectPort()
     }
 
     func applicationShouldHandleReopen(
@@ -111,6 +111,7 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        inspectionNumber += 1
         let needsCapture = lifecycle.phase == .notResponding || lifecycle.phase == .restarting
         apply(.quitRequested)
         if let serverProcess, serverProcess.isRunning {
@@ -134,7 +135,10 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let menu = NSMenu()
         menu.delegate = self
-        menu.addItem(actionItem("Open Caffold", action: #selector(openCaffold), key: "o"))
+        menu.autoenablesItems = false
+        let open = actionItem("Open Caffold", action: #selector(openCaffold), key: "o")
+        menu.addItem(open)
+        openMenuItem = open
 
         menu.addItem(.separator())
         menu.addItem(sectionItem("Server"))
@@ -142,7 +146,13 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let status = makeStatusItem("Checking server...")
         menu.addItem(status)
         statusMenuItem = status
-        menu.addItem(actionItem("Server Settings...", action: #selector(showServerSettings), key: ","))
+        let settings = actionItem("Server Settings...", action: #selector(showServerSettings), key: ",")
+        menu.addItem(settings)
+        settingsMenuItem = settings
+
+        let stop = actionItem("Stop Server", action: #selector(stopServer))
+        menu.addItem(stop)
+        stopMenuItem = stop
 
         let restart = actionItem("Restart Server", action: #selector(restartServer))
         restart.isEnabled = false
@@ -229,7 +239,7 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
             dataDirectory: dataDirectory,
             menuItem: updateMenuItem,
             serverIsExternal: { [weak self] in
-                self?.lifecycle.phase == .external
+                self?.lifecycle.phase.canInstallUpdate != true
             },
             serverPort: { [weak self] in
                 self?.preferences.port ?? 5178
@@ -309,11 +319,74 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
             port: preferences.port
         )
         setStatus(presentation.status)
+        openMenuItem?.isEnabled = lifecycle.phase.canAccessServer
+        settingsMenuItem?.isEnabled = lifecycle.phase.canAccessServer
+        stopMenuItem?.isHidden = !lifecycle.phase.canStop
         restartMenuItem?.title = presentation.control
         restartMenuItem?.isEnabled = presentation.controlEnabled
+        if !lifecycle.phase.canAccessServer {
+            tailscaleToggleMenuItem?.isEnabled = false
+            tailnetURLMenuItem?.isEnabled = false
+            tailscaleStatusMenuItem?.title = "Tailscale · Server unavailable"
+            lastTailscaleStatus = nil
+            showAgentSection(.waiting("Server unavailable"))
+            voiceStatusMenuItem?.isEnabled = false
+        }
+    }
+
+    /// A port probe, including a fresh one for every Start, is the only way
+    /// to reach startServer. A failed health request never authorizes a launch.
+    private func inspectPort(stopping target: ServerIdentity? = nil) {
+        guard serverProcess == nil else { return }
+        let listener = listener
+        let previous = target ?? lifecycle.phase.observedServer
+        let generation = lifecycle.generation
+        inspectionNumber += 1
+        let number = inspectionNumber
+        DispatchQueue.global(qos: .userInitiated).async {
+            let stopped = target.map { listener.stop($0) } ?? true
+            let port = listener.inspect(previous: stopped && target != nil ? nil : previous)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.inspectionNumber == number, self.lifecycle.generation == generation,
+                      self.serverProcess == nil else { return }
+                let checking = self.lifecycle.phase == .checking
+                let restarting = self.lifecycle.phase == .restarting
+                if stopped, port == .available, restarting || checking {
+                    self.startServer()
+                    return
+                }
+                self.apply(.inspected(port))
+                if !stopped {
+                    self.presentError("Could not confirm server shutdown", detail: "Check the server and try again.")
+                } else if restarting {
+                    self.presentError("Could not restart Caffold", detail: "Port \(self.preferences.port) is in use.")
+                }
+                guard case .external = self.lifecycle.phase else { return }
+                if checking && self.preferences.autoStartTailscaleServe {
+                    self.configureTailscaleServe()
+                }
+                self.refreshIntegrations()
+            }
+        }
     }
 
     private func refreshSystemStatus() {
+        switch lifecycle.phase {
+        case .stopped, .external, .portInUse, .waitingForExit:
+            inspectPort()
+        case .ready, .notResponding:
+            let generation = lifecycle.generation
+            checkHealth { [weak self] answered in
+                guard let self, self.apply(.healthAnswered(answered, generation: generation)) else { return }
+                if answered { self.refreshIntegrations() }
+            }
+        case .checking, .starting, .restarting, .stopping:
+            break
+        }
+    }
+
+    private func refreshIntegrations() {
+        let generation = lifecycle.generation
         showAgentSection(
             agentSection(after: .unanswered(.checking, "Checking..."), showing: shownAgentSection)
         )
@@ -324,17 +397,8 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
         tailscaleToggleMenuItem?.isEnabled = false
         tailnetURLMenuItem?.isEnabled = false
 
-        let generation = lifecycle.generation
-        checkHealth { [weak self] answered in
-            guard let self else { return }
-            // Also replaces a passing message such as "Loading server settings...".
-            if !self.apply(.healthAnswered(answered, generation: generation)) {
-                self.renderServerPhase()
-            }
-        }
-
         probeAgentStatus(url: agentStatusURL) { [weak self] answer in
-            guard let self else { return }
+            guard let self, self.lifecycle.generation == generation, self.lifecycle.phase.canAccessServer else { return }
             self.showAgentSection(agentSection(after: answer, showing: self.shownAgentSection))
         }
         probeGitStatus { [weak self] status in
@@ -344,10 +408,12 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.applyIntegrationStatus(status, to: self?.githubStatusMenuItem)
         }
         probeVoiceStatus(url: voiceStatusURL) { [weak self] status in
-            self?.applyIntegrationStatus(status, to: self?.voiceStatusMenuItem)
+            guard let self, self.lifecycle.generation == generation, self.lifecycle.phase.canAccessServer else { return }
+            self.applyIntegrationStatus(status, to: self.voiceStatusMenuItem)
         }
         probeTailscaleStatus(url: tailscaleStatusURL) { [weak self] status in
-            self?.applyTailscaleStatus(status)
+            guard let self, self.lifecycle.generation == generation, self.lifecycle.phase.canAccessServer else { return }
+            self.applyTailscaleStatus(status)
         }
     }
 
@@ -479,19 +545,9 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
             try handle.seekToEnd()
             logHandle = handle
 
-            guard let binary = Bundle.main.resourceURL?.appendingPathComponent("caffold") else {
-                throw ServerError.missingBinary
-            }
-
             let process = Process()
-            process.executableURL = binary
-            process.arguments = [
-                "serve",
-                "--host", preferences.bindMode.rawValue,
-                "--port", String(preferences.port),
-                "--data-dir", dataDirectory.path,
-                "--app-bundle", Bundle.main.bundleURL.path,
-            ]
+            process.executableURL = listener.binary
+            process.arguments = listener.launchArguments
             process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
             process.environment = caffoldEnvironment()
             process.standardOutput = handle
@@ -507,7 +563,7 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     let startAgain = self.lifecycle.phase == .restarting
                     self.apply(.exited(process.terminationStatus))
                     if startAgain {
-                        self.startServer()
+                        self.inspectPort()
                     }
                 }
             }
@@ -566,43 +622,24 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func serverDidBecomeReady() {
         updater?.serverDidBecomeReady()
 
-        guard let name = serverNameAfterStart else {
-            finishServerStartup()
-            return
-        }
-        serverNameAfterStart = nil
-        saveServerName(name) { [weak self] result in
-            guard let self else { return }
-            if case let .failure(error) = result {
-                self.presentError(
-                    "Server name could not be applied",
-                    detail: error.localizedDescription
-                )
-            }
-            self.finishServerStartup()
-        }
-    }
-
-    private func finishServerStartup() {
         if preferences.autoStartTailscaleServe || configureTailscaleAfterRestart {
             configureTailscaleAfterRestart = false
             configureTailscaleServe()
         } else {
-            refreshSystemStatus()
+            refreshIntegrations()
         }
     }
 
     private func checkHealth(completion: @escaping (Bool) -> Void) {
-        checkHealth(at: healthURL, completion: completion)
-    }
-
-    private func checkHealth(at url: URL, completion: @escaping (Bool) -> Void) {
-        var request = URLRequest(url: url)
+        guard let process = serverProcess else { return }
+        let listener = listener
+        var request = URLRequest(url: healthURL, cachePolicy: .reloadIgnoringLocalCacheData)
         request.timeoutInterval = 0.8
         URLSession.shared.dataTask(with: request) { _, response, _ in
-            let statusCode = (response as? HTTPURLResponse)?.statusCode
-            DispatchQueue.main.async {
-                completion(statusCode == 200)
+            let healthy = (response as? HTTPURLResponse)?.statusCode == 200 && listener.isListening(process)
+            DispatchQueue.main.async { [weak self] in
+                guard self?.serverProcess === process, process.isRunning else { return }
+                completion(healthy)
             }
         }.resume()
     }
@@ -669,6 +706,7 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func promptForServerSettings(currentName: String) {
+        let generation = lifecycle.generation
         NSApp.activate(ignoringOtherApps: true)
         let form = ServerSettingsView(name: currentName, preferences: preferences)
         let alert = NSAlert()
@@ -677,7 +715,8 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.addButton(withTitle: "Apply")
         alert.addButton(withTitle: "Cancel")
 
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard alert.runModal() == .alertFirstButtonReturn,
+              lifecycle.generation == generation, lifecycle.phase.canAccessServer else { return }
         let name = form.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else {
             presentError("Server name cannot be empty", detail: "Enter a name and try again.")
@@ -696,24 +735,14 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let runtimeChanged = nextPreferences.bindMode != preferences.bindMode
             || nextPreferences.port != preferences.port
 
-        if runtimeChanged, lifecycle.phase == .external {
-            guard nextPreferences.port != preferences.port else {
-                presentError(
-                    "Server settings cannot be applied",
-                    detail: "An external server already uses port \(preferences.port). Choose a different port before changing its bind mode."
-                )
-                return
-            }
-            startOwnedServerFromExternal(
-                name: name,
-                preferences: nextPreferences
-            )
+        if runtimeChanged, case .external = lifecycle.phase {
+            presentError("Restart Server first", detail: "The app must manage the server to change its address.")
             return
         }
 
         setStatus("Applying server settings...")
         saveServerName(name) { [weak self] result in
-            guard let self else { return }
+            guard let self, self.lifecycle.generation == generation, self.lifecycle.phase.canAccessServer else { return }
             switch result {
             case .success:
                 if runtimeChanged, self.lastTailscaleStatus?.serveEnabled == true {
@@ -768,106 +797,63 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshSystemStatus()
     }
 
-    private func startOwnedServerFromExternal(
-        name: String,
-        preferences nextPreferences: ServerRuntimePreferences
-    ) {
-        let nextHealthURL = URL(
-            string: "http://127.0.0.1:\(nextPreferences.port)/api/health"
-        )!
-        setStatus("Checking port \(nextPreferences.port)...")
-        checkHealth(at: nextHealthURL) { [weak self] isRunning in
-            guard let self else { return }
-            guard !isRunning else {
-                self.renderServerPhase()
-                self.presentError(
-                    "Port \(nextPreferences.port) is already in use",
-                    detail: "Another Caffold server is already running on that port. Choose a different port."
-                )
-                return
-            }
-
-            if self.lastTailscaleStatus?.serveEnabled == true {
-                self.configureTailscaleAfterRestart = true
-                self.disableTailscaleServe { [weak self] disabled in
-                    guard let self else { return }
-                    guard disabled else {
-                        self.configureTailscaleAfterRestart = false
-                        self.renderServerPhase()
-                        self.presentError(
-                            "Server runtime settings were not changed",
-                            detail: "Caffold could not disable its current Tailscale Serve mapping before starting on the new port. Retry after checking Tailscale."
-                            )
-                            return
-                        }
-                    self.startOwnedServer(
-                        name: name,
-                        preferences: nextPreferences
-                    )
-                }
-            } else {
-                self.startOwnedServer(
-                    name: name,
-                    preferences: nextPreferences
-                )
-            }
+    private func restartServerProcess() {
+        if case .stopped = lifecycle.phase {
+            if apply(.startRequested) { inspectPort() }
+        } else {
+            stopServerProcess(restart: true)
         }
     }
 
-    private func startOwnedServer(
-        name: String,
-        preferences nextPreferences: ServerRuntimePreferences
-    ) {
-        preferences = nextPreferences
-        preferences.save()
-        serverNameAfterStart = name
-        startServer()
-    }
+    private func stopServerProcess(restart: Bool) {
+        let action = restart ? "Restart Server" : "Stop Server"
+        let event = restart ? ServerEvent.restartRequested : .stopRequested
+        if case let .external(target) = lifecycle.phase {
+            let alert = NSAlert()
+            alert.messageText = restart ? "Restart the external Caffold server?" : "Stop the external Caffold server?"
+            alert.informativeText = restart
+                ? "Open terminals will close. This app will manage the new server."
+                : "Open terminals will close. You can start the server again from the menu bar."
+            alert.addButton(withTitle: action)
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn,
+                  lifecycle.phase == .external(target), apply(event) else { return }
+            inspectPort(stopping: target)
+            return
+        }
 
-    private func restartServerProcess() {
-        switch lifecycle.phase {
-        case .starting, .ready, .notResponding:
-            guard let serverProcess, serverProcess.isRunning else { return }
-            apply(.restartRequested)
-            let diagnostics = serverDiagnostics
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                if let capture = diagnostics?.captureBeforeStopping(reason: "Restart Server requested") {
-                    DispatchQueue.main.async { self?.appendLog(capture.description) }
-                }
-                let outcome = terminateOwnedProcess(serverProcess)
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    self.appendLog("Owned server \(outcome.description) during restart.")
-                    if outcome == .timedOut {
-                        guard self.serverProcess === serverProcess, self.lifecycle.phase == .restarting else { return }
-                        // Restart preparation stopped this process's observer.
-                        // If termination failed, watch the still-owned backend again.
-                        self.startDiagnostics(for: serverProcess)
-                        self.apply(.restartTimedOut)
-                        self.presentError(
-                            "Caffold could not restart the server",
-                            detail: "The owned server process did not stop after its shutdown deadline. Review \(self.logURL.path)."
-                        )
-                    }
+        let needsCapture = restart || lifecycle.phase == .notResponding
+        guard let serverProcess, serverProcess.isRunning, apply(event) else { return }
+        let diagnostics = serverDiagnostics
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            if let capture = diagnostics?.captureBeforeStopping(
+                reason: "\(action) requested", requireCapture: needsCapture
+            ) {
+                DispatchQueue.main.async { self?.appendLog(capture.description) }
+            }
+            let outcome = terminateOwnedProcess(serverProcess)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.appendLog("Owned server \(outcome.description) during \(action).")
+                if outcome == .timedOut {
+                    guard self.serverProcess === serverProcess else { return }
+                    self.startDiagnostics(for: serverProcess)
+                    self.apply(.terminationTimedOut)
+                    self.presentError(
+                        "Caffold could not stop the server",
+                        detail: "The owned server process did not stop after its shutdown deadline. Review \(self.logURL.path)."
+                    )
                 }
             }
-        case .stopped:
-            startServer()
-        case .external:
-            presentInformation(
-                "Server is externally managed",
-                detail: "Caffold Server will not restart a process it did not start."
-            )
-        case .checking, .restarting, .stopping:
-            break
         }
     }
 
     private func configureTailscaleServe() {
         tailscaleStatusMenuItem?.title = "Tailscale · Configuring Serve..."
         tailscaleToggleMenuItem?.isEnabled = false
+        let generation = lifecycle.generation
         updateTailscaleServe(url: tailscaleServeURL, enabled: true) { [weak self] result in
-            guard let self else { return }
+            guard let self, self.lifecycle.generation == generation, self.lifecycle.phase.canAccessServer else { return }
             switch result {
             case let .success(status):
                 self.applyTailscaleStatus(status)
@@ -881,8 +867,9 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func disableTailscaleServe(completion: ((Bool) -> Void)? = nil) {
         tailscaleStatusMenuItem?.title = "Tailscale · Turning Serve off..."
         tailscaleToggleMenuItem?.isEnabled = false
+        let generation = lifecycle.generation
         updateTailscaleServe(url: tailscaleServeURL, enabled: false) { [weak self] result in
-            guard let self else { return }
+            guard let self, self.lifecycle.generation == generation, self.lifecycle.phase.canAccessServer else { return }
             switch result {
             case let .success(status):
                 self.applyTailscaleStatus(status)
@@ -916,24 +903,13 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func presentInformation(_ message: String, detail: String) {
-        DispatchQueue.main.async {
-            NSApp.activate(ignoringOtherApps: true)
-            let alert = NSAlert()
-            alert.alertStyle = .informational
-            alert.messageText = message
-            alert.informativeText = detail
-            alert.addButton(withTitle: "OK")
-            alert.runModal()
-        }
-    }
-
     @objc private func openCaffold() {
+        guard lifecycle.phase.canAccessServer else { return }
         NSWorkspace.shared.open(localURL)
     }
 
     @objc private func openAgentSettings(_ sender: NSMenuItem) {
-        guard let provider = sender.representedObject as? String else { return }
+        guard lifecycle.phase.canAccessServer, let provider = sender.representedObject as? String else { return }
         NSWorkspace.shared.open(localURL.appendingPathComponent("settings/\(provider)"))
     }
 
@@ -946,9 +922,11 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func showServerSettings() {
+        guard lifecycle.phase.canAccessServer else { return }
+        let generation = lifecycle.generation
         setStatus("Loading server settings...")
         loadServerSettings { [weak self] result in
-            guard let self else { return }
+            guard let self, self.lifecycle.generation == generation, self.lifecycle.phase.canAccessServer else { return }
             switch result {
             case let .success(settings):
                 self.promptForServerSettings(currentName: settings.name)
@@ -962,6 +940,10 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    @objc private func stopServer() {
+        stopServerProcess(restart: false)
+    }
+
     @objc private func restartServer() {
         restartServerProcess()
     }
@@ -971,6 +953,7 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleTailscaleServe() {
+        guard lifecycle.phase.canAccessServer else { return }
         if lastTailscaleStatus?.serveEnabled == true {
             disableTailscaleServe()
         } else {
@@ -1128,17 +1111,6 @@ private final class ServerSettingsView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
-    }
-}
-
-private enum ServerError: LocalizedError {
-    case missingBinary
-
-    var errorDescription: String? {
-        switch self {
-        case .missingBinary:
-            return "The Caffold server binary is missing from the application bundle."
-        }
     }
 }
 
