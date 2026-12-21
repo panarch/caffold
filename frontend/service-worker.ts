@@ -1118,7 +1118,7 @@ async function activeShellFirst(
     );
     const cached = await trackUpdateWork(
       `cache.match ${cachePath}`,
-      cache.match(cachePath, { ignoreSearch: true }),
+      cache.match(cachePath),
     );
     if (cached) return cached;
   } catch {

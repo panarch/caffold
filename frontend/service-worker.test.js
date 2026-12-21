@@ -307,23 +307,40 @@ test("discards the build's cache when any shell file cannot be fetched", async (
 });
 
 for (const [name, url, cachePath] of [
-  ["navigation", "https://caffold.test/tasks/83", "/"],
-  ["asset", "https://caffold.test/assets/app.js", "/assets/app.js"],
+  ["navigation", "https://caffold.test/tasks/83?tab=1", "/"],
+  ["asset", "https://caffold.test/assets/app.js?v=1", "/assets/app.js"],
 ]) {
-  test(`serves cached ${name} without waiting for a stalled network`, async () => {
+  test(`serves cached ${name} by exact path without waiting for a stalled network`, async () => {
+    const lookups = [];
     let fetchCalls = 0;
     const harness = createHarness({
       fetch: () => {
         fetchCalls += 1;
         return new Promise(() => {});
       },
-      match: async (path) =>
-        path === cachePath ? new Response(`cached ${name}`) : undefined,
+      match: async (path, { ignoreSearch = false } = {}) => {
+        lookups.push({ path, ignoreSearch });
+        return new Response(`cached ${name}`);
+      },
     });
 
     const response = await harness.dispatchFetch({ method: "GET", url });
     assert.equal(await response.text(), `cached ${name}`);
+    assert.deepEqual(lookups, [{ path: cachePath, ignoreSearch: false }]);
     assert.equal(fetchCalls, 0);
+    assert.deepEqual(harness.openedCaches, ["caffold-shell-test-build"]);
+  });
+
+  test(`forwards the original ${name} query when only an older build has the file`, async () => {
+    const harness = createHarness({
+      cacheEntries: {
+        "caffold-shell-older": new Map([[cachePath, new Response("older")]]),
+      },
+      fetch: async (request) => new Response(request.url),
+    });
+
+    const response = await harness.dispatchFetch({ method: "GET", url });
+    assert.equal(await response.text(), url);
     assert.deepEqual(harness.openedCaches, ["caffold-shell-test-build"]);
   });
 }
