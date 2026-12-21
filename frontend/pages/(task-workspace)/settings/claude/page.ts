@@ -7,25 +7,37 @@ import {
   ActionHints,
   mergeActionHintScopes,
 } from "#app/action-hints.js";
-import { type ClaudeStatus, getClaudeStatus } from "#app/api.js";
+import {
+  type ClaudeStatus,
+  type ClaudeUpdates,
+  getClaudeStatus,
+  getClaudeUpdates,
+  updateClaudeCode,
+} from "#app/api.js";
 import {
   directionalValue,
   messageParts,
+  pluralRules,
   message as translate,
 } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./page.locale.js";
+import "#components/loading-text.js";
+import "./components/update-dialog.js";
+import type { CaffoldSettingsClaudeUpdateDialog } from "./components/update-dialog.js";
 import "../components/alert.js";
 import "../components/detail-list.js";
 import type { SettingsDetailRow } from "../components/detail-list.js";
 import "../components/refresh-button.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { inlineIcon } from "#components/icons.js";
 import type { CaffoldSettingsRefreshButton } from "../components/refresh-button.js";
 import {
   idleTimeoutValue,
+  updateOutcomeMessage,
   usageWindowLabel,
   usageWindowValue,
 } from "./display.js";
@@ -87,6 +99,21 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
     return this.restartReport?.state ?? "idle";
   }
   @state()
+  private accessor updateReport: {
+    state: "updating" | "succeeded" | "failed";
+    message: string;
+  } | null = null;
+  private get updateState() {
+    return this.updateReport?.state ?? "idle";
+  }
+  @state()
+  private accessor updates: ClaudeUpdates | null = null;
+  @state()
+  private accessor updatesState: "idle" | "loading" | "loaded" | "unavailable" =
+    "idle";
+  @state()
+  private accessor updatesProblem = "";
+  @state()
   private accessor status: ClaudeStatus | null = null;
   @state()
   private accessor statusState: "idle" | "loading" | "loaded" | "unavailable" =
@@ -111,12 +138,15 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
   ];
 
   private readonly runtime = new DrawnRef<CaffoldSettingsRuntime>(this);
+  private readonly updateDialog =
+    new DrawnRef<CaffoldSettingsClaudeUpdateDialog>(this);
   private readonly configDirLifecycle = new ClaudeSettingsLifecycle({
     onChange: (snapshot) => {
       this.configDir = snapshot;
     },
   });
   private operation = 0;
+  private updatesOperation = 0;
   private active = false;
   private readonly hints: ActionHints = new ActionHints(this, {
     clipRoots: () => [this, this.scrollport.value],
@@ -139,15 +169,18 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
     this.active = true;
     this.configDirLifecycle.activate();
     void this.reconcile();
+    void this.reconcileUpdates();
   }
 
   deactivate() {
     if (!this.active) return;
     this.active = false;
     this.operation += 1;
+    this.updatesOperation += 1;
     this.draft = null;
     this.configDirLifecycle.deactivate();
     this.runtime.value?.close();
+    this.updateDialog.value?.close();
   }
 
   async reconcile() {
@@ -166,23 +199,68 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
     }
   }
 
+  /**
+   * Reads the update report while the page is shown. The newest release is
+   * checked only here, never in the background.
+   */
+  async reconcileUpdates() {
+    if (!this.active || document.visibilityState === "hidden") return;
+    const operation = ++this.updatesOperation;
+    this.updatesState = "loading";
+    try {
+      const updates = await getClaudeUpdates();
+      if (operation !== this.updatesOperation) return;
+      this.updates = updates;
+      this.updatesState = "loaded";
+    } catch (error) {
+      if (operation !== this.updatesOperation) return;
+      this.updates = null;
+      this.updatesState = "unavailable";
+      this.updatesProblem = error instanceof Error ? error.message : `${error}`;
+    }
+  }
+
   setRestartState(value: { state?: string; message?: string } | null) {
     const before = this.restartState;
     this.restartReport = value ?? null;
     if (this.restartState === "restarted" && before !== "restarted") {
-      // The runner block still shows the runner that just ended.
+      // The runner block still shows the runner that just ended, and the
+      // update report the sessions that ended with it.
       void this.reconcile();
+      void this.reconcileUpdates();
     }
   }
 
   override render() {
     const unanswered = this.unansweredRows();
     const restarting = this.restartState === "restarting";
+    const updating = this.updateState === "updating";
     const configDir = this.configDir;
     const saved = configDir.settings?.configDir ?? "";
     const typed = this.draft ?? saved;
     const changed = this.draft !== null && typed.trim() !== saved;
     const defaultConfigDir = configDir.settings?.defaultConfigDir;
+    const updates = this.updates;
+    const updatesUnavailable = this.updatesState === "unavailable";
+    const checking = !updates && !updatesUnavailable;
+    let latestVersion = translate(copy.checking);
+    let channel = translate(copy.checking);
+    if (updates) {
+      latestVersion = updates.latestVersion ?? translate(copy.unavailable);
+      channel = updates.channel ?? translate(copy.unknown);
+    } else if (updatesUnavailable) {
+      latestVersion = translate(copy.unavailable);
+      channel = translate(copy.unknown);
+    }
+    const updateLabel = updating
+      ? translate(copy.updating)
+      : translate(copy.updateClaudeCode);
+    const updateDisabled =
+      restarting ||
+      updating ||
+      this.updatesState !== "loaded" ||
+      !updates?.native ||
+      updates.update === "upToDate";
     return html`
       <div
         ${drawn(this.scrollport)}
@@ -318,10 +396,60 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
               .rows=${unanswered ?? this.agentRows()}
             ></caffold-settings-detail-list>
           </section>
+          <section
+            class="settings-claude-updates"
+            aria-labelledby="settings-claude-updates-title"
+          >
+            <div>
+              <h3 id="settings-claude-updates-title">${translate(copy.updates)}</h3>
+              <p data-updates-summary>${updatesText(this.updatesSummary(), checking)}</p>
+              <dl>
+                <div>
+                  <dt>${translate(copy.latestVersion)}</dt>
+                  <dd data-updates-latest>${updatesText(latestVersion, checking)}</dd>
+                </div>
+                <div>
+                  <dt>${translate(copy.channel)}</dt>
+                  <dd data-updates-channel>${updatesText(channel, checking)}</dd>
+                </div>
+              </dl>
+            </div>
+            <button
+              ${this.hints.button({
+                id: "update-runtime",
+                label: updateLabel,
+                action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+              })}
+              type="button"
+              class="settings-button"
+              data-action="open-claude-update"
+              ?disabled=${updateDisabled}
+              @click=${() => this.updateDialog.value?.open()}
+            >${inlineIcon("CircleArrowUp", "", "settings-button-icon")}${updateLabel}</button>
+          </section>
+          ${
+            this.updateState === "failed"
+              ? html`<caffold-settings-alert
+                class="settings-runtime-message"
+                data-update-message
+                ?hidden=${!this.updateReport?.message}
+              >${this.updateReport?.message}</caffold-settings-alert>`
+              : html`<p
+                class="settings-runtime-message"
+                data-update-message
+                role="status"
+                ?hidden=${!this.updateReport?.message}
+              >${this.updateReport?.message}</p>`
+          }
+          <caffold-settings-claude-update-dialog
+            ${drawn(this.updateDialog)}
+            @caffold:claude-update-confirmed=${this.startUpdate}
+          ></caffold-settings-claude-update-dialog>
           <section aria-label=${translate(copy.runtime)}>
             <caffold-settings-runtime ${drawn(this.runtime)}
               .description=${translate(copy.restartingStopsRunnerAndEveryClaudeSessionItHolds)}
               .rows=${unanswered ?? this.runnerRows()} .restarting=${restarting}
+              .disabled=${updating}
               .message=${this.restartReport?.message} .failed=${this.restartState === "failed"}
               @caffold:runtime-restart-confirmed=${this.requestRestart}
             ></caffold-settings-runtime>
@@ -332,7 +460,10 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
   }
 
   keyboardNavigationContexts() {
-    return this.runtime.value?.keyboardNavigationContexts() ?? [];
+    return mergeKeyboardNavigationContexts(
+      this.runtime.value?.keyboardNavigationContexts() ?? [],
+      this.updateDialog.value?.keyboardNavigationContexts() ?? [],
+    );
   }
 
   actionHintScope({
@@ -368,6 +499,49 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
     ...pull
   }: ScrollSurfacePull = {}) {
     return this.surfaces.scope({ ...pull, scopeId, label });
+  }
+
+  private updatesSummary() {
+    const report = this.updates;
+    if (this.updatesState === "unavailable") {
+      return translate(copy.caffoldCouldNotCheckForClaudeCodeUpdate, {
+        reason: this.updatesProblem,
+      });
+    }
+    if (!report) {
+      return translate(copy.checkingForUpdates);
+    }
+    const { installedVersion, latestVersion } = report;
+    const behind = report.sessionsOnOtherVersions ?? 0;
+    if (report.update === "upToDate") {
+      return translate(copy.claudeCodeIsUpToDate);
+    }
+    if (report.update === "unknown") {
+      const problems = report.problems ?? {};
+      return translate(copy.caffoldCouldNotCheckForClaudeCodeUpdate, {
+        reason:
+          problems.settings ??
+          problems.installation ??
+          problems.channel ??
+          problems.latestVersion ??
+          "",
+      });
+    }
+    const available =
+      behind > 0
+        ? translate(
+            pluralRules().select(behind) === "one"
+              ? copy.installedWhileSessionRunsAnother
+              : copy.installedWhileSessionsRunAnother,
+            { installedVersion, count: behind },
+          )
+        : translate(copy.availableWhileInstalled, {
+            latestVersion,
+            installedVersion,
+          });
+    return report.native
+      ? available
+      : `${available} ${translate(copy.updateItWithTheToolYouInstalledClaudeCodeWith)}`;
   }
 
   private agentRows(): readonly SettingsDetailRow[] {
@@ -493,6 +667,7 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
   private refresh(event: Event) {
     event.stopPropagation();
     void this.reconcile();
+    void this.reconcileUpdates();
   }
 
   // The account and usage belong to the folder, so a saved folder reads them
@@ -514,6 +689,34 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
       this.draft = null;
       void this.reconcile();
     }
+  }
+
+  // Settings stays mounted while other screens show, so the update and what
+  // it did outlast leaving this page. The server refuses one asked for while
+  // a restart or update runs, whichever window asked.
+  private async startUpdate(event: Event) {
+    event.stopPropagation();
+    this.updateReport = { state: "updating", message: "" };
+    try {
+      const outcome = await updateClaudeCode();
+      this.updateReport = {
+        state: "succeeded",
+        get message() {
+          return updateOutcomeMessage(outcome);
+        },
+      };
+    } catch (error) {
+      this.updateReport = {
+        state: "failed",
+        get message() {
+          return error instanceof Error
+            ? error.message
+            : translate(copy.updateFailed);
+        },
+      };
+    }
+    void this.reconcile();
+    void this.reconcileUpdates();
   }
 
   private requestRestart(event: Event) {
@@ -570,6 +773,13 @@ function usageWindowKey(window: UsageWindow | null | undefined, index: number) {
   return window?.model
     ? `model:${window.model}`
     : `kind:${window?.kind ?? index}`;
+}
+
+// Text still being checked is the shared loading phrase.
+function updatesText(text: string, checking: boolean) {
+  return checking
+    ? html`<caffold-loading-text>${text}</caffold-loading-text>`
+    : text;
 }
 
 function unavailableValue(problem: string) {

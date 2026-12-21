@@ -34,8 +34,9 @@
 //! takes back up, [`starting`] paces every authenticating start, [`reading`]
 //! interprets everything the agent says, [`served_tools`] answers for the
 //! tools Caffold serves it, [`settings`] carries what a person chose to a
-//! running session, and [`config_dir`] says which directory Claude keeps a
-//! Task's sign-in and conversation in.
+//! running session, [`config_dir`] says which directory Claude keeps a
+//! Task's sign-in and conversation in, and [`update`] keeps the installation
+//! current.
 
 mod commands;
 mod config_dir;
@@ -48,6 +49,7 @@ mod served_tools;
 mod session;
 mod settings;
 mod starting;
+mod update;
 
 pub(super) use driver::ClaudeConversation;
 pub(super) use fork::Revision;
@@ -88,6 +90,7 @@ use crate::agent::{
 pub(crate) use self::config_dir::{ConfigDirRefusal, ConfigDirSaveError};
 pub(crate) use self::served_tools::{AskedTool, ToolAsk};
 pub(crate) use self::session::WorkingDirectoryMove;
+pub(crate) use self::update::{ClaudeUpdateError, ClaudeUpdateOutcome, ClaudeUpdateReport};
 
 #[cfg(test)]
 pub(crate) use self::runner::MockRunnerHandle;
@@ -136,6 +139,9 @@ pub(crate) enum ClaudeError {
     /// new start would run as is not known.
     #[error("Claude settings cannot be read: {0}")]
     Settings(String),
+    /// A restart or update of the runtime is already under way.
+    #[error("Wait for the current Claude runtime restart or update to finish.")]
+    RuntimeBusy,
 }
 
 /// The agent Caffold drives when a Task belongs to Claude.
@@ -164,6 +170,9 @@ struct ClaudeClientInner {
     /// restart, which is how another installed binary is taken up, and saving
     /// another config directory, which is how another account is, forget it.
     models: AsyncMutex<Option<Vec<ModelOption>>>,
+    /// Held by a runtime restart and by an update, which ends in one, so that
+    /// neither starts while the other is under way.
+    runtime_change: AsyncMutex<()>,
 }
 
 /// Something a Claude session did that the rest of Caffold acts on.
@@ -613,6 +622,7 @@ impl ClaudeClient {
                 sessions: AsyncMutex::new(HashMap::new()),
                 events,
                 models: AsyncMutex::new(None),
+                runtime_change: AsyncMutex::new(()),
             }),
         }
     }
@@ -756,9 +766,20 @@ impl ClaudeClient {
     /// goes idle; conversations resume from their files as Tasks are opened. What this buys is a runner
     /// running the currently installed binary, a model list asked for again,
     /// and a deliberate way to put the whole Claude runtime down and up again.
+    /// Refused while a restart or update is already under way.
     pub(crate) async fn restart_runtime(
         &self,
     ) -> Result<caffold_runner::protocol::DaemonStatus, ClaudeError> {
+        let _change = self
+            .inner
+            .runtime_change
+            .try_lock()
+            .map_err(|_| ClaudeError::RuntimeBusy)?;
+        self.replace_runner().await
+    }
+
+    /// The restart itself, for a caller already holding the runtime change.
+    async fn replace_runner(&self) -> Result<caffold_runner::protocol::DaemonStatus, ClaudeError> {
         let sessions: Vec<Arc<Session>> =
             self.inner.sessions.lock().await.values().cloned().collect();
         for session in &sessions {
@@ -1708,6 +1729,7 @@ impl From<ClaudeError> for AgentError {
             ClaudeError::NotWatching(_) => AgentError::ConversationGone(error.to_string()),
             ClaudeError::TurnRunning(_) => AgentError::TurnRunning(error.to_string()),
             ClaudeError::TurnGone(_) => AgentError::TurnGone(error.to_string()),
+            ClaudeError::RuntimeBusy => AgentError::Held(error.to_string()),
             ClaudeError::Protocol(_)
             | ClaudeError::Agent(_)
             | ClaudeError::History(_)
@@ -2463,6 +2485,21 @@ mod tests {
         assert!(
             client.inner.models.lock().await.is_none(),
             "the next model request asks the restarted agent"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_restart_while_the_runtime_changes_is_refused() {
+        let (client, _runner) = ClaudeClient::mock();
+        let _update = client.inner.runtime_change.lock().await;
+
+        let refused = tokio::time::timeout(REPORT_TIMEOUT, client.restart_runtime())
+            .await
+            .expect("the restart answers at once");
+
+        assert!(
+            matches!(refused, Err(ClaudeError::RuntimeBusy)),
+            "{refused:?}"
         );
     }
 

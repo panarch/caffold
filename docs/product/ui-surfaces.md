@@ -1255,6 +1255,18 @@ together: while one runs, the other is unavailable.
 [Codex App Server](../architecture/codex-app-server.md#explicit-update) owns
 the update contract.
 
+Claude Settings shows **Updates** between Agent and Runtime: the newest Claude
+Code on the channel Claude follows, that channel, and whether open sessions run
+another version than the installed one. It checks only when the page opens, on
+Refresh, and after a restart or update. **Update Claude Code** runs Claude
+Code's own updater once, after its own confirmation, and is available for a
+native installation the check did not find current. When the version changed or
+an open session runs another version, the update also restarts the Claude
+runtime, and the confirmation says so before it runs. A restart and an update
+never run together: one asked for while the other runs, from any window, is
+refused and says so. [Agent Runtimes](../architecture/agent-runtimes.md#claude-lifecycle)
+owns the update contract.
+
 When Codex reports a balance, **Credit balance** follows the usage windows
 and shows the number of whole credits remaining, including zero.
 

@@ -10,6 +10,7 @@ import { focusLook, pointerHovers } from "./support/focus-look.js";
 import {
   installBrowserDefaults,
   mockClaudeStatus,
+  mockClaudeUpdates,
   mockCodexStatus,
   mockCodexUpdates,
   mockGrokStatus,
@@ -1130,8 +1131,11 @@ test("shows the newest Codex and updates it through its own confirmation", { tag
   await update.click();
   const dialog = formDialog(page, { name: "Update Codex?" });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("Wait for running Tasks and tests to finish");
-  await expect(dialog).toContainText("other connected Codex clients");
+  await expect(dialog.locator('[slot="description"]')).toHaveText([
+    "Caffold runs the official Codex App-server updater.",
+    /restarts the shared runtime .* other connected Codex clients\.$/,
+    "If work must not stop, update after it finishes.",
+  ]);
   await expect(page.locator(
     "caffold-task-workspace > caffold-codex-runtime-update-dialog",
   )).toHaveCount(1);
@@ -2452,6 +2456,327 @@ test("keeps the Claude Settings item actionable when the restart fails", { tag: 
   await expect(settings.getByRole("button", { name: "Restart runtime" })).toBeEnabled();
 });
 
+const CLAUDE_UPDATE_AVAILABLE = mockClaudeUpdates({
+  installedVersion: "2.1.352",
+  latestVersion: "2.1.353",
+  update: "available",
+});
+
+async function serveClaudeUpdates(page, report) {
+  await page.route(/\/api\/claude\/updates(?:\?|$)/, (route) =>
+    route.fulfill({ json: report() }),
+  );
+}
+
+test("shows the newest Claude Code and updates it through its own confirmation", { tag: "@all-viewports" }, async ({
+  page,
+}, testInfo) => {
+  let updated = false;
+  let updateRequests = 0;
+  let releaseUpdate;
+  const updateGate = new Promise((resolve) => {
+    releaseUpdate = resolve;
+  });
+  await page.route(/\/api\/claude\/status(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: mockClaudeStatus({
+        executable: {
+          path: "/Users/example/.local/bin/claude",
+          version: `${updated ? "2.1.353" : "2.1.352"} (Claude Code)`,
+        },
+      }),
+    }),
+  );
+  await serveClaudeUpdates(page, () => updated
+    ? mockClaudeUpdates({ installedVersion: "2.1.353", latestVersion: "2.1.353" })
+    : CLAUDE_UPDATE_AVAILABLE);
+  await page.route(/\/api\/claude\/update(?:\?|$)/, async (route) => {
+    updateRequests += 1;
+    expect(route.request().method()).toBe("POST");
+    await updateGate;
+    updated = true;
+    await route.fulfill({
+      json: {
+        status: "updated",
+        previousVersion: "2.1.352",
+        installedVersion: "2.1.353",
+        restarted: true,
+        message: "Successfully updated from 2.1.352 to version 2.1.353",
+      },
+    });
+  });
+
+  await page.goto("/settings/claude");
+  const settings = page.locator("caffold-settings-claude-page");
+  const updates = settings.locator(".settings-claude-updates");
+  const summary = updates.locator("[data-updates-summary]");
+  const update = updates.getByRole("button", { name: "Update Claude Code", exact: true });
+  const restart = settings.getByRole("button", { name: "Restart runtime", exact: true });
+  await expect(summary).toHaveText(
+    "Claude Code 2.1.353 is available. Claude Code 2.1.352 is installed.",
+  );
+  await expect(updates.locator("[data-updates-latest]")).toHaveText("2.1.353");
+  await expect(updates.locator("[data-updates-channel]")).toHaveText("latest");
+  await expect(update).toBeEnabled();
+  await updates.scrollIntoViewIfNeeded();
+  await captureReviewScreenshot(page, testInfo, "settings-claude-update-available");
+
+  await revealActionTarget(page, update);
+  await activateActionHint(page, /Update Claude Code$/);
+  const dialog = formDialog(page, { name: "Update Claude Code?" });
+  await expect(dialog).toBeVisible();
+  // What confirming does comes first, and waiting only as the last advice.
+  await expect(dialog.locator('[slot="description"]')).toHaveText([
+    /^Caffold runs Claude Code’s own updater/,
+    /Caffold restarts the Claude runtime\. Running Claude turns stop right away/,
+    "If work must not stop, update after it finishes.",
+  ]);
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await captureReviewScreenshot(page, testInfo, "settings-claude-update-dialog");
+  await page.keyboard.press("f");
+  const hint = actionHintDialog(page);
+  await expect(hint.getByRole("button", { name: / — Cancel$/ })).toBeVisible();
+  await expect(
+    hint.getByRole("button", { name: / — Update Claude Code$/ }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(hint).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(update).toBeFocused();
+  expect(updateRequests).toBe(0);
+
+  await update.click();
+  await dialog.getByRole("button", { name: "Update Claude Code" }).click();
+  await expect(updates.getByRole("button", { name: "Updating" })).toBeDisabled();
+  await expect(restart).toBeDisabled();
+
+  releaseUpdate();
+  await expect(settings.locator("[data-update-message]")).toHaveText(
+    "Updated Claude Code from 2.1.352 to 2.1.353. The Claude runtime restarted; conversations continue on the new version as their Tasks are opened.",
+  );
+  await expect(summary).toHaveText("Claude Code is up to date.");
+  await expect(update).toBeDisabled();
+  await expect(restart).toBeEnabled();
+  await expect(settings.locator('[data-claude-agent] [data-key="version"] dd'))
+    .toHaveText("2.1.353 (Claude Code)");
+  expect(updateRequests).toBe(1);
+  await captureReviewScreenshot(page, testInfo, "settings-claude-update-result");
+});
+
+test("keeps Update off for a current Claude Code and for an installation Caffold does not update", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  const reports = [
+    mockClaudeUpdates({ installedVersion: "2.1.353", latestVersion: "2.1.353" }),
+    { ...CLAUDE_UPDATE_AVAILABLE, native: false },
+    mockClaudeUpdates({
+      installedVersion: "2.1.353",
+      latestVersion: "2.1.353",
+      sessionsOnOtherVersions: 2,
+      update: "available",
+    }),
+    mockClaudeUpdates({
+      installedVersion: "2.1.353",
+      latestVersion: undefined,
+      update: "unknown",
+      problems: {
+        latestVersion: "The Claude Code release channel answered HTTP 503 Service Unavailable.",
+      },
+    }),
+  ];
+  let reads = 0;
+  await serveClaudeUpdates(page, () => reports[Math.min(reads++, reports.length - 1)]);
+
+  await page.goto("/settings/claude");
+  const settings = page.locator("caffold-settings-claude-page");
+  const updates = settings.locator(".settings-claude-updates");
+  const summary = updates.locator("[data-updates-summary]");
+  const update = updates.getByRole("button", { name: "Update Claude Code", exact: true });
+  const refresh = settings.getByRole("button", { name: "Refresh", exact: true });
+  await expect(summary).toHaveText("Claude Code is up to date.");
+  await expect(update).toBeDisabled();
+
+  await refresh.click();
+  await expect(summary).toHaveText(
+    "Claude Code 2.1.353 is available. Claude Code 2.1.352 is installed. Update it with the tool you installed Claude Code with.",
+  );
+  await expect(update).toBeDisabled();
+
+  await refresh.click();
+  await expect(summary).toHaveText(
+    "Claude Code 2.1.353 is installed while 2 open sessions run another version.",
+  );
+  await expect(update).toBeEnabled();
+
+  await refresh.click();
+  await expect(summary).toHaveText(
+    "Caffold could not check for a Claude Code update. The Claude Code release channel answered HTTP 503 Service Unavailable.",
+  );
+  await expect(updates.locator("[data-updates-latest]")).toHaveText("Unavailable");
+  await expect(update).toBeEnabled();
+  expect(reads).toBe(4);
+});
+
+test("keeps Claude Settings usable when an update fails", { tag: "@server-steady" }, async ({
+  page,
+}) => {
+  await serveClaudeUpdates(page, () => CLAUDE_UPDATE_AVAILABLE);
+  await page.route(/\/api\/claude\/update(?:\?|$)/, (route) =>
+    route.fulfill({
+      status: 503,
+      json: {
+        error: {
+          code: "claude_update_failed",
+          message: "Error: Failed to fetch version from downloads.claude.ai",
+        },
+      },
+    }),
+  );
+
+  await page.goto("/settings/claude");
+  const settings = page.locator("caffold-settings-claude-page");
+  const update = settings.getByRole("button", { name: "Update Claude Code", exact: true });
+  await update.click();
+  await formDialog(page, { name: "Update Claude Code?" })
+    .getByRole("button", { name: "Update Claude Code" })
+    .click();
+
+  await expect(settings.getByRole("alert").and(settings.locator("[data-update-message]")))
+    .toHaveText("Error: Failed to fetch version from downloads.claude.ai");
+  await expect(update).toBeEnabled();
+  await expect(settings.getByRole("button", { name: "Restart runtime" })).toBeEnabled();
+});
+
+test("a Claude restart in flight holds the update back, and an update the restart", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  let releaseRestart;
+  const restartGate = new Promise((resolve) => {
+    releaseRestart = resolve;
+  });
+  let releaseUpdate;
+  const updateGate = new Promise((resolve) => {
+    releaseUpdate = resolve;
+  });
+  await serveClaudeUpdates(page, () => CLAUDE_UPDATE_AVAILABLE);
+  await page.route(/\/api\/claude\/restart(?:\?|$)/, async (route) => {
+    await restartGate;
+    await route.fulfill({ json: { pid: 5151 } });
+  });
+  await page.route(/\/api\/claude\/update(?:\?|$)/, async (route) => {
+    await updateGate;
+    await route.fulfill({
+      json: {
+        status: "noUpdate",
+        previousVersion: "2.1.352",
+        installedVersion: "2.1.352",
+        restarted: false,
+        message: "Claude Code is up to date (2.1.352)",
+      },
+    });
+  });
+
+  await page.goto("/settings/claude");
+  const settings = page.locator("caffold-settings-claude-page");
+  const update = settings.getByRole("button", { name: "Update Claude Code", exact: true });
+  const restart = settings.getByRole("button", { name: "Restart runtime", exact: true });
+  await expect(update).toBeEnabled();
+  await restart.click();
+  await formDialog(page, { name: "Restart Claude runtime?" })
+    .getByRole("button", { name: "Restart Claude" })
+    .click();
+  await expect(settings.getByRole("button", { name: "Restarting" })).toBeDisabled();
+  await expect(update).toBeDisabled();
+
+  releaseRestart();
+  await expect(settings).toContainText("Claude runner restarted");
+  await expect(update).toBeEnabled();
+
+  await update.click();
+  await formDialog(page, { name: "Update Claude Code?" })
+    .getByRole("button", { name: "Update Claude Code" })
+    .click();
+  await expect(settings.getByRole("button", { name: "Updating" })).toBeDisabled();
+  await expect(restart).toBeDisabled();
+
+  releaseUpdate();
+  await expect(settings.locator("[data-update-message]"))
+    .toHaveText("Claude Code is up to date (2.1.352)");
+  await expect(restart).toBeEnabled();
+});
+
+test("lays out Claude Updates with the same box and action as Runtime", { tag: "@all-viewports" }, async ({
+  page,
+}) => {
+  await serveClaudeUpdates(page, () => CLAUDE_UPDATE_AVAILABLE);
+
+  await page.goto("/settings/claude");
+  const settings = page.locator("caffold-settings-claude-page");
+  const runtime = settings.locator(".settings-runtime-control");
+  const updates = settings.locator(".settings-claude-updates");
+  const restart = runtime.getByRole("button", { name: "Restart runtime", exact: true });
+  const update = updates.getByRole("button", { name: "Update Claude Code", exact: true });
+  await expect(update).toBeEnabled();
+  await expect(updates.locator("[data-updates-latest]")).toHaveText("2.1.353");
+
+  const order = await settings.evaluate((page) => {
+    const titles = [...page.shadowRoot.querySelectorAll("h3")].map((title) => title.id);
+    return titles.filter((id) => /agent|updates/.test(id));
+  });
+  expect(order).toEqual(["settings-claude-agent-title", "settings-claude-updates-title"]);
+  const runtimeBelow = await updates.evaluate((element) => {
+    const runtime = element.getRootNode().querySelector("caffold-settings-runtime");
+    return Boolean(element.compareDocumentPosition(runtime) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(runtimeBelow).toBe(true);
+
+  const [runtimeBox, updatesBox, restartBox, updateBox] = await Promise.all([
+    runtime.boundingBox(),
+    updates.boundingBox(),
+    restart.boundingBox(),
+    update.boundingBox(),
+  ]);
+  expect(updatesBox.x).toBeCloseTo(runtimeBox.x, 0);
+  expect(updatesBox.width).toBeCloseTo(runtimeBox.width, 0);
+  expect(updateBox.height).toBeCloseTo(restartBox.height, 0);
+  // Wide boxes end their action at the right; narrow ones wrap it under the text.
+  const wrapped = (element) => {
+    const [text, action] = element.children;
+    return action.getBoundingClientRect().top >= text.getBoundingClientRect().bottom;
+  };
+  const restartWrapped = await runtime.evaluate(wrapped);
+  expect(await updates.evaluate(wrapped)).toBe(restartWrapped);
+  if (restartWrapped) {
+    expect(updateBox.x - updatesBox.x).toBeCloseTo(restartBox.x - runtimeBox.x, 0);
+  } else {
+    expect(updatesBox.x + updatesBox.width - (updateBox.x + updateBox.width))
+      .toBeCloseTo(runtimeBox.x + runtimeBox.width - (restartBox.x + restartBox.width), 0);
+  }
+
+  const box = (element) => {
+    const style = getComputedStyle(element);
+    return {
+      padding: style.padding,
+      borderRadius: style.borderRadius,
+      borderColor: style.borderTopColor,
+      background: style.backgroundColor,
+      direction: style.flexDirection,
+      wrap: style.flexWrap,
+      gap: style.gap,
+    };
+  };
+  expect(await updates.evaluate(box)).toEqual(await runtime.evaluate(box));
+  const title = (element) => {
+    const style = getComputedStyle(element.querySelector("h3"));
+    return { size: style.fontSize, lineHeight: style.lineHeight };
+  };
+  expect(await updates.evaluate(title)).toEqual(await runtime.evaluate(title));
+  const overflow = await settings.locator(".settings-content-scroll")
+    .evaluate((element) => element.scrollWidth - element.clientWidth);
+  expect(overflow).toBe(0);
+});
+
 test("shows the Grok brand mark and tints it with the theme", { tag: "@server-steady" }, async ({
   page,
 }) => {
@@ -2837,7 +3162,7 @@ test("puts Usage first on the Codex, Claude, and Grok Settings pages", { tag: "@
 }, testInfo) => {
   const pages = [
     ["codex", ["Usage", "Agent", "Runtime", "Updates", "CLI and diagnostics", "Diagnostic"]],
-    ["claude", ["Usage", "Config directory", "Agent", "Runtime"]],
+    ["claude", ["Usage", "Config directory", "Agent", "Updates", "Runtime"]],
     ["grok", ["Usage", "Agent", "Account", "Leader", "Connection"]],
   ];
   const shapes = [];

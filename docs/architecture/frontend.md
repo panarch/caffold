@@ -3261,8 +3261,12 @@ binary, account, usage windows, and runner. Each block can fail independently
 without turning the report into a readiness gate, and a **Refresh** action
 re-reads the report. Its confirmed Restart intent is forwarded to the
 workspace's single Claude restart dialog; that mutation ends every runner-held
-session, starts a replacement runner, and refreshes the diagnostic report. The
-page does not read credentials or call provider APIs itself.
+session, starts a replacement runner, and refreshes the diagnostic report. Its
+confirmed Update is the page's own request: Settings stays mounted while other
+screens show, so the page keeps the update's progress and outcome and then
+reads both reports again. The server, not the page, refuses a restart or update
+asked for while either runs. The page does not read credentials or call
+provider APIs itself.
 
 Its **Config directory** field has a route-scoped request lifecycle of its own
 over the server's saved directory and Claude's default. Server responses are

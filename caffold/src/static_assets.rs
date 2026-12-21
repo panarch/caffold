@@ -461,6 +461,12 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/settings/claude/display.locale.js"
             ))))
         }
+        "pages/(task-workspace)/settings/claude/components/update-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/claude/components/update-dialog.locale.js"
+            ))))
+        }
         "pages/(task-workspace)/settings/claude/lifecycle.locale.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -2093,6 +2099,18 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/settings/claude/lifecycle.js"
         )))),
+        "pages/(task-workspace)/settings/claude/components/update-dialog.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/claude/components/update-dialog.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/claude/components/update-dialog.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/claude/components/update-dialog.js"
+            ))))
+        }
         "pages/(task-workspace)/settings/voice/page.css.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/settings/voice/page.css.js"
@@ -4968,6 +4986,7 @@ mod tests {
             "pages/(task-workspace)/settings/components/runtime/components/runtime-restart-dialog.css",
             "pages/(task-workspace)/settings/components/runtime.css",
             "pages/(task-workspace)/settings/claude/page.css",
+            "pages/(task-workspace)/settings/claude/components/update-dialog.css",
             "pages/(task-workspace)/settings/codex/page.css",
             "pages/(task-workspace)/settings/components/alert.css",
             "pages/(task-workspace)/settings/components/note.css",
@@ -5309,6 +5328,7 @@ mod tests {
             "pages/(task-workspace)/settings/claude/page.js",
             "pages/(task-workspace)/settings/claude/display.js",
             "pages/(task-workspace)/settings/claude/lifecycle.js",
+            "pages/(task-workspace)/settings/claude/components/update-dialog.js",
             "pages/(task-workspace)/settings/components/runtime/components/runtime-restart-dialog.js",
             "pages/(task-workspace)/settings/components/runtime.js",
             "pages/(task-workspace)/settings/grok/page.js",

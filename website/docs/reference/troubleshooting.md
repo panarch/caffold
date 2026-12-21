@@ -42,7 +42,7 @@ that daemon serves.
 - **Codex:** if **Settings → Codex** asks for a restart, choose
   **Restart runtime**.
 - **Claude Code:** choose **Restart runtime** in **Settings → Claude**; see
-  [Updates](updates.md#claude-code-and-grok).
+  [Updates](updates.md#claude-code).
 - **Antigravity:** choose **Restart runtime** in **Settings → Antigravity**;
   see [Settings](settings.md#antigravity).
 - If the agent is unreachable, choose **Retry** once it is available.

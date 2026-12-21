@@ -1,0 +1,31 @@
+#!/bin/sh
+# Claude Code as its native installer leaves it. The installed version is the
+# `installed` file under CLAUDE_CONFIG_DIR; `claude update` moves `next` there,
+# says `said`, complains `complaint`, and exits with `exit`.
+case "$1" in
+  --version)
+    printf '%s (Claude Code)\n' "$(cat "$CLAUDE_CONFIG_DIR/installed")"
+    ;;
+  update)
+    if [ -f "$CLAUDE_CONFIG_DIR/hang" ]; then
+      exec sleep 600
+    fi
+    printf '\033[2mCurrent version: %s\033[0m\n' "$(cat "$CLAUDE_CONFIG_DIR/installed")"
+    if [ -f "$CLAUDE_CONFIG_DIR/next" ]; then
+      mv "$CLAUDE_CONFIG_DIR/next" "$CLAUDE_CONFIG_DIR/installed"
+    fi
+    if [ -f "$CLAUDE_CONFIG_DIR/said" ]; then
+      cat "$CLAUDE_CONFIG_DIR/said"
+    fi
+    if [ -f "$CLAUDE_CONFIG_DIR/complaint" ]; then
+      cat "$CLAUDE_CONFIG_DIR/complaint" >&2
+    fi
+    if [ -f "$CLAUDE_CONFIG_DIR/exit" ]; then
+      exit "$(cat "$CLAUDE_CONFIG_DIR/exit")"
+    fi
+    ;;
+  *)
+    echo "unexpected arguments: $*" >&2
+    exit 2
+    ;;
+esac

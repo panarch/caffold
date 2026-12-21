@@ -652,6 +652,116 @@ async fn restarting_the_claude_runtime_ends_its_sessions_and_tasks_resume() {
         .await;
 }
 
+/// A release behind every newest one this case can meet, so the update always
+/// has something to install. It was one release behind when the case was
+/// written.
+const PREVIOUS_RELEASE: &str = "2.1.352";
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "downloads two Claude Code releases into a temporary home"]
+async fn an_update_a_person_confirms_installs_the_newest_claude_code_and_restarts_the_runtime() {
+    // Update Claude Code in Settings, against Claude's real updater run the
+    // way the server runs it: without a terminal, its output read rather than
+    // shown. Everything happens in a home of its own, and the case checks that
+    // the Claude Code this machine runs is as it was.
+    let here = installed_here();
+    let home = tempfile::tempdir().expect("a home to install into");
+    install(home.path(), PREVIOUS_RELEASE);
+    let path = format!("{}:/usr/bin:/bin", home.path().join(".local/bin").display());
+    let tmp = home.path().join("tmp");
+    let backend = Backend::start_with_environment(&[
+        ("HOME", &home.path().display().to_string()),
+        ("PATH", &path),
+        ("TMPDIR", &tmp.display().to_string()),
+    ])
+    .await;
+
+    let report = backend
+        .get("/api/claude/updates")
+        .await
+        .expect("the update report answers");
+    assert_eq!(report["native"], true, "{report}");
+    assert_eq!(report["installedVersion"], PREVIOUS_RELEASE, "{report}");
+    assert_eq!(report["update"], "available", "{report}");
+    let newest = report["latestVersion"]
+        .as_str()
+        .expect("the newest release is known")
+        .to_string();
+
+    // Longer than the server gives Claude's updater, so a slow download fails
+    // as the server's own time-out rather than as this request's.
+    let response = reqwest::Client::new()
+        .post(backend.url("/api/claude/update"))
+        .timeout(Duration::from_secs(11 * 60))
+        .send()
+        .await
+        .expect("the update answers");
+    let updated: serde_json::Value =
+        serde_json::from_str(&response.text().await.expect("the update says what it did"))
+            .expect("the update answers in JSON");
+    assert_eq!(updated["status"], "updated", "{updated}");
+    assert_eq!(updated["previousVersion"], PREVIOUS_RELEASE, "{updated}");
+    assert_eq!(updated["installedVersion"], newest.as_str(), "{updated}");
+    assert_eq!(updated["restarted"], true, "{updated}");
+
+    let after = backend
+        .get("/api/claude/updates")
+        .await
+        .expect("the update report answers again");
+    assert_eq!(after["installedVersion"], newest.as_str(), "{after}");
+    assert_eq!(after["update"], "upToDate", "{after}");
+    assert_eq!(
+        installed_here(),
+        here,
+        "the Claude Code this machine runs is untouched"
+    );
+}
+
+/// Claude's own installer, run as a person would on a machine whose home is
+/// `home`.
+fn install(home: &std::path::Path, release: &str) {
+    let tmp = home.join("tmp");
+    std::fs::create_dir_all(&tmp).expect("a temporary directory");
+    let output = std::process::Command::new(on_path("claude"))
+        .env_clear()
+        .env("HOME", home)
+        .env("PATH", "/usr/bin:/bin")
+        .env("TMPDIR", &tmp)
+        .args(["install", release])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("run Claude's installer");
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+fn on_path(program: &str) -> std::path::PathBuf {
+    std::env::split_paths(&std::env::var_os("PATH").expect("a PATH"))
+        .map(|directory| directory.join(program))
+        .find(|candidate| candidate.is_file())
+        .unwrap_or_else(|| panic!("{program} on this machine's PATH"))
+}
+
+/// Where this machine's `~/.local/bin/claude` points, and the versions beside
+/// it.
+fn installed_here() -> (Option<std::path::PathBuf>, Vec<String>) {
+    let home = std::path::PathBuf::from(std::env::var_os("HOME").expect("a home"));
+    let link = std::fs::read_link(home.join(".local/bin/claude")).ok();
+    let mut versions: Vec<String> = std::fs::read_dir(home.join(".local/share/claude/versions"))
+        .map(|entries| {
+            entries
+                .filter_map(|entry| Some(entry.ok()?.file_name().to_string_lossy().into_owned()))
+                .collect()
+        })
+        .unwrap_or_default();
+    versions.sort();
+    (link, versions)
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "requires an authenticated Claude CLI and spends model usage"]
 async fn the_agent_saves_and_updates_a_note_from_existing_files() {
