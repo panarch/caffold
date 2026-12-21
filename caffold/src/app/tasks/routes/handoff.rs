@@ -378,7 +378,10 @@ mod tests {
         };
         assert_eq!(told.reason, "task-seen");
         assert!(!told.detail.task.as_ref().unwrap().unseen);
-        state.detail.bootstrap(&source, 0).await;
+        let (opening, failure) = state.detail.cached(&source).await.unwrap();
+        assert!(failure.is_none());
+        assert!(!opening.events.is_empty());
+        state.detail.bootstrap(&source, 0, 0).await;
         let refused = app
             .clone()
             .oneshot(

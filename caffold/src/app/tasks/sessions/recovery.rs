@@ -5,7 +5,7 @@ use futures_util::{StreamExt, stream};
 use crate::agent::AgentError;
 use crate::agent::{Driver, ThreadStatus};
 
-use super::{SessionAgent, SessionSnapshot, TaskSessions, snapshot};
+use super::{SessionAgent, SessionLifecycle, SessionSnapshot, TaskSessions, snapshot};
 
 impl TaskSessions {
     /// Report the Codex connection every thread on it was being watched
@@ -37,13 +37,36 @@ impl TaskSessions {
                 state.transition(SubscriptionTransition::Failed);
                 state.driver = None;
                 state.terminal_candidate_turn_id = None;
-                state.last_error = Some(message.clone());
+                state.last_error = Some(AgentError::Unreachable(message.clone()));
                 state.revision = state.revision.saturating_add(1);
                 state.withdraw_history(&thread_id);
                 affected.push(thread_id);
             }
         }
         affected
+    }
+
+    /// A failed open or a queued disconnect can reach viewers after recovery.
+    /// Read the failure and its revision together. A subscription without its
+    /// first page can still have a real read failure to report.
+    pub(in crate::app::tasks) async fn unavailable_detail(
+        &self,
+        thread_id: &str,
+        failure: AgentError,
+    ) -> Option<(u64, AgentError)> {
+        let entry = self.existing_entry(thread_id).await?;
+        let state = entry.state.lock().await;
+        if state.is_codex() {
+            if let Some(error) = &state.last_error {
+                return Some((state.revision, error.clone()));
+            }
+            if state.lifecycle == SessionLifecycle::Subscribed
+                && state.history_base_revision.is_some()
+            {
+                return None;
+            }
+        }
+        Some((state.revision, failure))
     }
 
     /// A missed Claude report withdraws only Claude history evidence. Codex
@@ -71,9 +94,7 @@ impl TaskSessions {
     /// come back before any of them can be reached, so those sessions carry an
     /// error saying so. A Claude session losing its runner is one conversation,
     /// and opening it again is the whole of the repair: the runner is started,
-    /// the agent is resumed, and the conversation goes on. An error parked on it
-    /// would say the opposite — that there is nothing to be done — and a Task
-    /// that reads as broken is never opened again to find out otherwise.
+    /// the agent is resumed, and the conversation goes on.
     ///
     /// What was last heard is left in place. It is what a person was reading a
     /// moment ago, and it is replaced the moment the conversation is opened
@@ -99,6 +120,7 @@ impl TaskSessions {
         &self,
         driver: &Driver,
         generation: u64,
+        recovered: impl Fn(String, SessionSnapshot),
     ) -> Vec<(String, AgentError)> {
         let entries = self
             .entries
@@ -122,12 +144,22 @@ impl TaskSessions {
             .map(|thread_id| {
                 let sessions = self.clone();
                 let driver = driver.clone();
+                let recovered = &recovered;
                 async move {
-                    sessions
+                    match sessions
                         .ensure_subscribed(&driver, generation, &thread_id)
                         .await
-                        .err()
-                        .map(|error| (thread_id, error))
+                    {
+                        Ok(snapshot) => {
+                            // An idle thread may never send a notification. Its
+                            // viewers still need the replacement's first page.
+                            if snapshot.viewer_leases > 0 {
+                                recovered(thread_id, snapshot);
+                            }
+                            None
+                        }
+                        Err(error) => Some((thread_id, error)),
+                    }
                 }
             })
             .buffer_unordered(8)
@@ -183,7 +215,6 @@ impl TaskSessions {
 
 #[cfg(test)]
 mod tests {
-    use super::super::SessionLifecycle;
     use super::*;
     use crate::agent;
     use crate::app::tasks::sessions::test_support::*;
@@ -283,6 +314,50 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_queued_disconnect_cannot_hide_the_recovered_conversation() {
+        let sessions = TaskSessions::default();
+        let id = "thread-1";
+        let idle = resume_response(ThreadStatus::Idle, vec![], vec![]);
+        let first = CodexThreadClient::mock(vec![MockCodexResponse::ok("thread/resume", &idle)]);
+        let next = CodexThreadClient::mock(vec![MockCodexResponse::ok("thread/resume", idle)]);
+        sessions
+            .ensure_subscribed(&first.driver(), 1, id)
+            .await
+            .unwrap();
+        sessions.codex_connection_lost(1, "lost".into()).await;
+        let (revision, error) = sessions
+            .unavailable_detail(id, AgentError::Failed("old signal".into()))
+            .await
+            .unwrap();
+        assert_eq!(error.to_string(), "lost");
+
+        let recovered = sessions
+            .ensure_subscribed(&next.driver(), 2, id)
+            .await
+            .unwrap();
+        assert!(recovered.revision > revision);
+        assert!(
+            sessions
+                .unavailable_detail(id, AgentError::Unreachable("lost".into()))
+                .await
+                .is_none()
+        );
+        assert!(
+            sessions
+                .unavailable_detail(id, AgentError::Failed("old open".into()))
+                .await
+                .is_none()
+        );
+        sessions.forget_thread(id).await;
+        assert!(
+            sessions
+                .unavailable_detail(id, AgentError::Unreachable("lost".into()))
+                .await
+                .is_none()
+        );
+    }
+
+    #[tokio::test]
     async fn a_codex_connection_coming_back_does_not_resubscribe_claude_sessions() {
         // Restoring a connection re-subscribes everything leased, and a Claude
         // Task is leased the same way. Handed Codex's driver, it would be
@@ -292,7 +367,7 @@ mod tests {
         let _claude = a_claude_session(&sessions, 1, "claude-thread").await;
 
         let failures = sessions
-            .resubscribe_leased_codex_threads(&codex.driver(), 2)
+            .resubscribe_leased_codex_threads(&codex.driver(), 2, |_, _| unreachable!())
             .await;
 
         assert!(
@@ -326,7 +401,7 @@ mod tests {
             .codex_connection_lost(1, "process exited".to_string())
             .await;
         let failures = sessions
-            .resubscribe_leased_codex_threads(&recovered_client.driver(), 2)
+            .resubscribe_leased_codex_threads(&recovered_client.driver(), 2, |_, _| {})
             .await;
 
         assert!(failures.is_empty());
@@ -334,6 +409,41 @@ mod tests {
         let snapshot = sessions.snapshot("thread-1").await.expect("snapshot");
         assert_eq!(snapshot.generation, 2);
         assert_eq!(snapshot.lifecycle, SessionLifecycle::Subscribed);
+    }
+
+    #[tokio::test]
+    async fn a_replacement_refused_by_the_writer_keeps_the_viewer_for_a_later_retry() {
+        let sessions = TaskSessions::default();
+        let id = "thread-1";
+        let idle = resume_response(ThreadStatus::Idle, vec![], vec![]);
+        let first = CodexThreadClient::mock(vec![MockCodexResponse::ok("thread/resume", &idle)]);
+        let _viewer = sessions
+            .acquire_viewer(&first.driver(), 1, id)
+            .await
+            .unwrap();
+        sessions.codex_connection_lost(1, "lost".into()).await;
+        let next = CodexThreadClient::mock(vec![
+            MockCodexResponse::error(
+                "thread/resume",
+                CodexThreadError::ThreadUnavailable("active writer".into()),
+            ),
+            MockCodexResponse::ok("thread/resume", idle),
+        ]);
+        let failures = sessions
+            .resubscribe_leased_codex_threads(&next.driver(), 2, |_, _| panic!("still busy"))
+            .await;
+        assert_eq!(failures.len(), 1);
+        assert_eq!(failures[0].0, id);
+        assert!(failures[0].1.to_string().contains("active writer"));
+        let failed = sessions.snapshot(id).await.unwrap();
+        assert_eq!(failed.lifecycle, SessionLifecycle::Error);
+        assert_eq!(failed.viewer_leases, 1);
+        let page = sessions
+            .ensure_subscribed(&next.driver(), 2, id)
+            .await
+            .unwrap();
+        assert!(page.last_error.is_none());
+        assert_eq!(page.lifecycle, SessionLifecycle::Subscribed);
     }
 
     #[tokio::test]
@@ -376,7 +486,7 @@ mod tests {
 
         let started = tokio::time::Instant::now();
         let failures = sessions
-            .resubscribe_leased_codex_threads(&recovered_client.driver(), 2)
+            .resubscribe_leased_codex_threads(&recovered_client.driver(), 2, |_, _| {})
             .await;
 
         assert!(failures.is_empty());

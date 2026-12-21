@@ -101,8 +101,28 @@ impl TaskSessions {
         generation: u64,
         task_id: &str,
     ) -> Result<SessionSnapshot, AgentError> {
-        self.open_subscription(driver, generation, task_id, OpenKind::History)
+        self.open_subscription(driver, generation, task_id, OpenKind::History(None))
             .await
+    }
+
+    pub(in crate::app::tasks) async fn failed_opens(&self, task_id: &str) -> u64 {
+        self.entry(task_id).await.state.lock().await.failed_opens
+    }
+
+    pub(in crate::app::tasks) async fn open_for_detail(
+        &self,
+        driver: &Driver,
+        generation: u64,
+        task_id: &str,
+        failed_opens: u64,
+    ) -> Result<SessionSnapshot, AgentError> {
+        self.open_subscription(
+            driver,
+            generation,
+            task_id,
+            OpenKind::History(Some(failed_opens)),
+        )
+        .await
     }
 
     pub(in crate::app::tasks) async fn load_metadata(
@@ -196,11 +216,24 @@ impl TaskSessions {
                     }
                     _ => entry.state.lock().await,
                 };
+                if generation < state.generation {
+                    return Err(history_connection_changed(&task_id));
+                }
+                if let OpenKind::History(Some(before)) = kind
+                    && state.generation == generation
+                    && state.failed_opens != before
+                    && let Some(error) = &state.last_error
+                {
+                    return Err(error.clone());
+                }
                 let subscribed = state.generation == generation
                     && state.lifecycle == SessionLifecycle::Subscribed;
                 // A prompt can start watching without requesting history. Live
                 // turns alone cannot tell a viewer where the older page begins.
-                if subscribed && kind == OpenKind::History && state.history_base_revision.is_none()
+                // A failed refresh also needs a successful read before reuse.
+                if subscribed
+                    && matches!(kind, OpenKind::History(_))
+                    && (state.history_base_revision.is_none() || state.last_error.is_some())
                 {
                     return entry
                         .read_latest_turns(&task_id, state)
@@ -222,7 +255,6 @@ impl TaskSessions {
                     state.transition(SubscriptionTransition::BeginOpen);
                     state.on_connection(&driver, generation);
                     state.terminal_candidate_turn_id = None;
-                    state.last_error = None;
                 }
                 (
                     subscribed,
@@ -251,7 +283,7 @@ impl TaskSessions {
                             &driver,
                             generation,
                             opened,
-                            kind != OpenKind::History,
+                            !matches!(kind, OpenKind::History(_)),
                             base_revision,
                         );
                     } else {
@@ -265,7 +297,7 @@ impl TaskSessions {
                         state.transition(SubscriptionTransition::Failed);
                         state.revision = state.revision.saturating_add(1);
                     }
-                    state.last_error = Some(error.to_string());
+                    state.record_open_failure(&error);
                     Err(error)
                 }
             }
@@ -386,7 +418,7 @@ impl TaskSessions {
                 }
                 Err(error) => {
                     state.transition(SubscriptionTransition::Failed);
-                    state.last_error = Some(error.to_string());
+                    state.last_error = Some(error);
                 }
             }
         })
@@ -456,6 +488,11 @@ impl SessionEntry {
 }
 
 impl SessionState {
+    pub(super) fn record_open_failure(&mut self, error: &AgentError) {
+        self.failed_opens = self.failed_opens.saturating_add(1);
+        self.last_error = Some(error.clone());
+    }
+
     pub(super) fn defer_unsubscribe(&mut self) -> Instant {
         let deadline = Instant::now() + UNUSED_SUBSCRIPTION_RETENTION;
         self.retained_until = Some(deadline);
@@ -465,7 +502,7 @@ impl SessionState {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum OpenKind {
-    History,
+    History(Option<u64>),
     Refresh,
     Recheck,
     RefreshTools { revision: u64 },
@@ -526,6 +563,97 @@ mod tests {
             SessionLifecycle::Error
         );
         assert_eq!(methods(&client).await, ["thread/resume"]);
+    }
+
+    #[tokio::test]
+    async fn overlapping_detail_opens_share_a_refusal_but_a_new_visit_can_retry() {
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::error(
+                "thread/resume",
+                CodexThreadError::ThreadUnavailable("active writer".into()),
+            ),
+            MockCodexResponse::ok(
+                "thread/resume",
+                resume_response(ThreadStatus::Idle, vec![], vec![]),
+            ),
+        ]);
+        let sessions = TaskSessions::default();
+        let driver = client.driver();
+        let id = "thread-1";
+        let before = sessions.failed_opens(id).await;
+        let (left, right) = tokio::join!(
+            sessions.open_for_detail(&driver, 1, id, before),
+            sessions.open_for_detail(&driver, 1, id, before),
+        );
+        for result in [left, right] {
+            assert!(
+                matches!(result, Err(AgentError::ConversationGone(message)) if message.contains("active writer"))
+            );
+        }
+        assert_eq!(methods(&client).await, ["thread/resume"]);
+
+        let retry = sessions.failed_opens(id).await;
+        let current = sessions
+            .open_for_detail(&driver, 1, id, retry)
+            .await
+            .unwrap();
+        assert_eq!(current.lifecycle, SessionLifecycle::Subscribed);
+        assert!(current.last_error.is_none());
+        assert_eq!(methods(&client).await, ["thread/resume", "thread/resume"]);
+    }
+
+    #[tokio::test]
+    async fn a_detail_retry_reads_a_failed_page_on_the_existing_subscription() {
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok(
+                "thread/resume",
+                resume_response(ThreadStatus::Idle, vec![], vec![]),
+            ),
+            MockCodexResponse::error(
+                "thread/turns/list",
+                CodexThreadError::Protocol("read interrupted".into()),
+            ),
+            MockCodexResponse::ok("thread/turns/list", wire_page(vec![], None, None)),
+        ]);
+        let sessions = TaskSessions::default();
+        let id = "thread-1";
+        let driver = client.driver();
+        let _viewer = sessions.acquire_viewer(&driver, 1, id).await.unwrap();
+        assert!(sessions.refresh_latest_turns(1, id).await.is_err());
+
+        let retry = sessions.failed_opens(id).await;
+        let recovered = sessions
+            .open_for_detail(&driver, 1, id, retry)
+            .await
+            .unwrap();
+        assert!(recovered.last_error.is_none());
+        assert!(recovered.history_base_revision.is_some());
+        assert_eq!(
+            methods(&client).await,
+            ["thread/resume", "thread/turns/list", "thread/turns/list"]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_late_open_cannot_move_back_to_a_retired_connection() {
+        let old = CodexThreadClient::mock(vec![]);
+        let replacement = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/resume",
+            resume_response(ThreadStatus::Idle, vec![], vec![]),
+        )]);
+        let sessions = TaskSessions::default();
+        let driver = old.driver();
+        let id = "thread-1";
+        sessions
+            .ensure_subscribed(&replacement.driver(), 2, id)
+            .await
+            .unwrap();
+        assert!(sessions.ensure_subscribed(&driver, 1, id).await.is_err());
+        assert!(methods(&old).await.is_empty());
+        let current = sessions.snapshot(id).await.unwrap();
+        assert_eq!(current.generation, 2);
+        assert_eq!(current.lifecycle, SessionLifecycle::Subscribed);
+        assert!(current.last_error.is_none());
     }
 
     #[tokio::test]

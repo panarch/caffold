@@ -54,8 +54,8 @@ use control::SubscriptionTransition;
 
 use super::events::TaskEvents;
 use crate::agent::{
-    AgentCommand, ContextUsage, Conversation, Driver, NORMAL_SPEED, ThreadStatus, TurnPage,
-    TurnState,
+    AgentCommand, AgentError, ContextUsage, Conversation, Driver, NORMAL_SPEED, ThreadStatus,
+    TurnPage, TurnState,
 };
 
 pub(super) const INITIAL_TURNS_PAGE_SIZE: usize = 8;
@@ -72,13 +72,11 @@ pub(in crate::app::tasks) enum SessionLifecycle {
 
 #[derive(Debug, Clone)]
 pub(in crate::app::tasks) struct SessionSnapshot {
-    #[allow(dead_code)]
     pub(in crate::app::tasks) lifecycle: SessionLifecycle,
     pub(in crate::app::tasks) conversation: Option<Conversation>,
     pub(in crate::app::tasks) turns_page: Option<SessionTurnPage>,
     pub(in crate::app::tasks) active_turn_id: Option<String>,
     pub(in crate::app::tasks) active_turn_cwd: Option<String>,
-    #[allow(dead_code)]
     pub(in crate::app::tasks) viewer_leases: usize,
     #[allow(dead_code)]
     pub(in crate::app::tasks) runtime_lease: bool,
@@ -312,7 +310,10 @@ struct SessionState {
     /// `pending_thread_status` and moved with the status.
     pending_background_work: Option<BackgroundWork>,
     last_sync_ms: Option<u64>,
-    last_error: Option<String>,
+    last_error: Option<AgentError>,
+    /// Detail requests already waiting on the same open share its failure.
+    /// A later visit can try again, even on the same connection.
+    failed_opens: u64,
     permission_mode: Option<String>,
     model: Option<String>,
     reasoning_effort: Option<String>,
@@ -349,6 +350,7 @@ impl Default for SessionState {
             pending_background_work: None,
             last_sync_ms: None,
             last_error: None,
+            failed_opens: 0,
             permission_mode: None,
             model: None,
             reasoning_effort: None,
@@ -419,7 +421,7 @@ impl TaskSessions {
                     generation: state.generation,
                     revision: state.revision,
                     last_sync_ms: state.last_sync_ms,
-                    last_error: state.last_error.clone(),
+                    last_error: state.last_error.as_ref().map(ToString::to_string),
                 });
             }
         }
@@ -549,7 +551,7 @@ fn snapshot(state: &SessionState) -> SessionSnapshot {
         revision: state.revision,
         history_base_revision: state.history_base_revision,
         last_sync_ms: state.last_sync_ms,
-        last_error: state.last_error.clone(),
+        last_error: state.last_error.as_ref().map(ToString::to_string),
         permission_mode: state.permission_mode.clone(),
         model: state.model.clone(),
         reasoning_effort: state.reasoning_effort.clone(),
