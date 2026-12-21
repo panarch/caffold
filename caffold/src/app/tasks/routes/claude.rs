@@ -1,4 +1,7 @@
-use crate::agent::claude::{ConfigDirRefusal, ConfigDirSaveError, status::ClaudeStatus};
+use crate::agent::claude::{
+    ClaudeError, ClaudeUpdateError, ClaudeUpdateOutcome, ClaudeUpdateReport, ConfigDirRefusal,
+    ConfigDirSaveError, status::ClaudeStatus,
+};
 use crate::app::error::ApiError;
 use crate::app::tasks::TaskState;
 use axum::{
@@ -13,6 +16,8 @@ pub(super) fn router() -> Router<TaskState> {
     Router::new()
         .route("/api/claude/status", get(status))
         .route("/api/claude/restart", post(restart))
+        .route("/api/claude/updates", get(updates))
+        .route("/api/claude/update", post(update))
         .route("/api/claude/settings", get(settings).patch(update_settings))
 }
 
@@ -43,11 +48,72 @@ async fn restart(State(state): State<TaskState>) -> Result<Json<DaemonStatus>, A
         .restart_runtime()
         .await
         .map(Json)
+        .map_err(restart_error)
+}
+
+fn restart_error(error: ClaudeError) -> ApiError {
+    let message = error.to_string();
+    match error {
+        ClaudeError::RuntimeBusy => ApiError::Conflict {
+            code: "claude_runtime_busy",
+            message,
+        },
         // In the runtime's own name: nothing about this failure is Codex's.
-        .map_err(|error| ApiError::Unavailable {
+        _ => ApiError::Unavailable {
             code: "claude_runtime_unavailable",
-            message: error.to_string(),
-        })
+            message,
+        },
+    }
+}
+
+/// What Settings shows about keeping Claude Code current.
+///
+/// Always 200: a source that could not answer is part of the report.
+async fn updates(State(state): State<TaskState>) -> Json<ClaudeUpdateReport> {
+    Json(state.task_runtime.claude().update_report().await)
+}
+
+/// Update Claude Code, on a person's explicit say-so. The Claude runtime then
+/// restarts whenever a session would otherwise keep running another version,
+/// the same interruption a restart makes.
+async fn update(State(state): State<TaskState>) -> Result<Json<ClaudeUpdateOutcome>, ApiError> {
+    state
+        .task_runtime
+        .claude()
+        .update()
+        .await
+        .map(Json)
+        .map_err(update_error)
+}
+
+fn update_error(error: ClaudeUpdateError) -> ApiError {
+    let message = error.to_string();
+    match error {
+        ClaudeUpdateError::RuntimeBusy => ApiError::Conflict {
+            code: "claude_runtime_busy",
+            message,
+        },
+        ClaudeUpdateError::NotNative(_) => ApiError::Conflict {
+            code: "claude_update_unsupported",
+            message,
+        },
+        ClaudeUpdateError::Settings(_) => ApiError::Unavailable {
+            code: "claude_settings_unreadable",
+            message,
+        },
+        ClaudeUpdateError::Failed(_) => ApiError::Unavailable {
+            code: "claude_update_failed",
+            message,
+        },
+        ClaudeUpdateError::TimedOut => ApiError::Timeout {
+            code: "claude_update_timed_out",
+            message,
+        },
+        ClaudeUpdateError::NotRestarted { .. } => ApiError::Unavailable {
+            code: "claude_runtime_unavailable",
+            message,
+        },
+    }
 }
 
 async fn settings(
@@ -175,6 +241,115 @@ mod tests {
             status["sessions"], 0,
             "the runner that answers holds nothing: {status}"
         );
+    }
+
+    #[test]
+    fn a_restart_refused_as_busy_has_its_own_code() {
+        use super::restart_error;
+        use crate::agent::claude::ClaudeError;
+        use crate::app::error::ApiError;
+
+        assert!(matches!(
+            restart_error(ClaudeError::RuntimeBusy),
+            ApiError::Conflict { code: "claude_runtime_busy", message }
+                if message == "Wait for the current Claude runtime restart or update to finish."
+        ));
+        assert!(matches!(
+            restart_error(ClaudeError::Runner("the socket refused".to_string())),
+            ApiError::Unavailable { code: "claude_runtime_unavailable", message }
+                if message == "The Claude runner is unavailable: the socket refused"
+        ));
+    }
+
+    #[tokio::test]
+    async fn the_update_report_answers_in_one_shape() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(Vec::new());
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        let router = router(state);
+
+        let response = router
+            .oneshot(
+                axum::http::Request::get("/api/claude/updates")
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), axum::http::StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), 64 * 1024)
+            .await
+            .unwrap();
+        let report: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(
+            report,
+            serde_json::json!({
+                "installedVersion": "0.0.0",
+                "native": true,
+                "channel": "latest",
+                "latestVersion": "0.0.0",
+                "sessionsOnOtherVersions": 0,
+                "update": "upToDate"
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn an_update_caffold_cannot_make_is_a_conflict() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(Vec::new());
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+        let router = router(state);
+
+        let response = router
+            .oneshot(
+                axum::http::Request::post("/api/claude/update")
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), axum::http::StatusCode::CONFLICT);
+        let body = axum::body::to_bytes(response.into_body(), 64 * 1024)
+            .await
+            .unwrap();
+        let error: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(
+            error["error"]["code"], "claude_update_unsupported",
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn each_way_an_update_stops_has_its_own_code() {
+        use super::{ClaudeUpdateError, update_error};
+        use crate::agent::claude::ClaudeError;
+        use crate::app::error::ApiError;
+
+        assert!(matches!(
+            update_error(ClaudeUpdateError::RuntimeBusy),
+            ApiError::Conflict { code: "claude_runtime_busy", message }
+                if message == "Wait for the current Claude runtime restart or update to finish."
+        ));
+        assert!(matches!(
+            update_error(ClaudeUpdateError::Settings(ClaudeError::Settings("denied".to_string()))),
+            ApiError::Unavailable { code: "claude_settings_unreadable", message }
+                if message == "Claude settings cannot be read: denied"
+        ));
+        assert!(matches!(
+            update_error(ClaudeUpdateError::Failed("Error: network unreachable".to_string())),
+            ApiError::Unavailable { code: "claude_update_failed", message }
+                if message == "Error: network unreachable"
+        ));
+        assert!(matches!(
+            update_error(ClaudeUpdateError::TimedOut),
+            ApiError::Timeout {
+                code: "claude_update_timed_out",
+                ..
+            }
+        ));
     }
 
     #[test]

@@ -183,6 +183,19 @@ export function mockClaudeStatus(overrides = {}) {
   };
 }
 
+/** An update report agreeing with `mockClaudeStatus`: nothing newer to install. */
+export function mockClaudeUpdates(overrides = {}) {
+  return {
+    installedVersion: "2.1.239",
+    native: true,
+    channel: "latest",
+    latestVersion: "2.1.239",
+    sessionsOnOtherVersions: 0,
+    update: "upToDate",
+    ...overrides,
+  };
+}
+
 export function mockGrokStatus(overrides = {}) {
   return {
     executable: {
@@ -266,6 +279,24 @@ export async function installBrowserDefaults(page) {
   await page.route(/\/api\/claude\/settings(?:\?|$)/, (route) =>
     route.fulfill({
       json: { configDir: null, defaultConfigDir: "/Users/example/.claude" },
+    }),
+  );
+
+  await page.route(/\/api\/claude\/updates(?:\?|$)/, (route) =>
+    route.fulfill({ json: mockClaudeUpdates() }),
+  );
+
+  // That server runs the Claude Code installed on the machine running the
+  // tests, which no test may update.
+  await page.route(/\/api\/claude\/update(?:\?|$)/, (route) =>
+    route.fulfill({
+      status: 409,
+      json: {
+        error: {
+          code: "claude_update_unsupported",
+          message: "Browser tests answer Claude Code updates themselves.",
+        },
+      },
     }),
   );
 

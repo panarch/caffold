@@ -282,6 +282,52 @@ export async function restartClaudeRuntime() {
   return requestJson("/api/claude/restart", {}, { method: "POST" });
 }
 
+export async function getClaudeUpdates() {
+  return requestJson<ClaudeUpdates>(
+    "/api/claude/updates",
+    {},
+    { timeoutMs: 20_000 },
+  );
+}
+
+/**
+ * The backend bounds Claude's updater at ten minutes, then restarts the
+ * runtime when a session would otherwise keep another version.
+ */
+export async function updateClaudeCode() {
+  return requestJson<ClaudeUpdateOutcome>(
+    "/api/claude/update",
+    {},
+    { method: "POST" },
+  );
+}
+
+export interface ClaudeUpdates {
+  update: "available" | "upToDate" | "unknown";
+  installedVersion?: string;
+  // Whether the native installer put the `claude` sessions run there, the only
+  // installation Caffold updates.
+  native: boolean;
+  channel?: "latest" | "stable";
+  latestVersion?: string;
+  sessionsOnOtherVersions?: number;
+  problems?: {
+    settings?: string;
+    installation?: string;
+    channel?: string;
+    latestVersion?: string;
+  };
+}
+
+export interface ClaudeUpdateOutcome {
+  status: "updated" | "noUpdate";
+  previousVersion: string;
+  installedVersion: string;
+  restarted: boolean;
+  // The last line Claude's updater wrote.
+  message: string;
+}
+
 // Each source answers for itself; one that could not answer names its problem
 // under `problems` instead.
 export interface ClaudeStatus {

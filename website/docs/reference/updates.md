@@ -61,16 +61,31 @@ reports what Codex did, including whether its runtime restarted.
 Task, and any other app connected to Codex, shares that runtime, so both can
 interrupt running work and neither runs without your confirmation.
 
-## Claude Code and Grok
+## Claude Code
 
-Caffold does not update Claude Code or the Grok CLI; update them with their
-own tools.
+Caffold does not update Claude Code in the background. **Updates** in
+**Settings → Claude** shows the newest release on the channel Claude Code
+follows, and says when open sessions still run another version than the one
+installed.
 
-**Restart runtime** in **Settings → Claude** stops Caffold's runner and every
-Claude session it holds, then starts a fresh runner with the installed
-`claude`. Use it after updating Claude Code. Each conversation resumes from
-Claude's own history when you open its Task again.
+**Update Claude Code** asks for confirmation and runs Claude Code's own updater
+once on the computer running Caffold, so the terminal and other apps there get
+the new version too. It is available only for Claude Code installed with its
+native installer; update any other installation, such as one from npm or
+Homebrew, with the tool that installed it. When the version changes, or open
+sessions run another version, Caffold then restarts the Claude runtime:
+running Claude turns stop right away, and each conversation continues on the
+installed version when you open its Task again. If work must not stop, update
+after it finishes.
 
+**Restart runtime** stops Caffold's runner and every Claude session it holds,
+then starts a fresh runner with the installed `claude`, without updating it.
+Each conversation resumes from Claude's own history when you open its Task
+again.
+
+## Grok
+
+Caffold does not update the Grok CLI; update it with its own tools.
 **Settings → Grok** shows the build of Caffold's Grok leader next to the
 installed version, so you can see when they differ.
 

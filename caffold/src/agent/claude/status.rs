@@ -205,9 +205,21 @@ async fn executable_report() -> Result<Executable, String> {
 
 /// What `--version` answered, whole: "2.1.239 (Claude Code)".
 async fn version_of(program: &OsStr) -> Result<String, VersionProblem> {
-    let answered = run(program, &["--version"])
-        .await
-        .map_err(VersionProblem::NotRunnable)?;
+    version_answered(command(program, &["--version"])).await
+}
+
+/// The same, run under `config_dir` as the command that follows it will be.
+pub(super) async fn version_under(
+    program: &OsStr,
+    config_dir: Option<&str>,
+) -> Result<String, VersionProblem> {
+    let mut asked = command(program, &["--version"]);
+    config_dir::apply(&mut asked, config_dir);
+    version_answered(asked).await
+}
+
+async fn version_answered(mut asked: tokio::process::Command) -> Result<String, VersionProblem> {
+    let answered = asked.output().await.map_err(VersionProblem::NotRunnable)?;
     if !answered.status.success() {
         return Err(VersionProblem::Refused(
             String::from_utf8_lossy(&answered.stderr).trim().to_string(),
@@ -221,7 +233,7 @@ async fn version_of(program: &OsStr) -> Result<String, VersionProblem> {
 }
 
 #[derive(Debug, thiserror::Error)]
-enum VersionProblem {
+pub(super) enum VersionProblem {
     #[error("could not run claude: {0}")]
     NotRunnable(io::Error),
     #[error("claude refused --version: {0}")]
@@ -277,7 +289,7 @@ async fn run(program: &OsStr, arguments: &[&str]) -> io::Result<std::process::Ou
     command(program, arguments).output().await
 }
 
-fn command(program: &OsStr, arguments: &[&str]) -> tokio::process::Command {
+pub(super) fn command(program: &OsStr, arguments: &[&str]) -> tokio::process::Command {
     let mut command = tokio::process::Command::new(program);
     command
         .args(arguments)

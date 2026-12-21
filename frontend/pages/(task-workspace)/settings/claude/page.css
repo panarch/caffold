@@ -133,10 +133,96 @@
   margin-inline-start: auto;
 }
 
+/* The rows of Settings → Codex Updates in the box of the Runtime below, whose
+   action wraps under the text the same way. */
+.settings-claude-updates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--interface-space-8);
+  padding: var(--interface-space-8);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+}
+
+.settings-claude-updates > div {
+  display: grid;
+  flex: 1 1 15rem;
+  gap: var(--interface-space-2);
+  min-width: 0;
+}
+
+.settings-claude-updates h3,
+.settings-claude-updates p,
+.settings-claude-updates dl {
+  margin: 0;
+}
+
+.settings-claude-updates h3 {
+  font-size: var(--settings-field-label-size);
+  line-height: var(--interface-line-height);
+}
+
+.settings-claude-updates p {
+  color: var(--muted);
+  font-size: var(--settings-text-size);
+  line-height: var(--interface-line-height);
+  white-space: pre-line;
+}
+
+.settings-claude-updates dl {
+  display: grid;
+}
+
+.settings-claude-updates dl > div {
+  display: grid;
+  grid-template-columns: minmax(8rem, 0.55fr) minmax(0, 1fr);
+  gap: var(--interface-space-7);
+  padding: var(--interface-space-4) 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.settings-claude-updates dt,
+.settings-claude-updates dd {
+  font-size: var(--settings-text-size);
+  line-height: var(--interface-line-height);
+}
+
+.settings-claude-updates dt {
+  color: var(--muted);
+}
+
+.settings-claude-updates dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* An update that failed shows as caffold-settings-alert in the same place.
+   Claude's own last line and Caffold's restart sentence keep their lines. */
+.settings-runtime-message {
+  margin: 0;
+  margin-top: var(--interface-space-5);
+}
+
+p.settings-runtime-message {
+  color: var(--success);
+  font-size: var(--settings-text-size);
+  white-space: pre-line;
+}
+
 @container settings-claude (max-width: 520px) {
   .settings-content-section > header {
     align-items: start;
     flex-direction: column;
+  }
+}
+
+@container settings-claude (max-width: 34rem) {
+  .settings-claude-updates dl > div {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

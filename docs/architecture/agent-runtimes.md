@@ -418,6 +418,30 @@ one-off `claude` (`auth status`, usage, the model list) runs under the saved
 directory, so an inherited value is never used. Saving another directory
 forgets the model list, which belongs to the account it was asked under.
 
+Caffold updates Claude Code only when a person confirms it in **Settings →
+Claude**, and only a native installation: the `claude` on the backend's `PATH`
+resolves, through its links, into `~/.local/share/claude/versions`, where
+Claude's own installer keeps what it installed. The update report reads each
+fact from its own source and names under `problems` why one is missing: the
+installed version from `claude --version`, the channel from
+`autoUpdatesChannel` in the saved directory's `settings.json` (`latest` when
+unset), the newest release on that channel from
+`downloads.claude.ai/claude-code-releases/<channel>`, and the version each open
+session named in its `init` frame. An update is available when the newest
+release is above the installed one or an open session runs another version.
+Nothing is checked in the background.
+
+An update runs `claude update` once under the saved directory, without a
+terminal and for at most ten minutes. Its outcome is `claude --version` before
+and after: a changed version is an update whatever the exit status, and an
+unchanged one with a failed exit is a failure carrying the end of what Claude
+wrote. When the version changed or an open session runs another version, the
+update then restarts the runtime as the explicit restart does, so every session
+next starts from the installed binary. Restart and update share one lock, and
+either asked for while one runs is refused as `claude_runtime_busy` rather
+than queued. Caffold never passes `--force`, runs
+`claude install`, or changes the channel.
+
 A newly created Claude Task legitimately has no transcript until its first
 ordinary prompt materializes provider history. A backend replacement reattaches
 to the runner's exact live session when that session survived. If both the live

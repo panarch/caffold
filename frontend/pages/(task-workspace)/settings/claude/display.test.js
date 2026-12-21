@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   idleTimeoutValue,
+  updateOutcomeMessage,
   usageWindowLabel,
   usageWindowValue,
 } from "./display.js";
@@ -46,4 +47,54 @@ test("a window with no reset time still says what is used", () => {
 test("a short idle timeout never reads as no timeout at all", () => {
   assert.equal(idleTimeoutValue(45), "45s");
   assert.equal(idleTimeoutValue(600), "10 min");
+});
+
+test("an update that changed the version names both versions and the restart", () => {
+  assert.equal(
+    updateOutcomeMessage({
+      status: "updated",
+      previousVersion: "2.1.352",
+      installedVersion: "2.1.353",
+      restarted: true,
+      message: "Successfully updated from 2.1.352 to version 2.1.353",
+    }),
+    "Updated Claude Code from 2.1.352 to 2.1.353. The Claude runtime restarted; conversations continue on the new version as their Tasks are opened.",
+  );
+});
+
+test("an update that installed nothing keeps Claude's line and says whether sessions moved", () => {
+  const cases = [
+    {
+      restarted: false,
+      message: "Claude Code is up to date (2.1.353)",
+      said: "Claude Code is up to date (2.1.353)",
+    },
+    {
+      restarted: true,
+      message: "Claude Code is up to date (2.1.353)",
+      said: "Claude Code is up to date (2.1.353)\nThe Claude runtime restarted so open sessions use Claude Code 2.1.353.",
+    },
+    {
+      restarted: false,
+      message: "",
+      said: "Claude Code 2.1.353 is installed.",
+    },
+    {
+      restarted: true,
+      message: "",
+      said: "Claude Code 2.1.353 is installed.\nThe Claude runtime restarted so open sessions use Claude Code 2.1.353.",
+    },
+  ];
+  for (const { restarted, message, said } of cases) {
+    assert.equal(
+      updateOutcomeMessage({
+        status: "noUpdate",
+        previousVersion: "2.1.353",
+        installedVersion: "2.1.353",
+        restarted,
+        message,
+      }),
+      said,
+    );
+  }
 });

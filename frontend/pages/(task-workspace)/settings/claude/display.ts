@@ -1,4 +1,4 @@
-import type { ClaudeStatus } from "#app/api.js";
+import type { ClaudeStatus, ClaudeUpdateOutcome } from "#app/api.js";
 import { displayLocale, message } from "#app/localization.js";
 import { copy } from "./display.locale.js";
 
@@ -50,4 +50,26 @@ export function idleTimeoutValue(seconds: number) {
     return message(copy.seconds, { seconds });
   }
   return message(copy.minutesMin, { minutes: Math.round(seconds / 60) });
+}
+
+/**
+ * What an update did. The server restarts the runtime after every update that
+ * changed the version, so an update always says so. Without a change, Claude's
+ * own last line says what its updater did.
+ */
+export function updateOutcomeMessage(outcome: ClaudeUpdateOutcome) {
+  const installedVersion = outcome.installedVersion;
+  if (outcome.status === "updated") {
+    return message(copy.updatedClaudeCode, {
+      previousVersion: outcome.previousVersion,
+      installedVersion,
+    });
+  }
+  const said =
+    outcome.message ||
+    message(copy.claudeCodeIsInstalled, { installedVersion });
+  if (!outcome.restarted) {
+    return said;
+  }
+  return `${said}\n${message(copy.claudeRuntimeRestartedSoOpenSessionsUse, { installedVersion })}`;
 }

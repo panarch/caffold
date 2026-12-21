@@ -36,9 +36,9 @@ export class CaffoldCodexRuntimeUpdateDialog extends CaffoldElement {
         .keyboardId=${"codex-runtime-update"}
         @close=${this.handleClose}
       >
-        <p slot="description">
-          ${message(copy.waitForRunningTasksAndTestsFinishCaffoldRuns)}
-        </p>
+        <p slot="description">${message(copy.caffoldRunsTheOfficialCodexAppServerUpdater)}</p>
+        <p slot="description">${message(copy.whenTheInstalledAppServerVersionChanges)}</p>
+        <p slot="description">${message(copy.ifWorkMustNotStopUpdateAfterItFinishes)}</p>
         <button
           ${this.hints.button({
             id: "cancel",
