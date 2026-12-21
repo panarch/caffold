@@ -8,10 +8,12 @@ mkdir -p "${WORK_DIR}/swift-module-cache"
 
 xcrun swiftc \
   -warnings-as-errors \
+  -lbsm \
   -module-cache-path "${WORK_DIR}/swift-module-cache" \
   -o "${WORK_DIR}/caffold-runtime-tests" \
   "${SCRIPT_DIR}/CaffoldServer/Runtime.swift" \
   "${SCRIPT_DIR}/CaffoldServer/Runtime/Diagnostics.swift" \
+  "${SCRIPT_DIR}/CaffoldServer/Runtime/ServerListener.swift" \
   "${SCRIPT_DIR}/tests/macos-runtime/main.swift"
 
 "${WORK_DIR}/caffold-runtime-tests"

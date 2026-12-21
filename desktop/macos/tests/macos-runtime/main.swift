@@ -50,18 +50,13 @@ private func runTests() throws {
     )
 
     try serverLifecycleTests()
+    try listenerTests()
     try externalDiagnosticsTests()
 }
 
-/// The child accepts HTTP while its main loop remains live, but leaves health
-/// requests unanswered unless the test's flag exists. It ignores SIGTERM so
-/// the tests can prove collection precedes the forced restart fallback.
-private func serveDiagnosticHealth(ready: URL, healthy: URL) throws {
-    Darwin.signal(SIGTERM, SIG_IGN)
-    Darwin.signal(SIGPIPE, SIG_IGN)
+private func loopbackListener() throws -> (Int32, Int) {
     let server = Darwin.socket(AF_INET, SOCK_STREAM, 0)
     guard server >= 0 else { throw TestFailure(description: "cannot create fixture socket") }
-    defer { Darwin.close(server) }
     var address = sockaddr_in()
     address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
     address.sin_family = sa_family_t(AF_INET)
@@ -72,6 +67,7 @@ private func serveDiagnosticHealth(ready: URL, healthy: URL) throws {
         }
     }
     guard bound == 0, Darwin.listen(server, 32) == 0 else {
+        Darwin.close(server)
         throw TestFailure(description: "cannot bind fixture listener")
     }
     var length = socklen_t(MemoryLayout<sockaddr_in>.size)
@@ -80,7 +76,18 @@ private func serveDiagnosticHealth(ready: URL, healthy: URL) throws {
             Darwin.getsockname(server, $0, &length)
         }
     }
-    try Data(String(UInt16(bigEndian: address.sin_port)).utf8).write(to: ready)
+    return (server, Int(UInt16(bigEndian: address.sin_port)))
+}
+
+/// The child accepts HTTP while its main loop remains live, but leaves health
+/// requests unanswered unless the test's flag exists. It ignores SIGTERM so
+/// the tests can prove collection precedes the forced restart fallback.
+private func serveDiagnosticHealth(ready: URL, healthy: URL) throws {
+    Darwin.signal(SIGTERM, SIG_IGN)
+    Darwin.signal(SIGPIPE, SIG_IGN)
+    let (server, port) = try loopbackListener()
+    defer { Darwin.close(server) }
+    try Data(String(port).utf8).write(to: ready)
     while true {
         let client = Darwin.accept(server, nil, nil)
         guard client >= 0 else { continue }
@@ -315,7 +322,7 @@ private func serverLifecycleTests() throws {
     )
     _ = restarted.handle(.launched)
     try require(
-        restarted.phase == .starting && restarted.generation == hungGeneration + 1,
+        restarted.phase == .starting && restarted.generation > hungGeneration,
         "starting again begins a new generation"
     )
     try require(
@@ -326,7 +333,7 @@ private func serverLifecycleTests() throws {
 
     var timedOut = hung
     _ = timedOut.handle(.restartRequested)
-    _ = timedOut.handle(.restartTimedOut)
+    _ = timedOut.handle(.terminationTimedOut)
     try require(
         timedOut.phase == .notResponding,
         "a server that outlived its restart is still not responding"
@@ -337,25 +344,135 @@ private func serverLifecycleTests() throws {
     _ = quitting.handle(.quitRequested)
     try require(quitting.phase == .stopping, "quitting during a restart stops the server for good")
     _ = quitting.handle(.exited(0))
-    try require(quitting.phase == .stopped(.exited(0)), "a server stopped by quitting is not started again")
+    try require(quitting.phase == .stopped(.notStarted), "a server stopped by quitting is not started again")
 
     var external = ServerLifecycle()
+    let server = ServerIdentity(pid: 123, version: 1)
+    try require(!external.handle(.healthAnswered(true, generation: 0)), "HTTP 200 alone identifies no process")
+    _ = external.handle(.inspected(.external(server)))
+    try require(external.phase == .external(server), "the verified listener is external")
+    try require(external.phase.canStop && presentation(external).controlEnabled, "external controls")
+    try require(!external.phase.canInstallUpdate, "external servers must block installation")
+    try require(!external.handle(.quitRequested), "Quit must leave the external server running")
+    try require(!external.handle(.healthAnswered(false, generation: external.generation)), "a miss cannot free a port")
+
+    var occupied = external
+    _ = occupied.handle(.inspected(.inUse))
+    try require(!occupied.phase.canStop && !presentation(occupied).controlEnabled, "occupied port")
+    try require(!occupied.handle(.restartRequested) && !occupied.handle(.stopRequested), "never control a stranger")
+    try require(!occupied.phase.canInstallUpdate && !occupied.phase.canAccessServer, "no updates or HTTP controls")
+    _ = occupied.handle(.inspected(.available))
+    try require(presentation(occupied).control == "Start Server", "a freed port allows Start")
+
+    var stopped = external
+    try require(stopped.handle(.stopRequested), "Stop must leave the app open")
+    try require(!stopped.handle(.restartRequested), "Stop cannot turn into Restart")
+    _ = stopped.handle(.inspected(.waitingForExit(server)))
+    try require(!stopped.handle(.startRequested), "a closed listener alone does not permit Start")
+    _ = stopped.handle(.inspected(.available))
+    try require(stopped.handle(.startRequested) && stopped.phase == .checking, "Start rechecks the port")
+    _ = stopped.handle(.inspected(.inUse))
+    try require(!stopped.handle(.launched), "a replacement blocks Start")
+
+    try require(external.handle(.restartRequested), "verified External can restart")
+    try require(!external.handle(.restartRequested), "only one restart at a time")
+    var reclaimed = external
+    _ = reclaimed.handle(.inspected(.inUse))
+    try require(!reclaimed.handle(.launched), "a competing listener blocks relaunch")
+    try require(external.handle(.launched), "start the app's own child after exit")
+    try require(!external.phase.canInstallUpdate, "the new child has not answered yet")
     _ = external.handle(.healthAnswered(true, generation: external.generation))
-    try require(external.phase == .external, "a server the app did not start is external")
-    try require(!presentation(external).controlEnabled, "the app does not restart a server it did not start")
-    try require(!external.handle(.restartRequested), "a restart request does not apply to an external server")
-    _ = external.handle(.healthAnswered(false, generation: external.generation))
-    try require(
-        presentation(external) == ServerPresentation(
-            status: "Server · Stopped",
-            control: "Start Server",
-            controlEnabled: true
-        ),
-        "when the external server stops answering, the app can start its own"
-    )
+    try require(external.phase == .ready && external.phase.canInstallUpdate, "owned and ready permits updates")
+    let old = external.generation
+    _ = external.handle(.stopRequested)
+    _ = external.handle(.exited(0))
+    try require(!external.handle(.healthAnswered(true, generation: old)), "ignore late answers after Stop")
+    try require(presentation(external).control == "Start Server", "owned Stop must also offer Start")
 }
 
-if CommandLine.arguments.contains("--diagnostic-health") {
+/// The test child inherits an already-bound loopback listener as stdin. Its
+/// command line is the one a real server would receive, without test flags.
+private func listenerTests() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("Caffold Test \(UUID())")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    for mode in ["normal", "ignore", "custom"] {
+        let (fd, port) = try loopbackListener()
+        let data = root.appendingPathComponent(mode)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        let expected = ServerListener(
+            binary: URL(fileURLWithPath: CommandLine.arguments[0]), bundle: root, dataDirectory: data,
+            preferences: ServerRuntimePreferences(bindMode: .local, port: port, autoStartTailscaleServe: false)
+        )
+        let cli = ["serve", "--port=\(port)", "--data-dir", data.path]
+        try require(expected.matches(cli), "a matching CLI may omit the default host and app bundle")
+        try require(expected.matches(expected.launchArguments), "the app recognizes its own launch options")
+        for args in [
+            ["serve", "--port", String(port)],
+            ["serve", "--port", String(port), "--data-dir", root.path],
+            ["serve", "--port", "1", "--data-dir", data.path],
+            cli + ["--root", "/"], cli + ["--worktree-root=/tmp"],
+            cli + ["--host", "0.0.0.0"], cli + ["--app-bundle", "/other"],
+            cli + ["--port", String(port)], cli + ["--other", "value"],
+        ] {
+            try require(!expected.matches(args), "incompatible launch must be rejected: \(args)")
+        }
+
+        let child = Process()
+        child.executableURL = expected.binary
+        child.arguments = mode == "custom" ? cli + ["--root", root.path] : expected.launchArguments
+        let socket = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        child.standardInput = socket
+        try child.run()
+        try socket.close()
+        defer { _ = terminateOwnedProcess(child, gracefulTimeout: 0.05) }
+        let ready = data.appendingPathComponent("ready")
+        let deadline = ProcessInfo.processInfo.systemUptime + 5
+        while !FileManager.default.fileExists(atPath: ready.path), ProcessInfo.processInfo.systemUptime < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        try require(FileManager.default.fileExists(atPath: ready.path), "listener fixture did not start")
+        if mode == "custom" {
+            try require(expected.inspect() == .inUse && child.isRunning, "custom CLI stays untouched")
+            continue
+        }
+        let other = ServerListener(binary: root.appendingPathComponent("other"), bundle: root,
+                                   dataDirectory: data, preferences: expected.preferences)
+        try require(other.inspect() == .inUse, "an unrelated image must not be selected")
+        guard case let .external(server) = expected.inspect() else {
+            throw TestFailure(description: "failed to identify the test listener on \(port)")
+        }
+        try require(server.pid == child.processIdentifier, "must select the exact listener")
+        let stale = ServerIdentity(pid: server.pid, version: server.version &+ 1)
+        try require(!expected.stop(stale, timeout: 0) && child.isRunning, "a reused PID is not the same server")
+        if mode == "ignore" {
+            try require(!expected.stop(server, timeout: 0) && child.isRunning, "no escalation on timeout")
+        } else {
+            try require(expected.stop(server, timeout: 3), "the exact instance must terminate")
+            child.waitUntilExit()
+            try require(child.terminationStatus == 0, "wait for graceful cleanup")
+            try require(expected.inspect(previous: server) == .available, "no listener remains after exit")
+        }
+    }
+    print("External listener: same-user process, launch arguments, stale ID, graceful exit and timeout passed")
+}
+
+if CommandLine.arguments.dropFirst().first == "serve" {
+    let dataIndex = CommandLine.arguments.firstIndex(of: "--data-dir")!
+    let data = URL(fileURLWithPath: CommandLine.arguments[dataIndex + 1])
+    if data.lastPathComponent == "ignore" {
+        Darwin.signal(SIGTERM, SIG_IGN)
+    } else {
+        Darwin.signal(SIGTERM) { _ in
+            Darwin.close(STDIN_FILENO)
+            usleep(150_000)
+            _exit(0)
+        }
+    }
+    try Data().write(to: data.appendingPathComponent("ready"))
+    while true { pause() }
+} else if CommandLine.arguments.contains("--diagnostic-health") {
     try serveDiagnosticHealth(ready: URL(fileURLWithPath: CommandLine.arguments[2]), healthy: URL(fileURLWithPath: CommandLine.arguments[3]))
 } else if CommandLine.arguments.contains("--fail") {
     exit(7)
