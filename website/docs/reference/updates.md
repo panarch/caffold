@@ -27,10 +27,14 @@ If an update is rolled back, each browser says so once, the menu-bar app says
 so if you started it there, and **Settings → About Caffold** shows it under
 **Last update**. The dot stays, and you can try again.
 
-Open windows keep the version they loaded. When a new version is ready, a
-**Caffold update ready** dialog offers **Reload** or **Later**. Until you
-reload, the dot stays on **Settings** and **Settings → About Caffold** keeps a
-**Reload to update** action.
+Open windows keep the version they loaded. Choose **Reload to update** in the
+**Caffold update ready** dialog. If you choose **Later**, you can start the
+update from **Settings → About Caffold**.
+
+Once you request the update, the window reloads automatically when it’s ready.
+Closing the dialog leaves the update in progress. If it takes longer than
+usual, you can keep waiting or choose **Try again** in the dialog or in
+**Settings → About Caffold**.
 
 ## Running work during an update
 

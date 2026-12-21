@@ -1052,6 +1052,135 @@ test("drops malformed, content-bearing, and unsafe-route Push payloads", async (
   assert.deepEqual(harness.notifications, []);
 });
 
+function clickNotification(harness) {
+  return harness.dispatchExtendable("notificationclick", {
+    notification: { data: { route: "/tasks/private-task" }, close() {} },
+  });
+}
+
+async function sampleWork(harness) {
+  const replies = [];
+  await harness.dispatchExtendable("message", {
+    data: { type: "caffold:get-update-work" },
+    ports: [{ postMessage: (reply) => replies.push(reply) }],
+  });
+  return replies;
+}
+
+test("a sampled click reports each wait and its late outcome without opening a second window", async () => {
+  let now = 100;
+  const windows = deferred();
+  const focusing = deferred();
+  const focused = Promise.withResolvers();
+  const opening = deferred();
+  const opened = deferred();
+  const harness = createHarness({
+    performance: { now: () => now },
+    allClients: windows.promise,
+    get openWindowResult() { opened.resolve(); return opening.promise; },
+  });
+  const click = clickNotification(harness);
+  now += 5_000;
+  const enumeration = await sampleWork(harness);
+  assert.match(enumeration[0].work, /open notification \(5000 ms\) #1 matchAll pending \(5000 ms\)/);
+  assert.equal(enumeration[0].watching, true);
+
+  const client = {
+    url: "https://caffold.test/tasks/private-task?secret",
+    visibilityState: "hidden",
+    focused: false,
+    focus() { focusing.resolve(); return focused.promise; },
+  };
+  windows.resolve([client, {
+    ...client,
+    async focus() {},
+    postMessage() { throw new Error("private content"); },
+  }]);
+  await focusing.promise;
+  now += 200;
+  const focus = await sampleWork(harness);
+  assert.match(focus[0].work, /matchAll ok, candidates=2 \(5000 ms\) -> focus 1\/2 hidden focused=false pending \(200 ms\)/);
+  assert.deepEqual(harness.openedWindows, []);
+
+  focused.reject(new DOMException("private-task", "NotFoundError"));
+  await opened.promise;
+  now += 300;
+  const open = await sampleWork(harness);
+  assert.match(open[0].work, /focus 1\/2 .*failed NotFoundError .*focus 2\/2 .*ok .*postMessage failed .*openWindow pending \(300 ms\)/);
+  assert.equal(enumeration.length, 1);
+  opening.resolve(null);
+  await click;
+  for (const replies of [enumeration, focus, open]) {
+    assert.equal(replies.length, 2);
+    assert.equal(replies[1].watching, false);
+    assert.match(replies[1].work, /#1 finished \(5500 ms\).*openWindow null \(300 ms\)/);
+    assert.doesNotMatch(JSON.stringify(replies), /private|secret|https|tasks/);
+  }
+  assert.deepEqual(harness.openedWindows, ["/tasks/private-task"]);
+  assert.equal((await sampleWork(harness))[0].work, "none observed");
+});
+
+test("a failed enumeration still rejects the click and a failed open is best-effort", async () => {
+  const windows = Promise.withResolvers();
+  const harness = createHarness({ allClients: windows.promise });
+  const click = clickNotification(harness);
+  const enumeration = await sampleWork(harness);
+  windows.reject(new Error("private message"));
+  await assert.rejects(click, /private message/);
+  assert.match(enumeration[1].work, /matchAll failed/);
+  assert.doesNotMatch(enumeration[1].work, /private/);
+  assert.deepEqual(harness.openedWindows, []);
+
+  const opening = Promise.withResolvers();
+  const opened = deferred();
+  const empty = createHarness({
+    get openWindowResult() { opened.resolve(); return opening.promise; },
+  });
+  const fallback = clickNotification(empty);
+  await opened.promise;
+  const sampled = await sampleWork(empty);
+  assert.match(sampled[0].work, /candidates=0 .*openWindow pending/);
+  opening.reject(new DOMException("private-task", "InvalidAccessError"));
+  await fallback;
+  assert.match(sampled[1].work, /openWindow failed InvalidAccessError/);
+  assert.doesNotMatch(sampled[1].work, /private/);
+  assert.equal(empty.openedWindows.length, 1);
+});
+
+test("concurrent sampled clicks can finish in reverse order", async () => {
+  const first = deferred();
+  const second = deferred();
+  const queue = [first, second];
+  const focusing = deferred();
+  let sent = 0;
+  const harness = createHarness({ allClients: [{
+    url: "https://caffold.test/settings",
+    focused: true,
+    visibilityState: "visible",
+    focus() {
+      const next = queue.shift();
+      if (queue.length === 0) focusing.resolve();
+      return next.promise;
+    },
+    postMessage() { sent++; },
+  }] });
+  const one = clickNotification(harness);
+  const two = clickNotification(harness);
+  await focusing.promise;
+  const replies = await sampleWork(harness);
+  assert.match(replies[0].work, /#1 .*focus 1\/1 visible focused=true pending.*#2 .*pending/);
+  second.resolve();
+  await two;
+  assert.match(replies[1].work, /#2 finished .*postMessage sent/);
+  assert.equal(replies[1].watching, true);
+  first.resolve();
+  await one;
+  assert.match(replies[2].work, /#1 finished .*postMessage sent/);
+  assert.equal(replies[2].watching, false);
+  assert.equal(sent, 2);
+  assert.deepEqual(harness.openedWindows, []);
+});
+
 test("notification click focuses a client already showing the matching task", async () => {
   const focused = [];
   const navigated = [];

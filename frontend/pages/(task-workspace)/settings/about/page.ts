@@ -14,12 +14,7 @@ import {
   type Health,
 } from "#app/api.js";
 import { BUILD_INFO } from "#app/build-info.js";
-import {
-  directionalValue,
-  displayLocale,
-  type LocalizedText,
-  message,
-} from "#app/localization.js";
+import { directionalValue, displayLocale, message } from "#app/localization.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./page.locale.js";
@@ -27,12 +22,15 @@ import "#components/loading-text.js";
 import "../../components/server-mark.js";
 import "../components/detail-list.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { pwaUpdateFeedback } from "#app/pages/pwa-update-feedback.js";
+import type { PwaUpdateProgress } from "#app/pages/pwa-update-lifecycle.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { inlineIcon } from "#components/icons.js";
 import type { SettingsDetailRow } from "../components/detail-list.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
+import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./page.css.js";
 
 export interface CaffoldUpdateTaskRequestDetail {
@@ -68,6 +66,7 @@ interface UpdateDiagnostics {
 // How this window's own update stands: whether a new build is ready to load.
 interface UpdateStatus {
   state: "checking" | "ready" | "settled";
+  progress: PwaUpdateProgress;
   preparedUpdate: { ready: boolean; buildId: string | null };
   diagnostics: UpdateDiagnostics;
 }
@@ -88,18 +87,6 @@ export interface CaffoldUpdatesView {
   action: "reload-update" | "update-caffold" | "check-for-updates";
   actionEnabled: boolean;
 }
-
-const ACTION_LABELS: Record<CaffoldUpdatesView["action"], LocalizedText> = {
-  "reload-update": copy.reloadUpdate,
-  "update-caffold": copy.updateCaffold,
-  "check-for-updates": copy.checkForUpdates,
-};
-
-const ACTION_ICONS: Record<CaffoldUpdatesView["action"], string> = {
-  "reload-update": "CircleArrowUp",
-  "update-caffold": "CircleArrowUp",
-  "check-for-updates": "RefreshCw",
-};
 
 export const ABOUT_STATUS_REFRESH_REQUEST_EVENT =
   "caffold:refresh-about-status";
@@ -122,6 +109,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
   static override styles = [
     scopedStyle(buttonStyle, ".settings-button"),
     scopedStyle(actionIcon, ".settings-button-icon"),
+    scopedStyle(busySpin, ".settings-button.is-busy > .settings-button-icon"),
     styles,
   ];
 
@@ -218,7 +206,20 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
           rel="noreferrer"
         >${view.latest.text}</a>`
       : view.latest.text;
-    const actionLabel = message(ACTION_LABELS[view.action]);
+    const feedback =
+      view.action === "reload-update"
+        ? pwaUpdateFeedback(updateStatus.progress)
+        : null;
+    const actionLabel =
+      feedback?.label ??
+      message(
+        view.action === "update-caffold"
+          ? copy.updateCaffold
+          : copy.checkForUpdates,
+      );
+    const icon =
+      feedback?.icon ??
+      (view.action === "check-for-updates" ? "RefreshCw" : "CircleArrowUp");
     return html`
       <div
         ${drawn(this.scrollport)}
@@ -239,7 +240,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
           >
             <div>
               <h3 id="settings-about-updates-title">${message(copy.updates)}</h3>
-              <p data-updates-summary>${summary}</p>
+              <p data-updates-summary role="status">${feedback?.notice ?? summary}</p>
               <dl>
                 <div>
                   <dt>${message(copy.version)}</dt>
@@ -265,12 +266,13 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
                 action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
               })}
               type="button"
-              class="settings-button"
+              class="settings-button ${feedback?.busy ? "is-busy" : ""}"
               data-emphasis=${view.action === "reload-update" ? "primary" : nothing}
               data-action=${view.action}
-              ?disabled=${!view.actionEnabled}
+              aria-busy=${feedback?.busy ?? nothing}
+              ?disabled=${!view.actionEnabled || feedback?.busy}
               @click=${this.updateAction}
-            >${inlineIcon(ACTION_ICONS[view.action], "", "settings-button-icon")}${actionLabel}</button>
+            >${inlineIcon(icon, "", "settings-button-icon")}${actionLabel}</button>
           </section>
           <section aria-labelledby="settings-about-window-title">
             <h3 id="settings-about-window-title">${message(copy.window)}</h3>
@@ -657,11 +659,10 @@ function formatBuildDate(date: Date) {
   }).format(date);
 }
 
-function buildStatus(
-  health: Health | null,
-  updateStatus: Pick<UpdateStatus, "state"> = { state: "checking" },
-) {
+function buildStatus(health: Health | null, updateStatus: UpdateStatus) {
   if (updateStatus.state === "ready") {
+    const { status } = pwaUpdateFeedback(updateStatus.progress);
+    if (status) return { state: "", label: status };
     return { state: "positive", label: message(copy.updateReady) };
   }
   if (!health?.buildId) {
@@ -679,6 +680,7 @@ function buildStatus(
 function normalizeUpdateStatus(value: unknown): UpdateStatus {
   const status = value as {
     state?: unknown;
+    progress?: unknown;
     preparedUpdate?: { ready?: unknown; buildId?: unknown };
     diagnostics?: Record<string, unknown>;
   } | null;
@@ -689,6 +691,10 @@ function normalizeUpdateStatus(value: unknown): UpdateStatus {
       state === "checking" || state === "ready" || state === "settled"
         ? state
         : "checking",
+    progress:
+      status?.progress === "applying" || status?.progress === "delayed"
+        ? status.progress
+        : null,
     preparedUpdate: {
       ready: Boolean(status?.preparedUpdate?.ready),
       buildId: typeof buildId === "string" && buildId ? buildId : null,

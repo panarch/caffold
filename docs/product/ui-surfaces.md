@@ -1176,9 +1176,9 @@ Settings includes:
 - About Caffold in two sections. **Updates** has the shape of Codex Settings'
   Updates panel: the version the server runs, the newest release linked to its
   page, the last update's outcome, and one button as wide as its label. While
-  this window has a new build ready to load, the button reads **Reload to
-  update** with the primary action's colors, and the summary says a new build
-  is ready. Otherwise the button reads **Update Caffold** when the server
+  this window has a new build ready to load, the primary action offers
+  **Reload to update** and shows the same progress as the update dialog.
+  Otherwise the button reads **Update Caffold** when the server
   offers an update Task, and stays disabled while an update runs. Otherwise it
   reads **Check for Updates**, which has the server ask GitHub at once and
   keeps the last answer on show until it replies. **Update Caffold** opens a
@@ -1186,10 +1186,16 @@ Settings includes:
   chooses the agent; the Task starts in the update directory with the
   directory's Section's last turn settings when the Task list knows that
   Section. **This window** holds the build list and the shared
-  checking/ready/settled update status. Copied diagnostics also include the
-  Caffold version, newest release, last update, private handoff node, target
-  and observed worker builds, and navigation-attempt count for stalled-update
-  investigation.
+  update status, including progress after a reload request. Copied diagnostics
+  also include the Caffold version, newest release, last update, private
+  handoff node, target and observed worker builds, and navigation-attempt
+  count for stalled-update investigation.
+
+The update dialog offers **Later** and **Reload to update**. A request keeps
+the dialog open and changes **Later** to **Close**. Both the dialog and About
+show **Applying update** with a disabled action and explain that the window
+will reload automatically. A delay brings up **Try again**. Closing the
+dialog leaves the request in progress.
 
 When the newest update attempt was rolled back or could not be restored, each
 browser shows an OK-only dialog once, remembering the attempt in its own

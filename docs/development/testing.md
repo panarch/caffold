@@ -268,11 +268,12 @@ PWA build-handoff changes require the adjacent unit tests,
 real Chromium service-worker replacement coverage. Its core recovery case keeps
 an old document alive after the target controller takes over, drops the first
 navigation, verifies that page resume does not repeat it automatically, and
-requires a second explicit Reload action to replace the document. No handoff
-target is persisted across documents; a fresh page
-reconstructs update availability from browser and server state. The loopback
-test arms its exact waiting worker through a fixture-only `MessageChannel` and
-waits for that worker to acknowledge the production activation request. It then
+checks that **Try again** replaces the document on the next explicit request.
+A fresh page reconstructs update availability from browser and server state.
+
+The loopback test arms its exact waiting worker through a fixture-only
+`MessageChannel` and waits for that worker to acknowledge the production
+activation request. It then
 uses `ServiceWorker.stopAllWorkers` inside the isolated browser context to clear
 the active worker's internal pending-event boundary without waiting for CDP
 version events. It rearms the page's original waiting worker, verifies its build

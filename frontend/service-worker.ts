@@ -374,6 +374,8 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/foreground-recovery/lifecycle.js",
   "/assets/pages/foreground-recovery/machine.js",
   "/assets/pages/foreground-recovery/diagnostics.js",
+  "/assets/pages/pwa-update-feedback.js",
+  "/assets/pages/pwa-update-feedback.locale.js",
   "/assets/pages/pwa-update-lifecycle.js",
   "/assets/pages/pwa-update-lifecycle/diagnostics.js",
   "/assets/pages/pwa-update-lifecycle/machine.js",
@@ -932,7 +934,12 @@ const worker = self as unknown as ServiceWorkerGlobalScope;
 
 // Only work whose lifetime the application observes. A streamed response
 // belongs to the browser once the handler has returned its headers.
-const pendingUpdateWork = new Set<{ name: string; started: number }>();
+const pendingUpdateWork = new Set<{
+  name: string;
+  started: number;
+  pending: Promise<unknown>;
+  notification?: NotificationOpenTrace;
+}>();
 
 type NoticePayload = Record<string, unknown>;
 
@@ -946,10 +953,7 @@ worker.addEventListener("activate", (event) => {
 
 worker.addEventListener("message", (event) => {
   if (event.data?.type === "caffold:get-update-work") {
-    event.ports[0]?.postMessage({
-      buildId: BUILD_ID,
-      work: pendingWorkReport(),
-    });
+    if (event.ports[0]) reportPendingWork(event.ports[0]);
     return;
   }
   if (event.data?.type === PRUNE_SHELL_CACHES_MESSAGE) {
@@ -1001,10 +1005,12 @@ worker.addEventListener("push", (event) => {
 
 worker.addEventListener("notificationclick", (event) => {
   event.notification?.close();
+  const trace = new NotificationOpenTrace();
   event.waitUntil(
     trackUpdateWork(
       "open notification",
-      openNotificationRoute(event.notification?.data?.route),
+      openNotificationRoute(event.notification?.data?.route, trace),
+      trace,
     ),
   );
 });
@@ -1142,20 +1148,41 @@ async function activeShellFirst(
   }
 }
 
-function pendingWorkReport(): string {
+function reportPendingWork(port: MessagePort) {
   const now = performance.now();
-  const work = Array.from(
-    pendingUpdateWork,
-    ({ name, started }) => `${name} (${Math.round(now - started)} ms)`,
-  );
-  return work.join(", ") || "none observed";
+  let remaining = 0;
+  const work = Array.from(pendingUpdateWork, (operation) => {
+    const { name, started, pending, notification } = operation;
+    const label = `${name} (${Math.round(now - started)} ms)`;
+    if (!notification) return label;
+
+    // Only sampled clicks send an outcome. Observing their existing promises
+    // adds no waitUntil work to either event.
+    const index = ++remaining;
+    const finished = () => {
+      const end = performance.now();
+      port.postMessage({
+        buildId: BUILD_ID,
+        work: `${name} #${index} finished (${Math.round(end - started)} ms) ${notification.report(end)}`,
+        watching: --remaining > 0,
+      });
+    };
+    void pending.then(finished, finished);
+    return `${label} #${index} ${notification.report(now)}`;
+  });
+  port.postMessage({
+    buildId: BUILD_ID,
+    work: work.join(", ") || "none observed",
+    watching: remaining > 0,
+  });
 }
 
 async function trackUpdateWork<T>(
   name: string,
   pending: Promise<T>,
+  notification?: NotificationOpenTrace,
 ): Promise<T> {
-  const operation = { name, started: performance.now() };
+  const operation = { name, started: performance.now(), pending, notification };
   pendingUpdateWork.add(operation);
   try {
     return await pending;
@@ -1474,27 +1501,97 @@ function safeTaskName(taskName: unknown): string | null {
 
 // An open window is focused and told which route to apply, because loading the
 // route into that window would discard the workspace state it still holds.
-async function openNotificationRoute(route: unknown): Promise<void> {
+async function openNotificationRoute(
+  route: unknown,
+  trace: NotificationOpenTrace,
+): Promise<void> {
   const safeRoute = safeNotificationRoute(route);
   if (!safeRoute) {
     return;
   }
-  for (const client of await notificationTargets(safeRoute)) {
+  let targets: WindowClient[];
+  trace.begin("matchAll");
+  try {
+    targets = await notificationTargets(safeRoute);
+    trace.finish(`ok, candidates=${targets.length}`);
+  } catch (error) {
+    trace.failed(error);
+    throw error;
+  }
+
+  for (const [index, client] of targets.entries()) {
+    trace.begin(
+      `focus ${index + 1}/${targets.length} ${client.visibilityState} focused=${client.focused}`,
+    );
     try {
       await client.focus();
+      trace.finish("ok");
+      trace.begin("postMessage");
       client.postMessage({
         type: NOTIFICATION_ACTIVATION_MESSAGE,
         route: safeRoute,
       });
+      trace.finish("sent");
       return;
-    } catch {
+    } catch (error) {
       // The client may have closed between enumeration and focus.
+      trace.failed(error);
     }
   }
+
+  trace.begin("openWindow");
   try {
-    await worker.clients.openWindow(safeRoute);
-  } catch {
+    const opened = await worker.clients.openWindow(safeRoute);
+    trace.finish(opened ? "ok" : "null");
+  } catch (error) {
     // Notification navigation is best-effort.
+    trace.failed(error);
+  }
+}
+
+// Keep API outcomes only for the life of this click. No routes, client IDs,
+// notification content or exception messages go into the tab's report.
+class NotificationOpenTrace {
+  private readonly steps: string[] = [];
+  private stage = "";
+  private since = 0;
+
+  begin(stage: string) {
+    this.stage = stage;
+    this.since = performance.now();
+  }
+
+  finish(result: string) {
+    this.steps.push(this.describe(result, performance.now()));
+    this.stage = "";
+  }
+
+  failed(error: unknown) {
+    const name = (error as { name?: unknown } | null)?.name;
+    switch (name) {
+      case "NotFoundError":
+      case "NetworkError":
+      case "InvalidAccessError":
+      case "InvalidStateError":
+      case "SecurityError":
+      case "AbortError":
+      case "NotAllowedError":
+      case "TypeError":
+        this.finish(`failed ${name}`);
+        return;
+      default:
+        this.finish("failed");
+    }
+  }
+
+  report(now: number) {
+    const steps = [...this.steps];
+    if (this.stage) steps.push(this.describe("pending", now));
+    return steps.join(" -> ");
+  }
+
+  private describe(result: string, now: number) {
+    return `${this.stage} ${result} (${Math.round(now - this.since)} ms)`;
   }
 }
 

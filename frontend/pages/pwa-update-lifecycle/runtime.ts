@@ -1,4 +1,4 @@
-import { UpdateHandoffDiagnostics } from "./diagnostics.js";
+import { HANDOFF_DELAY_MS, UpdateHandoffDiagnostics } from "./diagnostics.js";
 import {
   createPwaUpdateHandoffState,
   PWA_UPDATE_HANDOFF_EFFECT,
@@ -22,10 +22,14 @@ const UPDATE_READY_MESSAGE = "caffold:update-ready";
 const UPDATE_INTERVAL_MS = 30_000;
 const SHELL_CACHE_PREFIX = "caffold-shell-";
 
+// Feedback for this document's latest request, independent of the worker phase.
+export type PwaUpdateProgress = "applying" | "delayed" | null;
+
 // What the PWA update lifecycle says: whether it is still checking, the
 // build it has prepared for this window, and how the handoff stands.
 export interface PwaUpdateSnapshot {
   state: "checking" | "ready" | "settled";
+  progress: PwaUpdateProgress;
   preparedUpdate: { ready: boolean; buildId: string | null };
   diagnostics: {
     handoffReport: string;
@@ -68,6 +72,8 @@ export class PwaUpdateRuntime {
   private readonly diagnostics = new UpdateHandoffDiagnostics(() =>
     this.emitStatus(),
   );
+  private delayAt = 0;
+  private delayTimer: number | undefined;
   private handoffState: PwaUpdateHandoffState;
   private navigationAttemptCount: number;
   private lastNavigationAttemptBuildId: string | null;
@@ -184,6 +190,7 @@ export class PwaUpdateRuntime {
     }
     this.connected = true;
     this.diagnostics.connect();
+    this.scheduleDelayNotice();
     this.dispatchHandoff({
       type: PWA_UPDATE_HANDOFF_EVENT.CONNECTED,
       phase: this.targetPhase(),
@@ -201,6 +208,7 @@ export class PwaUpdateRuntime {
     }
     this.connected = false;
     this.diagnostics.disconnect();
+    window.clearTimeout(this.delayTimer);
     this.registration?.removeEventListener(
       "updatefound",
       this.boundUpdateFound,
@@ -241,6 +249,11 @@ export class PwaUpdateRuntime {
   snapshot(): PwaUpdateSnapshot {
     return {
       state: this.updateState(),
+      progress: this.handoffState.targetBuildId
+        ? this.delayAt
+          ? "applying"
+          : "delayed"
+        : null,
       preparedUpdate: {
         ready: Boolean(this.readyServiceWorkerBuildId),
         buildId: this.readyServiceWorkerBuildId,
@@ -397,7 +410,10 @@ export class PwaUpdateRuntime {
     if (!this.connected || !worker || this.observedServiceWorkers.has(worker)) {
       return;
     }
-    const listener = () => this.syncServiceWorkerState();
+    const listener = () => {
+      this.diagnostics.stateChanged(worker);
+      this.syncServiceWorkerState();
+    };
     this.observedServiceWorkers.set(worker, listener);
     worker.addEventListener("statechange", listener);
   }
@@ -715,6 +731,8 @@ export class PwaUpdateRuntime {
     this.handoffState = transition.state;
     if (previousTarget && !transition.state.targetBuildId) {
       this.diagnostics.stop();
+      window.clearTimeout(this.delayTimer);
+      this.delayAt = 0;
     }
     if (
       event.type === PWA_UPDATE_HANDOFF_EVENT.ACTIVATION_REQUESTED ||
@@ -723,12 +741,28 @@ export class PwaUpdateRuntime {
       const build = transition.state.targetBuildId;
       const worker = this.workerForBuild(build);
       if (build && worker) {
+        this.delayAt = performance.now() + HANDOFF_DELAY_MS;
+        this.scheduleDelayNotice();
         this.diagnostics.begin(worker, this.currentBuildId, build, reason);
       }
     }
     for (const effect of transition.effects) {
       this.performHandoffEffect(effect, reason);
     }
+  }
+
+  // A retry gets fresh feedback, even after control changed but navigation
+  // was lost. The outgoing worker is still sampled once per target.
+  private scheduleDelayNotice() {
+    window.clearTimeout(this.delayTimer);
+    if (!this.connected || !this.delayAt) return;
+    this.delayTimer = window.setTimeout(
+      () => {
+        this.delayAt = 0;
+        this.emitStatus();
+      },
+      Math.max(0, this.delayAt - performance.now()),
+    );
   }
 
   private performHandoffEffect(effect: PwaUpdateHandoffEffect, reason: string) {
@@ -864,6 +898,7 @@ export class PwaUpdateRuntime {
     const status = this.snapshot();
     const statusKey = [
       status.state,
+      status.progress,
       status.preparedUpdate.ready,
       status.preparedUpdate.buildId,
       status.diagnostics.handoffReport,

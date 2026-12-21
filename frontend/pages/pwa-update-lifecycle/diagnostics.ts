@@ -1,7 +1,7 @@
 // Evidence from this tab. Only the live registration drives the handoff.
 // Keep the latest delayed report even if a later, quick update replaces it.
 const STORAGE_KEY = "caffold:pwa-update-diagnostics";
-const SAMPLE_AFTER_MS = 5_000;
+export const HANDOFF_DELAY_MS = 5_000;
 const REPLY_TIMEOUT_MS = 2_000;
 
 interface Reports {
@@ -47,7 +47,7 @@ export class UpdateHandoffDiagnostics {
       this.sampled = false;
       this.controllerObserved = false;
       this.record(`handoff ${from} -> ${to} (${reason})`, true);
-      this.sampleDue = performance.now() + SAMPLE_AFTER_MS;
+      this.sampleDue = performance.now() + HANDOFF_DELAY_MS;
       this.connect();
     } else {
       this.event(`request (${reason})`);
@@ -83,6 +83,12 @@ export class UpdateHandoffDiagnostics {
       entry.acknowledgement = `skipWaiting #${attempt} called ${new Date(calledAt).toISOString()}`;
       this.save();
     }
+  }
+
+  stateChanged(worker: ServiceWorker) {
+    if (worker === this.target) this.event(`target state ${worker.state}`);
+    else if (worker === this.outgoing)
+      this.event(`outgoing state ${worker.state}`);
   }
 
   observeController(confirmed = false) {
@@ -143,18 +149,26 @@ export class UpdateHandoffDiagnostics {
       true,
     );
     this.sampleChanged();
-    const finish = (result: string) => {
+    const answered = sample.line.replace(": no reply observed yet", "");
+    // A newer worker can follow its sample with outcomes for the notification
+    // clicks it saw. Do not time out a click or repeat the sample.
+    let first = true;
+    const finish = (result: string, watching = false) => {
       if (this.replyPort !== channel.port1) return;
-      this.closePort();
-      sample.line = sample.line.replace(": no reply observed yet", "");
-      this.record(result, true);
+      if (watching) window.clearTimeout(this.replyTimer);
+      else this.closePort();
+      sample.line = watching
+        ? `${answered}: notification outcome not yet observed`
+        : answered;
+      this.record(result, first || !watching);
+      first = false;
       this.sampleChanged();
     };
     channel.port1.onmessage = ({ data }) => {
       if (typeof data?.work !== "string" || typeof data.buildId !== "string") {
         return;
       }
-      finish(`outgoing ${data.buildId}: ${data.work}`);
+      finish(`outgoing ${data.buildId}: ${data.work}`, data.watching === true);
     };
     this.replyTimer = window.setTimeout(
       () => finish("outgoing worker: no reply"),
@@ -175,7 +189,7 @@ export class UpdateHandoffDiagnostics {
   }
 
   private record(detail: string, keep = false, attempt?: number) {
-    // Preserve the first intent and activation, the one sample and takeover.
+    // Preserve the first intent and activation, sample, final outcome and takeover.
     // Only retries or other intermediate events rotate out of a long report.
     if (this.entries.length === 32) {
       this.entries.splice(

@@ -1713,6 +1713,14 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/pages/foreground-recovery/diagnostics.js"
         )))),
+        "pages/pwa-update-feedback.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/pwa-update-feedback.js"
+        )))),
+        "pages/pwa-update-feedback.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/pwa-update-feedback.locale.js"
+        )))),
         "pages/pwa-update-lifecycle.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/pages/pwa-update-lifecycle.js"
