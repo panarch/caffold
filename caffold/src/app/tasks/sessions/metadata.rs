@@ -23,6 +23,9 @@ impl TaskSessions {
         let entry = self.entry(thread_id).await;
         let _operation = entry.operation.lock().await;
         let mut state = entry.state.lock().await;
+        if generation < state.generation {
+            return;
+        }
         if state.generation != generation {
             if state.has_demand() {
                 return;
@@ -43,7 +46,6 @@ impl TaskSessions {
             state.name_revision = state.revision;
         }
         state.generation = generation;
-        state.last_error = None;
     }
 
     /// Put back the two choices a session has to carry before its conversation
@@ -90,11 +92,11 @@ impl TaskSessions {
     ) {
         let entry = self.entry(&thread.id).await;
         let mut state = entry.state.lock().await;
-        if let Some(generation) = generation {
-            if state.generation != generation {
-                return;
-            }
-            state.last_error = None;
+        // A list row cannot confirm that opening the conversation succeeded.
+        if let Some(generation) = generation
+            && state.generation != generation
+        {
+            return;
         }
         let status_changed = state.conversation.is_none() && state.pending_thread_status.is_none();
         if let Some(current) = state.conversation.as_ref() {
@@ -134,7 +136,7 @@ impl TaskSessions {
     ) {
         let entry = self.entry(task_id).await;
         let mut state = entry.state.lock().await;
-        state.last_error = Some(error.to_string());
+        state.record_open_failure(error);
         state.revision = state.revision.saturating_add(1);
     }
 }
@@ -408,6 +410,36 @@ mod tests {
             "activeFlags": [],
         }))
         .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_list_cannot_confirm_a_failed_open_or_move_a_task_back_to_an_old_connection() {
+        let sessions = TaskSessions::default();
+        let id = "thread-1";
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::error(
+            "thread/resume",
+            CodexThreadError::ThreadUnavailable("active writer".into()),
+        )]);
+        assert!(
+            sessions
+                .ensure_subscribed(&client.driver(), 2, id)
+                .await
+                .is_err()
+        );
+
+        sessions.track_listed_codex_thread(2, id).await;
+        sessions
+            .observe_listed_thread_metadata(2, listed_thread(id, ThreadStatus::Idle))
+            .await;
+        sessions.track_listed_codex_thread(1, id).await;
+        sessions
+            .observe_listed_thread_metadata(1, listed_thread(id, active_status()))
+            .await;
+        let current = sessions.snapshot(id).await.unwrap();
+        assert_eq!(current.generation, 2);
+        assert!(current.last_error.unwrap().contains("active writer"));
+        assert_eq!(current.lifecycle, SessionLifecycle::Error);
+        assert_eq!(current.conversation.unwrap().status, ThreadStatus::Idle);
     }
 
     #[tokio::test]

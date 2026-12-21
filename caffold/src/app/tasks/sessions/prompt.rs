@@ -116,7 +116,7 @@ impl TaskSessions {
                     Err(error) => {
                         let mut state = entry.state.lock().await;
                         if state.same_observation(generation, observation_epoch) {
-                            state.last_error = Some(error.to_string());
+                            state.last_error = Some(error.clone());
                         }
                         return Err(error);
                     }
@@ -1018,6 +1018,50 @@ mod tests {
         assert_eq!(
             methods(&client).await,
             vec!["thread/resume", "thread/resume"]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failed_active_turn_lookup_is_rechecked_on_the_next_detail_read() {
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok(
+                "thread/resume",
+                resume_response(
+                    ThreadStatus::Active {
+                        active_flags: vec![],
+                    },
+                    vec![],
+                    vec![],
+                ),
+            ),
+            MockCodexResponse::error(
+                "thread/turns/list",
+                CodexThreadError::Protocol("lost page".into()),
+            ),
+            MockCodexResponse::ok(
+                "thread/turns/list",
+                wire_page(
+                    vec![wire_turn("running", TurnStatus::InProgress)],
+                    None,
+                    None,
+                ),
+            ),
+        ]);
+        let sessions = TaskSessions::default();
+        let driver = client.driver();
+        let id = "thread-1";
+        let _viewer = sessions.acquire_viewer(&driver, 1, id).await.unwrap();
+        assert!(sessions.prepare_prompt(&driver, 1, id).await.is_err());
+        let failed = sessions.snapshot(id).await.unwrap();
+        assert!(failed.last_error.unwrap().contains("lost page"));
+        let page = sessions.ensure_subscribed(&driver, 1, id).await.unwrap();
+        assert!(page.last_error.is_none());
+        let turns = page.turns_page.unwrap().turns;
+        assert_eq!(turns[0].id, "running");
+        assert_eq!(turns[0].status, TurnStatus::InProgress);
+        assert_eq!(
+            methods(&client).await,
+            ["thread/resume", "thread/turns/list", "thread/turns/list"]
         );
     }
 

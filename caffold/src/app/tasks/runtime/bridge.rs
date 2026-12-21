@@ -14,6 +14,7 @@ use crate::app::tasks::{
     events::now_ms,
     push,
     sent_by_agent::{SentByAgent, TaskTurnKind},
+    sessions::SessionLifecycle,
 };
 
 impl TaskRuntime {
@@ -65,7 +66,11 @@ impl TaskRuntime {
             .await;
         self.record_reported_usage(&event);
         self.record_turn_recency(&event);
-        if let Some(snapshot) = snapshot {
+        // A status report can precede the resume reply. It already belongs
+        // to the session, but only the completed open can publish the page.
+        if let Some(snapshot) = snapshot
+            && snapshot.lifecycle != SessionLifecycle::Subscribing
+        {
             let thread_id = event.thread_id;
             let snapshot = Box::new(snapshot);
             let _ = self.signals.send(if changes_task_state_only(&event.kind) {
@@ -332,6 +337,40 @@ mod tests {
             .with_lifecycle(lifecycle),
             list_events,
         )
+    }
+
+    #[tokio::test]
+    async fn status_during_resume_reaches_the_opened_page_without_an_incomplete_publication() {
+        let runtime = test_runtime_with_store(TaskEvents::default(), TaskStore::memory().unwrap());
+        let id = "opening";
+        let (response, release) =
+            MockCodexResponse::gated_ok("thread/resume", active_codex_resume(id));
+        let client = CodexThreadClient::mock(vec![response]);
+        let mut signals = runtime.subscribe();
+        let _viewer = runtime.sessions.reserve_viewer(id).await;
+        let driver = client.driver();
+        let opening = runtime.sessions.ensure_subscribed(&driver, 1, id);
+        tokio::pin!(opening);
+        assert!(futures_util::poll!(&mut opening).is_pending());
+        wait_for_mock_method(&client, "thread/resume").await;
+        runtime
+            .handle_session_event(
+                1,
+                SessionEvent {
+                    thread_id: id.into(),
+                    kind: SessionEventKind::StatusChanged {
+                        status: ThreadStatus::Idle,
+                    },
+                },
+            )
+            .await;
+        assert!(matches!(
+            signals.try_recv(),
+            Err(broadcast::error::TryRecvError::Empty)
+        ));
+        release.send(()).unwrap();
+        let page = opening.await.unwrap();
+        assert_eq!(page.conversation.unwrap().status, ThreadStatus::Idle);
     }
 
     #[tokio::test]

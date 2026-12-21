@@ -210,11 +210,20 @@ agent's commands without the conversation: no events, no extent, `eventRevision`
 0, and `historyLoading` set. The page itself follows at once as a `task-sync`
 with reason `stream-page`. The bootstrap stays small whatever the conversation's
 size, so the browser's wait for it measures whether the channel answers, not how
-long a page takes to arrive. A conversation the session does not hold, because
-it has not read it yet or has let it go with an idle subscription, bootstraps
-with its loading answer alone, and its page comes once the session has read it;
-an unreadable one bootstraps with its error. A Task switch replaces the logical
-Task Detail generation while the physical SSE connection remains open. Browser
+long a page takes to arrive. If the session has no conversation or its last
+read or subscription failed, the channel opens with a loading answer.
+The session asks the current agent for the conversation and sends its page
+or a `canonical-source-error`. Status reports received during the open are
+folded into the page before it reaches viewers. A worktree diagnosis can
+travel in the bootstrap itself.
+
+Opening the channel again, including through Retry, gives a failed session
+another attempt. A direct Task Detail GET after a failure waits for the
+current result so a REST fallback can display the conversation. Viewers that
+stay connected receive the recovered page even when the agent is idle.
+
+A Task switch replaces the logical Task Detail generation while the physical
+SSE connection remains open. Browser
 reconnection does not by itself invalidate the provider conversation cache; its
 retention and membership rules belong to [Agent
 Runtimes](agent-runtimes.md#backend-reconciliation).

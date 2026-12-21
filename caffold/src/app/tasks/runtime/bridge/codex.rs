@@ -111,10 +111,23 @@ impl TaskRuntime {
         tokio::spawn(async move {
             for (thread_id, error) in runtime
                 .sessions
-                .resubscribe_leased_codex_threads(&connection.driver(), connection.generation)
+                .resubscribe_leased_codex_threads(
+                    &connection.driver(),
+                    connection.generation,
+                    |thread_id, snapshot| {
+                        let _ = runtime.signals.send(TaskRuntimeSignal::SessionChanged {
+                            thread_id,
+                            snapshot: Box::new(snapshot),
+                        });
+                    },
+                )
                 .await
             {
                 eprintln!("failed to restore Codex thread subscription {thread_id}: {error}");
+                let _ = runtime.signals.send(TaskRuntimeSignal::SessionUnavailable {
+                    thread_id,
+                    message: error.to_string(),
+                });
             }
             runtime.recover_loaded_sessions(connection).await;
         });

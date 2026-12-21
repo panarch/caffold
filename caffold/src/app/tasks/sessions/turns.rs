@@ -183,11 +183,10 @@ impl SessionEntry {
         if let Err(error) = &latest
             && state.history_base_revision.is_some()
         {
-            let message = error.to_string();
-            if state.last_error.as_deref() != Some(message.as_str()) {
-                state.last_error = Some(message);
+            if state.last_error.as_ref().map(ToString::to_string) != Some(error.to_string()) {
                 state.revision = state.revision.saturating_add(1);
             }
+            state.record_open_failure(error);
         }
         let latest = latest?;
         let before = state.turns_page.clone();

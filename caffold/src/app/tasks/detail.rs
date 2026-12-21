@@ -323,6 +323,7 @@ impl DetailContext {
         cursor: Option<&str>,
     ) -> Result<TaskDetailResponse, ApiError> {
         let cursor = cursor.map(str::trim).filter(|cursor| !cursor.is_empty());
+        let failed_opens = self.sessions.failed_opens(task_id).await;
         let _mutation = self.sessions.reserve_mutation(task_id).await;
         if let Some(detail) = self.recorded_detail(task_id, cursor).await? {
             return Ok(detail);
@@ -339,11 +340,24 @@ impl DetailContext {
         }
 
         let viewer = self.sessions.reserve_viewer(task_id).await;
-        let (detail, baseline_revision) = self.cached(task_id).await?;
+        let (detail, failure) = self.cached(task_id).await?;
+        if failure.is_some() {
+            // REST may be the browser's only path to a readable Task. Wait for
+            // this attempt instead of returning the old failure or a placeholder.
+            let snapshot = self.open_detail(task_id, failed_opens).await?;
+            let detail = self
+                .assemble_snapshot(snapshot, None, TaskDetailCursor::default())
+                .await?;
+            self.publish_snapshot(detail.clone(), "session-bootstrap");
+            return Ok(detail);
+        }
+        let baseline_revision = detail.revision;
         let context = self.clone();
         let task_id = task_id.to_string();
         tokio::spawn(async move {
-            context.bootstrap(&task_id, baseline_revision).await;
+            context
+                .bootstrap(&task_id, baseline_revision, failed_opens)
+                .await;
             drop(viewer);
         });
         Ok(detail)
@@ -357,22 +371,23 @@ impl DetailContext {
         let receiver = self.events.subscribe();
         let sync_receiver = self.sync.subscribe_updates();
         let viewer = self.sessions.reserve_viewer(task_id).await;
-        let (detail, baseline_revision, error) = match self.cached(task_id).await {
-            Ok((detail, revision)) => (detail, revision, None),
+        let failed_opens = self.sessions.failed_opens(task_id).await;
+        let (detail, error) = match self.cached(task_id).await {
+            Ok((detail, _)) => (detail, None),
             Err(ApiError::Diagnostic(error)) => (
                 loading_detail(task_id, 0, self.store_get(task_id).await?.as_ref()),
-                0,
                 Some(*error),
             ),
             Err(error) => return Err(error),
         };
+        let baseline_revision = detail.revision;
         let file_link_task_root = detail.task.as_ref().map(file_links::task_root);
         let opening = opening_messages(task_id, detail, error);
         let context = self.clone();
         let bootstrap_task_id = task_id.to_string();
         tokio::spawn(async move {
             context
-                .bootstrap(&bootstrap_task_id, baseline_revision)
+                .bootstrap(&bootstrap_task_id, baseline_revision, failed_opens)
                 .await;
         });
         let state = DetailStream {
@@ -467,35 +482,38 @@ impl DetailContext {
             .await
     }
 
+    /// Failed observations cannot supply metadata or history. A new stream
+    /// starts loading and bootstraps as usual. A direct read waits for recovery.
     pub(in crate::app::tasks) async fn cached(
         &self,
         task_id: &str,
-    ) -> Result<(TaskDetailResponse, u64), ApiError> {
+    ) -> Result<(TaskDetailResponse, Option<String>), ApiError> {
         if let Some(detail) = self.recorded_detail(task_id, None).await? {
-            let revision = detail.revision;
-            return Ok((detail, revision));
+            return Ok((detail, None));
         }
         self.check_worktree(task_id).await?;
         let stored = self.store_get(task_id).await?;
         let Some(snapshot) = self.sessions.snapshot(task_id).await else {
-            return Ok((loading_detail(task_id, 0, stored.as_ref()), 0));
+            return Ok((loading_detail(task_id, 0, stored.as_ref()), None));
         };
-        if let Some(error) = snapshot.last_error.as_ref() {
-            return Err(ApiError::Agent(format!(
-                "canonical task state is unavailable: {error}"
-            )));
-        }
-        let revision = snapshot.revision;
-        if snapshot.conversation.is_none() {
-            return Ok((loading_detail(task_id, revision, stored.as_ref()), revision));
+        if snapshot.last_error.is_some() || snapshot.conversation.is_none() {
+            return Ok((
+                loading_detail(task_id, snapshot.revision, stored.as_ref()),
+                snapshot.last_error,
+            ));
         }
         let detail = self
             .assemble_snapshot(snapshot, None, TaskDetailCursor::default())
             .await?;
-        Ok((detail, revision))
+        Ok((detail, None))
     }
 
-    pub(in crate::app::tasks) async fn bootstrap(&self, task_id: &str, baseline_revision: u64) {
+    pub(in crate::app::tasks) async fn bootstrap(
+        &self,
+        task_id: &str,
+        baseline_revision: u64,
+        failed_opens: u64,
+    ) {
         let _mutation = self.sessions.reserve_mutation(task_id).await;
         match self.recorded_access(task_id).await {
             Ok(Some(_)) => return,
@@ -513,40 +531,36 @@ impl DetailContext {
             self.broadcast_error(task_id, error.into_error_body()).await;
             return;
         }
-        let agent = match self.agent(task_id).await {
-            Ok(agent) => agent,
+        match self.open_detail(task_id, failed_opens).await {
+            Ok(snapshot) if snapshot.revision > baseline_revision => {
+                self.broadcast_snapshot(task_id, snapshot, "session-bootstrap")
+                    .await;
+            }
+            Ok(_) => {}
+            Err(error) => self.broadcast_unavailable(task_id, error).await,
+        }
+    }
+
+    async fn open_detail(
+        &self,
+        task_id: &str,
+        failed_opens: u64,
+    ) -> Result<SessionSnapshot, AgentError> {
+        let result = match self.agent(task_id).await {
+            Ok(agent) => {
+                self.sessions
+                    .open_for_detail(&agent.driver(), agent.generation(), task_id, failed_opens)
+                    .await
+            }
             Err(error) => {
                 self.sessions.fail_external_sync(task_id, &error).await;
-                let gone = matches!(error, AgentError::ConversationGone(_));
-                self.broadcast_error(task_id, ApiError::from(error).into_error_body())
-                    .await;
-                if gone {
-                    (self.refresh_task_list)(task_id);
-                }
-                return;
+                Err(error)
             }
         };
-        let snapshot = match self
-            .sessions
-            .ensure_subscribed(&agent.driver(), agent.generation(), task_id)
-            .await
-        {
-            Ok(snapshot) => snapshot,
-            Err(error) => {
-                let gone = matches!(error, AgentError::ConversationGone(_));
-                self.broadcast_error(task_id, ApiError::from(error).into_error_body())
-                    .await;
-                if gone {
-                    (self.refresh_task_list)(task_id);
-                }
-                return;
-            }
-        };
-        if snapshot.revision <= baseline_revision {
-            return;
+        if matches!(result, Err(AgentError::ConversationGone(_))) {
+            (self.refresh_task_list)(task_id);
         }
-        self.broadcast_snapshot(task_id, snapshot, "session-bootstrap")
-            .await;
+        result
     }
 
     pub(in crate::app::tasks) async fn assemble_snapshot(
@@ -712,11 +726,15 @@ impl DetailContext {
                         }
                     }
                     Ok(TaskRuntimeSignal::SessionUnavailable { thread_id, message }) => {
-                        let error = match context.check_worktree(&thread_id).await {
-                            Err(error) => error.into_error_body(),
-                            Ok(()) => ApiError::Agent(message).into_error_body(),
-                        };
-                        context.broadcast_error(&thread_id, error).await;
+                        if let Err(error) = context.check_worktree(&thread_id).await {
+                            context
+                                .broadcast_error(&thread_id, error.into_error_body())
+                                .await;
+                        } else {
+                            context
+                                .broadcast_unavailable(&thread_id, AgentError::Failed(message))
+                                .await;
+                        }
                     }
                     Err(broadcast::error::RecvError::Lagged(_)) => {}
                     Err(broadcast::error::RecvError::Closed) => {
@@ -743,10 +761,14 @@ impl DetailContext {
                 return;
             }
         };
+        self.publish_snapshot(detail, reason);
+    }
+
+    fn publish_snapshot(&self, detail: TaskDetailResponse, reason: &'static str) {
         self.sync
             .publish(TaskDetailPublication::Sync(Box::new(TaskDetailSync {
                 revision: detail.revision,
-                task_id: task_id.to_string(),
+                task_id: detail.task_id.clone(),
                 detail,
                 reason,
                 error: None,
@@ -791,6 +813,12 @@ impl DetailContext {
         }
     }
 
+    async fn broadcast_unavailable(&self, task_id: &str, failure: AgentError) {
+        if let Some((revision, error)) = self.sessions.unavailable_detail(task_id, failure).await {
+            self.publish_error(task_id, revision, ApiError::from(error).into_error_body());
+        }
+    }
+
     async fn broadcast_error(&self, task_id: &str, error: ErrorBody) {
         let revision = self
             .sessions
@@ -798,6 +826,10 @@ impl DetailContext {
             .await
             .map(|snapshot| snapshot.revision)
             .unwrap_or_default();
+        self.publish_error(task_id, revision, error);
+    }
+
+    fn publish_error(&self, task_id: &str, revision: u64, error: ErrorBody) {
         let detail = loading_detail(task_id, revision, None);
         self.sync
             .publish(TaskDetailPublication::Sync(Box::new(TaskDetailSync {
@@ -1015,14 +1047,14 @@ impl DetailStream {
                 Err(broadcast::error::RecvError::Lagged(_)) => {
                     self.events = self.context.events.subscribe();
                     self.sync = self.context.sync.subscribe_updates();
-                    let (detail, _) = self.context.cached(&self.task_id).await.ok()?;
+                    let (detail, failure) = self.context.cached(&self.task_id).await.ok()?;
                     self.file_link_task_root = detail.task.as_ref().map(file_links::task_root);
                     return Some(DetailLiveEvent::Sync(Box::new(TaskDetailSync {
                         task_id: self.task_id.clone(),
                         revision: detail.revision,
                         detail,
                         reason: "stream-recovery",
-                        error: None,
+                        error: failure.map(|message| ApiError::Agent(message).into_error_body()),
                     })));
                 }
             }
@@ -1435,7 +1467,7 @@ mod request_tests {
     use super::inline_tests;
     use crate::agent::TurnPage;
     use crate::agent::antigravity::AntigravityClient;
-    use crate::agent::codex::{CodexThread, MockCodexResponse, TurnsPage};
+    use crate::agent::codex::{CodexConnectionObserver, CodexThread, MockCodexResponse, TurnsPage};
     use crate::agent::driver::REVIEWED_PERMISSION_MODE;
     use crate::agent::grok::GrokTurnOptions;
     use crate::app::tasks::sessions::{SessionTurnPage, ViewerLease};
@@ -1503,26 +1535,17 @@ mod request_tests {
         std::fs::remove_dir_all(&checkout.git_dir).unwrap();
         let thread: CodexThread =
             serde_json::from_value(resumed_task(thread_id, &source)["thread"].clone()).unwrap();
-        let snapshot = SessionSnapshot {
-            lifecycle: SessionLifecycle::Subscribed,
-            conversation: Some(Conversation::from(&thread)),
-            turns_page: None,
-            active_turn_id: None,
-            active_turn_cwd: None,
-            viewer_leases: 0,
-            runtime_lease: false,
-            generation: 1,
-            revision: 1,
-            history_base_revision: Some(0),
-            last_sync_ms: Some(3_000),
-            last_error: None,
-            permission_mode: None,
-            model: None,
-            reasoning_effort: None,
-            speed: NORMAL_SPEED.to_string(),
-            context: None,
-            commands: Vec::new(),
-        };
+        state
+            .task_sessions
+            .register_created_thread(
+                &client.driver(),
+                1,
+                Conversation::from(&thread),
+                None,
+                Default::default(),
+            )
+            .await;
+        let snapshot = state.task_sessions.snapshot(thread_id).await.unwrap();
         let mut updates = state.task_sync.subscribe_updates();
         state
             .detail
@@ -1543,6 +1566,16 @@ mod request_tests {
             Some(worktree.worktree_id.as_str())
         );
         assert!(update.detail.task.is_none());
+        // Losing the connection must not replace the actionable diagnosis.
+        state.task_runtime.lost(1, "reset".into()).await;
+        let publication = tokio::time::timeout(Duration::from_secs(1), updates.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let TaskDetailPublication::Sync(update) = publication else {
+            panic!("expected a worktree diagnosis");
+        };
+        assert_eq!(update.error.unwrap().code, diagnosis.code);
         assert!(client.mock_requests().await.is_empty());
     }
 
@@ -1647,9 +1680,9 @@ mod request_tests {
         .await
         .unwrap();
 
-        let (detail, revision) = state.detail.cached(thread_id).await.unwrap();
+        let (detail, _) = state.detail.cached(thread_id).await.unwrap();
 
-        assert_eq!(revision, 0);
+        assert_eq!(detail.revision, 0);
         assert_eq!(
             detail.event_revision, 0,
             "a loading response cannot cover retained events it does not include"
@@ -2225,7 +2258,7 @@ mod request_tests {
             .await;
         let detail = &mut state.detail;
         detail.runtime.browser = Some(BrowserUse::new(root.path()).unwrap());
-        let (before, revision) = detail.cached(task).await.unwrap();
+        let (before, _) = detail.cached(task).await.unwrap();
         assert!(!before.browser_prepared);
 
         let mut signals = detail.runtime.subscribe();
@@ -2242,7 +2275,7 @@ mod request_tests {
             panic!("browser setup publishes Task state");
         };
         assert_eq!(thread_id, task);
-        assert!(snapshot.revision > revision);
+        assert!(snapshot.revision > before.revision);
         let ready = detail
             .assemble_snapshot(*snapshot, None, TaskDetailCursor::default())
             .await
@@ -2611,8 +2644,8 @@ mod request_tests {
         assert!(leader.requests("_x.ai/session/updates").is_empty());
 
         tokio::join!(
-            state.detail.bootstrap(&task, 0),
-            state.detail.bootstrap(&task, 0)
+            state.detail.bootstrap(&task, 0, 0),
+            state.detail.bootstrap(&task, 0, 0)
         );
         let page = state.detail.get(&task, None).await.unwrap();
         assert!(!page.history_loading);
@@ -2709,7 +2742,7 @@ mod request_tests {
                 .count(),
             1
         );
-        state.detail.bootstrap(task, page.revision).await;
+        state.detail.bootstrap(task, page.revision, 0).await;
         let requests = client.mock_requests().await;
         assert_eq!(
             requests
@@ -3746,39 +3779,258 @@ mod request_tests {
     }
 
     #[tokio::test]
-    async fn resume_failure_makes_cached_task_detail_unavailable() {
+    async fn a_blocked_bootstrap_can_retry_when_codex_is_ready() {
         let root = tempfile::tempdir().unwrap();
-        let thread_id = "thread-failed-detail-bootstrap";
-        let client = CodexThreadClient::mock(vec![MockCodexResponse::error(
+        let id = "update-in-progress";
+        let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
             "thread/resume",
-            CodexThreadError::Protocol("resume unavailable".to_string()),
+            resumed_task(id, root.path()),
         )]);
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
-        cache_and_manage_test_thread(&state, thread_id, root.path()).await;
+        manage_test_thread(&state, id, root.path()).await;
+        state
+            .task_runtime
+            .set_test_readiness(codex::CodexReadiness::blocking(
+                codex::CodexReadinessState::UpdateRequired,
+                codex::CodexReadinessReason::VersionBelowMinimum,
+                "Codex must be updated.",
+                None,
+            ))
+            .await;
+        let mut stream = state.detail.stream(id).await.unwrap();
+        assert!(next_sync(&mut stream).await.detail.history_loading);
+        let blocked = next_sync(&mut stream).await;
+        assert!(blocked.error.is_some());
+        assert!(client.mock_requests().await.is_empty());
 
-        let response = tokio::time::timeout(
-            Duration::from_millis(50),
-            test_task_detail(state.clone(), thread_id.to_string(), None),
-        )
-        .await
-        .expect("task detail must not await a failed thread/resume")
-        .expect("cached task detail remains available");
-        assert_eq!(response.0.task.as_ref().unwrap().task_id, thread_id);
+        state
+            .task_runtime
+            .install_test_client(2, client.clone())
+            .await;
+        let page = state.detail.get(id, None).await.unwrap();
+        assert_eq!(page.task.unwrap().task_id, id);
+        assert_eq!(next_sync(&mut stream).await.revision, page.revision);
+        assert_eq!(client.mock_requests().await.len(), 1);
+    }
 
-        wait_for_mock_method(&client, "thread/resume").await;
-        tokio::time::sleep(Duration::from_millis(20)).await;
-        let snapshot = state
+    #[tokio::test]
+    async fn a_direct_retry_rechecks_the_writer_and_only_returns_fresh_detail() {
+        let root = tempfile::tempdir().unwrap();
+        let id = "writer-conflict";
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::error(
+                "thread/resume",
+                CodexThreadError::Protocol("disconnected".into()),
+            ),
+            MockCodexResponse::error(
+                "thread/resume",
+                CodexThreadError::ThreadUnavailable("active writer".into()),
+            ),
+            MockCodexResponse::ok("thread/resume", resumed_task(id, root.path())),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        cache_and_manage_test_thread(&state, id, root.path()).await;
+
+        let mut stream = state.detail.stream(id).await.unwrap();
+        assert!(next_sync(&mut stream).await.detail.task.is_some());
+        let failure = next_sync(&mut stream).await;
+        assert!(failure.error.unwrap().message.contains("disconnected"));
+        assert!(
+            state
+                .task_sessions
+                .snapshot(id)
+                .await
+                .unwrap()
+                .conversation
+                .is_some()
+        );
+
+        let error = state.detail.get(id, None).await.unwrap_err();
+        assert!(matches!(error, ApiError::Agent(message) if message.contains("active writer")));
+        let ready = state.detail.get(id, Some(" ")).await.unwrap();
+        assert_eq!(ready.task.unwrap().task_id, id);
+        assert!(!ready.history_loading);
+        assert!(
+            state
+                .task_sessions
+                .snapshot(id)
+                .await
+                .unwrap()
+                .last_error
+                .is_none()
+        );
+        assert_eq!(client.mock_requests().await.len(), 3);
+        let recovered = next_sync(&mut stream).await;
+        assert_eq!(recovered.detail.revision, ready.revision);
+        assert!(recovered.error.is_none());
+    }
+
+    #[tokio::test]
+    async fn live_retry_waits_for_the_new_page_and_shares_it_with_a_direct_read() {
+        let root = tempfile::tempdir().unwrap();
+        let id = "writer-released";
+        let (response, release) =
+            MockCodexResponse::gated_ok("thread/resume", resumed_task(id, root.path()));
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::error(
+                "thread/resume",
+                CodexThreadError::ThreadUnavailable("active writer".into()),
+            ),
+            response,
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        cache_and_manage_test_thread(&state, id, root.path()).await;
+        let mut first = state.detail.stream(id).await.unwrap();
+        assert!(next_sync(&mut first).await.detail.task.is_some());
+        let failed = next_sync(&mut first).await;
+        assert_eq!(failed.reason, "canonical-source-error");
+        assert!(failed.error.unwrap().message.contains("active writer"));
+        drop(first);
+
+        let mut retry = state.detail.stream(id).await.unwrap();
+        let opening = next_sync(&mut retry).await;
+        assert_eq!(opening.reason, "stream-bootstrap");
+        assert!(opening.error.is_none());
+        assert!(opening.detail.task.is_none());
+        wait_for_mock_method_count(&client, "thread/resume", 2).await;
+        let mut another = state.detail.stream(id).await.unwrap();
+        assert!(next_sync(&mut another).await.detail.task.is_none());
+        let read = state.detail.get(id, None);
+        tokio::pin!(read);
+        assert!(futures_util::poll!(&mut read).is_pending());
+        release.send(()).unwrap();
+
+        let ready = next_sync(&mut retry).await;
+        assert_eq!(ready.reason, "session-bootstrap");
+        assert_eq!(ready.detail.task.unwrap().task_id, id);
+        assert_eq!(next_sync(&mut another).await.revision, ready.revision);
+        assert_eq!(read.await.unwrap().revision, ready.revision);
+        assert_eq!(client.mock_requests().await.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn revisiting_an_unleased_conversation_uses_the_replacement_connection() {
+        let root = tempfile::tempdir().unwrap();
+        let id = "closed-before-disconnect";
+        let first = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/resume",
+            resumed_task(id, root.path()),
+        )]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), first.clone()).await;
+        manage_test_thread(&state, id, root.path()).await;
+        state
             .task_sessions
-            .snapshot(thread_id)
+            .ensure_subscribed(&first.driver(), 1, id)
             .await
-            .expect("cached session remains tracked");
-        assert!(snapshot.conversation.is_some());
-        assert!(snapshot.last_error.is_some());
-        let error = test_task_detail(state, thread_id.to_string(), None)
+            .unwrap();
+        state
+            .task_sessions
+            .codex_connection_lost(1, "reset".into())
+            .await;
+
+        let replacement = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/resume",
+            resumed_task(id, root.path()),
+        )]);
+        state
+            .task_runtime
+            .install_test_client(2, replacement.clone())
+            .await;
+        let detail = test_task_detail(state.clone(), id.into(), None)
             .await
-            .expect_err("stale task detail must not survive a canonical resume failure");
-        assert!(matches!(error, ApiError::Agent(_)));
+            .unwrap()
+            .0;
+        assert_eq!(detail.task.unwrap().task_id, id);
+        assert!(!detail.history_loading);
+        let recovered = state.task_sessions.snapshot(id).await.unwrap();
+        assert_eq!(recovered.generation, 2);
+        assert_eq!(recovered.lifecycle, SessionLifecycle::Subscribed);
+        assert!(recovered.last_error.is_none());
+        assert_eq!(replacement.mock_requests().await[0].0, "thread/resume");
+    }
+
+    #[tokio::test]
+    async fn a_viewer_kept_open_through_reconnection_receives_the_idle_page() {
+        let root = tempfile::tempdir().unwrap();
+        let id = "idle-viewer";
+        let first = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/resume",
+            resumed_task(id, root.path()),
+        )]);
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), first).await;
+        manage_test_thread(&state, id, root.path()).await;
+        let mut stream = state.detail.stream(id).await.unwrap();
+        syncs_through_session_bootstrap(&mut stream).await;
+        state.task_runtime.lost(1, "connection reset".into()).await;
+        let lost = next_sync(&mut stream).await;
+        assert_eq!(lost.reason, "canonical-source-error");
+
+        let replacement = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", resumed_task(id, root.path())),
+            MockCodexResponse::ok("thread/loaded/list", json!({"data":[],"nextCursor":null})),
+        ]);
+        state.task_runtime.install_test_client(2, replacement).await;
+        state
+            .task_runtime
+            .restore_test_sessions(state.task_runtime.connection().await.unwrap());
+        let recovered = next_sync(&mut stream).await;
+        assert!(recovered.error.is_none());
+        assert!(recovered.revision > lost.revision);
+        assert_eq!(recovered.detail.task.unwrap().task_id, id);
+        assert!(!recovered.detail.history_loading);
+    }
+
+    #[tokio::test]
+    async fn an_open_viewer_sees_the_new_writer_refusal_then_recovers_on_retry() {
+        let root = tempfile::tempdir().unwrap();
+        let id = "busy-after-reconnect";
+        let first = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+            "thread/resume",
+            resumed_task(id, root.path()),
+        )]);
+        let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), first).await;
+        manage_test_thread(&state, id, root.path()).await;
+        let mut stream = state.detail.stream(id).await.unwrap();
+        syncs_through_session_bootstrap(&mut stream).await;
+        state.task_runtime.lost(1, "connection reset".into()).await;
+        assert!(
+            next_sync(&mut stream)
+                .await
+                .error
+                .unwrap()
+                .message
+                .contains("reset")
+        );
+
+        let replacement = CodexThreadClient::mock(vec![
+            MockCodexResponse::error(
+                "thread/resume",
+                CodexThreadError::ThreadUnavailable("active writer".into()),
+            ),
+            MockCodexResponse::ok("thread/loaded/list", json!({"data":[],"nextCursor":null})),
+            MockCodexResponse::ok("thread/resume", resumed_task(id, root.path())),
+        ]);
+        state
+            .task_runtime
+            .install_test_client(2, replacement.clone())
+            .await;
+        state
+            .task_runtime
+            .restore_test_sessions(state.task_runtime.connection().await.unwrap());
+        let busy = next_sync(&mut stream).await;
+        assert!(busy.error.unwrap().message.contains("active writer"));
+        wait_for_mock_method(&replacement, "thread/loaded/list").await;
+        let mut retry = state.detail.stream(id).await.unwrap();
+        let ready = syncs_through_session_bootstrap(&mut retry)
+            .await
+            .pop()
+            .unwrap();
+        assert_eq!(ready.detail.task.unwrap().task_id, id);
+        assert_eq!(next_sync(&mut stream).await.revision, ready.revision);
     }
 
     #[tokio::test]
@@ -3820,18 +4072,22 @@ mod request_tests {
     async fn resume_timeout_makes_task_detail_unavailable_but_keeps_the_connection() {
         let root = tempfile::tempdir().unwrap();
         let thread_id = "thread-timeout-detail-bootstrap";
-        let client = CodexThreadClient::mock(vec![MockCodexResponse::error(
-            "thread/resume",
-            CodexThreadError::RequestTimeout {
-                method: "thread/resume",
-                request_id: 17,
-                timeout_ms: 120_000,
-            },
-        )]);
+        let timeout = || {
+            MockCodexResponse::error(
+                "thread/resume",
+                CodexThreadError::RequestTimeout {
+                    method: "thread/resume",
+                    request_id: 17,
+                    timeout_ms: 120_000,
+                },
+            )
+        };
+        let client = CodexThreadClient::mock(vec![timeout(), timeout()]);
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         cache_and_manage_test_thread(&state, thread_id, root.path()).await;
 
+        let mut updates = state.task_sync.subscribe_updates();
         let first = tokio::time::timeout(
             Duration::from_millis(50),
             test_task_detail(state.clone(), thread_id.to_string(), None),
@@ -3843,13 +4099,16 @@ mod request_tests {
         assert!(first.0.history_loading);
         assert!(first.0.events_range.is_none());
 
-        wait_for_mock_method(&client, "thread/resume").await;
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let TaskDetailPublication::Sync(failed) = updates.recv().await.unwrap() else {
+            panic!("expected a source error");
+        };
+        assert_eq!(failed.reason, "canonical-source-error");
 
         let second = test_task_detail(state.clone(), thread_id.to_string(), None)
             .await
             .expect_err("task re-entry exposes the canonical source timeout");
-        assert!(matches!(second, ApiError::Agent(_)));
+        assert!(matches!(second, ApiError::Timeout { .. }));
+        assert_eq!(client.mock_requests().await.len(), 2);
 
         let snapshot = state
             .task_sessions
@@ -5008,7 +5267,10 @@ mod continuity_tests {
         assert_missing_turn(&page);
         // Await the canonical bootstrap path too: checking just the first cached
         // frame would miss an unnecessary provider read in its background work.
-        state.detail.bootstrap(thread_id, bootstrap.revision).await;
+        state
+            .detail
+            .bootstrap(thread_id, bootstrap.revision, 0)
+            .await;
     }
 
     #[tokio::test]
