@@ -178,6 +178,8 @@ export function place(
 
 const issueGap = 12;
 
+type GridCard = Pick<Cell, "issueId" | "row" | "column"> & { rect: Box };
+
 function compactIssues(
   cards: Cell[],
   boxes: ReadonlyMap<string, Box>,
@@ -185,8 +187,7 @@ function compactIssues(
   layers: readonly BoardBox[],
   edges: BotBoard["edges"],
 ) {
-  type Member = { row: number; column: number; rect: Box };
-  const groups = new Map<string, Member[]>();
+  const groups = new Map<string, GridCard[]>();
   const parents = new Map<string, string>();
 
   for (const { issueId, boxId, row, column } of cards) {
@@ -196,7 +197,7 @@ function compactIssues(
 
     parents.set(issueId, boxId);
     const group = groups.get(boxId);
-    const member = { row, column, rect };
+    const member = { issueId, row, column, rect };
     if (group) group.push(member);
     else groups.set(boxId, [member]);
   }
@@ -206,35 +207,116 @@ function compactIssues(
     if (parentBoxId) groups.delete(parentBoxId);
   for (const { parentBoxId } of layers)
     if (parentBoxId) groups.delete(parentBoxId);
+
+  const boxesWithInternalEdges = new Set<string>();
+  const connectedNodes = new Set<string>();
   for (const { sourceNodeId, targetNodeId } of edges) {
     const parent = parents.get(sourceNodeId);
-    if (parent && parent === parents.get(targetNodeId)) groups.delete(parent);
+    if (parent && parent === parents.get(targetNodeId))
+      boxesWithInternalEdges.add(parent);
+    connectedNodes.add(sourceNodeId);
+    connectedNodes.add(targetNodeId);
   }
 
-  for (const group of groups.values()) {
+  for (const [id, group] of groups) {
     if (group.length < 2) continue;
-    group.sort((a, b) => a.row - b.row || a.column - b.column);
-    const first = group[0];
-    const last = group[group.length - 1];
-    const horizontal = group.every(
-      (m, i) => m.row === first.row && m.column === first.column + i,
-    );
-    const vertical = group.every(
-      (m, i) => m.column === first.column && m.row === first.row + i,
-    );
-    if (!horizontal && !vertical) continue;
+    const grid = issueGrid(id, group, cards, lists);
+    if (!grid) continue;
 
-    const axis = horizontal ? "x" : "y";
-    const size = horizontal ? "width" : "height";
-    const span = last.rect[axis] + last.rect[size] - first.rect[axis];
-    const length = group.reduce((sum, m) => sum + m.rect[size], 0);
-    const gaps = issueGap * (group.length - 1);
+    // Even an external wire needs space between cards to reach an enclosed one.
+    const needsWireSpace =
+      boxesWithInternalEdges.has(id) ||
+      group.some(
+        ({ issueId, row, column }) =>
+          connectedNodes.has(issueId) &&
+          grid.rows.get(row - 1)?.cards.has(column) &&
+          grid.rows.get(row + 1)?.cards.has(column) &&
+          grid.rows.get(row)?.cards.has(column - 1) &&
+          grid.rows.get(row)?.cards.has(column + 1),
+      );
+    arrangeGrid(
+      grid,
+      group[0].rect.width,
+      needsWireSpace ? clearance : issueGap,
+    );
+  }
+}
 
-    let start = first.rect[axis] + (span - length - gaps) / 2;
-    for (const { rect } of group) {
-      rect[axis] = start;
-      start += rect[size] + issueGap;
+interface IssueGrid {
+  area: Box;
+  left: number;
+  columns: number;
+  rows: Map<number, { height: number; cards: Map<number, Box> }>;
+}
+
+function issueGrid(
+  id: string,
+  group: GridCard[],
+  cards: Cell[],
+  lists: ListCell[],
+): IssueGrid | null {
+  const rows: IssueGrid["rows"] = new Map();
+  const columns = new Set<number>();
+  let top = group[0].row,
+    bottom = top;
+  let left = group[0].column,
+    right = left;
+
+  for (const { row, column, rect } of group) {
+    top = Math.min(top, row);
+    bottom = Math.max(bottom, row);
+    left = Math.min(left, column);
+    right = Math.max(right, column);
+    columns.add(column);
+
+    let line = rows.get(row);
+    if (!line) {
+      line = { height: 0, cards: new Map() };
+      rows.set(row, line);
     }
+    line.height = Math.max(line.height, rect.height);
+    line.cards.set(column, rect);
+  }
+
+  // Preserve a skipped row or column. A hole in a staircase is fine unless
+  // another card or part of a list occupies it.
+  if (rows.size !== bottom - top + 1 || columns.size !== right - left + 1)
+    return null;
+
+  if (group.length < rows.size * columns.size) {
+    for (const { boxId, row, column } of cards)
+      if (boxId !== id && rows.has(row) && columns.has(column)) return null;
+    for (const { row, column, rowSpan } of lists)
+      if (columns.has(column) && row <= bottom && row + rowSpan > top)
+        return null;
+  }
+
+  const area = bounds(
+    group[0].rect,
+    group.map((m) => m.rect),
+  );
+  return { area, left, columns: columns.size, rows };
+}
+
+function arrangeGrid(
+  { area, left, columns, rows }: IssueGrid,
+  cardWidth: number,
+  gap: number,
+) {
+  // Center on the original cards, excluding frame margins and unused
+  // height below the last row. Short rows share the same column offsets.
+  const width = columns * cardWidth + (columns - 1) * gap;
+  let height = (rows.size - 1) * gap;
+  for (const row of rows.values()) height += row.height;
+
+  const x = area.x + (area.width - width) / 2;
+  let y = area.y + (area.height - height) / 2;
+  for (const [, row] of [...rows].sort(([a], [b]) => a - b)) {
+    for (const [column, rect] of row.cards) {
+      rect.x = x + (column - left) * (cardWidth + gap);
+      rect.y = y;
+    }
+    y += row.height + gap;
   }
 }
 

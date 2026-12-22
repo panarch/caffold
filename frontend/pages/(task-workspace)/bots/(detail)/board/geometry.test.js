@@ -346,7 +346,114 @@ test("a column centers measured borders even when the next column stretches a ro
   assert.equal(frames.get("resume").height, 40 + 133 + 12 + 86 + 12);
 });
 
-test("a gap, second row, empty list or hidden child keeps the whole box on the grid", () => {
+test("a linked column ignores a tall neighbor but keeps its original center", () => {
+  const cards = [
+    { ...card("a", 0, 0, 60), boxId: "release" },
+    { ...card("b", 1, 0, 80), boxId: "release" },
+    card("side", 0, 1, 180),
+    card("below", 1, 1, 200),
+  ];
+  const { boxes, origin } = place(cards, [], 16, [{ boxId: "release" }], [
+    { sourceNodeId: "a", targetNodeId: "b" },
+  ]);
+
+  assert.equal(boxes.get("a").y, 60);
+  assert.equal(boxes.get("b").y, 160);
+  assert.equal(boxes.get("side").y, 0);
+  assert.equal(boxes.get("below").y, 220);
+  assert.deepEqual(origin, { x: 0, y: 0, width: 208, height: 60 });
+});
+
+test("each row takes its own tallest card and both axes share one gap", () => {
+  const cards = [
+    card("a", 0, 0, 60), card("b", 0, 1, 100),
+    card("c", 1, 0, 90), card("d", 1, 1, 60),
+  ].map((c) => ({ ...c, boxId: "grid" }));
+  cards.push(card("side", 0, 3, 180), card("last", 1, 3, 280));
+
+  for (const gap of [12, 40]) {
+    const edges = gap === 12 ? [] : [{ sourceNodeId: "d", targetNodeId: "a" }];
+    const { boxes } = place(cards.toReversed(), [], 16, [{ boxId: "grid" }], edges);
+    const [a, b, c, d] = ["a", "b", "c", "d"].map((id) => boxes.get(id));
+    assert.equal(a.x, c.x);
+    assert.equal(b.x, d.x);
+    assert.equal(a.y, b.y);
+    assert.equal(c.y, d.y);
+    assert.equal(b.x - a.x - a.width, gap);
+    assert.equal(d.y - b.y - b.height, gap);
+    assert.equal(c.y - a.y - a.height, gap + 40);
+    assert.equal(a.x + b.x + b.width, 456);
+    assert.equal(a.y + c.y + c.height, 310);
+  }
+});
+
+test("a staircase preserves holes unless a foreign card or list uses one", () => {
+  const cards = [
+    card("a", 0, 1, 60), card("b", 0, 2, 60),
+    card("c", 1, 0, 60), card("d", 1, 1, 60),
+  ].map((c) => ({ ...c, boxId: "site" }));
+  const layers = [{ boxId: "site" }];
+  const { boxes } = place(cards, [], 16, layers);
+  assert.equal(boxes.get("a").x, boxes.get("d").x);
+  assert.equal(boxes.get("c").x, 28);
+  assert.equal(boxes.get("b").x, 468);
+  assert.equal(boxes.get("c").y - boxes.get("a").y, 72);
+
+  const foreign = { ...card("other", 0, 0, 90), boxId: "other" };
+  const list = { listId: "queue", row: -1, column: 0, rowSpan: 2 };
+  for (const layout of [
+    place([...cards, foreign], [], 16, [...layers, { boxId: "other" }]),
+    place(cards, [list], 16, layers),
+  ]) {
+    assert.equal(layout.boxes.get("c").x, 0);
+    assert.equal(layout.boxes.get("b").y, 0);
+  }
+});
+
+test("two diagonals can share empty cells and keep their own columns", () => {
+  const layers = [{ boxId: "up" }, { boxId: "down" }];
+  const cards = [
+    { ...card("a", -2, 100000, 60), boxId: "up" },
+    { ...card("b", -1, 99999, 60), boxId: "up" },
+    { ...card("c", -1, 100001, 60), boxId: "down" },
+    { ...card("d", 0, 100000, 60), boxId: "down" },
+  ];
+  const { boxes } = place(cards, [], 16, layers);
+
+  for (const [first, last] of [["a", "b"], ["c", "d"]]) {
+    const a = boxes.get(first), b = boxes.get(last);
+    assert.equal(a.x - b.x - b.width, 12);
+    assert.equal(b.y - a.y - a.height, 12);
+  }
+  assert.deepEqual(place(cards.toReversed(), [], 16, layers).boxes, boxes);
+});
+
+test("only the four immediate neighbors make an external connection need room", () => {
+  const cards = Array.from({ length: 9 }, (_, i) => ({
+    ...card(String(i), Math.floor(i / 3) - 1, i % 3 - 1, 80),
+    boxId: "docs",
+  }));
+  const incoming = { sourceNodeId: "outside", targetNodeId: "4" };
+  const outgoing = { sourceNodeId: "4", targetNodeId: "outside" };
+  const internal = { sourceNodeId: "0", targetNodeId: "8" };
+
+  function gaps(edges, missing) {
+    const members = cards.filter((c) => c.issueId !== missing);
+    const { boxes } = place([...members, card("outside", 0, 3, 80)], [], 16, [{ boxId: "docs" }], edges);
+    const a = boxes.get("6"), b = boxes.get("2");
+    return [(b.x - a.x) / 2 - a.width, (a.y - b.y) / 2 - b.height];
+  }
+
+  assert.deepEqual(gaps([]), [12, 12]);
+  assert.deepEqual(gaps([{ ...incoming, targetNodeId: "5" }]), [12, 12]);
+  for (const edges of [[incoming], [outgoing], [internal], [internal, outgoing]])
+    assert.deepEqual(gaps(edges), [40, 40]);
+  assert.deepEqual(gaps([incoming], "0"), [40, 40]);
+  for (const missing of ["1", "3", "5", "7"])
+    assert.deepEqual(gaps([incoming], missing), [12, 12]);
+});
+
+test("a missing row or column, empty list or hidden child keeps the whole box on the grid", () => {
   const pair = ["a", "b"].map((id, i) => ({ ...card(id, 0, i, 70), boxId: "group" }));
   const group = { boxId: "group" };
   const child = { boxId: "empty", parentBoxId: "group" };
@@ -355,9 +462,13 @@ test("a gap, second row, empty list or hidden child keeps the whole box on the g
   const single = place(pair.slice(0, 1), [], 16, [group]);
   assert.equal(single.boxes.get("a").x, 0);
 
+  const corner = place([...pair, { ...pair[1], issueId: "c", row: 1 }], [], 16, [group]);
+  assert.equal(corner.boxes.get("a").x, 14);
+  assert.equal(corner.boxes.get("c").x, corner.boxes.get("b").x);
+
   for (const layout of [
     place([...pair, { ...pair[1], issueId: "c", column: 3 }], [], 16, [group]),
-    place([...pair, { ...pair[1], issueId: "c", row: 1 }], [], 16, [group]),
+    place([...pair, { ...pair[1], issueId: "c", row: 100000 }], [], 16, [group]),
     place(pair, [list], 16, [group]),
     place(pair, [], 16, [group, child]),
   ]) {
