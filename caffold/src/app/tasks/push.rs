@@ -388,6 +388,7 @@ impl PushService {
             .ok()
             .and_then(|sender| sender.clone())
             .ok_or("Web Push queue unavailable.")?;
+
         let mut queued = 0;
         for installation in installations {
             let (Some(endpoint), Some(p256dh), Some(auth)) = (
@@ -465,6 +466,7 @@ impl PushRuntime {
             .map_err(|_| anyhow::anyhow!("persisted Caffold Web Push key is invalid"))?;
         let public_key =
             URL_SAFE_NO_PAD.encode(secret.public_key().to_encoded_point(false).as_bytes());
+
         let (sender, receiver) = mpsc::channel(PUSH_QUEUE_CAPACITY);
         let service = PushService::new(task_store.clone(), public_key, locale, sender);
         let worker = match tokio::runtime::Handle::try_current() {
@@ -561,6 +563,7 @@ impl PushTransport for ReqwestPushTransport {
                     return DeliveryOutcome::Failed;
                 }
             };
+
             match client.execute(request).await {
                 Ok(response) => {
                     let status = response.status();
@@ -871,6 +874,7 @@ fn validate_subscription(
     {
         return Err(bad_push_request("invalid installation label"));
     }
+
     if request.endpoint.len() > MAX_ENDPOINT_BYTES {
         return Err(bad_push_request("invalid Push endpoint"));
     }
@@ -884,6 +888,7 @@ fn validate_subscription(
     {
         return Err(bad_push_request("invalid Push endpoint"));
     }
+
     let p256dh = URL_SAFE_NO_PAD
         .decode(&request.keys.p256dh)
         .map_err(|_| bad_push_request("invalid p256dh key"))?;
@@ -896,6 +901,7 @@ fn validate_subscription(
     if auth.len() != 16 {
         return Err(bad_push_request("invalid auth key"));
     }
+
     if let Some(expiration_time) = request.expiration_time {
         let expiration_time = i64::try_from(expiration_time)
             .map_err(|_| bad_push_request("invalid subscription expiration"))?;
@@ -903,6 +909,7 @@ fn validate_subscription(
             return Err(bad_push_request("invalid subscription expiration"));
         }
     }
+
     Ok(PushSubscriptionInput {
         client_id,
         installation_label: label.to_owned(),
@@ -1376,11 +1383,13 @@ mod tests {
             "two questions on one Task are two notices"
         );
         assert_ne!(waiting, ended);
+
         let long = "작".repeat(MAX_TASK_NAME_CHARS + 20);
         let truncated = truncated_task_name(&long).unwrap();
         assert_eq!(truncated.chars().count(), MAX_TASK_NAME_CHARS);
         assert!(truncated.ends_with('…'));
         assert_eq!(truncated_task_name("unsafe\nname"), None);
+
         assert!(safe_push_id("thread-id"));
         assert!(!safe_push_id("../thread"));
         assert!(!safe_push_id("thread\nsecret"));
@@ -1459,6 +1468,7 @@ mod tests {
                 .upsert_push_installation(subscription(client_id, endpoint), 1_000)
                 .unwrap();
         }
+
         let transport = MockTransport {
             outcomes: Arc::new(HashMap::from([
                 (invalid_id.to_owned(), DeliveryOutcome::InvalidSubscription),
@@ -1475,6 +1485,7 @@ mod tests {
             Arc::new(ES256KeyPair::generate()),
             transport,
         ));
+
         for delivery in [
             job(
                 invalid_id,
@@ -1546,6 +1557,7 @@ mod tests {
             .upsert_push_installation(subscription(id, "https://push.example.test/device"), 1)
             .unwrap();
         let (service, mut deliveries) = PushService::test_channel(store);
+
         assert!(service.notify_user("unknown", "Ready".into()).is_err());
         assert!(service.notify_user("thread", "\u{2069}".into()).is_err());
         assert!(deliveries.try_recv().is_err());

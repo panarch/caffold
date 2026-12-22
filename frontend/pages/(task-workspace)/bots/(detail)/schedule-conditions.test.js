@@ -36,6 +36,7 @@ test("do not lose phase, filter holes or the period of a position", () => {
         "Asia/Seoul",
       ),
     );
+
   const hourly = {
     frequency: "minutely",
     interval: 30,
@@ -45,6 +46,7 @@ test("do not lose phase, filter holes or the period of a position", () => {
   assert.match(show(hourly)["시간"], /09:00–17:30/);
   assert.match(show(hourly, "2026-12-15T09:05")["시간"], /09:05–17:35/);
   assert.ok(show({ ...hourly, hours: [9, 11] })["시"]);
+
   const quarterly = {
     frequency: "monthly",
     interval: 1,
@@ -111,6 +113,7 @@ test("all twelve locales render the structured conditions and historical setting
         setPositions: [-1],
         count: 3,
       };
+
       const rows = conditions({ ...schedule, recurrence }, false, now);
       assert.equal(rows.length, 13);
       assert.ok(

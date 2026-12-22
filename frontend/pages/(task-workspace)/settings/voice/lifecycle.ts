@@ -58,6 +58,7 @@ export interface VoiceSettingsSnapshot {
 type Request = () => Promise<unknown>;
 
 const DOWNLOAD_POLL_INTERVAL_MS = 1_000;
+
 const PHASES = Object.freeze({
   INACTIVE: "inactive",
   LOADING: "loading",
@@ -92,6 +93,7 @@ export class VoiceSettingsLifecycle {
   private readonly onChange: (snapshot: VoiceSettingsSnapshot) => void;
   private readonly schedule: (callback: () => void, delay: number) => number;
   private readonly cancel: (timer: number) => void;
+
   private active = false;
   private operation = 0;
   private pollTimer: number | null = null;

@@ -244,6 +244,7 @@ impl TaskRuntime {
         {
             return Ok(cwd);
         }
+
         let store = self.task_store.clone();
         let id = managed.task_id.clone();
         let owned = tokio::task::spawn_blocking(move || store.worktree_for_task(&id))
@@ -604,6 +605,7 @@ impl TaskRuntime {
                 return;
             }
         };
+
         for task in managed
             .into_iter()
             .flatten()
@@ -690,9 +692,11 @@ impl TaskRuntime {
     pub(in crate::app::tasks) fn grok(&self) -> &GrokClient {
         &self.grok
     }
+
     pub(in crate::app::tasks) fn antigravity(&self) -> &AntigravityClient {
         &self.antigravity
     }
+
     pub(in crate::app::tasks) fn copilot(&self) -> &CopilotClient {
         &self.copilot
     }
@@ -878,6 +882,7 @@ mod tests {
             .acquire_viewer(&client.driver(), 10, thread_id)
             .await
             .expect("the live thread is subscribed");
+
         runtime.events.publish_provider_lifecycle(
             task_event_record(
                 thread_id,

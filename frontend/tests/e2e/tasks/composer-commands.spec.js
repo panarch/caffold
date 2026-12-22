@@ -323,6 +323,7 @@ test("lines the names up by the longest one and keeps each row's height as the h
   const { prompt, menu } = await openTask(page);
   await prompt.fill("/");
   await expect(menu).toBeVisible();
+
   const rows = () =>
     options(menu).evaluateAll((elements) =>
       elements.map((element) => {

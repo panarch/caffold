@@ -105,6 +105,7 @@ impl MuseClient {
             self.reload_tools(&c, &mut b).await?;
             session = self.idle_session(&c, &b).await?;
         }
+
         let applied = c.set_options(&b, &session, options).await?;
         let command = command_id();
         let mut params = json!({
@@ -117,6 +118,7 @@ impl MuseClient {
         if let Some(effort) = &options.effort {
             params["reasoningEffort"] = json!(effort)
         }
+
         b.first_attempted = true;
         b.settings = applied.clone();
         self.bindings()?.write(&b)?;

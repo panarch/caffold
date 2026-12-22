@@ -166,6 +166,7 @@ test("a folded header shows the most pressing state, or else the first unseen fi
     { taskId: "thread-d", threadStatus: { type: "idle" } },
     tasks[1],
   ];
+
   const draw = (sectionTasks, overrides = {}) =>
     html(sectionHost({
       snapshot: snapshot({
@@ -174,6 +175,7 @@ test("a folded header shows the most pressing state, or else the first unseen fi
       }),
       folded: true,
     }));
+
   const mark = (sectionTasks) => {
     const section = sectionHost({
       snapshot: snapshot({ section: { ...snapshot().section, tasks: sectionTasks } }),
@@ -190,6 +192,7 @@ test("a folded header shows the most pressing state, or else the first unseen fi
   );
   assert.doesNotMatch(pressing, /task-unseen-complete/);
   assert.equal(mark(tasks).values[0], tasks[2], "approval comes before running");
+
   const background = {
     taskId: "thread-e",
     threadStatus: { type: "idle" },
@@ -220,6 +223,7 @@ test("takes the fold this browser stored, and unfolds when the selected Task com
   ]);
   globalThis.window = { localStorage: storage(stored) };
   const groups = () => JSON.parse(stored.get("caffold:task-list-folded-groups"));
+
   const section = sectionHost({ snapshot: emptySnapshot(), folded: false });
   const arrive = (next) => {
     const previous = section.snapshot;

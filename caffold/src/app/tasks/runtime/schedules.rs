@@ -55,6 +55,7 @@ impl TaskRuntime {
                     }
                     _ => eprintln!("Unable to read due schedules."),
                 }
+
                 // Re-align after sleep or suspension instead of replaying missed timer ticks.
                 let delay = Duration::from_millis((60_000 - now().rem_euclid(60_000)) as u64);
                 let sleep = tokio::time::sleep(delay);
@@ -93,6 +94,7 @@ impl TaskRuntime {
             return Ok(());
         };
         let scheduled_at = row.next_run_at.expect("claimed occurrence");
+
         let submitted = match recipient {
             Err(error) => Err(SubmissionError::Rejected(error)),
             Ok(recipient) => {
@@ -130,6 +132,7 @@ impl TaskRuntime {
                 (result, (!message.trim().is_empty()).then_some(message))
             }
         };
+
         let run = BotScheduleRun {
             run_id: Uuid::now_v7().to_string(),
             schedule_id: row.schedule_id,
@@ -209,6 +212,7 @@ mod tests {
                 t.insert_schedule(&second)
             })
             .unwrap();
+
         let state = TaskState::new(
             Arc::new(RootedFs::new(root.path()).unwrap()),
             String::new(),
@@ -230,6 +234,7 @@ mod tests {
             .task_runtime
             .install_test_client(1, client.clone())
             .await;
+
         // Keep one recipient busy across the next tick. The other bot's two
         // receipts signal the initial scan and the scan after the minute boundary.
         let busy = state.task_sessions.reserve_mutation("pm").await;
@@ -240,6 +245,7 @@ mod tests {
             run.reason.as_deref(),
             Some("The bot's managed directory is unavailable.")
         );
+
         let third = BotSchedule {
             schedule_id: Uuid::now_v7().to_string(),
             ..second.clone()
@@ -260,8 +266,8 @@ mod tests {
                 .unwrap(),
             std::slice::from_ref(&first)
         );
-        drop(busy);
 
+        drop(busy);
         let run = wait_for_run(&state.task_store, &first).await;
         assert_eq!(run.result, "unconfirmed", "{run:?}");
         assert_eq!(
@@ -271,6 +277,7 @@ mod tests {
         assert_eq!(run.scheduled_at, 946684800000);
         assert!(run.attempted_at > run.scheduled_at);
         assert!(state.lifecycle.schedules().due(now()).unwrap().is_empty());
+
         state.shutdown.send(()).unwrap();
         tokio::time::timeout(Duration::from_secs(5), state.shutdown.closed())
             .await
@@ -284,6 +291,7 @@ mod tests {
                 .count(),
             1
         );
+
         drop(state);
         let reopened = TaskStore::redb(&path).unwrap();
         assert!(
@@ -325,6 +333,7 @@ mod tests {
         ]);
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+
         let mut pm = ManagedTask::new("pm", RunBy::Codex, None, None, None);
         pm.codex_cwd = Some(
             state
@@ -341,6 +350,7 @@ mod tests {
                 t.insert_bot(&bot, "pm")
             })
             .unwrap();
+
         let service = state.lifecycle.schedules();
         let runtime = &state.task_runtime;
         for (result, reason) in [
@@ -365,6 +375,7 @@ mod tests {
                 .task_store
                 .transaction(|t| t.insert_schedule(&row))
                 .unwrap();
+
             runtime
                 .deliver_schedule(service.clone(), row.clone(), "pm".into(), now)
                 .await
@@ -372,6 +383,7 @@ mod tests {
             let attempt = wait_for_run(&state.task_store, &row).await;
             assert_eq!(attempt.result, result);
             assert_eq!(attempt.reason.as_deref(), reason);
+
             let history: Value = serde_json::from_str(
                 &runtime
                     .execute_mcp_tool("pm", "list_schedule_runs", json!({}))
@@ -422,6 +434,7 @@ mod tests {
             let state =
                 task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone())
                     .await;
+
             let mut pm = ManagedTask::new("pm", RunBy::Codex, None, None, None);
             pm.codex_cwd = Some(
                 state
@@ -450,6 +463,7 @@ mod tests {
                     t.insert_schedule(&row)
                 })
                 .unwrap();
+
             let schedules = state.lifecycle.schedules();
             state
                 .task_runtime
@@ -486,6 +500,7 @@ mod tests {
         ]);
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+
         let mut pm = ManagedTask::new("pm", RunBy::Codex, None, None, None);
         pm.codex_cwd = Some(
             state
@@ -503,6 +518,7 @@ mod tests {
                 t.insert_managed_task(&ManagedTask::new("regular", RunBy::Codex, None, None, None))
             })
             .unwrap();
+
         let source = TaskLiveSource::new(&state);
         let mut live = Box::pin(source.bot_schedule_list(bot.clone()));
         let mut other = Box::pin(source.bot_schedule_list(bot.clone()));
@@ -512,6 +528,7 @@ mod tests {
         let runtime = &state.task_runtime;
         // A refresh with unchanged data must not queue another empty snapshot.
         state.task_list_events.refresh_bot_schedules();
+
         for name in [
             "create_schedule",
             "list_schedules",
@@ -528,6 +545,7 @@ mod tests {
                     .contains("Only bots")
             );
         }
+
         let body = "  Check this\n\n  keep whitespace  ";
         let input = json!({"name":"CLI \"check\"","prompt":body,"dtstart":"TZID=Asia/Seoul:20991216T090000"});
         let saved: Value = serde_json::from_str(
@@ -549,12 +567,14 @@ mod tests {
             list
         );
         assert_eq!(saved["nextRunAt"], "2099-12-16T00:00:00Z");
+
         let service = state.lifecycle.schedules();
         fn clock() -> i64 {
             chrono::DateTime::parse_from_rfc3339("2099-12-16T00:03:00Z")
                 .unwrap()
                 .timestamp_millis()
         }
+
         let (row, task) = service.due(clock()).unwrap().pop().unwrap();
         runtime
             .deliver_schedule(service.clone(), row.clone(), task.clone(), clock)
@@ -567,6 +587,7 @@ mod tests {
         assert!(service.due(clock()).unwrap().is_empty());
         assert_eq!(live.next().await.unwrap(), empty);
         assert_eq!(other.next().await.unwrap(), empty);
+
         let requests = client.mock_requests().await;
         let calls = requests
             .iter()
@@ -580,6 +601,7 @@ mod tests {
             header,
             json!({"type":"schedule-prompt","scheduleId":saved["scheduleId"],"name":"CLI \"check\"","timeZone":"Asia/Seoul","scheduledAt":saved["nextRunAt"],"attemptedAt":"2099-12-16T00:03:00Z"})
         );
+
         assert!(runtime.completion_push_mutes.take("pm", "scheduled"));
         let history: Value = serde_json::from_str(
             &runtime
@@ -594,6 +616,7 @@ mod tests {
         assert_eq!(receipt["scheduledAt"], header["scheduledAt"]);
         assert_eq!(receipt["attemptedAt"], header["attemptedAt"]);
         assert!(receipt["schedule"].get("prompt").is_none());
+
         state.shutdown.send(()).unwrap();
         assert!(live.next().await.is_none());
         assert!(other.next().await.is_none());

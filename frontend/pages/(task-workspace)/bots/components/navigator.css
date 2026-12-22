@@ -193,6 +193,7 @@ caffold-server-mark {
   color: var(--muted);
   overflow-wrap: anywhere;
 }
+
 /* Drawn as the Task list draws its load error, above any rows. */
 .load-error {
   padding: var(--interface-space-5) var(--interface-space-6);
@@ -200,14 +201,17 @@ caffold-server-mark {
   font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
+
 .load-error p {
   margin: 0 0 var(--interface-space-4);
 }
+
 @media (max-width: 520px) {
   .load-error {
     padding-inline: var(--task-workspace-edge-line);
   }
 }
+
 .row {
   position: relative;
   display: grid;

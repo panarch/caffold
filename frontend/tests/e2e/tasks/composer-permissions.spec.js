@@ -240,6 +240,7 @@ test("composer exposes Codex approval modes and confirms full access", { tag: "@
     permissionPopoverBounds.paneRight,
   );
   await captureReviewScreenshot(page, testInfo, "tasks-permission-popover");
+
   await form.getByRole("button", { name: /^Ask for approval/ }).click();
   await expect(form.locator('input[name="permissionMode"]')).toHaveValue(
     "askForApproval",
@@ -478,6 +479,7 @@ test("new tasks start in Normal mode and submit an explicit Fast choice", { tag:
   });
   expect(normalOptionMetrics.fontWeight).toBe("600");
   expect(normalOptionMetrics.heightDelta).toBeCloseTo(0, 1);
+
   await modelMenu.locator('[data-speed="priority"]').click();
   await expect(form.locator('input[name="speed"]')).toHaveValue("priority");
   await expect(form.locator(".task-model-speed")).toHaveAttribute(
@@ -901,10 +903,12 @@ test("a Muse model keeps its own reasoning choices open until a level is picked"
       },
     }),
   );
+
   await page.goto("/tasks/new?cwd=src");
   const form = page.locator('.task-new-form[data-task-form="create"]');
   const picker = form.getByRole("button", { name: /Choose model/ });
   await expect(picker).toContainText("xhigh");
+
   await picker.press("Enter");
   const menu = form.getByRole("menu");
   await expect(menu.locator('[data-effort="max"]')).toHaveCount(0);
@@ -915,10 +919,12 @@ test("a Muse model keeps its own reasoning choices open until a level is picked"
   ]);
   await expect(menu.locator('[data-effort="max"]')).toHaveAttribute("aria-pressed", "true");
   await expect(menu.locator("[data-speed]")).toHaveCount(0);
+
   await menu.locator('[data-effort="medium"]').press("Enter");
   await expect(menu).toBeHidden();
   await expect(picker).toBeFocused();
   await expect(picker).toContainText("medium");
+
   const prompt = form.getByRole("textbox", { name: "New task prompt" });
   await prompt.fill("Check my selection");
   await prompt.press("Enter");
@@ -1072,6 +1078,7 @@ test("an unreadable mode list reads as unavailable and holds the prompt", { tag:
         .evaluate((toolbar) => toolbar.scrollWidth <= toolbar.clientWidth + 1),
     )
     .toBe(true);
+
   await permissionPicker.click();
   await expect(form.locator(".task-permission-popover")).toContainText(
     "Reload the page to try again.",
@@ -1659,6 +1666,7 @@ test("a New Task picker detached while its mode list is on its way asks for it a
     parent.insertBefore(element, nextSibling);
   });
   await expect.poll(() => held.length).toBe(2);
+
   held[0].resolve();
   await expect(start).toBeDisabled();
   await prompt.press("Enter");
@@ -1817,6 +1825,7 @@ test("keeps an idle follow-up composer compact, as a bar along a portrait phone'
       }),
     )
     .toBe(true);
+
   const metrics = async () =>
     form.evaluate((element, conversation) => {
       const panel = element.querySelector(".task-composer-panel");
@@ -1846,6 +1855,7 @@ test("keeps an idle follow-up composer compact, as a bar along a portrait phone'
       const permissionButtonRect = permissionButton.getBoundingClientRect();
       const shellRect = shell.getBoundingClientRect();
       const workspaceRect = workspace.getBoundingClientRect();
+
       return {
         borderTopWidth: formStyle.borderTopWidth,
         panelHeight: panelRect.height,
@@ -2039,11 +2049,13 @@ test("managed tasks restore their last applied model, reasoning, and speed", { t
     "title",
     "Fast",
   );
+
   await page.reload();
   await emitTaskDetailBootstrap(page, detail);
   await expect(picker.locator(".task-model-name")).toHaveText("Test");
   await expect(picker.locator(".task-model-effort")).toContainText("xhigh");
   await expect(form.locator('input[name="speed"]')).toHaveValue("priority");
+
   await picker.click();
   await form.locator('[data-speed="default"]').click();
   await expect(form.locator('input[name="speed"]')).toHaveValue("default");
@@ -2205,6 +2217,7 @@ test("a follow-up keeps the model it was sent with until the Task's settings cat
       );
     }).observe(button, { subtree: true, childList: true, characterData: true });
   });
+
   const prompt = form.getByRole("textbox", { name: "Follow-up prompt" });
   await prompt.fill("Continue");
   await prompt.press("Enter");
@@ -2240,6 +2253,7 @@ test("a confirmed message releases its model when newer Task settings arrived fi
   await installTaskApiFixture(page);
   await installClaudeAgent(page);
   const { submitted, releasePrompt } = await routeSentModelTask(page);
+
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, SENT_MODEL_DETAIL);
   const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
@@ -2250,6 +2264,7 @@ test("a confirmed message releases its model when newer Task settings arrived fi
   await expect(
     form.getByRole("button", { name: "Choose approval mode" }),
   ).toContainText("Ask each time");
+
   const prompt = form.getByRole("textbox", { name: "Follow-up prompt" });
   await prompt.fill("Continue");
   await prompt.press("Enter");
@@ -2280,6 +2295,7 @@ test("a steer replacing an accepted prompt keeps the chosen model as both messag
   await installTaskApiFixture(page);
   await installClaudeAgent(page);
   const { submitted, releasePrompt } = await routeSentModelTask(page);
+
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, SENT_MODEL_DETAIL);
   const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
@@ -2289,6 +2305,7 @@ test("a steer replacing an accepted prompt keeps the chosen model as both messag
   await expect(
     form.getByRole("button", { name: "Choose approval mode" }),
   ).toContainText("Ask each time");
+
   const prompt = form.getByRole("textbox", { name: "Follow-up prompt" });
   await prompt.fill("Continue");
   await prompt.press("Enter");
@@ -2321,6 +2338,7 @@ test("a steer replacing an accepted prompt keeps the chosen model as both messag
     page.locator('[data-event-id="event-sent-model-prompt"]'),
   ).toBeVisible();
   await expect(picker).toBeEnabled();
+
   await emitSentModelPrompt(page, {
     id: "event-steer",
     itemId: "message-steer",
@@ -2353,10 +2371,12 @@ test("a Task read again after a reconnect lets the sent model go", { tag: "@serv
   await expect(
     form.getByRole("button", { name: "Choose approval mode" }),
   ).toContainText("Ask each time");
+
   const prompt = form.getByRole("textbox", { name: "Follow-up prompt" });
   await prompt.fill("Continue");
   await prompt.press("Enter");
   await expect.poll(() => submitted.length).toBe(1);
+
   await emitSentModelPrompt(page);
   await expect(page.locator("caffold-user-message").filter({ hasText: "Continue" })).toContainText("Sending");
   releasePrompt();
@@ -2381,6 +2401,7 @@ test("a Task read again after a reconnect lets the sent model go", { tag: "@serv
   });
   await expect(modelPicker).toBeEnabled();
   await expect(modelName).toHaveText("Haiku");
+
   await emitSentModelState(page, 2, "sonnet");
   await expect(modelName).toHaveText("Sonnet");
 });
@@ -2550,6 +2571,7 @@ test("active turns lock the approval mode until the next turn", { tag: "@all-vie
     "title",
     "Model, reasoning, and speed can be changed after the active turn finishes.",
   );
+
   await form.getByRole("textbox", { name: "Follow-up prompt" }).fill("Steer this turn");
   await expect(primaryAction).toHaveAttribute("data-primary-action", "send");
   await expect

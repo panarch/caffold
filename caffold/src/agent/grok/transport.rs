@@ -204,6 +204,7 @@ impl Transport {
                     }
                 }
             };
+
             if let Some(generation) = generation {
                 // A timed-out caller can leave while this generation is starting.
                 // The transport still owns the attempt and its final transition.
@@ -333,6 +334,7 @@ impl Transport {
     async fn finish_start(&self, generation: u64) -> Result<Arc<Bridge>, GrokError> {
         let mut reader_task = JoinSet::new();
         let started = self.start_bridge(generation, &mut reader_task).await;
+
         let mut state = self.inner.state.lock().await;
         if !matches!(&*state, State::Starting { generation: current } if *current == generation) {
             return Err(GrokError::Unreachable(
@@ -376,6 +378,7 @@ impl Transport {
             #[cfg(test)]
             Launcher::Mock(launcher) => launcher.spawn(generation),
         };
+
         let bridge = Arc::new(Bridge {
             generation,
             hello: OnceLock::new(),
@@ -385,6 +388,7 @@ impl Transport {
             next_id: AtomicU64::new(0),
         });
         reader_task.spawn(self.clone().read_bridge(bridge.clone(), reader, child));
+
         let hello = bridge
             .call(
                 "initialize",
@@ -397,6 +401,7 @@ impl Transport {
                 "initialize answered with a shape this release cannot read: {error}"
             ))
         })?;
+
         if let Some((executable, socket)) = self.launcher_paths() {
             // The bridge may replace a running leader as it connects. Inspect
             // the socket after initialize to check the leader it actually uses.
@@ -473,6 +478,7 @@ impl Transport {
                 }
             }
         }
+
         // Whatever this bridge was asked and had not answered is lost
         // with it; dropping the senders says so to every waiter.
         bridge.close_calls();
@@ -498,6 +504,7 @@ impl Transport {
                 _ => None,
             }
         };
+
         let _ = self
             .inner
             .incoming
@@ -520,9 +527,11 @@ impl Transport {
                     return;
                 }
             }
+
             if transport.bridge().await.is_ok() {
                 return;
             }
+
             let mut state = transport.inner.state.lock().await;
             // Out of retries, the graph rests at Down and the next question
             // starts the bridge again.
@@ -584,6 +593,7 @@ impl Bridge {
             let _check = self.leader_check.lock().await;
             self.require_open()?;
         }
+
         let mut line = frame.to_string();
         line.push('\n');
         writer.write_all(line.as_bytes()).await.map_err(|error| {
@@ -604,6 +614,7 @@ impl Bridge {
         let id = self
             .send_request(method, params, PendingCall::Reply(sender))
             .await?;
+
         let answered = match limit {
             Some(limit) => match timeout(limit, receiver).await {
                 Ok(answered) => answered,
@@ -619,6 +630,7 @@ impl Bridge {
             },
             None => receiver.await,
         };
+
         match answered {
             Ok(Ok(result)) => Ok(result),
             Ok(Err(error)) => Err(GrokError::from_rpc(method, error)),
@@ -685,6 +697,7 @@ async fn ensure_leader(executable: &Path, leader_socket: &Path) -> Result<(), Gr
             let _ = fs::remove_file(leader_socket).await;
         }
     }
+
     if let Some(parent) = leader_socket.parent() {
         fs::create_dir_all(parent).await.map_err(|error| {
             GrokError::Unreachable(format!("cannot create {}: {error}", parent.display()))
@@ -715,6 +728,7 @@ async fn ensure_leader(executable: &Path, leader_socket: &Path) -> Result<(), Gr
     // The leader is Grok's process from here on; it is neither waited for
     // nor ended when Caffold stops.
     mem::forget(leader);
+
     let deadline = Instant::now() + LEADER_SOCKET_TIMEOUT;
     loop {
         if let SocketState::Listening = socket_state(leader_socket).await {
@@ -768,6 +782,7 @@ async fn spawn_bridge(executable: &Path, leader_socket: &Path) -> Result<Pipes, 
             executable.display()
         ))
     })?;
+
     let stdin = child
         .stdin
         .take()
@@ -776,6 +791,7 @@ async fn spawn_bridge(executable: &Path, leader_socket: &Path) -> Result<Pipes, 
         .stdout
         .take()
         .ok_or_else(|| GrokError::Protocol("the Grok bridge has no stdout".to_string()))?;
+
     if let Some(stderr) = child.stderr.take() {
         tokio::spawn(async move {
             let mut lines = BufReader::new(stderr).lines();
@@ -1229,6 +1245,7 @@ mod tests {
         });
         let mut bridge = greet(&mut bridges).await;
         ready.await.unwrap().expect("ready");
+
         bridge.send(json!({ "jsonrpc": "2.0", "method": "_x.ai/queue/changed", "params": { "sessionId": "s" } })).await;
         bridge.send(json!({ "jsonrpc": "2.0", "id": 0, "method": "session/request_permission", "params": { "sessionId": "s" } })).await;
         let first = incoming.recv().await.unwrap();
@@ -1249,6 +1266,7 @@ mod tests {
             (generation, method.as_str()),
             (1, "session/request_permission")
         );
+
         transport
             .respond(
                 generation,
@@ -1260,6 +1278,7 @@ mod tests {
         let reply = bridge.next_frame().await.unwrap();
         assert_eq!(reply["id"], 0);
         assert_eq!(reply["result"]["outcome"]["outcome"], "cancelled");
+
         // An answer for a bridge that is not the one in hand is refused.
         assert!(transport.respond(7, &id, json!({})).await.is_err());
     }
@@ -1275,6 +1294,7 @@ mod tests {
         let bridge = greet(&mut bridges).await;
         let mut bridge = bridge;
         let _question = bridge.next_frame().await.unwrap();
+
         drop(bridge);
         assert!(matches!(
             hanging.await.unwrap(),
@@ -1285,6 +1305,7 @@ mod tests {
             Incoming::BridgeLost { generation: 1 }
         ));
         assert_eq!(transport.node_name().await, "reconnecting");
+
         // A question asked meanwhile starts the next bridge at once.
         let asking = tokio::spawn({
             let transport = transport.clone();
@@ -1329,6 +1350,7 @@ mod tests {
         let mut peer = bridges.recv().await.unwrap();
         let hello = peer.next_frame().await.unwrap();
         assert_eq!(hello["method"], "initialize");
+
         waiting.abort();
         assert!(waiting.await.err().unwrap().is_cancelled());
 

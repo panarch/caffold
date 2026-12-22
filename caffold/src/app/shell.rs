@@ -298,6 +298,7 @@ fn render_manifest(settings: &ServerSettings) -> Result<Vec<u8>, ApiError> {
         .ok_or_else(|| ApiError::Internal("PWA manifest asset is unavailable".to_string()))?;
     let mut manifest: JsonValue = serde_json::from_slice(asset.body)
         .map_err(|error| ApiError::Internal(format!("PWA manifest is invalid: {error}")))?;
+
     manifest["name"] = JsonValue::String(settings.name.clone());
     manifest["short_name"] = JsonValue::String(settings.name.clone());
     manifest["lang"] = shell_language(settings).into();
@@ -321,6 +322,7 @@ fn render_manifest(settings: &ServerSettings) -> Result<Vec<u8>, ApiError> {
         DisplayLocale::Ar => "راجع مهام الوكلاء وأدرها في المتصفح.",
     }
     .into();
+
     for icon in manifest["icons"].as_array_mut().into_iter().flatten() {
         let file = icon["src"]
             .as_str()
@@ -328,6 +330,7 @@ fn render_manifest(settings: &ServerSettings) -> Result<Vec<u8>, ApiError> {
             .unwrap_or_default();
         icon["src"] = JsonValue::String(format!("/icons/{}/{file}", settings.icon.id()));
     }
+
     serde_json::to_vec_pretty(&manifest)
         .map_err(|error| ApiError::Internal(format!("PWA manifest failed to encode: {error}")))
 }
@@ -675,6 +678,7 @@ mod tests {
             settings_request(&router, "PATCH", Some(r#"{"displayLocale":"pl"}"#)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(error["error"]["code"], "invalid_display_locale");
+
         let (status, error) = settings_request(
             &router,
             "PATCH",
@@ -683,6 +687,7 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(error["error"]["code"], "invalid_display_locale");
+
         assert_eq!(
             settings_request(&router, "GET", None).await.1["displayLocale"],
             JsonValue::Null
@@ -783,6 +788,7 @@ mod tests {
             )
         );
         assert_eq!(body(response).await, script.body);
+
         let again = get_asset(&router, "app.js", None).await;
         assert_eq!(again.headers()[header::ETAG], tag.as_str());
         let font = get_asset(&router, "fonts/GeistSans-Variable.woff2", None).await;

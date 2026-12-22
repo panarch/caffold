@@ -53,6 +53,7 @@ export class ServerSettingsLifecycle {
     show: (identity: ServerIdentity) => void;
   };
   private readonly onChange: (snapshot: ServerSettingsSnapshot) => void;
+
   private active = false;
   private operation = 0;
   phase: Phase = PHASES.INACTIVE;

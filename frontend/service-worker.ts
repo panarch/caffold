@@ -10,6 +10,7 @@ const PRUNE_SHELL_CACHES_MESSAGE = "caffold:prune-shell-caches";
 const UPDATE_CONTROLLED_MESSAGE = "caffold:update-controlled";
 const UPDATE_READY_MESSAGE = "caffold:update-ready";
 const NOTIFICATION_ACTIVATION_MESSAGE = "caffold:notification-activation";
+
 // The kind a waiting Task's notice carries; a finished turn's notice carries a
 // terminal status and no kind. A notice this worker cannot read is dropped
 // rather than shown.
@@ -1093,6 +1094,7 @@ async function shellAssetResponse(
       break;
     }
   }
+
   const response = previous
     ? await fetch(path, {
         cache: "no-store",
@@ -1205,6 +1207,7 @@ async function offlineDisplayLanguage(): Promise<keyof typeof WORKER_COPY> {
   } catch {
     // A browser with no readable host answer can still show the failure.
   }
+
   for (const tag of worker.navigator.languages) {
     const language = tag.toLowerCase().split("-")[0];
     if (isWorkerLanguage(language)) return language;
@@ -1276,6 +1279,7 @@ async function showTaskNotification(
   if (!payload || typeof payload !== "object") {
     return;
   }
+
   const notice = readNotice(payload);
   if (!notice) {
     return;
@@ -1289,6 +1293,7 @@ async function showTaskNotification(
   if (!route) {
     return;
   }
+
   // The tag is the Task's, so a newer notice takes the place of the one on
   // screen, and renotify alerts for it as for a new one. Chromium reads
   // renotify, which TypeScript's NotificationOptions leaves out.
@@ -1512,6 +1517,7 @@ async function openNotificationRoute(
   if (!safeRoute) {
     return;
   }
+
   let targets: WindowClient[];
   trace.begin("matchAll");
   try {

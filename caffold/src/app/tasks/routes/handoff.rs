@@ -54,6 +54,7 @@ async fn create_owned(
     let cwd = state.task_runtime.working_directory(&managed).await?;
     state.fs.logical_path_for_absolute(FilePath::new(&cwd))?;
     let source_agent = state.task_runtime.agent_for(&managed).await?;
+
     let target = state
         .task_runtime
         .new_task_agent_by_name(Some(&request.provider), &cwd)
@@ -77,6 +78,7 @@ async fn create_owned(
             },
         )
         .await?;
+
     if created.active_task.worktree {
         state.task_runtime.forget_worktree_continuation(&source);
     }
@@ -84,6 +86,7 @@ async fn create_owned(
         .detail
         .publish_recorded_detail(&source, "workspace-ownership-changed")
         .await;
+
     let id = &created.task.task_id;
     let detail = state
         .detail
@@ -143,6 +146,7 @@ mod tests {
         use serde_json::{Value, json};
         use std::{fs, path::Path, process::Command, time::Duration};
         use tower::ServiceExt;
+
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().canonicalize().unwrap();
         let repo = root.join("project");
@@ -160,6 +164,7 @@ mod tests {
             );
             output.stdout
         };
+
         git(&repo, &["init", "-b", "main"]);
         fs::write(repo.join("tracked.txt"), "base").unwrap();
         fs::write(repo.join(".gitignore"), "build-output\n").unwrap();
@@ -176,6 +181,7 @@ mod tests {
                 "base",
             ],
         );
+
         let worktree_id = uuid::Uuid::new_v4().to_string();
         let cwd = root.join(".caffold-test/worktrees").join(&worktree_id);
         git(
@@ -194,6 +200,7 @@ mod tests {
         fs::write(cwd.join("untracked.txt"), "untracked").unwrap();
         fs::write(cwd.join("build-output"), "retained artifact").unwrap();
         let before = git(&cwd, &["status", "--porcelain=v1", "--ignored"]);
+
         let source = uuid::Uuid::new_v4().to_string();
         let target = "continued-codex-task";
         let target_alias = root.join("target-directory-alias");
@@ -210,6 +217,7 @@ mod tests {
             MockCodexResponse::ok("thread/resume", initialized),
             MockCodexResponse::ok("thread/unsubscribe", json!({"status":"unsubscribed"})),
         ]);
+
         let (state, terminals) =
             task_state_with_terminals(RootedFs::new(&root).unwrap(), codex.clone()).await;
         seed_section(&state, "project-section", "project");
@@ -288,6 +296,7 @@ mod tests {
             Some(original.clone())
         );
         assert!(terminals.is_open(&source));
+
         let response = app
             .clone()
             .oneshot(
@@ -326,6 +335,7 @@ mod tests {
             }
         );
         assert!(source_row.archived_at_ms.is_none());
+
         let history = state
             .task_runtime
             .execute_mcp_tool(
@@ -341,6 +351,7 @@ mod tests {
             history["turns"][0]["items"][0]["text"],
             "Recorded source answer"
         );
+
         let detail = state.detail.get(&source, None).await.unwrap();
         assert_eq!(
             serde_json::to_value(&detail).unwrap()["workspaceAccess"]["mode"],
@@ -348,6 +359,7 @@ mod tests {
         );
         assert!(!detail.events.is_empty());
         assert!(detail.task.as_ref().unwrap().conversation_available);
+
         state.task_store.update_completed_at(&source, 5).unwrap();
         let mut viewers = state.task_sync.subscribe_updates();
         let seen = app
@@ -378,10 +390,12 @@ mod tests {
         };
         assert_eq!(told.reason, "task-seen");
         assert!(!told.detail.task.as_ref().unwrap().unseen);
+
         let (opening, failure) = state.detail.cached(&source).await.unwrap();
         assert!(failure.is_none());
         assert!(!opening.events.is_empty());
         state.detail.bootstrap(&source, 0, 0).await;
+
         let refused = app
             .clone()
             .oneshot(
@@ -403,6 +417,7 @@ mod tests {
             .await
             .unwrap();
         assert_ne!(refused_interrupt.status(), 200);
+
         assert!(claude.live_conversations().await.is_empty());
         assert!(
             codex
@@ -424,6 +439,7 @@ mod tests {
             "unstaged"
         );
         assert!(!terminals.is_open(&source));
+
         let archived = app
             .clone()
             .oneshot(
@@ -446,6 +462,7 @@ mod tests {
                 .await
                 .unwrap()
         );
+
         let restored = app
             .clone()
             .oneshot(
@@ -461,6 +478,7 @@ mod tests {
                 ["mode"],
             "readOnly"
         );
+
         let archived_again = app
             .clone()
             .oneshot(
@@ -489,6 +507,7 @@ mod tests {
             git(&cwd, &["status", "--porcelain=v1", "--ignored"])
         );
     }
+
     #[tokio::test]
     async fn a_reused_native_task_id_cannot_initialize_or_delete_the_source() {
         use crate::{
@@ -500,6 +519,7 @@ mod tests {
             fs::RootedFs,
         };
         use serde_json::json;
+
         let root = tempfile::tempdir().unwrap();
         let cwd = root.path().canonicalize().unwrap();
         let source = "protected-source";
@@ -512,6 +532,7 @@ mod tests {
             task_state_with_codex_client(RootedFs::new(&cwd).unwrap(), client.clone()).await;
         claim_cached_active(&state, source, "Original title", 1, "section", "");
         let before = state.task_store.get(source).unwrap();
+
         let error = create_owned(
             state.clone(),
             source.into(),

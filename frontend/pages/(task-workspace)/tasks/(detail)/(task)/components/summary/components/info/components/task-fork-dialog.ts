@@ -91,6 +91,7 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
   private state: State = { phase: "closed" };
   private generation = 0;
   private created: CreatedTask | null = null;
+
   private readonly dialog = new DrawnRef<CaffoldFormDialog>(this);
   private readonly field = new DrawnRef<CaffoldTaskDirectoryField>(this);
   private readonly hints = new ActionHints(this);
@@ -168,6 +169,7 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
     } else if (this.created) {
       forkLabel = message(copy.openForkedTask);
     }
+
     return html`<caffold-form-dialog
       ${drawn(this.dialog)}
       divided
@@ -281,6 +283,7 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
     ) {
       return;
     }
+
     const { source, folder } = state;
     const generation = this.generation;
     this.transition({ phase: "forking", source, folder, error: null });
@@ -294,6 +297,7 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
       if (!childId || childId === source.taskId || !created.detail.task) {
         throw localizedError(copy.agentDidNotReturnDistinctForkedTask);
       }
+
       this.created = created;
       const handoff: TaskCreatedHandoff = {
         created,

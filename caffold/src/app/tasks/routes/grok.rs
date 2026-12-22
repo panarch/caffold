@@ -37,6 +37,7 @@ mod tests {
             CodexThreadClient::mock(Vec::new()),
         )
         .await;
+
         let response = router(state)
             .oneshot(
                 Request::get("/api/grok/status")

@@ -372,6 +372,7 @@ impl State {
             finder,
             messages,
         };
+
         let Ok(settings) = state.settings.clone() else {
             return state;
         };
@@ -476,6 +477,7 @@ impl State {
         let previous = std::mem::replace(&mut settings.languages, languages.clone());
         self.write(&settings)?;
         self.settings = Ok(settings);
+
         for language in previous.difference(&languages) {
             for repository in self.repositories.values_mut() {
                 if let Some(server) = repository.servers.remove(language) {
@@ -483,6 +485,7 @@ impl State {
                 }
             }
         }
+
         let added: Vec<Language> = languages.difference(&previous).copied().collect();
         let paths: Vec<String> = self.repositories.keys().cloned().collect();
         for path in paths {
@@ -512,6 +515,7 @@ impl State {
             self.release(&path);
             return self.repository_view(&path);
         }
+
         let root = self
             .fs
             .absolute_directory_path(&path)
@@ -520,6 +524,7 @@ impl State {
         self.write(&settings)?;
         let languages: Vec<Language> = settings.languages.iter().copied().collect();
         self.settings = Ok(settings);
+
         let shown = self.open_scopes.iter().any(|scope| covers(&path, scope));
         self.repositories.insert(
             path.clone(),
@@ -573,6 +578,7 @@ impl State {
             let _ = reply.send(self.repository_view(&path));
             return;
         }
+
         let root = self.repositories[&path].root.clone();
         let finder = self.finder.clone();
         let messages = self.messages.clone();
@@ -603,6 +609,7 @@ impl State {
                 self.apply(path, language, Event::Rechecked(result));
             }
         }
+
         if started
             && self
                 .repositories
@@ -684,6 +691,7 @@ impl State {
         let Some(node) = next(server.node, &event, language.ready_signal()) else {
             return;
         };
+
         let previous = server.node;
         let mut found = None;
         match event {
@@ -698,6 +706,7 @@ impl State {
             Event::Rechecked(Ok(server_found)) => found = Some(server_found),
             Event::Quiescent(_) | Event::ScopeOpened | Event::SleepTimeElapsed => {}
         }
+
         server.node = node;
         match (previous, node) {
             (Node::Sleeping, Node::Starting) => self.begin_start(path, language, None),
@@ -730,6 +739,7 @@ impl State {
         server.progress = None;
         server.failure = None;
         let generation = server.generation;
+
         let finder = self.finder.clone();
         let report = Reporter {
             messages: self.messages.clone(),
@@ -748,6 +758,7 @@ impl State {
                     }
                 },
             };
+
             let (notices, mut reported) = mpsc::unbounded_channel();
             match Connection::start(&found, &root, language, notices).await {
                 Ok(connection) => report.send(Event::Started(connection)),
@@ -756,6 +767,7 @@ impl State {
                     return;
                 }
             }
+
             while let Some(notice) = reported.recv().await {
                 report.send(match notice {
                     Notice::Progress(progress) => Event::Progress(progress),
@@ -787,6 +799,7 @@ impl State {
                     .collect(),
             });
         }
+
         let root = self
             .fs
             .absolute_directory_path(path)
@@ -1029,6 +1042,7 @@ mod tests {
         };
         let found = || Event::Rechecked(Ok(fake_server("status")));
         let still_missing = || Event::Rechecked(Err(Failure::Stopped));
+
         let allowed = [
             (Node::Starting, progress(), Node::Starting),
             (Node::Starting, Event::Quiescent(false), Node::Starting),
@@ -1047,6 +1061,7 @@ mod tests {
         for (node, event, expected) in &allowed {
             assert_eq!(next(*node, event, ready), Some(*expected), "{node:?}");
         }
+
         let refused = [
             (Node::Ready, failed()),
             (Node::Sleeping, Event::Exited),
@@ -1380,6 +1395,7 @@ mod tests {
         let fs = Arc::new(RootedFs::new(root.path()).unwrap());
         let mut state = State::open(fs, file, SLEEP_AFTER, finder, messages);
         let node = |state: &State| state.server("repo", Language::Rust).unwrap().node;
+
         state.scopes_changed(BTreeSet::from(["repo".to_string()]));
         let generation = state.server("repo", Language::Rust).unwrap().generation;
         state.apply(
@@ -1412,6 +1428,7 @@ mod tests {
             view.servers[0].state,
             ServerState::Starting { progress: None }
         );
+
         let armed = state.repositories["repo"].timer;
         assert!(armed > closed);
         state.sleep_time("repo", armed);

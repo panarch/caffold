@@ -33,9 +33,11 @@ import styles from "./layout.css.js";
 @customElement("caffold-bots-page")
 export class CaffoldBotsPage extends CaffoldElement {
   static override styles = styles;
+
   private readonly fresh = new DrawnRef<CaffoldBotNew>(this);
   private readonly detail = new DrawnRef<CaffoldBotDetail>(this);
   private readonly preview = new DrawnRef<CaffoldImagePreviewDialog>(this);
+
   private selected: ParsedRoute | null = null;
   private navigator: CaffoldBotNavigator | null = null;
   private store: TaskStoreStatusSnapshot | null = null;
@@ -79,6 +81,7 @@ export class CaffoldBotsPage extends CaffoldElement {
   get boardOpen() {
     return this.detail.value?.boardOpen ?? false;
   }
+
   private linkNavigation?: symbol;
   prepareRoute(route: ParsedRoute, linkNavigation?: symbol) {
     this.linkNavigation = linkNavigation;
@@ -185,6 +188,7 @@ export class CaffoldBotsPage extends CaffoldElement {
     const task = detail.task;
     if (!task?.botId || !task.taskId || this.selected !== route)
       throw localizedError(copy.checkList);
+
     const bot: ActiveBot = {
       botId: task.botId,
       taskId: task.taskId,
@@ -195,6 +199,7 @@ export class CaffoldBotsPage extends CaffoldElement {
       lastCompletedMs: task.lastCompletedMs ?? null,
       updatedMs: task.updatedMs ?? Date.now(),
     };
+
     this.navigator?.created(bot);
     this.prepareRoute({ kind: "bots", botId: bot.botId });
     if (!this.detail.value?.adopt(bot, detail, submission))
@@ -208,6 +213,7 @@ export class CaffoldBotsPage extends CaffoldElement {
     );
   };
 }
+
 declare global {
   interface HTMLElementTagNameMap {
     "caffold-bots-page": CaffoldBotsPage;

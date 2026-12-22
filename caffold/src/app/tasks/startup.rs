@@ -233,6 +233,7 @@ impl PersistentTasksGateway {
                     set_storage_failure(self.status.clone(), error.to_string()).await;
                 }
             }
+
             tokio::select! {
                 _ = self.retry.notified() => {
                     let mut status = self.status.write().await;

@@ -330,6 +330,7 @@ impl DetailContext {
         }
         self.check_worktree(task_id).await?;
         self.restore_managed_composer_settings(task_id).await?;
+
         if let Some(cursor) = cursor {
             let agent = self.agent(task_id).await?;
             let _viewer = self
@@ -351,6 +352,7 @@ impl DetailContext {
             self.publish_snapshot(detail.clone(), "session-bootstrap");
             return Ok(detail);
         }
+
         let baseline_revision = detail.revision;
         let context = self.clone();
         let task_id = task_id.to_string();
@@ -372,6 +374,7 @@ impl DetailContext {
         let sync_receiver = self.sync.subscribe_updates();
         let viewer = self.sessions.reserve_viewer(task_id).await;
         let failed_opens = self.sessions.failed_opens(task_id).await;
+
         let (detail, error) = match self.cached(task_id).await {
             Ok((detail, _)) => (detail, None),
             Err(ApiError::Diagnostic(error)) => (
@@ -383,6 +386,7 @@ impl DetailContext {
         let baseline_revision = detail.revision;
         let file_link_task_root = detail.task.as_ref().map(file_links::task_root);
         let opening = opening_messages(task_id, detail, error);
+
         let context = self.clone();
         let bootstrap_task_id = task_id.to_string();
         tokio::spawn(async move {
@@ -390,6 +394,7 @@ impl DetailContext {
                 .bootstrap(&bootstrap_task_id, baseline_revision, failed_opens)
                 .await;
         });
+
         let state = DetailStream {
             opening,
             events: receiver,
@@ -416,11 +421,13 @@ impl DetailContext {
         }
         self.check_worktree(task_id).await?;
         self.restore_managed_composer_settings(task_id).await?;
+
         let cursor = cursor.map(TaskDetailCursor::decode).unwrap_or_default();
         let mut snapshot = self
             .sessions
             .load_metadata(&agent.driver(), agent.generation(), task_id)
             .await?;
+
         let older = cursor != TaskDetailCursor::default();
         let request = older.then(|| self.events.begin_history_request(task_id));
         let response_page = match self.events.cached_history_page(task_id, &cursor) {
@@ -443,6 +450,7 @@ impl DetailContext {
             // Subscription owns that read; retained live evidence stays usable.
             None => None,
         };
+
         if let Some(page) = &response_page {
             if let Some(id) = &cursor.item_id
                 && !page
@@ -455,6 +463,7 @@ impl DetailContext {
                     "conversation history continuation is no longer available".to_string(),
                 ));
             }
+
             if let Some(request) = request {
                 let (window, _, next) =
                     window_detail_events(page.events.clone(), None, &cursor, page.next.clone());
@@ -477,6 +486,7 @@ impl DetailContext {
                     .finish_history_request(task_id, request, pin.as_deref());
             }
         }
+
         self.events.trim(task_id);
         self.assemble_snapshot(snapshot, response_page, cursor)
             .await
@@ -531,6 +541,7 @@ impl DetailContext {
             self.broadcast_error(task_id, error.into_error_body()).await;
             return;
         }
+
         match self.open_detail(task_id, failed_opens).await {
             Ok(snapshot) if snapshot.revision > baseline_revision => {
                 self.broadcast_snapshot(task_id, snapshot, "session-bootstrap")
@@ -581,6 +592,7 @@ impl DetailContext {
             .as_ref()
             .map(|thread| thread.id.clone())
             .ok_or_else(|| ApiError::Agent("subscribed thread metadata is missing".to_string()))?;
+
         let older_page = cursor != TaskDetailCursor::default();
         let page = response_page.or_else(|| self.events.cached_history_page(&task_id, &cursor));
         let history_loading = snapshot.history_base_revision.is_none();
@@ -595,6 +607,7 @@ impl DetailContext {
         let (history, supplemental) = page
             .map(|page| (page.events, page.supplemental))
             .unwrap_or_default();
+
         let mut conversation = snapshot
             .conversation
             .expect("conversation metadata was checked above");
@@ -610,6 +623,7 @@ impl DetailContext {
             self.check_worktree(&task_id).await?;
             self.project_managed_worktree_cwd(conversation)?
         };
+
         let pending_approvals = self.runtime.approval_events(&task_id).await;
         // Only a genuinely empty current snapshot can clear the whole history.
         let empty_current = !older_page && supplemental.is_empty() && pending_approvals.is_empty();
@@ -633,6 +647,7 @@ impl DetailContext {
             apply_managed_task_metadata(&mut task, &current);
             let (projected_events, file_links) = self.file_links.project_task(&task, &events).await;
             events = projected_events;
+
             let provider = Some(current.run_by.provider());
             let reasoning_effort = if session_model.is_some() {
                 session_reasoning_effort
@@ -930,6 +945,7 @@ fn opening_messages(
             error,
         }))
     };
+
     if error.is_some()
         || detail.task.is_none()
         || (detail.history_loading && detail.events.is_empty())
@@ -996,6 +1012,7 @@ impl DetailStream {
         if let Some(opening) = self.opening.pop_front() {
             return Some(opening);
         }
+
         loop {
             let message = tokio::select! {
                 _ = self.shutdown.recv() => return None,
@@ -1139,6 +1156,7 @@ fn window_detail_events(
         }
         None => (events, extent),
     };
+
     let (events, range, cut_at) = bound_detail_events(events, extent);
     let next_cursor = match cut_at {
         Some(before) => Some(TaskDetailCursor {
@@ -1533,6 +1551,7 @@ mod request_tests {
             .unwrap();
         let checkout = inspect_ready_worktree(&worktree).unwrap();
         std::fs::remove_dir_all(&checkout.git_dir).unwrap();
+
         let thread: CodexThread =
             serde_json::from_value(resumed_task(thread_id, &source)["thread"].clone()).unwrap();
         state
@@ -1546,6 +1565,7 @@ mod request_tests {
             )
             .await;
         let snapshot = state.task_sessions.snapshot(thread_id).await.unwrap();
+
         let mut updates = state.task_sync.subscribe_updates();
         state
             .detail
@@ -1566,6 +1586,7 @@ mod request_tests {
             Some(worktree.worktree_id.as_str())
         );
         assert!(update.detail.task.is_none());
+
         // Losing the connection must not replace the actionable diagnosis.
         state.task_runtime.lost(1, "reset".into()).await;
         let publication = tokio::time::timeout(Duration::from_secs(1), updates.recv())
@@ -1787,6 +1808,7 @@ mod request_tests {
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         manage_test_thread(&state, thread_id, root.path()).await;
+
         let snapshot = state
             .task_sessions
             .ensure_subscribed(&client.driver(), 1, thread_id)
@@ -1845,6 +1867,7 @@ mod request_tests {
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         manage_test_thread(&state, thread_id, root.path()).await;
+
         let snapshot = state
             .task_sessions
             .ensure_subscribed(&client.driver(), 1, thread_id)
@@ -2172,6 +2195,7 @@ mod request_tests {
             context: None,
             commands: Vec::new(),
         };
+
         let mut late_live_prompt = task_event_record(
             thread_id,
             "turn-1:message-1",
@@ -2548,6 +2572,7 @@ mod request_tests {
         )
         .await;
         state.task_runtime.watch_claude();
+
         let row = |id: &str, index: usize| {
             json!({
                 "type": "user", "uuid": id, "promptSource": "sdk",
@@ -2579,6 +2604,7 @@ mod request_tests {
         transcript.push(row(&latest, ids.len()));
         ids.push(latest);
         claude.write_test_transcript(&cwd, task, &transcript.join("\n"));
+
         let mut events = state.task_events.subscribe();
         runner
             .say(
@@ -2606,6 +2632,7 @@ mod request_tests {
         let page = &syncs.last().unwrap().detail;
         assert!(!page.history_loading);
         assert!(page.events_page.next_cursor.is_some());
+
         let pages = walk_history(&state, task).await;
         assert_eq!(pages.len(), 2);
         assert_eq!(event_ids(&pages[0]), event_ids(page));
@@ -2634,6 +2661,7 @@ mod request_tests {
             .await
             .unwrap()
             .id;
+
         // The leader's log still ends at the previous turn.
         let stored = serde_json::from_str(include_str!(
             "../../agent/grok/fixtures/updates-result.json"
@@ -2680,6 +2708,7 @@ mod request_tests {
                 tables.insert_bot("test-bot", "pm")
             })
             .unwrap();
+
         let sent = state
             .task_runtime
             .execute_mcp_tool(
@@ -2742,6 +2771,7 @@ mod request_tests {
                 .count(),
             1
         );
+
         state.detail.bootstrap(task, page.revision, 0).await;
         let requests = client.mock_requests().await;
         assert_eq!(
@@ -3074,6 +3104,7 @@ mod request_tests {
             .acquire_viewer(&client.driver(), 1, thread_id)
             .await
             .unwrap();
+
         let before = test_task_detail(state.clone(), thread_id.into(), None)
             .await
             .unwrap()
@@ -3088,6 +3119,7 @@ mod request_tests {
             .unwrap_err();
         assert!(matches!(error, ApiError::Agent(ref message)
             if message == "conversation history continuation is no longer available"));
+
         let after = test_task_detail(state, thread_id.into(), None)
             .await
             .unwrap()
@@ -3798,6 +3830,7 @@ mod request_tests {
                 None,
             ))
             .await;
+
         let mut stream = state.detail.stream(id).await.unwrap();
         assert!(next_sync(&mut stream).await.detail.history_loading);
         let blocked = next_sync(&mut stream).await;
@@ -3849,6 +3882,7 @@ mod request_tests {
 
         let error = state.detail.get(id, None).await.unwrap_err();
         assert!(matches!(error, ApiError::Agent(message) if message.contains("active writer")));
+
         let ready = state.detail.get(id, Some(" ")).await.unwrap();
         assert_eq!(ready.task.unwrap().task_id, id);
         assert!(!ready.history_loading);
@@ -3883,6 +3917,7 @@ mod request_tests {
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         cache_and_manage_test_thread(&state, id, root.path()).await;
+
         let mut first = state.detail.stream(id).await.unwrap();
         assert!(next_sync(&mut first).await.detail.task.is_some());
         let failed = next_sync(&mut first).await;
@@ -3963,6 +3998,7 @@ mod request_tests {
         )]);
         let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), first).await;
         manage_test_thread(&state, id, root.path()).await;
+
         let mut stream = state.detail.stream(id).await.unwrap();
         syncs_through_session_bootstrap(&mut stream).await;
         state.task_runtime.lost(1, "connection reset".into()).await;
@@ -3994,6 +4030,7 @@ mod request_tests {
         )]);
         let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), first).await;
         manage_test_thread(&state, id, root.path()).await;
+
         let mut stream = state.detail.stream(id).await.unwrap();
         syncs_through_session_bootstrap(&mut stream).await;
         state.task_runtime.lost(1, "connection reset".into()).await;
@@ -4024,6 +4061,7 @@ mod request_tests {
         let busy = next_sync(&mut stream).await;
         assert!(busy.error.unwrap().message.contains("active writer"));
         wait_for_mock_method(&replacement, "thread/loaded/list").await;
+
         let mut retry = state.detail.stream(id).await.unwrap();
         let ready = syncs_through_session_bootstrap(&mut retry)
             .await
@@ -4247,6 +4285,7 @@ mod request_tests {
             response.0.task.is_none(),
             "detail must stay empty until the canonical resume snapshot arrives"
         );
+
         state.task_sessions.lapse_retention(thread_id).await;
         wait_for_mock_method(&client, "thread/unsubscribe").await;
         assert_eq!(
@@ -4578,6 +4617,7 @@ mod request_tests {
         history_loading.events_range = None;
         history_loading.history_loading = true;
         let unreadable = Some(ApiError::Agent("no history".to_string()).into_error_body());
+
         for (detail, error) in [
             (loading_detail("thread-bootstrap", 3, None), None),
             (history_loading, None),
@@ -4694,6 +4734,7 @@ mod request_tests {
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         manage_test_thread(&state, thread_id, root.path()).await;
+
         let _first = state
             .task_sessions
             .acquire_viewer(&client.driver(), 1, thread_id)
@@ -4742,6 +4783,7 @@ mod request_tests {
         let root = tempfile::tempdir().unwrap();
         let thread_id = "thread-attached-mid-run";
         let cwd = root.path().display().to_string();
+
         let resume = |status: &str, completed_at: serde_json::Value, answers: &[(&str, &str)]| {
             let mut items = vec![json!({
                 "id": "turn-attached-prompt",
@@ -4769,6 +4811,7 @@ mod request_tests {
                 }),
             )
         };
+
         let client = CodexThreadClient::mock(vec![
             resume(
                 "inProgress",
@@ -4885,6 +4928,7 @@ mod request_tests {
             .acquire_viewer(&client.driver(), 1, thread_id)
             .await
             .unwrap();
+
         // The app-server keeps reporting the running turn after the resume read.
         state.task_events.publish_provider_lifecycle(
             task_event_record(
@@ -5020,6 +5064,7 @@ mod continuity_tests {
             .acquire_viewer(&client.driver(), 1, thread_id)
             .await
             .unwrap();
+
         let mut slow = state.detail.stream(thread_id).await.unwrap();
         assert!(matches!(
             slow.next().await,
@@ -5257,6 +5302,7 @@ mod continuity_tests {
         assert!(head.events_range.is_none() && head.events_page.next_cursor.is_none());
         assert_eq!(head.event_revision, 0);
         assert!(head.history_loading);
+
         let Some(DetailLiveEvent::Sync(page)) = stream.next().await else {
             panic!("the page must follow the bootstrap");
         };
@@ -5265,6 +5311,7 @@ mod continuity_tests {
         assert!(!page.detail.history_loading);
         assert!(page.detail.event_revision > 0);
         assert_missing_turn(&page);
+
         // Await the canonical bootstrap path too: checking just the first cached
         // frame would miss an unnecessary provider read in its background work.
         state
@@ -5307,6 +5354,7 @@ mod continuity_tests {
             .acquire_viewer(&client.driver(), 1, thread_id)
             .await
             .unwrap();
+
         for _ in 0..3 {
             assert_cached_reconnect(&state, thread_id).await;
             assert_no_history_reread(&client).await;
@@ -5337,6 +5385,7 @@ mod continuity_tests {
                 .await
                 .unwrap(),
         );
+
         for _ in 0..3 {
             // Back on the Task a little later, as after looking at another one.
             tokio::time::sleep(Duration::from_millis(300)).await;
@@ -5370,6 +5419,7 @@ mod continuity_tests {
             .acquire_viewer(&client.driver(), 1, thread_id)
             .await
             .unwrap();
+
         // Give the real gateway its own lifetime so ending the Task source cannot
         // accidentally pass by shutting down the entire physical connection.
         let (gateway_shutdown, _) = tokio::sync::broadcast::channel(1);
@@ -5400,6 +5450,7 @@ mod continuity_tests {
         ));
         let ready = frames.next().await.unwrap();
         let connection_id = ready["connectionId"].as_str().unwrap();
+
         let accepted = app
             .oneshot(
                 Request::builder()
@@ -5454,6 +5505,7 @@ mod continuity_tests {
                     3 + index,
                 );
             }
+
             tokio::time::timeout(Duration::from_secs(1), async {
                 loop {
                     let frame = frames.next().await.expect("gateway remains open");
@@ -5474,6 +5526,7 @@ mod continuity_tests {
             })
             .await
             .expect("cached recovery must cross the actual HTTP body");
+
             state.task_events.publish_provider_lifecycle(task_event_record(
                 thread_id, "turn-3:answer", "assistant_message", "Answer for turn 3",
                 Some(json!({"turnId": "turn-3", "itemId": "answer-3", "text": "Answer for turn 3"})), 4_000,

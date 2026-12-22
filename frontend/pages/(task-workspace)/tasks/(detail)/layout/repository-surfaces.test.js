@@ -29,6 +29,7 @@ test("a Task and a Section with the same ID and checkout have separate repositor
     reset: () => githubCalls.push("reset"),
   };
   githubSlot.value = { querySelector: () => github };
+
   subject.observeTask({ taskId: "shared", task: { ...task, title: "Renamed" } });
   assert.equal(screens.rebind(subject), false);
   assert.deepEqual(gitCalls, []);
@@ -52,6 +53,7 @@ test("a Git route without a checkout prepares the retained screen without starti
   const route = { kind: "log", taskId: "alpha", page: 3 };
   subject.selectTask("alpha", route);
   subject.observeTask({ taskId: "alpha", task: { taskId: "alpha", cwdPath: "notes" } });
+
   assert.equal(screens.activate("git", subject, null), git);
   assert.deepEqual(calls, ["deactivate", "reset", route]);
 });
@@ -61,6 +63,7 @@ test("a released subject or a missing host slot cannot start a repository screen
   const githubSlot = { value: null };
   const screens = new RepositorySurfaces({ value: null }, githubSlot);
   subject.selectSection({ id: "a", name: "src", repository: true }, { sectionSurface: "github" });
+
   assert.equal(screens.activate("github", subject, null), null);
   assert.equal(screens.github, null);
 

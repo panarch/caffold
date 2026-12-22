@@ -103,6 +103,7 @@ export class CaffoldFileList extends CaffoldElement {
   // directory shown anew starts at its top.
   private modelPending = false;
   private scrollToTop = false;
+
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly tree = new DrawnRef<CaffoldFileTree>(this);
@@ -122,6 +123,7 @@ export class CaffoldFileList extends CaffoldElement {
       @caffold:file-tree-disclosure=${this.foldersChanged}
       @caffold:file-tree-load-children=${this.loadTreeChildren}
     ></caffold-file-tree>`;
+
     // One heading stays through loading, a failure, and the listing, so what
     // the owner puts at its end keeps its place and focus.
     let panelClass = "file-list-panel";
@@ -158,6 +160,7 @@ export class CaffoldFileList extends CaffoldElement {
         translate(copy.refreshFiles),
         "file-refresh-icon",
       );
+
       actions = html`<div class="file-list-actions">
         <span class="entry-count">${entryCount}</span>
         ${
@@ -184,6 +187,7 @@ export class CaffoldFileList extends CaffoldElement {
             : nothing
         }
       </div>`;
+
       if (git) {
         gitSummary = html`<span
           class="git-summary${git.dirty ? " is-dirty" : ""}"
@@ -193,6 +197,7 @@ export class CaffoldFileList extends CaffoldElement {
         </span>`;
       }
     }
+
     return html`
       <section
         class=${panelClass}
@@ -266,6 +271,7 @@ export class CaffoldFileList extends CaffoldElement {
       this.prepareTreeState(current, tree);
       this.state = { status: "ready", directory: current };
     }
+
     if (this.treeState) {
       for (const directory of directories) {
         changed ||= !sameDirectoryPresentation(
@@ -275,6 +281,7 @@ export class CaffoldFileList extends CaffoldElement {
         if (directory !== current) rememberDirectory(this.treeState, directory);
       }
     }
+
     if (changed) {
       this.modelPending = true;
       this.requestUpdate();
@@ -402,6 +409,7 @@ export class CaffoldFileList extends CaffoldElement {
     if (!stillSelected()) {
       return;
     }
+
     if (treeState) {
       const directories = ancestorDirectories(path, treeState.rootPath);
       for (const directory of directories) {
@@ -421,6 +429,7 @@ export class CaffoldFileList extends CaffoldElement {
       }
       this.updateTreeModel();
     }
+
     const key = this.keyByPath.get(path);
     if (scroll && key) {
       this.fileTree()?.requestRevealKey(key);
@@ -507,6 +516,7 @@ export class CaffoldFileList extends CaffoldElement {
       statusColumn: Boolean(directory.git),
       expandNewDirectories: false,
     });
+
     const pending = this.treeState?.pendingExpandedPaths;
     if (pending?.size) {
       tree.expandKeys([...pending].map(fileNodeKey));
@@ -550,6 +560,7 @@ export class CaffoldFileList extends CaffoldElement {
       };
     }
     this.treeState.loadDirectory = tree.loadDirectory;
+
     rememberDirectory(this.treeState, directory);
     for (const path of ancestorDirectories(
       `${directory.path}/__current__`,
@@ -580,6 +591,7 @@ export class CaffoldFileList extends CaffoldElement {
     if (!treeState || (!refresh && treeState.cache.has(path))) return;
     const pending = treeState.requests.get(path);
     if (pending) return pending.done;
+
     const controller = new AbortController();
     if (!treeState.cache.has(path))
       treeState.timers.set(
@@ -591,6 +603,7 @@ export class CaffoldFileList extends CaffoldElement {
           }
         }, TREE_LOADING_DELAY_MS),
       );
+
     let changed = true;
     const done = treeState
       .loadDirectory(path, controller.signal)

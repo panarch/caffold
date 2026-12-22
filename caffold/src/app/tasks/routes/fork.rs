@@ -291,6 +291,7 @@ async fn task_fork_target_context(
             message: "sectionId must identify the target Section".to_string(),
         });
     }
+
     let store = state.task_store.clone();
     let section_id = section_id.to_string();
     let section = tokio::task::spawn_blocking(move || {
@@ -308,6 +309,7 @@ async fn task_fork_target_context(
         code: "task_fork_target_unresolved",
         message: "the target Section is no longer available".to_string(),
     })?;
+
     let cwd = state
         .fs
         .absolute_directory_path(&section.logical_path)
@@ -1194,6 +1196,7 @@ mod tests {
                 config_dir: Some("/Volumes/work/.claude".to_string()),
             }
         );
+
         let unowned = state
             .task_runtime
             .fork_agent(TaskProvider::Claude, None, &cwd)
@@ -1505,6 +1508,7 @@ mod tests {
                     })
                     .unwrap();
             }
+
             let app = router(state.clone());
             let preview = app
                 .clone()
@@ -1526,6 +1530,7 @@ mod tests {
                 state.task_store.get(&source.id).unwrap().is_some(),
                 managed_source
             );
+
             let (uri, body) = if managed_source {
                 (
                     format!("/api/tasks/{}/fork", source.id),
@@ -1574,6 +1579,7 @@ mod tests {
                 loaded[0]["mcpServers"][0]["headers"],
                 leader.requests("session/new")[0]["mcpServers"][0]["headers"]
             );
+
             state.task_runtime.grok().erase(child).await.unwrap();
             assert!(memory.lock().unwrap().cwds.contains_key(&source.id));
             assert!(codex.mock_requests().await.is_empty());

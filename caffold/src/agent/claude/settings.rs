@@ -55,6 +55,7 @@ impl ClaudeClient {
             || mode_change.is_some()
             || effort_change.is_some()
             || fast_mode_change.is_some();
+
         if let Some(model) = model_change {
             session
                 .control(json!({ "subtype": "set_model", "model": model }))
@@ -81,6 +82,7 @@ impl ClaudeClient {
                 .await?;
             session.state.lock().await.fast_mode_requested = fast_mode;
         }
+
         if changed_anything {
             let settings = self.settings_of_session(session).await;
             self.report(
@@ -111,6 +113,7 @@ impl ClaudeClient {
             session.state.lock().await.quiet_turn = None;
             return Err(error);
         }
+
         match tokio::time::timeout(ANSWER_TIMEOUT, receiver).await {
             Ok(Ok(result)) => result,
             Ok(Err(_)) => Err(ClaudeError::Protocol(
@@ -283,6 +286,7 @@ impl ClaudeClient {
             .stderr(std::process::Stdio::null())
             .kill_on_drop(true);
         config_dir::apply(&mut asked, config_dir.as_deref());
+
         let mut child = {
             // The door is held to the spawn and no further. Holding it for
             // the answer would let one wedged question stand in front of
@@ -365,6 +369,7 @@ impl ClaudeClient {
                 ANSWER_TIMEOUT.as_secs()
             )))
         });
+
         let _ = child.start_kill();
         answer
     }
@@ -537,6 +542,7 @@ mod tests {
             .find(|frame| frame["request"]["subtype"] == "set_model")
             .expect("the agent is told");
         assert_eq!(told["request"]["model"], "haiku");
+
         let SessionEventKind::SettingsChanged { settings } =
             next_session_event(&mut events, "settings").await
         else {

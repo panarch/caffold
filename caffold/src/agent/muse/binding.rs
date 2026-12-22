@@ -177,6 +177,7 @@ mod tests {
 
         assert!(store.read("../other").is_err());
         assert!(store.read(&id).unwrap().is_none());
+
         let mut b = Binding {
             version: 1,
             task_id: id.clone(),
@@ -200,6 +201,7 @@ mod tests {
         );
 
         assert_eq!(store.read(&id).unwrap().unwrap().native_id, b.native_id);
+
         let other = Uuid::now_v7().to_string();
         let other_path = store.path(&other).unwrap();
         fs::copy(&path, &other_path).unwrap();
@@ -208,12 +210,14 @@ mod tests {
         symlink(&path, &other_path).unwrap();
 
         assert!(store.read(&other).is_err());
+
         b.mcp_binding.clear();
         assert!(store.write(&b).is_err());
         b.mcp_binding = format!("p1.{}", "f".repeat(64));
         b.native_id = "other".into();
 
         assert!(store.write(&b).is_err());
+
         store.remove(&id).unwrap();
         assert!(store.read(&id).unwrap().is_none());
         store.remove(&id).unwrap();

@@ -57,6 +57,7 @@ test("composes only active Commit tree/viewer leaves", () => {
     split,
     currentCommitSha: () => "abcdef123456",
   };
+
   assert.deepEqual(page.actionHintScope.call(owner).targets, [
     treeTarget,
     { id: "separator" },
@@ -71,9 +72,11 @@ test("composes only active Commit tree/viewer leaves", () => {
     treeSurface,
     viewerSurface,
   ]);
+
   shown.list = false;
   assert.deepEqual(page.actionHintScope.call(owner).targets, [viewerTarget]);
   assert.deepEqual(page.scrollSurfaceScope.call(owner).surfaces, [viewerSurface]);
+
   shown.list = true;
   shown.detail = false;
   assert.deepEqual(page.actionHintScope.call(owner).targets, [
@@ -95,6 +98,7 @@ test("opens each file's change the way it can be shown, and offers both only for
     globalThis.fetch = previousFetch;
     delete window.location;
   });
+
   const shown = [];
   const offered = [];
   const owner = {
@@ -112,6 +116,7 @@ test("opens each file's change the way it can be shown, and offers both only for
   await open("assets/logo.png");
   await open("src/main.rs");
   await open("assets/icon.svg");
+
   owner.refreshSelectedDiff = async () => {
     shown.push("reloaded");
   };

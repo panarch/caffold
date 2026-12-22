@@ -96,6 +96,7 @@ async function installTransportOverlayFixture(page, taskId, registryKey) {
     eventsRange: { from: null, to: null },
     pendingApprovals: [],
   };
+
   const bootstrapFunctionKey = `${registryKey}Bootstrap`;
   await installEventSourceMock(page, {
     registryKey,
@@ -468,6 +469,7 @@ test("a return reconciles Tasks and asks Codex nothing", { tag: "@server-changes
   const codexAnswer = Promise.withResolvers();
   const currentTask = () =>
     returned ? { ...task, title: "Renamed while away" } : task;
+
   const detail = () => ({
     taskId,
     syncState: "ready",
@@ -490,6 +492,7 @@ test("a return reconciles Tasks and asks Codex nothing", { tag: "@server-changes
     eventsRange: { from: null, to: null },
     pendingApprovals: [],
   });
+
   await page.exposeFunction("__codexHeldReturnBootstrap", (requestedTaskId) =>
     requestedTaskId === taskId ? detail() : null,
   );
@@ -561,6 +564,7 @@ test("a return whose live connection stays silent reopens a fresh one and record
     bootstrapFunctionKey: "__silentReturnBootstrap",
   });
   await mockAgentModels(page);
+
   const taskId = "thread_silent_return";
   const task = transportOverlayTask(taskId);
   const detail = () => ({
@@ -574,6 +578,7 @@ test("a return whose live connection stays silent reopens a fresh one and record
     eventsRange: { from: null, to: null },
     pendingApprovals: [],
   });
+
   await page.exposeFunction("__silentReturnBootstrap", (requestedTaskId) =>
     requestedTaskId === taskId ? detail() : null,
   );
@@ -588,6 +593,7 @@ test("a return whose live connection stays silent reopens a fresh one and record
     records.push(...route.request().postDataJSON().records);
     return route.fulfill({ status: 204 });
   });
+
   const physicalConnections = () =>
     page.evaluate(() => window.__caffoldMockLiveEventSources.length);
 
@@ -658,6 +664,7 @@ test("BFCache pageshow and top-level focus use the shared foreground recovery", 
     autoOpen: true,
   });
   await mockAgentModels(page);
+
   const taskId = "thread_foreground_signals";
   const task = {
     id: taskId,
@@ -674,6 +681,7 @@ test("BFCache pageshow and top-level focus use the shared foreground recovery", 
     recencyMs: 1_767_190_460_000,
     lastEventSummary: "Visible Task projection",
   };
+
   let storeReads = 0;
   let listReads = 0;
   await page.route(/\/api\/task-store\/status(?:\?|$)/, (route) => {
@@ -691,6 +699,7 @@ test("BFCache pageshow and top-level focus use the shared foreground recovery", 
   ).toBeVisible();
   expect(storeReads).toBe(1);
   expect(listReads).toBe(1);
+
   const beforePageShow = { storeReads, listReads };
   await page.evaluate(() => {
     window.dispatchEvent(new PageTransitionEvent("pageshow", {
@@ -727,6 +736,7 @@ test("notification activation recovers and opens its Task above the Tasks list",
     bootstrapFunctionKey: "__notificationRecoveryBootstrap",
   });
   await mockAgentModels(page);
+
   const taskId = "thread_notification_pending_route";
   const now = 1_767_190_470_000;
   const task = {
@@ -770,6 +780,7 @@ test("notification activation recovers and opens its Task above the Tasks list",
     eventsRange: { from: null, to: null },
     pendingApprovals: [],
   };
+
   await page.exposeFunction("__notificationRecoveryBootstrap", (requestedTaskId) =>
     ready && requestedTaskId === taskId ? detail : null,
   );
@@ -822,6 +833,7 @@ test("notification activation recovers and opens its Task above the Tasks list",
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
     .toEqual(["task-detail", "task-list", "watch"]);
   expect(await page.evaluate(() => window.__notificationDocument)).toBe("kept");
+
   await page.goBack();
   await expect(page).toHaveURL("/");
   const notifiedRow = page.locator(
@@ -841,6 +853,7 @@ test("foreground recovery retries a blocking Task-store snapshot with bounded ba
     autoOpen: true,
   });
   await mockAgentModels(page);
+
   // Only the Task store earns the retry loop: it gates every agent, where a
   // blocked Codex gates only its own surfaces and is not waited on.
   const blockedStore = mockTaskStoreStatus({
@@ -894,6 +907,7 @@ test("foreground recovery retries a blocking Task-store snapshot with bounded ba
   ).toBeVisible();
   await expect.poll(() => recoveryBlockedReads).toBe(2);
   await expect.poll(() => storeReads).toBe(readsBeforeRecovery + 3);
+
   releaseRecoveredRead();
   await expect(page.locator("caffold-task-store-recovery")).toBeHidden();
   await expect(page.locator("caffold-task-new textarea")).toBeEnabled();
@@ -914,6 +928,7 @@ test("fresh origin reachability recovers a foreground offline pause without an o
     bootstrapFunctionKey: "__foregroundOfflineBootstrap",
   });
   await mockAgentModels(page);
+
   const taskId = "thread_foreground_offline";
   const task = transportOverlayTask(taskId);
   let recovered = false;
@@ -990,6 +1005,7 @@ test("fresh origin reachability recovers a foreground offline pause without an o
         .evaluate((actions) => actions.languageServersLifecycle.snapshot.fresh),
     )
     .toBe(true);
+
   const reads = () => ({
     detail: detailReads,
     list: listReads,
@@ -1066,6 +1082,7 @@ test("connection snapshots pause on missed offline and coalesce restored hints",
     bootstrapFunctionKey: "__connectionChangeBootstrap",
   });
   await mockAgentModels(page);
+
   const taskId = "thread_connection_change";
   const task = transportOverlayTask(taskId);
   let disconnected = false;
@@ -1120,6 +1137,7 @@ test("connection snapshots pause on missed offline and coalesce restored hints",
       ? route.abort("internetdisconnected")
       : route.fulfill({ json: detail() });
   });
+
   // Offline, nothing the page asks of the server answers: one answer would
   // tell the page the server is reachable and end its pause. So while
   // disconnected every request fails, the three above counting their own, and
@@ -1207,6 +1225,7 @@ test("a late failed disconnect probe yields to a newer reconnect signal", { tag:
     bootstrapFunctionKey: "__lateDisconnectProbeBootstrap",
   });
   await mockAgentModels(page);
+
   const taskId = "thread_late_disconnect_probe";
   const task = transportOverlayTask(taskId);
   let recovered = false;
@@ -1333,6 +1352,7 @@ test("failed server recovery keeps useful Task UI behind one bounded global fall
     bootstrapFunctionKey: "__offlineForegroundBootstrap",
   });
   await mockAgentModels(page);
+
   const taskId = "thread_offline_foreground";
   const task = transportOverlayTask(taskId);
   let unavailable = false;
@@ -1743,6 +1763,7 @@ test("replaces terminal Task streams and reconciles list and detail", { tag: "@s
 
   await expect.poll(() => listReads).toBeGreaterThan(1);
   expect(detailReads).toBe(0);
+
   const replacementDetail = detail(
     recoveredTask,
     "Recovered without a page reload.",
@@ -1831,8 +1852,10 @@ test("replaces a connection that stopped delivering instead of leaving the Task 
   const taskId = "thread_undelivered_connection";
   const registryKey = "__undeliveredSources";
   await installTransportOverlayFixture(page, taskId, registryKey);
+
   const physicalConnections = () =>
     page.evaluate(() => window.__caffoldMockLiveEventSources.length);
+
   const listSubscriptions = () =>
     page.evaluate(
       (key) =>
@@ -1840,6 +1863,7 @@ test("replaces a connection that stopped delivering instead of leaving the Task 
           .length,
       registryKey,
     );
+
   const listState = () =>
     page.locator("caffold-task-workspace").evaluate(
       (workspace) => workspace.taskNavigator.streamState,
@@ -1978,6 +2002,7 @@ test("backs off instead of waiting or pausing offline when a return's Task-store
     async () => (await notice.getAttribute("data-recovery-state")) === "reconnecting",
     { budgetMs: 30_500, stepMs: 250 },
   );
+
   holdStoreReads = false;
   for (const read of heldStoreReads.slice(1)) {
     await read.fulfill({ json: mockTaskStoreStatus() });
@@ -2068,6 +2093,7 @@ test("switching Tasks during a foreground store check still recovers the Task li
     task.taskId,
     { ...taskDetailFixture(), taskId: task.taskId, task },
   ]));
+
   await installEventSourceMock(page, {
     autoOpen: true,
     bootstrapFunctionKey: "__returnWhileSwitchingBootstrap",
@@ -2086,13 +2112,16 @@ test("switching Tasks during a foreground store check still recovers the Task li
     listReads += 1;
     return route.fulfill({ json: activeTaskProjection(tasks) });
   });
+
   const listSubscriptions = () => page.evaluate(() =>
     window.__caffoldMockEventSources.filter((source) => source.channel === "task-list").length,
   );
+
   const row = (task) => page.locator(
     `caffold-active-task-list .task-row[data-task-id="${task.taskId}"]`,
   );
   const heading = page.locator("caffold-task-detail-summary .task-detail-heading > h2");
+
   await page.goto(`/tasks/${a.taskId}`);
   await expect(heading).toHaveText(a.title);
   await expect.poll(listSubscriptions).toBe(1);
@@ -2108,6 +2137,7 @@ test("switching Tasks during a foreground store check still recovers the Task li
   await setVisibility("hidden");
   await setVisibility("visible");
   const held = await storeCheck.promise;
+
   await row(b).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${b.taskId}(?:\\?|$)`));
   await held.fulfill({ json: mockTaskStoreStatus() });
@@ -2207,8 +2237,10 @@ test("shows one viewport recovery notice without moving Task surfaces", { tag: "
     taskId,
     "__taskOverlayEventSources",
   );
+
   const notice = page.locator("caffold-app-shell > .app-foreground-recovery");
   const noticeState = () => notice.getAttribute("data-recovery-state");
+
   // A physical error the browser keeps retrying leaves every Task stream
   // reconnecting. While connections are refused, its replacements run out of
   // retries and leave the streams unavailable until Retry.
@@ -2217,11 +2249,13 @@ test("shows one viewport recovery notice without moving Task surfaces", { tag: "
       window.__caffoldTaskSse.refuseConnections();
       window[key].emitError();
     }, sourceKey);
+
   const runUntilUnavailable = () =>
     advanceClockUntil(page, async () => (await noticeState()) === "unavailable", {
       budgetMs: 15_000,
       stepMs: 250,
     });
+
   const retryConnection = async () => {
     await page.evaluate(() => window.__caffoldTaskSse.refuseConnections(false));
     await notice.getByRole("button", { name: "Retry" }).click();
@@ -2334,8 +2368,8 @@ test("routes the single viewport Retry through app-shell foreground recovery", {
         })
       : route.fallback(),
   );
-  await page.goto(`/tasks/${taskId}`);
 
+  await page.goto(`/tasks/${taskId}`);
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
     .toEqual(["task-detail", "task-list", "watch"]);
@@ -2353,6 +2387,7 @@ test("routes the single viewport Retry through app-shell foreground recovery", {
       }),
       { key: registryKey, taskId },
     );
+
   const streamStates = () =>
     page.locator("caffold-task-workspace").evaluate((workspace) => {
       return {
@@ -2360,6 +2395,7 @@ test("routes the single viewport Retry through app-shell foreground recovery", {
         detail: workspace.tasksPage.taskDetail().streamState,
       };
     });
+
   const waitForReady = () =>
     expect.poll(streamStates).toEqual({ list: "ready", detail: "ready" });
   const globalNotice = page.locator(
@@ -2437,6 +2473,7 @@ test("reattaches Tasks component lifecycles without rebuilding stable children",
       .querySelector("caffold-task-create")
       .shadowRoot.querySelector("caffold-composer");
     const turnOptions = composer.shadowRoot.querySelector("caffold-turn-options");
+
     turnOptions.agentLists.find((list) => list.provider === "codex").requestId = 1;
     turnOptions.permissionRequest = { key: "still-on-its-way" };
     turnOptions.modelLoadingFeedback.visible = true;
@@ -2480,6 +2517,7 @@ test("reattaches Tasks component lifecycles without rebuilding stable children",
     settledTurnOptionsNotAskedAgain: true,
   });
 });
+
 test("keeps task list and detail revisions independent", { tag: "@server-changes" }, async ({ page }, testInfo) => {
   await installEventSourceMock(page, {
     registryKey: "__taskEventSources",
@@ -2675,6 +2713,7 @@ test("keeps task list and detail revisions independent", { tag: "@server-changes
   await form.getByRole("button", { name: "Send prompt" }).click();
   await expect.poll(() => submittedPrompts).toEqual(["Follow-up after list update"]);
 });
+
 test("isolates task detail responses and conversation scroll by thread", { tag: "@server-changes" }, async ({
   page,
 }, testInfo) => {
@@ -2709,6 +2748,7 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
   const taskA = makeTask("thread_scroll_a", "Thread A", 1);
   const taskB = makeTask("thread_scroll_b", "Thread B", 2);
   const tasks = [taskB, taskA];
+
   const detailFor = (task) => ({
     revision: 1,
     eventRevision: 1,
@@ -2734,6 +2774,7 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
     eventsRange: { from: null, to: null },
     pendingApprovals: [],
   });
+
   let releaseThreadAGitStatus;
   const threadAGitStatusGate = new Promise((resolve) => {
     releaseThreadAGitStatus = resolve;
@@ -2794,6 +2835,7 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
   await expect
     .poll(() => scroller.evaluate((element) => element.scrollHeight > element.clientHeight))
     .toBe(true);
+
   const followUp = tasksPage.locator(".task-follow-up-form");
   const followUpPrompt = followUp.getByRole("textbox", {
     name: "Follow-up prompt",
@@ -2873,6 +2915,7 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
     };
   });
   expect(taskAAnchor.eventId).not.toBe("");
+
   await taskNavigator.locator(`.task-row[data-task-id="${taskB.taskId}"]`).click();
   await emitTaskDetailBootstrap(page, detailFor(taskB));
   await expect(tasksPage).toContainText("Thread B response 20.");
@@ -2887,6 +2930,7 @@ test("isolates task detail responses and conversation scroll by thread", { tag: 
   await expect
     .poll(() => scroller.evaluate((element) => Math.round(element.scrollTop)))
     .toBe(-140);
+
   await taskNavigator.locator(`.task-row[data-task-id="${taskA.taskId}"]`).click();
   await emitTaskDetailBootstrap(page, detailFor(taskA));
   await expect(tasksPage).toContainText("Thread A response 20.");

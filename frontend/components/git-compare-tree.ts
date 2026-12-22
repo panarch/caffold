@@ -87,6 +87,7 @@ export class CaffoldGitCompareTree extends CaffoldElement {
 
   selectedPath = "";
   private fileKeyByPath = new Map<string, string>();
+
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly compareBase = new DrawnRef<HTMLSpanElement>(this);
@@ -111,6 +112,7 @@ export class CaffoldGitCompareTree extends CaffoldElement {
       state.status === "error"
         ? "compare-tree-panel error-panel"
         : "compare-tree-panel";
+
     const range = this.range;
     const base = this.baseSelection;
     const head = this.headSelection;
@@ -132,10 +134,12 @@ export class CaffoldGitCompareTree extends CaffoldElement {
       });
       baseChoice = refChoiceLabel(translate(copy.base), base.value);
     }
+
     const fileCount = compare
       ? countMessage(files.length, copy.oneFile, copy.fileCount)
       : "";
     const stats = formatLineStats(compare);
+
     return html`
       <section
         class=${panelClass}
@@ -259,6 +263,7 @@ export class CaffoldGitCompareTree extends CaffoldElement {
         select.value = value;
       }
     }
+
     if (changed.has("state")) this.updateTreeModel();
   }
 

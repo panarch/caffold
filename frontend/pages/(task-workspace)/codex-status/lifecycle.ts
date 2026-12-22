@@ -246,6 +246,7 @@ export class CodexStatusLifecycle {
     if (!this.canConsumeResetCredit(creditId)) {
       return Promise.resolve(null);
     }
+
     const attempt: ResetCreditAttempt = this.resetCreditAttempt ?? {
       creditId,
       idempotencyKey: globalThis.crypto.randomUUID(),
@@ -278,6 +279,7 @@ export class CodexStatusLifecycle {
       ) {
         throw localizedError(copy.codexReturnedUnknownResetOutcome);
       }
+
       this.setResetCreditState({
         state: "refreshing",
         message: "",
@@ -287,6 +289,7 @@ export class CodexStatusLifecycle {
       if (["nothingToReset", "noCredit"].includes(outcome)) {
         this.resetCreditAttempt = null;
       }
+
       // An earlier status read may have started before Codex accepted the
       // reset. Let it finish, then request a new report of the credit count.
       if (this.statusRequest) {
@@ -296,6 +299,7 @@ export class CodexStatusLifecycle {
       if (!status) {
         throw localizedError(copy.codexStatusUnavailable);
       }
+
       this.resetCreditAttempt = null;
       const messages = {
         reset: copy.rateLimitsResetWithOneCredit,
@@ -421,6 +425,7 @@ export class CodexStatusLifecycle {
       const status = await this.statusRequest;
       return status ?? this.refresh();
     }
+
     const request = this.performRefresh();
     this.statusRequest = request;
     try {

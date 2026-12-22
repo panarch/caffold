@@ -65,6 +65,7 @@ export class CaffoldCurrentPlanDocumentDialog extends CaffoldElement {
   private phase: ReadPhase = "idle";
   private previewShown = false;
   private failure = "";
+
   private readonly hints = new ActionHints(this);
   private readonly content = new DrawnRef<CaffoldContentDialog>(this);
   private readonly preview = new DrawnRef<CaffoldMarkdownPreview>(this);
@@ -209,6 +210,7 @@ export class CaffoldCurrentPlanDocumentDialog extends CaffoldElement {
     this.requestController?.abort();
     const controller = new AbortController();
     this.requestController = controller;
+
     const scroll = preserveScroll
       ? (this.preview.value?.getScrollState() ?? null)
       : null;

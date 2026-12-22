@@ -110,6 +110,7 @@ test("loads once active and ignores a load that finishes after deactivation", as
     message: "",
     rejected: [],
   });
+
   lifecycle.deactivate();
   firstLoad.resolve(fonts());
   await settle();
@@ -130,6 +131,7 @@ test("an already visible invalid font list error follows the display language", 
   await settle();
   const failed = lifecycle.snapshot;
   assert.equal(failed.message, "Caffold returned an invalid font list.");
+
   applyDisplayLocale("ko");
   t.after(() => applyDisplayLocale("en"));
   assert.equal(failed.message, "Caffold가 잘못된 글꼴 목록을 반환했습니다.");
@@ -168,6 +170,7 @@ test("polls while a preset downloads and stops when the host says it ended", asy
   lifecycle.activate();
   await settle();
   assert.equal(scheduled.length, 0);
+
   assert.equal(await lifecycle.download("jetbrains-mono"), true);
   assert.equal(snapshots.at(-1).fonts.presets[0].received, 40_000);
   assert.equal(scheduled.length, 1);
@@ -236,6 +239,7 @@ test("cancelling a download drops the poll it replaces", async () => {
   lifecycle.activate();
   await settle();
   await lifecycle.download("jetbrains-mono");
+
   const staleLoad = scheduled.shift();
   assert.equal(await lifecycle.removePreset("jetbrains-mono"), true);
   assert.deepEqual(cancelled, [1]);
@@ -337,6 +341,7 @@ test("refuses a second change while one is in flight and ignores it after deacti
   const downloading = lifecycle.download("jetbrains-mono");
   assert.equal(await lifecycle.removeUpload(upload().id), false);
   assert.equal(await lifecycle.upload([file("Regular.ttf")]), false);
+
   lifecycle.deactivate();
   pending.resolve(fonts({ presets: [preset({ state: "downloading" })] }));
 

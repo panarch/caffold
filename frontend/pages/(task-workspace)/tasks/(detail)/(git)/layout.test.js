@@ -39,6 +39,7 @@ test("merges Git chrome with only the active Compare or Log child", () => {
 
   assert.deepEqual(gitLayout.actionHintScope.call(owner).targets, [{ id: "compare" }]);
   assert.deepEqual(calls, { compare: 1, log: 0 });
+
   owner.mode = "log";
   assert.deepEqual(gitLayout.actionHintScope.call(owner).targets, [{ id: "log" }]);
   assert.deepEqual(calls, { compare: 1, log: 1 });
@@ -63,9 +64,12 @@ test("delegates Scroll only to the active Git route", () => {
       scrollSurfaceScope: () => ({ surfaces: [logSurface] }),
     },
   };
+
   assert.deepEqual(gitLayout.scrollSurfaceScope.call(owner).surfaces, [compareSurface]);
+
   owner.mode = "log";
   assert.deepEqual(gitLayout.scrollSurfaceScope.call(owner).surfaces, [logSurface]);
+
   owner.active = false;
   assert.deepEqual(gitLayout.scrollSurfaceScope.call(owner).surfaces, []);
 });

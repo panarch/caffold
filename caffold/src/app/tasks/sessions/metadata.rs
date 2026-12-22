@@ -98,6 +98,7 @@ impl TaskSessions {
         {
             return;
         }
+
         let status_changed = state.conversation.is_none() && state.pending_thread_status.is_none();
         if let Some(current) = state.conversation.as_ref() {
             *thread = Conversation {
@@ -117,6 +118,7 @@ impl TaskSessions {
         if state.conversation.as_ref() == Some(thread) {
             return;
         }
+
         let next_active_turn_id = active_turn_id(thread, state.turns_page.as_ref());
         update_active_turn(&mut state, next_active_turn_id, Some(thread.cwd.clone()));
         state.conversation = Some(thread.clone());
@@ -280,6 +282,7 @@ mod tests {
                 ),
             )
             .await;
+
         let mut updated_metadata = thread(
             ThreadStatus::Active {
                 active_flags: Vec::new(),

@@ -167,6 +167,7 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
     ) {
       return;
     }
+
     const read = new AbortController();
     this.read = read;
     try {
@@ -263,6 +264,7 @@ export class CaffoldSettingsCopilotPage extends CaffoldElement {
           : (status?.protocolVersion ?? translate(copy.unavailable)),
       },
     ];
+
     const usageRows = usage?.quotas.map(quotaRow) ?? [];
     const emptyUsage =
       usage && !usage.errors.length

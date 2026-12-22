@@ -90,6 +90,7 @@ test("colors a recommended action like the primary action and an unavailable one
       const style = getComputedStyle(element);
       return [style.borderTopColor, style.backgroundColor, style.color];
     });
+
   const tokens = (names) =>
     page.evaluate((list) => {
       const probe = document.createElement("div");
@@ -101,6 +102,7 @@ test("colors a recommended action like the primary action and an unavailable one
       probe.remove();
       return values;
     }, names);
+
   expect(await colors(restart)).toEqual(
     await tokens([
       ["border-top-color", "--primary-action-border"],

@@ -44,6 +44,7 @@ function host(properties = {}) {
           getAttribute: () => null,
           getClientRects: () => [{}],
           focus() {},
+
           click() {
             owner.request({ stopPropagation() {} });
           },
@@ -56,6 +57,7 @@ function host(properties = {}) {
 test("says it is loading with the phrase alone, and offers loading or retrying", () => {
   const owner = host();
   assert.match(templateHtml(owner.render()), />Load older messages<\/button>/);
+
   const loading = templateHtml(host({ loading: true }).render());
   assert.match(
     loading,
@@ -63,6 +65,7 @@ test("says it is loading with the phrase alone, and offers loading or retrying",
   );
   assert.doesNotMatch(loading, /spinner/, "a waiting row shows the phrase without a ring");
   assert.doesNotMatch(loading, /<button/);
+
   assert.match(
     templateHtml(host({ error: "Unavailable" }).render()),
     />Retry loading older messages<\/button>/,
@@ -75,6 +78,7 @@ test("a gap without a cursor exposes its error without offering an unusable retr
   assert.equal(owner.hidden, false);
   assert.match(templateHtml(owner.render()), /Reopen the Task/);
   assert.equal(owner.button, null);
+
   owner.show({ error: null });
   assert.equal(owner.hidden, true);
 });

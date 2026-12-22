@@ -323,11 +323,13 @@ mod tests {
             coordinates: Option<FileCoordinates>,
             fallback: bool,
         }
+
         let line = |start_line| FileCoordinates {
             start_line,
             column: None,
             end_line: None,
         };
+
         let cases = [
             Case {
                 target: "path/to/file.rs",

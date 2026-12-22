@@ -46,6 +46,7 @@ export class ConversationProjection {
       );
       this.resetRevision = reset;
     }
+
     const range = detail.eventsRange ?? null;
     const existing = new Map(
       current.map((event) => [eventIdentityKey(event), event]),
@@ -71,6 +72,7 @@ export class ConversationProjection {
         );
       }
     }
+
     const retained = current.filter(
       (event) =>
         event.payload?.optimistic ||
@@ -78,6 +80,7 @@ export class ConversationProjection {
         !positionWithinRange(historyPosition(event), range) ||
         revision < this.revision(event),
     );
+
     for (const event of accepted)
       this.items.set(eventIdentityKey(event), revision);
     if (range) {
@@ -87,6 +90,7 @@ export class ConversationProjection {
       );
       this.ranges.push({ ...range, revision });
     }
+
     return applyDetailRange(retained, accepted, null);
   }
 

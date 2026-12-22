@@ -81,6 +81,7 @@ test("header keyboard actions include Task Info only for a Task and clip control
       keyboardNavigationContexts: () => ["info"],
     } },
   };
+
   const pull = { scopeId: "current", clipRoots: [detail] };
   assert.deepEqual(header.actionHintScope.call(owner, pull).targets, ["view", "git", "terminal", "info"]);
   assert.deepEqual(header.keyboardNavigationContexts.call(owner, pull), ["git", "info"]);

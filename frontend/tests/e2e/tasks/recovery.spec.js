@@ -213,6 +213,7 @@ test("opens archived-in-Codex recovery without opening ordinary Task detail and 
   ).toHaveClass(/task-recovery-recheck-button/);
   await expect(page.locator(".task-recovery-thread code")).toHaveText(taskId);
   await expect(page.locator(".task-recovery-details")).toHaveCount(0);
+
   expect(detailReads).toBe(0);
   const detailSourcesBeforeRestore = await page.evaluate(() =>
     window.__recoveryEventSources.filter((source) =>
@@ -225,6 +226,7 @@ test("opens archived-in-Codex recovery without opening ordinary Task detail and 
   const archived = page.getByRole("button", { name: /Mover a Archivado/ });
   await expect(archived.locator("svg rect")).toBeVisible();
   await setPageDisplayLocale(page, "en");
+
   await activateActionHint(page, /Restore to Active/);
   await expect.poll(() => restoreCalls).toBe(1);
   await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
@@ -233,6 +235,7 @@ test("opens archived-in-Codex recovery without opening ordinary Task detail and 
     page.locator(`.task-row[data-task-id="${taskId}"]`),
   ).toContainText("Restored recovery Task");
   expect(detailReads).toBe(0);
+
   // The recovery screen became the Task, so Back leaves both.
   await page.goBack();
   await expect(page).toHaveURL("/");
@@ -529,6 +532,7 @@ test("recheck uses the explicit recovery endpoint without rewriting the cached l
       max-height: 120px !important;
     }
   `);
+
   const recoveryScroll = page.locator(".task-recovery-body");
   await expect.poll(() => recoveryScroll.evaluate(
     (element) => element.scrollHeight > element.clientHeight + 1,
@@ -542,6 +546,7 @@ test("recheck uses the explicit recovery endpoint without rewriting the cached l
   await expect.poll(() => recoveryScroll.evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);
   await page.keyboard.press("Escape");
+
   const recheck = page.getByRole("button", { name: /Recheck/ });
   await scrollRecoveryActionIntoView(recheck);
   await activateActionHint(page, /Recheck/);
@@ -613,6 +618,7 @@ test("redirects an ordinary Task deep link when the DB projection requires Recov
   await expect(
     page.getByRole("heading", { name: "Section placement is pending" }),
   ).toBeVisible();
+
   // The redirect took the Task's entry, so Back does not return to a link that
   // redirects again.
   await page.goBack();
@@ -686,6 +692,7 @@ test("reconciles an open ordinary Task detail to a later DB Recovery projection"
   await expect(
     page.getByRole("button", { name: /Restore to Active/ }),
   ).toBeVisible();
+
   await page.goBack();
   await expect(page).toHaveURL("/");
 });

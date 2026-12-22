@@ -102,6 +102,7 @@ export class CaffoldSettingsMusePage extends CaffoldElement {
         : (account?.label ??
           (account ? translate(copy.signedIn) : unavailable));
     const usage = status?.usage;
+
     const rows: SettingsDetailRow[] = [
       {
         key: "account",
@@ -128,6 +129,7 @@ export class CaffoldSettingsMusePage extends CaffoldElement {
         value: waiting ? undefined : (status?.daemonVersion ?? unavailable),
       },
     ];
+
     const usageRows: SettingsDetailRow[] = [];
     for (const key of ["window", "weekly"] as const) {
       const period = usage?.[key];
@@ -141,6 +143,7 @@ export class CaffoldSettingsMusePage extends CaffoldElement {
           ).format(period.usedPercent / 100),
         });
     }
+
     const modelList = status?.models;
     const error =
       this.error?.message ||

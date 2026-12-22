@@ -64,6 +64,7 @@ export class PromptSubmissions {
   private readonly discards = new UploadDiscards({
     discard: discardTaskUploads,
   });
+
   constructor(
     private readonly conversations: Pick<
       TaskConversations,
@@ -87,6 +88,7 @@ export class PromptSubmissions {
       });
       return;
     }
+
     const upload = attachments.length
       ? new PromptUpload(prompt, attachments)
       : null;
@@ -109,6 +111,7 @@ export class PromptSubmissions {
       visibleUserItems: null,
       resolve,
     };
+
     this.pending.set(taskId, request);
     this.conversations.setEvents(
       taskId,
@@ -257,6 +260,7 @@ export class PromptSubmissions {
         .filter((event) => event.type === "user_message")
         .map(eventIdentityKey),
     );
+
     let accepted: NonNullable<PendingPrompt["accepted"]>;
     try {
       const response = await sendTaskPrompt(

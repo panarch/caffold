@@ -21,6 +21,7 @@ test("announces itself as a note once connected", (t) => {
     enableUpdating() {},
     setAttribute: (name, value) => attributes.set(name, `${value}`),
   });
+
   element.connectedCallback();
   assert.equal(attributes.get("role"), "note");
 });

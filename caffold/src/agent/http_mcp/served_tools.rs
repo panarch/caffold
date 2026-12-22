@@ -105,6 +105,7 @@ impl IsolateCurrentTaskArguments {
             "Arguments must use optional non-empty `branchName` and `baseRef` values plus a boolean `includeChanges`."
                 .to_string()
         })?;
+
         let branch_name = branch_name
             .map(|branch| {
                 let branch = branch.trim().to_string();
@@ -125,6 +126,7 @@ impl IsolateCurrentTaskArguments {
                 }
             })
             .transpose()?;
+
         if base_ref.is_some() && include_changes {
             return Err("`baseRef` cannot be combined with `includeChanges: true`.".to_string());
         }

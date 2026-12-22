@@ -82,6 +82,7 @@ export class CaffoldTaskStoreRecovery extends CaffoldElement {
     const retry = failed
       ? message(copy.retryTaskSetup)
       : message(copy.preparing);
+
     return html`
       <section
         ${drawn(this.surface)}

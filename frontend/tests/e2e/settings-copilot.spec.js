@@ -49,6 +49,7 @@ test("Copilot settings show the signed-in account, available models and a fresh 
   await expect(settings.locator('[data-key="cliPath"] code')).toHaveText(
     "/usr/local/bin/copilot",
   );
+
   authenticated = false;
   await activateActionHint(page, "Refresh");
   await expect(settings).toContainText("Signed out");
@@ -90,6 +91,7 @@ test("Copilot runtime restart requires confirmation and survives leaving Setting
   });
   const dialog = formDialog(page, { name: "Restart Copilot runtime?" });
   await expect(restart).toBeEnabled();
+
   await activateActionHint(page, /Restart runtime$/);
   await expect(dialog).toContainText("ends every running Copilot turn");
   await page.keyboard.press("Escape");
@@ -109,6 +111,7 @@ test("Copilot runtime restart requires confirmation and survives leaving Setting
   await expect(
     owner.getByRole("button", { name: "Refresh", exact: true }),
   ).toBeDisabled();
+
   const nav = page.getByRole("navigation", { name: "Settings sections" });
   await nav.getByRole("button", { name: "Appearance", exact: true }).click();
   await expect(owner).toBeHidden();
@@ -118,8 +121,8 @@ test("Copilot runtime restart requires confirmation and survives leaving Setting
   await expect(
     owner.getByRole("button", { name: "Restarting…" }),
   ).toBeDisabled();
-  release();
 
+  release();
   await expect(owner).toContainText("Copilot runner restarted.");
   await expect(owner).toContainText("Running · pid 4202");
   await expect(restart).toBeEnabled();
@@ -137,6 +140,7 @@ test("Copilot Settings follows a restart confirmed in another window", { tag: "@
   await page.route("**/api/copilot/runtime", (route) =>
     route.fulfill({ json: current }),
   );
+
   await page.goto("/settings/copilot");
   const owner = page.locator("caffold-settings-copilot-page");
   await expect(
@@ -167,6 +171,7 @@ test("Copilot restart failure leaves the last observed runner and allows a retry
       },
     }),
   );
+
   await page.goto("/settings/copilot");
   const owner = page.locator("caffold-settings-copilot-page");
   const restart = owner.getByRole("button", { name: "Restart runtime" });
@@ -192,6 +197,7 @@ test("Copilot refresh replaces the account, usage and catalog independently", { 
     await initial;
     await route.fulfill({ json: status });
   });
+
   await page.goto("/settings/copilot");
   const owner = page.locator("caffold-settings-copilot-page");
   await expect(
@@ -247,6 +253,7 @@ test("Copilot refresh replaces the account, usage and catalog independently", { 
   await expect(owner.getByRole("region", { name: "Models (0)" })).toContainText(
     "No models available.",
   );
+
   status = {
     ...status,
     usage: { plan: null, quotas: [], errors: [] },
@@ -280,11 +287,13 @@ test(
         },
       }),
     );
+
     await page.goto("/settings/copilot");
     const owner = page.locator("caffold-settings-copilot-page");
     const models = owner.getByRole("region", { name: "Models (16)" });
     await expect(models.getByRole("listitem")).toHaveText(names);
     const list = models.getByRole("list");
+
     const checkGrid = async (width) => {
       const layout = await list.evaluate((ul) => {
         const rows = [...ul.children].map((li) =>
@@ -305,6 +314,7 @@ test(
       if (columns === 2)
         expect(layout.rows[1].left).toBeGreaterThan(layout.rows[0].left);
     };
+
     await checkGrid(await owner.evaluate((el) => el.clientWidth));
     if (testInfo.project.name === "desktop") {
       for (const width of [520, 521]) {

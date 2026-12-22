@@ -217,6 +217,7 @@ mod tests {
         let (expected, parked) = paths(&home, &b).unwrap();
         assert_eq!(expected, dir);
         assert!(paths(&home.join("other"), &b).is_err());
+
         writer.lock().unwrap();
         assert!(matches!(exclusive_lock(&dir, &b), Err(AgentError::Held(_))));
         assert_eq!(fs::read_to_string(&log).unwrap(), "history");
@@ -236,6 +237,7 @@ mod tests {
         fs::rename(&dir, &sibling).unwrap();
         symlink(&sibling, &dir).unwrap();
         assert!(exclusive_lock(&dir, &b).is_err());
+
         fs::remove_file(&dir).unwrap();
         fs::create_dir(&dir).unwrap();
         File::create(&lock_path).unwrap();
@@ -251,6 +253,7 @@ mod tests {
         fs::rename(&sibling, &parked).unwrap();
         b.erasing = false;
         assert!(remove_parked(&parked, &b).is_err());
+
         b.erasing = true;
         fs::remove_file(parked.join(".session.lock")).unwrap();
         symlink(&dir, parked.join("external")).unwrap();
@@ -258,6 +261,7 @@ mod tests {
 
         assert!(!parked.exists());
         assert!(lock_path.exists());
+
         remove_parked(&parked, &b).unwrap();
         assert!(lock_path.exists());
     }

@@ -53,6 +53,7 @@ test("a chain ignores its own arrivals and competing requests until the last wri
     transitionNavigation(started.state, rewind).effect.type,
     "ignore",
   );
+
   assert.deepEqual(transitionNavigation(started.state, { type: "written" }), {
     state: ready,
     effect: { type: "settled" },
@@ -89,6 +90,7 @@ test("waits for the reached entry before resuming the rest of a rewind", () => {
     transitionNavigation(started.state, { type: "written" }).effect.type,
     "ignore",
   );
+
   const reached = transitionNavigation(started.state, {
     type: "arrival",
     traversal: true,
@@ -109,6 +111,7 @@ test("an unrelated browser arrival supersedes the pending destination", () => {
   });
   assert.equal(newer.state.node, "ready");
   assert.equal(newer.effect.rewind, undefined);
+
   const otherEntry = transitionNavigation(started.state, {
     type: "arrival",
     traversal: true,

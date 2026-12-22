@@ -151,6 +151,7 @@ fn cut_turns(updates: &[StoredUpdate], live_turn_id: Option<&str>) -> Vec<Turn> 
             }
         }
     }
+
     if let Some(open) = builder.take() {
         // The newest turn has not ended in the log. If the live session
         // knows it, it is that turn; otherwise it is a turn the log names
@@ -163,6 +164,7 @@ fn cut_turns(updates: &[StoredUpdate], live_turn_id: Option<&str>) -> Vec<Turn> 
         };
         turns.push(turn);
     }
+
     // Turns that closed with nothing open after them keep their status;
     // an older turn missing its end is one the leader never finished.
     turns
@@ -237,6 +239,7 @@ impl TurnBuilder {
             }
             return;
         }
+
         let item = match run {
             Run::Message => translate::assistant_message_item(
                 event_id,
@@ -294,6 +297,7 @@ impl TurnBuilder {
             }
             None => (TurnStatus::Failed, None),
         };
+
         if status != TurnStatus::Completed {
             for item in &mut items {
                 if item.status == ActivityStatus::InProgress {
@@ -301,6 +305,7 @@ impl TurnBuilder {
                 }
             }
         }
+
         Turn {
             id: turn_id.map(str::to_string).unwrap_or(self.first_event_id),
             origin: TurnOrigin::User,
@@ -337,6 +342,7 @@ mod tests {
             page.next_cursor.is_none(),
             "the whole log has nothing older"
         );
+
         let newest = &page.turns[0];
         assert_eq!(newest.status, TurnStatus::Completed);
         assert!(newest.completed_at_ms.is_some());
@@ -360,6 +366,7 @@ mod tests {
         };
         assert!(text.starts_with("INTERJECT_"), "{text}");
         assert!(newest.id.len() > 20, "turns are named by their prompt id");
+
         let cancelled = &page.turns[1];
         assert_eq!(cancelled.status, TurnStatus::Interrupted);
         let command = cancelled
@@ -372,6 +379,7 @@ mod tests {
             ActivityStatus::Failed,
             "a command left running when the turn was cancelled"
         );
+
         let oldest = &page.turns[4];
         assert_eq!(
             oldest.items.len(),
@@ -398,6 +406,7 @@ mod tests {
                 "sessionId": "s", "update": update, "_meta": { "eventId": event_id }
             } })
         };
+
         let result: UpdatesResult = serde_json::from_value(json!({
             "updates": [
                 stored("s-1", json!({ "sessionUpdate": "user_message_chunk", "content": { "type": "text", "text": "keep going" } })),
@@ -433,6 +442,7 @@ mod tests {
         let page = turns_page(&result, 0, Some("prompt-live"));
         assert_eq!(page.turns[0].id, "prompt-live");
         assert_eq!(page.turns[0].status, TurnStatus::InProgress);
+
         let page = turns_page(&result, 0, None);
         assert_ne!(page.turns[0].id, "prompt-live");
         assert_eq!(page.turns[0].status, TurnStatus::Failed);

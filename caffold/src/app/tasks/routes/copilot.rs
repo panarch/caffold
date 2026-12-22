@@ -68,6 +68,7 @@ mod tests {
         )
         .await;
         let app = router(state);
+
         let response = app
             .clone()
             .oneshot(

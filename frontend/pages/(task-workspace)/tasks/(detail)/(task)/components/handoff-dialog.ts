@@ -34,6 +34,7 @@ interface Source {
   managed: boolean;
   targetProvider: string;
 }
+
 type State =
   | { phase: "closed" }
   | { phase: "choosing" | "creating"; source: Source; error: Error | null };
@@ -59,6 +60,7 @@ export class CaffoldTaskHandoffDialog extends CaffoldElement {
   private createdOptions: ReturnType<
     CaffoldTurnOptions["submissionOptions"]
   > | null = null;
+
   private readonly dialog = new DrawnRef<CaffoldFormDialog>(this);
   private readonly options = new DrawnRef<CaffoldTurnOptions>(this);
   private readonly hints = new ActionHints(this);
@@ -125,6 +127,7 @@ export class CaffoldTaskHandoffDialog extends CaffoldElement {
     const source = state.phase !== "closed" ? state.source : null;
     const error = state.phase !== "closed" ? state.error : null;
     const createdTaskId = (error as TaskResponseError | null)?.createdTaskId;
+
     return html`<caffold-form-dialog ${drawn(this.dialog)} divided .heading=${message(copy.continueWithAnotherAgent)}
       .keyboardId=${"task-handoff"} .busy=${pending}
       @cancel=${(event: Event) => {
@@ -175,6 +178,7 @@ export class CaffoldTaskHandoffDialog extends CaffoldElement {
       !this.options.value
     )
       return;
+
     const source = this.state.source;
     const generation = this.generation;
     const options =
@@ -189,6 +193,7 @@ export class CaffoldTaskHandoffDialog extends CaffoldElement {
       const created =
         this.created ?? (await handoffTask(source.taskId, options));
       if (generation !== this.generation || !this.isConnected) return;
+
       this.created = created;
       this.createdOptions = options;
       const handoff: TaskCreatedHandoff = {

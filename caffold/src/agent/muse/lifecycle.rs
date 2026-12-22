@@ -234,6 +234,7 @@ impl MuseClient {
         if let Some(config) = config {
             params["config"] = config;
         }
+
         self.watch(binding, c.generation);
         let result = self.resume(c, binding, with_turns, params).await;
         if result.is_err() {
@@ -377,6 +378,7 @@ impl MuseClient {
 
             Err(error) => return Err(error),
         }
+
         self.sessions().remove(&b.native_id);
         self.tools()?.bindings.release(&b.mcp_binding);
         self.emit(MuseEvent::Pending(task.into(), vec![]));
@@ -430,6 +432,7 @@ impl MuseClient {
                 return Err(error);
             }
         };
+
         if let Some(sub) = self.unwatch(b, c.generation) {
             self.emit(MuseEvent::Lost(sub.task));
         }
@@ -498,6 +501,7 @@ impl MuseClient {
         let external = owner.is_none();
         let c = self.connection().await?;
         c.require_trust()?;
+
         let current = self
             .read_fork_source(
                 ForkSourceId::Native {

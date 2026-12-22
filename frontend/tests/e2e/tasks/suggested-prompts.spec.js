@@ -46,6 +46,7 @@ test("offers each suggested request as a button of its own under the answer", { 
     const controls = [...message.shadowRoot
       .querySelector("caffold-assistant-message-suggested-prompts")
       .shadowRoot.querySelectorAll("button")];
+
     // The approval card's button in the same conversation, from its tokens.
     const reference = document.createElement("span");
     reference.style.cssText = [
@@ -58,6 +59,7 @@ test("offers each suggested request as a button of its own under the answer", { 
       "min-height: var(--interface-compact-visual-size)",
     ].join(";");
     message.shadowRoot.append(reference);
+
     const look = (element) => {
       const style = getComputedStyle(element);
       return {
@@ -68,9 +70,11 @@ test("offers each suggested request as a button of its own under the answer", { 
         fontSize: style.fontSize,
       };
     };
+
     const referenceLook = look(reference);
     const referenceHeight = parseFloat(getComputedStyle(reference).minHeight);
     reference.remove();
+
     const bodyBox = body.getBoundingClientRect();
     return {
       bodyLeft: bodyBox.left,
@@ -164,6 +168,7 @@ test("locks the buttons while the Task cannot be reached", { tag: "@server-chang
   const buttons = finalAnswer(page).locator(
     "caffold-assistant-message-suggested-prompts > button",
   );
+
   const setTransport = (transportState) =>
     page.locator("caffold-conversation").evaluate(
       (conversation, state) =>
@@ -220,6 +225,7 @@ async function seedSuggestedPromptTask(page, taskId, { text = ANSWER } = {}) {
       ? { ...event, payload: { ...event.payload, suggestedPrompts: SUGGESTED } }
       : event
   );
+
   await page.goto("/tasks/" + scenario.taskId);
   await expect(
     finalAnswer(page).locator("caffold-assistant-message-suggested-prompts"),

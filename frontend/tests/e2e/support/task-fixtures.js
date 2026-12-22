@@ -190,6 +190,7 @@ export async function routeTaskUploads(page, { respond, unreachable } = {}) {
       record.discarded.push(folder);
       return route.fulfill({ status: 204 });
     }
+
     const path = `.caffold/uploads/${folder}/${name}`;
     const upload = { taskId, folder, name, path, bytes: request.postDataBuffer() };
     record.uploads.push(upload);

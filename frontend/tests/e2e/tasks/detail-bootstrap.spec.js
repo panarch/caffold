@@ -124,6 +124,7 @@ test("Git keeps its loading and recovery panel inside the Task area while the Ta
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
+
   await page.goto(`/tasks/${taskId}/git/log`);
   await activeDetailSource(page, taskId);
   const region = page.locator("caffold-task-detail .tasks-detail-region");
@@ -374,6 +375,7 @@ test("preserves readable detail and buffers events through a loading reconnect b
   await expect(page.locator(".app-foreground-recovery")).toBeHidden();
   await expect(tasksPage.locator("caffold-task-detail > caffold-loading-text"))
     .toBeHidden();
+
   await activeDetailSource(page, taskId);
   await page.evaluate(({ taskId: id, detail }) => {
     window.__caffoldTaskSse.source(id).emit("task-sync", {
@@ -566,6 +568,7 @@ test("rejects a late REST fallback after the session switches Tasks", { tag: "@s
   const tasksPage = page.locator("caffold-tasks-page");
   const heading = tasksPage.locator("caffold-task-detail-summary .task-detail-heading > h2");
   await expect(heading).toHaveText(taskA.title);
+
   await page.getByRole("button", { name: /Current fallback B/ }).click();
   await expect(heading).toHaveText(taskB.title);
   await expect(tasksPage).toContainText("Current Task B fallback remains visible.");
@@ -658,6 +661,7 @@ test("one retained phrase stands for an opening conversation until its history a
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
+
   const emitSync = (reason, detail) =>
     page.evaluate(({ id, reason: syncReason, detail: syncDetail }) => {
       window.__caffoldTaskSse.source(id).emit("task-sync", {
@@ -724,6 +728,7 @@ test("takes a page that arrives in parts for longer than a channel has to open",
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
+
   const physicalConnections = () =>
     page.evaluate(() => window.__caffoldMockLiveEventSources.length);
 
@@ -755,6 +760,7 @@ test("takes a page that arrives in parts for longer than a channel has to open",
   await expect(tasksPage).toContainText("Every part of the page arrived.");
   expect(await physicalConnections()).toBe(connections);
   await expect(page.locator(".app-foreground-recovery")).toBeHidden();
+
   await page.evaluate(() => window.__caffoldTaskSse.releaseChannelOpens("watch"));
   await page.clock.runFor(8_000);
   expect(await physicalConnections()).toBe(connections);
@@ -932,11 +938,13 @@ test("replacing all entry identities opens the new page at its end", { tag: "@se
   await mockAgentModels(page);
   const taskId = "thread_renamed_entries";
   const task = taskRecord(taskId, "Renamed entries", 1_767_400_800_000);
+
   const entries = (name, count) =>
     Array.from({ length: count }, (_, index) => ({
       ...assistantEvent(taskId, `Entry ${index + 1}. ${"Long conversation text. ".repeat(12)}`, index + 1),
       id: `${name}_${index + 1}`,
     }));
+
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );

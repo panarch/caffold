@@ -41,6 +41,7 @@ test("compares an image's change side by side and paints what changed in Differe
       .locator(".segmented-choice-label")
       .evaluateAll((labels) => labels.map((label) => getComputedStyle(label).display !== "none")),
   ).toEqual([true, true]);
+
   const [axisBox, modesBox] = [await axis.boundingBox(), await modes.boundingBox()];
   if (testInfo.project.name === "phone") {
     // A phone starts the heading's second row with the representation
@@ -66,6 +67,7 @@ test("compares an image's change side by side and paints what changed in Differe
   const buttonHeight = (control) =>
     control.locator("button > span").first().evaluate((span) => span.getBoundingClientRect().height);
   expect(Math.abs((await buttonHeight(modes)) - (await buttonHeight(axis)))).toBeLessThan(0.5);
+
   await expect(before.locator("figcaption")).toHaveText(
     `Before 64 × 40 · ${VISUAL_PICTURES.blobs[CARD_BLOB].bytes.length} B`,
   );
@@ -252,6 +254,7 @@ test("returns stacked pictures to the one it was reading once they are drawn aga
   const visual = page.locator("#stacked-visual");
   const stage = visual.locator(".visual-stage");
   await expect(visual.locator('figure[data-side="after"] img')).toBeVisible();
+
   // The picture the stage's top edge falls on, and how far into it, in
   // hundredths of its height.
   const readingPlace = () => stage.evaluate((element) => {
@@ -332,6 +335,7 @@ test("leaves the room a floating control needs under the pictures only while not
       return { status: "fetched", url: URL.createObjectURL(blob), bytes: blob.size };
     };
     visual.setComparison({ sides: { before: side(), after: side() }, mode: "side" });
+
     // How far above the viewer's bottom the pictures' stage ends.
     const underStage = async () => {
       await drawn();

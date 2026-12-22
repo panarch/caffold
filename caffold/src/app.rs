@@ -89,14 +89,15 @@ pub fn router(fs: RootedFs) -> anyhow::Result<Router> {
     )
     .router();
     let terminals = terminal::Terminals::new();
+
     let origin = mcp_origin(SocketAddr::from((Ipv4Addr::LOCALHOST, 5_178)));
     let mcp_signer = McpSessionSigner::memory();
     let codex_mcp = tasks::HttpMcpHost::codex(&origin, mcp_signer.clone());
     let grok_mcp = tasks::HttpMcpHost::grok(&origin, mcp_signer.clone());
     let antigravity_mcp = tasks::HttpMcpHost::antigravity(&origin, mcp_signer.clone());
     let copilot_mcp = tasks::HttpMcpHost::copilot(&origin, mcp_signer.clone());
-
     let muse_mcp = tasks::HttpMcpHost::muse(&origin, mcp_signer);
+
     let worktree_root = fs.root().join(".caffold-test/worktrees");
     let tasks = tasks::TasksApp::memory(
         fs,
@@ -113,6 +114,7 @@ pub fn router(fs: RootedFs) -> anyhow::Result<Router> {
         permission_reviewer,
         terminals.for_tasks(),
     )?;
+
     Ok(router_with_states(
         shell_router,
         workspace_router,
@@ -161,6 +163,7 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
     let worktree_root = config
         .worktree_root
         .unwrap_or_else(|| data_dir.join("worktrees"));
+
     let server_settings = Arc::new(ServerSettingsStore::persistent(
         data_dir.join("server.json"),
     )?);
@@ -175,17 +178,19 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
     let voice_router = voice::router(&data_dir);
     let fonts_router = fonts::router(&data_dir);
     let (decision_model_router, permission_reviewer) = decision_model::open(&data_dir);
+
     let listener = TcpListener::bind((config.host, config.port)).await?;
     let addr = listener.local_addr()?;
     let origin = mcp_origin(addr);
+
     // Running sessions keep using this installation key across backend replacement.
     let mcp_signer = McpSessionSigner::persistent(data_dir.join("codex-mcp"));
     let codex_mcp = tasks::HttpMcpHost::codex(&origin, mcp_signer.clone());
     let grok_mcp = tasks::HttpMcpHost::grok(&origin, mcp_signer.clone());
     let antigravity_mcp = tasks::HttpMcpHost::antigravity(&origin, mcp_signer.clone());
     let copilot_mcp = tasks::HttpMcpHost::copilot(&origin, mcp_signer.clone());
-
     let muse_mcp = tasks::HttpMcpHost::muse(&origin, mcp_signer);
+
     let tailscale_router = tailscale::router(addr.port());
     let updates = update::UpdateRoutes::new(
         fs.clone(),
@@ -202,6 +207,7 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
         std::fs::create_dir_all(directory)?;
     }
     updates.check_release_in_background();
+
     let terminals = terminal::Terminals::new();
     let tasks = tasks::PersistentTasksGateway::new(
         fs,
@@ -219,6 +225,7 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
         permission_reviewer,
         terminals.for_tasks(),
     );
+
     let requests_in_flight = stall::RequestsInFlight::default();
     let app = requests_in_flight.track(router_with_states(
         shell_router,
@@ -270,6 +277,7 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
             () = &mut startup => server.await,
         }
     };
+
     tasks.shutdown().await;
     terminals.shutdown().await;
     language_servers.shutdown().await;

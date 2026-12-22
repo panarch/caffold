@@ -24,10 +24,12 @@ test("merges only code-block providers mounted in the retained Markdown body", (
     actionHintLinks: [],
     body,
   };
+
   assert.deepEqual(
     markdown.actionHintScope.call(owner, { scopeId: "message:a" }).targets,
     targets,
   );
+
   owner.renderState = "plain";
   assert.deepEqual(markdown.actionHintScope.call(owner, { scopeId: "message:a" }).targets, []);
 });
@@ -69,6 +71,7 @@ test("provides only retained final links with table scroll dependencies", () => 
     renderState: "markdown",
     body,
   };
+
   const scope = markdown.actionHintScope.call(owner, {
     scopeId: "message:a",
     clipRoots: [{ id: "conversation" }],
@@ -83,6 +86,7 @@ test("provides only retained final links with table scroll dependencies", () => 
     tableScrollRoot,
     { id: "conversation" },
   ]);
+
   attributes.set("href", "https://example.com/changed");
   assert.deepEqual(
     markdown.actionHintScope.call(owner, { scopeId: "message:a" }).targets,
@@ -107,6 +111,7 @@ test("offers a picture's own preview only while drawn in this message", () => {
     querySelectorAll: () => [],
   };
   const owner = { body, previewButtons: [button], actionHintLinks: [], renderState: "markdown" };
+
   assert.deepEqual(markdown.actionHintScope.call(owner).targets, []);
 
   button.hidden = false;
@@ -164,6 +169,7 @@ test("merges exact retained table and code-block Scroll providers", () => {
   assert.equal(scope.surfaces[0].scrollport, table);
   assert.equal(code.options.scopeId, "message:a:code-block:1");
   assert.equal(code.options.label, "JavaScript code block 1");
+
   owner.scrollSurfaceRecords = [];
   assert.deepEqual(
     markdown.scrollSurfaceScope.call(owner, pull).surfaces.map(({ id }) => id),
@@ -195,6 +201,7 @@ test("provides a renderer-registered native progress code scrollport", () => {
   assert.equal(scope.surfaces[0].label, "text code block 1");
   assert.equal(scope.surfaces[0].scrollport, code);
   assert.deepEqual(scope.surfaces[0].axes, ["horizontal"]);
+
   owner.scrollSurfaceRecords = [];
   assert.deepEqual(markdown.scrollSurfaceScope.call(owner, pull).surfaces, []);
 });

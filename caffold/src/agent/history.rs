@@ -184,6 +184,7 @@ impl Driver {
                 Ok(cursor)
             })
             .transpose()?;
+
         let mut remaining = arguments.limit.unwrap_or(DEFAULT_LIMIT);
         let mut turns = Vec::new();
         let mut warnings = Vec::new();
@@ -198,6 +199,7 @@ impl Driver {
         };
         let mut input = cursor.as_ref().and_then(|cursor| cursor.page.clone());
         let mut identity = cursor.as_ref().map(|cursor| cursor.identity.clone());
+
         let next_cursor = loop {
             if !visited.insert(input.clone()) {
                 return Err(AgentError::Failed(
@@ -217,6 +219,7 @@ impl Driver {
             for warning in reading.warnings {
                 warn(&mut warnings, warning);
             }
+
             let boundary = cursor.take().and_then(|cursor| cursor.before);
             let window = item_window(&reading.page, boundary.as_ref(), remaining, &mut warnings)?;
             remaining -= window.count;
@@ -230,6 +233,7 @@ impl Driver {
                     before: Some(before),
                 }));
             }
+
             input = reading.page.next_cursor;
             if input.is_none() {
                 break None;
@@ -244,6 +248,7 @@ impl Driver {
                 }));
             }
         };
+
         turns.reverse();
         Ok(HistoryPage {
             source: HistorySource {
@@ -297,6 +302,7 @@ fn item_window(
         before: None,
     };
     let mut started = boundary.is_none();
+
     for turn in &page.turns {
         let end = if !started {
             let boundary = boundary.expect("a continuation has a boundary");
@@ -320,6 +326,7 @@ fn item_window(
         if end == 0 {
             continue;
         }
+
         let start = end.saturating_sub(limit - result.count);
         let items = turn.items[start..end]
             .iter()
@@ -332,6 +339,7 @@ fn item_window(
             items,
         });
         result.count += end - start;
+
         if start > 0 {
             result.before = Some(Boundary {
                 turn_id: turn.id.clone(),
@@ -356,6 +364,7 @@ fn item_window(
             break;
         }
     }
+
     if !started {
         return Err(invalid_cursor());
     }
@@ -401,6 +410,7 @@ fn history_item(item: &ConversationItem, warnings: &mut Vec<String>) -> Value {
         ItemKind::OtherWork { name } => json!({ "type": "other_work", "name": name }),
         ItemKind::Failure { text } => json!({ "type": "failure", "text": text }),
     };
+
     body["id"] = json!(item.id);
     body["status"] = json!(item.status);
     body["observedMs"] = json!(item.observed_at_ms);
@@ -524,14 +534,17 @@ mod tests {
                 .collect(),
         );
         let mut warnings = Vec::new();
+
         let latest = item_window(&page, None, 2, &mut warnings).unwrap();
         assert_eq!(latest.count, 2);
         assert!(latest.turns[0].partial);
         assert_eq!(latest.turns[0].items[0]["id"], "3");
         assert_eq!(latest.turns[0].items[1]["id"], "4");
+
         let older = item_window(&page, latest.before.as_ref(), 2, &mut warnings).unwrap();
         assert_eq!(older.turns[0].items[0]["id"], "1");
         assert_eq!(older.turns[0].items[1]["id"], "2");
+
         let oldest = item_window(&page, older.before.as_ref(), 2, &mut warnings).unwrap();
         assert_eq!(oldest.count, 1);
         assert_eq!(oldest.turns[0].items[0]["id"], "0");
@@ -543,9 +556,11 @@ mod tests {
         let text = "한글\n".repeat(100_000);
         let page = page(vec![item("large", &text)]);
         let mut warnings = Vec::new();
+
         let window = item_window(&page, None, 1, &mut warnings).unwrap();
         assert_eq!(window.turns[0].items[0]["text"], text);
         assert!(!window.turns[0].partial);
+
         assert!(
             item_window(
                 &page,
@@ -580,6 +595,7 @@ mod tests {
             MockCodexResponse::ok("thread/turns/list", answer("old", &["first"], None)),
         ]);
         let driver = client.driver();
+
         let first = driver
             .read_history(&HistoryArguments {
                 task_id: "source".into(),
@@ -589,6 +605,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(first.turns[0].items[0]["id"], "b");
+
         let second = driver
             .read_history(&HistoryArguments {
                 task_id: "source".into(),
@@ -601,6 +618,7 @@ mod tests {
         assert_eq!(second.turns[0].items[0]["id"], "first");
         assert_eq!(second.turns[1].items[0]["id"], "a");
         assert!(second.next_cursor.is_none());
+
         let requests = client.mock_requests().await;
         assert_eq!(requests.len(), 3);
         assert!(
@@ -626,6 +644,7 @@ mod tests {
             MockCodexResponse::ok("thread/turns/list", answer("new", Some("older"))),
             MockCodexResponse::ok("thread/turns/list", answer("old", None)),
         ]);
+
         let first = client
             .driver()
             .read_history(&HistoryArguments {
@@ -636,6 +655,7 @@ mod tests {
             .await
             .unwrap();
         assert!(!first.turns[0].partial);
+
         let older = client
             .driver()
             .read_history(&HistoryArguments {
@@ -657,6 +677,7 @@ mod tests {
             MockCodexResponse::ok("thread/turns/list", answer.clone()),
             MockCodexResponse::ok("thread/turns/list", answer),
         ]);
+
         let error = client
             .driver()
             .read_history(&HistoryArguments {
@@ -690,6 +711,7 @@ mod tests {
                 ]}],"nextCursor":null,"backwardsCursor":null
             }),
         )]);
+
         let history = client
             .driver()
             .read_history(&HistoryArguments {
@@ -727,6 +749,7 @@ mod tests {
             page: None,
             before: None,
         });
+
         assert!(
             client
                 .driver()
@@ -821,6 +844,7 @@ mod tests {
         ] {
             assert!(HistoryArguments::parse(arguments).is_err());
         }
+
         let mut warnings = Vec::new();
         let value = tool_result(
             &ToolResultPart::Binary {

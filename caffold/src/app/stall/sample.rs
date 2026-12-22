@@ -76,6 +76,7 @@ impl Drop for Sampling {
 fn capture_stacks(directory: &Path, pid: u32) -> io::Result<PathBuf> {
     fs::create_dir_all(directory)?;
     retain_samples(directory, KEPT_SAMPLES - 1)?;
+
     let name = format!(
         "stall-{}-{pid}-{}.sample.txt",
         Utc::now().format("%Y%m%dT%H%M%S%.6fZ"),
@@ -83,6 +84,7 @@ fn capture_stacks(directory: &Path, pid: u32) -> io::Result<PathBuf> {
     );
     let path = directory.join(name);
     File::options().write(true).create_new(true).open(&path)?;
+
     // The backend log writer may itself be stuck. Run the helper before logging.
     if let Err(error) = sample_into(&path, pid) {
         // Keep partial stacks, and make an empty or incomplete report actionable.
@@ -162,6 +164,7 @@ fn retain_samples(directory: &Path, keep: usize) -> io::Result<()> {
             paths.push(entry.path());
         }
     }
+
     paths.sort();
     let remove = paths.len().saturating_sub(keep);
     for path in paths.into_iter().take(remove) {
@@ -250,6 +253,7 @@ mod tests {
         let sampler = Sampler::new(directory.path().to_path_buf());
         let (started, starts) = mpsc::channel();
         let (release, released) = mpsc::channel();
+
         sampler.capture_with({
             let started = started.clone();
             move |_| {
@@ -259,6 +263,7 @@ mod tests {
             }
         });
         assert_eq!(starts.recv_timeout(Duration::from_secs(5)).unwrap(), 1);
+
         sampler.capture_with({
             let started = started.clone();
             move |_| {
@@ -277,6 +282,7 @@ mod tests {
             thread::sleep(Duration::from_millis(10));
         }
         assert!(!sampler.running.load(Ordering::Acquire));
+
         sampler.capture_with(move |_| {
             started.send(3).unwrap();
             Ok(PathBuf::from("later.sample.txt"))

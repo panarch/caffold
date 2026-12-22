@@ -26,6 +26,7 @@ test("delegates Action and Scroll to the exact active Pull Request view", () => 
     detailPage: children.detail,
     filesPage: children.files,
   };
+
   for (const view of ["list", "detail", "files"]) {
     owner.view = view;
     assert.deepEqual(layout.actionHintScope.call(owner).targets, [

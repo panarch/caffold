@@ -33,6 +33,7 @@ export function installCustomElementUnitRegistry() {
       void constructor.observedAttributes;
       definitions.set(name, constructor);
     },
+
     get(name) {
       return definitions.get(name);
     },
@@ -46,6 +47,7 @@ export function installCustomElementUnitRegistry() {
       }
       return constructor;
     },
+
     restore() {
       restoreGlobal("HTMLElement", previousHTMLElement);
       restoreGlobal("customElements", previousCustomElements);

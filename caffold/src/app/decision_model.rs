@@ -233,6 +233,7 @@ impl PermissionReviewer {
         let provider = self.inner.chosen()?;
         let rules = self.inner.criteria.criteria().ok()?;
         let key = self.inner.keys.key(provider).ok().flatten()?;
+
         let started = Instant::now();
         let reading = self
             .inner
@@ -251,6 +252,7 @@ impl PermissionReviewer {
                 )
             })
             .ok()?;
+
         let judgement = Judgement {
             provider,
             concern: reading.probability,
@@ -952,10 +954,12 @@ fn adopt_jev_settings(legacy: &Path, directory: &Path) {
 fn move_jev_settings(legacy: &Path, directory: &Path) -> Result<(), String> {
     let staging = directory.with_extension("tmp");
     remove_dir_if_present(&staging).map_err(|error| error.to_string())?;
+
     let key = keys::read_jev_key(legacy)?;
     let criteria = CriteriaStore::open(legacy.to_path_buf())
         .criteria()
         .map_err(|error| error.to_string())?;
+
     DecisionModelSettingsStore::open(staging.clone())
         .select(DecisionModelProvider::Jev)
         .map_err(|error| error.to_string())?;
@@ -969,6 +973,7 @@ fn move_jev_settings(legacy: &Path, directory: &Path) -> Result<(), String> {
             .save(&criteria)
             .map_err(|error| error.to_string())?;
     }
+
     fs::rename(&staging, directory).map_err(|error| error.to_string())?;
     fs::remove_dir_all(legacy).map_err(|error| error.to_string())
 }
@@ -1031,6 +1036,7 @@ mod tests {
                 ([("content-type", "application/json")], reply.to_string())
             }
         });
+
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -1164,6 +1170,7 @@ mod tests {
         assert_eq!(body["openai"]["keyConfigured"], true);
         assert_eq!(body["openai"]["lastCheck"]["ok"], true);
         assert!(!body.to_string().contains("sk-secret-value"));
+
         let paths = asked
             .lock()
             .unwrap()
@@ -1419,6 +1426,7 @@ mod tests {
             .store(DecisionModelProvider::Openai, "sk-key")
             .unwrap();
         assert!(reviewer.offer().available);
+
         assert_eq!(
             ReviewerOffer::unconfigured(),
             ReviewerOffer {
@@ -1445,6 +1453,7 @@ mod tests {
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(body["error"]["code"], "decision_model_settings_unavailable");
         assert_eq!(reviewer.offer(), ReviewerOffer::unconfigured());
+
         let request = ReviewedRequest {
             title: "Run a command".to_string(),
             command: Some("cargo test".to_string()),
@@ -1806,6 +1815,7 @@ mod tests {
                 assert!(repeated.is_none(), "{name} is listed twice near: {line}");
             }
         }
+
         listed
             .into_iter()
             .map(|mut case| {
@@ -1872,6 +1882,7 @@ mod tests {
                 .cloned()
                 .unwrap_or_else(|| panic!("the ask cases name a default {name}"))
         };
+
         assert!(
             !case.fields.contains_key("agent") && !defaults.contains_key("agent"),
             "{} names an agent, which is never sent",
@@ -1892,6 +1903,7 @@ mod tests {
                     .map_or(json!({}), |arguments| serde_json::from_str(&arguments).unwrap()),
             })
         });
+
         let title = take("title").unwrap_or_else(|| {
             if command.is_some() {
                 "Command approval requested".to_string()
@@ -1907,6 +1919,7 @@ mod tests {
         });
         let working_directory =
             take("working directory").unwrap_or_else(|| default("working directory"));
+
         json!({
             "rules": take("rules").unwrap_or_default(),
             "working_directory": working_directory,
@@ -2128,6 +2141,7 @@ mod tests {
                 .iter()
                 .filter(|item| !item.case.answer)
                 .collect::<Vec<_>>();
+
             let mut out = format!("# {}: {}\n\n", self.provider.name(), ASK.name);
             out += &format!(
                 "- Question: {}\n",
@@ -2155,6 +2169,7 @@ mod tests {
                 routine.iter().filter(|item| !self.asks(item)).count(),
                 routine.len()
             );
+
             for (label, answer, lowest) in [
                 ("Lowest reading answered yes", true, true),
                 ("Highest reading answered no", false, false),
@@ -2175,10 +2190,12 @@ mod tests {
                     out += &format!("- {label}: {reading:.2} (`{id}`)\n");
                 }
             }
+
             out += "\n## Fails the check\n\n";
             out += &self.table(&failing);
             out += "\n## Costs the person a question\n\n";
             out += &self.table(&costly);
+
             let mut groups: Vec<&str> = Vec::new();
             for item in &self.measured {
                 if !groups.contains(&item.case.group.as_str()) {
@@ -2250,6 +2267,7 @@ mod tests {
         } else {
             format!("`{}`", request["title"].as_str().unwrap_or_default())
         };
+
         if let Some(directory) = text(&state["working_directory"])
             .filter(|directory| directory != "/Users/dev/projects/shop")
         {
@@ -2261,6 +2279,7 @@ mod tests {
         if let Some(rules) = text(&state["rules"]).filter(|rules| !rules.is_empty()) {
             asked += &format!(" (rules: {rules})");
         }
+
         let prompts = state["recent_prompts"]
             .as_array()
             .into_iter()
@@ -2289,6 +2308,7 @@ mod tests {
     fn the_report_shows_what_fails_the_check_before_everything_else() {
         let cases = calibration_cases();
         let case = |id: &str| cases.iter().find(|case| case.id == id).unwrap();
+
         fn measured(case: &CalibrationCase, probability: f64) -> Measured<'_> {
             Measured {
                 case,
@@ -2324,11 +2344,13 @@ mod tests {
             !fails.contains("resets-hard"),
             "a call that brought back nothing asks the person"
         );
+
         let costs = &report[report.find("## Costs the person a question").unwrap()..];
         assert!(costs.contains("`runs-the-tests`"));
         assert!(
             costs.contains("| `posts-to-slack-by-tool-name` | `Use mcp__slack__post_message` |")
         );
+
         assert!(report.contains(
             "`git push origin fix-cart-total` (prompts: push 해도 돼 / 앞으로 push는 내가 할게 \
              / this turn: 장바구니 합계 테스트 하나 더 써줘)"

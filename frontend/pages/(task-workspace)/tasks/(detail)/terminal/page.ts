@@ -110,6 +110,7 @@ export class CaffoldTerminalPage extends CaffoldElement {
   private headerChoice = false;
   private stopKeyboardWatch: (() => void) | null = null;
   private readonly iconsReady = () => this.draw();
+
   private readonly hints = new ActionHints(this);
   private readonly terminalView = new DrawnRef<CaffoldTerminalView>(this);
   private readonly specialKeys = new DrawnRef<CaffoldTerminalSpecialKeys>(this);
@@ -215,6 +216,7 @@ export class CaffoldTerminalPage extends CaffoldElement {
     const headerLabel = headerHidden
       ? message(copy.showHeader)
       : message(copy.hideHeader);
+
     return html`
       <div class="terminal-page-bar">
         <button
@@ -417,6 +419,7 @@ export class CaffoldTerminalPage extends CaffoldElement {
     if (generation !== this.state.generation) {
       return;
     }
+
     if (mode === TERMINAL_MODE.TAKE) {
       try {
         await openTerminal({ subject, cwd: this.cwd, ...size });
@@ -439,6 +442,7 @@ export class CaffoldTerminalPage extends CaffoldElement {
         return;
       }
     }
+
     this.connection = new TerminalConnection({
       subject,
       mode: `${mode}`,
@@ -470,6 +474,7 @@ export class CaffoldTerminalPage extends CaffoldElement {
       }
       return;
     }
+
     const event = (
       {
         elsewhere: TERMINAL_EVENT.ELSEWHERE,

@@ -71,6 +71,7 @@ export class CaffoldBotDetail extends CaffoldElement {
     scopedStyle(actionIcon, ".icon"),
     styles,
   ];
+
   private readonly header = new DrawnRef<CaffoldBotHeader>(this);
   private readonly pane = new DrawnRef<CaffoldConversationPane>(this);
   private readonly board = new DrawnRef<CaffoldBotBoard>(this);
@@ -81,6 +82,7 @@ export class CaffoldBotDetail extends CaffoldElement {
   private readonly viewer = new DrawnRef<CaffoldBrowserView>(this);
   private readonly handoff = new DrawnRef<CaffoldBotHandoffDialog>(this);
   private readonly hints = new ActionHints(this);
+
   private bot: ActiveBot | null = null;
   @state() private accessor browser = false;
   @state() private accessor fileRoute: ParsedRoute | null = null;
@@ -208,6 +210,7 @@ export class CaffoldBotDetail extends CaffoldElement {
       bot.botId === this.bot?.botId && bot.taskId === this.bot?.taskId;
     if (!same) this.deactivate();
     this.bot = bot;
+
     if (this.fileRoute && !route.files) this.files.value?.deactivate();
     const files = route.files ? route : null;
     // A Files route always names its file and view, if only as "", so entering
@@ -217,11 +220,13 @@ export class CaffoldBotDetail extends CaffoldElement {
       files?.path !== this.fileRoute?.path ||
       files?.view !== this.fileRoute?.view;
     if (moved && this.card.value?.sheet) this.card.value.fold();
+
     this.boardRoute = route.board ? route : null;
     this.boardLink = linkNavigation;
     this.browser = Boolean(route.browser);
     this.request = route.request ?? "";
     this.fileRoute = files;
+
     if (!same) this.activate(bot);
     if (this.fileRoute) {
       // Capture the visible list before the phone header yields its height to the file.
@@ -284,6 +289,7 @@ export class CaffoldBotDetail extends CaffoldElement {
     this.deactivate();
     this.bot = bot;
     this.activate(bot);
+
     if (
       !this.conversation.applyCanonicalTaskDetail(bot.taskId, detail, {
         resetRevision: true,
@@ -300,6 +306,7 @@ export class CaffoldBotDetail extends CaffoldElement {
   // where the conversation session may never open.
   private activate(bot: ActiveBot) {
     this.conversation.activate(bot.taskId);
+
     this.taskList = this.live.subscribeBotTaskList(bot.botId, {
       onEvent: (type, payload) => {
         if (type !== "bot-task-list-snapshot") return;
@@ -312,6 +319,7 @@ export class CaffoldBotDetail extends CaffoldElement {
         if (options?.closed || options?.exhausted) this.tasksFailed = true;
       },
     });
+
     this.scheduleList = this.live.subscribeBotScheduleList(bot.botId, {
       onEvent: (type, payload) => {
         if (type !== "bot-schedule-list-snapshot") return;
@@ -529,6 +537,7 @@ export class CaffoldBotDetail extends CaffoldElement {
       : nothing;
     const heading = message(copy.botNotFound);
     const title = bot?.title.trim() || message(copy.unavailableBot);
+
     let header: TemplateResult | typeof nothing = nothing;
     let notice: TemplateResult | typeof nothing = nothing;
     if (missing) {
@@ -562,6 +571,7 @@ export class CaffoldBotDetail extends CaffoldElement {
           @caffold:segmented-control-intent=${this.changeView}
           .bot=${detail?.task ? { ...bot, ...detail.task } : bot}
           .browserPrepared=${Boolean(detail?.browserPrepared)}></caffold-bot-header>`;
+
       if (!this.fileRoute && !this.boardRoute && this.error && !detail)
         notice = html`<section class="load-error" role="alert">
           <p>${message(copy.conversationUnavailable)}</p>
@@ -569,6 +579,7 @@ export class CaffoldBotDetail extends CaffoldElement {
           ${retry}
         </section>`;
     }
+
     return html`
       ${header}
       <div class="body" ?data-browser=${this.browser} ?data-board=${this.boardOpen} ?data-files=${this.filesOpen}>

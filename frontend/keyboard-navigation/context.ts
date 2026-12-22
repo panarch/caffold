@@ -125,6 +125,7 @@ export class KeyboardContexts {
       if (!open || value.declaration.when === false) {
         return [];
       }
+
       const id = capabilities.scopeId
         ? `${capabilities.scopeId}:${value.declaration.id}`
         : value.declaration.id;
@@ -229,6 +230,7 @@ export function normalizeKeyboardNavigationContexts(
     ) {
       return null;
     }
+
     const actionHints = context.actionHints
       ? normalizeActionHintScope(context.actionHints)
       : null;
@@ -242,6 +244,7 @@ export function normalizeKeyboardNavigationContexts(
     ) {
       return null;
     }
+
     ids.add(id);
     roots.add(context.root);
     normalized.push({ ...context, id, actionHints, scroll });

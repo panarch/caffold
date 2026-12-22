@@ -520,6 +520,7 @@ mod tests {
                 "message": "rejected x-caffold-mcp-binding: p1.private"
             }
         });
+
         let error = reply("session/start", &frame).unwrap_err().to_string();
 
         assert!(!error.contains("private"));
@@ -530,6 +531,7 @@ mod tests {
     fn a_storage_error_is_not_confirmation_of_deletion() {
         let missing = reply("session/read", &json!({"error": {"code": -32020}}));
         assert!(matches!(missing, Err(AgentError::ConversationGone(_))));
+
         let unreadable = reply("session/read", &json!({"error": {"code": -32603}}));
 
         assert!(matches!(unreadable, Err(AgentError::Failed(_))));

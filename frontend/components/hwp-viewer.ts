@@ -93,6 +93,7 @@ class CaffoldHwpViewer extends CaffoldElement {
   private readonly nearbyPages = new Set<PageRecord>();
   private pageObserver: IntersectionObserver | null = null;
   private widthObserver: ResizeObserver | null = null;
+
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly shown = new ShownZoom(this);
 
@@ -135,6 +136,7 @@ class CaffoldHwpViewer extends CaffoldElement {
     ) {
       this.zoomPlace = readZoomPlace(this, this.pageElements());
     }
+
     const file = this.file;
     if (!this.isConnected || file === this.activeFile) {
       return;
@@ -154,12 +156,14 @@ class CaffoldHwpViewer extends CaffoldElement {
     if (changed.has("renderState")) {
       this.dataset.renderState = this.renderState;
     }
+
     const place = this.zoomPlace;
     if (place) {
       this.zoomPlace = null;
       returnToZoomPlace(this, this.pageElements(), place);
       this.reportShownZoom();
     }
+
     if (
       (changed.has("zoom") || changed.has("zoomDragging")) &&
       !this.zoomDragging
@@ -219,6 +223,7 @@ class CaffoldHwpViewer extends CaffoldElement {
         this.fail();
         return;
       }
+
       this.renderState = "hwp";
       await this.updateComplete;
       if (this.isCurrent(generation)) {
@@ -239,6 +244,7 @@ class CaffoldHwpViewer extends CaffoldElement {
     this.layoutHeight = this.clientHeight;
     this.restoreReadingPosition();
     this.reportShownZoom();
+
     this.pageObserver = new IntersectionObserver(
       (entries) => {
         if (!this.isCurrent(generation)) {
@@ -263,6 +269,7 @@ class CaffoldHwpViewer extends CaffoldElement {
     for (const page of this.pages) {
       this.pageObserver.observe(page.element);
     }
+
     // A fit follows the room the viewer has: its width, and for Fit page its
     // height.
     this.widthObserver = new ResizeObserver(() => {
@@ -373,6 +380,7 @@ function pageRecord(opened: RhwpDocument, index: number): PageRecord {
   ) {
     throw localizedError(copy.invalidHangulDocumentPageSize);
   }
+
   const element = document.createElement("div");
   element.className = "hwp-viewer-page";
   element.dataset.hwpPage = String(index + 1);

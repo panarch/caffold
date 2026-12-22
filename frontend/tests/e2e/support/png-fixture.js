@@ -13,6 +13,7 @@ export function pngBytes(width, height, pixel) {
       raw.set(pixel(x, y), y * rowLength + 1 + x * 4);
     }
   }
+
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);

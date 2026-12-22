@@ -80,12 +80,14 @@ async function installLifetimeRecords(page, observerName) {
     const NativeObserver = window[name];
     window[name] = class extends NativeObserver {
       records = [];
+
       observe(target, options) {
         const record = { target, active: true };
         this.records.push(record);
         fixture.observers.push(record);
         return super.observe(target, options);
       }
+
       disconnect() {
         for (const record of this.records) record.active = false;
         return super.disconnect();

@@ -73,6 +73,7 @@ test("broken deletion confirms one worktree and preserves structured refusal act
     return jsonResponse({ error: body }, { ok: false, status: 409 });
   });
   const confirmation = { confirmBrokenWorktreeDeletion: true, expectedWorktreeId: body.worktreeId };
+
   await assert.rejects(deleteTask("broken task", confirmation), (error) => {
     assert.equal(error.status, 409);
     for (const [key, value] of Object.entries(body)) assert.deepEqual(error[key], value);
@@ -110,11 +111,13 @@ test("Task history cancellation reaches its own HTTP request", async () => {
       options.signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
     });
   });
+
   const controller = new AbortController();
   const pending = getTask("task with spaces", "older", { signal: controller.signal });
   assert.equal(received.url.pathname, "/api/tasks/task%20with%20spaces");
   assert.equal(received.url.searchParams.get("cursor"), "older");
   assert.equal(received.signal, controller.signal);
+
   controller.abort();
   await assert.rejects(pending, { name: "AbortError" });
 });

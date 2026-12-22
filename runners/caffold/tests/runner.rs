@@ -18,6 +18,7 @@ fn recovery_acceptance_survives_a_lost_receipt_without_resending_input() {
     assert_eq!(runner.run(&["daemon", "status"])["recovery_version"], 1);
     let marker = runner.data_dir().join("received-count");
     let argv = fake_agent(&["--no-ready", "--received-file", marker.to_str().unwrap()]);
+
     let mut first = Wire::connect(&runner);
     first.send_request(json!({
         "m": "session_create_recoverable", "session": "s", "argv": argv,
@@ -50,6 +51,7 @@ fn recovery_acceptance_survives_a_lost_receipt_without_resending_input() {
         );
         std::thread::sleep(Duration::from_millis(5));
     }
+
     // The native marker proves acceptance without reading the send receipt.
     drop(first);
     wait_until_detached(&runner, "s");
@@ -72,6 +74,7 @@ fn recovery_acceptance_survives_a_lost_receipt_without_resending_input() {
     assert_eq!(replayed["seq"], 1);
     assert_eq!(replayed["f"]["received"], 1);
     assert_eq!(second.next_event()["t"], "replay_fence");
+
     let live = second.request(json!({
         "m": "session_replay_live", "session": "s", "checkpoint": recovery_checkpoint(restored, 1, "applied result 17")
     }));
@@ -88,6 +91,7 @@ fn recovery_acceptance_survives_a_lost_receipt_without_resending_input() {
         "the first request was never resent"
     );
     assert_eq!(std::fs::read_to_string(marker).unwrap(), "2");
+
     runner.stop();
     runner.wait_until_gone();
 }
@@ -103,6 +107,7 @@ fn a_recovery_checkpoint_receipt_can_be_lost_and_replay_can_disconnect_again() {
     let snapshot = &reply["ok"]["recovery"];
     assert_eq!(first.next_event()["t"], "replay_fence");
     assert!(first.request(json!({"m":"session_replay_live","session":"s","checkpoint":recovery_checkpoint(snapshot,0,"idle")})).get("err").is_none());
+
     for n in 1..=3 {
         let reply = first.request(json!({"m":"session_send_recovery","session":"s","f":{"n":n},"checkpoint":recovery_checkpoint(snapshot,0,"unacknowledged")}));
         assert!(reply.get("err").is_none(), "{reply}");
@@ -110,6 +115,7 @@ fn a_recovery_checkpoint_receipt_can_be_lost_and_replay_can_disconnect_again() {
         assert_eq!(event["seq"], n);
         assert_eq!(event["f"]["n"], n);
     }
+
     first.send_request(json!({"m":"session_checkpoint","session":"s","checkpoint":recovery_checkpoint(snapshot,1,"only one applied")}));
     // A later reply on this same ordered request lane proves the checkpoint
     // was processed, without consuming its own receipt as the authority.
@@ -145,6 +151,7 @@ fn a_recovery_checkpoint_receipt_can_be_lost_and_replay_can_disconnect_again() {
     );
     assert_eq!(third.next_event()["seq"], 3);
     assert_eq!(third.next_event()["t"], "replay_fence");
+
     let stale = third.request(json!({"m":"session_checkpoint","session":"s","checkpoint":recovery_checkpoint(snapshot,3,"old lease")}));
     assert_eq!(stale["err"]["code"], "stale_subscriber");
     let future = third.request(json!({"m":"session_checkpoint","session":"s","checkpoint":recovery_checkpoint(replay,4,"future")}));
@@ -153,6 +160,7 @@ fn a_recovery_checkpoint_receipt_can_be_lost_and_replay_can_disconnect_again() {
     assert!(live.get("err").is_none(), "{live}");
     let regressed = third.request(json!({"m":"session_checkpoint","session":"s","checkpoint":recovery_checkpoint(replay,2,"older")}));
     assert_eq!(regressed["err"]["code"], "invalid_checkpoint");
+
     runner.stop();
     runner.wait_until_gone();
 }
@@ -164,6 +172,7 @@ fn recovery_backpressure_preserves_every_final_frame_before_exit() {
     let script = format!(
         "i=0; while [ $i -lt 40 ]; do i=$((i+1)); printf '{{\"n\":%s,\"text\":\"{text}\"}}\\n' \"$i\"; done; read -r release; exit 7"
     );
+
     let mut wire = Wire::connect(&runner);
     let reply = wire.request(json!({"m":"session_create_recoverable","session":"s","argv":["/bin/sh","-c",script],"cwd":runner.data_dir(),"limits":{"journal_bytes":1024,"checkpoint_bytes":1024}}));
     let snapshot = &reply["ok"]["recovery"];
@@ -174,6 +183,7 @@ fn recovery_backpressure_preserves_every_final_frame_before_exit() {
         1,
         "the child stays alive until its spawn record can be observed"
     );
+
     let mut count = 0;
     loop {
         let event = wire.next_event();
@@ -198,6 +208,7 @@ fn recovery_backpressure_preserves_every_final_frame_before_exit() {
         let ack = wire.request(json!({"m":"session_checkpoint","session":"s","checkpoint":recovery_checkpoint(snapshot,count,"applied")}));
         assert!(ack.get("err").is_none(), "{ack}");
     }
+
     assert_eq!(runner.session("s").unwrap()["state"], "exited");
     let legacy_replace = wire.request(
         json!({"m":"session_create","session":"s","argv":["/bin/cat"],"cwd":runner.data_dir()}),
@@ -206,6 +217,7 @@ fn recovery_backpressure_preserves_every_final_frame_before_exit() {
         legacy_replace["err"]["code"], "recovery_state",
         "unacknowledged Exit may not be replaced"
     );
+
     assert!(
         wire.request(json!({"m":"session_close","session":"s"}))
             .get("err")
@@ -218,6 +230,7 @@ fn recovery_backpressure_preserves_every_final_frame_before_exit() {
         0,
         "closing an exited journal also removes its spawn record"
     );
+
     runner.stop();
     runner.wait_until_gone();
 }
@@ -232,6 +245,7 @@ fn a_frame_that_cannot_fit_is_an_explicit_transport_failure() {
     let mut wire = Wire::connect(&runner);
     let reply = wire.request(json!({"m":"session_create_recoverable","session":"s","argv":["/bin/sh","-c",script],"cwd":runner.data_dir(),"limits":{"journal_bytes":1024,"checkpoint_bytes":1024}}));
     let snapshot = &reply["ok"]["recovery"];
+
     let mut failure = false;
     loop {
         let event = wire.next_event();
@@ -253,6 +267,7 @@ fn a_frame_that_cannot_fit_is_an_explicit_transport_failure() {
             unexpected => panic!("{unexpected}: {event}"),
         }
     }
+
     runner.stop();
     runner.wait_until_gone();
 }
@@ -268,12 +283,14 @@ fn a_socket_read_error_releases_a_quiet_subscription() {
             .get("err")
             .is_none()
     );
+
     first.write_raw(&[0xff, b'\n']);
     assert_eq!(
         first.read_raw_line().unwrap(),
         "",
         "a malformed UTF-8 connection is closed"
     );
+
     wait_until_detached(&runner, "quiet");
     let mut next = Wire::connect(&runner);
     let attached = next.request(json!({"m":"session_attach","session":"quiet"}));
@@ -284,6 +301,7 @@ fn a_socket_read_error_releases_a_quiet_subscription() {
             .is_none()
     );
     assert_eq!(next.next_event()["f"], json!({"still":"alive"}));
+
     runner.stop();
     runner.wait_until_gone();
 }
@@ -294,6 +312,7 @@ fn recovery_reports_a_stdin_failure_after_enqueue_acceptance() {
     let mut wire = Wire::connect(&runner);
     let reply = wire.request(json!({"m":"session_create_recoverable","session":"s","argv":["/bin/sh","-c","exec 0<&-; printf '{\"stdinClosed\":true}\\n'; exec /bin/sleep 30"],"cwd":runner.data_dir(),"limits":{"journal_bytes":4096,"checkpoint_bytes":1024}}));
     let snapshot = &reply["ok"]["recovery"];
+
     let mut through = 0;
     let mut stdin_closed = false;
     while !stdin_closed {
@@ -306,11 +325,13 @@ fn recovery_reports_a_stdin_failure_after_enqueue_acceptance() {
             through = event["seq"].as_u64().unwrap();
         }
     }
+
     // If ready was inside replay, finish that replay before submitting input.
     if snapshot["fence"].as_u64().unwrap() > 0 {
         assert_eq!(wire.next_event()["t"], "replay_fence");
         assert!(wire.request(json!({"m":"session_replay_live","session":"s","checkpoint":recovery_checkpoint(snapshot,through,"live")})).get("err").is_none());
     }
+
     let accepted = wire.request(json!({"m":"session_send_recovery","session":"s","f":{"request":"cannot be written"},"checkpoint":recovery_checkpoint(snapshot,through,"pending")}));
     assert!(accepted.get("err").is_none(), "enqueue success: {accepted}");
     let failure = wire.next_event();
@@ -322,6 +343,7 @@ fn recovery_reports_a_stdin_failure_after_enqueue_acceptance() {
             .contains("after transport acceptance")
     );
     assert_eq!(failure["seq"], through + 1);
+
     runner.stop();
     runner.wait_until_gone();
 }
@@ -334,6 +356,7 @@ fn replacing_the_runner_discards_recovery_memory_and_has_a_new_child_incarnation
     let snapshot = &reply["ok"]["recovery"];
     assert_eq!(wire.next_event()["t"], "replay_fence");
     assert!(wire.request(json!({"m":"session_replay_live","session":"s","checkpoint":recovery_checkpoint(snapshot,0,"memory only")})).get("err").is_none());
+
     runner.kill_without_cleanup();
     drop(wire);
     let mut replacement = Runner::start_in(runner.data_dir());
@@ -343,6 +366,7 @@ fn replacing_the_runner_discards_recovery_memory_and_has_a_new_child_incarnation
         json!({"m":"session_attach_recovery","session":"s","incarnation":snapshot["incarnation"]}),
     );
     assert_eq!(missing["err"]["code"], "unknown_session");
+
     let reply = next.request(json!({"m":"session_create_recoverable","session":"s","argv":["/bin/cat"],"cwd":replacement.data_dir(),"limits":{"journal_bytes":4096,"checkpoint_bytes":1024}}));
     let fresh = &reply["ok"]["recovery"];
     assert_ne!(fresh["incarnation"], snapshot["incarnation"]);
@@ -353,6 +377,7 @@ fn replacing_the_runner_discards_recovery_memory_and_has_a_new_child_incarnation
     assert_eq!(wrong_child["err"]["code"], "wrong_incarnation");
     let stale = next.request(json!({"m":"session_checkpoint","session":"s","checkpoint":recovery_checkpoint(snapshot,0,"previous child")}));
     assert_eq!(stale["err"]["code"], "wrong_incarnation");
+
     replacement.stop();
     replacement.wait_until_gone();
 }
@@ -365,6 +390,7 @@ fn immediate_runner_replacement_allows_the_old_child_to_finish_eof_cleanup() {
     let reply=wire.request(json!({"m":"session_create_recoverable","session":"s","argv":fake_agent(&["--no-ready","--eof-delay","0.2","--eof-marker",marker.to_str().unwrap()]),"cwd":runner.data_dir(),"limits":{"journal_bytes":4096,"checkpoint_bytes":1024}}));
     assert!(reply.get("err").is_none(), "{reply}");
     let original_pid = reply["ok"]["recovery"]["session"]["pid"].clone();
+
     runner.kill_without_cleanup();
     // Start immediately, while the old child is still doing EOF cleanup.
     let mut replacement = Runner::start_in(runner.data_dir());
@@ -389,6 +415,7 @@ fn immediate_runner_replacement_allows_the_old_child_to_finish_eof_cleanup() {
             .stdout
             .is_empty()
     );
+
     drop(wire);
     replacement.stop();
     replacement.wait_until_gone();
@@ -806,6 +833,7 @@ fn a_child_left_by_a_crashed_runner_is_ended_by_the_next_one() {
     // the case here is a child that was already running.
     assert_eq!(attached.next_frame()["type"], "ready");
     attached.disconnect();
+
     let orphan = runner.sessions()[0]["pid"].as_u64().expect("pid") as i32;
     runner.kill_without_cleanup();
     assert!(

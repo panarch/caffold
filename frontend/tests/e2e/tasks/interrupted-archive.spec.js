@@ -120,6 +120,7 @@ test("returning to the task settles foreground recovery without retrying the ser
   await page.goto(`/tasks/${taskId}`);
   await emitDiagnosis(page, diagnosis);
   await expect(page.locator(taskNotice)).toContainText(diagnosis.message);
+
   const beforeHide = statusReads;
   await page.evaluate((id) => {
     window.__archiveOldSource = window.__caffoldTaskSse.source(id);
@@ -127,6 +128,7 @@ test("returning to the task settles foreground recovery without retrying the ser
     document.dispatchEvent(new Event("visibilitychange"));
   }, taskId);
   await expect.poll(() => page.evaluate(() => window.__archiveOldSource.readyState)).toBe(2);
+
   await page.evaluate(() => {
     window.__archiveVisibility = "visible";
     document.dispatchEvent(new Event("visibilitychange"));

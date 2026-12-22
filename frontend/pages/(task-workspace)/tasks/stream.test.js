@@ -102,11 +102,13 @@ function installBrowserHarness({ manualTimers = false } = {}) {
   });
   globalThis.document = {
     visibilityState: "visible",
+
     addEventListener(type, listener) {
       const listeners = documentListeners.get(type) ?? [];
       listeners.push(listener);
       documentListeners.set(type, listeners);
     },
+
     removeEventListener(type, listener) {
       documentListeners.set(
         type,
@@ -119,12 +121,15 @@ function installBrowserHarness({ manualTimers = false } = {}) {
 
   return {
     sources,
+
     subscribe(contextKey, listener) {
       return new MockSubscription(contextKey, listener);
     },
+
     pendingTimers() {
       return timers.size;
     },
+
     // Runs the earliest timer and answers the delay it was set with.
     runNextTimer() {
       const [id, timer] = [...timers.entries()].sort(
@@ -138,6 +143,7 @@ function installBrowserHarness({ manualTimers = false } = {}) {
       timer.callback();
       return delay;
     },
+
     runAllTimers() {
       let iterations = 0;
       while (timers.size) {
@@ -445,9 +451,11 @@ test("explicit recovery replaces and reconciles an already-open stream", async (
   const recovery = lifecycle.recover();
   assert.equal(browser.sources.length, 2);
   assert.equal(reconciliations, 1);
+
   browser.sources[1].emitOpen();
   await Promise.resolve();
   assert.equal(reconciliations, 1);
+
   browser.releaseRecoveryReconciliation();
   await recovery;
   await settleAsyncWork();

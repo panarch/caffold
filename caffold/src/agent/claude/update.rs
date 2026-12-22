@@ -167,16 +167,19 @@ impl ClaudeClient {
         if self.inner.runner.is_mock() {
             return stand_in_report();
         }
+
         let home = config_dir::home();
         let executable = locate(OsStr::new("claude"));
         let native = executable
             .as_deref()
             .is_some_and(|executable| is_native(executable, home.as_deref()));
+
         let config_dir = match self.config_dir() {
             Ok(config_dir) => config_dir,
             Err(error) => return unreadable_settings(native, error.to_string()),
         };
         let channel = channel(config_dir.as_deref(), home.as_deref()).await;
+
         let (installed_version, latest_version) = tokio::join!(
             async {
                 match &executable {
@@ -191,6 +194,7 @@ impl ClaudeClient {
                 }
             },
         );
+
         report(Observations {
             native,
             installed_version,
@@ -239,6 +243,7 @@ impl ClaudeClient {
                 executable.display().to_string(),
             ));
         }
+
         let ran = run_update(&executable, config_dir.as_deref(), limit).await?;
         let behind = self
             .session_versions()
@@ -500,6 +505,7 @@ async fn run_update(
     let previous = installed_version(executable, config_dir)
         .await
         .map_err(ClaudeUpdateError::Failed)?;
+
     let mut asked = status::command(executable.as_os_str(), &["update"]);
     config_dir::apply(&mut asked, config_dir);
     let output = tokio::time::timeout(limit, asked.output())
@@ -508,6 +514,7 @@ async fn run_update(
         .map_err(|error| {
             ClaudeUpdateError::Failed(format!("could not run claude update: {error}"))
         })?;
+
     let installed = installed_version(executable, config_dir)
         .await
         .map_err(|problem| {
@@ -1074,6 +1081,7 @@ mod tests {
             &home.join(".local/share/claude/versions/fake-claude"),
             Some(&home)
         ));
+
         let elsewhere = tempfile::tempdir().unwrap();
         assert!(!is_native(&native_claude(), Some(elsewhere.path())));
         assert!(!is_native(&native_claude(), None));

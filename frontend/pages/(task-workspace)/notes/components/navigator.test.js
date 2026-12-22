@@ -16,14 +16,17 @@ function treeOwner({ levels, selectedNoteId = "", reveal = { noteId: "", keys: [
   const fileTree = {
     model: null,
     expanded: [],
+
     setModel(model) {
       this.model = model;
     },
+
     hasKey(key) {
       const visit = (nodes) => nodes.some((node) =>
         node.key === key || visit(node.children?.nodes ?? []));
       return visit(this.model?.nodes ?? []);
     },
+
     expandKeys(keys) {
       this.expanded.push([...keys]);
     },

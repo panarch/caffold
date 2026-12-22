@@ -508,6 +508,7 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
     navigator.locator(".task-repository-select").first(),
   ).toHaveAttribute("data-active-task-section-action", "toggle-section");
   await expect(navigator.locator(".section-open")).toHaveCount(0);
+
   const toggleMotion = await toggle
     .locator(".task-action-icon")
     .evaluate((icon) =>
@@ -570,6 +571,7 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
     [...icon.children].flatMap((part) => part.getAnimations()).length
   )).resolves.toBe(0);
   await page.emulateMedia({ reducedMotion: "no-preference" });
+
   await expect(
     navigator.locator(
       '.task-repository-group[data-task-repository-key="section-one"] .task-reorder-handle',
@@ -627,6 +629,7 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
   await expect(navigator.evaluate((element) =>
     element.scrollWidth <= element.clientWidth
   )).resolves.toBe(true);
+
   const returnMotion = await toggle.evaluate(async (button) => {
     button.click();
     await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -653,6 +656,7 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
     indicatorTransitionDuration: "0.12s",
     indicatorTransitions: ["opacity"],
   });
+
   await enterReorderMode(page);
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await navigator.locator("caffold-active-task-list").evaluate((list, update) => {
@@ -743,6 +747,7 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
       }
     }).observe(taskList, { childList: true });
   });
+
   await bravoHandle.focus();
   await bravoHandle.press("ArrowUp");
   await expect.poll(() => moves).toEqual([
@@ -812,6 +817,7 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
   await expect(
     navigator.locator('.task-row[data-task-id="thread-a"] .task-status-spinner'),
   ).toBeVisible();
+
   await page.reload();
   await expect.poll(() => threadOrder(page)).toEqual([
     "thread-b",
@@ -880,6 +886,7 @@ test("chooses Section mode and presents compact headers", { tag: "@all-viewports
   expect(popoverBounds.top).toBeGreaterThanOrEqual(0);
   expect(popoverBounds.bottom).toBeLessThanOrEqual(popoverBounds.viewportHeight);
   await captureReviewScreenshot(page, testInfo, "sections-reorder-options");
+
   await navigator
     .getByRole("button", { name: "Reorder Sections", exact: true })
     .click();
@@ -1183,6 +1190,7 @@ test("preserves the visible Section scroll anchor across compact mode", { tag: "
       body: JSON.stringify({ sections, unsectioned: [] }),
     })
   );
+
   await page.goto("/");
   const navigator = page.locator("caffold-task-navigator");
   const activeList = navigator.locator("caffold-active-task-list");
@@ -1681,6 +1689,7 @@ test("serializes moves and restores canonical order with a retryable error", { t
     "thread-a",
     "thread-c",
   ]);
+
   await charlie.press("ArrowUp");
   await expect.poll(() => threadOrder(page)).toEqual([
     "thread-b",

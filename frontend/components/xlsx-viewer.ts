@@ -99,6 +99,7 @@ class CaffoldXlsxViewer extends CaffoldElement {
   // The sheet's corner and scrolling layers, made by `layoutSheet`.
   private corner: HTMLElement | null = null;
   private layers: Record<LayerName, HTMLElement> | null = null;
+
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly sheetport = new DrawnRef<HTMLDivElement>(this);
@@ -130,6 +131,7 @@ class CaffoldXlsxViewer extends CaffoldElement {
           ? translate(copy.documentCouldNotBeDisplayed)
           : "";
     const tabbed = (this.visibleSheets?.length ?? 0) > 1;
+
     const content =
       this.renderState === "xlsx"
         ? html`
@@ -172,6 +174,7 @@ class CaffoldXlsxViewer extends CaffoldElement {
         : message
           ? html`<p class="xlsx-viewer-message">${message}</p>`
           : nothing;
+
     return html`<div class="xlsx-viewer-body">${content}</div>`;
   }
 
@@ -219,6 +222,7 @@ class CaffoldXlsxViewer extends CaffoldElement {
     if (!sheetport || this.renderState !== "xlsx") {
       return own;
     }
+
     const clipRoots = [this, ...(pull.clipRoots ?? [])];
     const linkActionId = pull.actions?.link;
     const links = linkActionId
@@ -241,6 +245,7 @@ class CaffoldXlsxViewer extends CaffoldElement {
           },
         )
       : [];
+
     return mergeActionHintScopes(
       own,
       { targets: links, scrollRoots: [sheetport] },
@@ -287,6 +292,7 @@ class CaffoldXlsxViewer extends CaffoldElement {
     if (!visibleSheets.length) {
       throw localizedError(copy.workbookHasNoVisibleSheet);
     }
+
     this.workbook = workbook;
     this.columnName = (column) => XLSX.utils.encode_col(column);
     this.visibleSheets = visibleSheets;
@@ -320,6 +326,7 @@ class CaffoldXlsxViewer extends CaffoldElement {
     if (!sheet) {
       return;
     }
+
     this.selectedSheetName = sheet.name;
     this.sheetTabs.value?.setSnapshot({
       selected: index,
@@ -437,6 +444,7 @@ class CaffoldXlsxViewer extends CaffoldElement {
     if (containsRange(this.renderedRange, visible)) {
       return;
     }
+
     const covered = coverMerges(
       {
         top: Math.max(visible.top - OVERSCAN_ROWS, sheet.frozenRows),
@@ -499,6 +507,7 @@ class CaffoldXlsxViewer extends CaffoldElement {
     if (!sheet) {
       return block;
     }
+
     block.style.gridTemplateRows = rows
       .map((row) =>
         row < 0
@@ -513,6 +522,7 @@ class CaffoldXlsxViewer extends CaffoldElement {
           : `${sheet.columnWidths[column]}px`,
       )
       .join(" ");
+
     const lastRow = rows[rows.length - 1];
     const lastColumn = columns[columns.length - 1];
     const cells: HTMLElement[] = [];
@@ -571,6 +581,7 @@ class CaffoldXlsxViewer extends CaffoldElement {
     for (const [property, value] of style?.declarations ?? []) {
       element.style.setProperty(property, value);
     }
+
     const cell = sheet.cellAt(row, column);
     if (!cell?.text) {
       return element;

@@ -49,6 +49,7 @@ pub(super) async fn read(
             "instructions": question.instructions,
         }],
     });
+
     let response = client
         .post(format!("{api_base}/v1/decisions"))
         .bearer_auth(key.expose())
@@ -58,11 +59,13 @@ pub(super) async fn read(
         .send()
         .await
         .map_err(NoJudgement::NoAnswer)?;
+
     let status = response.status();
     let headers = response.headers().clone();
     if !status.is_success() {
         return Err(no_judgement(status, headers));
     }
+
     let body = response.bytes().await.map_err(NoJudgement::NoAnswer)?;
     let answered = |failure| NoJudgement::Answered {
         failure,
@@ -72,6 +75,7 @@ pub(super) async fn read(
     };
     let decision = serde_json::from_slice::<Decision>(&body)
         .map_err(|_| answered(DecisionFailure::UnexpectedResponse))?;
+
     let probability = match decision.answer(question.name) {
         Some(DecisionAnswer::Predicate { probability, .. })
             if (0.0..=1.0).contains(probability) =>
@@ -190,6 +194,7 @@ mod tests {
                 )
             }
         });
+
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move {

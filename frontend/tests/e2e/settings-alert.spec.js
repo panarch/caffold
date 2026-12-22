@@ -469,6 +469,7 @@ test("lists the font files Fonts refused inside one alert", { tag: "@server-stea
     fonts = { presets: [], uploads: [operator] };
     return route.fulfill({ json: { font: operator, fonts } });
   });
+
   await page.goto("/settings/fonts");
   const settings = page.locator("caffold-settings-fonts-page");
   const chooser = page.waitForEvent("filechooser");

@@ -108,6 +108,7 @@ export class TaskListReorder<Section extends ListedSection> {
         ids: changed.original,
       };
     }
+
     const group = this.host
       .taskGroups()
       .find((section) =>

@@ -29,6 +29,7 @@ pub(super) fn inspect(bytes: &[u8]) -> Result<FontFacts, UnreadableFont> {
         Some(b"wOFF" | b"wOF2") => return Err(UnreadableFont::WebFont),
         _ => return Err(UnreadableFont::NotAFont),
     };
+
     let face = Face::parse(bytes, 0).map_err(|_| UnreadableFont::NotAFont)?;
     let name = family_name(&face).ok_or(UnreadableFont::NotAFont)?;
     let weight = face

@@ -82,6 +82,7 @@ export class CaffoldSplitView extends CaffoldElement {
   private readonly onModeChange = () => this.followMode();
   private readonly onKeyDown = (event: KeyboardEvent) =>
     this.closeOnEscape(event);
+
   private readonly hints = new ActionHints(this);
   private readonly resizer = new DrawnRef<CaffoldPaneResizer>(this);
   private readonly listPane = new DrawnRef<HTMLElement>(this);
@@ -103,6 +104,7 @@ export class CaffoldSplitView extends CaffoldElement {
       query.removeEventListener("change", this.onModeChange);
     }
     this.removeEventListener("keydown", this.onKeyDown);
+
     this.drawerOpen = false;
     this.openedFrom = null;
     this.settle();
@@ -116,6 +118,7 @@ export class CaffoldSplitView extends CaffoldElement {
     const listName = this.listName?.() ?? "";
     const listSummary = [listName, this.listCount ?? ""].join(" ").trim();
     const stripLabel = listSummary ? `${openLabel}, ${listSummary}` : openLabel;
+
     // The strip is the folded drawer's edge, so it moves with the drawer.
     return html`
       <div
@@ -322,6 +325,7 @@ export class CaffoldSplitView extends CaffoldElement {
     this.toggleAttribute("sliding", true);
     this.drawerOpen = true;
     this.announce();
+
     void this.updateComplete.then(() => {
       if (this.drawerShown()) {
         this.listPane.value?.focus({ preventScroll: true });
@@ -338,6 +342,7 @@ export class CaffoldSplitView extends CaffoldElement {
     this.toggleAttribute("sliding", true);
     this.drawerOpen = false;
     this.announce();
+
     if (!returnFocus) {
       return;
     }

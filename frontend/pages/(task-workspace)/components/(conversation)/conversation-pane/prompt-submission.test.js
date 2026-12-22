@@ -13,6 +13,7 @@ test("an uploading Task refuses another send before starting its files", async (
     options: { activeTurnId: null },
   }, (result) => first.push(result));
   const firstId = conversations.events("task")[0].id;
+
   const duplicate = [];
   await submissions.submit({
     taskId: "task", prompt: "Second", attachments: [{ name: "two", file: new Blob() }],
@@ -24,6 +25,7 @@ test("an uploading Task refuses another send before starting its files", async (
   assert.equal(uploads.length, 1);
   assert.deepEqual(http, []);
   assert.deepEqual(conversations.events("task").map((event) => event.id), [firstId]);
+
   uploads[0].respond(201, {});
   await firstSend;
   assert.deepEqual(first, [{ status: "accepted" }]);
@@ -39,6 +41,7 @@ test("stopping after the last file answers keeps its queued completion out of th
   const firstId = conversations.events("task")[0].id;
   uploads[0].progress(2);
   assert.deepEqual(view.progress, [[firstId, { percent: 50, lines: [0.5] }]]);
+
   uploads[0].respond(201, {});
   // The transfer answered, but its promise continuation has not run yet.
   submissions.stopUpload("task");
@@ -74,6 +77,7 @@ test("an old file's refusal cannot withdraw its replacement or report that Task 
   const firstSend = submissions.submit(
     { taskId: "task", prompt: "First", attachments: [attachment], options: { activeTurnId: null } }, (result) => first.push(result),
   );
+
   uploads[0].respond(404, { error: { code: "task_not_found", message: "Task unavailable" } });
   submissions.stopUpload("task");
   const second = [];
@@ -86,6 +90,7 @@ test("an old file's refusal cannot withdraw its replacement or report that Task 
   assert.deepEqual(view.failures, []);
   assert.equal(submissions.isUploading("task"), true);
   assert.deepEqual(http.map(({ method }) => method), ["DELETE"]);
+
   uploads[1].respond(201, {});
   await secondSend;
   assert.deepEqual(second, [{ status: "accepted" }]);
@@ -136,6 +141,7 @@ function captureSubmissions(t) {
     http.push({ method, path: url.pathname, ...(body && { body: JSON.parse(body) }) });
     return Response.json({ taskId: "task", turnId: "turn", userMessageId: "accepted" });
   });
+
   const view = { progress: [], failures: [] };
   const conversations = new TaskConversations();
   const submissions = new PromptSubmissions(conversations, {

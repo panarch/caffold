@@ -77,6 +77,7 @@ impl Timing {
             start.hour(),
             start.minute()
         );
+
         let recurrence = self.rule.as_ref().map(|rule| {
             let freq = rule.freq();
             let mut hours = rule.by_hour().to_vec();
@@ -87,6 +88,7 @@ impl Timing {
             if freq > Freq::Minutely && minutes.is_empty() {
                 minutes.push(start.minute());
             }
+
             let mut weekdays = rule
                 .by_day()
                 .iter()
@@ -95,6 +97,7 @@ impl Timing {
             if freq == Freq::Weekly && weekdays.is_empty() {
                 weekdays.push(json!({"day":date.weekday().code()}));
             }
+
             let mut month_days = rule.by_month_day().to_vec();
             let mut months = rule.by_month().iter().map(|m| m.num()).collect::<Vec<_>>();
             if freq >= Freq::Monthly
@@ -108,6 +111,7 @@ impl Timing {
                     months.push(date.month());
                 }
             }
+
             let until = match rule.until() {
                 Some(Until::Utc(t)) => Some(instant(t.civil_seconds() * 1000)),
                 _ => None,
@@ -138,6 +142,7 @@ impl Timing {
                 .retain(|_, v| !v.is_null() && !v.as_array().is_some_and(Vec::is_empty));
             result
         });
+
         json!({"startLocal":local,"timeZone":self.zone,"recurrence":recurrence})
     }
 
@@ -228,6 +233,7 @@ mod tests {
                 "{start} {rule:?}"
             );
         }
+
         let t = Timing::parse("20261215T090000Z", None).unwrap();
         assert!(t.first(t.first).is_err());
         assert!(t.first(t.first + 1).is_err());
@@ -242,6 +248,7 @@ mod tests {
     fn omitted_selectors_are_projected_from_the_original_local_date() {
         let describe =
             |rule| timing("TZID=Asia/Seoul:20260331T010500", rule).describe()["recurrence"].clone();
+
         assert_eq!(describe("FREQ=HOURLY")["minutes"], json!([5]));
         let weekly = describe("FREQ=WEEKLY");
         assert_eq!(weekly["weekdays"], json!([{"day":"TU"}]));
@@ -270,6 +277,7 @@ mod tests {
                 ms(expected)
             );
         }
+
         let t = timing("TZID=Asia/Seoul:20100101T090000", "FREQ=MINUTELY");
         assert_eq!(
             t.after(ms("2026-12-15T23:59:59.999Z")).unwrap(),
@@ -299,6 +307,7 @@ mod tests {
             t.after(ms("2026-12-15T10:53:00Z")).unwrap(),
             Some(ms("2026-12-15T11:00:00Z"))
         );
+
         let t = timing(
             "20261215T090000Z",
             "FREQ=MINUTELY;INTERVAL=30;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9,10,11,12,13,14,15,16,17;UNTIL=20261231T173000Z",
@@ -308,6 +317,7 @@ mod tests {
             Some(ms("2026-12-21T09:00:00Z"))
         );
         assert_eq!(t.describe()["recurrence"]["until"], "2026-12-31T17:30:00Z");
+
         let t = timing(
             "20261214T090000Z",
             "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;BYHOUR=9,17;BYMINUTE=0,30;WKST=SU",

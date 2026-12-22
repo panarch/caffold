@@ -351,17 +351,21 @@ export function uploadTaskFile(
       reject(uploadCancelled());
       return;
     }
+
     const request = new XMLHttpRequest();
     const cancel = () => request.abort();
+
     const settle = (finish: () => void) => {
       signal?.removeEventListener("abort", cancel);
       finish();
     };
+
     request.open(
       "PUT",
       `/api/tasks/${encodeURIComponent(taskId)}/uploads/${encodeURIComponent(folder)}/${encodeURIComponent(name)}`,
     );
     request.setRequestHeader("content-type", "application/octet-stream");
+
     request.upload.addEventListener("progress", (event) => {
       onProgress?.(event.loaded);
     });
@@ -394,6 +398,7 @@ export function uploadTaskFile(
     request.addEventListener("abort", () =>
       settle(() => reject(uploadCancelled())),
     );
+
     signal?.addEventListener("abort", cancel, { once: true });
     request.send(file);
   });

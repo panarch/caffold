@@ -26,6 +26,7 @@ test("native import aliases share module identity with asset URLs and register t
       const [aliased, direct] = await Promise.all([import(alias), import(url)]);
       return { alias, sameModule: aliased === direct };
     }));
+
     const consumers = [
       ["#tasks/components/directory-field.js", "caffold-task-directory-field"],
       ["#tasks/(detail)/(section)/components/conversation-shortcuts/components/fork-dialog.js", "caffold-conversation-fork-dialog"],

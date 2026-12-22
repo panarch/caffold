@@ -29,6 +29,7 @@ test("drops a Branch compare that returns after Review leaves Branch", async (t)
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
   });
+
   const payload = {
     baseRef: "origin/main",
     headRef: "main",
@@ -92,6 +93,7 @@ test("reads each diff from where the working tree left the chosen base", async (
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
   });
+
   const owner = { rootPath: "/repo", baseRef: "origin/main" };
 
   await branchChanges.readDiff.call(owner, "repo/src/planner.rs");

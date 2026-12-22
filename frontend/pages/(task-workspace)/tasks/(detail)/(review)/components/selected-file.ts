@@ -196,6 +196,7 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
       viewer.setEmpty();
       return;
     }
+
     const generation = ++this.generation;
     const { stateKey, logicalPath, line } = view;
     // A background load follows a change the watch reported for the file, a
@@ -205,6 +206,7 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
     if (!background) {
       this.shownStateKey = "";
     }
+
     const content = contentFor(view);
     if (content.kind === "unchanged") {
       return;
@@ -224,6 +226,7 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
       }
       return;
     }
+
     const saved = this.positions.get(stateKey);
     if (content.kind === "document") {
       viewer.setDocument(
@@ -261,6 +264,7 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
       );
       return;
     }
+
     const sourceLine = content.kind === "file" ? line : null;
     const presentation =
       content.kind === "diff"
@@ -304,6 +308,7 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
           viewer.setFile(file, viewerOptions);
         }
       }
+
       this.shownStateKey = stateKey;
       if (!background && !sourceLine) {
         this.restorePosition(stateKey, saved);
@@ -400,11 +405,13 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
       }
       return;
     }
+
     const line = this.viewer.visibleLine();
     this.positions.set(previous.stateKey, {
       reading: this.viewer.readingPosition(),
       line,
     });
+
     if (
       line &&
       previous.scope === nextView.scope &&

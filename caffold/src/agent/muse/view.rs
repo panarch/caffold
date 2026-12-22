@@ -150,6 +150,7 @@ impl View {
             },
             _ => return Ok(()),
         };
+
         client.emit(MuseEvent::Session(Box::new(SessionEvent {
             thread_id: self.task.clone(),
             kind: event,
@@ -209,6 +210,7 @@ impl View {
             self.items.insert(key.clone(), item);
             self.items.get_mut(&key).expect("inserted item")
         };
+
         let Some(turn_id) = item.turn_id.clone() else {
             return Ok(None);
         };
@@ -216,6 +218,7 @@ impl View {
         let Some(item) = item.project()? else {
             return Ok(None);
         };
+
         let turn = self.turn(&turn_id);
         let at_ms = item
             .observed_at_ms
@@ -537,6 +540,7 @@ mod tests {
         let client = MuseClient::uninstalled();
         let mut events = client.subscribe();
         let mut view = View::new("a");
+
         view.event(
             &client,
             "session/statusChanged",
@@ -548,6 +552,7 @@ mod tests {
             events.try_recv().unwrap(),
             MuseEvent::Session(e) if matches!(e.kind,Event::ActivityChanged { status: ThreadStatus::Idle })
         ));
+
         view.event(
             &client,
             "turn/completed",
@@ -560,6 +565,7 @@ mod tests {
             MuseEvent::Session(e) if matches!(e.kind,Event::TurnEnded { .. })
         ));
         assert_eq!(view.turns[0].status, TurnStatus::Interrupted);
+
         view.event(&client, "turn/started", &json!({"turnId": "b"}))
             .unwrap();
 
@@ -581,6 +587,7 @@ mod tests {
             }
         });
         v.event(&client, "item/started", &initial).unwrap();
+
         let delta = json!({"itemId": "x", "viewCursor": "opaque", "delta": "을 읽었"});
         v.event(&client, "item/delta", &delta).unwrap();
         v.event(&client, "item/delta", &delta).unwrap();
@@ -589,6 +596,7 @@ mod tests {
             &v.turns[0].items[0].kind,
             ItemKind::AssistantMessage{text,..} if text=="파일을 읽었"
         ));
+
         let final_item = json!({
             "item": {
                 "itemId": "x",
@@ -651,6 +659,7 @@ mod tests {
             &v.turns[0].items[0].kind,
             ItemKind::Reasoning{summary,..} if summary==&["research"]
         ));
+
         v.event(
             &client,
             "item/started",
@@ -733,6 +742,7 @@ mod tests {
         v.event(&client, "future/extension", &Value::Null).unwrap();
 
         assert!(v.turns.is_empty());
+
         assert!(
             v.event(&client, "item/started", &json!({"item": {"id": "x"}}))
                 .is_err()
@@ -754,6 +764,7 @@ mod tests {
     fn model_failures_explain_the_next_action_without_echoing_sensitive_details() {
         let fail = failure("first", &json!({"kind": "authRequired"}));
         assert!(matches!(fail.kind,ItemKind::Failure{text} if text.contains("Sign in")));
+
         let fail = failure(
             "second",
             &json!({"message": "402 billing_error: private account"}),
@@ -763,6 +774,7 @@ mod tests {
             fail.kind,
             ItemKind::Failure{text} if text.contains("billing") && !text.contains("private")
         ));
+
         let fail = failure("third", &json!({"quota": {}}));
         assert!(matches!(fail.kind,ItemKind::Failure{text} if text.contains("limit")));
     }

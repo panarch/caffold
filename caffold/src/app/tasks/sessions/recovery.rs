@@ -265,6 +265,7 @@ mod tests {
                 &session_event("claude-thread", item_changed("claude-turn", "answer", 20)),
             )
             .await;
+
         let before_codex = sessions
             .events
             .cached_history_page("thread-1", &Default::default())
@@ -320,6 +321,7 @@ mod tests {
         let idle = resume_response(ThreadStatus::Idle, vec![], vec![]);
         let first = CodexThreadClient::mock(vec![MockCodexResponse::ok("thread/resume", &idle)]);
         let next = CodexThreadClient::mock(vec![MockCodexResponse::ok("thread/resume", idle)]);
+
         sessions
             .ensure_subscribed(&first.driver(), 1, id)
             .await
@@ -348,6 +350,7 @@ mod tests {
                 .await
                 .is_none()
         );
+
         sessions.forget_thread(id).await;
         assert!(
             sessions
@@ -421,6 +424,7 @@ mod tests {
             .acquire_viewer(&first.driver(), 1, id)
             .await
             .unwrap();
+
         sessions.codex_connection_lost(1, "lost".into()).await;
         let next = CodexThreadClient::mock(vec![
             MockCodexResponse::error(
@@ -429,6 +433,7 @@ mod tests {
             ),
             MockCodexResponse::ok("thread/resume", idle),
         ]);
+
         let failures = sessions
             .resubscribe_leased_codex_threads(&next.driver(), 2, |_, _| panic!("still busy"))
             .await;
@@ -438,6 +443,7 @@ mod tests {
         let failed = sessions.snapshot(id).await.unwrap();
         assert_eq!(failed.lifecycle, SessionLifecycle::Error);
         assert_eq!(failed.viewer_leases, 1);
+
         let page = sessions
             .ensure_subscribed(&next.driver(), 2, id)
             .await
@@ -546,6 +552,7 @@ mod tests {
         );
         let snapshot = sessions.snapshot("thread-1").await.expect("snapshot");
         assert!(!snapshot.runtime_lease);
+
         sessions.lapse_retention("thread-1").await;
         wait_for_unsubscribe(&client).await;
     }

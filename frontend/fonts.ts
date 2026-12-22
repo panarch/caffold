@@ -209,6 +209,7 @@ async function loadHostTypeface(
   if (cached && (await registerFaces(id, cached))) {
     settle(role, id, generation, root, "ready");
   }
+
   const requested = await requestFaces(id);
   if (!isCurrent(role, generation)) return;
   if (requested === "failed") {
@@ -222,6 +223,7 @@ async function loadHostTypeface(
     settle(role, id, generation, root, "unavailable");
     return;
   }
+
   if (applied[role].outcome === "ready" && sameFaces(cached, requested)) {
     return;
   }
@@ -294,6 +296,7 @@ async function registerFaces(id: string, faces: HostFace[]) {
     if (face.family.replace(/^"|"$/g, "") === family) previous.push(face);
   });
   for (const face of previous) fontSet.delete(face);
+
   const created = faces.map(
     (face) =>
       new FontFace(family, `url("${face.url}") format("${face.format}")`, {

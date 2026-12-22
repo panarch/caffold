@@ -32,6 +32,7 @@ test("uses direct viewport and clip intersection in visual reading order", () =>
     rect(10, 10, 70, 70),
   );
   assert.deepEqual(visible, rect(25, 25, 70, 70));
+
   assert.deepEqual(
     orderScrollSurfaces([
       { id: "right", visibleRect: rect(50, 10, 60, 20) },
@@ -82,6 +83,7 @@ test("freezes selector geometry and active element identity while allowing label
     viewport: viewport(),
     surfaces: [surface],
   };
+
   assert.equal(sameScrollSelectionSnapshot(snapshot, {
     context,
     contextRect: rect(0, 0, 100, 100),
@@ -112,6 +114,7 @@ test("freezes selector geometry and active element identity while allowing label
     viewport: viewport(),
     surfaces: [{ ...surface }],
   }), false);
+
   assert.equal(sameActiveScrollBinding(
     { ...surface, context, viewport: viewport() },
     { ...surface, label: "After", context, viewport: viewport() },

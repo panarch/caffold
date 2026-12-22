@@ -88,6 +88,7 @@ test("a rate window is labelled by the period it meters, never by a guess", (t) 
     assert.equal(formatRateWindowLabel(window, "primary"), "Primary limit");
     assert.equal(formatRateWindowLabel(window, "secondary"), "Secondary limit");
   }
+
   applyDisplayLocale("ko");
   t.after(() => applyDisplayLocale("en"));
   assert.equal(formatRateWindowLabel({ windowDurationMins: 300 }, "primary"), "5시간");
@@ -152,6 +153,7 @@ test("a usage change in any reported limit is a different status", () => {
       },
     },
   });
+
   const changed = status();
   changed.rateLimits.rateLimitsByLimitId.codex_bengalfox.secondary.usedPercent = 13;
 
@@ -209,10 +211,12 @@ test("reset credit details are sorted by expiration while the count stays author
       },
     },
   };
+
   assert.equal(formatResetCredits(status), "3 available");
   assert.deepEqual(codexResetCredits(status).credits.map(({ id }) => id), [
     "earlier", "later",
   ]);
+
   assert.equal(resetCreditExpiry(1792700687).datetime, "2026-10-22T20:24:47.000Z");
   assert.equal(
     resetCreditExpiry(1792700687).label,
@@ -221,6 +225,7 @@ test("reset credit details are sorted by expiration while the count stays author
   assert.equal(resetCreditExpiry(null), null);
   assert.equal(resetCreditExpiry(true), null);
   assert.equal(resetCreditExpiry(1e20), null);
+
   assert.equal(codexResetCredits({ rateLimits: {
     rateLimitResetCredits: { availableCount: 2, credits: null },
   } }).credits, null);
@@ -234,6 +239,7 @@ test("a changed credit expiry updates the Codex status even when the count stays
       credits: [{ id: "credit-1", status: "available", expiresAt }],
     } },
   });
+
   assert.equal(sameCodexStatus(status(1792700687), status(1792700687)), true);
   assert.equal(sameCodexStatus(status(1792700687), status(1792700688)), false);
 });

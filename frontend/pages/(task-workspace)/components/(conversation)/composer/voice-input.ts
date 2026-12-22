@@ -20,6 +20,7 @@ export interface VoiceInputSnapshot {
 }
 
 type Phase = VoiceInputSnapshot["phase"];
+
 type Event =
   | "check"
   | "unsupported"
@@ -130,6 +131,7 @@ export class VoiceInput {
         if (this.recording?.recorder === recorder) void this.finish();
       },
     });
+
     const recording = {
       recorder,
       transcription: new AbortController(),
@@ -190,6 +192,7 @@ export class VoiceInput {
       this.host.changed();
       return;
     }
+
     this.recording = null;
     recording.insertTranscript(text);
     this.move("transcribed", { elapsedSeconds: 0 });
@@ -221,6 +224,7 @@ export class VoiceInput {
       this.host.changed();
       return;
     }
+
     const request = new AbortController();
     this.statusRequest = request;
     this.host.changed();

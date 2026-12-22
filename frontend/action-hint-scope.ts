@@ -1,5 +1,6 @@
 import { directionalValue, message } from "#app/localization.js";
 import { copy } from "./action-hint-scope.locale.js";
+
 // The kinds of control an Action Hint target can be. Each kind has its own
 // activation: a press, a focus, or a native picker.
 export type ActionHintControlKind =
@@ -161,6 +162,7 @@ export function linkActionHintLabel(control: Element) {
   if (!binding.href || binding.href.startsWith("#")) {
     return "";
   }
+
   const imageText = Array.from(control.querySelectorAll?.("img[alt]") ?? [])
     .map((image) => image.getAttribute("alt"))
     .join(" ");
@@ -180,6 +182,7 @@ export function linkActionHintLabel(control: Element) {
   if (!name) {
     return "";
   }
+
   if (binding.href.trim().toLowerCase().startsWith("mailto:")) {
     return message(copy.openNameInEmailApp, { name: directionalValue(name) });
   }

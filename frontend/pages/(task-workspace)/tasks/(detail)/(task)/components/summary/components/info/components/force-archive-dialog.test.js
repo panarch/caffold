@@ -10,7 +10,9 @@ after(() => registry.restore());
 function fixture() {
   const dialog = {
     open: false, returnValue: "", opener: null, closedWith: [],
+
     show({ opener }) { this.open = true; this.returnValue = ""; this.opener = opener; },
+
     close(value, { focusOpener = true } = {}) {
       this.closedWith.push({ value, focusOpener });
       this.open = false;
@@ -30,6 +32,7 @@ test("Cancel and Escape never confirm; only an explicit confirmation emits the c
   for (const result of ["", "cancel", "confirm"]) {
     const { owner, dialog } = fixture();
     const supplied = { ...target };
+
     owner.openTask(supplied);
     supplied.worktreeId = "different";
     dialog.close(result);
@@ -43,6 +46,7 @@ test("leaving the Task invalidates a queued close and does not give the focus ba
   const { owner, dialog } = fixture();
   owner.openTask(target);
   dialog.returnValue = "confirm";
+
   owner.reset();
   owner.handleClose();
   assert.deepEqual(owner.events, []);
@@ -52,6 +56,7 @@ test("leaving the Task invalidates a queued close and does not give the focus ba
 test("an open confirmation keeps its Task and the opener that gets the focus back", () => {
   const { owner, dialog } = fixture();
   const opener = {};
+
   owner.openTask(target, opener);
   owner.openTask({ ...target, taskId: "next" }, {});
   assert.equal(owner.target.taskId, "task");

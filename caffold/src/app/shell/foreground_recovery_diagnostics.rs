@@ -137,6 +137,7 @@ impl RecoveryRecord {
         if lengths.iter().any(|length| *length > LIST_LIMIT) {
             return Err(invalid("a foreground recovery record lists too many steps"));
         }
+
         let mut names = self.recovery.iter().map(|step| step.node.as_str()).chain(
             self.targets
                 .iter()
@@ -147,6 +148,7 @@ impl RecoveryRecord {
                 "a foreground recovery record step has an unknown name",
             ));
         }
+
         if !self
             .requests
             .iter()

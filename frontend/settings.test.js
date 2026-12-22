@@ -22,6 +22,7 @@ test("normalizes settings, malformed input, ranges, steps, and file order", asyn
     }),
     DEFAULT_SETTINGS,
   );
+
   assert.deepEqual(
     normalizeSettings({
       themeMode: "dark",
@@ -46,6 +47,7 @@ test("normalizes settings, malformed input, ranges, steps, and file order", asyn
       actionHintsEnabled: false,
     },
   );
+
   assert.deepEqual(
     normalizeSettings({
       themeMode: "sepia",
@@ -405,6 +407,7 @@ test("changes one typeface axis without disturbing the other", async () => {
       assert.equal(settings.getSettings().codeTypefacePreset, "d2-coding");
       assert.equal(settings.getSettings().uiTypefacePreset, "system");
       assert.equal(properties.get("--font-code"), "ui-monospace, monospace");
+
       await new Promise((resolve) => setImmediate(resolve));
       assert.match(properties.get("--font-code"), /^"Caffold GeistMono Nerd Font"/);
       assert.equal(properties.get("--font-ui"), "system-ui, sans-serif");

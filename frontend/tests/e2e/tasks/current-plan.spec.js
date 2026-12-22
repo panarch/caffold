@@ -268,6 +268,7 @@ test("floats ignored current documents above the stable composer and updates the
     exact: true,
   });
   await expect(planReference).toHaveAttribute("target", "_blank");
+
   await page.keyboard.press("f");
   const documentHint = actionHintDialog(page);
   await expect(
@@ -293,6 +294,7 @@ test("floats ignored current documents above the stable composer and updates the
   await popup.close();
   await expect(documentHint).toBeHidden();
   await expect(dialog).toHaveAttribute("open", "");
+
   await page.keyboard.press("Escape");
   await expect(dialog).not.toHaveAttribute("open", "");
   await expect(planButton).toBeFocused();
@@ -398,6 +400,7 @@ test("floats ignored current documents above the stable composer and updates the
     await documentRetry.evaluate((button) => Number.parseFloat(getComputedStyle(button).minHeight)),
     0,
   );
+
   await page.keyboard.press("f");
   const errorHint = actionHintDialog(page);
   await expect(
@@ -592,6 +595,7 @@ test("shows a partial active-turn plan on one strip line with its detail in the 
     ).toBeLessThanOrEqual(1);
   }
   await captureReviewScreenshot(page, testInfo, "tasks-current-plan-problem-status");
+
   await page.keyboard.press("Escape");
   await expect(popover).toBeHidden();
   await expect(status).toBeFocused();
@@ -764,6 +768,7 @@ test("shows keyboard focus on a strip segment the way it shows hover", { tag: "@
   await installTaskApiFixture(page);
   const detail = detailFor("thread-1", workspace.logicalPath);
   await installTaskDetails(page, [detail]);
+
   await page.goto(`/tasks/thread-1?cwd=${encodeURIComponent(workspace.logicalPath)}`);
   const projection = currentPlanResponse(page, workspace.logicalPath);
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
@@ -821,6 +826,7 @@ test("keeps the plan control above the notice over the Composer", { tag: "@serve
       },
     });
   });
+
   await page.goto(`/tasks/thread-1?cwd=${encodeURIComponent(workspace.logicalPath)}`);
   const projection = currentPlanResponse(page, workspace.logicalPath);
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
@@ -973,6 +979,7 @@ test("uses the Task cwd instead of its managed worktree root", { tag: "@server-s
   await expect(currentPlan.locator("[data-current-plan-progress]")).toHaveText(
     "1 / 1",
   );
+
   const planPath = `${nestedLogicalPath}/.caffold/plans/current/PLAN.md`;
   const planResponse = fileResponse(page, planPath);
   await currentPlan.getByRole("button", { name: /^Open plan:/ }).click();
@@ -1091,6 +1098,7 @@ test("lets go of a plan image it is still fetching when the plan closes", { tag:
     "requestfailed",
     (request) => new URL(request.url()).pathname === "/api/image",
   );
+
   const dialog = await openPlanDocument(page, workspace);
   const image = page.locator(
     'caffold-current-plan-document-dialog caffold-markdown-preview img[alt="Held"]',

@@ -91,6 +91,7 @@ export class CaffoldGitDiffChangesTree extends CaffoldElement {
       ? "changes-branch is-dirty"
       : "changes-branch";
     const stats = formatLineStats(ready ? state.gitStatus : null);
+
     return html`
       <section
         class=${panelClass}

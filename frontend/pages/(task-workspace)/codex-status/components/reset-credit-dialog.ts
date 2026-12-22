@@ -56,6 +56,7 @@ export class CaffoldCodexResetCreditDialog extends CaffoldElement {
     const action = retry
       ? message(copy.retryRequest)
       : message(copy.useResetCredit);
+
     return html`
       <caffold-form-dialog
         ${drawn(this.dialog)}

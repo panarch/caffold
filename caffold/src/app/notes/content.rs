@@ -24,6 +24,7 @@ pub(super) fn resolve(
         NoteContent::Text(text) => return Ok(text),
         NoteContent::File(path) => path,
     };
+
     let fs = fs.ok_or_else(|| "Caffold's Notes file access is unavailable.".to_string())?;
     let requested = Path::new(&path);
     let candidate = if requested.is_absolute() {
@@ -34,6 +35,7 @@ pub(super) fn resolve(
         })?;
         cwd.join(requested)
     };
+
     let absolute = candidate.canonicalize().map_err(|error| {
         format!(
             "Caffold could not resolve `contentPath` `{path}` inside the server's filesystem root: {error}. Check that the file exists, is readable, and stays inside that root."
@@ -44,6 +46,7 @@ pub(super) fn resolve(
     let logical = absolute.strip_prefix(fs.root()).map_err(|_| {
         format!("`contentPath` `{path}` resolves outside the server's filesystem root. Choose a file inside that root.")
     })?;
+
     let file = open_resolved(fs.root(), logical).map_err(|error| {
         format!(
             "Caffold could not safely open `contentPath` `{path}` as a regular file: {error}. Check permissions and retry if the path changed."
@@ -77,6 +80,7 @@ fn open_resolved(root: &Path, logical: &Path) -> io::Result<File> {
             _ => return Err(io::Error::other("the resolved file path changed; retry")),
         }
     }
+
     let name = logical
         .file_name()
         .ok_or_else(|| io::Error::other("not a regular file"))?;
@@ -150,6 +154,7 @@ mod tests {
         let file = rooted.root().join("shared/ result.md ");
         fs::write(&file, expected).unwrap();
         symlink(&file, cwd.join("linked.md")).unwrap();
+
         for path in [
             "../shared/ result.md ".to_string(),
             file.display().to_string(),
@@ -158,6 +163,7 @@ mod tests {
             let content = resolve(NoteContent::File(path), Some(&rooted), Some(&cwd)).unwrap();
             assert_eq!(content.as_bytes(), expected.as_bytes());
         }
+
         assert_eq!(
             resolve(
                 NoteContent::File(file.display().to_string()),
@@ -193,6 +199,7 @@ mod tests {
             resolve(NoteContent::Text("inline".to_string()), None, None).unwrap(),
             "inline"
         );
+
         let global = RootedFs::from_filesystem_root().unwrap();
         assert_eq!(
             resolve(
@@ -228,6 +235,7 @@ mod tests {
         fs::write(root.join("invalid.md"), [0xff]).unwrap();
         fs::write(root.join("private.md"), "private").unwrap();
         fs::set_permissions(root.join("private.md"), fs::Permissions::from_mode(0o0)).unwrap();
+
         for path in ["../root-other/secret.md", "outside/secret.md"] {
             let error = resolve(
                 NoteContent::File(path.to_string()),
@@ -237,6 +245,7 @@ mod tests {
             .unwrap_err();
             assert!(error.contains("outside the server"), "{error}");
         }
+
         for path in [
             "missing",
             "broken",
@@ -282,6 +291,7 @@ mod tests {
                 assert!(answer.unwrap_err().contains("1048576 bytes"));
             }
         }
+
         fs::write(&path, "한".repeat(MAX_NOTE_FILE_BYTES as usize / 3 + 1)).unwrap();
         assert!(
             resolve(
@@ -291,6 +301,7 @@ mod tests {
             )
             .is_err()
         );
+
         fs::write(&path, "").unwrap();
         let opened = File::open(&path).unwrap();
         let checked_size = opened.metadata().unwrap().len();
@@ -312,17 +323,21 @@ mod tests {
         fs::write(root.join("docs/file.md"), "inside").unwrap();
         fs::write(outside.join("file.md"), "outside").unwrap();
         let root = root.canonicalize().unwrap();
+
         // Replace a checked parent, then a checked leaf, then the server root.
         fs::rename(root.join("docs"), root.join("held")).unwrap();
         symlink(&outside, root.join("docs")).unwrap();
         assert!(open_resolved(&root, Path::new("docs/file.md")).is_err());
+
         fs::rename(root.join("held/file.md"), root.join("held/original.md")).unwrap();
         symlink(outside.join("file.md"), root.join("held/file.md")).unwrap();
         assert!(open_resolved(&root, Path::new("held/file.md")).is_err());
+
         let opened = open_resolved(&root, Path::new("held/original.md")).unwrap();
         fs::rename(root.join("held/original.md"), root.join("held/saved.md")).unwrap();
         symlink(outside.join("file.md"), root.join("held/original.md")).unwrap();
         assert_eq!(read_opened(opened, 6, "file.md").unwrap(), "inside");
+
         fs::rename(&root, temp.path().join("held-root")).unwrap();
         symlink(&outside, &root).unwrap();
         assert!(open_resolved(&root, Path::new("file.md")).is_err());
@@ -336,6 +351,7 @@ mod tests {
         fs::create_dir(&directory).unwrap();
         fs::write(directory.join("file.md"), "readable").unwrap();
         fs::set_permissions(&directory, fs::Permissions::from_mode(0o100)).unwrap();
+
         let result = resolve(
             NoteContent::File("search-only/file.md".to_string()),
             Some(&rooted),
@@ -358,6 +374,7 @@ mod tests {
         fs::write(rooted.root().join(&raw_name), "selected file").unwrap();
         fs::write(rooted.root().join("f�"), "different file").unwrap();
         symlink(raw_name, rooted.root().join("link.md")).unwrap();
+
         assert_eq!(
             resolve(
                 NoteContent::File("link.md".to_string()),

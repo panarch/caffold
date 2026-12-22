@@ -32,11 +32,13 @@ test("previews only standalone Markdown pictures and follows links around the ot
   const dialog = host.locator(":scope > caffold-content-dialog > dialog");
   await expect(button).toBeVisible();
   await expect(markdown.locator("a button, button a")).toHaveCount(0);
+
   const drawn = await button.elementHandle();
   scenario.events = [...scenario.events, scenario.eventRecord("synced", "status", "Synced", { status: "working" }, 20)];
   await emitTaskSync(page, scenario, 2);
   await expect(page.locator('.task-event[data-event-id="synced"]')).toBeVisible();
   expect(await button.evaluate((current, previous) => current === previous, drawn)).toBe(true);
+
   await activateActionHint(page, /Preview Sketch$/);
   await expect(dialog).toBeVisible();
   await expect(host.locator("[data-task-image-preview-image]")).toHaveJSProperty("naturalWidth", 80);
@@ -62,6 +64,7 @@ test("previews only standalone Markdown pictures and follows links around the ot
   await expect(tab).toHaveURL("https://example.invalid/site");
   await tab.close();
   await expect(dialog).toBeHidden();
+
   const source = markdown.getByRole("link", { name: "Source" });
   await expect(source).toHaveAttribute("href", /review\?.*file=planner\.rs$/);
   await expect(source).not.toHaveAttribute("target");
@@ -206,6 +209,7 @@ test("keeps one sent-image dialog stable through live conversation updates", { t
       ),
     )
     .toBe(true);
+
   await dialog.getByRole("button", { name: "Close image preview" }).click();
   await expect(dialog).toBeHidden();
   await expect(liveUpdate).toBeVisible();
@@ -326,6 +330,7 @@ test("renders and previews assistant-generated images after history reload", { t
       has: preview,
     }),
   ).toHaveCount(0);
+
   await preview.click();
   await expect(dialog).toBeVisible();
   await expect(dialog.locator("header p")).toHaveText(
@@ -407,6 +412,7 @@ async function pastePortraitImage(locator, name) {
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
     return new File([blob], fileName, { type: "image/png" });
   }, name);
+
   await locator.evaluate((textarea, file) => {
     const clipboardData = new DataTransfer();
     clipboardData.items.add(file);

@@ -9,9 +9,11 @@ globalThis.ResizeObserver = class {
     this.observed = [];
     observers.push(this);
   }
+
   observe(element) {
     this.observed.push(element);
   }
+
   disconnect() {
     this.observed = [];
   }

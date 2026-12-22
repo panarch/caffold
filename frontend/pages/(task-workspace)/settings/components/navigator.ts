@@ -129,6 +129,7 @@ export class CaffoldSettingsNavigator extends CaffoldElement {
     } else if (this.updateAvailable) {
       update = message(copy.releaseAvailable, { version: this.latestVersion });
     }
+
     const groups = GROUPS.map(({ label, entries }) => {
       const heading = label
         ? html`<h3 class="settings-navigator-group-label">${label}</h3>`
@@ -146,6 +147,7 @@ export class CaffoldSettingsNavigator extends CaffoldElement {
         },
       )}</div>`;
     });
+
     return html`
       <header class="settings-navigator-header">
         <caffold-server-mark></caffold-server-mark>

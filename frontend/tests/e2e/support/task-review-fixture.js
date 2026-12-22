@@ -202,6 +202,7 @@ export async function installTaskReviewFixture(page) {
       }),
     });
   });
+
   // Working Tree asks for its diffs from HEAD, Branch from its base.
   await page.route(/\/api\/git\/diff(?:\?|$)/, async (route) => {
     const url = new URL(route.request().url());
@@ -231,6 +232,7 @@ export async function installTaskReviewFixture(page) {
         }),
       });
     }
+
     gitDiffRequests += 1;
     await diffGate?.promise;
     return route.fulfill({
@@ -254,6 +256,7 @@ export async function installTaskReviewFixture(page) {
       }),
     });
   });
+
   await page.route(/\/api\/git\/refs(?:\?|$)/, (route) => {
     gitRefsRequests += 1;
     const url = new URL(route.request().url());
@@ -269,12 +272,14 @@ export async function installTaskReviewFixture(page) {
       }),
     });
   });
+
   await page.route(/\/api\/git\/branch-changes(?:\?|$)/, async (route) => {
     gitCompareRequests += 1;
     const url = new URL(route.request().url());
     expect(url.searchParams.get("path")).toBe("src");
     compareDiffBaseRefs.push(url.searchParams.get("base"));
     const baseRef = url.searchParams.get("base");
+
     const delay = compareDelays.get(baseRef) ?? 0;
     if (delay > 0) {
       await new Promise((resolve) => setTimeout(resolve, delay));
@@ -307,6 +312,7 @@ export async function installTaskReviewFixture(page) {
       }),
     });
   });
+
   return {
     get gitStatusRequests() {
       return gitStatusRequests;
@@ -326,6 +332,7 @@ export async function installTaskReviewFixture(page) {
     get lastCompareDiffBaseRef() {
       return compareDiffBaseRefs.at(-1) ?? null;
     },
+
     set includeLiveFile(value) {
       includeLiveFile = value;
     },
@@ -356,9 +363,11 @@ export async function installTaskReviewFixture(page) {
     set branchDiffText(value) {
       branchDiffText = value;
     },
+
     setCompareDelay(baseRef, delayMs) {
       compareDelays.set(baseRef, delayMs);
     },
+
     holdCompare(baseRef) {
       if (compareGates.has(baseRef)) {
         throw new Error(`Compare request already held for ${baseRef}`);
@@ -377,6 +386,7 @@ export async function installTaskReviewFixture(page) {
         releaseGate();
       };
     },
+
     holdStatus() {
       if (statusGate) {
         throw new Error("Status requests already held");
@@ -395,6 +405,7 @@ export async function installTaskReviewFixture(page) {
         releaseGate();
       };
     },
+
     holdDiff() {
       if (diffGate) {
         throw new Error("Diff requests already held");
@@ -413,6 +424,7 @@ export async function installTaskReviewFixture(page) {
         releaseGate();
       };
     },
+
     removeRef(name) {
       refs = refs.filter((ref) => ref.name !== name);
     },

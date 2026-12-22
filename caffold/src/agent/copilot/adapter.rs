@@ -342,6 +342,7 @@ impl Adapter {
         if let Some(settings) = settings {
             self.apply_settings(settings).await?;
         }
+
         let attachments = images
             .into_iter()
             .map(|path| Attachment::File {

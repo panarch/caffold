@@ -237,6 +237,7 @@ mod mock {
         pub(super) fn new() -> Self {
             Self(Arc::new(MockRunner::default()))
         }
+
         pub(super) async fn open(
             &self,
             session: &str,
@@ -244,15 +245,19 @@ mod mock {
         ) -> Result<RunnerSession, ClaudeError> {
             MockRunner::open(&self.0, session, spawn).await
         }
+
         pub(super) async fn status(&self) -> protocol::DaemonStatus {
             self.0.status().await
         }
+
         pub(super) async fn live_sessions(&self) -> Vec<String> {
             self.0.state.lock().await.sessions.keys().cloned().collect()
         }
+
         pub(super) async fn restart(&self) -> protocol::DaemonStatus {
             self.0.restart().await
         }
+
         pub(super) async fn close(&self, session: &str) {
             self.0.close(session).await
         }
@@ -269,6 +274,7 @@ mod mock {
             for frame in state.greeting.drain(..).collect::<Vec<_>>() {
                 let _ = sender.send(RunnerEvent::Frame(frame.to_string()));
             }
+
             let hello = std::mem::replace(&mut state.hello, default_hello());
             // The way the daemon answers it: only the open that brought the
             // session into being says it started something, and an exited one is
@@ -295,6 +301,7 @@ mod mock {
                     held_stop: None,
                 },
             );
+
             Ok(RunnerSession {
                 info: SessionInfo {
                     session: session.to_string(),
@@ -331,12 +338,14 @@ mod mock {
                     "a user message sent to {session} carries no name"
                 )));
             }
+
             let holds_stop = frame["type"] == "control_request"
                 && frame["request"]["subtype"] == "interrupt"
                 && std::mem::take(&mut existing.holds_next_stop);
             if holds_stop {
                 existing.held_stop = frame["request_id"].as_str().map(str::to_string);
             }
+
             // Measured against CLI 2.1.316: only a session started in
             // `bypassPermissions`, or allowed to enter it, can be switched in.
             let argv = &existing.spawn.argv;
@@ -361,6 +370,7 @@ mod mock {
                 existing.heard.push(frame);
                 return Ok(());
             }
+
             // The agent answers what it is asked. A stand-in that stayed silent
             // would not stand in for it: every caller waiting on a control request
             // would wait out its whole timeout.
@@ -414,10 +424,10 @@ mod mock {
                 } else {
                     serde_json::json!({ "response": {} })
                 };
+
                 let moved =
                     frame["request"]["subtype"] == "set_cwd" && body["response"]["status"] == "ok";
                 body["subtype"] = serde_json::json!("success");
-
                 body["request_id"] = serde_json::json!(request_id);
                 let answer = serde_json::json!({ "type": "control_response", "response": body });
                 if moved && std::mem::take(&mut existing.holds_next_move) {
@@ -426,6 +436,7 @@ mod mock {
                     let _ = existing.agent.send(RunnerEvent::Frame(answer.to_string()));
                 }
             }
+
             // A session started with `--replay-user-messages` hands a prompt back
             // under the name it was sent with. Sessions started now are not, and
             // say nothing until they have something to say.
@@ -434,6 +445,7 @@ mod mock {
                 replay["isReplay"] = serde_json::json!(true);
                 let _ = existing.agent.send(RunnerEvent::Frame(replay.to_string()));
             }
+
             existing.heard.push(frame);
             Ok(())
         }

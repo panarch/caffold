@@ -8,6 +8,7 @@ test("known GitHub states follow the display language and new values keep the se
   t.after(() => applyDisplayLocale(initial));
   applyDisplayLocale("en");
   assert.equal(githubStateLabel("CHANGES_REQUESTED"), "CHANGES_REQUESTED");
+
   applyDisplayLocale("ko");
   assert.equal(githubStateLabel("CHANGES_REQUESTED"), "변경 요청됨");
   assert.equal(githubStateLabel("MERGED"), "병합됨");

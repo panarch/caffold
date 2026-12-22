@@ -35,6 +35,7 @@ test("a broken worktree can be explicitly discarded and archived from Task detai
   let forceRequests = 0;
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
+
   await page.route(/\/api\/tasks(?:\?|$)/, (route) => route.fulfill({
     json: activeTaskProjection(archived ? [] : [task]),
   }));
@@ -58,6 +59,7 @@ test("a broken worktree can be explicitly discarded and archived from Task detai
     archived = true;
     await route.fulfill({ json: archivedListTask({ ...task, conversationAvailable: false }) });
   });
+
   await page.goto(`/tasks/${id}`);
   await expect.poll(() => page.evaluate((id) => Boolean(window.__caffoldTaskSse.source(id)), id)).toBe(true);
   await page.evaluate(({ id, diagnosis }) => {
@@ -67,6 +69,7 @@ test("a broken worktree can be explicitly discarded and archived from Task detai
       error: diagnosis,
     });
   }, { id, diagnosis });
+
   await page.getByRole("button", { name: /^Task details/ }).click();
   const actions = page.locator("caffold-task-detail-info-actions");
   const discard = actions.getByRole("button", { name: "Discard changes and archive", exact: true });
@@ -80,6 +83,7 @@ test("a broken worktree can be explicitly discarded and archived from Task detai
   await expect(actions).not.toContainText("Discarded changes cannot be restored.");
   expect(normalRequests).toBe(1);
   expect(forceRequests).toBe(0);
+
   await discard.scrollIntoViewIfNeeded();
   await expect(discard).toBeInViewport();
   await discard.focus();
@@ -101,16 +105,19 @@ test("a broken worktree can be explicitly discarded and archived from Task detai
   await expect(dialog).toContainText("The conversation and local Git branches will be kept.");
   expect(forceRequests).toBe(0);
   await captureReviewScreenshot(page, testInfo, "force-archive-confirmation");
+
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   expect(forceRequests).toBe(0);
   await expect(page.getByRole("button", { name: /^Task details/ })).toBeFocused();
+
   await page.getByRole("button", { name: /^Task details/ }).click();
   await discard.click();
   await expect(dialog).toBeVisible();
   await cancel.click();
   await expect(dialog).toBeHidden();
   expect(forceRequests).toBe(0);
+
   await page.getByRole("button", { name: /^Task details/ }).click();
   await discard.click();
   await expect(dialog).toBeVisible();
@@ -124,9 +131,11 @@ test("a broken worktree can be explicitly discarded and archived from Task detai
   await expect.poll(() => forceRequests).toBe(1);
   await expect(dialog).toBeHidden();
   await expect(page.locator("dialog:modal")).toHaveCount(0);
+
   await page.getByRole("button", { name: /^Task details/ }).click();
   await expect(actions.getByRole("alert")).toHaveText(diagnosis.message);
   await expect(discard).toBeDisabled();
+
   release();
   await expect(page).toHaveURL("/");
   await expect(page.locator(`.task-row[data-task-id="${id}"]`)).toHaveCount(0);

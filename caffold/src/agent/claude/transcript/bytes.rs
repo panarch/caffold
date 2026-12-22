@@ -394,6 +394,7 @@ mod tests {
             .expect("the newest page")
             .older
             .expect("an older boundary");
+
         let mut grown = original;
         grown.extend_from_slice(b"\n");
         grown.extend_from_slice("{}\n".repeat(2_000_000).as_bytes());

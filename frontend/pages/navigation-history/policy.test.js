@@ -65,6 +65,7 @@ test("Back from a Task's linked Note returns to the exact Task screen", () => {
     beneath: review,
     depth: 2,
   };
+
   const back = transitionWorkspace(state, { type: "note-back" });
   assert.equal(back.state, state);
   assert.deepEqual(back.plan, {
@@ -81,6 +82,7 @@ test("Back from the next linked Note retraces one link under Tasks", () => {
     beneath: pair,
     depth: 3,
   };
+
   const back = transitionWorkspace(state, { type: "note-back" });
   assert.deepEqual(back.plan, {
     destination: { route: pair, tab: "tasks" },
@@ -98,6 +100,7 @@ test("Back under Notes opens its list even if another Note is underneath and Tas
     beneath: draft,
     depth: 2,
   };
+
   const back = transitionWorkspace(state, { type: "note-back" });
   assert.deepEqual(back.plan, {
     destination: { route: notes, tab: "notes" },
@@ -122,6 +125,7 @@ test("selecting Notes can keep the URL and change both the owner and Back destin
       notes: { route: journal },
     },
   };
+
   const selection = transitionWorkspace(state, {
     type: "select-tab",
     tab: "notes",
@@ -148,6 +152,7 @@ test("returning to Tasks restores its linked documents above their source", () =
       notes: { route: draft },
     },
   };
+
   const selection = transitionWorkspace(state, {
     type: "select-tab",
     tab: "tasks",
@@ -177,6 +182,7 @@ test("reselecting Tasks in the second linked Note returns to the first under Tas
     depth: 3,
     tabs: { tasks: { route: journal, taskTrail: [task, draft] } },
   };
+
   const selection = transitionWorkspace(state, {
     type: "select-tab",
     tab: "tasks",
@@ -197,6 +203,7 @@ test("reselecting a detail in place of its navigator requests the semantic paren
     beneath: notes,
     depth: 1,
   };
+
   const selection = transitionWorkspace(state, {
     type: "select-tab",
     tab: "notes",
@@ -216,6 +223,7 @@ test("following a Task link proposes a Tasks position and only its accepted writ
     beneath: tasks,
     depth: 1,
   };
+
   const followed = transitionWorkspace(state, {
     type: "follow-link",
     route: journal,
@@ -227,6 +235,7 @@ test("following a Task link proposes a Tasks position and only its accepted writ
       { route: journal, action: "push", beneath: task, taskTrail: [task] },
     ],
   });
+
   const written = transitionWorkspace(state, {
     type: "entry-written",
     position: { route: journal, taskTrail: [task] },
@@ -251,6 +260,7 @@ test("a link to a list reuses the visit root before the browser appends a new en
     beneath: tasks,
     depth: 1,
   };
+
   const followed = transitionWorkspace(state, {
     type: "follow-link",
     route: notes,
@@ -268,6 +278,7 @@ test("correcting a missing Task to its list brings the visit back to its first e
     beneath: settings,
     depth: 3,
   };
+
   const corrected = transitionWorkspace(state, {
     type: "correct-route",
     route: tasks,
@@ -285,6 +296,7 @@ test("canonicalizing a Task's linked Note keeps its owner and the original link 
     beneath: task,
     depth: 2,
   };
+
   const pair = { ...journal, secondaryNoteId: "draft" };
   const corrected = transitionWorkspace(state, {
     type: "canonicalize",
@@ -305,6 +317,7 @@ test("a direct Note address opens under Notes even when Tasks remembers the same
     tabs: saved,
   });
   assert.deepEqual(restored.state, { ...initialWorkspace, tabs: saved });
+
   const opened = transitionWorkspace(restored.state, {
     type: "browser-arrived",
     route: journal,
@@ -328,6 +341,7 @@ test("restoring saved positions updates inactive tabs and preserves the browser'
     depth: 1,
     tabs: { tasks: { route: task }, notes: { route: notes } },
   };
+
   const restored = transitionWorkspace(state, {
     type: "restore-tabs",
     tabs: { tasks: { route: tasks }, notes: { route: draft } },
@@ -349,6 +363,7 @@ test("an intermediate stop in a list rewind leaves every tab's remembered positi
     beneath: task,
     depth: 2,
   };
+
   const stopped = transitionWorkspace(state, {
     type: "browser-arrived",
     route: settings,
@@ -377,6 +392,7 @@ test("Back or reload adopts the reached entry's owner for an identical URL", () 
     beneath: notes,
     depth: 1,
   };
+
   const reached = transitionWorkspace(state, {
     type: "browser-arrived",
     route: journal,

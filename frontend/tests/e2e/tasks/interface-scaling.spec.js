@@ -59,6 +59,7 @@ test("scales visible Task controls without shrinking their touch targets", { tag
     composer.requestUpdate();
     await composer.updateComplete;
   });
+
   const compactAttachment = await attachmentRemoveMetrics(page);
   await page.getByRole("button", { name: /Task details/ }).click();
   await page
@@ -275,6 +276,7 @@ async function taskInterfaceMetrics(page) {
     const rootFontSize = number(rootStyle.fontSize);
     const tokenPixels = (name) =>
       number(rootStyle.getPropertyValue(name)) * rootFontSize;
+
     // The Composer draws in its own root, and its turn options in theirs.
     const composer = activeComposer.shadowRoot;
     const turnOptions = composer.querySelector("caffold-turn-options").shadowRoot;
@@ -291,7 +293,9 @@ async function taskInterfaceMetrics(page) {
       permission: permissionPicker.querySelector(".task-permission-button"),
       send: composer.querySelector(".task-primary-action-button"),
     };
+
     const boxHeight = (element) => element.getBoundingClientRect().height;
+
     const paintedHeight = (element) => {
       const box = element.getBoundingClientRect();
       if (box.width === 0 || box.height === 0) {
@@ -299,12 +303,15 @@ async function taskInterfaceMetrics(page) {
       }
       return box.height - number(getComputedStyle(element, "::before").top) * 2;
     };
+
     const fontSize = (element) => number(getComputedStyle(element).fontSize);
+
     // Each control is looked up at a point in the tree it is drawn in.
     const hitAt = (element, x, y) => {
       const hit = element.getRootNode().elementFromPoint(x, y);
       return hit === element || element.contains(hit);
     };
+
     const verticalHitTarget = (element) => {
       const box = element.getBoundingClientRect();
       if (box.width === 0 || box.height === 0) {
@@ -317,6 +324,7 @@ async function taskInterfaceMetrics(page) {
         hitAt(element, x, centerY + 19)
       );
     };
+
     const squareHitTarget = (element) => {
       const box = element.getBoundingClientRect();
       if (box.width === 0 || box.height === 0) {
@@ -330,6 +338,7 @@ async function taskInterfaceMetrics(page) {
         hitAt(element, centerX + 19, centerY)
       );
     };
+
     const hitDebug = (element) => {
       const box = element.getBoundingClientRect();
       const parentBox = element.parentElement?.getBoundingClientRect();
@@ -365,6 +374,7 @@ async function taskInterfaceMetrics(page) {
         }),
       };
     };
+
     const visualBounds = (element) => {
       const box = element.getBoundingClientRect();
       const paint = getComputedStyle(element, "::before");
@@ -374,6 +384,7 @@ async function taskInterfaceMetrics(page) {
         centerY: box.top + box.height / 2,
       };
     };
+
     const horizontalGap = (left, right) => {
       const leftBounds = visualBounds(left);
       const rightBounds = visualBounds(right);
@@ -382,6 +393,7 @@ async function taskInterfaceMetrics(page) {
       }
       return rightBounds.left - leftBounds.right;
     };
+
     // The first Task row, in the navigator, the Active list, its Section, and
     // its own root.
     const taskRow = ["caffold-active-task-list", "caffold-active-task-section", "caffold-active-task-row"]

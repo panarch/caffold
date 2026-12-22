@@ -138,6 +138,7 @@ test("the edge table is the whole graph and rejects every other pair unchanged",
       );
     }
   }
+
   assert.deepEqual(createTaskStoreStatusState(), {
     node: NODE.DETACHED,
     readiness: null,
@@ -159,6 +160,7 @@ test("an answer settles on the node its state names", () => {
       node,
     );
   }
+
   for (const [readiness, node] of [
     [null, NODE.IDLE],
     [MIGRATING, NODE.WAITING],
@@ -172,6 +174,7 @@ test("an answer settles on the node its state names", () => {
       "resuming returns to the last answer's node",
     );
   }
+
   for (const [readiness, node] of [
     [null, NODE.IDLE],
     [MIGRATING, NODE.IDLE],
@@ -361,6 +364,7 @@ test("retry outside failed is rejected", async () => {
   const store = harness();
   store.lifecycle.retry();
   assert.equal(store.node(), NODE.DETACHED);
+
   store.lifecycle.connect();
   await settle();
   store.loads[0].resolve(READY);
@@ -408,11 +412,13 @@ test("suspending a retry ignores its late result", async () => {
   await settle();
   store.lifecycle.retry();
   await settle();
+
   store.lifecycle.suspend();
   store.retries[0].resolve({ accepted: true });
   await settle();
   assert.equal(store.node(), NODE.SUSPENDED);
   assert.equal(store.loads.length, 1);
+
   store.lifecycle.resume();
   assert.equal(store.node(), NODE.FAILED);
 });

@@ -7,11 +7,13 @@ test("installs upstream presets and draws the Nerd Font symbols inside a code ce
       externalFontRequests.push(request.url());
     }
   });
+
   await page.goto("/settings/fonts");
   const browser = page.locator("caffold-settings-fonts-page");
   const list = async () => (await (await page.request.get("/api/fonts")).json()).presets;
   const catalog = await list();
   expect(catalog).toHaveLength(13);
+
   for (const preset of catalog) {
     await browser.locator(`[data-preset="${preset.id}"]`).getByRole("button", { name: "Download" }).click();
   }
@@ -25,6 +27,7 @@ test("installs upstream presets and draws the Nerd Font symbols inside a code ce
     const css = getComputedStyle(document.documentElement);
     return [css.getPropertyValue("--font-ui"), css.getPropertyValue("--font-code")].join(" ");
   })).toMatch(/Caffold font pretendard.*Caffold font geist-mono/);
+
   const metrics = await page.evaluate(async () => {
     await document.fonts.ready;
     const canvas = document.createElement("canvas").getContext("2d");
@@ -87,5 +90,6 @@ test("installs upstream presets and draws the Nerd Font symbols inside a code ce
     expect(glyphs.folderLeft, family).toBeGreaterThanOrEqual(-0.5);
     expect(glyphs.folderRight, family).toBeLessThanOrEqual(glyphs.cellWidth + 0.5);
   }
+
   expect(externalFontRequests).toEqual([]);
 });

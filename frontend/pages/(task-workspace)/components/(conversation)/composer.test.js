@@ -35,6 +35,7 @@ test("offers Send once the turn options have settled what the turn runs under", 
   ready = false;
   owner.voice.phase = "recording";
   assert.deepEqual(action(), { kind: "send", disabled: true });
+
   owner.voice.phase = "idle";
   owner.state.prompt = "";
   // A Task at work can be stopped whether or not its turn is known yet.
@@ -278,6 +279,7 @@ test("puts messages that never reached the agent ahead of what was written since
     Array.from({ length: 10 }, (_, index) => `returned-${index}`),
   );
   assert.equal(owner.state.attachmentError.message, "Attach up to 10 files.");
+
   applyDisplayLocale("ko");
   t.after(() => applyDisplayLocale("en"));
   assert.equal(owner.state.attachmentError.message, "파일을 최대 10개까지 첨부할 수 있습니다.");
@@ -399,9 +401,11 @@ test("forwards its own handoff intent while retaining the draft and honoring exi
   owner.state.prompt = "Keep this draft";
   const opener = {};
   const request = { target: options, detail: { provider: "claude", opener }, stopPropagation() {} };
+
   owner.handoffRequested(request);
   assert.deepEqual(intents[0].detail, { type: "handoff", provider: "claude", opener });
   assert.equal(owner.state.prompt, "Keep this draft");
+
   owner.context.settingsLocked = true;
   owner.handoffRequested(request);
   owner.context.settingsLocked = false;

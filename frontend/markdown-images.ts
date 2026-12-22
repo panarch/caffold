@@ -74,6 +74,7 @@ export class MarkdownImageLoader {
         this.slots.delete(slot);
       }
     }
+
     if (!active) return;
     for (const slot of body.querySelectorAll<HTMLElement>(
       ".markdown-preview-image",
@@ -143,6 +144,7 @@ export class MarkdownImageLoader {
       slot.replaceChildren(imagePlaceholder(image));
       return;
     }
+
     if (this.slots.get(slot) !== record) return;
     record.fetching = null;
     rememberDrawnSize(url, image);
@@ -178,6 +180,7 @@ function localImageUrl(
     return "";
   }
   if (path.startsWith("//") || path.includes("\0")) return "";
+
   const absolute = path.startsWith("/");
   if ("taskRoot" in context && absolute) return taskImageUrl(path);
   const base =
@@ -185,6 +188,7 @@ function localImageUrl(
       ? context.taskRoot
       : ((absolute ? context.root : context.folder) ?? "");
   if (base === null) return "";
+
   const parts: string[] = [];
   for (const part of `${base}/${path}`.split("/")) {
     if (part === "..") {
@@ -232,6 +236,7 @@ function imageSlot(source: Element, url: string) {
       image.setAttribute(name, value);
     }
   }
+
   const drawn = drawnImageSizes.get(url);
   const width = Number(image.getAttribute("width")) || drawn?.width;
   const ratio = drawn
@@ -244,6 +249,7 @@ function imageSlot(source: Element, url: string) {
     slot.style.setProperty("--markdown-image-width", `${width}px`);
     slot.style.setProperty("--markdown-image-ratio", ratio);
   }
+
   image.hidden = true;
   const loading = document.createElement("caffold-loading-text");
   loading.className = "markdown-image-loading";

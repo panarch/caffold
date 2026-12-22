@@ -169,6 +169,7 @@ fn watch(
                 probing.store(false, Ordering::Release);
             });
         }
+
         for request in requests.newly_unanswered(now, timing.unanswered_after) {
             report(Report::Unanswered(request));
         }
@@ -484,9 +485,11 @@ mod tests {
             let _ = released.recv();
         });
         holding.recv_timeout(WAIT).unwrap();
+
         let tracker = requests.lock();
         let (monitor, _reports, captures) = monitor(&runtime, &requests, FAST);
         let captured = captures.recv_timeout(WAIT);
+
         drop(tracker);
         release.send(()).unwrap();
         monitor.stop();
@@ -503,6 +506,7 @@ mod tests {
             let _ = released.recv();
         });
         holding.recv_timeout(WAIT).unwrap();
+
         let (writer_release, writer_released) = mpsc::channel::<()>();
         let (capture, captures) = mpsc::channel();
         let monitor = StallMonitor::start_with(
@@ -516,6 +520,7 @@ mod tests {
                 let _ = capture.send(());
             },
         );
+
         let captured = captures.recv_timeout(WAIT);
         let _ = writer_release.send(());
         release.send(()).unwrap();
@@ -645,6 +650,7 @@ mod tests {
             })
             .try_init()
             .expect("run this process-level capture test in isolation with --exact");
+
         let runtime = one_worker();
         let directory = tempfile::tempdir().unwrap();
         let (release, released) = mpsc::channel::<()>();
@@ -670,6 +676,7 @@ mod tests {
             }
             thread::sleep(Duration::from_millis(50));
         }
+
         let logging_blocked = log_seen.recv_timeout(WAIT);
         // Always release both blocked boundaries before asserting or joining.
         *log_gate.0.lock().unwrap() = true;
@@ -693,6 +700,7 @@ mod tests {
         );
         assert!(report.contains(&format!("[{}]", std::process::id())));
         assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+
         // Retain successful evidence, including while the detached sampler
         // finishes its exit/status checks, for inspection after this test.
         println!(
@@ -861,11 +869,13 @@ mod tests {
                 }
             }),
         ));
+
         let (parts, received) = async_mpsc::unbounded_channel::<Result<Bytes, io::Error>>();
         let body = Body::from_stream(stream::unfold(received, |mut received| async move {
             received.recv().await.map(|part| (part, received))
         }));
         let pending = tokio::spawn(router.oneshot(Request::put("/upload").body(body).unwrap()));
+
         // A request timed from its start would be due 100 ms before one timed
         // from its body's part, so the checks below tell the two apart.
         tokio::time::sleep(Duration::from_millis(100)).await;

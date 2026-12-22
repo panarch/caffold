@@ -186,6 +186,7 @@ impl Live {
         let Some(id) = self.active.clone() else {
             return vec![];
         };
+
         let mut events = Vec::new();
         let turn = &mut self.turns[0];
         if let Err(error) = result {
@@ -201,6 +202,7 @@ impl Live {
                     at_ms: now_ms(),
                 });
             }
+
             if !ended {
                 let item = ConversationItem {
                     id: format!("{id}:failure:{rpc}"),
@@ -264,6 +266,7 @@ impl Live {
             }
             Some(_) => return Ok(None),
         };
+
         let end = (start + limit.clamp(1, 100)).min(self.turns.len());
         Ok(Some(TurnPage {
             turns: self.turns[start..end].to_vec(),
@@ -295,6 +298,7 @@ impl Live {
             .find(|turn| turn.id == id)
             .expect("active display turn");
         let at = now_ms();
+
         let index = match kind {
             "agent_message_chunk" | "agent_thought_chunk" => {
                 let content = &update["content"];
@@ -302,6 +306,7 @@ impl Live {
                     return Ok(vec![]);
                 }
                 let text = protocol::required_string(content, "text")?;
+
                 let index = match &self.chunk {
                     Some((previous, index)) if previous == kind => *index,
                     _ => {
@@ -327,6 +332,7 @@ impl Live {
                         index
                     }
                 };
+
                 match &mut turn.items[index].kind {
                     ItemKind::AssistantMessage { text: value, .. } => value.push_str(text),
                     ItemKind::Reasoning { content, .. } => content[0].push_str(text),
@@ -349,6 +355,7 @@ impl Live {
                         full[key] = value.clone();
                     }
                 }
+
                 let item_id = format!("{id}:tool:{tool}");
                 let previous = turn.items.iter().position(|item| item.id == item_id);
                 let item = tool_item(
@@ -431,6 +438,7 @@ impl Live {
         let Some((ended, mut events)) = self.end_active(result) else {
             return vec![];
         };
+
         self.total_usage = native.map(|native| native.total_usage.clone());
         if let Ok(result) = result
             && let Some(usage) = turn_usage(&result["usage"])
@@ -445,6 +453,7 @@ impl Live {
                 },
             });
         }
+
         events.push(SessionEventKind::TurnEnded { turn: ended });
         if let Some(native) = native {
             events.extend(self.settle_frozen(native));
@@ -489,6 +498,7 @@ impl Live {
             .iter_mut()
             .find(|turn| turn.id == id)
             .expect("active display turn");
+
         let at = now_ms();
         turn.status = match result {
             Ok(value) if value["stopReason"].as_str() == Some("cancelled") => {
@@ -508,6 +518,7 @@ impl Live {
                 },
             });
         }
+
         let last_answer = turn
             .items
             .iter()
@@ -527,6 +538,7 @@ impl Live {
                 *phase = Some(MessagePhase::Final);
             }
         }
+
         let events = turn
             .items
             .iter()
@@ -564,6 +576,7 @@ fn tool_item(
         .into_iter()
         .flatten()
         .find_map(|content| (content["content"]["type"] == "image").then_some(&content["content"]));
+
     let kind = if name == Some(protocol::CALL_MCP_TOOL) {
         let result = match status {
             ActivityStatus::Completed | ActivityStatus::Failed => {
@@ -685,6 +698,7 @@ pub(super) fn now_ms() -> u64 {
         .unwrap_or_default()
         .as_millis() as u64
 }
+
 fn invalid(message: &str) -> AntigravityError {
     AntigravityError::Protocol(message.into())
 }
@@ -924,6 +938,7 @@ mod tests {
             turn_usage(&json!({"totalTokens":10,"inputTokens":7,"outputTokens":3})).unwrap(),
         );
         let accepted = prompt(&mut live);
+
         live.update(&json!({"sessionUpdate":"tool_call", "toolCallId":"image", "kind":"other", "status":"completed", "rawOutput":{"imagePath":"/tmp/fixture.png", "prompt":"a tree"}})).unwrap();
         let events = live.finish(&Ok(json!({"stopReason":"end_turn", "usage":{"totalTokens":25,"inputTokens":20,"outputTokens":5,"cachedReadTokens":4,"thoughtTokens":2}})));
         let usage = events
@@ -949,6 +964,7 @@ mod tests {
         live.update(&json!({"sessionUpdate":"tool_call", "toolCallId":"edit-1", "kind":"edit", "status":"in_progress", "locations":[{"path":"/tmp/project/src/main.rs"}]})).unwrap();
         let (_, id) = live.active_ids("edit-1").unwrap();
         live.update(&json!({"sessionUpdate":"tool_call_update", "toolCallId":"edit-1", "status":"completed"})).unwrap();
+
         let page = live.read_page(None, 8).unwrap().unwrap();
         assert_eq!(page.turns[0].id, accepted.id);
         assert_eq!(page.turns[0].items.len(), 2);
@@ -965,6 +981,7 @@ mod tests {
         let accepted = prompt(&mut live);
         assert_eq!(live.start_events().len(), 2);
         assert!(live.start_events().is_empty());
+
         for text in ["Thinking ", "now"] {
             live.update(&json!({"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":text}})).unwrap();
         }
@@ -975,6 +992,7 @@ mod tests {
         for text in ["Done", "."] {
             live.update(&json!({"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":text}})).unwrap();
         }
+
         live.finish(&Ok(json!({"stopReason":"end_turn"})));
         let page = live.read_page(None, 8).unwrap().unwrap();
         let turn = &page.turns[0];
@@ -1008,6 +1026,7 @@ mod tests {
             backwards_cursor: None,
         });
         let accepted = prompt(&mut live);
+
         live.finish(&Ok(json!({"stopReason":"end_turn"})));
         let latest = live.read_page(None, 1).unwrap().unwrap();
         assert_eq!(latest.turns[0].id, accepted.id);
@@ -1022,6 +1041,7 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+
         let reconstructed = Live::new(TurnPage::default());
         assert!(
             reconstructed
@@ -1036,9 +1056,11 @@ mod tests {
         let first = prompt(&mut live);
         live.reject(&first.id);
         assert!(live.read_page(None, 8).unwrap().unwrap().turns.is_empty());
+
         prompt(&mut live);
         live.finish(&Ok(json!({"stopReason":"cancelled"})));
         assert_eq!(live.turns[0].status, TurnStatus::Interrupted);
+
         prompt(&mut live);
         live.finish(&Err(invalid("native failure")));
         assert_eq!(live.turns[0].status, TurnStatus::Failed);
@@ -1104,6 +1126,7 @@ mod tests {
         assert!(live.continues());
         live.update(&json!({"sessionUpdate":"tool_call","toolCallId":"after","kind":"execute","title":"Run pwd","rawInput":{"command_line":"pwd"},"status":"pending"})).unwrap();
         assert_eq!(live.active_ids("after").unwrap().0, continued.id);
+
         let mut ended = before.clone();
         ended.status = TurnStatus::Completed;
         ended.completed_at_ms = Some(900);
@@ -1162,6 +1185,7 @@ mod tests {
             live.read_page(None, 8).unwrap().unwrap().turns[1].status,
             TurnStatus::InProgress
         );
+
         prompt(&mut live);
         assert!(
             !live
@@ -1197,12 +1221,14 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+
         for _ in 0..8 {
             prompt(&mut live);
             assert!(!live.needs_rebuild());
             live.finish(&Ok(json!({"stopReason":"end_turn"})));
         }
         assert!(live.needs_rebuild());
+
         prompt(&mut live);
         assert!(live.update(&json!({"sessionUpdate":"tool_call"})).is_err());
     }

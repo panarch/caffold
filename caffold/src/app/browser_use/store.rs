@@ -270,6 +270,7 @@ mod tests {
             store.save(input),
             Err(ApiError::BadRequest { .. })
         ));
+
         assert!(store.read().unwrap().profiles.is_empty());
     }
 

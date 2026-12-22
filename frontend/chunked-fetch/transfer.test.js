@@ -234,6 +234,7 @@ test("tells a cell the browser kept from one that crossed the link", () => {
   const first = transfer.takeCell(0);
 
   assert.equal(transfer.recordWait(first, 300), false, "the first cell always crosses");
+
   transfer.answer(first, partAnswer(file, first));
   const second = transfer.takeCell(0);
   const third = transfer.takeCell(0);

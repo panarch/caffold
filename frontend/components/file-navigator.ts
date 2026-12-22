@@ -400,6 +400,7 @@ export class CaffoldFileNavigator extends CaffoldElement {
     if (!this.acceptRefresh(generation)) {
       return;
     }
+
     if (pending.selected && this.selectedPath) {
       this.dispatchEvent(
         new CustomEvent<FileNavigatorRefreshSelectedDetail>(
@@ -460,6 +461,7 @@ export class CaffoldFileNavigator extends CaffoldElement {
         }
       });
     }
+
     const current = directories.find(
       ({ path }) => path === this.loadedDirectoryPath,
     );

@@ -115,6 +115,7 @@ export class CaffoldReviewWorkingTreeChanges extends CaffoldElement {
     if (!rootPath) {
       return null;
     }
+
     const generation = ++this.generation;
     this.reading.start();
     this.showReadingState();
@@ -127,6 +128,7 @@ export class CaffoldReviewWorkingTreeChanges extends CaffoldElement {
       if (!accepted) {
         return null;
       }
+
       this.status = status;
       this.error = null;
       if (previous.hasData) {
@@ -137,6 +139,7 @@ export class CaffoldReviewWorkingTreeChanges extends CaffoldElement {
       this.listShows = "data";
       this.tree.setSelectedPath(this.selectedPath);
       this.showReadingState();
+
       this.announceRead({
         ok: true,
         hadData: previous.hasData,
@@ -273,6 +276,7 @@ export class CaffoldReviewWorkingTreeChanges extends CaffoldElement {
         this.tree.updateStatus(this.status);
       }
     }
+
     this.showBranchAction();
   }
 

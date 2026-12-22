@@ -76,6 +76,7 @@ for (const theme of ["light", "dark"]) {
       await installManualTasks(page);
       await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}`);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+
       await page.getByRole("button", { name: "Working Tree", exact: true }).click();
       const review = page.locator("caffold-task-review");
       await review.locator('button[data-file-tree-relative-path="src/settings/SettingsPage.tsx"]').click();
@@ -96,6 +97,7 @@ for (const theme of ["light", "dark"]) {
       await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}`);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await expect(page.locator("caffold-conversation")).toContainText("Dark theme is ready to review");
+
       await page.locator(".task-workspace-surface").focus();
       await page.keyboard.press("t");
       const dialog = page.locator("caffold-task-switcher-dialog > dialog");

@@ -69,6 +69,7 @@ struct ServerListener {
         let fields = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
             .split(separator: "\n")
         process.waitUntilExit()
+
         if process.terminationStatus == 1, fields.isEmpty {
             return canBind() ? .available : .unknown
         }
@@ -181,10 +182,12 @@ private func processArguments(_ pid: pid_t) -> [String]? {
     guard size > 0 else { return nil }
     var bytes = [UInt8](repeating: 0, count: size)
     guard sysctl(&query, 3, &bytes, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return nil }
+
     let count = bytes.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) }
     var rest = bytes[MemoryLayout<Int32>.size..<size]
     guard count >= 2, let end = rest.firstIndex(of: 0) else { return nil }
     rest = rest[end...].drop(while: { $0 == 0 })
+
     var arguments = [String]()
     for index in 0..<count {
         guard let end = rest.firstIndex(of: 0),

@@ -266,6 +266,7 @@ test("keeps a Review find and its name's place only while it names a list", () =
     routeUrl(parentRoute(route)),
     "/tasks/thread/review?nav=files&view=source&find=references&at=src%2Flib.rs%3A3%3A8",
   );
+
   const section = parseRoute(
     "/?section=repo-1&surface=review&find=definitions&at=a.rs%3A1%3A1",
   );
@@ -523,6 +524,7 @@ test("reads a link's route only while following it stays in the application", ()
   assert.deepEqual(parseLinkRoute("/notes/note-1"), parseRoute("/notes/note-1"));
   assert.equal(parseLinkRoute(" /notes/note-1?beside=note-2 ").secondaryNoteId, "note-2");
   assert.deepEqual(parseLinkRoute("/tasks/thread"), parseRoute("/tasks/thread"));
+
   for (const href of [
     "notes/note-1",
     "http://caffold.test/notes/note-1",
@@ -581,6 +583,7 @@ test("treats routes as one screen when only how it is shown differs", () => {
       "/?section=repo-1&surface=git&tool=compare&base=a&head=b",
     ],
   ];
+
   const otherPlace = [
     ["/tasks/thread", "/tasks/other"],
     ["/tasks/thread", "/tasks/thread/review"],

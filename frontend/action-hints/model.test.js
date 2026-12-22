@@ -125,6 +125,7 @@ test("accepts only the central semantic action and control-kind policy", () => {
       controlKind,
     }), true, actionId);
   }
+
   assert.equal(
     matchesActionHintPolicy({
       actionId: "task.delete",
@@ -159,6 +160,7 @@ test("allocates owner-declared disclosures through the automatic pool", () => {
     allocated.map(({ id, code }) => [id, code]),
     [["directory-src", "A"], ["thinking", "S"]],
   );
+
   assert.throws(
     () => allocateActionHintCodes([
       target("wrong-kind", ACTION_HINT_ACTION.DISCLOSURE_TOGGLE),
@@ -301,6 +303,7 @@ test("allocates owner-declared links through the automatic pool", () => {
     allocated.map(({ id, code }) => [id, code]),
     [["guide", "A"], ["external", "S"]],
   );
+
   assert.throws(
     () => allocateActionHintCodes([
       target("wrong-kind", ACTION_HINT_ACTION.LINK_OPEN),
@@ -441,6 +444,7 @@ test("clamps badges to the visual viewport and compares captured geometry", () =
     ),
     { left: 256, top: 4 },
   );
+
   assert.equal(
     rectsEqual(
       { left: 1, top: 2, right: 10, bottom: 20 },
@@ -455,6 +459,7 @@ test("clamps badges to the visual viewport and compares captured geometry", () =
     ),
     false,
   );
+
   const viewport = {
     rect: { left: 0, top: 0, right: 300, bottom: 200 },
     scrollLeft: 0,
@@ -573,6 +578,7 @@ test("treats owner identity, actionability, visibility, and binding as frozen", 
       [],
     );
   }
+
   assert.deepEqual(
     reconcileActionHintTargets([frozen], [{ ...current, actionable: false }])
       ?.targets,

@@ -143,12 +143,14 @@ export class UpdateHandoffDiagnostics {
     this.sampled = true;
     const channel = new MessageChannel();
     this.replyPort = channel.port1;
+
     // Preserve the unanswered request if the page reloads before timeout.
     const sample = this.record(
       "outgoing worker sample: no reply observed yet",
       true,
     );
     this.sampleChanged();
+
     const answered = sample.line.replace(": no reply observed yet", "");
     // A newer worker can follow its sample with outcomes for the notification
     // clicks it saw. Do not time out a click or repeat the sample.
@@ -164,6 +166,7 @@ export class UpdateHandoffDiagnostics {
       first = false;
       this.sampleChanged();
     };
+
     channel.port1.onmessage = ({ data }) => {
       if (typeof data?.work !== "string" || typeof data.buildId !== "string") {
         return;

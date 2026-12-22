@@ -40,13 +40,16 @@ test("a late PATCH rereads the language saved by the other window", async (t) =>
 test("failed saves preserve the last confirmed language, and reads can retry", async (t) => {
   const fetch = t.mock.method(globalThis, "fetch", () => Response.json({ displayLocale: "ko" }));
   await refreshHostLocale();
+
   fetch.mock.mockImplementation(() => Promise.reject(new Error("offline")));
   await assert.rejects(saveHostLocale("en"), /offline/);
   assert.equal(displayLocale(), "ko");
+
   await refreshHostLocale();
   assert.equal(hostLocaleStatus(), "unavailable");
   assert.equal(confirmedHostLocale(), "ko");
   assert.equal(displayLocale(), "ko");
+
   fetch.mock.mockImplementation(() => Response.json({ displayLocale: "en" }));
   await refreshHostLocale();
   assert.equal(hostLocaleStatus(), "ready");
@@ -66,9 +69,11 @@ test("a newer host answer takes precedence over a pending cold offline read", as
     if (previous === undefined) delete globalThis.caches;
     else globalThis.caches = previous;
   });
+
   const network = t.mock.method(globalThis, "fetch", () => Promise.reject(new Error("offline")));
   const pending = cold.refreshHostLocale();
   await started.promise;
+
   network.mock.mockImplementation(() => Response.json({ displayLocale: "en" }));
   await cold.refreshHostLocale();
   read.resolve(new Response("ko"));

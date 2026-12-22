@@ -159,6 +159,7 @@ mod tests {
         let status = cli_at(root.path().join("agy")).status().await;
         assert_eq!(status.installed, Some(false));
         assert!(!status.ready);
+
         let old = cli_at(fake_agy("fake-agy-1.4.5"));
         let status = old.status().await;
         assert_eq!(status.installed, Some(true));
@@ -168,9 +169,11 @@ mod tests {
             old.executable().await,
             Err(AntigravityError::Installation(_))
         ));
+
         let current = fake_agy("fake-agy-1.5.23");
         assert!(cli_at(current.clone()).status().await.ready);
         assert_eq!(cli_at(current.clone()).executable().await.unwrap(), current);
+
         let status = cli_at(fake_agy("fake-agy-failure")).status().await;
         assert_eq!(status.installed, None);
         assert!(!status.ready);

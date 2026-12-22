@@ -222,6 +222,7 @@ impl TaskRuntime {
             })).collect::<Vec<_>>();
             return Ok(json!({"agents":agents}));
         }
+
         let provider = provider.map(parse_provider).transpose()?;
         let (provider, saved_model, cwd) = match target {
             Some(AgentOptionsTarget::Section(id)) => {
@@ -261,6 +262,7 @@ impl TaskRuntime {
                 )
             }
         };
+
         let offered = self.agent_models(provider).await;
         let model = model.or(saved_model).or_else(|| {
             offered
@@ -276,6 +278,7 @@ impl TaskRuntime {
             }
             Err(error) => Err(error),
         };
+
         let mut answer = json!({
             "provider": provider, "installed": offered.installed,
             "unavailable": offered.unavailable, "models": offered.models, "permissionModel": model,
@@ -311,6 +314,7 @@ impl TaskRuntime {
             section_agent_settings(&section, &caller, provider);
         let agent = self.new_task_agent(provider, &cwd).await?;
         let options = selection.turn_options(settings, &agent).await?;
+
         let lifecycle = self
             .lifecycle
             .as_ref()
@@ -327,6 +331,7 @@ impl TaskRuntime {
                 title,
             )
             .await?;
+
         let task = &created.task.task_id;
         let row = active_record(&self.task_store, task).await?;
         Ok(json!({
@@ -385,12 +390,14 @@ fn parse_provider(name: &str) -> Result<TaskProvider, ApiError> {
         message: format!("Unsupported provider: {name}"),
     })
 }
+
 fn unknown_section() -> ApiError {
     ApiError::NotFound {
         code: "section_not_found",
         message: "Caffold has no registered Section with this ID.".into(),
     }
 }
+
 fn agent_settings(task: &ManagedTask) -> Value {
     json!({
         "provider": task.run_by.provider(),
@@ -400,9 +407,11 @@ fn agent_settings(task: &ManagedTask) -> Value {
         "permissionMode": task.permission_mode,
     })
 }
+
 fn internal(error: impl std::fmt::Display) -> ApiError {
     ApiError::Internal(error.to_string())
 }
+
 fn tool_error(error: ApiError) -> String {
     json!(error.into_error_body()).to_string()
 }
@@ -576,6 +585,7 @@ mod tests {
                 1,
             )
             .unwrap();
+
         let result = state
             .task_runtime
             .execute_mcp_tool("caller", "list_agent_options", json!({"provider":"grok"}))
@@ -623,6 +633,7 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+
         let runtime = &state.task_runtime;
         let agents = runtime
             .execute_mcp_tool("caller", "list_agent_options", json!({}))
@@ -640,6 +651,7 @@ mod tests {
                 .unwrap()["installed"],
             false
         );
+
         let offered = runtime
             .execute_mcp_tool("caller", "list_agent_options", json!({"provider":"grok"}))
             .await
@@ -689,6 +701,7 @@ mod tests {
         assert_eq!(created["agentSettings"]["provider"], "grok");
         assert_eq!(created["agentSettings"]["model"], "grok-4.5");
         assert_eq!(created["agentSettings"]["permissionMode"], "ask");
+
         let own = runtime
             .execute_mcp_tool(worker, "list_agent_options", json!({"provider":"grok"}))
             .await
@@ -749,6 +762,7 @@ mod tests {
             store.get(worker).unwrap().unwrap().model.as_deref(),
             Some("grok-4.5")
         );
+
         let accepted = runtime
             .execute_mcp_tool(
                 "caller",
@@ -817,6 +831,7 @@ mod tests {
             .task_store
             .transaction(|tables| tables.insert_managed_section_at_top("project", ""))
             .unwrap();
+
         let created = state
             .task_runtime
             .execute_mcp_tool(
@@ -882,6 +897,7 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+
         let runtime = &state.task_runtime;
         let bad = runtime
             .execute_mcp_tool("caller", "create_task", json!({"sectionId":"unregistered"}))
@@ -897,6 +913,7 @@ mod tests {
                 .await
                 .is_err()
         );
+
         let created = runtime
             .execute_mcp_tool("caller", "create_task", json!({"sectionId":"fresh"}))
             .await
@@ -904,6 +921,7 @@ mod tests {
         let created: Value = serde_json::from_str(&created).unwrap();
         assert_eq!(created["agentSettings"]["provider"], "grok");
         assert_eq!(created["agentSettings"]["model"], "grok-4.5");
+
         let unavailable = runtime
             .execute_mcp_tool(
                 "caller",

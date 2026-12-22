@@ -92,6 +92,7 @@ export class ForegroundRecoveryBrowserSignals {
     this.serviceWorkerTarget = serviceWorkerTarget;
     this.windowTarget = windowTarget;
     this.connected = false;
+
     this.boundVisibilityChange = () =>
       this.emit(FOREGROUND_RECOVERY_BROWSER_SIGNAL.VISIBILITY_CHANGED);
     this.boundResume = () =>

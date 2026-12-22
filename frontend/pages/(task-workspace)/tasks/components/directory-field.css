@@ -10,6 +10,7 @@
   );
   --task-directory-field-list-height: 15rem;
   --task-directory-field-edge: var(--border);
+
   display: block;
   min-width: 0;
   font-size: var(--interface-meta-font-size);

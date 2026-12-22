@@ -25,6 +25,7 @@ impl Session {
                 )
                 .await;
         }
+
         let params = frame
             .get("params")
             .ok_or_else(|| AntigravityError::Protocol("permission request has no params".into()))?;
@@ -42,6 +43,7 @@ impl Session {
                 ));
             }
         }
+
         let tool = protocol::required_string(&params["toolCall"], "toolCallId")?;
         // The native question callback uses this reserved tool-call ID.
         // Titles, labels and prompt text never classify a permission request.
@@ -50,6 +52,7 @@ impl Session {
                 .reply_error(&id, -32601, CAFFOLD_CLARIFICATION_FEEDBACK)
                 .await;
         }
+
         let mut state = self.state.lock().await;
         state.checkpoint.input.native_started();
         let key = id.key();
@@ -61,6 +64,7 @@ impl Session {
             }
             return Ok(());
         }
+
         let mut request = normalize(&state.incarnation, &key, &frame)?;
         if let Some(live) = state.live.as_mut() {
             self.show_in_live(live, &frame, &mut request)?;
@@ -176,6 +180,7 @@ impl Session {
                     "connection is not ready".into(),
                 ));
             }
+
             let (key, request) = state
                 .checkpoint
                 .approvals
@@ -190,6 +195,7 @@ impl Session {
                     "permission decision was not offered".into(),
                 ));
             }
+
             let outcome = if decision == ApprovalDecision::Cancel {
                 json!({"outcome":"cancelled"})
             } else {
@@ -215,6 +221,7 @@ impl Session {
                     })?;
                 json!({"outcome":"selected","optionId":protocol::required_string(option,"optionId")?})
             };
+
             let mut accepted = state.checkpoint.clone();
             accepted.approvals.remove(key);
             let frame = RawValue::from_string(
@@ -230,6 +237,7 @@ impl Session {
                 frame,
             )
         };
+
         match frames.send(through, encoded, frame).await {
             Ok(()) => {
                 let mut state = self.state.lock().await;
@@ -252,6 +260,7 @@ impl Session {
                 return Err(error);
             }
         }
+
         drop(_outbound);
         if decision == ApprovalDecision::DenyAndStop {
             self.interrupt().await?;
@@ -281,6 +290,7 @@ fn normalize(
         .get("options")
         .and_then(Value::as_array)
         .ok_or_else(|| AntigravityError::Protocol("permission request has no choices".into()))?;
+
     let mut decisions = Vec::new();
     for choice in choices {
         protocol::required_string(choice, "optionId")?;
@@ -305,6 +315,7 @@ fn normalize(
         decisions.push(ApprovalDecision::DenyAndStop);
     }
     decisions.push(ApprovalDecision::Cancel);
+
     let arguments = tool
         .get("rawInput")
         .and_then(Value::as_object)
@@ -336,6 +347,7 @@ fn normalize(
                 .filter(|detail| !detail.trim().is_empty())
         })
         .map(str::to_string);
+
     Ok(ApprovalRequest {
         requires_human: false,
         id: approval_id(incarnation, key),
@@ -359,6 +371,7 @@ fn normalize(
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn reserved_question_ids_are_exact_and_do_not_read_titles() {
         assert!(is_question("interaction_012aef98"));
@@ -371,6 +384,7 @@ mod tests {
             assert!(!is_question(id));
         }
     }
+
     #[test]
     fn permission_ids_keep_the_child_and_rpc_type_and_offer_only_native_grants() {
         let frame = json!({"id":7,"params":{"toolCall":{"toolCallId":"live-control-id","title":"A question-looking title?","rawInput":{"CommandLine":"pwd"}},"options":[{"optionId":"a","kind":"allow_once"},{"optionId":"d","kind":"reject_once"}]}});

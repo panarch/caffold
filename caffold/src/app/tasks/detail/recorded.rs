@@ -69,6 +69,7 @@ impl DetailContext {
         {
             return Ok(None);
         }
+
         let managed = active_record(&self.store, task).await?;
         let access = self.runtime.workspace_access(&managed).await?;
         match access {
@@ -88,6 +89,7 @@ impl DetailContext {
             return Ok(None);
         };
         let cursor = cursor.map(TaskDetailCursor::decode).unwrap_or_default();
+
         let driver = self.runtime.agent_for(&managed).await?.driver();
         let described = driver.describe(task).await?;
         let conversation = match described {
@@ -119,6 +121,7 @@ impl DetailContext {
                 "Conversation history continuation is no longer available.".into(),
             ));
         }
+
         let extent = page
             .events
             .first()
@@ -130,11 +133,13 @@ impl DetailContext {
         let (history, events_range, next_cursor) =
             window_detail_events(page.events, extent, &cursor, page.next);
         let events = detail_events(history, page.supplemental, &[]);
+
         let resolved = resolve_conversation_cwd(&self.fs, &conversation);
         let mut record = task_record_from_conversation(&conversation, &events, resolved.as_ref());
         record.title = managed.display_name.clone();
         record.unseen = managed.unseen();
         record.claude_config_dir = managed.run_by.claude_config_dir().map(str::to_string);
+
         let mut detail = loading_detail(task, baseline, Some(&managed));
         detail.browser_prepared = self.browser_prepared(task);
         detail.workspace_access = Some(access);

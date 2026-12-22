@@ -70,10 +70,12 @@ export class CaffoldBotBoard extends CaffoldElement {
   @state() private accessor minimap = true;
   @state() private accessor suspended = false;
   private readonly noSchedules: BotScheduleList["schedules"] = [];
+
   private readonly hints = new ActionHints(this);
   private readonly graph = new DrawnRef<CaffoldIssueGraph>(this);
   private readonly dialog = new DrawnRef<CaffoldIssueDialog>(this);
   private readonly tools = new DrawnRef<CaffoldBoardTools>(this);
+
   private subscription?: LiveSubscription;
   private lookup?: AbortController;
   private pending: BoardTarget | null = null;
@@ -116,6 +118,7 @@ export class CaffoldBotBoard extends CaffoldElement {
       }
       this.subscribe();
     }
+
     if (
       changed.has("botId") ||
       changed.has("issue") ||
@@ -147,6 +150,7 @@ export class CaffoldBotBoard extends CaffoldElement {
           this.dialog.value?.refresh(task);
           return;
         }
+
         if (type !== "bot-board-snapshot") return;
         const taskId = this.current
           ? (payload as { changedTaskId?: string }).changedTaskId

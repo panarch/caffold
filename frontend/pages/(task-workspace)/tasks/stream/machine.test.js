@@ -116,6 +116,7 @@ test("goes from an opened channel through preparation and reading only when need
     transitionTaskStream(NODE.SUBSCRIBING, opened, {}),
     NODE.READY,
   );
+
   // A reopened subscription always reads again, so it never goes straight to
   // ready from these nodes.
   for (const node of [
@@ -162,6 +163,7 @@ test("ends at gone from every node that holds a context, and stays there", () =>
       node,
     );
   }
+
   // Foreground recovery, hiding, and anything the released subscription might
   // still report leave a gone subject alone; only the owner reopens it.
   for (const type of [
@@ -190,6 +192,7 @@ test("ends at gone from every node that holds a context, and stays there", () =>
     ),
     NODE.SUBSCRIBING,
   );
+
   assert.equal(
     presentTaskStream(NODE.GONE, { validating: false, needsReconcile: false }),
     TASK_TRANSPORT_STATE.IDLE,

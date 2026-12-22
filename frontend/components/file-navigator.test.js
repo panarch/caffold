@@ -20,6 +20,7 @@ test("forwards the pull to the list it draws, clipped by itself", () => {
       actionPull = pull;
       return { targets: [target] };
     },
+
     scrollSurfaceScope(pull) {
       scrollPull = pull;
       return { surfaces: [surface] };
@@ -35,6 +36,7 @@ test("forwards the pull to the list it draws, clipped by itself", () => {
     disclosure: "disclosure.toggle",
     refresh: "button.activate",
   };
+
   assert.deepEqual(owner.actionHintScope({
     scopeId: "review:files",
     actions,
@@ -45,6 +47,7 @@ test("forwards the pull to the list it draws, clipped by itself", () => {
     actions,
     clipRoots: [owner, clipRoot],
   });
+
   assert.deepEqual(owner.scrollSurfaceScope({
     scopeId: "review:files",
     label: "Repository files",

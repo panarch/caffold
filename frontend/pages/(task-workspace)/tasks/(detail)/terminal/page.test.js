@@ -290,6 +290,7 @@ test("without the header the toggle offers it back and leaving joins the bar", (
     toggleAttribute: (name, on) => (on ? attributes.add(name) : attributes.delete(name)),
   }));
   owner.hints = new ActionHints(owner);
+
   const bar = () => {
     terminalPage.updated.call(owner);
     return templateHtml(owner.render()).replace(/\s+/g, " ");

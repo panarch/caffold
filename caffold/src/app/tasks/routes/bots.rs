@@ -97,6 +97,7 @@ async fn remove(
         let path = state.lifecycle.bot_directory(&bot_id, &row)?;
         let agent = state.task_runtime.agent_for(&row).await?;
         let driver = agent.driver();
+
         let busy = match driver.describe(&id).await {
             Ok(Some(c)) => {
                 matches!(c.status, ThreadStatus::Active { .. }) || c.background_work.is_active()
@@ -116,6 +117,7 @@ async fn remove(
                 message: "Stop the bot before deleting it.".into(),
             });
         }
+
         // An open bot can still have viewers at deletion time. Release the
         // provider subscription without dropping the per-conversation lock.
         driver.stop_watching(&id).await?;
@@ -126,6 +128,7 @@ async fn remove(
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(internal(error)),
         }
+
         let store = state.task_store.clone();
         let target = id.clone();
         tokio::task::spawn_blocking(move || {
@@ -151,6 +154,7 @@ async fn remove(
         .await
         .map_err(internal)?
         .map_err(task_store_api_error)?;
+
         driver.forget_role(&id);
         if let Err(error) = driver.forget_deleted_conversation(&id).await {
             eprintln!("Failed to release bot conversation {id}: {error}");
@@ -350,6 +354,7 @@ mod tests {
             MockCodexResponse::ok("thread/delete", json!({})),
         ]);
         let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+
         let request = Request::post("/api/bots")
             .header("content-type", "application/json")
             .body(Body::from(r#"{"titleSource":"Review releases"}"#))
@@ -367,6 +372,7 @@ mod tests {
         let bot_id = record.bot_id.unwrap();
         assert_ne!(bot_id, id);
         assert_eq!(record.task_id, id);
+
         let row = active_record(&state.task_store, id).await.unwrap();
         let directory = state.lifecycle.bot_directory(&bot_id, &row).unwrap();
         assert!(directory.is_dir());
@@ -375,6 +381,7 @@ mod tests {
             state.task_runtime.working_directory(&row).await.unwrap(),
             directory.to_string_lossy()
         );
+
         let list = list(State(state.clone())).await.unwrap().0;
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].task_id, id);
@@ -385,6 +392,7 @@ mod tests {
             serde_json::to_value(regular).unwrap(),
             json!({"sections":[],"pinned":[],"unsectioned":[]})
         );
+
         let tools = &state.task_runtime;
         assert!(
             tools
@@ -410,6 +418,7 @@ mod tests {
                 .await
                 .is_err()
         );
+
         let settings = tools
             .execute_mcp_tool(id, "read_current_bot_agent_settings", json!({}))
             .await
@@ -428,6 +437,7 @@ mod tests {
         );
         assert!(serde_json::from_value::<NewBot>(json!({"cwd":"."})).is_err());
         assert_eq!(record.cwd, directory.to_string_lossy());
+
         let file = (
             id.to_string(),
             "20261212-100000-test".to_string(),
@@ -454,6 +464,7 @@ mod tests {
             .is_err()
         );
         assert_eq!(std::fs::read_to_string(&uploaded).unwrap(), "first");
+
         let untouched = root.path().join("untouched");
         std::fs::write(&untouched, "somebody else's file").unwrap();
         let _ = remove(State(state.clone()), Path(bot_id.clone()))
@@ -483,6 +494,7 @@ mod tests {
             .lifecycle
             .new_bot_directory(&Uuid::now_v7().to_string())
             .unwrap();
+
         let input = serde_json::from_value(json!({"provider":"unknown"})).unwrap();
         let result = create(State(state.clone()), Json(input)).await;
         assert!(matches!(
@@ -522,6 +534,7 @@ mod tests {
                 t.insert_bot(&bot_id, "bot")
             })
             .unwrap();
+
         let result = remove(State(state.clone()), Path(bot_id.clone())).await;
         assert!(
             matches!(
@@ -556,6 +569,7 @@ mod tests {
             MockCodexResponse::ok("thread/delete", json!({})),
         ]);
         let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+
         let bot_id = Uuid::now_v7().to_string();
         let dir = state.lifecycle.new_bot_directory(&bot_id).unwrap();
         let mut row = ManagedTask::new("bot", RunBy::Codex, None, None, None);
@@ -570,6 +584,7 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+
         let issue = BotIssue {
             issue_id: "issue".into(),
             bot_id: bot_id.clone(),
@@ -622,6 +637,7 @@ mod tests {
                 }])
             })
             .unwrap();
+
         let schedule = BotSchedule {
             previous_schedule_id: None,
             issue_id: Some("issue".into()),
@@ -650,6 +666,7 @@ mod tests {
             .schedules()
             .record(&bot_id, &receipt)
             .unwrap();
+
         let result = remove(State(state.clone()), Path(bot_id.clone())).await;
         assert!(result.is_err());
         assert!(
@@ -790,6 +807,7 @@ mod tests {
                 t.insert_bot(&bot_id, "lost")
             })
             .unwrap();
+
         std::fs::remove_dir(&path).unwrap();
         let result = state.task_runtime.working_directory(&row).await;
         assert!(result.is_err());
@@ -831,6 +849,7 @@ mod tests {
 
         assert!(state.task_runtime.working_directory(&first).await.is_err());
         assert!(state.task_runtime.reserve_prompt("first").await.is_err());
+
         let file = (
             "first".into(),
             "20261212-100000-test".into(),
@@ -851,6 +870,7 @@ mod tests {
             })
         ));
         assert!(!second_dir.join(".caffold").exists());
+
         let note = state
             .task_runtime
             .execute_mcp_tool(
@@ -937,6 +957,7 @@ mod tests {
                 state.fs.logical_path_for_absolute(&dir).unwrap()
             )
         );
+
         let list = format!("/api/list?path={path}");
         assert_eq!(
             get(list.clone()).await.unwrap().status(),
@@ -1009,6 +1030,7 @@ mod tests {
             tasks.next().await,
             Some(TaskListLiveEvent::Snapshot(_))
         ));
+
         let id = Uuid::now_v7().to_string();
         let directory = state.lifecycle.new_bot_directory(&id).unwrap();
         let mut row = ManagedTask::new("thread", RunBy::Codex, None, None, None);
@@ -1047,6 +1069,7 @@ mod tests {
         state.task_list_events.remove_bot("thread");
         let deleted = bots.next().await.unwrap();
         assert_eq!(json!(deleted)["payload"], json!([]));
+
         state.task_list_events.refresh();
         assert!(matches!(
             tasks.next().await,
@@ -1154,6 +1177,7 @@ mod tests {
                 t.insert_bot(&second_id, "second")
             })
             .unwrap();
+
         assert!(state.lifecycle.bot_directory(&first_id, &second).is_err());
         assert!(state.lifecycle.bot_directory(&second_id, &first).is_err());
 
@@ -1182,6 +1206,7 @@ mod tests {
             })
         ));
         assert!(active_record(&state.task_store, "task").await.is_ok());
+
         let before = list(State(state.clone())).await.unwrap().0;
         assert_eq!(before[0].task_id, "second");
         let _ = reorder(
@@ -1219,6 +1244,7 @@ mod tests {
             result,
             Err(TaskStoreError::InvalidRow("managed_bots.task_id"))
         ));
+
         let row = ManagedTask::new("missing", RunBy::Codex, None, None, None);
         store.transaction(|t| t.insert_managed_task(&row)).unwrap();
         let result = store.read(bots::registered);
@@ -1238,6 +1264,7 @@ mod tests {
             None,
             None,
         );
+
         let result: Result<(), _> = store.transaction(|t| {
             t.insert_managed_task(&row)?;
             t.insert_bot(&bot_id, "bot")?;
@@ -1251,6 +1278,7 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+
         store
             .transaction(|t| {
                 t.insert_managed_task(&row)?;
@@ -1296,6 +1324,7 @@ mod tests {
             None,
         );
         assert_eq!(state.lifecycle.bot_directory(&bot_id, &row).unwrap(), dir);
+
         std::fs::remove_dir(&dir).unwrap();
         std::os::unix::fs::symlink(root.path(), &dir).unwrap();
         assert!(state.lifecycle.bot_directory(&bot_id, &row).is_err());

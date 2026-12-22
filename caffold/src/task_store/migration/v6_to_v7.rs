@@ -51,6 +51,7 @@ pub(super) fn migrate(path: &Path) -> Result<MigrationReport> {
             return Err(error);
         }
     };
+
     begin().execute(&mut glue)?;
     if let Err(error) = publish_replacement(&mut glue) {
         let _ = rollback().execute(&mut glue);
@@ -127,6 +128,7 @@ fn ordered_sections(
             .and_modify(|current| *current = (*current).max(recency))
             .or_insert(recency);
     }
+
     sections.sort_by(|left, right| {
         match (
             recency_by_section.get(&left.section_id),
@@ -140,6 +142,7 @@ fn ordered_sections(
         .then_with(|| left.logical_path.cmp(&right.logical_path))
         .then_with(|| left.section_id.cmp(&right.section_id))
     });
+
     sections
         .into_iter()
         .enumerate()
@@ -227,6 +230,7 @@ mod tests {
                 )
                 .execute(&mut glue)
                 .unwrap();
+
             let threads = [
                 ("older", "Older", Some(("section-older", 0)), false),
                 (
@@ -266,6 +270,7 @@ mod tests {
                 .execute(&mut glue)
                 .unwrap();
         }
+
         v5_to_v6::migrate(path).unwrap();
         let mut glue = Glue::new(RedbStorage::new(path).unwrap());
         for (thread_id, recency) in [("older", 1_000), ("older-fresh", 1_500), ("newer", 2_000)] {

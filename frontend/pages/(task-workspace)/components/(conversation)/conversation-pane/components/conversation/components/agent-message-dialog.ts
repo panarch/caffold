@@ -60,11 +60,13 @@ export class CaffoldAgentMessageDialog extends CaffoldElement {
     this.agentMessage = agentMessage;
     this.sender = null;
     this.openings += 1;
+
     this.performUpdate();
     this.content.value?.show();
     if (this.body.value) {
       this.body.value.scrollTop = 0;
     }
+
     const { sentByAgent } = agentMessage;
     if (sentByAgent.type !== "task-prompt" || "fromBotId" in sentByAgent) {
       return;
@@ -91,6 +93,7 @@ export class CaffoldAgentMessageDialog extends CaffoldElement {
   keyboardNavigationContexts() {
     const block = () =>
       this.headerBlock.value?.isConnected ? this.headerBlock.value : null;
+
     return (
       this.content.value?.keyboardNavigationContexts({
         actionHints: (pull) =>
@@ -130,6 +133,7 @@ export class CaffoldAgentMessageDialog extends CaffoldElement {
       const fromTaskId =
         "fromTaskId" in sentByAgent ? sentByAgent.fromTaskId : null;
       subheading = message(replyTo ? copy.taskReply : copy.taskRequest);
+
       const sender = this.sender?.taskId === fromTaskId ? this.sender : null;
       let senderValue: unknown = html`<code dir="ltr">${fromTaskId}</code>`;
       if (botId) {
@@ -150,6 +154,7 @@ export class CaffoldAgentMessageDialog extends CaffoldElement {
           href=${`/${sender.botId ? "bots" : "tasks"}/${encodeURIComponent(sender.botId ?? sender.taskId)}`}
         >${sender.displayName}</a>`;
       }
+
       details = html`<div data-agent-message-field="sending-task">
           <dt>${message(botId ? copy.sendingBot : copy.sendingTask)}</dt>
           <dd>${senderValue}</dd>
@@ -169,6 +174,7 @@ export class CaffoldAgentMessageDialog extends CaffoldElement {
     } else if (sentByAgent?.type === "schedule-prompt") {
       heading = message(copy.scheduledRequest);
       const { name, scheduledAt, attemptedAt, timeZone } = sentByAgent;
+
       const timestamp = (iso: string) => {
         try {
           return new Intl.DateTimeFormat(displayLocale(), {
@@ -185,6 +191,7 @@ export class CaffoldAgentMessageDialog extends CaffoldElement {
           return iso;
         }
       };
+
       details = html`<div data-agent-message-field="schedule">
           <dt>${message(copy.schedule)}</dt>
           <dd><bdi>${name}</bdi></dd>

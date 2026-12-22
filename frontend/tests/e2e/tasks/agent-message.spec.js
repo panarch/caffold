@@ -150,6 +150,7 @@ test("a message an agent sent is outlined and says so before its time", { tag: "
   const block = agentDialog.locator("caffold-code-block");
   await expect(block.locator(".code-block-label")).toHaveText("Plain text");
   await expect(block.locator("pre")).toHaveText(taskPrompt({ replyTo: repliedId }).header);
+
   await waitForDialogMotion(dialog);
   const frame = await dialog.evaluate((element) => {
     const card = element.querySelector(".content-dialog-card");
@@ -233,6 +234,7 @@ test("a message an agent sent reads as Markdown that stays inside its bubble", {
       const within = (rect, bounds) =>
         rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
       const bubble = (host) => host.shadowRoot.querySelector(".task-user-message-content");
+
       const body = agentHost.shadowRoot
         .querySelector("caffold-markdown")
         .shadowRoot.querySelector(".markdown-body");
@@ -241,6 +243,7 @@ test("a message an agent sent reads as Markdown that stays inside its bubble", {
       const path = [...body.querySelectorAll("code")].find((element) =>
         element.textContent.endsWith("_fixture.json"),
       );
+
       const host = box(agentHost);
       const outer = box(bubble(agentHost));
       const style = getComputedStyle(bubble(agentHost));
@@ -252,6 +255,7 @@ test("a message an agent sent reads as Markdown that stays inside its bubble", {
         const rect = box(element);
         return rect.left >= inner.left - 1 && rect.right <= inner.right + 1;
       };
+
       return {
         withinHost: within(outer, host),
         foldedWithinHost: within(box(bubble(foldedHost)), box(foldedHost)),
@@ -657,6 +661,7 @@ test("an acknowledged direct message and schedule fold under their header's labe
     "Sent by an agent",
     "Caffold scheduled prompt",
   ]);
+
   const rows = await page.locator(".task-acknowledged-turn").evaluateAll((rows) =>
     rows.map((row) => {
       const box = row.getBoundingClientRect();
@@ -746,6 +751,7 @@ test("the acknowledged row being read stays put as older history and a new turn 
         element.getBoundingClientRect().top -
         element.closest(".task-conversation-scroll").getBoundingClientRect().top,
     );
+
   await page.locator(".task-conversation-scroll").evaluate((scroller) => {
     scroller.scrollTop = -scroller.scrollHeight;
     scroller.dispatchEvent(new Event("scroll"));
@@ -901,6 +907,7 @@ function finishedTurn(turnId, anchorMs, messages, answer = "Done.") {
     position: { anchorMs: anchorMs + offset, index: 0 },
     observedMs: anchorMs + offset,
   });
+
   return [
     ...messages.map(({ type, ...payload }, index) =>
       event(payload.itemId, type, (index + 1) * 1_000, payload),
@@ -1002,6 +1009,7 @@ test("a message sent by a bot opens its public bot address", { tag: "@server-ste
   await openTask(page, finishedTurn("turn-1", now, [
     userMessage("request", "Check the version", { sentByAgent }),
   ]));
+
   await page.getByRole("button", { name: "Sent by an agent" }).click();
   const dialog = page.locator("caffold-agent-message-dialog");
   await expect(dialog).toContainText("Sending bot");

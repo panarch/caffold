@@ -63,6 +63,7 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
       this.running = snapshot;
     },
   });
+
   private readonly hints: ActionHints = new ActionHints(this, {
     clipRoots: () => [this, this.scrollport.value],
   });
@@ -112,6 +113,7 @@ export class CaffoldSettingsLanguageServersPage extends CaffoldElement {
     const total = running.running
       ? languageServerMemory(running.running.totalMemoryBytes)
       : "";
+
     return html`
       <div
         ${drawn(this.scrollport)}

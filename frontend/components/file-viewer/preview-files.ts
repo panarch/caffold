@@ -176,6 +176,7 @@ export class PreviewFiles {
       }
       return;
     }
+
     this.release(slot);
     const preview: PreviewFile = {
       slot,
@@ -197,6 +198,7 @@ export class PreviewFiles {
       return;
     }
     preview.phase = next;
+
     switch (move.event) {
       case PREVIEW_EVENT.RECHECK:
         if (previous === PREVIEW_PHASE.SHOWN) {
@@ -216,6 +218,7 @@ export class PreviewFiles {
           move.copy.keep(previous === PREVIEW_PHASE.RECHECKING);
           this.changed(preview.slot);
         }
+
         if (preview.recheckAfter && this.slots[preview.slot] === preview) {
           preview.recheckAfter = false;
           this.move(preview, { event: PREVIEW_EVENT.RECHECK });
@@ -237,8 +240,10 @@ export class PreviewFiles {
   private read(preview: PreviewFile) {
     const fetching = new AbortController();
     preview.fetching = fetching;
+
     const current = () =>
       this.slots[preview.slot] === preview && preview.fetching === fetching;
+
     void readCopy(preview, fetching.signal).then(
       (copy) => {
         if (current()) {

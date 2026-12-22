@@ -74,6 +74,7 @@ test("a completion after a return cannot make data from before it current", () =
   reading.markReturned();
   assert.equal(reading.succeed().accepted, false);
   assert.deepEqual(reading.state, facts.outdated);
+
   reading.start();
   reading.markReturned();
   assert.deepEqual(reading.state, facts.outdated);

@@ -35,6 +35,7 @@ test("one transition authority keeps Hint, selection, and active Scroll exclusiv
       null,
     );
     controller.applyTransition(KEYBOARD_NAVIGATION_EVENT.HINT_CANCELLED);
+
     controller.applyTransition(
       KEYBOARD_NAVIGATION_EVENT.SCROLL_SELECTION_STARTED,
     );
@@ -607,6 +608,7 @@ test("coordinator alone owns the document key listener and releases all inputs",
     assert.equal(controller.actionHints.connected, true);
     assert.equal(controller.workspace.listenerCount("compositionstart"), 1);
     assert.equal(window.listenerCount("caffold:settings-change"), 1);
+
     controller.disconnect();
     assert.equal(document.listenerCount(), 0);
     assert.equal(controller.workspace.listenerCount(), 0);
@@ -701,6 +703,7 @@ test("active repeated commands move only the bound scrollport and consume bounda
       availableAxes: ["vertical", "horizontal"],
     };
     controller.activeBindingIsCurrent = () => true;
+
     const repeated = keyEvent("j", { code: "KeyJ", repeat: true });
     controller.handleActiveKeydown(repeated);
     assert.equal(scrollport.scrollTop, 60);
@@ -856,6 +859,7 @@ test("active S retains a sole surface and does not escape a popover or blocked c
         context,
         surfaces: [{ id: "current" }],
       });
+
       const event = keyEvent("s", { code: "KeyS" });
       controller.handleKeydown(event);
       assert.equal(controller.activeSession, session);
@@ -883,6 +887,7 @@ test("active S normalizes letter and physical keys while rejecting repeats, modi
     controller.storedNode = KEYBOARD_NAVIGATION_NODE.SCROLL_ACTIVE;
     let reselected = 0;
     controller.reselectScroll = () => reselected += 1;
+
     for (const options of [
       { repeat: true }, { ctrlKey: true }, { altKey: true }, { metaKey: true },
       { isComposing: true },
@@ -891,10 +896,12 @@ test("active S normalizes letter and physical keys while rejecting repeats, modi
       controller.handleKeydown(event);
       assert.equal(event.prevented, false);
     }
+
     controller.compositionActive = true;
     controller.handleKeydown(keyEvent("s", { code: "KeyS" }));
     assert.equal(reselected, 0);
     controller.compositionActive = false;
+
     for (const key of ["s", "S", "ㄴ"]) {
       const event = keyEvent(key, { code: "KeyS" });
       controller.handleKeydown(event);
@@ -916,6 +923,7 @@ test("active S cancels a stale binding instead of selecting in a different conte
       context: { hud: { close() {} } },
     };
     controller.activeBindingIsCurrent = () => false;
+
     controller.handleKeydown(keyEvent("s", { code: "KeyS" }));
     assert.equal(controller.activeSession, null);
     assert.equal(controller.storedNode, null);
@@ -984,6 +992,7 @@ test("active F leaves no stored mode when the fresh context has no Hint target",
       context: { hud: { close() {} } },
     };
     controller.actionHints.prepareSnapshot = () => null;
+
     const active = keyEvent("f", { code: "KeyF" });
     controller.handleKeydown(active);
     assert.equal(controller.storedNode, null);
@@ -2044,9 +2053,11 @@ function keyEvent(key, options = {}) {
     isComposing: false,
     prevented: false,
     stopped: false,
+
     preventDefault() {
       this.prevented = true;
     },
+
     stopPropagation() {
       this.stopped = true;
     },
@@ -2092,6 +2103,7 @@ function installEventGlobals() {
     modal: null,
     modals: null,
     popover: null,
+
     querySelector(selector) {
       if (selector === "dialog:modal") {
         return this.modal;
@@ -2101,6 +2113,7 @@ function installEventGlobals() {
       }
       return null;
     },
+
     querySelectorAll(selector) {
       if (selector === "dialog:modal") {
         return this.modals ?? (this.modal ? [this.modal] : []);
@@ -2180,11 +2193,13 @@ function keyboardShortcutDialog({ onOpen = () => {} } = {}) {
   return element({
     openCalls: 0,
     closeCalls: 0,
+
     open() {
       this.openCalls += 1;
       onOpen();
       return true;
     },
+
     close() {
       this.closeCalls += 1;
       return true;

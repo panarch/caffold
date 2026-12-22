@@ -202,6 +202,7 @@ async fn serve_mcp<Bindings: McpBindings>(
         McpSessionAuthorization::DiscoveryOnly(reason) => Err(reason),
         McpSessionAuthorization::Task(task) => Ok(task),
     };
+
     let response = match request {
         McpRequest::Notification => return StatusCode::ACCEPTED.into_response(),
         McpRequest::Initialize { .. } => unreachable!("initialize returned above"),
@@ -432,6 +433,7 @@ mod tests {
             .commit_reattach(&binding, thread_id)
             .await
             .unwrap();
+
         let expired = request(
             host,
             Some(&binding),
@@ -445,6 +447,7 @@ mod tests {
         )
         .await;
         assert_eq!(expired.status(), StatusCode::NOT_FOUND);
+
         let session = session_header(&initialize_codex(host, &binding).await);
         let ready = request(
             host,
@@ -637,6 +640,7 @@ mod tests {
         )
         .await;
         assert_eq!(forged.status(), StatusCode::UNAUTHORIZED);
+
         let tools = response_json(
             request(
                 &host,
@@ -810,8 +814,8 @@ mod tests {
         let codex = HttpMcpHost::codex(origin, signer.clone());
         let grok = HttpMcpHost::grok(origin, signer.clone());
         let copilot = HttpMcpHost::copilot(origin, signer.clone());
-
         let muse = HttpMcpHost::muse(origin, signer);
+
         for (path, tools) in [
             (codex.path, codex.tools),
             (grok.path, grok.tools),
@@ -856,6 +860,7 @@ mod tests {
             .status(),
             StatusCode::UNAUTHORIZED
         );
+
         let initialized = request(&host, Some(&token), None, initialize).await;
         let session = session_header(&initialized);
         let response = response_json(initialized).await;
@@ -983,10 +988,12 @@ mod tests {
                 .await
             }
         };
+
         let response = send_discovery(binding.clone(), None).await;
         assert_eq!(response.status(), StatusCode::OK);
         assert!(!response.headers().contains_key(MCP_SESSION_ID_HEADER));
         assert_eq!(response_json(response).await["error"]["code"], -32601);
+
         for (key, session) in [
             (binding.clone(), Some("unsigned".into())),
             ("unknown".into(), None),
@@ -996,6 +1003,7 @@ mod tests {
                 StatusCode::UNAUTHORIZED
             );
         }
+
         let other = HttpMcpHost::antigravity("http://localhost", McpSessionSigner::memory());
         let other_binding = other.bindings.bind("antigravity-task");
         assert_eq!(
@@ -1014,6 +1022,7 @@ mod tests {
             .status(),
             StatusCode::UNAUTHORIZED
         );
+
         host.bindings.release(&binding);
         assert_eq!(
             send_discovery(binding, None).await.status(),
@@ -2037,6 +2046,7 @@ mod tests {
             serde_json::from_str(response["result"]["content"][0]["text"].as_str().unwrap())
                 .unwrap()
         };
+
         let created = call("create_note", json!({"name":"History","content":"first"})).await;
         let id = &created["noteId"];
         let updated = call(
@@ -2045,11 +2055,13 @@ mod tests {
         )
         .await;
         assert_eq!(updated["contentVersion"], 2);
+
         let listed = call("list_note_versions", json!({"noteId":id})).await;
         assert_eq!(listed["versions"][0]["contentVersion"], 2);
         assert_eq!(listed["versions"][1]["changedByTaskId"], "writer");
         let past = call("read_note_version", json!({"noteId":id,"contentVersion":1})).await;
         assert_eq!(past["content"], "first");
+
         let current = call("read_note", json!({"noteId":id})).await;
         let restored = call("update_note_content",json!({"noteId":id, "expectedContentVersion":current["contentVersion"],"content":past["content"]})).await;
         assert_eq!(restored["contentVersion"], 3);
@@ -2076,6 +2088,7 @@ mod tests {
         let host = memory_host("http://127.0.0.1:5177".into());
         host.attach_runtime(state.task_runtime);
         let session = bind_thread(&host, "caller").await;
+
         let listing = response_json(
             bound_request(
                 &host,
@@ -2117,12 +2130,14 @@ mod tests {
             "string"
         );
         assert!(schema.get("oneOf").is_none());
+
         let call = json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_sections","arguments":{}}});
         let result = response_json(bound_request(&host, &session, call).await).await;
         assert_eq!(result["result"]["isError"], false);
         let body: Value =
             serde_json::from_str(result["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
         assert_eq!(body, json!({"sections":[]}));
+
         state.task_store.archive("caller", 2).unwrap();
         let call = json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}});
         let result = response_json(bound_request(&host, &session, call).await).await;
@@ -2304,6 +2319,7 @@ mod tests {
                 .get("subscribedOnly")
                 .is_none()
         );
+
         for tool in [
             "list_closed_issues",
             "create_lists",
@@ -2448,6 +2464,7 @@ mod tests {
         host.bindings.bots.register("caller");
         host.attach_runtime(state.task_runtime);
         let session = bind_thread(&host, "caller").await;
+
         let list = json!({"jsonrpc":"2.0","id":1,"method":"tools/list"});
         let result = response_json(bound_request(&host, &session, list).await).await;
         let tools = result["result"]["tools"].as_array().unwrap();
@@ -2485,6 +2502,7 @@ mod tests {
                 "name": "[REQ] Review releases", "agentSettings": settings,
             })
         );
+
         let listed = call(3, "list_bots", json!({"query":"releases"}))
             .await
             .unwrap();
@@ -2595,6 +2613,7 @@ mod tests {
                 format!("Only bots can call {name}.")
             );
         }
+
         // get_task reads the caller's thread. Each board read lists threads to
         // describe the linked Task. Nothing starts a turn.
         let requests = client.mock_requests().await;
@@ -2730,6 +2749,7 @@ mod tests {
         ] {
             assert!(tools.iter().any(|row| row["name"] == name));
         }
+
         let labels = call(
             2,
             "create_labels",
@@ -2756,6 +2776,7 @@ mod tests {
         assert_eq!(board["labels"].as_array().unwrap().len(), 6);
         assert_eq!(board["edges"].as_array().unwrap().len(), 20);
         assert!(!board.to_string().contains("Private body"));
+
         let schedule = call(
             6,
             "create_schedule",
@@ -2775,6 +2796,7 @@ mod tests {
             json!({"links":[{"scheduleId":current,"issueId":id(1)}]}),
         )
         .await;
+
         call(9, "close_issues", json!({"issueIds":[id(1)]})).await;
         let detail = call(10, "get_issues", json!({"issueIds":[id(1),id(0)]})).await;
         assert_eq!(detail["issues"][0]["description"], "Private body");
@@ -2783,6 +2805,7 @@ mod tests {
         let snapshot = call(11, "get_board", json!({})).await;
         assert_eq!(snapshot["schedules"], json!([]));
         assert_eq!(snapshot["issues"].as_array().unwrap().len(), 14);
+
         let cleared = call(
             12,
             "replace_schedule",
@@ -2791,6 +2814,7 @@ mod tests {
         .await;
         assert_eq!(cleared["issueId"], Value::Null);
         assert_eq!(cleared["nextRunAt"], replacement["nextRunAt"]);
+
         let lists = call(
             13,
             "create_lists",
@@ -2835,6 +2859,7 @@ mod tests {
         assert_eq!(detail["issues"][0]["listPosition"], 0);
         assert!(detail["issues"][1]["listId"].is_null());
         assert!(detail["issues"][1]["row"].is_null());
+
         call(
             16,
             "update_board",
@@ -2996,6 +3021,7 @@ mod tests {
                 groups["boxes"]
             );
         }
+
         let edits = json!({
             "boxes":[{"boxId":inner,"parentBoxId":outer}],
             "lists":[{"listId":"queue","parentBoxId":inner},{"listId":"later","parentBoxId":inner}]
@@ -3039,6 +3065,7 @@ mod tests {
                 .unwrap()
                 .contains(&pair)
         );
+
         call(10, "update_board", json!({"removeEdges":[pair]})).await;
         assert_eq!(live.next().await.unwrap()["type"], "bot-board-invalidated");
         let mut again = Box::pin(source.bot_board("bot".into()));
@@ -3258,6 +3285,7 @@ mod tests {
             serde_json::from_str(response["result"]["content"][0]["text"].as_str().unwrap())
                 .unwrap()
         };
+
         let tasks = tools
             .iter()
             .find(|tool| tool["name"] == "list_tasks")
@@ -3270,6 +3298,7 @@ mod tests {
             let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
             assert_eq!(tool["inputSchema"], archive["inputSchema"]);
         }
+
         let subscribed = call(6, "subscribe_task", json!({"taskId":"worker"})).await;
         assert_eq!(subscribed, json!({"taskId":"worker","subscribed":true}));
 
@@ -3330,6 +3359,7 @@ mod tests {
         let host = memory_host("http://127.0.0.1:5177".into());
         host.attach_runtime(state.task_runtime);
         let session = bind_thread(&host, "caller").await;
+
         let call = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
             "name":"list_agent_options","arguments":{"sectionId":"project","provider":"codex","model":"sol"}
         }});
@@ -3349,6 +3379,7 @@ mod tests {
             .unwrap();
         assert_eq!(full["allowed"], false);
         assert!(full["unavailableReason"].is_string());
+
         let calls = client.mock_requests().await;
         let profiles = calls
             .iter()
@@ -3390,6 +3421,7 @@ mod tests {
             )
             .unwrap();
         store.archive(source, 2).unwrap();
+
         let projects = tempfile::tempdir().unwrap();
         let (claude, runner) = ClaudeClient::mock_writing_to(projects.path().to_path_buf());
         claude.write_test_transcript("/history-project", source, &format!("{}\n{}\n",
@@ -3409,6 +3441,7 @@ mod tests {
         runtime.install_test_client(1, codex.clone()).await;
         host.attach_runtime(runtime);
         let caller = bind_thread(&host, "receiver").await;
+
         let call = |arguments| json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"read_task_history","arguments":arguments}});
         let first = response_json(
             bound_request(&host, &caller, call(json!({"taskId":source,"limit":1}))).await,
@@ -3420,6 +3453,7 @@ mod tests {
         assert_eq!(first["source"]["provider"], "claude");
         assert_eq!(first["turns"][0]["items"][0]["text"], "Original decision");
         assert_eq!(first["turns"][0]["partial"], true);
+
         let older = response_json(
             bound_request(
                 &host,
@@ -3434,6 +3468,7 @@ mod tests {
             serde_json::from_str(older["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
         assert_eq!(older["turns"][0]["items"][0]["text"], "Original goal");
         assert!(older["nextCursor"].is_null());
+
         for bad in [
             json!({"taskId":"unmanaged"}),
             json!({"taskId":source,"limit":0}),
@@ -3898,6 +3933,7 @@ mod tests {
                 "start",
             ],
         );
+
         let (state, leader, _memory, host) = task_state_with_grok(
             RootedFs::new(root.path()).unwrap(),
             CodexThreadClient::mock(Vec::new()),
@@ -3989,6 +4025,7 @@ mod tests {
             .worktree_for_task(&thread_id)
             .unwrap()
             .expect("the Task owns a worktree now");
+
         // Nothing is running, so the move follows at once: the session is
         // forked into the worktree, the Task re-bound to the copy, and the
         // source closed.
@@ -4154,6 +4191,7 @@ mod tests {
             let router = Router::new().route("/v1/responses", responses);
             axum::serve(listener, router).await.unwrap();
         });
+
         let home = tempfile::tempdir()?;
         fs::write(
             home.path().join("config.toml"),
@@ -4172,6 +4210,7 @@ supports_websockets = false
         let installation = inspect_codex_installation()
             .await
             .map_err(|error| anyhow::anyhow!(error.diagnostic_message))?;
+
         let project = tempfile::tempdir()?;
         let cwd = project.path().to_str().unwrap();
         let keys = home.path().join("mcp");
@@ -4185,6 +4224,7 @@ supports_websockets = false
             host.bindings(),
         )
         .await?;
+
         let started = first
             .start_thread(cwd, None, NORMAL_SERVICE_TIER_ID)
             .await?;
@@ -4223,6 +4263,7 @@ supports_websockets = false
             .unwrap();
         replacement.attach_runtime(state.task_runtime.clone());
         state.task_runtime.spawn_test_bridge(client.clone(), 1);
+
         let sessions = &state.task_sessions;
         let driver = client.driver();
         sessions.recover_loaded_thread(&driver, 1, id).await?;
@@ -4242,6 +4283,7 @@ supports_websockets = false
         let _request = sessions.reserve_request(id).await;
         let next = sessions.prepare_prompt(&driver, 1, id).await?;
         assert!(matches!(next, PromptTarget::Start { .. }));
+
         let mut events = client.subscribe();
         client
             .start_turn(id, cwd, "After", &[], CodexTurnOptions::default())
@@ -4292,6 +4334,7 @@ supports_websockets = false
         )
         .await
         .unwrap();
+
         let store = TaskStore::memory().unwrap();
         let (runtime_shutdown, _) = broadcast::channel(1);
         let runtime = TaskRuntime::for_tests(
@@ -4311,6 +4354,7 @@ supports_websockets = false
                 .await
                 .unwrap();
         runtime.install_test_client(1, client.clone()).await;
+
         let mut thread_id = None;
         let result: Result<()> = async {
             let started = client.start_thread(cwd.to_str().unwrap(), None, NORMAL_SERVICE_TIER_ID).await?;
@@ -4322,12 +4366,14 @@ supports_websockets = false
             let note_id = answer["noteId"].as_str().context("created Note id")?;
             let note = store.read(|tables| tables.note(note_id))?.context("stored Note")?;
             ensure!(note.content == "\u{feff}# File\r\n");
+
             std::fs::write(root.path().join("result.md"), "# Changed\n")?;
             let updated = client.call_mcp_tool_for_test(&started.thread_id, "update_note_content", json!({"noteId": note_id, "contentPath": root.path().join("result.md"), "expectedContentVersion": 1})).await?;
             ensure!(updated["isError"] != true, "{updated}");
             let stale = client.call_mcp_tool_for_test(&started.thread_id, "update_note_content", json!({"noteId": note_id, "contentPath": root.path().join("result.md"), "expectedContentVersion": 1})).await?;
             ensure!(stale["isError"] == true, "{stale}");
             ensure!(store.read(|tables| tables.note(note_id))?.context("updated Note")?.content_version == 2);
+
             let listed = client.call_mcp_tool_for_test(&started.thread_id, "list_note_versions", json!({"noteId": note_id})).await?;
             let list: Value = serde_json::from_str(listed["content"][0]["text"].as_str().context("version list")?)?;
             ensure!(list["versions"][0]["contentVersion"] == 2 && list["versions"][1]["contentVersion"] == 1);
@@ -4336,6 +4382,7 @@ supports_websockets = false
             ensure!(version["content"] == "\u{feff}# File\r\n");
             Ok(())
         }.await;
+
         let cleanup = match thread_id {
             Some(thread_id) => client.delete_thread(&thread_id).await,
             None => Ok(()),
@@ -4638,6 +4685,7 @@ supports_websockets = false
         let installation = inspect_codex_installation()
             .await
             .expect("inspect Codex for isolated runtime-restart test");
+
         let store = TaskStore::memory().unwrap();
         let (runtime_shutdown, _) = broadcast::channel(1);
         let runtime = TaskRuntime::for_tests(
@@ -4733,6 +4781,7 @@ supports_websockets = false
                 .resume_thread_with_page(&thread_id, false, NORMAL_SERVICE_TIER_ID)
                 .await
                 .context("resume MCP thread after isolated app-server restart")?;
+
             let called = replacement
                 .call_mcp_tool_for_test(
                     &thread_id,

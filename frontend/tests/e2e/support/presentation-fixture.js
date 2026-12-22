@@ -14,6 +14,7 @@ export async function presentationDeck(build) {
   const zip = await JSZip.loadAsync(
     await presentation.write({ outputType: "nodebuffer" }),
   );
+
   for (const path of Object.keys(zip.files)) {
     const slide = path.match(/^ppt\/slides\/(slide\d+\.xml)$/)?.[1];
     if (!slide) {

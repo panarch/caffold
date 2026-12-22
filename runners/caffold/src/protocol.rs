@@ -426,6 +426,7 @@ impl Request {
             incarnation: None,
             checkpoint: None,
         };
+
         match self {
             Self::DaemonStatus => blank(Method::DaemonStatus),
             Self::DaemonStop => blank(Method::DaemonStop),
@@ -533,6 +534,7 @@ impl Event {
             incarnation: None,
             seq: None,
         };
+
         match self {
             Self::Frame { session, frame } => WireEvent {
                 frame: Some(frame),
@@ -724,6 +726,7 @@ mod tests {
             },
             frame: RawValue::from_string(AWKWARD_FRAME.to_string()).unwrap(),
         };
+
         let bytes = serde_json::to_vec(&request.into_wire(1)).unwrap();
         let decoded = Request::from_wire(serde_json::from_slice(&bytes).unwrap()).unwrap();
         let Request::SessionSendRecovery {
@@ -732,6 +735,7 @@ mod tests {
         else {
             panic!("recovery send")
         };
+
         assert_eq!(frame.get(), AWKWARD_FRAME);
         assert_eq!(checkpoint.state, state);
         assert_eq!(checkpoint.through, 7);
@@ -748,6 +752,7 @@ mod tests {
             let wire = serde_json::from_str(&line).unwrap();
             assert!(Request::from_wire(wire).unwrap_err().contains("checkpoint"));
         }
+
         let wire = serde_json::from_str(r#"{"id":1,"m":"session_attach_recovery","session":"s"}"#)
             .unwrap();
         assert!(

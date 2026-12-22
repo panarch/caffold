@@ -47,6 +47,7 @@ test("finds nothing for a missing node", () => {
 function node(parentNode) {
   return {
     parentNode,
+
     contains(other) {
       for (let current = other; current; current = current.parentNode) {
         if (current === this) {
@@ -55,6 +56,7 @@ function node(parentNode) {
       }
       return false;
     },
+
     getRootNode() {
       let current = this;
       while (current.parentNode) {

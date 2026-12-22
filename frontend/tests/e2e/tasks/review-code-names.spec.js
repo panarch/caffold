@@ -339,6 +339,7 @@ test("Find references lists the places in the navigator's place until closed", {
     await taskReview.locator("caffold-split-view .split-view-strip").click();
     await expect(places).toBeVisible();
   }
+
   // Close is an X.
   const close = places.getByRole("button", { name: "Close references" });
   await expect(close.locator("svg")).toHaveCount(1);
@@ -367,6 +368,7 @@ test("Find references lists the places in the navigator's place until closed", {
   });
   await close.click();
   await expect(places).toBeHidden();
+
   // Its drawn square stood where the navigator's own control stands, in a
   // header as tall as the navigator's.
   const navigatorControl = await taskReview.evaluate((review) => {

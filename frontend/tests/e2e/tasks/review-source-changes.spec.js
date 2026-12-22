@@ -259,6 +259,7 @@ function readMarkLook(viewer) {
       root.querySelector(`.code-row[data-line-number="${line}"] .line-number`);
     const cell = (line, part = ".line-number") =>
       getComputedStyle(root.querySelector(`.code-row[data-line-number="${line}"] ${part}`));
+
     const rule = (line, pseudo, boundary) => {
       const box = number(line).getBoundingClientRect();
       const style = getComputedStyle(number(line), pseudo);
@@ -271,6 +272,7 @@ function readMarkLook(viewer) {
         boundary: boundary(box),
       };
     };
+
     const token = (name, property = "color") => {
       const probe = document.createElement("span");
       probe.style[property] = `var(${name})`;
@@ -279,6 +281,7 @@ function readMarkLook(viewer) {
       probe.remove();
       return value;
     };
+
     return {
       added: {
         background: cell(2).backgroundColor,
@@ -321,6 +324,7 @@ async function readLeftEdge(page, position) {
       scroller.scrollLeft = position === "start" ? 0 : scroller.scrollWidth;
     }
     await new Promise(requestAnimationFrame);
+
     const token = (root, name) => {
       const probe = document.createElement("span");
       probe.style.backgroundColor = `var(${name})`;
@@ -333,11 +337,13 @@ async function readLeftEdge(page, position) {
       const left = root.querySelector(".code-lines").getBoundingClientRect().left;
       const row = (line) =>
         root.querySelector(`.code-row[data-line-number="${line}"]`).getBoundingClientRect();
+
       // A 2px rule drawn on whole pixels covers the pixel on each side of
       // its center. Above line 1 no row is there to reach into, so that rule
       // lies whole inside it, 1px lower.
       const across = (center) =>
         [-1, 0].map((step) => [left + 5, Math.round(center) + step]);
+
       const number = root
         .querySelector('.code-row[data-line-number="2"] .line-number')
         .getBoundingClientRect();
@@ -371,6 +377,7 @@ async function readLeftEdge(page, position) {
       const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
       const context = canvas.getContext("2d");
       context.drawImage(bitmap, 0, 0);
+
       const color = ([x, y]) =>
         [...context.getImageData(Math.floor(x), Math.floor(y), 1, 1).data.slice(0, 3)];
       const near = (pixel, token) =>
@@ -379,6 +386,7 @@ async function readLeftEdge(page, position) {
         Object.keys(tokens).find((name) => near(color(point), tokens[name])) ?? `${color(point)}`;
       const ruled = (points, tokens) =>
         points.every((point) => near(color(point), tokens.removedRule));
+
       return viewers.map(({ resting, added, plain, between, first, last, tokens }) => ({
         resting: resting && named(resting, tokens),
         added: named(added, tokens),

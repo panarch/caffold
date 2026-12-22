@@ -97,6 +97,7 @@ async fn connect_proxy_with_timeout(
     let stderr = child.stderr.take().ok_or_else(|| {
         CodexThreadError::Protocol("failed to open Codex app-server proxy stderr".to_string())
     })?;
+
     let stream = ProxyStream { reader, writer };
     let (socket, response) = timeout(
         handshake_timeout,

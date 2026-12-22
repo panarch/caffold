@@ -79,6 +79,7 @@ mod tests {
     async fn native_account_observation_does_not_start_or_control_authentication() {
         let owner = Authentication::default();
         assert!(owner.status().await.verified.is_none());
+
         owner
             .observe(Verified::from_result(
                 true,
@@ -88,8 +89,10 @@ mod tests {
         let state = owner.status().await.verified.unwrap();
         assert!(state.authenticated);
         assert_eq!(state.tier.unwrap().id, "pro");
+
         owner.require_sign_in().await;
         assert!(!owner.status().await.verified.unwrap().authenticated);
+
         owner
             .observe(Verified {
                 authenticated: true,

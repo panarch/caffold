@@ -105,6 +105,7 @@ export class CaffoldDetailHeader extends CaffoldElement {
       snapshot?.repositoryAvailable ||
       section?.repository ||
       (task?.listedRepository && !task.summary.canonicalTaskAvailable);
+
     return html`
       <header
         class="detail-layout-summary task-detail-summary"

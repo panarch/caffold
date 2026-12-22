@@ -102,6 +102,7 @@ async fn mcp_diagnostics(State(state): State<TaskState>) -> Json<CodexMcpDiagnos
             ));
         }
     };
+
     let task_store = state.task_store.clone();
     let managed_thread_ids = match tokio::task::spawn_blocking(move || {
         managed_codex_thread_ids(&task_store, loaded_thread_ids)
@@ -301,6 +302,7 @@ mod tests {
         )
         .await;
         state.task_runtime.hold_codex_readiness_for_tests().await;
+
         let response = super::super::router(state)
             .oneshot(
                 Request::get("/api/codex/status")

@@ -126,6 +126,7 @@ test("lays out this browser's choices, the presets, and the uploads with their s
     "Available to download · 344 KB on this host",
     "Uploaded · 198 KB",
   ]);
+
   // Each section says what it holds and what Caffold decides for it, just under its heading.
   const guides = fonts.locator(".settings-fonts-guide");
   await expect(guides).toHaveText([
@@ -141,6 +142,7 @@ test("lays out this browser's choices, the presets, and the uploads with their s
       elements.map((guide) => Math.round(guide.getBoundingClientRect().top - guide.previousElementSibling.getBoundingClientRect().bottom)),
     ),
   ).toEqual([4, 4, 4]);
+
   const presetRows = fonts.locator("li[data-preset]");
   await expect(presetRows.locator(".settings-fonts-copy")).toHaveText([
     /Inter\s*Interface · Downloaded · 344 KB/,
@@ -447,12 +449,14 @@ test("keeps row buttons beside their text and puts a font choice under its label
     const box = (node) => node.getBoundingClientRect();
     const below = (text, control) => box(control).top >= box(text).bottom - 1;
     const alignedLeft = (text, control) => Math.abs(box(control).left - box(text).left) <= 1;
+
     const beside = (row) =>
       [...row.querySelectorAll("button")].every(
         (button) =>
           box(button).left >= box(row.querySelector(".settings-fonts-copy")).right &&
           Math.abs(box(button).right - box(row).right) <= 1,
       );
+
     const choice = root.querySelector('[data-typeface-role="code"] .settings-fonts-choice');
     const notice = root.querySelector('[data-typeface-role="code"] .settings-fonts-notice');
     const [single, double] = root.querySelectorAll("li[data-upload]");

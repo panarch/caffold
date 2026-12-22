@@ -133,6 +133,7 @@ test("loads once active and ignores a load that finishes after deactivation", as
     message: "",
     keywordsMessage: "",
   });
+
   lifecycle.deactivate();
   firstLoad.resolve(settings());
   await settle();
@@ -220,6 +221,7 @@ test("a failed poll keeps polling until the server answers again", async () => {
   scheduled.shift()();
   await settle();
   assert.equal(snapshots.at(-1).fresh, true);
+
   lifecycle.deactivate();
   assert.equal(scheduled.length, 1);
   scheduled.shift()();
@@ -355,6 +357,7 @@ test("refuses a second change while one is in flight and ignores it after deacti
   await settle();
   const storing = lifecycle.storeKey("openai", "sk-test");
   assert.equal(await lifecycle.removeKey("gemini"), false);
+
   lifecycle.deactivate();
   pending.resolve(settings({ openai: { keyConfigured: true } }));
 

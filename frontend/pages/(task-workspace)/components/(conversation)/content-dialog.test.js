@@ -26,10 +26,12 @@ beforeEach(() => {
   timers = [];
   globalThis.window = {
     matchMedia: () => ({ matches: reducedMotion }),
+
     setTimeout(run) {
       timers.push(run);
       return timers.length;
     },
+
     clearTimeout() {},
     addEventListener() {},
     removeEventListener() {},
@@ -87,6 +89,7 @@ test("waits for its own motion, not its backdrop's", () => {
   dialog.close();
   dialog.motionEnded({ target: native, pseudoElement: "::backdrop" });
   assert.equal(native.open, true);
+
   dialog.motionEnded({ target: native, pseudoElement: "" });
   assert.equal(native.open, false);
 });
@@ -120,6 +123,7 @@ test("a request to close, from Escape or a press outside, leaves through the sam
   assert.equal(prevented, true);
   assert.equal(native.open, true);
   assert.equal(native.attributes.has("data-leaving"), true);
+
   dialog.motionEnded({ target: native });
   assert.equal(native.open, false);
 });
@@ -186,17 +190,21 @@ function nativeDialog({ open = false } = {}) {
     shown: 0,
     closedWith: [],
     attributes: new Set(),
+
     showModal() {
       this.shown += 1;
       this.open = true;
     },
+
     close(value) {
       this.closedWith.push(value);
       this.open = false;
     },
+
     setAttribute(name) {
       this.attributes.add(name);
     },
+
     removeAttribute(name) {
       this.attributes.delete(name);
     },
@@ -211,10 +219,13 @@ function contentDialog(native, values = {}) {
     leaving: null,
     dialog: { value: native },
     events,
+
     performUpdate() {},
+
     dispatchEvent(event) {
       events.push(event.type);
     },
+
     ...values,
   });
 }

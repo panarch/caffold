@@ -69,6 +69,7 @@ export class CaffoldSettingsNameAndIconPage extends CaffoldElement {
       this.snapshot = snapshot;
     },
   });
+
   private readonly hints: ActionHints = new ActionHints(this, {
     clipRoots: () => [this, this.scrollport.value],
   });
@@ -100,6 +101,7 @@ export class CaffoldSettingsNameAndIconPage extends CaffoldElement {
     const typed = name.trim();
     const changed =
       this.draft !== null && typed !== "" && typed !== settings?.name;
+
     return html`
       <div
         ${drawn(this.scrollport)}

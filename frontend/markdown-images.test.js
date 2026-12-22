@@ -44,6 +44,7 @@ test("cancels only the removed picture and ignores its late observation", () => 
   owner.slots.set(stale, { fetching, objectUrl: "" });
   const retained = {};
   owner.slots.set(retained, null);
+
   owner.watch({
     isConnected: true,
     contains: (node) => node === retained,
@@ -51,8 +52,10 @@ test("cancels only the removed picture and ignores its late observation", () => 
   });
   assert.equal(fetching.signal.aborted, true);
   assert.deepEqual([...owner.slots.keys()], [retained]);
+
   owner.fetchNearbyImages([{ target: stale, isIntersecting: true }]);
   assert.equal(owner.slots.has(stale), false);
+
   owner.releaseAll();
   assert.equal(owner.slots.size, 0);
 });

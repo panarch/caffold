@@ -65,6 +65,7 @@ export class CaffoldSettingsNavigatorItem extends CaffoldElement {
     const hint = update
       ? entry.label
       : label || message(copy.open, { section: entry.label });
+
     const mark = entry.brand
       ? html`<img
           class="settings-navigator-item-brand"
@@ -76,6 +77,7 @@ export class CaffoldSettingsNavigatorItem extends CaffoldElement {
           "",
           "settings-navigator-item-icon",
         )}</span>`;
+
     return html`
       <button
         ${this.hints.button({

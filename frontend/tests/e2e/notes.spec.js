@@ -120,6 +120,7 @@ async function stubNotes(page, {
       body: JSON.stringify(treeLevel(typeof tree === "function" ? tree() : tree, directoryId)),
     });
   });
+
   await page.route(/\/api\/notes\/[^/?]+(?:\?|$)/, async (route) => {
     const noteId = decodeURIComponent(new URL(route.request().url()).pathname.split("/").pop());
     if (holdNote?.noteId === noteId) {
@@ -182,6 +183,7 @@ test("Note details hides the changed-in row when the creating Task also made the
     info.style.cssText = "position: fixed; top: 80px; right: 1rem;";
     document.body.append(info);
   });
+
   const info = page.locator("#visibility-note-info");
   for (const id of ["inbox", "storage", "inbox"]) {
     await info.evaluate((element, value) => { element.note = value; }, NOTES[id]);
@@ -207,6 +209,7 @@ test("Note details keeps a wrapped directory line's icon on its first line", { t
     info.style.cssText = "position: fixed; top: 80px; right: 1rem;";
     document.body.append(info);
   });
+
   const info = page.locator("#wrapped-note-info");
   await info.evaluate((element, value) => { element.note = value; }, {
     ...NOTES.history,
@@ -219,6 +222,7 @@ test("Note details keeps a wrapped directory line's icon on its first line", { t
   await info.getByRole("button", { name: "Note details" }).click();
   const location = info.locator(".notes-info-location");
   await expect(location).toBeVisible();
+
   const layout = await location.evaluate((line) => {
     const words = line.querySelector(":scope > span:not(.sr-only)");
     const range = document.createRange();
@@ -241,6 +245,7 @@ test("Note details keeps compact paint, touch targets and native keyboard disclo
   const popover = primaryDocument(page).locator(".notes-info-popover");
   await expect(button).toBeVisible();
   const settingsModule = await importPageModule(page, "/assets/settings.js");
+
   for (const scale of [90, 120]) {
     await settingsModule.evaluate((settings, value) => {
       settings.setAppearanceRangeSetting("interfaceScalePercent", value);
@@ -263,11 +268,13 @@ test("Note details keeps compact paint, touch targets and native keyboard disclo
     expect(metrics.visual).toBeCloseTo(metrics.expectedVisual, 1);
     expect(metrics.border).toBe("1px");
   }
+
   await page.mouse.move(0, 0);
   const idle = await button.evaluate((element) => getComputedStyle(element, "::before").backgroundColor);
   await button.focus();
   await expect(button).toBeFocused();
   expect(await button.evaluate((element) => getComputedStyle(element, "::before").backgroundColor)).not.toBe(idle);
+
   await button.press("Enter");
   await expect(popover).toBeVisible();
   await page.keyboard.press("Escape");
@@ -344,6 +351,7 @@ test("the tree opens one directory at a time, directories first, beside the open
     .toEqual([new Date(2_000).toISOString(), new Date(1_000).toISOString()]);
   const writerLink = details.getByRole("link", { name: "Write storage notes" });
   await expect(writerLink).toHaveAttribute("href", "/tasks/task-writer");
+
   await page.mouse.move(0, 0);
   await writerLink.evaluate((element) => element.blur());
   const resting = await focusLook(writerLink);
@@ -356,6 +364,7 @@ test("the tree opens one directory at a time, directories first, beside the open
   const focused = await focusLook(writerLink);
   expect(focused).not.toEqual(resting);
   expect(hovered).toEqual(await pointerHovers(page) ? focused : resting);
+
   await expect(details.locator("dl > div:not([hidden]) > dd").last()).toHaveText("a deleted task");
   await captureReviewScreenshot(page, testInfo, "notes-open-note");
   await detailsButton.click();
@@ -367,6 +376,7 @@ test("the tree opens one directory at a time, directories first, beside the open
   const title = notesTitle(page);
   await expect(title).toHaveText(LONG_NOTE_NAME);
   await expect(title).toHaveAttribute("title", LONG_NOTE_NAME);
+
   const bottom = (locator) => locator.evaluate((element) => element.getBoundingClientRect().bottom);
   const headers = {
     navigator: await bottom(notesNavigator(page).locator(".notes-navigator-header")),
@@ -388,6 +398,7 @@ test("joins Arabic Notes tree guides to their folders beside an open Note", { ta
   const entry = treeEntry(page, LONG_NOTE_NAME);
   await expect(folder).toHaveAttribute("aria-expanded", "true");
   await expect(entry).toHaveAttribute("aria-current", "true");
+
   const folderIcon = await folder.locator(".file-tree-icon").boundingBox();
   const noteIcon = await entry.locator(".file-tree-icon").boundingBox();
   const branch = await entry.locator(".file-tree-guides").evaluate((element) => {
@@ -509,6 +520,7 @@ test("Note details copies the Note's path and its Markdown, shows how each copy 
   await expect(copyMarkdown.locator(CHECK_ICON)).toHaveCount(1);
   await expect.poll(clipboardText).toBe("# Storage\n\nKeep **one** current copy.\n");
   await page.clock.fastForward(1_800);
+
   await page.evaluate(() => {
     navigator.clipboard.writeText = () => Promise.reject(new Error("denied"));
   });
@@ -618,10 +630,12 @@ test("Note details draws its popover, name, folder line, facts, and actions as T
       style.maxHeight,
     ];
   });
+
   const typeLook = (node) => node.evaluate((element) => {
     const style = getComputedStyle(element);
     return [style.fontSize, style.fontWeight, style.lineHeight];
   });
+
   // Where a line's icon sits in the popover, and how tall its line is.
   const lineLook = async (icon, line, popover) => icon.evaluate((element, [lineElement, popoverElement]) => {
     const box = element.getBoundingClientRect();
@@ -632,6 +646,7 @@ test("Note details draws its popover, name, folder line, facts, and actions as T
       Math.round(lineElement.getBoundingClientRect().height),
     ];
   }, [await line.elementHandle(), await popover.elementHandle()]);
+
   // A row's reach past the popover's content, its type, and where its icon,
   // label, and description sit in it.
   const rowLook = async (row, popover) => row.evaluate((element, popoverElement) => {
@@ -887,6 +902,7 @@ test("stands a phone's Notes on the edge line, with this host's meerkat over the
 }) => {
   await stubNotes(page);
   const box = (locator) => locator.evaluate((element) => element.getBoundingClientRect().toJSON());
+
   const textLeft = (locator) =>
     locator.evaluate((element) => {
       const range = document.createRange();
@@ -950,6 +966,7 @@ test("a phone shows the tree, then one Note, and Back returns to the tree", { ta
   expect(noteNavigationBox).toEqual(treeNavigationBox);
   const detailBox = await detailPane.boundingBox();
   expect(detailBox.y + detailBox.height).toBeCloseTo(noteNavigationBox.y, 1);
+
   // Back draws its icon alone, as Note details does.
   const squares = await Promise.all(
     ["Back to notes", "Note details"].map((name) =>
@@ -1023,6 +1040,7 @@ test("a phone spreads Note details across the screen under its Info button, as T
     noteDetails,
     workspace.getByRole("button", { name: "Note details" }),
   );
+
   // A phone keeps each Note detail's value beside its name, on its first line.
   const valueBesideName = await noteDetails.evaluate((element) => {
     const name = element.querySelector("dt").getBoundingClientRect();
@@ -1087,6 +1105,7 @@ test("choosing the Notes tab again over an open Note returns to the tree on a ph
       ],
     },
   });
+
   await page.goto("/notes");
   await treeEntry(page, "Inbox").click();
   await expect(page).toHaveURL(/\/notes\/inbox$/);
@@ -1250,6 +1269,7 @@ test("a Note's images stay their descriptions", { tag: "@server-steady" }, async
       }),
     },
   });
+
   await page.goto("/notes/inbox");
   const preview = primaryDocument(page).locator("caffold-markdown-preview");
   await expect(preview.locator(".markdown-preview-image-placeholder")).toHaveText([
@@ -1293,6 +1313,7 @@ test("an answer for a Note that was left never replaces the Note picked after it
   const lateAnswer = new Promise((resolve) => {
     answered = resolve;
   });
+
   await stubNotes(page, { holdNote });
   const heldRequest = page.waitForRequest(/\/api\/notes\/storage(?:\?|$)/);
   await page.goto("/notes/storage");
@@ -1377,6 +1398,7 @@ test("side-by-side selection replaces either pane, cancels, and closes to the co
   const secondary = documentPane(page, "secondary");
   const listTitle = notesNavigator(page).locator(".notes-navigator-title");
   await expect(listTitle).toHaveText("Notes");
+
   await primary.getByRole("button", { name: "View side by side" }).click();
   await expect(primary).toBeVisible();
   await expect(treeEntry(page, "Storage decision")).toBeDisabled();
@@ -1388,10 +1410,12 @@ test("side-by-side selection replaces either pane, cancels, and closes to the co
   ).toBeVisible();
   await notesNavigator(page).getByRole("button", { name: "Cancel note selection" }).click();
   await expect(primary.getByRole("button", { name: "View side by side" })).toBeFocused();
+
   await primary.getByRole("button", { name: "View side by side" }).click();
   await treeEntry(page, "Inbox").click();
   await expect(page).toHaveURL(/\/notes\/storage\?beside=inbox$/);
   await expect(secondary.locator("caffold-markdown-preview h1")).toHaveText("Inbox");
+
   // A pair names each Note on its picker, inside a title row that clips.
   const picker = primary.getByRole("button", { name: /choose another note/ });
   await page.mouse.move(0, 0);
@@ -1406,6 +1430,7 @@ test("side-by-side selection replaces either pane, cancels, and closes to the co
   const focused = await focusLook(picker, "span");
   expect(focused).not.toEqual(resting);
   expect(hovered).toEqual(await pointerHovers(page) ? focused : resting);
+
   await primary.getByRole("button", { name: /choose another note/ }).click();
   await expect(treeEntry(page, "Inbox")).toBeDisabled();
   await secondary.getByRole("button", { name: "Close side by side" }).click();
@@ -1419,6 +1444,7 @@ test("side-by-side selection replaces either pane, cancels, and closes to the co
   await treeEntry(page, "Blank").click();
   await expect(page).toHaveURL(/\/notes\/blank\?beside=inbox$/);
   await expect(primary.locator(".notes-workspace-message")).toHaveText("This note is empty.");
+
   await secondary.getByRole("button", { name: /choose another note/ }).click();
   await notesNavigator(page).getByRole("button", { name: "Cancel note selection" }).press("Escape");
   await expect(secondary.getByRole("button", { name: /choose another note/ })).toBeFocused();
@@ -1469,6 +1495,7 @@ test("a pair uses two equal columns across foldable widths and retains the route
   await page.goto("/notes/history?beside=inbox");
   const primary = documentPane(page, "primary");
   const secondary = documentPane(page, "secondary");
+
   for (const width of [641, 736, 899, 900, 933, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     await expect(primary).toBeVisible();
@@ -1483,12 +1510,14 @@ test("a pair uses two equal columns across foldable widths and retains the route
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
   await captureReviewScreenshot(page, testInfo, "notes-side-by-side");
+
   await primary.getByRole("button", { name: /choose another note/ }).click();
   await page.setViewportSize({ width: 640, height: 800 });
   await expect(primary).toBeVisible();
   await expect(secondary).toBeHidden();
   await expect(notesNavigator(page)).toBeHidden();
   await expect(page).toHaveURL(/\/notes\/history\?beside=inbox$/);
+
   await page.setViewportSize({ width: 736, height: 800 });
   await expect(notesNavigator(page)).toBeVisible();
   await expect(primary).toBeHidden();
@@ -1504,15 +1533,18 @@ test("the primary preview retains its reading position through placement, picker
   const secondary = documentPane(page, "secondary");
   const preview = primary.locator("caffold-markdown-preview");
   await expect(preview.locator("h1")).toHaveText("Storage");
+
   await preview.evaluate((element) => { element.scrollTop = 250; element.dataset.retained = "yes"; });
   await primary.getByRole("button", { name: "View side by side" }).click();
   await expect.poll(() => preview.evaluate((element) => element.scrollTop)).toBe(250);
+
   await treeEntry(page, "Inbox").click();
   await expect(secondary.locator("caffold-markdown-preview h1")).toHaveText("Inbox");
   await secondary.locator("caffold-markdown-preview").evaluate((element) => { element.scrollTop = 180; });
   await primary.getByRole("button", { name: /choose another note/ }).click();
   await notesNavigator(page).getByRole("button", { name: "Cancel note selection" }).click();
   await expect.poll(() => preview.evaluate((element) => element.scrollTop)).toBe(250);
+
   const tabs = page.locator("caffold-task-workspace-navigation");
   await tabs.getByRole("button", { name: "Notes", exact: true }).click();
   await tabs.locator('button[data-workspace-mode="settings"]').click();
@@ -1521,6 +1553,7 @@ test("the primary preview retains its reading position through placement, picker
   await expect.poll(() => preview.evaluate((element) => element.scrollTop)).toBe(250);
   await expect.poll(() => secondary.locator("caffold-markdown-preview").evaluate((element) => element.scrollTop)).toBe(180);
   await expect(preview).toHaveAttribute("data-retained", "yes");
+
   await page.reload();
   await expect(primary.locator("caffold-markdown-preview h1")).toHaveText("Storage");
   await expect(secondary.locator("caffold-markdown-preview h1")).toHaveText("Inbox");
@@ -1533,6 +1566,7 @@ test("a missing secondary leaves the primary readable and each pane owns its Inf
   const secondary = documentPane(page, "secondary");
   await expect(primary.locator("caffold-markdown-preview h1")).toHaveText("Storage");
   await expect(secondary.locator(".notes-workspace-message")).toHaveText("This note no longer exists.");
+
   await secondary.getByRole("button", { name: /choose another note/ }).click();
   await treeEntry(page, "Inbox").click();
   for (const pane of [primary, secondary]) {
@@ -1541,6 +1575,7 @@ test("a missing secondary leaves the primary readable and each pane owns its Inf
     await page.keyboard.press("Escape");
     await expect(pane.locator(".notes-info-popover")).toBeHidden();
   }
+
   const scope = await page.locator("caffold-notes-workspace").evaluate((element) => ({
     targets: element.actionHintScope().targets.map((target) => target.id),
     surfaces: element.scrollSurfaceScope().surfaces.map((surface) => surface.id),
@@ -1605,6 +1640,7 @@ test("a Note keeps Caffold links in place and leaves unknown relative paths as t
       }),
     },
   });
+
   await page.goto("/notes/inbox");
   const preview = primaryDocument(page).locator("caffold-markdown-preview");
   for (const [name, address] of [
@@ -1621,6 +1657,7 @@ test("a Note keeps Caffold links in place and leaves unknown relative paths as t
   const web = preview.getByRole("link", { name: "Web" });
   await expect(web).toHaveAttribute("target", "_blank");
   await expect(web).toHaveAttribute("rel", "noreferrer");
+
   const origin = await page.evaluate(() => performance.timeOrigin);
   await preview.getByRole("link", { name: "Task", exact: true }).click();
   await expect(page).toHaveURL(path);
@@ -1647,6 +1684,7 @@ test("a Note's link to another Note opens it in place and Back returns to the li
       }),
     },
   });
+
   await page.goto("/notes/storage");
   const preview = documentPane(page, "primary").locator("caffold-markdown-preview");
   const inbox = preview.getByRole("link", { name: "the inbox", exact: true });
@@ -1690,6 +1728,7 @@ test("brings a linked Note into view once its folder and navigator are shown", {
       inbox: note("inbox", { content: "[Read the storage decision](/notes/storage)" }),
     },
   });
+
   const folderRequested = Promise.withResolvers();
   const folderReply = Promise.withResolvers();
   const decisions = (url) => url.pathname === "/api/notes" &&
@@ -1706,6 +1745,7 @@ test("brings a linked Note into view once its folder and navigator are shown", {
     await expect(notesTitle(page)).toHaveText("Storage decision");
     const target = treeEntry(page, "Storage decision");
     await expect(target).toHaveCount(0);
+
     folderReply.resolve();
     await expect(target).toHaveAttribute("aria-current", "true");
     if (testInfo.project.name === "phone") {
@@ -1771,6 +1811,7 @@ test("a failed companion retries independently and foreground recovery refreshes
       ? { status: 500, json: { error: { code: "internal", message: "Companion unavailable" } } }
       : { json: notes[id] });
   });
+
   await page.goto("/notes/storage?beside=inbox");
   const primary = documentPane(page, "primary");
   const secondary = documentPane(page, "secondary");
@@ -1778,11 +1819,13 @@ test("a failed companion retries independently and foreground recovery refreshes
   await expect(secondary.locator(".notes-workspace-message")).toHaveText("Companion unavailable");
   await expect.poll(() => workspaceTargets(page, "notes:secondary:"))
     .toContainEqual(["retry", "Retry"]);
+
   const primaryReads = counts.storage;
   failCompanion = false;
   await secondary.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(secondary.locator("caffold-markdown-preview h1")).toHaveText("Inbox");
   expect(counts.storage).toBe(primaryReads);
+
   notes.storage = note("storage", { content: "# Refreshed primary" });
   notes.inbox = note("inbox", { content: "# Refreshed companion" });
   await page.locator("caffold-notes-workspace").evaluate((notes) => notes.reload());
@@ -1801,6 +1844,7 @@ test("a pair preserves the shared collapsed preference and keeps the Note's hist
   await documentPane(page, "secondary").getByRole("button", { name: "Close side by side" }).click();
   await expect(page.getByRole("button", { name: "Show navigation pane" })).toBeVisible();
   await expect(notesNavigator(page)).toBeHidden();
+
   await page.goBack();
   await expect(page).toHaveURL(/\/notes$/);
   await page.goForward();
@@ -1816,6 +1860,7 @@ test("constrained pairs keep long headings and horizontal code inside their pane
   const primary = documentPane(page, "primary");
   const secondary = documentPane(page, "secondary");
   const settingsModule = await importPageModule(page, "/assets/settings.js");
+
   for (const [scale, theme] of [[90, "light"], [120, "dark"]]) {
     await settingsModule.evaluate((settings, { scale, theme }) => {
       settings.setAppearanceRangeSetting("interfaceScalePercent", scale);
@@ -1848,6 +1893,7 @@ test("paired Notes size four equal floating tabs from the selected font and keep
   const footer = page.locator("caffold-task-workspace-navigation");
   const fontWidths = [];
   const settingsModule = await importPageModule(page, "/assets/settings.js");
+
   for (const preset of ["geist-sans", "inter", "pretendard", "system"]) {
     for (const [scale, theme] of [[100, "light"], [90, "light"], [120, "dark"]]) {
       await page.setViewportSize({ width: 1920, height: 704 });
@@ -1866,6 +1912,7 @@ test("paired Notes size four equal floating tabs from the selected font and keep
           page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--font-ui")),
         ).toContain(`Caffold font ${preset}`);
       }
+
       const naturalWidth = (await footer.boundingBox()).width;
       fontWidths.push({ preset, scale, naturalWidth });
       for (const width of [641, 736, 761, 763, 933, 1280, 1920]) {
@@ -1925,6 +1972,7 @@ test("paired Notes size four equal floating tabs from the selected font and keep
       }
     }
   }
+
   await testInfo.attach("floating-font-widths", {
     body: JSON.stringify(fontWidths, null, 2),
     contentType: "application/json",
@@ -1938,6 +1986,7 @@ test("the primary Note can scroll its last paragraph above the floating panel wi
     storage: note("storage", { content: "# Storage\n\n" + "Read here.\n\n".repeat(80) + "[Last paragraph](https://example.com/floating-note)" }),
     inbox: note("inbox", { content: "# Inbox\n\n" + "Companion.\n\n".repeat(80) + "Companion end." }),
   } });
+
   await page.setViewportSize({ width: 736, height: 440 });
   await page.goto("/notes/storage?beside=inbox");
   const primary = documentPane(page, "primary").locator("caffold-markdown-preview");
@@ -1947,6 +1996,7 @@ test("the primary Note can scroll its last paragraph above the floating panel wi
   const top = await primary.locator("h1").boundingBox();
   const previewBox = await primary.boundingBox();
   expect(top.y - previewBox.y).toBeGreaterThan(0);
+
   for (const preview of [primary, secondary]) await preview.evaluate((element) => { element.scrollTop = element.scrollHeight; });
   const panel = await page.locator("caffold-task-workspace-navigation").boundingBox();
   const last = primary.getByRole("link", { name: "Last paragraph" });
@@ -1955,6 +2005,7 @@ test("the primary Note can scroll its last paragraph above the floating panel wi
   const pads = await Promise.all([primary, secondary].map((preview) => preview.evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingBottom))));
   expect(pads[0] - pads[1]).toBeGreaterThan(panel.height);
   await captureReviewScreenshot(page, testInfo, "notes-floating-scroll-end");
+
   const opened = page.waitForEvent("popup");
   await last.click();
   const popup = await opened;
@@ -1972,6 +2023,7 @@ test("the last Note remains selectable above the floating panel in the list and 
   });
   await page.setViewportSize({ width: 736, height: 440 });
   await page.goto("/notes");
+
   for (const paired of [false, true]) {
     if (paired) {
       await page.goto("/notes/storage?beside=inbox");
@@ -1989,6 +2041,7 @@ test("the last Note remains selectable above the floating panel in the list and 
     await last.click();
     await expect(page).toHaveURL(paired ? "/notes/floating-note-39?beside=inbox" : "/notes/floating-note-39");
   }
+
   await documentPane(page, "secondary").locator(".note-document-title-picker").click();
   const right = page.locator('caffold-notes-workspace > caffold-notes-navigator');
   const rows = right.locator(".file-tree-rows");
@@ -2003,6 +2056,7 @@ test("changing the primary through an empty Note resets only that preview and cl
     storage: note("storage", { content: "# Storage\n\n" + "Read here.\n\n".repeat(150) }),
     inbox: note("inbox", { content: "# Inbox\n\n" + "Companion.\n\n".repeat(150) }),
   } });
+
   await page.goto("/notes/storage?beside=inbox");
   const primary = documentPane(page, "primary");
   const secondary = documentPane(page, "secondary");
@@ -2012,6 +2066,7 @@ test("changing the primary through an empty Note resets only that preview and cl
   await expect(b.locator("h1")).toHaveText("Inbox");
   await a.evaluate((element) => { element.scrollTop = 220; });
   await b.evaluate((element) => { element.scrollTop = 180; });
+
   await primary.getByRole("button", { name: /choose another note/ }).click();
   await treeEntry(page, "Blank").click();
   await expect(primary.locator(".notes-workspace-message")).toHaveText("This note is empty.");
@@ -2021,6 +2076,7 @@ test("changing the primary through an empty Note resets only that preview and cl
   await expect(a.locator("h1")).toHaveText("Storage");
   await expect.poll(() => a.evaluate((element) => element.scrollTop)).toBe(0);
   await expect.poll(() => b.evaluate((element) => element.scrollTop)).toBe(180);
+
   await a.evaluate((element) => { element.scrollTop = 220; });
   await secondary.getByRole("button", { name: "Close side by side" }).click();
   await expect(page).toHaveURL(/\/notes\/storage$/);
@@ -2036,6 +2092,7 @@ test("floating navigation excludes covered Notes tree and picker rows while leav
     ...NOTES, ...Object.fromEntries(entries.map((entry) => [entry.id, note("inbox", { id: entry.id, name: entry.name })])),
   } });
   await page.setViewportSize({ width: 736, height: 440 });
+
   for (const side of ["list", "primary", "secondary"]) {
     await page.goto(side === "list" ? "/notes" : "/notes/storage?beside=inbox");
     if (side !== "list") await documentPane(page, side).locator(".note-document-title-picker").click();
@@ -2044,12 +2101,14 @@ test("floating navigation excludes covered Notes tree and picker rows while leav
     const initial = await workspaceOcclusionTargets(page.locator(selector));
     expect(initial.covered.length > 0).toBe(side !== "secondary");
     expect(initial.clear.length).toBeGreaterThan(0);
+
     const dialog = await enterActionHints(page);
     for (const label of initial.covered) await expect(dialog.getByLabel(new RegExp(` — ${label}$`))).toHaveCount(0);
     for (const label of initial.clear) await expect(dialog.getByLabel(new RegExp(` — ${label}$`))).toBeVisible();
     await expect(dialog.getByLabel(/Open Tasks$/)).toBeVisible();
     await captureReviewScreenshot(page, testInfo, `floating-notes-hints-${side}`);
     await page.keyboard.press("Escape");
+
     await page.locator(selector).locator(".file-tree-scroll").evaluate((element) => { element.scrollTop = element.scrollHeight; });
     await enterActionHints(page);
     const last = dialog.getByLabel(/ — Open Occlusion Note 39$/);
@@ -2066,6 +2125,7 @@ test("covered Markdown links are excluded and companion frozen hints survive pri
   } });
   await page.context().route("https://example.com/Primary/39", (route) => route.fulfill({ body: "Last link opened." }));
   await page.setViewportSize({ width: 736, height: 440 });
+
   await page.goto("/notes/storage?beside=inbox");
   const selector = (side) => `caffold-note-document[data-note-side="${side}"] caffold-markdown-preview`;
   await expect(page.locator(selector("secondary")).getByRole("link", { name: "Companion 00" })).toBeVisible();
@@ -2073,14 +2133,17 @@ test("covered Markdown links are excluded and companion frozen hints survive pri
   const companion = await workspaceOcclusionTargets(page.locator(selector("secondary")));
   expect(initial.covered.length).toBeGreaterThan(0);
   expect(companion.covered).toEqual([]);
+
   const dialog = await enterActionHints(page);
   for (const label of initial.covered) await expect(dialog.getByLabel(new RegExp(` — ${label}$`))).toHaveCount(0);
   const retained = await dialog.locator("button[data-action-hint-code]").evaluateAll((badges) => badges.filter((badge) => badge.getAttribute("aria-label").includes("Companion")).map((badge) => ({ code: badge.dataset.actionHintCode, label: badge.getAttribute("aria-label") })));
   expect(retained.length).toBe(companion.clear.length);
   await captureReviewScreenshot(page, testInfo, "floating-markdown-hints");
+
   await page.locator(selector("primary")).evaluate((element) => { element.scrollTop = element.scrollHeight; });
   await expect(dialog.getByLabel(/ — Open Primary /)).toHaveCount(0);
   for (const { code, label } of retained) await expect(dialog.locator(`[data-action-hint-code="${code}"]`)).toHaveAttribute("aria-label", label);
+
   await page.keyboard.press("Escape");
   await enterActionHints(page);
   const last = dialog.getByLabel(/Open Primary 39 in a new tab$/);
@@ -2096,6 +2159,7 @@ test("Notes action paint gaps and hit targets match the compact toolbar across I
   await stubNotes(page);
   await page.setViewportSize({ width: 736, height: 440 });
   await page.goto("/notes/storage");
+
   const actionGeometry = async (selector) => page.locator(selector).evaluate((element) => {
     // A button may sit in the shadow root of a component among the actions.
     const collect = (root) => [...root.children].flatMap((child) =>
@@ -2106,10 +2170,12 @@ test("Notes action paint gaps and hit targets match the compact toolbar across I
     const aPaint = getComputedStyle(first, "::before"), bPaint = getComputedStyle(second, "::before");
     return { hitGap: b.left - a.right, paintGap: b.left + Number.parseFloat(bPaint.left) - (a.right - Number.parseFloat(aPaint.right)), hitHeight: a.height };
   });
+
   const navigation = page.locator("caffold-task-workspace-navigation");
   await expect(documentPane(page, "primary").locator("caffold-markdown-preview h1")).toHaveText("Storage");
   // Font-dependent widths belong to the floating-tab sizing test above.
   const settingsModule = await importPageModule(page, "/assets/settings.js");
+
   for (const scale of [90, 100, 120]) {
     await settingsModule.evaluate((settings, scale) => {
       settings.setAppearanceRangeSetting("interfaceScalePercent", scale);
@@ -2122,11 +2188,13 @@ test("Notes action paint gaps and hit targets match the compact toolbar across I
       probe.remove();
       return gap;
     });
+
     await page.setViewportSize({ width: 933, height: 440 });
     await navigation.getByRole("button", { name: "Tasks", exact: true }).click();
     await expect(page.locator(".task-list-switcher")).toBeVisible();
     const toolbar = await actionGeometry(".task-list-primary-actions");
     expect(toolbar.paintGap).toBeGreaterThanOrEqual(expectedGap - 0.05);
+
     // Tasks hides the workspace tabs when its detail fills a narrow viewport.
     await navigation.getByRole("button", { name: "Notes", exact: true }).click();
     await expect(page).toHaveURL(/\/notes\/storage$/);
@@ -2137,6 +2205,7 @@ test("Notes action paint gaps and hit targets match the compact toolbar across I
     expect(normal.paintGap).toBeCloseTo(toolbar.paintGap, 1);
     expect(normal.hitGap).toBeGreaterThanOrEqual(0);
     expect(normal.hitHeight).toBeCloseTo(toolbar.hitHeight, 1);
+
     await documentPane(page, "primary").locator(".note-document-split").click();
     await page.locator("caffold-notes-workspace > caffold-notes-navigator").getByRole("button", { name: "Inbox", exact: true }).click();
     await expect(page).toHaveURL(/\/notes\/storage\?beside=inbox$/);
@@ -2160,6 +2229,7 @@ test("floating navigation shadows scale with the interface and theme and disappe
   const navigation = page.locator("caffold-task-workspace-navigation");
   await expect(navigation).toBeVisible();
   const settingsModule = await importPageModule(page, "/assets/settings.js");
+
   for (const [scale, theme] of [[90, "light"], [100, "light"], [120, "dark"]]) {
     await settingsModule.evaluate((settings, { scale, theme }) => {
       settings.setAppearanceRangeSetting("interfaceScalePercent", scale);
@@ -2181,6 +2251,7 @@ test("floating navigation shadows scale with the interface and theme and disappe
     expect(shadows[1].color).toContain(theme === "dark" ? "0.36" : "0.14");
     if ([100, 120].includes(scale)) await captureReviewScreenshot(page, testInfo, `floating-shadow-${theme}`);
   }
+
   await page.setViewportSize({ width: 390, height: 440 });
   await expect(navigation).toBeVisible();
   await expect(navigation).toHaveCSS("box-shadow", "none");

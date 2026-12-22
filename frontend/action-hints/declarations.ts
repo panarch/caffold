@@ -167,6 +167,7 @@ export function declaredActionHintScope(
     for (const root of elementAndShadowRoot(watched)) {
       mutationRoots.add(root);
     }
+
     const ownClipRoots = (entry.value.declaration.clipRoots?.() ?? []).filter(
       (root): root is Element => root != null,
     );
@@ -222,6 +223,7 @@ function declaredTarget(
   if (!label) {
     return null;
   }
+
   const target = {
     id: pull.scopeId ? `${pull.scopeId}:${declaration.id}` : declaration.id,
     actionId,

@@ -127,6 +127,7 @@ export function terminalTransition(
   if (!edge) {
     return null;
   }
+
   const connects = edge.effects.includes(TERMINAL_EFFECT.CONNECT);
   const disconnects = edge.effects.includes(TERMINAL_EFFECT.DISCONNECT);
   return Object.freeze({

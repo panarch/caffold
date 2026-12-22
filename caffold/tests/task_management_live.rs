@@ -99,6 +99,7 @@ async fn task_message(
         allow_test_tool(host, task, &detail).await;
         let other = host.task(peer).detail().await;
         allow_test_tool(host, peer, &other).await;
+
         let events = detail["events"].as_array().unwrap();
         let mut matching = events.iter().filter(|e| {
             let sender = &e["payload"]["sentByAgent"];
@@ -118,6 +119,7 @@ async fn task_message(
             assert!(matching.next().is_none(), "duplicate Task message");
             return event["payload"].clone();
         }
+
         if Instant::now() >= deadline {
             let peer_summary = host.task(peer).what_happened().await;
             let summary = host.task(task).what_happened().await;
@@ -216,6 +218,7 @@ async fn codex_reads_an_existing_claude_task_and_receives_its_report() {
     let sonnet = model(&host, "claude", "sonnet").await;
     let worker = create(&host, "claude", &sonnet, "Compatibility worker").await;
     let caller = create(&host, "codex", &sol, "Compatibility coordinator").await;
+
     let marker = Uuid::new_v4().to_string();
     let report = reply_instruction(&marker);
     let instruction = format!(
@@ -231,6 +234,7 @@ async fn codex_reads_an_existing_claude_task_and_receives_its_report() {
          Finish your turn immediately after dispatch. When the report arrives, finish without sending \
          further work."
     );
+
     prompt(&host, &caller, &sol, &instruction).await;
     let job = task_message(&host, &worker, &caller, None, &marker).await;
     let original = request_id(&job);
@@ -238,6 +242,7 @@ async fn codex_reads_an_existing_claude_task_and_receives_its_report() {
         "Request {original} delivered to {worker}, turn {}, item {}",
         job["turnId"], job["itemId"]
     );
+
     let report = task_message(
         &host,
         &caller,
@@ -246,6 +251,7 @@ async fn codex_reads_an_existing_claude_task_and_receives_its_report() {
         &marker,
     )
     .await;
+
     let detail = host.task(&worker).detail().await;
     assert_eq!(
         detail["task"]["worktree"]["linked"], true,
@@ -264,6 +270,7 @@ async fn codex_reads_an_existing_claude_task_and_receives_its_report() {
         })
         .expect("the requested follow-up was delivered in the worker worktree");
     assert_ne!(continuation["payload"]["turnId"], job["turnId"]);
+
     eprintln!(
         "{caller} -> {worker}: {original} {} {} ; reply {} {} {}",
         job["turnId"],
@@ -279,6 +286,7 @@ async fn codex_reads_an_existing_claude_task_and_receives_its_report() {
 async fn copilot_creates_an_antigravity_task_and_receives_its_first_turn_report() {
     let host = Backend::start().await;
     let mai = model(&host, "copilot", "mai-code-2").await;
+
     // A fresh host has no Antigravity catalog until Settings observes the signed-in CLI.
     let refresh = host
         .post("/api/antigravity/refresh", json!({}))
@@ -290,6 +298,7 @@ async fn copilot_creates_an_antigravity_task_and_receives_its_first_turn_report(
         refresh["error"]
     );
     let hydrogen = model(&host, "antigravity", "gemini-4-hydrogen").await;
+
     let caller = create(&host, "copilot", &mai, "Coordinator").await;
     let marker = Uuid::new_v4().to_string();
     let instruction = reply_instruction(&marker);
@@ -300,6 +309,7 @@ async fn copilot_creates_an_antigravity_task_and_receives_its_first_turn_report(
          with send_task_prompt using this instruction: {instruction} End your turn after dispatch and do \
          not send more work after the report."
     );
+
     prompt(&host, &caller, &mai, &instruction).await;
     let deadline = Instant::now() + Duration::from_secs(120);
     let worker = loop {
@@ -322,12 +332,14 @@ async fn copilot_creates_an_antigravity_task_and_receives_its_first_turn_report(
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     };
+
     let job = task_message(&host, &worker, &caller, None, &marker).await;
     let original = request_id(&job);
     eprintln!(
         "Request {original} delivered to {worker}, turn {}, item {}",
         job["turnId"], job["itemId"]
     );
+
     let report = task_message(
         &host,
         &caller,
@@ -336,8 +348,10 @@ async fn copilot_creates_an_antigravity_task_and_receives_its_first_turn_report(
         &marker,
     )
     .await;
+
     let detail = host.task(&worker).detail().await;
     assert_eq!(detail["model"], hydrogen);
+
     eprintln!(
         "{caller} -> {worker}: {original} {} {} ; reply {} {} {}",
         job["turnId"],
@@ -356,6 +370,7 @@ async fn grok_47_reports_back_in_one_worker_turn() {
     let grok = model(&host, "grok", "grok-4.7").await;
     let worker = create(&host, "grok", &grok, "Report worker").await;
     let caller = create(&host, "codex", &sol, "Report coordinator").await;
+
     let marker = Uuid::new_v4().to_string();
     let instruction = reply_instruction(&marker);
     let instruction = format!(
@@ -363,6 +378,7 @@ async fn grok_47_reports_back_in_one_worker_turn() {
          this instruction: {instruction} End after dispatch. Do not retry or send a second worker \
          prompt. When a reply arrives, finish without any tool calls."
     );
+
     prompt(&host, &caller, &sol, &instruction).await;
     let job = task_message(&host, &worker, &caller, None, &marker).await;
     let original = request_id(&job);
@@ -370,6 +386,7 @@ async fn grok_47_reports_back_in_one_worker_turn() {
         "Request {original} delivered to {worker}, turn {}, item {}",
         job["turnId"], job["itemId"]
     );
+
     let report = task_message(
         &host,
         &caller,
@@ -378,6 +395,7 @@ async fn grok_47_reports_back_in_one_worker_turn() {
         &marker,
     )
     .await;
+
     let detail = host.task(&worker).detail().await;
     assert_eq!(
         detail["events"]
@@ -388,6 +406,7 @@ async fn grok_47_reports_back_in_one_worker_turn() {
             .count(),
         1
     );
+
     eprintln!(
         "{caller} -> {worker}: {original} {} {} ; reply {} {} {}",
         job["turnId"],
@@ -490,10 +509,12 @@ async fn bot_order_and_private_directories_survive_a_host_restart() {
     let list = host.get("/api/bots").await.unwrap();
     assert_eq!(list[0]["taskId"], copilot);
     assert_eq!(list[4]["taskId"], codex);
+
     let before = host.task(&codex).detail().await;
     let cwd = before["task"]["cwd"].as_str().unwrap();
     assert!(cwd.ends_with(&format!("/bots/{codex_bot}")), "{cwd}");
     assert_ne!(host.task(&claude).detail().await["task"]["cwd"], cwd);
+
     let moved = host
         .post(
             &format!("/api/bots/{codex_bot}/reorder"),
@@ -502,6 +523,7 @@ async fn bot_order_and_private_directories_survive_a_host_restart() {
         .await
         .unwrap();
     assert!(moved.is_null(), "{moved}");
+
     host.replace().await;
     let list = host.get("/api/bots").await.unwrap();
     assert_eq!(list[0]["taskId"], codex, "reopened bot list: {list}");
@@ -509,6 +531,7 @@ async fn bot_order_and_private_directories_survive_a_host_restart() {
     assert_eq!(list[2]["taskId"], agy);
     assert_eq!(list[3]["taskId"], grok);
     assert_eq!(list[4]["taskId"], claude);
+
     let deadline = Instant::now() + Duration::from_secs(30);
     let reopened = loop {
         let detail = host.task(&codex).detail().await;
@@ -523,6 +546,7 @@ async fn bot_order_and_private_directories_survive_a_host_restart() {
     };
     assert_eq!(reopened["task"]["cwd"], cwd, "reopened: {reopened}");
     assert_eq!(reopened["task"]["botId"], codex_bot);
+
     let deleted = host
         .delete(&format!("/api/bots/{codex_bot}"))
         .await
@@ -548,6 +572,7 @@ async fn bot_receives_a_delegated_tasks_report() {
     let created = new_bot(&host, "claude", "sonnet").await;
     assert_eq!(created["events"], json!([]));
     let bot = created["taskId"].as_str().unwrap().to_owned();
+
     let marker = Uuid::new_v4().to_string();
     let instruction = format!(
         "Use only Caffold MCP tools. Name this bot exactly 📡 Release checks with rename_current_bot. Find the Release worker via list_tasks and use send_task_prompt exactly once to send it this instruction: {} Finish your current turn immediately after dispatch. When you receive its report, use get_task on {worker} to confirm the worker exists and reply to the user with REPORT RECEIVED. Never send another prompt.",
@@ -555,20 +580,24 @@ async fn bot_receives_a_delegated_tasks_report() {
             "Use send_bot_prompt with botId from fromBotId, replyTo from requestId and prompt {marker}. Send once and stop."
         )
     );
+
     prompt(&host, &bot, "sonnet", &instruction).await;
     let job = task_message(&host, &worker, &bot, None, &marker).await;
     assert_eq!(job["sentByAgent"]["fromBotId"], created["task"]["botId"]);
     let request = request_id(&job).to_string();
+
     host.replace().await;
     let report = task_message(&host, &bot, &worker, Some(&request), &marker).await;
     assert_eq!(report["sentByAgent"]["fromTaskId"], worker);
     assert_eq!(report["sentByAgent"]["replyTo"], request);
+
     let reference = host
         .get(&format!("/api/tasks/{bot}/reference"))
         .await
         .unwrap();
     assert_eq!(reference["botId"], created["task"]["botId"]);
     assert_eq!(reference["displayName"], "📡 Release checks");
+
     let until = Instant::now() + Duration::from_secs(90);
     loop {
         let detail = host.task(&bot).detail().await;
@@ -591,6 +620,7 @@ async fn bot_receives_a_delegated_tasks_report() {
         assert!(Instant::now() < until, "waiting for report handling");
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
+
     let tasks = host.get("/api/tasks").await.unwrap();
     assert_eq!(tasks["sections"][0]["tasks"][0]["taskId"], worker);
     assert_eq!(tasks["sections"][0]["tasks"].as_array().unwrap().len(), 1);

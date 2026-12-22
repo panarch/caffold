@@ -57,6 +57,7 @@ pub(crate) trait McpBindings: Clone + Send + Sync + 'static {
     }
 
     fn initialize_session(&self, binding: &str) -> impl Future<Output = Option<String>> + Send;
+
     fn authorize_session(
         &self,
         binding: &str,
@@ -267,6 +268,7 @@ pub(crate) fn decode_mcp_request(body: &[u8]) -> Result<McpRequest, Value> {
             ));
         }
     };
+
     if message.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
         return Err(mcp_error(
             message.get("id").cloned().unwrap_or(Value::Null),
@@ -280,6 +282,7 @@ pub(crate) fn decode_mcp_request(body: &[u8]) -> Result<McpRequest, Value> {
     let Some(method) = message.get("method").and_then(Value::as_str) else {
         return Err(mcp_error(id, -32600, "MCP request has no method."));
     };
+
     Ok(match method {
         "initialize" => McpRequest::Initialize {
             id,

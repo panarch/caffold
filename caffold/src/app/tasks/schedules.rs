@@ -90,6 +90,7 @@ impl Schedules {
                     None if replace.is_some() && rrule.is_none() => None,
                     None => return Err("Specify dtstart for a new schedule or a new rrule.".into()),
                 };
+
                 let saved = self
                     .store
                     .transaction(|t| {
@@ -107,6 +108,7 @@ impl Schedules {
                             }
                             None => None,
                         };
+
                         let issue_id = issue_id.unwrap_or_else(|| {
                             original.as_ref().and_then(|(row, _)| row.issue_id.clone())
                         });
@@ -125,6 +127,7 @@ impl Schedules {
                                 "dtstart must still be in the future",
                             ));
                         }
+
                         // Keep the original anchor and remaining count even after a long delay.
                         let inherited = if let Some((row, at)) = original {
                             if !t.advance_schedule(&row.schedule_id, at, None)? {
@@ -191,6 +194,7 @@ impl Schedules {
             Recalculate,
             Committed(i64),
         }
+
         let Some(expected) = row.next_run_at else {
             return Ok(None);
         };
@@ -201,6 +205,7 @@ impl Schedules {
                 return Ok(None);
             }
             let next = timing.after(now)?;
+
             // Computing an old COUNT or waiting for the store can cross another minute.
             let advance = self
                 .store
@@ -343,6 +348,7 @@ pub(super) fn history(
             Ok(Some((runs, settings, more)))
         })
         .map_err(|e| ApiError::Internal(error(e)))?;
+
     let (runs, settings, more) = page.ok_or_else(|| ApiError::NotFound {
         code: "bot_not_found",
         message: "Bot not found.".into(),
@@ -416,6 +422,7 @@ fn cursor<'a>(bot: &str, raw: &'a str) -> Result<(i64, &'a str), ApiError> {
         code: "invalid_schedule_cursor",
         message: "Invalid schedule history cursor.".into(),
     };
+
     let (owner, rest) = raw.split_once(':').ok_or_else(invalid)?;
     let (time, id) = rest.split_once(':').ok_or_else(invalid)?;
     if owner != bot || Uuid::parse_str(id).is_err() {
@@ -665,6 +672,7 @@ mod tests {
             json!({"runs":[],"nextCursor":null})
         );
         assert!(history(&s.store, "missing", None).is_err());
+
         let repeating = command(
             None,
             Some("TZID=Asia/Seoul:20991215T090000"),
@@ -733,22 +741,26 @@ mod tests {
         let id = saved["scheduleId"].as_str().unwrap();
         let original = row(&s, id);
         let at = original.next_run_at.unwrap();
+
         let result = s.store.transaction(|t| {
             assert!(t.advance_schedule(id, at, None)?);
             t.insert_schedule(&original)
         });
         assert!(result.is_err());
         assert_eq!(row(&s, id), original);
+
         let mut wrong = original.clone();
         wrong.rrule = Some("FREQ=UNKNOWN".into());
         assert!(s.claim(&wrong, "pm", || at).is_err());
         assert_eq!(row(&s, id), original);
+
         let before = std::cell::Cell::new(at);
         assert!(
             s.claim(&original, "pm", || before.replace(at - 1))
                 .unwrap()
                 .is_none()
         );
+
         assert!(s.claim(&original, "pm", || at).unwrap().is_some());
         assert!(s.claim(&row(&s, id), "pm", || at).unwrap().is_none());
         assert!(s.due(at + 60_000).unwrap().is_empty());
@@ -769,10 +781,12 @@ mod tests {
                 .await
                 .is_err()
         );
+
         let saved = s.clone().execute("pm".into(), create).await.unwrap();
         let id = saved["scheduleId"].as_str().unwrap();
         let original = row(&s, id);
         let first = original.next_run_at.unwrap();
+
         assert!(s.due(first - 1).unwrap().is_empty());
         assert_eq!(s.due(first).unwrap().len(), 1);
         assert!(s.claim(&original, "pm", || first - 1).unwrap().is_none());
@@ -787,10 +801,12 @@ mod tests {
         let invalid = command(Some(id), Some("20991216T090000Z"), Some("FREQ=INVALID"));
         assert!(s.clone().execute("pm".into(), invalid).await.is_err());
         assert_eq!(row(&s, id), original);
+
         assert!(s.claim(&original, "pm", || first).unwrap().is_some());
         assert!(s.claim(&original, "pm", || first).unwrap().is_none());
         let second = row(&s, id);
         assert_eq!(second.next_run_at, Some(first + 3 * 86_400_000));
+
         let change = command(Some(id), None, None);
         assert!(
             s.clone()
@@ -804,12 +820,14 @@ mod tests {
         assert_eq!(next["nextRunAt"], "2099-12-18T09:00:00Z");
         assert_eq!(next["dtstart"], saved["dtstart"]);
         assert_eq!(next["rrule"], saved["rrule"]);
+
         assert!(
             s.claim(&second, "pm", || second.next_run_at.unwrap())
                 .unwrap()
                 .is_none()
         );
         assert!(s.clone().execute("pm".into(), cancel).await.is_err());
+
         let replacement = row(&s, new_id);
         assert!(
             s.claim(&replacement, "pm", || first + 6 * 86_400_000)
@@ -817,6 +835,7 @@ mod tests {
                 .is_some()
         );
         assert_eq!(row(&s, new_id).next_run_at, None);
+
         let replace_ended = command(Some(new_id), None, None);
         assert_eq!(
             s.clone()
@@ -842,6 +861,7 @@ mod tests {
         let first = row(&s, id);
         let at = first.next_run_at.unwrap();
         assert!(saved.get("rrule").is_none());
+
         let replacement = s
             .clone()
             .execute(
@@ -856,6 +876,7 @@ mod tests {
             .await
             .unwrap();
         assert!(s.claim(&first, "pm", || at).unwrap().is_none());
+
         for i in 0..=21 {
             let (bot, schedule) = if i == 0 {
                 ("b", other["scheduleId"].as_str().unwrap())
@@ -881,6 +902,7 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+
         let page = history(&s.store, "a", None).unwrap();
         assert_eq!(page["runs"].as_array().unwrap().len(), 20);
         assert_eq!(page["runs"][0]["runId"], Uuid::from_u128(21).to_string());
@@ -918,6 +940,7 @@ mod tests {
             )
             .await
             .unwrap();
+
         let row = row(&s, result["scheduleId"].as_str().unwrap());
         let scheduled = row.next_run_at.unwrap();
         let late = scheduled + 113 * 60_000;
@@ -929,6 +952,7 @@ mod tests {
         );
         let (next, _) = s.due(late + 7 * 60_000).unwrap().pop().unwrap();
         assert_eq!(next.next_run_at, Some(scheduled + 120 * 60_000));
+
         let results = std::thread::scope(|scope| {
             let run = || {
                 s.claim(&next, "pm", || next.next_run_at.unwrap())

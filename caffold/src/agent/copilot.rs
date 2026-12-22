@@ -366,6 +366,7 @@ impl CopilotClient {
                 })
                 .await?;
         }
+
         binding.saved = true;
         self.inner.bindings.write(binding)
     }
@@ -419,6 +420,7 @@ impl CopilotClient {
         {
             mcp.bots.register(&binding.task_id);
         }
+
         let opened = match self.open_conversation(&binding.task_id, false).await {
             Ok(opened) => opened,
             Err(error) => {

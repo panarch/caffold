@@ -98,6 +98,7 @@ export function allocateScrollSurfaceCodes<Surface extends { id: string }>(
     }
     ids.add(surface.id);
   }
+
   if (surfaces.length === 0) {
     return [];
   }

@@ -79,12 +79,14 @@ test("composes retained Shadow DOM code and table scrollports", (t) => {
     "Issue description code block 1",
     "Issue description Markdown table 1",
   ]);
+
   applyDisplayLocale("ko");
   const korean = markdown.scrollSurfaceScope.call(owner, { scopeId: pull.scopeId });
   assert.deepEqual(korean.surfaces.slice(1).map(({ label }) => label), [
     "이슈 설명 코드 블록 1",
     "이슈 설명 Markdown 표 1",
   ]);
+
   owner.scrollSurfaceRecords = [tableRecord];
   assert.deepEqual(
     markdown.scrollSurfaceScope.call(owner, pull).surfaces.map(({ id }) => id),
@@ -136,6 +138,7 @@ test("provides retained sanitized Shadow DOM links and table scroll roots", () =
   assert.equal(scope.targets[0].label, "Open Repository in a new tab");
   assert.deepEqual(scope.mutationRoots, [owner, renderRoot]);
   assert.deepEqual(scope.scrollRoots, [owner, tableScrollRoot]);
+
   attributes.set("target", "_self");
   assert.deepEqual(markdown.actionHintScope.call(owner, pull).targets, []);
 });
@@ -256,11 +259,13 @@ function treeElement(localName, parentElement = null, properties = {}) {
     children: [],
     getClientRects: () => [{}],
     querySelectorAll: () => [],
+
     querySelector(selector) {
       assert.equal(selector, ":scope > summary");
       return this.children.find((child) => child.localName === "summary") ??
         null;
     },
+
     closest(selector) {
       for (let node = this; node; node = node.parentElement) {
         if (node.localName === selector) {
@@ -269,6 +274,7 @@ function treeElement(localName, parentElement = null, properties = {}) {
       }
       return null;
     },
+
     contains(other) {
       for (let node = other; node; node = node.parentElement) {
         if (node === this) {
@@ -277,6 +283,7 @@ function treeElement(localName, parentElement = null, properties = {}) {
       }
       return false;
     },
+
     ...properties,
   };
   parentElement?.children.push(element);

@@ -43,6 +43,7 @@ test("changes the document language and direction before notifying open componen
     else delete globalThis.document;
     applyDisplayLocale("en");
   });
+
   applyDisplayLocale("ar");
   applyDisplayLocale("en");
   assert.deepEqual(changes, [{ lang: "ar", dir: "rtl" }, { lang: "en", dir: "ltr" }]);
@@ -53,8 +54,10 @@ test("isolates technical and user values at the point of formatting", (t) => {
   const texts = { en: "Could not open ({path})", ar: "تعذّر فتح ({path})" };
   const failure = localizedError(texts, { path: directionalValue(path, "ltr") });
   t.after(() => applyDisplayLocale("en"));
+
   assert.equal(failure.message, "Could not open (src/main.ts:147)");
   assert.equal(isolateText("ملف 2"), "\u2068ملف 2\u2069");
+
   applyDisplayLocale("ar");
   assert.equal(failure.message, "تعذّر فتح (\u2066src/main.ts:147\u2069)");
   assert.equal(isolateText("Feature #2"), "\u2068Feature #2\u2069");
@@ -67,12 +70,14 @@ test("uses an Arabic count label with each plural category", (t) => {
   const number = new Intl.NumberFormat("ar");
   applyDisplayLocale("ar");
   t.after(() => applyDisplayLocale("en"));
+
   assert.equal(countMessage(0, single, multiple), `عدد الملفات: ${number.format(0)}`);
   assert.equal(countMessage(1, single, multiple), `عدد الملفات: ${number.format(1)}`);
   assert.equal(countMessage(2, single, multiple), `عدد الملفات: ${number.format(2)}`);
   assert.equal(countMessage(3, single, multiple), `عدد الملفات: ${number.format(3)}`);
   assert.equal(countMessage(11, single, multiple), `عدد الملفات: ${number.format(11)}`);
   assert.equal(countMessage(100, single, multiple), `عدد الملفات: ${number.format(100)}`);
+
   applyDisplayLocale("en");
   assert.equal(countMessage(1, single, multiple), "1 file");
   assert.equal(countMessage(2, single, multiple), "2 files");
@@ -82,9 +87,11 @@ test("an open error keeps its details and follows the display language", (t) => 
   const failure = localizedError({ en: "Could not open {path}", ko: "{path} 열기 실패", ja: "{path}を開けませんでした", es: "No se pudo abrir {path}" }, { path: "a.txt" });
   assert.ok(failure instanceof Error);
   assert.equal(failure.message, "Could not open a.txt");
+
   applyDisplayLocale("ko");
   t.after(() => applyDisplayLocale("en"));
   assert.equal(failure.message, "a.txt 열기 실패");
+
   failure.message = "Original diagnostic";
   applyDisplayLocale("en");
   assert.equal(failure.message, "Original diagnostic");
@@ -97,6 +104,7 @@ test("keeps a reported failure or formats the fallback in the language at displa
 
   const empty = new Error("");
   assert.equal(displayFailure(empty, fallback, { allowEmpty: true }), empty);
+
   const missing = displayFailure(empty, fallback);
   assert.equal(missing.message, "Could not load");
   applyDisplayLocale("ko");

@@ -90,6 +90,7 @@ test("a surviving Copilot Task adapter does not own the stopped backend", () => 
   const server = "/Applications/Caffold Server.app/Contents/Resources/caffold";
   const adapter = ` 430 ${server} copilot-adapter --program /usr/local/bin/copilot\n`;
   assert.equal(checkStopped(adapter).status, 0);
+
   const stillServing = checkStopped(`${adapter} 431 ${server} serve --port 5178\n`);
   assert.notEqual(stillServing.status, 0);
   assert.match(stillServing.stderr, /431/);
@@ -119,6 +120,7 @@ test("rollback stops the replacement before restoring and verifies old health", 
     /^\s*(?:kill|killall|pkill)\b/m,
     "the installer must never force-kill a process it did not start",
   );
+
   const rollbackStart = source.indexOf("rollback_on_error() {");
   const rollback = source.slice(rollbackStart, source.indexOf("case \"${TARGET_APP}\"", rollbackStart));
   const stopIndex = rollback.indexOf('stop_installed_app "The newly installed Caffold Server"');
@@ -278,6 +280,7 @@ test("an unhealthy rollback leaves recovery copies untouched", () => {
       const kept = readdirSync(failureDir).sort();
       assert.deepEqual(kept.slice(0, 3), failures);
       assert.match(kept[3], /\.app\.recovering$/);
+
       const recovery = join(failureDir, kept[3], "marker");
       const retry = run(installer, [], "", { FAKE_HEALTHY_MARKER: "old" });
       assert.match(retry.stderr, /previous app was restored and is healthy/);
@@ -317,6 +320,7 @@ for (const simulate of ["space", "content", "mode", "signature", "busy", "refere
       const pending = readdirSync(backupDir).find((name) => name.endsWith(".app"));
       const path = join(backupDir, pending);
       assert.equal(readFileSync(join(path, "marker"), "utf8").trim(), "old");
+
       const retry = run("/bin/bash", [archiveScript, "--retire", path]);
       assert.equal(retry.status, 0, retry.stderr);
       assert.deepEqual(readdirSync(backupDir), [pending + ".zip"]);
@@ -328,6 +332,7 @@ for (const simulate of ["space", "content", "mode", "signature", "busy", "refere
 test("repeated installation preserves external input, links and unrelated backups", () => {
   replaceInstalledApp({ healthyMarker: "new" }, ({ result, run, sourceApp, backupDir, targetApp }) => {
     assert.equal(result.status, 0, result.stderr);
+
     const link = join(backupDir, olderBundles(1)[0]);
     symlinkSync(sourceApp, link);
     const separate = join(backupDir, "Caffold Server-20260101-other.app");
@@ -545,11 +550,13 @@ function replaceInstalledApp(
       CAFFOLD_SERVER_HEALTH_ATTEMPTS: "1",
       CAFFOLD_SERVER_HEALTH_INTERVAL: "0",
     };
+
     const run = (program, args, error = "", overrides = {}) => spawnSync(program, args, {
       cwd: repoRoot,
       encoding: "utf8",
       env: { ...env, FAKE_ERROR: error, ...overrides },
     });
+
     const result = run(installer, [], simulate);
     const lsregisterCalls = existsSync(lsregisterLog)
       ? readFileSync(lsregisterLog, "utf8").split("\n").filter(Boolean)

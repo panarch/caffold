@@ -33,6 +33,7 @@ test("merges its own Back with only the presented page, clipped by the detail pa
       pulls.push(["actions", pull]);
       return { targets: [{ id: "settings:appearance:reset-all" }] };
     },
+
     scrollSurfaceScope(pull) {
       pulls.push(["scroll", pull]);
       return { surfaces: [{ id: "settings:appearance:scroll" }] };
@@ -125,11 +126,13 @@ test("only the selected visible page activates, including after a hidden respons
     pages: { get: (section) => section === "claude" ? claude : undefined },
     performUpdate() {}, dispatchEvent() {},
   });
+
   owner.syncPresentation();
   assert.equal(reads, 0);
   owner.prepareRoute({ kind: "settings", section: "claude" });
   owner.prepareRoute({ kind: "settings", section: "claude" });
   assert.equal(reads, 1);
+
   owner.deactivate();
   owner.wide = false;
   owner.syncPresentation();
@@ -137,6 +140,7 @@ test("only the selected visible page activates, including after a hidden respons
   assert.equal(reads, 1);
   owner.prepareRoute({ kind: "settings", section: "claude" });
   assert.equal(reads, 2);
+
   owner.suspendForeground();
   assert.equal(active, false);
   owner.resumeForeground();

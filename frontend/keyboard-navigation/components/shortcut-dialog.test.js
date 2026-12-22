@@ -40,10 +40,12 @@ test("opens, focuses, and closes only its retained native dialog", () => {
   };
   const nativeDialog = {
     open: false,
+
     showModal() {
       this.open = true;
       calls.push("show-modal");
     },
+
     close() {
       this.open = false;
       calls.push("close");

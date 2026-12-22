@@ -665,6 +665,7 @@ mod tests {
                 "delete_note_directory",
             ]
         );
+
         for spec in &specs {
             assert!(
                 notes_tool_call(spec.name, &Value::Null).is_some(),
@@ -702,12 +703,14 @@ mod tests {
                 );
             }
         }
+
         let specs = notes_tool_specs();
         let update = specs
             .iter()
             .find(|spec| spec.name == UPDATE_NOTE_CONTENT)
             .unwrap();
         assert!(update.description.contains("creates a new version"));
+
         for name in [DELETE_NOTE, DELETE_NOTE_DIRECTORY] {
             assert!(
                 specs
@@ -718,10 +721,12 @@ mod tests {
                     .contains("permanent")
             );
         }
+
         for plan_aware in ["list_notes", "create_note"] {
             let spec = specs.iter().find(|spec| spec.name == plan_aware).unwrap();
             assert!(spec.description.contains(".caffold/plans/current"));
         }
+
         for reading in ["list_notes", "read_note"] {
             let spec = specs.iter().find(|spec| spec.name == reading).unwrap();
             assert!(
@@ -741,6 +746,7 @@ mod tests {
                 note_id: "note".into()
             }
         );
+
         assert!(
             call(
                 "read_note_version",
@@ -798,6 +804,7 @@ mod tests {
                     "{tool}: {arguments}"
                 );
             }
+
             for (input, expected, needs_cwd) in [
                 (
                     json!({"content": ""}),
@@ -853,6 +860,7 @@ mod tests {
                 spec.input_schema["properties"]["contentPath"]["minLength"],
                 1
             );
+
             for phrase in [
                 "Use contentPath",
                 "Task's working directory",

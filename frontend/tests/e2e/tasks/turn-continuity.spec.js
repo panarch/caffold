@@ -15,6 +15,7 @@ test("a reconnect containing all three short turns restores continuity", { tag: 
   await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, fixture.first);
   await expect(page.getByText("Answer for turn 1", { exact: true })).toBeVisible();
+
   await client.disconnect();
   await emitTaskDetailBootstrap(page, fixture.complete);
   await expectAllTurns(page);
@@ -27,12 +28,14 @@ test("a Detail channel error resubscribes and restores turns on the same physica
   await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, fixture.first);
   await expect(page.getByText("Answer for turn 1", { exact: true })).toBeVisible();
+
   const previous = await client.failDetailChannel();
   await expect.poll(() => page.evaluate((taskId) =>
     window.__caffoldTaskSse.source(taskId)?.generation ?? 0,
   fixture.taskId)).toBeGreaterThan(previous.generation);
   await emitTaskDetailBootstrap(page, fixture.complete);
   await expectAllTurns(page);
+
   const current = await page.evaluate((taskId) => {
     const source = window.__caffoldTaskSse.source(taskId);
     return {
@@ -48,6 +51,7 @@ test("a Detail channel error resubscribes and restores turns on the same physica
     taskListGeneration: previous.taskListGeneration,
     physicalReadyState: 1,
   });
+
   // This is the browser HTTP budget; Rust independently checks the actual
   // Codex RPC budget, since a Detail GET need not call thread/turns/list.
   expect(client.reads, "the replacement bootstrap already contains the missing turn").toEqual([]);
@@ -62,6 +66,7 @@ for (const initial of ["authoritative", "unscoped"]) {
       ? { ...fixture.first, eventsRange: null, historyLoading: true }
       : fixture.first);
     await expect(page.getByText("Answer for turn 1", { exact: true })).toBeVisible();
+
     // This client received nothing while other devices completed turns 2 and 3.
     // Reconnect really enters the stream bootstrap path; do not call the merge
     // function or manually fetch the missing page on the client's behalf.
@@ -91,6 +96,7 @@ test("two clients converge when a bounded snapshot overtakes queued turn events"
     await emitTaskDetailBootstrap(page, fixture.first);
     await otherPage.goto(`/tasks/${fixture.taskId}?cwd=src`);
     await emitTaskDetailBootstrap(otherPage, fixture.first);
+
     const turn2 = turnPackets(fixture.turns[1], 20);
     const latest = syncPacket(fixture.latest);
     // The server merges separate snapshot and event receivers. These are the
@@ -110,6 +116,7 @@ test("a new live turn cannot discard the missing turn in a delayed recovery snap
   await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, fixture.first);
   await expect(page.getByText("Answer for turn 1", { exact: true })).toBeVisible();
+
   // A readable cached bootstrap still has only turn 1. The canonical recovery
   // answer was captured before turn 3, but arrives after its newer events.
   await client.disconnect();
@@ -138,10 +145,12 @@ test("an in-flight history page survives a newer task revision", { tag: "@server
     await historyGate;
     return fixture.history;
   });
+
   await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, fixture.first);
   await expect(page.getByText("Answer for turn 1", { exact: true })).toBeVisible();
   await client.emit([syncPacket(fixture.latest)]);
+
   try {
     // Drive the actual history request; hold its HTTP response until a later
     // status snapshot has advanced the Task revision. The page is still valid.
@@ -180,6 +189,7 @@ for (const earlierEntry of [false, true]) {
       },
     };
     const client = await installTurnGapFixture(page, fixture);
+
     await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
     // A retained entry can offer a native-page continuation while its mixed
     // live/history records do not yet authorize a membership extent.
@@ -192,11 +202,13 @@ for (const earlierEntry of [false, true]) {
     }
     await expect(page.getByText("Answer for turn 3", { exact: true })).toBeVisible();
     expect(client.reads).toEqual([]);
+
     const secondResponse = page.waitForResponse((response) =>
       new URL(response.url()).searchParams.get("cursor") === "turn-1-page");
     await page.getByRole("button", { name: "Load older messages", exact: true }).click();
     await expect(page.getByText("Answer for turn 2", { exact: true })).toBeVisible();
     await expect(page.locator(".task-history-error")).toHaveCount(0);
+
     await page.locator(".task-conversation-scroll").evaluate((scroller) => {
       scroller.scrollTop = -scroller.scrollHeight;
       scroller.dispatchEvent(new Event("scroll"));
@@ -215,10 +227,12 @@ test("reloading recovers a client that missed the middle turn", { tag: "@server-
   await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, fixture.first);
   await expect(page.getByText("Answer for turn 1", { exact: true })).toBeVisible();
+
   await client.emit([
     ...turnPackets(fixture.turns[2], 31),
     syncPacket(fixture.throughSecond, "session-bootstrap"),
   ]);
+
   // The recovery control is useful independently of whether the preceding
   // gap was already repaired by the normal delivery path.
   await page.reload();
@@ -236,12 +250,14 @@ test("automatic gap repair preserves selection, scroll anchor, and the composer 
     await historyGate.promise;
     return fixture.history;
   });
+
   await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, fixture.first);
   const composer = page.locator('.task-follow-up-form textarea[name="prompt"]');
   await composer.fill("Draft survives automatic repair");
   await client.emit([syncPacket(fixture.latest)]);
   await started.promise;
+
   try {
     await page.locator("caffold-work-details > details > summary").click();
     // The long turn is one run of commands; folded, it would fit the viewport
@@ -256,6 +272,7 @@ test("automatic gap repair preserves selection, scroll anchor, and the composer 
     await page.evaluate(() => new Promise((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(resolve))
     ));
+
     const anchor = page.getByText("Question for turn 3", { exact: true });
     await composer.focus();
     // Put a retained row at a real, non-clamped scroll offset before prepending.
@@ -279,6 +296,7 @@ test("automatic gap repair preserves selection, scroll anchor, and the composer 
     const before = await anchor.boundingBox();
     const selected = await page.evaluate(() => window.getSelection().toString());
     await expect(composer).toBeFocused();
+
     // A user reaching the top while automatic recovery is pending must share it.
     await page.locator(".task-conversation-scroll").evaluate((element) => {
       element.dispatchEvent(new Event("scroll"));
@@ -287,6 +305,7 @@ test("automatic gap repair preserves selection, scroll anchor, and the composer 
       new URL(response.url()).searchParams.has("cursor"));
     historyGate.resolve();
     await response;
+
     await expectAllTurns(page);
     // The repair gives the run its first commands, and the run stays open.
     await expect(commandRun).toHaveAttribute("open", "");
@@ -310,17 +329,20 @@ test("a page with a new cursor but no new history stops and retries the original
   client.setHistoryResponse(async () => ({
     ...fixture.latest, eventRevision: 203, eventsPage: { nextCursor: "unrelated-next-cursor" },
   }));
+
   await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, fixture.first);
   await client.emit([syncPacket(fixture.latest)]);
   const error = page.locator(".task-history-error");
   await expect(error).toContainText("History made no progress");
+
   await page.locator(".task-conversation-scroll").evaluate((element) => {
     element.scrollTop = -element.scrollHeight;
     element.dispatchEvent(new Event("scroll"));
   });
   await expect(page.getByText("Answer for turn 3", { exact: true })).toBeVisible();
   expect(client.reads).toEqual([fixture.latest.eventsPage.nextCursor]);
+
   const response = page.waitForResponse((response) => new URL(response.url()).searchParams.has("cursor"));
   await page.getByRole("button", { name: "Retry loading older messages", exact: true }).click();
   await response;
@@ -354,12 +376,14 @@ test("opening an idle Task clears first-load progress when resumed history arriv
     await response.promise;
     return fixture.history;
   });
+
   try {
     await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
     await emitTaskDetailBootstrap(page, fixture.latest);
     await page.getByRole("button", { name: "Load older messages", exact: true }).click();
     await started.promise;
     await expect(page.getByText("Loading older messages...", { exact: true })).toBeVisible();
+
     // This is the canonical initial resume of an idle Task, not a later live turn.
     const cancelled = page.waitForEvent("requestfailed", {
       predicate: (request) => new URL(request.url()).searchParams.get("cursor") === fixture.latest.eventsPage.nextCursor,
@@ -381,6 +405,7 @@ test("idle entry shows an incomplete initial history even when no continuation w
   await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
   await emitTaskDetailBootstrap(page, { ...fixture.first, eventsRange: null });
   await expect(page.getByText("Answer for turn 1", { exact: true })).toBeVisible();
+
   await client.emit([syncPacket({ ...fixture.latest, eventsPage: { nextCursor: null } }, "session-bootstrap")]);
   const error = page.getByRole("alert").filter({ hasText: "Some earlier messages could not be connected" });
   await expect(error).toBeVisible();
@@ -406,6 +431,7 @@ test("backgrounding during idle entry retires its first history request before r
     await response.promise;
     return fixture.history;
   });
+
   try {
     await page.goto(`/tasks/${fixture.taskId}?cwd=src`);
     await emitTaskDetailBootstrap(page, fixture.latest);
@@ -417,6 +443,7 @@ test("backgrounding during idle entry retires its first history request before r
     await composer.fill("Keep the idle entry draft");
     await page.getByRole("button", { name: "Load older messages", exact: true }).click();
     await started.promise;
+
     const cancelled = page.waitForEvent("requestfailed", {
       predicate: (request) => new URL(request.url()).searchParams.get("cursor") === fixture.latest.eventsPage.nextCursor,
       timeout: 7500,
@@ -426,6 +453,7 @@ test("backgrounding during idle entry retires its first history request before r
       document.dispatchEvent(new Event("visibilitychange"));
     });
     await cancelled;
+
     await page.evaluate(() => {
       window.__entryVisibility = "visible";
       document.dispatchEvent(new Event("visibilitychange"));
@@ -440,6 +468,7 @@ test("backgrounding during idle entry retires its first history request before r
         current: Boolean(source) && session.bootstrap?.source.generation === source.generation,
       };
     }, fixture.taskId)).toEqual({ phase: "waiting-bootstrap", current: true });
+
     await emitTaskDetailBootstrap(page, fixture.complete);
     response.resolve();
     await expectAllTurns(page);

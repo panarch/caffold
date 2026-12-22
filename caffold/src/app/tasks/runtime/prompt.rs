@@ -1,4 +1,5 @@
 mod submission;
+
 use crate::agent::driver::TurnAdmission;
 use crate::agent::{AgentError, ConversationItem, PromptImage, TurnOptions, TurnState};
 use crate::app::error::ApiError;
@@ -51,6 +52,7 @@ impl TaskRuntime {
                 code: "task_workspace_read_only",
                 message,
             })?;
+
         let driver = agent.driver();
         let accepted = driver
             .accept_turn_options(prompt.options)

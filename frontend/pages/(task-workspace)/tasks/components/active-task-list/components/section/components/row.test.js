@@ -92,6 +92,7 @@ test("draws one thing beside the title: recovery, the agent's status, an unseen 
   assert.match(recovery, /data-task-recovery-reason="codexArchived"/);
   assert.match(recovery, /title="Alpha — Archived in Codex"/);
   assert.match(recovery, /<span class="task-row-recovery-status" title="Archived in Codex">/);
+
   const busyRecovery = draw({
     task: listedTask({
       threadStatus: { type: "active", activeFlags: [] },

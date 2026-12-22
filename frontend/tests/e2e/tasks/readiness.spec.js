@@ -202,6 +202,7 @@ test("New Task activation preserves the parent's Task-store takeover", { tag: "@
   await expect(prompt).toBeVisible();
   await prompt.fill("Keep this draft through Task setup");
   const textarea = await prompt.elementHandle();
+
   const workspace = page.locator("caffold-task-workspace");
   await workspace.evaluate((owner, readiness) => {
     owner.setTaskStoreStatusSnapshot({ readiness, retryAvailable: true });
@@ -269,6 +270,7 @@ test("a failed Task-store migration has its own explicit retry lifecycle", { tag
   );
   await expect(guideNewTask).toBeDisabled();
   await expect(guideNewTask).toHaveAttribute("title", "Task data upgrade failed");
+
   await verifyReadinessScrollIsolation(page, {
     scrollport: "caffold-task-store-recovery:not([hidden]) > .task-store-recovery-surface",
     label: "Task setup",
@@ -307,6 +309,7 @@ test("keeps the Task-store takeover on New Task below the compact Back", { tag: 
     page.locator('.task-store-recovery-card[data-task-store-state="failed"]'),
   ).toBeVisible();
   await expect(page.locator("caffold-task-workspace .task-workspace-back")).toBeVisible();
+
   const layout = await page.locator("caffold-task-workspace").evaluate((workspace, [paneElement, takeoverElement]) => {
     const probe = document.createElement("div");
     probe.style.position = "absolute";
@@ -465,6 +468,7 @@ test("a Task-store takeover hands the open Task back when it clears", { tag: "@s
   const takeover = page.locator(
     '.task-store-recovery-card[data-task-store-state="failed"]',
   );
+
   await setTaskStore(mockTaskStoreStatus({
     state: "failed",
     blocksTaskOperations: true,
@@ -638,6 +642,7 @@ test("a blocked Codex found by Codex Settings marks no navigation", { tag: "@ser
     sections.locator('button[data-settings-section="codex"]'),
     sections.locator('button[data-settings-section="claude"]'),
   );
+
   const navigation = page.locator("caffold-task-workspace-navigation");
   await navigation.locator('button[data-workspace-mode="tasks"]').click();
   await expectLooksLike(
@@ -714,12 +719,14 @@ async function verifyReadinessScrollIsolation(page, { scrollport, label }) {
   await readinessScroll.evaluate((element) => {
     element.scrollTop = 0;
   });
+
   const newTaskScroll = page.locator(
     "caffold-task-new:not([hidden]) > .task-new-workspace",
   );
   const newTaskBefore = await newTaskScroll.count()
     ? await newTaskScroll.evaluate((element) => element.scrollTop)
     : null;
+
   const workspace = page.locator(".task-workspace-surface");
   const selector = page.locator("caffold-scroll-surface-selector > dialog:modal");
   const hud = page.locator(
@@ -736,6 +743,7 @@ async function verifyReadinessScrollIsolation(page, { scrollport, label }) {
     await readiness.click();
   }
   await expect(hud).toContainText(`Scroll: ${label}`);
+
   await page.keyboard.press("j");
   await expect.poll(() => readinessScroll.evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);

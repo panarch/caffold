@@ -20,6 +20,7 @@ test("closes the popover for a different Note, keeps it open for the same Note, 
       calls.push("close");
     },
   };
+
   const show = (note) => {
     const previous = owner.note;
     owner.note = note;
@@ -29,8 +30,10 @@ test("closes the popover for a different Note, keeps it open for the same Note, 
   show({ id: "note-a" });
   show({ id: "note-a" });
   assert.deepEqual(calls, ["close"], "only a different Note closes the popover");
+
   show({ id: "note-b" });
   assert.equal(owner.shownNote.id, "note-b");
+
   show(null);
   assert.deepEqual(calls, ["close", "close", "close"]);
   assert.equal(owner.shownNote.id, "note-b", "the hidden popover keeps the last Note");

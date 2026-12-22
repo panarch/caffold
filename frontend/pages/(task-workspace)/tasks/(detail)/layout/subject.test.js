@@ -34,6 +34,7 @@ test("a Task route waits for its own detail before presenting Review or supplyin
   subject.selectTask("a");
   assert.equal(subject.requestedSurface, "git");
   assert.equal(subject.canonicalTask, task);
+
   subject.observeTask({ taskId: "a", task, transportState: "reconnecting", workspaceAccess: { mode: "readOnly" } });
   assert.equal(subject.presentedSurface, "git");
   assert.equal(subject.canonicalTask, task);
@@ -45,6 +46,7 @@ test("a Task route waits for its own detail before presenting Review or supplyin
   assert.equal(subject.listed.task, row);
   assert.equal(subject.canonicalTask, null);
   assert.equal(subject.repositoryRoot, "");
+
   subject.release();
   assert.equal(subject.listed, null);
   assert.equal(subject.identityKey, "");
@@ -69,6 +71,7 @@ test("an absent Task suppresses even newer list data until its session reopens",
   subject.observeTask({ taskId: "a", absent: false, task: null });
   assert.equal(subject.listed.task, row);
   assert.equal(subject.presentedSurface, "conversation");
+
   subject.observeTask({ taskId: "a", absent: false, task });
   assert.equal(subject.presentedSurface, "git");
   assert.equal(subject.hasRepository, false);
@@ -78,6 +81,7 @@ test("an absent Task suppresses even newer list data until its session reopens",
   assert.equal(subject.listed, null);
   subject.observeTask({ taskId: "a", absent: false, task });
   assert.equal(subject.canonicalTask, task);
+
   subject.observeTask({ taskId: "a", absent: true, task: null });
   subject.release();
   assert.equal(subject.identity, null);
@@ -90,6 +94,7 @@ test("binding another Task discards the old binding and rejects late ready, empt
   const a = { taskId: "a", worktree: { rootPath: "first-repo" } };
   subject.observeTask({ taskId: "a", task: a });
   subject.setListedTask({ task: a, repository: true, pinned: true });
+
   subject.selectTask("b", { kind: "tasks", taskId: "a", review: true });
   assert.equal(subject.identityKey, "task:b");
   assert.equal(subject.route.taskId, "b");
@@ -100,6 +105,7 @@ test("binding another Task discards the old binding and rejects late ready, empt
   const b = { taskId: "b", cwdPath: "second" };
   subject.observeTask({ taskId: "b", task: b });
   subject.setListedTask({ task: b, repository: false, pinned: false });
+
   assert.equal(subject.observeTask({ taskId: "a", task: a }), false);
   assert.equal(subject.observeTask({ taskId: "a", task: null }), false);
   assert.equal(subject.observeTask({ taskId: "a", task: null, absent: true }), false);
@@ -109,9 +115,11 @@ test("binding another Task discards the old binding and rejects late ready, empt
   assert.equal(subject.listed.task, b);
   assert.equal(subject.presentedSurface, "review");
   assert.equal(subject.reviewRoot, "second");
+
   assert.equal(subject.setListedTask(null), true);
   assert.equal(subject.setListedTask(null), false);
   assert.equal(subject.canonicalTask, b);
+
   subject.release();
   assert.equal(subject.terminalDirectory, "");
 });
@@ -137,6 +145,7 @@ test("a Section uses its own directory, settings and repository, including when 
   assert.equal(subject.identityKey, "task:shared");
   assert.equal(subject.section, null);
   assert.equal(subject.presentedSurface, "conversation");
+
   subject.selectSection(section, { sectionSurface: "git" });
   assert.equal(subject.observeTask({ taskId: "shared", task: null, absent: true }), false);
   assert.equal(subject.presentedSurface, "git");
@@ -146,9 +155,11 @@ test("a Section uses its own directory, settings and repository, including when 
   assert.equal(subject.presentedSurface, "new");
   assert.equal(subject.hasRepository, false);
   assert.equal(subject.terminalDirectory, "");
+
   subject.selectSection({ id: "next", name: "moved", repository: false }, { sectionSurface: "terminal" });
   assert.equal(subject.terminalDirectory, "moved");
   assert.equal(subject.hasRepository, false);
+
   subject.release();
   assert.equal(subject.section, null);
   assert.equal(subject.presentedSurface, "");

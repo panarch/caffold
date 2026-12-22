@@ -95,6 +95,7 @@ impl PresetDownloads {
         {
             return;
         }
+
         let generation = self.inner.generation.fetch_add(1, Ordering::Relaxed) + 1;
         let received = Arc::new(AtomicU64::new(0));
         let downloads = self.clone();
@@ -148,6 +149,7 @@ impl PresetDownloads {
     ) {
         let staging = self.staging_directory(preset);
         let fetched = self.stage(preset, &staging, &received).await;
+
         let mut nodes = self.inner.nodes.lock().await;
         let current = matches!(
             nodes.get(preset.id),
@@ -156,6 +158,7 @@ impl PresetDownloads {
         if !current {
             return;
         }
+
         let outcome = fetched.and_then(|stage| {
             let directory = self.preset_directory(preset);
             remove_directory(&directory).map_err(write_error)?;
@@ -164,6 +167,7 @@ impl PresetDownloads {
         if let Err(error) = remove_directory(&staging) {
             warn!(preset = preset.id, %error, "could not remove font download staging directory");
         }
+
         let next = outcome.err().map(|message| {
             warn!(preset = preset.id, %message, "font preset download failed");
             DownloadNode::Failed(message)
@@ -184,6 +188,7 @@ impl PresetDownloads {
         fs::create_dir_all(staging).map_err(write_error)?;
         let stage = tempfile::tempdir_in(staging).map_err(write_error)?;
         let directory = stage.path();
+
         match preset.source {
             PresetSource::Files { base } => {
                 for file in preset.files() {
@@ -212,6 +217,7 @@ impl PresetDownloads {
                 tokio::fs::remove_file(path).await.map_err(write_error)?;
             }
         }
+
         if preset.format != FileFormat::Woff2 {
             for face in preset.faces {
                 let part = directory.join(face.file.name);
@@ -222,6 +228,7 @@ impl PresetDownloads {
                     .map_err(write_error)?;
             }
         }
+
         tokio::fs::write(directory.join(VERIFIED_MARKER), fingerprint(preset))
             .await
             .map_err(write_error)?;
@@ -250,6 +257,7 @@ impl PresetDownloads {
         {
             return Err("The font download size did not match the pinned file.".to_string());
         }
+
         let mut output = tokio::fs::File::create(part).await.map_err(write_error)?;
         let mut stream = response.bytes_stream();
         let mut hasher = Sha256::new();
@@ -266,6 +274,7 @@ impl PresetDownloads {
         }
         output.flush().await.map_err(write_error)?;
         output.sync_all().await.map_err(write_error)?;
+
         if bytes != expected_bytes {
             return Err(format!(
                 "The font download was incomplete ({bytes} of {} bytes).",
@@ -286,6 +295,7 @@ impl PresetDownloads {
         if !verified {
             return false;
         }
+
         for file in preset.files() {
             let size = tokio::fs::metadata(directory.join(file.name))
                 .await
@@ -294,6 +304,7 @@ impl PresetDownloads {
                 return false;
             }
         }
+
         if preset.format != FileFormat::Woff2 {
             for face in preset.faces {
                 if !tokio::fs::try_exists(gzip_path(&directory.join(face.file.name)))
@@ -484,6 +495,7 @@ mod tests {
             sha256: "b1f4cf80d8a40fa37b7d4c5a044d85a21fc77ccada1c7682fca1b8a0e7c6d637",
         })[0];
         let downloads = downloads(&temp);
+
         downloads.start(fixture).await;
         assert_eq!(settled(&downloads, fixture).await, PresetState::Present);
         let directory = temp.path().join("presets/fixture-mono");

@@ -131,6 +131,7 @@ impl MuseClient {
             conn.call("usage/read", json!({})),
             self.models()
         );
+
         match account.and_then(decode) {
             Ok(value) => status.account = Some(value),
             Err(error) => status.error = Some(error.to_string()),
@@ -144,6 +145,7 @@ impl MuseClient {
             Err(error) if status.error.is_none() => status.error = Some(error.to_string()),
             _ => {}
         }
+
         match models {
             Ok(models) => status.models = models,
             Err(e) => status.error = Some(e.to_string()),
@@ -245,6 +247,7 @@ impl MuseClient {
     ) -> std::result::Result<TurnOptions, TurnRejected> {
         let model = bounded(explicit_model(selected), 128).ok_or(TurnRejected::Model)?;
         let effort = bounded(selected.effort.as_deref(), 64).ok_or(TurnRejected::Effort)?;
+
         let model = if model.is_some() || effort.is_some() {
             let catalog = self
                 .model_options(model.as_deref())
@@ -454,6 +457,7 @@ impl Model {
             .filter_map(|v| v.as_str().or_else(|| v["tier"].as_str()))
             .map(str::to_owned)
             .collect();
+
         ModelOption {
             model: self.model_id,
             display_name: self.display_label,
@@ -516,6 +520,7 @@ mod tests {
             "variants": "unknown", "defaultReasoningEffort": "high",
         }))
         .unwrap();
+
         let choice = row.option();
 
         assert!(choice.efforts.is_empty());

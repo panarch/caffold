@@ -12,6 +12,7 @@ let generation = 0;
 let confirmed: DisplayLocale | null = null;
 let status: "loading" | "ready" | "unavailable" = "loading";
 export const hostLocaleChanges = new EventTarget();
+
 const OFFLINE_LOCALE_CACHE = "caffold-host-display-language";
 const OFFLINE_LOCALE_PATH = "/.caffold/display-language";
 
@@ -34,6 +35,7 @@ export async function refreshHostLocale() {
       });
     }
     if (request !== generation) return;
+
     if (!isDisplayLocale(settings.displayLocale)) {
       setStatus("unavailable");
       return;

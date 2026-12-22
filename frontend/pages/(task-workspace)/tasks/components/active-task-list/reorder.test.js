@@ -25,6 +25,7 @@ test("reapplies the Task move during saving and takes the server order during re
   assert.equal(reorder.pending, true);
   assert.equal(await reorder.moveTask("a", "b"), false);
   assert.equal(fetch.mock.callCount(), 1);
+
   list.sections = [{ id: "app", tasks: [c, a, b] }];
   reorder.reapply();
   assert.deepEqual(list.sections[0].tasks, [c, a, b]);
@@ -43,11 +44,13 @@ test("a refused Section move restores surviving Sections and keeps the new ones"
 
   const moved = reorder.moveSection("c", "b");
   assert.deepEqual(list.sections, [a, c, b]);
+
   const added = { id: "added", name: "Added", tasks: [] };
   const renamed = { ...b, name: "Renamed" };
   list.sections = [added, renamed, c];
   reorder.reapply();
   assert.deepEqual(list.sections, [added, c, renamed]);
+
   save.resolve(Response.json({}, { status: 409 }));
   await reading.promise;
   assert.deepEqual(list.sections, [renamed, c, added]);
@@ -71,6 +74,7 @@ test("a refused Task move leaves its former group absent", async (t) => {
   await reading.promise;
   assert.deepEqual(list.sections, [other]);
   assert.deepEqual(other.tasks, [{ id: "c" }]);
+
   fresh.resolve(null);
   assert.equal(await moved, false);
   assert.equal(reorder.pending, false);
@@ -119,6 +123,7 @@ function fixture(t, sections) {
     if (previous === undefined) delete globalThis.window;
     else globalThis.window = previous;
   });
+
   const list = { pinned: { id: "pinned", tasks: [] }, sections };
   const save = Promise.withResolvers();
   const fetch = t.mock.method(globalThis, "fetch", () => save.promise);

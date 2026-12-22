@@ -64,6 +64,7 @@ export class CaffoldGithubIssuesListPage extends CaffoldElement {
         </section>
       `;
     }
+
     if (state.status === "unavailable" || state.status === "error") {
       const message =
         state.status === "error"
@@ -76,6 +77,7 @@ export class CaffoldGithubIssuesListPage extends CaffoldElement {
         </section>
       `;
     }
+
     const payload = state.payload;
     const pagination =
       payload && payload.totalPages > 1
@@ -93,6 +95,7 @@ export class CaffoldGithubIssuesListPage extends CaffoldElement {
             @caffold:change-page=${this.changePage}
           ></caffold-pagination>`
         : nothing;
+
     if (state.status === "loading") {
       return html`
         <section class="github-issues-panel loading-panel" aria-busy="true">
@@ -103,6 +106,7 @@ export class CaffoldGithubIssuesListPage extends CaffoldElement {
         </section>
       `;
     }
+
     const rows = repeat(
       state.payload.issues,
       (issue) => issue.number,
@@ -145,6 +149,7 @@ export class CaffoldGithubIssuesListPage extends CaffoldElement {
         </li>
       `,
     );
+
     return html`
       <section class="github-issues-panel">
         ${

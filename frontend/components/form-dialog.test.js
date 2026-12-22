@@ -9,6 +9,7 @@ import {
 const registry = installCustomElementUnitRegistry();
 await import("./form-dialog.js");
 const FormDialog = registry.element("caffold-form-dialog");
+
 // A button the actions slot holds, for the clicks the dialog reads.
 class Button extends globalThis.HTMLElement {}
 const previousButton = globalThis.HTMLButtonElement;
@@ -158,10 +159,12 @@ function nativeDialog({ open = false } = {}) {
     shown: 0,
     returnValue: "",
     closedWith: [],
+
     showModal() {
       this.shown += 1;
       this.open = true;
     },
+
     close(value) {
       this.closedWith.push(value);
       this.open = false;

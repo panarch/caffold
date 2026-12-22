@@ -280,6 +280,7 @@ impl Runner {
                 ReadEvent::Ended => break,
             };
         }
+
         ended();
         screen.end();
         // Requests still waiting are dropped with their answers' senders.
@@ -381,6 +382,7 @@ impl Screen {
             (Some(current), _) => current.sink.close(Closed::Taken),
             (None, _) => {}
         }
+
         // A changed size makes the PTY signal the program to redraw.
         let resized = self.resize(size);
         let snapshot = self.snapshot();
@@ -390,12 +392,14 @@ impl Screen {
             tab,
             sink,
         }));
+
         // A full-screen program draws again what the snapshot cannot carry.
         // A shell at its prompt is left alone: the snapshot already shows the
         // prompt, and a redraw there can repeat the line being typed.
         if !resized && !self.shell.is_idle() {
             self.shell.redraw();
         }
+
         let attached = Reply::Attached {
             deliveries,
             snapshot,
@@ -425,6 +429,7 @@ impl Screen {
         // resize that came meanwhile. The screen's size is put back before
         // its output shows.
         let _ = self.shell.resize(self.size);
+
         self.parser.advance(&mut self.term, bytes);
         if let Some(viewer) = &self.viewer {
             viewer.sink.push(bytes);
@@ -539,6 +544,7 @@ impl Deliveries {
             if let Some(closed) = self.shared.closed() {
                 return closed;
             }
+
             if let Some(resync) = &mut self.resync {
                 let answer = resync.await;
                 self.resync = None;
@@ -556,6 +562,7 @@ impl Deliveries {
                 self.resync = Some(answer);
                 continue;
             }
+
             match self.chunks.recv().await {
                 Some(Chunk::Output { epoch, bytes }) => {
                     let mut output = self.current(epoch, bytes);

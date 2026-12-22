@@ -16,6 +16,7 @@ use axum::extract::Path as AxumPath;
 use axum::extract::Query;
 #[cfg(test)]
 use axum::extract::State;
+
 mod agent;
 mod antigravity;
 mod bots;
@@ -645,6 +646,7 @@ pub(super) mod test_support {
                 .unwrap();
             assert!(output.status.success());
         }
+
         std::fs::write(path.join("README.md"), "initial\n").unwrap();
         for args in [vec!["add", "README.md"], vec!["commit", "-m", "Initial"]] {
             let output = std::process::Command::new("git")

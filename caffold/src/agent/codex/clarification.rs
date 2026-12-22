@@ -83,6 +83,7 @@ mod tests {
                     .await
             }
         });
+
         tokio::time::timeout(Duration::from_secs(2), async {
             while client.mock_requests().await.is_empty() {
                 tokio::task::yield_now().await;
@@ -103,6 +104,7 @@ mod tests {
                 }),
             )]
         );
+
         release.send(()).unwrap();
         redirect.await.unwrap().unwrap();
         assert_eq!(
@@ -184,6 +186,7 @@ mod tests {
         let installation = inspect_codex_installation().await.unwrap();
         let temp = tempfile::tempdir().unwrap();
         let mut server = SocketAppServer::start().await.unwrap();
+
         let result: anyhow::Result<()> = async {
             let client = CodexThreadClient::start_with_proxy(
                 &installation.path, Some(&server.socket_path), CodexDaemonInfo {
@@ -193,6 +196,7 @@ mod tests {
                     cli_version: None, app_server_version: None,
                 }, None,
             ).await?;
+
             let verification = tokio::time::timeout(Duration::from_secs(180), async {
                 let mut events = client.subscribe();
                 let started = client.request_value("thread/start", json!({
@@ -258,9 +262,11 @@ mod tests {
                     }
                 }
             }).await.context("clarification round trip timed out");
+
             client.shutdown().await;
             verification?
         }.await;
+
         server.stop().await;
         result.expect("live Codex clarification round trip");
     }

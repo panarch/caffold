@@ -93,14 +93,17 @@ export class CaffoldTaskDirectoryField extends CaffoldElement {
   private pressedInside = false;
   private listeningOutside = false;
   private dismissOnLeave = true;
+
   private readonly fieldId = `task-directory-field-${++nextFieldId}`;
   private readonly hints = new ActionHints(this);
   private readonly toggle = new DrawnRef<HTMLButtonElement>(this);
   private readonly input = new DrawnRef<HTMLInputElement>(this);
   private readonly panel = new DrawnRef<HTMLDivElement>(this);
   private readonly tree = new DrawnRef<CaffoldFileTree>(this);
+
   private readonly outsidePointerDown = (event: PointerEvent) =>
     this.handleOutsidePointerDown(event);
+
   // The click a press makes comes after the press ends, so its focus move is
   // looked at once that click has run.
   private readonly pressEnded = () => {
@@ -204,6 +207,7 @@ export class CaffoldTaskDirectoryField extends CaffoldElement {
       toggleLabel = translate(copy.folder);
       toggleExpanded = nothing;
     }
+
     return html`
       <div class="task-directory-field-frame">
         <div
@@ -321,10 +325,12 @@ export class CaffoldTaskDirectoryField extends CaffoldElement {
     }
     this.toggleAttribute("data-keep-open", this.state.keepOpen);
     this.listenOutside(node !== CLOSED && this.dismissOnLeave);
+
     const input = this.input.value;
     if (input && editing && input.value !== text) {
       input.value = text;
     }
+
     const tree = this.tree.value;
     if (tree && this.folderList.model) {
       tree.setModel(this.folderList.model);
@@ -332,6 +338,7 @@ export class CaffoldTaskDirectoryField extends CaffoldElement {
         void tree.revealKey(this.folderList.reveal);
       }
     }
+
     const activeId =
       editing && highlight && tree
         ? tree.optionIdForKey(rowKey(highlight))
@@ -391,6 +398,7 @@ export class CaffoldTaskDirectoryField extends CaffoldElement {
         this.performUpdate();
       }
     }, LOADING_DELAY_MS);
+
     listDirectory(path).then(
       (directory) =>
         this.dispatch({ type: "listing-loaded", generation, directory }),
@@ -429,6 +437,7 @@ export class CaffoldTaskDirectoryField extends CaffoldElement {
         reveal: "",
       };
     }
+
     const rows = directoryFieldRows(this.state);
     if (rows.length === 0) {
       return {
@@ -481,6 +490,7 @@ export class CaffoldTaskDirectoryField extends CaffoldElement {
       capture: true,
       once: true,
     });
+
     const target = event.target;
     if (
       target instanceof Element &&

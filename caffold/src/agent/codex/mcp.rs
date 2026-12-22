@@ -336,6 +336,7 @@ impl McpBindings for CodexMcpBindings {
                 )
             };
         }
+
         match self
             .inner
             .signer
@@ -542,6 +543,7 @@ mod tests {
             bindings.conversation_role(&binding, None),
             ConversationRole::Bot
         );
+
         promote_started_binding(&bindings, &binding, "bot_1").await;
         assert_eq!(
             bindings.conversation_role(&binding, Some("bot_1")),
@@ -553,6 +555,7 @@ mod tests {
         );
         let stale = bindings.read_resource(&binding, Some("task_1"), &SESSION_READY);
         assert_eq!(stale["contents"][0]["_meta"][STALE_TOOLS], true);
+
         bindings.bots.forget("bot_1");
         assert_eq!(
             bindings.conversation_role(&binding, Some("bot_1")),

@@ -168,6 +168,7 @@ export class CaffoldTaskDetailNotice extends CaffoldElement {
       ?disabled=${busy}
       @click=${(event: MouseEvent) => this.requestAction(type, event)}
     >${inlineIcon(ACTION_ICONS[type], "", "task-action-icon")}${busy ? translate(copy.archiving) : label}</button>`;
+
     // Keep focus on the same action. A different action gets its own button.
     return html`${keyed(type, button)}${
       archive && notice.archiveError !== undefined
@@ -220,6 +221,7 @@ declare global {
   interface HTMLElementTagNameMap {
     "caffold-task-detail-notice": CaffoldTaskDetailNotice;
   }
+
   interface HTMLElementEventMap {
     "caffold:task-detail-notice-intent": CustomEvent<TaskDetailNoticeIntent>;
   }

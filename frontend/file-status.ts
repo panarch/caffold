@@ -1,5 +1,6 @@
 import { message } from "#app/localization.js";
 import { copy } from "./file-status.locale.js";
+
 export type FileStatusTone =
   | "none"
   | "unknown"

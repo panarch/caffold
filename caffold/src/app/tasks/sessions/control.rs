@@ -77,6 +77,7 @@ mod tests {
             assert_eq!(start.after(Failed), Some(Error));
             assert_eq!(start.after(Reset), Some(Unloaded));
         }
+
         assert_eq!(Unsubscribing.after(BeginOpen), None);
         assert_eq!(Unsubscribing.after(Opened), None);
         assert_eq!(Subscribing.after(BeginClose), None);

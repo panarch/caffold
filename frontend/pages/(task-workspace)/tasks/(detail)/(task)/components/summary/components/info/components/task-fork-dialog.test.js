@@ -55,10 +55,12 @@ function owner(state = {}) {
       dialog: {
         value: {
           open: false,
+
           show({ opener }) {
             this.open = true;
             effects.push(["dialog", "show", opener]);
           },
+
           close(value) {
             this.open = false;
             effects.push(["dialog", "close", value]);
@@ -114,6 +116,7 @@ function drawn(state) {
 test("opens on the Task's folder with its folder list kept open", () => {
   const host = owner();
   const opener = {};
+
   dialog.open.call(host, SOURCE, opener);
   assert.deepEqual(host.state, choosing());
   assert.deepEqual(host.effects, [
@@ -131,6 +134,7 @@ test("the second line says what the new Task will not have", () => {
     drawn(choosing(SOURCE.folder, { ...SOURCE, worktree: true })),
     /<p slot="description">The new Task won't have the changes in this Task's worktree.<\/p>/,
   );
+
   const forking = drawn({ ...choosing(), phase: "forking" });
   assert.match(forking, /data-task-fork-action="fork" \?disabled="true"[^>]*><span class="sr-only"><\/span>Forking…</);
   assert.match(forking, /<caffold-task-directory-field[^>]*\?inert="true"/);
@@ -154,6 +158,7 @@ test("one transition owner accepts the declared lifecycle and rejects forking fr
 test("a chosen folder becomes the fork's folder, and is ignored while forking", () => {
   const event = (path) => ({ stopPropagation() {}, detail: { path } });
   const host = owner({ state: choosing() });
+
   dialog.folderChosen.call(host, event("Users/me/other"));
   assert.equal(host.state.folder, "Users/me/other");
   assert.deepEqual(host.effects.at(-1), [
@@ -170,6 +175,7 @@ test("a chosen folder becomes the fork's folder, and is ignored while forking", 
 test("forks into the chosen folder and closes once the Task screen opens the child", async () => {
   const requests = serve(ok(created()));
   const host = owner({ state: choosing("Users/me/other"), generation: 1 });
+
   await dialog.fork.call(host);
   assert.deepEqual(requests, [
     {
@@ -189,6 +195,7 @@ test("forks into the chosen folder and closes once the Task screen opens the chi
 test("a child the screen could not open is opened again without forking again", async () => {
   const requests = serve(ok(created()));
   const host = owner({ state: choosing(), generation: 1, adopts: false });
+
   await dialog.fork.call(host);
   assert.equal(host.state.phase, "choosing");
   assert.match(host.state.error.message, /Retry to open the same Task/);
@@ -203,6 +210,7 @@ test("a child the screen could not open is opened again without forking again", 
 test("a child that is not a distinct Task is refused", async () => {
   serve(ok(created("source")));
   const host = owner({ state: choosing(), generation: 1 });
+
   await dialog.fork.call(host);
   assert.equal(host.state.phase, "choosing");
   assert.match(host.state.error.message, /did not return a distinct forked Task/);
@@ -218,6 +226,7 @@ test("a refusal stays in the dialog and goes to the Task screen to tell if the T
     }),
   });
   const host = owner({ state: choosing(), generation: 1 });
+
   await dialog.fork.call(host);
   assert.equal(host.state.phase, "choosing");
   assert.equal(host.state.error.message, "The Task is gone.");
@@ -233,6 +242,7 @@ test("a fork with no answer says its result is unknown", async () => {
     throw new TypeError("Failed to fetch");
   });
   const host = owner({ state: choosing(), generation: 1 });
+
   await dialog.fork.call(host);
   assert.match(
     host.state.error.message,
@@ -249,6 +259,7 @@ test("deactivation drops a completion that arrives after it", async () => {
       }),
   );
   const host = owner({ state: choosing(), generation: 1 });
+
   const pending = dialog.fork.call(host);
   assert.equal(host.state.phase, "forking");
   dialog.deactivate.call(host);
@@ -268,6 +279,7 @@ test("dismissal waits while the fork runs", () => {
     },
   });
   assert.equal(prevented, true);
+
   dialog.handleClose.call(host);
   assert.equal(host.state.phase, "forking");
   assert.deepEqual(host.effects, []);

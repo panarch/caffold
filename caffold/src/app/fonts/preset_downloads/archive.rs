@@ -56,6 +56,7 @@ fn read_members(
         else {
             continue;
         };
+
         if !entry.header().entry_type().is_file()
             || entry.size() != file.bytes
             || !found.insert(file.path)

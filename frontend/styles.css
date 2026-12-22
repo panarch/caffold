@@ -104,11 +104,13 @@
   );
   --interface-row-size: max(2.25rem, var(--interface-target-floor));
   --interface-header-size: max(2.125rem, var(--interface-target-floor));
+
   --conversation-font-size: 14px;
   --conversation-line-height: 1.47;
   --code-font-size: 13px;
   --code-line-height: 1.55;
   --qr-background: #ffffff;
+
   /* A drawn document is paper in every theme. */
   --document-paper: #ffffff;
   --document-ink: #000000;
@@ -137,6 +139,7 @@
   --file-status-type-changed-fg: var(--file-status-renamed-fg);
   --file-status-unmerged-fg: var(--file-status-deleted-fg);
   --file-status-unknown-fg: var(--muted-subtle);
+
   --task-list-font-size: 0.75rem;
   --task-list-row-height: 2rem;
   --task-group-font-size: 0.75rem;
@@ -144,6 +147,7 @@
   --task-list-icon-size: 0.9375rem;
   --task-list-time-slot: max(var(--interface-icon-slot-size), 3ch);
   --task-list-indicators-width: 3rem;
+
   /* The Composer's prompt inset and the follow-up Composer's place in the
      Task column; text placed above that Composer starts where its prompt
      text does. Task Detail narrows the follow-up values for its column. */
@@ -152,8 +156,10 @@
   --task-follow-up-composer-panel-border-inline: 1px;
   --task-follow-up-composer-panel-padding-inline: 0px;
   --task-composer-prompt-padding-inline: 1rem;
+
   --font-ui: "Caffold Geist Sans", system-ui, sans-serif;
   --font-code: "Caffold GeistMono Nerd Font", ui-monospace, monospace;
+
   font-size: calc(var(--interface-base-font-size) * var(--interface-scale));
 }
 
@@ -279,6 +285,7 @@
   --danger-faint: #fff8f8;
   --danger-faint-border: #d9a2a2;
   --danger-chip-bg: #ffebe8;
+
   --shadow-rgb: 0 0 0;
   --structural-shadow-panel: 0 4px 18px rgb(var(--shadow-rgb) / 6%);
   --floating-shadow-panel:
@@ -446,6 +453,7 @@
   --danger-faint: #28191a;
   --danger-faint-border: #633835;
   --danger-chip-bg: #492725;
+
   --shadow-rgb: 0 0 0;
   --structural-shadow-panel: 0 4px 18px rgb(var(--shadow-rgb) / 28%);
   --floating-shadow-panel:

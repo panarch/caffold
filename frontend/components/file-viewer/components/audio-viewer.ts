@@ -141,6 +141,7 @@ class CaffoldAudioViewer extends CaffoldElement {
       this.showPlayer(file.file);
       return;
     }
+
     this.renderState = "loading";
     const generation = this.generation;
     file.file.then(

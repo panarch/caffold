@@ -48,12 +48,14 @@ fn retain_opened_history(
             }
         }
     }
+
     if let Some(page) = opened.turns_page.as_ref() {
         state
             .events
             .accept_history_page(&opened.conversation, page, base_revision, None);
         state.events.trim(&opened.conversation.id);
     }
+
     OpenedSession {
         conversation: opened.conversation,
         turns_page: opened.turns_page.as_ref().map(SessionTurnPage::from),
@@ -127,6 +129,7 @@ fn merge_external_snapshot_with_active_cwd(
     let newer_active_turn_id = preserve_newer_turns
         .then(|| state.active_turn_id.clone())
         .flatten();
+
     if let Some(status) = newer_status {
         incoming_thread.status = status;
     }
@@ -136,6 +139,7 @@ fn merge_external_snapshot_with_active_cwd(
     if let Some(name) = newer_name {
         incoming_thread.title = name;
     }
+
     if let Some(page) = latest_turns {
         merge_external_turns_page(&mut state.turns_page, page, preserve_newer_turns);
     }
@@ -149,6 +153,7 @@ fn merge_external_snapshot_with_active_cwd(
     } else {
         update_active_turn(state, next_active_turn_id, Some(active_turn_cwd));
     }
+
     if !matches!(incoming_thread.status, ThreadStatus::Active { .. }) {
         state.runtime_lease = false;
     }
@@ -218,6 +223,7 @@ pub(super) fn apply_opened_conversation(
     state.conversation = Some(thread);
     state.pending_thread_status = None;
     state.pending_background_work = None;
+
     let history_was_read = incoming_page.is_some();
     if merge_history {
         if let Some(page) = incoming_page {
@@ -234,6 +240,7 @@ pub(super) fn apply_opened_conversation(
     } else if !merge_history {
         state.history_base_revision = None;
     }
+
     state.terminal_candidate_turn_id = active_turn_id
         .filter(|turn_id| turn_is_in_progress(state, turn_id))
         .or_else(|| {
@@ -242,6 +249,7 @@ pub(super) fn apply_opened_conversation(
     if !thread_is_active && state.terminal_candidate_turn_id.is_none() {
         state.runtime_lease = false;
     }
+
     state.revision = state.revision.saturating_add(1);
     state.status_revision = state.revision;
     state.name_revision = state.revision;
@@ -275,6 +283,7 @@ pub(super) fn apply_stale_refresh(
     let newer_active_turn_id = preserve_newer_turns
         .then(|| state.active_turn_id.clone())
         .flatten();
+
     let mut thread = incoming_thread;
     if let Some(status) = newer_status {
         thread.status = status;
@@ -316,6 +325,7 @@ pub(super) fn apply_stale_refresh(
     }
     state.pending_thread_status = None;
     state.pending_background_work = None;
+
     state.revision = state.revision.saturating_add(1);
     if status_applied {
         state.status_revision = state.revision;
@@ -344,6 +354,7 @@ pub(super) fn apply_prompt_resume(
             .conversation
             .as_ref()
             .is_some_and(|thread| matches!(thread.status, ThreadStatus::Active { .. }));
+
     state.revision = state.revision.saturating_add(1);
     if applied.status {
         state.status_revision = state.revision;
@@ -406,6 +417,7 @@ mod tests {
             reasoning_effort: Some("high".into()),
             ..SessionState::default()
         };
+
         apply_thread_settings(
             &mut state,
             TurnOptions {
@@ -486,6 +498,7 @@ mod tests {
                 .await
         });
         wait_for_method_count(&client, "thread/resume", 1).await;
+
         sessions
             .apply_session_event(
                 1,
@@ -1125,6 +1138,7 @@ mod tests {
             sessions.prepare_prompt(&client.driver(), 1, "thread-1").await,
             Ok(PromptTarget::Steer { turn_id }) if turn_id == "turn-live"
         ));
+
         assert_eq!(
             sessions
                 .apply_session_event_with_outcome(

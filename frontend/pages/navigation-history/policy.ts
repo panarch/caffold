@@ -221,6 +221,7 @@ function selectTab(
   if (tab === state.tab && current && (current.taskTrail || detailInPlace)) {
     return openParent(state, current);
   }
+
   const position = state.tabs[tab];
   if (position?.taskTrail) {
     // Back retraces the links to their source. A Conversation source
@@ -239,6 +240,7 @@ function selectTab(
     }
     return entries;
   }
+
   const route = position?.route ?? fallback;
   if (tab === "notes" && state.tab !== tab) {
     const list = parentRoute(route);
@@ -381,6 +383,7 @@ function browserArrived(
     };
     return plan(reached, [workspaceList(reached, asked.route), ...asked.then]);
   }
+
   const destination =
     asked && routeSamePlace(asked.route, route) ? asked.route : route;
   if (record) {
@@ -394,6 +397,7 @@ function browserArrived(
       taskTrail: record.taskTrail,
     });
   }
+
   const arrival = initial
     ? transitionWorkspace(state, { type: "open-address", route })
     : transitionWorkspace(state, {

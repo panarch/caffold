@@ -110,6 +110,7 @@ async fn local_provider(root: &Path) -> Arc<HeldResponse> {
         .route("/responses", post(fixture_response))
         .with_state(held.clone());
     tokio::spawn(async move { axum::serve(tcp, server).await.unwrap() });
+
     fs::create_dir_all(root.join("muse")).unwrap();
 
     let settings = json!({
@@ -232,6 +233,7 @@ async fn one_pending_approval_survives_replacement_and_only_authorizes_its_task(
     let status = app.get("/api/muse/status").await.unwrap();
     assert_eq!(status["workspaceTrust"], true);
     assert_eq!(status["models"][0]["model"], "fixture-model");
+
     let first = app
         .post(
             "/api/tasks",
@@ -263,6 +265,7 @@ async fn one_pending_approval_survives_replacement_and_only_authorizes_its_task(
         .unwrap();
 
     let b = second["detail"]["taskId"].as_str().unwrap();
+
     let receipt = app
         .post(
             &format!("/api/tasks/{a}/prompts"),
@@ -281,6 +284,7 @@ async fn one_pending_approval_survives_replacement_and_only_authorizes_its_task(
         task.detail().await["pendingApprovals"][0]["payload"]["turnId"],
         turn
     );
+
     app.shutdown_backend().await;
     app.spawn().await;
 
@@ -288,6 +292,7 @@ async fn one_pending_approval_survives_replacement_and_only_authorizes_its_task(
         task.wait_for_a_question(Duration::from_secs(25)).await,
         before
     );
+
     app.replace().await;
 
     let restored = task.wait_for_a_question(Duration::from_secs(25)).await;
@@ -296,6 +301,7 @@ async fn one_pending_approval_survives_replacement_and_only_authorizes_its_task(
     assert_eq!(pending["pendingApprovals"].as_array().unwrap().len(), 1);
     assert_eq!(pending["pendingApprovals"][0]["payload"]["turnId"], turn);
     assert_ne!(pending["task"]["title"], "Apple");
+
     task.answer(&restored, "allow").await;
     task.wait_for(TurnState::Idle, Duration::from_secs(25))
         .await;
@@ -310,6 +316,7 @@ async fn one_pending_approval_survives_replacement_and_only_authorizes_its_task(
         .count();
 
     assert_eq!(tools, 1);
+
     let other = app.task(b);
     other.wait_until_known(Duration::from_secs(10)).await;
     assert!(
@@ -318,6 +325,7 @@ async fn one_pending_approval_survives_replacement_and_only_authorizes_its_task(
             .unwrap()
             .is_empty()
     );
+
     app.post(
         &format!("/api/tasks/{b}/prompts"),
         json!({"prompt": "Name B", "images": []}),
@@ -350,6 +358,7 @@ async fn one_pending_approval_survives_replacement_and_only_authorizes_its_task(
         .as_str()
         .unwrap_or_else(|| panic!("fork: {fork}"));
     assert_ne!(child, a);
+
     let archived = app
         .post(&format!("/api/tasks/{a}/archive"), json!({}))
         .await
@@ -370,6 +379,7 @@ async fn one_pending_approval_survives_replacement_and_only_authorizes_its_task(
     assert!(refused.get("error").is_some(), "{refused}");
     assert!(log.is_file());
     assert!(binding_path.is_file());
+
     drop(writer);
     app.replace().await;
 
@@ -377,6 +387,7 @@ async fn one_pending_approval_survives_replacement_and_only_authorizes_its_task(
     assert_eq!(deleted["taskId"], a, "{deleted}");
     assert!(!log.exists());
     assert!(!binding_path.exists());
+
     let empty = app
         .post(
             "/api/tasks",
@@ -405,6 +416,7 @@ async fn one_pending_approval_survives_replacement_and_only_authorizes_its_task(
     other.wait_until_known(Duration::from_secs(15)).await;
 
     assert_eq!(other.detail().await["task"]["title"], "Banana");
+
     let first_prompt = app
         .post(
             &format!("/api/tasks/{idle}/prompts"),
@@ -486,6 +498,7 @@ async fn an_external_cli_conversation_stays_independent_of_its_fork() {
     let host = start_daemon(temp.path(), daemon).await;
     let mut app = Backend::start_with_environment(&environment).await;
     let lookup = json!({"provider": "muse", "sourceId": source});
+
     let preview = app
         .post("/api/task-forks/preview", lookup.clone())
         .await
@@ -501,6 +514,7 @@ async fn an_external_cli_conversation_stays_independent_of_its_fork() {
     let bindings = app.data_dir().join("muse-bindings");
 
     assert!(!bindings.join(format!("{source}.json")).exists());
+
     let anchor = app
         .post(
             "/api/tasks",
@@ -526,6 +540,7 @@ async fn an_external_cli_conversation_stays_independent_of_its_fork() {
     );
 
     assert_eq!(fs::read_dir(&bindings).unwrap().count(), 1);
+
     app.stop_backend().await;
     drop(host);
 
@@ -543,6 +558,7 @@ async fn an_external_cli_conversation_stays_independent_of_its_fork() {
 
     let _host = start_daemon(temp.path(), trusted).await;
     app.spawn().await;
+
     let fork = app.post("/api/task-forks", request).await.unwrap();
     let child = fork["detail"]["taskId"]
         .as_str()
@@ -560,6 +576,7 @@ async fn an_external_cli_conversation_stays_independent_of_its_fork() {
 
     assert_ne!(binding["nativeId"], source);
     assert!(Path::new(binding["cwd"].as_str().unwrap()).ends_with("notes"));
+
     let prompt = app
         .post(
             &format!("/api/tasks/{child}/prompts"),
@@ -587,6 +604,7 @@ async fn an_external_cli_conversation_stays_independent_of_its_fork() {
 
     assert_eq!(deleted["taskId"], child, "{deleted}");
     assert!(!bindings.join(format!("{child}.json")).exists());
+
     let original = app.post("/api/task-forks/preview", lookup).await.unwrap();
     assert_eq!(original["status"]["type"], "notLoaded", "{original}");
     assert_eq!(original["recentHistory"], preview["recentHistory"]);
@@ -623,6 +641,7 @@ async fn isolation_continues_once_in_the_managed_checkout() {
 
     let id = created["detail"]["taskId"].as_str().unwrap();
     let task = app.task(id);
+
     let receipt = app
         .post(
             &format!("/api/tasks/{id}/prompts"),
@@ -634,6 +653,7 @@ async fn isolation_continues_once_in_the_managed_checkout() {
     assert!(receipt["turnId"].is_string(), "{receipt}");
     let question = task.wait_for_a_question(Duration::from_secs(25)).await;
     task.answer(&question, "allow").await;
+
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let detail = task.detail().await;
@@ -710,6 +730,7 @@ async fn isolation_continues_once_in_the_managed_checkout() {
     })
     .await
     .expect("a tool still running after the turn ended");
+
     let refused = app
         .post(
             &format!("/api/tasks/{id}/handoff"),
@@ -724,6 +745,7 @@ async fn isolation_continues_once_in_the_managed_checkout() {
             .is_some_and(|s| s.contains("Finish the source Task")),
         "{refused}"
     );
+
     timeout(Duration::from_secs(20), async {
         loop {
             let current = task.detail().await;
@@ -786,6 +808,7 @@ async fn isolation_continues_once_in_the_managed_checkout() {
         for event in events.iter().filter(|e| e["type"] == "user_message") {
             prompts.push(event["payload"].clone());
         }
+
         let Some(cursor) = page["eventsPage"]["nextCursor"].as_str() else {
             break;
         };
@@ -818,6 +841,7 @@ async fn isolation_continues_once_in_the_managed_checkout() {
     app.task(next)
         .wait_for(TurnState::Idle, Duration::from_secs(25))
         .await;
+
     let protected = app
         .post(&format!("/api/tasks/{next}/archive"), json!({}))
         .await
@@ -872,6 +896,7 @@ async fn a_running_model_call_survives_both_kinds_of_backend_replacement() {
 
     let id = created["detail"]["taskId"].as_str().unwrap();
     let task = app.task(id);
+
     let receipt = app
         .post(
             &format!("/api/tasks/{id}/prompts"),
@@ -888,6 +913,7 @@ async fn a_running_model_call_survives_both_kinds_of_backend_replacement() {
         .await
         .expect("request reached the model");
     assert_eq!(held.effort.get(), Some(&json!("xhigh")));
+
     app.shutdown_backend().await;
     app.spawn().await;
 
@@ -901,6 +927,7 @@ async fn a_running_model_call_survives_both_kinds_of_backend_replacement() {
         .wait_for(TurnState::Running, Duration::from_secs(15))
         .await;
     assert_eq!(second.turn_id.as_deref(), Some(turn_id));
+
     held.release.notify_one();
     task.wait_for(TurnState::Idle, Duration::from_secs(25))
         .await;
@@ -1050,6 +1077,7 @@ async fn a_catalog_update_preserves_the_native_session_and_its_http_tool_binding
     app.spawn().await;
 
     assert_eq!(task.detail().await["browserPrepared"], false);
+
     task.say("Prepare the test browser").await;
     let pending = task.wait_for_a_question(Duration::from_secs(25)).await;
     task.answer(&pending, "allow").await;
@@ -1095,6 +1123,7 @@ async fn a_single_live_ember_prompt_rejoins_its_original_turn() {
     assert_eq!(status["installation"]["state"], "ready");
     assert_eq!(status["workspaceTrust"], true);
     assert_ne!(status["account"]["state"], "loggedOut");
+
     let picker = app.get("/api/agent/models?provider=muse").await.unwrap();
 
     let choices = picker["models"].as_array().unwrap();
@@ -1127,6 +1156,7 @@ async fn a_single_live_ember_prompt_rejoins_its_original_turn() {
 
     assert_eq!(offered["efforts"], ember["efforts"]);
     assert_eq!(offered["defaultEffort"], ember["defaultEffort"]);
+
     let created = app
         .post(
             "/api/tasks",
@@ -1147,6 +1177,7 @@ async fn a_single_live_ember_prompt_rejoins_its_original_turn() {
         .unwrap_or_else(|| panic!("creation failed: {}", created["error"]));
     assert_eq!(created["detail"]["model"], "muse-ember-1.1");
     assert_eq!(created["detail"]["reasoningEffort"], "medium");
+
     let receipt = app.post(&format!("/api/tasks/{id}/prompts"), json!({
         "model": "muse-ember-1.1",
         "effort": "medium",
@@ -1157,6 +1188,7 @@ async fn a_single_live_ember_prompt_rejoins_its_original_turn() {
     let turn = receipt["turnId"]
         .as_str()
         .unwrap_or_else(|| panic!("prompt failed: {}", receipt["error"]));
+
     app.replace().await;
     let task = app.task(id);
     let approval = task.wait_for_a_question(Duration::from_secs(90)).await;
@@ -1166,6 +1198,7 @@ async fn a_single_live_ember_prompt_rejoins_its_original_turn() {
     assert_eq!(request["approvalId"], approval);
     assert_eq!(request["turnId"], turn);
     assert_eq!(request["title"], "mcp__task_tools__rename_current_task");
+
     task.answer(&approval, "allow").await;
     task.wait_for(TurnState::Idle, Duration::from_secs(120))
         .await;

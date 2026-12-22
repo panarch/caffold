@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { installCustomElementUnitRegistry } from "../../../../../../tests/support/custom-element-unit.js";
+
 const registry = installCustomElementUnitRegistry();
 await import("./handoff-dialog.js");
 const dialog = registry.element("caffold-task-handoff-dialog").prototype;
@@ -16,6 +17,7 @@ test("opens with the requested agent as an initial choice for a new conversation
     dialog: { value: { show: options => shown.push(options) } },
     transition(next) { dialog.transition.call(this, next); }, requestUpdate() {},
   };
+
   await dialog.open.call(owner, { taskId: "source", cwd: "src", managed: true, targetProvider: "grok" }, opener);
   assert.deepEqual(shown, [{ opener }]);
   assert.deepEqual(resets, [{ cwd: "src", initialSelection: { provider: "grok" }, placement: "below" }]);
@@ -24,6 +26,7 @@ test("opens with the requested agent as an initial choice for a new conversation
 test("one transition owner accepts the declared lifecycle and rejects creation from closed", () => {
   const owner = { state: { phase: "closed" }, requestUpdate() {} };
   const source = { taskId: "source", cwd: "src", managed: true };
+
   assert.throws(() => dialog.transition.call(owner, { phase: "creating", source, error: null }));
   for (const phase of ["choosing", "creating", "choosing", "creating", "closed", "closed", "choosing", "closed"]) {
     dialog.transition.call(owner, phase === "closed" ? { phase } : { phase, source, error: null });
@@ -39,6 +42,7 @@ test("deactivation invalidates pending completions and releases dialog focus own
     dialog: { value: { close: (value, options) => effects.push(["close", value, options]) } },
     transition(next) { dialog.transition.call(this, next); },
   };
+
   dialog.deactivate.call(owner);
   assert.equal(owner.generation, 2);
   assert.equal(owner.state.phase, "closed");
@@ -59,11 +63,13 @@ test("retries adoption of the same created Task with its original options while 
     transition(next) { dialog.transition.call(this, next); }, requestUpdate() {},
     dispatchEvent(event) { submissions.push(event.detail); event.detail.adopted = accept; },
   };
+
   await dialog.start.call(owner);
   assert.equal(owner.state.phase, "choosing");
   assert.match(owner.state.error.message, /Retry to open the same Task/);
   assert.equal(owner.created, created);
   assert.equal(locks.at(-1), true);
+
   accept = true;
   await dialog.start.call(owner);
   assert.equal(owner.state.phase, "closed");
@@ -87,6 +93,7 @@ test("a late handoff cannot adopt or submit the created Task after its source le
     requested();
     return new Promise(resolve => { complete = resolve; });
   };
+
   let adopted = 0;
   const owner = {
     state: { phase: "choosing", source: { taskId: "source", cwd: "src" }, error: null },
@@ -100,8 +107,10 @@ test("a late handoff cannot adopt or submit the created Task after its source le
   try {
     const pending = dialog.start.call(owner);
     await Promise.race([started, pending.then(() => { throw new Error("Creation ended before calling fetch"); })]);
+
     dialog.retainFor.call(owner, "source");
     assert.equal(owner.state.phase, "creating");
+
     dialog.retainFor.call(owner, undefined);
     complete(new Response(JSON.stringify({ activeTask: { taskId: "created" }, prompt: "Preparation" }), { status: 200, headers: { "content-type": "application/json" } }));
     await pending;

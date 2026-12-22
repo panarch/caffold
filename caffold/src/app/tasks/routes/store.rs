@@ -207,6 +207,7 @@ mod tests {
         fs::RootedFs,
         task_store::{BotIssue, IssuePlacement, RunBy},
     };
+
     #[tokio::test]
     async fn deleting_either_membership_clears_only_its_links_after_the_whole_transaction_succeeds()
     {
@@ -247,6 +248,7 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+
         for (task, membership) in [
             ("archived", ManagedTaskMembership::Archived),
             ("active", ManagedTaskMembership::Active),
@@ -258,12 +260,14 @@ mod tests {
                     .unwrap()
                     .task_id
             };
+
             assert!(
                 task_store_delete_task_rows(&state, task, membership, Some("missing"))
                     .await
                     .is_err()
             );
             assert_eq!(link("a").as_deref(), Some(task));
+
             assert!(
                 task_store_delete_task_rows(&state, task, membership, None)
                     .await

@@ -17,6 +17,7 @@ test("hands the turn in progress what it is doing and since when", () => {
       status: "inProgress",
     },
   );
+
   const running = conversationEntries([turnStarted, compactionStarted], task);
   assert.deepEqual(running.activeTurn, {
     identity: "active-turn:thread-1:turn-1",
@@ -24,6 +25,7 @@ test("hands the turn in progress what it is doing and since when", () => {
     startedMs: 1,
     state: "Compacting context…",
   });
+
   const compactionCompleted = {
     ...compactionStarted,
     summary: "Context compacted",
@@ -147,6 +149,7 @@ test("shows a generated picture through the message attachment list", () => {
     src: "/api/tasks/thread-1/generated-images/image-item",
     name: "Generated image.png",
   }]);
+
   assert.equal(
     conversationEventEntry({
       ...event,
@@ -712,14 +715,17 @@ test("keeps a turn unfolded unless it finished acknowledging a prompt nobody typ
       text: "Check the board.",
       sentByAgent,
     });
+
   const answer = (text, extra = {}) =>
     turnEvent("answer", "assistant_message", 3, {
       phase: "final",
       text,
       ...extra,
     });
+
   const end = (status) =>
     turnEvent("end", "turn_completed", 4, { status });
+
   const cases = {
     "a person's prompt": [prompt(undefined), answer("[ACK]"), end("completed")],
     "a person writing during the turn": [

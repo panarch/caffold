@@ -81,6 +81,7 @@ fn stable_session_turn_and_approval_contract() {
         d["SessionLeaveCompletedParams"]["properties"]["outcome"]["$ref"],
         "#/$defs/SessionLeaveOutcome"
     );
+
     assert_eq!(
         methods["turn/start"]["result"]["$ref"],
         "#/$defs/TurnStartResult"
@@ -91,6 +92,7 @@ fn stable_session_turn_and_approval_contract() {
     let dispositions = d["TurnStartDisposition"]["enum"].as_array().unwrap();
     assert!(dispositions.contains(&Value::from("started")));
     assert!(dispositions.contains(&Value::from("queued")));
+
     required(&d["TurnSteerParams"], "expectedTurnId", "string");
     required(&d["TurnUnqueueParams"], "turnId", "string");
 
@@ -98,6 +100,7 @@ fn stable_session_turn_and_approval_contract() {
         methods["turn/interrupt"]["result"]["$ref"],
         "#/$defs/TurnInterruptResult"
     );
+
     let notifications = &wire["notifications"];
 
     assert_eq!(
@@ -117,6 +120,7 @@ fn stable_session_turn_and_approval_contract() {
         d["SessionContextUsageParams"]["properties"]["windowTokens"]["type"],
         "integer"
     );
+
     assert_eq!(
         methods["task/list"]["result"]["$ref"],
         "#/$defs/TaskListResult"
@@ -149,6 +153,7 @@ fn stable_session_turn_and_approval_contract() {
         wire["requests"]["userInput/request"]["result"]["$ref"],
         "#/$defs/RequestReceipt"
     );
+
     required(&d["ApprovalRequirementRef"], "approvalId", "string");
     required(&d["ApprovalRequirementRef"], "sourceIndex", "integer");
 
@@ -158,6 +163,7 @@ fn stable_session_turn_and_approval_contract() {
     );
     required(&d["ApprovalDecideParams"], "choiceId", "string");
     required(&d["ApprovalListPendingResult"], "approvals", "array");
+
     let errors = wire["errors"].as_array().unwrap();
 
     assert!(
@@ -200,6 +206,7 @@ fn experimental_host_limits_workspace_and_session_tools() {
         d["TurnStartParams"]["properties"]["reasoningEffort"]["$ref"],
         "#/$defs/ReasoningEffort"
     );
+
     assert_eq!(
         wire["methods"]["settings/read"]["result"]["$ref"],
         "#/$defs/SettingsReadResult"

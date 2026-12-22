@@ -339,6 +339,7 @@ test("draws only the cells near the viewport of a large sheet", { tag: "@server-
   const { taskReview } = await openDocument(page, testInfo);
   const viewer = taskReview.locator("caffold-xlsx-viewer");
   await expect(viewer).toHaveAttribute("data-render-state", "xlsx");
+
   const rowHeaderWidth = () => placement(
     viewer,
     viewer.locator(".xlsx-viewer-corner > .xlsx-viewer-header").first(),

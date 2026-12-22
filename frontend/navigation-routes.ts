@@ -1199,6 +1199,7 @@ export function sectionDetailRoute(
   if (!sectionId) {
     return null;
   }
+
   const sectionSurface = enumValue(
     options.sectionSurface,
     ["new", "review", "git", "github", "terminal"],
@@ -1222,6 +1223,7 @@ export function sectionDetailRoute(
     sectionSurface === "github" &&
     sectionTool === "pulls" &&
     Boolean(options.files && number);
+
   return {
     kind: "tasks",
     new: false,
@@ -1453,6 +1455,7 @@ export function botFilesRoute(
     value.includes("\0")
       ? ""
       : safeRelativePath(value);
+
   const file = relative(path);
   return {
     kind: "bots",

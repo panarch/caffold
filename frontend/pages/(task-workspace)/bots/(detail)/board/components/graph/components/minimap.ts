@@ -24,6 +24,7 @@ import {
 import styles from "./minimap.css.js";
 
 type MapFrame = Box & { boxId: string; color: string };
+
 export interface MapList extends ListFrame {
   listId: string;
   color: string;
@@ -53,6 +54,7 @@ interface Gesture {
 @customElement("caffold-board-minimap")
 export class CaffoldBoardMinimap extends CaffoldElement {
   static override styles = styles;
+
   private readonly region = new DrawnRef<SVGRectElement>(this);
   private frames: MapFrame[] = [];
   private lists: MapList[] = [];
@@ -183,6 +185,7 @@ export class CaffoldBoardMinimap extends CaffoldElement {
         }),
       );
     }
+
     const g = this.gesture;
     if (!g || g.id !== e.pointerId) return;
     if (e.type === "pointercancel" || e.type === "lostpointercapture") {
@@ -279,6 +282,7 @@ function card(c: MapCard) {
     const x = c.rtl ? box.x + box.width - inset - w : box.x + inset;
     return svg`<rect class="bar" x=${x} y=${y - h / 2} width=${w} height=${h} rx="5" />`;
   };
+
   return svg`<g transform=${`translate(${c.x} ${c.y})`}>
     <rect class="box" width=${c.width} height=${c.height} rx="13" />
     ${bar(c.title, 138, c.title.y + line / 2, 12)}

@@ -3,6 +3,7 @@
   --terminal-foreground: var(--text);
   --terminal-cursor: var(--text);
   --terminal-selection: var(--selection-bg);
+
   box-sizing: border-box;
   display: block;
   min-width: 0;

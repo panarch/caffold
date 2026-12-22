@@ -24,6 +24,7 @@ export async function requestJson<T = unknown>(
   const fetchOptions: RequestInit = {
     method: options.method ?? "GET",
   };
+
   const controller = options.timeoutMs ? new AbortController() : null;
   let timedOut = false;
   const timeoutId = controller

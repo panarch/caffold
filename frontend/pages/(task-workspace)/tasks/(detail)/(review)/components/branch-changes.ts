@@ -118,6 +118,7 @@ export class CaffoldReviewBranchChanges extends CaffoldElement {
     if (!rootPath) {
       return null;
     }
+
     const generation = ++this.generation;
     this.reading.start();
     this.showReadingState();
@@ -133,6 +134,7 @@ export class CaffoldReviewBranchChanges extends CaffoldElement {
         this.requestBase(baseRef);
         return null;
       }
+
       if (!this.compare) {
         this.tree.setLoading(refs.repository, {
           baseRef,
@@ -148,6 +150,7 @@ export class CaffoldReviewBranchChanges extends CaffoldElement {
       if (!accepted) {
         return null;
       }
+
       this.compare = compare;
       this.error = null;
       this.tree.setEmptyMessage(
@@ -162,6 +165,7 @@ export class CaffoldReviewBranchChanges extends CaffoldElement {
       }
       this.listShows = "data";
       this.tree.setSelectedPath(this.selectedPath);
+
       this.announceRead({
         ok: true,
         hadData: previous.hasData,
@@ -342,6 +346,7 @@ function selectedCompareBaseRef(preferredRef: string, refsPayload: GitRefs) {
   const refs = Array.isArray(refsPayload.refs) ? refsPayload.refs : [];
   const hasRef = (candidate: string | null | undefined) =>
     Boolean(candidate && refs.some((ref) => ref.name === candidate));
+
   if (hasRef(preferredRef)) {
     return preferredRef;
   }

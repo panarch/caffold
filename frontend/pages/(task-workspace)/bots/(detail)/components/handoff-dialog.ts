@@ -27,6 +27,7 @@ interface Source {
   botId: string;
   targetProvider: string;
 }
+
 type State =
   | { phase: "closed" }
   | { phase: "choosing" | "creating"; source: Source; error: Error | null };
@@ -48,6 +49,7 @@ export class CaffoldBotHandoffDialog extends CaffoldElement {
   private generation = 0;
   private ready = false;
   create?: (submission: Partial<ComposerSubmission>) => Promise<void>;
+
   private readonly dialog = new DrawnRef<CaffoldFormDialog>(this);
   private readonly options = new DrawnRef<CaffoldTurnOptions>(this);
   private readonly hints = new ActionHints(this);
@@ -111,6 +113,7 @@ export class CaffoldBotHandoffDialog extends CaffoldElement {
     const pending = state.phase === "creating";
     const source = state.phase !== "closed" ? state.source : null;
     const error = state.phase !== "closed" ? state.error : null;
+
     return html`<caffold-form-dialog ${drawn(this.dialog)} divided .heading=${message(copy.continueWithAnotherAgent)}
       .keyboardId=${"bot-handoff"} .busy=${pending}
       @cancel=${(event: Event) => {
@@ -159,6 +162,7 @@ export class CaffoldBotHandoffDialog extends CaffoldElement {
       !this.options.value
     )
       return;
+
     const source = this.state.source;
     const generation = this.generation;
     const options = this.options.value.submissionOptions();

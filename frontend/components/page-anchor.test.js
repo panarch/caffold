@@ -52,6 +52,7 @@ test("keeps the space above the first page, so the top stays the top", () => {
 
   assert.equal(anchor.page, 0);
   assert.ok(anchor.fraction < 0, "the edge is in the padding above the page");
+
   scrollport.scrollTop = 300;
   scrollToPageAnchor(scrollport, pages, anchor);
   assert.equal(scrollport.scrollTop, 0);
@@ -62,8 +63,8 @@ test("an edge in the gap between pages belongs to the page below it", () => {
   scrollport.scrollTop = 16 + 400 + 10;
 
   const anchor = readPageAnchor(scrollport, pages);
-
   assert.equal(anchor.page, 1);
+
   scrollport.scrollTop = 0;
   scrollToPageAnchor(scrollport, pages, anchor);
   assert.equal(scrollport.scrollTop, 16 + 400 + 10);
@@ -85,6 +86,7 @@ test("reads nothing from a scroller with no page or no box, and moves nothing to
     readPageAnchor({ ...scrollport, getClientRects: () => [] }, pages),
     null,
   );
+
   scrollport.scrollTop = 50;
   scrollToPageAnchor(scrollport, [], { page: 0, fraction: 0 });
   assert.equal(scrollport.scrollTop, 50);

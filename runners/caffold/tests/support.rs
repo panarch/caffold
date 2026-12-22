@@ -115,6 +115,7 @@ impl Runner {
             .stderr(Stdio::piped())
             .spawn()
             .expect("start the dedicated runner");
+
         let runner = Self {
             data_dir: data_dir.to_path_buf(),
             socket: socket.to_path_buf(),
@@ -469,6 +470,7 @@ impl Attached {
             .stderr(Stdio::piped())
             .spawn()
             .expect("attach");
+
         let stdout = process.stdout.take().expect("attach stdout");
         let (sender, lines) = channel();
         std::thread::spawn(move || {

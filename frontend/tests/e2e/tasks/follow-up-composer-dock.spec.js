@@ -51,6 +51,7 @@ test("keeps one Composer and its image draft per thread with a bounded clean ina
       return route.fulfill({ json: details.get(taskId) });
     },
   );
+
   await page.goto(`/tasks/${taskIds[0]}?cwd=src`);
   const tasksPage = page.locator("caffold-tasks-page");
   await emitTaskDetailBootstrap(page, details.get(taskIds[0]));
@@ -127,6 +128,7 @@ test("keeps one Composer and its image draft per thread with a bounded clean ina
   await expect(previewImage).toHaveAttribute("data-attachment-id", imageDraft.id);
   await expect(attachment.locator("img")).toHaveAttribute("src", imageDraft.src);
   await expect(removeImage).toBeVisible();
+
   const previewHost = tasksPage.locator(":scope > caffold-image-preview-dialog");
   const previewDialog = previewHost.locator(":scope > caffold-content-dialog > dialog");
   await previewImage.click();
@@ -192,6 +194,7 @@ test("a late rejection restores the original Task's input while another Task is 
   await expect(otherReply).toContainText("Second Task reply");
   await expect(pending).toHaveCount(0);
   await prompt.fill("Second Task draft");
+
   release.resolve();
   await expect.poll(() => originalComposer.evaluate((element) =>
     element.shadowRoot.querySelector(".task-composer-request-error")?.textContent,

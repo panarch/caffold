@@ -61,6 +61,7 @@ export class CaffoldSectionDetail extends CaffoldElement {
   private drawn = false;
   private active = false;
   private directoryCheckGeneration = 0;
+
   private readonly recovery = new DrawnRef<CaffoldSectionFolderRecovery>(this);
   private readonly create = new DrawnRef<CaffoldTaskCreate>(this);
   private readonly conversations =
@@ -188,6 +189,7 @@ export class CaffoldSectionDetail extends CaffoldElement {
     if (this.hidden || !sectionId) {
       return emptyScrollSurfaceScope();
     }
+
     // The Section scrolls as a whole, and the host is no template's to draw.
     const section = {
       blocked: false,
@@ -209,6 +211,7 @@ export class CaffoldSectionDetail extends CaffoldElement {
       resizeElements: [this],
       scrollRoots: [this],
     };
+
     return mergeScrollSurfaceScopes(
       section,
       this.taskCreate()?.scrollSurfaceScope({
@@ -330,6 +333,7 @@ export class CaffoldSectionDetail extends CaffoldElement {
     if (recovering) {
       recovery.activate();
     }
+
     if (this.unavailable()) {
       this.taskCreate()?.deactivate();
       this.conversationShortcuts()?.deactivate();
@@ -353,6 +357,7 @@ export class CaffoldSectionDetail extends CaffoldElement {
     if (!changed) {
       return;
     }
+
     // The Tasks list remains the owner of Section metadata. A refreshed list
     // supplies the new path; the local observation only gates this surface.
     if (directory.path === this.section.name) {
@@ -392,6 +397,7 @@ export class CaffoldSectionDetail extends CaffoldElement {
     ) {
       return;
     }
+
     const generation = ++this.directoryCheckGeneration;
     const current = () =>
       this.active &&

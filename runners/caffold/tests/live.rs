@@ -70,6 +70,7 @@ fn a_permission_request_survives_the_client_that_received_it() {
     // possible target belongs to this test even if the CLI lets it through.
     let quoted = format!("'{}'", owned.to_string_lossy().replace('\'', "'\\''"));
     let needs_approval = format!("rm -rf -- {quoted}");
+
     let mut client = runner.create_attached("live", &claude_argv());
     client.send(&initialize("init-1"));
     client.send(

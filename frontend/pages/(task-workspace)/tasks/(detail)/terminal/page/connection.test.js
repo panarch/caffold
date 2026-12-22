@@ -69,6 +69,7 @@ function connect(tab) {
 
     addEventListener() {}
   };
+
   new TerminalConnection({
     subject: { kind: "task", id: "thread-1" },
     mode: "resume",

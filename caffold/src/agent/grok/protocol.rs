@@ -932,6 +932,7 @@ mod tests {
                 result: Ok(_)
             })
         ));
+
         let error = read_frame(
             r#"{"jsonrpc":"2.0","id":9,"error":{"code":-32603,"message":"Path not found.","data":{"code":"FS_NOT_FOUND"}}}"#,
         );
@@ -942,6 +943,7 @@ mod tests {
             panic!("an error answer reads as one");
         };
         assert!(error.is_path_not_found());
+
         assert!(matches!(
             read_frame(r#"{"jsonrpc":"2.0","method":"_x.ai/queue/changed","params":{}}"#),
             Some(Frame::Notification { method, .. }) if method == "_x.ai/queue/changed"
@@ -1058,6 +1060,7 @@ mod tests {
             params["mcpServers"][0]["headers"][0]["name"],
             "x-caffold-mcp-binding"
         );
+
         let ask = session_new_params(NewSession {
             session_id: "sid",
             cwd: "/work",
@@ -1068,6 +1071,7 @@ mod tests {
         assert!(ask["_meta"].get("yoloMode").is_none());
         assert!(ask["_meta"].get("autoMode").is_none());
         assert!(ask["_meta"].get("rules").is_none());
+
         let auto = session_new_params(NewSession {
             session_id: "sid",
             cwd: "/work",
@@ -1077,6 +1081,7 @@ mod tests {
         });
         assert_eq!(auto["_meta"]["autoMode"], true);
         assert!(auto["_meta"].get("yoloMode").is_none());
+
         assert_eq!(
             PermissionMode::from_name("autoMode"),
             Some(PermissionMode::Auto)
@@ -1097,6 +1102,7 @@ mod tests {
             serde_json::from_value(fixture("session-info-result.json")).expect("decodes");
         assert_eq!(info.result.model.as_deref(), Some("grok-4.6"));
         assert!(info.result.cwd.is_some());
+
         let empty: SessionInfoResult =
             serde_json::from_value(json!({ "result": {} })).expect("decodes");
         assert!(empty.result.cwd.is_none());
@@ -1108,6 +1114,7 @@ mod tests {
             serde_json::from_value(fixture("updates-result.json")).expect("decodes");
         assert_eq!(updates.total_count, 39);
         assert_eq!(updates.prompt_starts, [0, 9, 17, 25, 30, 35]);
+
         let first = &updates.updates[0];
         assert!(matches!(
             Update::read(&first.params.update),
@@ -1122,6 +1129,7 @@ mod tests {
                 .unwrap()
                 .ends_with("-2")
         );
+
         let completed = updates
             .updates
             .iter()
@@ -1132,6 +1140,7 @@ mod tests {
             .expect("a completed turn");
         assert_eq!(completed.stop_reason.as_deref(), Some("end_turn"));
         assert!(completed.usage.unwrap().input_tokens > 0);
+
         let tool = updates
             .updates
             .iter()
@@ -1255,6 +1264,7 @@ mod tests {
             Update::Other("available_commands_update".to_string()),
             "a list that is not a list is not taken as one"
         );
+
         assert_eq!(
             Update::read(
                 &json!({ "sessionUpdate": "auto_compact_completed", "tokens_before": 161_500, "tokens_after": 14_492, "summary_preview": null })
@@ -1289,6 +1299,7 @@ mod tests {
             kinds,
             ["allow_always", "allow_once", "reject_once", "reject_always"]
         );
+
         assert_eq!(
             permission_selected("allow-once")["outcome"]["optionId"],
             "allow-once"
@@ -1303,14 +1314,17 @@ mod tests {
         let params: SessionsChangedParams =
             serde_json::from_value(sessions[0]["params"].clone()).unwrap();
         assert_eq!(params.upserted[0].activity.as_deref(), Some("working"));
+
         let queue: Vec<Value> = serde_json::from_value(fixture("queue-changed.json")).unwrap();
         let params: QueueChangedParams =
             serde_json::from_value(queue[0]["params"].clone()).unwrap();
         assert!(params.running_prompt_id.is_none() || params.running_prompt_id.is_some());
+
         let reconnected: Value = fixture("leader-reconnected.json");
         let params: LeaderReconnectedParams =
             serde_json::from_value(reconnected["params"].clone()).unwrap();
         assert!(params.session_id.is_some());
+
         let completed: Vec<Value> = serde_json::from_value(fixture("turn-completed.json")).unwrap();
         let params: UpdateParams = serde_json::from_value(completed[0]["params"].clone()).unwrap();
         assert!(matches!(
@@ -1333,6 +1347,7 @@ mod tests {
             updates_params("s", "/w", UpdatesWindow::LastTurns(8))["turnIndex"],
             8
         );
+
         let range = updates_params(
             "s",
             "/w",

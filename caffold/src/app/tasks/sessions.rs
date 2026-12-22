@@ -390,6 +390,7 @@ impl TaskSessions {
             .iter()
             .map(|(task_id, entry)| (task_id.clone(), entry.clone()))
             .collect::<Vec<_>>();
+
         let mut subscribed_sessions = 0;
         let mut viewer_leases = 0;
         let mut request_leases = 0;

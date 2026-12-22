@@ -248,6 +248,7 @@ test("a bot list can leave and rejoin without restarting the Task list or detail
   const first = liveUpdates.subscribeBotList({
     onEvent: (_type, rows) => changes.push(rows),
   });
+
   liveUpdates.connect();
   sources[0].emit("gateway-ready", { connectionId: "one" });
   await settle();
@@ -258,6 +259,7 @@ test("a bot list can leave and rejoin without restarting the Task list or detail
   first.close();
   await settle();
   assert.equal(publications.at(-1).subscriptions.botList, undefined);
+
   const next = liveUpdates.subscribeBotList({
     onEvent: (_type, rows) => changes.push(rows),
   });
@@ -269,6 +271,7 @@ test("a bot list can leave and rejoin without restarting the Task list or detail
     payload: [{ botId: "removed" }],
   });
   assert.deepEqual(changes, []);
+
   sources[0].emit("live-update", {
     channel: "bot-list",
     generation: next.generation,
@@ -276,6 +279,7 @@ test("a bot list can leave and rejoin without restarting the Task list or detail
     payload: [{ botId: "current" }],
   });
   assert.deepEqual(changes, [[{ botId: "current" }]]);
+
   const subscriptions = publications.at(-1).subscriptions;
   assert.equal(subscriptions.taskList.generation, task.generation);
   assert.equal(subscriptions.taskDetail.generation, detail.generation);
@@ -291,12 +295,14 @@ test("a Bot's Tasks only reach the current visit, independently of the main list
     onEvent: (_, rows) => changes.push(rows),
     onError: () => changes.push("error"),
   };
+
   const first = liveUpdates.subscribeBotTaskList("a", listener);
   liveUpdates.connect();
   sources[0].emit("gateway-ready", { connectionId: "one" });
   await settle();
   assert.deepEqual(publications.at(-1).subscriptions.botTaskList, { botId: "a", generation: first.generation });
   assert.equal(publications.at(-1).subscriptions.taskList, null);
+
   const second = liveUpdates.subscribeBotTaskList("b", listener);
   const current = liveUpdates.subscribeBotTaskList("a", listener);
   await settle();
@@ -306,8 +312,10 @@ test("a Bot's Tasks only reach the current visit, independently of the main list
     sources[0].emit("live-update", { channel: "bot-task-list", generation, type: "channel-error" });
   }
   assert.deepEqual(changes, []);
+
   sources[0].emit("live-update", { channel: "bot-task-list", generation: current.generation, type: "bot-task-list-snapshot", payload: "new" });
   assert.deepEqual(changes, ["new"]);
+
   current.close();
   await settle();
   assert.equal(publications.at(-1).subscriptions.botTaskList, undefined);
@@ -321,12 +329,14 @@ test("board snapshots and detail invalidations belong to one visit without the T
     onEvent: (_, rows) => changes.push(rows),
     onError: () => changes.push("error"),
   };
+
   const first = liveUpdates.subscribeBotBoard("a", listener);
   liveUpdates.connect();
   sources[0].emit("gateway-ready", { connectionId: "one" });
   await settle();
   assert.deepEqual(publications.at(-1).subscriptions.botBoard, { botId: "a", generation: first.generation });
   assert.equal(publications.at(-1).subscriptions.taskList, null);
+
   const second = liveUpdates.subscribeBotBoard("b", listener);
   const current = liveUpdates.subscribeBotBoard("a", listener);
   await settle();
@@ -336,9 +346,11 @@ test("board snapshots and detail invalidations belong to one visit without the T
     sources[0].emit("live-update", { channel: "bot-board", generation, type: "channel-error" });
   }
   assert.deepEqual(changes, []);
+
   sources[0].emit("live-update", { channel: "bot-board", generation: current.generation, type: "bot-board-snapshot", payload: "new" });
   sources[0].emit("live-update", { channel: "bot-board", generation: current.generation, type: "bot-board-invalidated", payload: "detail" });
   assert.deepEqual(changes, ["new", "detail"]);
+
   current.close();
   await settle();
   assert.equal(publications.at(-1).subscriptions.botBoard, undefined);
@@ -352,12 +364,14 @@ test("a Bot's schedules only reach the current visit, independently of the main 
     onEvent: (_, rows) => changes.push(rows),
     onError: () => changes.push("error"),
   };
+
   const first = liveUpdates.subscribeBotScheduleList("a", listener);
   liveUpdates.connect();
   sources[0].emit("gateway-ready", { connectionId: "one" });
   await settle();
   assert.deepEqual(publications.at(-1).subscriptions.botScheduleList, { botId: "a", generation: first.generation });
   assert.equal(publications.at(-1).subscriptions.taskList, null);
+
   const second = liveUpdates.subscribeBotScheduleList("b", listener);
   const current = liveUpdates.subscribeBotScheduleList("a", listener);
   await settle();
@@ -367,8 +381,10 @@ test("a Bot's schedules only reach the current visit, independently of the main 
     sources[0].emit("live-update", { channel: "bot-schedule-list", generation, type: "channel-error" });
   }
   assert.deepEqual(changes, []);
+
   sources[0].emit("live-update", { channel: "bot-schedule-list", generation: current.generation, type: "bot-schedule-list-snapshot", payload: "new" });
   assert.deepEqual(changes, ["new"]);
+
   current.close();
   await settle();
   assert.equal(publications.at(-1).subscriptions.botScheduleList, undefined);
@@ -450,6 +466,7 @@ async function publishedAfterGreeting(subscribe) {
   browser.liveUpdates.connect();
   browser.sources[0].emit("gateway-ready", { connectionId: "connection-a" });
   await settle();
+
   const binding = subscribe(browser.liveUpdates);
   await settle();
   const published = browser.publications.map(({ subscriptions }) => subscriptions);
@@ -718,6 +735,7 @@ test("replaces a connection whose sent channel does not open, within the bounded
   const retry = runNextTimer(browser.windowTarget);
   assert.equal(retry.delay, 250);
   assert.equal(browser.sources.length, 2);
+
   browser.sources[1].emit("gateway-ready", { connectionId: "connection-b" });
   await settle();
   browser.sources[1].emit("live-update", {
@@ -782,6 +800,7 @@ test("expects nothing more of a channel that opened, even before its subscriptio
   const watch = browser.liveUpdates.subscribeWatch("repo", {});
   await settle();
   assert.equal(browser.windowTarget.timers.size, 1, "only the new Watch waits");
+
   source.emit("live-update", {
     channel: "watch",
     subscriptionId: watch.subscriptionId,
@@ -810,6 +829,7 @@ test("joins a message sent in parts into one event for its subscription", async 
   const source = browser.sources[0];
   source.emit("gateway-ready", { connectionId: "connection-a" });
   await settle();
+
   const page = { text: "가나다 conversation ".repeat(40) };
   const parts = partsOf({
     channel: "task-detail",
@@ -856,6 +876,7 @@ test("drops a message whose parts go missing or whose connection is replaced", a
   browser.liveUpdates.connect();
   browser.sources[0].emit("gateway-ready", { connectionId: "connection-a" });
   await settle();
+
   const parts = partsOf({
     channel: "task-detail",
     generation: detail.generation,
@@ -906,6 +927,7 @@ test("waits on a channel's opening while anything arrives and replaces a connect
     generation: detail.generation,
     type: "channel-open",
   });
+
   // The list's opening is queued behind a large Detail page.
   const [firstCheck] = browser.windowTarget.timers.values();
   for (const part of partsOf({
@@ -977,6 +999,7 @@ test("a second silent connection ends the attempt and retry gives up after as ma
   runNextTimer(browser.windowTarget);
   assert.equal(browser.liveUpdates.node, "connecting");
   assert.equal(browser.sources.length, 3);
+
   runNextTimer(browser.windowTarget);
   runNextTimer(browser.windowTarget);
   assert.equal(browser.sources.length, 4);

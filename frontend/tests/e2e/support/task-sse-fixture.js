@@ -23,6 +23,7 @@ export function installTaskSseControllerInBrowser() {
 
   const detailTaskId = (detail) =>
     detail?.taskId ?? detail?.task?.taskId ?? detail?.task?.id ?? "";
+
   const detailSource = (taskId) =>
     [...defaultRegistry].reverse().find((source) =>
       source.channel === "task-detail" &&
@@ -116,9 +117,11 @@ export function installTaskSseControllerInBrowser() {
       url: descriptor.url,
       readyState: 0,
       closed: false,
+
       emit(type, payload) {
         emitEnvelope(this, type, payload);
       },
+
       // A message as the server sends a large one: `live-update-part` data,
       // each a header line and a piece of the message, for the test to
       // deliver one at a time through emitPart.
@@ -142,11 +145,13 @@ export function installTaskSseControllerInBrowser() {
           return `${header}\n${text.slice(index * size, (index + 1) * size)}`;
         });
       },
+
       emitPart(data) {
         if (this.readyState !== 2 && this.physical.readyState !== 2) {
           nativeEmitData(this.physical, "live-update-part", data);
         }
       },
+
       emitOpen() {
         if (this.readyState === 2) {
           return;
@@ -162,6 +167,7 @@ export function installTaskSseControllerInBrowser() {
         this.readyState = 1;
         emitEnvelope(this, "channel-open");
       },
+
       emitError({ closed = false } = {}) {
         for (const virtual of this.physical.virtuals.values()) {
           if (virtual.readyState !== 2) {
@@ -175,6 +181,7 @@ export function installTaskSseControllerInBrowser() {
         }
         nativeEmit(this.physical, "error");
       },
+
       emitChannelError({
         closed = true,
         code = "",
@@ -189,11 +196,13 @@ export function installTaskSseControllerInBrowser() {
           this.closed = true;
         }
       },
+
       close() {
         this.closed = true;
         this.readyState = 2;
       },
     };
+
     for (const registry of physical.registries ?? [defaultRegistry]) {
       if (!registry.includes(virtual)) {
         registry.push(virtual);
@@ -213,6 +222,7 @@ export function installTaskSseControllerInBrowser() {
     current?.close();
     const virtual = createVirtual(physical, descriptor);
     physical.virtuals.set(key, virtual);
+
     if (
       physical.sourceKey &&
       (descriptor.channel === "task-list" || physical.detailTarget)
@@ -247,6 +257,7 @@ export function installTaskSseControllerInBrowser() {
   const applySubscriptions = (physical, subscriptions) => {
     physical.subscriptions = subscriptions;
     const desiredKeys = new Set();
+
     if (subscriptions.taskList) {
       desiredKeys.add("task-list");
       const virtual = replaceVirtual(physical, "task-list", {
@@ -259,6 +270,7 @@ export function installTaskSseControllerInBrowser() {
         openSoon(virtual);
       }
     }
+
     if (subscriptions.botList) {
       desiredKeys.add("bot-list");
       const virtual = replaceVirtual(physical, "bot-list", {
@@ -271,6 +283,7 @@ export function installTaskSseControllerInBrowser() {
         openSoon(virtual);
       }
     }
+
     if (subscriptions.botTaskList) {
       const { botId, generation } = subscriptions.botTaskList;
       desiredKeys.add("bot-task-list");
@@ -284,6 +297,7 @@ export function installTaskSseControllerInBrowser() {
         openSoon(virtual);
       }
     }
+
     if (subscriptions.botBoard) {
       const { botId, generation } = subscriptions.botBoard;
       desiredKeys.add("bot-board");
@@ -297,6 +311,7 @@ export function installTaskSseControllerInBrowser() {
         openSoon(virtual);
       }
     }
+
     if (subscriptions.botScheduleList) {
       const { botId, generation } = subscriptions.botScheduleList;
       desiredKeys.add("bot-schedule-list");
@@ -310,6 +325,7 @@ export function installTaskSseControllerInBrowser() {
         openSoon(virtual);
       }
     }
+
     if (subscriptions.taskDetail) {
       const taskId = subscriptions.taskDetail.taskId;
       desiredKeys.add("task-detail");
@@ -345,6 +361,7 @@ export function installTaskSseControllerInBrowser() {
       } else if (physical.autoOpen || physical.readyState === 1) {
         openSoon(virtual);
       }
+
       const pendingBootstrap = pendingDetailBootstraps.get(taskId);
       if (pendingBootstrap) {
         pendingDetailBootstraps.delete(taskId);
@@ -355,6 +372,7 @@ export function installTaskSseControllerInBrowser() {
         });
       }
     }
+
     for (const watch of subscriptions.watches ?? []) {
       const key = `watch:${watch.subscriptionId}`;
       desiredKeys.add(key);
@@ -369,16 +387,20 @@ export function installTaskSseControllerInBrowser() {
         openSoon(virtual);
       }
     }
+
     removeMissingVirtuals(physical, desiredKeys);
   };
 
   const controller = {
     fixtureProtocol: "live-gateway-v1",
+
     open(source) {
       source.emitOpen?.();
     },
+
     source: detailSource,
     taskId: detailTaskId,
+
     bootstrap(detail) {
       const taskId = detailTaskId(detail);
       const source = detailSource(taskId);
@@ -390,18 +412,23 @@ export function installTaskSseControllerInBrowser() {
       publishDetailBootstrap(source, detail);
       return source;
     },
+
     identify,
     nativeEmit,
     applySubscriptions,
+
     silenceNextConnection() {
       silentConnections += 1;
     },
+
     refuseConnections(refused = true) {
       refusingConnections = refused;
     },
+
     holdChannelOpens(channel) {
       heldChannels.add(channel);
     },
+
     releaseChannelOpens(channel) {
       heldChannels.delete(channel);
       for (const source of defaultRegistry) {
@@ -410,6 +437,7 @@ export function installTaskSseControllerInBrowser() {
         }
       }
     },
+
     stopDelivering() {
       for (const source of physicalRegistry) {
         if (source.readyState !== 2) {
@@ -417,12 +445,14 @@ export function installTaskSseControllerInBrowser() {
         }
       }
     },
+
     forget(source) {
       if (source.connectionId) {
         connections.delete(source.connectionId);
         source.connectionId = "";
       }
     },
+
     registerPhysical(source) {
       source.virtuals ??= new Map();
       source.customRegistry ??= defaultRegistry;
@@ -442,6 +472,7 @@ export function installTaskSseControllerInBrowser() {
         }
       }
       source.registries = registries;
+
       if (silentConnections > 0) {
         silentConnections -= 1;
         source.silent = true;
@@ -459,6 +490,7 @@ export function installTaskSseControllerInBrowser() {
       queueMicrotask(() => identify(source));
     },
   };
+
   window.__caffoldTaskSse = controller;
   window.__caffoldRegisterTaskSseSource = (source) =>
     controller.registerPhysical(source);
@@ -678,6 +710,7 @@ export async function openTaskWithBootstrap(tasksPage, detail) {
     );
     setTimeout(() => window.__caffoldTaskSse.bootstrap(bootstrapDetail));
   }, detail);
+
   const outcome = () =>
     taskDetail.evaluate((element) => element.testOpenOutcome);
   await expect.poll(outcome).not.toBe("pending");

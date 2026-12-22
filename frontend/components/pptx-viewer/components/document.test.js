@@ -19,9 +19,11 @@ function drawingViewer() {
       isConnected: true,
       generation: 4,
       renderState: "pptx",
+
       release() {
         pptxDocument.release.call(this);
       },
+
       open(generation, file) {
         opened.push({ generation, file });
       },
@@ -144,6 +146,7 @@ test("offers no links before the deck is drawn or without a link action", () => 
   assert.deepEqual(pptxDocument.actionHintScope.call(owner, {
     scopeId: "review:viewer:document",
   }).targets, []);
+
   owner.renderState = "loading";
   assert.deepEqual(pptxDocument.actionHintScope.call(owner, {
     scopeId: "review:viewer:document",

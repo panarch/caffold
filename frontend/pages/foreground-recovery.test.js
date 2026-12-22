@@ -14,17 +14,20 @@ function eventTarget() {
       current.push(listener);
       listeners.set(type, current);
     },
+
     removeEventListener(type, listener) {
       listeners.set(
         type,
         (listeners.get(type) ?? []).filter((candidate) => candidate !== listener),
       );
     },
+
     dispatch(type, event = {}) {
       for (const listener of listeners.get(type) ?? []) {
         listener(event);
       }
     },
+
     listenerCount(type) {
       return (listeners.get(type) ?? []).length;
     },
@@ -117,9 +120,11 @@ test("public facade exposes semantic recovery progress without graph internals",
   await lifecycle.requestManualRetry();
   assert.equal(requests[1].initialActivation, false);
   assert.equal(lifecycle.snapshot().lastTrigger, "manual-retry");
+
   await lifecycle.requestForegroundRecovery();
   assert.equal(requests[2].initialActivation, false);
   assert.equal(lifecycle.snapshot().lastTrigger, "reconnect");
+
   assert.equal(await lifecycle.reportOriginReachable(), null);
   assert.equal(requests.length, 3);
   lifecycle.disconnect();

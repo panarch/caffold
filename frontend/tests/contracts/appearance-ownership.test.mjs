@@ -297,6 +297,7 @@ test("structural shadows separate fixed regions from floating elevation", () => 
     root,
     /--structural-shadow-inline-end: linear-gradient\([\s\S]*to right,[\s\S]*rgb\(var\(--shadow-rgb\) \/ 2\.5%\) 0%,[\s\S]*rgb\(var\(--shadow-rgb\) \/ 1\.25%\) 35%,[\s\S]*rgb\(var\(--shadow-rgb\) \/ 0\.5%\) 70%,[\s\S]*transparent 100%[\s\S]*\)/,
   );
+
   assert.deepEqual(
     tokenConsumers(sources, /var\(--structural-shadow-panel\)/),
     [
@@ -936,6 +937,7 @@ test("compact icon controls declare shared styles at their own component boundar
       path,
     );
   }
+
   const compact = readFrontend("component-styles/compact-icon-button.css");
   assert.match(compact, /width: var\(--interface-compact-hit-size\)/);
   assert.match(compact, /height: var\(--interface-compact-hit-size\)/);
@@ -1052,7 +1054,6 @@ test("visible controls separate responsive geometry from coarse-pointer hit area
     const block = cssBlockContaining(readFrontend(path), selector, "inset:");
     assert.match(block, new RegExp(token), `${path} ${selector}`);
   }
-
 });
 
 test("contextual and inline actions stay compact while page and primary actions stay regular", () => {
@@ -1119,6 +1120,7 @@ test("dense contextual toolbars separate visual size from coarse-pointer hit are
     tokens,
     /--interface-compact-hit-outset:[\s\S]*--interface-target-floor[\s\S]*--interface-compact-visual-size/,
   );
+
   assert.match(
     segmentedControl,
     /\nbutton \{[\s\S]*height: var\(--interface-compact-hit-size\)[\s\S]*margin-block: calc\(0rem - var\(--interface-compact-hit-outset\)\)/,
@@ -1131,6 +1133,7 @@ test("dense contextual toolbars separate visual size from coarse-pointer hit are
     segmentedControl,
     /\nbutton \{[\s\S]*min-width: var\(--interface-compact-hit-size\);/,
   );
+
   // Labelled, Review's and the file viewer's choices are as wide as their
   // names with the shared label padding; only the icons-alone look narrows it.
   assert.match(
@@ -1156,6 +1159,7 @@ test("dense contextual toolbars separate visual size from coarse-pointer hit are
       owner,
     );
   }
+
   assert.match(
     readFrontend("component-styles/compact-icon-button.css"),
     /:scope::before \{[\s\S]*--interface-compact-hit-outset/,
@@ -1223,6 +1227,7 @@ test("task rows use full-width selection and compact repository grouping", () =>
     assert.match(indicators, /min-width: 0/);
     assert.match(cssBlock(rowOwner, "\n.task-row-time"), /white-space: nowrap/);
   }
+
   assert.match(
     cssBlock(activeList, "\n.task-repository-group + .task-repository-group {"),
     /margin-top: var\(--interface-space-8\)/,
@@ -1281,6 +1286,7 @@ test("mixed surfaces keep content and controls on separate axes", () => {
   const pickerButton = readFrontend(`${owner}/component-styles/picker-button.css`);
   const pickerOption = readFrontend(`${owner}/component-styles/picker-option.css`);
   const pickerPopover = readFrontend(`${owner}/component-styles/picker-popover.css`);
+
   const modelComponent = readFrontend(`${owner}/components/model-picker.ts`);
   assert.ok(modelComponent.includes('scopedStyle(pickerButton, ".task-model-button")'));
   assert.ok(modelComponent.includes('scopedStyle(pickerOption, ".task-model-option")'));
@@ -1289,6 +1295,7 @@ test("mixed surfaces keep content and controls on separate axes", () => {
   assert.ok(permissionComponent.includes('scopedStyle(pickerButton, ".task-permission-button")'));
   assert.ok(permissionComponent.includes('scopedStyle(pickerOption, ".task-permission-option")'));
   assert.ok(permissionComponent.includes('scopedStyle(pickerPopover, ".task-permission-popover")'));
+
   assert.match(
     composer,
     /\.task-composer textarea[\s\S]*font-size: var\(--conversation-font-size\)/,
@@ -1345,6 +1352,7 @@ test("mixed surfaces keep content and controls on separate axes", () => {
     approval,
     /\.task-approval-card pre[\s\S]*font-size: var\(--code-font-size\)/,
   );
+
   const olderHistory = readFrontend("pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/older-history.css");
   assert.match(
     olderHistory,

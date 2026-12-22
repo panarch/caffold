@@ -36,6 +36,7 @@ test("a name the upload folder cannot hold is made into one it can", () => {
     uploadFileNames(["a/b.txt", "back\\slash.txt", "line\nbreak.txt", "..", "", "."]),
     ["a_b.txt", "back_slash.txt", "line_break.txt", "file", "file-2", "file-3"],
   );
+
   const long = `${"x".repeat(300)}.log`;
   const [first, second] = uploadFileNames([long, long]);
   assert.equal(new TextEncoder().encode(first).length, 255);

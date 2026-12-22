@@ -39,6 +39,7 @@ final class OwnedServerDiagnostics {
     private let onCapture: (ServerStackCapture) -> Void
     private let queue = DispatchQueue(label: "io.panarch.caffold.server-diagnostics")
     private let session: URLSession
+
     private var phase = Phase.monitoring
     private var lastHealthy = ProcessInfo.processInfo.systemUptime
     private var healthRequest: URLSessionDataTask?
@@ -165,6 +166,7 @@ private func captureOwnedServer(
     let name = "external-\(stamp)-\(pid)-\(UUID().uuidString)"
     let report = directory.appendingPathComponent(name + ".sample.txt")
     let context = directory.appendingPathComponent(name + ".context.txt")
+
     do {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try retainExternalCaptures(in: directory, keep: 9)
@@ -180,6 +182,7 @@ private func captureOwnedServer(
         """
         try Data(header.utf8).write(to: context, options: .withoutOverwriting)
         try Data().write(to: report, options: .withoutOverwriting)
+
         guard process.isRunning else {
             throw DiagnosticCaptureError("the owned backend exited before capture")
         }
@@ -194,6 +197,7 @@ private func captureOwnedServer(
         helper.standardError = output
         try helper.run()
         try waitForDiagnosticSample(helper, timeout: timeout)
+
         let stacks = try String(contentsOf: report, encoding: .utf8)
         guard stacks.contains("Call graph:") else {
             throw DiagnosticCaptureError("sample produced no call graph")
@@ -238,6 +242,7 @@ func waitForDiagnosticSample(_ helper: Process, timeout: TimeInterval) throws {
         }
         throw DiagnosticCaptureError("sample exceeded its \(timeout)s deadline")
     }
+
     helper.waitUntilExit()
     guard helper.terminationStatus == 0 else {
         throw DiagnosticCaptureError("sample exited with status \(helper.terminationStatus)")
@@ -256,6 +261,7 @@ private func retainExternalCaptures(in directory: URL, keep: Int) throws {
         let values = try file.resourceValues(forKeys: keys)
         return values.isRegularFile == true && values.isSymbolicLink != true
     }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+
     for context in files.prefix(max(0, files.count - keep)) {
         let name = String(context.lastPathComponent.dropLast(".context.txt".count))
         let report = directory.appendingPathComponent(name + ".sample.txt")

@@ -136,6 +136,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
   private taskStoreStatusSnapshot: TaskStoreStatusSnapshot | null = null;
   private liveUpdates: WorkspaceLiveUpdates | null = null;
   private readonly terminalNavigation = new TerminalNavigation();
+
   private readonly header = new DrawnRef<CaffoldDetailHeader>(this);
   private readonly taskDetail = new DrawnRef<CaffoldTaskDetail>(this);
   private readonly floatingConversation =
@@ -216,10 +217,12 @@ export class CaffoldDetailLayout extends CaffoldElement {
       this.deactivate();
       return false;
     }
+
     this.linkNavigation = linkNavigation;
     this.leavePreviousSubject(previous);
     if (rebind) this.deactivateSectionSurfaces();
     this.terminalNavigation.followRoute(this.subject.route);
+
     this.sectionDetail.value?.setSection(this.subject.section);
     this.sectionDetail.value?.setTransportAvailable(this.transportAvailable);
     this.sectionDetail.value?.setTaskStoreStatusSnapshot(
@@ -240,6 +243,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     ) {
       return null;
     }
+
     // Outside Git a Section keeps New Task, its terminal, and Review on its
     // files; Git and GitHub return to New Task.
     const surface = this.subject.route?.sectionSurface;
@@ -317,6 +321,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     ) {
       this.sectionDetail.value?.activate();
     }
+
     const task =
       this.subjectKind === "task"
         ? this.taskDetail.value?.recoverForeground()
@@ -576,10 +581,12 @@ export class CaffoldDetailLayout extends CaffoldElement {
       this.deactivate();
       return false;
     }
+
     if (options) this.linkNavigation = options.linkNavigation;
     this.leavePreviousSubject(previous);
     this.terminalNavigation.followRoute(this.subject.route);
     this.presentation = options?.presentation ?? this.presentation;
+
     const floating = this.floatingConversation.value;
     if (
       floating?.sheet &&
@@ -670,6 +677,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     const header = this.headerSnapshot(surface);
     const subjectSurface = kind === "task" ? "conversation" : "new";
     const floating = this.conversationPresentation() === "floating";
+
     return html`
       <div class="common-detail-shell">
         <caffold-detail-header
@@ -779,6 +787,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
       reviewAvailable: this.subject.reviewAvailable,
       terminalAvailable: Boolean(this.subject.terminalDirectory),
     };
+
     if (this.subject.section) {
       return {
         ...context,
@@ -787,6 +796,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
         repositoryAvailable: this.subject.hasRepository,
       };
     }
+
     const canonicalTask = this.subject.canonicalTask;
     const listed = this.subject.listed;
     const task = canonicalTask ?? listed?.task;
@@ -869,6 +879,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
     if (surface !== "terminal") {
       this.terminalPage.value?.deactivate();
     }
+
     // Where the files Review, Git, and GitHub show sit, named as Task details
     // names where the Task works, and how their paths read on this server.
     const repository = this.subject.repository;
@@ -878,6 +889,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
       rootName: sectionLabel(repository?.repositoryRootPath || rootPath),
       showPath: (path) => directoryPathDisplay(path, this.serverPaths),
     };
+
     if (surface === "git" || surface === "github") {
       return this.repositories.activate(
         surface,
@@ -886,10 +898,12 @@ export class CaffoldDetailLayout extends CaffoldElement {
         place,
       );
     }
+
     this.repositories.deactivate();
     if (surface === "terminal") {
       return this.activateTerminal();
     }
+
     if (surface === "review" && this.subject.identity) {
       const identity = this.subject.identity;
       const review = this.reviews.show(

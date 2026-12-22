@@ -646,12 +646,14 @@ mod tests {
             "// The helper.\n\npub fn helper() {}\n",
         )
         .unwrap();
+
         let rooted = Arc::new(RootedFs::new(root.path()).unwrap());
         let (shutdown, _) = broadcast::channel(1);
         let watch = WatchHub::new(rooted.clone(), shutdown);
         let language_servers =
             LanguageServers::with_fake_server(&root.path().join("data"), rooted, watch);
         let app = router(language_servers.clone());
+
         let languages = json!({ "languages": ["rust"] });
         let turned_on = send(
             app.clone(),
@@ -673,6 +675,7 @@ mod tests {
         .await;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(json_body(response).await["enabled"], true);
+
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
         loop {
             let response = send(
@@ -691,8 +694,8 @@ mod tests {
             assert!(tokio::time::Instant::now() < deadline, "not ready: {body}");
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
-        let position = json!({ "path": "repo/src/main.rs", "line": 2, "character": 4 });
 
+        let position = json!({ "path": "repo/src/main.rs", "line": 2, "character": 4 });
         let definition = send(
             app.clone(),
             "POST",
@@ -732,6 +735,7 @@ mod tests {
                 "text": "    helper();",
             }] })
         );
+
         language_servers.shutdown().await;
     }
 

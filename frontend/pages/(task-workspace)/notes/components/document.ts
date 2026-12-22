@@ -100,6 +100,7 @@ export class CaffoldNoteDocument extends CaffoldElement {
   private readonly titleId = `notes-document-title-${++documentInstanceId}`;
   // The Markdown the preview was last given.
   private renderedMarkdown: { noteId: string; content: string } | null = null;
+
   private readonly hints = new ActionHints(this, {
     clipRoots: () => [this],
   });
@@ -123,6 +124,7 @@ export class CaffoldNoteDocument extends CaffoldElement {
     const location = (note?.location ?? [])
       .map((directory) => directory.name)
       .join(" / ");
+
     const loading = Boolean(noteId) && state === "loading";
     const statusMessage = !noteId
       ? this.snapshot.emptyTree
@@ -142,6 +144,7 @@ export class CaffoldNoteDocument extends CaffoldElement {
     const statusText = loading
       ? html`<caffold-loading-text>${statusMessage}</caffold-loading-text>`
       : statusMessage;
+
     const backLabel = translate(BACK_LABEL[this.snapshot.backTarget]);
     const backIcon = inlineIcon("ArrowLeft", backLabel, ICON);
     const chevron = inlineIcon("ChevronDown", "", ICON);
@@ -151,6 +154,7 @@ export class CaffoldNoteDocument extends CaffoldElement {
       ICON,
     );
     const closeIcon = inlineIcon("X", translate(copy.closeSideBySide), ICON);
+
     return html`
       <div
         ${drawn(this.pane)}
@@ -265,6 +269,7 @@ export class CaffoldNoteDocument extends CaffoldElement {
         this.dataset[name] = value;
       }
     }
+
     if (noteId !== this.renderedMarkdown?.noteId) {
       this.renderedMarkdown = null;
     }

@@ -12,6 +12,7 @@ struct BoardState {
     closed_tasks: HashMap<String, Value>,
     revisions: HashMap<String, u64>,
 }
+
 impl TaskLiveSource {
     pub(in crate::app) fn bot_board(
         &self,
@@ -74,6 +75,7 @@ impl TaskLiveSource {
                                     change.task().map(|r| ActiveTask::of(r, worktree))
                                 }
                             };
+
                             if let Some(task) = update {
                                 let id = &task.task_id;
                                 if let Some(current) = state.row(id) {
@@ -99,6 +101,7 @@ impl TaskLiveSource {
                                 continue;
                             }
                         }
+
                         let store = source.store.clone();
                         let id = bot.clone();
                         let (view, closed) = tokio::task::spawn_blocking(move || {
@@ -143,13 +146,16 @@ impl BoardState {
             .iter_mut()
             .find(|r| r["taskId"] == id)
     }
+
     fn observes(&mut self, id: &str) -> bool {
         self.closed_tasks.contains_key(id) || self.row(id).is_some()
     }
 }
+
 fn snapshot(payload: &Value) -> Value {
     json!({"type":"bot-board-snapshot","payload":payload})
 }
+
 fn invalidated(bot: &str, task: Option<&str>) -> Value {
     json!({"type":"bot-board-invalidated","payload":{"botId":bot,"taskId":task}})
 }

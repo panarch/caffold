@@ -37,6 +37,7 @@ test("Scroll surface scopes compose direct owners in declaration order", () => {
     resizeElements: [resizeElement],
     scrollRoots: [scrollRoot],
   });
+
   assert.throws(
     () => mergeScrollSurfaceScopes({ surfaces: {} }),
     /scope surfaces must be an array/,
@@ -78,6 +79,7 @@ test("normalizes owner-declared axes and intersects exact current overflow", () 
   assert.equal(normalizeScrollAxes([]), null);
   assert.equal(normalizeScrollAxes(["depth"]), null);
   assert.equal(normalizeScrollAxes(["vertical", "vertical"]), null);
+
   assert.deepEqual(availableScrollAxes({
     clientHeight: 100,
     scrollHeight: 160,

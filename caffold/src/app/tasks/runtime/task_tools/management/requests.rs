@@ -29,6 +29,7 @@ impl TaskRuntime {
             Some(id) => Sender::Bot(id),
             None => Sender::Task(caller),
         };
+
         let (task_id, mut response) = match target {
             PromptTarget::Task(id) => {
                 bots::require_regular(&self.task_store, &id)
@@ -44,6 +45,7 @@ impl TaskRuntime {
                 (task_id, json!({"botId": id, "botPath": bot_path(&id)}))
             }
         };
+
         let request_id = Uuid::new_v4().to_string();
         response["requestId"] = json!(request_id);
         let (field, id) = sender.field();
@@ -54,6 +56,7 @@ impl TaskRuntime {
             reply_to: reply_to.clone(),
         }
         .prompt(&prompt);
+
         let result = self
             .submit_agent_prompt(&task_id, &message, &selection, mute_completion_push)
             .await;
@@ -137,6 +140,7 @@ mod tests {
                 tables.place_managed_task_at_top("worker", "project")
             })
             .unwrap();
+
         let sent = state
             .task_runtime
             .execute_mcp_tool(
@@ -202,6 +206,7 @@ Report the version."#
             .unwrap();
         let worker: Value = serde_json::from_str(&worker).unwrap();
         assert_eq!(worker["activeTurn"]["id"], "work-turn");
+
         state
             .task_sessions
             .apply_session_event_with_outcome(
@@ -370,6 +375,7 @@ Report the version."#
                 t.insert_bot(&receiver, "reviewer")
             })
             .unwrap();
+
         let sent = state
             .task_runtime
             .execute_mcp_tool(
@@ -443,6 +449,7 @@ Report the version."#
                 1,
             )
             .unwrap();
+
         let reply = state
             .task_runtime
             .execute_mcp_tool(
@@ -506,6 +513,7 @@ The build passed."#
                 1,
             )
             .unwrap();
+
         let answer = state
             .task_runtime
             .execute_mcp_tool(
@@ -565,6 +573,7 @@ The build passed."#
                 1,
             )
             .unwrap();
+
         let error = state
             .task_runtime
             .execute_mcp_tool(

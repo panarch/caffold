@@ -13,6 +13,7 @@ export interface Size {
 }
 
 export interface Box extends Point, Size {}
+
 export interface Cell extends Size {
   boxId?: string | null;
   issueId: string;
@@ -105,6 +106,7 @@ export function place(
     if (run && joins(run[run.length - 1], list)) run.push(list);
     else runs.push([list]);
   }
+
   // Lists reserve at least the empty row height even beside short cards.
   for (const [row, height] of heights) {
     if (
@@ -308,6 +310,7 @@ function gridGaps(
     const span = groups.get(boxId);
     if (span) add(framed(span), parentBoxId);
   }
+
   return {
     horizontal: gaps(spans, "left", "right", x, faceAcrossColumns),
     vertical: gaps(
@@ -452,6 +455,7 @@ export function boxFrames(
   for (const { issueId, boxId } of issues) include(boxId, cards.get(issueId));
   for (const { listId, parentBoxId } of lists)
     include(parentBoxId, runs.get(listId));
+
   const side = unit * 0.75;
   const top = unit * 2.5;
   for (let i = layers.length - 1; i >= 0; i--) {

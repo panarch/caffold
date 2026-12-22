@@ -219,6 +219,7 @@ export class CaffoldMarkdown extends CaffoldElement {
         class="markdown-body"
       ></article>`;
     }
+
     const status =
       this.renderState === "plain"
         ? html`<pre class="markdown-fallback" dir="auto">${this.markdown}</pre>`
@@ -226,6 +227,7 @@ export class CaffoldMarkdown extends CaffoldElement {
             class="markdown-loading"
             role="status"
           >${message(copy.renderingMarkdown)}</span>`;
+
     return html`<article
       ${drawn(this.bodyElement)}
       class="markdown-body"
@@ -236,6 +238,7 @@ export class CaffoldMarkdown extends CaffoldElement {
     if (changed.has("renderState")) {
       this.dataset.renderState = this.renderState;
     }
+
     const drawing =
       this.renderState === "markdown" && this.pendingDraw !== "none";
     if (drawing) {
@@ -253,6 +256,7 @@ export class CaffoldMarkdown extends CaffoldElement {
     if (this.renderState !== "markdown" || !body) {
       return emptyActionHintScope();
     }
+
     const blocks = Array.from(body.querySelectorAll("caffold-code-block"));
     const tableScrollRoots: Element[] = [];
     const linkTargets = this.actionHintLinks.flatMap(
@@ -284,6 +288,7 @@ export class CaffoldMarkdown extends CaffoldElement {
         ];
       },
     );
+
     const previewTargets = this.previewButtons.flatMap((control, index) => {
       if (
         control.hidden ||
@@ -306,6 +311,7 @@ export class CaffoldMarkdown extends CaffoldElement {
         }),
       ];
     });
+
     return mergeActionHintScopes(
       {
         blocked: false,
@@ -327,6 +333,7 @@ export class CaffoldMarkdown extends CaffoldElement {
     if (this.renderState !== "markdown" || !body) {
       return emptyScrollSurfaceScope();
     }
+
     const nativeScopes = this.scrollSurfaceRecords.flatMap(
       (record): ScrollSurfaceScope[] =>
         body.contains(record.scrollport) &&
@@ -351,6 +358,7 @@ export class CaffoldMarkdown extends CaffoldElement {
             ]
           : [],
     );
+
     const blockScopes = this.scrollCodeBlocks
       .filter((block) => body.contains(block))
       .map((block, index) =>
@@ -363,6 +371,7 @@ export class CaffoldMarkdown extends CaffoldElement {
           clipRoots: [this, body, ...clipRoots],
         }),
       );
+
     return mergeScrollSurfaceScopes(...nativeScopes, ...blockScopes);
   }
 
@@ -403,6 +412,7 @@ export class CaffoldMarkdown extends CaffoldElement {
     if (!body || !words) {
       return;
     }
+
     this.session ??= words.createHtmlSession();
     const update = this.session.render(
       this.markdown.replace(/^[\u200B-\u200F\uFEFF]/, ""),
@@ -413,6 +423,7 @@ export class CaffoldMarkdown extends CaffoldElement {
     if (previous?.revision === update.revision) {
       return;
     }
+
     const tail =
       previous && !update.reset && update.revision === previous.revision + 1
         ? previous.tail
@@ -420,6 +431,7 @@ export class CaffoldMarkdown extends CaffoldElement {
     if (!tail) {
       body.replaceChildren();
     }
+
     const finished = wordsBlocks(tail ? update.addition : update.stable);
     // Only text arriving in a stream fades in, not Markdown drawn whole.
     const blocks = this.drawBlocks(
@@ -433,6 +445,7 @@ export class CaffoldMarkdown extends CaffoldElement {
       revision: update.revision,
       tail: blocks.slice(finished.length),
     };
+
     this.previewButtons = Array.from(
       body.querySelectorAll<HTMLButtonElement>("button.markdown-image-preview"),
     );
@@ -483,6 +496,7 @@ export class CaffoldMarkdown extends CaffoldElement {
         )
       );
     });
+
     for (const block of tail.slice(next.length)) {
       for (const node of block.nodes) {
         node.remove();
@@ -522,6 +536,7 @@ export class CaffoldMarkdown extends CaffoldElement {
     // can start fetching its original image URLs before sanitization.
     const fragment = document.createElement("template").content;
     fragment.append(raw);
+
     const codeBlocks = collectCodeBlocks(fragment);
     applyLocalFileLinks(fragment, this.fileLinks);
     sanitizeChildren(fragment, this.taskRoot);
@@ -529,6 +544,7 @@ export class CaffoldMarkdown extends CaffoldElement {
     setMarkdownDirection(fragment);
     decorateCodeElements(fragment);
     wrapTables(fragment);
+
     for (const { code, label } of codeBlocks) {
       if (code.parentElement) {
         this.fenceLabels.set(code.parentElement, label);
@@ -612,6 +628,7 @@ export class CaffoldMarkdown extends CaffoldElement {
     if (at !== null && at !== -1) {
       this.growItem(parent, before[at], after[at], code, fade);
     }
+
     return after.slice(before.length).map((item) => {
       if ("text" in item && isLineBreak(item.text)) {
         return parent.insertBefore(document.createTextNode(item.text), anchor);
@@ -847,6 +864,7 @@ function visible(nodes: Iterable<ChildNode>): Visible[] {
       items.push({ element: node });
     }
   }
+
   const last = items.at(-1);
   if (last && "text" in last && isLineBreak(last.text)) {
     items.pop();
@@ -1017,6 +1035,7 @@ function addImagePreviews(fragment: DocumentFragment) {
       if (!image.alt.trim()) image.alt = name;
       continue;
     }
+
     const button = document.createElement("button");
     button.type = "button";
     button.className = "markdown-image-preview";

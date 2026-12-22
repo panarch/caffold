@@ -21,6 +21,7 @@ registerHooks({
       ? { url: specifier, shortCircuit: true }
       : nextResolve(specifier, context);
   },
+
   load(url, context, nextLoad) {
     if (!url.startsWith(MERMAID_ADDRESS)) {
       return nextLoad(url, context);
@@ -41,12 +42,14 @@ globalThis.document.fonts = {
     return [];
   },
 };
+
 // The interface font the page draws with, which the diagram reads rather than
 // the setting, since a font from the host replaces it only once it has loaded.
 const APPLIED_UI_FONT = '"Caffold font inter", "Caffold Geist Sans", system-ui, sans-serif';
 globalThis.getComputedStyle = () => ({
   getPropertyValue: (name) => (name === "--font-ui" ? ` ${APPLIED_UI_FONT}` : ""),
 });
+
 await import("./mermaid-diagram.js");
 const { applyThemeMode, getThemeState } = await import("#app/theme.js");
 const { getSettings } = await import("#app/settings.js");
@@ -95,9 +98,11 @@ test("same input is a no-op and a closed dialog keeps only the current diagram",
   await until(() => library.renders.length === 1);
   library.renders[0].resolve({ svg: "<svg>current</svg>" });
   await until(() => owner.renderState.kind === "ready");
+
   const result = owner.renderState.result;
   owner.transition({ type: "input" });
   assert.equal(owner.renderState.result, result);
+
   owner.active = false;
   owner.transition({ type: "input" });
   assert.equal(owner.renderState.kind, "inactive");
@@ -106,6 +111,7 @@ test("same input is a no-op and a closed dialog keeps only the current diagram",
   owner.transition({ type: "input" });
   assert.equal(owner.renderState.kind, "ready");
   assert.equal(owner.renderState.result, result);
+
   owner.source += "\nB --> C";
   owner.transition({ type: "input" });
   assert.equal(owner.renderState.kind, "pending");
@@ -124,6 +130,7 @@ test("draws one render at a time, and only the current one is shown", async () =
   await until(() => library.renders.length === 1);
   await setImmediate();
   assert.equal(library.renders.length, 1);
+
   library.renders[0].resolve({ svg: "<svg>old</svg>" });
   await until(() => library.renders.length === 2);
   assert.equal(owner.renderState.kind, "pending");
@@ -148,17 +155,21 @@ test("errors stay local, reject unchanged input, and retry or recover on new inp
   const owner = diagram();
   owner.transition({ type: "retry" });
   assert.equal(owner.renderState.kind, "inactive");
+
   owner.transition({ type: "input" });
   await until(() => library.renders.length === 1);
   library.renders[0].reject(new Error("Parse error on line 2"));
   await until(() => owner.renderState.kind === "error");
   assert.equal(owner.renderState.message, "Parse error on line 2");
+
   owner.transition({ type: "input" });
   assert.equal(owner.renderState.kind, "error");
+
   owner.transition({ type: "retry" });
   await until(() => library.renders.length === 2);
   library.renders[1].reject(new Error("offline"));
   await until(() => owner.renderState.kind === "error" && owner.renderState.message === "offline");
+
   owner.source += "\nB --> C";
   owner.transition({ type: "input" });
   await until(() => library.renders.length === 3);
@@ -175,6 +186,7 @@ test("applies the theme and fonts just before each render, after the fonts load"
   applyThemeMode("light");
   library.configs.length = 0;
   library.fontLoads.length = 0;
+
   const owner = diagram();
   owner.transition({ type: "input" });
   await until(() => library.renders.length === 1);

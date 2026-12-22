@@ -99,6 +99,7 @@ test("records without focusing the prompt and inserts a host transcript at the s
   expect(await page.evaluate(() => window.innerHeight)).toBe(
     initialViewportHeight,
   );
+
   await expect(meter).toHaveAttribute("data-level", "0.000");
   const quietTransforms = await meter.locator(".task-voice-level-segment")
     .evaluateAll((segments) => segments.map((segment) => segment.style.transform));
@@ -155,6 +156,7 @@ test("records without focusing the prompt and inserts a host transcript at the s
     levelPresentation.segmentHeight / 2,
     1,
   );
+
   await expect(composer.locator(".task-model-name")).toHaveCount(1);
   const toolLayout = await composer.evaluate((form) => {
     const modelName = form
@@ -707,6 +709,7 @@ test("a keyboard retry after a failed transcription inserts into the edited draf
   const start = composer.getByRole("button", { name: "Start voice input" });
   const stop = composer.getByRole("button", { name: "Stop recording" });
   const meter = composer.locator("caffold-voice-level-meter");
+
   await prompt.fill("Original draft");
   await start.click();
   await expect(meter).toHaveAttribute("data-level", /.+/);
@@ -748,6 +751,7 @@ test("keeps attached pictures and the Composer's buttons in place through voice 
   await expect(pictures).toHaveCount(1);
   await pasteImage(prompt, "second.png");
   await expect(pictures).toHaveCount(2);
+
   // A node drawn again loses its mark.
   const marked = composer.locator("[data-test-shown-before]");
   await composer.evaluate((form) => {
@@ -993,6 +997,7 @@ test("reads voice status again when Voice Input settings change, but not while r
   status = { ready: true };
   await announceSettingsChange();
   await expect(composer).toHaveAttribute("data-voice-state", "idle");
+
   await composer.getByRole("button", { name: "Start voice input" }).click();
   await expect(composer).toHaveAttribute("data-voice-state", "recording");
   status = { ready: false };

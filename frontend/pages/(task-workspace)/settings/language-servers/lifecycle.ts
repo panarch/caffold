@@ -117,6 +117,7 @@ export class LanguageSettingsLifecycle {
   };
   private readonly onChange: (snapshot: LanguageSettingsSnapshot) => void;
   private readonly announceChange: () => void;
+
   private active = false;
   private operation = 0;
   phase: LanguagePhase = LANGUAGE_PHASES.INACTIVE;
@@ -278,6 +279,7 @@ export class RunningServersLifecycle {
   private readonly announceChange: () => void;
   private readonly schedule: (callback: () => void, delay: number) => number;
   private readonly cancel: (timer: number) => void;
+
   phase: RunningPhase = RUNNING_PHASES.INACTIVE;
   private operation = 0;
   private timer: number | null = null;

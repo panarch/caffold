@@ -95,6 +95,7 @@ test("mirrors the Arabic Review navigator and keeps the code and selected file r
     await expect(list).toBeHidden();
     await expect(detail).toBeVisible();
   }
+
   await captureReviewScreenshot(page, testInfo, "rtl-task-review");
   await setPageDisplayLocale(page, "en");
   await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
@@ -180,6 +181,7 @@ test("uses two panes off phone and a semantic navigator/viewer split on phone", 
   expect(before.navigatorVisible).toBe(true);
   expect(before.viewerVisible).toBe(testInfo.project.name !== "phone");
   expect(before.actionEdgeDelta).toBeLessThan(0.1);
+
   // The Detail header's last button stands as far from its end as the
   // workspace's first corner control stands from its start.
   const headerEnds = await page.evaluate(([workspace, summary, summaryInfo]) => {
@@ -218,6 +220,7 @@ test("uses two panes off phone and a semantic navigator/viewer split on phone", 
   }
   expect(before.taskTitleFontSize).toBeLessThan(before.rootFontSize);
   expect(before.taskTitleFontSize).toBeGreaterThanOrEqual(before.rootFontSize * 0.8);
+
   const reviewSeparator = taskReview.getByRole("separator", {
     name: "Resize review navigator",
   });
@@ -362,6 +365,7 @@ test("puts a picture's Zoom between its details and the file view as the header'
     ".task-terminal-button",
     ".task-detail-info-button",
   ]));
+
   await page.goto(`/tasks/${taskScenario.taskId}/review?nav=files&view=preview&file=review-image.svg`);
   const fileViewer = taskReview.locator("caffold-review-file-viewer");
   const zoomButton = fileViewer.getByRole("button", { name: "Zoom", exact: true });
@@ -439,9 +443,11 @@ test("labels the navigator's choices by its own width and the file's by the Task
     axis
       .locator(".segmented-choice-label")
       .evaluateAll((labels) => labels.map((label) => getComputedStyle(label).display !== "none"));
+
   // What the Lucide stub draws for FileDiff, FolderTree, and CodeXml.
   await expect(navigatorAxis.locator('button[data-segmented-value="changes"] svg path[d="M9 10h6"]')).toHaveCount(1);
   await expect(navigatorAxis.locator('button[data-segmented-value="files"] svg path[d^="M20 10a1 1"]')).toHaveCount(1);
+
   // The choices end the list's heading, and its text takes what they leave,
   // in either look.
   const navigatorLayout = () =>
@@ -459,6 +465,7 @@ test("labels the navigator's choices by its own width and the file's by the Task
         overflow: axis.scrollWidth > axis.clientWidth,
       };
     });
+
   if (testInfo.project.name === "desktop") {
     // At its 320px default and 392px the navigator leaves its title room with
     // icons alone; from 26.5rem, 424px, with the labels.
@@ -495,6 +502,7 @@ test("labels the navigator's choices by its own width and the file's by the Task
         };
       }),
     );
+
     const setLanguage = async (locale) => {
       await setPageDisplayLocale(page, locale);
       await page.evaluate(async () => {
@@ -530,6 +538,7 @@ test("labels the navigator's choices by its own width and the file's by the Task
   if (testInfo.project.name !== "phone") {
     expect(await labelsShown(viewerAxis)).toEqual(viewerLabels);
   }
+
   await taskReview.locator('button[data-file-tree-relative-path="planner.rs"]').click();
   await expect(viewerAxis.locator('button[data-segmented-value="diff"] svg path[d="M9 10h6"]')).toHaveCount(1);
   await expect(viewerAxis.locator('button[data-segmented-value="source"] svg path[d="m14.5 4-5 16"]')).toHaveCount(1);
@@ -655,8 +664,10 @@ test("leads a phone screen with an open file's heading, Back and the path over t
       .shadowRoot.querySelector("caffold-review-selected-file")
       .shadowRoot.querySelector("caffold-review-file-viewer")
       .shadowRoot.querySelector(".viewer-header");
+
     const glyph = (button) => button.querySelector("svg").getBoundingClientRect();
     const middle = (rect) => rect.top + rect.height / 2;
+
     const close = viewerHeader.querySelector(".viewer-close-button");
     const info = viewerHeader
       .querySelector("caffold-file-details")
@@ -709,6 +720,7 @@ test("leads a phone screen with an open file's heading, Back and the path over t
   const oneRow = await backButtons.evaluate((button) =>
     button.closest("header").getBoundingClientRect().height);
   expect(oneRow).toBeLessThanOrEqual(42);
+
   // Wider, the list folds into a strip and the Detail header returns.
   await page.setViewportSize({ width: 600, height: 844 });
   await expect(detailHeader).toBeVisible();
@@ -731,12 +743,14 @@ test("stands Review's lists on a phone's edge line: headings, group names, and c
   const line = await page
     .locator(".task-workspace-back svg")
     .evaluate((icon) => icon.getBoundingClientRect().left);
+
   const textLeft = (locator) =>
     locator.evaluate((element) => {
       const range = document.createRange();
       range.selectNodeContents(element);
       return range.getBoundingClientRect().left;
     });
+
   const expectOnLine = async (locator) =>
     expect(Math.abs((await textLeft(locator)) - line)).toBeLessThanOrEqual(0.5);
 
@@ -1207,6 +1221,7 @@ test("slides the drawer out from the strip unless the person asked for less moti
         }),
       };
     }, point);
+
   // The drawer keeps its own layer folded and open, so no slide ends by
   // changing layers.
   const drawerLayer = () =>
@@ -1249,6 +1264,7 @@ test("shades the whole file beside the folded strip and dims all of it under the
   const lineNumbers = taskReview.locator("caffold-diff-viewer .diff-gutter").first();
   const diff = taskReview.getByRole("button", { name: "Diff", exact: true });
   await expect(lineNumbers).toBeVisible();
+
   const colors = async (points) => {
     const screenshot = await page.screenshot({
       animations: "disabled",
@@ -1267,6 +1283,7 @@ test("shades the whole file beside the folded strip and dims all of it under the
       ]);
     }, { base64: screenshot.toString("base64"), points });
   };
+
   const darkening = (shaded, plain) =>
     plain.reduce((sum, channel, index) => sum + channel - shaded[index], 0);
 
@@ -1666,6 +1683,7 @@ test("reflows Review at a desktop 200 percent effective viewport", { tag: "@desk
       .shadowRoot.querySelector(".task-review-viewer-pane")
       .getBoundingClientRect().width,
   }), modeSwitch);
+
   // The pane resizer fits the navigator to the new width when its observer
   // sees the resize, a frame after it.
   await expect.poll(async () => (await measure()).viewerWidth).toBeGreaterThanOrEqual(360);

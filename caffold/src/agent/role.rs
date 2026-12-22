@@ -121,6 +121,7 @@ impl ConversationRole {
         if self == Self::Bot && name == "isolate_current_task" {
             return Err("A bot cannot isolate its working directory.".into());
         }
+
         for (task, bot) in SELF_TOOLS {
             if name == task || name == bot {
                 return if (self == Self::Bot) == (name == bot) {
@@ -172,6 +173,7 @@ pub(crate) fn bot_tools(tools: &[Value]) -> Vec<Value> {
         }
         catalog.push(value);
     }
+
     catalog.push(history::bot_tool_definition());
     catalog.extend(management);
     catalog
@@ -275,6 +277,7 @@ mod tests {
         let tasks = caffold_mcp_tools();
         let bots = bot_tools(&tasks);
         assert_eq!(tasks.len() + 25, bots.len());
+
         for name in ["get_board", "get_issues"] {
             assert_eq!(ConversationRole::Task.resolve(name).unwrap(), name);
             assert_eq!(ConversationRole::Bot.resolve(name).unwrap(), name);
@@ -287,6 +290,7 @@ mod tests {
             let required = bot["inputSchema"]["required"].as_array().unwrap();
             assert!(!required.contains(&json!("botId")));
         }
+
         for name in [
             "create_bot",
             "list_closed_issues",
@@ -314,6 +318,7 @@ mod tests {
             assert_eq!(ConversationRole::Bot.resolve(name).unwrap(), name);
             assert_eq!(bots.iter().filter(|t| t["name"] == name).count(), 1);
         }
+
         assert!(
             bots.iter()
                 .all(|tool| tool["name"] != "isolate_current_task")
@@ -325,6 +330,7 @@ mod tests {
         assert_eq!(name["inputSchema"]["required"], json!(["name"]));
         let get = bots.iter().find(|t| t["name"] == "get_task").unwrap();
         assert_eq!(get["inputSchema"]["required"], json!(["taskId"]));
+
         assert!(
             ConversationRole::Task
                 .resolve("rename_current_bot")
@@ -352,9 +358,11 @@ mod tests {
                 .unwrap(),
             "isolate_current_task"
         );
+
         assert!(bot_instructions(true).contains("rename_current_bot"));
         assert!(!bot_instructions(false).contains("rename_current_bot"));
         assert!(bot_instructions(false).contains("proactively"));
+
         assert!(ConversationRole::Task.resolve("read_bot_history").is_err());
         assert!(!tasks.iter().any(|tool| tool["name"] == "read_bot_history"));
         assert!(bots.iter().any(|tool| tool["name"] == "read_bot_history"));

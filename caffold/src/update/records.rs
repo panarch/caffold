@@ -132,6 +132,7 @@ impl AttemptRecords {
         if self.running(&alive)?.is_some() {
             return Err(BeginError::Busy);
         }
+
         for mut abandoned in self
             .attempts()?
             .into_iter()
@@ -143,6 +144,7 @@ impl AttemptRecords {
             );
             self.save(&abandoned)?;
         }
+
         let id = self.unused_id()?;
         let lock = self.root.join(LOCK);
         loop {
@@ -160,6 +162,7 @@ impl AttemptRecords {
                 Err(error) => return Err(error.into()),
             }
         }
+
         let attempt = Attempt {
             id,
             started_at: now(),
@@ -752,6 +755,7 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+
         let target = records.backup(&completed.id, app);
         fs::create_dir_all(&target).unwrap();
         let alias = directory.path().join("installed");
@@ -762,6 +766,7 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+
         records.prune(&current.id).unwrap();
 
         assert!(target.is_dir());

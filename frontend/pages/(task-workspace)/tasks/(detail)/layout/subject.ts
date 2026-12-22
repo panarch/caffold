@@ -24,6 +24,7 @@ type TaskBinding = {
   route: ParsedRoute & { taskId: string };
   listed: ListedTaskHeader | null;
 };
+
 type TaskState =
   | { node: "taskPending"; snapshot: TaskSubjectSnapshot | null }
   | { node: "taskReady"; snapshot: TaskSubjectSnapshot & { task: Task } }

@@ -159,10 +159,12 @@ pub(in crate::app::tasks) async fn load_cached(
     })
     .await
     .map_err(|error| ApiError::Internal(format!("Section directory worker failed: {error}")))?;
+
     let isolated = tasks_in_managed_worktrees(&worktrees);
     let stored_task = |managed: &ManagedTask| {
         ActiveTask::stored(managed, isolated.contains(managed.task_id.as_str()))
     };
+
     let mut grouped = BTreeMap::<String, Vec<ManagedTask>>::new();
     let mut recovery = Vec::new();
     for managed in active_threads {
@@ -213,6 +215,7 @@ pub(in crate::app::tasks) async fn load_cached(
             })
         })
         .collect::<Vec<_>>();
+
     recovery.sort_by(|left, right| {
         right
             .activity_ms()
@@ -271,6 +274,7 @@ pub(super) async fn observe_tasks(
             observed_threads: Vec::new(),
         };
     }
+
     // Codex answers only for Codex's own Tasks, and only through a connection
     // already in hand: the list waits for no agent.
     let has_codex_tasks = managed
@@ -301,6 +305,7 @@ pub(super) async fn observe_tasks(
             isolated.contains(managed.task_id.as_str()),
         )
     };
+
     let mut tasks = Vec::new();
     let mut observed_threads = Vec::new();
     for thread in listed_codex_threads(codex).await {
@@ -310,6 +315,7 @@ pub(super) async fn observe_tasks(
         tasks.push(observed_task(managed, &Conversation::from(&thread)));
         observed_threads.push(thread);
     }
+
     // Codex answers for every thread it has in one list. Claude has no list to
     // ask for, and is not asked for one: what it has is the conversations being
     // watched — the runner's live sessions are taken up when this process
@@ -323,6 +329,7 @@ pub(super) async fn observe_tasks(
         };
         tasks.push(observed_task(managed, &conversation));
     }
+
     tasks.sort_by(|left, right| left.task_id.cmp(&right.task_id));
     observed_threads.sort_by(|left, right| left.id.cmp(&right.id));
     ActiveTaskRuntimeProjection {
@@ -589,6 +596,7 @@ mod tests {
                 500,
             )
             .unwrap();
+
         let (claude, runner) = agent::claude::ClaudeClient::mock();
         runner
             .greet_next_session_with(vec![serde_json::json!({

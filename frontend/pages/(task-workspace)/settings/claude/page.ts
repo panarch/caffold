@@ -95,17 +95,21 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
   @state()
   private accessor restartReport: { state?: string; message?: string } | null =
     null;
+
   private get restartState() {
     return this.restartReport?.state ?? "idle";
   }
+
   @state()
   private accessor updateReport: {
     state: "updating" | "succeeded" | "failed";
     message: string;
   } | null = null;
+
   private get updateState() {
     return this.updateReport?.state ?? "idle";
   }
+
   @state()
   private accessor updates: ClaudeUpdates | null = null;
   @state()
@@ -145,9 +149,11 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
       this.configDir = snapshot;
     },
   });
+
   private operation = 0;
   private updatesOperation = 0;
   private active = false;
+
   private readonly hints: ActionHints = new ActionHints(this, {
     clipRoots: () => [this, this.scrollport.value],
   });
@@ -235,11 +241,13 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
     const unanswered = this.unansweredRows();
     const restarting = this.restartState === "restarting";
     const updating = this.updateState === "updating";
+
     const configDir = this.configDir;
     const saved = configDir.settings?.configDir ?? "";
     const typed = this.draft ?? saved;
     const changed = this.draft !== null && typed.trim() !== saved;
     const defaultConfigDir = configDir.settings?.defaultConfigDir;
+
     const updates = this.updates;
     const updatesUnavailable = this.updatesState === "unavailable";
     const checking = !updates && !updatesUnavailable;
@@ -252,6 +260,7 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
       latestVersion = translate(copy.unavailable);
       channel = translate(copy.unknown);
     }
+
     const updateLabel = updating
       ? translate(copy.updating)
       : translate(copy.updateClaudeCode);
@@ -261,6 +270,7 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
       this.updatesState !== "loaded" ||
       !updates?.native ||
       updates.update === "upToDate";
+
     return html`
       <div
         ${drawn(this.scrollport)}
@@ -511,6 +521,7 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
     if (!report) {
       return translate(copy.checkingForUpdates);
     }
+
     const { installedVersion, latestVersion } = report;
     const behind = report.sessionsOnOtherVersions ?? 0;
     if (report.update === "upToDate") {

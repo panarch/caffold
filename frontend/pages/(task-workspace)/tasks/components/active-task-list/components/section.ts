@@ -140,6 +140,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
   // The fold stored for this group, shown while it has rows to fold.
   private folded = false;
   private pointerGesture: PointerGesture | null = null;
+
   private readonly hints = new ActionHints(this);
   private readonly list = new DrawnRef<HTMLOListElement>(this);
   private readonly handle = new DrawnRef<HTMLButtonElement>(this);
@@ -253,12 +254,14 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     if (!Number.isFinite(clientY) || !list || source?.parentElement !== list) {
       return undefined;
     }
+
     const candidates = this.rows().filter((row) => row !== source);
     const before =
       candidates.find((row) => {
         const bounds = row.getBoundingClientRect();
         return clientY < bounds.top + bounds.height / 2;
       }) ?? null;
+
     this.clearTaskDropTarget();
     const target = before ?? candidates.at(-1) ?? source;
     this.rowComponentFor(target.dataset.taskId ?? "")?.setDropPosition(
@@ -403,6 +406,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
         : section.repository
           ? ["FolderGit2", message(copy.gitRepository)]
           : ["Folder", message(copy.directory)];
+
     const labelContent =
       section.directory?.status === "missing"
         ? html`
@@ -428,6 +432,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     )}<span class="task-repository-title"
       ><span class="task-repository-label">${labelContent}</span>${chevron}</span
     >`;
+
     let select: TemplateResult;
     if (foldable) {
       select = html`<button
@@ -452,6 +457,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
         data-section-id=${group ? nothing : section.id}
       >${name}</div>`;
     }
+
     const open = group
       ? nothing
       : html`<button
@@ -475,6 +481,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
             >${folded ? this.foldedMark(section) : nothing}${open}</span
           >`
         : nothing;
+
     const handle = group
       ? nothing
       : html`<button
@@ -498,6 +505,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
           message(copy.reorderSection),
           "section-reorder-handle-icon",
         )}</button>`;
+
     return html`${select}${marks}${handle}`;
   }
 
@@ -530,6 +538,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     if (id !== (previous.section?.id ?? "")) {
       this.folded = foldedGroups().has(id);
     }
+
     const arrived =
       holdsTask(section, selectedTaskId) &&
       !(

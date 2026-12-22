@@ -75,6 +75,7 @@ export class CaffoldCommandDialog extends CaffoldElement {
     this.requestUpdate();
     this.performUpdate();
     this.content.value?.show({ opener });
+
     // A new command starts at its top; its output block is a new one.
     const body = this.body.value;
     if (body) {
@@ -154,6 +155,7 @@ export class CaffoldCommandDialog extends CaffoldElement {
   keyboardNavigationContexts() {
     const output = () =>
       this.output.value?.isConnected ? this.output.value : null;
+
     return (
       this.content.value?.keyboardNavigationContexts({
         actionHints: (pull) =>

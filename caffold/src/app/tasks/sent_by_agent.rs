@@ -265,6 +265,7 @@ impl<'a> SentPrompt<'a> {
                     body,
                 });
             }
+
             let (key, value) = line.split_once('=')?;
             let key = key.trim();
             if key.is_empty()
@@ -373,6 +374,7 @@ mod tests {
         }
         .prompt("Read me");
         assert_eq!(SentPrompt::read(&prompt).unwrap().body, "Read me");
+
         for value in [
             "daily",
             "UTC",
@@ -397,6 +399,7 @@ mod tests {
                 "kind":"failed","taskPath":"/tasks/a%2Fb","header":read.header,
             })
         );
+
         assert!(SentPrompt::read(&prompt.replace("failed", "interrupted")).is_none());
         assert!(SentPrompt::read(&prompt.replace("/tasks/a%2Fb", "https://elsewhere")).is_none());
     }
@@ -414,6 +417,7 @@ requestId = "R2"
 
 Report the version."#
         );
+
         let read = SentPrompt::read(&prompt).unwrap();
         assert_eq!(read.sender, request(None));
         assert_eq!(read.body, "Report the version.");
@@ -489,6 +493,7 @@ instruction = "Caffold moved this Task into its managed worktree. Continue the r
 
 Write the plan."#
         );
+
         let read = SentPrompt::read(&prompt).unwrap();
         assert_eq!(json!(read)["type"], "worktree-continuation");
         assert_eq!(json!(read)["instruction"], WORKTREE_INSTRUCTION);

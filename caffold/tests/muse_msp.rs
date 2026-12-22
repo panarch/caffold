@@ -84,6 +84,7 @@ impl Peer {
                 .header("content-type", "application/json")
                 .body(body.to_string())
         };
+
         let init = request(1, "initialize", json!({"protocolVersion":"2025-06-18"}))
             .send()
             .await
@@ -296,6 +297,7 @@ async fn the_selected_effort_is_checked_per_model_and_sent_only_to_the_shared_se
 
     let id = created["detail"]["taskId"].as_str().unwrap();
     assert_eq!(created["detail"]["reasoningEffort"], "max");
+
     let rejected = peer
         .app
         .post(
@@ -314,6 +316,7 @@ async fn the_selected_effort_is_checked_per_model_and_sent_only_to_the_shared_se
             .iter()
             .any(|r| r["method"] == "turn/start" || r["method"] == "session/setModel")
     );
+
     let receipt = peer
         .app
         .post(
@@ -467,6 +470,7 @@ async fn an_acknowledged_but_ineffective_model_switch_never_submits_the_prompt()
         .unwrap();
     let id = created["detail"]["taskId"].as_str().unwrap();
     assert_eq!(created["detail"]["model"], "muse-ember-1.0");
+
     let receipt = peer
         .app
         .post(
@@ -534,6 +538,7 @@ async fn a_daemon_that_cannot_trust_the_workspace_is_left_untouched() {
     let peer = Peer::start("untrusted").await;
     let status = peer.app.get("/api/muse/status").await.unwrap();
     assert_eq!(status["workspaceTrust"], false);
+
     let err = peer.create().await;
 
     assert!(
@@ -580,6 +585,7 @@ async fn queue_admission_is_not_a_steer_and_reclaim_never_stops_the_other_turn()
         .unwrap();
 
     assert_ne!(queued, active);
+
     let running_archive = peer
         .app
         .post(&format!("/api/tasks/{id}/archive"), json!({}))
@@ -587,6 +593,7 @@ async fn queue_admission_is_not_a_steer_and_reclaim_never_stops_the_other_turn()
         .unwrap();
 
     assert!(running_archive.get("error").is_some(), "{running_archive}");
+
     let late = peer
         .app
         .post(
@@ -597,6 +604,7 @@ async fn queue_admission_is_not_a_steer_and_reclaim_never_stops_the_other_turn()
         .unwrap();
 
     assert!(late.get("error").is_some());
+
     let reclaimed = peer
         .app
         .post(
@@ -628,6 +636,7 @@ async fn queue_admission_is_not_a_steer_and_reclaim_never_stops_the_other_turn()
             .iter()
             .any(|r| r["method"] == "turn/unqueue" && r["turnId"] == queued)
     );
+
     let stopped = peer
         .app
         .post(
@@ -700,6 +709,7 @@ async fn a_catalog_change_refreshes_only_the_affected_tasks_tools_before_the_nex
     let task = peer.app.task(id);
     task.say("Before the update").await;
     task.wait_for(TurnState::Idle, Duration::from_secs(8)).await;
+
     let original = peer.binding(id);
     peer.app.stop_backend().await;
     peer.set_tools_digest(id, "old");
@@ -724,6 +734,7 @@ async fn a_catalog_change_refreshes_only_the_affected_tasks_tools_before_the_nex
     assert_eq!(updated["toolsDigest"], original["toolsDigest"]);
     assert!(updated["mcpBinding"] == original["mcpBinding"]);
     assert_eq!(updated["nativeId"], original["nativeId"]);
+
     let requests = peer.requests();
     let leave = requests
         .iter()
@@ -738,6 +749,7 @@ async fn a_catalog_change_refreshes_only_the_affected_tasks_tools_before_the_nex
         .unwrap();
 
     assert_eq!(reattach["tools"], false);
+
     let after: Vec<_> = requests[leave + 1..]
         .iter()
         .filter(|r| r["sessionId"] == id)
@@ -784,6 +796,7 @@ async fn a_catalog_change_refreshes_only_the_affected_tasks_tools_before_the_nex
             .count(),
         1
     );
+
     let snapshot = task.detail().await;
 
     let record: Value =
@@ -1345,10 +1358,12 @@ async fn native_options_are_validated_before_session_creation() {
         .unwrap();
 
     assert_eq!(missing["error"]["code"], "unsupported_model", "{missing}");
+
     let effort=peer.app.post("/api/tasks",json!({
         "provider": "muse", "cwd": "notes", "titleSource": "Effort", "model": "test", "effort": "maximum"
     })).await.unwrap();
     assert_eq!(effort["error"]["code"], "unsupported_effort", "{effort}");
+
     let unsafe_profile=peer.app.post("/api/tasks",json!({
         "provider": "muse", "cwd": "notes", "titleSource": "Sandbox", "permissionMode": ":unrestricted"
     })).await.unwrap();
@@ -1377,6 +1392,7 @@ async fn a_reopened_session_keeps_its_tools_and_drops_the_first_prompt_naming_hi
         .unwrap();
 
     assert!(sent["turnId"].is_string(), "{sent}");
+
     peer.app.replace().await;
     peer.app
         .task(id)
@@ -1409,6 +1425,7 @@ async fn a_reopened_session_keeps_its_tools_and_drops_the_first_prompt_naming_hi
     binding["endpoint"] = json!("http://localhost:9/api/muse/mcp");
     fs::write(&path, binding.to_string()).unwrap();
     peer.app.spawn().await;
+
     let refused = peer
         .app
         .post(
@@ -1573,6 +1590,7 @@ async fn a_handoff_in_an_ordinary_directory_keeps_both_sessions_usable() {
         previous["events"].to_string().contains("Before handoff"),
         "{previous}"
     );
+
     let accepted = peer
         .app
         .post(
@@ -1864,6 +1882,7 @@ async fn a_busy_external_fork_retries_only_its_release_and_binds_only_the_child(
         serde_json::from_slice(&fs::read(bindings.join(format!("{task}.json"))).unwrap()).unwrap();
     let native = child["nativeId"].as_str().unwrap();
     assert_ne!(native, source);
+
     let requests = peer.requests();
     let parent: Vec<_> = requests
         .iter()
@@ -1891,6 +1910,7 @@ async fn a_busy_external_fork_retries_only_its_release_and_binds_only_the_child(
     assert_eq!(releases.len(), 3);
     assert_eq!(releases[0]["commandId"], releases[1]["commandId"]);
     assert_ne!(releases[1]["commandId"], releases[2]["commandId"]);
+
     let moved = requests
         .iter()
         .find(|r| r["sessionId"] == native && r["workspaceRoots"].is_array())
@@ -1945,6 +1965,7 @@ async fn the_native_id_of_a_relocated_fork_resolves_to_its_managed_directory() {
 
     let native = binding["nativeId"].as_str().unwrap();
     assert_ne!(native, task);
+
     let preview = peer
         .app
         .post(
@@ -2027,6 +2048,7 @@ async fn a_failed_absence_check_keeps_the_task_until_the_daemon_confirms_deletio
     let binding: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     assert_eq!(binding["erasing"], true);
     assert!(!std::path::Path::new(binding["log"].as_str().unwrap()).exists());
+
     peer.app.replace().await;
 
     let finished = peer.app.delete(&format!("/api/tasks/{id}")).await.unwrap();
@@ -2048,6 +2070,7 @@ async fn a_committed_deletion_leaves_the_list_even_when_the_binding_cannot_be_un
         .unwrap();
 
     assert!(archived.get("error").is_none(), "{archived}");
+
     let first = peer.app.delete(&format!("/api/tasks/{id}")).await.unwrap();
     assert!(first.get("error").is_some(), "{first}");
     let before = peer.app.get("/api/tasks/archived").await.unwrap();
@@ -2063,6 +2086,7 @@ async fn a_committed_deletion_leaves_the_list_even_when_the_binding_cannot_be_un
     assert!(directory.join(format!("{id}.json")).is_file());
     let after = peer.app.get("/api/tasks/archived").await.unwrap();
     assert_eq!(after["tasks"], json!([]), "{after}");
+
     peer.app.replace().await;
 
     let restored = peer.app.get("/api/tasks/archived").await.unwrap();
@@ -2086,6 +2110,7 @@ async fn an_unconfirmed_decision_waits_for_a_person_to_retry_the_same_pending_st
 
     assert!(sent["turnId"].is_string(), "{sent}");
     let question = task.wait_for_a_question(Duration::from_secs(8)).await;
+
     let path = format!("/api/tasks/{id}/approvals/{question}");
     let lost = peer
         .app
@@ -2123,6 +2148,7 @@ async fn an_unconfirmed_decision_waits_for_a_person_to_retry_the_same_pending_st
             .count(),
         1
     );
+
     let (first, second) = tokio::join!(
         peer.app.post(&path, json!({"decision": "allow"})),
         peer.app.post(&path, json!({"decision": "allow"}))
@@ -2188,6 +2214,7 @@ async fn a_context_report_replaces_the_meter_independently_of_spending() {
     let id = created["detail"]["taskId"].as_str().unwrap();
     let task = peer.app.task(id);
     let path = format!("/api/tasks/{id}/prompts");
+
     let first = peer
         .app
         .post(&path, json!({"prompt": "report"}))
@@ -2378,6 +2405,7 @@ async fn prior_terminal_outcomes_and_context_survive_reopening_inline_history() 
         detail["context"],
         json!({"usedTokens": 3318, "windowTokens": 200000})
     );
+
     let events = detail["events"].as_array().unwrap();
     let endings: Vec<_> = events
         .iter()
@@ -2389,6 +2417,7 @@ async fn prior_terminal_outcomes_and_context_survive_reopening_inline_history() 
         json!(endings),
         json!([["a", "interrupted"], ["b", "failed"], ["c", "completed"]])
     );
+
     let failures: Vec<_> = events
         .iter()
         .filter(|e| e["type"] == "agent_failure")
@@ -2513,6 +2542,7 @@ async fn a_background_workload_blocks_fork_and_archive_until_the_last_tool_finis
 
     assert_eq!(preview["backgroundWork"], true, "{preview}");
     assert_eq!(preview["canFork"], false);
+
     let fork = peer
         .app
         .post(&format!("/api/tasks/{id}/fork"), json!({"cwd": "notes"}))
@@ -2552,6 +2582,7 @@ async fn a_background_workload_blocks_fork_and_archive_until_the_last_tool_finis
     })
     .await
     .expect("reattach without a viewer after restart");
+
     let path = peer
         .home
         .path()
@@ -2581,6 +2612,7 @@ async fn a_background_workload_blocks_fork_and_archive_until_the_last_tool_finis
             .get("backgroundBlocksArchive")
             .is_none()
     );
+
     let preview = peer
         .app
         .post(

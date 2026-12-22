@@ -215,6 +215,7 @@ impl RunnerClient {
         if Client::connect(&socket).await.is_ok() {
             return Ok(());
         }
+
         if let Some(parent) = socket.parent() {
             tokio::fs::create_dir_all(parent).await.map_err(|error| {
                 RunnerError::Unavailable(format!(
@@ -285,6 +286,7 @@ impl RunnerClient {
         spawn: SpawnRequest,
     ) -> Result<RunnerSession, RunnerError> {
         let wire = self.shared_wire().await?;
+
         // Registered before the session is asked for, because an agent speaks
         // the moment it starts and its first events must find their channel.
         let (sender, receiver) = mpsc::unbounded_channel();
@@ -312,6 +314,7 @@ impl RunnerClient {
                 return Err(error);
             }
         };
+
         Ok(RunnerSession {
             info,
             frames: SessionFrames {
@@ -341,6 +344,7 @@ impl RunnerClient {
                 "this runner does not advertise recovery protocol v1".to_string(),
             ));
         }
+
         let wire = self.shared_wire().await?;
         let (sender, receiver) = mpsc::unbounded_channel();
         {
@@ -361,6 +365,7 @@ impl RunnerClient {
                 }
             }
         }
+
         let reply = wire
             .request(Request::SessionCreateRecoverable {
                 session: session.to_string(),
@@ -403,6 +408,7 @@ impl RunnerClient {
             )),
             Err(error) => Err(error),
         };
+
         if result.is_err() {
             wire.sessions.lock().expect("sessions lock").remove(session);
         }
@@ -434,11 +440,13 @@ impl RunnerClient {
         {
             return Ok(Arc::clone(wire));
         }
+
         self.ensure_running().await?;
         let stream = UnixStream::connect(self.socket())
             .await
             .map_err(|error| RunnerError::Unavailable(error.to_string()))?;
         let (reader, writer) = stream.into_split();
+
         let wire = Arc::new(Wire {
             writer: AsyncMutex::new(writer),
             next_id: AtomicU64::new(1),
@@ -471,6 +479,7 @@ impl RunnerClient {
         if let Some(problem) = self.socket_problem() {
             return Err(RunnerError::Unavailable(problem));
         }
+
         let inspect = async {
             let mut client = match Client::connect(self.socket()).await {
                 Ok(client) => client,
@@ -601,6 +610,7 @@ impl RunnerClient {
             // being asked for.
             let _ = client.request(Request::DaemonStop).await;
         }
+
         let deadline = Instant::now() + STOP_TIMEOUT;
         while Client::connect(self.socket()).await.is_ok() {
             if Instant::now() >= deadline {
@@ -610,6 +620,7 @@ impl RunnerClient {
             }
             tokio::time::sleep(START_POLL).await;
         }
+
         self.ensure_running().await?;
         let mut client = self.connect().await?;
         match client
@@ -770,6 +781,7 @@ impl Wire {
             .lock()
             .expect("pending lock")
             .insert(id, sender);
+
         {
             let mut writer = self.writer.lock().await;
             if let Err(error) = writer.write_all(&encoded).await {
@@ -781,6 +793,7 @@ impl Wire {
                 return Err(RunnerError::OutcomeUnknown(error.to_string()));
             }
         }
+
         match tokio::time::timeout(REQUEST_TIMEOUT, receiver).await {
             Ok(Ok(Ok(body))) => Ok(body),
             Ok(Ok(Err(error))) => Err(RunnerError::Rejected {
@@ -856,6 +869,7 @@ impl Wire {
                 break;
             }
         }
+
         // The connection is over. Sessions hear it as their stream ending, and
         // callers still waiting hear it as the answer never coming.
         self.alive.store(false, Ordering::Relaxed);
@@ -869,6 +883,7 @@ impl Wire {
             self.invalidate_recovery("malformed runner event");
             return;
         };
+
         let mut sessions = self.sessions.lock().expect("sessions lock");
         if let Some(SessionSink::Recovery(sender)) = sessions.get(&event.s) {
             let recovery_event = match recovery_event(event) {
@@ -879,6 +894,7 @@ impl Wire {
             let _ = sender.send(recovery_event);
             return;
         }
+
         let runner_event = match event.t {
             EventKind::Frame => match event.frame {
                 Some(frame) => RunnerEvent::Frame(frame.get().to_string()),
@@ -893,6 +909,7 @@ impl Wire {
             // receive these control envelopes.
             EventKind::ReplayFence | EventKind::TransportError => return,
         };
+
         let ended = matches!(runner_event, RunnerEvent::Exit(_));
         if let Some(SessionSink::Relay(sender)) = sessions.get(&event.s) {
             let delivered = sender.send(runner_event).is_ok();
@@ -913,6 +930,7 @@ impl Wire {
                 return;
             }
         }
+
         let Response { id, outcome } = Response::from_wire(wire);
         // A reply nobody registered for belongs to a fire-and-forget send.
         let Some(waiting) = self.pending.lock().expect("pending lock").remove(&id) else {
@@ -948,11 +966,13 @@ fn recovery_event(event: WireEvent) -> Result<Option<RecoveryEvent>, String> {
             .map(|_| None)
             .ok_or_else(|| "recovery diagnostic has no line".to_string());
     }
+
     let incarnation = event
         .incarnation
         .filter(|value| !value.is_empty())
         .ok_or("recovery output has no incarnation")?;
     let seq = event.seq.ok_or("recovery output has no sequence")?;
+
     let body = match event.t {
         EventKind::Frame => RecoveryOutput::Frame(
             event
@@ -986,6 +1006,7 @@ fn runner_executable() -> Result<PathBuf, RunnerError> {
     if let Some(explicit) = env::var_os("CAFFOLD_RUNNER") {
         return Ok(PathBuf::from(explicit));
     }
+
     let current = env::current_exe().map_err(|error| {
         RunnerError::Unavailable(format!("could not locate the Caffold executable: {error}"))
     })?;
@@ -1019,6 +1040,7 @@ mod tests {
         let socket = root.path().join("runner.sock");
         let owner = RunnerClient::at_socket(socket.clone());
         let listener = UnixListener::bind(&socket).unwrap();
+
         fs::set_permissions(root.path(), fs::Permissions::from_mode(0o0)).unwrap();
         let inaccessible = owner.inspect().await;
         fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
@@ -1026,6 +1048,7 @@ mod tests {
             inaccessible.is_err(),
             "permission errors are not evidence of absence"
         );
+
         let reply = tokio::spawn(async move {
             for body in [
                 ReplyBody::Daemon(protocol::DaemonStatus {
@@ -1055,6 +1078,7 @@ mod tests {
                 write.write_all(&bytes).await.unwrap();
             }
         });
+
         let status = owner.inspect().await.unwrap().unwrap();
         assert_eq!((status.pid, status.sessions), (321, 3));
         assert_eq!(status.runner_version, "fixture-build");
@@ -1085,6 +1109,7 @@ mod tests {
                     cwd: directory.path().display().to_string(),
                     env: BTreeMap::new(),
                 };
+
                 let mut first = client.open("held", spawn.clone()).await.expect("open");
                 let pid = first.info.pid;
                 assert!(first.info.spawned);
@@ -1116,6 +1141,7 @@ mod tests {
                         .expect("connection ends"),
                     None
                 );
+
                 let mut observer = Client::connect(&socket).await.expect("session observer");
                 let deadline = Instant::now() + Duration::from_secs(5);
                 loop {
@@ -1132,6 +1158,7 @@ mod tests {
                     assert!(Instant::now() < deadline, "the old subscriber detaches");
                     tokio::task::yield_now().await;
                 }
+
                 let mut second = client.open("held", spawn).await.expect("reattach");
                 assert_eq!(second.info.pid, pid);
                 assert!(!second.info.spawned);
@@ -1153,6 +1180,7 @@ mod tests {
                     Some(RunnerEvent::Exit(_))
                 ));
                 assert!(client.live_sessions().await.is_empty());
+
                 let mut control = Client::connect(&socket).await.expect("control");
                 control
                     .request(Request::DaemonStop)
@@ -1251,6 +1279,7 @@ mod tests {
             .lock()
             .unwrap()
             .insert("native".into(), SessionSink::Recovery(sender));
+
         let peer = tokio::spawn(async move {
             let (reader, mut writer) = theirs.into_split();
             let mut reader = BufReader::new(reader);
@@ -1262,6 +1291,7 @@ mod tests {
                 .await
                 .unwrap();
         });
+
         let result = wire.request(Request::DaemonStatus).await;
         assert!(matches!(result, Err(RunnerError::OutcomeUnknown(_))));
         assert!(matches!(
@@ -1271,6 +1301,7 @@ mod tests {
         assert!(!wire.alive.load(Ordering::Relaxed));
         peer.await.unwrap();
     }
+
     #[tokio::test]
     async fn recovery_output_without_incarnation_or_sequence_is_not_a_relay_frame() {
         let (wire, mut peer) = connected_wire();
@@ -1279,6 +1310,7 @@ mod tests {
             .lock()
             .unwrap()
             .insert("native".into(), SessionSink::Recovery(sender));
+
         peer.write_all(b"{\"t\":\"frame\",\"s\":\"native\",\"f\":{}}\n")
             .await
             .unwrap();
@@ -1309,6 +1341,7 @@ mod tests {
                 ),
                 "the frame is carried as a session send"
             );
+
             let reply = Response {
                 id,
                 outcome: Outcome::Err(ErrorBody {

@@ -48,12 +48,14 @@ pub(crate) const CONFIG_READ: &str = "config/read";
 pub(crate) const MCP_SERVER_RESOURCE_READ: &str = "mcpServer/resource/read";
 #[cfg(test)]
 pub(crate) const MCP_SERVER_TOOL_CALL: &str = "mcpServer/tool/call";
+
 /// How Caffold names itself to Codex. The app-server sends `CAFFOLD_CLIENT_NAME`
 /// as the `originator` header on upstream requests and records it on every
 /// session it starts, so it is an identifier on the wire rather than a label;
 /// `CAFFOLD_CLIENT_TITLE` is the human-readable form beside it.
 pub(crate) const CAFFOLD_CLIENT_NAME: &str = "caffold";
 pub(crate) const CAFFOLD_CLIENT_TITLE: &str = "Caffold";
+
 pub(crate) const CAFFOLD_FIRST_TURN_NAMING_INSTRUCTIONS: &str = concat!(
     "This thread is a newly created Caffold task. ",
     "On its first user turn, after you understand the user's underlying goal and immediately ",
@@ -1553,6 +1555,7 @@ mod tests {
                 }
             );
         }
+
         for field in ["threadId", "turnId", "willRetry"] {
             let mut params = json!({
                 "threadId": "thread_1", "turnId": "turn_1", "error": error, "willRetry": false,
@@ -1579,6 +1582,7 @@ mod tests {
                 delta: "Hel".to_string(),
             }
         );
+
         for field in ["threadId", "turnId", "itemId", "delta"] {
             let mut params = params.clone();
             params.as_object_mut().unwrap().remove(field);
@@ -1646,6 +1650,7 @@ mod tests {
                 }
             );
         }
+
         for (pointer, value) in [
             ("/threadId", json!(null)),
             ("/threadId", json!(" ")),
@@ -1681,6 +1686,7 @@ mod tests {
                 "{pointer}"
             );
         }
+
         for id in [json!(null), json!({}), json!(4.2)] {
             assert!(matches!(
                 decode_server_request(id, "mcpServer/elicitation/request", params.clone()).unwrap(),

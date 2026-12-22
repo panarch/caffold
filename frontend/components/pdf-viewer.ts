@@ -153,6 +153,7 @@ class CaffoldPdfViewer extends CaffoldElement {
           ? html`<p class="pdf-viewer-message">${message}</p>`
           : nothing;
     const zoom = this.zoom;
+
     return html`<div
       ${this.surfaces.surface({
         id: "scroll",
@@ -175,6 +176,7 @@ class CaffoldPdfViewer extends CaffoldElement {
     ) {
       this.zoomPlace = readZoomPlace(this, this.pageElements());
     }
+
     if (changed.has("file") && this.file) {
       if (!this.file.newerCopy) {
         this.readingAnchor = this.position;
@@ -189,12 +191,14 @@ class CaffoldPdfViewer extends CaffoldElement {
     if (changed.has("renderState")) {
       this.dataset.renderState = this.renderState;
     }
+
     const place = this.zoomPlace;
     if (place) {
       this.zoomPlace = null;
       returnToZoomPlace(this, this.pageElements(), place);
       this.reportShownZoom();
     }
+
     if (
       (changed.has("zoom") || changed.has("zoomDragging")) &&
       !this.zoomDragging
@@ -220,6 +224,7 @@ class CaffoldPdfViewer extends CaffoldElement {
       if (!this.isCurrent(generation)) {
         return;
       }
+
       // Each of these defaults to null, and a document that needs one fails
       // rather than degrading: predefined CJK encodings, unembedded standard
       // fonts, JPEG 2000 images, and CMYK colour respectively.
@@ -231,6 +236,7 @@ class CaffoldPdfViewer extends CaffoldElement {
         wasmUrl: `${PDFJS_BASE}/wasm/`,
         iccUrl: `${PDFJS_BASE}/iccs/`,
       });
+
       // Ownership is taken before the first await, so a release during the read
       // tears the task down instead of leaving it attached to a stale viewer.
       if (!this.isCurrent(generation)) {
@@ -279,12 +285,14 @@ class CaffoldPdfViewer extends CaffoldElement {
       element.style.aspectRatio = `${viewport.width} / ${viewport.height}`;
       return { page, viewport, element, renderedWidth: 0, task: null };
     });
+
     this.pages = records;
     this.renderState = "pdf";
     await this.updateComplete;
     if (!this.isCurrent(generation)) {
       return;
     }
+
     // Each page's box has its size before it is drawn, so the place it was
     // read can be found at once, and the pages near it are drawn first.
     if (this.readingAnchor) {
@@ -300,6 +308,7 @@ class CaffoldPdfViewer extends CaffoldElement {
     for (const record of records) {
       this.pageObserver.observe(record.element);
     }
+
     // A fit follows the room the viewer has.
     this.widthObserver = new ResizeObserver(() => {
       this.redrawVisiblePages(generation);
@@ -376,6 +385,7 @@ class CaffoldPdfViewer extends CaffoldElement {
       }
       return;
     }
+
     if (!this.isCurrent(generation) || record.task !== task) {
       return;
     }

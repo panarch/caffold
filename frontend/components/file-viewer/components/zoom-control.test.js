@@ -109,6 +109,7 @@ test("a notch from the keyboard or a screen reader moves one step, or to an end"
     assert.deepEqual(sent, [{ zoom: { percent }, dragging: false }]);
     assert.equal(slider.value, `${sliderPosition(percent)}`, "the slider sits at the step");
   }
+
   for (const [position, percent] of [
     ["0", 10],
     ["1000", 400],
@@ -118,6 +119,7 @@ test("a notch from the keyboard or a screen reader moves one step, or to an end"
     zoomControl.slide.call(owner, { currentTarget: slider });
     assert.deepEqual(sent, [{ zoom: { percent }, dragging: false }]);
   }
+
   const { owner, sent, slider } = control(3, { fit: "page" });
   slider.value = "1";
   zoomControl.slide.call(owner, { currentTarget: slider });

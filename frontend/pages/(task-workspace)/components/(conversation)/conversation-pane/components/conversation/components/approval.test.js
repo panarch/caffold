@@ -22,6 +22,7 @@ test("tool details escape external text and preserve exact JSON argument values"
       ],
     },
   });
+
   assert.match(html, /<h3>Read document<\/h3>/);
   assert.match(html, />Allow this tool\?<\/p>/);
   assert.match(html, /docs&lt;script&gt;/);
@@ -60,6 +61,7 @@ test("command, network, permissions, and context share the normalized card", () 
     networkEndpoint: "example.com:443", grantRoot: "/work/tree",
     permissions: [{ label: "Read", value: "/work/tree", verbatim: true }],
   });
+
   for (const pattern of [/cat &lt;secret&gt;/, /example.com:443/, /Requested permissions/, /Grant root/, /Working directory/, /Environment/]) {
     assert.match(html, pattern);
   }
@@ -72,19 +74,23 @@ test("refresh, errors, and transport changes retain details; new identity clears
   const request = { approvalId: "same", command: "cargo test", decisions: ["allow", "deny"] };
   const owner = approvalHost({ request });
   assert.match(templateHtml(owner.render()), /role="alert"\s+\?hidden="true"\s*><\/p>/);
+
   owner.setError(new Error("Try again"));
   assert.match(
     templateHtml(owner.render()),
     /role="alert"\s+\?hidden="false"\s*>Try again<\/p>/,
   );
+
   owner.request = structuredClone(request);
   owner.willUpdate(new Map([["request", request]]));
   owner.disabled = true;
   owner.willUpdate(new Map([["disabled", false]]));
   assert.equal(owner.errorMessage, "Try again");
+
   owner.taskId = "b";
   owner.willUpdate(new Map([["taskId", "a"]]));
   assert.equal(owner.errorMessage, "");
+
   owner.setError(new Error("Different request"));
   const previous = owner.request;
   owner.request = { approvalId: "new" };

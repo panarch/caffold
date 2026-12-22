@@ -33,6 +33,7 @@ test("an interrupted Archive has priority and shows the owner's progress and las
     error: { code: "managed_worktree_archive_incomplete", message: "Finish archiving",
       allowedActions: ["retry", "deleteTask", "archiveTask"] },
   };
+
   const ready = draw(notice);
   assert.match(ready, /role="alert"><p>Task archive is incomplete\.<\/p>/);
   assert.match(ready, />Archive task<\/button>/);
@@ -52,6 +53,7 @@ test("a missing Section offers reconnection unless the individual worktree is mi
     error: { code: "managed_worktree_unavailable", message: "Folder unavailable",
       allowedActions: ["deleteTask", "retry"] },
   };
+
   const section = draw(notice);
   assert.match(section, />Reconnect Section folder<\/button>/);
   assert.doesNotMatch(section, />Delete task<\/button>/);

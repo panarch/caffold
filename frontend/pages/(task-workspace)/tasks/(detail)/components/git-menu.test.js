@@ -14,9 +14,11 @@ test("closes its popover when the bound Action Hint session is dismissed", () =>
   let hidden = 0;
   const popover = {
     open: true,
+
     matches() {
       return this.open;
     },
+
     hidePopover() {
       hidden += 1;
       this.open = false;

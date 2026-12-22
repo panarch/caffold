@@ -41,6 +41,7 @@ impl ManagedWorktrees {
         if record.state == ManagedWorktreeState::Archived {
             return Ok(ArchiveOutcome::Archived(record));
         }
+
         let path = self.owned_path(&record)?;
         let common = Path::new(&record.repository_git_dir);
         // Capture only a checkout Git can actually identify. A missing anchor
@@ -53,6 +54,7 @@ impl ManagedWorktrees {
             })
             .or_else(|| record.checkout_anchor.clone());
         let cleanup_verified = worktree_admin_entries(&path, common).is_ok();
+
         if record.state == ManagedWorktreeState::Ready {
             self.store.transition_worktree(
                 &record.worktree_id,
@@ -62,6 +64,7 @@ impl ManagedWorktrees {
                 now_ms()?,
             )?;
         }
+
         // The slot is rechecked after recording the removal intent. Deletion
         // unlinks child symlinks instead of following them outside this slot.
         let current = self.force_archive_record(task_id, expected_id)?;
@@ -178,6 +181,7 @@ mod tests {
             .unwrap();
         assert_eq!(archived.state, ManagedWorktreeState::Archived);
         assert!(archived.checkout_anchor.is_none());
+
         fs::create_dir(path).unwrap();
         fs::write(path.join("keep"), "new occupant").unwrap();
         assert!(
@@ -205,6 +209,7 @@ mod tests {
         fs::write(external.join("keep.txt"), "keep").unwrap();
         #[cfg(unix)]
         std::os::unix::fs::symlink(&external, path.join("external-link")).unwrap();
+
         assert!(worktrees.archive_for_thread("task".into()).await.is_err());
         let ArchiveOutcome::Archived(archived) = worktrees
             .force_archive_for_thread("task".into(), record.worktree_id.clone())
@@ -223,6 +228,7 @@ mod tests {
             "committed\n"
         );
         assert!(archived.checkout_anchor.is_some());
+
         worktrees.restore_for_thread("task".into()).await.unwrap();
         assert_eq!(
             fs::read_to_string(path.join("file.txt")).unwrap(),
@@ -240,6 +246,7 @@ mod tests {
         )
         .unwrap();
         fs::rename(source, root.path().join("moved")).unwrap();
+
         let ArchiveOutcome::Archived(archived) = worktrees
             .force_archive_for_thread("task".into(), record.worktree_id.clone())
             .await
@@ -249,10 +256,12 @@ mod tests {
         };
         assert!(archived.checkout_anchor.is_none());
         assert!(!Path::new(&record.worktree_path).exists());
+
         worktrees
             .force_archive_for_thread("task".into(), record.worktree_id.clone())
             .await
             .unwrap();
+
         assert!(
             matches!(worktrees.restore_for_thread("task".into()).await, Err(ManagedWorktreeError::Unavailable(body)) if body.code == "managed_worktree_restore_unavailable")
         );
@@ -265,6 +274,7 @@ mod tests {
                 .state,
             ManagedWorktreeState::Archived
         );
+
         let restarted = ManagedWorktrees::new(
             Arc::new(RootedFs::new(root.path()).unwrap()),
             worktrees.store.clone(),
@@ -284,6 +294,7 @@ mod tests {
                 .is_err()
         );
         assert!(Path::new(&record.worktree_path).is_dir());
+
         #[cfg(unix)]
         {
             fs::rename(&record.worktree_path, root.path().join("saved-worktree")).unwrap();

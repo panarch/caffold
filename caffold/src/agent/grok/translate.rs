@@ -80,6 +80,7 @@ pub(super) fn tool_call_update_item(
         &update.content,
         &paths,
     );
+
     if let (ItemKind::CommandExecution(command), Some(ItemKind::CommandExecution(earlier))) =
         (&mut kind, before.map(|item| &item.kind))
     {
@@ -111,6 +112,7 @@ pub(super) fn tool_call_update_item(
             call.result = earlier.result.clone();
         }
     }
+
     let status = match update.status.as_deref() {
         _ if declined => ActivityStatus::Declined,
         Some("completed") => ActivityStatus::Completed,
@@ -160,6 +162,7 @@ fn tool_kind(
 ) -> ItemKind {
     let name = identity.name.as_str();
     let kind = identity.kind.as_deref().or(acp_kind).unwrap_or("");
+
     if name == RUN_TERMINAL_COMMAND
         || raw_input.get("variant").and_then(Value::as_str) == Some("Bash")
     {
@@ -173,6 +176,7 @@ fn tool_kind(
             background_task: None,
         });
     }
+
     if kind == "edit"
         || matches!(
             name,
@@ -189,6 +193,7 @@ fn tool_kind(
         }
         return ItemKind::FileChange { paths: changed };
     }
+
     let (name, input) = if name == USE_TOOL
         || raw_input.get("variant").and_then(Value::as_str) == Some("UseTool")
     {
@@ -234,6 +239,7 @@ fn tool_result(raw_output: &Value, content: &[Value]) -> Vec<ToolResultPart> {
             })
             .collect();
     }
+
     let unwrapped = mcp_output(raw_output)
         .and_then(|output| output.get("output"))
         .and_then(|output| output.get("OkayOutput").or_else(|| output.get("Error")));
@@ -470,6 +476,7 @@ pub(super) fn approval_request(
 ) -> ApprovalRequest {
     let call = &request.tool_call;
     let identity = call.meta.tool.clone().unwrap_or_default();
+
     let mut decisions = Vec::new();
     let offers = |kind: &str| request.options.iter().any(|option| option.kind == kind);
     if offers(OPTION_ALLOW_ONCE) {
@@ -481,6 +488,7 @@ pub(super) fn approval_request(
     if offers(OPTION_REJECT_ONCE) {
         decisions.push(ApprovalDecision::Deny);
     }
+
     let mut detail = ApprovalDetail::default();
     let mut reason = identity.label.clone();
     let title;
@@ -549,6 +557,7 @@ pub(super) fn approval_request(
             arguments,
         });
     }
+
     ApprovalRequest {
         requires_human: false,
         id: call.tool_call_id.clone(),
@@ -825,6 +834,7 @@ mod tests {
             mime_type: "image/png".to_string(),
             data: "AAAA".to_string(),
         };
+
         let item = user_message_item("e-2", &[text, image], Some(5));
         let ItemKind::UserMessage { text, content } = item.kind else {
             panic!()
@@ -867,6 +877,7 @@ mod tests {
                 ApprovalDecision::Deny
             ]
         );
+
         assert_eq!(option_kind_for(ApprovalDecision::DenyAndStop), None);
         assert_eq!(
             option_kind_for(ApprovalDecision::Deny),
@@ -901,6 +912,7 @@ mod tests {
         assert_eq!(turn_status(Some("refusal")), TurnStatus::Failed);
         assert!(failure_text("end_turn").is_none());
         assert!(failure_text("max_tokens").unwrap().contains("output limit"));
+
         assert_eq!(
             thread_status(true, false),
             ThreadStatus::Active {
@@ -926,6 +938,7 @@ mod tests {
             cache_creation_tokens: 0,
             reasoning_tokens: 3,
         };
+
         let counted = token_usage(&usage, Some(500_000), Some(2_000));
         assert_eq!(counted.last.input_tokens, 100);
         assert_eq!(counted.last.reasoning_output_tokens, 3);

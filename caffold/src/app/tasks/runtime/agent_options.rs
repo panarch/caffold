@@ -115,6 +115,7 @@ impl TaskRuntime {
             }),
         }
     }
+
     pub(in crate::app::tasks) async fn agent_models(
         &self,
         provider: TaskProvider,
@@ -297,6 +298,7 @@ mod tests {
     use super::*;
     use crate::agent::driver::{PermissionModeOption, REVIEWED_PERMISSION_MODE};
     use serde_json::json;
+
     #[test]
     fn an_installation_arrives_as_a_state_beside_the_agent_it_belongs_to() {
         let entry = |installation| {
@@ -307,6 +309,7 @@ mod tests {
             })
             .unwrap()
         };
+
         assert_eq!(
             entry(AgentInstallation::Ready {
                 version: "grok 1.0.100 (a43f92cc35ed) [alpha]".to_string()

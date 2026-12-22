@@ -88,6 +88,7 @@ test("a command joins its group when it starts and the folded row stays put", { 
   await expect(progress).toBeVisible();
   await expect(conversation.locator(".task-command")).toHaveCount(0);
   expect(await hostGeometry(group)).toEqual(folded);
+
   await emitTaskEvent(page, {
     ...cargoTest,
     payload: { ...cargoTest.payload, status: "failed", exitCode: 101, durationMs: 2_400 },
@@ -192,6 +193,7 @@ test("the empty thinking around commands folds in as rows as tall as a command",
   await emitTaskEvent(page, diff, 2);
   await expect(conversation.locator(".task-run-group-progress")).toBeVisible();
   await expect(conversation.locator(".task-event-status")).toHaveCount(0);
+
   await emitTaskEvent(page, {
     ...diff,
     payload: { ...diff.payload, status: "completed", exitCode: 0 },
@@ -270,6 +272,7 @@ test("an open group stays open when its finished turn folds into work details", 
     emptyThinking("closing", now + 2_500),
   ];
   await openTask(page, task, [started(), prompt(), ...work]);
+
   const conversation = page.locator("caffold-conversation");
   const activeGroup = conversation.locator(
     ".task-run-group > caffold-run-group",
@@ -451,6 +454,7 @@ test("a reader anchored on a command keeps their place when it folds into a grou
       phase: "progress",
       text: `Progress note ${index}: ${"the checks keep running while this note stays readable. ".repeat(4)}`,
     });
+
   const build = commandEvent("build", now + 21_000, {
     command: "cargo build",
     status: "inProgress",
@@ -484,6 +488,7 @@ test("a reader anchored on a command keeps their place when it folds into a grou
         ),
     )
     .toBe(true);
+
   const docsEntry = conversation.locator('.task-command[data-event-id="event_command_docs"]');
   await docsEntry.evaluate((entry) => {
     const scroller = entry.closest(".task-conversation-scroll");
@@ -684,6 +689,7 @@ test("parallel calls keep one line and the bottom in place until the last finish
     }),
   ]);
   await setPageDisplayLocale(page, "ko");
+
   const scroller = page.locator(".task-conversation-scroll");
   const group = scroller.locator(".task-run-group > caffold-run-group");
   const summary = group.locator(".task-run-group-summary");
@@ -696,6 +702,7 @@ test("parallel calls keep one line and the bottom in place until the last finish
   await expect(failed.locator("svg")).toBeVisible();
   await expect(declined.locator("svg")).toBeVisible();
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
+
   const folded = await group.boundingBox();
   const failedBox = await failed.boundingBox();
   const declinedBox = await declined.boundingBox();
@@ -748,6 +755,7 @@ test("a running command's output follows completion inside the open group", { ta
     commandEvent("fmt", now + 1_000, { command: "cargo fmt", status: "completed" }),
     check,
   ]);
+
   const group = page.locator(".task-run-group > caffold-run-group");
   await activateActionHint(page, "Expand 2 commands");
   const row = group.locator("caffold-command").last();
@@ -756,6 +764,7 @@ test("a running command's output follows completion inside the open group", { ta
   await output.click();
   const dialog = page.locator("caffold-command-dialog");
   await expect(dialog.getByRole("dialog", { name: "Command output" })).toBeVisible();
+
   await emitTaskEvent(page, {
     ...check,
     payload: { ...check.payload, status: "completed", exitCode: 0, output: "Finished checking." },
@@ -774,6 +783,7 @@ test("a running call's details follow completion inside the open group", { tag: 
   await openTask(page, activeTask(), [
     started(), prompt(), toolCall("claudeRead", now + 1_000), running,
   ]);
+
   const group = page.locator(".task-run-group > caffold-run-group");
   await group.locator(".task-run-group-summary").click();
   const row = group.locator("caffold-tool-call").last();
@@ -783,10 +793,12 @@ test("a running call's details follow completion inside the open group", { tag: 
   await expect(row.locator(".task-tool-call-summary-status")).toHaveText("진행 중");
   await captureReviewScreenshot(page, testInfo, "running-tool-expanded");
   await setPageDisplayLocale(page, "en");
+
   const details = row.getByRole("button", { name: "View details" });
   await details.click();
   const dialog = page.locator("caffold-tool-call-dialog");
   await expect(dialog.getByRole("dialog", { name: "Tool call details" })).toBeVisible();
+
   await emitTaskEvent(page, {
     ...running,
     payload: { ...running.payload, ...TOOL_CALLS.grokFinished },
@@ -848,6 +860,7 @@ test("an open group of tool calls stays open in work details and offers each cal
   const read = toolCall("claudeRead", now + 1_000);
   const mcp = toolCall("claudeMcp", now + 2_000);
   await openTask(page, task, [started(), prompt(), read, mcp]);
+
   const conversation = page.locator("caffold-conversation");
   const activeGroup = conversation.locator(
     ".task-run-group > caffold-run-group",
@@ -926,6 +939,7 @@ test("a narrow summary fits the spinner and both icon counts at large text sizes
   await settings.evaluate((module) => {
     module.setAppearanceRangeSetting("interfaceScalePercent", 120);
   });
+
   const group = page.locator(".task-run-group > caffold-run-group");
   const summary = group.locator(".task-run-group-summary");
   const results = summary.locator(".task-run-group-results");

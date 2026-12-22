@@ -28,6 +28,7 @@ test("owns Thinking disclosure state, anchor, and exact target boundary", { tag:
   const thinking = thinkingDisclosure.locator(
     ":scope > .task-thinking-content > caffold-markdown",
   );
+
   const thinkingSeam = () =>
     thinkingDisclosure.evaluate((element) => {
       const summary = element.querySelector(":scope > summary");
@@ -73,6 +74,7 @@ test("owns Thinking disclosure state, anchor, and exact target boundary", { tag:
   );
   expect(anchorSlack).toBeGreaterThan(collapseHeight);
   await nextPaint(page);
+
   const summaryTop = () => thinkingSummary.evaluate((element) => element.getBoundingClientRect().top);
   const thinkingTop = await summaryTop();
 
@@ -208,6 +210,7 @@ test("exposes the Markdown link and scrollable table of an open Thinking row", {
   const disclosure = row.locator("details");
   const summary = row.locator("summary");
   const table = row.locator(".markdown-table-scroll");
+
   const hasTableSurface = () => transcript.evaluate((owner) =>
     owner.scrollSurfaceScope().surfaces.some((surface) => surface.label === "Markdown table 1")
   );

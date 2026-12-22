@@ -89,11 +89,13 @@ impl CapabilitySigner {
         {
             return None;
         }
+
         let payload = format!("{version}.{encoded_thread}.{encoded_binding_digest}");
         let signature = URL_SAFE_NO_PAD.decode(encoded_signature).ok()?;
         let mut mac = HmacSha256::new_from_slice(&self.key).ok()?;
         mac.update(payload.as_bytes());
         mac.verify_slice(&signature).ok()?;
+
         let thread = URL_SAFE_NO_PAD.decode(encoded_thread).ok()?;
         if thread.is_empty() || thread.len() > MAX_THREAD_ID_BYTES {
             return None;
@@ -263,6 +265,7 @@ mod tests {
             signer.issue_thread_session("binding-a", &"x".repeat(MAX_THREAD_ID_BYTES + 1)),
             Err(CapabilitySignerError::InvalidThread)
         ));
+
         let session = signer
             .issue_thread_session("binding-a", "thread_1")
             .unwrap();

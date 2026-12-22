@@ -51,6 +51,7 @@ export class CaffoldScrollSurfaceSelector extends CaffoldElement {
   };
   private readonly dialog = new DrawnRef<HTMLDialogElement>(this);
   private readonly badges = new DrawnRefs<HTMLButtonElement>(this);
+
   // Scrolling and pinching stay with the selector while it is shown.
   private readonly wheel = {
     handleEvent: (event: WheelEvent) => {
@@ -285,6 +286,7 @@ function unoccupiedBadgePosition(
       top: surfaceRect.bottom - badgeRect.height,
     },
   );
+
   for (const candidate of candidates) {
     const position = clampBadgePosition(candidate, badgeRect, viewportRect);
     const placed = {

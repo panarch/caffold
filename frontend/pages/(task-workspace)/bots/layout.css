@@ -4,6 +4,7 @@
   min-height: 0;
   overflow: hidden;
 }
+
 :host([hidden]),
 [hidden] {
   display: none;

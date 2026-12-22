@@ -172,6 +172,7 @@ export class CaffoldAppShell extends CaffoldElement {
     preparedUpdate: { ready: false, buildId: null },
     diagnostics: normalizePwaUpdateDiagnostics(null),
   };
+
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly workspace = new DrawnRef<CaffoldTaskWorkspace>(this);
@@ -223,12 +224,14 @@ export class CaffoldAppShell extends CaffoldElement {
     });
     this.actionHints = this.keyboardNavigation.actionHints;
     this.keyboardNavigation.connect();
+
     this.pwaUpdateLifecycle = new PwaUpdateLifecycle({
       currentBuildId: BUILD_INFO.id,
       onReloadReady: () => window.location.reload(),
       onStatusChange: (status: Partial<PwaUpdateStatus> | null) =>
         this.applyPwaUpdateStatus(status),
     });
+
     this.foregroundRecoveryLifecycle = new ForegroundRecoveryLifecycle({
       onRecover: (request) => this.recoverForeground(request),
       onStateChange: (snapshot) =>
@@ -244,10 +247,12 @@ export class CaffoldAppShell extends CaffoldElement {
     );
     this.foregroundRecoverySnapshot =
       this.foregroundRecoveryLifecycle.snapshot();
+
     this.addEventListener(ABOUT_STATUS_REFRESH_REQUEST_EVENT, (event) => {
       event.stopPropagation();
       void this.refreshAboutStatus().catch(() => {});
     });
+
     const initialRoute = parseRoute(window.location.href);
     this.navigationHistory.restoreTabRoutes(storedTabRoutes());
     // The entries this writes are the shell's own scaffolding, so they go in
@@ -337,6 +342,7 @@ export class CaffoldAppShell extends CaffoldElement {
       event.stopPropagation();
       this.foregroundRecoveryLifecycle.reportLiveConnection(event.detail);
     });
+
     void this.pwaUpdateLifecycle.start();
     document.dispatchEvent(new Event("caffold:startup-ready"));
     void this.bootstrap();
@@ -457,6 +463,7 @@ export class CaffoldAppShell extends CaffoldElement {
         serverId !== BUILD_INFO.id &&
         this.pwaUpdateStatus.state === "settled",
     );
+
     return html`
       <main class="app-main" aria-label=${translate(copy.workspace)}>
         <caffold-task-workspace
@@ -671,6 +678,7 @@ export class CaffoldAppShell extends CaffoldElement {
   private applyCaffoldUpdate(snapshot: CaffoldUpdateSnapshot) {
     this.caffoldUpdate = snapshot;
     this.taskWorkspace.setCaffoldUpdate(snapshot);
+
     const attempt = snapshot.status?.lastAttempt;
     if (
       !attempt ||
@@ -692,6 +700,7 @@ export class CaffoldAppShell extends CaffoldElement {
     window.addEventListener("popstate", () =>
       this.arriveAtHistoryEntry("traversal"),
     );
+
     const navigation = window.navigation;
     if (navigation?.addEventListener) {
       navigation.addEventListener("navigate", (navigate) => {
@@ -715,6 +724,7 @@ export class CaffoldAppShell extends CaffoldElement {
         if (!route) {
           return;
         }
+
         if (event.navigationType === "push" && event.cancelable) {
           const plan = this.navigationHistory.plan({
             type: "follow-link",
@@ -730,9 +740,11 @@ export class CaffoldAppShell extends CaffoldElement {
             return;
           }
         }
+
         // Keep the current document when the browser commits this navigation.
         event.intercept({});
       });
+
       navigation.addEventListener("currententrychange", (event) => {
         if ("navigationType" in event && event.navigationType === "traverse") {
           return;
@@ -870,6 +882,7 @@ export class CaffoldAppShell extends CaffoldElement {
     } else {
       window.history.replaceState(state, "", url);
     }
+
     if (
       historyOnly &&
       record.depth !== undefined &&
@@ -902,6 +915,7 @@ export class CaffoldAppShell extends CaffoldElement {
         homePath: health.homePath ?? null,
       });
       void this.refreshCaffoldUpdate();
+
       const route = parseRoute(window.location.href);
       if (route) {
         const [arrival] = performance.getEntriesByType(
@@ -913,6 +927,7 @@ export class CaffoldAppShell extends CaffoldElement {
       } else {
         this.navigateToRoute({ kind: "tasks" });
       }
+
       this.foregroundRecoveryLifecycle.connect();
       await this.foregroundRecoveryLifecycle.requestInitialActivation({
         discarded: Boolean(
@@ -939,6 +954,7 @@ export class CaffoldAppShell extends CaffoldElement {
         return { retry: true };
       }
     }
+
     if (!isCurrent()) {
       return { stale: true };
     }
@@ -955,6 +971,7 @@ export class CaffoldAppShell extends CaffoldElement {
       initialActivation,
       progress,
     });
+
     // Caffold answering again may mean an update just ended, so a window left
     // open learns how. Asking only after recovery succeeded keeps a server that
     // is still down from showing as a failed check, and recovery never waits.
@@ -993,9 +1010,11 @@ export class CaffoldAppShell extends CaffoldElement {
       },
       diagnostics: normalizePwaUpdateDiagnostics(status?.diagnostics),
     };
+
     const preparedUpdate = this.pwaUpdateStatus.preparedUpdate;
     this.taskWorkspace.setUpdateStatus(this.pwaUpdateStatus);
     this.draw();
+
     if (!preparedUpdate.ready) {
       this.updateDialog.value?.close();
       return;
@@ -1019,6 +1038,7 @@ export class CaffoldAppShell extends CaffoldElement {
     if (!keyboardPrepared) {
       this.keyboardNavigation.routeWillChange();
     }
+
     if (window.location.pathname + window.location.search !== routeUrl(route)) {
       const { entries } = this.navigationHistory.plan({
         type: activation ? "activate-task" : "canonicalize",
@@ -1028,6 +1048,7 @@ export class CaffoldAppShell extends CaffoldElement {
         return false;
       }
     }
+
     this.currentRoute = route;
     this.setBootstrapError(null);
     await this.taskWorkspace.openRoute(route, {

@@ -8,6 +8,7 @@ test("Muse Settings keep account, usage and daemon status separate across refres
   await installBrowserDefaults(page);
   let status = museSettings;
   await page.route("**/api/muse/status", route => route.fulfill({ json: status }));
+
   await page.goto("/settings");
   const nav = page.getByRole("navigation", { name: "Settings sections" });
   const muse = nav.getByRole("button", { name: "Muse Code", exact: true });
@@ -15,6 +16,7 @@ test("Muse Settings keep account, usage and daemon status separate across refres
   if (phone) await muse.tap();
   else await muse.click();
   await expect(page).toHaveURL(/\/settings\/muse$/);
+
   const owner = page.locator("caffold-settings-muse-page");
   await expect(owner).toContainText("Muse Tester");
   await expect(owner).toContainText("1.4.28");
@@ -24,6 +26,7 @@ test("Muse Settings keep account, usage and daemon status separate across refres
   await expect(owner.getByRole("listitem")).toHaveText(museSettings.models[0].displayName);
   await expect(nav).toBeVisible({ visible: !phone });
   await captureReviewScreenshot(page, info, "settings-muse");
+
   const refresh = owner.getByRole("button", { name: "Refresh", exact: true });
   status = {
     ...museSettings,
@@ -35,10 +38,12 @@ test("Muse Settings keep account, usage and daemon status separate across refres
   else await refresh.press("Enter");
   await expect(owner).not.toContainText("Muse Tester");
   await expect(owner).not.toContainText("25%");
+
   status = { ...museSettings, error: "Check billing for your Muse account." };
   await refresh.click();
   await expect(owner.locator("caffold-settings-alert")).toContainText("Check billing");
   await expect(owner).toContainText("Muse Tester");
+
   if (phone) {
     await page.getByRole("button", {name: "Back to settings" }).tap();
     await expect(muse).toBeVisible();
@@ -101,11 +106,13 @@ test("Muse Settings retains selection and model scroll when the panes change wid
   const owner = page.locator("caffold-settings-muse-page");
   const scroll = owner.locator(".settings-content-scroll");
   await expect(owner.getByRole("listitem")).toHaveCount(80);
+
   await scroll.evaluate((element) => { element.scrollTop = 160; });
   await page.setViewportSize({ width: 933, height: 704 });
   await expect(page.getByRole("navigation", { name: "Settings sections" })).toBeVisible();
   await expect(page).toHaveURL(/\/settings\/muse$/);
   await expect.poll(() => scroll.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole("navigation", { name: "Settings sections" })).toBeHidden();
   await expect(owner.getByRole("listitem").first()).toHaveText("Model 0");

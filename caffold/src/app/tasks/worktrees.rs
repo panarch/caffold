@@ -111,6 +111,7 @@ impl ManagedWorktrees {
             ManagedWorktreeError::RootUnavailable(format!("{}: {error}", root.display()))
         })?;
         fs.logical_path_for_absolute(&root)?;
+
         let worktrees = Self {
             root: Arc::new(root),
             store,
@@ -323,6 +324,7 @@ impl ManagedWorktrees {
             }
             _ => ("managed_worktree_unavailable", None),
         };
+
         if let Some(missing) = missing {
             match worktree_admin_entries(
                 Path::new(&record.worktree_path),
@@ -352,6 +354,7 @@ impl ManagedWorktrees {
                 }
             }
         }
+
         let actions = if matches!(
             error,
             ManagedWorktreeError::Git(WorktreeError::Io(_) | WorktreeError::Command { .. })
@@ -382,6 +385,7 @@ impl ManagedWorktrees {
                 "the confirmed worktree has changed".to_string(),
             ));
         }
+
         let Some(body) = self.availability_error_blocking(task_id)? else {
             return Err(ManagedWorktreeError::Unavailable(Box::new(
                 unavailable_diagnostic(
@@ -440,6 +444,7 @@ impl ManagedWorktrees {
             base_ref,
             include_changes,
         )?;
+
         let active_state = isolation_active_state(plan.mode);
         let created_at_ms = now_ms()?;
         self.store.create_worktree(ManagedWorktree {
@@ -455,6 +460,7 @@ impl ManagedWorktrees {
             created_at_ms,
             updated_at_ms: created_at_ms,
         })?;
+
         let transferred = match execute_worktree_transfer(&plan, &worktree_id) {
             Ok(transferred) => transferred,
             Err(error) => {
@@ -549,12 +555,14 @@ impl ManagedWorktrees {
         if record.state == ManagedWorktreeState::Archived {
             return Ok(ArchiveOutcome::AlreadyArchived);
         }
+
         let path = self.owned_path(&record)?;
         let common_dir = PathBuf::from(&record.repository_git_dir);
         let checkout = inspect_attached_worktree(&path, &common_dir, None)?;
         if attached_worktree_is_dirty(&path)? {
             return Err(WorktreeError::Dirty(path.display().to_string()).into());
         }
+
         let anchor = CheckoutAnchor {
             branch_name: checkout.branch_name.clone(),
             head_sha: checkout.head_sha.clone(),
@@ -566,6 +574,7 @@ impl ManagedWorktrees {
             Some(anchor.clone()),
             now_ms()?,
         )?;
+
         if let Err(error) = remove(&path, &checkout.common_dir, &checkout.branch_name) {
             return match self.reconcile_removal(&removing) {
                 Ok(record) if record.state == ManagedWorktreeState::Archived => {
@@ -658,6 +667,7 @@ impl ManagedWorktrees {
             }
             Err(error) => return Err(error.into()),
         };
+
         self.store
             .transition_worktree(
                 &record.worktree_id,
@@ -688,6 +698,7 @@ impl ManagedWorktrees {
                 vec![],
             )))
         })?;
+
         self.store.transition_worktree(
             &record.worktree_id,
             ManagedWorktreeState::Archived,
@@ -695,6 +706,7 @@ impl ManagedWorktrees {
             Some(anchor.clone()),
             now_ms()?,
         )?;
+
         if let Err(error) = restore_attached_worktree(&common_dir, &path, &anchor.branch_name) {
             if !path.exists() {
                 let _ = self.store.transition_worktree(
@@ -786,6 +798,7 @@ impl ManagedWorktrees {
                     } else {
                         ManagedWorktreeState::Archived
                     };
+
                     self.store.transition_worktree(
                         &record.worktree_id,
                         ManagedWorktreeState::Restoring,
@@ -814,6 +827,7 @@ impl ManagedWorktrees {
         })?;
         let active_state = isolation_active_state(mode);
         let anchor = required_anchor(record)?.clone();
+
         if record.state != active_state {
             self.store.transition_worktree(
                 &record.worktree_id,
@@ -823,6 +837,7 @@ impl ManagedWorktrees {
                 now_ms()?,
             )?;
         }
+
         let transferred = recover_worktree_transfer(
             Path::new(&record.repository_git_dir),
             path,
@@ -1064,6 +1079,7 @@ fn resolve_prospective_path(path: &Path) -> Result<PathBuf, ManagedWorktreeError
             .map_err(|error| ManagedWorktreeError::RootUnavailable(error.to_string()))?
             .join(path)
     };
+
     let mut existing = absolute.as_path();
     let mut suffix = Vec::new();
     while !existing.exists() {
@@ -1075,6 +1091,7 @@ fn resolve_prospective_path(path: &Path) -> Result<PathBuf, ManagedWorktreeError
             .parent()
             .ok_or_else(|| ManagedWorktreeError::RootUnavailable(absolute.display().to_string()))?;
     }
+
     let mut resolved = existing.canonicalize().map_err(|error| {
         ManagedWorktreeError::RootUnavailable(format!("{}: {error}", existing.display()))
     })?;
@@ -1122,6 +1139,7 @@ mod tests {
         fs::write(external.join("keep.txt"), "keep").unwrap();
         #[cfg(unix)]
         std::os::unix::fs::symlink(&external, checkout.path.join("external-link")).unwrap();
+
         fs::remove_dir_all(&checkout.git_dir).unwrap();
         let diagnosis = worktrees
             .availability_error_blocking("broken")
@@ -1173,6 +1191,7 @@ mod tests {
         else {
             panic!()
         };
+
         fs::remove_dir_all(&other.path).unwrap();
         fs::remove_dir_all(&checkout.path).unwrap();
         let diagnosis = worktrees
@@ -1182,6 +1201,7 @@ mod tests {
         assert_eq!(diagnosis.code, "managed_worktree_missing");
         assert_eq!(diagnosis.worktree_missing, Some(true));
         assert_eq!(diagnosis.allowed_actions, Some(vec!["deleteTask"]));
+
         worktrees
             .delete_broken_files("broken".to_string(), record.worktree_id)
             .await
@@ -1203,6 +1223,7 @@ mod tests {
                 .allowed_actions,
             Some(vec!["deleteTask"])
         );
+
         worktrees
             .delete_broken_files("broken".to_string(), record.worktree_id)
             .await
@@ -1222,6 +1243,7 @@ mod tests {
             .unwrap();
         assert_eq!(diagnosis.code, "managed_worktree_not_repository");
         assert_eq!(diagnosis.allowed_actions, Some(vec!["deleteTask"]));
+
         worktrees
             .delete_broken_files("broken".to_string(), record.worktree_id)
             .await
@@ -1296,6 +1318,7 @@ mod tests {
         fs::create_dir(&admin).unwrap();
         let backlink = admin.join("gitdir");
         fs::write(&backlink, checkout.path.join(".git").to_str().unwrap()).unwrap();
+
         let original = fs::metadata(&backlink).unwrap().permissions();
         fs::set_permissions(&backlink, fs::Permissions::from_mode(0o000)).unwrap();
         let diagnosis = worktrees
@@ -1304,6 +1327,7 @@ mod tests {
             .unwrap();
         let deletion = worktrees.broken_deletion_record("broken", &record.worktree_id);
         fs::set_permissions(&backlink, original).unwrap();
+
         assert_eq!(diagnosis.code, "managed_worktree_unavailable");
         assert_eq!(diagnosis.allowed_actions, Some(vec!["retry"]));
         assert!(diagnosis.worktree_id.is_none());
@@ -1321,12 +1345,14 @@ mod tests {
             .unwrap()
             .unwrap();
         let checkout = inspect_ready_worktree(&record).unwrap();
+
         fs::write(checkout.git_dir.join("HEAD"), "invalid HEAD\n").unwrap();
         let diagnosis = worktrees
             .availability_error_blocking("broken")
             .unwrap()
             .unwrap();
         assert_eq!(diagnosis.allowed_actions, Some(vec!["retry"]));
+
         fs::remove_file(checkout.git_dir.join("gitdir")).unwrap();
         let diagnosis = worktrees
             .availability_error_blocking("broken")
@@ -1347,6 +1373,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let (_temp, _source, worktrees, record) = deletion_fixture();
         let marker = Path::new(&record.worktree_path).join(".git");
+
         let original = fs::metadata(&marker).unwrap().permissions();
         fs::set_permissions(&marker, fs::Permissions::from_mode(0o000)).unwrap();
         let diagnosis = worktrees
@@ -1354,6 +1381,7 @@ mod tests {
             .unwrap()
             .unwrap();
         fs::set_permissions(&marker, original).unwrap();
+
         assert_eq!(diagnosis.code, "managed_worktree_unavailable");
         assert_eq!(diagnosis.allowed_actions, Some(vec!["retry"]));
         assert!(diagnosis.worktree_id.is_none());
@@ -1367,6 +1395,7 @@ mod tests {
                 .broken_deletion_record("broken", &record.worktree_id)
                 .is_err()
         );
+
         let path = Path::new(&record.worktree_path);
         fs::write(path.join("uncommitted.txt"), "changes").unwrap();
         assert!(
@@ -1374,6 +1403,7 @@ mod tests {
                 .broken_deletion_record("broken", &record.worktree_id)
                 .is_err()
         );
+
         git(path, &["checkout", "--detach"]);
         assert_eq!(
             worktrees
@@ -1393,6 +1423,7 @@ mod tests {
                 .broken_deletion_record("broken", &Uuid::new_v4().to_string())
                 .is_err()
         );
+
         assert_eq!(
             fs::read_to_string(path.join("uncommitted.txt")).unwrap(),
             "changes"
@@ -1519,6 +1550,7 @@ mod tests {
             before.checkout_anchor.as_ref().unwrap().head_sha,
             checkout.head_sha
         );
+
         let managed_root = worktrees.root.as_ref().clone();
         drop(worktrees);
         let store = TaskStore::redb(temp.path().join("tasks.redb")).unwrap();
@@ -1614,6 +1646,7 @@ mod tests {
         assert_eq!(created.checkout_anchor, None);
         assert!(checkout.branch_name.starts_with("caffold/review-branch-"));
         assert!(Path::new(&created.worktree_path).is_dir());
+
         let ready_before_switch = store.worktree(&created.worktree_id).unwrap().unwrap();
         let path = Path::new(&created.worktree_path);
         git(path, &["switch", "-c", "review/next"]);
@@ -2114,6 +2147,7 @@ mod tests {
         fs::write(source.join("README.md"), "new source edit\n").unwrap();
         fs::write(source.join("untracked.txt"), "stay in source\n").unwrap();
         let source_status = git_output(&source, &["status", "--porcelain=v1"]);
+
         let repository = git::managed_repository(&source).unwrap();
         let store = TaskStore::memory().unwrap();
         let managed_root = temp.path().join("managed");
@@ -2174,6 +2208,7 @@ mod tests {
         fs::create_dir(&source).unwrap();
         initialize_repository(&source);
         git(&source, &["branch", "-M", "main"]);
+
         let repository = git::managed_repository(&source).unwrap();
         let store = TaskStore::memory().unwrap();
         let managed_root = temp.path().join("managed");
@@ -2229,6 +2264,7 @@ mod tests {
         initialize_repository(&source);
         git(&source, &["branch", "-M", "main"]);
         git(&source, &["switch", "-c", "review/recover-clean"]);
+
         let repository = git::managed_repository(&source).unwrap();
         let store = TaskStore::memory().unwrap();
         let managed_root = temp.path().join("managed");
@@ -2285,6 +2321,7 @@ mod tests {
         initialize_repository(&source);
         git(&source, &["branch", "-M", "main"]);
         git(&source, &["switch", "-c", "review/recover-handoff"]);
+
         let repository = git::managed_repository(&source).unwrap();
         let store = TaskStore::memory().unwrap();
         let managed_root = temp.path().join("managed");
@@ -2351,6 +2388,7 @@ mod tests {
         git(&source, &["branch", "-M", "main"]);
         fs::write(source.join("README.md"), "recover me\n").unwrap();
         fs::write(source.join("untracked.txt"), "also recover me\n").unwrap();
+
         let repository = git::managed_repository(&source).unwrap();
         let store = TaskStore::memory().unwrap();
         let managed_root = temp.path().join("managed");
@@ -2567,6 +2605,7 @@ mod tests {
         let source = temp.path().join("source");
         fs::create_dir(&source).unwrap();
         initialize_repository(&source);
+
         let repository = git::managed_repository(&source).unwrap();
         let store = TaskStore::memory().unwrap();
         let managed_root = temp.path().join("managed");
@@ -2688,6 +2727,7 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         let managed_root = temp.path().join("managed");
         let worktrees = ManagedWorktrees::new(fs, store.clone(), managed_root.clone()).unwrap();
+
         let external_path = temp.path().join("external-worktree");
         let branch_name = "caffold/external";
         let checkout =
@@ -2882,6 +2922,7 @@ mod tests {
         let managed_root = temp.path().join("managed");
         let worktrees =
             ManagedWorktrees::new(fs.clone(), store.clone(), managed_root.clone()).unwrap();
+
         let canonical_managed_root = managed_root.canonicalize().unwrap();
         let creating_id = Uuid::new_v4().to_string();
         let creating_path = canonical_managed_root.join(&creating_id);
@@ -2903,6 +2944,7 @@ mod tests {
                 updated_at_ms: 100,
             })
             .unwrap();
+
         let IsolateOutcome::Isolated {
             worktree: removing,
             checkout: removing_checkout,
@@ -3167,6 +3209,7 @@ mod tests {
         let source = temp.path().join("source");
         fs::create_dir(&source).unwrap();
         initialize_repository(&source);
+
         let repository = git::managed_repository(&source).unwrap();
         let store = TaskStore::memory().unwrap();
         let managed_root = temp.path().join("managed");
@@ -3211,6 +3254,7 @@ mod tests {
         let source = temp.path().join("source");
         fs::create_dir(&source).unwrap();
         initialize_repository(&source);
+
         let repository = git::managed_repository(&source).unwrap();
         let store = TaskStore::memory().unwrap();
         let managed_root = temp.path().join("managed");

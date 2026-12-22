@@ -38,12 +38,14 @@ async fn fetch_from(client: &Client, url: &str) -> Result<LatestRelease, String>
     if !status.is_success() {
         return Err(format!("GitHub answered HTTP {status}."));
     }
+
     let body = response
         .bytes()
         .await
         .map_err(|error| format!("Caffold could not read GitHub's answer: {error}"))?;
     let release = serde_json::from_slice::<GitHubRelease>(&body)
         .map_err(|error| format!("GitHub sent a release Caffold could not read: {error}"))?;
+
     if release.draft || release.prerelease {
         return Err(format!(
             "GitHub named a draft or pre-release as the latest Caffold: {}",
@@ -120,6 +122,7 @@ mod tests {
                     .unwrap_or_default()
                     .to_string()
             };
+
             let expected = (
                 "application/vnd.github+json".to_string(),
                 concat!("Caffold/", env!("CARGO_PKG_VERSION")).to_string(),

@@ -14,6 +14,7 @@ test("language options follow the Files settings insets with centered radios", {
   await page.route("**/api/server/settings", (route) => route.fulfill({
     json: { name: "Caffold", icon: "default", icons: [], displayLocale: "de" },
   }));
+
   const readLayout = (section) => section.evaluate((element) => {
     const scroll = getComputedStyle(element.parentElement);
     const options = element.querySelector(":scope > fieldset");
@@ -22,10 +23,12 @@ test("language options follow the Files settings insets with centered radios", {
     return { x, width, padding: scroll.padding, gap: getComputedStyle(options).rowGap,
       rowPadding: label.padding, labelGap: label.columnGap };
   });
+
   await page.goto("/settings/files");
   const files = page.locator("caffold-settings-files-page .settings-files-section");
   await expect(files.locator("label").first()).toBeVisible();
   const reference = await readLayout(files);
+
   await page.goto("/settings/display-language");
   const language = page.locator("caffold-settings-display-language-page .language-scroll > section");
   await expect(language.getByRole("radio", { name: "Deutsch" })).toBeChecked();
@@ -34,6 +37,7 @@ test("language options follow the Files settings insets with centered radios", {
   }
   await expect(language.locator("header p")).toHaveText("Diese Sprache gilt für alle Oberflächen auf diesem Caffold-Host.");
   expect(await readLayout(language)).toEqual(reference);
+
   for (const label of await language.locator("label").all()) {
     const offset = await label.evaluate((row) => {
       const radio = row.querySelector("input").getBoundingClientRect();
@@ -90,6 +94,7 @@ test("changing the host language updates an open Note in an independent browser"
     await expect.poll(async () => (await fetch(baseURL + "/api/task-store/status").then((r) => r.json()).catch(() => null))?.state).toBe("ready");
     await settings.goto("/settings/display-language");
     await expect(settings.getByRole("radio", { name: "English" })).toBeChecked();
+
     const notes = await reader.newPage();
     await installExternalModuleDefaults(notes);
     const note = {
@@ -120,6 +125,7 @@ test("changing the host language updates an open Note in an independent browser"
     await expect(draft).toHaveAttribute("placeholder", "Ask an agent to work from the current directory");
     await draft.fill("Original draft · 초안");
     await draft.evaluate((input) => input.setSelectionRange(3, 9));
+
     await settings.getByRole("radio", { name: "한국어" }).check();
     await expect(label).toHaveText("경로 복사");
     await expect(images).toHaveText(["[이미지: Original diagram]", "[이미지]"]);
@@ -146,17 +152,20 @@ test("changing the host language updates an open Note in an independent browser"
     await expect(label).toHaveText("Copy path");
     await expect(notes.locator("html")).toHaveAttribute("lang", "en");
     expect(await preview.evaluate((element) => element.scrollTop)).toBe(200);
+
     await settings.getByRole("radio", { name: "简体中文" }).check();
     await expect(notes.locator("html")).toHaveAttribute("lang", "zh-Hans");
     await expect(label).toHaveText("复制路径");
     await expect(draft).toHaveAccessibleName("新任务提示");
     expect(JSON.parse(await readFile(join(root, "data/server.json"), "utf8")).displayLocale).toBe("zh-Hans");
+
     await settings.getByRole("radio", { name: "繁體中文" }).check();
     await expect(notes.locator("html")).toHaveAttribute("lang", "zh-Hant");
     await expect(label).toHaveText("複製路徑");
     await expect(draft).toHaveAccessibleName("新任務提示");
     await expect(draft).toHaveValue("Original draft · 초안");
     expect(JSON.parse(await readFile(join(root, "data/server.json"), "utf8")).displayLocale).toBe("zh-Hant");
+
     await settings.getByRole("radio", { name: "العربية" }).check();
     await expect(notes.locator("html")).toHaveAttribute("dir", "rtl");
     await expect(composer.locator("html")).toHaveAttribute("lang", "ar");
@@ -178,25 +187,30 @@ test("changing the host language updates an open Note in an independent browser"
     }));
     const installProblem = installDialog.getByRole("alert");
     await expect(installProblem).toHaveText("這部 Caffold 主機沒有提供使用者家目錄，因此無法開始安裝。");
+
     await settings.getByRole("radio", { name: "Español" }).check();
     await expect(settings.locator("html")).toHaveAttribute("lang", "es");
     await expect(installProblem).toHaveText("Este servidor de Caffold no tiene un directorio personal donde iniciar la instalación.");
     await expect(composer.locator("html")).toHaveAttribute("lang", "es");
     await expect(draft).toHaveAccessibleName("Mensaje para una tarea nueva");
     await expect(draft).toHaveValue("Original draft · 초안");
+
     await settings.getByRole("radio", { name: "简体中文" }).check();
     await expect(notes.locator("html")).toHaveAttribute("lang", "zh-Hans");
     await expect(installProblem).toHaveText("此 Caffold 主机未提供用户主目录，无法开始安装。");
+
     await settings.getByRole("radio", { name: "繁體中文" }).check();
     await expect(notes.locator("html")).toHaveAttribute("lang", "zh-Hant");
     await expect(installProblem).toHaveText("這部 Caffold 主機沒有提供使用者家目錄，因此無法開始安裝。");
     await expect(draft).toHaveAccessibleName("新任務提示");
     await expect(draft).toHaveValue("Original draft · 초안");
+
     await settings.getByRole("radio", { name: "Deutsch" }).check();
     await expect(notes.locator("html")).toHaveAttribute("lang", "de");
     await expect(installProblem).toHaveText("Dieser Caffold-Host stellt kein Home-Verzeichnis bereit, in dem die Installation starten kann.");
     await expect(draft).toHaveAccessibleName("Nachricht für eine neue Aufgabe");
     await expect(draft).toHaveValue("Original draft · 초안");
+
     await settings.close();
     await notes.close();
     await composer.close();
@@ -233,6 +247,7 @@ test("the installed app uses the host language for installation and offline navi
     await page.goto("/settings/display-language");
     await expect(page.getByRole("radio", { name: "Português" })).toBeChecked();
     await expect(page.locator("html")).toHaveAttribute("lang", "pt");
+
     const module = "/assets/pages/(task-workspace)/settings/display-language/page.locale.js";
     await expect.poll(() => page.evaluate(async (path) => {
       const cached = await caches.match(path);
@@ -241,6 +256,7 @@ test("the installed app uses the host language for installation and offline navi
     await page.evaluate(async () => { await navigator.serviceWorker.ready; });
     await page.reload();
     await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+
     const cdp = await context.newCDPSession(page);
     await expect.poll(async () => JSON.parse((await cdp.send("Page.getAppManifest")).data)).toMatchObject({
       lang: "pt",
@@ -263,6 +279,7 @@ test("the installed app uses the host language for installation and offline navi
       description: "راجع مهام الوكلاء وأدرها في المتصفح.",
     });
     await cdp.detach();
+
     // Closing the online window releases its live update stream so the host
     // can shut down before the installed shell starts again without a network.
     await page.close();
@@ -305,6 +322,7 @@ test("a rejected language selection stays on the saved radio and can be retried"
     }
     return route.fulfill({ json: { name: "Caffold", icon: "default", icons: [], displayLocale: saved } });
   });
+
   await page.goto("/settings/display-language");
   const korean = page.getByRole("radio", { name: "한국어" });
   await expect(korean).toBeChecked();
@@ -313,6 +331,7 @@ test("a rejected language selection stays on the saved radio and can be retried"
   await expect(settings.getByRole("alert")).toContainText("저장하지 못했습니다");
   await expect(korean).toBeChecked();
   await expect(page.locator("html")).toHaveAttribute("lang", "ko");
+
   refuse = false;
   await page.getByRole("radio", { name: "English" }).check();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
@@ -329,6 +348,7 @@ test("draws Retry for an unreadable host language like the other Settings pages'
   await page.route("**/api/voice/settings", (route) =>
     route.fulfill({ status: 500, json: { error: { code: "voice_settings_unavailable", message: "unavailable" } } }),
   );
+
   await page.goto("/settings/display-language");
   const retry = page.locator("caffold-settings-display-language-page").getByRole("button", { name: "Retry" });
   await expect(retry).toBeVisible();

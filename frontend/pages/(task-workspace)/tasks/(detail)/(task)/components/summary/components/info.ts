@@ -129,6 +129,7 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
 
   private readonly popoverId = `task-detail-info-${++taskInfoInstanceId}`;
   private readonly pathsId = `${this.popoverId}-paths`;
+
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly infoButton = new DrawnRef<HTMLButtonElement>(this);
@@ -174,6 +175,7 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
     const taskId = taskIdOf(task);
     const taskIdLabel = message(copy.taskID);
     const label = message(copy.taskDetailsStatusLabel, { statusLabel });
+
     return html`
       <button
         ${drawn(this.infoButton)}
@@ -499,6 +501,7 @@ interface TaskPath {
 function taskLocation(task: Task, server: ServerPaths) {
   const shown = (path: string | null | undefined) =>
     path == null ? task.cwd : directoryPathDisplay(path, server);
+
   const directory = shown(task.cwdPath);
   const worktree = task.worktree;
   if (!worktree) {
@@ -509,6 +512,7 @@ function taskLocation(task: Task, server: ServerPaths) {
       paths: [taskPath("path", message(copy.path), "path", directory)],
     };
   }
+
   const inside = cleanRelativeTaskPath(worktree.relativeCwd);
   const repository = worktree.repositoryRootPath || worktree.rootPath;
   const repositoryPath = taskPath(

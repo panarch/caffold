@@ -62,6 +62,7 @@ export class CaffoldFileDetails extends CaffoldElement {
     `caffold-file-details-${++fileDetailsInstanceId}`;
   private readonly pathsId = `${this.popoverId}-paths`;
   private factsRequest: AbortController | null = null;
+
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly infoPopover = new DrawnRef<HTMLDivElement>(this);
@@ -273,6 +274,7 @@ export class CaffoldFileDetails extends CaffoldElement {
     ) {
       return;
     }
+
     const request = new AbortController();
     this.factsRequest = request;
     this.requestedFacts = "pending";

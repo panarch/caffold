@@ -63,6 +63,7 @@ const CONFIG_EXTENSIONS = new Set([
   "yaml",
   "yml",
 ]);
+
 const IMAGE_EXTENSIONS = new Set([
   "avif",
   "gif",
@@ -72,6 +73,7 @@ const IMAGE_EXTENSIONS = new Set([
   "svg",
   "webp",
 ]);
+
 const ARCHIVE_EXTENSIONS = new Set([
   "7z",
   "bz2",

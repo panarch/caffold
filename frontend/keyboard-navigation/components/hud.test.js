@@ -64,6 +64,7 @@ test("shows, relabels, and closes at the surface's top-right corner", () => {
   hud.updateLabel.call(owner, "Longer task list label");
   assert.equal(owner.label, "Longer task list label");
   assert.equal(status.style.left, "37px");
+
   hud.close.call(owner);
   assert.equal(owner.hidden, true);
   assert.equal(owner.contextRect, null);
@@ -102,6 +103,7 @@ test("rejects missing label or geometry without leaving a stale HUD", () => {
       closes += 1;
     },
   };
+
   assert.equal(
     hud.show.call(owner, {
       label: "",

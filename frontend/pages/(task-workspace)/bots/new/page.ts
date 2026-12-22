@@ -17,8 +17,10 @@ import styles from "./page.css.js";
 @customElement("caffold-bot-new")
 export class CaffoldBotNew extends CaffoldElement {
   static override styles = styles;
+
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly input = new DrawnRef<CaffoldComposer>(this);
+
   private pending = false;
   private disabled = false;
   private error: Error | null = null;
@@ -89,6 +91,7 @@ export class CaffoldBotNew extends CaffoldElement {
     const { submissionId } = event.detail;
     const submission = composer?.submissionSnapshot(submissionId);
     if (!this.create || !composer || !submission || this.pending) return;
+
     this.pending = true;
     this.error = null;
     try {

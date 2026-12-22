@@ -30,6 +30,7 @@ test("each of the 20 label colors keeps readable text in both palettes", () => {
     if (!tokens.has(name)) tokens.set(name, []);
     tokens.get(name).push(luminance(value));
   }
+
   assert.equal(tokens.size, 40);
   for (const [name, fg] of tokens) {
     if (!name.endsWith("-fg")) continue;

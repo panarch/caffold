@@ -66,6 +66,7 @@ export class CaffoldGithubPullFilesTree extends CaffoldElement {
     const countLabel = payload
       ? countMessage(files.length, copy.oneFile, copy.fileCount)
       : "";
+
     return html`
       <section
         class=${panelClass}

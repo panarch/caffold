@@ -163,12 +163,14 @@ test("page spacing and frames survive lazy mounting and resizing", { tag: "@all-
     viewer.file = { file: new Blob([new Uint8Array(data)]), newerCopy: false };
     document.body.append(viewer);
   }, [...bytes]);
+
   const viewer = page.locator("#page-chrome-viewer");
   await expect(viewer).toHaveAttribute("data-render-state", "pptx");
   const slides = viewer.locator("[data-slide-index]");
   await expect(slides).toHaveCount(24);
   await expect(viewer.locator(".pptx-viewer-document")).toHaveCSS("padding", "0px");
   await expect(viewer.locator(".pptx-viewer-document")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+
   const spacing = await page.evaluate(() => `${parseFloat(getComputedStyle(document.documentElement).fontSize)}px`);
   for (const width of [null, "320px", "900px"]) {
     await viewer.evaluate((element, value) => { element.style.width = value ?? ""; }, width);
@@ -188,6 +190,7 @@ test("page spacing and frames survive lazy mounting and resizing", { tag: "@all-
     await expect(slides.last()).toContainText("Page 24");
     await expect(slides.last().locator(":scope > div")).toHaveCSS("box-shadow", / 0px 0px 0px 1px$/);
   }
+
   expect(await viewer.evaluate(async (element) => {
     const child = element.shadowRoot.querySelector("caffold-pptx-document");
     const slide = child.shadowRoot.querySelector('[data-slide-index="23"] > div');
@@ -331,6 +334,7 @@ test("reaches a link on a whole picture from the keyboard", { tag: ["@server-cha
   await expect(koreanJump).toBeFocused();
   await expect(authored).toHaveAttribute("title", "Go to slide 3");
   await expect(diagram).toHaveAttribute("title", "https://example.com/diagram");
+
   await page.keyboard.press("Enter");
   await expect.poll(() => viewer.evaluate((element) => {
     const slide = element.shadowRoot.querySelector(".pptx-viewer-document").shadowRoot

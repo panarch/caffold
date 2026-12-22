@@ -61,6 +61,7 @@ test("asks the agent to name the Task, run the command, and recover", (t) => {
       'If the command is cut off, the update keeps going on its own: follow attempts/<latest>/attempt.json in this directory until its outcome is no longer "running". If it reports that the restore failed, read that attempt\'s attempt.json and log.txt, find out why Caffold is not running, and bring a working Caffold back. Do not change anything unrelated to this update.',
     ].join("\n"),
   );
+
   applyDisplayLocale("ko");
   t.after(() => applyDisplayLocale("en"));
   assert.equal(updateTaskPrompt({ to: "0.18.3", command: COMMAND }), prompt);
@@ -88,7 +89,9 @@ function dialogHost({ accept = true, completion = Promise.resolve({}) } = {}) {
       },
     },
     dialog: { value: { close: (value) => closes.push(value) } },
+
     updateSetup() {},
+
     dispatchEvent(event) {
       events.push(event);
       if (accept) {

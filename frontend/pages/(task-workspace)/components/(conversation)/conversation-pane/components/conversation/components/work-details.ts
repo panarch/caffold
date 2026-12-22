@@ -116,6 +116,7 @@ export class CaffoldWorkDetails extends CaffoldElement {
 
   private items: WorkItem[] = [];
   private itemsLocale = displayLocale();
+
   private readonly hints = new ActionHints(this, {
     clipRoots: () => [this],
   });
@@ -158,6 +159,7 @@ export class CaffoldWorkDetails extends CaffoldElement {
       surfaces: this.surfaces,
       clipRoots: () => [this, this.body.value],
     };
+
     return html`
       <details
         ${drawn(this.details)}
@@ -380,6 +382,7 @@ function workItemTemplate(
           })}
         >${text}</pre>`
       : nothing;
+
   if (item.kind === "message") {
     // A message the agent wrote reads as prose wherever it appears, so a
     // folded turn mounts the same component the conversation shows inline.
@@ -509,6 +512,7 @@ function workItems(events: TaskEvent[], filePathPresentationBase: string) {
   const items: WorkItem[] = [];
   let combinedEvents: TaskEvent[] = [];
   let combinedType = "";
+
   const shell = (
     event: TaskEvent,
     label: string,
@@ -524,6 +528,7 @@ function workItems(events: TaskEvent[], filePathPresentationBase: string) {
       tone,
     });
   };
+
   const fileChange = (
     fileChanges: TaskEvent[],
     latest: TaskEvent,
@@ -539,6 +544,7 @@ function workItems(events: TaskEvent[], filePathPresentationBase: string) {
       files: fileChangePathPresentations(fileChanges, filePathPresentationBase),
     });
   };
+
   const flushCombinedEvents = () => {
     const latest = sortEventsChronologically(combinedEvents).at(-1);
     if (combinedType === "reasoning" && latest) {
@@ -571,6 +577,7 @@ function workItems(events: TaskEvent[], filePathPresentationBase: string) {
       });
       continue;
     }
+
     const { event } = segment;
     if (event.type === "reasoning" || event.type === "file_change") {
       if (combinedType && combinedType !== event.type) {
@@ -580,6 +587,7 @@ function workItems(events: TaskEvent[], filePathPresentationBase: string) {
       combinedEvents.push(event);
       continue;
     }
+
     flushCombinedEvents();
     const payload = event.payload ?? {};
     const identity = eventIdentityKey(event) || event.id;

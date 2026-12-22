@@ -35,6 +35,7 @@ pub(super) async fn transcribe(
             form.text("keyterm", keyword.clone())
         })
         .part("file", recording);
+
     let response = client
         .post(format!("{api_base}/v1/stt"))
         .bearer_auth(key.expose())
@@ -43,6 +44,7 @@ pub(super) async fn transcribe(
         .send()
         .await
         .map_err(|_| ProviderFailure::Unavailable)?;
+
     let status = response.status();
     let body = response
         .bytes()
@@ -138,6 +140,7 @@ mod tests {
                 (status, [("content-type", "application/json")], body)
             }
         });
+
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move {

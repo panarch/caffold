@@ -163,6 +163,7 @@ impl Whisper {
                 ));
             }
         }
+
         let engine = self.engine.clone();
         let model_path = self.model_path();
         let model = tokio::task::spawn_blocking(move || engine.load(&model_path))
@@ -176,6 +177,7 @@ impl Whisper {
                     "Caffold could not load the Whisper model.",
                 )
             })?;
+
         // The user can select another provider while the engine is loading.
         if still_selected() {
             self.transition(&mut lifecycle, ModelNode::Loaded(model.clone()));
@@ -215,6 +217,7 @@ impl Whisper {
                 let _ = task.await;
             }
         }
+
         for path in [self.model_path(), self.checksum_path()] {
             remove_file_if_present(&path)
                 .await
@@ -232,6 +235,7 @@ impl Whisper {
     async fn download_model(&self, generation: u64) {
         let partial = self.partial_paths(generation);
         let fetched = self.fetch_verified_model(&partial.model).await;
+
         let mut lifecycle = self.lifecycle.lock().await;
         debug_assert!(matches!(
             lifecycle.node,
@@ -241,6 +245,7 @@ impl Whisper {
             Ok(checksum) => self.publish_model(&partial, &checksum).await,
             Err(message) => Err(message),
         };
+
         discard_partial(&partial.model).await;
         discard_partial(&partial.checksum).await;
         if let Err(message) = outcome {
@@ -333,6 +338,7 @@ impl Whisper {
             ),
             "invalid Whisper model transition"
         );
+
         let previous = mem::replace(&mut lifecycle.node, next);
         *self
             .snapshot
@@ -459,6 +465,7 @@ impl LoadedVoiceModel for WhisperVoiceModel {
             .context
             .create_state()
             .map_err(|error| format!("could not create Whisper state: {error}"))?;
+
         let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
         params.set_language(None);
         params.set_translate(false);
@@ -777,6 +784,7 @@ mod tests {
         assert_eq!(error.code, "voice_model_load_failed");
         assert!(!error.message.contains("damaged"));
         assert!(!service.settings().await.unwrap().whisper.loaded);
+
         assert_eq!(
             service.transcribe(short_recording()).await.unwrap().text,
             "테스트 transcript"
@@ -932,6 +940,7 @@ mod tests {
 
         assert!(!switched.whisper.loaded);
         assert!(switched.whisper.installed);
+
         service
             .select_provider(VoiceProvider::Whisper)
             .await
@@ -1072,6 +1081,7 @@ mod tests {
             std::env::var("CAFFOLD_WHISPER_WAV").expect("set CAFFOLD_WHISPER_WAV to a WAV file");
         let wav = std::fs::read(wav_path).unwrap();
         let audio = decode_wav(&wav).unwrap();
+
         let model = WhisperVoiceEngine.load(Path::new(&model_path)).unwrap();
         let transcript = model
             .transcribe(&audio, Arc::new(AtomicBool::new(false)))

@@ -415,9 +415,11 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
   private imagePlace: ZoomPlace | null = null;
   private imageResize: ResizeObserver | null = null;
   private observedImage: HTMLImageElement | null = null;
+
   private readonly followWrap = (event: CustomEvent<{ wrap: boolean }>) => {
     this.wrap = event.detail.wrap;
   };
+
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly keyboard = new KeyboardContexts(this);
@@ -467,6 +469,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
         </section>
       `;
     }
+
     let presentation: ViewerPresentation | null = null;
     if (state.status === "notice") {
       presentation = { title: state.title };
@@ -491,6 +494,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     const details = presentation?.details ?? null;
     const closeLabel = translate(this.closeLabel);
     const closeIcon = this.closeMode === "back" ? "ArrowLeft" : "X";
+
     // The controls for the content precede File details, with or without
     // a choice of representation.
     const zoomable = isZoomable(state);
@@ -533,6 +537,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
           ${inlineIcon("ZoomIn", "", "viewer-zoom-icon")}
         </button>`
       : nothing;
+
     const header = html`
       <header class="viewer-header">
         <div class="viewer-title-row">
@@ -655,6 +660,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
             inert
           >${this.adjacentCards(false)}</div>`
         : nothing;
+
     // The header is written once for every state, so it and the choices in it
     // stay as the file, its representation, or its loading changes.
     let panelClass = "viewer-panel";
@@ -746,6 +752,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
           "percent" in zoom && this.imageNaturalWidth
             ? `--image-zoom-width: ${(this.imageNaturalWidth * zoom.percent) / 100}px`
             : nothing;
+
         panelClass = "viewer-panel image-panel";
         body = html`
           <div
@@ -811,6 +818,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
         >${adjacentFiles}${adjacentRoom}</caffold-code-viewer>`;
         break;
     }
+
     return html`
       <section
         class=${panelClass}
@@ -833,6 +841,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
       selected: this.changeChoices.selected,
       choices: this.changeChoices.choices,
     });
+
     this.observeImageSize();
     const place = this.imagePlace;
     const stage = this.imageStage.value;
@@ -978,6 +987,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
       presentation: sourceViewerPresentation(previewDocument, this.filePlace),
     };
     this.show(recheck && sameDocument);
+
     if (
       previous.status !== "document" ||
       previous.document.kind !== previewDocument.kind
@@ -1012,6 +1022,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     this.cancelRetainedContent();
     this.state = { status: "visual", presentation };
     this.show();
+
     for (const slot of VISUAL_SLOTS) {
       const version = versions[slot];
       if (!version) {
@@ -1193,6 +1204,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
       label: childLabel,
       clipRoots: [this, ...(pull.clipRoots ?? [])],
     });
+
     // Content waiting for the next file takes no input.
     if (this.retainedContent?.waiting) {
       return own;

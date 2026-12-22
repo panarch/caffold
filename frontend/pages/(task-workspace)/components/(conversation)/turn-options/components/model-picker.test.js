@@ -22,6 +22,7 @@ test("browsing a same-named model on another agent keeps only the original choic
     noAgentInstalled: false, showLoading: false, locked: false,
     lockedReason: "", placement: "below",
   });
+
   const initial = templateHtml(picker.render());
   assert.match(initial, /data-provider="codex"\s+data-model="shared"\s+aria-pressed="true"/);
   assert.doesNotMatch(initial, /data-provider="claude"\s+data-model="shared"/);

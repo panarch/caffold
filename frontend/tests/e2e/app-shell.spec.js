@@ -273,6 +273,7 @@ test("Tasks and Notes resume their own documents and Back destinations", { tag: 
   await page.goForward();
   await expect(heading).toHaveText("Storage");
   await expect(tasks).toHaveAttribute("aria-current", "");
+
   await notes.click();
   await expect(heading).toHaveText("Inbox");
   await page.goBack();
@@ -298,6 +299,7 @@ test("the Note Back button retraces Task links and preserves the Notes tab", { t
   await document.getByRole("link", { name: "Inbox" }).click();
   await expect(page).toHaveURL("/notes/inbox");
   await expect(document.getByRole("button", { name: "Back to previous note" })).toHaveAttribute("title", "Back to previous note");
+
   await page.route("**/api/server/settings", (route) => route.fulfill({
     json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ko" },
   }));
@@ -334,6 +336,7 @@ test("the History API restores the same Note URL in either tab", { tag: ["@all-v
   const notes = tabs.getByRole("button", { name: "Notes", exact: true });
   const heading = page.locator('caffold-note-document[data-note-side="primary"] caffold-markdown-preview h1');
   await expect(heading).toHaveText("Storage");
+
   await tasks.click();
   await page.locator(`.task-row[data-task-id="${source.taskId}"]`).click();
   const link = page.locator("caffold-conversation").getByRole("link", { name: "Storage decision" });
@@ -341,6 +344,7 @@ test("the History API restores the same Note URL in either tab", { tag: ["@all-v
   await expect(page).toHaveURL("/notes/storage");
   await expect(heading).toHaveText("Storage");
   await expect(tasks).toHaveAttribute("aria-current", "");
+
   await notes.click();
   await expect(page).toHaveURL("/notes/storage");
   await expect(notes).toHaveAttribute("aria-current", "");
@@ -348,6 +352,7 @@ test("the History API restores the same Note URL in either tab", { tag: ["@all-v
   await expect(page).toHaveURL("/notes");
   await page.goForward();
   await expect(page).toHaveURL("/notes/storage");
+
   await tasks.click();
   await expect(tasks).toHaveAttribute("aria-current", "");
   await page.reload();
@@ -443,6 +448,7 @@ test("keeps tab depth and Back on the History fallback path", { tag: ["@server-c
   await expect(page).toHaveURL("/");
   await tab("notes").click();
   await expect(page).toHaveURL("/notes/linked");
+
   await page.reload();
   await waitForAppShellBootstrap(page);
   await page.goBack();
@@ -482,12 +488,14 @@ test("settles on the first retained entry of a long History-only visit", { tag: 
     await keyboard.click();
     await appearance.click();
   }
+
   // Back from the tip leaves Forward entries in history.length. Reload also
   // drops the shell's in-memory knowledge of the entries the browser evicted.
   await page.goBack();
   await expect(page).toHaveURL("/settings/keyboard");
   await page.reload();
   await expect(workspace.locator("caffold-settings-keyboard-page")).toBeVisible();
+
   await followLink(page, "/notes");
   await expect(workspace.locator("caffold-notes-navigator")).toBeVisible();
   expect(await page.evaluate(() => window.browserNavigation.canGoBack)).toBe(false);
@@ -722,8 +730,8 @@ test("keeps the viewer chosen on a file when a phone's Back rewinds to its list"
 
   await taskReview.getByRole("button", { name: "Source", exact: true }).click();
   await expect(page).toHaveURL(`${review}?view=source&file=planner.rs`);
-  await taskReview.getByRole("button", { name: "Back to navigator" }).click();
 
+  await taskReview.getByRole("button", { name: "Back to navigator" }).click();
   await expect(page).toHaveURL(`${review}?view=source`);
   expect(await historyLength(page)).toBe(entries);
   await page.goForward();
@@ -772,6 +780,7 @@ test("a page the service worker kept shows the name and icon the server gives no
   await expect
     .poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state ?? null))
     .toBe("activated");
+
   // Health answers as a server renamed after this build's page was kept.
   await page.route(/\/api\/health(?:\?|$)/, async (route) => {
     const response = await route.fetch();

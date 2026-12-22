@@ -108,6 +108,7 @@ test("a readable plan names update and read failures in a fixed order", () => {
       refreshAvailable: true,
     },
   );
+
   const both = currentPlanPresentation({
     projection: readyProjection(),
     readError,
@@ -118,6 +119,7 @@ test("a readable plan names update and read failures in a fixed order", () => {
     { label: "Plan updates paused", detail: "Live updates are unavailable." },
     { label: "Couldn't load plan", detail: "Failed to fetch" },
   ]);
+
   assert.equal(
     currentPlanPresentation({ projection: readyProjection(), readError }).label,
     "Couldn't load plan",
@@ -149,6 +151,7 @@ test("document problems summarize missing and unreadable files", () => {
     }).label,
     "Plan files missing",
   );
+
   const mixed = currentPlanPresentation({
     projection: problemProjection([binaryPlan, missingChecklist]),
   });

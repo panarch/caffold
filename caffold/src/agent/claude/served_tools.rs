@@ -105,6 +105,7 @@ impl ClaudeClient {
                 .await;
             return;
         }
+
         let message = frame.request.message;
         let method = message.get("method").and_then(Value::as_str);
         let mcp_id = message.get("id").cloned().unwrap_or(Value::Null);
@@ -116,6 +117,7 @@ impl ClaudeClient {
                 .await;
             return;
         };
+
         let role = self.bots.role(&session.id);
         let answered = match method {
             "initialize" => protocol::mcp_result(
@@ -170,6 +172,7 @@ fn tool_ask_for(
         .and_then(Value::as_str)
         .unwrap_or_default();
     let tool = role.resolve(tool)?;
+
     if let Some(call) = browser_tools::parse(tool, params.get("arguments").unwrap_or(&json!({}))) {
         return Ok(ToolAsk {
             request_id: request_id.to_owned(),
@@ -192,6 +195,7 @@ fn tool_ask_for(
             asked: AskedTool::ManageTask(Box::new(call?)),
         });
     }
+
     let asked = match tool {
         READ_BOT_HISTORY_TOOL_NAME => AskedTool::ReadBotHistory(BotHistoryArguments::parse(
             params.get("arguments").cloned().unwrap_or(Value::Null),
@@ -276,6 +280,7 @@ mod tests {
             },
         })
     }
+
     fn mcp_response_in(frame: &Value) -> &Value {
         &frame["response"]["response"]["mcp_response"]
     }

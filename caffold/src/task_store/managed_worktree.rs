@@ -560,6 +560,7 @@ mod tests {
         .unwrap();
         assert_eq!(ready.state, ManagedWorktreeState::Ready);
         assert_eq!(ready.checkout_anchor, None);
+
         let anchor = CheckoutAnchor {
             branch_name: "feature/renamed".to_string(),
             head_sha: "def456".to_string(),
@@ -574,6 +575,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(removing.checkout_anchor, Some(anchor));
+
         assert!(matches!(
             transition(
                 &mut glue,
@@ -624,6 +626,7 @@ mod tests {
             create(&mut glue, ready),
             Err(TaskStoreError::InvalidManagedWorktreeCheckoutAnchor(_))
         ));
+
         let mut missing = worktree("two", "/managed/two");
         missing.checkout_anchor = None;
         assert!(matches!(
@@ -666,10 +669,12 @@ mod tests {
         let mut first = worktree("one", "/managed/one");
         first.task_id = Some("thread".to_string());
         create(&mut glue, first).unwrap();
+
         assert!(matches!(
             create(&mut glue, worktree("two", "/managed/one")),
             Err(TaskStoreError::DuplicateManagedWorktreePath(_))
         ));
+
         let mut duplicate_task = worktree("three", "/managed/three");
         duplicate_task.task_id = Some("thread".to_string());
         assert!(matches!(

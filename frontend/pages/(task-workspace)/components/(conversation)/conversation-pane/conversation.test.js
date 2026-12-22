@@ -30,6 +30,7 @@ test("equivalent snapshots keep the list and resolved file links given to the vi
     taskId: "a", eventRevision: 1, eventsRange: { from: null, to: null },
     events: [event], fileLinks: [link, { ...link, eventId: "other" }],
   };
+
   const first = conversations.applySnapshot(detail);
   const firstLink = { target: "README.md", href: "/a/README.md" };
   assert.deepEqual(first, [{ ...event, fileLinks: [firstLink] }]);

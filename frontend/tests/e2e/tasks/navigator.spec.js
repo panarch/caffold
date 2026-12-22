@@ -102,12 +102,14 @@ test("selects a second Task from the visible list with one Back to Tasks", { tag
       task, events: [], eventsPage: { nextCursor: null }, pendingApprovals: [],
     } });
   });
+
   await page.goto("/");
   await page.locator(`.task-row[data-task-id="${first.taskId}"]`).click();
   await expect(page).toHaveURL(`/tasks/${first.taskId}`);
   const row = page.locator(`.task-row[data-task-id="${second.taskId}"]`);
   await row.click();
   await expect(page).toHaveURL(`/tasks/${second.taskId}`);
+
   await page.goBack();
   await expect(page).toHaveURL("/");
   await expect(row).toBeVisible();
@@ -136,6 +138,7 @@ test("mounts initial loading once and preserves settled Task DOM across refresh"
       countedLoadingMessages.add(message);
       window.__taskLoadingMounts += 1;
     };
+
     const countLoadingMessages = (node) => {
       if (!(node instanceof Element)) {
         return;
@@ -149,6 +152,7 @@ test("mounts initial loading once and preserves settled Task DOM across refresh"
         countLoadingMessage(message);
       }
     };
+
     const observer = new MutationObserver((records) => {
       for (const record of records) {
         for (const node of record.addedNodes) {
@@ -203,6 +207,7 @@ test("mounts initial loading once and preserves settled Task DOM across refresh"
       ],
     };
   });
+
   await list.evaluate((element) => element.loadTasks({ force: true }));
   await expect.poll(() => requestCount).toBe(2);
   await expect(list.evaluate((element) => {
@@ -468,12 +473,14 @@ test("starts Arabic Task action menu rows beside the right edge", { tag: "@serve
   await page.route("**/api/server/settings", (route) => route.fulfill({
     json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
   }));
+
   await page.goto("/tasks");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await page.locator(".task-list-actions").click();
   const menu = page.locator(".task-list-actions-popover:popover-open");
   const reorder = menu.getByRole("button", { name: "إعادة ترتيب المهام", exact: true });
   await expect(reorder).toBeVisible();
+
   const button = await reorder.boundingBox();
   const icon = await reorder.locator("svg").boundingBox();
   const label = await reorder.locator(":scope > span:not(.sr-only)").boundingBox();
@@ -1008,6 +1015,7 @@ test("an earlier Archived response cannot bring back a restored Task", { tag: "@
     });
   }, activeListTask(task));
   await expect(page.locator('.task-row[data-task-id="restored"]')).toBeVisible();
+
   gates.settleArchived({
     tasks: [archivedListTask(task), archivedListTask(retained)],
     nextCursor: null,
@@ -1129,6 +1137,7 @@ test("applies canonical top placements without list refetches or duplicate reord
   await expect(rows.nth(0)).toHaveAttribute("data-task-id", second.taskId);
   await expect(rows.nth(1)).toHaveAttribute("data-task-id", first.taskId);
   await expect(rows.nth(1)).toContainText("First placed Task");
+
   await page.evaluate((task) => {
     window.__activePlacementSource.emit("task-placed-at-top", {
       task,
@@ -1155,6 +1164,7 @@ test("applies canonical top placements without list refetches or duplicate reord
     "fixture-section-new",
     "fixture-section-2",
   ]);
+
   const transferred = page.locator(
     `caffold-active-task-list li[data-task-id="${existingOther.taskId}"]`,
   );
@@ -1323,6 +1333,7 @@ test("keeps a Section whose Tasks are all pinned and draws pinned rows as Sectio
       clipped: label.scrollWidth > label.clientWidth,
     })),
   ).resolves.toEqual({ text: "Pinned", clipped: false });
+
   const emptySection = list.locator(
     '.task-repository-group[data-task-repository-key="section-long"]',
   );
@@ -1419,6 +1430,7 @@ async function installFoldFixture(page, {
       }
     }, { key: FOLDED_GROUPS_KEY, groups: folded });
   }
+
   const tasks = foldTasks();
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({
@@ -1451,6 +1463,7 @@ async function installFoldFixture(page, {
   await page.route(/\/api\/tasks\/archived(?:\?|$)/, (route) =>
     route.fulfill({ json: { tasks: [], nextCursor: null } }),
   );
+
   // An opened Task shows its empty conversation.
   const byThread = new Map(Object.values(tasks).map((task) => [task.taskId, task]));
   await page.route(/\/api\/agent\/permissions(?:\?|$)/, (route) =>
@@ -1719,6 +1732,7 @@ test("lays the Section header on the columns its rows keep", { tag: ["@desktop",
   await page.goto("/tasks");
   const beta = foldGroup(page, "section-beta");
   await expect(beta.locator(".task-repository-end > caffold-conversation-status-chip")).toBeVisible();
+
   const measure = (key) =>
     foldGroup(page, key).locator("caffold-active-task-section").evaluate((host) => {
       const root = host.shadowRoot;
@@ -1777,6 +1791,7 @@ test("lays the Section header on the columns its rows keep", { tag: ["@desktop",
         ],
       };
     });
+
   const alpha = await measure("section-alpha");
   const betaHeader = await measure("section-beta");
   const worktreeColumn = await foldGroup(page, "section-alpha")
@@ -1813,6 +1828,7 @@ test("lays the Section header on the columns its rows keep", { tag: ["@desktop",
   }
   expect(Math.abs(betaHeader.markCenter - worktreeColumn)).toBeLessThanOrEqual(1);
   expect(alpha.markCenter).toBeNull();
+
   // With no New Task, the Pinned header's mark takes the end, as a row's does.
   const pinnedMark = await foldGroup(page, "pinned")
     .locator("caffold-active-task-section")
@@ -1831,13 +1847,16 @@ test("stands a phone's Task list on the edge line, with this host's meerkat wher
   await page.route(/\/api\/tasks\/archived(?:\?|$)/, (route) =>
     route.fulfill({ json: { tasks: [archivedListTask(archived)], nextCursor: null } }),
   );
+
   const box = (locator) => locator.evaluate((element) => element.getBoundingClientRect().toJSON());
+
   const textLeft = (locator) =>
     locator.evaluate((element) => {
       const range = document.createRange();
       range.selectNodeContents(element);
       return range.getBoundingClientRect().left;
     });
+
   const width = page.viewportSize().width;
 
   // A Task's Back draws its icon on the edge line, Switch task ends its icon
@@ -1908,11 +1927,13 @@ test("keeps Task titles inside the Arabic section's start edge", { tag: ["@deskt
   await page.route("**/api/server/settings", (route) => route.fulfill({
     json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
   }));
+
   await page.goto("/tasks");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   const section = foldGroup(page, "section-alpha");
   const title = section.locator(".task-row-title").getByText(alphaIdle.title, { exact: true });
   await expect(title).toBeVisible();
+
   const header = await section.locator(".task-repository-header").boundingBox();
   const row = await section.locator(".task-row").filter({ hasText: alphaIdle.title }).boundingBox();
   expect(row.x + row.width).toBeCloseTo(header.x + header.width, 0);
@@ -1962,18 +1983,22 @@ test("lines the Archived list up with the active list", { tag: "@all-viewports" 
       },
     }),
   );
+
   await page.goto("/tasks");
   const archivedList = page.locator("caffold-archived-task-list");
   await expect(archivedList.locator(".task-archived-row")).toHaveCount(3);
   // elementFromPoint measures the buttons only once the startup screen is gone.
   await expect(page.locator("#app-startup")).toBeHidden();
+
   const box = (locator) => locator.evaluate((element) => element.getBoundingClientRect().toJSON());
+
   const textBox = (locator) =>
     locator.evaluate((element) => {
       const range = document.createRange();
       range.selectNodeContents(element);
       return range.getBoundingClientRect().toJSON();
     });
+
   // A button takes presses over its box widened by its ::after.
   const press = (locator) =>
     locator.evaluate((button) => {
@@ -1987,6 +2012,7 @@ test("lines the Archived list up with the active list", { tag: "@all-viewports" 
         bottom: bounds.bottom - Number.parseFloat(style.borderBottomWidth) - Number.parseFloat(after.bottom),
       };
     });
+
   const actionAt = (x, y) =>
     page.evaluate(({ x, y }) => {
       let hit = document.elementFromPoint(x, y);
@@ -2109,9 +2135,11 @@ test("stands the Archived heading about as far below its rule as the active list
       },
     }),
   );
+
   await page.goto("/tasks");
   const archivedList = page.locator("caffold-archived-task-list");
   await expect(archivedList.locator(".task-archived-row")).toHaveCount(1);
+
   const textBox = (locator) =>
     locator.evaluate((element) => {
       const range = document.createRange();
@@ -2155,9 +2183,11 @@ test("lets groups that show only their header sit close together", { tag: "@serv
       },
     }),
   );
+
   await page.goto("/tasks");
   const groups = page.locator("caffold-active-task-list .task-repository-group");
   await expect(groups).toHaveCount(5);
+
   const gaps = await groups.evaluateAll((elements) => {
     const token = (name) => {
       const probe = document.createElement("span");
@@ -2193,6 +2223,7 @@ test("gives New Task a box of its own on hover and focus, and shows the open Sec
   const toggle = group.locator(".task-repository-select");
   const newTask = group.locator(".section-open");
   await expect(newTask).toBeVisible();
+
   const token = (name) =>
     page.evaluate((value) => {
       const probe = document.createElement("span");
@@ -2208,6 +2239,7 @@ test("gives New Task a box of its own on hover and focus, and shows the open Sec
     token("--control-active-bg"),
     token("--control-active-border"),
   ]);
+
   const look = async () => ({
     header: await header.evaluate((element) => getComputedStyle(element).backgroundColor),
     box: await newTask.evaluate((element) => ({
@@ -2454,6 +2486,7 @@ test("keeps Task row indicator columns aligned across worktree and meta states",
   }, activeListTask(updatedAgeTask));
   await expect(updatedTime).toHaveText("1M");
   await expect(updatedTime).toHaveAttribute("aria-label", "1 month ago");
+
   await setPageDisplayLocale(page, "ko");
   await expect(updatedTime).toHaveText("1M");
   await expect(updatedTime).toHaveAttribute("aria-label", "1개월 전");
@@ -2602,6 +2635,7 @@ test("keeps Archived Task indicator columns aligned with unavailable warning act
     unavailableRow.getByRole("button", { name: /Restore/ }),
   ).toHaveCount(0);
   await captureReviewScreenshot(page, testInfo, "tasks-archived-indicator-columns");
+
   await setPageDisplayLocale(page, "ko");
   const age = page.locator('[data-task-id="thread_archived_indicator_11_months"] .task-row-time');
   await expect(age).toHaveText("11M");
@@ -2669,6 +2703,7 @@ test("starts active Task navigator spinners at independent phases", { tag: "@all
     eventsRange: { from: null, to: null },
     pendingApprovals: [],
   });
+
   const navigatorSpinners = page.locator(
     'caffold-task-navigator .task-row[data-task-status="running"] .task-status-spinner',
   );
@@ -2841,6 +2876,7 @@ test("paints the Task details status icon over the button's surface", { tag: "@a
   await expect(button).toHaveAttribute("aria-label", /waiting for approval/);
   const icon = button.locator(".task-status-icon");
   await expect(icon).toBeVisible();
+
   const painted = await button.screenshot({ animations: "disabled" });
   await icon.evaluate((element) => {
     element.style.visibility = "hidden";
@@ -3048,6 +3084,7 @@ test("archives and restores an idle Caffold task through the grouped Archived se
   await expect(
     navigator.locator('.task-list-section[data-task-section="managed"]'),
   ).toHaveAttribute("aria-label", "Caffold Tasks");
+
   // The list's title takes the Task title's size in the header icons' color,
   // a step quieter than the Task title.
   const headerTypography = await navigator.locator(".task-list-title").evaluate(
@@ -3078,10 +3115,12 @@ test("archives and restores an idle Caffold task through the grouped Archived se
   expect(headerTypography.listTitleColor).not.toBe(
     headerTypography.detailTitleColor,
   );
+
   expect(requestedPaths).not.toContain("/api/task-history");
   await expect(
     navigator.locator('.task-list-section[data-task-section="archived"]'),
   ).toContainText("Earlier archive");
+
   await page.getByRole("button", { name: /Task details/ }).click();
   await expect(
     page.locator('[data-task-info-action="archive"] .task-detail-action-description'),
@@ -3101,6 +3140,7 @@ test("archives and restores an idle Caffold task through the grouped Archived se
   await expect(actionHints).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(actionHints).toBeHidden();
+
   await expect(
     navigator.locator('.task-list-section[data-task-section="managed"]'),
   ).not.toContainText("Archive round trip");
@@ -3113,6 +3153,7 @@ test("archives and restores an idle Caffold task through the grouped Archived se
   await expect(insertedRow.locator("time")).toBeVisible();
   await expect(insertedRow.locator("caffold-conversation-status-chip")).toHaveCount(0);
   releaseArchivedRefresh();
+
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
@@ -3158,6 +3199,7 @@ test("archives and restores an idle Caffold task through the grouped Archived se
   expect(archivedTreeLayout.restoreCenterDelta).toBeLessThanOrEqual(0.5);
   expect(archivedTreeLayout.titleCenterDelta).toBeLessThanOrEqual(0.5);
   await captureReviewScreenshot(page, testInfo, "tasks-archived-section");
+
   const restoreButton = archivedSection.getByRole("button", {
     name: "Restore Archive round trip",
   });
@@ -3422,6 +3464,7 @@ test("keeps cached task rows visible when a list refresh fails", { tag: "@server
   await page.goto("/tasks");
   const navigator = page.locator("caffold-task-navigator");
   await expect(navigator).toContainText("Must survive failed reload");
+
   const readsBeforeFailure = taskReads;
   failTaskReads = true;
   await page.evaluate(() => {
@@ -3439,6 +3482,7 @@ test("keeps cached task rows visible when a list refresh fails", { tag: "@server
   await expect(navigator.getByRole("button", { name: "Retry" })).toHaveCount(0);
   expect(taskReads).toBe(readsBeforeFailure + 1);
 });
+
 test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
   await installEventSourceMock(page, {
     bootstrapFunctionKey: "__groupedNavigatorDetailBootstrap",
@@ -3513,6 +3557,7 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
       updatedMs: now + 100,
     }),
   ];
+
   const detailFor = (task) => ({
     taskId: task.taskId,
     syncState: "ready",
@@ -3582,6 +3627,7 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
   await expect(managedHeader.locator(":scope > .task-list-title")).toHaveText(
     "Tasks",
   );
+
   const headerActionAlignment = await page.locator(".task-list-actions").evaluate((button) => {
     const header = button.closest(".task-list-section-header");
     const headerBounds = header.getBoundingClientRect();
@@ -3608,6 +3654,7 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
   expect(headerActionAlignment.edgeInsetDelta).toBeLessThanOrEqual(1);
   expect(headerActionAlignment.iconWidthDelta).toBeLessThanOrEqual(0.1);
   expect(headerActionAlignment.iconHeightDelta).toBeLessThanOrEqual(0.1);
+
   await expect(rows.nth(0)).toContainText("Main root task");
   await expect(rows.nth(1)).toContainText("Main core task");
   await expect(rows.nth(2)).toContainText("Feature worktree task");
@@ -3639,6 +3686,7 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
     ),
   ).toBeVisible();
   await expect(tasksPage.locator('.task-row .task-status-label')).toHaveCount(0);
+
   await test.step("keeps navigator status presentation stable", async () => {
     const rootFontSize = await page.evaluate(() =>
       Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
@@ -3693,6 +3741,7 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
       }),
     );
   });
+
   const rowLayout = await rows.evaluateAll((elements) =>
     elements.map((element) => {
       const title = element.querySelector(".task-row-title");
@@ -3739,6 +3788,7 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
     new Set([Math.round(rootFontSize * 3)]),
   );
   expect(rowLayout.every(({ hasHorizontalOverflow }) => !hasHorizontalOverflow)).toBe(true);
+
   const longTitleLayout = await tasksPage
     .locator('.task-row[data-task-id="thread_docs"] .task-row-title')
     .evaluate((element) => {
@@ -3752,6 +3802,7 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
   expect(longTitleLayout.textOverflow).toBe("ellipsis");
   expect(longTitleLayout.whiteSpace).toBe("nowrap");
   expect(longTitleLayout.isTruncated).toBe(true);
+
   const taskScrollerPresentation = await tasksPage
     .locator(".task-list-scroll")
     .evaluate((element) => {
@@ -3834,6 +3885,7 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
     await expect(resizer).toHaveAttribute("aria-valuenow", "280");
     await resizer.press("ArrowRight");
     await expect(resizer).toHaveAttribute("aria-valuenow", "304");
+
     const resizedNavigationLayout = await tasksPage.evaluate((element) => {
       const list = element.shadowRoot.querySelector(".task-workspace-master-pane");
       const navigation = list.parentElement.querySelector(
@@ -3883,6 +3935,7 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
       row.getRootNode().host.closest("li").dataset.domProbe = "preserved";
     });
     expect(listScrollBeforeSelection).toBeGreaterThan(0);
+
     await rootRow.evaluate((row) => row.click());
     await expect(page).toHaveURL("/tasks/thread_main_root");
     await expect(listPane).toBeVisible();
@@ -3913,6 +3966,7 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
     expect(selectedRowLayout.indicatorWidth).toBeCloseTo(rootFontSize * 3, 1);
     expect(selectedRowLayout.leftInset).toBeCloseTo(0, 1);
     expect(selectedRowLayout.titleOffset).toBeCloseTo(0, 1);
+
     await expect(
       tasksPage
         .locator('.task-list-section[data-task-section="managed"] .task-list')
@@ -3943,6 +3997,7 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
     await expect(page).toHaveURL("/tasks/thread_main_root");
     await expect(detailPane).toContainText("Main root task detail response");
     await expect(detailPane).not.toContainText("Main core task detail response");
+
     await expect(
       tasksPage.locator(
         'caffold-task-detail-summary [data-task-action="open-new"]',
@@ -3968,12 +4023,14 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
     await expect(listPane).toBeVisible();
     await expect(detailPane).toBeHidden();
     await expect(resizer).toBeHidden();
+
     await tasksPage.locator('.task-row[data-task-id="thread_main_root"]').click();
     await expect(page).toHaveURL("/tasks/thread_main_root");
     await expect(listPane).toBeHidden();
     await expect(detailPane).toBeVisible();
     await expect(detailPane).toContainText("Main root task detail response");
     await captureReviewScreenshot(page, testInfo, "tasks-single-pane-detail");
+
     await page.locator("caffold-task-workspace .task-workspace-back").click();
     await expect(page).toHaveURL("/");
     await expect(listPane).toBeVisible();
@@ -4029,6 +4086,7 @@ test("keeps the list title whole beside the corner toggle and header actions in 
       headerRight: element.getBoundingClientRect().right,
     };
   });
+
   const toggle = page.locator("caffold-task-workspace .task-workspace-side-pane-toggle");
   const expectWholeTitle = async () => {
     const layout = await measure();
@@ -4043,6 +4101,7 @@ test("keeps the list title whole beside the corner toggle and header actions in 
     const toggleBox = await toggle.boundingBox();
     expect(layout.titleLeft).toBeGreaterThanOrEqual(toggleBox.x + toggleBox.width);
   };
+
   await expectWholeTitle();
   await captureReviewScreenshot(page, testInfo, "task-navigator-narrowest-header");
 
@@ -4149,6 +4208,7 @@ test("switches Tasks to master-detail at the Fold8 landscape boundary", { tag: "
   expect(layout.listWidth).toBeGreaterThanOrEqual(280);
   expect(layout.detailWidth).toBeGreaterThanOrEqual(520);
 });
+
 test("keeps the Tasks list DOM stable while opening a managed task", { tag: "@server-changes" }, async ({ page }) => {
   await installEventSourceMock(page, {
     sourceKey: "__taskListEventSource",
@@ -4740,6 +4800,7 @@ test("patches Task rows in place without reordering and preserves a running spin
     eventsRange: { from: null, to: null },
     pendingApprovals: [],
   });
+
   const tasksPage = page.locator("caffold-task-workspace");
   const target = tasksPage.locator(
     '.task-row[data-task-id="thread_spinner_stability"]',
@@ -4897,6 +4958,7 @@ test("patches Task rows in place without reordering and preserves a running spin
     }),
   ).toBe(true);
 });
+
 test("groups Tasks by repository without worktree accordions", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
   await installEventSourceMock(page, {
     sourceKey: "__taskListEventSource",
@@ -5008,6 +5070,7 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
   );
   await expect(featureTask).toHaveAttribute("data-task-status", "idle");
   await expect(featureTask.locator(".task-status-spinner")).toHaveCount(0);
+
   await page.evaluate(() => {
     window.__taskListEventSource.emit("task-event", {
       taskId: "thread_gluesql_feature",
@@ -5023,6 +5086,7 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
   });
   await expect(featureTask).toHaveAttribute("data-task-status", "idle");
   await expect(featureTask.locator(".task-status-spinner")).toHaveCount(0);
+
   tasks[0] = {
     ...tasks[0],
     ...canonicalTaskState("active", {
@@ -5040,6 +5104,7 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
   }, activeListTask(tasks[0]));
   await expect(featureTask).toHaveAttribute("data-task-status", "running");
   await expect(featureTask.locator(".task-status-spinner")).toBeVisible();
+
   detailEvents.push(
     {
       id: "external-user",
@@ -5072,6 +5137,7 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
     });
   });
   await expect(featureTask).toHaveAttribute("data-task-status", "running");
+
   const idleTask = {
     ...tasks[0],
     ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
@@ -5089,6 +5155,7 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
   await expect(featureTask.locator(".task-unseen-complete")).toBeVisible();
   await expect(featureTask.locator(".task-row-time")).toHaveCount(0);
   await captureReviewScreenshot(page, testInfo, "tasks-completed-unseen");
+
   await featureTask.click();
   await emitTaskDetailBootstrap(page, {
     taskId: "thread_gluesql_feature",
@@ -5111,6 +5178,7 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
     "Thinking",
   );
   await expect(featureTask.locator(".task-unseen-complete")).toHaveCount(0);
+
   if (testInfo.project.name !== "phone") {
     await tasksPage.getByRole("button", { name: "Task list actions" }).click();
     await tasksPage.getByRole("button", { name: "New Task", exact: true }).click();
@@ -5120,6 +5188,7 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
       "/tasks/new?cwd=Workspace%2Frust%2Fgluesql",
     );
   }
+
   await page.goto("/tasks");
   await expect(
     tasksPage.locator(
@@ -5128,6 +5197,7 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
   ).toHaveCount(0);
   await expect(tasksPage.locator('.task-row .task-status-label')).toHaveCount(0);
   await expect(tasksPage.locator(".task-row-summary")).toHaveCount(0);
+
   const treeLayout = await groups.nth(0).evaluate((group) => {
     // The group is the list's; its header and rows are its Section's, and each
     // row draws in its own root.
@@ -5200,6 +5270,7 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
   }
   await stabilizeDynamicText(page);
   await captureReviewScreenshot(page, testInfo, "tasks-all-repository-groups");
+
   await page.evaluate(() => {
     window.__taskListEventSource.emit("task-removed", {
       taskId: "thread_notes",

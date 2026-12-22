@@ -11,6 +11,7 @@ fn generate_gluesql_v3_fixture() {
     };
     let path = output.join(format!("v3-schema-{LATEST_SCHEMA_VERSION}{suffix}.redb"));
     assert!(!path.exists());
+
     let mut glue = Glue::new(RedbStorage::new(&path).unwrap());
     let timestamp = "2026-07-01T00:00:00".parse().unwrap();
     create_latest_schema(&mut glue, timestamp).unwrap();
@@ -20,6 +21,7 @@ fn generate_gluesql_v3_fixture() {
         std::mem::forget(crate::task_store::TaskStore::redb(path).unwrap());
         return;
     }
+
     glue.execute("
         INSERT INTO managed_sections (section_id, logical_path, position)
             VALUES ('section-1', '/fixture', 0);
@@ -35,6 +37,7 @@ fn generate_gluesql_v3_fixture() {
             VALUES ('note-1', 'Migration', 'Kept note', 3, 'task-1', 'task-1',
                 TIMESTAMP '2026-07-01 00:00:00', TIMESTAMP '2026-07-01 00:00:00');
     ").unwrap();
+
     if let Some(root) = std::env::var_os("CAFFOLD_FIXTURE_WORKTREE_ROOT") {
         use gluesql::core::query_builder::{table, text};
         let tree = PathBuf::from(root).join("00000000-0000-4000-8000-000000000001");
@@ -44,6 +47,7 @@ fn generate_gluesql_v3_fixture() {
             .execute(&mut glue)
             .unwrap();
     }
+
     let update = match LATEST_SCHEMA_VERSION {
         16 => "UPDATE managed_threads SET permission_instructions = 'old instructions'",
         17 => {

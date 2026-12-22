@@ -509,8 +509,8 @@ mod tests {
         let wrapper = fs::read(contents.join(binaries[0])).unwrap();
 
         MacHost.archive_bundle(&backup).await.unwrap();
-
         assert!(!backup.exists());
+
         let archive = backup.with_extension("app.zip");
         let extract = Command::new("/usr/bin/ditto")
             .args(["-x", "-k"])
@@ -576,6 +576,7 @@ mod tests {
 
         assert!(MacHost.discard_bundle(&failed).await.is_err());
         assert!(MacHost.discard_bundle(&archive).await.is_err());
+
         fs::remove_dir(&failed).unwrap();
         let open = fs::File::open(&archive).unwrap();
         assert!(MacHost.discard_bundle(&archive).await.is_err());

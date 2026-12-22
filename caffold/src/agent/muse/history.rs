@@ -263,6 +263,7 @@ impl Connection {
         if empty || (history["mode"] == "snapshot" && (single || count == Some(0))) {
             return View::new(task).with_snapshot(body);
         }
+
         let head = field(body, "viewCursor")?;
         let native = field(&body["session"], "sessionId")?;
         let mut view = View::new(task);
@@ -480,6 +481,7 @@ mod tests {
         assert_eq!(page.turns[0].items[0].id, "b");
         assert_eq!(page.turns[0].status, TurnStatus::Failed);
         assert_eq!(page.next_cursor.as_deref(), Some("turn2"));
+
         let older = history.page(page.next_cursor.as_deref(), 1).unwrap();
 
         assert_eq!(older.turns[0].id, "turn1");
@@ -548,6 +550,7 @@ mod tests {
         });
 
         assert!(!view.replay_page("session", "head", &first).unwrap());
+
         let second = json!({
             "events": [
                 {
@@ -572,6 +575,7 @@ mod tests {
         let old = view.page(page.next_cursor.as_deref(), 1).unwrap();
         assert_eq!(old.turns[0].status, TurnStatus::Interrupted);
         assert_eq!(old.turns[0].items[0].id, "user");
+
         assert!(view.replay_page("other", "head", &second).is_err());
     }
 }

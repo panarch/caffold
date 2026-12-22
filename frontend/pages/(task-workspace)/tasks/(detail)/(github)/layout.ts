@@ -106,6 +106,7 @@ export class CaffoldTaskGithubLayout extends CaffoldElement {
   private composerSettings: unknown = null;
   private githubStatus: GitHubStatus | null = null;
   private githubStatusRequestId = 0;
+
   private readonly hints = new ActionHints(this);
   private readonly body = new DrawnRef<HTMLDivElement>(this);
   private readonly issues = new DrawnRef<CaffoldGithubIssuesLayout>(this);
@@ -347,6 +348,7 @@ export class CaffoldTaskGithubLayout extends CaffoldElement {
     if (!this.active || !this.repository) {
       return null;
     }
+
     const requestId = ++this.githubStatusRequestId;
     this.setContext({ path, githubStatus: null });
     let status: GitHubStatus;
@@ -363,6 +365,7 @@ export class CaffoldTaskGithubLayout extends CaffoldElement {
         message: (error as Error).message,
       };
     }
+
     if (!this.active || requestId !== this.githubStatusRequestId) {
       return null;
     }
@@ -386,10 +389,12 @@ export class CaffoldTaskGithubLayout extends CaffoldElement {
       return null;
     }
     this.setContext({ githubStatus: status });
+
     const mode = routeMode(route);
     if (!this.repository || (mode !== "issues" && mode !== "pulls")) {
       return null;
     }
+
     if (mode === "issues") {
       this.setMode("issues");
       const result = route.number
@@ -403,6 +408,7 @@ export class CaffoldTaskGithubLayout extends CaffoldElement {
       this.updateChrome();
       return result;
     }
+
     this.setMode("pulls");
     if (!route.number) {
       const pulls = await this.pullsLayout.openList({
@@ -414,6 +420,7 @@ export class CaffoldTaskGithubLayout extends CaffoldElement {
       this.updateChrome();
       return pulls;
     }
+
     if (!route.files) {
       const pull = await this.pullsLayout.openPull(route.number, {
         page: route.page,
@@ -421,6 +428,7 @@ export class CaffoldTaskGithubLayout extends CaffoldElement {
       this.updateChrome();
       return pull;
     }
+
     const files = await this.pullsLayout.openFiles(route.number, {
       page: route.page,
       preserveViewer: Boolean(route.path),
@@ -436,6 +444,7 @@ export class CaffoldTaskGithubLayout extends CaffoldElement {
       this.updateChrome();
       return files;
     }
+
     const fullPath = options.resolvePath
       ? options.resolvePath(route.path)
       : route.path;
@@ -597,6 +606,7 @@ export class CaffoldTaskGithubLayout extends CaffoldElement {
     const pullsView = mode === "pulls" ? pulls.view : null;
     const fileOpen = pullsView === "files" && pulls.filesView === "viewer";
     const parentKey = githubParentKey(this.routeForWorkspaceBack());
+
     this.readChrome = () => {
       const details =
         mode === "issues"
@@ -625,6 +635,7 @@ export class CaffoldTaskGithubLayout extends CaffoldElement {
                     subtitle: pulls.pullsSubtitle(),
                   }
                 : { title: "GitHub", subtitle: "" };
+
       return {
         mode,
         title: details.title,

@@ -917,6 +917,7 @@ impl ClaudeClient {
         config_dir: Option<&str>,
     ) -> Result<(), ClaudeError> {
         self.close_conversation(conversation_id).await?;
+
         // Not knowing where it is, is not the same as it being gone. Reporting
         // this as done would delete the only row pointing at a conversation
         // that is still on disk.
@@ -928,6 +929,7 @@ impl ClaudeClient {
                 "cannot work out where conversation {conversation_id} is written down"
             )));
         };
+
         let id = conversation_id.to_string();
         tokio::task::spawn_blocking(move || {
             let written = match std::fs::symlink_metadata(&written) {
@@ -1019,6 +1021,7 @@ impl ClaudeClient {
             .ok()?;
         let mut filed = reading.page.turns.into_iter();
         let newest = filed.next()?;
+
         if let TurnOrigin::BackgroundTask(task) = &newest.origin {
             let task_id = task
                 .task_id
@@ -1026,6 +1029,7 @@ impl ClaudeClient {
                 .filter(|task_id| reported.contains(task_id))?;
             return Some((newest, Answers::Report { task_id }));
         }
+
         let hand_back = BackgroundTaskDelivery::HandBack {
             turn_id: newest.id.clone(),
         };
@@ -1040,6 +1044,7 @@ impl ClaudeClient {
                 .filter(|task_id| backgrounded.contains(task_id))?;
             return Some((newest, Answers::HandBack { task_id }));
         }
+
         let sent_into = steered
             .iter()
             .find(|steered| steered.message == newest.id)?
@@ -1340,6 +1345,7 @@ impl ClaudeClient {
                 Vec::new()
             }
         };
+
         let (prompts, retold) = withdraw_cancelled(&mut *session.state.lock().await, &cancelled);
         for turn_id in retold {
             self.publish(ClaudeRuntimeEvent::TurnRetold {
@@ -1401,6 +1407,7 @@ impl ClaudeClient {
             }
             None => (cwd.to_string(), config_dir, None),
         };
+
         let projects = self
             .projects(config_dir)
             .ok_or_else(|| ClaudeError::History("Cannot locate the recorded transcript.".into()))?;
@@ -1428,6 +1435,7 @@ impl ClaudeClient {
         })
         .await
         .map_err(|error| ClaudeError::History(error.to_string()))??;
+
         Ok(RecordedPage {
             identity,
             page: reading.page,
@@ -1483,6 +1491,7 @@ impl ClaudeClient {
             }
             None => (cwd.to_string(), config_dir, None),
         };
+
         let path = self
             .projects(config_dir)
             .and_then(|projects| transcript::locate(&projects, &cwd, conversation_id))
@@ -1498,6 +1507,7 @@ impl ClaudeClient {
                 .map_err(|error| ClaudeError::History(format!("history reader stopped: {error}")))?
                 .map_err(|error| ClaudeError::History(error.to_string()))?;
         drop(settled);
+
         if reading.unreadable > 0 {
             self.publish(ClaudeRuntimeEvent::Diagnostic {
                 message: format!(
@@ -1507,6 +1517,7 @@ impl ClaudeClient {
                 ),
             });
         }
+
         let mut page = reading.page;
         if let Some(session) = session {
             let state = session.state.lock().await;
@@ -1553,6 +1564,7 @@ impl ClaudeClient {
             }
             answer
         };
+
         session
             .send(protocol::control_response(approval_id, answer))
             .await?;
@@ -1942,11 +1954,13 @@ fn end_active_turn(
     state.blocks_finished = BlockNumbers::default();
     state.blocks_being_written.clear();
     state.reply_text = None;
+
     let turn_id = state.active_turn.take()?;
     let retold = state
         .retold_once_ended
         .take()
         .is_some_and(|retold| retold == turn_id);
+
     let left_open = match status {
         TurnStatus::Completed => ActivityStatus::Completed,
         _ => ActivityStatus::Failed,
@@ -1957,6 +1971,7 @@ fn end_active_turn(
     }
     state.pending_approvals.clear();
     state.declined.clear();
+
     let turn = state.turns.iter_mut().find(|turn| turn.id == turn_id)?;
     for item in &abandoned {
         replace_item(&mut turn.items, item.clone());
@@ -2136,6 +2151,7 @@ mod test_support {
     /// Long enough for a report to cross a channel, short enough that a report
     /// that never comes fails the test instead of stalling it.
     pub(super) const REPORT_TIMEOUT: Duration = Duration::from_secs(2);
+
     pub(super) fn init_frame(session_id: &str) -> Value {
         json!({
             "type": "system",
@@ -2150,6 +2166,7 @@ mod test_support {
             "fast_mode_disabled_reason": "extra_usage_disabled",
         })
     }
+
     pub(super) fn session_state_frame(state: &str) -> Value {
         json!({
             "type": "system",
@@ -2157,6 +2174,7 @@ mod test_support {
             "state": state,
         })
     }
+
     pub(super) fn assistant_frame(id: &str, content: Value) -> Value {
         json!({
             "type": "assistant",
@@ -2165,6 +2183,7 @@ mod test_support {
             "message": { "id": id, "role": "assistant", "content": content },
         })
     }
+
     pub(super) fn result_frame(stop_reason: Option<&str>) -> Value {
         json!({
             "type": "result",
@@ -2180,6 +2199,7 @@ mod test_support {
             "modelUsage": { "claude-opus-5": { "contextWindow": 200_000 } },
         })
     }
+
     pub(super) fn options(model: &str) -> ClaudeTurnOptions {
         ClaudeTurnOptions {
             model: Some(model.to_string()),
@@ -2326,6 +2346,7 @@ mod test_support {
             }
         }
     }
+
     pub(super) async fn next_approval(
         events: &mut Receiver<ClaudeRuntimeEvent>,
     ) -> ApprovalRequest {
@@ -2341,6 +2362,7 @@ mod test_support {
             }
         }
     }
+
     pub(super) async fn next_diagnostic(events: &mut Receiver<ClaudeRuntimeEvent>) -> String {
         let deadline = tokio::time::Instant::now() + REPORT_TIMEOUT;
         loop {
@@ -2354,6 +2376,7 @@ mod test_support {
             }
         }
     }
+
     pub(super) fn kind_name(kind: &SessionEventKind) -> &'static str {
         match kind {
             SessionEventKind::ConversationStarted { .. } => "conversation started",
@@ -2675,6 +2698,7 @@ mod tests {
             unreachable!("asked for a status change");
         };
         assert_eq!(status, ThreadStatus::Idle, "the exit is terminal");
+
         let refused = client
             .start_turn(SESSION, "again", &[], &options("opus"))
             .await;
@@ -3123,6 +3147,7 @@ mod tests {
                 "a turn still running is not read again: the reading would still hold the message"
             );
         }
+
         runner.say(SESSION, stopped_result()).await;
         assert_eq!(next_retold(&mut events).await, story.id);
     }
@@ -3138,6 +3163,7 @@ mod tests {
             .await
             .expect("the message is sent");
         let late = sent_under(&runner, "also say pong").await;
+
         runner.hold_next_stop_answer(SESSION).await;
         let stopping = tokio::spawn({
             let client = client.clone();
@@ -3170,6 +3196,7 @@ mod tests {
             .steer_turn(SESSION, &story.id, "also say pong", &[])
             .await
             .expect("the message is sent");
+
         runner.hold_next_stop_answer(SESSION).await;
         let stopping = tokio::spawn({
             let client = client.clone();
@@ -3338,6 +3365,7 @@ mod tests {
             .open_conversation(SESSION, CWD, None, &options("opus"))
             .await
             .unwrap();
+
         let cold = ClaudeClient::with_runner_and_projects(
             client.inner.runner.clone(),
             transcript::projects_root(None),
@@ -3368,6 +3396,7 @@ mod tests {
                 .unwrap()
         );
         assert!(runner.spawned(SESSION).await.is_none());
+
         let path = transcript::locate(projects.path(), CWD, SESSION).unwrap();
         client
             .erase(SESSION, "/worktrees/new-owner", None)
@@ -3389,6 +3418,7 @@ mod tests {
         let (client, runner) = ClaudeClient::mock_writing_to(projects.path().to_path_buf());
         let before =
             std::fs::read(transcript::locate(projects.path(), CWD, SESSION).unwrap()).unwrap();
+
         let page = client
             .read_recorded_history(SESSION, CWD, None, None)
             .await
@@ -3396,6 +3426,7 @@ mod tests {
         assert_eq!(page.page.turns.len(), 1);
         assert!(!page.page.turns[0].items.is_empty());
         assert!(runner.spawned(SESSION).await.is_none());
+
         assert!(
             client
                 .read_recorded_history("missing", CWD, None, None)

@@ -223,6 +223,7 @@ async fn inspect_codex_installation_from_with_probe(
                     ));
                 }
             };
+
             let executable = executable_info(&path, Some(version.clone()));
             if !version_meets_minimum(&version) {
                 return Err(CodexReadiness::blocking(
@@ -234,6 +235,7 @@ async fn inspect_codex_installation_from_with_probe(
                     Some(executable),
                 ));
             }
+
             if let Err(error) = probe_required_app_server_commands(probe, &path).await {
                 let (state, reason_code) = match &error {
                     CapabilityProbeError::Unavailable(_) => (
@@ -823,6 +825,7 @@ mod tests {
     async fn reports_missing_when_no_supported_or_diagnostic_candidate_exists() {
         let temp = tempfile::tempdir().expect("temporary Codex fixture");
         let probe = ScriptedCodexProbe::supported("0.155.1");
+
         let readiness =
             inspect_codex_installation_from_with_probe(None, None, Some(temp.path()), &[], &probe)
                 .await

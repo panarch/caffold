@@ -27,6 +27,7 @@ import "#app/pages/(task-workspace)/components/(conversation)/conversation-statu
 import { taskStatusView } from "#app/pages/(task-workspace)/runtime-state.js";
 import { copy } from "./navigator.locale.js";
 import "../../components/server-mark.js";
+
 import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
@@ -43,6 +44,7 @@ export class CaffoldBotNavigator extends CaffoldElement {
     scopedStyle(actionIcon, ".icon"),
     styles,
   ];
+
   private current: ParsedRoute | null = null;
   private readonly list = new DrawnRef<HTMLElement>(this);
   @state() private accessor bots: ActiveBot[] | null = null;
@@ -67,6 +69,7 @@ export class CaffoldBotNavigator extends CaffoldElement {
     pointer: number;
     startY: number;
   } | null = null;
+
   private read = 0;
   private subscription: LiveSubscription | null = null;
   private live: WorkspaceLiveUpdates | null = null;
@@ -203,6 +206,7 @@ export class CaffoldBotNavigator extends CaffoldElement {
     const title = bot.title || message(copy.newBot);
     const current = id === this.current?.botId ? "page" : nothing;
     const name = html`<span class="title"><bdi>${title}</bdi></span>`;
+
     if (!this.reordering) {
       return html`<button
         ${this.hints.button({ id: `open:${id}`, label: title, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })}
@@ -210,6 +214,7 @@ export class CaffoldBotNavigator extends CaffoldElement {
         title=${title} @click=${() => this.open({ kind: "bots", botId: id })}
       >${name}<span class="indicators">${this.activity(bot)}</span></button>`;
     }
+
     const label = message(copy.move, { title: directionalValue(title) });
     return html`<div
       ${drawn(this.rows.of(id))}
@@ -345,6 +350,7 @@ export class CaffoldBotNavigator extends CaffoldElement {
       rows[index].botId === id
     )
       return;
+
     const before =
       rows.filter((item) => item.botId !== id)[index]?.botId ?? null;
     const origin = this.current;
@@ -377,6 +383,7 @@ declare global {
   interface HTMLElementEventMap {
     "caffold:bot-list-change": CustomEvent<ActiveBot[]>;
   }
+
   interface HTMLElementTagNameMap {
     "caffold-bot-navigator": CaffoldBotNavigator;
   }

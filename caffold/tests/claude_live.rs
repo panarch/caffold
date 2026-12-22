@@ -414,6 +414,7 @@ async fn a_prompt_is_accepted_under_the_name_the_transcript_will_use_before_clau
 
     task.wait_for(TurnState::Idle, Duration::from_secs(300))
         .await;
+
     // A replacement backend knows nothing it watched; what it shows is what
     // Claude wrote down, read back through Caffold's own transcript reader.
     backend.replace().await;
@@ -606,6 +607,7 @@ async fn a_question_nobody_answered_is_asked_again_after_the_backend_is_replaced
         detail["task"]["activeTurn"]["id"], asked_in,
         "and that turn is still running"
     );
+
     task.answer(&asked_again, "allow").await;
     // Answering has to reach the agent, or knowing about the question would not
     // be worth anything. The turn is not waited out: an agent granted one
@@ -790,6 +792,7 @@ async fn the_agent_saves_and_updates_a_note_from_existing_files() {
         backend.get(&route).await.unwrap()["content"],
         "the first note"
     );
+
     task.say(
         "Replace the Caffold Note 'Live file import' with the contents of two.txt. \
         Read the Note with read_note for its contentVersion, then call update_note_content \
@@ -926,6 +929,7 @@ async fn one_request_writes_a_file_after_moving_to_the_worktree() {
             INSTRUCTED_MODEL,
         )
         .await;
+
     let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
     loop {
         let detail = task.detail().await;
@@ -1009,6 +1013,7 @@ async fn a_command_allowed_always_runs_and_is_not_asked_about_again() {
     task.answer(&asked, "allowAlways").await;
     task.wait_for(TurnState::Idle, Duration::from_secs(120))
         .await;
+
     task.say("Run the exact same command once more, then reply done.")
         .await;
     task.wait_for(TurnState::Idle, Duration::from_secs(120))
@@ -1231,6 +1236,7 @@ async fn a_background_command_report_reaches_the_live_task_without_becoming_user
     let task = backend
         .start_task(&background_work(), INSTRUCTED_MODEL)
         .await;
+
     // Only the agent can start a background command, and a turn that lasted as
     // long as the command is one it waited out in the foreground instead,
     // leaving nothing running to report back. Asked again rather than failed:
@@ -1289,6 +1295,7 @@ async fn a_background_command_report_reaches_the_live_task_without_becoming_user
             );
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
+
         if started.elapsed() < COMMAND_RUNS {
             break;
         }
@@ -1301,6 +1308,7 @@ async fn a_background_command_report_reaches_the_live_task_without_becoming_user
         started = Instant::now();
         task.say(&background_work()).await;
     }
+
     // The result frame for the autonomous answer is a concrete signal to read
     // the transcript. No backend replacement and no synthetic turn is needed:
     // the marked transcript prompt names the background turn, and the Task
@@ -1342,6 +1350,7 @@ async fn a_background_command_report_reaches_the_live_task_without_becoming_user
         );
         tokio::time::sleep(Duration::from_millis(500)).await;
     };
+
     let turns = events
         .iter()
         .filter_map(|event| event["payload"]["turnId"].as_str())
@@ -1415,6 +1424,7 @@ async fn native_forks_persist_before_prompting_and_keep_the_parent_independent()
         .await;
     let original = source.detail().await;
     assert!(original["events"].to_string().contains("FORK_PARENT_729"));
+
     let created = backend
         .post(
             &format!("/api/tasks/{}/fork", source.thread_id()),
@@ -1433,6 +1443,7 @@ async fn native_forks_persist_before_prompting_and_keep_the_parent_independent()
             .to_string()
             .contains("FORK_PARENT_729")
     );
+
     let section = created["activeTopPlacement"]["section"]["id"]
         .as_str()
         .unwrap();
@@ -1455,6 +1466,7 @@ async fn native_forks_persist_before_prompting_and_keep_the_parent_independent()
         .as_str()
         .unwrap_or_else(|| panic!("external fork failed: {external}"))
         .to_string();
+
     let child = backend.task(&child_id);
     backend.replace().await;
     // Native lifecycle and history hydration have separate owners. An idle
@@ -1479,6 +1491,7 @@ async fn native_forks_persist_before_prompting_and_keep_the_parent_independent()
         restored["events"].to_string().contains("FORK_PARENT_729"),
         "persisted fork history: {restored}"
     );
+
     child
         .say("Reply with FORK_CHILD_729. Do not use tools.")
         .await;
@@ -1495,6 +1508,7 @@ async fn native_forks_persist_before_prompting_and_keep_the_parent_independent()
             .to_string()
             .contains("FORK_CHILD_729")
     );
+
     for id in [&child_id, &external_id] {
         backend
             .post(&format!("/api/tasks/{id}/archive"), json!({}))
@@ -1508,6 +1522,7 @@ async fn native_forks_persist_before_prompting_and_keep_the_parent_independent()
             .to_string()
             .contains("FORK_PARENT_729")
     );
+
     backend
         .post(
             &format!("/api/tasks/{}/archive", source.thread_id()),

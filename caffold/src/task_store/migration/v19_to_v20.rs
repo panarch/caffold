@@ -97,6 +97,7 @@ mod tests {
             glue.execute("INSERT INTO managed_bots (bot_id, position) VALUES ('missing', 1)")
                 .is_err()
         );
+
         glue.execute("INSERT INTO managed_bots VALUES ('bot', 'conversation', 0)")
             .unwrap();
         let original = glue.execute("SELECT * FROM managed_bots").unwrap();

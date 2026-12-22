@@ -77,6 +77,7 @@ export {
 
 export const KEYBOARD_SESSION_DISMISS_EVENT =
   "caffold:keyboard-session-dismiss";
+
 // What changes in a Scroll surface's owner the mode looks at again.
 const SCROLL_MUTATIONS: MutationObserverInit = {
   attributes: true,
@@ -84,6 +85,7 @@ const SCROLL_MUTATIONS: MutationObserverInit = {
   characterData: true,
   subtree: true,
 };
+
 const KEYBOARD_SESSION_DISMISSAL_REASONS = new Set([
   "escape",
   "no-match",
@@ -186,6 +188,7 @@ export class KeyboardNavigationController {
   private readonly openTaskSwitcher: () => boolean;
   private readonly keyCombinations: Record<string, () => boolean>;
   private readonly readSettings: () => { actionHintsEnabled?: boolean };
+
   private compositionActive = false;
   private compositionOwner: EventTarget | null = null;
   private storedNode: KeyboardNavigationNode | null = null;
@@ -195,8 +198,10 @@ export class KeyboardNavigationController {
   private selectionSession: SelectionSession | null = null;
   private activeSession: ActiveSession | null = null;
   private shortcutSession: ShortcutSession | null = null;
+
   private readonly boundKeydown = (event: KeyboardEvent) =>
     this.handleKeydown(event);
+
   private readonly boundCompositionStart = (event: Event) => {
     this.compositionActive = true;
     this.compositionOwner = originalTarget(event);
@@ -207,12 +212,15 @@ export class KeyboardNavigationController {
       this.cancelScroll("composition");
     }
   };
+
   private readonly boundCompositionEnd = () => this.clearComposition();
+
   private readonly boundFocusOut = (event: Event) => {
     if (originalTarget(event) === this.compositionOwner) {
       this.clearComposition();
     }
   };
+
   private readonly boundSettingsChange = (
     event: CustomEvent<SettingsChangeDetail>,
   ) => {
@@ -222,6 +230,7 @@ export class KeyboardNavigationController {
       this.closeShortcutHelp("setting-disabled");
     }
   };
+
   private readonly boundSurfaceSelect = (
     event: CustomEvent<ScrollSurfaceSelectDetail>,
   ) => {
@@ -231,6 +240,7 @@ export class KeyboardNavigationController {
     event.stopPropagation();
     this.selectSurface(event.detail?.code);
   };
+
   private readonly boundSurfaceCancel = (
     event: CustomEvent<ScrollSurfaceCancelDetail>,
   ) => {
@@ -249,6 +259,7 @@ export class KeyboardNavigationController {
     }
     this.cancelSelection(detail?.reason ?? "selector");
   };
+
   private readonly boundShortcutClose = (
     event: CustomEvent<KeyboardShortcutCloseDetail>,
   ) => {
@@ -398,6 +409,7 @@ export class KeyboardNavigationController {
       this.handleActiveKeydown(event);
       return;
     }
+
     const combination = keyCombinationAction(event, {
       compositionActive: this.compositionActive,
     });
@@ -423,6 +435,7 @@ export class KeyboardNavigationController {
       }
       return;
     }
+
     if (this.readSettings().actionHintsEnabled === false) {
       return;
     }
@@ -448,6 +461,7 @@ export class KeyboardNavigationController {
       });
       return;
     }
+
     const key = normalizeActionHintKey(event, {
       compositionActive: this.compositionActive,
     });
@@ -495,6 +509,7 @@ export class KeyboardNavigationController {
     ) {
       return false;
     }
+
     event.preventDefault();
     event.stopPropagation();
     const context = this.resolveInteractionContext({
@@ -531,6 +546,7 @@ export class KeyboardNavigationController {
     if (this.handleShortcutHelpEntry(event)) {
       return;
     }
+
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -543,6 +559,7 @@ export class KeyboardNavigationController {
       this.applySelectionInput("Backspace");
       return;
     }
+
     const key = normalizeActionHintKey(event);
     if (!key) {
       if (`${event.key ?? ""}`.length === 1) {
@@ -574,6 +591,7 @@ export class KeyboardNavigationController {
       this.cancelActive("escape");
       return;
     }
+
     const key = normalizeActionHintKey(event, {
       compositionActive: this.compositionActive,
       allowRepeat: true,
@@ -593,6 +611,7 @@ export class KeyboardNavigationController {
       this.reselectScroll();
       return;
     }
+
     if (!Object.hasOwn(SCROLL_COMMAND, key)) {
       return;
     }
@@ -662,6 +681,7 @@ export class KeyboardNavigationController {
     ) {
       return false;
     }
+
     const restoreTarget = this.shortcutHelpOpener();
     if (
       this.storedNode &&
@@ -669,6 +689,7 @@ export class KeyboardNavigationController {
     ) {
       return false;
     }
+
     this.shortcutSession = {
       opener: restoreTarget,
       coveredModals: openModalDialogs(),
@@ -831,6 +852,7 @@ export class KeyboardNavigationController {
       this.applyTransition(KEYBOARD_NAVIGATION_EVENT.ENTRY_REJECTED);
       return false;
     }
+
     if (snapshot.surfaces.length === 1) {
       if (!this.applyTransition(KEYBOARD_NAVIGATION_EVENT.SCROLL_STARTED)) {
         return false;
@@ -841,6 +863,7 @@ export class KeyboardNavigationController {
       }
       return true;
     }
+
     if (snapshot.context.kind === "popover") {
       this.applyTransition(KEYBOARD_NAVIGATION_EVENT.ENTRY_REJECTED);
       return false;
@@ -862,6 +885,7 @@ export class KeyboardNavigationController {
       this.cancelActive("binding-invalidated");
       return false;
     }
+
     const context = this.resolveInteractionContext();
     const snapshot = context && this.captureScrollSnapshot(context);
     if (
@@ -940,6 +964,7 @@ export class KeyboardNavigationController {
       this.cancelSelection("selection-invalidated");
       return false;
     }
+
     detachSignals(session);
     this.selectionSession = null;
     session.selector.close();
@@ -1135,6 +1160,7 @@ export class KeyboardNavigationController {
         ) &&
         !ownedHintDialog?.ownsModal(modal),
     );
+
     const popovers = keyboardPopovers(this.workspace);
     if (popovers.length) {
       if (popovers.length !== 1) {
@@ -1159,6 +1185,7 @@ export class KeyboardNavigationController {
       const context = contexts.find((candidate) => candidate.root === modal);
       return context?.kind === "modal" ? context : null;
     }
+
     const workspaceContexts = contexts.filter(
       (context) => context.kind === "workspace",
     );
@@ -1216,6 +1243,7 @@ export class KeyboardNavigationController {
     ) {
       return null;
     }
+
     const scrollContext: ScrollContext = {
       id: context.id,
       kind: context.kind,
@@ -1231,6 +1259,7 @@ export class KeyboardNavigationController {
     if (!contextRect) {
       return null;
     }
+
     const visible = scope.surfaces.flatMap((surface) => {
       const availableAxes = scrollSurfaceAvailableAxes(surface, context.root);
       if (!availableAxes?.length) {
@@ -1246,6 +1275,7 @@ export class KeyboardNavigationController {
       );
       return visibleRect ? [{ ...surface, availableAxes, visibleRect }] : [];
     });
+
     let surfaces: CodedScrollSurface[];
     try {
       surfaces = allocateScrollSurfaceCodes(
@@ -1271,6 +1301,7 @@ export class KeyboardNavigationController {
     if (!current || !sameScrollSelectionSnapshot(session, current)) {
       return false;
     }
+
     const changed = [];
     for (const [index, surface] of session.surfaces.entries()) {
       const label = current.surfaces[index]?.label;
@@ -1307,6 +1338,7 @@ export class KeyboardNavigationController {
     if (!current || !sameActiveScrollBinding(session, current)) {
       return false;
     }
+
     const labelChanged = current.label !== session.label;
     const geometryChanged =
       !rectsEqual(current.visibleRect, session.visibleRect) ||
@@ -1346,6 +1378,7 @@ export class KeyboardNavigationController {
       root.addEventListener("scroll", listener, { passive: true });
       session.cleanup.push(() => root.removeEventListener("scroll", listener));
     }
+
     this.attachViewportSignals(session, () => {
       if (
         this.selectionSession === session &&
@@ -1354,6 +1387,7 @@ export class KeyboardNavigationController {
         this.cancelSelection("viewport");
       }
     });
+
     if (typeof MutationObserver === "function") {
       session.mutationObserver = new MutationObserver(() =>
         this.queueSelectionRevalidation(session, { afterDraw: true }),
@@ -1366,6 +1400,7 @@ export class KeyboardNavigationController {
         ),
       );
     }
+
     if (typeof ResizeObserver === "function") {
       session.resizeObserver = new ResizeObserver(() =>
         this.queueSelectionRevalidation(session),
@@ -1374,6 +1409,7 @@ export class KeyboardNavigationController {
         session.resizeObserver.observe(element);
       }
     }
+
     this.attachOwnershipSignals(session, (signal) => {
       if (
         signal?.opening ||
@@ -1401,6 +1437,7 @@ export class KeyboardNavigationController {
       root.addEventListener("scroll", listener, { passive: true });
       session.cleanup.push(() => root.removeEventListener("scroll", listener));
     }
+
     this.attachViewportSignals(session, () => {
       if (
         this.activeSession === session &&
@@ -1409,6 +1446,7 @@ export class KeyboardNavigationController {
         this.cancelActive("viewport");
       }
     });
+
     if (typeof MutationObserver === "function") {
       session.mutationObserver = new MutationObserver(() =>
         this.queueActiveRevalidation(session, { afterDraw: true }),
@@ -1421,6 +1459,7 @@ export class KeyboardNavigationController {
         ),
       );
     }
+
     if (typeof ResizeObserver === "function") {
       session.resizeObserver = new ResizeObserver(() =>
         this.queueActiveRevalidation(session),
@@ -1429,6 +1468,7 @@ export class KeyboardNavigationController {
         session.resizeObserver.observe(element);
       }
     }
+
     const root = session.context.root;
     if (session.context.kind === "modal") {
       const close = () => this.cancelActive("context-closed");
@@ -1445,6 +1485,7 @@ export class KeyboardNavigationController {
         root.removeEventListener("beforetoggle", close),
       );
     }
+
     this.attachOwnershipSignals(session, (signal) => {
       if (
         signal?.opening ||
@@ -1462,6 +1503,7 @@ export class KeyboardNavigationController {
       window.removeEventListener("resize", listener);
       window.removeEventListener("scroll", listener);
     });
+
     const visual = window.visualViewport;
     if (visual) {
       visual.addEventListener("resize", listener, { passive: true });
@@ -1482,11 +1524,13 @@ export class KeyboardNavigationController {
         ? new MutationObserver(() => revalidate())
         : null;
     session.ownershipObserver = observer;
+
     const handleBeforeToggle = (event: Event) => {
       if ((event as ToggleEvent).newState === "open") {
         revalidate({ opening: true, owner: event.target });
       }
     };
+
     session.cleanup.push(
       eachDocumentTree((tree) => {
         observer?.observe(tree, {
@@ -1736,6 +1780,7 @@ function queueRevalidation(
     });
     return;
   }
+
   if (session.revalidationQueued) {
     return;
   }

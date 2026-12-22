@@ -32,6 +32,7 @@ export class TerminalConnection {
       terminalSocketUrl(subject, { mode, tab: browserTab(), ...size }),
     );
     this.socket.binaryType = "arraybuffer";
+
     this.socket.addEventListener("message", (event) => {
       if (this.finished) {
         return;
@@ -46,6 +47,7 @@ export class TerminalConnection {
       }
       onMessage(type);
     });
+
     this.socket.addEventListener("close", () => {
       if (!this.finished) {
         this.finished = true;

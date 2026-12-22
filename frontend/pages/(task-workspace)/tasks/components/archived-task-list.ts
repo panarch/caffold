@@ -114,6 +114,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
   private revealed = false;
   private transportState: TaskTransportState = TASK_TRANSPORT_STATE.IDLE;
   private taskOperations = taskStoreOperationsPresentation(null);
+
   private readonly restoring = new Set<string>();
   private readonly restoreErrors = new Map<string, Error>();
   private readonly deletions = new Map<string, "queued" | "deleting">();
@@ -282,6 +283,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
     if (this.loadPromise) {
       return await this.loadPromise;
     }
+
     const request = this.performLoad();
     this.loadPromise = request;
     try {
@@ -356,6 +358,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
         (group) => this.groupTemplate(group),
       )}</ol>`;
     }
+
     return html`
       <header class="task-list-section-header">
         <h2>${message(copy.archived)}</h2>
@@ -411,6 +414,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
     const deleteLabel = message(copy.deleteLoadedArchivedTasksInGroupName, {
       groupName,
     });
+
     return html`<li
       class="task-repository-group"
       data-task-repository-key=${group.key}
@@ -453,6 +457,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
     const disabled = !this.canChange(taskId);
     const restoreError = this.restoreErrors.get(taskId);
     const deleteError = this.deleteErrors.get(taskId);
+
     const restoreLabel = restoring
       ? message(copy.restoringTitle, { title: directionalValue(task.title) })
       : restoreError
@@ -470,6 +475,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
     const unavailable = message(
       copy.conversationUnavailableRestoreNotAvailable,
     );
+
     const restore =
       task.conversationAvailable !== false
         ? html`<button
@@ -505,6 +511,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
             unavailable,
             "task-archived-unavailable-icon",
           )}</span>`;
+
     const failure = deleteError ?? restoreError;
     return html`<li
       class="task-archived-row"
@@ -689,6 +696,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
     ) {
       return null;
     }
+
     const requestId = ++this.requestId;
     this.removedDuringRead.clear();
     this.loadingMore = true;

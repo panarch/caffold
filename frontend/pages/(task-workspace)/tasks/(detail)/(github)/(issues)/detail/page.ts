@@ -61,6 +61,7 @@ export class CaffoldGithubIssueDetailPage extends CaffoldElement {
         </section>
       `;
     }
+
     if (state.status !== "ready") {
       const header = html`
         <header>
@@ -72,6 +73,7 @@ export class CaffoldGithubIssueDetailPage extends CaffoldElement {
       const loadingLabel = message(copy.loadingIssueNumber, {
         number: state.number,
       });
+
       return state.status === "loading"
         ? html`
             <section
@@ -91,6 +93,7 @@ export class CaffoldGithubIssueDetailPage extends CaffoldElement {
             </section>
           `;
     }
+
     const issue = state.payload.issue;
     const bodyHtml = issue.bodyHtml?.trim();
     return html`

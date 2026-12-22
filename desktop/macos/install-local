@@ -291,6 +291,7 @@ rollback_on_error() {
     mv -- "${TARGET_APP}" "${failed_app}"
     echo "Failed app moved to ${failed_app} during recovery." >&2
   fi
+
   if [[ "${backup_created}" == true ]]; then
     if [[ ! -d "${backup_app}" || -L "${backup_app}" ]]; then
       echo "Backup unavailable at ${backup_app}. Check the recovery files." >&2
@@ -368,12 +369,14 @@ if [[ -L "${TARGET_APP}" || -L "${BACKUP_ROOT}" || -L "${FAILURE_ROOT}" ||
   echo "Expected a real app and backup directories." >&2
   exit 1
 fi
+
 if ! mkdir "${lock}"; then
   echo "Check for another installation before removing ${lock}." >&2
   exit 1
 fi
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
+
 work="$(mktemp -d "${TARGET_DIR}/.Caffold-install.XXXXXX")"
 STAGING_APP="${work}/Caffold Server.app"
 if [[ "${SKIP_BUILD}" == false ]]; then
@@ -383,6 +386,7 @@ if [[ "${SKIP_BUILD}" == false ]]; then
     SOURCE_APP="${work}/build/Caffold Server.app"
   fi
 fi
+
 validate_app "${SOURCE_APP}"
 if [[ "${SOURCE_APP}" -ef "${TARGET_APP}" || -L "${SOURCE_APP}" ]]; then
   echo "Source and installation target must be distinct, real apps." >&2

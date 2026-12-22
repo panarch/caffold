@@ -14,17 +14,20 @@ function eventTarget() {
       current.push(listener);
       listeners.set(type, current);
     },
+
     removeEventListener(type, listener) {
       listeners.set(
         type,
         (listeners.get(type) ?? []).filter((candidate) => candidate !== listener),
       );
     },
+
     dispatch(type, event = {}) {
       for (const listener of listeners.get(type) ?? []) {
         listener(event);
       }
     },
+
     listenerCount(type) {
       return (listeners.get(type) ?? []).length;
     },

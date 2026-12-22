@@ -12,6 +12,7 @@ use std::{
 };
 
 use futures_util::{SinkExt, StreamExt, stream::SplitSink, stream::SplitStream};
+
 mod clarification;
 mod client;
 mod contract;
@@ -510,6 +511,7 @@ impl CodexThreadClient {
             child,
             stderr,
         } = proxy;
+
         let (writer, reader) = socket.split();
         let (events, _) = broadcast::channel(256);
         let client = Self {
@@ -714,6 +716,7 @@ impl CodexThreadClient {
                     "Codex app-server did not confirm Caffold MCP session promotion.".to_string(),
                 )
             })?;
+
         let mut stale = self.stale_caffold_tools.lock().await;
         if ready["_meta"][STALE_TOOLS] == true {
             stale.insert(thread_id.to_owned());
@@ -730,6 +733,7 @@ impl CodexThreadClient {
         if !self.stale_caffold_tools.lock().await.contains(thread_id) {
             return Ok(ToolRefresh::KeepSubscription);
         }
+
         // A different app-server client can have started work since our
         // last notification. Never detach while a request awaits our reply.
         let thread = self.read_thread(thread_id).await?;
@@ -980,6 +984,7 @@ impl CodexThreadClient {
             .as_ref()
             .zip(pending_binding.as_deref())
             .map(|(bindings, token)| bindings.thread_config(token));
+
         let request = self
             .request_typed(
                 THREAD_START,
@@ -1005,6 +1010,7 @@ impl CodexThreadClient {
                 return Err(error);
             }
         };
+
         let thread_id = typed.thread.id.clone();
         if let Some((bindings, token)) = self.mcp.as_ref().zip(pending_binding.as_deref()) {
             if let Err(message) = bindings.bind_pending(token, &thread_id).await {
@@ -1038,6 +1044,7 @@ impl CodexThreadClient {
                 return Err(CodexThreadError::Protocol(message));
             }
         }
+
         let permission_mode = if typed.extra.contains_key("approvalPolicy")
             || typed.extra.contains_key("approvalsReviewer")
             || typed.extra.contains_key("activePermissionProfile")
@@ -1157,6 +1164,7 @@ impl CodexThreadClient {
             .as_ref()
             .zip(pending_binding.as_deref())
             .map(|(bindings, token)| bindings.thread_config(token));
+
         let request = self
             .request_typed(
                 THREAD_FORK,
@@ -1171,6 +1179,7 @@ impl CodexThreadClient {
                 return Err(error);
             }
         };
+
         let thread_id = typed.thread.id.clone();
         let trimmed_thread_id = thread_id.trim();
         let reported_source = typed.thread.extra.get("forkedFromId");
@@ -1301,6 +1310,7 @@ impl CodexThreadClient {
                 "Codex must confirm the same idle thread before its folder can be changed.".into(),
             ));
         }
+
         // Resume overrides do not change an already loaded thread. Update its
         // effective settings explicitly, then read those settings back. The
         // nested thread may still carry the previous persisted metadata here.
@@ -1344,6 +1354,7 @@ impl CodexThreadClient {
             }
             None => None,
         };
+
         let request = self
             .request_typed::<ThreadResumeResponse, _>(THREAD_RESUME, {
                 let mut params = thread_resume_params_with_config(
@@ -1374,6 +1385,7 @@ impl CodexThreadClient {
                 }
                 Ok(response)
             });
+
         match (request, reattachment) {
             (Ok(response), Some((bindings, token, _))) => {
                 bindings
@@ -1711,6 +1723,7 @@ impl CodexThreadClient {
                 .lock()
                 .await
                 .push((method.to_string(), params.clone()));
+
             let response = {
                 let mut responses = mock.responses.lock().await;
                 let index = responses
@@ -1731,6 +1744,7 @@ impl CodexThreadClient {
                     .remove(index)
                     .expect("matching mock response index remains valid")
             };
+
             if let Some(gate) = response.gate {
                 gate.await.map_err(|_| {
                     CodexThreadError::Protocol("mock response gate was cancelled".into())
@@ -2085,6 +2099,7 @@ mod tests {
             assert_eq!(requests[1].1["archived"], true);
             assert_eq!(requests[2].1["cursor"], "next");
         }
+
         let client = CodexThreadClient::mock(vec![
             MockCodexResponse::error(
                 THREAD_ARCHIVE,
@@ -2349,12 +2364,14 @@ mod tests {
             .into_iter()
             .find(|thread| thread.id == thread_id);
         let list_elapsed = list_started.elapsed();
+
         let loaded_started = Instant::now();
         let loaded = client
             .list_loaded_threads(None, 100)
             .await
             .expect("list loaded Codex tasks");
         let loaded_elapsed = loaded_started.elapsed();
+
         let resume_started = Instant::now();
         let resumed = client
             .resume_thread_with_page(&thread_id, true, NORMAL_SERVICE_TIER_ID)
@@ -2703,6 +2720,7 @@ mod tests {
         let mut partial = valid.clone();
         partial["initialTurnsPage"]["data"] =
             json!([{"id":"turn", "status":"completed", "items":[], "itemsView":"summary"}]);
+
         for response in [different, missing, partial] {
             let client =
                 CodexThreadClient::mock(vec![MockCodexResponse::ok(THREAD_RESUME, response)]);
@@ -2711,6 +2729,7 @@ mod tests {
                 Err(CodexThreadError::Protocol(_))
             ));
         }
+
         let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(THREAD_RESUME, valid)]);
         assert!(
             client
@@ -2750,6 +2769,7 @@ mod tests {
         )
         .await
         .unwrap();
+
         let mut cleanup = client.clone();
         let mut created = None;
         let result: Result<(), CodexThreadError> = async {
@@ -2762,11 +2782,13 @@ mod tests {
                 .initialize_created_thread(&id, "Empty restart test", NORMAL_SPEED)
                 .await?;
             assert!(initialized.initial_turns_page.unwrap().data.is_empty());
+
             client.unsubscribe_thread(&id).await?;
             let resumed = client
                 .resume_thread_with_page(&id, false, "default")
                 .await?;
             assert_eq!(resumed.thread.id, id);
+
             client.shutdown().await;
             server
                 .restart()
@@ -2786,6 +2808,7 @@ mod tests {
             assert_eq!(resumed.thread.id, id);
             assert_eq!(resumed.thread.status, ThreadStatus::Idle);
             assert!(resumed.initial_turns_page.unwrap().data.is_empty());
+
             // Inspect only the provider-owned rollout of this test-created
             // thread. A readable empty page alone cannot prove that the first
             // turn's developer guidance survived the restart.
@@ -2814,6 +2837,7 @@ mod tests {
             Ok(())
         }
         .await;
+
         let deleted = match created {
             Some(id) => cleanup.delete_thread(&id).await,
             None => Ok(()),

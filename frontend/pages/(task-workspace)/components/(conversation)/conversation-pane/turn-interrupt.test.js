@@ -5,19 +5,23 @@ import { TurnInterrupt } from "./turn-interrupt.js";
 test("only the open working Task can start Stop and only its request can finish it", () => {
   const stop = new TurnInterrupt();
   const task = { taskId: "a", threadStatus: { type: "active" }, activeTurn: { id: "one" } };
+
   assert.equal(stop.start("", task), null);
   assert.equal(stop.start("a", null), null);
   assert.equal(stop.start("b", task), null);
   assert.equal(stop.start("a", { ...task, threadStatus: { type: "idle" } }), null);
+
   const request = stop.start("a", task);
   assert.equal(request.taskId, "a");
   assert.equal(stop.loading, true);
   assert.equal(stop.start("a", task), null);
+
   stop.observe(null);
   stop.observe({ taskId: "b", threadStatus: { type: "idle" } });
   stop.observe({ taskId: "a", threadStatus: { type: "notLoaded" } });
   stop.observe(task);
   assert.equal(stop.loading, true);
+
   assert.equal(stop.finish(request), "current");
   assert.equal(stop.loading, false);
   assert.equal(stop.finish(request, new Error("Late")), null);
@@ -31,6 +35,7 @@ test("working without a turn ID keeps Stop pending and a failure available for r
   stop.observe(work);
   assert.equal(stop.loading, true);
   assert.equal(stop.start("a", work), null);
+
   const error = new Error("Agent is busy");
   assert.equal(stop.finish(first, error), "current");
   stop.observe(work);
@@ -49,9 +54,11 @@ test("an ended turn can still return prompts while the next turn's Stop is pendi
   const stop = new TurnInterrupt();
   const task = { taskId: "a", threadStatus: { type: "active" }, activeTurn: { id: "one" } };
   const first = stop.start("a", task);
+
   const nextTurn = { ...task, activeTurn: { id: "two" } };
   stop.observe(nextTurn);
   assert.equal(stop.loading, false);
+
   const next = stop.start("a", nextTurn);
   assert.equal(stop.finish(first), "superseded");
   assert.equal(stop.finish(first), null);
@@ -89,12 +96,14 @@ test("leaving retires all replies, even when the same Task opens again", () => {
   const nextTurn = { ...task, activeTurn: { id: "two" } };
   stop.observe(nextTurn);
   const second = stop.start("a", nextTurn);
+
   stop.leave();
   assert.equal(stop.loading, false);
   const reopened = stop.start("a", nextTurn);
   assert.equal(stop.finish(first), null);
   assert.equal(stop.finish(second, new Error("Previous visit")), null);
   assert.equal(stop.loading, true);
+
   const failure = new Error("Cannot stop this work");
   assert.equal(stop.finish(reopened, failure), "current");
   assert.equal(stop.error, failure);

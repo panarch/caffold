@@ -118,6 +118,7 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
   private documents: Record<NoteSide, CaffoldNoteDocument> | null = null;
   private readonly primaryDocument = new DrawnRef<CaffoldNoteDocument>(this);
   private readonly secondaryDocument = new DrawnRef<CaffoldNoteDocument>(this);
+
   private readonly navigatorIntent = (
     event: CustomEvent<NotesNavigatorIntent>,
   ) => {
@@ -160,6 +161,7 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
     };
     const secondaryHidden =
       !this.secondaryNoteId || this.selection.picker === "secondary";
+
     return html`
       <caffold-note-document
         ${drawn(this.primaryDocument)}
@@ -190,6 +192,7 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
     if (navigator) {
       navigator.snapshot = this.navigatorSnapshot();
     }
+
     const documents = this.documents;
     if (documents && navigator && this.primarySlot && this.navigatorHome) {
       const split = this.selection.split;
@@ -203,6 +206,7 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
         rightPicker ? documents.secondary : this.primarySlot,
       );
     }
+
     this.publishPresentation();
   }
 
@@ -245,6 +249,7 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
       noteId !== this.noteId || secondaryNoteId !== this.secondaryNoteId;
     const previousPicker = this.selection.picker;
     const wasSplit = this.selection.split;
+
     if (noteId !== this.noteId) {
       this.noteId = noteId;
       this.cancelNoteRead();
@@ -255,6 +260,7 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
         void this.loadNote(noteId);
       }
     }
+
     if (secondaryNoteId !== this.secondaryNoteId) {
       this.secondaryNoteId = secondaryNoteId;
       this.cancelNoteRead("secondary");
@@ -267,6 +273,7 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
         void this.loadNote(secondaryNoteId, "secondary");
       }
     }
+
     if (changed) {
       this.selection.transition("route", { paired: Boolean(secondaryNoteId) });
       this.requestUpdate();
@@ -276,6 +283,7 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
       this.requestUpdate();
     }
     this.performUpdate();
+
     if (
       changed &&
       this.active &&
@@ -421,6 +429,7 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
     if (detail?.type !== "open-note" || !detail.noteId) {
       return;
     }
+
     const picker = this.selection.picker;
     if (picker) {
       const other = picker === "primary" ? this.secondaryNoteId : this.noteId;
@@ -513,6 +522,7 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
     window.clearTimeout(previousRead?.loadingTimer ?? undefined);
     const generation = (previousRead?.generation ?? 0) + 1;
     const controller = new AbortController();
+
     const listing = this.levels.get(directoryId)?.listing ?? null;
     const loadingTimer = listing
       ? null
@@ -531,6 +541,7 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
       listing,
       message: "",
     });
+
     let next: NotesLevelRead | null;
     try {
       const level = await getNotes(directoryId, controller.signal);
@@ -557,6 +568,7 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
               },
             };
     }
+
     if (this.levelReads.get(directoryId)?.generation !== generation) {
       return;
     }
@@ -576,11 +588,13 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
     this[readKey].controller?.abort();
     const controller = new AbortController();
     this[readKey] = { generation, controller };
+
     const previous =
       this[stateKey].note?.id === noteId ? this[stateKey].note : null;
     if (!previous) {
       this[stateKey] = { state: "loading", note: null, message: "" };
     }
+
     let next: NoteRead;
     try {
       next = {
@@ -603,11 +617,13 @@ export class CaffoldNotesWorkspace extends CaffoldElement {
               },
             };
     }
+
     if (this[readKey].generation !== generation) {
       return;
     }
     this[readKey] = { generation, controller: null };
     this[stateKey] = next;
+
     for (const directory of next.note?.location ?? []) {
       if (!this.levels.has(directory.id)) {
         void this.loadLevel(directory.id);

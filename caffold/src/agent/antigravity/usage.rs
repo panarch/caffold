@@ -32,20 +32,24 @@ struct Report {
     num_turns: u64,
     command: NativeCommand,
 }
+
 #[derive(Deserialize)]
 struct NativeCommand {
     name: String,
     data: Quota,
 }
+
 #[derive(Deserialize)]
 struct Quota {
     groups: Vec<Group>,
 }
+
 #[derive(Deserialize)]
 struct Group {
     name: String,
     buckets: Vec<Bucket>,
 }
+
 #[derive(Deserialize)]
 struct Bucket {
     window: String,
@@ -91,6 +95,7 @@ impl UsageStatus {
                 "native usage was not a successful model-free command",
             ));
         }
+
         let mut windows = Vec::new();
         for group in report.command.data.groups {
             if group.name.is_empty() {
@@ -108,6 +113,7 @@ impl UsageStatus {
                 if !(0.0..=1.0).contains(&remaining_fraction) {
                     return Err(invalid("native quota remaining fraction is invalid"));
                 }
+
                 let resets_at = match bucket.reset_time {
                     Some(time) => Some(
                         DateTime::parse_from_rfc3339(&time)
@@ -129,6 +135,7 @@ impl UsageStatus {
                 });
             }
         }
+
         if windows.is_empty() {
             return Err(invalid("Antigravity did not report quota windows"));
         }

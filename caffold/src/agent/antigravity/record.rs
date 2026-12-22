@@ -140,6 +140,7 @@ impl Records {
             .map_err(|_| invalid("native record access lock failed"))?;
         let path = self.path(session)?;
         validate_files(&path)?;
+
         let mut connection = Connection::open_with_flags(
             &path,
             OpenFlags::SQLITE_OPEN_READ_ONLY
@@ -153,6 +154,7 @@ impl Records {
         connection
             .pragma_update(None, "query_only", true)
             .map_err(sql_error)?;
+
         let tx = connection.transaction().map_err(sql_error)?;
         let (trajectory, cascade) = read_identity(&tx)?;
         if cascade != session {
@@ -174,9 +176,11 @@ impl Records {
         {
             return Err(invalid("history cursor belongs to another trajectory"));
         }
+
         let mut budget = MAX_READ_BYTES;
         let (executions, usage, created, updated) = read_metadata(tx, &mut budget)?;
         let terminal = read_executors(tx, &mut budget)?;
+
         let end = match cursor.as_ref() {
             Some(cursor) => executions
                 .iter()
@@ -191,6 +195,7 @@ impl Records {
         };
         let start = end.saturating_sub(limit.clamp(1, 100));
         let selected = &executions[start..end];
+
         let indices = selected
             .iter()
             .flat_map(|execution| execution.rows.iter().map(|row| row.idx))
@@ -210,6 +215,7 @@ impl Records {
                 payloads.insert(idx, step);
             }
         }
+
         let mut turns = Vec::new();
         for execution in selected {
             let mut steps = Vec::with_capacity(execution.rows.len());
@@ -252,6 +258,7 @@ impl Records {
                 terminal.get(&execution.id),
             )?);
         }
+
         let preview = turns
             .last()
             .and_then(|turn| {
@@ -269,6 +276,7 @@ impl Records {
             }
             .encode()
         });
+
         let mut stmt = tx
             .prepare("SELECT length(data),data FROM trajectory_metadata_blob WHERE id='main'")
             .map_err(sql_error)?;
@@ -285,6 +293,7 @@ impl Records {
             })
             .transpose()?
             .and_then(|metadata| translate::timestamp_ms(metadata.created_at.as_ref()));
+
         let total_usage = usage
             .values()
             .try_fold(translate::empty_usage(), translate::add_usage)?;
@@ -433,6 +442,7 @@ fn read_metadata(
         }
         let metadata = StepMetadata::decode(bounded_blob(row, 4, 5, budget)?.as_slice())
             .map_err(|error| invalid(&format!("invalid step metadata {idx}: {error}")))?;
+
         let observed = translate::timestamp_ms(metadata.created_at.as_ref());
         created = match (created, observed) {
             (Some(a), Some(b)) => Some(a.min(b)),
@@ -450,12 +460,14 @@ fn read_metadata(
         {
             updated = Some(updated.unwrap_or(0).max(at));
         }
+
         if metadata.execution_id.is_empty() {
             if kind == 14 || kind == 15 {
                 return Err(invalid("native message has no execution identity"));
             }
             continue;
         }
+
         let execution_id = metadata.execution_id.clone();
         if let Some(model_usage) = &metadata.model_usage {
             let count = translate::token_count(model_usage)?;
@@ -464,6 +476,7 @@ fn read_metadata(
                 .unwrap_or_else(translate::empty_usage);
             usage.insert(execution_id.clone(), translate::add_usage(old, &count)?);
         }
+
         let position = *positions.entry(execution_id.clone()).or_insert_with(|| {
             let at = executions.len();
             executions.push(Execution {
@@ -573,6 +586,7 @@ impl Cursor {
             first_idx,
         })
     }
+
     fn encode(&self) -> String {
         format!("native:{}:{}", self.trajectory, self.first_idx)
     }
@@ -581,6 +595,7 @@ impl Cursor {
 fn invalid(message: &str) -> AntigravityError {
     AntigravityError::Record(message.to_string())
 }
+
 fn sql_error(error: rusqlite::Error) -> AntigravityError {
     invalid(&error.to_string())
 }
@@ -600,11 +615,13 @@ pub(super) mod fixture {
         pub(in crate::agent::antigravity) executors: Vec<FixtureExecutor>,
         trajectory_metadata: String,
     }
+
     #[derive(Deserialize)]
     pub(in crate::agent::antigravity) struct Identity {
         pub(in crate::agent::antigravity) trajectory: String,
         pub(in crate::agent::antigravity) cascade: String,
     }
+
     #[derive(Deserialize)]
     pub(in crate::agent::antigravity) struct FixtureRow {
         idx: i64,
@@ -614,6 +631,7 @@ pub(super) mod fixture {
         pub(in crate::agent::antigravity) metadata: String,
         pub(in crate::agent::antigravity) payload: String,
     }
+
     #[derive(Deserialize)]
     pub(in crate::agent::antigravity) struct FixtureExecutor {
         pub(in crate::agent::antigravity) idx: i64,
@@ -693,6 +711,7 @@ mod tests {
         connection: Option<Connection>,
         data: FixtureData,
     }
+
     impl NativeFixture {
         fn new(bytes: &str) -> Self {
             let directory = TempDir::new().unwrap();
@@ -707,21 +726,26 @@ mod tests {
                 data,
             }
         }
+
         fn records(&self) -> Records {
             Records::new(self.directory.path().to_path_buf())
         }
+
         fn session(&self) -> &str {
             &self.data.identity.cascade
         }
+
         fn connection(&self) -> &Connection {
             self.connection.as_ref().unwrap()
         }
     }
+
     #[test]
     fn cli_151_records_group_steering_and_keep_native_tool_results() {
         let fixture = NativeFixture::new(include_str!("record/fixtures/cli-steering.json"));
         let snapshot = fixture.records().read(fixture.session(), None, 8).unwrap();
         assert_eq!(snapshot.page.turns.len(), 3);
+
         let steered = &snapshot.page.turns[2];
         assert_eq!(steered.id, "0035b6a0-e4d3-4b96-9018-3d4cb11bb9b4");
         assert_eq!(steered.status, TurnStatus::Completed);
@@ -736,6 +760,7 @@ mod tests {
         assert_eq!(prompts.len(), 3);
         assert!(prompts[1].contains("STEER_ONE"));
         assert!(prompts[2].contains("STEER_TWO"));
+
         assert!(
             steered
                 .items
@@ -751,6 +776,7 @@ mod tests {
         let fixture = NativeFixture::new(include_str!("record/fixtures/lifecycle.json"));
         let snapshot = fixture.records().read(fixture.session(), None, 8).unwrap();
         assert_eq!(snapshot.page.turns.len(), 2);
+
         let canceled = &snapshot.page.turns[0];
         let completed = &snapshot.page.turns[1];
         assert_eq!(canceled.id, "9f1acbf6865b5cabe84106414c8763a7");
@@ -761,6 +787,7 @@ mod tests {
             TurnStatus::Completed,
             "a denied native tool is not a failed turn"
         );
+
         assert!(
             completed
                 .items
@@ -770,6 +797,7 @@ mod tests {
         assert!(completed.items.iter().any(|item|matches!(&item.kind,ItemKind::FileChange{paths} if paths==&["/fixture/output.txt"])));
         assert!(completed.items.iter().any(|item|matches!(&item.kind,ItemKind::CommandExecution(command) if command.command.as_deref()==Some("printf ACP_CMD_OK") && command.exit_code==Some(0))));
         assert!(canceled.items.iter().any(|item|matches!(&item.kind,ItemKind::CommandExecution(command) if command.command.as_deref()==Some("/bin/sleep 15") && command.exit_code.is_none())));
+
         let all_ids = snapshot
             .page
             .turns
@@ -782,6 +810,7 @@ mod tests {
                 .iter()
                 .all(|id| id.starts_with(&format!("{}:", fixture.data.identity.trajectory)))
         );
+
         assert_eq!(
             snapshot
                 .turn_usage(&completed.id)
@@ -802,13 +831,16 @@ mod tests {
     fn history_pages_use_native_turn_starts_and_reject_foreign_or_lost_cursors() {
         let fixture = NativeFixture::new(include_str!("record/fixtures/lifecycle.json"));
         let records = fixture.records();
+
         let newest = records.read(fixture.session(), None, 1).unwrap();
         assert_eq!(newest.page.turns[0].id, "9f1acbf6865b5cabe84106414c8763a7");
         let cursor = newest.page.next_cursor.as_deref().unwrap();
         assert!(cursor.ends_with(":12"));
+
         let older = records.read(fixture.session(), Some(cursor), 1).unwrap();
         assert_eq!(older.page.turns[0].id, "b7d39414b03697d5bd98786018f9f974");
         assert!(older.page.next_cursor.is_none());
+
         let foreign = format!("native:{}:12", Uuid::new_v4());
         assert!(records.read(fixture.session(), Some(&foreign), 1).is_err());
         let lost = format!("native:{}:13", fixture.data.identity.trajectory);
@@ -828,6 +860,7 @@ mod tests {
         let path = records.path(fixture.session()).unwrap();
         assert!(!PathBuf::from(format!("{}-wal", path.display())).exists());
         assert!(!PathBuf::from(format!("{}-shm", path.display())).exists());
+
         let before = fs::read(&path).unwrap();
         let snapshot = records.read(fixture.session(), None, 8).unwrap();
         assert_eq!(snapshot.page.turns.len(), 1);
@@ -863,6 +896,7 @@ mod tests {
             .connection()
             .execute("DELETE FROM executor_metadata", [])
             .unwrap();
+
         let before = records.read(fixture.session(), None, 8).unwrap();
         let first = &before.page.turns[0];
         assert_eq!(first.status, TurnStatus::InProgress);
@@ -873,6 +907,7 @@ mod tests {
             .unwrap();
         let message_id = message.id.clone();
         assert!(matches!(&message.kind,ItemKind::AssistantMessage{text,..} if text=="ACP"));
+
         fixture
             .connection()
             .execute(
@@ -892,6 +927,7 @@ mod tests {
                 rusqlite::params![executor.idx, hex(&executor.data)],
             )
             .unwrap();
+
         let after = records.read(fixture.session(), None, 8).unwrap();
         let last = &after.page.turns[0];
         assert_eq!(last.id, first.id);
@@ -913,6 +949,7 @@ mod tests {
         let fixture = NativeFixture::new(include_str!("record/fixtures/single-turn.json"));
         let records = fixture.records();
         let (before, revision) = records.read_fork_source(fixture.session(), false).unwrap();
+
         let mut step = Step::decode(hex(&fixture.data.rows[1].payload).as_slice()).unwrap();
         let Some(Payload::PlannerResponse(response)) = &mut step.payload else {
             panic!("native planner response");
@@ -936,6 +973,7 @@ mod tests {
     fn malformed_identity_format_payload_and_usage_never_become_empty_history() {
         let fixture = NativeFixture::new(include_str!("record/fixtures/single-turn.json"));
         let records = fixture.records();
+
         fixture
             .connection()
             .execute("UPDATE steps SET step_format=1 WHERE idx=1", [])
@@ -944,6 +982,7 @@ mod tests {
             records.read(fixture.session(), None, 8),
             Err(AntigravityError::Record(_))
         ));
+
         fixture
             .connection()
             .execute(
@@ -955,6 +994,7 @@ mod tests {
             records.read(fixture.session(), None, 8),
             Err(AntigravityError::Record(_))
         ));
+
         let original = &fixture.data.rows[1];
         let mut wrong = Step::decode(hex(&original.payload).as_slice()).unwrap();
         wrong
@@ -979,6 +1019,7 @@ mod tests {
                 .to_string()
                 .contains("usage")
         );
+
         fixture
             .connection()
             .execute(
@@ -993,6 +1034,7 @@ mod tests {
                 .to_string()
                 .contains("binding")
         );
+
         assert!(records.path("../other").is_err());
         assert!(records.path(&fixture.session().to_uppercase()).is_err());
         assert!(matches!(
@@ -1018,6 +1060,7 @@ mod tests {
                 .to_string()
                 .contains("regular files")
         );
+
         let mut stopped = NativeFixture::new(include_str!("record/fixtures/single-turn.json"));
         drop(stopped.connection.take());
         let outside = stopped.directory.path().join("outside");
@@ -1040,11 +1083,13 @@ mod tests {
         );
         let session = path.file_stem().unwrap().to_str().unwrap();
         let records = Records::new(path.parent().unwrap().to_path_buf());
+
         let before = fs::read(&path).unwrap();
         let snapshot = records.read(session, None, 8).unwrap();
         assert!(snapshot.page.turns.is_empty());
         assert_eq!(snapshot.total_usage.total_tokens, 0);
         assert_eq!(fs::read(&path).unwrap(), before);
+
         records.erase(session).unwrap();
         assert!(!path.exists());
     }
@@ -1058,6 +1103,7 @@ mod tests {
         );
         let session = path.file_stem().unwrap().to_str().unwrap();
         let records = Records::new(path.parent().unwrap().to_path_buf());
+
         let before = fs::read(&path).unwrap();
         let snapshot = records.read(session, None, 8).unwrap();
         assert!(!snapshot.page.turns.is_empty());

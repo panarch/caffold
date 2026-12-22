@@ -106,6 +106,7 @@ async fn task_prompt_owned(
     let agent = runtime.prepare_prompt_agent(&recipient.managed).await?;
     let generation = agent.generation();
     let (target, snapshot) = runtime.prompt_target(&agent, &recipient).await?;
+
     let images = if request.image_paths.is_empty() {
         Vec::new()
     } else {
@@ -118,6 +119,7 @@ async fn task_prompt_owned(
         speed: request.speed,
         permission_mode: request.permission_mode,
     };
+
     let result = runtime
         .submit_prompt(
             &recipient,
@@ -153,6 +155,7 @@ async fn task_prompt_owned(
         }
         Err(SubmissionError::Rejected(error)) => return Err(error),
     };
+
     if !prompt.is_empty() {
         let human = RecentPrompt {
             turn_id: submitted.turn_id().to_owned(),
@@ -162,6 +165,7 @@ async fn task_prompt_owned(
             eprintln!("failed to keep the prompt sent to Task {task_id}: {error:?}");
         }
     }
+
     let accepted = runtime
         .record_submitted_prompt(&recipient, generation, submitted, observed_ms)
         .await;
@@ -190,6 +194,7 @@ pub(super) async fn task_interrupt(
     let _mutation = state.task_sessions.reserve_mutation(&task_id).await;
     let managed = active_record(&state.task_store, &task_id).await?;
     state.task_runtime.require_workspace_write(&managed).await?;
+
     if let Some(queued) = query.queued_turn_id {
         if query.expected_turn_id.is_some() {
             return Err(turn_missing("This Task has no such queued input.".into()));
@@ -207,6 +212,7 @@ pub(super) async fn task_interrupt(
             cancelled_prompts: Vec::new(),
         }));
     }
+
     state
         .task_sessions
         .restore_managed_composer_settings(
@@ -238,6 +244,7 @@ pub(super) async fn task_interrupt(
             "thread does not have an active turn to interrupt".to_string(),
         ));
     }
+
     let cancelled = match agent
         .driver()
         .interrupt_turn(&task_id, turn_id.as_deref())
@@ -457,6 +464,7 @@ fn raster_media_type(path: &Path, relative: &str) -> Result<&'static str, ApiErr
             message: format!("task images must be at most {MAX_IMAGE_BYTES} bytes each"),
         });
     }
+
     let mut header = Vec::with_capacity(12);
     std::fs::File::open(path)
         .and_then(|file| file.take(12).read_to_end(&mut header))
@@ -608,6 +616,7 @@ mod tests {
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         let (_, mut updates) = state.task_list_events.subscribe();
+
         let response = router(state.clone())
             .oneshot(
                 axum::http::Request::builder()
@@ -657,6 +666,7 @@ mod tests {
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         let (_, mut updates) = state.task_list_events.subscribe();
+
         let response = router(state.clone())
             .oneshot(
                 axum::http::Request::builder()
@@ -786,6 +796,7 @@ mod tests {
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         let (_, mut updates) = state.task_list_events.subscribe();
+
         let request = tokio::spawn(
             router(state.clone()).oneshot(
                 axum::http::Request::builder()
@@ -804,6 +815,7 @@ mod tests {
         request.abort();
         assert!(request.await.unwrap_err().is_cancelled());
         assert_eq!(state.task_sessions.diagnostics().await.request_leases, 1);
+
         release.send(()).unwrap();
         state.task_sessions.lapse_retention(id).await;
         wait_for_mock_method(&client, "thread/unsubscribe").await;
@@ -920,6 +932,7 @@ mod tests {
         let client = CodexThreadClient::mock(responses);
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+
         let creation = create_task(
             State(state.clone()),
             Json(CreateTaskRequest {
@@ -1202,6 +1215,7 @@ mod tests {
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         manage_test_thread(&state, id, root.path()).await;
         state.task_runtime.spawn_test_bridge(client.clone(), 1);
+
         let app = router(state.clone());
         let prompt = tokio::spawn(app.clone().oneshot(post(
             &format!("/api/tasks/{id}/prompts"),
@@ -1231,6 +1245,7 @@ mod tests {
         })
         .await
         .expect("the session processed the start notification before prompt acceptance");
+
         release.send(()).unwrap();
         assert_eq!(prompt.await.unwrap().unwrap().status(), StatusCode::OK);
 
@@ -1268,6 +1283,7 @@ mod tests {
             .task_store
             .claim(ManagedTask::new(id, RunBy::Codex, Some(1), None, None), 1)
             .unwrap();
+
         let request = tokio::spawn(
             router(state.clone()).oneshot(
                 axum::http::Request::builder()
@@ -1284,6 +1300,7 @@ mod tests {
         request.abort();
         assert!(request.await.unwrap_err().is_cancelled());
         assert_eq!(state.task_sessions.diagnostics().await.request_leases, 1);
+
         release.send(()).unwrap();
         tokio::time::timeout(std::time::Duration::from_secs(1), async {
             while state.task_sessions.diagnostics().await.request_leases != 0 {
@@ -1350,6 +1367,7 @@ mod tests {
                 ..
             }
         ));
+
         let invalid = task_prompt(
             State(state),
             AxumPath(thread_id.to_string()),
@@ -1752,6 +1770,7 @@ mod tests {
         let (push, mut deliveries) = PushService::test_channel(state.task_store.clone());
         state.task_runtime = state.task_runtime.with_push_service(push);
         state.task_runtime.spawn_test_bridge(client.clone(), 1);
+
         let first_prompt = tokio::spawn(task_prompt_owned(
             state.clone(),
             id.to_owned(),
@@ -1767,6 +1786,7 @@ mod tests {
             },
         ));
         wait_for_mock_method(&client, "turn/start").await;
+
         let mut isolation = std::pin::pin!(state.task_runtime.execute_mcp_tool(
             id,
             "isolate_current_task",
@@ -1810,6 +1830,7 @@ mod tests {
                 .is_none()
         );
         assert!(deliveries.try_recv().is_err());
+
         complete_turn(&client, id, "write-plan");
         let delivery = timeout(Duration::from_secs(5), deliveries.recv())
             .await
@@ -1896,6 +1917,7 @@ Write the plan."#
         )
         .await;
         assert_eq!(accepted["turnId"], "prepare");
+
         state
             .task_sessions
             .apply_session_event_with_outcome(
@@ -1971,6 +1993,7 @@ Write the plan."#
         let (push, mut deliveries) = PushService::test_channel(state.task_store.clone());
         state.task_runtime = state.task_runtime.with_push_service(push);
         state.task_runtime.spawn_test_bridge(client.clone(), 1);
+
         let accepted = task_prompt_owned(
             state.clone(),
             id.into(),
@@ -1988,6 +2011,7 @@ Write the plan."#
         .await
         .unwrap();
         assert_eq!(accepted.0.turn_id, "setup");
+
         let error = state
             .task_runtime
             .execute_mcp_tool(
@@ -2049,6 +2073,7 @@ Write the plan."#
         state.task_runtime = state.task_runtime.with_push_service(push);
         state.task_runtime.spawn_test_bridge(client.clone(), 1);
         manage_test_thread(&state, "caller", root.path()).await;
+
         let accepted = state
             .task_runtime
             .execute_mcp_tool(
@@ -2083,6 +2108,7 @@ Write the plan."#
         }).await.expect("observe the original turn's end before Git preparation");
         assert!(state.task_store.worktree_for_task(id).unwrap().is_none());
         assert!(deliveries.try_recv().is_err());
+
         finish_read.send(()).unwrap();
         assert!(
             isolation
@@ -2175,6 +2201,7 @@ Write the plan."#
                 updated_at_ms: 1,
             })
             .unwrap();
+
         let stored_before = state
             .task_store
             .worktree("13f5b3f8-0020-4fe6-a86e-1d060748334f")
@@ -2364,6 +2391,7 @@ Write the plan."#
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         cache_and_manage_test_thread(&state, thread_id, root.path()).await;
+
         let shot = ".caffold/uploads/20260926-153012-a1b2/shot.png";
         let uploaded = router(state.clone())
             .oneshot(
@@ -2750,6 +2778,7 @@ Write the plan."#
             .task_store
             .claim(ManagedTask::new(id, RunBy::Codex, Some(1), None, None), 1)
             .unwrap();
+
         let response = router(state.clone())
             .oneshot(
                 axum::http::Request::builder()
@@ -3643,6 +3672,7 @@ Write the plan."#
             manage_test_thread(&state, "other-thread", root.path()).await;
             let mut events = state.task_events.subscribe();
             state.task_runtime.spawn_test_bridge(client.clone(), 1);
+
             let request = decode_server_request(json!("42"),"mcpServer/elicitation/request",json!({
                 "threadId":thread_id,"turnId":null,"serverName":"docs","message":"Read document?",
                 "mode":"form","requestedSchema":{"type":"object","properties":{}},
@@ -3663,6 +3693,7 @@ Write the plan."#
             );
             assert!(payload["itemId"].is_null());
             assert_eq!(payload["tool"]["serverName"], "docs");
+
             let app = router(state);
             for (target, answer, status) in [
                 ("other-thread", "allow", axum::http::StatusCode::BAD_REQUEST),
@@ -4049,6 +4080,7 @@ mod grok_tests {
         let (state, _runner) =
             task_state_with_agents(RootedFs::new(root.path()).unwrap(), codex).await;
         let app = router(state);
+
         let (status, grok) = call(
             &app,
             Request::get("/api/agent/models?provider=grok")
@@ -4064,6 +4096,7 @@ mod grok_tests {
                 .is_some_and(|message| !message.is_empty()),
             "{grok}"
         );
+
         let (status, codex) = call(
             &app,
             Request::get("/api/agent/models?provider=codex")
@@ -4080,6 +4113,7 @@ mod grok_tests {
                 .any(|model| model["provider"] == "codex"),
             "{codex}"
         );
+
         let (status, refused) = call(
             &app,
             post(
@@ -4217,6 +4251,7 @@ mod grok_tests {
         .await;
         let app = router(state.clone());
         let thread_id = created_grok_task(&app, &leader).await;
+
         let (status, first) = call(
             &app,
             post(
@@ -4227,6 +4262,7 @@ mod grok_tests {
         .await;
         assert_eq!(status, StatusCode::OK, "{first}");
         leader.wait_for("session/prompt").await;
+
         let (status, uploaded) = call(
             &app,
             Request::put(format!(
@@ -4656,6 +4692,7 @@ mod claude_tests {
             },
             "a new Task takes what Settings names"
         );
+
         let (status, started) = call(&app, prompt("Say hello.")).await;
         assert_eq!(status, StatusCode::OK, "{started}");
 
@@ -4879,6 +4916,7 @@ mod claude_tests {
                 .any(|frame| frame["message"]["content"][0]["text"] == "Also list the files."),
             "nothing reaches Claude while the report is not on disk"
         );
+
         state.task_runtime.claude().write_test_transcript(
             &cwd,
             SESSION,
@@ -4968,6 +5006,7 @@ mod claude_tests {
             ended_while_working,
         )
         .await;
+
         runner.say(SESSION, init_frame()).await;
         in_a_turn_of_its_own(&state).await;
         runner.say(SESSION, report_frame()).await;
@@ -5502,6 +5541,7 @@ mod claude_tests {
             stopped["cancelledPrompts"],
             json!([{ "prompt": "Also say pong." }])
         );
+
         state
             .task_runtime
             .claude()
@@ -5670,6 +5710,7 @@ mod claude_tests {
             snapshot.active_turn_id.as_deref() == Some(story.as_str())
         })
         .await;
+
         let (status, steered) = call(app, prompt("Also say pong.")).await;
         assert_eq!(status, StatusCode::OK, "{steered}");
         assert_eq!(
@@ -5686,6 +5727,7 @@ mod claude_tests {
             .as_str()
             .unwrap()
             .to_string();
+
         for frame in [
             json!({ "type": "assistant", "uuid": "story-1", "session_id": SESSION, "parent_tool_use_id": null, "message": { "id": "message-1", "role": "assistant", "content": [{ "type": "text", "text": "Once upon a time." }] } }),
             json!({ "type": "result", "subtype": "success", "is_error": false, "stop_reason": "end_turn", "session_id": SESSION }),
@@ -5786,6 +5828,7 @@ mod claude_tests {
                 .await
             }
         });
+
         let deadline = Instant::now() + WAIT;
         loop {
             if runner
@@ -5803,6 +5846,7 @@ mod claude_tests {
             assert!(Instant::now() < deadline, "the stop reaches Claude");
             sleep(Duration::from_millis(10)).await;
         }
+
         runner
             .answer_held_stop(
                 SESSION,

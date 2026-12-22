@@ -124,6 +124,7 @@ export class CaffoldVisualDiff extends CaffoldElement {
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly stage = new DrawnRef<HTMLDivElement>(this);
   private readonly modeControl = new DrawnRef<CaffoldSegmentedControl>(this);
+
   // Where the stage was last read, by the picture at its top, while its
   // pictures were drawn. A stage taken off the page reads 0, so it is kept as
   // the person scrolls.
@@ -148,6 +149,7 @@ export class CaffoldVisualDiff extends CaffoldElement {
     if (views.length === 0) {
       return html`<p class="surface-message">${message(copy.noChangeForFile)}</p>`;
     }
+
     const both = views.length === 2;
     const settled = views.every((view) => view.status !== "waiting");
     return html`
@@ -189,6 +191,7 @@ export class CaffoldVisualDiff extends CaffoldElement {
       selected: this.mode,
       choices: MODES,
     });
+
     const stage = this.stage.value;
     const pictures = this.pictureBoxes();
     if (this.returnDue && stage && pictures.length && this.readingAnchor) {
@@ -216,6 +219,7 @@ export class CaffoldVisualDiff extends CaffoldElement {
     }
     this.sides = sides;
     this.mode = mode;
+
     // A difference drawn from other pictures goes.
     if (this.difference && this.difference.key !== differenceKey(sides)) {
       this.releaseDifference();
@@ -308,6 +312,7 @@ export class CaffoldVisualDiff extends CaffoldElement {
     if (difference?.status !== "ready") {
       return html`<caffold-loading-text>${message(copy.comparingImages)}</caffold-loading-text>`;
     }
+
     return html`<div class="difference" style=${sizeStyle([difference])}>
       <div class="difference-captions">
         <p class="caption">
@@ -376,10 +381,12 @@ export class CaffoldVisualDiff extends CaffoldElement {
   private decode(key: SideKey, url: string) {
     const image = new Image();
     image.src = url;
+
     const current = () => {
       const side = this.sides?.[key];
       return side?.status === "fetched" && side.url === url;
     };
+
     image.decode().then(
       () => {
         if (current()) {
@@ -423,6 +430,7 @@ export class CaffoldVisualDiff extends CaffoldElement {
     if (this.difference?.key === key) {
       return;
     }
+
     this.releaseDifference();
     this.difference = { key, status: "comparing" };
     const pictures = this.pictures;
@@ -455,14 +463,17 @@ export class CaffoldVisualDiff extends CaffoldElement {
     ) {
       return;
     }
+
     context.drawImage(before.image, 0, 0, width, height);
     const beforePixels = context.getImageData(0, 0, width, height).data;
     context.clearRect(0, 0, width, height);
     context.drawImage(after.image, 0, 0, width, height);
     const afterPixels = context.getImageData(0, 0, width, height).data;
+
     const result = context.createImageData(width, height);
     const changed = differencePixels(beforePixels, afterPixels, result.data);
     context.putImageData(result, 0, 0);
+
     const blob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve),
     );

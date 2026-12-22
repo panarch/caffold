@@ -79,6 +79,7 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
   private repository: GitRepository | null = null;
   private createRequestId = 0;
   private composerSettings: TurnOptionsSelection | null = null;
+
   private readonly hints = new ActionHints(this);
   private readonly modal = new DrawnRef<CaffoldFormDialog>(this);
   private readonly issue = new DrawnRef<CaffoldGithubIssueTaskSource>(this);
@@ -168,6 +169,7 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
     if (!source || !rootPath) {
       return false;
     }
+
     this.issueSource.deactivate();
     this.pullSource.deactivate();
     this.sourceKind = request.kind;
@@ -179,6 +181,7 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
     this.createRequestId += 1;
     this.pending = false;
     this.error = null;
+
     if (request.kind === "pull") {
       this.pullSource.setContext({
         payload: request.payload,
@@ -190,11 +193,13 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
         repository: this.repository,
       });
     }
+
     this.turnOptions.reset({
       cwd: rootPath,
       initialSelection: this.composerSettings ?? {},
       placement: "below",
     });
+
     this.updateSetup();
     this.dialog.show({
       opener: request.opener instanceof HTMLElement ? request.opener : null,
@@ -277,6 +282,7 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
     ) {
       return;
     }
+
     const requestId = ++this.createRequestId;
     this.pending = true;
     this.error = null;
@@ -294,6 +300,7 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
         this.updateSetup();
         return;
       }
+
       const created = await createTask({
         cwd: this.repository.rootPath,
         titleSource: prompt,
@@ -302,6 +309,7 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
       if (requestId !== this.createRequestId) {
         return;
       }
+
       const handoff = {
         created,
         submission: {
@@ -322,6 +330,7 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
       if (!handoff.adopted) {
         throw localizedError(copy.createdTaskCouldNotTakeOwnershipPrompt);
       }
+
       this.pending = false;
       this.turnOptions.resetSpeed();
       this.dialog.close("started");
@@ -354,6 +363,7 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
         sourceComponent.readyForSubmission() &&
         this.turnOptions.readyForSubmission(),
     };
+
     sourceComponent.setLocked(this.pending);
     this.turnOptions.setContext({
       cwd: this.repository.rootPath,

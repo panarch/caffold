@@ -46,6 +46,7 @@ class CaffoldDocxViewer extends CaffoldElement {
   private readonly document = new DrawnRef<
     HTMLElementTagNameMap["caffold-docx-document"]
   >(this);
+
   // Where the document was last read while it was drawn. A viewer taken off
   // the page reads 0, so it is kept as the person scrolls.
   private readingAnchor: PageAnchor | null = null;

@@ -83,6 +83,7 @@ test("places each badge on the visible rect in its anchor's direction", (t) => {
       globalThis.getComputedStyle = previousGetComputedStyle;
     }
   });
+
   const button = {
     style: {},
     getBoundingClientRect: () => ({ width: 20, height: 10 }),
@@ -129,6 +130,7 @@ test("moves its badges only to targets that kept their codes", (t) => {
       globalThis.HTMLButtonElement = previousButton;
     }
   });
+
   const badges = { A: {}, D: {} };
   const positioned = [];
   const owner = dialogOwner({
@@ -146,6 +148,7 @@ test("moves its badges only to targets that kept their codes", (t) => {
     false,
     "a code without a badge asks for a new session",
   );
+
   assert.equal(
     dialog.reconcileTargets.call(
       owner,

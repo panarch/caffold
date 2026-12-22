@@ -33,6 +33,7 @@ test("owns disclosure presentation and preserves its identity across canonical u
   const expandedChevron = summary.locator(
     ".task-work-details-chevron-expanded",
   );
+
   const chevronCenterDelta = (chevronSelector) =>
     summary.evaluate((element, selector) => {
       const label = element.querySelector(".task-work-details-label-text");
@@ -44,6 +45,7 @@ test("owns disclosure presentation and preserves its identity across canonical u
           (chevronRect.top + chevronRect.height / 2),
       );
     }, chevronSelector);
+
   const itemSeams = () =>
     owner.evaluate((element) =>
       [...element.shadowRoot.querySelectorAll(".task-work-details-item")]
@@ -82,6 +84,7 @@ test("owns disclosure presentation and preserves its identity across canonical u
   expect(reach.shownLeft).toBeCloseTo(ownerLeft, 1);
   expect(reach.left).toBeCloseTo(reach.reach, 1);
   expect(reach.right).toBeCloseTo(reach.reach, 1);
+
   await summary.scrollIntoViewIfNeeded();
   await page.evaluate(() => new Promise((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(resolve))

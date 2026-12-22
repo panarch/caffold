@@ -106,6 +106,7 @@ export class TaskStreamLifecycle {
   private onSubjectGone: NonNullable<TaskStreamOptions["onSubjectGone"]>;
   private retryDelaysMs: number[];
   private automaticRetryDelaysMs: number[];
+
   private node: TaskStreamNode;
   private source: LiveSubscription | null;
   private generation: number;
@@ -137,6 +138,7 @@ export class TaskStreamLifecycle {
     this.automaticRetryDelaysMs = [
       ...(options.automaticRetryDelaysMs ?? DEFAULT_AUTOMATIC_RETRY_DELAYS_MS),
     ];
+
     this.node = NODE.INACTIVE;
     this.state = TASK_TRANSPORT_STATE.IDLE;
     this.contextKey = "";
@@ -387,6 +389,7 @@ export class TaskStreamLifecycle {
       this.queue.push({ type: EVENT.GATEWAY_EXHAUSTED });
       return;
     }
+
     let source: LiveSubscription | null = null;
     try {
       source = this.subscribe(contextKey, {
@@ -483,6 +486,7 @@ export class TaskStreamLifecycle {
     ) {
       return;
     }
+
     const token = ++this.reconcileToken;
     const generation = this.generation;
     const isCurrent = () =>
@@ -495,6 +499,7 @@ export class TaskStreamLifecycle {
     } catch (error) {
       pending = Promise.reject(error);
     }
+
     const reconciliation: Reconciliation = {
       generation,
       settled: false,
@@ -537,6 +542,7 @@ export class TaskStreamLifecycle {
     this.stopWaiting();
     this.needsReconcile = true;
     this.validating = false;
+
     if (next === NODE.UNAVAILABLE) {
       this.waitToRetry();
       return;

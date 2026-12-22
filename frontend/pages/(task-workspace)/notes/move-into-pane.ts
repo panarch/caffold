@@ -37,6 +37,7 @@ const pendingRestores = new WeakMap<
 function restoreWhenShown(scroller: Element, scroll: ScrollPosition) {
   pendingRestores.get(scroller)?.observer.disconnect();
   pendingRestores.delete(scroller);
+
   const restore = () => {
     scroller.scrollTop = scroll.top;
     scroller.scrollLeft = scroll.left;
@@ -45,6 +46,7 @@ function restoreWhenShown(scroller: Element, scroll: ScrollPosition) {
     restore();
     return;
   }
+
   const observer = new ResizeObserver(() => {
     if (scroller.getClientRects().length === 0) {
       return;

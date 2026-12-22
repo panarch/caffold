@@ -87,6 +87,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
     pending: false,
   };
   private pointerGesture: PointerGesture | null = null;
+
   private readonly hints = new ActionHints(this);
   private readonly handle = new DrawnRef<HTMLButtonElement>(this);
 
@@ -149,6 +150,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
     const status = taskStatusView(task)?.status ?? taskThreadStatusType(task);
     const selected = taskId === selectedTaskId ? "true" : nothing;
     const busy = status === "running" ? "true" : nothing;
+
     if (this.snapshot.reorderMode && this.snapshot.reorderable) {
       const label = message(copy.reorderTitleUseUpAndDownArrowKeysMove, {
         title: directionalValue(task.title),
@@ -183,6 +185,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
         )}</button></span>
       </div>`;
     }
+
     const recovery = "recovery" in task ? recoveryCopy(task) : "";
     const action = recovery ? "open-task-recovery" : "open-task";
     const blocked = taskOperations.blocked;
@@ -191,6 +194,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
       : recovery
         ? `${task.title} — ${recovery}`
         : task.title;
+
     return html`<button
       ${this.hints.button({
         id: `task:${taskId}`,

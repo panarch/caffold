@@ -103,6 +103,7 @@ export class CaffoldCopyValue extends CaffoldElement {
       }
       this.copyState = "failed";
     }
+
     this.feedbackTimer = window.setTimeout(() => {
       if (!this.acceptsCompletion(generation)) {
         return;

@@ -205,12 +205,14 @@ mod tests {
                      '2b014c0b5634a9e3da04ad895a7deebf4e18f924d5e52a3bb10aea4431bed5d8',
                      'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855')",
         ).unwrap();
+
         let newest = get(&mut glue, "n", 3).unwrap().unwrap();
         let middle = newest.previous_content("한글").unwrap();
         assert_eq!(middle.as_bytes(), "한글\r\n".as_bytes());
 
         let older = get(&mut glue, "n", 2).unwrap().unwrap();
         assert_eq!(older.previous_content(&middle).unwrap(), "");
+
         let from_empty =
             NoteContentChange::new("n", 4, "\u{feff}x\n\n\0tail\r", "", "task", 0).unwrap();
         assert_eq!(

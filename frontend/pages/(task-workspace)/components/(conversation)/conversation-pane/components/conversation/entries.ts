@@ -200,6 +200,7 @@ export function conversationEntries(
   const activeGroupIndex = liveStatusAvailable
     ? activeTurnGroupIndex(groups, task)
     : -1;
+
   const eventOrder = new Map(
     conversationEvents.map((event, index) => [event, index]),
   );
@@ -216,6 +217,7 @@ export function conversationEntries(
       )
       .filter(Boolean),
   );
+
   const entries = groups
     .flatMap((group, index): Array<PlacedEntry | null> => {
       if (group.kind === "turn") {
@@ -249,6 +251,7 @@ export function conversationEntries(
     .map((entry, index) => ({ ...entry, index }))
     .sort((left, right) => left.order - right.order || left.index - right.index)
     .map(({ entry }) => entry);
+
   if (!liveStatusAvailable || !isTaskActivelyWorking(task)) {
     return { entries, activeTurn: null };
   }
@@ -361,6 +364,7 @@ function turnGroupEntries(
     .find(isTerminalTurnEvent);
   const finalAssistantEvent =
     assistantEvents.findLast(isFinalAssistantEvent) ?? assistantEvents.at(-1);
+
   const isCurrentTurn = task?.activeTurn?.id === group.turnId;
   const isActive =
     options.liveStatusAvailable &&
@@ -430,6 +434,7 @@ function completedTurnEntries(
       event.type === "approval_requested" &&
       pendingApprovalIds.has(event.payload?.approvalId ?? ""),
   );
+
   const entryOf = (event: TaskEvent): [TaskEvent[], ConversationEntry] => [
     [event],
     conversationEventEntry(event, task, {

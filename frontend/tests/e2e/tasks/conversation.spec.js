@@ -69,6 +69,7 @@ test("shows a failed worktree follow-up and keeps the conversation available", {
     }
     return route.continue();
   });
+
   await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, detail);
   const conversation = page.locator("caffold-conversation");
@@ -219,6 +220,7 @@ test("keeps a large task usable while conversation history is loading", { tag: "
   await expect(tasksPage.getByText("Recent history is ready.")).toBeVisible();
   await expect(composer).toHaveValue("Keep this draft while history arrives");
 });
+
 async function openBoundedExtentTask(page, { taskId, title, now, events }) {
   await installEventSourceMock(page);
   await mockAgentModels(page);
@@ -249,6 +251,7 @@ async function openBoundedExtentTask(page, { taskId, title, now, events }) {
     pendingApprovals: [],
     historyLoading: false,
   };
+
   await page.route("**/api/tasks**", (route) => {
     const request = route.request();
     const segments = new URL(request.url()).pathname.split("/").filter(Boolean);
@@ -263,6 +266,7 @@ async function openBoundedExtentTask(page, { taskId, title, now, events }) {
     }
     return route.continue();
   });
+
   await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, detail);
   await expect
@@ -324,6 +328,7 @@ for (const delivery of [
       await postGate;
       await route.fulfill({ json: { taskId, turnId: "turn-extent", userMessageId: "question", steered: true } });
     });
+
     const composer = page.locator('.task-follow-up-form textarea[name="prompt"]');
     await composer.fill(question.payload.text);
     await expect(
@@ -334,6 +339,7 @@ for (const delivery of [
     const bubble = page.locator("caffold-user-message").filter({ hasText: question.payload.text });
     await expect(bubble).toContainText("Sending");
     const sentRow = await bubble.elementHandle();
+
     // The answer can arrive while the POST still has not supplied prompt identity.
     await emitTaskStream(page, taskId, "task-event", { taskId, revision: 2, eventRevision: 2, event: answer });
     for (const source of delivery) {
@@ -354,6 +360,7 @@ for (const delivery of [
       await expect(bubble).toHaveCount(1);
       expect(await sentRow.evaluate((element) => element.isConnected)).toBe(true);
     }
+
     const messages = page.getByRole("list", { name: "Task conversation", exact: true })
       .getByRole("listitem").filter({ hasText: /A question while working|The answer to that question/ });
     await expect(messages).toHaveCount(2);
@@ -542,6 +549,7 @@ test("loads older collapsed work without a scrollbar and waits for each requeste
     recencyMs: now,
     lastEventSummary: "Done.",
   };
+
   const event = (index, type, payload) => ({
     id: `short_history_${index}`,
     taskId,
@@ -550,6 +558,7 @@ test("loads older collapsed work without a scrollbar and waits for each requeste
     payload: { turnId: "short-history-turn", ...payload },
     position: { anchorMs: now, index },
   });
+
   const command = (index) => event(index, "command_execution", {
     itemId: `command-${index}`,
     command: "pwd",
@@ -557,11 +566,13 @@ test("loads older collapsed work without a scrollbar and waits for each requeste
     exitCode: 0,
     output: "src",
   });
+
   const latestEvents = [
     ...Array.from({ length: 98 }, (_, index) => command(index + 2)),
     event(100, "assistant_message", { text: "Done.", phase: "final" }),
     event(101, "turn_completed", { status: "completed" }),
   ];
+
   const detail = (events, nextCursor, revision) => ({
     taskId,
     task,
@@ -572,6 +583,7 @@ test("loads older collapsed work without a scrollbar and waits for each requeste
     eventsRange: positionSpan(events, { open: revision === 1 }),
     pendingApprovals: [],
   });
+
   const latestDetail = detail(latestEvents, "older-1", 1);
   const cursors = [];
   let releaseOlder;
@@ -601,9 +613,11 @@ test("loads older collapsed work without a scrollbar and waits for each requeste
     const scroller = conversation.locator(".task-conversation-scroll");
     const work = conversation.locator("caffold-work-details > details");
     const loadOlder = conversation.getByRole("button", { name: "Load older messages", exact: true });
+
     const expectNoOverflow = async () => {
       expect(await scroller.evaluate((element) => element.scrollHeight <= element.clientHeight)).toBe(true);
     };
+
     const historyLayout = () => scroller.evaluate((element) => ({
       noticeHeight: element
         .querySelector("caffold-older-history")
@@ -611,6 +625,7 @@ test("loads older collapsed work without a scrollbar and waits for each requeste
         .getBoundingClientRect().height,
       workTop: element.querySelector("caffold-work-details").getBoundingClientRect().top,
     }));
+
     await expect(conversation).toContainText("Done.");
     await expect(work).toHaveCount(1);
     await expect(work).not.toHaveAttribute("open", "");
@@ -619,6 +634,7 @@ test("loads older collapsed work without a scrollbar and waits for each requeste
     await expect(loadOlder).toBeVisible();
     const historyHost = await history.elementHandle();
     const readyButton = await loadOlder.elementHandle();
+
     const refreshAnswer = async (revision) => {
       const events = latestEvents.map((entry) => entry.type === "assistant_message"
         ? { ...entry, payload: { ...entry.payload, text: `Done. Updated ${revision}.` } }
@@ -632,10 +648,12 @@ test("loads older collapsed work without a scrollbar and waits for each requeste
       await expect(conversation).toContainText(`Done. Updated ${revision}.`);
       expect(await history.evaluate((element, original) => element === original, historyHost)).toBe(true);
     };
+
     await loadOlder.focus();
     await refreshAnswer(2);
     await expect(loadOlder).toBeFocused();
     expect(await loadOlder.evaluate((element, original) => element === original, readyButton)).toBe(true);
+
     const readyLayout = await historyLayout();
     await captureReviewScreenshot(page, testInfo, "collapsed-history-ready");
     await loadOlder.click();
@@ -653,6 +671,7 @@ test("loads older collapsed work without a scrollbar and waits for each requeste
       (shell) => shell.actionHintScope().targets.map((target) => target.label),
     );
     expect(hintLabels.some((label) => /Load older|Loading older/.test(label))).toBe(false);
+
     await loading.click();
     await scroller.evaluate((element) => {
       element.dispatchEvent(new Event("scroll"));
@@ -680,6 +699,7 @@ test("loads older collapsed work without a scrollbar and waits for each requeste
     ).toHaveCount(99);
     await expectNoOverflow();
     expect(cursors).toEqual(["older-1"]);
+
     await activateActionHint(page, /Load older messages$/);
     await expect(conversation).toContainText("Original request.");
     await expect(conversation).toContainText("Done.");
@@ -716,6 +736,7 @@ test("keeps the visible conversation anchor while loading older events by cursor
     recencyMs: now + 10,
     lastEventSummary: "Latest answer",
   };
+
   const eventRecord = (id, type, summary, payload, offset) => ({
     id,
     taskId,
@@ -724,6 +745,7 @@ test("keeps the visible conversation anchor while loading older events by cursor
     payload,
     position: { anchorMs: now + offset, index: 0 },
   });
+
   const latestEvents = Array.from({ length: 12 }, (_, index) => {
     const isUserPrompt = index % 2 === 0;
     const blockNumber = index + 1;
@@ -865,6 +887,7 @@ test("keeps the visible conversation anchor while loading older events by cursor
   await expect
     .poll(() => page.evaluate(() => window.__taskEventSources.length))
     .toBeGreaterThan(0);
+
   await page.evaluate(
     ({ taskId, task }) => {
       const source = window.__taskEventSources.find((candidate) =>
@@ -1004,6 +1027,7 @@ test("keeps the visible conversation anchor while loading older events by cursor
     })
     .toBeLessThan(1);
 });
+
 test("keeps the latest conversation when older history times out", { tag: "@all-viewports" }, async ({
   page,
 }) => {
@@ -1118,6 +1142,7 @@ test("keeps the latest conversation when older history times out", { tag: "@all-
   await expect(tasksPage.locator(".task-history-error")).toHaveCount(0);
   await expect(textarea).toHaveValue("Draft survives history timeout");
 });
+
 test("renders normalized Codex user messages instead of raw ambient context", { tag: "@server-steady" }, async ({
   page,
 }, testInfo) => {
@@ -1194,6 +1219,7 @@ test("renders normalized Codex user messages instead of raw ambient context", { 
   await expect(tasksPage).not.toContainText("in-app-browser-context");
   await expect(tasksPage).not.toContainText("Files mentioned by the user");
 });
+
 test("orders separate turns by message chronology when a newer start marker is stale", { tag: "@server-steady" }, async ({
   page,
 }, testInfo) => {
@@ -1217,6 +1243,7 @@ test("orders separate turns by message chronology when a newer start marker is s
     recencyMs: newMs,
     lastEventSummary: "New answer",
   };
+
   const event = (id, type, anchorMs, turnId, text = null, index = 0) => ({
     id,
     taskId,
@@ -1230,6 +1257,7 @@ test("orders separate turns by message chronology when a newer start marker is s
     },
     position: { anchorMs, index },
   });
+
   const events = [
     event("new-start-stale", "turn_started", oldMs, "turn-new"),
     event("old-start", "turn_started", oldMs + 1_000, "turn-old"),
@@ -1296,6 +1324,7 @@ test("orders separate turns by message chronology when a newer start marker is s
     )
     .toEqual(["old-user", "old-answer", "new-user", "new-answer"]);
 });
+
 test("keeps cross-turn work chronological and the active status at the timeline tail", { tag: "@server-changes" }, async ({
   page,
 }, testInfo) => {
@@ -1327,6 +1356,7 @@ test("keeps cross-turn work chronological and the active status at the timeline 
     recencyMs: now + 2_000,
     lastEventSummary: "Files changed",
   };
+
   const event = (id, type, anchorMs, turnId, payload = {}) => ({
     id,
     taskId,
@@ -1335,6 +1365,7 @@ test("keeps cross-turn work chronological and the active status at the timeline 
     payload: { taskId, turnId, ...payload },
     position: { anchorMs, index: 0 },
   });
+
   const user = event("event_user_a", "user_message", now, activeTurnId, {
     text: "Keep cross-turn work in order.",
   });
@@ -1415,6 +1446,7 @@ test("keeps cross-turn work chronological and the active status at the timeline 
         return entry.dataset.eventId ?? entry.dataset.eventType ?? null;
       }),
     );
+
   const emitTaskSync = (detail, revision) =>
     page.evaluate(({ taskId, detail, revision }) => {
       const source = window.__crossTurnChronologySources.find((candidate) =>
@@ -1422,6 +1454,7 @@ test("keeps cross-turn work chronological and the active status at the timeline 
       );
       source.emit("task-sync", { taskId, revision, detail });
     }, { taskId, detail, revision });
+
   const emitTaskEvent = (entry, revision) =>
     page.evaluate(({ taskId, entry, revision }) => {
       const source = window.__crossTurnChronologySources.find((candidate) =>
@@ -1538,6 +1571,7 @@ test("keeps cross-turn work chronological and the active status at the timeline 
   await expect(tasksPage.locator(".task-turn-work")).toHaveCount(1);
   await expect(tasksPage.locator(".task-turn-active")).toBeHidden();
 });
+
 test("keeps task event chronology stable through approval, completion, and reload", { tag: "@server-changes" }, async ({
   page,
 }, testInfo) => {
@@ -1568,6 +1602,7 @@ test("keeps task event chronology stable through approval, completion, and reloa
     recencyMs: now,
     lastEventSummary: "Working",
   };
+
   const event = (id, type, anchorMs, payload = {}) => ({
     id,
     taskId,
@@ -1576,6 +1611,7 @@ test("keeps task event chronology stable through approval, completion, and reloa
     payload: { taskId, turnId, ...payload },
     position: { anchorMs, index: 0 },
   });
+
   const user = event("event_user", "user_message", now, {
     itemId: "user_1",
     text: "Keep every task event in order.",
@@ -1667,6 +1703,7 @@ test("keeps task event chronology stable through approval, completion, and reloa
   const turnCompleted = event("event_turn_completed", "turn_completed", now + 800, {
     status: "completed",
   });
+
   let detailEvents = [user, reasoning, commentary];
   let detailTask = task;
   let detailRevision = 1;
@@ -1708,6 +1745,7 @@ test("keeps task event chronology stable through approval, completion, and reloa
         event: entry,
       });
     }, { taskId, entry, revision });
+
   const emitTaskSync = (detail, revision) =>
     page.evaluate(({ taskId, detail, revision }) => {
       const source = window.__taskEventSources.find((candidate) =>
@@ -1715,6 +1753,7 @@ test("keeps task event chronology stable through approval, completion, and reloa
       );
       source.emit("task-sync", { taskId, revision, detail });
     }, { taskId, detail, revision });
+
   const visibleEventOrder = () =>
     tasksPage.locator(".task-conversation").evaluate((conversation) =>
       [...conversation.children]
@@ -1822,6 +1861,7 @@ test("keeps task event chronology stable through approval, completion, and reloa
     detailRevision,
   );
   await expect(tasksPage.locator(".task-turn-work")).toHaveCount(1);
+
   const completedWorkOwner = tasksPage.locator("caffold-work-details");
   const completedWorkDetails = completedWorkOwner.locator(":scope > details");
   const completedWorkSummary = completedWorkDetails.locator(":scope > summary");
@@ -1843,6 +1883,7 @@ test("keeps task event chronology stable through approval, completion, and reloa
   await expect(completedWorkDetails).toHaveAttribute("open", "");
   await expect.poll(async () => Math.abs(await summaryOffset() - disclosureOffset)).toBeLessThanOrEqual(1);
   await expect.poll(() => isScrolledToBottom(conversationScroller)).toBe(false);
+
   const completedWorkOrder = () =>
     completedWorkOwner.locator(".task-work-details-item").evaluateAll((items) =>
       items.map((item) => item.dataset.eventType),
@@ -1855,6 +1896,7 @@ test("keeps task event chronology stable through approval, completion, and reloa
     "command_execution",
     "plan",
   ]);
+
   const liveWhileExpanded = event(
     "event_live_while_expanded",
     "assistant_message",
@@ -1871,6 +1913,7 @@ test("keeps task event chronology stable through approval, completion, and reloa
   await expect(completedWorkDetails).toHaveAttribute("open", "");
   await expect.poll(async () => Math.abs(await summaryOffset() - disclosureOffsetBeforeLive)).toBeLessThanOrEqual(1);
   await expect.poll(() => isScrolledToBottom(conversationScroller)).toBe(false);
+
   const completedCommandRow = tasksPage.locator(
     '.task-work-details-item[data-event-type="command_execution"] > caffold-command',
   );
@@ -1892,6 +1935,7 @@ test("keeps task event chronology stable through approval, completion, and reloa
     await expect(commandDialog).toHaveAttribute("open", "");
     await expect(commandOutput).toContainText("test result: ok");
   });
+
   await commandDialog.getByRole("button", { name: "Close command output" }).click();
   await expect(completedCommandAction).toBeFocused();
   const finalRow = tasksPage.locator(`.task-assistant-message[data-event-id="${canonicalFinal.id}"]`);
@@ -1919,12 +1963,13 @@ test("keeps task event chronology stable through approval, completion, and reloa
     "plan",
   ]);
 });
+
 test("keeps task conversation scroll anchored during live updates", { tag: ["@all-viewports", "@webkit"] }, async ({ page }) => {
   await installEventSourceMock(page, {
     registryKey: "__taskEventSources",
   });
-
   await mockAgentModels(page);
+
   const taskId = "thread_scroll_fixture";
   const now = 1_767_200_000_000;
   const task = {
@@ -1940,6 +1985,7 @@ test("keeps task conversation scroll anchored during live updates", { tag: ["@al
     recencyMs: now + 20,
     lastEventSummary: "Latest answer",
   };
+
   const eventRecord = (id, type, summary, payload, offset) => ({
     id,
     taskId,
@@ -1948,6 +1994,7 @@ test("keeps task conversation scroll anchored during live updates", { tag: ["@al
     payload,
     position: { anchorMs: now + offset, index: 0 },
   });
+
   const events = Array.from({ length: 18 }, (_, index) =>
     eventRecord(
       `event_scroll_${index}`,
@@ -2083,6 +2130,7 @@ test("keeps task conversation scroll anchored during live updates", { tag: ["@al
   );
   await expect(tasksPage).toContainText("Live answer while reading older content.");
   await expect.poll(async () => Math.abs(await topOfFirstRow() - firstRowBeforeAppend)).toBeLessThanOrEqual(1);
+
   const readsBeforeBurst = taskDetailReadRequests;
   await page.evaluate(
     ({ taskId, now }) => {

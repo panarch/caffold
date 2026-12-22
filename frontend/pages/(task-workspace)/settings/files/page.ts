@@ -91,6 +91,7 @@ export class CaffoldSettingsFilesPage extends CaffoldElement {
   ) => {
     this.settings = event.detail?.settings ?? getSettings();
   };
+
   private readonly hints: ActionHints = new ActionHints(this, {
     clipRoots: () => [this, this.scrollport.value],
   });

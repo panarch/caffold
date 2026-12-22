@@ -50,6 +50,7 @@ test("changes within one frame are measured once, and none after the watch stops
   viewport.change({ height: 600 });
   viewport.change({ height: 450 });
   runFrames();
+
   stop();
   viewport.change({ height: 800 });
   runFrames();

@@ -267,6 +267,7 @@ pub(in crate::app::tasks) fn resolve_task_cwd(fs: &RootedFs, cwd: &str) -> Optio
             repository_common_dir: None,
         });
     };
+
     let root_path = fs.logical_path_for_absolute(&repository.root).ok()?;
     let metadata = git::repository_metadata_paths(&repository);
     let repository_root_path = metadata
@@ -456,6 +457,7 @@ mod tests {
             })
             .unwrap();
         let stored_before = store.worktree("worktree-1").unwrap().unwrap();
+
         run_test_git(&managed, &["switch", "-c", "review/next"]);
         std::fs::write(managed.join("next.txt"), "next branch\n").unwrap();
         run_test_git(&managed, &["add", "next.txt"]);
@@ -632,8 +634,8 @@ mod tests {
         let mut task = task_record_from_conversation(&decoded_thread(thread.clone()), &[], None);
         assert_eq!(task.latest_turn_status, None);
         assert_eq!(task.active_turn, None);
-        apply_canonical_turn_projection(&mut task, &decoded_thread(thread.clone()));
 
+        apply_canonical_turn_projection(&mut task, &decoded_thread(thread.clone()));
         assert!(matches!(task.thread_status, ThreadStatus::Active { .. }));
         assert_eq!(task.latest_turn_status, Some(TurnStatus::InProgress));
         assert_eq!(

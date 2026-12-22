@@ -75,6 +75,7 @@ impl GrokClient {
             .as_ref()
             .map(|native| native.session_id.as_str())
             .unwrap_or(id);
+
         let info: SessionInfoResult = serde_json::from_value(
             self.inner
                 .transport
@@ -92,6 +93,7 @@ impl GrokClient {
                 "Grok returned a different source session".into(),
             ));
         }
+
         let mut title = None;
         let mut updated_at = String::new();
         let cwd = if let Some(cwd) = &info.result.cwd {
@@ -132,6 +134,7 @@ impl GrokClient {
                     ));
                 }
             }
+
             if matches.len() > 1 {
                 return Err(AgentError::Failed(
                     "That Grok Session ID has multiple records".into(),
@@ -146,6 +149,7 @@ impl GrokClient {
             updated_at = found.updated_at;
             found.cwd
         };
+
         if native.as_ref().is_some_and(|native| native.cwd != cwd) {
             return Err(AgentError::Failed(
                 "Grok source directory no longer matches its Task binding".into(),
@@ -156,6 +160,7 @@ impl GrokClient {
                 "Grok returned no absolute source directory".into(),
             ));
         }
+
         let address = NativeSession {
             session_id: native_id.to_string(),
             cwd: cwd.clone(),
@@ -166,6 +171,7 @@ impl GrokClient {
             updates.total_count.saturating_sub(updates.updates.len()),
             None,
         );
+
         // Only the current native address can supply live status for this history.
         let owner = match source {
             ForkSourceId::Task(task) => Some(task.to_string()),
@@ -182,6 +188,7 @@ impl GrokClient {
                 ..TurnOptions::default()
             },
         };
+
         let preview = page
             .turns
             .iter()
@@ -198,6 +205,7 @@ impl GrokClient {
             .max()
             .unwrap_or(0)
             .saturating_mul(1000);
+
         Ok(ForkSource {
             conversation: Conversation {
                 id: id.to_string(),
@@ -248,11 +256,13 @@ impl GrokClient {
                 "The fork source belongs to another provider".into(),
             ));
         };
+
         let id = Uuid::now_v7().to_string();
         let bridge = self.inner.transport.bridge().await?;
         // The durable address exists before the native write. Its history is
         // empty: deletion of this Task must never delete the source.
         self.inner.bindings.create(&id, &id, cwd).await?;
+
         let result = async {
             let answer = self
                 .inner
@@ -276,6 +286,7 @@ impl GrokClient {
                     "Grok returned a different fork identity, parent or directory".into(),
                 ));
             }
+
             let native = NativeSession {
                 session_id: id.clone(),
                 cwd: cwd.to_string(),
@@ -296,6 +307,7 @@ impl GrokClient {
                 state.commands = commands::offered(&bridge.hello().meta.available_commands);
             }
             self.remember(session.clone()).await;
+
             let (loaded, info) = self.load_and_check(&bridge, &id, &native, None).await?;
             if info.result.cwd.as_deref() != Some(cwd)
                 || info.result.session_id.as_deref() != Some(&id)
@@ -304,6 +316,7 @@ impl GrokClient {
                     "Grok did not confirm the loaded fork identity and directory".into(),
                 ));
             }
+
             self.absorb_loaded(&session, loaded, info).await;
             self.rename_conversation(&id, title).await?;
             let turns_page = self.read_turns(&id, None, 8).await?;
@@ -317,6 +330,7 @@ impl GrokClient {
             })
         }
         .await;
+
         if result.is_err() {
             match self.erase_sessions(&id).await {
                 Ok(()) => {
@@ -363,6 +377,7 @@ mod tests {
             .unwrap()
             .updates
             .insert(parent.id.clone(), history);
+
         let before = client
             .read_fork_source(ForkSourceId::Task(&parent.id))
             .await
@@ -375,6 +390,7 @@ mod tests {
             .await
             .unwrap();
         assert!(before.same_revision(&external));
+
         let child = client
             .create_fork(&before, "/target", "Fork of source")
             .await
@@ -408,6 +424,7 @@ mod tests {
                     .unwrap()
             )
         );
+
         client.erase(&child.conversation.id).await.unwrap();
         assert!(memory.lock().unwrap().cwds.contains_key(&parent.id));
         assert!(
@@ -443,6 +460,7 @@ mod tests {
             .await
             .unwrap();
         wait_for_move(&client, &parent.id).await;
+
         let source = client
             .read_fork_source(ForkSourceId::Task(&parent.id))
             .await
@@ -457,6 +475,7 @@ mod tests {
         assert_eq!(source.conversation.id, parent.id);
         assert_ne!(parent_native, &parent.id);
         assert_eq!(source.conversation.cwd, "/parent-worktree");
+
         let historical = client
             .driver()
             .read_fork_source(
@@ -471,6 +490,7 @@ mod tests {
         assert_eq!(historical.conversation.id, parent.id);
         assert_eq!(historical.conversation.cwd, "/source");
         assert!(!source.same_revision(&historical));
+
         assert!(
             client
                 .owns_fork_source(&parent.id, parent_native)
@@ -483,6 +503,7 @@ mod tests {
                 .await
                 .unwrap()
         );
+
         let child = client
             .create_fork(&source, "/target", "Child")
             .await
@@ -497,6 +518,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(moved.conversation.cwd, "/child-worktree");
+
         client.erase(&child.conversation.id).await.unwrap();
         let records = memory.lock().unwrap();
         assert!(records.cwds.contains_key(&parent.id));
@@ -541,6 +563,7 @@ mod tests {
             .read_fork_source(ForkSourceId::Task(&parent.id))
             .await
             .unwrap();
+
         assert!(
             client
                 .create_fork(&source, "/target", "Fork")
@@ -590,6 +613,7 @@ mod tests {
         let (leader, _) = scripted_leader_with(bridges, move |method, _| {
             (method == "session/list").then(|| MockAnswer::Result(json!({"sessions":[{"sessionId":wanted,"cwd":"/external","title":"External session","updatedAt":"2026-11-02T00:00:00Z"}]})))
         });
+
         let source = client
             .read_fork_source(ForkSourceId::Native {
                 id: &id,

@@ -14,6 +14,7 @@ async function openFormDialog(page, {
 } = {}) {
   await page.goto("/");
   await page.evaluate(() => customElements.whenDefined("caffold-form-dialog"));
+
   await page.evaluate(
     ({ divided, heading, description, body, holdOpen, autofocus }) => {
       document.querySelector("#form-dialog-probe")?.remove();
@@ -44,6 +45,7 @@ async function openFormDialog(page, {
     },
     { divided, heading, description, body, holdOpen, autofocus },
   );
+
   await page.locator("#form-dialog-probe > button").click();
   const host = page.locator("#form-dialog-probe caffold-form-dialog");
   await expect(nativeDialog(page)).toHaveAttribute("open", "");
@@ -89,6 +91,7 @@ test("a dialog of fields has the content dialog's header, and a long title wraps
       };
     });
   };
+
   const short = await header("Fork task");
   const reference = await contentDialogHeaderHeight(page);
   const long = await header("A title much longer than the dialog is wide ".repeat(3));

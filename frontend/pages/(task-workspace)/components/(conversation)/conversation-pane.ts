@@ -113,6 +113,7 @@ export class CaffoldConversationPane extends CaffoldElement {
     this.performUpdate();
     const dock = this.dock.value;
     if (dock) dock.submissionState = submissionState;
+
     this.setLiveUpdates(liveUpdates);
     if (transcript?.task) {
       const cwdPath = transcript.task.cwdPath;
@@ -127,6 +128,7 @@ export class CaffoldConversationPane extends CaffoldElement {
     } else {
       this.plan.value?.deactivate();
     }
+
     this.setComposer(composer);
     this.transcript.value?.setActive(active);
     if (transcript) this.transcript.value?.setSnapshot(transcript);
@@ -141,6 +143,7 @@ export class CaffoldConversationPane extends CaffoldElement {
       dock.deactivate();
       return;
     }
+
     const { detail, turnChoices } = state;
     const access = detail.workspaceAccess;
     const readOnly = access?.mode === "readOnly";
@@ -336,6 +339,7 @@ declare global {
   interface HTMLElementTagNameMap {
     "caffold-conversation-pane": CaffoldConversationPane;
   }
+
   interface HTMLElementEventMap {
     "caffold:conversation-pane-intent": CustomEvent<ConversationPaneIntent>;
   }

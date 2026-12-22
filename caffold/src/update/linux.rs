@@ -94,6 +94,7 @@ async fn prepare(
             request.port
         ));
     }
+
     let attempt = match records.begin(from, false, host.pid(), |pid| host.alive(pid)) {
         Ok(attempt) => attempt,
         Err(BeginError::Busy) => {
@@ -109,6 +110,7 @@ async fn prepare(
             "Caffold could not remove earlier update records: {error}"
         ));
     }
+
     if let Err(error) = host
         .start_worker(request, &attempt.id, &records.log(&attempt.id))
         .await
@@ -318,14 +320,17 @@ fn executable(root: &Path, version: &str) -> PathBuf {
 /// directory: GitHub, the systemd service and its server, and time.
 pub(super) trait Host: Processes {
     async fn latest_release(&self) -> Result<LatestRelease, String>;
+
     /// Downloads, checks, and unpacks `version` into `directory`, replacing
     /// whatever an earlier attempt left there. Nothing is left there when
     /// this fails.
     async fn install_version(&self, version: &Version, directory: &Path) -> Result<(), String>;
+
     async fn restart(&self) -> Result<(), String>;
     /// The executable the service's main process runs, when it runs.
     async fn service_executable(&self) -> Option<PathBuf>;
     async fn server_version(&self, port: u16) -> Option<String>;
+
     async fn start_worker(
         &self,
         request: &UpdateRequest,

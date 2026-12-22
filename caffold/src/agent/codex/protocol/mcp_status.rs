@@ -121,6 +121,7 @@ mod tests {
             }]
         );
         assert_eq!(current.next_cursor.as_deref(), Some("next"));
+
         let projected = serde_json::to_value(&current.data[0]).expect("safe diagnostic JSON");
         assert_eq!(
             projected,

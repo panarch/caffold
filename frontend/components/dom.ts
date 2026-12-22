@@ -5,6 +5,7 @@ export function setMarkdownDirection(content: ParentNode) {
   for (const code of content.querySelectorAll("pre, code, kbd, samp")) {
     code.setAttribute("dir", "ltr");
   }
+
   const lists = "ol, ul, dl";
   // Blocks in list items contribute to the list direction so its content,
   // markers, and gutter agree.

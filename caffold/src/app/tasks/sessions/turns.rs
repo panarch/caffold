@@ -25,6 +25,7 @@ impl TaskSessions {
     ) -> Result<(SessionSnapshot, TaskHistoryPage), AgentError> {
         self.ensure_subscribed(driver, generation, task_id).await?;
         let entry = self.entry(task_id).await;
+
         let key = {
             let state = entry.state.lock().await;
             if state.generation != generation || state.lifecycle != SessionLifecycle::Subscribed {
@@ -40,6 +41,7 @@ impl TaskSessions {
                 limit,
             }
         };
+
         let mut result = {
             let mut pending = entry.history_reads.pending.lock().await;
             if !pending.contains_key(&key) {
@@ -75,6 +77,7 @@ impl TaskSessions {
                 })
                 .subscribe()
         };
+
         let page = result
             .wait_for(Option::is_some)
             .await
@@ -88,6 +91,7 @@ impl TaskSessions {
         {
             return Err(history_connection_changed(task_id));
         }
+
         let start = match cursor.turn_id.as_ref() {
             Some(id) => page
                 .turn_ids
@@ -100,6 +104,7 @@ impl TaskSessions {
                 })?,
             None => 0,
         };
+
         // Prefer the retained projection (which can contain newer live items).
         // A concurrent trim cannot erase the already captured read response.
         let history = state
@@ -178,6 +183,7 @@ impl SessionEntry {
         {
             return Ok(None);
         }
+
         // A refresh failure invalidates an existing baseline. A first-read
         // failure reaches the viewer but must leave bootstrap free to retry.
         if let Err(error) = &latest
@@ -189,6 +195,7 @@ impl SessionEntry {
             state.record_open_failure(error);
         }
         let latest = latest?;
+
         let before = state.turns_page.clone();
         let previous_history_base_revision = state.history_base_revision;
         let recovered = state.last_error.take().is_some();
@@ -200,6 +207,7 @@ impl SessionEntry {
         }
         merge_latest_turns_page(&mut state.turns_page, SessionTurnPage::from(&latest));
         state.history_base_revision = Some(base_revision);
+
         if state.turns_page == before
             && previous_history_base_revision == state.history_base_revision
             && !recovered
@@ -249,6 +257,7 @@ async fn read_native_history(
         }
         state.revision
     };
+
     let page = driver
         .read_turns(task_id, key.cursor.as_deref(), key.limit)
         .await?;
@@ -258,6 +267,7 @@ async fn read_native_history(
     {
         return Err(history_connection_changed(task_id));
     }
+
     let conversation = state
         .conversation
         .as_ref()
@@ -491,6 +501,7 @@ mod tests {
             turns: Some("older".into()),
             ..Default::default()
         };
+
         let first = {
             let sessions = sessions.clone();
             let driver = client.driver();
@@ -502,6 +513,7 @@ mod tests {
             })
         };
         wait_for_mock_method(&client, "thread/turns/list").await;
+
         let driver = client.driver();
         let slice = TaskHistoryCursor {
             turn_id: Some("older-1".into()),
@@ -519,6 +531,7 @@ mod tests {
         wait_for_history_consumers(&sessions, 2).await;
         // Both consumers have entered the real loader before releasing its RPC.
         assert_eq!(client.mock_requests().await.len(), 2);
+
         if cancel {
             first.abort();
         }
@@ -546,6 +559,7 @@ mod tests {
                 .iter()
                 .any(|event| task_event_turn_id(event) == Some("older-2"))
         );
+
         let (_, full) = sessions
             .load_history_page(&driver, 1, "thread-1", &cursor, 8)
             .await
@@ -600,6 +614,7 @@ mod tests {
                     .await
             })
         };
+
         let first = spawn_read();
         wait_for_mock_method(&client, "thread/turns/list").await;
         let second = spawn_read();
@@ -608,6 +623,7 @@ mod tests {
         assert!(first.await.unwrap().is_err());
         assert!(second.await.unwrap().is_err());
         assert_eq!(client.mock_requests().await.len(), 2);
+
         let (_, history) = sessions
             .load_history_page(&driver, 1, "thread-1", &cursor, 8)
             .await
@@ -656,6 +672,7 @@ mod tests {
             turn_id: Some("older-1".into()),
             ..Default::default()
         };
+
         let read = sessions.load_history_page(&driver, 1, "thread-1", &cursor, 8);
         tokio::pin!(read);
         tokio::select! {
@@ -671,6 +688,7 @@ mod tests {
         })
         .await
         .unwrap();
+
         if change_observation {
             sessions.session_needs_opening_again("thread-1").await;
             assert!(
@@ -682,6 +700,7 @@ mod tests {
             assert_eq!(client.mock_requests().await.len(), 2);
             return;
         }
+
         // Empty terminal turns are normally discarded after response capture.
         // Another viewer can trigger that trim before this HTTP caller wakes.
         sessions.events.trim("thread-1");
@@ -755,12 +774,14 @@ mod tests {
             .acquire_viewer(&client.driver(), 1, "thread-1")
             .await
             .unwrap();
+
         let before = sessions.events.for_thread("thread-1");
         let refreshing = {
             let sessions = sessions.clone();
             tokio::spawn(async move { sessions.refresh_latest_turns(1, "thread-1").await })
         };
         wait_for_mock_method(&client, "thread/turns/list").await;
+
         // The transport can still be subscribed after its report buffer loses
         // events. Only its observation evidence and pending read are withdrawn.
         sessions
@@ -807,6 +828,7 @@ mod tests {
             .acquire_viewer(&client.driver(), 1, "thread-1")
             .await
             .unwrap();
+
         let read = {
             let sessions = sessions.clone();
             let driver = client.driver();
@@ -826,6 +848,7 @@ mod tests {
             })
         };
         wait_for_mock_method(&client, "thread/turns/list").await;
+
         sessions.forget_thread("thread-1").await;
         release.send(()).unwrap();
         assert!(read.await.unwrap().is_err());
@@ -855,6 +878,7 @@ mod tests {
             .acquire_viewer(&client.driver(), 1, "thread-1")
             .await
             .unwrap();
+
         let read = {
             let sessions = sessions.clone();
             let driver = client.driver();
@@ -874,6 +898,7 @@ mod tests {
             })
         };
         wait_for_mock_method(&client, "thread/turns/list").await;
+
         sessions.session_needs_opening_again("thread-1").await;
         sessions
             .ensure_subscribed(&client.driver(), 1, "thread-1")

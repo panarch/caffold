@@ -53,6 +53,7 @@ export class CaffoldSectionFolderRecovery extends CaffoldElement {
   private active = false;
   private transport = true;
   private storeBlocked = false;
+
   private readonly field = new DrawnRef<CaffoldTaskDirectoryField>(this);
   private readonly hints = new ActionHints(this);
 
@@ -287,6 +288,7 @@ export class CaffoldSectionFolderRecovery extends CaffoldElement {
     ) {
       return;
     }
+
     let generation = this.state.generation;
     try {
       const directory = await reconnectSectionFolder(context.id, {
@@ -298,6 +300,7 @@ export class CaffoldSectionFolderRecovery extends CaffoldElement {
       }
       generation = this.state.generation;
       this.observed(directory);
+
       const canonical = await getSectionDirectory(context.id);
       if (
         this.dispatch({
@@ -332,6 +335,7 @@ declare global {
   interface HTMLElementTagNameMap {
     "caffold-section-folder-recovery": CaffoldSectionFolderRecovery;
   }
+
   interface HTMLElementEventMap {
     [SECTION_DIRECTORY_OBSERVED]: CustomEvent<SectionDirectory>;
   }

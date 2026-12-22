@@ -10,6 +10,7 @@ const frontendRoot = fileURLToPath(new URL("../../", import.meta.url));
 const sharedStyles = discoverFiles(frontendRoot, ".css").filter((path) =>
   /(?:^|\/)component-styles\/[^/]+\.css$/.test(path));
 const baseStyles = "caffold-element/base.css";
+
 // Stylesheets a component puts in the shadow root it renders into, by owner.
 const shadowRootStyles = new Map([
   ["action-hints/components/dialog.css", "caffold-action-hint-dialog"],
@@ -218,6 +219,7 @@ const shadowRootStyles = new Map([
   ["pages/components/update-result-dialog.css", "caffold-update-result-dialog"],
   ["pages/layout.css", "caffold-app-shell"],
 ]);
+
 // Child hosts drawn outside the component entry point and placed in its shadow root.
 const placedChildren = new Map([
   ["caffold-code-viewer", ["caffold-code-name-menu"]],
@@ -225,6 +227,7 @@ const placedChildren = new Map([
   ["caffold-diff-viewer", ["caffold-code-name-menu"]],
   ["caffold-notes-workspace", ["caffold-notes-navigator"]],
 ]);
+
 test("resolves flat and nested selectors to the same ownership surface", () => {
   const selectors = effectiveSelectors(`
     caffold-owner {
@@ -286,6 +289,7 @@ test("a shadow root's stylesheet is its owner's alone and names no element outsi
     const name = path.split("/").pop();
     assert.match(module, new RegExp(`customElement\\("${owner}"\\)`), path);
     assert.match(module, new RegExp(`from "\\./${name.replace(".", "\\.")}\\.js"`), path);
+
     // A constructed stylesheet drops `@import`; the host is `:host`.
     assert.doesNotMatch(css, /@import\b/, path);
     // A pseudo-element goes after `:host(…)`; inside it, the rule is dropped.
@@ -294,6 +298,7 @@ test("a shadow root's stylesheet is its owner's alone and names no element outsi
     assert.doesNotMatch(css, /:host\([^)]*:has\(/, path);
     const selectors = effectiveSelectors(css);
     assert.ok(selectors.some((selector) => selector.startsWith(":host")), path);
+
     // Another element by name only as a child host the owner draws and places.
     for (const selector of selectors) {
       for (const [element] of selector.matchAll(/caffold-[a-z0-9-]+/g)) {
@@ -359,6 +364,7 @@ test("shared styles target only their scope root and pseudo surface", () => {
         path,
       );
     }
+
     // A source may name the keyframes it defines, but never a consumer.
     const ownKeyframes = [...css.matchAll(/@keyframes\s+([\w-]+)/g)].map(([, name]) => name);
     const consumerFacing = ownKeyframes.reduce((text, name) => text.replaceAll(name, ""), css);
@@ -377,6 +383,7 @@ test("components apply shared styles from `component-styles/` directories and us
       assert.match(defaults.get(name) ?? "", /(?:^|\/)component-styles\/[^/]+\.css\.js$/, `${path} applies ${name}`);
       applied += 1;
     }
+
     for (const [name, specifier] of defaults) {
       if (!/(?:^|\/)component-styles\//.test(specifier)) continue;
       const uses = module.match(new RegExp(`\\b${name}\\b`, "g")).length - 1;

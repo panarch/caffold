@@ -34,6 +34,7 @@ test("hands the dialog its diagram's links and scrolling", () => {
       diagramPulls.actions = pull;
       return { targets: [{ id: "diagram-link" }] };
     },
+
     scrollSurfaceScope(pull) {
       diagramPulls.scroll = pull;
       return { surfaces: [{ id: "diagram" }] };
@@ -59,6 +60,7 @@ test("hands the dialog its diagram's links and scrolling", () => {
     ...pull,
     scopeId: "task-mermaid-preview:thread%2F1:diagram",
   });
+
   assert.deepEqual(
     shown.scroll(pull).surfaces.map(({ id }) => id),
     ["diagram"],
@@ -91,12 +93,15 @@ function contentStandIn() {
   return {
     shown: [],
     closed: [],
+
     show(options) {
       this.shown.push(options);
     },
+
     close(...args) {
       this.closed.push(args);
     },
+
     keyboardNavigationContexts(shown) {
       return [shown];
     },

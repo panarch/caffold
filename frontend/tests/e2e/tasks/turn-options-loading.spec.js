@@ -171,6 +171,7 @@ test("a follow-up composer asks for no mode list until its model is known", { ta
   const form = followUpForm(page);
   const { modelButton, spinner, permissionPicker, permissionButton } =
     pickerLocators(form);
+
   await page.clock.runFor(LOADING_DELAY_MS);
   await expect(spinner).toBeVisible();
   await expect(permissionPicker).toBeHidden();

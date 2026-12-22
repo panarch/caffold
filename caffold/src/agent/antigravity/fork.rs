@@ -78,6 +78,7 @@ impl AntigravityClient {
                 "Unexpected Antigravity fork source".into(),
             ));
         };
+
         let task = Uuid::new_v4().to_string();
         let result = async {
             let session = self
@@ -138,6 +139,7 @@ impl AntigravityClient {
                 return Ok((status, options));
             }
         }
+
         if self.has_unobserved_writer(task).await? {
             return Err(AntigravityError::Unreachable(
                 "The Antigravity source has a live process whose activity is unavailable".into(),

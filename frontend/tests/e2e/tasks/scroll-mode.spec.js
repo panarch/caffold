@@ -59,6 +59,7 @@ test("selects and scrolls only the registered surface", { tag: "@all-viewports" 
     await expect(selector).toBeFocused();
     expect(await selector.evaluate((element) => element.matches(":focus-visible"))).toBe(true);
     await expect(selector).toHaveCSS("outline-style", "none");
+
     const badges = selector.locator("button[data-scroll-surface-code]");
     await expect(badges).toHaveCount(2);
     const badge = badges.first();
@@ -75,6 +76,7 @@ test("selects and scrolls only the registered surface", { tag: "@all-viewports" 
     expect(focused).not.toEqual(resting);
     expect(hovered).toEqual(await pointerHovers(page) ? focused : resting);
     await selector.evaluate((element) => element.focus());
+
     expect(await badges.evaluateAll((elements) =>
       elements.map((element) => element.dataset.scrollSurfaceCode)
     )).toEqual(["A", "S"]);
@@ -425,6 +427,7 @@ test("reselects active Scroll with S using newly visible surfaces and keeps sele
   await expect.poll(() => code.evaluate(
     (element) => element.scrollWidth > element.clientWidth + 1,
   )).toBe(true);
+
   await conversation.evaluate((element) => element.scrollTop = -element.scrollHeight);
   await owner.focus();
   await page.keyboard.press("s");
@@ -493,6 +496,7 @@ test("keeps active Scroll on S when only the current surface remains", { tag: "@
     await removeTaskListOverflow(page, tasks);
   }
   await expect(hud).toContainText("Scroll: Conversation");
+
   const before = await scrollPositions(page);
   await page.keyboard.press("s");
   await expect(selector).toBeHidden();
@@ -605,6 +609,7 @@ test("shares code, click, and native keyboard selection without background leaka
   await page.mouse.wheel(0, 320);
   expect(await scrollPositions(page)).toEqual(beforeLeakProbe);
   await expect(selector).toBeVisible();
+
   const touchPolicy = await selector.evaluate((dialog) => {
     const dispatch = (count) => {
       const event = new Event("touchmove", { bubbles: true, cancelable: true });
@@ -804,6 +809,7 @@ test("scrolls the Current Plan preview inside its modal and preserves native Esc
     name: /^Open plan:/,
   });
   await expect(checklistButton).toBeVisible();
+
   const checklistPath = `${workspace.logicalPath}/.caffold/plans/current/CHECKLIST.md`;
   const initialFile = fileResponse(page, checklistPath);
   await openCurrentPlanDocumentWithHint(page, /Open checklist:/);
@@ -823,6 +829,7 @@ test("scrolls the Current Plan preview inside its modal and preserves native Esc
   await expect.poll(() => preview.evaluate(
     (element) => element.scrollHeight > element.clientHeight,
   )).toBe(true);
+
   await page.keyboard.press("f");
   const modalHint = actionHintDialog(page);
   await expect(modalHint).toBeVisible();
@@ -906,6 +913,7 @@ test("scrolls the Current Plan preview inside its modal and preserves native Esc
   await expect.poll(() => planTable.evaluate(
     (element) => element.scrollWidth > element.clientWidth + 1,
   )).toBe(true);
+
   await page.keyboard.press("s");
   await expect(modalSelector).toBeVisible();
   const planBadges = modalSelector.locator(
@@ -927,6 +935,7 @@ test("scrolls the Current Plan preview inside its modal and preserves native Esc
     testInfo,
     "scroll-mode-current-plan-nested-selector",
   );
+
   const backgroundBeforeNested = await scrollPositions(page);
   const previewLeftBefore = await preview.evaluate((element) => element.scrollLeft);
   await modalSelector.getByLabel(/^[A-Z]+ — Plan document$/).click();
@@ -938,6 +947,7 @@ test("scrolls the Current Plan preview inside its modal and preserves native Esc
   await expect(modalSelector.getByLabel(/ — Task list$/)).toHaveCount(0);
   await expect(modalSelector.getByLabel(/ — Conversation$/)).toHaveCount(0);
   expect(await scrollPositions(page)).toEqual(backgroundBeforeNested);
+
   await modalSelector.getByLabel(
     /^[A-Z]+ — Plan document code block 1$/,
   ).click();
@@ -960,6 +970,7 @@ test("scrolls the Current Plan preview inside its modal and preserves native Esc
     testInfo,
     "scroll-mode-current-plan-horizontal-hud",
   );
+
   await documentDialog.evaluate((element) => element.deactivate());
   await expect(dialog).not.toHaveAttribute("open", "");
   await expect(modalHud).toBeHidden();
@@ -1007,6 +1018,7 @@ test("scrolls the Current Plan preview inside its modal and preserves native Esc
   )).toBe(true);
   await page.keyboard.press("s");
   await page.keyboard.press("j");
+
   const beforeRefresh = await preview.evaluate((element) => element.scrollTop);
   writeCurrentDocuments(workspace.absolutePath, {
     plan: longMarkdown("Plan", 80),
@@ -1202,6 +1214,7 @@ test("leaves editing, composition, modifiers, settings Off, and external owners 
   } else {
     await expect(scrollSelector(page)).toBeVisible();
   }
+
   await page.evaluate(() => {
     window.dispatchEvent(new CustomEvent("caffold:settings-change", {
       detail: { settings: { actionHintsEnabled: false } },
@@ -1407,6 +1420,7 @@ async function scrollSelectorBadgeGeometry(selector) {
           ? [code]
           : []
       );
+
       const fullOverlaps = [];
       for (let left = 0; left < records.length; left += 1) {
         for (let right = left + 1; right < records.length; right += 1) {
@@ -1553,6 +1567,7 @@ async function captureScrollPresentation(page, kind) {
         (window.visualViewport?.offsetTop ?? 0) +
         (window.visualViewport?.height ?? document.documentElement.clientHeight),
     };
+
     const geometry = (element) => {
       const bounds = element.getBoundingClientRect();
       return {
@@ -1565,6 +1580,7 @@ async function captureScrollPresentation(page, kind) {
         height: bounds.height,
       };
     };
+
     const escapes = (elements) => elements.flatMap((element) => {
       const bounds = element.getBoundingClientRect();
       return bounds.left < viewport.left - 1 ||
@@ -1574,6 +1590,7 @@ async function captureScrollPresentation(page, kind) {
         ? [element.className || element.localName]
         : [];
     });
+
     if (presentationKind === "selector") {
       const dialog = element;
       const badge = dialog.querySelector("button[data-scroll-surface-code]");

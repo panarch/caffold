@@ -29,9 +29,12 @@ test("released resize and disclosure callbacks cannot move a reused scrollport",
       this.deliver = callback;
       observers.push(this);
     }
+
     observe() {}
+
     disconnect() { this.disconnected = true; }
   };
+
   const scroller = {
     toggleAttribute() {},
     scrollTop: 0, scrollHeight: 800, clientHeight: 200,

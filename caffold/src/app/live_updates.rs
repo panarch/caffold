@@ -103,6 +103,7 @@ async fn update_subscriptions(
     require_same_origin(&headers)?;
     let connection_id = parse_connection_id(&connection_id)?;
     subscriptions.validate()?;
+
     let sender = state
         .sessions
         .lock()
@@ -169,6 +170,7 @@ impl SubscriptionSnapshot {
                 "subscription generations must be positive",
             ));
         }
+
         if self.bot_task_list.as_ref().is_some_and(|subscription| {
             Uuid::parse_str(&subscription.bot_id)
                 .ok()
@@ -204,6 +206,7 @@ impl SubscriptionSnapshot {
                 "Task Detail requires a canonical Task ID",
             ));
         }
+
         if self.watches.len() > MAX_WATCH_SUBSCRIPTIONS {
             return Err(invalid_subscriptions("too many Watch subscriptions"));
         }
@@ -347,6 +350,7 @@ impl LiveSession {
                 }
             }
         });
+
         let mut response = Response::new(Body::from_stream(stream));
         response.headers_mut().insert(
             header::CONTENT_TYPE,
@@ -687,6 +691,7 @@ fn spawn_watch(
                 return Some(());
             }
         };
+
         let mut revision = subscription.ready.revision;
         send_frame(
             &messages,
@@ -698,6 +703,7 @@ fn spawn_watch(
             ),
         )
         .await?;
+
         loop {
             match subscription.recv().await {
                 Ok(WatchMessage::Change(change)) => {
@@ -906,6 +912,7 @@ fn channel_event_frame<T: Serialize>(
     if message.len() <= MESSAGE_PART_BYTES {
         return ChannelFrame(vec![sse_event("live-update", &message)]);
     }
+
     let pieces = split_at_char_boundaries(&message, MESSAGE_PART_BYTES);
     let count = pieces.len();
     ChannelFrame(
@@ -1087,6 +1094,7 @@ mod tests {
             response.headers()[header::CONTENT_TYPE],
             "text/event-stream; charset=utf-8"
         );
+
         let mut body = response.into_body().into_data_stream();
         let ready = tokio::time::timeout(Duration::from_millis(100), body.next())
             .await
@@ -1469,6 +1477,7 @@ mod tests {
             let frame = frames.try_recv().expect("a forwarded frame");
             String::from_utf8(frame.to_vec()).unwrap()
         };
+
         assert_eq!(
             next(),
             "event: live-update\ndata: {\"channel\":\"task-list\",\"generation\":4,\"type\":\"task-list-refresh\"}\n\n"
@@ -1501,6 +1510,7 @@ mod tests {
             let frame = frames.try_recv().expect("a forwarded frame");
             String::from_utf8(frame.to_vec()).unwrap()
         };
+
         assert_eq!(
             next(),
             "event: live-update\ndata: {\"channel\":\"task-detail\",\"generation\":6,\"type\":\"task-event\"}\n\n"
@@ -1564,6 +1574,7 @@ mod tests {
                 event: &json!({ "type": "task-sync", "payload": text }),
             })
         };
+
         let overhead = envelope("").len();
         let text = "a".repeat(MESSAGE_PART_BYTES - overhead);
         assert_eq!(envelope(&text).len(), MESSAGE_PART_BYTES);

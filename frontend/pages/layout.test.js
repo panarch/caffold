@@ -24,6 +24,7 @@ globalThis.window = {
   localStorage: { getItem: () => null, setItem() {} },
 };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
+
 const buildInfoHook = registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier.endsWith("build-info.js")) {
@@ -61,16 +62,19 @@ test("About and bootstrap share health requests and expose failure before retry"
     updateBuildStatus: value => published.push(value),
     refreshCaffoldUpdate: async () => {},
   }));
+
   const bootstrap = owner.readBuildHealth();
   const about = owner.refreshAboutStatus();
   assert.equal(requests.length, 1);
   requests[0].resolve(Response.json(health));
   await Promise.all([bootstrap, about]);
   assert.deepEqual(published, [health]);
+
   const failed = owner.refreshAboutStatus();
   requests[1].reject(new Error("offline"));
   await assert.rejects(failed, /offline/);
   assert.equal(published.at(-1), null);
+
   const retry = owner.refreshAboutStatus();
   requests[2].resolve(Response.json(health));
   await retry;
@@ -247,6 +251,7 @@ test("a notification from the same Task's Terminal reaches the list before openi
 
   assert.deepEqual(await owner.recoverForeground(notification), { retry: true });
   assert.deepEqual(calls, ["history-go:-1"]);
+
   reach("/", { caffoldNavigation: { beneath: null, depth: 0 } });
   assert.deepEqual(await owner.recoverForeground(notification), { recovered: true });
   assert.deepEqual(calls, [
@@ -282,6 +287,7 @@ function historyOwner({ currentUrl, beneath, calls }) {
       globalThis.window.location = locationAt(url);
     },
   };
+
   const navigationHistory = new NavigationHistory();
   const owner = Object.create(appShell, Object.getOwnPropertyDescriptors({
     currentRoute: parseRoute(currentUrl),
@@ -297,6 +303,7 @@ function historyOwner({ currentUrl, beneath, calls }) {
   }));
   navigationHistory.arrive(owner.currentRoute, { beneath, depth: beneath ? 1 : 0 }, "initial", owner.historyBrowser());
   owner.installNavigationHandlers();
+
   // The browser reaching an entry: its address, its state, then the event.
   const reach = (url, state) => {
     globalThis.window.location = locationAt(url);
@@ -566,6 +573,7 @@ test("a check shows the last answer meanwhile and outranks a read that left befo
     setTimeout,
     clearTimeout,
   });
+
   const published = [];
   const owner = {
     caffoldUpdate: null,

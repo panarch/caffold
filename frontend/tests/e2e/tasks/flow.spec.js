@@ -303,6 +303,7 @@ test("opens global Tasks without local registry state", { tag: "@all-viewports" 
   );
   await page.goBack();
   await expect(page).toHaveURL("/");
+
   await page.goto("/tasks/new");
   await expect(page).toHaveURL("/tasks/new");
   const prompt = tasksPage.locator('textarea[name="prompt"]');
@@ -329,6 +330,7 @@ test("opens global Tasks without local registry state", { tag: "@all-viewports" 
       `caffold-task-navigator .task-row[data-task-id="${taskId}"]`,
     ),
   ).toContainText("Global task");
+
   const openReview = tasksPage.getByRole("button", { name: "Review", exact: true });
   await expect(openReview).toBeEnabled();
   await expect(tasksPage.locator("caffold-task-detail-git")).toBeHidden();
@@ -381,6 +383,7 @@ test("opens global Tasks without local registry state", { tag: "@all-viewports" 
   ).toBeLessThanOrEqual(
     gitReviewMenuPopoverBox.x + gitReviewMenuPopoverBox.width + 1,
   );
+
   // Each item is an icon and its name, and a divider parts the Git items from
   // the GitHub ones.
   await expect(gitReviewMenuPopover.locator("button svg")).toHaveCount(4);
@@ -400,11 +403,13 @@ test("opens global Tasks without local registry state", { tag: "@all-viewports" 
     ["18 18 3", "Pull Requests"],
     ["12 12 10", "Issues"],
   ]);
+
   for (const theme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme: theme });
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await captureReviewScreenshot(page, testInfo, `tasks-repository-menu-${theme}`);
   }
+
   const menuMetrics = await gitReviewMenu.evaluate((menu) => {
     const probe = document.createElement("div");
     probe.style.cssText = [
@@ -433,6 +438,7 @@ test("opens global Tasks without local registry state", { tag: "@all-viewports" 
     expect(item.fontSize).toBe(menuMetrics.expected.fontSize);
     expect(item.height).toBeCloseTo(menuMetrics.expected.height, 1);
   }
+
   await gitReviewMenuPopover.getByRole("button", { name: "Issues" }).click();
   await expect(page).toHaveURL(`/tasks/${taskId}/github/issues`);
   await expect(page.locator("caffold-task-github-layout")).toHaveAttribute(
@@ -505,6 +511,7 @@ test("opens global Tasks without local registry state", { tag: "@all-viewports" 
     "conversation",
   );
 });
+
 test("runs a minimal task from creation through follow-up", { tag: "@server-steady" }, async ({ page }) => {
   const scenario = await installTaskLoopFixture(page);
   await page.goto(`/tasks/new?cwd=${encodeURIComponent(scenario.contextPath)}`);

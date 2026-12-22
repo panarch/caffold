@@ -66,6 +66,7 @@ impl Pty {
                 Ok(())
             });
         }
+
         Ok(Self {
             child: command.spawn().map_err(|error| {
                 io::Error::new(

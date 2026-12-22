@@ -1633,6 +1633,7 @@ mod tests {
             expected.state = ManagedWorktreeState::Ready;
             expected.checkout_anchor = None;
             store.create_worktree(expected.clone()).unwrap();
+
             let failed = store.transaction(|tables| {
                 tables.transfer_worktree_owner(&expected, "target", 200)?;
                 Err::<(), _>(TaskStoreError::InvalidRow("injected_after_transfer"))
@@ -1642,6 +1643,7 @@ mod tests {
                 store.worktree_for_task("source").unwrap(),
                 Some(expected.clone())
             );
+
             store
                 .transaction(|tables| tables.transfer_worktree_owner(&expected, "target", 200))
                 .unwrap();
@@ -1653,6 +1655,7 @@ mod tests {
                 store.worktree_for_task("target").unwrap(),
                 Some(transferred)
             );
+
             assert!(
                 store
                     .transaction(|tables| tables.transfer_worktree_owner(
@@ -1663,6 +1666,7 @@ mod tests {
                     .is_err()
             );
         }
+
         let reopened = TaskStore::redb(&path).unwrap();
         assert_eq!(
             reopened
@@ -1732,9 +1736,11 @@ mod tests {
                 task
             });
         }
+
         store
             .transaction(|tables| tables.reconnect_managed_task(&originals[0], "/new/sub"))
             .unwrap();
+
         let mut stale = originals[1].clone();
         stale.display_name = "Changed elsewhere".into();
         assert!(
@@ -1749,9 +1755,11 @@ mod tests {
             store.get_archived("archived").unwrap(),
             Some(originals[1].clone())
         );
+
         store
             .transaction(|tables| tables.reconnect_managed_task(&originals[1], "/new"))
             .unwrap();
+
         let mut unavailable = worktree("unavailable", "archived");
         unavailable.state = ManagedWorktreeState::Removing;
         unavailable.checkout_anchor = None;
@@ -1818,6 +1826,7 @@ mod tests {
         store.create_worktree(two.clone()).unwrap();
         let mut stale = two.clone();
         stale.updated_at_ms += 1;
+
         let result = store.transaction(|tables| {
             tables.reconnect_managed_worktree(&one, "/new/.git")?;
             let mut moved = section.clone();
@@ -1834,6 +1843,7 @@ mod tests {
                 .as_slice(),
             std::slice::from_ref(&section)
         );
+
         store
             .transaction(|tables| {
                 tables.reconnect_managed_worktree(&one, "/new/.git")?;
@@ -1843,6 +1853,7 @@ mod tests {
                 tables.upsert_managed_section(&moved)
             })
             .unwrap();
+
         drop(store);
         let reopened = TaskStore::redb(&database).unwrap();
         let mut expected = one;
@@ -2196,6 +2207,7 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+
         store
             .transaction(|t| {
                 assert_eq!(t.current_schedules("a")?.len(), 1);
@@ -2205,6 +2217,7 @@ mod tests {
                 t.remove_bot_schedules("a")
             })
             .unwrap();
+
         drop(store);
         TaskStore::redb(&path)
             .unwrap()

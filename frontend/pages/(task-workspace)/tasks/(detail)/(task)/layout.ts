@@ -221,6 +221,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
   // The conversation pane once drawn: the Task and surface it last showed.
   private pane: { taskId: string; view: TaskDetailView } | null = null;
   private presentation: TaskPanePresentation = "waiting";
+
   private readonly conversationPane = new DrawnRef<CaffoldConversationPane>(
     this,
   );
@@ -321,6 +322,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     if (!taskId || !detail?.task) {
       return false;
     }
+
     // Creation hands Detail a new Task before its route opens. Bind that Task
     // through the ordinary identity transition so no request or pagination
     // state from the previously selected Task can be applied to it.
@@ -492,6 +494,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     if (isTaskTransportStale(previousState) || isTaskTransportStale(state)) {
       this.draw();
     }
+
     this.dispatchEvent(
       new CustomEvent<TaskDetailTransportChangeDetail>(
         TASK_DETAIL_TRANSPORT_CHANGE_EVENT,
@@ -611,6 +614,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     ) {
       return;
     }
+
     const actionToken = ++this.restoreActionToken;
     this.restoreStateValue = { loading: true, error: null };
     this.draw();
@@ -659,6 +663,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     const request = this.archive.start(this.selectedTaskId, confirmation);
     if (!request) return;
     const { taskId, expectedWorktreeId } = request;
+
     this.draw();
     let task: ArchivedTask;
     try {
@@ -679,6 +684,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       this.draw();
       return;
     }
+
     if (!this.archive.succeed(request)) return;
     this.draw();
     this.dispatchEvent(
@@ -710,6 +716,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
     ) {
       return;
     }
+
     const actionToken = ++this.pinActionToken;
     const taskId = this.selectedTaskId;
     this.pinStateValue = { loading: true, error: null };
@@ -751,6 +758,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
         error: this.restoreStateValue.error,
       });
     }
+
     const active = this.presentation === "pane";
     this.conversation.present(
       active,
@@ -762,6 +770,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
         ? this.selectedTaskId
         : undefined,
     );
+
     this.emitSubjectSnapshot();
   }
 
@@ -874,6 +883,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
           @caffold:composer-options-ended=${this.composerOptionsEnded}
         ></caffold-conversation-pane>
       </div>`;
+
     return html`
       <div class="tasks-detail-region">${
         conversation

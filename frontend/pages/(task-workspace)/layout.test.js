@@ -40,12 +40,15 @@ test("leaving Settings ends its active lifetime before the retained page is reop
         if (!active) reads += 1;
         active = true;
       },
+
       deactivate() { active = false; },
     },
   };
+
   workspace.prepareRoute.call(owner, { kind: "settings", section: "claude" });
   workspace.prepareRoute.call(owner, { kind: "settings", section: "claude" });
   assert.equal(reads, 1);
+
   workspace.prepareRoute.call(owner, { kind: "tasks" });
   assert.equal(active, false);
   workspace.prepareRoute.call(owner, { kind: "settings", section: "claude" });
@@ -120,6 +123,7 @@ test("declares navigation as an occluder of content without occluding its own ac
     hints: { scope: () => ({ targets: [] }) },
     tasksPage: { actionHintScope: () => ({ targets: [contentTarget] }) },
   };
+
   const targets = workspace.actionHintScope.call(owner).targets;
   assert.equal(targets[0], navigationTarget);
   assert.equal(targets[0].occlusionRoots, undefined);
@@ -132,6 +136,7 @@ test("shows the compact Back and the Task switcher on Task, Section, and New Tas
   t.after(() => {
     delete globalThis.window;
   });
+
   const backVisible = (url) => {
     const route = parseRoute(url);
     const owner = Object.assign(Object.create(workspace), {
@@ -142,6 +147,7 @@ test("shows the compact Back and the Task switcher on Task, Section, and New Tas
     owner.syncRouteControls();
     return owner.showBack;
   };
+
   const backToLog = (url) => {
     const owner = Object.assign(Object.create(workspace), {
       route: parseRoute(url),
@@ -172,11 +178,13 @@ test("shows the compact Back and the Task switcher on Task, Section, and New Tas
   ]) {
     assert.equal(backVisible(url), true, url);
   }
+
   // A commit's heading leaves its Back to this one, which leads to the Log.
   assert.equal(backToLog("/tasks/thread/git/log?sha=abcdef"), true);
   assert.equal(backToLog("/?section=repo-1&surface=git&tool=log&sha=abcdef"), true);
   assert.equal(backToLog("/tasks/thread/git/log"), false);
   assert.equal(backToLog("/tasks/thread"), false);
+
   for (const url of [
     "/",
     "/settings",
@@ -199,6 +207,7 @@ test("leads the compact Back to the open screen's parent", (t) => {
   t.after(() => {
     delete globalThis.window;
   });
+
   const requested = (url) => {
     const events = [];
     const owner = Object.assign(Object.create(workspace), {
@@ -323,6 +332,7 @@ test("offers the terminal toggle only where Tasks is shown", () => {
   };
 
   assert.equal(workspace.toggleTerminal.call(owner), true);
+
   for (const refusal of [
     { hidden: true },
     { mode: "notes" },
@@ -403,6 +413,7 @@ test("requests the switched Task and holds its focus target until the route open
     route: { kind: "tasks", taskId: "one" }, switchedTask: true,
   });
   assert.equal(owner.switchedTaskToFocus, "one");
+
   workspace.openSwitchedTask.call(owner, {
     taskId: "two",
     recovery: true,
@@ -432,6 +443,7 @@ test("sends focus to the Task itself when no visible control opened it", () => {
         },
       },
     };
+
     const queued = [];
     const previousQueue = globalThis.queueMicrotask;
     globalThis.queueMicrotask = (callback) => queued.push(callback);

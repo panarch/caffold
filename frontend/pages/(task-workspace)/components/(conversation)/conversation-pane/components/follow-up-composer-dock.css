@@ -35,6 +35,7 @@ slot[name="current-plan"]::slotted(*) {
   line-height: var(--interface-line-height);
   overflow-wrap: anywhere;
 }
+
 .task-follow-up-composer-notice a {
   color: var(--control-fg);
 }

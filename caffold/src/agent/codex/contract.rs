@@ -196,6 +196,7 @@ pub(crate) async fn session_events(
         }
         _ => return vec![event],
     };
+
     // Even a summary turn notification can contain a final item or error.
     // Each named item is an update, regardless of how much of the turn Codex
     // included. Only explicit history reads own the turn's item membership.
@@ -461,6 +462,7 @@ pub(crate) fn conversation_item(
         provider_id
     };
     let status = activity_status(item).unwrap_or(reported);
+
     let kind = match item_type {
         "userMessage" => ItemKind::UserMessage {
             text: user_message_text(item),
@@ -542,6 +544,7 @@ pub(crate) fn conversation_item(
             name: other_work_name(item, item_type),
         },
     };
+
     Some(ConversationItem {
         id,
         observed_at_ms: None,
@@ -1059,6 +1062,7 @@ fn permission_rows(profile: Option<&Value>) -> Vec<PermissionRow> {
             verbatim: false,
         });
     }
+
     let Some(file_system) = profile.get("fileSystem").filter(|value| value.is_object()) else {
         return rows;
     };
@@ -1171,6 +1175,7 @@ pub(crate) async fn codex_permission_modes(
     };
     let workspace = allowed(CodexPermissionMode::AskForApproval.profile_id());
     let full_access = allowed(CodexPermissionMode::FullAccess.profile_id());
+
     Ok((
         codex_mode_id(default_mode),
         vec![
@@ -1381,6 +1386,7 @@ mod tests {
         assert_eq!(codex_permission_mode(Some("nonsense")), None);
         assert_eq!(codex_permission_mode(None), None);
     }
+
     use crate::agent::SuggestedPrompt;
     use crate::agent::codex::protocol;
     use crate::agent::codex::{CodexThreadClient, MockCodexResponse};
@@ -1403,6 +1409,7 @@ mod tests {
                 matches!(&reports[1].kind, SessionEventKind::TurnEnded { turn } if turn.id == "turn")
             );
         }
+
         let notification = protocol::decode_notification("turn/completed", json!({
             "threadId": "thread", "turn": {"id": "turn", "status": "completed", "itemsView": "notLoaded", "items": []}
         })).unwrap();
@@ -1479,6 +1486,7 @@ mod tests {
             assert_eq!(requests.len(), 1);
             assert_eq!(requests[0].1["itemsView"], "full");
         }
+
         let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
             "thread/turns/list",
             json!({
@@ -2730,6 +2738,7 @@ mod tests {
             ItemKind::UserMessage { .. }
         ));
         assert_eq!(&history.items[1], item);
+
         let ended = reported(
             "turn/completed",
             json!({ "threadId": "thread_1", "turn": raw }),
@@ -3052,6 +3061,7 @@ mod tests {
         let installation = inspect_codex_installation().await.unwrap();
         let temp = tempfile::tempdir().unwrap();
         let mut server = SocketAppServer::start().await.unwrap();
+
         let result: anyhow::Result<()> = async {
             let client = CodexThreadClient::start_with_proxy(
                 &installation.path,
@@ -3069,6 +3079,7 @@ mod tests {
                 None,
             )
             .await?;
+
             let mut events = client.subscribe();
             let thread = client
                 .request_value(
@@ -3138,6 +3149,7 @@ mod tests {
             Ok(())
         }
         .await;
+
         server.stop().await;
         result.unwrap();
     }

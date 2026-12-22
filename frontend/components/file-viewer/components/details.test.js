@@ -109,6 +109,7 @@ test("a missing file's error response says neither its size nor when it changed"
       headers: { "Content-Length": "42", "Last-Modified": LAST_MODIFIED },
     }),
   );
+
   await host.toggle(opening);
   assert.equal(host.requestedFact("size"), "Unknown");
   assert.equal(host.requestedFact("modified"), "Unknown");
@@ -135,6 +136,7 @@ test("a download without Last-Modified leaves the time unknown", async (t) => {
     new Response(null, { headers: { "Content-Length": "8" } }),
   );
   const host = detailsHost(t, sourceDetails("unread.bin"));
+
   await host.toggle(opening);
   assert.equal(host.requestedFact("size"), "8 B");
   assert.equal(host.requestedFact("modified"), "Unknown");
@@ -146,6 +148,7 @@ test("asks nothing when the read supplied both facts, nor for a change", async (
     ...sourceDetails(""),
     facts: [{ field: "diff", label: "Diff", value: "vs HEAD" }],
   };
+
   for (const host of [
     detailsHost(t, sourceDetails("read.txt", "34 B", "Nov 14, 2025, 6:30 PM")),
     detailsHost(t, sourceDetails("preview.png", "", "Nov 14, 2025, 6:30 PM"), { fetchedSize: "1.2 KB" }),

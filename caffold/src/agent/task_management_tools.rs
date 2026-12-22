@@ -369,6 +369,7 @@ impl Spec {
                 (key.to_owned(), schema)
             })
             .collect();
+
         let mut definition = json!({
             "name": self.name,
             "description": self.description,
@@ -392,6 +393,7 @@ impl Spec {
             Value::Object(args) => args,
             _ => return Err(format!("{} expects an object.", self.name)),
         };
+
         for (key, value) in args {
             let subscription_filter =
                 matches!(self.tool, Tool::ListTasks) && key == "subscribedOnly";
@@ -412,6 +414,7 @@ impl Spec {
                 return Err(format!("{key} must be a non-empty string."));
             }
         }
+
         let field = |key: &str| {
             args.get(key)
                 .and_then(Value::as_str)
@@ -425,6 +428,7 @@ impl Spec {
             speed: field("speed"),
             permission_mode: field("permissionMode"),
         };
+
         Ok(match self.tool {
             Tool::CreateSchedule | Tool::ReplaceSchedule => {
                 let replace = matches!(self.tool, Tool::ReplaceSchedule)
@@ -563,6 +567,7 @@ mod tests {
         ] {
             assert!(task_management_call(name, &args).unwrap().is_err());
         }
+
         let args = json!({"scheduleId":"s","name":"n","prompt":"  ask\n"});
         let call = task_management_call("replace_schedule", &args)
             .unwrap()
@@ -583,6 +588,7 @@ mod tests {
                 assert!(task_management_call(name, &args).unwrap().is_err());
             }
         }
+
         assert!(
             task_management_call("list_tasks", &json!({"subscribedOnly":"true"}))
                 .unwrap()
@@ -603,6 +609,7 @@ mod tests {
                 subscribed_only: None,
             }
         );
+
         let error = task_management_call("get_task", &json!({"fromTaskId":"someone-else"}))
             .unwrap()
             .unwrap_err();
@@ -612,6 +619,7 @@ mod tests {
     #[test]
     fn list_bots_accepts_only_an_optional_nonblank_name_query() {
         let parse = |args| task_management_call("list_bots", &args).unwrap();
+
         assert_eq!(
             parse(Value::Null).unwrap(),
             TaskManagementCall::ListBots { query: None }
@@ -620,18 +628,21 @@ mod tests {
             parse(json!("pm")).unwrap_err(),
             "list_bots expects an object."
         );
+
         for key in ["sectionId", "subscribedOnly", "botId", "prompt"] {
             assert_eq!(
                 parse(json!({(key): "value"})).unwrap_err(),
                 format!("list_bots does not accept {key}.")
             );
         }
+
         for query in [json!(null), json!(false), json!(42), json!(""), json!("  ")] {
             assert_eq!(
                 parse(json!({"query": query})).unwrap_err(),
                 "query must be a non-empty string."
             );
         }
+
         assert_eq!(
             parse(json!({"query": "  PM "})).unwrap(),
             TaskManagementCall::ListBots {
@@ -653,6 +664,7 @@ mod tests {
                 target: None
             }
         );
+
         let scalar = task_management_call("list_agent_options", &json!("claude"))
             .unwrap()
             .unwrap_err();
@@ -761,6 +773,7 @@ mod tests {
             .unwrap()
             .unwrap_err();
         assert!(error.contains("prompt"));
+
         let error = task_management_call(
             "send_task_prompt",
             &json!({"taskId":"A","prompt":"test","replyTo":null}),

@@ -203,11 +203,13 @@ test("merges only visible Review navigator and viewer Scroll leaves", () => {
     review.scrollSurfaceScope.call(owner).surfaces,
     [navigatorSurface, viewerSurface],
   );
+
   shown.list = false;
   assert.deepEqual(review.scrollSurfaceScope.call(owner).surfaces, [viewerSurface]);
   shown.list = true;
   shown.detail = false;
   assert.deepEqual(review.scrollSurfaceScope.call(owner).surfaces, [navigatorSurface]);
+
   shown.detail = true;
   panes.navigator.visible = false;
   assert.deepEqual(review.scrollSurfaceScope.call(owner).surfaces, [viewerSurface]);
@@ -262,6 +264,7 @@ test("shows a find's list in the navigator's place for Action Hints and Scroll",
     place: "navigation.file.open",
     close: "button.activate",
   });
+
   assert.deepEqual(review.scrollSurfaceScope.call(owner).surfaces, [
     { id: "places" },
   ]);
@@ -285,6 +288,7 @@ test("answers a name: one definition opens, none or one outside the root shows a
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
   });
+
   const shown = { messages: [], opened: [], finds: [] };
   const owner = {
     route: {

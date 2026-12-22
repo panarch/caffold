@@ -185,6 +185,7 @@ impl GrokClient {
             .transport
             .launcher_paths()
             .expect("a real launcher has paths");
+
         let mut problems = BTreeMap::new();
         let (executable_report, leader_report) = tokio::join!(
             probe(executable_report(executable)),
@@ -197,6 +198,7 @@ impl GrokClient {
         {
             problems.insert("executable", problem);
         }
+
         let attach = leader_running && !problems.contains_key("executable");
         let connection = self.connection_report(attach, &mut problems).await;
         let cached_sign_in = has_cached_sign_in(socket);
@@ -209,6 +211,7 @@ impl GrokClient {
         } else {
             (None, None)
         };
+
         GrokStatus {
             executable,
             leader: keep("leader", leader_report, &mut problems),
@@ -251,6 +254,7 @@ impl GrokClient {
                 }
             }
         }
+
         let state = transport.node_name().await;
         let bridge = match state {
             "ready" => transport.bridge().await.ok(),
@@ -419,11 +423,13 @@ async fn leader_report(executable: &Path, socket: &Path) -> Result<LeaderReport,
         version: None,
         protocol_version: None,
     };
+
     match socket_state(socket).await {
         SocketState::Missing => return Ok(not_running(false)),
         SocketState::Refused => return Ok(not_running(true)),
         SocketState::Listening => {}
     }
+
     let described = run(
         executable,
         &["leader", "info", "--leader-socket", &socket_path],
@@ -653,9 +659,11 @@ mod tests {
         assert_eq!(verified.mode.as_deref(), Some("Oidc"));
         assert_eq!(verified.subscription_tier.as_deref(), Some("SuperGrok"));
         assert_eq!(verified.email.as_deref(), Some("someone@example.com"));
+
         let signed_out = verified_of(&json!({ "authenticated": false })).unwrap();
         assert!(!signed_out.authenticated);
         assert!(signed_out.mode.is_none());
+
         assert!(verified_of(&json!({ "meta": {} })).is_err());
     }
 
@@ -689,6 +697,7 @@ mod tests {
             "zero on-demand has nothing to say"
         );
         assert!(usage.prepaid.is_none(), "zero prepaid has nothing to say");
+
         let value = serde_json::to_value(&usage).unwrap();
         assert!(value.get("subscriptionTier").is_none());
         assert!(value.get("subscription_tier").is_none());
@@ -807,6 +816,7 @@ mod tests {
                 .join(name);
             async move { installation_at(&grok).await }
         };
+
         assert_eq!(
             answering("fake-grok-version").await,
             AgentInstallation::Unavailable {

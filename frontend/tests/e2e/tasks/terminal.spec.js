@@ -143,6 +143,7 @@ test("Ctrl+` and ⌘J move in and out of the terminal even with keyboard navigat
   await expectLive(page);
   await expectPrompt(page);
   await expect(terminalInput(page)).toBeFocused();
+
   // Escape belongs to the program running in the terminal.
   await page.keyboard.type("cat -v");
   await page.keyboard.press("Enter");
@@ -304,11 +305,13 @@ test("a terminal screen shows nothing of another Task's terminal while its own c
     socket.onMessage(() => {});
     sockets.set(new URL(socket.url()).searchParams.get("task"), socket);
   });
+
   const attach = async (taskId, screen) => {
     await expect.poll(() => sockets.has(taskId)).toBe(true);
     sockets.get(taskId).send(JSON.stringify({ type: "attached" }));
     sockets.get(taskId).send(Buffer.from(screen));
   };
+
   await page.goto(`/tasks/${first.taskId}`);
   await emitTaskDetailBootstrap(page, first);
   await terminalButton(page).click();
@@ -386,6 +389,7 @@ test("a Section's shell exits back to the same file and viewer in Review", { tag
     route.fulfill({ json: { sections: [section], unsectioned: [] } })
   );
   test.info().annotations.push({ type: "terminal", description: `section=${sectionId}` });
+
   const fileUrl = `/?section=${sectionId}&surface=review&nav=files&view=source&file=alpha.rs`;
   await page.goto(fileUrl);
   const source = page.locator("caffold-task-review caffold-code-viewer");
@@ -420,6 +424,7 @@ test("a lost terminal connection shows the recovery notice, and Retry reattaches
     socket.send(JSON.stringify({ type: "attached" }));
     socket.send(Buffer.from("$ "));
   });
+
   await openTask(page, taskId);
   await terminalButton(page).click();
   await expectLive(page);
@@ -458,6 +463,7 @@ test("a connection the network dropped is replaced when the same tab comes back"
     server.onClose(() => {});
     sockets.push(socket);
   });
+
   await openTask(page, taskId);
   await terminalButton(page).click();
   await expectLive(page);
@@ -569,6 +575,7 @@ test("the terminal bar is as tall as the review file header, with its buttons un
       .filter({ visible: true })
       .first();
   }
+
   // The review draws the opened file's viewer again as it loads; the header's
   // height comes from CSS alone, so any moment it is on screen gives it.
   let reviewHeight = 0;
@@ -698,10 +705,12 @@ test("without the header the terminal's buttons stand in a column on its right",
   await openTask(page, terminalTaskId("column"), "", { annotate: false });
   await terminalButton(page).click();
   await expectLive(page);
+
   const bar = await terminalBarGeometry(page);
   const [first, second] = bar.buttons;
   const inset = first.top - bar.bar.top;
   const gap = second.left - first.right;
+
   const iconEnd = () => page.locator("caffold-terminal-page").evaluate((terminal) =>
     Math.max(...[...terminal.shadowRoot.querySelectorAll(".terminal-page-bar > button svg")]
       .filter((icon) => icon.getClientRects().length)
@@ -720,6 +729,7 @@ test("without the header the terminal's buttons stand in a column on its right",
   expect(column.body.top).toBeCloseTo(column.page.top, 1);
   // The column ends at the special key row, shown on touch screens.
   expect(column.bar.bottom).toBeCloseTo(column.keys?.top ?? column.page.bottom, 1);
+
   // One inset on every side of the column, past its 1px border: the bar's,
   // which the bar's bottom border trims by half a pixel. Between the buttons,
   // the bar's gap.
@@ -787,6 +797,7 @@ test("⇧⌘F offers the column's buttons and nothing of the hidden header", { t
   await expectLive(page);
   const hints = page.locator("caffold-action-hint-dialog > dialog:modal");
   const hint = (label) => hints.getByLabel(new RegExp(` — ${label}$`));
+
   await page.keyboard.press("Control+Shift+KeyF");
   await expect(hint("Open Conversation")).toBeVisible();
   // The header's terminal button.
@@ -965,13 +976,16 @@ test("the terminal ends above the on-screen keyboard and the shell sees the rows
   await terminalButton(page).click();
   await expectLive(page);
   await expectPrompt(page);
+
   const keys = page.locator("caffold-terminal-special-keys");
   const keysBottom = async () => {
     const box = await keys.boundingBox();
     return Math.round(box.y + box.height);
   };
+
   const screenRows = page.locator("caffold-terminal-page .xterm-rows > div");
   const rowCount = () => screenRows.count();
+
   const fullBottom = await keysBottom();
   const fullRows = await rowCount();
 
@@ -1024,6 +1038,7 @@ test("the special key row starts on touch screens and keeps the choice", { tag: 
   await expectPrompt(page);
   const keys = page.locator("caffold-terminal-special-keys");
   await expect(keys).toBeVisible();
+
   // Nine keys, Copy and Paste last, share the width equally and narrow
   // together without clipping a label.
   const row = () => keys.evaluate((element) => {
@@ -1049,6 +1064,7 @@ test("the special key row starts on touch screens and keeps the choice", { tag: 
     unclipped: true,
   };
   expect(await row()).toEqual(expected);
+
   // The row starts and ends on the edge line Task details' icon ends on.
   const viewport = page.viewportSize();
   const details = await page.locator(".task-detail-info-button svg").boundingBox();
@@ -1060,6 +1076,7 @@ test("the special key row starts on touch screens and keeps the choice", { tag: 
   });
   expect(ends[0]).toBeCloseTo(line, 0);
   expect(ends[1]).toBeCloseTo(line, 0);
+
   await expect(clipboardKey(page, "copy")).toBeDisabled();
   await page.setViewportSize({ width: 320, height: viewport.height });
   await expect.poll(row).toEqual(expected);
@@ -1072,6 +1089,7 @@ test("the special key row starts on touch screens and keeps the choice", { tag: 
   await keys.getByRole("button", { name: "Up arrow" }).tap();
   await page.keyboard.press("Enter");
   await expect(terminalRows(page)).toContainText("^[^[[A");
+
   await keys.getByRole("button", { name: "Control" }).tap();
   await expect(keys.getByRole("button", { name: "Control" })).toHaveAttribute(
     "aria-pressed",
@@ -1126,6 +1144,7 @@ test("one finger dragged over the terminal scrolls its history, and two are left
   await page.keyboard.press("Enter");
   await expect(terminalRows(page)).toContainText("400");
   await expectPrompt(page);
+
   const topRow = async () =>
     Number(await terminalRows(page).locator(":scope > div").first().textContent());
   const bottom = await topRow();
@@ -1217,6 +1236,7 @@ test("a held finger stretches the selection and scrolls the history at the top r
   await page.keyboard.press("Enter");
   await expect(terminalRows(page)).toContainText("400");
   await expectPrompt(page);
+
   const rows = await terminalRows(page).locator(":scope > div").count();
   const numberAt = async (row) =>
     Number(await terminalRows(page).locator(":scope > div").nth(row).textContent());
@@ -1291,6 +1311,7 @@ test("a context menu while a finger is held does not reach xterm.js, and one fro
   const input = terminalInput(page);
   await input.evaluate((element) => element.blur());
   const copy = clipboardKey(page, "copy");
+
   // xterm.js answers a right click by moving its input under the pointer.
   const contextMenu = (cell) =>
     page.locator("caffold-terminal-page .xterm-screen").evaluate((screen, at) => {
@@ -1503,6 +1524,7 @@ async function terminalBarGeometry(page) {
       const { left, right, top, bottom } = element.getBoundingClientRect();
       return { left, right, top, bottom };
     };
+
     const root = terminal.shadowRoot;
     const buttons = [...root.querySelectorAll(".terminal-page-bar > button")]
       .filter((button) => button.getClientRects().length)
@@ -1542,10 +1564,12 @@ async function dragTerminal(page, rows, fingers = 1) {
       // The screen sits in the terminal view's shadow root, where a touch lands.
       const target = screen.getRootNode().elementFromPoint(x, y);
       const distance = (rows + Math.sign(rows) / 2) * rowHeight;
+
       const at = (offset) =>
         Array.from({ length: fingers }, (_, identifier) =>
           new Touch({ identifier, target, clientX: x + identifier * rowHeight, clientY: y + offset })
         );
+
       const send = (type, touches, changedTouches = touches) =>
         target.dispatchEvent(new TouchEvent(type, {
           bubbles: true,
@@ -1555,6 +1579,7 @@ async function dragTerminal(page, rows, fingers = 1) {
           targetTouches: touches,
           changedTouches,
         }));
+
       const steps = 10;
       send("touchstart", at(0));
       const kept = Array.from({ length: steps }, (_, step) =>

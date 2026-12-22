@@ -21,6 +21,7 @@ function archiveFixture(t, targets) {
   const contents = join(app, "Contents");
   mkdirSync(join(contents, "MacOS"), { recursive: true });
   mkdirSync(join(contents, "Resources"), { recursive: true });
+
   const plist = join(contents, "Info.plist");
   copyFileSync(join(repoRoot, "desktop/macos/Info.plist"), plist);
   const values = {
@@ -32,6 +33,7 @@ function archiveFixture(t, targets) {
   for (const [key, value] of Object.entries(values)) {
     execFileSync("/usr/libexec/PlistBuddy", ["-c", `Set :${key} ${value}`, plist]);
   }
+
   for (const binary of executables) {
     execFileSync("xcrun", ["clang", "-target", `arm64-apple-macosx${targets[binary] ?? "14.0"}`,
       "-x", "c", "-o", join(contents, binary), "-"], {
@@ -41,9 +43,11 @@ function archiveFixture(t, targets) {
   for (const icon of ["CaffoldServer.icns", "CaffoldMenuIcon.png"]) {
     writeFileSync(join(contents, "Resources", icon), "fixture");
   }
+
   execFileSync("codesign", ["--force", "--deep", "--sign", "-", app], { stdio: "pipe" });
   const archive = join(root, "app.zip");
   execFileSync("ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", app, archive]);
+
   return spawnSync(packageApp, ["verify-archive", archive, "--expected-version", "1.2.3"], {
     cwd: repoRoot, encoding: "utf8",
   });

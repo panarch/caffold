@@ -10,6 +10,7 @@ type RouteSubject = Pick<
   DetailSubject,
   "identity" | "route" | "canonicalTask" | "repositoryRoot" | "hasRepository"
 >;
+
 type RepositoryRoute = Pick<
   ParsedRoute,
   "kind" | "baseRef" | "headRef" | "page" | "sha" | "number" | "files" | "path"

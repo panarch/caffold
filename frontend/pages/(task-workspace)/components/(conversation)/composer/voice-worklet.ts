@@ -25,6 +25,7 @@ class CaffoldVoiceCaptureProcessor extends AudioWorkletProcessor {
       }
       this.port.postMessage(mono, [mono.buffer]);
     }
+
     for (const channel of output ?? []) {
       channel.fill(0);
     }

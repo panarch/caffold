@@ -77,6 +77,7 @@ test("takes a Task state change without rebuilding the conversation", { tag: "@s
     detailReads += 1;
     return route.fulfill({ json: detail });
   });
+
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, detail);
   const answer = page.locator(
@@ -122,6 +123,7 @@ test("a later conversation update preserves newer Task settings and workspace ac
   };
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, detail);
+
   await page.evaluate((message) => {
     window.__caffoldTaskSse.source(message.taskId).emit("task-state", message);
   }, {
@@ -378,6 +380,7 @@ test("an unreadable Stop response releases the button and shows the request erro
   await page.route("**/api/tasks/thread-1/interrupt*", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "" }),
   );
+
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, running);
   const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
@@ -464,12 +467,14 @@ test("an older Stop can return a prompt without settling a newer turn's Stop", {
     await secondGate;
     return route.fulfill({ json: { ...stopped, revision: 3, cancelledPrompts: [] } });
   });
+
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, running);
   const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
   const stop = form.getByRole("button", { name: "Stop current turn", exact: true });
   await stop.click();
   await expect.poll(() => requests).toBe(1);
+
   await page.evaluate((message) => {
     window.__caffoldTaskSse.source(message.taskId).emit("task-state", message);
   }, {
@@ -479,6 +484,7 @@ test("an older Stop can return a prompt without settling a newer turn's Stop", {
   await expect(page.getByRole("heading", { name: "Second turn" })).toBeVisible();
   await stop.click();
   await expect.poll(() => requests).toBe(2);
+
   try {
     firstReply();
     await expect(form.getByRole("textbox", { name: "Follow-up prompt" })).toHaveValue("First turn's message");
@@ -513,6 +519,7 @@ test("returning to a Task retires the Stop from its earlier visit", { tag: "@ser
       cancelledPrompts: [{ prompt: "Earlier visit" }],
     } });
   });
+
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, first);
   const form = page.locator('.task-follow-up-form[data-task-form="follow-up"]');
@@ -521,12 +528,14 @@ test("returning to a Task retires the Stop from its earlier visit", { tag: "@ser
   const finished = page.locator("caffold-task-detail").evaluate((detail) => detail.conversation.interruptSelectedTask());
   await started;
   await expect(form).toHaveAttribute("aria-busy", "true");
+
   const list = page.locator("caffold-task-navigator");
   await list.locator('.task-row[data-task-id="other"]').click();
   await emitTaskDetailBootstrap(page, other);
   await expect(page.getByRole("heading", { name: "Other Task" })).toBeVisible();
   await list.locator('.task-row[data-task-id="thread-1"]').click();
   await emitTaskDetailBootstrap(page, first);
+
   const prompt = form.getByRole("textbox", { name: "Follow-up prompt" });
   await prompt.fill("Draft on this visit");
   release();
@@ -559,6 +568,7 @@ test("the open Task receives its Stop reply while Review is showing", { tag: "@s
   await form.getByRole("button", { name: "Stop current turn" }).click();
   await started;
   await prompt.fill("My draft");
+
   const review = page.locator("caffold-task-review");
   try {
     await page.getByRole("button", { name: "Review", exact: true }).click();
@@ -568,6 +578,7 @@ test("the open Task receives its Stop reply while Review is showing", { tag: "@s
   }
   await expect(page.getByRole("heading", { name: "Stopped in Review" })).toBeVisible();
   await expect(review).toBeVisible();
+
   await page.getByRole("button", { name: "Conversation", exact: true }).click();
   await expect(prompt).toHaveValue("Try again\n\nMy draft");
   await expect(form.getByRole("button", { name: "Send prompt" })).toBeEnabled();
@@ -585,6 +596,7 @@ test("switching Tasks never publishes the previous Task's provider or access wit
   await page.route("**/api/tasks", (route) => route.fulfill({ json: activeTaskProjection([first.task, second.task]) }));
   await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: first }));
   await page.route("**/api/tasks/other", (route) => route.fulfill({ json: second }));
+
   await page.goto("/tasks/thread-1");
   await emitTaskDetailBootstrap(page, first);
   await expect(page.getByRole("link", { name: "Open the current Task" })).toBeVisible();
@@ -655,6 +667,7 @@ test("updates stable detail regions and preserves an active IME composition", { 
   const tasksPage = page.locator("caffold-tasks-page");
   const form = page.locator("caffold-task-detail .task-follow-up-form");
   const prompt = form.locator('textarea[name="prompt"]');
+
   // The regions this test keeps hold of, each found in the root it is drawn
   // in: the summary heading, the conversation, the prompt, and two messages.
   const regions = () =>
@@ -665,10 +678,12 @@ test("updates stable detail regions and preserves an active IME composition", { 
       '.task-message[data-event-id="event-live-render-boundary"], .task-assistant-message[data-event-id="event-live-render-boundary"]',
       '.task-message[data-event-id="event-stable-sibling"], .task-assistant-message[data-event-id="event-stable-sibling"]',
     ]);
+
   const messageOrder = () =>
     tasksPage
       .locator(".task-message[data-event-id], .task-assistant-message[data-event-id]")
       .evaluateAll((messages) => messages.map((message) => message.dataset.eventId));
+
   await expect(form.locator(".task-model-button")).toContainText("Test");
   await expect(form.locator(".task-permission-button")).toContainText(
     "Auto review",
@@ -704,6 +719,7 @@ test("updates stable detail regions and preserves an active IME composition", { 
 
   await expect(tasksPage).toContainText("Only the conversation changed.");
   await expect(tasksPage).toContainText("Stable sibling response.");
+
   await page.evaluate((event) => {
     window.__taskDetailSource.emit("task-event", {
       taskId: "thread-1",
@@ -1155,6 +1171,7 @@ test("keeps the managed header and Archive escape hatch when canonical Detail di
       '.task-list-section[data-task-section="managed"] [data-task-action="retry-task-list"]',
     ),
   ).toHaveCount(0);
+
   await page.getByRole("button", { name: "Task details" }).click();
   await expect(
     page.locator('.task-detail-popover [data-task-info-field="location"]'),
@@ -1211,6 +1228,7 @@ test("recovers task detail and prompt submission across bootstrap races", { tag:
     recencyMs: now,
     lastEventSummary: `${title} response`,
   });
+
   const detailFor = (task, revision, response) => ({
     taskId: task.taskId,
     syncState: "ready",
@@ -1232,6 +1250,7 @@ test("recovers task detail and prompt submission across bootstrap races", { tag:
     eventsRange: { from: null, to: null },
     historyLoading: false,
   });
+
   const taskBeforeFailure = taskRecord(
     "thread_sync_before_failure",
     "Sync before request failure",
@@ -1391,6 +1410,7 @@ test("recovers task detail and prompt submission across bootstrap races", { tag:
     },
   ]);
 });
+
 test("keeps task context and retries after an initial detail timeout", { tag: "@server-changes" }, async ({
   page,
 }) => {
@@ -1477,6 +1497,7 @@ test("keeps task context and retries after an initial detail timeout", { tag: "@
   await expect(tasksPage).toContainText("Recovered canonical response.");
   await expect(tasksPage.locator(".task-detail-load-error")).toHaveCount(0);
 });
+
 test("preserves stable detail children through another task load failure", { tag: "@server-changes" }, async ({
   page,
 }, testInfo) => {
@@ -1526,6 +1547,7 @@ test("preserves stable detail children through another task load failure", { tag
     ];
     return detail;
   };
+
   const detailA = makeDetail("thread-stable-a", "Stable task A", {
     running: true,
   });
@@ -1555,6 +1577,7 @@ test("preserves stable detail children through another task load failure", { tag
   const taskNavigator = page.locator("caffold-task-navigator");
   await emitTaskDetailBootstrap(page, detailA);
   await expect(tasksPage).toContainText("Stable task A canonical response.");
+
   const prompt = tasksPage.getByRole("textbox", { name: "Follow-up prompt" });
   await prompt.fill("Draft retained for task A");
   await tasksPage.getByRole("button", { name: "Review", exact: true }).click();
@@ -1624,6 +1647,7 @@ test("preserves stable detail children through another task load failure", { tag
   await expect(review).toBeVisible();
   expect(await review.evaluate((element, retained) => element === retained, retainedReview)).toBe(true);
 });
+
 test("keeps prompt, interrupt, and approval request errors with their owning controls", { tag: "@server-steady" }, async ({
   page,
 }) => {
@@ -1937,9 +1961,9 @@ test("canonical action responses reject foreign tasks and preserve history curso
   await expect(
     tasksPage.getByRole("heading", { name: "Running task" }),
   ).toBeVisible();
-
   await expect(tasksPage.getByRole("button", { name: "Stop current turn", exact: true })).toBeEnabled();
   await expect(tasksPage.getByRole("textbox", { name: "Follow-up prompt" })).toHaveValue("");
+
   await tasksPage
     .getByRole("button", { name: "Stop current turn", exact: true })
     .click();
@@ -1947,6 +1971,7 @@ test("canonical action responses reject foreign tasks and preserve history curso
   await expect(
     tasksPage.getByRole("heading", { name: "Canonical interrupt response" }),
   ).toBeVisible();
+
   const historyRequest = page.waitForRequest((request) => {
     const url = new URL(request.url());
     return url.pathname === "/api/tasks/thread-1" && url.searchParams.has("cursor");
@@ -2218,6 +2243,7 @@ test("reconciles a canonical final answer over a retained transient item after r
       }),
     )
     .toEqual({ phase: "waiting-bootstrap", buffering: true });
+
   await page.evaluate(
     ({ registryKey, taskId, event }) => {
       const source = window[registryKey].find((candidate) =>
@@ -2304,6 +2330,7 @@ test("accepts canonical task sync after stream revisions restart", { tag: "@serv
       body: JSON.stringify(activeTaskProjection([task])),
     });
   });
+
   await page.goto("/tasks");
   const row = page.locator(
     `caffold-task-navigator .task-row[data-task-id="${taskId}"]`,
@@ -2355,6 +2382,7 @@ test("accepts canonical task sync after stream revisions restart", { tag: "@serv
   });
   await expect(row).toHaveAttribute("data-task-status", "idle");
 });
+
 test("opens a running conversation at the latest message from the stream bootstrap", { tag: "@server-steady" }, async ({
   page,
 }, testInfo) => {
@@ -2432,6 +2460,7 @@ test("opens a running conversation at the latest message from the stream bootstr
   expect(detailReads).toBe(0);
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
 });
+
 test("makes disconnected task state unavailable and preserves an unidentifiable prompt", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
@@ -2636,6 +2665,7 @@ test("makes disconnected task state unavailable and preserves an unidentifiable 
       '.app-foreground-recovery[data-recovery-state="reconnecting"]',
     ),
   ).toBeVisible();
+
   await emitTaskDetailBootstrap(page, detail());
   await expect(tasksPage).toContainText(
     "The host stopped after accepting the prompt.",

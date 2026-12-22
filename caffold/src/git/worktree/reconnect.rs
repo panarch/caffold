@@ -29,6 +29,7 @@ pub(crate) fn prepare_reconnection(
     reject_symlink_target(target)?;
     let target = target.canonicalize()?;
     let new_common = new_common.canonicalize()?;
+
     let marker = target.join(".git");
     let original = regular_text(&marker)?;
     let pointer = original
@@ -43,6 +44,7 @@ pub(crate) fn prepare_reconnection(
     if parent != old_common.join("worktrees") && parent != new_common.join("worktrees") {
         return Err(mismatch(&old_common, &pointer));
     }
+
     let entry_name = pointer
         .file_name()
         .ok_or_else(|| mismatch(&old_common, &pointer))?;
@@ -53,6 +55,7 @@ pub(crate) fn prepare_reconnection(
     if destination.canonicalize()? != destination {
         return Err(mismatch(&new_common, &destination));
     }
+
     let backlink = regular_text(&destination.join("gitdir"))?;
     if destination.join(backlink.trim_end()).canonicalize()? != marker {
         return Err(mismatch(&marker, Path::new(backlink.trim_end())));
@@ -61,6 +64,7 @@ pub(crate) fn prepare_reconnection(
     if destination.join(common.trim_end()).canonicalize()? != new_common {
         return Err(mismatch(&new_common, Path::new(common.trim_end())));
     }
+
     let head = regular_text(&destination.join("HEAD"))?;
     let branch = head
         .trim_end()
@@ -76,6 +80,7 @@ pub(crate) fn prepare_reconnection(
             &format!("refs/heads/{branch}^{{commit}}"),
         ],
     )?;
+
     Ok(WorktreeReconnection {
         target,
         old_common,
@@ -94,6 +99,7 @@ impl WorktreeReconnection {
         if current.original != self.original {
             return Err(mismatch(&self.destination, &current.destination));
         }
+
         let desired = format!("gitdir: {}\n", self.destination.display());
         if desired != self.original {
             let temporary = self.target.join(format!(".caffold-git-{}", Uuid::new_v4()));
@@ -111,6 +117,7 @@ impl WorktreeReconnection {
             }
             result?;
         }
+
         inspect_attached_worktree(&self.target, &self.new_common, None)?;
         Ok(())
     }
@@ -179,15 +186,18 @@ mod tests {
         let external = temp.path().join("external");
         let original = create_attached_worktree(&source, &owned, "owned", None).unwrap();
         create_attached_worktree(&source, &external, "external", None).unwrap();
+
         fs::write(owned.join("staged"), "staged\n").unwrap();
         git(&owned, &["add", "staged"]);
         fs::write(owned.join("staged"), "unstaged\n").unwrap();
         fs::write(owned.join("untracked"), "keep\n").unwrap();
         let index = fs::read(original.git_dir.join("index")).unwrap();
         let external_pointer = fs::read(external.join(".git")).unwrap();
+
         let moved = temp.path().join("moved");
         fs::rename(&source, &moved).unwrap();
         assert!(inspect_attached_worktree(&owned, &original.common_dir, None).is_err());
+
         let new_common = moved.join(".git").canonicalize().unwrap();
         prepare_reconnection(&owned, &original.common_dir, &new_common)
             .unwrap()
@@ -206,6 +216,7 @@ mod tests {
             "keep\n"
         );
         assert_eq!(fs::read(external.join(".git")).unwrap(), external_pointer);
+
         prepare_reconnection(&owned, &original.common_dir, &new_common)
             .unwrap()
             .apply()
@@ -222,6 +233,7 @@ mod tests {
         let marker = fs::read(target.join(".git")).unwrap();
         let moved = temp.path().join("moved");
         fs::rename(&source, &moved).unwrap();
+
         let entry = moved
             .join(".git/worktrees")
             .join(checkout.git_dir.file_name().unwrap());
@@ -230,6 +242,7 @@ mod tests {
             moved.join(".git").to_string_lossy().as_bytes(),
         )
         .unwrap();
+
         assert!(prepare_reconnection(&target, &checkout.common_dir, &moved.join(".git")).is_err());
         assert_eq!(fs::read(target.join(".git")).unwrap(), marker);
     }
@@ -246,6 +259,7 @@ mod tests {
         let marker = fs::read(target.join(".git")).unwrap();
         let moved = temp.path().join("moved");
         fs::rename(&source, &moved).unwrap();
+
         let entry = moved
             .join(".git/worktrees")
             .join(checkout.git_dir.file_name().unwrap());
@@ -254,6 +268,7 @@ mod tests {
             other.join(".git").display().to_string(),
         )
         .unwrap();
+
         assert!(matches!(
             prepare_reconnection(&target, &checkout.common_dir, &moved.join(".git")),
             Err(WorktreeError::RepositoryMismatch { .. })
@@ -270,6 +285,7 @@ mod tests {
         let checkout = create_attached_worktree(&source, &target, "owned", None).unwrap();
         let moved = temp.path().join("moved");
         fs::rename(&source, &moved).unwrap();
+
         let plan =
             prepare_reconnection(&target, &checkout.common_dir, &moved.join(".git")).unwrap();
         // An external repair is a newer filesystem observation. The old plan
@@ -282,11 +298,13 @@ mod tests {
                 .display()
         );
         fs::write(target.join(".git"), &repaired).unwrap();
+
         assert!(matches!(
             plan.apply(),
             Err(WorktreeError::RepositoryMismatch { .. })
         ));
         assert_eq!(fs::read_to_string(target.join(".git")).unwrap(), repaired);
+
         prepare_reconnection(&target, &checkout.common_dir, &moved.join(".git"))
             .unwrap()
             .apply()
@@ -304,11 +322,13 @@ mod tests {
         let marker = fs::read(target.join(".git")).unwrap();
         let moved = temp.path().join("moved");
         fs::rename(&source, &moved).unwrap();
+
         assert!(matches!(
             prepare_reconnection(&target, &checkout.common_dir, &moved.join(".git")),
             Err(WorktreeError::Detached(_))
         ));
         assert_eq!(fs::read(target.join(".git")).unwrap(), marker);
+
         #[cfg(unix)]
         {
             let entry = moved

@@ -1,9 +1,11 @@
 import { message } from "#app/localization.js";
 import { copy } from "./theme.locale.js";
+
 export interface ThemeChangeDetail {
   themeMode: ThemeMode;
   resolvedTheme: ResolvedTheme;
 }
+
 const SYSTEM_THEME_QUERY = "(prefers-color-scheme: dark)";
 
 export type ThemeMode = "system" | "light" | "dark";

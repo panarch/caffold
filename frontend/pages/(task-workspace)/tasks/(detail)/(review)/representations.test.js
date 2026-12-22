@@ -24,6 +24,7 @@ test("names the representations each kind of file has", () => {
     ["diff", "visual", "source", "preview"].filter((viewer) =>
       fileHasRepresentation(path, viewer),
     );
+
   assert.deepEqual(has("assets/logo.png"), ["visual", "preview"]);
   assert.deepEqual(has("assets/logo.svg"), ["diff", "visual", "source", "preview"]);
   assert.deepEqual(has("README.md"), ["diff", "source", "preview"]);

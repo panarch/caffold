@@ -97,6 +97,7 @@ test("a tool call is one line that measures as a finished command's", { tag: "@a
   } else {
     await expect(meta).toHaveText("caffold · 2s");
   }
+
   await expect(rows.nth(1)).toHaveAttribute("data-tool-call-tone", "danger");
   await expect(rows.nth(1).locator(".task-tool-call-summary-status")).toHaveText("Failed");
   await expect(rows.nth(2)).toHaveAttribute("data-tool-call-tone", "active");
@@ -229,6 +230,7 @@ test("a call that looked at an image shows the file as it is now, with a preview
     .poll(() => previewHost.locator("[data-task-image-preview-image]").evaluate((picture) => picture.naturalWidth))
     .toBeGreaterThan(0);
   await captureReviewScreenshot(page, testInfo, "tool-call-details-image-preview");
+
   // The preview lies over the details and leaves them as they were.
   await page.keyboard.press("Escape");
   await expect(previewDialog).toBeHidden();
@@ -472,6 +474,7 @@ test("a dialog's code block measures as the conversation's", { tag: ["@desktop",
   const blocks = toolCallDialog.locator("caffold-code-block");
   await expect(blocks).toHaveCount(3);
   await waitForDialogMotion(dialog);
+
   // The section's gap spaces the blocks, not the margin a block keeps in prose.
   expect(await blocks.evaluateAll((elements) => elements.map((element) => getComputedStyle(element).marginBottom)))
     .toEqual(["0px", "0px", "0px"]);
@@ -525,6 +528,7 @@ test("each code block's Wrap, Copy, and scrolling are in the dialog's keyboard m
     .locator(".task-tool-call > caffold-tool-call")
     .getByRole("button", { name: "View details" });
   const close = dialog.getByRole("button", { name: "Close tool call details", exact: true });
+
   const typeHint = async (label) => {
     await page.keyboard.press("f");
     const hints = actionHintDialog(page);
@@ -552,6 +556,7 @@ test("each code block's Wrap, Copy, and scrolling are in the dialog's keyboard m
   await expect(close).toBeFocused();
   await expect(toolCallDialog.locator('caffold-code-block[data-code-wrap="on"]')).toHaveCount(0);
   await waitForDialogMotion(dialog);
+
   await page.keyboard.press("s");
   const selector = dialog.locator(
     ":scope > caffold-keyboard-navigation-presentation caffold-scroll-surface-selector > dialog:modal",

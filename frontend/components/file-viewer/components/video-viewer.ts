@@ -161,6 +161,7 @@ class CaffoldVideoViewer extends CaffoldElement {
       this.showPlayer(source.address);
       return;
     }
+
     this.renderState = "loading";
     const generation = this.generation;
     source.address.then(

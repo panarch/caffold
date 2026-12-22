@@ -24,6 +24,7 @@ impl Session {
                 return;
             }
         }
+
         {
             let state = self.state.lock().await;
             if state.retired || matches!(state.phase, Phase::Closing | Phase::Absent) {
@@ -60,6 +61,7 @@ impl Session {
                 ));
             }
         }
+
         match body {
             RecoveryOutput::Frame(line) => self.apply_frame(&line).await?,
             RecoveryOutput::Fence => {}
@@ -72,6 +74,7 @@ impl Session {
                 return Err(AntigravityError::NativeEnded(message));
             }
         }
+
         {
             let mut state = self.state.lock().await;
             state.through = seq;
@@ -103,6 +106,7 @@ impl Session {
             self.state.lock().await.replay_complete = true;
             self.changed.notify_waiters();
         }
+
         drop(_outbound);
         self.flush_responses().await?;
         self.cancel_if_due().await?;
@@ -117,10 +121,12 @@ impl Session {
                 "invalid native RPC envelope".into(),
             ));
         }
+
         if let Some(method) = frame.get("method").and_then(Value::as_str) {
             if frame.get("id").is_some() {
                 return self.incoming(method, frame.clone()).await;
             }
+
             // Context is a session observation, including load and replay.
             // Only fresh prompts own an in-memory conversation display.
             if method == "session/update" {
@@ -139,6 +145,7 @@ impl Session {
                         "update belongs to another native session".into(),
                     ));
                 }
+
                 if let Some(options) = params.pointer("/update/configOptions") {
                     state.checkpoint.options = serde_json::from_value(options.clone())
                         .map_err(|e| AntigravityError::Protocol(e.to_string()))?;
@@ -188,6 +195,7 @@ impl Session {
                     }
                     self.publish_input(&mut state);
                 }
+
                 if state.live.is_none() {
                     let _ = self
                         .environment
@@ -199,6 +207,7 @@ impl Session {
             }
             return Ok(());
         }
+
         let id = frame.get("id").and_then(Value::as_u64).ok_or_else(|| {
             AntigravityError::Protocol("native response has no request ID".into())
         })?;
@@ -215,6 +224,7 @@ impl Session {
                 AntigravityError::Protocol("native response has neither result nor error".into())
             })?)
         };
+
         let mut state = self.state.lock().await;
         if state.retired {
             return Ok(());
@@ -222,6 +232,7 @@ impl Session {
         let purpose = state.checkpoint.pending.get(&id).cloned().ok_or_else(|| {
             AntigravityError::Protocol("native response refers to an unknown request".into())
         })?;
+
         if let Ok(value) = &result {
             match &purpose {
                 Purpose::Initialize => {
@@ -254,6 +265,7 @@ impl Session {
                         }
                         _ => unreachable!("matched session purpose"),
                     };
+
                     record::validate_session(&native_id)?;
                     if let Purpose::Fork {
                         source, existing, ..
@@ -270,6 +282,7 @@ impl Session {
                             .await
                             .map_err(|error| AntigravityError::Record(error.to_string()))??;
                     }
+
                     let binding = Binding {
                         version: 1,
                         task_id: self.task_id.clone(),
@@ -284,6 +297,7 @@ impl Session {
                     tokio::task::spawn_blocking(move || bindings.write(&saved))
                         .await
                         .map_err(|e| AntigravityError::Binding(e.to_string()))??;
+
                     state.checkpoint.binding = Some(binding);
                     state.checkpoint.options = options;
                     state.checkpoint.loaded = true;
@@ -304,6 +318,7 @@ impl Session {
                 Purpose::Prompt => {}
             }
         }
+
         let result = match result {
             Err(AntigravityError::Rpc { code: -32000, .. }) => {
                 self.environment.authentication.require_sign_in().await;
@@ -311,10 +326,12 @@ impl Session {
             }
             result => result,
         };
+
         state.checkpoint.pending.remove(&id);
         if let Some(reply) = state.replies.remove(&id) {
             reply.send_replace(Some(result.clone()));
         }
+
         let ended = purpose == Purpose::Prompt && state.checkpoint.input.finish(id);
         if purpose == Purpose::Prompt
             && let Some(live) = state.live.as_mut()
@@ -346,6 +363,7 @@ impl Session {
                     live.finish(&result)
                 });
             }
+
             self.publish_input(&mut state);
             if state.live.is_none() {
                 let _ = self

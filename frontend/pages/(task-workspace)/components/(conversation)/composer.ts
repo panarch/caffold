@@ -234,6 +234,7 @@ export class CaffoldComposer extends CaffoldElement {
   // leaves the prompt field to be read again once it ends.
   private drewWhileComposing = false;
   private compositionTimer: number | null = null;
+
   private readonly hints = new ActionHints(this);
   private readonly promptField = new DrawnRef<HTMLTextAreaElement>(this);
   private readonly attachmentStrip = new DrawnRef<CaffoldComposerAttachments>(
@@ -244,6 +245,7 @@ export class CaffoldComposer extends CaffoldElement {
   private readonly usagePie = new DrawnRef<CaffoldContextUsage>(this);
   private readonly levelMeter = new DrawnRef<CaffoldVoiceLevelMeter>(this);
   private readonly primaryButton = new DrawnRef<HTMLButtonElement>(this);
+
   // The commands the Task's agent runs itself from a prompt that starts with
   // `/`, as it last said.
   private commands: readonly AgentCommand[] = [];
@@ -252,6 +254,7 @@ export class CaffoldComposer extends CaffoldElement {
   private commandAnnouncement = "";
   private readonly commandMenu = new DrawnRef<CaffoldCommandMenu>(this);
   private readonly commandHint = new DrawnRef<CaffoldCommandHint>(this);
+
   private readonly dragOver = (event: DragEvent) => this.handleDragover(event);
   private readonly dragLeave = (event: DragEvent) =>
     this.handleDragleave(event);
@@ -294,6 +297,7 @@ export class CaffoldComposer extends CaffoldElement {
       }
       this.boundTaskId = nextTaskId;
     }
+
     this.captureCurrentState();
     const nextContext: ComposerContext = {
       ...this.context,
@@ -315,6 +319,7 @@ export class CaffoldComposer extends CaffoldElement {
         ? (context.interruptError ?? "")
         : this.context.interruptError,
     };
+
     const contextChanged = !shallowEqual(this.context, nextContext);
     this.context = nextContext;
     if (!contextChanged) {
@@ -334,6 +339,7 @@ export class CaffoldComposer extends CaffoldElement {
     if (this.state.activeSubmissionId === submissionId) {
       this.state.activeSubmissionId = "";
     }
+
     const rejected = result.status === "rejected";
     if (rejected) {
       this.restoreAheadOfDraft([submission.prompt], submission.attachments);
@@ -426,12 +432,14 @@ export class CaffoldComposer extends CaffoldElement {
     if (!submission) {
       return null;
     }
+
     this.activeSubmissions.set(submission.id, submission);
     this.state.activeSubmissionId = submission.id;
     this.state.prompt = "";
     this.state.attachments = [];
     this.state.attachmentError = null;
     this.context.requestError = "";
+
     const turnOptionsContext = this.turnOptionsContext();
     this.turnOptions()?.reset({
       ...turnOptionsContext,
@@ -555,6 +563,7 @@ export class CaffoldComposer extends CaffoldElement {
     const heldTitle =
       this.context.unavailableReason || message(copy.caffoldServerReconnecting);
     const optionsReady = Boolean(this.turnOptions()?.readyForSubmission());
+
     const send = ({
       disabled = false,
       busy = false,
@@ -575,6 +584,7 @@ export class CaffoldComposer extends CaffoldElement {
           : label,
       disabled: held || disabled || !optionsReady,
     });
+
     const stop = ({
       disabled = false,
       label = message(copy.stopCurrentTurn),
@@ -655,6 +665,7 @@ export class CaffoldComposer extends CaffoldElement {
     // agent may take as a command.
     const commandPrompt =
       this.commands.length > 0 && state.prompt.startsWith("/");
+
     return html`
       <form
         class=${`task-composer ${context.className ?? ""}`.trim()}
@@ -935,6 +946,7 @@ export class CaffoldComposer extends CaffoldElement {
     if (this.dataset.composerMode !== this.context.mode) {
       this.dataset.composerMode = this.context.mode;
     }
+
     const held =
       this.context.mode === "create" ? this.activeSubmissionFor() : null;
     this.attachmentStrip.value?.setAttachments(
@@ -942,6 +954,7 @@ export class CaffoldComposer extends CaffoldElement {
       !held,
     );
     this.syncPromptField(held?.prompt ?? this.state.prompt);
+
     const commandPrompt: CommandPrompt = {
       commands: this.commands,
       prompt: this.state.prompt,
@@ -1329,6 +1342,7 @@ export class CaffoldComposer extends CaffoldElement {
     if (!this.acceptsAttachments()) {
       return;
     }
+
     const items = Array.from(transfer.items);
     const folders = items.some((item) => item.webkitGetAsEntry()?.isDirectory);
     const files = items.length
@@ -1375,6 +1389,7 @@ export class CaffoldComposer extends CaffoldElement {
           : localizedError(copy.unnamedFileLargerThan5GB);
         continue;
       }
+
       const imageInput =
         IMAGE_INPUT_TYPES.has(file.type) && file.size <= MAX_IMAGE_INPUT_BYTES;
       const ordinal = state.attachments.length + accepted.length + 1;
@@ -1403,6 +1418,7 @@ export class CaffoldComposer extends CaffoldElement {
       }
       accepted.push(attachment);
     }
+
     state.attachments = [...state.attachments, ...accepted];
     state.attachmentError = error;
     this.draw();
@@ -1424,6 +1440,7 @@ export class CaffoldComposer extends CaffoldElement {
       }
       return;
     }
+
     if (
       this.activeSubmissionFor() ||
       this.requestsHeld() ||
@@ -1438,6 +1455,7 @@ export class CaffoldComposer extends CaffoldElement {
     if (!prompt && !state.attachments.length) {
       return;
     }
+
     const submissionId = [
       this.context.mode,
       Date.now(),
@@ -1456,6 +1474,7 @@ export class CaffoldComposer extends CaffoldElement {
       options: { ...options },
       restorePromptFocusOnRejection,
     };
+
     this.activeSubmissions.set(submissionId, submission);
     state.activeSubmissionId = submissionId;
     state.prompt = "";
@@ -1466,6 +1485,7 @@ export class CaffoldComposer extends CaffoldElement {
     if (restorePromptFocusOnRejection) {
       textarea?.blur();
     }
+
     this.draw();
     this.dispatchEvent(
       new CustomEvent<ComposerSubmitDetail>("caffold:composer-submit", {

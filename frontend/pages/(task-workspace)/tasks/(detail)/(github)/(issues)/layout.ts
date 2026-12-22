@@ -52,6 +52,7 @@ export class CaffoldGithubIssuesLayout extends CaffoldElement {
     null;
   private issueListRequestId = 0;
   private issueDetailRequestId = 0;
+
   private readonly list = new DrawnRef<CaffoldGithubIssuesListPage>(this);
   private readonly detail = new DrawnRef<CaffoldGithubIssueDetailPage>(this);
 
@@ -103,6 +104,7 @@ export class CaffoldGithubIssuesLayout extends CaffoldElement {
     this.listPage.setSelectedIssue(null);
     this.detailPage.setEmpty();
     this.emitStateChange();
+
     if (options.skipReload) {
       if (this.issues) {
         this.listPage.setIssues(this.issues);
@@ -170,6 +172,7 @@ export class CaffoldGithubIssuesLayout extends CaffoldElement {
     if (!this.repository || !Number.isFinite(number)) {
       return null;
     }
+
     this.page = normalizePage(options.page ?? this.page);
     const requestId = ++this.issueDetailRequestId;
     this.selectedIssueSummary = this.issueSummary(number);
@@ -177,6 +180,7 @@ export class CaffoldGithubIssuesLayout extends CaffoldElement {
     this.listPage.setSelectedIssue(number);
     this.detailPage.setLoading(number);
     this.emitStateChange();
+
     if (!this.issuesAvailable()) {
       this.detailPage.setError(number, this.unavailableError());
       this.emitStateChange();
@@ -278,6 +282,7 @@ export class CaffoldGithubIssuesLayout extends CaffoldElement {
     if (!this.repository || !this.issuesAvailable()) {
       return null;
     }
+
     const nextPage = normalizePage(page);
     const requestId = ++this.issueListRequestId;
     const loadingTimer = window.setTimeout(() => {

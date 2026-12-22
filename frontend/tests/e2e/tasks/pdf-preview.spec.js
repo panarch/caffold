@@ -266,6 +266,7 @@ test("reads a document once when the file list arrives after it", { tag: "@serve
   await expect(fileViewer.locator("caffold-pdf-viewer")).toHaveAttribute("data-render-state", "pdf");
   await fileViewer.getByRole("button", { name: `Show details for ${documentName(testInfo)}` }).click();
   await expect(fileViewer.locator('[data-file-details-fact="size"] dd')).toHaveText("932 B");
+
   const listed = page.waitForResponse(listingPattern);
   listing.letThrough();
   await listed;
@@ -274,6 +275,7 @@ test("reads a document once when the file list arrives after it", { tag: "@serve
       .locator("caffold-file-navigator")
       .locator(`button[data-file-tree-path="src/${documentRoute(testInfo)}"]`),
   ).toHaveAttribute("aria-current", "true");
+
   await fileViewer.evaluate((element) => {
     const setDocument = element.setDocument;
     element.setDocument = function (...args) {

@@ -72,6 +72,7 @@ test("a filled usage block shows used percent and the period the leader returned
     statusState: "loaded",
   };
   const value = (rows, key) => rows.find((row) => row.key === key);
+
   const rows = grok.usageRows.call(owner);
   assert.equal(value(rows, "usage").label, "Weekly");
   assert.match(value(rows, "usage").value, /^8% used · resets /);
@@ -92,6 +93,7 @@ test("a period at zero used still says 0% used", () => {
     },
     statusState: "loaded",
   };
+
   const row = grok.usageRows.call(owner).find((row) => row.key === "usage");
   assert.match(row.value, /^0% used · resets /);
 });
@@ -111,6 +113,7 @@ test("a silent billing source costs the usage block and no more", () => {
     statusState: "loaded",
   };
   const value = (rows, key) => rows.find((row) => row.key === key);
+
   assert.equal(
     value(grok.usageRows.call(owner), "usage").value,
     "Unavailable — Grok answered billing without usage",
@@ -130,6 +133,7 @@ test("a missing leader leaves usage unanswered without starting one", () => {
     statusState: "loaded",
   };
   const value = (rows, key) => rows.find((row) => row.key === key);
+
   assert.equal(
     value(grok.usageRows.call(owner), "usage").value,
     "Reported once Caffold is connected",

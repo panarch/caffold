@@ -238,6 +238,7 @@ impl OpenedText {
         let content = String::from_utf8(file.bytes).map_err(|_| FsError::InvalidUtf8 {
             path: file.requested_path,
         })?;
+
         let line_changes = self.changes.and_then(|changes| {
             git::line_changes(
                 &changes.repository,
@@ -248,6 +249,7 @@ impl OpenedText {
             )
         });
         let syntax = syntax::file_syntax(&file.resolved.logical, &content);
+
         Ok(FileResponse {
             path: relative_path_string(&file.resolved.logical),
             name: display_name(&file.resolved),
@@ -865,6 +867,7 @@ mod tests {
             .len(),
             100 * 1024 * 1024
         );
+
         for extension in [
             "pdf", "docx", "pptx", "xlsx", "xlsm", "hwp", "hwpx", "aac", "flac", "m4a", "mp3",
             "wav",
@@ -911,6 +914,7 @@ mod tests {
                 .body,
             FileBody::Streamed { len: 2, .. }
         ));
+
         assert!(matches!(
             part(0, 9).body,
             FileBody::Streamed { len: 10, .. }

@@ -32,6 +32,7 @@ export class CaffoldNotesInfoCopyMarkdown extends CaffoldElement {
   private markdown = "";
   private generation = 0;
   private feedbackTimer: number | undefined;
+
   private readonly icon = new DrawnRef<HTMLSpanElement>(this);
   private readonly hints = new ActionHints(this);
 
@@ -115,6 +116,7 @@ export class CaffoldNotesInfoCopyMarkdown extends CaffoldElement {
       }
       this.copyState = "failed";
     }
+
     this.feedbackTimer = window.setTimeout(() => {
       if (!this.acceptsCompletion(generation)) {
         return;

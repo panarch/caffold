@@ -148,6 +148,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
     const view = caffoldUpdatesView(updates, this.health, preparedUpdate.ready);
     const built = buildDate();
     const status = buildStatus(this.health, updateStatus);
+
     const rows: SettingsDetailRow[] = [
       {
         key: "ui-build",
@@ -185,6 +186,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
           ]
         : []),
     ];
+
     // A changed phrase is a new one, so its delay and animation start over.
     const summary = view.checking
       ? keyed(
@@ -192,6 +194,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
           html`<caffold-loading-text>${view.summary}</caffold-loading-text>`,
         )
       : view.summary;
+
     const latest = view.latest.url
       ? html`<a
           ${this.hints.link({
@@ -206,6 +209,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
           rel="noreferrer"
         >${view.latest.text}</a>`
       : view.latest.text;
+
     const feedback =
       view.action === "reload-update"
         ? pwaUpdateFeedback(updateStatus.progress)
@@ -220,6 +224,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
     const icon =
       feedback?.icon ??
       (view.action === "check-for-updates" ? "RefreshCw" : "CircleArrowUp");
+
     return html`
       <div
         ${drawn(this.scrollport)}
@@ -308,6 +313,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
     if (this.copyingDiagnostics) {
       return;
     }
+
     this.copyingDiagnostics = true;
     this.copyStatus = "collecting";
     let codexMcpDiagnostics: CodexMcpDiagnostics;
@@ -323,6 +329,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
           error instanceof Error ? error.message : message(copy.requestFailed),
       };
     }
+
     try {
       await navigator.clipboard.writeText(
         this.diagnosticsText(codexMcpDiagnostics),
@@ -480,6 +487,7 @@ function releaseUpdatesView(
       actionEnabled: false,
     };
   }
+
   const version =
     status?.version ?? health?.version ?? message(copy.unavailable);
   const lastUpdate = lastUpdateValue(status?.lastAttempt);
@@ -496,6 +504,7 @@ function releaseUpdatesView(
       actionEnabled: true,
     };
   }
+
   const latest = status.latestRelease
     ? {
         text: status.latestRelease.version,
@@ -510,6 +519,7 @@ function releaseUpdatesView(
     action: "check-for-updates",
     actionEnabled: true,
   };
+
   if (snapshot?.checking) {
     // A check someone asked for keeps the last answer on show.
     return {
@@ -600,6 +610,7 @@ export function lastUpdateValue(
   if (!outcome) {
     return null;
   }
+
   const finished = attempt.finishedAt ? new Date(attempt.finishedAt) : null;
   const when =
     finished && !Number.isNaN(finished.getTime())

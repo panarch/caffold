@@ -38,9 +38,11 @@ test("a Task reopens its cached Review file, line and search when the header cha
     reviewNavigator: "files", reviewViewer: "source", path: "../shared.rs",
     line: 17, baseRef: "origin/main", reviewFind: "definitions", reviewFindAt: "lib.rs:5:2",
   };
+
   const requested = routeForView(subject, "working", saved);
   assert.deepEqual(requested, { ...saved, reviewScope: "working" });
   assert.equal(saved.reviewScope, "branch");
+
   subject.selectTask("alpha", requested);
   assert.deepEqual(routeForChild(subject), requested);
   assert.equal(routeFromReview(subject, requested), requested);
@@ -54,14 +56,17 @@ test("a Section Review file and name search round trip through the Section addre
     reviewNavigator: "files", reviewViewer: "source", path: "/shared/lib.rs",
     line: 11, baseRef: "origin/main", reviewFind: "references", reviewFindAt: "src/a.rs:7:3",
   };
+
   const address = routeFromReview(subject, chosen);
   assert.equal(address.sectionId, "alpha");
   assert.equal(address.sectionSurface, "review");
   assert.equal(address.taskId, "");
+
   const reloaded = parseRoute(routeUrl(address));
   subject.selectSection(subject.section, reloaded);
   assert.deepEqual(routeForChild(subject), chosen);
   assert.deepEqual(routeForView(subject, "working"), { ...address, reviewScope: "working" });
+
   const cached = { ...chosen, path: "cached.rs", line: 3 };
   const reopened = routeForView(subject, "branch", cached);
   subject.selectSection(subject.section, reopened);
@@ -77,6 +82,7 @@ test("a Section outside Git opens Review on its folder's files while the folder 
     routeUrl(routeForView(subject, "review")),
     "/?section=alpha&surface=review&nav=files&view=source",
   );
+
   // A Review it left keeps its place.
   const saved = {
     kind: "tasks", taskId: "section:alpha", review: true,
@@ -95,10 +101,12 @@ test("a Task PR file uses its own checkout once in each direction", () => {
   const subject = new DetailSubject();
   subject.selectTask("alpha");
   subject.observeTask({ taskId: "alpha", task: { taskId: "alpha", worktree: { rootPath: "work/alpha" } } });
+
   const file = routeFromRepository(subject, "github", {
     kind: "pulls", number: 8, files: true, path: "work/alpha/src/main.rs",
   });
   assert.deepEqual(file, { kind: "pulls", taskId: "alpha", number: 8, files: true, path: "src/main.rs" });
+
   const reloaded = parseRoute(routeUrl(file));
   subject.selectTask("alpha", reloaded);
   assert.deepEqual(routeForChild(subject), reloaded);
@@ -110,9 +118,11 @@ test("a Task PR file uses its own checkout once in each direction", () => {
 test("a Section commit file keeps a same-named subdirectory and rejects parent segments", () => {
   const subject = new DetailSubject();
   subject.selectSection({ id: "alpha", name: "src", repository: true });
+
   const commitFile = { kind: "log", sha: "abc", page: 3, path: "src/src/lib.rs" };
   const file = routeFromRepository(subject, "git", commitFile);
   assert.equal(file.path, "src/lib.rs");
+
   subject.selectSection(subject.section, parseRoute(routeUrl(file)));
   const child = routeForChild(subject);
   assert.deepEqual(child, {
@@ -136,8 +146,10 @@ test("changing Section Compare refs clears the file and retains only the request
     sectionSurface: "git", sectionTool: "compare", path: "old.rs",
     baseRef: "old", headRef: "topic", reviewScope: "branch", reviewNavigator: "files", reviewViewer: "source",
   });
+
   const compare = routeFromRepository(subject, "git", { kind: "compare", baseRef: "new", headRef: "topic" }, true);
   assert.deepEqual(compare, { ...subject.route, path: "", baseRef: "new" });
+
   const menu = routeFromRepository(subject, "git", { kind: "log" });
   assert.equal(routeUrl(menu), "/?section=alpha&surface=git&tool=log");
   assert.equal(menu.reviewScope, "working");

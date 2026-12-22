@@ -112,6 +112,7 @@ test("offers its own Scroll surface and each part's while it shows a Task", () =
 
   owner.active = false;
   assert.deepEqual(ids(), []);
+
   owner.active = true;
   owner.snapshot = { taskId: "thread-a", task: null };
   assert.deepEqual(ids(), []);
@@ -206,15 +207,18 @@ test("forwards only the current direct history child's intent", () => {
     conversation.requestOlderHistory.call(owner, {
       target, detail: { taskId, retry }, stopPropagation() {},
     });
+
   emit({}, "a");
   emit(child, "old-task");
   assert.deepEqual(intents, []);
+
   emit(child, "a");
   emit(child, "a", true);
   assert.deepEqual(intents, [
     [{ type: "older-history", retry: false }],
     [{ type: "older-history", retry: true }],
   ]);
+
   owner.active = false;
   emit(child, "a");
   assert.equal(intents.length, 2);
@@ -243,13 +247,16 @@ test("forwards a suggested prompt only from a message it shows, while it can be 
   emit(stray, "thread-a");
   emit({}, "thread-a");
   assert.equal(stopped, 0, "an intent from elsewhere passes through untouched");
+
   emit(chips, "old-thread");
   emit(chips, "thread-a", " ");
   assert.deepEqual(intents, []);
+
   emit(chips, "thread-a");
   assert.deepEqual(intents, [
     [{ type: "suggested-prompt", prompt: "Do the next thing." }],
   ]);
+
   owner.snapshot.transportState = "reconnecting";
   emit(chips, "thread-a");
   owner.snapshot.transportState = "live";
@@ -271,13 +278,16 @@ test("forwards approval intent only from the current Task's mounted card", () =>
     target, detail: { taskId, approvalId: card.approvalId, decision: "cancel" },
     stopPropagation() {},
   });
+
   emit({}, "thread-a");
   emit(card, "old-thread");
   assert.deepEqual(intents, []);
+
   emit(card, "thread-a");
   assert.deepEqual(intents, [
     [{ type: "approval", approvalId: 'mcp:"42"', decision: "cancel" }],
   ]);
+
   owner.snapshot.transportState = "reconnecting";
   emit(card, "thread-a");
   owner.snapshot.transportState = "live";

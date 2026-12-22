@@ -27,6 +27,7 @@ pub(super) struct Catalog {
     models: Vec<CatalogModel>,
     modes: protocol::ConfigOption,
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CatalogModel {
@@ -66,6 +67,7 @@ impl AntigravityClient {
             })
             .collect())
     }
+
     pub(crate) async fn permission_modes(&self) -> Result<PermissionModes, AntigravityError> {
         let catalog = self.inner.catalog.lock().await;
         let catalog = catalog.as_ref().ok_or_else(|| {
@@ -94,6 +96,7 @@ impl AntigravityClient {
                 .collect(),
         })
     }
+
     pub(crate) async fn accept_options(
         &self,
         options: &TurnOptions,
@@ -112,6 +115,7 @@ impl AntigravityClient {
             ),
             None => None,
         };
+
         let effort = bounded(options.effort.as_deref(), 64).ok_or(TurnRejected::Effort)?;
         if effort.as_ref().is_some_and(|effort| match chosen {
             Some(model) => !model.efforts.contains(effort),
@@ -119,6 +123,7 @@ impl AntigravityClient {
         }) {
             return Err(TurnRejected::Effort);
         }
+
         let permissions = self
             .permission_modes()
             .await
@@ -135,6 +140,7 @@ impl AntigravityClient {
                 AntigravityError::Protocol("unsupported Antigravity permission mode".into()).into(),
             ));
         }
+
         Ok(TurnOptions {
             model,
             effort,
@@ -195,6 +201,7 @@ impl AntigravityClient {
             Err(AntigravityError::NotInstalled) => return Ok(()),
             Err(error) => return Err(error),
         };
+
         let (usage, catalog) = tokio::join!(
             UsageStatus::read(&executable, cwd),
             self.refresh_catalog(cwd),
@@ -228,6 +235,7 @@ impl AntigravityClient {
         };
         self.erase(&task).await?;
         let catalog = catalog?;
+
         let directory = self.inner.data.clone();
         tokio::task::spawn_blocking(move || {
             catalog.write(&directory)?;
@@ -265,11 +273,13 @@ pub(super) fn settings(
         }),
     })
 }
+
 impl Catalog {
     async fn inspect(session: &Session) -> Result<Self, AntigravityError> {
         let options = session.options().await;
         let model = protocol::config(&options, protocol::MODEL)?.clone();
         let modes = protocol::config(&options, protocol::MODE)?.clone();
+
         let mut models = Vec::new();
         for choice in &model.options {
             session.configure(protocol::MODEL, &choice.value).await?;
@@ -284,6 +294,7 @@ impl Catalog {
                     .cloned(),
             });
         }
+
         let catalog = Self {
             version: 2,
             models,
@@ -292,6 +303,7 @@ impl Catalog {
         catalog.validate()?;
         Ok(catalog)
     }
+
     pub(super) fn read(directory: &Path) -> Result<Option<Self>, AntigravityError> {
         check_directory(directory)?;
         let mut file = match fs::OpenOptions::new()
@@ -303,6 +315,7 @@ impl Catalog {
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(AntigravityError::Record(error.to_string())),
         };
+
         if !file
             .metadata()
             .map_err(|error| AntigravityError::Record(error.to_string()))?
@@ -322,6 +335,7 @@ impl Catalog {
                 "model catalog exceeds its limit".into(),
             ));
         }
+
         let catalog: Self = serde_json::from_slice(&bytes)
             .map_err(|e| AntigravityError::Protocol(e.to_string()))?;
         if catalog.version != 2 {
@@ -330,6 +344,7 @@ impl Catalog {
         catalog.validate()?;
         Ok(Some(catalog))
     }
+
     fn validate(&self) -> Result<(), AntigravityError> {
         if self.version != 2
             || self.models.is_empty()
@@ -354,9 +369,11 @@ impl Catalog {
         }
         Ok(())
     }
+
     fn write(&self, directory: &Path) -> Result<(), AntigravityError> {
         check_directory(directory)?;
         fs::create_dir_all(directory).map_err(|e| AntigravityError::Record(e.to_string()))?;
+
         let temporary = directory.join(format!(".catalog-{}.tmp", Uuid::new_v4()));
         let result = (|| {
             let mut file = fs::OpenOptions::new()
@@ -389,19 +406,23 @@ fn check_directory(directory: &Path) -> Result<(), AntigravityError> {
         Err(error) => Err(AntigravityError::Record(error.to_string())),
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
+
     fn catalog() -> Catalog {
         serde_json::from_value(serde_json::json!({"version":2,"models":[{"id":"native-model","name":"Native model","isDefault":true,"thinking":{"id":"thought_level","currentValue":"low","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]}}],"modes":{"id":"mode","currentValue":"default","options":[{"value":"default","name":"Default"},{"value":"accept-edits","name":"Accept edits"}]}})).unwrap()
     }
+
     #[tokio::test]
     async fn one_refresh_owner_releases_after_inspection() {
         let client = AntigravityClient::uninstalled();
         let job = client.inner.refresh_job.lock().await;
         assert!(client.refresh_settings(".").await.is_err());
         assert!(client.introspect().await.refreshing);
+
         drop(job);
         client.refresh_settings(".").await.unwrap();
         assert!(!client.introspect().await.refreshing);
@@ -419,6 +440,7 @@ mod tests {
         )
         .unwrap();
         let client = AntigravityClient::at_paths(root.path(), root.path().to_owned());
+
         client
             .refresh_settings(root.path().to_str().unwrap())
             .await
@@ -434,6 +456,7 @@ mod tests {
      {
         let client = AntigravityClient::uninstalled();
         *client.inner.catalog.lock().await = Some(catalog());
+
         let options = client
             .accept_options(&TurnOptions {
                 model: None,
@@ -448,6 +471,7 @@ mod tests {
                 && options.effort.is_none()
                 && options.permission_mode.is_none()
         );
+
         assert!(
             client
                 .accept_options(&TurnOptions {
@@ -466,6 +490,7 @@ mod tests {
                 .await
                 .is_err()
         );
+
         // Like Grok, the native agent has no faster tier; the applied
         // settings explicitly report ordinary speed.
         assert_eq!(
@@ -479,6 +504,7 @@ mod tests {
                 .speed,
             NORMAL_SPEED
         );
+
         assert!(
             client
                 .accept_options(&TurnOptions {
@@ -488,6 +514,7 @@ mod tests {
                 .await
                 .is_err()
         );
+
         assert_eq!(client.models().await.unwrap()[0].efforts, ["low", "high"]);
         assert!(
             client
@@ -499,18 +526,22 @@ mod tests {
                 .any(|mode| mode.mode == BYPASS && mode.dangerous)
         );
     }
+
     #[test]
     fn catalog_roundtrip_rejects_malformed_and_linked_sources() {
         let root = tempfile::tempdir().unwrap();
         assert!(Catalog::read(root.path()).unwrap().is_none());
+
         catalog().write(root.path()).unwrap();
         assert_eq!(
             Catalog::read(root.path()).unwrap().unwrap().models[0].id,
             "native-model"
         );
+
         let path = root.path().join("catalog.json");
         fs::write(&path, b"malformed").unwrap();
         assert!(Catalog::read(root.path()).is_err());
+
         fs::remove_file(&path).unwrap();
         symlink("/etc/hosts", &path).unwrap();
         assert!(Catalog::read(root.path()).is_err());
@@ -523,9 +554,11 @@ mod tests {
         native.models[0].thinking = None;
         native.validate().unwrap();
         *client.inner.catalog.lock().await = Some(native);
+
         let models = client.models().await.unwrap();
         assert!(models[0].efforts.is_empty());
         assert_eq!(models[0].default_effort, None);
+
         let options = TurnOptions {
             model: Some("native-model".into()),
             effort: Some("low".into()),
@@ -536,6 +569,7 @@ mod tests {
             client.accept_options(&options).await,
             Err(TurnRejected::Effort)
         ));
+
         for mode in ["auto_edit", "yolo"] {
             assert!(matches!(
                 client
@@ -558,6 +592,7 @@ mod tests {
         old.models[0].thinking.as_mut().unwrap().id = "thinking_level".into();
         old.write(root.path()).unwrap();
         assert!(Catalog::read(root.path()).unwrap().is_none());
+
         let native = catalog();
         let options = vec![
             protocol::ConfigOption {

@@ -92,6 +92,7 @@ export class CaffoldTaskNavigator extends CaffoldElement {
   private reorderMode: ReorderMode = "none";
   private taskOperations = taskStoreOperationsPresentation(null);
   private lastPublishedListState = "";
+
   private readonly actionsPopoverId =
     `task-list-actions-${++taskNavigatorInstanceId}`;
   private readonly hints = new ActionHints(this);
@@ -353,6 +354,7 @@ export class CaffoldTaskNavigator extends CaffoldElement {
     const actionsIcon = reordering
       ? inlineIcon("ArrowDownUp", finish, ICON)
       : inlineIcon("Menu", actionsLabel, ICON);
+
     return html`
       <header class="task-list-section-header task-list-primary-header">
         <caffold-server-mark></caffold-server-mark>

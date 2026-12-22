@@ -149,6 +149,7 @@ test("diff details name the file, its change, its folder, and both full paths", 
     facts: [{ field: "diff", label: "Diff", value: "vs HEAD" }],
     downloadPath: "",
   });
+
   assert.equal(
     diffViewerPresentation({ path: "Cargo.toml", repoRelativePath: "Cargo.toml" }, place)
       .details.folder,
@@ -210,6 +211,7 @@ test("an open diff keeps its file and updates the status, comparison and facts w
   applyDisplayLocale("en");
   const open = diffViewerPresentation({ path: "src/untouched.rs", status: "M", kind: "vs feature/main" });
   assert.equal(open.subtitle, "Modified · vs feature/main");
+
   applyDisplayLocale("ko");
   assert.equal(open.subtitle, "수정됨 · feature/main 대비");
   assert.equal(open.details.facts[0].label, "Diff");

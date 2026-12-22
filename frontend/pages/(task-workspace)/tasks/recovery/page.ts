@@ -96,6 +96,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
   private pendingAction: RecoveryAction | "" = "";
   private actionError: Error | null = null;
   private confirmingRemoval = false;
+
   private readonly body = new DrawnRef<HTMLDivElement>(this);
   private readonly notice = new DrawnRef<CaffoldTaskAbsence>(this);
   private readonly hints: ActionHints = new ActionHints(this, {
@@ -185,12 +186,14 @@ export class CaffoldTaskRecovery extends CaffoldElement {
         </section>
       `;
     }
+
     const copy = recoveryCopy(
       recovery.recovery?.reason ?? "temporarilyUnavailable",
     );
     const actions = new Set<string>(recovery.recovery?.actions ?? ["recheck"]);
     const busy = Boolean(this.pendingAction);
     const pendingLabel = PENDING_LABELS[this.pendingAction] ?? "";
+
     const controls = this.confirmingRemoval
       ? html`<div class="task-recovery-removal-confirmation" role="alert">
           <strong>${translate(localeCopy.removeTaskFromCaffold)}</strong>
@@ -308,6 +311,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
               : nothing
           }
         </div>`;
+
     return html`
       <section
         class="task-recovery-view"

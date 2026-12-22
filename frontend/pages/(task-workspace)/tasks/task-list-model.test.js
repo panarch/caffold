@@ -81,6 +81,7 @@ test("archived worktrees group by their recorded repository after their director
     worktree: null,
     repositoryPath,
   });
+
   const groups = groupTasksByRepository([
     archived("alpha-old", "projects/alpha", 10),
     archived("beta", "projects/beta", 20),

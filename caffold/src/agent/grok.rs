@@ -357,6 +357,7 @@ impl GrokClient {
         {
             return Ok(models.clone());
         }
+
         let state = match &bridge.hello().meta.model_state {
             // The hello carries the catalog; asking again would only repeat it.
             Some(state) => state.clone(),
@@ -389,6 +390,7 @@ impl GrokClient {
                 unavailable_reason: None,
                 dangerous,
             };
+
         PermissionModes {
             default_mode: PermissionMode::ASK.to_string(),
             options: vec![
@@ -452,6 +454,7 @@ impl GrokClient {
             })
             .transpose()?
             .unwrap_or(PermissionMode::Ask);
+
         let bridge = self.inner.transport.bridge().await?;
         self.inner.bindings.create(&id, &id, cwd).await?;
         if role == ConversationRole::Bot
@@ -464,6 +467,7 @@ impl GrokClient {
         {
             mcp.bindings.bots.register(&id);
         }
+
         let (mcp_servers, offered) = self.mcp_servers_for(&id).await;
         let rules = if role == ConversationRole::Bot {
             bot_instructions(true)
@@ -499,6 +503,7 @@ impl GrokClient {
                 return Err(error);
             }
         };
+
         if created.session_id != id {
             let stray = created.session_id.clone();
             let _ = self
@@ -517,6 +522,7 @@ impl GrokClient {
                 "Grok created session {stray} when Caffold asked for {id}"
             )));
         }
+
         let session = Arc::new(Session {
             thread_id: id.clone(),
             native: AsyncMutex::new(NativeSession {
@@ -537,6 +543,7 @@ impl GrokClient {
             );
         }
         self.remember(session.clone()).await;
+
         if let Err(error) = self.apply_config(&session, options).await {
             let _ = self
                 .inner
@@ -699,6 +706,7 @@ impl GrokClient {
         {
             sessions.push(switch.new_session_id.clone());
         }
+
         for session_id in sessions {
             let _ = self
                 .inner
@@ -718,6 +726,7 @@ impl GrokClient {
                 Err(error) => return Err(error),
             }
         }
+
         self.settled_switch(thread_id);
         self.forget_mcp_binding(thread_id).await;
         self.forget(thread_id).await;
@@ -751,6 +760,7 @@ impl GrokClient {
         if let Some(switch) = self.advance_switch(thread_id, true).await? {
             return Err(GrokError::Agent(switching::turn_refusal(&switch)));
         }
+
         let native = session.native.lock().await.clone();
         if !same_directory(&native.cwd, cwd) {
             return Err(GrokError::Agent(format!(
@@ -774,6 +784,7 @@ impl GrokClient {
             }
         }
         self.apply_config(&session, options).await?;
+
         let prompt_id = Uuid::new_v4().to_string();
         let mut blocks = Vec::new();
         if !prompt.is_empty() {
@@ -793,6 +804,7 @@ impl GrokClient {
                 content: translate::prompt_content_of(prompt, images),
             },
         };
+
         let turn = {
             let mut state = session.state.lock().await;
             if let Some(running) = state.active_turn.as_deref() {
@@ -810,6 +822,7 @@ impl GrokClient {
             state.open_turn(&prompt_id, item.clone())
         };
         let params = protocol::prompt_params(&native.session_id, &prompt_id, blocks);
+
         self.report(
             thread_id,
             SessionEventKind::StatusChanged {
@@ -832,6 +845,7 @@ impl GrokClient {
                 item,
             },
         );
+
         let client = self.clone();
         let thread = thread_id.to_string();
         tokio::spawn(async move {
@@ -867,6 +881,7 @@ impl GrokClient {
                 )));
             }
         }
+
         let interjection_id = Uuid::new_v4().to_string();
         let mut blocks = vec![protocol::text_block(prompt)];
         for image in images {
@@ -881,6 +896,7 @@ impl GrokClient {
                 protocol::interject_params(&native.session_id, &interjection_id, prompt, blocks),
             )
             .await?;
+
         let item = ConversationItem {
             id: interjection_id,
             observed_at_ms: Some(session::now_ms()),
@@ -1037,6 +1053,7 @@ impl GrokClient {
                 (result, start)
             }
         };
+
         // Native prompt starts include interjections. Both latest and older
         // windows must reach the real turn start before they can be projected.
         while window_start > 0 && !begins_a_turn(&result) {
@@ -1063,6 +1080,7 @@ impl GrokClient {
             result.updates = updates;
             window_start = start;
         }
+
         if !include_live {
             return Ok(history::turns_page(&result, window_start, None));
         }
@@ -1120,6 +1138,7 @@ impl GrokClient {
             }
             (pending, option_id)
         };
+
         self.inner
             .transport
             .respond(
@@ -1206,6 +1225,7 @@ impl GrokClient {
                 session
             }
         };
+
         {
             let mut state = session.state.lock().await;
             if let Some(saved) = &self.saved_permission
@@ -1217,6 +1237,7 @@ impl GrokClient {
                 return Ok(session.clone());
             }
         }
+
         // A worktree switch that got past the fork loads the copy, not the
         // source; one that has not waits until the source is loaded and seen
         // idle. Either way the switch is not what opening is for, so its
@@ -1225,6 +1246,7 @@ impl GrokClient {
         if session.state.lock().await.loaded_on == bridge.generation {
             return Ok(session);
         }
+
         let native = session.native.lock().await.clone();
         // Claimed for this bridge before the load is asked for, so that what
         // the leader streams while loading — a turn another client left
@@ -1246,6 +1268,7 @@ impl GrokClient {
                 return Err(error);
             }
         };
+
         self.absorb_loaded(&session, loaded, info).await;
         self.reconcile_turn(thread_id, &session, &native).await;
         self.resume_switch(thread_id).await;
@@ -1277,6 +1300,7 @@ impl GrokClient {
                 return;
             }
         };
+
         let window_start = result.total_count.saturating_sub(result.updates.len());
         let page = history::turns_page(&result, window_start, Some(&active));
         let (status, failure) = match page.turns.iter().find(|turn| turn.id == active) {
@@ -1290,6 +1314,7 @@ impl GrokClient {
                 ),
             ),
         };
+
         let ended = session
             .state
             .lock()
@@ -1410,6 +1435,7 @@ impl GrokClient {
         self.settle_mcp_binding(offered, thread_id, loaded.is_ok())
             .await;
         let loaded: SessionLoadResult = serde_json::from_value(loaded?).unwrap_or_default();
+
         let info: SessionInfoResult = serde_json::from_value(
             bridge
                 .call(
@@ -1537,6 +1563,7 @@ impl GrokClient {
                     .filter(|wanted| state.effort.as_ref() != Some(wanted)),
             )
         };
+
         for (config_id, value) in [(CONFIG_MODEL, model), (CONFIG_REASONING_EFFORT, effort)] {
             let Some(value) = value else { continue };
             let applied: SetConfigOptionResult = serde_json::from_value(
@@ -1597,6 +1624,7 @@ impl GrokClient {
         if state.prompt_in_flight.as_deref() == Some(prompt_id) {
             state.prompt_in_flight = None;
         }
+
         let (status, failure, observed_end_turn) = match result {
             Ok(value) => {
                 let returned: PromptResult =
@@ -1615,6 +1643,7 @@ impl GrokClient {
             Err(GrokError::Unreachable(_)) => return,
             Err(error) => (TurnStatus::Failed, Some(error.to_string()), false),
         };
+
         let ended = state.end_turn(prompt_id, status, failure, observed_end_turn);
         drop(state);
         if let Some((turn, changed)) = ended {
@@ -1725,6 +1754,7 @@ fn apply_catalog_facts(
             _ => {}
         }
     }
+
     if let Some(models) = models {
         let current = state
             .model
@@ -1737,6 +1767,7 @@ fn apply_catalog_facts(
             .and_then(|model| model.meta.total_context_tokens)
             .or(state.context_window);
     }
+
     if let Some(model) = &chosen.model {
         state.model = Some(model.clone());
     }
@@ -1834,6 +1865,7 @@ pub(crate) async fn grok_turn_options(
             permission_mode,
         });
     }
+
     let models = client.models().await?;
     let selected = match model.as_deref() {
         Some(requested) => models.iter().find(|candidate| candidate.model == requested),
@@ -2315,6 +2347,7 @@ mod tests {
         assert_eq!(models[0].efforts, ["xhigh", "high", "medium", "low"]);
         assert!(models[0].speeds.is_empty());
         assert!(!models[1].is_default);
+
         let modes = client.permission_modes();
         assert_eq!(modes.default_mode, "ask");
         assert_eq!(
@@ -2330,6 +2363,7 @@ mod tests {
         assert_eq!(modes.options[2].label, "Allow all");
         assert!(modes.options[2].dangerous);
         assert!(modes.fixed_when_conversation_starts);
+
         let rejected = grok_turn_options(
             &client,
             &TurnOptions {
@@ -2361,6 +2395,7 @@ mod tests {
         .unwrap();
         assert_eq!(accepted.model.as_deref(), Some("grok-4.5"));
         assert_eq!(accepted.permission_mode.as_deref(), Some("autoMode"));
+
         for unknown in ["auto", "bypass", "default", "askForApproval"] {
             let rejected = grok_turn_options(
                 &client,
@@ -2493,6 +2528,7 @@ mod tests {
         };
         assert_eq!(ended.id, turn.id);
         assert_eq!(ended.status, TurnStatus::Completed);
+
         // The request coming back afterwards changes nothing.
         leader
             .answer("session/prompt", json!({ "stopReason": "end_turn" }))
@@ -2608,6 +2644,7 @@ mod tests {
             .await
             .unwrap();
         leader.wait_for("session/prompt").await;
+
         leader.notify("session/update", update_frame(&conversation.id, "e-1", &turn.id, json!({
             "sessionUpdate": "agent_message_chunk", "content": { "type": "text", "text": "The " }
         }))).await;
@@ -2665,6 +2702,7 @@ mod tests {
         for _ in 0..3 {
             next_session_event(&mut events).await;
         }
+
         leader.send(json!({ "jsonrpc": "2.0", "id": leader.requests("session/prompt").len() + 5, "result": {} })).await;
         // The leader answers the held prompt with an error.
         leader
@@ -2701,6 +2739,7 @@ mod tests {
         for _ in 0..3 {
             next_session_event(&mut events).await;
         }
+
         leader.ask(7, "session/request_permission", json!({
             "sessionId": id,
             "toolCall": { "toolCallId": "call-9", "kind": "execute", "title": "Execute `rm -rf x`", "rawInput": { "variant": "Bash", "command": "rm -rf x" }, "_meta": { "x.ai/tool": { "name": "run_terminal_command", "kind": "execute" } } },
@@ -2770,6 +2809,7 @@ mod tests {
                 active_flags: vec![]
             }
         );
+
         // The refused call reads as declined, not failed.
         leader.notify("session/update", update_frame(&id, "e-70", &turn.id, json!({ "sessionUpdate": "tool_call", "toolCallId": "call-9", "title": "run_terminal_command", "rawInput": { "command": "rm -rf x" }, "_meta": { "x.ai/tool": { "name": "run_terminal_command", "kind": "execute" } } }))).await;
         leader.notify("session/update", update_frame(&id, "e-71", &turn.id, json!({ "sessionUpdate": "tool_call_update", "toolCallId": "call-9", "status": "failed", "content": [{ "type": "content", "content": { "type": "text", "text": "User rejected" } }] }))).await;
@@ -2793,6 +2833,7 @@ mod tests {
             client.interrupt_turn(&id, "nothing").await,
             Err(GrokError::TurnGone(_))
         ));
+
         let turn = client
             .start_turn(&id, CWD, "go", &[], &GrokTurnOptions::default())
             .await
@@ -2804,6 +2845,7 @@ mod tests {
                 .await,
             Err(GrokError::Agent(_))
         ));
+
         let item = client
             .steer_turn(&id, &turn.id, "faster", &[])
             .await
@@ -2815,12 +2857,14 @@ mod tests {
             client.steer_turn(&id, "other", "x", &[]).await,
             Err(GrokError::TurnGone(_))
         ));
+
         client
             .interrupt_turn(&id, &turn.id)
             .await
             .expect("cancelled");
         let cancel = leader.wait_for_notification("session/cancel").await;
         assert_eq!(cancel["sessionId"], id);
+
         let mismatched = client
             .start_turn(&id, "/elsewhere", "x", &[], &GrokTurnOptions::default())
             .await;
@@ -2843,6 +2887,7 @@ mod tests {
         let created = leader.wait_for("session/new").await;
         assert_eq!(created["_meta"]["autoMode"], true);
         assert!(created["_meta"].get("yoloMode").is_none());
+
         let refused = client
             .start_turn(
                 &conversation.id,
@@ -2858,6 +2903,7 @@ mod tests {
         assert!(
             matches!(refused, Err(GrokError::Agent(ref message)) if message.contains("permission mode"))
         );
+
         client
             .start_turn(
                 &conversation.id,
@@ -2890,6 +2936,7 @@ mod tests {
             .await
             .unwrap();
         let id = conversation.id;
+
         let mut events = client.subscribe();
         leader.drop_bridge();
         assert!(matches!(
@@ -2921,6 +2968,7 @@ mod tests {
             .await
             .unwrap();
         leader.wait_for("session/new").await;
+
         client.forget(&conversation.id).await;
         assert!(
             !client
@@ -2928,6 +2976,7 @@ mod tests {
                 .await
                 .contains_key("permissionMode")
         );
+
         client.open_conversation(&conversation.id).await.unwrap();
         assert!(leader.wait_for("session/load").await.get("_meta").is_none());
         assert!(
@@ -2937,6 +2986,7 @@ mod tests {
                 .contains_key("permissionMode"),
             "load does not invent Ask"
         );
+
         client
             .start_turn(
                 &conversation.id,
@@ -2966,6 +3016,7 @@ mod tests {
             .start_conversation(CWD, &GrokTurnOptions::default())
             .await
             .unwrap();
+
         memory.lock().unwrap().close_outcome = Some("still_running");
         assert!(client.close_for_handoff(&conversation.id).await.is_err());
         assert!(
@@ -2974,6 +3025,7 @@ mod tests {
                 .await
                 .is_some()
         );
+
         memory.lock().unwrap().close_outcome = Some("closed");
         client.close_for_handoff(&conversation.id).await.unwrap();
         assert!(
@@ -2993,12 +3045,14 @@ mod tests {
             .start_conversation(CWD, &GrokTurnOptions::default())
             .await
             .unwrap();
+
         let mut stored: Value =
             serde_json::from_str(include_str!("grok/fixtures/updates-result.json")).unwrap();
         let end = stored["promptStarts"][1].as_u64().unwrap() as usize;
         stored["updates"].as_array_mut().unwrap().truncate(end);
         stored["promptStarts"] = json!([0]);
         stored["totalCount"] = json!(end);
+
         let (cold, bridges) = GrokClient::mock(dir.path());
         let (leader, cold_memory) = scripted_leader(bridges);
         cold_memory
@@ -3010,6 +3064,7 @@ mod tests {
             cold.session_directory(&cold.native_of(&conversation.id).await.unwrap()),
         )
         .unwrap();
+
         let page = cold
             .read_recorded_history(&conversation.id, None)
             .await
@@ -3031,6 +3086,7 @@ mod tests {
         let (client, bridges) = GrokClient::mock(dir.path());
         let mut log: Value =
             serde_json::from_str(include_str!("grok/fixtures/updates-result.json")).unwrap();
+
         // The fixture's fifth turn contains an interjection. A later turn
         // places that interjection at the start of an older native window.
         let mut user = log["updates"][0].clone();
@@ -3046,6 +3102,7 @@ mod tests {
             .push(json!(start));
         log["updates"].as_array_mut().unwrap().extend([user, end]);
         log["totalCount"] = json!(start + 2);
+
         let native: UpdatesResult = serde_json::from_value(log.clone()).unwrap();
         let full = history::turns_page(&native, 0, None);
         assert_eq!(full.turns.len(), 6);
@@ -3059,6 +3116,7 @@ mod tests {
                     .map(|item| (turn.id.clone(), item.id.clone()))
             })
             .collect::<Vec<_>>();
+
         let (_leader, _) = scripted_leader_with(bridges, move |method, params| {
             if method != "_x.ai/session/updates" {
                 return None;
@@ -3083,6 +3141,7 @@ mod tests {
             answer["updates"] = json!(&log["updates"].as_array().unwrap()[start..end]);
             Some(MockAnswer::Result(answer))
         });
+
         let task = client
             .start_conversation(CWD, &GrokTurnOptions::default())
             .await
@@ -3090,6 +3149,7 @@ mod tests {
         fs::create_dir_all(client.session_directory(&client.native_of(&task.id).await.unwrap()))
             .unwrap();
         client.close_conversation(&task.id).await.unwrap();
+
         let driver = client.driver();
         let page = driver
             .read_history(&HistoryArguments {
@@ -3158,6 +3218,7 @@ mod tests {
                 .unwrap()
                 .as_u64()
                 .unwrap() as usize;
+
             let (_leader, _) = scripted_leader_with(bridges, move |method, params| {
                 if method != "_x.ai/session/updates" {
                     return None;
@@ -3174,6 +3235,7 @@ mod tests {
                 }
                 Some(MockAnswer::Result(answer))
             });
+
             let task = client
                 .start_conversation(CWD, &GrokTurnOptions::default())
                 .await
@@ -3183,6 +3245,7 @@ mod tests {
             )
             .unwrap();
             client.close_conversation(&task.id).await.unwrap();
+
             assert!(matches!(
                 client.read_recorded_history(&task.id, None).await,
                 Err(GrokError::Protocol(message)) if message == expected
@@ -3212,17 +3275,20 @@ mod tests {
             client.read_recorded_history(&task.id, None).await,
             Err(GrokError::ConversationGone(_))
         ));
+
         fs::write(&directory, "not a session directory").unwrap();
         assert!(matches!(
             client.read_recorded_history(&task.id, None).await,
             Err(GrokError::Unreachable(_))
         ));
+
         fs::remove_file(&directory).unwrap();
         std::os::unix::fs::symlink(dir.path(), &directory).unwrap();
         assert!(matches!(
             client.read_recorded_history(&task.id, None).await,
             Err(GrokError::Unreachable(_))
         ));
+
         assert!(client.watched_conversation(&task.id).await.is_none());
     }
 
@@ -3230,6 +3296,7 @@ mod tests {
     async fn recorded_history_rejects_a_native_record_removed_during_the_leader_read() {
         use super::test_support::scripted_leader_with;
         use super::transport::mock::MockAnswer;
+
         let dir = tempfile::tempdir().unwrap();
         let (client, bridges) = GrokClient::mock(dir.path());
         let removing = Arc::new(StdMutex::new(None::<PathBuf>));
@@ -3245,6 +3312,7 @@ mod tests {
                 json!({"updates":[], "totalCount":0, "promptStarts":[]}),
             ))
         });
+
         let task = client
             .start_conversation(CWD, &GrokTurnOptions::default())
             .await
@@ -3253,6 +3321,7 @@ mod tests {
         fs::create_dir_all(&directory).unwrap();
         *removing.lock().unwrap() = Some(directory);
         client.close_conversation(&task.id).await.unwrap();
+
         assert!(matches!(
             client.read_recorded_history(&task.id, None).await,
             Err(GrokError::ConversationGone(_))
@@ -3292,6 +3361,7 @@ mod tests {
             .insert(id.clone(), CWD.to_string());
         memory_again.lock().unwrap().updates = memory.lock().unwrap().updates.clone();
         again.watch();
+
         assert!(again.watched_conversation(&id).await.is_none());
         let opened = again
             .open_conversation(&id)
@@ -3302,6 +3372,7 @@ mod tests {
         assert_eq!(loaded["sessionId"], id);
         assert_eq!(loaded["cwd"], CWD);
         leader_again.wait_for("_x.ai/session/info").await;
+
         let page = again.read_turns(&id, None, 3).await.expect("history");
         assert_eq!(
             page.turns.len(),
@@ -3363,6 +3434,7 @@ mod tests {
             client.watched_conversation(&id).await.is_none(),
             "a closed session is not being watched"
         );
+
         let generation = client
             .inner
             .bindings
@@ -3383,6 +3455,7 @@ mod tests {
             })
             .await
             .unwrap();
+
         client.erase(&id).await.expect("erased");
         let deleted = leader.requests("_x.ai/session/delete");
         assert_eq!(
@@ -3406,6 +3479,7 @@ mod tests {
             .await
             .unwrap();
         let id = conversation.id.clone();
+
         leader.drop_bridge();
         let GrokRuntimeEvent::Unreachable {
             conversation_id, ..
@@ -3415,6 +3489,7 @@ mod tests {
         };
         assert_eq!(conversation_id, id);
         assert!(client.watched_conversation(&id).await.is_none());
+
         client
             .open_conversation(&id)
             .await
@@ -3652,6 +3727,7 @@ mod tests {
                 1,
                 "the interrupted prompt is not sent again"
             );
+
             client
                 .start_turn(&id, CWD, "next", &[], &GrokTurnOptions::default())
                 .await
@@ -3691,6 +3767,7 @@ mod tests {
         for _ in 0..3 {
             next_session_event(&mut events).await;
         }
+
         leader
             .notify("_x.ai/leader_reconnected", json!({ "sessionId": id }))
             .await;
@@ -3732,6 +3809,7 @@ mod tests {
         let asked = leader.wait_for("_x.ai/session/rename").await;
         assert_eq!(asked["sessionId"], conversation.id);
         assert_eq!(asked["title"], "Grok bridge");
+
         assert!(
             client
                 .rename_conversation("no-such-task", "x")

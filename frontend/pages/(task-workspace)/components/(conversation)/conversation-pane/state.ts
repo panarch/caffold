@@ -166,6 +166,7 @@ export class ConversationState {
     },
   );
   readonly originReachable = () => this.promptSubmissions.originReachable();
+
   applyTaskStreamSync(message: TaskSyncMessage) {
     const { taskId, detail } = message;
     if (taskId !== this.selectedTaskId) return false;
@@ -255,6 +256,7 @@ export class ConversationState {
     ) {
       return false;
     }
+
     const events = this.conversations.applySnapshot(detail);
     if (!events) return false;
     const currentRead = this.metadata.applyDetail(detail, revision);
@@ -397,6 +399,7 @@ export class ConversationState {
       });
       return;
     }
+
     const task = this.metadata.current?.task;
     const options = isTaskActivelyWorking(task)
       ? { activeTurnId: task?.activeTurn?.id ?? null }
@@ -415,6 +418,7 @@ export class ConversationState {
       this.metadata.current?.worktreeContinuation?.status === "pending",
     );
     if (!request) return;
+
     const { taskId } = request;
     this.owner.pane()?.setComposer(this.followUpComposerState());
     const queuedTurnId = this.promptSubmissions.queuedTurn(taskId);
@@ -443,6 +447,7 @@ export class ConversationState {
       }
       return;
     }
+
     const reply = this.turnInterrupt.finish(request);
     if (!reply) return;
     const { cancelledPrompts, ...detail } = response;
@@ -460,6 +465,7 @@ export class ConversationState {
     }
     this.owner.pane()?.setComposer(this.followUpComposerState());
   }
+
   private async resolveApproval(approvalId: string, decision: string) {
     if (
       !this.selectedTaskId ||
@@ -577,6 +583,7 @@ export class ConversationState {
       updateKind: task ? this.conversationUpdateKind : null,
     };
   }
+
   paneIntent(event: CustomEvent<ConversationPaneIntent>) {
     event.stopPropagation();
     const intent = event.detail;

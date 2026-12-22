@@ -21,6 +21,7 @@ test("marks exactly the chosen workspace mode as current", () => {
     assert.equal(owner.mode, mode);
     assert.deepEqual(currentModes(owner), [mode]);
   }
+
   owner.setMode("unknown");
   assert.equal(owner.mode, "tasks");
   assert.deepEqual(currentModes(owner), ["tasks"]);
@@ -52,11 +53,13 @@ test("marks the Settings button and its name while a newer Caffold exists", () =
     marked: true,
     label: "Settings — reload to update",
   });
+
   owner.setCaffoldUpdate({ checking: false, status: { updateAvailable: true } });
   assert.deepEqual(settingsButton(owner), {
     marked: true,
     label: "Settings — Caffold update available, reload to update",
   });
+
   owner.setCaffoldUpdate(null);
   owner.setUpdateStatus({ state: "settled", preparedUpdate: { ready: false } });
   assert.deepEqual(settingsButton(owner), { marked: false, label: null });

@@ -22,6 +22,7 @@ test("returns a late microphone stream even while the cancelled audio context is
   const permission = Promise.withResolvers();
   const closing = Promise.withResolvers();
   const workletRequested = Promise.withResolvers();
+
   class Audio {
     resume() { return Promise.resolve(); }
     close() { return closing.promise; }
@@ -30,6 +31,7 @@ test("returns a late microphone stream even while the cancelled audio context is
       return closing.promise;
     } };
   }
+
   const previousWindow = globalThis.window;
   const previousAudio = globalThis.AudioContext;
   globalThis.window = { isSecureContext: true, AudioContext: Audio, AudioWorkletNode: class {} };
@@ -46,10 +48,12 @@ test("returns a late microphone stream even while the cancelled audio context is
       return permission.promise;
     } },
   }));
+
   const recorder = new VoiceRecorder({ maxSeconds: 30 });
   const starting = recorder.start();
   await permissionAsked.promise;
   const cancelling = recorder.cancel();
+
   const stopTrack = t.mock.fn();
   permission.resolve({ getTracks: () => [{ stop: stopTrack }] });
   const next = await Promise.race([
@@ -58,6 +62,7 @@ test("returns a late microphone stream even while the cancelled audio context is
   ]);
   assert.equal(next, "released");
   assert.equal(stopTrack.mock.callCount(), 1);
+
   closing.resolve();
   await cancelling;
 });

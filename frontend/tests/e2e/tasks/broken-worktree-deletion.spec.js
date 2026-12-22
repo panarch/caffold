@@ -47,6 +47,7 @@ test("broken deletion keeps the established deletion dialog appearance at maximu
     expect(route.request().method()).toBe("GET");
     return route.fulfill({ status: 409, json: { error } });
   });
+
   const appearance = (dialog) => dialog.evaluate((host) => {
     const element = host.shadowRoot.querySelector("dialog");
     const styles = (node, properties) => {
@@ -82,6 +83,7 @@ test("broken deletion keeps the established deletion dialog appearance at maximu
   await expect(dialog).toBeVisible();
   await page.mouse.move(0, 0);
   expect(await appearance(dialog)).toEqual(expected);
+
   const box = await formDialogWindow(dialog).boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize().width);
@@ -108,6 +110,7 @@ test("a broken worktree offers deletion with native focus, cancellation and one 
     listing.tasks = [];
     return route.fulfill({ json: { taskId: id } });
   });
+
   await openBroken(page);
   const button = page.locator('button[data-task-action="delete-broken-task"]');
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
@@ -115,6 +118,7 @@ test("a broken worktree offers deletion with native focus, cancellation and one 
   await expect(workspaceHint.getByRole("button", { name: / — Delete task$/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(workspaceHint).toBeHidden();
+
   await button.press("Enter");
   const dialog = page.locator("caffold-broken-task-delete-dialog caffold-form-dialog");
   await expect(dialog).toBeVisible();
@@ -125,6 +129,7 @@ test("a broken worktree offers deletion with native focus, cancellation and one 
   await expect(dialog).toContainText("cannot be undone");
   await expect(dialog).toContainText("Local Git branches will be kept");
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+
   // macOS WebKit uses Option+Tab to include buttons in native Tab navigation.
   await page.keyboard.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
   await expect(dialog.getByRole("button", { name: "Delete task", exact: true })).toBeFocused();
@@ -132,12 +137,14 @@ test("a broken worktree offers deletion with native focus, cancellation and one 
   await expect(dialog).toBeHidden();
   await expect(button).toBeFocused();
   expect(requests).toBe(0);
+
   await button.click();
   const box = await formDialogWindow(dialog).boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize().width);
   expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize().height);
   await captureReviewScreenshot(page, testInfo, "broken-worktree-confirmation");
+
   await page.keyboard.press("f");
   await expect(actionHintDialog(page)).toBeVisible();
   await expect(actionHintDialog(page).getByRole("button", { name: / — Delete task$/ })).toBeVisible();
@@ -146,6 +153,7 @@ test("a broken worktree offers deletion with native focus, cancellation and one 
   await page.keyboard.type(cancelCode.toLowerCase());
   await expect(dialog).toBeHidden();
   expect(requests).toBe(0);
+
   await button.click();
   await dialog.getByRole("button", { name: "Delete task", exact: true }).click();
   await expect.poll(() => requests).toBe(1);
@@ -153,6 +161,7 @@ test("a broken worktree offers deletion with native focus, cancellation and one 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();
   expect(requests).toBe(1);
+
   release();
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(new URL("/", page.url()).href);
@@ -170,6 +179,7 @@ test("partial deletion failure is shown in the dialog, and a revoked diagnosis c
     }
     return route.fulfill({ status: 409, json: { error: eligible ? error : { code: "managed_worktree_not_broken", message: "Worktree is usable", allowedActions: [] } } });
   });
+
   await openBroken(page);
   await page.locator('button[data-task-action="delete-broken-task"]').click();
   const dialog = page.locator("caffold-broken-task-delete-dialog caffold-form-dialog");
@@ -177,6 +187,7 @@ test("partial deletion failure is shown in the dialog, and a revoked diagnosis c
   await expect(dialog.getByRole("alert")).toHaveText("Provider delete failed");
   await expect(dialog.getByRole("button", { name: "Delete task", exact: true })).toBeEnabled();
   expect(requests).toBe(1);
+
   eligible = false;
   await dialog.getByRole("button", { name: "Delete task", exact: true }).click();
   await expect(dialog).toBeHidden();
@@ -196,11 +207,13 @@ test("missing worktrees name conversation deletion and stale success leaves a ne
     await gate;
     return route.fulfill({ json: { taskId: id } });
   });
+
   await openBroken(page, { ...error, code: "managed_worktree_missing", worktreeMissing: true });
   await page.locator('button[data-task-action="delete-broken-task"]').click();
   const dialog = page.locator("caffold-broken-task-delete-dialog caffold-form-dialog");
   await expect(dialog).toContainText("The worktree folder is missing");
   await expect(dialog).not.toContainText("remaining worktree files");
+
   await dialog.getByRole("button", { name: "Delete task", exact: true }).click();
   await expect.poll(() => requests).toBe(1);
   await page.locator("caffold-app-shell").evaluate((shell, taskId) => {
@@ -208,6 +221,7 @@ test("missing worktrees name conversation deletion and stale success leaves a ne
   }, other.taskId);
   await expect(page).toHaveURL(/\/tasks\/other_task$/);
   await expect(dialog).toBeHidden();
+
   release();
   await expect(page).toHaveURL(/\/tasks\/other_task$/);
   await expect(page.locator("caffold-task-detail")).toHaveAttribute("data-task-detail-view", "conversation");

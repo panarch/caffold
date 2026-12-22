@@ -39,6 +39,7 @@ test("browses providers without changing the selected model or requesting its pe
   const trigger = picker.locator(".task-model-button");
   await expect(form.locator(".task-permission-button")).toContainText("Auto review");
   const initialRequests = requests.length;
+
   await trigger.click();
   await menu.getByRole("button", { name: "Claude", exact: true }).click();
   await expect(menu.locator('[data-model="shared"]')).toContainText("Claude Shared");
@@ -62,6 +63,7 @@ test("chooses a model before exposing only that model's settings", { tag: "@serv
   const picker = page.locator(".task-new-form caffold-turn-options");
   const menu = picker.locator(".task-model-popover");
   const trigger = picker.locator(".task-model-button");
+
   await trigger.click();
   await menu.locator('[data-speed="priority"]').click();
   await trigger.click();
@@ -144,6 +146,7 @@ test("retains two readable columns and model-specific controls at each viewport"
   const menu = page.locator(".task-new-form .task-model-popover");
   await page.locator(".task-new-form .task-model-button").click();
   await expect(menu).toBeVisible();
+
   const layout = await menu.evaluate((element) => {
     const left = element.querySelector(".task-provider-options").getBoundingClientRect();
     const right = element.querySelector(".task-provider-models").getBoundingClientRect();
@@ -157,6 +160,7 @@ test("retains two readable columns and model-specific controls at each viewport"
     };
   });
   expect(layout).toEqual({ separated: true, aligned: true, widerModels: true, contained: true, overflow: false });
+
   const reasoning = menu.getByRole("region", { name: "Reasoning level", exact: true });
   const cells = await reasoning.locator("[data-effort]").evaluateAll((elements) =>
     elements.map((element) => {
@@ -171,6 +175,7 @@ test("retains two readable columns and model-specific controls at each viewport"
   expect(Math.max(...cells.map((cell) => cell.width)) - Math.min(...cells.map((cell) => cell.width))).toBeLessThan(1);
   await expect(menu.locator(".task-model-settings")).not.toContainText("GPT-6-Astra");
   await captureReviewScreenshot(page, testInfo, "model-picker-columns");
+
   await menu.getByRole("button", { name: "GitHub Copilot", exact: true }).click();
   await menu.locator('[data-model="plain-model"]').click();
   await expect(menu.locator(".task-model-settings")).toBeEmpty();
@@ -199,6 +204,7 @@ test("keeps an agent that could not be read, its reason, and the way to its Sett
       },
     }),
   );
+
   await page.goto("/tasks/new?cwd=src");
   const menu = page.locator(".task-new-form .task-model-popover");
   await page.locator(".task-new-form .task-model-button").click();
@@ -209,6 +215,7 @@ test("keeps an agent that could not be read, its reason, and the way to its Sett
   await expect(
     menu.getByRole("button", { name: "Open GitHub Copilot settings", exact: true }),
   ).toBeVisible();
+
   const layout = await menu.evaluate((element) => {
     const pane = element.querySelector(".task-provider-models").getBoundingClientRect();
     const note = element.querySelector(".task-provider-models .task-model-note");
@@ -344,12 +351,14 @@ test("scrolls a long model list in place with readable names, stable selection, 
   const trigger = picker.locator(".task-model-button");
   const list = menu.locator(".task-model-list");
   const chosenModel = menu.locator('[data-model="long-21"]');
+
   await trigger.focus();
   await page.keyboard.press("Enter");
   await expect(menu).toBeVisible();
   await chosenModel.focus();
   await page.keyboard.press("Enter");
   await expect(chosenModel).toHaveAttribute("aria-pressed", "true");
+
   const before = await list.evaluate((element) => element.scrollTop);
   expect(before).toBeGreaterThan(0);
   const after = await picker.evaluate(async (element) => {
@@ -408,6 +417,7 @@ test("fits a narrow phone with enlarged Interface text", { tag: "@phone" }, asyn
   const menu = page.locator(".task-new-form .task-model-popover");
   await page.locator(".task-new-form .task-model-button").click();
   await expect(menu).toBeVisible();
+
   expect(await menu.evaluate((element) => {
     const list = element.querySelector(".task-model-list");
     const shown = list.getBoundingClientRect();
@@ -436,6 +446,7 @@ test("keeps two rows of a long model list on a narrow phone and scrolls the colu
   const column = menu.locator(".task-provider-models");
   await page.locator(".task-new-form .task-model-button").click();
   await expect(menu).toBeVisible();
+
   const layout = await menu.evaluate((element) => {
     const list = element.querySelector(".task-model-list");
     const [first, second] = list.querySelectorAll("[data-model]");
@@ -448,6 +459,7 @@ test("keeps two rows of a long model list on a narrow phone and scrolls the colu
     };
   });
   expect(layout).toEqual({ listScrolls: true, twoRowsTall: true, columnScrolls: true, menuScrolls: false });
+
   const fast = menu.locator('[data-speed="priority"]');
   await fast.scrollIntoViewIfNeeded();
   await expect(fast).toBeInViewport();

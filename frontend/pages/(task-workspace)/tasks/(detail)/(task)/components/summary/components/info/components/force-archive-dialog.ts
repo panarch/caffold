@@ -131,6 +131,7 @@ declare global {
   interface HTMLElementTagNameMap {
     "caffold-task-force-archive-dialog": CaffoldTaskForceArchiveDialog;
   }
+
   interface HTMLElementEventMap {
     "caffold:task-force-archive-confirmed": CustomEvent<ForceArchiveConfirmation>;
   }

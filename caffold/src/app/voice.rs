@@ -426,6 +426,7 @@ fn decode_wav(bytes: &[u8]) -> Result<Vec<i16>, VoiceApiError> {
             format!("Recordings must be {MAX_AUDIO_SECONDS} seconds or shorter."),
         ));
     }
+
     let samples = reader
         .into_samples::<i16>()
         .collect::<Result<Vec<_>, _>>()
@@ -654,6 +655,7 @@ fn same_origin_host(origin: &str, request_host: &str) -> bool {
     {
         return false;
     }
+
     let Ok(authority) = Authority::from_str(request_host) else {
         return false;
     };
@@ -931,6 +933,7 @@ mod tests {
         assert!(same_origin_host("https://Example.test", "example.test"));
         assert!(same_origin_host("http://[::1]:5178", "[::1]:5178"));
         assert!(same_origin_host("https://example.test", "example.test:443"));
+
         assert!(!same_origin_host("https://evil.test", "example.test"));
         assert!(!same_origin_host("null", "example.test"));
         assert!(!same_origin_host(

@@ -133,6 +133,7 @@ export class ConversationHistory {
     if (this.state === "inactive") return false;
     const previousCursor = this.cursor;
     const before = JSON.stringify(this.pages);
+
     if (retainedEvents) {
       const positions = sortedPositions(retainedEvents);
       this.pagesByThread.set(
@@ -147,6 +148,7 @@ export class ConversationHistory {
         }),
       );
     }
+
     const page = loadedPage(detail, retainedEvents);
     if (!page) {
       // An unscoped response proves each supplied position, not a loaded
@@ -160,6 +162,7 @@ export class ConversationHistory {
           { from: first, to: first, revision: -1, nextCursor: undefined },
         ]);
       }
+
       if (detail.eventsPage?.nextCursor) {
         this.offeredContinuations.set(this.taskId, {
           from: first,
@@ -170,11 +173,13 @@ export class ConversationHistory {
       } else if (detail.eventsRange && !detail.historyLoading) {
         this.offeredContinuations.delete(this.taskId);
       }
+
       this.resolveCoveredRequest(previousCursor, cursor);
       this.publish();
       this.reconcileSoon();
       return false;
     }
+
     const continuation = this.continuation;
     if (
       cursor &&
@@ -190,6 +195,7 @@ export class ConversationHistory {
       if (comparePositions(continuation.to, page.to) > 0)
         page.to = continuation.to;
     }
+
     const joined: HistoryPage[] = [];
     for (const previous of this.pages) {
       if (
@@ -214,6 +220,7 @@ export class ConversationHistory {
     }
     joined.push(page);
     joined.sort((left, right) => comparePositions(left.from, right.from));
+
     this.offeredContinuations.delete(this.taskId);
     this.pagesByThread.set(this.taskId, joined);
     this.resolveCoveredRequest(previousCursor, cursor);
@@ -248,6 +255,7 @@ export class ConversationHistory {
     if (this.state === "loading") return this.pending ?? Promise.resolve();
     if (this.state === "blocked" && !retry) return Promise.resolve();
     if (automatic && this.pages.length < 2) return Promise.resolve();
+
     const cursor = this.cursor;
     this.error = null;
     if (!cursor) {
@@ -259,6 +267,7 @@ export class ConversationHistory {
       this.publish();
       return Promise.resolve();
     }
+
     if (retry) this.visited.clear();
     this.visited.add(cursor);
     const lifetime = this.lifetime;
@@ -281,6 +290,7 @@ export class ConversationHistory {
     try {
       const detail = await this.load(taskId, cursor, { signal });
       if (lifetime !== this.lifetime) return;
+
       const page = loadedPage(detail);
       if (
         !page ||
@@ -302,6 +312,7 @@ export class ConversationHistory {
           copy.historyMadeNoProgressRetryLoadEarlierMessages,
         );
       }
+
       const extents = () =>
         JSON.stringify(this.pages.map(({ from, to }) => ({ from, to })));
       const before = extents();
@@ -319,6 +330,7 @@ export class ConversationHistory {
       this.transition("block");
       this.error = error as Error;
     }
+
     this.pending = null;
     this.activeRead = null;
     this.publish();
@@ -341,6 +353,7 @@ export class ConversationHistory {
       this.cancelPending();
       this.transition("resolve");
     }
+
     if (
       this.state === "blocked" &&
       (this.cursor !== previousCursor ||

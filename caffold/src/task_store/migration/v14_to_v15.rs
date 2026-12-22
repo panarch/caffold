@@ -116,6 +116,7 @@ fn migrate_section_settings(glue: &mut Glue<RedbStorage>) -> Result<usize> {
             .add_column(column)
             .execute(glue)?;
     }
+
     let mut rewritten_rows = 0;
     for section in remembered {
         let provider = section

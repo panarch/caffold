@@ -33,6 +33,7 @@ export class CaffoldPaneResizer extends CaffoldElement {
   private preferredValue: number | null = null;
   private collapsedPreference = false;
   private resizePointerId: number | null = null;
+
   private readonly resizeObserver = new ResizeObserver(() =>
     this.handleContainerResize(),
   );
@@ -42,6 +43,7 @@ export class CaffoldPaneResizer extends CaffoldElement {
     this.moveResize(event);
   private readonly onPointerEnd = (event: PointerEvent) =>
     this.endResize(event);
+
   // Escape only leaves the separator: no next step waits elsewhere, as a
   // floating card's header waits for the second Escape that folds it.
   private readonly onKeyDown = (event: KeyboardEvent) => {
@@ -56,6 +58,7 @@ export class CaffoldPaneResizer extends CaffoldElement {
     }
     this.adjustFromKeyboard(event);
   };
+
   private readonly onFocus = () => this.syncRange();
   private readonly hints = new ActionHints(this);
 
@@ -84,6 +87,7 @@ export class CaffoldPaneResizer extends CaffoldElement {
     if (!this.hasAttribute("tabindex")) {
       this.tabIndex = 0;
     }
+
     this.addEventListener("pointerdown", this.onPointerDown);
     this.addEventListener("pointermove", this.onPointerMove);
     this.addEventListener("pointerup", this.onPointerEnd);
@@ -91,6 +95,7 @@ export class CaffoldPaneResizer extends CaffoldElement {
     this.addEventListener("lostpointercapture", this.onPointerEnd);
     this.addEventListener("keydown", this.onKeyDown);
     this.addEventListener("focus", this.onFocus);
+
     const container = this.container();
     if (container) {
       this.resizeObserver.observe(container);
@@ -98,6 +103,7 @@ export class CaffoldPaneResizer extends CaffoldElement {
     // A separator that appears, as a drawer's does when it opens, applies the
     // limits it could not measure while hidden.
     this.resizeObserver.observe(this);
+
     this.restorePreferredValue();
     this.restoreCollapsed();
   }

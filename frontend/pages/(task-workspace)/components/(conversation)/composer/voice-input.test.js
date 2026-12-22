@@ -7,6 +7,7 @@ test("an unsupported microphone ignores settings until the Composer connects aga
   const input = voiceInput(t);
   window.isSecureContext = false;
   const read = t.mock.method(globalThis, "fetch", () => Response.json({ ready: false }));
+
   await input.connect();
   assert.equal(input.snapshot.phase, "unavailable");
   window.dispatchEvent(new Event("caffold:voice-settings-changed"));
@@ -17,6 +18,7 @@ test("an unsupported microphone ignores settings until the Composer connects aga
   await input.connect();
   assert.equal(read.mock.callCount(), 1);
   assert.equal(input.snapshot.phase, "notReady");
+
   const start = t.mock.method(VoiceRecorder.prototype, "start", async () => {});
   await input.start(assert.fail);
   assert.equal(start.mock.callCount(), 0);
@@ -27,13 +29,16 @@ test("a replaced status read cannot change the readiness of the new connection",
   const old = Promise.withResolvers();
   const fetch = t.mock.method(globalThis, "fetch", () => Response.json({ ready: true, maxRecordingSeconds: 17 }));
   fetch.mock.mockImplementationOnce(() => old.promise);
+
   const reading = input.connect();
   assert.equal(input.snapshot.phase, "checking");
+
   const oldSignal = fetch.mock.calls[0].arguments[1].signal;
   input.disconnect();
   assert.equal(oldSignal?.aborted, true);
   window.dispatchEvent(new Event("caffold:voice-settings-changed"));
   assert.equal(fetch.mock.callCount(), 1);
+
   await input.connect();
   assert.equal(input.snapshot.phase, "idle");
   assert.equal(input.snapshot.maxRecordingSeconds, 17);
@@ -52,11 +57,14 @@ test("a settings change supersedes the status read already in flight", async (t)
   const old = Promise.withResolvers();
   const fetch = t.mock.method(globalThis, "fetch", () => Response.json({ ready: false, maxRecordingSeconds: 12 }));
   fetch.mock.mockImplementationOnce(() => old.promise);
+
   const firstRead = input.connect();
   const oldSignal = fetch.mock.calls[0].arguments[1].signal;
+
   window.dispatchEvent(new Event("caffold:voice-settings-changed"));
   await settingsApplied.promise;
   assert.equal(oldSignal.aborted, true);
+
   old.resolve(Response.json({ ready: true, maxRecordingSeconds: 1 }));
   await firstRead;
   assert.equal(input.snapshot.phase, "notReady");
@@ -72,19 +80,23 @@ test("late permission and level notifications belong only to the recorder that r
   const start = t.mock.method(VoiceRecorder.prototype, "start", async () => {});
   start.mock.mockImplementationOnce(() => permission.promise);
   const cancel = t.mock.method(VoiceRecorder.prototype, "cancel", async () => {});
+
   const first = input.start(assert.fail);
   const oldRecorder = start.mock.calls[0].this;
   assert.equal(input.snapshot.phase, "requesting");
+
   window.dispatchEvent(new Event("caffold:voice-settings-changed"));
   await input.start(assert.fail);
   assert.equal(read.mock.callCount(), 1);
   assert.equal(start.mock.callCount(), 1);
+
   input.cancel();
   assert.equal(input.snapshot.phase, "idle");
   assert.equal(cancel.mock.calls[0].this, oldRecorder);
 
   await input.start(assert.fail);
   const newRecorder = start.mock.calls[1].this;
+
   oldRecorder.onLevel(0.9);
   oldRecorder.onElapsed(12);
   oldRecorder.onLimit();
@@ -94,6 +106,7 @@ test("late permission and level notifications belong only to the recorder that r
   assert.equal(input.snapshot.phase, "recording");
   assert.equal(input.snapshot.elapsedSeconds, 0);
   assert.deepEqual(levels, []);
+
   newRecorder.onLevel(0.4);
   newRecorder.onElapsed(1);
   assert.deepEqual(levels, [0.4]);
@@ -106,12 +119,15 @@ test("cancelling while the WAV is being prepared starts no transcription", async
   await input.connect();
   t.mock.method(VoiceRecorder.prototype, "start", async () => {});
   await input.start(assert.fail);
+
   const wav = Promise.withResolvers();
   const stop = t.mock.method(VoiceRecorder.prototype, "stop", () => wav.promise);
   const finishing = input.finish(assert.fail);
   assert.equal(input.snapshot.phase, "transcribing");
+
   await input.finish(assert.fail);
   assert.equal(stop.mock.callCount(), 1);
+
   input.cancel();
   wav.resolve(new Blob(["discarded"]));
   await finishing;
@@ -128,14 +144,17 @@ test("a transcript delivered after disconnection cannot insert or send into the 
   t.mock.method(VoiceRecorder.prototype, "start", async () => {});
   t.mock.method(VoiceRecorder.prototype, "stop", async () => new Blob(["voice"]));
   await input.start(assert.fail);
+
   fetch.mock.mockImplementationOnce((_url, options) => {
     sent.resolve(options.signal);
     return answer.promise;
   });
   const oldFinish = input.finish(assert.fail);
   const signal = await sent.promise;
+
   input.disconnect();
   assert.equal(signal.aborted, true);
+
   await input.connect();
   const actions = [];
   await input.start((text) => actions.push(text));

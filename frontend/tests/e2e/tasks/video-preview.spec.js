@@ -449,6 +449,7 @@ test("stops playing once the viewer waits for a file of another kind", { tag: "@
   const fileViewer = taskReview.locator("caffold-review-file-viewer");
   await expect(fileViewer.locator("caffold-video-viewer")).toHaveAttribute("inert", "");
   expect(await playback(player)).toMatchObject({ paused: true });
+
   sourceAnswer.letThrough();
   await expect(fileViewer.locator("caffold-code-viewer")).toBeVisible();
   await expect(fileViewer.locator("caffold-video-viewer")).toHaveCount(0);

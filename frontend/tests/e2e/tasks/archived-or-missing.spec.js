@@ -323,6 +323,7 @@ test("the notice is laid out like Task Recovery and keeps a long title inside it
   await page.route(new RegExp(`/api/tasks/${task.taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: detail }),
   );
+
   // Measured from the Task content pane both screens fill.
   // Task Recovery's action row also holds Recheck, whose taller touch target
   // centers its buttons lower on touch layouts; the rows start at the same place.
@@ -339,10 +340,12 @@ test("the notice is laid out like Task Recovery and keeps a long title inside it
           height: rect.height,
         };
       };
+
       const font = (selector) => {
         const style = getComputedStyle(element.shadowRoot.querySelector(selector));
         return `${style.fontSize}/${style.lineHeight}/${style.fontWeight}`;
       };
+
       const button = box(".task-secondary-button");
       const row = box(actionRow);
       return {

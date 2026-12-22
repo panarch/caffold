@@ -90,6 +90,7 @@ impl ClaudeClient {
             cwd: spawn_cwd.to_string(),
             env: session_environment(config_dir),
         };
+
         // Every open passes the start door alone. The runner's create is
         // idempotent, and its answer says whether it began a process or handed
         // back one already running — only a beginning shuts the door behind
@@ -131,6 +132,7 @@ impl ClaudeClient {
                 "the Claude session for {id} has already exited"
             )));
         }
+
         let session = Arc::new(Session {
             id: id.to_string(),
             cwd: AsyncMutex::new(cwd.to_string()),
@@ -163,6 +165,7 @@ impl ClaudeClient {
             .await
             .insert(id.to_string(), session.clone());
         self.spawn_reader(session.clone(), events);
+
         match start {
             SessionStart::Fresh => {
                 // Declaring what Caffold serves — and the once-only session
@@ -214,6 +217,7 @@ impl ClaudeClient {
         if let Some(session) = self.session(id).await {
             return Ok(self.conversation_of(&session).await);
         }
+
         let history_cwd = if self.was_written_down(original, config_dir, id).await {
             original
         } else if self.was_written_down(destination, config_dir, id).await {
@@ -231,6 +235,7 @@ impl ClaudeClient {
         } else {
             parent.to_string_lossy().into_owned()
         };
+
         let (session, spawned) = self
             .open_session_at(
                 id,
@@ -241,6 +246,7 @@ impl ClaudeClient {
                 &ClaudeTurnOptions::default(),
             )
             .await?;
+
         let conversation = self.conversation_of(&session).await;
         if session.state.lock().await.activity.is_none() {
             if spawned {
@@ -259,6 +265,7 @@ impl ClaudeClient {
             }
             return Ok(conversation);
         }
+
         if history_cwd != destination {
             match self.move_working_directory(id, destination).await {
                 Ok(WorkingDirectoryMove::Moved) => {}
@@ -275,6 +282,7 @@ impl ClaudeClient {
                 }
             }
         }
+
         if !self.was_written_down(destination, config_dir, id).await {
             if spawned {
                 self.close_conversation(id).await?;
@@ -329,6 +337,7 @@ impl ClaudeClient {
         if *session.cwd.lock().await == path {
             return Ok(WorkingDirectoryMove::Moved);
         }
+
         let mut answer = session.control(protocol::set_cwd_request(path)).await?;
         if answer.payload.get("status").and_then(Value::as_str) == Some("needs_trust") {
             let directory = answer
@@ -341,9 +350,11 @@ impl ClaudeClient {
                 .control(protocol::set_cwd_trusted_request(path, &directory))
                 .await?;
         }
+
         match answer.payload.get("status").and_then(Value::as_str) {
             Some("ok") if answer.payload.get("cwd").and_then(Value::as_str) == Some(path) => {
                 *session.cwd.lock().await = path.to_string();
+
                 // Claude can acknowledge set_cwd while the local turn it ran
                 // to move is still answering. Its result must arrive before
                 // a prompt can open a turn in the new directory.
@@ -416,6 +427,7 @@ impl ClaudeClient {
                 return;
             }
         };
+
         self.remember_commands(session, &hello.payload).await;
         let activity = hello
             .payload
@@ -425,6 +437,7 @@ impl ClaudeClient {
         if let Some(activity) = activity {
             session.state.lock().await.activity = Some(activity);
         }
+
         // The agent answers *that* a prompt is outstanding — working on it, or
         // held up on a question it asked while working on it — and not *which*
         // turn it belongs to, so which one is read from the conversation the
@@ -448,6 +461,7 @@ impl ClaudeClient {
             }
             state.turn_read_at_hello = true;
         }
+
         // Asked again exactly as they were first asked, so a question the agent
         // is held up by reaches the reader by the path every other question
         // takes. Nothing here decides what any of them means.
@@ -483,6 +497,7 @@ fn session_argv(
     } else {
         argv.extend(BASE_ARGUMENTS.iter().map(|argument| argument.to_string()));
     }
+
     match start {
         SessionStart::Fresh => {
             argv.push("--session-id".to_string());
@@ -502,6 +517,7 @@ fn session_argv(
             ]);
         }
     }
+
     if let Some(model) = &options.model {
         argv.push("--model".to_string());
         argv.push(model.clone());
@@ -733,6 +749,7 @@ mod tests {
         runner
             .greet_next_session_with(vec![init_frame(SESSION)])
             .await;
+
         client
             .open_conversation(SESSION, CWD, None, &options("opus"))
             .await
@@ -1105,6 +1122,7 @@ mod tests {
         })
         .await
         .unwrap();
+
         runner
             .say(
                 SESSION,
@@ -1129,6 +1147,7 @@ mod tests {
         .expect("Claude already confirmed the new path");
         assert!(client.is_in_a_turn_of_its_own(SESSION).await);
         assert!(!moving.is_finished());
+
         let mut directory = std::pin::pin!(client.ensure_prompt_directory(SESSION, destination));
         assert!(futures_util::poll!(&mut directory).is_pending());
 

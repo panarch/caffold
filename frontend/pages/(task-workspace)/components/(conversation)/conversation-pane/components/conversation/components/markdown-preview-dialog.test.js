@@ -39,6 +39,7 @@ test("hands the dialog its preview's links and scrolling", () => {
       previewPulls.actions = pull;
       return { targets: [{ id: "preview-link" }] };
     },
+
     scrollSurfaceScope(pull) {
       previewPulls.scroll = pull;
       return { surfaces: [{ id: "preview" }] };
@@ -65,6 +66,7 @@ test("hands the dialog its preview's links and scrolling", () => {
     scopeId: "task-markdown-preview:thread%2F1:preview",
     actions: { link: "link.open" },
   });
+
   assert.deepEqual(
     shown.scroll(pull).surfaces.map(({ id }) => id),
     ["preview"],
@@ -89,12 +91,15 @@ function contentStandIn() {
   return {
     shown: [],
     closed: [],
+
     show(options) {
       this.shown.push(options);
     },
+
     close(...args) {
       this.closed.push(args);
     },
+
     keyboardNavigationContexts(shown) {
       return [shown];
     },

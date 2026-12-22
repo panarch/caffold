@@ -51,6 +51,7 @@ class CaffoldPptxViewer extends CaffoldElement {
   private readonly document = new DrawnRef<
     HTMLElementTagNameMap["caffold-pptx-document"]
   >(this);
+
   // Where the deck was last read while it was drawn. A viewer taken off the
   // page reads 0, so it is kept as the person scrolls.
   private readingAnchor: PageAnchor | null = null;
@@ -118,6 +119,7 @@ class CaffoldPptxViewer extends CaffoldElement {
     if (changed.has("file") && this.file && !this.file.newerCopy) {
       this.readingAnchor = this.position;
     }
+
     if (
       changed.has("zoom") &&
       !changed.has("file") &&
@@ -137,6 +139,7 @@ class CaffoldPptxViewer extends CaffoldElement {
       this.deckObserver = new ResizeObserver(() => this.followSlides());
       this.deckObserver.observe(deck);
     }
+
     if (changed.has("zoom")) {
       void this.dropUnmovedPlace();
     }

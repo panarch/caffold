@@ -59,6 +59,7 @@ export class CaffoldGitLogLayout extends CaffoldElement {
   private currentPath = "";
   private log: GitLog | null = null;
   private logRequestId = 0;
+
   private readonly listPage = new DrawnRef<CaffoldGitLogListPage>(this);
   private readonly detailPage = new DrawnRef<CaffoldGitLogCommitPage>(this);
 
@@ -98,6 +99,7 @@ export class CaffoldGitLogLayout extends CaffoldElement {
     if (!this.repository) {
       return null;
     }
+
     const pending = transitionFetchState(this.fetchState, { type: "start" });
     if (pending === this.fetchState) {
       return null;
@@ -208,6 +210,7 @@ export class CaffoldGitLogLayout extends CaffoldElement {
     if (place) {
       this.commitPage.setPlace(place);
     }
+
     const nextPath = path ?? this.currentPath;
     const nextRepository = repository ?? this.repository;
     const contextChanged =
@@ -311,6 +314,7 @@ export class CaffoldGitLogLayout extends CaffoldElement {
     if (!this.repository) {
       return null;
     }
+
     const nextPage = normalizePage(page);
     const requestId = ++this.logRequestId;
     const loadingTimer = window.setTimeout(() => {
@@ -413,6 +417,7 @@ function fetchRelationship(state: FetchState) {
   if (!result) {
     return "";
   }
+
   const branch = result.branch || message(copy.remoteDefault);
   const ahead = Number(result.ahead ?? 0);
   const behind = Number(result.behind ?? 0);

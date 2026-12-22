@@ -81,8 +81,10 @@ test("keeps progress alongside results until the last parallel call ends", () =>
     declined: 1,
     statusLabel: "Running · 1 failed · 1 declined",
   });
+
   events[4] = toolCall("completed");
   assert.equal(summary().inProgress, true);
+
   events[0] = toolCall("completed");
   assert.equal(summary().inProgress, false);
   assert.equal(summary().statusLabel, "1 failed · 1 declined");

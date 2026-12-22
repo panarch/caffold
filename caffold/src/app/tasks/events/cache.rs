@@ -93,6 +93,7 @@ impl TurnEventCache {
             ..ThreadEvents::default()
         };
     }
+
     pub(super) fn record_observation(
         &self,
         event: TaskEventRecord,
@@ -132,6 +133,7 @@ impl TurnEventCache {
         if turn_id.is_none() || source == TaskEventObservationSource::LocalProjection {
             event.scope = TaskEventScope::Identity;
         }
+
         let events = if let Some(turn_id) = turn_id {
             let turn = thread
                 .turns
@@ -176,6 +178,7 @@ impl TurnEventCache {
                     _ => {}
                 }
             }
+
             if thread.latest.is_none() && source != TaskEventObservationSource::LocalProjection {
                 thread.latest = Some(turn_id.clone());
                 let page = thread.pages.entry(None).or_insert_with(|| PageTurns {
@@ -187,6 +190,7 @@ impl TurnEventCache {
                     page.ids.insert(0, turn_id);
                 }
             }
+
             if event.event_type != "turn_completed" {
                 event.position.anchor_ms = turn.anchor_ms;
                 event.position.index = if event.event_type == "turn_started" {
@@ -205,6 +209,7 @@ impl TurnEventCache {
         } else {
             &mut thread.supplemental
         };
+
         if let Some(existing) = events.iter_mut().find(|entry| entry.event.id == event.id) {
             let (merged, source, session_revision) =
                 advance_cached_observation(existing, event, source, session_revision);
@@ -261,6 +266,7 @@ impl TurnEventCache {
             ));
         }
         thread.remember_page(cursor, page, base_revision);
+
         let next = page.next_cursor.as_ref().map(|cursor| TaskHistoryCursor {
             turns: Some(cursor.clone()),
             ..TaskHistoryCursor::default()
@@ -312,6 +318,7 @@ impl TurnEventCache {
         if current {
             events.extend(thread.supplemental.iter().map(|entry| entry.event.clone()));
         }
+
         let Some(page) = thread.pages.get(&cursor.turns) else {
             if !current {
                 return None;
@@ -321,6 +328,7 @@ impl TurnEventCache {
             }
             return Some(thread.publish_page(self.epoch, events, None, false));
         };
+
         let start = match cursor.turn_id.as_ref() {
             Some(id) => page.ids.iter().position(|candidate| candidate == id)?,
             None => 0,
@@ -533,6 +541,7 @@ impl ThreadEvents {
             self.latest = Some(turn.id.clone());
             self.latest_revision = base_revision;
         }
+
         if cached
             .history_revision
             .is_none_or(|revision| revision <= base_revision)
@@ -576,6 +585,7 @@ impl ThreadEvents {
                             project_primary_record(event, prior.event.clone(), position)
                         };
                     }
+
                     let observation = TaskEventObservation {
                         event,
                         publication_revision: self.revision,
@@ -591,6 +601,7 @@ impl ThreadEvents {
                         retained.push(observation);
                     }
                 }
+
                 let listed = retained.len();
                 // A read owns its own history IDs. An unmatched live or
                 // accepted ID may name an item the read lists differently, so
@@ -600,6 +611,7 @@ impl ThreadEvents {
                 // A Caffold-owned projection is never listed and always stays.
                 let listed_as_ended = turn.status != TurnStatus::InProgress;
                 let mut unresolved = false;
+
                 // A first read numbers the turn in the provider's order, while
                 // what was reported before it was numbered as it arrived. What
                 // stays moves into the read's numbering in the order observed,
@@ -641,6 +653,7 @@ impl ThreadEvents {
                         }
                         unresolved = true;
                     }
+
                     if renumbered
                         && let Some(index) =
                             renumbered_index(&retained[..listed], &observation.event, followed)
@@ -658,6 +671,7 @@ impl ThreadEvents {
             }
             cached.history_revision = Some(base_revision);
         }
+
         let mut events = cached
             .events
             .iter()
@@ -701,6 +715,7 @@ impl ThreadEvents {
         {
             return;
         }
+
         let mut ids = page
             .turns
             .iter()
@@ -748,6 +763,7 @@ impl ThreadEvents {
                 || self.historical.as_deref() == Some(id)
                 || latest_window.contains(&id)
         };
+
         let mut count = self
             .turns
             .values()
@@ -771,6 +787,7 @@ impl ThreadEvents {
                 count -= items;
             }
         }
+
         self.pages.retain(|cursor, page| {
             cursor.is_none() || page.ids.iter().any(|id| self.turns.contains_key(id))
         });
@@ -984,6 +1001,7 @@ mod tests {
                     .position,
             );
         }
+
         let read = cache.accept_history(
             "thread",
             &history("long", 100),
@@ -1083,6 +1101,7 @@ mod tests {
             assert_eq!(events.for_thread(&format!("thread-{i}")).len(), 1);
         }
     }
+
     #[test]
     fn item_budget_evicts_whole_turns_while_two_large_protected_turns_survive() {
         let cache = TurnEventCache::default();
@@ -1094,6 +1113,7 @@ mod tests {
             let records = (0..count).map(|i| item(id, &i.to_string(), 100)).collect();
             cache.accept_history("thread", &history(id, 100), records, 1, latest);
         }
+
         let request = cache.begin_history_request("thread");
         cache.finish_history_request("thread", request, Some("past"));
         let state = cache.state.lock().unwrap();
@@ -1137,6 +1157,7 @@ mod tests {
         }
         cache.trim("thread");
         assert_eq!(cache.state.lock().unwrap()["thread"].turns.len(), 3);
+
         for _ in 0..5 {
             cache.record_provider_lifecycle(item("warm", "0", 200));
         }
@@ -1144,6 +1165,7 @@ mod tests {
             cache.state.lock().unwrap()["thread"].turns["warm"].item_count(),
             100
         );
+
         cache.record_provider_lifecycle(item("latest", "100", 300));
         let state = cache.state.lock().unwrap();
         assert!(!state["thread"].turns.contains_key("old"));
@@ -1163,6 +1185,7 @@ mod tests {
                 id == "latest",
             );
         }
+
         let first = cache.begin_history_request("thread");
         cache.finish_history_request("thread", first, Some("previous"));
         let late = cache.begin_history_request("thread");
@@ -1188,6 +1211,7 @@ mod tests {
         assert_eq!(state["thread"].turns.len(), 1);
         assert_eq!(state["thread"].pages[&None].ids, ["latest"]);
     }
+
     #[test]
     #[ignore = "allocates large synthetic payloads for the retention audit"]
     fn large_payload_retention_reports_items_bytes_and_process_memory_separately() {
@@ -1203,6 +1227,7 @@ mod tests {
             .trim()
             .to_string()
         }
+
         let before = rss_kib();
         let started = std::time::Instant::now();
         let cache = TurnEventCache::default();
@@ -1218,6 +1243,7 @@ mod tests {
         }
         let request = cache.begin_history_request("thread");
         cache.finish_history_request("thread", request, Some("past"));
+
         let state = cache.state.lock().unwrap();
         let turns = &state["thread"].turns;
         let items = turns.values().map(CachedTurn::item_count).sum::<usize>();
@@ -1308,6 +1334,7 @@ mod tests {
                 .accept_page("thread", &page_of(vec![running()]), listed.clone(), 1, None)
                 .owns_extent
         );
+
         cache.record_observation(
             item("attached", "live", 101),
             TaskEventObservationSource::ProviderLifecycle,
@@ -1522,6 +1549,7 @@ mod tests {
             detail: ApprovalDetail::default(),
             decisions: vec![ApprovalDecision::Allow],
         };
+
         // A turn that outlived a backend restart is seen live before any read.
         cache.record_provider_lifecycle(item("restarted", "tool", 500));
         cache.record_local(approval_requested_event("thread", &request, 501, None));

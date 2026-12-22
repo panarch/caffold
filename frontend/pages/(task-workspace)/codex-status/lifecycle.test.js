@@ -55,11 +55,13 @@ for (const action of ["restart", "update"]) {
     });
     lifecycle.connect();
     await lifecycle.refresh();
+
     const mutation = action === "restart" ? lifecycle.requestRuntimeRestart() : lifecycle.requestRuntimeUpdate();
     const pending = lifecycle.refresh();
     accepted.resolve({});
     await settle();
     assert.equal(reads, 2);
+
     old.resolve(codexStatus("restartRequired"));
     await pending;
     await mutation;
@@ -120,6 +122,7 @@ test("reset credits are consumed only on request and ambiguous retries reuse the
   assert.equal(await lifecycle.requestResetCredit("credit-1"), null);
   assert.equal(lifecycle.resetCreditState().retryPending, true);
   assert.equal(lifecycle.canConsumeResetCredit("another-credit"), false);
+
   assert.deepEqual(await lifecycle.requestResetCredit("credit-1"), {
     outcome: "alreadyRedeemed",
   });
@@ -205,6 +208,7 @@ test("a successful reset with a failed status refresh retries the same redemptio
   assert.equal(lifecycle.resetCreditState().retryPending, true);
   assert.match(lifecycle.resetCreditState().message, /accepted the reset/);
   assert.equal(lifecycle.snapshot().phase, "failed");
+
   assert.deepEqual(await lifecycle.requestResetCredit("credit-1"), {
     outcome: "alreadyRedeemed",
   });
@@ -324,8 +328,8 @@ test("overlapping status refreshes share one canonical request", async () => {
   lifecycle.connect();
   const first = lifecycle.refresh();
   const second = lifecycle.refresh();
-
   assert.equal(loadRequests, 1);
+
   initialGate.resolve();
   assert.deepEqual(await Promise.all([first, second]), [
     codexStatus("ready", false),
@@ -664,11 +668,13 @@ test("a resumed status read waits for the invalidated physical request before as
     },
   });
   lifecycle.connect();
+
   const first = lifecycle.refresh();
   lifecycle.suspend();
   lifecycle.resume();
   const resumed = lifecycle.refresh();
   assert.equal(reads, 1);
+
   old.resolve(codexStatus("restartRequired"));
   assert.equal(await first, null);
   assert.equal((await resumed).readiness.state, "ready");

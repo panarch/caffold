@@ -123,6 +123,7 @@ test("selects a Section and opens fixed-directory Task creation", { tag: "@all-v
   await expect(section).toHaveAttribute("aria-expanded", "false");
   await section.click();
   await expect(section).toHaveAttribute("aria-expanded", "true");
+
   await activateActionHint(
     page,
     /New Task in home$/,
@@ -157,6 +158,7 @@ test("selects a Section and opens fixed-directory Task creation", { tag: "@all-v
     selectionPresentation.selectionBackground,
   );
   expect(selectionPresentation.borderLeftWidth).toBe("0px");
+
   const detail = page.locator("caffold-detail-layout");
   const sectionTitle = detail.locator("caffold-section-detail-summary h2");
   await expect(sectionTitle).toHaveText("home");
@@ -177,6 +179,7 @@ test("selects a Section and opens fixed-directory Task creation", { tag: "@all-v
   await expect(
     detail.locator("caffold-section-github-shortcuts"),
   ).toBeHidden();
+
   // Outside Git a Section offers its folder's Review beside New Task, as a
   // Task outside Git does beside its conversation, and no Git menu.
   const viewSwitch = detail.locator("caffold-segmented-control[data-detail-view-switch]");
@@ -542,6 +545,7 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
   await page.route(/\/api\/tasks\/archived(?:\?|$)/, (route) =>
     route.fulfill({ json: { tasks: [], nextCursor: null } })
   );
+
   let previewRequests = 0;
   await page.route(/\/api\/task-forks\/preview$/, async (route) => {
     previewRequests += 1;
@@ -568,6 +572,7 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
       },
     });
   });
+
   let observeFork;
   const forkObserved = new Promise((resolve) => {
     observeFork = resolve;
@@ -603,6 +608,7 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
   await expect(openButton).toBeEnabled();
   await expect.poll(() => workspaceTargets(page, "section:fixture-section-1:"))
     .toContainEqual(["fork-conversation", "Fork conversation"]);
+
   await page.mouse.move(0, 0);
   await openButton.evaluate((element) => element.blur());
   const resting = await focusLook(openButton);
@@ -615,8 +621,8 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
   const focused = await focusLook(openButton);
   expect(focused).not.toEqual(resting);
   expect(hovered).toEqual(await pointerHovers(page) ? focused : resting);
-  await openButton.click();
 
+  await openButton.click();
   const dialog = formDialog(page, { name: "Fork a conversation" });
   await expect(dialog).toBeVisible();
   await expect(dialog.locator(".conversation-fork-target dd")).toHaveText(rootPath);
@@ -635,6 +641,7 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
       chevronCentered: Math.abs(box.top + box.height / 2 - (chevron.top + chevron.height / 2)) <= 1,
     };
   })).toEqual({ appearance: "none", sameHeight: true, chevronAtEnd: true, chevronCentered: true });
+
   await dialog.getByLabel("Agent").selectOption(provider);
   await threadIdInput.focus();
   await expect(threadIdInput).toBeFocused();
@@ -684,6 +691,7 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
     name: "Cancel",
     exact: true,
   })).toBeFocused();
+
   await page.keyboard.press("f");
   const initialHint = actionHintDialog(page);
   await expect(initialHint).toBeVisible();
@@ -703,6 +711,7 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
   await page.keyboard.type(inputCode.toLowerCase());
   await expect(initialHint).toBeHidden();
   await expect(threadIdInput).toBeFocused();
+
   await threadIdInput.fill(provider === "codex" ? `codex://threads/${sourceThreadId}` : sourceThreadId);
   expect(previewRequests).toBe(0);
   await expect(dialog.getByRole("button", {
@@ -825,6 +834,7 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
     testInfo,
     "conversation-fork-dialog-action-hints",
   );
+
   const forkCode = await readyHint.getByRole("button", {
     name: / — Fork task$/,
   }).getAttribute("data-action-hint-code");
@@ -880,6 +890,7 @@ test("an idle Muse preview with a background tool stays read-only", { tag: "@ser
       cwd: "/workspace", recentHistory: [],
     } }),
   );
+
   await page.goto("/?section=fixture-section-1");
   await page.getByRole("button", { name: "Fork conversation" }).click();
   const dialog = formDialog(page, { name: "Fork a conversation" });
@@ -912,6 +923,7 @@ test("keeps non-idle and unknown previews read-only and cancels an in-flight pre
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) })
   );
+
   let observeSlowPreview;
   const slowPreviewObserved = new Promise((resolve) => {
     observeSlowPreview = resolve;
@@ -1032,6 +1044,7 @@ test("the fork chooser remains available when Codex is missing", { tag: "@server
   const task = { ...taskDetailFixture().task, taskId: "fork-anchor", id:"fork-anchor", cwdPath:"", relativeCwd:"" };
   await page.route(/\/api\/tasks(?:\?|$)/, route => route.fulfill({json:activeTaskProjection([task])}));
   await page.route(/\/api\/codex\/readiness(?:\?|$)/, route => route.fulfill({json:{readiness:{...mockCodexStatus().readiness,state:"missing",blocksTaskOperations:true}}}));
+
   await page.goto("/?section=fixture-section-1");
   const shortcuts = page.locator("caffold-section-conversation-shortcuts");
   await expect(shortcuts).toBeVisible();
@@ -1174,6 +1187,7 @@ test("keeps a repository Section draft while switching shared surfaces", { tag: 
     ).toHaveCount(1);
   }
   await expect(detail.locator("caffold-task-detail-git")).toBeVisible();
+
   if (await page.evaluate(() => window.innerWidth > 520)) {
     // The terminal button closes the Section header's controls; each control
     // draws its button in its own root.
@@ -1402,6 +1416,7 @@ test("stands a phone Section's folder, Composer, and cards on the edge line", { 
   await page.goto("/?section=fixture-section-1");
   const detail = page.locator("caffold-detail-layout");
   await expect(detail.locator("caffold-section-detail textarea[name=prompt]")).toBeVisible();
+
   // The edge line, where the workspace's Back draws its icon.
   const line = await page
     .locator(".task-workspace-back svg")
@@ -1441,6 +1456,7 @@ test("starts the Section composer where global New Task starts its composer", { 
   await page.route(/\/api\/tasks\/archived(?:\?|$)/, (route) =>
     route.fulfill({ json: { tasks: [], nextCursor: null } })
   );
+
   // The Section scrolls as a whole and draws Task creation in its own root.
   const composerOffset = (scroller) => page.locator(scroller).evaluate((scroll) => {
     const create = [...(scroll.shadowRoot ?? scroll).children].find(
@@ -1700,6 +1716,7 @@ test("waits for the agent of the Section's remembered model instead of showing a
     }
     return fulfillAgentModels(route, { json: catalog });
   });
+
   const task = {
     id: "thread_section_remembered_agent",
     taskId: "thread_section_remembered_agent",
@@ -2214,6 +2231,7 @@ test("keeps an open Review on the Section's files when the Section leaves Git", 
     updatedMs: Date.now(),
     lastEventSummary: "Section Review leaves Git",
   };
+
   const section = (repository) => ({
     sections: [{
       id: sectionId,

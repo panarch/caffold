@@ -34,6 +34,7 @@ registerHooks({
       : new URL(specifier, context.parentURL);
     return { url: url.href, shortCircuit: true };
   },
+
   load(url, context, nextLoad) {
     if (!url.endsWith(".css.js")) {
       return nextLoad(url, context);
