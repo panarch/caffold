@@ -1,0 +1,7 @@
+{
+  "name": "caffold-site-release",
+  "private": true,
+  "devDependencies": {
+    "wrangler": "4.141.0"
+  }
+}

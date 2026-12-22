@@ -295,6 +295,13 @@ test("opens global shortcut help from Normal and replaces Action Hints", { tag: 
     .toBeVisible();
   await expect(help.getByText("Scroll left or right", { exact: true }))
     .toBeVisible();
+  await expect(help).toContainText("Select a scroll area");
+  await expect(help).toContainText("Switch to a recently active task");
+  await expect(help.locator("h3").last()).toHaveText("Key combinations");
+  const terminal = help.locator("dl > div").filter({
+    hasText: "Open the terminal, or return from it",
+  });
+  await expect(terminal.locator("dt kbd")).toHaveText(["⌘J", "Ctrl+`"]);
   await expect(page.locator("caffold-app-shell")).toHaveAttribute(
     "data-keyboard-shortcut-help",
     "open",

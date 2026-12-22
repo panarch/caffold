@@ -1433,6 +1433,8 @@ test("side-by-side selection replaces either pane, cancels, and closes to the co
 
   await primary.getByRole("button", { name: /choose another note/ }).click();
   await expect(treeEntry(page, "Inbox")).toBeDisabled();
+  await expect(notesNavigator(page).getByRole("heading", { name: "Choose another note" })).toBeVisible();
+  await expect(secondary.locator("caffold-markdown-preview h1")).toBeVisible();
   await secondary.getByRole("button", { name: "Close side by side" }).click();
   await expect(page).toHaveURL(/\/notes\/storage$/);
   await expect(primary.locator("caffold-markdown-preview h1")).toHaveText("Storage");

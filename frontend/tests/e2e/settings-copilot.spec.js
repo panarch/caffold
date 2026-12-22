@@ -316,6 +316,10 @@ test(
     };
 
     await checkGrid(await owner.evaluate((el) => el.clientWidth));
+    const lastModel = models.getByRole("listitem").last();
+    await lastModel.scrollIntoViewIfNeeded();
+    await expect(lastModel).toBeInViewport();
+
     if (testInfo.project.name === "desktop") {
       for (const width of [520, 521]) {
         await owner.evaluate((el, px) => (el.style.width = `${px}px`), width);

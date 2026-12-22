@@ -167,6 +167,30 @@ test("an unpublished tag must point to the selected commit", (t) => {
   assert.throws(() => read("../create"), { code: "ENOENT" });
 });
 
+test("resume builds the original version commit after main advances, with or without the tag", (t) => {
+  const { run, env, git, write, snapshot } = fixture(t);
+  run(bump);
+  run(finalize);
+  run(commit);
+  const release = git("rev-parse", "HEAD");
+  git("branch", "-M", "main");
+  write("later", "main continued");
+  snapshot();
+  env.RELEASE_ACTION = "resume";
+  env.REQUESTED_SHA = git("rev-parse", "HEAD");
+  const prepare = step("macos-release.yml", "Prepare the local release branch");
+
+  run(prepare);
+  assert.equal(git("rev-parse", "HEAD"), release);
+  git("checkout", "-B", "main", env.REQUESTED_SHA);
+  git("tag", "v0.36.0", release);
+  run(prepare);
+  assert.equal(git("rev-parse", "HEAD"), release);
+  git("checkout", "-B", "main", env.REQUESTED_SHA);
+  git("tag", "-f", "v0.36.0", env.REQUESTED_SHA);
+  run(prepare, /tag does not match/);
+});
+
 test("a published legacy release needs its tag and assets but no Markdown", (t) => {
   const { run, env, git, releases, read, publishedAssets } = fixture(t, null);
   env.RELEASE_ACTION = "resume";
@@ -218,6 +242,9 @@ test("after publication, edited text never blocks asset recovery or causes a sec
   snapshot();
   releases({ tag_name: "v0.36.0", draft: false, prerelease: false, name: "Edited title", body: "Edited notes" });
   publishedAssets();
+  // A newer main is not the published release. Only the pinned SHA may resume.
+  run(publish, /points to/);
+  env.RELEASE_SHA = git("rev-parse", "v0.36.0");
   run(publish);
   assert.equal(read("target/caffold-server/mac.zip"), "published\n");
   assert.equal(read("../create").match(/^create$/gm).length, 1);
@@ -339,6 +366,8 @@ function fixture(t, source = `${heading}\n\n${article}\n`) {
   `);
   write("desktop/macos/package-app", '#!/bin/bash\n[[ "$1" == verify-archive && "$4" == "$RELEASE_VERSION" ]]\n', 0o755);
   mkdirSync(path("target/caffold-server"), { recursive: true });
+  mkdirSync(path("distribution/site"), { recursive: true });
+  copyFileSync(join(root, "distribution/site/release.mjs"), path("distribution/site/release.mjs"));
   mkdirSync(path("scripts"));
   for (const name of ["bump-release-version.mjs", "prepare-release-notes.mjs"]) {
     copyFileSync(join(root, "scripts", name), path(`scripts/${name}`));

@@ -127,7 +127,7 @@ the release tag. The repository document keeps its heading and relative paths.
 - `dry-run` verifies and packages the committed version. It checks a versioned draft if present and leaves the draft in place.
 - `release-patch`, `release-minor`, and `release-major` increment the current version locally, verify that exact release commit, then push and publish it.
 - `rc-patch`, `rc-minor`, and `rc-major` publish the next release candidate of that increment as a GitHub pre-release and leave `main`, the Homebrew Cask, and the website unchanged; see [Release candidates](#release-candidates).
-- `resume` does not change the version. It reconciles the currently committed version with its tag, GitHub Release, and Homebrew Cask after a partial failure.
+- `resume` does not change the version. It recovers the stable version on `main` from its release commit and checks the website for that version again.
 
 The Checks and Release entrypoints directly call the same owner workflows on
 `ubuntu-26.04`. Each shared check uses Node.js 26 LTS, checks out the caller's
@@ -135,7 +135,7 @@ commit, and takes no release-specific inputs:
 
 - `frontend-tests.yml`: frontend types, TypeScript formatting and lints, units, and contracts.
 - `documentation-contracts.yml`: documentation contracts.
-- `repository-tooling-tests.yml`: release versioning and notes, including local publication and recovery tests with a simulated GitHub CLI.
+- `repository-tooling-tests.yml`: release versioning, notes, website inputs and simulated publication and recovery.
 - `macos-packaging-contracts.yml`: portable packaging and installer contracts.
 - `linux-packaging-contracts.yml`: the install script against a local release and stand-ins for systemd, the Linux packaging checks, and the Linux workflow definitions.
 - `browser-tests.yml`: two Playwright shards each for desktop, server-changes, server-steady, foldable, and phone, and one webkit job for `@webkit` tests in WebKit, with one worker and an isolated fixture workspace per job. Browser configuration and retry behavior match ordinary CI.
@@ -148,15 +148,15 @@ verification, packaging, and source push in one macOS job:
 
 1. requires `main`, checks out the dispatch commit with full history and no persisted credentials, and confirms that `main` still points to that commit;
 2. for a new release or release candidate, bumps the three version files, rejects an already-used version, finalizes notes for stable releases and creates the release commit once locally;
-3. runs packaging contracts, Swift application tests, and Rust formatting, tests, and Clippy on that source;
-4. builds and verifies the macOS archive, then uploads the zip and SHA-256 file as seven-day artifacts; and
+3. for a stable release or `resume`, verifies the [website input](#website-publication) for this run, then runs packaging contracts, Swift application tests, and Rust formatting, tests, and Clippy on the selected source in every mode;
+4. builds and verifies the macOS archive, uploads the zip and SHA-256 file and, for stable runs, passes the selected site files to the publication job. These artifacts expire after seven days.
 5. for a new release, confirms the checked-out source is unchanged and `main` has not moved, then pushes the exact packaged commit to `main`; for a release candidate, confirms the source is unchanged and pushes only the version tag at that commit.
 
 The release commit stays in that runner's worktree throughout; no Git bundle or restoration step is needed. The common browser and other Ubuntu tests cover the dispatch commit before the version bump. Native macOS tests and packaging cover the final version.
 
 The macOS job has `contents: write` for its final source push. It configures Git push authentication only after tests, packaging, and artifact upload succeed, and never receives the Homebrew token. A failed or skipped common check prevents the job from starting. A failed macOS check, build, upload, or stale `main` check prevents the push and subsequent publication. A failure after a completed push to `main` can be recovered through `resume`.
 
-After the macOS job, Release calls `linux-release.yml` with the macOS job's release commit. It builds that commit for x86_64 on an `ubuntu-24.04` runner and for aarch64 on an `ubuntu-24.04-arm` runner, each inside the `quay.io/pypa/manylinux_2_28_<arch>` container, runs `distribution/linux/package archive`, and uploads the archive and its SHA-256 file as seven-day artifacts. It has `contents: read` only. A failed Linux build leaves the macOS job's push in place: a stable release is recovered with `resume`, which rebuilds both platforms from `main`, and a release candidate by running the same `rc-*` action again, which takes the next number. The same workflow also runs on a pull request that changes `distribution/linux/`, the Linux workflows, the Cargo manifests or lockfile, the backend's build script, or the Rust toolchain, and by manual dispatch, so a change that alters what the binaries ask of a Linux system shows before it reaches `main`.
+After the macOS job, Release calls `linux-release.yml` with the macOS job's release commit. It builds that commit for x86_64 on an `ubuntu-24.04` runner and for aarch64 on an `ubuntu-24.04-arm` runner, each inside the `quay.io/pypa/manylinux_2_28_<arch>` container, runs `distribution/linux/package archive`, and uploads the archive and its SHA-256 file as seven-day artifacts. It has `contents: read` only. A failed Linux build leaves the macOS job's push in place: a stable release is recovered with `resume`, which rebuilds both platforms at the original release commit, and a release candidate by running the same `rc-*` action again, which takes the next number. The same workflow also runs on a pull request that changes `distribution/linux/`, the Linux workflows, the Cargo manifests or lockfile, the backend's build script, or the Rust toolchain, and by manual dispatch, so a change that alters what the binaries ask of a Linux system shows before it reaches `main`.
 
 The `macOS Release` workflow also supports manual dispatch from `main`, with `action` restricted to `dry-run`. The input description explains that it runs macOS tests, packages the app, and uploads artifacts without changing the version, pushing source, or publishing. That run uses the dispatch commit and does not run browser tests. Release `dry-run` and `resume` also skip version changes and source push, but run all shared and macOS checks.
 
@@ -176,17 +176,51 @@ to `panarch/homebrew-tap`. These two jobs work through the following steps.
 4. create an unpublished local tap commit when the rendered Cask changed, register that exact commit with Homebrew, trust only the generated Caffold Cask, run Homebrew style and strict Cask audit, install the app and bundled CLI, check that quarantine was removed, and uninstall the smoke-test copy; and
 5. push the already-verified tap commit only after the release and Homebrew installation checks pass.
 
-After the Homebrew job succeeds, `publish_site` pushes the release commit to the `site` branch with `contents: write` and no tap token. Cloudflare Workers Builds deploys `https://caffold.dev` from that branch, as described in the [website README](../../website/README.md#deployment), so the published user manual changes only once the release it describes installs from Homebrew. The push only fast-forwards. A failed push leaves the release and Cask in place, and `resume` repeats it. The install script at `https://caffold.dev/install.sh` is the website's copy of `distribution/linux/install.sh`, which `website/docs/install.sh` links to, so the script that installs the newest stable release changes with the same push.
+### Website publication
+
+Each stable run, including `resume`, reads [website main](https://github.com/panarch/caffold-website)
+once. At that SHA, `caffold.lock.json` must declare the target `vX.Y.Z` in
+`readyFor`. The capture commit is independent. Website CI builds and checks
+the site before the product tag or GitHub Release exists.
+
+Before the version push or publication, macOS selects the latest Website run
+on that SHA. It must have succeeded and produced an unexpired `website-dist`.
+Actions downloads that artifact by ID, checks its digest and saves the
+contents of `dist/` for this run. If it expired, commit the reviewed website
+with the same `readyFor` on website main, wait for CI and dispatch Release again.
+
+After GitHub and Homebrew succeed, [the site release script](../../distribution/site/release.mjs)
+adds only `_headers` and the release commit's `distribution/linux/install.sh`.
+It checks installer bytes and shell syntax, uploads a version of the existing
+`caffold` Worker and switches traffic once if the active deployment is unchanged.
+Older tabs may need a refresh.
+
+Configure production in `panarch/caffold` before the first release.
+
+- Set the repository Actions secret `WEBSITE_READ_TOKEN` with Contents read and
+  [Actions read](https://docs.github.com/en/rest/actions/artifacts) on the website repository.
+- Set the variable `CLOUDFLARE_ACCOUNT_ID` and secret `CLOUDFLARE_API_TOKEN`
+  in the `website-production` environment. Confirm [Worker Editor](https://developers.cloudflare.com/workers/authorization/workers/)
+  access to the existing Worker for listing deployments, uploading versions and
+  switching traffic. Protect the environment for main and arrange first approval.
+- Confirm the `caffold.dev` domain and static assets settings. Disable competing
+  production builds, drain the queue and coordinate dashboard changes. The
+  deployment check cannot lock other writers out during the switch.
 
 ### Retrying a stable release
 
 Check whether the `Release v<version>` commit reached `main` before retrying.
+`resume` selects the unique first-parent commit with that subject for the
+current version, even if other work has landed since. A conflicting tag or
+ambiguous commit stops recovery. A separate dispatch can use a different
+verified website build for the same version.
 
 | Last completed step | Recovery |
 | --- | --- |
 | The version commit is still local to the runner | Fix the failure and repeat the same `release-*` action. The draft is still on `main`. |
-| The version commit reached `main` | Run `resume`. It rebuilds the committed version and uses its finalized notes. An existing unpublished tag must point to the selected commit. Only versions through v0.35.0 use generated notes during recovery. |
+| The version commit reached `main` | Run `resume`. It rebuilds the committed version and uses its finalized notes. An existing unpublished tag must point to the selected commit. |
 | GitHub published the release, even if the runner lost the response | Run `resume`. It checks the tag and published assets, then continues to Homebrew and the site. Later edits to the release text or the next draft do not block recovery. |
+| Website publication failed | Inspect Worker traffic and the deployment message (`caffold/<release SHA>/<website artifact ID>`). Retry the site job while the run’s files remain available. An already live deployment is skipped. Stop for review if another deployment intervened or traffic is split. A separate `resume` selects website main again. No automatic rollback runs. |
 
 If GitHub still shows a draft after an interrupted upload, inspect it and
 resolve the incomplete upload before running `resume`. A failed lookup or a
@@ -211,7 +245,7 @@ Public distribution is a separately approved operation. Once started, the follow
 
 1. confirm the reviewed source is pushed and `origin/main` is the current commit;
 2. manually run `Release` with the intended `release-patch`, `release-minor`, or `release-major` action, or use `resume` after a partial failure;
-3. confirm the workflow produced the version tag, GitHub Release assets, and matching `Casks/caffold.rb` commit in `panarch/homebrew-tap`, and that `https://caffold.dev` shows the manual of the new release;
+3. confirm the workflow produced the version tag, GitHub Release assets, and matching `Casks/caffold.rb` commit in `panarch/homebrew-tap`, and that `https://caffold.dev` serves the verified website and installer;
 4. confirm the tap's own `Homebrew audit` workflow passed;
 5. install with `brew install --cask panarch/tap/caffold` on the target Mac;
 6. launch the installed app and verify `/api/health`, the build ID, agent

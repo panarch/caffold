@@ -643,6 +643,7 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
   })).toEqual({ appearance: "none", sameHeight: true, chevronAtEnd: true, chevronCentered: true });
 
   await dialog.getByLabel("Agent").selectOption(provider);
+  const selectedAgent = await dialog.getByLabel("Agent").locator("option:checked").innerText();
   await threadIdInput.focus();
   await expect(threadIdInput).toBeFocused();
   await page.keyboard.press("f");
@@ -723,6 +724,7 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
   await expect(dialog.locator("[data-fork-preview='name']")).toHaveText(
     "Long-running work",
   );
+  await expect(dialog.locator("[data-fork-preview='provider']")).toHaveText(selectedAgent);
   await expect(dialog.locator("[data-fork-preview='status']")).toHaveText(
     "Live status unavailable",
   );

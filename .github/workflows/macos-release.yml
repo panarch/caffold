@@ -8,6 +8,9 @@ on:
         type: string
         required: false
         default: dry-run
+    secrets:
+      WEBSITE_READ_TOKEN:
+        required: false
     outputs:
       release_sha:
         value: ${{ jobs.macos.outputs.release_sha }}
@@ -17,6 +20,8 @@ on:
         value: ${{ jobs.macos.outputs.archive }}
       checksum:
         value: ${{ jobs.macos.outputs.checksum }}
+      website_artifact:
+        value: ${{ jobs.macos.outputs.website_artifact }}
       artifact_name:
         value: ${{ jobs.macos.outputs.artifact_name }}
   workflow_dispatch:
@@ -42,6 +47,7 @@ jobs:
       version: ${{ steps.metadata.outputs.version }}
       archive: ${{ steps.metadata.outputs.archive }}
       checksum: ${{ steps.metadata.outputs.checksum }}
+      website_artifact: ${{ steps.website.outputs.artifact }}
       artifact_name: caffold-macos-arm64-v${{ steps.metadata.outputs.version }}
     # Line tables instead of full debug info lower the memory the test build
     # uses while compiling the caffold crate twice at once, to stay within the
@@ -72,8 +78,15 @@ jobs:
           persist-credentials: false
           ref: ${{ github.sha }}
 
+      - name: Install Node.js 26
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          package-manager-cache: false
+
       - name: Prepare the local release branch
         env:
+          RELEASE_ACTION: ${{ inputs.action }}
           REQUESTED_SHA: ${{ github.sha }}
         run: |
           git fetch origin main
@@ -81,14 +94,11 @@ jobs:
             echo "main changed after this workflow was dispatched; run it again." >&2
             exit 1
           fi
+          if [[ "${RELEASE_ACTION}" == resume ]]; then
+            REQUESTED_SHA="$(node distribution/site/release.mjs resume-sha)"
+          fi
           # Packaging requires a clean main worktree on this runner.
           git checkout -B main "${REQUESTED_SHA}"
-
-      - name: Install Node.js 26
-        uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          package-manager-cache: false
 
       # The server embeds Lit and tslib from frontend/node_modules and
       # compiles its TypeScript modules with the TypeScript installed there.
@@ -179,6 +189,40 @@ jobs:
         id: source
         run: echo "release_sha=$(git rev-parse HEAD)" >>"${GITHUB_OUTPUT}"
 
+      - name: Read release metadata
+        id: metadata
+        run: desktop/macos/package-app metadata >>"${GITHUB_OUTPUT}"
+
+      - name: Pin and verify the website for the requested version
+        if: startsWith(inputs.action, 'release-') || inputs.action == 'resume'
+        id: website
+        env:
+          GH_TOKEN: ${{ secrets.WEBSITE_READ_TOKEN }}
+          RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
+        run: node distribution/site/release.mjs prepare
+
+      - name: Download the selected website-dist
+        if: steps.website.outputs.artifact != ''
+        uses: actions/download-artifact@v8
+        with:
+          repository: panarch/caffold-website
+          github-token: ${{ secrets.WEBSITE_READ_TOKEN }}
+          run-id: ${{ steps.website.outputs.run }}
+          artifact-ids: ${{ steps.website.outputs.artifact }}
+          digest-mismatch: error
+          path: ${{ runner.temp }}/website
+
+      - name: Preserve the selected website for publication
+        if: startsWith(inputs.action, 'release-') || inputs.action == 'resume'
+        uses: actions/upload-artifact@v7
+        with:
+          name: website-${{ steps.website.outputs.artifact }}
+          path: ${{ runner.temp }}/website/dist
+          include-hidden-files: true
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Install Rust 1.97
         run: |
           rustup toolchain install 1.97.0 \
@@ -194,10 +238,6 @@ jobs:
         run: |
           cmake --version
           xcrun --find clang
-
-      - name: Read release metadata
-        id: metadata
-        run: desktop/macos/package-app metadata >>"${GITHUB_OUTPUT}"
 
       - name: Test macOS packaging contracts
         run: desktop/macos/test-contracts

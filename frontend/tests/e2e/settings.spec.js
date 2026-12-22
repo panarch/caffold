@@ -3209,6 +3209,7 @@ test("keeps Service status with the page description", { tag: "@all-viewports" }
     ["claude", "https://status.claude.com"],
     ["codex", "https://status.openai.com"],
     ["grok", "https://status.x.ai"],
+    ["antigravity", "https://aistudio.google.com/status"],
     ["copilot", "https://www.githubstatus.com/"],
   ];
   for (const [, url] of pages) {

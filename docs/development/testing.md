@@ -85,7 +85,7 @@ one records where it runs from and what it needs:
 | `cargo test -p caffold --lib voice -- --ignored --list` | repository root | Rust test toolchain | discover the voice live checks; a transcription check needs a Whisper model file or a provider API key and a speech recording, and the Grok key check needs only internet access |
 | `cargo test -p caffold --lib decision_model::tests::live_ -- --ignored --test-threads=1` | repository root | TypeSafe and OpenAI API keys | the approval models' thresholds against the calibration cases, with provider usage; see [Approval model checks](#approval-model-checks) |
 | `node --test docs/tests/*.test.mjs` | repository root | Node | documentation index, links, entrypoints, and this command index |
-| `node --test scripts/tests/*.test.mjs` | repository root | Node, Git, Bash, jq, shasum | release versioning, notes and publication recovery in temporary repositories with a simulated GitHub CLI |
+| `node --test scripts/tests/*.test.mjs distribution/site/tests/*.test.mjs` | repository root | Node, Git, Bash, jq, shasum | release versioning, notes, installer assembly and simulated GitHub and Worker publication |
 | `desktop/macos/test-contracts` | repository root | Node, Bash, zip, unzip | macOS packaging, release, and installer contracts, from `desktop/macos/tests/` |
 | `desktop/macos/test-runtime` | repository root | macOS, Xcode tools | Swift wrapper lifecycle and external stack capture |
 | `desktop/macos/test-system-status` | repository root | macOS, Xcode tools | Swift system-status behavior |
@@ -138,8 +138,8 @@ verification it performs:
 | --- | --- | --- |
 | Frontend Tests | `frontend-tests.yml` | TypeScript types, formatting and lints of `.ts` and `.css` files, colocated units, and frontend contracts |
 | Frontend Localization Layout | `localization-layout.yml` | translated controls fit the available width |
-| Documentation Contracts | `documentation-contracts.yml` | the documentation index, links, and command index, and the user manual's strict build |
-| Repository Tooling Tests | `repository-tooling-tests.yml` | release versioning, notes and publication recovery |
+| Documentation Contracts | `documentation-contracts.yml` | the documentation index, local links and test commands |
+| Repository Tooling Tests | `repository-tooling-tests.yml` | release versioning, notes and website publication |
 | macOS Packaging Contracts | `macos-packaging-contracts.yml` | packaging, release, and installer definitions |
 | Linux Packaging Contracts | `linux-packaging-contracts.yml` | the install script, the Linux packaging checks, and the Linux release definitions |
 | Browser Tests / _project_ | `browser-tests.yml` | browser behavior, two Playwright shards per Chromium project and one WebKit job |
@@ -155,12 +155,6 @@ Node.js 26 LTS, matching the repository `.nvmrc`. `checks.yml` calls the
 general checks. Localization Layout runs directly on every pull request so
 changes to styles or fonts exercise the translated controls. `release.yml`
 calls every shared check. Each workflow tests the caller's commit directly.
-
-A pull request or `main` push that changes only files under `website/` skips
-`checks.yml`: the user manual's pages, images, and build settings reach no
-other owner's check, so `website-checks.yml` runs Documentation Contracts
-for the manual. A change that also touches anything else runs both entrypoint
-workflows.
 
 After all shared checks pass, `.github/workflows/macos-release.yml` prepares
 the release in one macOS job. For a new release or release candidate it bumps
@@ -179,8 +173,9 @@ what the binaries ask of a Linux system.
 
 The macOS workflow can also be dispatched manually from `main` to verify and
 package that commit. Standalone runs, release `dry-run`, and `resume` do not
-bump or push the version. Only the Release entrypoint publishes GitHub and
-Homebrew releases after the macOS job succeeds. A contract follows reusable
+bump or push the version. Stable releases and `resume` also verify the
+website input in the macOS job. The Release entrypoint publishes to GitHub,
+Homebrew and the website in order. A contract follows reusable
 workflow calls to ensure every suite still runs where it can run.
 
 Focused Node unit tests live beside their owning frontend module as
@@ -319,53 +314,12 @@ cases cover the localized result and the original English prompt.
 `frontend/tests/e2e/settings-browser-use.spec.js` checks settings changes,
 including a successful save or deletion followed by a failed refresh.
 
-### User manual scenarios
+### Shared browser fixtures
 
-`frontend/tests/e2e/manual/` owns the screenshots in the user manual and the
-README. Each test renders one state the manual shows from
-`frontend/tests/e2e/support/manual-fixture.js`, a sample workspace with a fixed
-clock, time zone, theme, and typefaces, and checks what the manual says about
-that state before it captures the image. A renamed label or a removed control
-therefore fails its scenario; a purely visual change does not. Run them with:
-
-```sh
-npm run test:e2e -- tests/e2e/manual
-```
-
-Every manual scenario runs in light and dark themes. It passes the theme to
-`installManualDefaults(page, theme)`, checks the rendered `data-theme` before
-capture, and includes the theme in each image name.
-
-The homepage's `manual/landing.spec.js` captures the same Task and draft on a
-foldable and a phone, plus its feature tour's running turn, Working Tree, Task
-Switcher, and Notes scenes on desktop and phone. The tour uses each phone image
-below 600px; Notes shows its folder tree beside the open document on desktop,
-and the document alone on a phone.
-
-Each scenario writes `<surface>-<theme>-<project>.png` under `test-results`,
-which every run empties. These are candidate images, not committed visual baselines. Open
-each one before using it, because a passing scenario can still capture an
-error, an empty state, or a clipped control. Then copy the images of that
-passing run to `website/docs/assets/screenshots/`, where the manual and the
-README reference them. Run the copy script from `frontend/` with the images to
-copy:
-
-```sh
-node tests/e2e/manual/copy-screenshots.mjs ../test-results/manual-*/task-conversation-*.png
-```
-
-It stores each image as a lossless WebP with the PNG's name and a `.webp`
-extension.
-[Documentation Review](../review/documentation.md#change-completeness)
-defines when an image has to be replaced.
-
-Manual pages pair the images with `#only-light` and `#only-dark`, so they follow
-the site's selected theme. Preserve the same alt text and display dimensions
-for both variants. The README references the light images directly.
-
-Name a scenario and its image after the surface they show, so that a search
-for the surface finds both. Keep the sample content short and representative;
-edge cases and layout stress data belong in the owning behavioral fixtures.
+[caffold-website](https://github.com/panarch/caffold-website) runs its own
+capture scenarios against a pinned Caffold checkout. Its site and video tools
+import helpers from `frontend/tests/e2e/support/`, including `manual-fixture.js`.
+Check those callers before moving or changing a shared helper.
 
 ## GitHub Copilot CLI integration
 

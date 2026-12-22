@@ -4,9 +4,7 @@
 
 ## Install
 
-The supported user installation, first-run, integration, update, and removal
-workflow is owned by the user manual, starting at
-[Install](../../website/docs/get-started/install.md).
+See [Get Started](https://caffold.dev/en/get-started/#install) for installation and first launch.
 The macOS application requires an Apple silicon Mac running macOS 14 or later
 and is installed with Homebrew:
 

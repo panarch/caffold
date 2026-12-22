@@ -2,8 +2,7 @@
 
 This policy extends the common [Review Policy](policy.md) for tracked
 documentation, including repository entry points, contributor and operator
-guides, product and architecture documents, review policy, and the user manual
-in `website/docs/` with its screenshots.
+guides, product and architecture documents, and review policy.
 
 Unless a document explicitly owns planned or historical material, repository
 documentation describes the supported current system. It is not a running
@@ -76,13 +75,10 @@ including obsolete examples, headings, and links. A change is not ready while
 it leaves a conflicting current-state description or an outdated procedure
 elsewhere in the repository.
 
-The user manual is part of that neighborhood. If a change makes the
-instructions on a website page inaccurate or incomplete, update them in the
-same change. A change that alters a surface a manual image shows also replaces
-that image, and updates its scenario when the shown state changes, following
-[User manual scenarios](../development/testing.md#user-manual-scenarios). A
-scenario and its image are named after the surface they show, so the same
-search that finds the text finds them.
+If a change affects user instructions or screenshots, identify the affected
+pages and capture scenarios in [caffold-website](https://github.com/panarch/caffold-website)
+and coordinate the update there. Check images embedded in this repository's
+README against the surfaces they show.
 
 Do not broaden a focused change into cleanup of unrelated pre-existing
 documentation. Record unrelated findings separately when they cannot be fixed
@@ -120,9 +116,3 @@ A change that affects documented behavior is not ready when:
 
 Review comments should identify the exact claim, its intended document owner,
 the conflicting or stale reference, and the evidence needed to resolve it.
-
-For additions to `website/docs/`, read the page without the proposed addition.
-What is the reader trying to do, and what would they reasonably miss or get
-wrong given the existing instructions, the interface, and familiar platform
-behavior? Keep the addition only if it closes a concrete gap. Otherwise, ask
-the author to drop the edit entirely.
