@@ -12,7 +12,7 @@ first Task. The [user manual](https://caffold.dev/en/docs/) is maintained in
 
 ## Release notes
 
-- [Next release](releases/next.md)
+- [v0.37.0](releases/v0.37.0.md)
 - [v0.36.0](releases/v0.36.0.md)
 
 ## Product
