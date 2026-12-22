@@ -67,6 +67,7 @@ export class CaffoldGithubPullsListPage extends CaffoldElement {
         </section>
       `;
     }
+
     if (state.status === "unavailable" || state.status === "error") {
       const message =
         state.status === "error"
@@ -79,6 +80,7 @@ export class CaffoldGithubPullsListPage extends CaffoldElement {
         </section>
       `;
     }
+
     const payload = state.payload;
     const pullIcon = inlineIcon(
       "GitPullRequest",
@@ -101,6 +103,7 @@ export class CaffoldGithubPullsListPage extends CaffoldElement {
             @caffold:change-page=${this.changePage}
           ></caffold-pagination>`
         : nothing;
+
     if (state.status === "loading") {
       return html`
         <section class="github-pulls-panel loading-panel" aria-busy="true">
@@ -111,6 +114,7 @@ export class CaffoldGithubPullsListPage extends CaffoldElement {
         </section>
       `;
     }
+
     const rows = repeat(
       state.payload.pulls,
       (pull) => pull.number,
@@ -161,6 +165,7 @@ export class CaffoldGithubPullsListPage extends CaffoldElement {
         </li>
       `,
     );
+
     return html`
       <section class="github-pulls-panel">
         ${

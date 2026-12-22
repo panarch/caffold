@@ -32,6 +32,7 @@ impl TaskRuntime {
         if !outcome.accepted {
             return;
         }
+
         let first_current_transition = outcome
             .terminal
             .is_some_and(|terminal| terminal.first_current_transition);
@@ -51,6 +52,7 @@ impl TaskRuntime {
         } else if let SessionEventKind::TurnStarted { turn } = &event.kind {
             self.continuation_turn_started(&event.thread_id, generation, turn);
         }
+
         let snapshot = if outcome.canonical_state_changed {
             self.sessions.snapshot(&event.thread_id).await
         } else {
@@ -66,6 +68,7 @@ impl TaskRuntime {
             .await;
         self.record_reported_usage(&event);
         self.record_turn_recency(&event);
+
         // A status report can precede the resume reply. It already belongs
         // to the session, but only the completed open can publish the page.
         if let Some(snapshot) = snapshot
@@ -353,6 +356,7 @@ mod tests {
         tokio::pin!(opening);
         assert!(futures_util::poll!(&mut opening).is_pending());
         wait_for_mock_method(&client, "thread/resume").await;
+
         runtime
             .handle_session_event(
                 1,
@@ -368,6 +372,7 @@ mod tests {
             signals.try_recv(),
             Err(broadcast::error::TryRecvError::Empty)
         ));
+
         release.send(()).unwrap();
         let page = opening.await.unwrap();
         assert_eq!(page.conversation.unwrap().status, ThreadStatus::Idle);
@@ -504,6 +509,7 @@ mod tests {
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         let store = &state.task_store;
         let runtime = &state.task_runtime;
+
         store
             .claim(
                 ManagedTask::new("worker", RunBy::Codex, None, None, None),
@@ -531,6 +537,7 @@ mod tests {
                 .await
                 .unwrap();
         }
+
         runtime
             .sessions
             .recover_loaded_thread(&client.driver(), 1, "worker")
@@ -635,6 +642,7 @@ mod tests {
             .unwrap();
         let (push, mut deliveries) = PushService::test_channel(store.clone());
         let runtime = state.task_runtime.with_push_service(push);
+
         runtime
             .execute_mcp_tool(
                 "pm",
@@ -651,6 +659,7 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+
         runtime
             .execute_mcp_tool("pm", "subscribe_task", json!({"taskId":"worker"}))
             .await
@@ -744,6 +753,7 @@ mod tests {
             .await
             .unwrap();
         drop(recipient);
+
         let event = codex_report(
             "turn/completed",
             json!({
@@ -907,6 +917,7 @@ mod tests {
             .unwrap();
         let (push, mut deliveries) = PushService::test_channel(store);
         let runtime = state.task_runtime.with_push_service(push);
+
         let sender = runtime.clone();
         let submission = tokio::spawn(async move {
             sender
@@ -920,6 +931,7 @@ mod tests {
                 .await
         });
         wait_for_mock_method(&client, "turn/start").await;
+
         for (method, status) in [
             ("turn/started", "inProgress"),
             ("turn/completed", "completed"),
@@ -933,6 +945,7 @@ mod tests {
             .await;
             runtime.handle_session_event(1, event).await;
         }
+
         release.send(()).unwrap();
         submission.await.unwrap().unwrap();
         let mutes = runtime.completion_push_mutes.clone();
@@ -957,6 +970,7 @@ mod tests {
             .unwrap();
         let (push, mut deliveries) = PushService::test_channel(store.clone());
         let runtime = test_runtime_with_store(TaskEvents::default(), store).with_push_service(push);
+
         let completed = codex_report(
             "turn/completed",
             json!({"threadId": task, "turn": {"id": "quiet", "status": "completed"}}),
@@ -1116,6 +1130,7 @@ mod tests {
             .acquire_viewer(&client.driver(), 1, thread_id)
             .await
             .unwrap();
+
         runtime
             .handle_session_event(
                 1,
@@ -1214,6 +1229,7 @@ mod tests {
                 .unwrap()
                 .is_some()
         );
+
         let answer = codex_report(
             "item/completed",
             json!({
@@ -1520,6 +1536,7 @@ mod tests {
         ] {
             assert!(changes_task_state_only(&kind), "{kind:?}");
         }
+
         for (method, status) in [
             ("turn/started", "inProgress"),
             ("turn/completed", "completed"),

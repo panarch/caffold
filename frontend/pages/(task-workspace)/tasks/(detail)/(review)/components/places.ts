@@ -125,6 +125,7 @@ export class CaffoldReviewPlaces extends CaffoldElement {
     const closeLabel = translate(copy.closeTitle, {
       title: directionalValue(title.toLowerCase()),
     });
+
     return html`<header class="review-places-header">
         <div class="review-places-heading">
           <h2>${title}</h2>
@@ -174,6 +175,7 @@ export class CaffoldReviewPlaces extends CaffoldElement {
     if (!snapshot.places.length) {
       return html`<p class="review-places-status">${EMPTY[snapshot.kind]}</p>`;
     }
+
     const selected = snapshot.selected;
     return html`<ol class="review-places-files">
       ${groupReviewPlaces(snapshot.places).map(

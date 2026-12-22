@@ -18,6 +18,7 @@ test("the workspace notice takes precedence while Archive is running", () => {
     unavailableReason: "Archiving",
   });
   dock.hints = new ActionHints(dock);
+
   const readOnly = templateHtml(dock.render());
   assert.match(readOnly, /href="\/tasks\/other%2Ftask"/);
   assert.doesNotMatch(readOnly, /Archiving/);
@@ -27,6 +28,7 @@ test("the workspace notice takes precedence while Archive is running", () => {
 
   dock.workspaceAccess = { mode: "readWrite" };
   assert.match(templateHtml(dock.render()), /role="status">Archiving<\/p>/);
+
   dock.unavailableReason = "";
   assert.doesNotMatch(templateHtml(dock.render()), /role="status"/);
 });
@@ -43,6 +45,7 @@ test("pruning keeps the mounted input, drafts, pending requests and unknown outc
     submissionState: (id) => submissions.get(id) ?? null,
     dispatchEvent: (event) => released.push(event.detail.taskId),
   });
+
   dock.prune();
   assert.deepEqual([...dock.composers.keys()], ["active", "draft", "sending", "unknown", "a", "b", "c", "d", "e", "f"]);
   assert.deepEqual(released, ["oldest"]);
@@ -73,6 +76,7 @@ test("finishing a submission ends only its own inactive input's editing lifetime
     submissionState: () => pending ? "pending" : null,
     dispatchEvent: (event) => released.push(event.detail.taskId),
   });
+
   dock.submissionFinished({ context: { taskId: "a" } });
   assert.deepEqual(ended, []);
   dock.submissionFinished(active);
@@ -81,6 +85,7 @@ test("finishing a submission ends only its own inactive input's editing lifetime
   dock.submissionFinished(waiting);
   assert.deepEqual(ended, [true]);
   assert.deepEqual(released, []);
+
   pending = false;
   dock.submissionFinished(waiting);
   assert.deepEqual(ended, [true, false]);

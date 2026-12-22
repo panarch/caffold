@@ -67,6 +67,7 @@ fn tint(original: &[u8], color: [u8; 3]) -> Result<Vec<u8>, String> {
     if frame.color_type != ColorType::Rgba || frame.bit_depth != BitDepth::Eight {
         return Err("icon is not 8-bit RGBA".to_string());
     }
+
     pixels.truncate(frame.buffer_size());
     for pixel in pixels.chunks_exact_mut(4) {
         let lightness =

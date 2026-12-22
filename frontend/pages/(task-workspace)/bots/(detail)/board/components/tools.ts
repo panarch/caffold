@@ -49,6 +49,7 @@ import labelStyle from "../component-styles/labels.css.js";
 import styles from "./tools.css.js";
 
 type Panel = "closed" | "layers" | "zoom";
+
 @customElement("caffold-board-tools")
 export class CaffoldBoardTools extends CaffoldElement {
   static override styles = [
@@ -79,6 +80,7 @@ export class CaffoldBoardTools extends CaffoldElement {
   @property({ attribute: false }) accessor locateList!: (id: string) => void;
   @property({ attribute: false }) accessor locateBox!: (id: string) => void;
   @state() private accessor layer: "labels" | "boxes" | "lists" = "labels";
+
   private readonly layers = new DrawnRef<CaffoldSegmentedControl>(this);
   private readonly boxRows = new DrawnRefs<HTMLElement>(this);
   private readonly hints = new ActionHints(this);
@@ -91,6 +93,7 @@ export class CaffoldBoardTools extends CaffoldElement {
   private holdingSlider = false;
   private readonly sentinel = new DrawnRef<HTMLElement>(this);
   private readonly rows = new DrawnRefs<HTMLButtonElement>(this);
+
   private observer?: IntersectionObserver;
   private request?: AbortController;
   private clock?: number;
@@ -193,6 +196,7 @@ export class CaffoldBoardTools extends CaffoldElement {
         cursor &&
         rows.length < this.closed.length
       );
+
       const anchor = this.closed
         .map((i) => this.rows.get(i.issueId))
         .find((el) => el && el.offsetTop >= (panel?.scrollTop ?? 0));

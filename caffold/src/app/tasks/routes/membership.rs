@@ -43,6 +43,7 @@ pub(super) async fn task_delete(
         }
         return delete_broken_task(&state, managed, request).await;
     }
+
     if request.confirm_broken_worktree_deletion || request.expected_worktree_id.is_some() {
         return Err(ApiError::Conflict {
             code: "broken_worktree_confirmation_stale",
@@ -97,6 +98,7 @@ async fn delete_broken_task(
                 .to_string(),
         });
     };
+
     let worktree = state
         .lifecycle
         .preflight_broken_deletion(task_id.clone(), expected_id.clone())
@@ -117,12 +119,14 @@ async fn delete_broken_task(
         Ok(_) | Err(agent::AgentError::ConversationGone(_)) => {}
         Err(error) => return Err(error.into()),
     }
+
     // Acquisition and description can wait on the provider. Confirmation is
     // still scoped to a broken, owned slot after that wait.
     state
         .lifecycle
         .preflight_broken_deletion(task_id.clone(), expected_id.clone())
         .await?;
+
     state.lifecycle.close_terminal(&task_id);
     driver.delete_conversation_contents(&task_id).await?;
     state
@@ -199,6 +203,7 @@ async fn force_archive_task(
     let driver = task_provider_driver(&state, &managed)
         .await?
         .map_err(ApiError::from)?;
+
     let observed = match driver.describe(&task_id).await {
         Ok(observed) => observed,
         Err(agent::AgentError::ConversationGone(_)) => None,
@@ -216,6 +221,7 @@ async fn force_archive_task(
             message: "Finish or stop the running Task before archiving it.".to_string(),
         });
     }
+
     state
         .lifecycle
         .preflight_force_archive(task_id.clone(), request.expected_worktree_id.clone())
@@ -228,6 +234,7 @@ async fn force_archive_task(
         .lifecycle
         .force_archive_worktree(task_id.clone(), request.expected_worktree_id)
         .await?;
+
     let archived =
         task_store_archive(&state, &task_id)
             .await?
@@ -265,6 +272,7 @@ async fn archive_failure(state: &TaskState, task_id: &str, error: ApiError) -> A
     {
         return error;
     }
+
     let mut body = error.into_error_body();
     body.allowed_actions
         .get_or_insert_with(Vec::new)
@@ -494,6 +502,7 @@ pub(super) async fn task_recovery_restore(
         }
         ManagedCodexThreadLocation::Missing => return Err(task_recovery_changed_error()),
     };
+
     state.task_sessions.forget_thread(&task_id).await;
     state
         .task_sessions
@@ -503,6 +512,7 @@ pub(super) async fn task_recovery_restore(
         .detail
         .record_from_conversation(&Conversation::from(&thread))?;
     apply_managed_task_metadata(&mut task, &managed);
+
     let placement = match state.lifecycle.place_active_task(&task).await {
         Ok(Some(placement)) => placement,
         Ok(None) => {
@@ -526,6 +536,7 @@ pub(super) async fn task_recovery_restore(
             return Err(error);
         }
     };
+
     let task = ActiveTask::of(&task, worktree);
     state
         .task_list_events
@@ -556,6 +567,7 @@ pub(super) async fn task_recovery_archive(
         Conversation::from(&thread),
     )?;
     task.conversation_available = false;
+
     state
         .lifecycle
         .preflight_archive_worktree(task_id.clone())
@@ -767,10 +779,12 @@ mod tests {
         assert_eq!(body["error"]["allowedActions"], json!(["deleteTask"]));
         assert_eq!(body["error"]["worktreeId"], worktree.worktree_id);
         assert_eq!(body["error"]["worktreePath"], worktree.worktree_path);
+
         let mut live = state.detail.stream(id).await.unwrap();
         let initial = serde_json::to_value(live.next().await.unwrap()).unwrap();
         assert_eq!(initial["payload"]["error"], body["error"]);
         assert!(initial["payload"]["detail"]["task"].is_null());
+
         let archive = task_archive(State(state.clone()), AxumPath(id.to_string())).await;
         assert!(matches!(archive, Err(ApiError::Diagnostic(ref diagnosis))
             if diagnosis.code == "managed_worktree_not_repository"
@@ -787,6 +801,7 @@ mod tests {
             })
         ));
         assert!(client.mock_requests().await.is_empty());
+
         let response = router(state.clone()).oneshot(axum::http::Request::builder()
             .method("DELETE").uri(format!("/api/tasks/{id}")) .header("content-type", "application/json")
             .body(Body::from(json!({"confirmBrokenWorktreeDeletion": true, "expectedWorktreeId": worktree.worktree_id}).to_string())).unwrap()).await.unwrap();
@@ -844,6 +859,7 @@ mod tests {
         let worktree = isolate_broken_fixture(&state, id, &source).await;
         let checkout = inspect_ready_worktree(&worktree).unwrap();
         fs::remove_dir_all(&checkout.path).unwrap();
+
         let deleting = tokio::spawn(task_delete(
             State(state.clone()),
             AxumPath(id.to_string()),
@@ -859,10 +875,12 @@ mod tests {
         })
         .await
         .unwrap();
+
         git::remove_worktree_admin_entries(&checkout.path, &checkout.common_dir).unwrap();
         git::restore_attached_worktree(&checkout.common_dir, &checkout.path, &checkout.branch_name)
             .unwrap();
         fs::write(checkout.path.join("dirty.txt"), "must stay").unwrap();
+
         release.send(()).unwrap();
         assert!(
             matches!(deleting.await.unwrap(), Err(ApiError::Diagnostic(ref body)) if body.code == "managed_worktree_not_broken")
@@ -909,6 +927,7 @@ mod tests {
             let worktree = isolate_broken_fixture(&state, id, &source).await;
             let checkout = inspect_ready_worktree(&worktree).unwrap();
             fs::remove_dir_all(&checkout.git_dir).unwrap();
+
             let result = task_delete(
                 State(state.clone()),
                 AxumPath(id.to_string()),
@@ -968,6 +987,7 @@ mod tests {
         let worktree = isolate_broken_fixture(&state, id, &source).await;
         let checkout = inspect_ready_worktree(&worktree).unwrap();
         fs::remove_dir_all(&checkout.git_dir).unwrap();
+
         let parent = checkout.path.parent().unwrap();
         let original = fs::metadata(parent).unwrap().permissions();
         fs::set_permissions(parent, fs::Permissions::from_mode(0o555)).unwrap();
@@ -1032,6 +1052,7 @@ mod tests {
         fs::create_dir_all(written.parent().expect("a project directory")).unwrap();
         fs::write(&written, "{}\n").unwrap();
         fs::create_dir_all(written.with_extension("").join("subagents")).unwrap();
+
         state
             .task_store
             .claim(
@@ -1070,6 +1091,7 @@ mod tests {
         fs::create_dir_all(written.parent().unwrap()).unwrap();
         fs::rename(written_down(root.path(), id, root.path()), &written).unwrap();
         fs::remove_dir_all(&checkout.git_dir).unwrap();
+
         // Simulate a prior successful native delete followed by another failed
         // cleanup: the row is still the authority for retrying this Task.
         state
@@ -1079,6 +1101,7 @@ mod tests {
             .delete_conversation(id)
             .await
             .unwrap();
+
         let _ = task_delete(
             State(state.clone()),
             AxumPath(id.to_string()),
@@ -1117,6 +1140,7 @@ mod tests {
         let worktree = isolate_broken_fixture(&state, id, &source).await;
         let checkout = inspect_ready_worktree(&worktree).unwrap();
         fs::remove_dir_all(&checkout.git_dir).unwrap();
+
         let managed = task_store_get(&state, id).await.unwrap().unwrap();
         let driver = task_provider_driver(&state, &managed)
             .await
@@ -1132,6 +1156,7 @@ mod tests {
             "native references survive a later cleanup failure"
         );
         assert_eq!(leader.requests("_x.ai/session/delete").len(), 1);
+
         let _ = task_delete(
             State(state.clone()),
             AxumPath(id.to_string()),
@@ -1174,6 +1199,7 @@ mod tests {
         let worktree = isolate_broken_fixture(&state, id, &source).await;
         let checkout = inspect_ready_worktree(&worktree).unwrap();
         fs::remove_dir_all(&checkout.git_dir).unwrap();
+
         let bindings = root.path().join(".caffold-test/grok/bindings");
         let original = fs::metadata(&bindings).unwrap().permissions();
         fs::set_permissions(&bindings, fs::Permissions::from_mode(0o555)).unwrap();
@@ -1212,6 +1238,7 @@ mod tests {
         task_store_archive(&state, "changed-membership")
             .await
             .unwrap();
+
         let result = task_delete(
             State(state.clone()),
             AxumPath("changed-membership".to_string()),
@@ -1907,6 +1934,7 @@ mod tests {
             task_state_with_terminals(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         manage_test_thread(&state, thread_id, &source).await;
         terminals.open_for_test(thread_id, &source).await;
+
         state
             .lifecycle
             .isolate_current_task(
@@ -2017,6 +2045,7 @@ mod tests {
             tokio::pin!(reservation);
             assert!(futures_util::poll!(&mut reservation).is_pending());
         }
+
         let browser = task_restore(State(state.clone()), AxumPath(id.into()));
         let (browser, result) = tokio::join!(browser, async {
             release.send(()).unwrap();
@@ -2227,6 +2256,7 @@ mod tests {
         let native = written_down(root.path(), id, path);
         fs::create_dir_all(native.parent().unwrap()).unwrap();
         fs::rename(written_down(root.path(), id, root.path()), &native).unwrap();
+
         // The checkout removal committed before the Task's membership changed.
         let ArchiveOutcome::Archived(removed) = state
             .lifecycle
@@ -2258,6 +2288,7 @@ mod tests {
         .unwrap();
         assert_eq!(body["error"]["code"], "managed_worktree_archive_incomplete");
         assert_eq!(body["error"]["allowedActions"], json!(["archiveTask"]));
+
         let mut live = TaskLiveSource::new(&state).task_detail(id).await.unwrap();
         let initial = serde_json::to_value(live.next().await.unwrap().unwrap()).unwrap();
         assert_eq!(initial["type"], "task-sync");
@@ -2302,6 +2333,7 @@ mod tests {
         assert_eq!(body["conversationAvailable"], true);
         assert!(state.task_store.get(id).unwrap().is_none());
         assert!(state.task_store.get_archived(id).unwrap().is_some());
+
         let response = app
             .oneshot(
                 Request::get(format!("/api/tasks/{id}"))
@@ -2344,6 +2376,7 @@ mod tests {
             .archive_worktree(id.to_string())
             .await
             .unwrap();
+
         let app = router(state.clone());
         let response = app
             .clone()
@@ -2561,6 +2594,7 @@ mod tests {
             if missing_repository {
                 fs::rename(&source, root.path().join("moved")).unwrap();
             }
+
             let refused = router(state.clone())
                 .oneshot(
                     axum::http::Request::post(format!("/api/tasks/{id}/archive"))
@@ -2599,6 +2633,7 @@ mod tests {
             assert!(!stale.status().is_success());
             assert!(Path::new(&worktree.worktree_path).exists());
             assert!(client.mock_requests().await.is_empty());
+
             let response = router(state.clone())
                 .oneshot(
                     axum::http::Request::post(format!("/api/tasks/{id}/archive/force"))
@@ -2679,6 +2714,7 @@ mod tests {
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         manage_test_thread(&state, id, &source).await;
         let worktree = isolate_broken_fixture(&state, id, &source).await;
+
         let result = task_force_archive(
             State(state.clone()),
             AxumPath(id.to_string()),
@@ -2696,6 +2732,7 @@ mod tests {
         ));
         assert!(Path::new(&worktree.worktree_path).exists());
         assert!(state.task_store.get(id).unwrap().is_some());
+
         manage_test_thread(&state, "direct", &source).await;
         let result = task_force_archive(
             State(state.clone()),
@@ -3823,6 +3860,7 @@ mod tests {
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         manage_test_thread(&state, thread_id, &source).await;
         state.task_runtime.spawn_test_bridge(client.clone(), 1);
+
         let mut list = TaskLiveSource::new(&state).task_list().await.unwrap();
         let snapshot = tokio::time::timeout(Duration::from_secs(1), list.next())
             .await
@@ -3844,6 +3882,7 @@ mod tests {
             )
             .await
             .unwrap();
+
         // Isolation publishes nothing itself. The turn that asked for it goes
         // on, and its next event publishes the Task again.
         let thread: CodexThread =

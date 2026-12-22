@@ -181,6 +181,7 @@ impl SessionState {
         }
         let identified = prompt_id == Some(turn_id.as_str());
         self.moved_at_ms = now_ms();
+
         if let Some(open) = &mut self.open_run
             && open.run == run
         {
@@ -198,6 +199,7 @@ impl SessionState {
             }
             return Some((turn_id, item.clone()));
         }
+
         self.next_item += 1;
         let item_id = format!("{turn_id}:{}", self.next_item);
         let item = match run {
@@ -259,6 +261,7 @@ impl SessionState {
         self.declined.clear();
         let now = now_ms();
         self.moved_at_ms = now;
+
         let turn = self.turns.iter_mut().find(|turn| turn.id == prompt_id)?;
         let mut changed = Vec::new();
         for item in &mut turn.items {
@@ -270,6 +273,7 @@ impl SessionState {
                 changed.push(item.clone());
             }
         }
+
         if observed_end_turn
             && observed_whole_turn
             && status == TurnStatus::Completed
@@ -281,11 +285,13 @@ impl SessionState {
             *phase = Some(MessagePhase::Final);
             changed.push(item.clone());
         }
+
         if let Some(text) = failure {
             let item = translate::failure_item(&format!("{prompt_id}:failure"), &text, Some(now));
             turn.items.push(item.clone());
             changed.push(item);
         }
+
         turn.status = status;
         turn.completed_at_ms = Some(now);
         Some((turn.clone(), changed))
@@ -337,6 +343,7 @@ mod tests {
     fn streamed_text_is_one_item_until_something_else_arrives() {
         let mut state = SessionState::new(Some(PermissionMode::Ask), None, None);
         state.open_turn("p1", prompt("p1"));
+
         let (_, first) = state
             .append_text(Run::Thought, "think", None, Some("p1"))
             .unwrap();
@@ -351,10 +358,12 @@ mod tests {
                 content: vec!["thinking".to_string()]
             }
         );
+
         let (_, answer) = state
             .append_text(Run::Message, "yes", None, Some("p1"))
             .unwrap();
         assert_ne!(answer.id, first.id);
+
         state.place(ConversationItem {
             id: "call-1".to_string(),
             observed_at_ms: None,
@@ -400,11 +409,13 @@ mod tests {
                 options: Vec::new(),
             },
         );
+
         assert!(
             state
                 .end_turn("other", TurnStatus::Completed, None, true)
                 .is_none()
         );
+
         let (turn, changed) = state
             .end_turn(
                 "p1",
@@ -419,6 +430,7 @@ mod tests {
         assert!(matches!(turn.items[2].kind, ItemKind::Failure { .. }));
         assert!(state.active_turn.is_none());
         assert!(state.pending_approvals.is_empty());
+
         let mut state = SessionState::new(Some(PermissionMode::Ask), None, None);
         state.open_turn("p2", prompt("p2"));
         state.place(ConversationItem {

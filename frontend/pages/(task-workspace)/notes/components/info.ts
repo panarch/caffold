@@ -87,6 +87,7 @@ export class CaffoldNotesInfo extends CaffoldElement {
     const location = (note?.location ?? [])
       .map((directory) => directory.name)
       .join(" / ");
+
     return html`
       <button
         ${this.hints.button({

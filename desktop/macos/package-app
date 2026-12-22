@@ -20,6 +20,7 @@ APP_DIR="${DIST_DIR}/Caffold Server.app"
 ARCH="$(uname -m)"
 VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' "${REPO_DIR}/caffold/Cargo.toml" | head -n 1)"
 WEB_VERSION="$(sed -n 's/^[[:space:]]*"version": "\([^"]*\)",/\1/p' "${REPO_DIR}/frontend/package.json" | head -n 1)"
+
 # LaunchServices resolves a bundle identifier partly by CFBundleVersion, and one
 # machine installs from several branches and worktrees, so this number must never
 # decrease between builds. Build time is monotonic across them; commit depth is not.
@@ -29,6 +30,7 @@ BUILD_COMMIT="$(git -C "${REPO_DIR}" rev-parse --short=8 HEAD)"
 if [[ -n "$(git -C "${REPO_DIR}" status --porcelain --untracked-files=no)" ]]; then
   BUILD_COMMIT="${BUILD_COMMIT}-dirty"
 fi
+
 ARCHIVE_BASENAME="Caffold-Server-${VERSION}-macos-${ARCH}.zip"
 ARCHIVE="${DIST_DIR}/${ARCHIVE_BASENAME}"
 CHECKSUM="${ARCHIVE}.sha256"
@@ -141,6 +143,7 @@ verify_bundle() {
   require_file "${resources_dir}/CaffoldServer.icns"
   require_file "${resources_dir}/CaffoldMenuIcon.png"
   require_file "${plist}"
+
   assert_plist_value "${plist}" CFBundleIdentifier "${BUNDLE_IDENTIFIER}"
   assert_plist_value "${plist}" CFBundleShortVersionString "${expected_version}"
   assert_plist_matches "${plist}" CFBundleVersion '^[0-9]{10}$' \
@@ -157,6 +160,7 @@ verify_bundle() {
     assert_plist_value "${plist}" CaffoldBuildTimestamp "${expected_build_timestamp}"
   fi
   assert_plist_value "${plist}" LSMinimumSystemVersion "${MINIMUM_MACOS_VERSION}"
+
   verify_binary_architecture "${macos_dir}/CaffoldServer"
   verify_binary_architecture "${resources_dir}/caffold"
   verify_binary_architecture "${resources_dir}/caffold-runner"

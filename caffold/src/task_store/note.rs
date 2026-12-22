@@ -274,6 +274,7 @@ where
             content_version: current.content_version,
         });
     }
+
     let content_version = current
         .content_version
         .checked_add(1)

@@ -66,6 +66,7 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
   private order: string[] = [];
   private pinnedAtOpen = new Set<string>();
   private entries = new Map<string, TaskWithSection>();
+
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly keyboard = new KeyboardContexts(this);
@@ -155,6 +156,7 @@ export class CaffoldTaskSwitcherDialog extends CaffoldElement {
     );
     const closeLabel = message(copy.closeTaskSwitcher);
     const closeIcon = inlineIcon("X", closeLabel, "task-switcher-close-icon");
+
     return html`
       <dialog
         ${drawn(this.modal)}

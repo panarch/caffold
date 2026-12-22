@@ -75,6 +75,7 @@ test("composes active PR tree/viewer actions and Scroll leaves", () => {
   shown.list = false;
   assert.deepEqual(page.actionHintScope.call(owner).targets, [viewerTarget]);
   assert.deepEqual(page.scrollSurfaceScope.call(owner).surfaces, [viewerSurface]);
+
   shown.list = true;
   shown.detail = false;
   assert.deepEqual(page.actionHintScope.call(owner).targets, [

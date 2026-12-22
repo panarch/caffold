@@ -101,6 +101,7 @@ export class CaffoldSettingsGrokPage extends CaffoldElement {
 
   private operation = 0;
   private active = false;
+
   private readonly hints: ActionHints = new ActionHints(this, {
     clipRoots: () => [this, this.scrollport.value],
   });

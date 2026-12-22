@@ -370,6 +370,7 @@ impl Session {
             recovery.close().await;
         }
         self.kill.notify_one();
+
         if matches!(self.output, Output::Recoverable(_)) {
             let mut finished = self.finished.clone();
             return match tokio::time::timeout(KILL_TIMEOUT, finished.wait_for(|done| *done)).await {
@@ -421,6 +422,7 @@ where
                     // diagnostic output rather than silently dropped.
                     continue;
                 };
+
                 let event = Event::Frame {
                     session: id.clone(),
                     frame,
@@ -501,8 +503,10 @@ async fn supervise(
         }
         let _ = child.start_kill();
     };
+
     let code = status.ok().and_then(|status| status.code());
     *state.lock().await = State::Exited { code };
+
     if matches!(output, Output::Recoverable(_)) {
         pipes.stdin.abort();
         pipes.stderr.abort();
@@ -657,6 +661,7 @@ mod tests {
             finished,
             kill: Arc::new(Notify::new()),
         };
+
         assert!(matches!(
             session.close().await,
             Err(SessionError::CloseFailed)
@@ -678,6 +683,7 @@ mod tests {
             output,
         )
         .await;
+
         let (lane, mut events) = mpsc::channel(1);
         let snapshot = recovery
             .attach(
@@ -697,6 +703,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(snapshot.fence, 1);
+
         recovery.start(&snapshot.lease).await;
         let Outbound::Buffered { encoded, written } = events.recv().await.unwrap() else {
             panic!("transport failure")

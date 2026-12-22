@@ -35,6 +35,7 @@ export async function installTaskLoopFixture(
   });
 
   await mockAgentModels(page);
+
   const now = 1_767_000_000_000;
   let task = null;
   let events = [];
@@ -44,15 +45,18 @@ export async function installTaskLoopFixture(
   let followUpRequests = 0;
   const uploads = [];
   const discardedUploads = [];
+
   // What an agent's history shows for an uploaded picture: its own bytes.
   const uploadedPicture = (path) => {
     const upload = uploads.find((candidate) => candidate.path === path);
     expect(upload, `${path} was uploaded before the prompt named it`).toBeTruthy();
     return `data:image/png;base64,${upload.bytes.toString("base64")}`;
   };
+
   let taskDetailReadRequests = 0;
   let approvalRequests = 0;
   let omitCompletedCommandFromDetail = false;
+
   let resolveCreateRequest;
   let releaseCreateResponse;
   let resolveInitialPromptRequest;
@@ -89,6 +93,7 @@ export async function installTaskLoopFixture(
   const canonicalFollowUpResponseReleased = new Promise((resolve) => {
     releaseCanonicalFollowUpResponse = resolve;
   });
+
   const completedAssistantResponse = completedAssistantResponseOverride ?? [
     "## Review ready",
     "",
@@ -126,6 +131,7 @@ export async function installTaskLoopFixture(
     payload,
     position: { anchorMs: now + offset, index: 0 },
   });
+
   const detailResponse = (overrides = {}) => {
     const responseEvents = overrides.events ?? events;
     const eventIds = new Set(responseEvents.map((event) => event.id));
@@ -148,6 +154,7 @@ export async function installTaskLoopFixture(
       pendingApprovals: [],
     };
   };
+
   await page.exposeFunction("__caffoldTaskDetailBootstrap", (requestedTaskId) => {
     if (!task || requestedTaskId !== taskId) {
       return null;
@@ -158,6 +165,7 @@ export async function installTaskLoopFixture(
         : events,
     });
   });
+
   const updateTask = (updates) => {
     task = {
       ...task,
@@ -192,6 +200,7 @@ export async function installTaskLoopFixture(
       ),
     });
   });
+
   await page.route("**/api/tasks**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -204,6 +213,7 @@ export async function installTaskLoopFixture(
         discardedUploads.push(folder);
         return route.fulfill({ status: 204 });
       }
+
       expect(method).toBe("PUT");
       const path = `.caffold/uploads/${folder}/${decodeURIComponent(segments[5])}`;
       uploads.push({ path, bytes: request.postDataBuffer() });
@@ -231,6 +241,7 @@ export async function installTaskLoopFixture(
       expect(body.effort).toBe("xhigh");
       expect(body).not.toHaveProperty("prompt");
       expect(body).not.toHaveProperty("images");
+
       const createdTask = {
         id: taskId,
         taskId,
@@ -257,6 +268,7 @@ export async function installTaskLoopFixture(
         ...canonicalTaskState("idle"),
         lastEventSummary: null,
       };
+
       const created = createdTaskResponse(detailResponse({ events: [] }), {
         section: {
           id: "fixture-section-created-task",
@@ -314,6 +326,7 @@ export async function installTaskLoopFixture(
           `${words}\n\nAttached files:\n- ${body.imagePaths[0]}`,
         );
         const picture = uploadedPicture(body.imagePaths[0]);
+
         resolveInitialPromptRequest();
         const outcome = deferInitialPrompt
           ? await initialPromptResponseReleased
@@ -326,6 +339,7 @@ export async function installTaskLoopFixture(
             body: JSON.stringify({ error: "Prompt request failed" }),
           });
         }
+
         task = {
           ...task,
           ...canonicalTaskState("active", {
@@ -404,6 +418,7 @@ export async function installTaskLoopFixture(
             5,
           ),
         ];
+
         resolveInitialPromptHandled();
         await route.fulfill({
           contentType: "application/json",
@@ -414,6 +429,7 @@ export async function installTaskLoopFixture(
             steered: false,
           }),
         });
+
         // The Task's stream may already have opened while the files went up;
         // it hears the accepted turn the way the server would tell it. A
         // stream that opens later reads the same events in its bootstrap.
@@ -427,6 +443,7 @@ export async function installTaskLoopFixture(
         }
         return;
       }
+
       followUpRequests += 1;
       if (body.prompt === "Prompt that fails") {
         return route.fulfill({
@@ -470,6 +487,7 @@ export async function installTaskLoopFixture(
           }),
         });
       }
+
       expect(words).toBe("Please tighten the tests");
       expect(body.model).toBe("gpt-5.6-sol");
       expect(body.effort).toBe("ultra");
@@ -481,6 +499,7 @@ export async function installTaskLoopFixture(
       const followUpPicture = uploadedPicture(body.imagePaths[0]);
       resolveFollowUpRequest();
       await followUpResponseReleased;
+
       events = [
         ...events,
         eventRecord(
@@ -574,6 +593,7 @@ export async function installTaskLoopFixture(
       approvalRequests += 1;
       const body = request.postDataJSON();
       expect(body.decision).toBe("allow");
+
       events = [
         ...events,
         eventRecord(
@@ -817,6 +837,7 @@ export async function installTaskLoopFixture(
       },
       contextPath,
     );
+
     await page.evaluate(
       async ({ taskId, image }) => {
         const path = ".caffold/uploads/20270101-000000-seed/planner-layout.png";
@@ -846,6 +867,7 @@ export async function installTaskLoopFixture(
       },
       { taskId, image },
     );
+
     await page.evaluate(async (taskId) => {
       const approved = await fetch(
         `/api/tasks/${taskId}/approvals/approval_1`,

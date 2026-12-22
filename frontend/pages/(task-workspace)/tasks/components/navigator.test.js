@@ -70,9 +70,11 @@ test("asks for the Task switcher without touching reorder mode or blocked Task o
     reorderMode: "tasks",
     taskOperations: { ...ready, key: "blocked", blocked: true },
     dispatchIntent: (detail) => intents.push(detail),
+
     setReorderMode() {
       throw new Error("Opening the switcher must not change reorder mode.");
     },
+
     exitReorderMode() {
       throw new Error("Opening the switcher must not end reorder mode.");
     },
@@ -119,6 +121,7 @@ test("exits active reorder only for an unclaimed Escape key", () => {
     assert.equal(ignored.prevented, false);
     assert.equal(ignored.stopped, false);
   }
+
   navigator.reorderMode = "none";
   navigator.exitReorderOnEscape(keyboardEvent());
   assert.equal(exits, 1);
@@ -231,12 +234,15 @@ function keyboardEvent(overrides = {}) {
     metaKey: false,
     prevented: false,
     stopped: false,
+
     preventDefault() {
       this.prevented = true;
     },
+
     stopPropagation() {
       this.stopped = true;
     },
+
     ...overrides,
   };
 }

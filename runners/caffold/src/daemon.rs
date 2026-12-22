@@ -155,6 +155,7 @@ impl Runner {
                 eprintln!("session close failed: {error}");
             }
         }
+
         let _ = tokio::fs::remove_file(&self.socket).await;
         Ok(())
     }
@@ -175,6 +176,7 @@ impl Runner {
             replay_when_answered: None,
         };
         let mut reader = BufReader::new(reader);
+
         let result = self.serve_requests(&mut reader, &mut connection).await;
         // Every exit path releases its subscription, including UTF-8/read and
         // reply-write failures while an otherwise quiet child is attached.
@@ -197,6 +199,7 @@ impl Runner {
             if trimmed.is_empty() {
                 continue;
             }
+
             let response = self.answer(trimmed, connection).await;
             let answered = write_response(&connection.writer, response).await;
             // The answer first, the stopping after it. A client that has gone
@@ -231,6 +234,7 @@ impl Runner {
                 _ => return,
             }
         };
+
         for session in self.sessions.lock().await.values() {
             session.detach_lane(&lane).await;
         }
@@ -255,6 +259,7 @@ impl Runner {
                 });
             }
         }
+
         if let Some(stale) = subscription.take() {
             stale.pump.abort();
         }
@@ -489,6 +494,7 @@ impl Runner {
                 "close the recoverable session explicitly before replacing it".to_string(),
             )));
         }
+
         if let Some(existing) = sessions.get(id)
             && existing.is_running().await
         {
@@ -513,6 +519,7 @@ impl Runner {
                 .await
                 .map_err(session_error)?,
         );
+
         let mut info = session.info().await;
         // This answer is the one that started the child, and the only one
         // that may say so: the caller spaces genuine starts apart, and a
@@ -539,6 +546,7 @@ impl Runner {
                 message: "the runner is stopping".to_string(),
             });
         }
+
         let (session, spawned) = match sessions.get(id) {
             Some(held) if held.incarnation().is_some() => (Arc::clone(held), false),
             Some(_) => {
@@ -560,6 +568,7 @@ impl Runner {
             }
         };
         drop(sessions);
+
         let incarnation = session
             .incarnation()
             .expect("recoverable above")
@@ -586,6 +595,7 @@ impl Runner {
                 )));
             }
         }
+
         let lane = self.lane_for(connection).await?;
         let snapshot = session
             .attach_recovery(connection.id, lane, incarnation)

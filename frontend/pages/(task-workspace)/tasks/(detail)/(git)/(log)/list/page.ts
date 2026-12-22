@@ -92,6 +92,7 @@ export class CaffoldGitLogListPage extends CaffoldElement {
     ]
       .filter(Boolean)
       .join(" ");
+
     let panelClass = "log-list-panel";
     let content: TemplateResult = html`<ol class="log-list"></ol>`;
     let pagination: TemplateResult | typeof nothing = nothing;
@@ -130,10 +131,12 @@ export class CaffoldGitLogListPage extends CaffoldElement {
           const openLabel = message(copy.openCommitDiffForShortSha, {
             shortSha: directionalValue(commit.shortSha, "ltr"),
           });
+
           const summary = html`
             <span class="log-subject">${commit.subject || message(copy.noSubject)}</span>
             <span class="log-meta">${meta}</span>
           `;
+
           return html`
             <li class="log-entry" data-commit-sha=${commit.sha}>
               ${
@@ -185,6 +188,7 @@ export class CaffoldGitLogListPage extends CaffoldElement {
         },
       )}</ol>`;
     }
+
     if (state.status === "ready" && state.log.totalPages > 1) {
       pagination = html`<caffold-pagination
         ${drawn(this.pagination)}
@@ -200,6 +204,7 @@ export class CaffoldGitLogListPage extends CaffoldElement {
         @caffold:change-page=${this.changePage}
       ></caffold-pagination>`;
     }
+
     return html`
       <section
         class=${panelClass}

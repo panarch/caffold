@@ -523,10 +523,12 @@ mod tests {
         assert!(
             matches!(&so_far.kind, ItemKind::AssistantMessage { text, phase: None, .. } if text == "Hel")
         );
+
         let so_far = block_so_far("msg_1:1".into(), &note).expect("a progress note to show");
         assert!(
             matches!(&so_far.kind, ItemKind::AssistantMessage { text, .. } if text == "Checking the tests")
         );
+
         assert!(block_so_far("msg_1:2".into(), &quiet).is_none());
         assert!(
             block_so_far(
@@ -813,11 +815,13 @@ mod tests {
             numbers.next("msg_2", &message(json!({ "content": [] })), None),
             0..0
         );
+
         // A block whose pieces were numbered keeps that number, and the count
         // goes on from it.
         let block = message(json!({ "content": [{ "type": "text", "text": "after" }] }));
         assert_eq!(numbers.next("msg_3", &block, Some(2)), 2..3);
         assert_eq!(numbers.next("msg_3", &block, None), 3..4);
+
         assert!(matches!(
             &items[0].kind,
             ItemKind::AssistantMessage { text, .. } if text == "Reading the file first."

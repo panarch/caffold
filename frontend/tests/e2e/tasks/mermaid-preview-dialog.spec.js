@@ -229,6 +229,7 @@ test("keeps a wide diagram at its natural size inside the Markdown preview's fra
   });
   expect(Math.abs(geometry.drawn - geometry.natural)).toBeLessThan(1);
   expect(geometry.scrollWidth).toBeGreaterThan(geometry.clientWidth);
+
   // The diagram keeps the same inset at the start and at the end of its scroll.
   const startInset = await diagram.evaluate((element) => {
     const port = element.getBoundingClientRect().left + element.clientLeft;

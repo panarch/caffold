@@ -89,6 +89,7 @@ test("paints how far each file has gone without drawing the message again", { ta
   const gate = deferred();
   await routeTaskUploads(page, { respond: () => gate.promise });
   await routePrompts(page);
+
   await prompt.fill("Look");
   await attach(form, [
     { name: "a.log", mimeType: "text/plain", buffer: LOG },
@@ -133,6 +134,7 @@ test("keeps every line where it is while bars go and the message is confirmed", 
   await prompt.press("Enter");
   await expect(message.locator('[data-upload-line="0"] .task-user-message-upload-bar')).toHaveCount(0);
   await expect(message.locator('[data-upload-line="1"] .task-user-message-upload-bar')).toHaveCount(1);
+
   await page.locator("caffold-conversation").evaluate((conversation) => {
     const eventId = conversation.shadowRoot.querySelector(
       '.task-message[data-message-role="user"]',

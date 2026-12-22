@@ -57,8 +57,10 @@ export class CaffoldActionHintDialog extends CaffoldElement {
     Element,
     { width: number; height: number }
   >();
+
   private readonly dialog = new DrawnRef<HTMLDialogElement>(this);
   private readonly badges = new DrawnRefs<HTMLButtonElement>(this);
+
   // Scrolling and pinching stay with the badges while they are shown.
   private readonly wheel = {
     handleEvent: (event: WheelEvent) => {
@@ -144,6 +146,7 @@ export class CaffoldActionHintDialog extends CaffoldElement {
     if (dialog.open) {
       throw new Error("The Action Hint dialog is already open.");
     }
+
     this.targets = [...targets];
     this.viewportRect = viewportRect;
     this.look = look;
@@ -153,6 +156,7 @@ export class CaffoldActionHintDialog extends CaffoldElement {
       matches: targets.map(({ code }) => code),
       status: "idle",
     };
+
     this.draw();
     dialog.showModal();
     this.positionBadges();
@@ -201,6 +205,7 @@ export class CaffoldActionHintDialog extends CaffoldElement {
     ) {
       return false;
     }
+
     const focused = focusedElement();
     const focusedBadge =
       focused instanceof HTMLButtonElement && dialog.contains(focused)
@@ -277,6 +282,7 @@ export class CaffoldActionHintDialog extends CaffoldElement {
         });
       }
       const bounds = this.badgeSizes.get(badge) ?? measured;
+
       const rect = target.visibleRect;
       const left = rect.left;
       const right = rect.right - bounds.width;
@@ -319,6 +325,7 @@ export class CaffoldActionHintDialog extends CaffoldElement {
         return `M${left} ${top}H${left + rect.width}V${top + rect.height}H${left}Z`;
       })
       .join("");
+
     return html`<div
       class="action-hint-name-shade"
       style=${`left:${area.left}px;top:${area.top}px;width:${area.width}px;height:${area.height}px;clip-path:path(evenodd,"${outline}${holes}")`}
@@ -362,6 +369,7 @@ function shadeArea(targets: readonly ActionHintSessionTarget[]) {
         }
       : clip;
   }
+
   if (
     !area ||
     !Number.isFinite(area.left + area.top + area.right + area.bottom)

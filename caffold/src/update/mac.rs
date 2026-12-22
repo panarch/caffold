@@ -99,6 +99,7 @@ async fn prepare(
             app.display()
         ));
     }
+
     let from = host.bundle_version(app).await.map_err(|error| {
         format!(
             "Caffold could not read the version of {}: {error}",
@@ -116,10 +117,12 @@ async fn prepare(
             return Err(format!("Caffold could not record the update: {error}"));
         }
     };
+
     if let Err(problem) = back_up(host, records, &attempt, app).await {
         abandon(records, &attempt);
         return Err(problem);
     }
+
     if let Err(error) = host
         .start_worker(request, &attempt.id, &records.log(&attempt.id))
         .await
@@ -191,6 +194,7 @@ pub(super) async fn run_attempt(
     {
         return;
     }
+
     attempt.pid = host.pid();
     let _ = records.save(&attempt);
     let (outcome, reason) = update(host, records, request, &mut attempt).await;
@@ -225,12 +229,14 @@ async fn retain_bundles(
             return Ok(());
         }
     };
+
     host.archive_bundle(&bundle).await.map_err(|error| {
         format!(
             "Could not retire {}. Keeping earlier copies until the new archive is verified. {error}",
             bundle.display()
         )
     })?;
+
     let retired = records
         .retired_bundles(id, app)
         .map_err(|error| format!("Could not read earlier updates: {error}"))?;
@@ -258,6 +264,7 @@ async fn update(
 ) -> (AttemptOutcome, Option<String>) {
     let app = &request.app;
     let from = attempt.from_version.clone();
+
     // Homebrew fetches its taps by itself at most once a day, while the newest
     // release is known from GitHub at once. A refresh that fails leaves the
     // upgrade to the copy Homebrew has.
@@ -269,6 +276,7 @@ async fn update(
             log("Homebrew could not refresh; upgrading from the copy it has.");
         }
     }
+
     // Homebrew compares only its own record with its tap. After a rollback
     // the record is ahead of the app, and only a reinstall installs that
     // version again.
@@ -290,6 +298,7 @@ async fn update(
             return (AttemptOutcome::HomebrewFailed, Some(last_line(&output)));
         }
     }
+
     let to = match host.bundle_version(app).await {
         Ok(version) => version,
         Err(error) => {
@@ -471,6 +480,7 @@ pub(super) trait Host: Processes {
     async fn homebrew_refresh(&self) -> Result<String, String>;
     /// Upgrades the cask, or reinstalls it, and returns what Homebrew said.
     async fn homebrew_install(&self, reinstall: bool) -> Result<String, String>;
+
     async fn bundle_version(&self, app: &Path) -> Result<Version, String>;
     async fn copy_bundle(&self, from: &Path, to: &Path) -> Result<(), String>;
     async fn move_bundle(&self, from: &Path, to: &Path) -> Result<(), String>;
@@ -478,12 +488,15 @@ pub(super) trait Host: Processes {
     async fn forget_bundle(&self, bundle: &Path);
     async fn archive_bundle(&self, bundle: &Path) -> Result<(), String>;
     async fn discard_bundle(&self, bundle: &Path) -> Result<(), String>;
+
     /// The command line of the process listening on `port`.
     async fn server_owner(&self, port: u16) -> Option<String>;
     async fn server_version(&self, port: u16) -> Option<String>;
+
     async fn quit_app(&self, app: &Path);
     async fn app_stopped(&self, app: &Path, port: u16) -> bool;
     async fn launch_app(&self, app: &Path) -> Result<(), String>;
+
     async fn start_worker(
         &self,
         request: &UpdateRequest,

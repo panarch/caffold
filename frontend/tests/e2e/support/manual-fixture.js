@@ -155,6 +155,7 @@ export async function installManualDefaults(page, theme = "light") {
       }),
     );
   }, theme);
+
   await page.route(AGENT_MODELS_ROUTE, (route) =>
     fulfillAgentModels(route, { json: MANUAL_AGENT_CATALOG }),
   );
@@ -175,6 +176,7 @@ export async function installManualDefaults(page, theme = "light") {
       installedVersion: "0.166.0", runningVersion: "0.166.0", latestVersion: "0.166.0",
     }) }),
   );
+
   // The manual shows a Caffold with nothing newer to install.
   await page.route(/\/api\/caffold\/update(?:\?|$)/, (route) =>
     route.fulfill({ json: mockCaffoldUpdate() }),
@@ -281,6 +283,7 @@ export async function installManualTasks(page, { runningCheckout = false } = {})
     [MANUAL_TASKS.pagination.taskId]: paginationDetail(),
     [MANUAL_TASKS.announcement.taskId]: emptyDetail(MANUAL_TASKS.announcement),
   };
+
   await page.exposeFunction(
     "__caffoldManualDetailBootstrap",
     (taskId) => details[taskId] ?? null,
@@ -289,6 +292,7 @@ export async function installManualTasks(page, { runningCheckout = false } = {})
     autoOpen: true,
     bootstrapFunctionKey: "__caffoldManualDetailBootstrap",
   });
+
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({
       json: {
@@ -303,6 +307,7 @@ export async function installManualTasks(page, { runningCheckout = false } = {})
   await page.route(/\/api\/tasks\/archived(?:\?|$)/, (route) =>
     route.fulfill({ json: { tasks: ARCHIVED_TASKS, nextCursor: null } }),
   );
+
   await page.route(/\/api\/tasks\/(?!archived(?:[/?]|$))([^/?]+)(?:\?|$)/, (route) => {
     const taskId = decodeURIComponent(
       new URL(route.request().url()).pathname.split("/").at(-1),
@@ -322,6 +327,7 @@ export async function installManualTasks(page, { runningCheckout = false } = {})
       ? route.fulfill({ json: { ...task, unseen: false } })
       : route.fulfill({ status: 404, json: { error: { code: "task_not_found" } } });
   });
+
   await page.route(/\/api\/current-plan(?:\?|$)/, (route) => {
     const path = new URL(route.request().url()).searchParams.get("path");
     return route.fulfill({
@@ -347,6 +353,7 @@ export async function installManualTasks(page, { runningCheckout = false } = {})
           },
         });
   });
+
   await page.route(/\/api\/voice\/status(?:\?|$)/, (route) =>
     route.fulfill({
       json: { provider: "whisper", ready: true, maxRecordingSeconds: 300 },
@@ -401,6 +408,7 @@ function uploadScreenshotPng() {
     [28, 180, 151, 190, [22, 124, 92]],
     [132, 196, 152, 204, [150, 156, 168]],
   ];
+
   const row = width * 3 + 1;
   const pixels = Buffer.alloc(row * height);
   for (let y = 0; y < height; y += 1) {
@@ -411,6 +419,7 @@ function uploadScreenshotPng() {
       pixels.set(color, y * row + 1 + x * 3);
     }
   }
+
   const chunk = (type, data) => {
     const length = Buffer.alloc(4);
     length.writeUInt32BE(data.length);
@@ -419,6 +428,7 @@ function uploadScreenshotPng() {
     checksum.writeUInt32BE(crc32(body));
     return Buffer.concat([length, body, checksum]);
   };
+
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
@@ -441,6 +451,7 @@ export async function installManualRepository(page) {
     branch: task.worktree.branch,
     dirty: true,
   };
+
   await page.route(/\/api\/git\/status(?:\?|$)/, (route) =>
     route.fulfill({
       json: {
@@ -477,6 +488,7 @@ export async function installManualRepository(page) {
       },
     });
   });
+
   await page.route(/\/api\/file(?:\?|$)/, (route) => {
     const path = new URL(route.request().url()).searchParams.get("path");
     const file = SOURCE_FILES.find((candidate) => candidate.path === path);
@@ -495,6 +507,7 @@ export async function installManualRepository(page) {
         })
       : route.fallback();
   });
+
   await page.route(/\/api\/git\/refs(?:\?|$)/, (route) =>
     route.fulfill({
       json: {
@@ -546,6 +559,7 @@ export async function installManualRepository(page) {
       },
     });
   });
+
   await page.route(/\/api\/github\/status(?:\?|$)/, (route) =>
     route.fulfill({
       json: {
@@ -593,6 +607,7 @@ export async function installManualLanguageServers(
         }
       : {}),
   };
+
   const place = (file, line, character, text) => ({
     path: `${root}/${file}`,
     name: file.split("/").at(-1),
@@ -613,6 +628,7 @@ export async function installManualLanguageServers(
     place("src/settings/SettingsPage.tsx", 7, 28, "  const [theme, setTheme] = useThemePreference();"),
     place("src/settings/AppearancePreview.tsx", 9, 18, "  const [theme] = useThemePreference();"),
   ];
+
   await page.route(
     (url) => url.pathname === "/api/language-servers",
     (route) =>
@@ -639,6 +655,7 @@ export async function installManualLanguageServers(
           : { servers: [], totalMemoryBytes: 0 },
       }),
   );
+
   // The manual's Working Tree names its files from Caffold's root, so the
   // repository answers as that root and holds them, also when a screen asks
   // to look again.
@@ -648,6 +665,7 @@ export async function installManualLanguageServers(
       url.pathname === "/api/language-servers/repository/check",
     (route) => route.fulfill({ json: { path: "", enabled, servers: [server] } }),
   );
+
   await page.route(
     (url) => url.pathname === "/api/language-servers/definition",
     (route) => route.fulfill({ json: { places: [definition] } }),
@@ -689,6 +707,7 @@ export async function installManualSettings(page) {
       },
     }),
   );
+
   await page.route("**/api/voice/settings", (route) =>
     route.fulfill({
       json: {
@@ -709,6 +728,7 @@ export async function installManualSettings(page) {
       },
     }),
   );
+
   // Two presets downloaded and one font uploaded, so each kind of row shows.
   await page.route("**/api/fonts", (route) =>
     route.fulfill({
@@ -733,6 +753,7 @@ export async function installManualSettings(page) {
       },
     }),
   );
+
   await page.route("**/api/decision-model/settings", (route) =>
     route.fulfill({
       json: {
@@ -775,9 +796,11 @@ export async function installManualNotifications(page) {
     const subscription = {
       endpoint: "https://push.example.test/studio-mac",
       expirationTime: null,
+
       toJSON() {
         return { keys: { p256dh: "browser-public", auth: "browser-auth" } };
       },
+
       async unsubscribe() {
         return true;
       },
@@ -800,12 +823,14 @@ export async function installManualNotifications(page) {
         async getSubscription() {
           return subscription;
         },
+
         async subscribe() {
           return subscription;
         },
       }),
     });
   }, clientId);
+
   const updatedAtMs = MANUAL_NOW - 3 * 24 * 60 * 60_000;
   await page.route(/\/api\/push\/(?:config|installations)/, (route) => {
     const request = route.request();
@@ -1052,6 +1077,7 @@ const PAGINATION_PROMPTS = [
     text: "You can also reset the local database if a migration fails.",
   },
 ];
+
 function paginationDetail() {
   const task = MANUAL_TASKS.pagination;
   const [first, second] = PAGINATION_PROMPTS;

@@ -19,6 +19,7 @@ test("merges its Refresh files with the tree it draws and passes the pull down",
       received.actions = pull;
       return { targets: [{ id: "review:files:file:a.js" }] };
     },
+
     scrollSurfaceScope(pull) {
       received.scroll = pull;
       return { surfaces: [{ id: "review:files:scroll" }] };
@@ -76,12 +77,15 @@ test("marks a repository's changed files, and each folder by the changes under i
     kind,
     supported: true,
   });
+
   const listing = (path, entries, git) => ({ path, entries, git });
+
   const changes = [
     { path: "repo/src/app.ts", status: "M" },
     { path: "repo/src/new.ts", status: "A" },
     { path: "repo/docs/old.md", status: "D" },
   ];
+
   const drawn = (directory, treeState) => {
     let model = null;
     const owner = elementStandIn(list, {
@@ -93,6 +97,7 @@ test("marks a repository's changed files, and each folder by the changes under i
       selectedPath: "",
     });
     owner.setChanges(changes);
+
     const statusByPath = {};
     const visit = (nodes) => {
       for (const node of nodes) {
@@ -165,6 +170,7 @@ test("revealing a file stops at a removed ancestor without reading or caching it
       return { path, entries: [] };
     },
   });
+
   const file = "Tickets/December/seat.pdf";
   owner.setSelectedPath(file);
   const reveal = owner.revealPath(file, { isCurrent: () => true, scroll: true });
@@ -187,6 +193,7 @@ test("the supplied directory source, independently of Git, gives a folder childr
     path: "",
     entries: [{ name: "Tickets", path: "Tickets", kind: "directory", supported: true }],
   };
+
   owner.setDirectory(directory, {
     rootPath: "",
     loadDirectory: () => assert.fail("a closed folder is not read"),
@@ -227,6 +234,7 @@ test("unchanged folder refreshes keep the model and a failed read drops stale de
       return { path, entries: path === "Tickets" ? [folder("Tickets/December")] : [] };
     },
   });
+
   const file = "Tickets/December/seat.pdf";
   owner.setSelectedPath(file);
   await owner.revealPath(file, { isCurrent: () => true, scroll: false });

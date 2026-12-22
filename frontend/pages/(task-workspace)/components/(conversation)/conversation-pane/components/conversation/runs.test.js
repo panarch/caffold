@@ -31,6 +31,7 @@ test("in history a command without a result stays on its own", () => {
     groupRuns([before, running, after, unknown]),
     [{ event: before }, { event: running }, { event: after }, { event: unknown }],
   );
+
   // Once it ends, the commands on either side join it in one group.
   const ended = command("b", "completed");
   assert.deepEqual(

@@ -104,6 +104,7 @@ test("opens home and New Task without focusing the prompt", { tag: "@all-viewpor
         elements.map((element) => getComputedStyle(element).fontWeight),
       ),
   ).toEqual(["400", "400", "400"]);
+
   const guideAlignment = await page.evaluate(([composerElement, textareaElement, guideElement]) => {
     const guideHeadingElement = guideElement.querySelector("h2");
     const composer = composerElement.getBoundingClientRect();
@@ -154,6 +155,7 @@ test("opens home and New Task without focusing the prompt", { tag: "@all-viewpor
       ),
     ).toBeLessThanOrEqual(0.25);
   }
+
   await expect(homePrompt).not.toBeFocused();
 
   await expect(tasksPage.locator(".tasks-header")).toHaveCount(0);
@@ -205,11 +207,13 @@ test("Back leaves an explicit New Task for the empty Tasks home, then leaves Caf
   await page.goto("/tasks/new");
   const tasks = page.locator("caffold-tasks-page");
   await expect(tasks).toHaveAttribute("data-tasks-view", "new");
+
   await page.goBack();
   await expect(page).toHaveURL("/");
   await expect(tasks).toHaveAttribute("data-tasks-view", "home");
   await expect(tasks).toHaveAttribute("data-task-list-state", "empty");
   await expect(tasks.locator('.task-new-form textarea[name="prompt"]')).toBeVisible();
+
   await page.goBack();
   await expect(page).toHaveTitle("Before Caffold");
 });
@@ -218,6 +222,7 @@ test("puts the compact Back to Tasks in the New Task header", { tag: "@phone" },
   await installTaskLoopFixture(page);
   const tasksPage = page.locator("caffold-tasks-page");
   const back = page.locator("caffold-task-workspace .task-workspace-back");
+
   const newTaskLayout = async () => page.evaluate(([paneElement, headerElement, titleElement, scrollerElement]) => {
     // The workspace draws in its own root inside the App Shell's.
     const workspace = document
@@ -259,6 +264,7 @@ test("puts the compact Back to Tasks in the New Task header", { tag: "@phone" },
     "caffold-task-new > .task-new-header > h2",
     "caffold-task-new > .task-new-workspace",
   ]));
+
   const expectHeaderOnTop = (layout) => {
     expect(Math.abs(layout.headerTop)).toBeLessThanOrEqual(0.5);
     expect(Math.abs(layout.headerHeight - layout.headerSize)).toBeLessThanOrEqual(0.5);
@@ -322,6 +328,7 @@ test("titles New Task in a header shaped like the Section header", { tag: "@all-
   await page.route(/\/api\/tasks\/archived(?:\?|$)/, (route) =>
     route.fulfill({ json: { tasks: [], nextCursor: null } })
   );
+
   const measure = async (selectors) => page.evaluate(([paneElement, header, title, directoryElement, listHeader]) => {
     // The workspace draws in its own root inside the App Shell's.
     const workspace = document
@@ -432,6 +439,7 @@ test("creates a task with responsive composer controls and canonical approval st
   const { contextPath, taskId } = scenario;
   const touchInterface = testInfo.project.name !== "desktop";
   await page.goto(`/tasks/new?cwd=${encodeURIComponent(contextPath)}`);
+
   const taskWorkspace = page.locator("caffold-task-workspace");
   await expect(taskWorkspace).toBeVisible();
   await expect
@@ -449,6 +457,7 @@ test("creates a task with responsive composer controls and canonical approval st
   expect(
     Math.round((appMainBox?.y ?? -2) + (appMainBox?.height ?? 0)),
   ).toBe(Math.round((appShellBox?.y ?? -1) + (appShellBox?.height ?? 0)));
+
   await expect(
     taskWorkspace.getByRole("button", { name: "Back to tasks" }),
   ).toHaveCount(testInfo.project.name === "phone" ? 1 : 0);
@@ -494,6 +503,7 @@ test("creates a task with responsive composer controls and canonical approval st
       }),
     );
   });
+
   await expect(newTaskComposer.locator(".task-model-button")).toContainText("5.6 Sol");
   await expect(newTaskComposer.locator(".task-model-button")).toContainText("low");
   await newTaskComposer.locator(".task-model-button").click();
@@ -572,6 +582,7 @@ test("creates a task with responsive composer controls and canonical approval st
     await expect(modelPopover).toBeVisible();
   }
   await captureReviewScreenshot(page, testInfo, "tasks-model-popover");
+
   await expect(modelPopover.locator('[data-effort="low"] strong')).toHaveText(
     "low",
   );
@@ -583,6 +594,7 @@ test("creates a task with responsive composer controls and canonical approval st
   await expect(modelPopover.locator('[data-effort="ultra"]')).toBeVisible();
   await modelPopover.locator('[data-effort="xhigh"]').click();
   await expect(newTaskComposer.locator(".task-model-button")).toContainText("xhigh");
+
   const newPromptTextarea = newTaskComposer.locator('textarea[name="prompt"]');
   const initialTextareaMetrics = await newPromptTextarea.evaluate((textarea) => {
     const styles = getComputedStyle(textarea);
@@ -654,6 +666,7 @@ test("creates a task with responsive composer controls and canonical approval st
     },
     valid: true,
   });
+
   await page.locator('caffold-tasks-page textarea[name="prompt"]').press("Enter");
 
   await expect.poll(() => scenario.createTaskRequests).toBe(1);
@@ -684,6 +697,7 @@ test("creates a task with responsive composer controls and canonical approval st
   await expect(tasksPage.locator('.task-message[data-message-role="user"]')).toContainText(
     "Inspect the planner changes",
   );
+
   const userAttachments = tasksPage.locator(".task-message-attachment");
   await expect(userAttachments).toHaveCount(2);
   await expect(userAttachments.nth(0).locator("img")).toHaveAttribute(
@@ -713,6 +727,7 @@ test("creates a task with responsive composer controls and canonical approval st
   await expect(
     tasksPage.locator('.task-message[data-message-role="user"] .task-user-message-content'),
   ).toHaveCSS("font-size", "14px");
+
   await expect(tasksPage).toContainText("Command approval requested");
   await expect(tasksPage).toContainText("cargo test");
   await expect(tasksPage).toContainText("Run the test suite");
@@ -720,6 +735,7 @@ test("creates a task with responsive composer controls and canonical approval st
   await expect(tasksPage.locator(".task-turn-active-state")).toHaveText(
     "Waiting for approval",
   );
+
   await test.step("keeps detail, conversation, and composer presentation stable", async () => {
     const phone = testInfo.project.name === "phone";
     const rootFontSize = await page.evaluate(() =>
@@ -786,6 +802,7 @@ test("creates a task with responsive composer controls and canonical approval st
         width: Math.round(rootFontSize * 1.25),
       }),
     );
+
     const approvalButton = await taskPresentation(
       tasksPage.locator(
         '.task-approval-card button[data-task-action="approval"][data-decision="allow"]',
@@ -806,6 +823,7 @@ test("creates a task with responsive composer controls and canonical approval st
       approvalButton.padding,
       [0, 0.625].map((value) => value * rootFontSize),
     );
+
     const userMessage = await taskPresentation(
       tasksPage.locator(
         '.task-message[data-message-role="user"] .task-user-message-content',
@@ -824,6 +842,7 @@ test("creates a task with responsive composer controls and canonical approval st
       userMessage.padding,
       [0.625, 0.875].map((value) => value * rootFontSize),
     );
+
     expect(
       await taskPresentation(
         tasksPage.locator(".task-follow-up-form .task-composer-panel"),
@@ -837,6 +856,7 @@ test("creates a task with responsive composer controls and canonical approval st
         overflow: "visible",
       }),
     );
+
     if (phone) {
       const approvalLayout = await tasksPage
         .locator(".task-approval-actions")
@@ -862,6 +882,7 @@ test("creates a task with responsive composer controls and canonical approval st
       expect(approvalLayout).toEqual({ columns: 1, contained: true });
     }
   });
+
   await stabilizeDynamicText(page);
   await captureReviewScreenshot(
     page,
@@ -882,7 +903,6 @@ test("creates a task with responsive composer controls and canonical approval st
         })),
     )
     .toEqual({ action: "approval", approvalId: "approval_1", decision: "allow" });
-
 });
 
 test("does not carry an older-history cursor into a newly created task", { tag: "@server-changes" }, async ({
@@ -1158,6 +1178,7 @@ test("keeps what was sent in place and turns Send until creation is answered", {
     "animation-name",
     "caffold-busy-spin",
   );
+
   // The notice is read out but not drawn, so nothing in the surface moves.
   const status = composer.locator(".task-composer-create-status");
   await expect(status).toHaveAttribute("role", "status");

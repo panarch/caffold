@@ -129,6 +129,7 @@ test("reuses the engine and remembers the reading position when changing Hangul 
   const { taskReview, viewer } = await openDocument(page, testInfo);
   await expect(viewer.locator("[data-hwp-page]")).toHaveCount(5);
   await readThirdPage(viewer);
+
   await viewerFile(taskReview, testInfo, "hwpx").click();
   await expect(viewer.locator("[data-hwp-page]")).toHaveCount(1);
   await expect(viewer.locator("canvas")).toBeVisible();
@@ -137,6 +138,7 @@ test("reuses the engine and remembers the reading position when changing Hangul 
   await viewerFile(taskReview, testInfo, "hwp").click();
   await expect(viewer.locator("[data-hwp-page]")).toHaveCount(5);
   await expect.poll(() => readingPlace(viewer)).toEqual({ page: 2, fraction: 0.25 });
+
   await page.setViewportSize({ width: 1024, height: 800 });
   await expect.poll(() => readingPlace(viewer)).toEqual({ page: 2, fraction: 0.25 });
   expect(requests).toEqual(["rhwp.js", "rhwp_bg.wasm"]);
@@ -151,6 +153,7 @@ test("draws a newer copy at the same reading position", { tag: "@server-changes"
   const canvas = thirdPage.locator("canvas");
   await expect(canvas).toBeVisible();
   await canvas.evaluate((element) => { element.dataset.beforeRefresh = ""; });
+
   // A different file version containing the same pages isolates refresh and
   // reading position from pagination changes.
   await copyFile(repositoryPath(fixtureRoot, "review-document.hwp"), documentPath(testInfo, "hwp"));
@@ -180,11 +183,13 @@ test("discards the file request when another Hangul document is selected", { tag
     const { taskReview, viewer } = await openDocument(page, testInfo);
     await started;
     await expect(viewer).toHaveAttribute("data-render-state", "loading");
+
     const cancelled = page.waitForEvent("requestfailed", (request) =>
       documentResponse(testInfo, "hwp")(new URL(request.url())));
     await viewerFile(taskReview, testInfo, "hwpx").click();
     await expect(viewer.locator("[data-hwp-page]")).toHaveCount(1);
     await expect(viewer.locator("canvas")).toBeVisible();
+
     resumeFirst();
     await released;
     await cancelled;
@@ -288,6 +293,7 @@ test("Zoom fits a Hangul page to the viewer or draws it at a percent of its size
   await expect.poll(async () => (await hwpLayout(viewer)).pages[2].width)
     .toBeGreaterThan(793.7 * 1.5 + 50);
   expect((await hwpLayout(viewer)).pages[2].canvasWidth).toBe(drawnAt);
+
   await page.mouse.up();
   await expect.poll(async () => {
     const { pages } = await hwpLayout(viewer);

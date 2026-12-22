@@ -18,6 +18,7 @@ test("cancelling a dangerous mode keeps the menu open and restores focus to the 
       confirmations.push(message);
       return false;
     },
+
     requestAnimationFrame(callback) {
       frames.push(callback);
     },
@@ -46,6 +47,7 @@ test("cancelling a dangerous mode keeps the menu open and restores focus to the 
     performUpdate() {},
     dispatchEvent: () => assert.fail("cancel selected a different mode"),
   });
+
   const selected = {
     mode: "approveForMe", label: "Approve for me", allowed: true, dangerous: false,
   };

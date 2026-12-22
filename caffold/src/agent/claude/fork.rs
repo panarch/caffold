@@ -68,6 +68,7 @@ impl ClaudeClient {
                 "The fork source belongs to another provider".into(),
             ));
         };
+
         let id = Uuid::now_v7().to_string();
         let options = ClaudeTurnOptions {
             model: options.model.clone(),
@@ -76,21 +77,25 @@ impl ClaudeClient {
             permission_mode: super::claude_permission_mode(options.permission_mode.as_deref())
                 .map(str::to_string),
         };
+
         let result = async {
             let session = self
                 .open_session(&id, cwd, config_dir, SessionStart::Fork(path), &options)
                 .await?;
             self.apply_settings(&session, &options).await?;
+
             // Titles are one native command argument, never additional lines.
             let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
             self.ask_quietly(&session, &format!("/rename {title}"))
                 .await?;
+
             let child = self.read_fork_source(&id, config_dir).await?;
             if child.conversation.cwd != cwd || !self.was_written_down(cwd, config_dir, &id).await {
                 return Err(AgentError::Failed(
                     "Claude did not persist the fork in its target directory".into(),
                 ));
             }
+
             let mut conversation = self.conversation_of(&session).await;
             if conversation.id != id || conversation.cwd != cwd {
                 return Err(AgentError::Failed(
@@ -106,6 +111,7 @@ impl ClaudeClient {
             })
         }
         .await;
+
         if result.is_err()
             && let Err(error) = self.erase(&id, cwd, config_dir).await
         {
@@ -142,6 +148,7 @@ fn read_source(projects: &Path, id: &str) -> Result<ForkSource, AgentError> {
             history_error(error)
         }
     })?;
+
     let file = fs::File::open(&path).map_err(history_error)?;
     let mut fingerprint = DefaultHasher::new();
     let mut cwd = None;
@@ -167,6 +174,7 @@ fn read_source(projects: &Path, id: &str) -> Result<ForkSource, AgentError> {
         title = row.custom_title.or(title);
         model = row.message.and_then(|message| message.model).or(model);
     }
+
     if !identified {
         return Err(AgentError::Failed(
             "Claude's transcript has no session identity".into(),
@@ -177,12 +185,14 @@ fn read_source(projects: &Path, id: &str) -> Result<ForkSource, AgentError> {
         .ok_or_else(|| {
             AgentError::Failed("Claude's transcript has no absolute working directory".into())
         })?;
+
     let reading = transcript::read(&path, None, 8).map_err(history_error)?;
     if reading.unreadable != 0 {
         return Err(AgentError::Failed(
             "Claude's transcript contains unreadable messages".into(),
         ));
     }
+
     let preview = reading
         .page
         .turns
@@ -200,6 +210,7 @@ fn read_source(projects: &Path, id: &str) -> Result<ForkSource, AgentError> {
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(history_error)?
         .as_millis() as u64;
+
     Ok(ForkSource {
         conversation: Conversation {
             id: id.into(),
@@ -248,13 +259,16 @@ mod tests {
         let id = Uuid::now_v7().to_string();
         let contents = transcript(&id, "/source");
         client.write_test_transcript("/source", &id, &contents);
+
         let source = client.read_fork_source(&id, None).await.unwrap();
         assert_eq!(source.conversation.cwd, "/source");
         assert_eq!(source.conversation.status, ThreadStatus::NotLoaded);
         assert_eq!(source.turns_page.as_ref().unwrap().turns.len(), 1);
         assert!(client.inner.sessions.lock().await.is_empty());
+
         client.write_test_transcript("/duplicate", &id, &contents);
         assert!(client.read_fork_source(&id, None).await.is_err());
+
         fs::remove_file(transcript::locate(root.path(), "/duplicate", &id).unwrap()).unwrap();
         client.write_test_transcript("/source", &id, "not-json\n");
         assert!(client.read_fork_source(&id, None).await.is_err());
@@ -268,6 +282,7 @@ mod tests {
         let contents = transcript(&id, "/source");
         client.write_test_transcript("/source", &id, &contents);
         let source = client.read_fork_source(&id, None).await.unwrap();
+
         let forker = client.clone();
         let child = tokio::spawn(async move {
             forker
@@ -306,6 +321,7 @@ mod tests {
                 .iter()
                 .any(|frame| frame["message"]["content"][0]["text"] == "/rename Fork of source")
         );
+
         client.write_test_transcript("/target", &child_id, &transcript(&child_id, "/target"));
         runner
             .say(
@@ -320,6 +336,7 @@ mod tests {
             fs::read_to_string(transcript::locate(root.path(), "/source", &id).unwrap()).unwrap(),
             contents
         );
+
         client.erase(&child_id, "/target", None).await.unwrap();
         assert!(client.was_written_down("/source", None, &id).await);
         assert!(!client.was_written_down("/target", None, &child_id).await);

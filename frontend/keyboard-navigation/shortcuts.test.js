@@ -31,6 +31,7 @@ test("accepts the exact help character outside repeat and composition", () => {
     metaKey: false,
     shiftKey: true,
   };
+
   assert.equal(
     matchesKeyboardNavigationKey(
       event,
@@ -75,6 +76,7 @@ test("each key combination is read from its physical key and listed in help", ()
     isComposing: false,
     ...modifiers,
   });
+
   // The Korean characters are what a Korean input source types on each key.
   for (const [event, action] of [
     [press("Backquote", { key: "₩", ctrlKey: true }), KEY_COMBINATION_ACTION.TERMINAL],
@@ -101,6 +103,7 @@ test("each key combination is read from its physical key and listed in help", ()
       );
     }
   }
+
   // A shell's own Ctrl+B stays with the shell, and a plain F is not a
   // combination.
   assert.equal(keyCombinationAction(press("KeyB", { ctrlKey: true })), "");

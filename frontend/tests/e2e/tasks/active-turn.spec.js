@@ -171,9 +171,11 @@ test("fits the state phrase to its words and ends a long one in an ellipsis", { 
   );
   await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, detail);
+
   const activeTurn = page.locator(".task-turn-active");
   const state = activeTurn.locator(".task-turn-active-state");
   await expect(state).toHaveText("Thinking");
+
   const fit = () => state.evaluate((phrase) => {
     const words = document.createRange();
     words.selectNodeContents(phrase);
@@ -237,6 +239,7 @@ test("keeps the working status in place as the new command row opens", { tag: ["
     payload: { itemId: "tool", status: "inProgress", name: "read_file" },
   });
   const detail = taskDetail(task, [prompt, tool], 1);
+
   await routeTaskList(page, [task]);
   await page.route(
     new RegExp(`/api/tasks/${taskId}(?:\\?|$)`),
@@ -253,6 +256,7 @@ test("keeps the working status in place as the new command row opens", { tag: ["
   expect(await scroller.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
   await expect(status).toBeInViewport({ ratio: 1 });
   const before = await status.boundingBox();
+
   await scroller.evaluate((element) => {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(".task-event[data-arriving-row] { animation-play-state: paused; }");
@@ -267,6 +271,7 @@ test("keeps the working status in place as the new command row opens", { tag: ["
     payload: { itemId: "next", status: "inProgress", command: "pwd" },
   });
   await emitTaskEvent(page, taskId, next, 2);
+
   const row = scroller.locator('[data-event-id="next"]');
   const sizes = await row.evaluate((node) => {
     const animation = node.getAnimations().find((effect) => effect.animationName === "conversation-row-open");
@@ -278,6 +283,7 @@ test("keeps the working status in place as the new command row opens", { tag: ["
   });
   expect(sizes.middle).toBeGreaterThan(sizes.start);
   expect(sizes.end).toBeGreaterThan(sizes.middle);
+
   await expect(state).toHaveText("Running command");
   await expect(status).toBeInViewport({ ratio: 1 });
   expect(Math.abs((await status.boundingBox()).y - before.y)).toBeLessThanOrEqual(1);
@@ -299,6 +305,7 @@ test("reserves the working row while idle and reconnecting", { tag: ["@all-viewp
   const prompt = turnEvent({ id: "prompt", type: "user_message", taskId, turnId, anchorMs: startedAtMs,
     payload: { text: "A prompt above the working row.\n".repeat(75) } });
   const initial = taskDetail(idle, [prompt], 1);
+
   await routeTaskList(page, [idle]);
   await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, initial);
@@ -306,6 +313,7 @@ test("reserves the working row while idle and reconnecting", { tag: ["@all-viewp
   await expect(slot).toHaveAttribute("inert", "");
   await expect(slot).toBeHidden();
   await page.evaluate(() => document.fonts.ready);
+
   const layout = () => slot.evaluate((status) => {
     const prompt = status.getRootNode().querySelector('[data-event-id="prompt"]');
     return {
@@ -481,6 +489,7 @@ test("preserves the active turn and its state phrase until the turn changes", { 
   );
   await expectActiveTurnIdentity(page, true);
   await expectActiveTurnAttachment(page);
+
   await expect(state).toHaveCSS("animation-name", "caffold-loading-text-sweep");
   await expect(duration).toHaveCSS("animation-name", "none");
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -784,6 +793,7 @@ async function rememberActiveTurnAttachment(page) {
     if (!list) {
       throw new Error("Active turn is missing its conversation list");
     }
+
     const records = [];
     const collect = (mutations) => {
       for (const mutation of mutations) {
@@ -798,6 +808,7 @@ async function rememberActiveTurnAttachment(page) {
         }
       }
     };
+
     const observer = new MutationObserver(collect);
     observer.observe(list, { childList: true });
     window.__activeTurnAttachment = {

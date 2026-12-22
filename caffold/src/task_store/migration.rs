@@ -334,6 +334,7 @@ fn migrate_to_v25(staged: &StagedDatabase, detected: DetectedSchemaVersion) -> R
         DetectedSchemaVersion::V19 | DetectedSchemaVersion::V20 => {}
         _ => return Err(TaskStoreError::IncompleteSchema),
     }
+
     if !matches!(
         detected,
         DetectedSchemaVersion::V21 | DetectedSchemaVersion::V22
@@ -879,6 +880,7 @@ mod tests {
             glue.execute("INSERT INTO managed_bots (bot_id, position) VALUES ('missing', 1)")
                 .is_err()
         );
+
         glue.execute("INSERT INTO managed_bots VALUES ('bot', 'conversation', 0)")
             .unwrap();
         let original = glue.execute("SELECT * FROM managed_bots").unwrap();
@@ -890,6 +892,7 @@ mod tests {
             glue.execute("SELECT * FROM managed_bots").unwrap(),
             original
         );
+
         assert!(
             glue.execute("INSERT INTO managed_bots VALUES ('other', 'conversation', 1)")
                 .is_err()
@@ -932,6 +935,7 @@ mod tests {
             ("v28", write_v28),
             ("v29", write_v29),
         ];
+
         for (name, write) in writers {
             let path = temp.path().join(format!("{name}.redb"));
             write(&path);
@@ -1036,6 +1040,7 @@ mod tests {
             (28, write_v28),
             (29, write_v29),
         ];
+
         for (version, write) in writers {
             let path = temp.path().join(format!("v{version}.redb"));
             write(&path);
@@ -1062,6 +1067,7 @@ mod tests {
             (3, &["managed_threads"]),
             (4, &["managed_threads"]),
         ];
+
         for (index, (version, table_names)) in schemas.into_iter().enumerate() {
             let directory = temp.path().join(index.to_string());
             std::fs::create_dir(&directory).unwrap();
@@ -1136,6 +1142,7 @@ mod tests {
             ("v28", write_v28, DetectedSchemaVersion::V28),
             ("v29", write_v29, DetectedSchemaVersion::V29),
         ];
+
         for (name, write, detected) in schemas {
             let temp = tempfile::tempdir().unwrap();
             let path = temp.path().join(format!("{name}.redb"));

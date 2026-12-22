@@ -106,6 +106,7 @@ export function currentPlanPresentation({
       refreshAvailable: false,
     };
   }
+
   const problems = status === "problem" ? (projection?.problems ?? []) : [];
   const issues = [
     ...problems.map((problem) => ({
@@ -189,6 +190,7 @@ export function normalizeCurrentPlanProjection(
   if (typeof response.watchPath !== "string") {
     throw localizedError(copy.currentPlanResponseHasNoWatchPath);
   }
+
   const problems: CurrentPlanProblem[] = Array.isArray(response.problems)
     ? response.problems.map((problem) => ({
         document: `${problem?.document ?? ""}`,

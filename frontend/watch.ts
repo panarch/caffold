@@ -126,6 +126,7 @@ export function createRefreshCoordinator(
       active = run();
       return active;
     },
+
     get active() {
       return Boolean(active);
     },

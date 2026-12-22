@@ -98,12 +98,14 @@ test("a history page or an older read seeds a missing detail without replacing c
   const taskB = { task: { taskId: "b" }, revision: 2 };
   assert.equal(metadata.applyDetail(taskB), true);
   assert.equal(metadata.revisionFor("b"), 2);
+
   metadata.retainFor("a");
   assert.equal(metadata.current, null);
   const oldRead = { task: { taskId: "a", title: "Older read" }, revision: 4 };
   assert.equal(metadata.applyDetail(oldRead), false);
   assert.deepEqual(metadata.current, oldRead);
   assert.equal(metadata.revisionFor("a"), 5);
+
   metadata.clear();
   assert.equal(metadata.current, null);
   assert.equal(metadata.revisionFor("a"), 5);
@@ -115,6 +117,7 @@ test("a loading reconnect keeps the readable Task while its revision starts agai
   metadata.retainFor("a");
   const loading = { taskId: "a", task: null, revision: 2 };
   assert.equal(metadata.keepsReadableOnBootstrap("a", loading), false);
+
   const readable = { task: { taskId: "a", title: "Readable" }, revision: 12 };
   metadata.applyDetail(readable);
   const current = metadata.current;
@@ -129,6 +132,7 @@ test("a loading reconnect keeps the readable Task while its revision starts agai
   assert.equal(metadata.applyDetail({ ...readable, revision: 1 }), false);
   assert.equal(metadata.applyDetail({ ...readable, revision: 3, model: "restarted" }), true);
   assert.equal(metadata.current.model, "restarted");
+
   metadata.restartRevision("a");
   assert.equal(metadata.revisionFor("a"), 0);
   assert.equal(metadata.current.model, "restarted");

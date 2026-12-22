@@ -415,6 +415,7 @@ function acceptListing(
     entries: listedFolders(event.directory),
   };
   const next = { ...state, listing, request: null, error: "" };
+
   if (purpose === PURPOSE.SHOW) {
     return {
       state:
@@ -424,6 +425,7 @@ function acceptListing(
       effects: [],
     };
   }
+
   const chosen = { ...next, path: listing.path };
   if (purpose === PURPOSE.CHOOSE) {
     return {

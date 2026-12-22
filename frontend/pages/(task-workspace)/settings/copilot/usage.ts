@@ -35,6 +35,7 @@ export function quotaRow(quota: CopilotQuota): SettingsDetailRow {
       percent: amounts.format(quota.remainingPercentage),
     }),
   ];
+
   if (quota.resetsAt) {
     const instant = new Date(quota.resetsAt);
     if (Number.isFinite(instant.getTime())) {

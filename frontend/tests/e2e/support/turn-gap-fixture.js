@@ -20,6 +20,7 @@ export function turnGapFixture({ longThirdTurn = false } = {}) {
     title: "Turn continuity fixture",
     latestTurnStatus: "completed",
   };
+
   const answer = (
     events,
     revision,
@@ -34,9 +35,11 @@ export function turnGapFixture({ longThirdTurn = false } = {}) {
     eventsRange: { from, to },
     eventsPage: { nextCursor },
   });
+
   const first = answer(turns[0], 10, 10);
   const throughSecond = answer(turns.slice(0, 2).flat(), 20, 30);
   const complete = answer(turns.flat(), 30, 210);
+
   const boundary = turns[2][4];
   const cursor = JSON.stringify({
     turns: null,
@@ -56,6 +59,7 @@ export function turnGapFixture({ longThirdTurn = false } = {}) {
   const history = answer(historicalEvents, 30, 201, {
     to: historicalEvents.at(-1).position,
   });
+
   return {
     taskId: THREAD_ID,
     turns,
@@ -94,6 +98,7 @@ export async function installTurnGapFixture(page, fixture) {
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([fixture.task]) }),
   );
+
   const reads = [];
   const historyPages = fixture.historyPages ?? {
     [fixture.latest.eventsPage.nextCursor]: fixture.history,
@@ -114,11 +119,14 @@ export async function installTurnGapFixture(page, fixture) {
     const detail = cursor ? await historyResponse(cursor) : fixture.canonical;
     await route.fulfill({ json: detail });
   });
+
   return {
     reads,
+
     setHistoryResponse(responder) {
       historyResponse = responder;
     },
+
     async emit(packets) {
       await page.evaluate(({ taskId, packets }) => {
         const source = window.__caffoldTaskSse.source(taskId);
@@ -130,11 +138,13 @@ export async function installTurnGapFixture(page, fixture) {
         }
       }, { taskId: fixture.taskId, packets });
     },
+
     async disconnect() {
       await page.evaluate((taskId) => {
         window.__caffoldTaskSse.source(taskId).emitError();
       }, fixture.taskId);
     },
+
     async failDetailChannel() {
       const previous = await page.evaluate((taskId) => {
         const source = window.__caffoldTaskSse.source(taskId);
@@ -165,6 +175,7 @@ function turnEvents(number, workItems = 0) {
     position: { anchorMs, index },
     payload: { turnId, ...payload },
   });
+
   return [
     record("turn_started", 0, { status: "inProgress" }),
     record("user_message", 1, {

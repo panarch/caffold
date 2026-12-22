@@ -22,6 +22,7 @@ retire_app() {
   esac
   [[ "${app}" != *'/../'* && "${app}" != *'/./'* ]] || fail "Unexpected path component"
   [[ ! -L "${app}" && ! -L "${parent}" && ! -L "${archive}" ]] || fail "Unsafe bundle or archive path"
+
   if [[ "${action}" == --discard && -e "${archive}" ]]; then
     # A pending app and an existing ZIP may conflict. Leave both for review.
     [[ "$2" == "${archive}" && -f "${archive}" && ! -e "${app}" ]] || fail "Check the app and ZIP together"
@@ -29,6 +30,7 @@ retire_app() {
     rm -- "${archive}"
     return
   fi
+
   [[ "$2" == "${app}" && -d "${app}" ]] || fail "Expected an app directory"
   # Caffold ships ordinary files and directories. Refuse links and devices.
   local unusual
@@ -57,6 +59,7 @@ retire_app() {
   else
     ditto -c -k --sequesterRsrc --keepParent "${app}" "${staged}"
   fi
+
   mkdir "${work}/restore"
   ditto -x -k "${staged}" "${work}/restore"
   unusual="$(find "${restored}" ! -type d ! -type f -print)"
@@ -66,6 +69,7 @@ retire_app() {
     [[ -x "${restored}/Contents/${executable}" ]] || fail "Missing executable ${executable}"
   done
   codesign --verify --deep --strict "${restored}"
+
   require_idle "${app}"
   if [[ "${staged}" != "${archive}" ]]; then
     ln "${staged}" "${archive}"
@@ -86,6 +90,7 @@ require_idle() {
   '; then
     fail "Cannot exclude a process reference to ${app}."
   fi
+
   if [[ -d "${app}" ]]; then
     references="$(lsof -nP -Fp +D "${app}" 2>&1)" || status=$?
   else

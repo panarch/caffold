@@ -43,6 +43,7 @@ function drawnInfo(snapshot, state = {}) {
   host.actions = new DrawnRef(host);
   host.copies = new DrawnRefs(host);
   const markup = templateHtml(host.render()).replace(/\s+/g, " ");
+
   const field = (name) =>
     markup.match(
       new RegExp(`data-task-info-field="${name}"[^>]*>([^<]*)<`),
@@ -50,6 +51,7 @@ function drawnInfo(snapshot, state = {}) {
   const location = markup.match(
     /class="task-detail-location-parts">(.*?)<\/span> <span class="task-detail-location-chevron"/,
   )?.[1];
+
   return {
     markup,
     field,
@@ -100,6 +102,7 @@ test("heads the popover with the Task's title and status, and shows its whole Ta
   assert.equal(drawn.field("status"), "idle");
   assert.equal(drawn.field("thread"), "62f05222-da19-4b65-ae32-fe14543574b7");
   assert.equal(drawn.field("claude-config-dir"), null);
+
   assert.match(
     drawnInfo({
       task: canonical({ claudeConfigDir: "/Users/me/.claude-work" }),
@@ -216,11 +219,13 @@ test("folds paths on popover close and dismisses Task Info dialogs when the Task
     forceArchiveDialog: { value: { reset() { archiveDismissals += 1; } } },
     actions: { value: { setPopoverOpen() {} } },
   });
+
   info.handleBeforeToggle.call(host, {
     target: host.infoPopover.value,
     newState: "open",
   });
   assert.equal(host.pathsOpen, true);
+
   info.handleBeforeToggle.call(host, {
     target: host.infoPopover.value,
     newState: "closed",
@@ -256,6 +261,7 @@ function drawnActions(snapshot, languageServers = {}) {
   host.hints = new ActionHints(host);
   host.rowIcons = new DrawnRefs(host);
   const markup = templateHtml(host.render()).replace(/\s+/g, " ");
+
   // A row's label, description, and whether it is disabled, or null when the
   // list leaves it out.
   const row = (type) => {
@@ -272,12 +278,14 @@ function drawnActions(snapshot, languageServers = {}) {
         }
       : null;
   };
+
   // What hangs under the row whose action is `type`.
   const under = (type) =>
     markup
       .split(`data-task-info-action="${type}"`)[1]
       ?.match(/^.*?<\/(?:button|label)> (?:<div class="task-detail-action-under">(.*?)<\/div>)?/)?.[1] ??
     "";
+
   return { markup, row, under };
 }
 
@@ -286,6 +294,7 @@ test("keeps Archive available through stale transport unless canonical status is
     taskId: "thread-a",
     threadStatus: { type: "active", activeFlags: [] },
   };
+
   assert.deepEqual(
     drawnActions({ task, transportState: "unavailable" }).row("archive"),
     {
@@ -294,6 +303,7 @@ test("keeps Archive available through stale transport unless canonical status is
       disabled: false,
     },
   );
+
   assert.deepEqual(
     drawnActions({
       task,
@@ -306,6 +316,7 @@ test("keeps Archive available through stale transport unless canonical status is
       disabled: true,
     },
   );
+
   const archiving = drawnActions({
     task,
     archiveState: { loading: true, error: null },
@@ -402,6 +413,7 @@ test("offers Pin or Unpin only for a Task the list has placed", () => {
     description: "Return it to its Section.",
     disabled: false,
   });
+
   assert.deepEqual(
     drawnActions({
       task,
@@ -422,6 +434,7 @@ test("offers Pin or Unpin only for a Task the list has placed", () => {
     }).row("unpin").disabled,
     true,
   );
+
   assert.match(
     drawnActions({
       task,
@@ -542,6 +555,7 @@ test("tells each language's state under the row while on, with progress and memo
     "Rust: ready · rust-analyzer · 2.8 GB",
     "TypeScript/JavaScript: sleeping",
   ]);
+
   assert.deepEqual(
     languageServersBlock({
       repository: {
@@ -585,6 +599,7 @@ test("holds the switch while a server gets ready or the switch turns, and says s
   });
   assert.equal(turningOn.description, "Starting language servers...");
   assert.deepEqual(turningOn.switch, ["turn-on-language-servers", true]);
+
   const turningOff = languageServersBlock({
     repository: { path: "repo", enabled: true, servers: [server("rust", "ready")] },
     fresh: true,
@@ -704,6 +719,7 @@ test("holds every other action while the Task archives, and says why", () => {
     },
     fresh: true,
   };
+
   const drawn = drawnActions(archiving, missingServer);
   assert.deepEqual(drawn.row("pin"), {
     label: "Pin task",
@@ -774,6 +790,7 @@ test("asks nothing of its language servers while the Task archives", () => {
     detailsButton: null,
     dispatchEvent: (event) => events.push(event),
   });
+
   actions.turnLanguageServers.call(host);
   actions.requestLanguageServerInstall.call(host);
   assert.deepEqual(turned, []);
@@ -811,6 +828,7 @@ test("asks for every missing server's install and returns focus to the details b
     detailsButton,
     dispatchEvent: (event) => events.push(event),
   });
+
   actions.requestLanguageServerInstall.call(host);
   assert.equal(events.length, 1);
   assert.equal(events[0].type, "caffold:language-server-install-intent");
@@ -859,6 +877,7 @@ test("reads the language servers of the open Task's worktree while the popover i
       preload: (path) => calls.push(["preload", path]),
     },
   });
+
   actions.setPopoverOpen.call(host, true, null);
   actions.setPopoverOpen.call(host, false, null);
   host.snapshot = taskInfoSnapshot({
@@ -876,6 +895,7 @@ test("reads the language servers of the open Task's worktree while the popover i
     canonicalTaskAvailable: false,
   });
   actions.setPopoverOpen.call(host, true, null);
+
   assert.deepEqual(calls, [
     ["show", "Users/me/repo"],
     ["hide"],
@@ -895,8 +915,10 @@ test("closes the Task details popover when its bound Action Hint session is dism
     },
   };
   const infoOwner = owner(info, { infoPopover: { value: popover } });
+
   info.handleDismiss.call(infoOwner, { target: {} });
   assert.equal(hidden, 0);
+
   info.handleDismiss.call(infoOwner, { target: popover });
   assert.equal(hidden, 1);
 });
@@ -921,6 +943,7 @@ test("tells its actions when its own popover opens and closes", () => {
       currentTarget: null,
       newState,
     });
+
   toggle({}, "open");
   toggle(popover, "open");
   toggle(popover, "closed");

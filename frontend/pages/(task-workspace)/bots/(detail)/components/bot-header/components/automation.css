@@ -1,9 +1,11 @@
 :host {
   display: flex;
 }
+
 .tool {
   color: var(--control-fg);
 }
+
 .popover.automation {
   padding-inline: 0;
   font-size: var(--task-list-font-size);
@@ -17,6 +19,7 @@
     var(--interface-space-4)
   );
 }
+
 /* The heading stays over the schedules that scroll, across the full width.
    Sticky stops inside the popover's 0.75rem padding, so it sticks that much
    higher and fills it, and scroll-padding keeps a row that Tab reaches as far
@@ -29,6 +32,7 @@
   padding-top: 0.75rem;
   background: var(--surface);
 }
+
 h3,
 h4,
 dl,
@@ -38,12 +42,14 @@ p {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
 .automation h3 {
   margin-inline: var(--interface-space-5);
   border-bottom: 1px solid var(--border);
   padding-bottom: var(--interface-space-4);
   font-size: var(--workspace-header-title-size);
 }
+
 .section,
 h4,
 .outcome {
@@ -51,16 +57,19 @@ h4,
   align-items: center;
   gap: var(--interface-space-3);
 }
+
 .section {
   justify-content: space-between;
   color: var(--muted);
   margin: var(--interface-space-4) var(--interface-space-5)
     var(--interface-space-1);
 }
+
 h4 {
   font-size: var(--task-group-font-size);
   font-weight: 600;
 }
+
 .history,
 .schedule,
 .run {
@@ -71,6 +80,7 @@ h4 {
   cursor: pointer;
   color: var(--text);
 }
+
 .history {
   display: grid;
   place-items: center;
@@ -81,6 +91,7 @@ h4 {
   margin-inline-end: calc(0rem - var(--interface-compact-hit-outset));
   border-radius: 4px;
 }
+
 .schedule {
   display: grid;
   width: 100%;
@@ -89,14 +100,17 @@ h4 {
   font-size: var(--task-list-font-size);
   line-height: var(--interface-line-height);
 }
+
 .name {
   font-weight: 600;
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
 .schedule .name {
   margin-bottom: var(--interface-space-1);
 }
+
 .condition {
   display: grid;
   grid-template-columns: minmax(0, 26%) minmax(0, 1fr);
@@ -104,23 +118,27 @@ h4 {
   font-size: var(--interface-meta-font-size);
   overflow-wrap: anywhere;
 }
+
 .condition > span,
 .day,
 .run time,
 dt {
   color: var(--muted);
 }
+
 .schedule:focus-visible,
 .history:focus-visible {
   background: var(--row-hover-bg);
   outline: none;
 }
+
 @media (hover: hover) {
   .schedule:hover,
   .history:hover {
     background: var(--row-hover-bg);
   }
 }
+
 .notice,
 caffold-loading-text {
   display: flex;
@@ -132,10 +150,12 @@ caffold-loading-text {
   color: var(--muted);
   overflow-wrap: anywhere;
 }
+
 .popover .notice,
 .popover caffold-loading-text {
   margin-inline: var(--interface-space-8);
 }
+
 .body {
   min-height: 0;
   min-width: 0;
@@ -145,6 +165,7 @@ caffold-loading-text {
   font-size: var(--interface-meta-font-size);
   line-height: var(--interface-line-height);
 }
+
 .details,
 .prompt,
 dl,
@@ -153,34 +174,42 @@ dl > div {
   min-width: 0;
   gap: var(--interface-space-4);
 }
+
 .details {
   gap: var(--interface-space-10);
   user-select: text;
   -webkit-user-select: text;
 }
+
 .details h3,
 .day {
   font-size: var(--interface-meta-font-size);
 }
+
 dl > div {
   grid-template-columns: 9rem minmax(0, 1fr);
 }
+
 .prompt-heading {
   display: flex;
   align-items: center;
   gap: var(--interface-space-5);
 }
+
 .prompt caffold-markdown-preview {
   --markdown-preview-max-width: 100%;
   overflow: visible;
   padding: 0;
 }
+
 .day {
   padding-block: var(--interface-space-10) var(--interface-space-4);
 }
+
 .day:first-child {
   padding-block-start: 0;
 }
+
 .run {
   position: relative;
   isolation: isolate;
@@ -193,9 +222,11 @@ dl > div {
   border-top: 1px solid var(--border);
   font-size: var(--task-list-font-size);
 }
+
 .run:focus-visible {
   outline: none;
 }
+
 .run:focus-visible::before {
   content: "";
   position: absolute;
@@ -205,9 +236,11 @@ dl > div {
   border-radius: 4px;
   background: var(--row-hover-bg);
 }
+
 .run .name {
   flex: 1;
 }
+
 .run time {
   font-variant-numeric: tabular-nums;
 }
@@ -274,19 +307,23 @@ dl > div {
 .run + .details {
   padding-block: var(--interface-space-4) var(--interface-space-10);
 }
+
 .outcome {
   display: inline-flex;
   gap: var(--interface-space-2);
   font-size: var(--interface-meta-font-size);
   overflow-wrap: anywhere;
 }
+
 .run .outcome {
   max-width: 32%;
 }
+
 .reason {
   margin-block-start: var(--interface-space-2);
   white-space: pre-wrap;
 }
+
 .accepted {
   color: var(--success);
 }
@@ -296,9 +333,11 @@ dl > div {
 .rejected {
   color: var(--danger-strong);
 }
+
 .end {
   height: 1px;
 }
+
 @media (max-width: 620px) {
   .body {
     padding: var(--interface-space-8);
@@ -307,10 +346,12 @@ dl > div {
       max(var(--interface-space-8), env(safe-area-inset-bottom))
     );
   }
+
   dl > div {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--interface-space-1);
   }
+
   .run {
     gap: var(--interface-space-3);
   }

@@ -111,6 +111,7 @@ class CaffoldPptxDocument extends CaffoldElement {
     )) {
       notice.textContent = translate(MEDIA_NOTICE);
     }
+
     for (const link of this.container.querySelectorAll<HTMLElement>(
       "[data-caffold-slide-target]",
     )) {
@@ -156,6 +157,7 @@ class CaffoldPptxDocument extends CaffoldElement {
     if (changed.has("zoom") || changed.has("room")) {
       this.zoomSlides();
     }
+
     if (changed.has("renderState")) {
       this.dataset.renderState = this.renderState;
       this.dispatchEvent(
@@ -191,6 +193,7 @@ class CaffoldPptxDocument extends CaffoldElement {
     if (!actionId || !root || this.renderState !== "pptx") {
       return emptyActionHintScope();
     }
+
     const targets = [];
     for (const slide of root.querySelectorAll<HTMLElement>(
       "[data-slide-index]",
@@ -218,6 +221,7 @@ class CaffoldPptxDocument extends CaffoldElement {
         );
       }
     }
+
     return {
       blocked: false,
       targets,
@@ -235,6 +239,7 @@ class CaffoldPptxDocument extends CaffoldElement {
       if (!this.isCurrent(generation)) {
         return;
       }
+
       // Media and slide contents are unpacked when a slide is drawn.
       const files = await library.parseZipLazyMedia(
         bytes,
@@ -243,6 +248,7 @@ class CaffoldPptxDocument extends CaffoldElement {
       if (!this.isCurrent(generation)) {
         return;
       }
+
       markAuthoredTooltips(files);
       const presentation = library.buildPresentation(files, {
         lazySlides: true,
@@ -252,11 +258,13 @@ class CaffoldPptxDocument extends CaffoldElement {
       if (!this.isCurrent(generation)) {
         return;
       }
+
       this.slideSize = {
         width: presentation.width,
         height: presentation.height,
       };
       this.zoomSlides();
+
       const viewer = new library.PptxViewer(container, {
         fitMode: "contain",
         // The viewer is the scrollport, so slides near it are the ones drawn.
@@ -288,11 +296,13 @@ class CaffoldPptxDocument extends CaffoldElement {
   private mountDocument() {
     const container = window.document.createElement("div");
     container.className = "pptx-viewer-slides";
+
     const authoredTooltips = new WeakSet<Element>();
     this.slideObserver = new MutationObserver(() => {
       releaseSlideChrome(container);
       withholdMedia(container);
       exposeShapeLinks(container);
+
       for (const link of container.querySelectorAll<HTMLElement>(
         `[title^="${AUTHORED_TOOLTIP_PREFIX}"]`,
       )) {
@@ -300,6 +310,7 @@ class CaffoldPptxDocument extends CaffoldElement {
         authoredTooltips.add(link);
         link.title = link.title.slice(AUTHORED_TOOLTIP_PREFIX.length);
       }
+
       for (const link of container.querySelectorAll<HTMLElement>(
         '[role="link"][title^="Go to slide "]:not([data-caffold-slide-target])',
       )) {
@@ -310,6 +321,7 @@ class CaffoldPptxDocument extends CaffoldElement {
         link.title = translate(copy.goToSlide, { slide });
       }
     });
+
     this.slideObserver.observe(container, { childList: true, subtree: true });
     this.container = container;
     return container;
@@ -388,6 +400,7 @@ function markAuthoredTooltips(files: PptxFiles) {
         !xml.includes("&#")
       )
         continue;
+
       const part = new DOMParser().parseFromString(xml, "application/xml");
       let marked = false;
       for (const link of part.querySelectorAll("[tooltip]")) {

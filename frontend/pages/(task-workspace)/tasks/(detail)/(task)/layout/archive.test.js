@@ -7,10 +7,12 @@ test("ordinary archive waits for its own response and accepts success once", () 
   assert.deepEqual(archive.snapshot, { loading: false, error: null, forceTarget: null });
   assert.equal(archive.start(""), null);
   assert.equal(archive.start("task-a", { taskId: "task-a", worktreeId: "unoffered" }), null);
+
   const request = archive.start("task-a");
   assert.deepEqual(request, { taskId: "task-a", expectedWorktreeId: null });
   assert.deepEqual(archive.snapshot, { loading: true, error: null, forceTarget: null });
   assert.equal(archive.start("task-a"), null);
+
   assert.equal(archive.succeed(request), true);
   assert.deepEqual(archive.snapshot, { loading: false, error: null, forceTarget: null });
   assert.equal(archive.succeed(request), false);
@@ -25,14 +27,17 @@ test("an offer accepts only its captured Task and worktree and keeps the diagnos
   assert.equal(archive.refuse(ordinary, dirty), "inline");
   const target = { taskId: "task-a", worktreeId: "tree-1", path: "/managed/tree-1" };
   assert.deepEqual(archive.snapshot, { loading: false, error: dirty, forceTarget: target });
+
   assert.equal(archive.start("task-b", target), null);
   assert.equal(archive.start("task-a", { taskId: "task-b", worktreeId: "tree-1" }), null);
   assert.equal(archive.start("task-a", { taskId: "task-a", worktreeId: "tree-2" }), null);
+
   const forced = archive.start("task-a", target);
   assert.deepEqual(forced, { taskId: "task-a", expectedWorktreeId: "tree-1" });
   assert.deepEqual(archive.snapshot, { loading: true, error: dirty, forceTarget: target });
   assert.equal(archive.start("task-a", target), null);
   assert.equal(archive.start("task-a"), null);
+
   assert.equal(archive.succeed(forced), true);
   assert.deepEqual(archive.snapshot, { loading: false, error: null, forceTarget: null });
 });
@@ -46,9 +51,11 @@ test("an ordinary retry clears the prior offer and only the new refusal can name
   archive.refuse(first, firstError);
   const oldTarget = archive.snapshot.forceTarget;
   assert.deepEqual(oldTarget, { taskId: "task-a", worktreeId: "tree-1", path: "" });
+
   const retry = archive.start("task-a");
   assert.deepEqual(retry, { taskId: "task-a", expectedWorktreeId: null });
   assert.deepEqual(archive.snapshot, { loading: true, error: null, forceTarget: null });
+
   const secondError = Object.assign(new Error("Replacement checkout is dirty"), {
     allowedActions: ["forceArchive"], worktreeId: "tree-2",
   });
@@ -56,6 +63,7 @@ test("an ordinary retry clears the prior offer and only the new refusal can name
   assert.equal(archive.start("task-a", oldTarget), null);
   const forced = archive.start("task-a", { taskId: "task-a", worktreeId: "tree-2" });
   assert.equal(forced.expectedWorktreeId, "tree-2");
+
   const unavailable = new Error("Checkout changed");
   assert.equal(archive.refuse(forced, unavailable), "inline");
   assert.deepEqual(archive.snapshot, { loading: false, error: unavailable, forceTarget: null });
@@ -68,12 +76,15 @@ test("routes explicit recovery actions to Task Detail and keeps an incomplete fo
   });
   assert.equal(archive.refuse(archive.start("task-a"), broken), "detail");
   assert.deepEqual(archive.snapshot, { loading: false, error: broken, forceTarget: null });
+
   const occupied = Object.assign(new Error("Archive path is occupied"), { allowedActions: [] });
   assert.equal(archive.refuse(archive.start("task-a"), occupied), "detail");
   assert.deepEqual(archive.snapshot, { loading: false, error: occupied, forceTarget: null });
+
   const incomplete = Object.assign(new Error("Missing checkout identity"), { allowedActions: ["forceArchive"] });
   assert.equal(archive.refuse(archive.start("task-a"), incomplete), "inline");
   assert.deepEqual(archive.snapshot, { loading: false, error: incomplete, forceTarget: null });
+
   archive.leave();
   assert.deepEqual(archive.snapshot, { loading: false, error: null, forceTarget: null });
 });
@@ -87,11 +98,13 @@ test("leaving retires the confirmation and any late response even when the same 
   const target = archive.snapshot.forceTarget;
   archive.leave();
   assert.equal(archive.start("task-a", target), null);
+
   const firstVisit = archive.start("task-a");
   archive.leave();
   const otherTask = archive.start("task-b");
   assert.equal(archive.refuse(firstVisit, dirty), null);
   assert.deepEqual(archive.snapshot, { loading: true, error: null, forceTarget: null });
+
   archive.leave();
   const reopened = archive.start("task-a");
   assert.equal(archive.succeed(firstVisit), false);

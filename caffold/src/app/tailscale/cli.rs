@@ -107,6 +107,7 @@ impl TailscaleRunner for ProcessTailscaleRunner {
             let mut stderr_pipe = child.stderr.take();
             let mut stdout = Vec::new();
             let mut stderr = Vec::new();
+
             let finished = timeout(TAILSCALE_COMMAND_TIMEOUT, async {
                 tokio::try_join!(
                     child.wait(),
@@ -124,6 +125,7 @@ impl TailscaleRunner for ProcessTailscaleRunner {
                     stderr: summarize_output(&String::from_utf8_lossy(&stderr)),
                 });
             };
+
             let (status, (), ()) = finished.map_err(TailscaleCommandError::Start)?;
             let stdout = String::from_utf8_lossy(&stdout).into_owned();
             if status.success() {
@@ -167,6 +169,7 @@ fn candidate_paths(search_path: Option<OsString>, home: Option<OsString>) -> Vec
         );
     let application_directories = iter::once(PathBuf::from("/Applications"))
         .chain(home.as_ref().map(|home| home.join("Applications")));
+
     let mut candidates = Vec::new();
     for candidate in command_directories
         .map(|directory| directory.join("tailscale"))
@@ -394,6 +397,7 @@ mod tests {
                 written.to_str().unwrap(),
             ],
         );
+
         // Start the command, and let the paused clock reach the timeout only
         // after its output is in the pipes.
         assert!(poll!(&mut run).is_pending());
@@ -423,6 +427,7 @@ mod tests {
                 holder.to_str().unwrap(),
             ],
         );
+
         assert!(poll!(&mut run).is_pending());
         let deadline = Instant::now() + Duration::from_secs(10);
         while !holder.exists() {

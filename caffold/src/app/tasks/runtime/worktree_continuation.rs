@@ -169,6 +169,7 @@ impl TaskRuntime {
                         "This Task already has a follow-up waiting for its worktree.".into(),
                     );
                 }
+
                 let id = Uuid::new_v4();
                 continuations.failures.remove(task);
                 continuations.pending.insert(
@@ -248,6 +249,7 @@ impl TaskRuntime {
         }) {
             continuations.origins.remove(task);
         }
+
         let Some(waiting) = continuations
             .pending
             .get_mut(task)
@@ -321,6 +323,7 @@ impl TaskRuntime {
         {
             continuations.origins.remove(task);
         }
+
         let cancel = continuations
             .pending
             .get(task)
@@ -379,6 +382,7 @@ impl TaskRuntime {
             let result = runtime
                 .start_worktree_continuation(&task, id, &worktree_id)
                 .await;
+
             let mut continuations = runtime.continuations.lock().unwrap();
             if continuations
                 .pending
@@ -430,6 +434,7 @@ impl TaskRuntime {
         let managed = active_record(&self.task_store, task)
             .await
             .map_err(|error| error.to_string())?;
+
         let worktree = {
             let store = self.task_store.clone();
             let task = task.to_owned();
@@ -444,6 +449,7 @@ impl TaskRuntime {
         let cwd = managed_prompt_cwd(Some(&worktree))
             .map_err(|error| error.to_string())?
             .expect("a verified worktree has a working directory");
+
         let agent = self
             .agent_for(&managed)
             .await
@@ -455,6 +461,7 @@ impl TaskRuntime {
                 managed.permission_mode.as_deref(),
             )
             .await;
+
         if matches!(
             self.sessions
                 .prepare_prompt(&agent.driver(), agent.generation(), task)
@@ -464,6 +471,7 @@ impl TaskRuntime {
         ) {
             return Err("Another turn is already running in this Task.".into());
         }
+
         let prompt = self
             .claim_worktree_continuation(task, id, agent.generation())
             .ok_or_else(|| {
@@ -649,6 +657,7 @@ mod tests {
             .ensure_subscribed(&client.driver(), 1, "task")
             .await
             .unwrap();
+
         let origin = runtime.observe_continuation_origin("task", 1, false);
         runtime.settle_continuation_origin("task", origin, Some("turn-active"));
         let isolation = runtime
@@ -677,6 +686,7 @@ mod tests {
             started_at_ms: None,
             completed_at_ms: None,
         };
+
         assert!(!runtime.continuation_turn_ended("task", 1, &turn));
         assert!(runtime.claim_worktree_continuation("task", id, 2).is_none());
 
@@ -744,6 +754,7 @@ mod tests {
                 worktree_id: "wt".into(),
             },
         );
+
         assert_eq!(
             runtime
                 .claim_worktree_continuation("task", id, 2)

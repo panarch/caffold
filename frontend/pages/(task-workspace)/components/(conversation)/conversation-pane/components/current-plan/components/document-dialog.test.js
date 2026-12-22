@@ -17,6 +17,7 @@ test("hands the dialog its Retry with its preview's links and scrolling", () => 
       previewPulls.actions = pull;
       return { targets: [{ id: "document-link" }] };
     },
+
     scrollSurfaceScope(pull) {
       previewPulls.scroll = pull;
       return { surfaces: [{ id: "preview" }] };
@@ -45,6 +46,7 @@ test("hands the dialog its Retry with its preview's links and scrolling", () => 
     scopeId: "current-plan-document:task/PLAN.md:preview",
     actions: { link: "link.open" },
   });
+
   assert.deepEqual(
     shown.scroll(pull).surfaces.map(({ id }) => id),
     ["preview"],
@@ -123,9 +125,11 @@ function contentStandIn({ open = false } = {}) {
   return {
     open,
     closed: [],
+
     close(...args) {
       this.closed.push(args);
     },
+
     keyboardNavigationContexts(shown) {
       return [shown];
     },

@@ -152,6 +152,7 @@ impl TaskFileLinkResolver {
         if targets.is_empty() {
             return (events.to_vec(), Vec::new());
         }
+
         let fallback_targets = targets.clone();
         let resolver = self.clone();
         let projected =
@@ -168,6 +169,7 @@ impl TaskFileLinkResolver {
                         })
                         .collect()
                 });
+
         let projected_events = project_events(events, &projected);
         let links = projected.iter().map(TaskFileLink::from).collect();
         (projected_events, links)
@@ -386,6 +388,7 @@ fn project_events(
                     .cmp(&right.0)
                     .then_with(|| right.1.start.cmp(&left.1.start))
             });
+
             for (field, range, replacement) in patches {
                 let Some(markdown) = markdown_field_mut(&mut event, field) else {
                     continue;
@@ -571,6 +574,7 @@ fn resolve_candidate(
         .logical_path_for_absolute(&candidate)
         .map_err(resolve_fs_failure)?;
     let canonical = rooted_fs.root().join(&logical);
+
     let metadata = std::fs::metadata(&canonical).map_err(resolve_io_failure)?;
     if metadata.is_dir() {
         return Err(ResolveFileLinkFailure::Directory);
@@ -901,6 +905,7 @@ mod tests {
             Some(json!({ "text": "[Owned](owned.rs:7) [Missing](missing.rs)" })),
             1,
         );
+
         let (first_events, first) = resolver
             .project("task".to_string(), std::slice::from_ref(&event))
             .await;
@@ -1209,6 +1214,7 @@ mod tests {
             resolve_target(&rooted_fs, &prepared, "report:17"),
             Ok(resolved_target("task", "task/report".to_string(), Some(17),))
         );
+
         fs::remove_file(task.join("notes#L12")).unwrap();
         assert_eq!(
             resolve_target(&rooted_fs, &prepared, "notes#L12"),

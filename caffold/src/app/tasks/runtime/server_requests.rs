@@ -7,7 +7,6 @@ use super::{ApprovalResolveError, TaskAgent, TaskRuntime};
 use crate::agent;
 use crate::agent::approval::ApprovalSource;
 use crate::agent::codex::{CodexApproval, CodexThreadClient};
-
 use crate::agent::driver::REVIEWED_PERMISSION_MODE;
 use crate::agent::{
     ApprovalDecision, ApprovalOutcome, ApprovalRequest, SessionEvent, SessionEventKind,
@@ -198,7 +197,6 @@ impl TaskRuntime {
                 return Err(ApprovalResolveError::ResolutionMismatch);
             }
             let owner = AskedBy::from(agent);
-
             if pending.asked_by != owner {
                 return Err(
                     if matches!(
@@ -217,6 +215,7 @@ impl TaskRuntime {
             pending.phase = ApprovalPhase::Replying;
             pending.clone()
         };
+
         // Once claimed, the reply belongs to the runtime even if the HTTP
         // caller disconnects. Dropping that waiter must not strand Replying.
         let runtime = self.clone();
@@ -240,6 +239,7 @@ impl TaskRuntime {
         let mut result = self
             .send_decision(&agent, &pending, decision, ApprovalSource::Human)
             .await;
+
         // Only the instance that made this claim can publish its outcome.
         let mut approvals = self.approvals.lock().await;
         if let Some(current) = approvals.get_mut(&approval_id)
@@ -436,6 +436,7 @@ impl TaskRuntime {
                 pending.asked_by,
             )
         };
+
         let store = self.task_store.clone();
         let wanted = thread_id.clone();
         let reviewed = tokio::task::spawn_blocking(move || {
@@ -448,6 +449,7 @@ impl TaskRuntime {
         .ok()?;
         let (managed, recent_prompts) = reviewed;
         let managed = managed?;
+
         let reviewed_mode = match &asked_by {
             AskedBy::Antigravity => self
                 .antigravity
@@ -463,6 +465,7 @@ impl TaskRuntime {
         if !reviewed_mode {
             return None;
         }
+
         // Where the agent is working now, asked of the agent that is asking.
         // A Task that moved into a worktree works there while the row still
         // names the checkout it was claimed from, and only a live session knows
@@ -482,6 +485,7 @@ impl TaskRuntime {
                 .flatten()
         }
         .or_else(|| managed.run_by.cwd().map(str::to_string));
+
         reviewer
             .review(
                 &thread_id,
@@ -513,6 +517,7 @@ impl TaskRuntime {
             pending.phase = ApprovalPhase::Replying;
             pending.clone()
         };
+
         let result = match self.task_agent(&pending.thread_id).await {
             Ok(agent) => {
                 self.send_decision(
@@ -525,6 +530,7 @@ impl TaskRuntime {
             }
             Err(error) => Err(ApprovalResolveError::Agent(error)),
         };
+
         let mut approvals = self.approvals.lock().await;
         let Some(current) = approvals.get_mut(approval_id) else {
             return result.is_ok();
@@ -542,6 +548,7 @@ impl TaskRuntime {
             current.phase = ApprovalPhase::Judging;
             return false;
         }
+
         approvals.remove(approval_id);
         let requested = self.events.record_local(approval_requested_event(
             &pending.thread_id,
@@ -576,6 +583,7 @@ impl TaskRuntime {
         pending.phase = ApprovalPhase::Pending;
         pending.shown = true;
         pending.reviewed = reviewed;
+
         let event = self.events.record_local(approval_requested_event(
             &pending.thread_id,
             &pending.request,
@@ -585,6 +593,7 @@ impl TaskRuntime {
         pending.position = event.event.position;
         let thread_id = pending.thread_id.clone();
         self.events.broadcast(event);
+
         if let Some(push) = &self.push {
             let queued = push.notify_action_required(&thread_id, approval_id);
             eprintln!("Web Push waiting delivery queued for {queued} active installation(s)");
@@ -664,6 +673,7 @@ impl TaskRuntime {
             self.retire_without_asking(&pending, outcome);
         }
     }
+
     pub(super) async fn withdraw_antigravity_approvals(&self, thread_id: &str) {
         let mut approvals = self.approvals.lock().await;
         approvals.retain(|_, pending| {
@@ -690,6 +700,7 @@ impl TaskRuntime {
         if pending.thread_id != thread_id || pending.asked_by != owner {
             return;
         }
+
         // A provider can announce our answer before returning its receipt. Preserve that
         // evidence if the receipt is lost, and give a confirmed local reply its provenance.
         if outcome != ApprovalOutcome::Expired {
@@ -729,6 +740,7 @@ impl TaskRuntime {
             self.end_provider_approval(owner, thread_id, &id, ApprovalOutcome::Unavailable)
                 .await;
         }
+
         for request in requests {
             self.record_pending_approval(thread_id, request, now_ms(), owner)
                 .await;
@@ -905,6 +917,7 @@ mod tests {
             json!({"threadId":"thread_1","turnId":"turn_1","itemId":"call_1","questions":[]}),
         )
         .unwrap();
+
         deliver(&runtime, &client, 1, request).await;
         assert_eq!(
             client.mock_server_responses().await,
@@ -1149,6 +1162,7 @@ mod tests {
                 )
             }
         });
+
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -1172,6 +1186,7 @@ mod tests {
             reviewer,
         )
         .await;
+
         let runtime = &state.task_runtime;
         let cwd = root.path().display().to_string();
         // Claimed from one directory, working in another: a Task that moved
@@ -1188,6 +1203,7 @@ mod tests {
         );
         managed.permission_mode = mode.map(str::to_string);
         runtime.task_store.claim(managed, now_ms()).unwrap();
+
         // The bridge alone, without taking up live conversations: taken up
         // after the one below opens, the Task would report its status as an
         // event of its own, depending only on which ran first.
@@ -1197,6 +1213,7 @@ mod tests {
             .open_conversation("claude-reviewed", &cwd, None, &ClaudeTurnOptions::default())
             .await
             .unwrap();
+
         let mut events = state.task_events.subscribe();
         runner
             .say(
@@ -1212,6 +1229,7 @@ mod tests {
                 }),
             )
             .await;
+
         let mut received = Vec::new();
         let _ = tokio::time::timeout(std::time::Duration::from_secs(2), async {
             loop {
@@ -1283,6 +1301,7 @@ mod tests {
                 AskedBy::Copilot,
             )
         };
+
         // This Task has no SDK connection. Even an affirmative judgement cannot confirm delivery.
         runtime.settle_approval(&id, &instance).await;
         assert_eq!(asked.lock().unwrap().len(), 1);
@@ -1290,6 +1309,7 @@ mod tests {
         assert_eq!(card.len(), 1);
         assert_eq!(card[0].event_type, "approval_requested");
         assert_eq!(card[0].payload.as_ref().unwrap()["approvalId"], id);
+
         let agent = runtime.task_agent(&task).await.unwrap();
         assert!(matches!(
             runtime
@@ -1299,6 +1319,7 @@ mod tests {
                 agent::AgentError::ConversationGone(_)
             ))
         ));
+
         runtime
             .restore_provider_approvals(AskedBy::Copilot, &task, vec![request])
             .await;
@@ -1337,6 +1358,7 @@ mod tests {
             AskedBy::Copilot,
         );
         drop(approvals);
+
         runtime.show_staged_approval(&id, &instance, None).await;
         let pending = {
             let mut approvals = runtime.approvals.lock().await;
@@ -1344,6 +1366,7 @@ mod tests {
             pending.phase = ApprovalPhase::Replying;
             pending.clone()
         };
+
         runtime
             .end_provider_approval(
                 AskedBy::Copilot,
@@ -1370,6 +1393,7 @@ mod tests {
             runtime.approvals.lock().await[&id].phase,
             ApprovalPhase::EndedDuringReply
         );
+
         let agent = TaskAgent::Copilot {
             driver: runtime.copilot.driver(),
         };
@@ -1404,6 +1428,7 @@ mod tests {
         );
         managed.permission_mode = Some(REVIEWED_PERMISSION_MODE.into());
         store.claim(managed, 1).unwrap();
+
         for _ in 0..2 {
             let events = TaskEvents::default();
             let runtime = test_runtime_with_store(events.clone(), store.clone())
@@ -1413,6 +1438,7 @@ mod tests {
                     "ts-test-key",
                     "Allow all.",
                 ));
+
             let mut request = command_request(id);
             request.requires_human = true;
             for _ in 0..2 {
@@ -1725,6 +1751,7 @@ mod tests {
             .open_conversation("claude-approval", &cwd, None, &ClaudeTurnOptions::default())
             .await
             .unwrap();
+
         let mut events = state.task_events.subscribe();
         runner.say("claude-approval",json!({
             "type":"control_request","request_id":"req-claude",
@@ -1740,6 +1767,7 @@ mod tests {
         })
         .await
         .unwrap();
+
         let agent = runtime.task_agent("claude-approval").await.unwrap();
         for unsupported in [ApprovalDecision::AllowForSession, ApprovalDecision::Cancel] {
             assert!(matches!(
@@ -1763,6 +1791,7 @@ mod tests {
                 .await,
             Err(ApprovalResolveError::ResolutionMismatch)
         ));
+
         runtime
             .resolve_approval(
                 &agent,
@@ -1839,6 +1868,7 @@ mod tests {
                 pending[0].payload.as_ref().unwrap()["tool"]["arguments"][0]["value"],
                 42
             );
+
             runtime
                 .resolve_approval(
                     &TaskAgent::Codex(CodexConnection {
@@ -1869,6 +1899,7 @@ mod tests {
             json!({"threadId":"thread_1","serverName":"docs","message":"Sign in","mode":"url"}),
         )
         .unwrap();
+
         deliver(&runtime, &client, 1, request).await;
         assert!(runtime.approval_events("thread_1").await.is_empty());
         let errors = client.mock_server_errors().await;
@@ -1986,6 +2017,7 @@ mod tests {
                 AskedBy::Codex { generation: 1 },
             )
         };
+
         let current = CodexThreadClient::mock(Vec::new());
         runtime.install_test_client(2, current.clone()).await;
         let allowance = Judgement {
@@ -2059,6 +2091,7 @@ mod tests {
         let event = session_events(&resolved, &old).await.pop().unwrap();
         runtime.withdraw_unanswerable_approvals(1, &event).await;
         assert_eq!(runtime.approval_events("thread_1").await.len(), 1);
+
         let reply = runtime
             .resolve_approval(
                 &TaskAgent::Codex(CodexConnection {
@@ -2081,6 +2114,7 @@ mod tests {
         let runtime = runtime_with_events(events.clone());
         let client = CodexThreadClient::mock(Vec::new());
         deliver(&runtime, &client, 1, mcp_approval_request(json!(42))).await;
+
         let (started, release) = client.mock_server_reply(Ok(())).await;
         let answering = {
             let runtime = runtime.clone();
@@ -2100,6 +2134,7 @@ mod tests {
             })
         };
         started.await.unwrap();
+
         deliver(&runtime, &client, 1, mcp_approval_request(json!(42))).await;
         assert_eq!(events.for_thread("thread_1").len(), 1);
         assert!(client.mock_server_responses().await.is_empty());
@@ -2117,6 +2152,7 @@ mod tests {
                 .await,
             Err(ApprovalResolveError::NotFound)
         ));
+
         let replacement = CodexThreadClient::mock(Vec::new());
         deliver(&runtime, &replacement, 2, mcp_approval_request(json!(42))).await;
         runtime.withdraw_codex_approvals(1).await;
@@ -2129,6 +2165,7 @@ mod tests {
                 .iter()
                 .all(|event| event.event_type != "approval_resolved")
         );
+
         runtime
             .resolve_approval(
                 &TaskAgent::Codex(CodexConnection {
@@ -2152,6 +2189,7 @@ mod tests {
         let client = CodexThreadClient::mock(Vec::new());
         deliver(&runtime, &client, 1, mcp_approval_request(json!(42))).await;
         observed.recv().await.unwrap();
+
         let (started, release) = client.mock_server_reply(Ok(())).await;
         let waiter = {
             let runtime = runtime.clone();
@@ -2171,6 +2209,7 @@ mod tests {
             })
         };
         started.await.unwrap();
+
         waiter.abort();
         assert!(waiter.await.unwrap_err().is_cancelled());
         release.send(()).unwrap();
@@ -2190,6 +2229,7 @@ mod tests {
         let runtime = runtime_with_events(events.clone());
         let client = CodexThreadClient::mock(Vec::new());
         deliver(&runtime, &client, 1, mcp_approval_request(json!(42))).await;
+
         let (started, release) = client.mock_server_reply(Ok(())).await;
         let waiter = {
             let runtime = runtime.clone();
@@ -2209,6 +2249,7 @@ mod tests {
             })
         };
         started.await.unwrap();
+
         runtime
             .withdraw_unanswerable_approvals(
                 1,
@@ -2239,6 +2280,7 @@ mod tests {
         let current = CodexThreadClient::mock(Vec::new());
         deliver(&runtime, &old, 1, mcp_approval_request(json!(41))).await;
         deliver(&runtime, &current, 2, mcp_approval_request(json!(42))).await;
+
         assert!(matches!(
             runtime
                 .resolve_approval(
@@ -2253,6 +2295,7 @@ mod tests {
                 .await,
             Err(ApprovalResolveError::NotFound)
         ));
+
         runtime.withdraw_codex_approvals(1).await;
         let pending = runtime.approval_events("thread_1").await;
         assert_eq!(pending.len(), 1);
@@ -2265,6 +2308,7 @@ mod tests {
         let runtime = runtime_with_events(events.clone());
         let client = CodexThreadClient::mock(Vec::new());
         deliver(&runtime, &client, 1, mcp_approval_request(json!(42))).await;
+
         let (started, release) = client
             .mock_server_reply(Err(CodexThreadError::Protocol("socket closed".into())))
             .await;
@@ -2286,6 +2330,7 @@ mod tests {
             })
         };
         started.await.unwrap();
+
         release.send(()).unwrap();
         assert!(matches!(
             answering.await.unwrap(),

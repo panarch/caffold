@@ -28,6 +28,7 @@ impl TaskLifecycle {
                 code: "task_workspace_read_only",
                 message,
             })?;
+
         let store = self.store.clone();
         let id = source.task_id.clone();
         let worktree = tokio::task::spawn_blocking(move || store.worktree_for_task(&id))
@@ -51,6 +52,7 @@ impl TaskLifecycle {
                     .await?;
             }
         }
+
         let created = self
             .create_task_inner(
                 target,
@@ -81,6 +83,7 @@ impl TaskLifecycle {
                 code: "task_workspace_read_only",
                 message,
             })?;
+
         source.driver.handoff_source(id).await?;
         self.terminals.close(id);
         source

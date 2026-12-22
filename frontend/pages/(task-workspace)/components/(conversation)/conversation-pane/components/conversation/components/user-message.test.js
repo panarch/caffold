@@ -169,6 +169,7 @@ test("says an agent sent it, before its Copy and time, with what to press for th
     sent,
     /<button type="button" class="task-user-message-sent-by-agent" aria-haspopup="dialog" @click="">Sent by an agent<\/button><caffold-copy-value [^>]*><\/caffold-copy-value><time>2:09 PM<\/time>$/,
   );
+
   assert.doesNotMatch(
     header(messageOwner({ time: "2:09 PM" })),
     /task-user-message-sent-by-agent/,
@@ -301,5 +302,6 @@ test("hands Scroll to the Markdown an agent's prompt draws, and has none without
     scopeId: "message:a:markdown",
     clipRoots: [owner, conversation],
   });
+
   assert.equal(messageOwner().scrollSurfaceScope({ scopeId: "message:a" }), undefined);
 });

@@ -26,6 +26,7 @@ export function eachDocumentTree(attach: (tree: DocumentTree) => () => void) {
   for (const tree of documentTrees()) {
     detachers.set(tree, attach(tree));
   }
+
   const watcher: ShadowRootWatcher = {
     added: (root) => detachers.set(root, attach(root)),
     removed: (root) => {
@@ -34,6 +35,7 @@ export function eachDocumentTree(attach: (tree: DocumentTree) => () => void) {
     },
   };
   watchers.add(watcher);
+
   return () => {
     watchers.delete(watcher);
     for (const detach of detachers.values()) {
@@ -56,6 +58,7 @@ export function containsAcrossShadowRoots(
   if (ancestor.contains(node)) {
     return true;
   }
+
   for (
     let root = node.getRootNode();
     root instanceof ShadowRoot;
@@ -65,6 +68,7 @@ export function containsAcrossShadowRoots(
       return true;
     }
   }
+
   for (
     let current: Node | null = node;
     current;

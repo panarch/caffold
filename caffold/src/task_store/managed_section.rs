@@ -230,6 +230,7 @@ where
             "the requested anchor is missing",
         ));
     }
+
     let original_ids = original
         .iter()
         .map(|section| section.section_id.as_str())
@@ -424,6 +425,7 @@ mod tests {
     fn owns_schema_and_upserts_sections() {
         let mut glue = memory();
         validate_table(&glue).unwrap();
+
         let mut section = ManagedSection {
             section_id: "section-1".to_string(),
             logical_path: "Workspace/rust/codger".to_string(),
@@ -434,6 +436,7 @@ mod tests {
         section.logical_path = "Workspace/rust/caffold".to_string();
         upsert(&mut glue, &section).unwrap();
         assert_eq!(list(&mut glue).unwrap(), vec![section]);
+
         upsert(
             &mut glue,
             &ManagedSection {
@@ -554,6 +557,7 @@ mod tests {
             last_speed: speed.map(str::to_string),
             last_provider: provider.map(str::to_string),
         };
+
         for (row, column) in [
             (partial("no-settings", None, None), "last_composer_settings"),
             (
@@ -610,6 +614,7 @@ mod tests {
             [("a", 0), ("c", 512), ("b", 1024)]
         );
         assert!(!move_before(&mut glue, "c", Some("b")).unwrap());
+
         assert!(move_before(&mut glue, "a", None).unwrap());
         assert_eq!(
             list(&mut glue)

@@ -47,6 +47,7 @@
       type="font/woff2"
       crossorigin
     />
+
     <script>
       (() => {
         let themeMode = "system";
@@ -70,6 +71,7 @@
           resolvedTheme === "dark" ? "#1b1b1b" : "#ffffff";
       })();
     </script>
+
     <link rel="stylesheet" href="/assets/styles.css" />
     <style>
       #app-startup {
@@ -163,6 +165,7 @@
         #app-startup progress:indeterminate { animation: none; }
       }
     </style>
+
     <script type="importmap">
       {
         "imports": {
@@ -201,6 +204,7 @@
         const message = document.querySelector("#startup-message");
         const count = document.querySelector("#startup-count");
         const progress = document.querySelector("#startup-progress");
+
         let messages;
         const translations = import("/assets/pages/layout.locale.js").then(({ copy }) => {
           const lang = document.documentElement.lang;
@@ -235,10 +239,12 @@
             }
             if (total) showProgress(total, read.size);
           });
+
           const stop = () => {
             observer.disconnect();
             channel.port1.close();
           };
+
           channel.port1.onmessage = ({ data }) => {
             if (!Number.isSafeInteger(data) || data <= 0) {
               stop();
@@ -249,6 +255,7 @@
             performance.setResourceTimingBufferSize?.(total + 64);
             showProgress(total, read.size);
           };
+
           try {
             observer.observe({ type: "resource", buffered: true });
             controller.postMessage({ type: "caffold:get-startup-module-count" }, [channel.port2]);
@@ -273,6 +280,7 @@
             const preset = typeof chosen === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(chosen)
               ? chosen
               : "geist-sans";
+
             let family = "system-ui, sans-serif";
             if (preset === "geist-sans") {
               family = '"Caffold Geist Sans", system-ui, sans-serif';
@@ -284,6 +292,7 @@
               document.fonts.add(face);
               family = '"Caffold startup", system-ui, sans-serif';
             }
+
             if (!(await translations) || !isLoading()) return;
             loader.style.setProperty("--startup-font", family);
             loader.dataset.fontReady = "";

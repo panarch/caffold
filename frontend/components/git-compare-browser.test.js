@@ -57,6 +57,7 @@ test("composes only the Compare tree and viewer that are shown", () => {
     link: "link.open",
   };
   const pull = { scopeId: "git:compare", actions };
+
   assert.deepEqual(browser.actionHintScope.call(owner, pull).targets, [
     treeTarget,
     viewerTarget,
@@ -117,6 +118,7 @@ test("opens each file's change the way it can be shown, and offers both only for
     globalThis.fetch = previousFetch;
     delete window.location;
   });
+
   const shown = [];
   const offered = [];
   const owner = {
@@ -135,6 +137,7 @@ test("opens each file's change the way it can be shown, and offers both only for
   await open("src/main.rs");
   await open("assets/logo.png");
   await open("assets/icon.svg");
+
   owner.refreshSelectedDiff = async () => {
     shown.push("reloaded");
   };

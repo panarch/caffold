@@ -143,6 +143,7 @@ export class VoiceRecorder {
     if (this.context) {
       throw localizedError(copy.voiceRecordingAlreadyActive);
     }
+
     this.chunks = [];
     this.sampleCount = 0;
     this.elapsedSeconds = 0;
@@ -154,6 +155,7 @@ export class VoiceRecorder {
     try {
       await context.resume();
       if (this.context !== context) return;
+
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           channelCount: 1,
@@ -168,6 +170,7 @@ export class VoiceRecorder {
         for (const track of stream.getTracks()) track.stop();
         return;
       }
+
       this.stream = stream;
       if (!context.audioWorklet) {
         throw localizedError(copy.browserDoesNotSupportAudioWorkletCapture);
@@ -178,6 +181,7 @@ export class VoiceRecorder {
       if (this.context !== context) return;
       await context.resume();
       if (this.context !== context) return;
+
       this.source = context.createMediaStreamSource(stream);
       this.capture = new AudioWorkletNode(context, "caffold-voice-capture", {
         numberOfInputs: 1,
@@ -216,6 +220,7 @@ export class VoiceRecorder {
     const chunk = value.length > remaining ? value.slice(0, remaining) : value;
     this.chunks.push(chunk);
     this.sampleCount += chunk.length;
+
     const reading = this.levelTracker.capture(chunk, nowMs);
     if (reading) {
       this.onLevel?.(reading.level);
@@ -257,6 +262,7 @@ export class VoiceRecorder {
     const sampleRate = this.context.sampleRate;
     const chunks = this.chunks;
     await this.release();
+
     const samples = joinChunks(chunks);
     if (!samples.length) {
       throw localizedError(copy.recordingDidNotContainAnyAudio);
@@ -281,6 +287,7 @@ export class VoiceRecorder {
       window.clearTimeout(this.limitTimer);
       this.limitTimer = null;
     }
+
     this.capture?.disconnect();
     this.source?.disconnect();
     this.silence?.disconnect();
@@ -359,6 +366,7 @@ export function encodePcmWav(
   view.setUint16(34, 16, true);
   writeAscii(view, 36, "data");
   view.setUint32(40, samples.length * 2, true);
+
   for (let index = 0; index < samples.length; index += 1) {
     const sample = Math.max(-1, Math.min(1, samples[index]));
     view.setInt16(

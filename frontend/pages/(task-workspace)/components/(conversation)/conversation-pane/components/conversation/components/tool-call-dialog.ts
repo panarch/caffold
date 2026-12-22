@@ -62,6 +62,7 @@ export class CaffoldToolCallDialog extends CaffoldElement {
     this.openings += 1;
     this.performUpdate();
     this.content.value?.show({ opener });
+
     // A new call starts at its top and its first column.
     const body = this.body.value;
     for (const scrollport of body
@@ -139,6 +140,7 @@ export class CaffoldToolCallDialog extends CaffoldElement {
     const result = payload.result ?? [];
     const imagePath = payload.imagePath;
     const clipRoots = () => [this.body.value];
+
     return html`<caffold-content-dialog
       ${drawn(this.content)}
       .heading=${message(copy.toolCallDetails)}

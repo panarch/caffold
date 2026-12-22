@@ -83,6 +83,7 @@ pub(super) fn spawn(
     let pty = Pty::spawn(command, cwd, size)?;
     let pid = pty.pid();
     let master = AsyncFd::with_interest(pty.file().try_clone()?, Interest::WRITABLE)?;
+
     let (wake, waker) = UnixStream::pair()?;
     wake.set_nonblocking(true)?;
     waker.set_nonblocking(true)?;
@@ -91,6 +92,7 @@ pub(super) fn spawn(
         exited: AtomicBool::new(false),
         waker,
     });
+
     let waiter = thread::Builder::new()
         .name("caffold-terminal-wait".to_string())
         .spawn({
@@ -100,6 +102,7 @@ pub(super) fn spawn(
                 signals.raise(&signals.exited);
             }
         })?;
+
     Ok((
         ShellControl {
             pid,
@@ -404,6 +407,7 @@ mod tests {
             .stderr(Stdio::inherit())
             .spawn()
             .unwrap();
+
         let deadline = Instant::now() + WAIT;
         loop {
             if let Some(status) = probe.try_wait().unwrap() {
@@ -452,6 +456,7 @@ mod tests {
                 r#"printf '[%s|%s|%s|%s|%s]' "$TERM" "$COLORTERM" "$LANG" "$LC_ALL" "$LC_CTYPE""#,
             ],
         );
+
         let inherited = |name| env::var(name).unwrap_or_default();
         let has_locale = ["LANG", "LC_ALL", "LC_CTYPE"]
             .into_iter()
@@ -480,6 +485,7 @@ mod tests {
             size(80, 24),
         )
         .unwrap();
+
         // On Linux a command can exit before its output is read, so the exit
         // can be noticed while output still waits on the PTY.
         let mut ready = [PollFd::new(reader.pty.file(), PollFlags::IN)];
@@ -488,6 +494,7 @@ mod tests {
 
         let mut buffer = [0; 64];
         let event = reader.read(&mut buffer, None);
+
         // Stopping reads what is left first; on macOS a shell cannot exit
         // while its output is unread.
         reader.signals.exited.store(false, Ordering::SeqCst);

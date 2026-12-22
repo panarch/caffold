@@ -212,6 +212,7 @@ pub(in crate::agent) fn read_settings(settings: &BTreeMap<String, Value>) -> Tur
             .map(str::to_string),
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;

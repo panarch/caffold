@@ -9,6 +9,7 @@ test("marks an unseen finish where its owner places it, blinking at its Task's o
     templateHtml(unseenCompleteMark(taskId, "task-row-meta"))
       .replace(/\s+/g, " ")
       .replaceAll(" >", ">");
+
   const delay = (taskId) =>
     Number(/--task-unseen-attention-delay: (-?\d+)ms/.exec(mark(taskId))[1]);
 
@@ -16,6 +17,7 @@ test("marks an unseen finish where its owner places it, blinking at its Task's o
     mark("thread-a"),
     /^<span class="task-row-meta task-unseen-complete" title="Completed - not viewed" aria-label="Completed - not viewed" style="--task-unseen-attention-delay: -?\d+ms"><\/span>$/,
   );
+
   assert.equal(delay("thread-a"), delay("thread-a"));
   const delays = new Set(
     ["alpha", "beta", "gamma", "delta"].map(delay),

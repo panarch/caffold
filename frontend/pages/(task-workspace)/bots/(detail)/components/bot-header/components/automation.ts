@@ -57,6 +57,7 @@ export class CaffoldBotAutomation extends CaffoldElement {
     scopedStyle(busySpin, ".spinner"),
     styles,
   ];
+
   @property({ attribute: false }) accessor botId = "";
   @property({ attribute: false }) accessor list: BotScheduleList | null = null;
   @property({ attribute: false }) accessor failed = false;
@@ -191,6 +192,7 @@ export class CaffoldBotAutomation extends CaffoldElement {
 
   protected override update(changes: PropertyValues<this>) {
     if (changes.has("botId") && changes.get("botId")) this.close();
+
     const focus = this.shadowRoot?.activeElement;
     const inside = focus && this.panel.value?.contains(focus);
     super.update(changes);
@@ -571,6 +573,7 @@ export class CaffoldBotAutomation extends CaffoldElement {
       hourCycle: "h23",
     });
     const { rows, status, expanded } = this.history;
+
     return html`
       ${!rows.length && status === "end" ? html`<div role="status">${message(copy.emptyHistory)}</div>` : nothing}
       ${repeat(

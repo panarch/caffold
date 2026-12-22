@@ -77,6 +77,7 @@ test("opens the agent's numbers above the pie in the Task details form", { tag: 
     "200,000 tokens",
   ]);
   await captureReviewScreenshot(page, testInfo, "tasks-composer-context-usage-open");
+
   const opened = await page.evaluate(([pieElement, popover]) => {
     const pie = pieElement.getBoundingClientRect();
     const box = popover.getBoundingClientRect();

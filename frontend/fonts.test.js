@@ -217,6 +217,7 @@ async function withHostFonts({ answers = {}, stored = {}, unreadable = [] }, run
       ? [["caffold:font-faces", JSON.stringify(stored)]]
       : [],
   );
+
   globalThis.window = {
     location: { origin: "http://127.0.0.1:5178" },
     dispatchEvent: (event) => {
@@ -239,6 +240,7 @@ async function withHostFonts({ answers = {}, stored = {}, unreadable = [] }, run
     constructor(family, source, descriptors) {
       Object.assign(this, { family, source, ...descriptors });
     }
+
     load() {
       return unreadable.some((url) => this.source.includes(url))
         ? Promise.reject(new DOMException("bad font", "NetworkError"))
@@ -253,6 +255,7 @@ async function withHostFonts({ answers = {}, stored = {}, unreadable = [] }, run
       ? new Response(JSON.stringify({ error: { code: "font_not_found" } }), { status: 404 })
       : new Response(JSON.stringify({ faces: answer }), { status: 200 });
   };
+
   const properties = new Map();
   const root = {
     dataset: {},

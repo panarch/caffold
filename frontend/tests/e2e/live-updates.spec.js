@@ -36,6 +36,7 @@ test(
           )
         )
         .toBe("connected");
+
       await candidate.locator("caffold-task-workspace").evaluate((workspace) => {
         const gateway = workspace.liveUpdates;
         window.__livePoolProbe = [

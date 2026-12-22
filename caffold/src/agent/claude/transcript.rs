@@ -243,7 +243,9 @@ impl Marking {
 /// One name for both ways it arrives: as a prompt when the agent is idle, as a
 /// queued command when it is working.
 const TASK_NOTIFICATION: &str = "task-notification";
+
 const HUMAN_ORIGIN: &str = "human";
+
 /// What the agent calls a message from another session, a subagent's
 /// hand-back among them.
 const PEER_ORIGIN: &str = "peer";
@@ -530,6 +532,7 @@ pub(super) fn monitor_turn_for_reply(
     let length = file.metadata()?.len();
     let window = bytes::window(&mut file, length, None, 1)?;
     let lines = window.contents.lines().collect::<Vec<_>>();
+
     let row_for = |uuid: &str| {
         let mut matches = lines
             .iter()
@@ -541,6 +544,7 @@ pub(super) fn monitor_turn_for_reply(
             && row.session_id.as_ref().and_then(TranscriptString::text) == Some(session_id))
         .then_some(row)
     };
+
     let Some(reply) = row_for(reply_id) else {
         return Ok(None);
     };
@@ -556,6 +560,7 @@ pub(super) fn monitor_turn_for_reply(
     if prompt.kind != "user" || prompt.prompt_source.as_deref() != Some("system") {
         return Ok(None);
     }
+
     let parsed = turns(&lines);
     let turn = parsed.turns.into_iter().find(|turn| {
         turn.id == prompt_id
@@ -664,6 +669,7 @@ fn turns(lines: &[&str]) -> ParsedTurns {
         let Some(anchor) = row.uuid.as_deref() else {
             continue;
         };
+
         let at_ms = row.timestamp.as_deref().and_then(super::parse_timestamp_ms);
         let opens_prompt = row.kind == "user" && row.prompt_source.is_some();
         let own_prompt_id = row
@@ -715,6 +721,7 @@ fn turns(lines: &[&str]) -> ParsedTurns {
             }
             continue;
         }
+
         let Some(message) = row.message.as_ref() else {
             continue;
         };
@@ -736,6 +743,7 @@ fn turns(lines: &[&str]) -> ParsedTurns {
             let origin = prompt_origin(&row, message);
             let said = (!matches!(origin, TurnOrigin::BackgroundTask(_)))
                 .then(|| prompt_item(anchor, prompt_content(message), at_ms));
+
             if let TurnOrigin::BackgroundTask(task) = &origin {
                 apply_background_task(&mut turns, task);
                 background_tasks.push(BackgroundTaskObservation {
@@ -758,6 +766,7 @@ fn turns(lines: &[&str]) -> ParsedTurns {
                     at_ms,
                 });
             }
+
             turns.push(Turn {
                 id: anchor.to_string(),
                 origin,
@@ -771,6 +780,7 @@ fn turns(lines: &[&str]) -> ParsedTurns {
             }
             continue;
         }
+
         if row.kind == "user" && !answers_tool_calls(message) {
             // The agent talking to itself: the caveat it writes before running
             // a command, and the command it expands. Reading one as something a
@@ -787,6 +797,7 @@ fn turns(lines: &[&str]) -> ParsedTurns {
         let Some(turn) = turns.last_mut() else {
             continue;
         };
+
         // Placed rather than appended, because a tool call is written down
         // twice — once where it started and once where it was answered — under
         // one identity, and the second is the first finishing rather than a
@@ -990,6 +1001,7 @@ fn apply_background_task(turns: &mut [Turn], task: &BackgroundTask) {
     {
         return;
     }
+
     let background = command
         .background_task
         .get_or_insert_with(BackgroundTask::default);
@@ -1074,6 +1086,7 @@ mod tests {
         std::fs::create_dir_all(known.parent().unwrap()).unwrap();
         std::fs::write(&known, "").unwrap();
         assert_eq!(resolve(projects.path(), "/moved", id).unwrap(), known);
+
         let duplicate = locate(projects.path(), "/duplicate", id).unwrap();
         std::fs::create_dir_all(duplicate.parent().unwrap()).unwrap();
         std::fs::write(&duplicate, "").unwrap();
@@ -2087,6 +2100,7 @@ mod tests {
                 "continuation differs on page {page_number} at limit {limit}"
             );
             assert_eq!(actual.page.backwards_cursor, None);
+
             let Some(next_reference) = expected.page.next_cursor else {
                 break;
             };
@@ -2313,6 +2327,7 @@ mod tests {
             .page
             .next_cursor
             .expect("there is an older turn");
+
         let third = [
             line(serde_json::json!({
                 "type": "user",

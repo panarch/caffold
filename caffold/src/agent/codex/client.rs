@@ -110,6 +110,7 @@ impl CodexClient {
         if let Ok(Some(connection)) = self.classified_connection().await {
             return Ok(connection);
         }
+
         let answers_before = self.readiness_answers().await;
         let _readiness_check = self.process.readiness_check.lock().await;
         if self.readiness_answers().await != answers_before
@@ -249,6 +250,7 @@ impl CodexClient {
             self.set_readiness(status.readiness.clone()).await;
             return status;
         }
+
         let installation = match inspect_codex_installation().await {
             Ok(installation) => installation,
             Err(readiness) => {

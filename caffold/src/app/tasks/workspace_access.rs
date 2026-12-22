@@ -66,6 +66,7 @@ impl WorkspaceAccess {
         }
         fs.logical_path_for_absolute(&path)
             .map_err(|error| error.to_string())?;
+
         let records = store
             .read(|tables| tables.managed_worktrees())
             .map_err(|error| error.to_string())?;
@@ -87,6 +88,7 @@ impl WorkspaceAccess {
         if matching.len() != 1 {
             return Err("The working directory has ambiguous managed-worktree ownership.".into());
         }
+
         let record = &matching[0];
         if record.state != ManagedWorktreeState::Ready {
             return Err(format!(
@@ -112,6 +114,7 @@ impl WorkspaceAccess {
         if repository.root != root || metadata.common_dir != common {
             return Err("The checkout no longer matches its managed-worktree identity.".into());
         }
+
         match record.task_id.as_deref() {
             Some(owner)
                 if store
@@ -186,6 +189,7 @@ mod tests {
                 external.to_str().unwrap(),
             ],
         );
+
         let fs = RootedFs::new(&root).unwrap();
         let store = TaskStore::memory().unwrap();
         store
@@ -194,6 +198,7 @@ mod tests {
                 1,
             )
             .unwrap();
+
         for path in [&ordinary, &repo, &external] {
             assert_eq!(
                 WorkspaceAccess::inspect(
@@ -208,6 +213,7 @@ mod tests {
                 }
             );
         }
+
         let external = root.join("managed/same-worktree");
         std::fs::create_dir(root.join("managed")).unwrap();
         git(
@@ -230,6 +236,7 @@ mod tests {
             ),
             WorkspaceAccess::Unavailable { .. }
         ));
+
         let record = ManagedWorktree {
             worktree_id: "same-worktree".into(),
             task_id: Some("target".into()),
@@ -268,6 +275,7 @@ mod tests {
                 owner_task_id: Some("target".into())
             }
         );
+
         let alias = root.join("alias");
         std::os::unix::fs::symlink(&external, &alias).unwrap();
         assert!(matches!(
@@ -280,6 +288,7 @@ mod tests {
             ),
             WorkspaceAccess::ReadOnly { .. }
         ));
+
         std::fs::rename(external.join(".git"), external.join("lost-git")).unwrap();
         assert!(matches!(
             WorkspaceAccess::inspect(
@@ -291,6 +300,7 @@ mod tests {
             ),
             WorkspaceAccess::Unavailable { .. }
         ));
+
         assert!(matches!(
             WorkspaceAccess::inspect(
                 &fs,

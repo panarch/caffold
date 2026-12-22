@@ -127,14 +127,18 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
   accessor resetCreditState: ResetCreditState | null = null;
   @state()
   private accessor restartReport: RuntimeRequestState | null = null;
+
   private get restartState() {
     return this.restartReport?.state ?? "idle";
   }
+
   @state()
   private accessor updateReport: RuntimeRequestState | null = null;
+
   private get updateState() {
     return this.updateReport?.state ?? "idle";
   }
+
   @state()
   private accessor updates: CodexUpdates | null = null;
   @state()
@@ -153,6 +157,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
 
   private active = false;
   private updatesOperation = 0;
+
   private readonly hints: ActionHints = new ActionHints(this, {
     clipRoots: () => [this, this.scrollport.value],
   });
@@ -245,6 +250,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
     const restartRequired = readiness?.state === "restartRequired";
     const restarting = ["restarting", "refreshing"].includes(this.restartState);
     const readinessLabel = formatCodexReadiness(snapshot);
+
     const runtimeSummary = restartRequired
       ? translate(copy.runningOlderVersion, {
           installed:
@@ -258,6 +264,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
         : translate(
             copy.caffoldEnablesExplicitRuntimeRestartOnlyWhenBackendReports,
           );
+
     const restartLabel =
       this.restartState === "refreshing"
         ? translate(copy.checking)
@@ -268,9 +275,11 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
       snapshot?.phase !== "loaded" ||
       !codexRuntimeRestartAvailable(status) ||
       runtimeBusy;
+
     const reason = readiness?.reasonCode ?? "unknown";
     const diagnostic = readiness?.diagnosticMessage ?? "";
     const loadError = snapshot?.phase === "failed" ? snapshot.error : "";
+
     return html`
       <div
         ${drawn(this.scrollport)}
@@ -448,6 +457,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
         : this.copyState === "failed"
           ? translate(copy.copyFailed)
           : translate(copy.copyCommand);
+
     return html`
       <section
         class="settings-codex-repair"
@@ -505,6 +515,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
       !runtimeBusy &&
       !busy &&
       !action.retryPending;
+
     const rows = credits?.credits ?? [];
     const unlisted = Math.max(
       0,
@@ -529,6 +540,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
                   { count: unlisted },
                 )
               : "";
+
     const retryDisabled =
       busy ||
       runtimeBusy ||
@@ -539,6 +551,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
       : failed
         ? translate(copy.unavailable)
         : formatResetCredits(status);
+
     return html`
       <section
         class="settings-codex-reset-credits"
@@ -608,6 +621,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
     const expiry = when
       ? html`<time datetime=${when.datetime}>${when.label}</time>`
       : translate(copy.notProvidedByCodex);
+
     return html`<article class="settings-codex-reset-credit"><div><h5>${
       credit.title || translate(copy.rateLimitReset)
     }</h5><p>${messageParts(copy.expiresExpiry, { expiry })}</p></div><button
@@ -640,6 +654,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
         : updating
           ? translate(copy.updating)
           : translate(copy.updateCodex);
+
     const summary = updatesText(this.updatesSummary(), checking);
     const latest = updatesText(
       report
@@ -658,11 +673,13 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
           : translate(copy.checking2),
       checking,
     );
+
     const updateDisabled =
       runtimeBusy ||
       this.snapshot?.phase !== "loaded" ||
       !codexRuntimeUpdateAvailable(status) ||
       !["available", "unknown"].includes(availability ?? "");
+
     return html`
       <section
         class="settings-codex-updates"
@@ -708,6 +725,7 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
     if (!report) {
       return translate(copy.checkingForUpdates);
     }
+
     const { installedVersion, runningVersion, latestVersion } = report;
     if (report.update === "available") {
       if (
@@ -952,6 +970,7 @@ function usageRows(snapshot: CodexStatusSnapshot | null): SettingsDetailRow[] {
       value: usageWindowValue(window),
     }),
   );
+
   const balance =
     snapshot?.phase === "failed" ? null : formatCreditBalance(status);
   if (balance !== null) {

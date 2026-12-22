@@ -27,6 +27,7 @@ test("precaches every bundled runtime asset", () => {
     return documentStylesheets.has(relative) ? [assetUrl(relative), module] : [module];
   });
   runtimeAssets.push("/assets/build-info.js");
+
   assert.equal(new Set(shellAssets).size, shellAssets.length);
   const missing = runtimeAssets.filter((asset) => !shellAssets.includes(asset));
   assert.deepEqual(missing, []);

@@ -121,6 +121,7 @@ impl TaskSessions {
                         return Err(error);
                     }
                 };
+
                 let mut state = entry.state.lock().await;
                 if !state.same_observation(generation, observation_epoch) {
                     return Err(AgentError::Failed(format!(
@@ -179,6 +180,7 @@ impl TaskSessions {
         if state.generation != generation {
             return None;
         }
+
         let active_turn_cwd = cwd
             .map(str::to_string)
             .or_else(|| state.conversation.as_ref().map(|thread| thread.cwd.clone()));
@@ -194,6 +196,7 @@ impl TaskSessions {
             state.terminal_candidate_turn_id = Some(turn.id.clone());
             state.runtime_lease = true;
         }
+
         if options.permission_mode.is_some() {
             state.permission_mode = options.permission_mode;
         }
@@ -209,6 +212,7 @@ impl TaskSessions {
             state.reasoning_effort = options.effort;
         }
         state.speed = options.speed.clone();
+
         if !already_ended {
             upsert_turn(&mut state.turns_page, turn.clone());
         }
@@ -270,12 +274,14 @@ impl TaskSessions {
         {
             return Ok(None);
         }
+
         let page = driver.read_turns(task_id, None, 8).await?;
         let turn_id = page
             .turns
             .iter()
             .find(|turn| turn.status == TurnStatus::InProgress)
             .map(|turn| turn.id.clone());
+
         let entry = self.entry(task_id).await;
         let mut state = entry.state.lock().await;
         state.active_turn_id = turn_id.clone();
@@ -286,6 +292,7 @@ impl TaskSessions {
                 .map(|thread| thread.cwd.clone())
         });
         state.terminal_candidate_turn_id = turn_id.clone();
+
         if state.generation != generation || state.revision != snapshot.revision {
             return Ok(state.active_turn_id.clone());
         }
@@ -321,6 +328,7 @@ mod tests {
                 state.model = Some("thinking-model".into());
                 state.reasoning_effort = Some("high".into());
             }
+
             sessions
                 .record_turn_started(
                     1,
@@ -359,6 +367,7 @@ mod tests {
             ),
         )]);
         let sessions = TaskSessions::default();
+
         let request = sessions.reserve_request("thread-1").await;
         let target = sessions
             .prepare_prompt(&client.driver(), 1, "thread-1")
@@ -369,6 +378,7 @@ mod tests {
             .record_prompt_accepted(1, "thread-1", "running")
             .await
             .unwrap();
+
         drop(request);
         while sessions.diagnostics().await.request_leases != 0 {
             tokio::task::yield_now().await;
@@ -389,6 +399,7 @@ mod tests {
             .prepare_prompt(&client.driver(), 1, "thread-1")
             .await
             .unwrap();
+
         sessions
             .apply_session_event(
                 1,
@@ -400,6 +411,7 @@ mod tests {
                 ),
             )
             .await;
+
         sessions
             .record_turn_started(
                 1,
@@ -436,12 +448,14 @@ mod tests {
         );
         let client = CodexThreadClient::mock(vec![pending]);
         let sessions = TaskSessions::default();
+
         let preparing = {
             let sessions = sessions.clone();
             let driver = client.driver();
             tokio::spawn(async move { sessions.resume_for_prompt(&driver, 1, "thread-1").await })
         };
         wait_for_mock_method(&client, "thread/resume").await;
+
         sessions.forget_thread("thread-1").await;
         release.send(()).unwrap();
         assert!(preparing.await.unwrap().is_err());
@@ -588,6 +602,7 @@ mod tests {
         );
         let sessions = TaskSessions::default();
         let _request = sessions.reserve_request("thread-1").await;
+
         let result = sessions
             .prepare_prompt(&client.driver(), 1, "thread-1")
             .await;
@@ -633,6 +648,7 @@ mod tests {
         );
         let sessions = TaskSessions::default();
         let driver = client.driver();
+
         let target = sessions.prepare_prompt(&driver, 1, "thread-1").await?;
         assert!(matches!(target, PromptTarget::Steer { turn_id } if turn_id == "external"));
         assert_eq!(
@@ -675,6 +691,7 @@ mod tests {
             ],
             CodexMcpBindings::memory("http://localhost/api/codex/mcp".into()),
         );
+
         let request = decode_server_request(
             json!(42),
             "item/commandExecution/requestApproval",
@@ -692,6 +709,7 @@ mod tests {
             methods(&client).await,
             ["thread/resume", "mcpServer/resource/read", "thread/read"]
         );
+
         client
             .resolve_approval("42", ApprovalDecision::Allow)
             .await?;
@@ -902,6 +920,7 @@ mod tests {
         .expect("prepare completed prompt");
 
         assert!(matches!(target, PromptTarget::Start { .. }));
+
         sessions
             .record_turn_started(
                 1,
@@ -1051,9 +1070,11 @@ mod tests {
         let driver = client.driver();
         let id = "thread-1";
         let _viewer = sessions.acquire_viewer(&driver, 1, id).await.unwrap();
+
         assert!(sessions.prepare_prompt(&driver, 1, id).await.is_err());
         let failed = sessions.snapshot(id).await.unwrap();
         assert!(failed.last_error.unwrap().contains("lost page"));
+
         let page = sessions.ensure_subscribed(&driver, 1, id).await.unwrap();
         assert!(page.last_error.is_none());
         let turns = page.turns_page.unwrap().turns;
@@ -1119,10 +1140,12 @@ mod tests {
             ),
         ]);
         let sessions = TaskSessions::default();
+
         assert!(matches!(
             sessions.prepare_prompt(&client.driver(), 1, "thread-1").await,
             Ok(PromptTarget::Start { cwd }) if cwd == "Workspace/rust/codger"
         ));
+
         let page = sessions
             .ensure_subscribed(&client.driver(), 1, "thread-1")
             .await

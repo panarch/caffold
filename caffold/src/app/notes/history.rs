@@ -13,6 +13,7 @@ pub(super) fn list_versions(store: &TaskStore, note_id: &str) -> Result<String, 
             let Some(origin) = tables.note_version_origin(note_id)? else {
                 return Ok(None);
             };
+
             let mut version = origin.content_version;
             let mut versions = Vec::new();
             for change in tables.note_change_summaries(note_id)? {
@@ -31,6 +32,7 @@ pub(super) fn list_versions(store: &TaskStore, note_id: &str) -> Result<String, 
                 });
                 version -= 1;
             }
+
             // Renames and moves also set updated_at. Only v1 has known creation metadata.
             versions.push(VersionEntry {
                 content_version: version,
@@ -58,6 +60,7 @@ pub(super) fn read_version(
             if requested < 1 || requested > note.content_version {
                 return Ok(Err(version_unavailable(note_id, requested)));
             }
+
             let mut content = note.content;
             for version in (requested..note.content_version).rev() {
                 let source = version + 1;
@@ -134,6 +137,7 @@ mod tests {
         store
             .transaction(|tables| tables.insert_note(&note("old", 12)))
             .unwrap();
+
         let baseline = json!({"contentVersion": 12, "changedAt": null, "changedByTaskId": null, "isCurrent": true});
         let listed: Value = from_str(&list_versions(&store, "old").unwrap()).unwrap();
         assert_eq!(listed, json!({"noteId":"old", "versions":[baseline]}));
@@ -189,17 +193,20 @@ mod tests {
         store
             .transaction(|tables| tables.insert_note(&note("n", 1)))
             .unwrap();
+
         let only: Value = from_str(&list_versions(&store, "n").unwrap()).unwrap();
         assert_eq!(
             only["versions"],
             json!([{"contentVersion":1,"changedAt":"1970-01-01T00:00:01.000Z","changedByTaskId":"creator","isCurrent":true}])
         );
+
         update_note_content(&store, "n", "다음", 1, "writer", 3000).unwrap();
         let before = store.read(|tables| tables.note("n")).unwrap();
         let result: Value =
             from_str(&update_note_content(&store, "n", "다음", 2, "another", 4000).unwrap())
                 .unwrap();
         assert_eq!(result["contentVersion"], 2);
+
         assert!(
             update_note_content(&store, "n", "다음", 1, "another", 5000)
                 .unwrap_err()
@@ -228,6 +235,7 @@ mod tests {
                 )?)
             })
             .unwrap();
+
         assert!(update_note_content(&store, "n", "new body", 1, "writer", 4000).is_err());
         assert_eq!(
             store.read(|tables| tables.note("n")).unwrap(),
@@ -248,6 +256,7 @@ mod tests {
         store
             .transaction(|tables| tables.insert_note(&note("n", 1)))
             .unwrap();
+
         let barrier = std::sync::Barrier::new(2);
         let write = |body| {
             barrier.wait();
@@ -258,6 +267,7 @@ mod tests {
             let right = write("right");
             (left.join().unwrap(), right)
         });
+
         assert_ne!(left.is_ok(), right.is_ok());
         let conflict = left.err().or(right.err()).unwrap();
         assert!(conflict.contains("contentVersion is now 2"));
@@ -291,6 +301,7 @@ mod tests {
                 )?)
             })
             .unwrap();
+
         assert!(
             list_versions(&store, "n")
                 .unwrap_err()
@@ -316,6 +327,7 @@ mod tests {
         update_note_content(&store, "a", "10", 9, "writer", 3000).unwrap();
         update_note_content(&store, "a", "11", 10, "writer", 4000).unwrap();
         update_note_content(&store, "b", "other", 1, "writer", 3000).unwrap();
+
         let listed: Value = from_str(&list_versions(&store, "a").unwrap()).unwrap();
         assert_eq!(
             listed["versions"]
@@ -326,6 +338,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             [11, 10, 9]
         );
+
         let interrupted = store.transaction(|tables| {
             tables.delete_note_changes("a")?;
             Err::<(), _>(TaskStoreError::InvalidRow("injected before deleting note"))
@@ -333,6 +346,7 @@ mod tests {
         assert!(interrupted.is_err());
         let original: Value = from_str(&read_version(&store, "a", 9).unwrap()).unwrap();
         assert_eq!(original["content"], "처음\r\n");
+
         delete_note(&store, "a").unwrap();
         assert!(list_versions(&store, "a").unwrap_err().contains("No Note"));
         assert!(

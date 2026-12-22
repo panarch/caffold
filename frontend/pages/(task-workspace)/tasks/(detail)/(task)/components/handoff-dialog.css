@@ -1,12 +1,14 @@
 :host {
   display: contents;
 }
+
 .error {
   margin: 0;
   color: var(--danger);
   font-size: var(--interface-meta-font-size);
   line-height: var(--interface-line-height);
 }
+
 /* The row gets the dialog's width, which decides its narrow form. */
 caffold-turn-options {
   justify-self: stretch;

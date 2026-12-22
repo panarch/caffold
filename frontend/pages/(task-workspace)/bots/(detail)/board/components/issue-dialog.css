@@ -1,6 +1,7 @@
 :host {
   display: contents;
 }
+
 .body {
   display: grid;
   align-content: start;
@@ -17,6 +18,7 @@
   overflow-wrap: anywhere;
   outline: none;
 }
+
 h3,
 h4,
 dl,
@@ -26,27 +28,33 @@ p {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
 .title,
 .prompt {
   display: flex;
   align-items: center;
   gap: var(--interface-space-5);
 }
+
 .title {
   justify-content: space-between;
 }
+
 h3 {
   font-size: var(--workspace-header-title-size);
 }
+
 h4,
 dt,
 small {
   font-size: var(--interface-meta-font-size);
   color: var(--muted);
 }
+
 small {
   display: block;
 }
+
 .membership {
   display: inline-flex;
   justify-self: start;
@@ -63,28 +71,35 @@ small {
   border-radius: 4px;
   background: transparent;
 }
+
 .membership .small {
   margin-block: calc((1lh - var(--interface-icon-size)) / 2);
 }
+
 .membership bdi {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
 button.membership {
   cursor: pointer;
 }
+
 @media (hover: hover) {
   button.membership:hover {
     background: var(--control-hover-bg);
   }
 }
+
 .membership:focus-visible {
   outline: 2px solid var(--focus-ring);
 }
+
 .locate {
   color: var(--control-fg);
   flex: none;
 }
+
 section,
 section + caffold-markdown-preview {
   border-top: 1px solid var(--border-subtle);
@@ -99,6 +114,7 @@ section + caffold-markdown-preview {
 section h4 {
   margin-bottom: var(--interface-space-4);
 }
+
 .row {
   display: flex;
   align-items: center;
@@ -114,24 +130,29 @@ section h4 {
   padding: var(--interface-space-4) var(--interface-space-3);
   cursor: pointer;
 }
+
 .row bdi {
   min-width: 0;
   overflow-wrap: anywhere;
   flex: 1;
 }
+
 .row:focus-visible {
   background: var(--control-hover-bg);
   outline: none;
 }
+
 @media (hover: hover) {
   .row:hover:not(:disabled) {
     background: var(--control-hover-bg);
   }
 }
+
 .row:disabled {
   color: var(--disabled-text);
   cursor: default;
 }
+
 .small {
   width: var(--interface-icon-size);
   height: var(--interface-icon-size);
@@ -147,17 +168,21 @@ section h4 {
 :host(:dir(rtl)) .next {
   scale: -1 1;
 }
+
 [role="alert"] {
   color: var(--danger-strong);
 }
+
 dl,
 dl div {
   display: grid;
   gap: var(--interface-space-4);
 }
+
 dl div {
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
 }
+
 /* The body scrolls the description with the rows after it, so the preview is
    no scrollport here and its row never shrinks below the Markdown. */
 caffold-markdown-preview {
@@ -167,6 +192,7 @@ caffold-markdown-preview {
   min-width: 0;
   min-height: auto;
 }
+
 .badges {
   display: flex;
   flex-wrap: wrap;
@@ -180,6 +206,7 @@ caffold-markdown-preview {
   overflow-anchor: none;
   position: relative;
 }
+
 .no-members {
   display: block;
   color: var(--muted);

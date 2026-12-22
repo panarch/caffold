@@ -76,6 +76,7 @@ export class CaffoldGithubMarkdown extends CaffoldElement {
   private actionHintLinks: LinkRecord[] = [];
   private actionHintDisclosures: DisclosureRecord[] = [];
   private scrollSurfaceRecords: ScrollRecord[] = [];
+
   private readonly body = new DrawnRef<HTMLElement>(this);
   private readonly surfaces = new ScrollSurfaces(this);
 
@@ -120,6 +121,7 @@ export class CaffoldGithubMarkdown extends CaffoldElement {
     if (!body) {
       return emptyActionHintScope();
     }
+
     const tableScrollRoots: Element[] = [];
     const targets: ActionHintTarget[] = this.actionHintLinks.flatMap(
       ({ binding, control, ordinal }) => {
@@ -151,6 +153,7 @@ export class CaffoldGithubMarkdown extends CaffoldElement {
         ];
       },
     );
+
     // GitHub content can fold parts of itself away; opening one is how its
     // links come into reach.
     for (const record of this.actionHintDisclosures) {
@@ -178,6 +181,7 @@ export class CaffoldGithubMarkdown extends CaffoldElement {
         }),
       );
     }
+
     return {
       blocked: false,
       targets,
@@ -333,6 +337,7 @@ function sanitizeAttributes(element: Element) {
       element.removeAttribute(attribute.name);
     }
   }
+
   if (element.localName === "img") {
     (element as HTMLImageElement).loading = "lazy";
   }

@@ -34,6 +34,7 @@ pub(in crate::app::tasks) async fn snapshot(
         .await
         .map_err(internal)?
         .map_err(internal)?;
+
     let mut result = Vec::with_capacity(rows.len());
     for (bot_id, row) in rows {
         let live = sessions

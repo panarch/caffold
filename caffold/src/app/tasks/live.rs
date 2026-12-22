@@ -319,6 +319,7 @@ impl TaskListLiveSource {
             &self.grok,
         )
         .await?;
+
         if let Some(connection) = &codex {
             for thread in projection.observed_threads {
                 self.sessions
@@ -329,6 +330,7 @@ impl TaskListLiveSource {
                     .await;
             }
         }
+
         Ok(task_list_event_stream(
             receivers,
             projection.snapshot,
@@ -405,6 +407,7 @@ fn task_list_event_stream(
                     (snapshot, receivers, store),
                 ));
             }
+
             let event = loop {
                 let event = tokio::select! {
                     _ = receivers.shutdown.recv() => return None,
@@ -826,6 +829,7 @@ mod tests {
             ActiveTaskRuntimeSnapshot { tasks: Vec::new() },
             TaskStore::memory().unwrap(),
         );
+
         // One more update than the list's queue holds.
         for _ in 0..=64 {
             events.refresh();
@@ -855,6 +859,7 @@ mod tests {
             ActiveTaskRuntimeSnapshot { tasks: Vec::new() },
             TaskStore::memory().unwrap(),
         );
+
         let placed = ManagedTask::new("thread-placed", RunBy::Codex, Some(1), None, None);
         events.place(
             ActiveTask::stored(&placed, false),
@@ -1059,6 +1064,7 @@ mod tests {
         assert_eq!(payload["tasks"][1]["title"], "Persisted second name");
         assert!(!snapshot.to_string().contains("unmanaged-thread"));
         assert!(!snapshot.to_string().contains("managed-but-missing"));
+
         client.mock_publish_event(agent::codex::CodexRuntimeEvent::Notification(
             agent::codex::CodexNotification::ThreadStatusChanged {
                 thread_id: first_id.to_string(),
@@ -1259,6 +1265,7 @@ mod tests {
             .acquire_viewer(&agent.driver(), agent.generation(), thread_id)
             .await
             .expect("the Claude Task is subscribed");
+
         state.task_runtime.hold_codex_readiness_for_tests().await;
         let mut events = TaskLiveSource::new(&state)
             .task_list()

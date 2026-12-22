@@ -237,6 +237,7 @@ impl TaskEvents {
             | SessionEventKind::CommandsReported { .. }
             | SessionEventKind::ApprovalAnsweredElsewhere { .. } => None,
         };
+
         if let Some(mut record) = record {
             self.generated_images.observe(&record);
             record.generated_image = None;
@@ -505,6 +506,7 @@ fn advance_cached_observation(
             TaskEventObservationSource::LocalProjection,
         ) => true,
     };
+
     if incoming_owns_projection {
         let session_revision = if existing.source == incoming_source {
             max_optional_revision(existing.session_revision, incoming_session_revision)
@@ -626,6 +628,7 @@ pub(in crate::app::tasks) fn thread_events(conversation: &Conversation) -> Vec<T
             .started_at_ms
             .or(turn.completed_at_ms)
             .unwrap_or(inferred_ms);
+
         if turn.started_at_ms.is_some() {
             events.push(turn_started_event(
                 task_id,
@@ -642,6 +645,7 @@ pub(in crate::app::tasks) fn thread_events(conversation: &Conversation) -> Vec<T
                 events.push(event);
             }
         }
+
         // A terminal outcome can survive without a timestamp. Keep its
         // position in history without presenting an inferred clock as observed.
         if turn.status != TurnStatus::InProgress {
@@ -747,6 +751,7 @@ pub(in crate::app::tasks) fn task_event_from_item(
         "itemId": item.id,
         "status": item.status,
     });
+
     let (event_type, summary, extra, generated_image) = match &item.kind {
         ItemKind::UserMessage { text, content } => {
             // A prompt Caffold sent carries the ambient browser state Caffold
@@ -922,6 +927,7 @@ pub(in crate::app::tasks) fn task_event_from_item(
             None,
         ),
     };
+
     let mut event = task_event_record(
         task_id,
         &format!("{turn_id}:{}", item.id),
@@ -1603,6 +1609,7 @@ mod tests {
 
         assert_eq!(raw.id, canonical.id);
         assert_eq!(raw.event_type, canonical.event_type);
+
         let cache = TurnEventCache::default();
         cache.record_provider_lifecycle(canonical);
         cache.record_provider_lifecycle(raw);
@@ -1631,6 +1638,7 @@ mod tests {
 
         assert_eq!(live.id, history.id);
         assert_ne!(live.id, separate.id);
+
         let cache = TurnEventCache::default();
         cache.record_provider_lifecycle(live.clone());
         cache.record_provider_lifecycle(history.clone());
@@ -1822,6 +1830,7 @@ mod tests {
             event
         })
         .collect::<Vec<_>>();
+
         let live = [
             ("turn_1:started", "turn_started", 100, None),
             (
@@ -2019,8 +2028,8 @@ mod tests {
             })),
             200,
         );
-
         live.activity_status = Some(ActivityStatus::InProgress);
+
         let observations = [provider_lifecycle_observation(live, 6)];
         let merged = {
             let projection = TurnEventCache::default();
@@ -2306,6 +2315,7 @@ mod tests {
             2,
             "a transport gap invalidates completeness, not the reports already observed"
         );
+
         let history_item = task_event_record(
             "thread_1",
             "turn_1:history-item",
@@ -3468,8 +3478,8 @@ Version 4.7"#;
             Some(json!({ "status": "completed" })),
             20,
         );
-
         completed.activity_status = Some(ActivityStatus::Completed);
+
         cache.record_provider_lifecycle(started.clone());
         cache.record_provider_lifecycle(completed.clone());
         cache.record_provider_lifecycle(task_event_record(
@@ -3587,6 +3597,7 @@ Version 4.7"#;
         )
         .expect("provider user message");
         events.publish_provider_lifecycle(provider, 4);
+
         let accepted = codex_item(
             ActivityStatus::Completed,
             json!({

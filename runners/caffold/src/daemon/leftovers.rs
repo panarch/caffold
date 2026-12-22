@@ -54,6 +54,7 @@ impl Leftovers {
                 let _ = tokio::fs::remove_file(&path).await;
                 continue;
             };
+
             let started = tokio::fs::read_to_string(&path).await.unwrap_or_default();
             closing.spawn(async move {
                 if is_the_same_process(pid, started.trim()).await {

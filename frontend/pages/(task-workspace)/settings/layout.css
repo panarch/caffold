@@ -16,6 +16,7 @@
   --settings-detail-value-size: var(--settings-text-size);
   --settings-page-action-size: var(--interface-control-hit-size);
   --settings-context-action-size: var(--interface-compact-hit-size);
+
   display: block;
   width: 100%;
   height: 100%;

@@ -219,6 +219,7 @@ impl RootedFs {
                 actual: github_repository.name_with_owner,
             });
         }
+
         let github = github_repository_info(github_repository.clone());
         let path = format!("{}#{number}", github.name_with_owner);
         let head = github::prepare_pull_head(&repository, number, expected_oid)
@@ -298,6 +299,7 @@ impl RootedFs {
         let repo_relative_path = strip_repo_root(&repository_info.root_path, &logical_file_path)
             .ok_or(FsError::PathEscapesRoot)?
             .to_string();
+
         let github = github_repository_info(capability.repository.clone());
         let pull_files = github::pull_files(&capability.repository, number).ok_or_else(|| {
             FsError::GithubCommandFailed {
@@ -313,6 +315,7 @@ impl RootedFs {
                 action: "read pull request file",
                 path: format!("{}#{number}:{repo_relative_path}", github.name_with_owner),
             })?;
+
         let message = if file.patch.is_some() {
             None
         } else {

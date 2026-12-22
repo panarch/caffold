@@ -296,6 +296,7 @@ test("lays a phone's Task header out as the title between Back and Switch task o
   const header = page.locator(".detail-layout-summary");
   const viewSwitch = header.locator("caffold-segmented-control[data-detail-view-switch]");
   await expect(viewSwitch).toBeVisible();
+
   const box = async (locator) => {
     await expect(locator).toBeVisible();
     return locator.boundingBox();
@@ -405,6 +406,7 @@ test("shows the config directory a Claude Task runs under in Task details", { ta
       value.evaluate((element) => element.scrollWidth <= element.clientWidth),
     )
     .toBe(true);
+
   // The name and Copy stand on the middle of the value's first line.
   const firstLine = await row.evaluate((line) => {
     const value = line.querySelector('[data-task-info-field="claude-config-dir"]');
@@ -497,6 +499,7 @@ test("keeps Task details one width, wrapping a long branch and long paths inside
       left: box.left + Number.parseFloat(style.paddingLeft),
       right: box.right - Number.parseFloat(style.paddingRight),
     };
+
     const lines = (node) => {
       const range = document.createRange();
       range.selectNodeContents(node);
@@ -506,6 +509,7 @@ test("keeps Task details one width, wrapping a long branch and long paths inside
           .map(({ top }) => Math.round(top)),
       ).size;
     };
+
     const location = element.querySelector(".task-detail-location");
     const chevron = location
       .querySelector(".task-detail-location-chevron")
@@ -517,6 +521,7 @@ test("keeps Task details one width, wrapping a long branch and long paths inside
     ];
     const copies = [...element.querySelectorAll(".task-detail-path caffold-copy-value")]
       .map((copy) => copy.getBoundingClientRect());
+
     // How far each icon, the chevron, and each Copy stand from the middle of
     // the first line of the words they go with.
     const firstLineMiddle = (node) => {
@@ -525,10 +530,12 @@ test("keeps Task details one width, wrapping a long branch and long paths inside
       const first = [...range.getClientRects()].find(({ width, height }) => width > 0 && height > 0);
       return first.top + first.height / 2;
     };
+
     const offFirstLine = (node, words) => {
       const rect = node.getBoundingClientRect();
       return Math.abs(rect.top + rect.height / 2 - firstLineMiddle(words));
     };
+
     const repository = location.querySelector(".task-detail-location-repository");
     const branch = location.querySelector(".task-detail-location-branch");
     return {
@@ -561,6 +568,7 @@ test("keeps Task details one width, wrapping a long branch and long paths inside
       ),
     };
   });
+
   if (testInfo.project.name === "phone") {
     // As Note details does: from the left inset, no wider than the viewport
     // less 1.5rem.
@@ -609,6 +617,7 @@ test("unfolds the paths from the location line and copies each value, folding ag
   await location.click();
   await expect(location).toHaveAttribute("aria-expanded", "true");
   await expect(paths).toBeVisible();
+
   const worktree = popover.locator('[data-task-info-path="worktree"]');
   await setPageDisplayLocale(page, "ja");
   const copyWorktree = worktree.locator(".copy-value-button");
@@ -677,6 +686,7 @@ test("aligns the browser link with Pin and Archive in Task details", { tag: ["@a
   const actions = summary.locator("caffold-task-detail-info-actions");
   const pin = actions.locator('[data-task-info-action="pin"]');
   const archive = actions.locator('[data-task-info-action="archive"]');
+
   function rowLayout(row) {
     return row.evaluate((element) => {
       const box = element.getBoundingClientRect();
@@ -757,6 +767,7 @@ test("puts each action's badge on the action's icon, clear of its label", { tag:
       };
     }, { message: name }).toEqual({ centered: true, clearOfLabel: true });
   }
+
   await setPageDisplayLocale(page, "ko");
   await expect(popover.locator('[data-task-info-action="pin"] .task-detail-action-svg')).toBeVisible();
   await expect(popover.locator('[data-task-info-action="view-browser"] .task-detail-action-svg')).toBeVisible();
@@ -795,6 +806,7 @@ test("keeps the task info leaf and popover stable across canonical sync", { tag:
   await expect(
     taskDetailsPopover.locator('[data-task-info-action="fork"]'),
   ).toBeEnabled();
+
   await page.evaluate(() => {
     window.dispatchEvent(new CustomEvent("caffold:icons-ready"));
   });
@@ -891,6 +903,7 @@ test("offers Git and GitHub from the listed Section before Task details arrive",
     worktree: null,
   };
   await installSummaryFixture(page, [repositoryTask, folderTask]);
+
   // Details arrive only when the test hands them over, whether the page waits
   // on the stream or has fallen back to reading them.
   const handedOver = new Set();
@@ -903,6 +916,7 @@ test("offers Git and GitHub from the listed Section before Task details arrive",
     }
     heldReads.push({ route, task });
   });
+
   const handOverDetails = async (task) => {
     handedOver.add(task.taskId);
     for (const read of heldReads.filter((held) => held.task === task)) {
@@ -913,6 +927,7 @@ test("offers Git and GitHub from the listed Section before Task details arrive",
       summaryDetail(task),
     );
   };
+
   const header = page.locator(".detail-layout-summary");
   const heading = header.locator("caffold-task-detail-summary .task-detail-heading > h2");
   const viewSwitch = header.locator("caffold-segmented-control[data-detail-view-switch]");
@@ -959,6 +974,7 @@ test("keeps Git menu names on one line when the language changes or an icon is m
   await git.getByRole("button", { name: "Open Git and GitHub" }).click();
   const menu = git.locator(".task-git-popover");
   await expect(menu.getByRole("button", { name: "Log", exact: true }).locator("svg")).toBeVisible();
+
   await setPageDisplayLocale(page, "ko");
   const log = menu.getByRole("button", { name: "로그", exact: true });
   await expect(log.locator("svg")).toBeVisible();
@@ -979,6 +995,7 @@ test("keeps Git menu names on one line when the language changes or an icon is m
   const japaneseLabel = japaneseLog.locator(".task-git-action-label");
   expect(await measure(japaneseLabel)).toEqual({ left: japaneseCompare.x, lines: 1 });
   await captureReviewScreenshot(page, testInfo, "git-menu-ja");
+
   await setPageDisplayLocale(page, "es");
   const spanishLog = menu.getByRole("button", { name: "Historial", exact: true });
   await expect(spanishLog.locator("svg")).toBeVisible();
@@ -1259,6 +1276,7 @@ test("the fork dialog keeps its size from opening while folders are browsed and 
   await expect(folderRow(dialog, "folder-29")).toHaveCount(1);
   const opened = await size();
   expect(opened).toEqual(waiting);
+
   // With no list toggle, the edit glyph sits as far from the box's right edge
   // as the folder glyph from its left.
   const insets = await field.evaluate((element) => {
@@ -1513,18 +1531,21 @@ test("a reopened Task confirms the current worktree even when its previous archi
       code: "task_active", message: "Finish or stop the running Task before archiving it.",
     } } });
   });
+
   await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const info = page.getByRole("button", { name: /^Task details/ });
   const actions = page.locator("caffold-task-detail-info-actions");
   const archive = actions.locator('[data-task-info-action="archive"]');
   const discard = actions.getByRole("button", { name: "Discard changes and archive", exact: true });
+
   // Keep the public intent's promise so the final confirmation follows the
   // old response being handled by Task Detail, including any resulting draw.
   const previousArchive = page.locator("caffold-task-detail").evaluate((detail) =>
     detail.archiveSelectedTask(),
   );
   await firstRequest.promise;
+
   await page.locator(`.task-row[data-task-id="${other.taskId}"]`).click();
   await emitTaskDetailBootstrap(page, summaryDetail(other));
   await page.locator(`.task-row[data-task-id="${task.taskId}"]`).click();
@@ -1557,6 +1578,7 @@ test("offers Open forked task in the fork dialog when the creation response repo
     return route.fulfill({status:409,json:{error:{code:"task_fork_created",message:"The fork was created; details are temporarily unavailable.",createdTaskId:child.taskId}}});
   });
   await page.route(`**/api/tasks/${child.taskId}`, route => route.fulfill({json:summaryDetail(child)}));
+
   await page.goto(`/tasks/${task.taskId}`);
   await emitTaskDetailBootstrap(page, summaryDetail(task));
   const dialog = await openForkDialog(page);
@@ -1569,6 +1591,7 @@ test("offers Open forked task in the fork dialog when the creation response repo
   // Fork stays in its place, dimmed, so nothing forks again.
   await expect(submit).toBeDisabled();
   await expect(submit).toHaveText("Fork task");
+
   await open.click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${child.taskId}$`));
   expect(requests).toBe(1);
@@ -1677,6 +1700,7 @@ test("Task details follow-up buttons place a small icon before the label, all at
     ".task-detail-popover .task-detail-action-under > .task-secondary-button",
   );
   await expect(actions.filter({ hasText: "Discard changes and archive" })).toBeVisible();
+
   const placements = [];
   for (const action of await actions.all()) {
     await expect(action.locator("svg")).toBeVisible();

@@ -29,6 +29,7 @@ export class CaffoldSettingsRuntime extends CaffoldElement {
     scopedStyle(actionIcon, ".settings-button-icon"),
     styles,
   ];
+
   @property() accessor agentName = "Claude";
   @property() accessor description = "";
   @property({ attribute: false }) accessor rows: SettingsDetailRow[] = [];
@@ -36,6 +37,7 @@ export class CaffoldSettingsRuntime extends CaffoldElement {
   @property({ type: Boolean }) accessor restarting = false;
   @property() accessor message = "";
   @property({ type: Boolean }) accessor failed = false;
+
   private readonly hints = new ActionHints(this);
   private readonly dialog = new DrawnRef<CaffoldSettingsRuntimeRestartDialog>(
     this,
@@ -63,13 +65,16 @@ export class CaffoldSettingsRuntime extends CaffoldElement {
         }}
       ></caffold-settings-runtime-restart-dialog>`;
   }
+
   close() {
     this.dialog.value?.close();
   }
+
   override disconnectedCallback() {
     super.disconnectedCallback();
     this.close();
   }
+
   keyboardNavigationContexts() {
     return this.dialog.value?.keyboardNavigationContexts() ?? [];
   }

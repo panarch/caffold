@@ -51,6 +51,7 @@ export class CaffoldGithubIssueTaskSource extends CaffoldElement {
 
   private repository: GitRepository | null = null;
   private refsRequestId = 0;
+
   private readonly hints = new ActionHints(this);
   private readonly baseRefSelect = new DrawnRef<HTMLSelectElement>(this);
 
@@ -69,6 +70,7 @@ export class CaffoldGithubIssueTaskSource extends CaffoldElement {
             )}
           </optgroup>`,
         );
+
     return html`
       <label class="github-issue-task-source-base">
         <span>${message(copy.baseBranch)}</span>
@@ -226,6 +228,7 @@ export class CaffoldGithubIssueTaskSource extends CaffoldElement {
     if (!rootPath || this.refsLoading || this.locked) {
       return;
     }
+
     const requestId = ++this.refsRequestId;
     this.refsLoading = true;
     this.refsError = null;

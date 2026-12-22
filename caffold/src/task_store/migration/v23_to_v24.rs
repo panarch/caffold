@@ -57,6 +57,7 @@ mod tests {
     struct StoredBox {
         name: String,
     }
+
     use gluesql::FromGlueRow;
 
     #[test]
@@ -124,8 +125,8 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
-        // The active issue decoder expects columns that v24 did not yet have.
 
+        // The active issue decoder expects columns that v24 did not yet have.
         #[derive(FromGlueRow)]
         struct Stored {
             bot_id: String,
@@ -176,6 +177,7 @@ mod tests {
             (&*b.bot_id, &*b.title, &*b.description, b.task_id.as_deref()),
             ("bot", "Second", "", None)
         );
+
         assert_eq!(
             glue.execute("SELECT * FROM bot_issue_labels; SELECT * FROM bot_issue_edges")
                 .unwrap(),

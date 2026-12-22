@@ -56,10 +56,12 @@ test("cancel and revoked confirmation have no mutation and invalidate the captur
   assert.equal(owner.openTask(), true);
   assert.match(drawn(owner), /Delete task and remaining worktree files\?/);
   assert.match(drawn(owner), /data-broken-delete-path >\/managed\/uuid</);
+
   dialog.close();
   owner.handleClose();
   assert.equal(owner.phase, "idle");
   assert.equal(owner.target, null);
+
   owner.openTask();
   const generation = owner.generation;
   owner.task = { taskId: "broken", error: { allowedActions: [] } };
@@ -75,6 +77,7 @@ test("duplicate confirm and cancel cannot interrupt deletion, and stale completi
   const gate = new Promise((resolve) => { release = resolve; });
   let requests = 0;
   globalThis.fetch = async () => { requests += 1; await gate; return { ok: true, json: async () => ({ taskId: "broken" }) }; };
+
   owner.openTask();
   const request = owner.confirm();
   await owner.confirm();
@@ -85,6 +88,7 @@ test("duplicate confirm and cancel cannot interrupt deletion, and stale completi
   assert.equal(owner.phase, "deleting");
   assert.equal(dialog.open, true);
   assert.match(drawn(owner), />Deleting…<\/button>/);
+
   owner.task = { taskId: "other", error: { allowedActions: ["deleteTask"], worktreeId: "other-uuid" } };
   release();
   await request;
@@ -95,6 +99,7 @@ test("duplicate confirm and cancel cannot interrupt deletion, and stale completi
 test("current success publishes deletion, while a partial failure requires a fresh eligible diagnosis", async () => {
   const { owner, dialog } = dialogFixture();
   globalThis.fetch = async () => ({ ok: true, json: async () => ({ taskId: "broken" }) });
+
   owner.openTask();
   await owner.confirm();
   assert.equal(dialog.open, false);
@@ -107,6 +112,7 @@ test("current success publishes deletion, while a partial failure requires a fre
         : { message: "latest diagnosis", allowedActions: eligible ? ["deleteTask"] : [], worktreeId: "uuid" };
       return { ok: false, status: 409, json: async () => ({ error }) };
     };
+
     owner.openTask();
     await owner.confirm();
     assert.equal(owner.phase, eligible ? "confirming" : "idle");

@@ -47,6 +47,7 @@ test("limits terminal command output activation to View output", { tag: "@all-vi
     recencyMs: now + 20_000,
     lastEventSummary: "Checking command output actions",
   };
+
   const event = (id, type, anchorMs, turnId, payload = {}) => ({
     id,
     taskId,
@@ -55,6 +56,7 @@ test("limits terminal command output activation to View output", { tag: "@all-vi
     payload: { taskId, turnId, ...payload },
     position: { anchorMs, index: 0 },
   });
+
   const command = (id, anchorMs, turnId, status) =>
     event(id, "command_execution", anchorMs, turnId, {
       itemId: id,
@@ -76,6 +78,7 @@ test("limits terminal command output activation to View output", { tag: "@all-vi
               }`,
             ).join("\n"),
     });
+
   const events = [
     event("completed_user", "user_message", now, completedTurnId, {
       text: "Review the completed commands.",
@@ -201,6 +204,7 @@ test("limits terminal command output activation to View output", { tag: "@all-vi
       await expect(entry.row).not.toHaveAttribute("aria-haspopup", "dialog");
       await expect(entry.row).not.toHaveAttribute("data-command-key", /.+/);
       await expect(entry.label).toHaveCSS("user-select", "text");
+
       const target = await entry.action.evaluate((action) => {
         const root = getComputedStyle(document.documentElement);
         const actionBox = action.getBoundingClientRect();
@@ -284,6 +288,7 @@ test("limits terminal command output activation to View output", { tag: "@all-vi
   await commandBody.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
+
   await closeControl.focus();
   await page.keyboard.press("s");
   const commandSelector = dialog.locator(
@@ -309,6 +314,7 @@ test("limits terminal command output activation to View output", { tag: "@all-vi
     testInfo,
     "command-output-scroll-selector",
   );
+
   const bodyBeforeOutputScroll = await commandBody.evaluate(
     (element) => element.scrollTop,
   );
@@ -392,6 +398,7 @@ test("limits terminal command output activation to View output", { tag: "@all-vi
     dialog,
     surfaces[1].completed.action,
   );
+
   // A queued close event must not steal a newer focus move after native close.
   await surfaces[1].completed.action.click();
   await expect(dialog).toHaveAttribute("open", "");
@@ -571,6 +578,7 @@ async function touchScrollFrom(page, target) {
     };
   }, scrollerHandle);
   expect(before.maxScrollTop).toBeGreaterThan(0);
+
   const delta = before.scrollTop > -before.maxScrollTop / 2 ? 48 : -48;
   const session = await page.context().newCDPSession(page);
   await session.send("Input.dispatchTouchEvent", {
@@ -593,6 +601,7 @@ async function touchScrollFrom(page, target) {
     touchPoints: [],
   });
   await session.detach();
+
   await expect
     .poll(() => scrollerHandle.evaluate((scroller) => scroller.scrollTop))
     .not.toBe(before.scrollTop);

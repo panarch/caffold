@@ -5518,6 +5518,7 @@ mod tests {
                 .windows(b"caffold-tasks-page".len())
                 .any(|window| window == b"caffold-tasks-page")
         );
+
         let tasks_runtime_state =
             get("pages/(task-workspace)/runtime-state.js").expect("tasks runtime state js");
         assert_eq!(
@@ -5553,6 +5554,7 @@ mod tests {
                 "{path} must export its Task state API"
             );
         }
+
         let tasks_markdown =
             get("pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/markdown.js")
                 .expect("tasks markdown component js");
@@ -5576,6 +5578,7 @@ mod tests {
                 .windows(b"navigator.clipboard".len())
                 .any(|window| window == b"navigator.clipboard")
         );
+
         let tasks_navigator = get("pages/(task-workspace)/tasks/components/navigator.js")
             .expect("tasks navigator component js");
         assert_eq!(
@@ -5638,6 +5641,7 @@ mod tests {
                     .any(|window| window == marker)
             );
         }
+
         for path in [
             "pages/(task-workspace)/tasks/(detail)/(task)/layout/archive.js",
             "pages/(task-workspace)/components/(conversation)/conversation-pane/conversation.js",
@@ -5668,6 +5672,7 @@ mod tests {
                 .windows(b"TaskDetailSession".len())
                 .any(|window| window == b"TaskDetailSession")
         );
+
         for (path, marker) in [
             (
                 "pages/(task-workspace)/tasks/stream.js",
@@ -5691,6 +5696,7 @@ mod tests {
                     .any(|window| window == marker)
             );
         }
+
         for (path, tag) in [
             (
                 "pages/(task-workspace)/components/(conversation)/composer.js",
@@ -5971,6 +5977,7 @@ mod tests {
             assert_eq!(asset.content_type, "text/javascript; charset=utf-8");
             assert!(asset.body.windows(tag.len()).any(|window| window == tag));
         }
+
         for (path, marker) in [
             (
                 "pages/(task-workspace)/components/(conversation)/composer/components/voice-level-meter.js",
@@ -6014,6 +6021,7 @@ mod tests {
                     .any(|window| window == marker)
             );
         }
+
         for path in [
             "/assets/components/file-viewer/preview-files.js",
             "/assets/pages/(task-workspace)/live-updates.js",
@@ -6088,6 +6096,7 @@ mod tests {
                 "service worker is missing {path}"
             );
         }
+
         for (path, prefix) in [] {
             let asset = get(path).expect("tasks component css");
             assert_eq!(asset.content_type, "text/css; charset=utf-8");
@@ -6181,6 +6190,7 @@ mod tests {
                 .windows(b"caffold-github-issue-detail-page".len())
                 .any(|window| window == b"caffold-github-issue-detail-page")
         );
+
         let github_task_start_dialog =
             get("pages/(task-workspace)/tasks/(detail)/(github)/components/task-start-dialog.js")
                 .expect("github task start dialog js");
@@ -6416,6 +6426,7 @@ mod tests {
         assert!(get("watch.test.js").is_none());
         assert!(get("pages/(task-workspace)/codex-status/model.test.js").is_none());
         assert!(get("pages/(task-workspace)/task-format.test.js").is_none());
+
         let log_layout = get("pages/(task-workspace)/tasks/(detail)/(git)/(log)/layout.js")
             .expect("git log layout js asset");
         assert_eq!(log_layout.content_type, "text/javascript; charset=utf-8");

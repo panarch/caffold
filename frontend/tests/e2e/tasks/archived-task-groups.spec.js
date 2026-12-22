@@ -10,6 +10,7 @@ test("groups removed worktrees under their recorded repository in Archived", { t
   await installBrowserDefaults(page);
   await installEventSourceMock(page);
   await mockAgentModels(page);
+
   const archivedTask = (taskId, title, repositoryPath) => ({
     taskId,
     title,
@@ -24,6 +25,7 @@ test("groups removed worktrees under their recorded repository in Archived", { t
     recencyMs: 2,
     lastCompletedMs: null,
   });
+
   await page.route(/\/api\/tasks(?:\?|$)/, (route) => route.fulfill({
     json: { sections: [], unsectioned: [] },
   }));
@@ -54,9 +56,11 @@ test("groups removed worktrees under their recorded repository in Archived", { t
   await expect(beta).toContainText("Beta archived task");
   const folder = archived.locator(".task-repository-header").filter({ hasText: "folder" });
   await expect(folder.locator(".task-repository-icon")).toBeVisible();
+
   await setPageDisplayLocale(page, "ko");
   await expect(folder.locator("button")).toHaveAccessibleName(/보관.*작업 삭제/);
   await expect(folder.locator("svg.task-repository-icon")).toBeVisible();
+
   const expected = await alpha.locator(".task-repository-header button").boundingBox();
   const remove = folder.locator("button");
   expect(await remove.boundingBox()).toMatchObject({ x: expected.x, width: expected.width, height: expected.height });

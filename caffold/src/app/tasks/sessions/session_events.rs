@@ -30,11 +30,13 @@ impl TaskSessions {
         let Some(entry) = self.existing_entry(&event.thread_id).await else {
             return SessionEventOutcome::default();
         };
+
         let (effect, revision, release, terminal, completed_answer) = {
             let mut state = entry.state.lock().await;
             if state.generation != generation {
                 return SessionEventOutcome::default();
             }
+
             let had_demand = state.has_demand();
             let (terminal, completed_answer) = match &event.kind {
                 SessionEventKind::TurnEnded { turn } => {
@@ -59,6 +61,7 @@ impl TaskSessions {
                 }
                 _ => (None, None),
             };
+
             let effect = apply_session_event_state(&mut state, &event.kind);
             let revision = if effect != SessionEventEffect::Ignored {
                 state.revision = state.revision.saturating_add(1);
@@ -70,6 +73,7 @@ impl TaskSessions {
             } else {
                 None
             };
+
             let release = if state.has_demand() {
                 Release::Kept
             } else if had_demand {
@@ -79,6 +83,7 @@ impl TaskSessions {
             };
             (effect, revision, release, terminal, completed_answer)
         };
+
         if effect != SessionEventEffect::Ignored {
             match release {
                 Release::Kept => {}
@@ -94,6 +99,7 @@ impl TaskSessions {
                 Release::IfUnused => self.unsubscribe_if_unused(&event.thread_id, &entry).await,
             }
         }
+
         SessionEventOutcome {
             accepted: effect != SessionEventEffect::Ignored
                 || matches!(
@@ -374,6 +380,7 @@ mod tests {
                 },
             },
         );
+
         let outcome = sessions
             .apply_session_event_with_outcome(1, &replacement)
             .await;
@@ -681,6 +688,7 @@ mod tests {
                 .await,
             SessionEventOutcome::default()
         );
+
         let nonterminal = sessions
             .apply_session_event_with_outcome(1, &in_progress_completion)
             .await;
@@ -773,6 +781,7 @@ mod tests {
                 .canonical_state_changed,
             "a terminal turn in the baseline cannot regress to in-progress"
         );
+
         let bootstrap_completion = session_event(
             "thread-1",
             SessionEventKind::TurnEnded {
@@ -789,6 +798,7 @@ mod tests {
             }),
             "a terminal turn in the baseline remains a replay"
         );
+
         let current_completion = session_event(
             "thread-1",
             SessionEventKind::TurnEnded {
@@ -1319,6 +1329,7 @@ mod tests {
                 first_current_transition: true,
             })
         );
+
         sessions.lapse_retention("thread-1").await;
         wait_for_unsubscribe(&client).await;
         let completed = sessions

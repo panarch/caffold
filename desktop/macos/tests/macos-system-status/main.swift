@@ -4,6 +4,7 @@ private final class MockURLProtocol: URLProtocol {
     static var handler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
 
     override class func canInit(with request: URLRequest) -> Bool { true }
+
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
@@ -148,6 +149,7 @@ private func probeAgentFixture(
         )!
         return (response, Data(json.utf8))
     }
+
     var result: AgentStatusAnswer?
     probeAgentStatus(url: url, session: session) { answer in
         result = answer
@@ -402,10 +404,12 @@ private func runTests() throws {
     else {
         throw TestFailure(description: "before any list, an unanswered request only changes the line")
     }
+
     let shown = agentSection(after: listed, showing: firstLine)
     guard case let .agents(rows) = shown, rows.map(\.provider) == agents.map(\.provider) else {
         throw TestFailure(description: "the first list must replace the line with a row per agent")
     }
+
     guard
         case let .agents(kept) = agentSection(
             after: .unanswered(.unavailable, "Server unavailable"),
@@ -427,6 +431,7 @@ private func runTests() throws {
         },
         "each row that stays must say why it has no answer"
     )
+
     guard
         case let .agents(checking) = agentSection(
             after: .unanswered(.checking, "Checking..."),

@@ -44,6 +44,7 @@ export class CaffoldTaskNew extends CaffoldElement {
   private server: ServerPaths = {};
   private transportAvailable = true;
   private taskStoreStatusSnapshot: TaskStoreStatusSnapshot | null = null;
+
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly workspace = new DrawnRef<HTMLElement>(this);
   private readonly create = new DrawnRef<CaffoldTaskCreate>(this);

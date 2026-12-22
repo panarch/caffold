@@ -73,6 +73,7 @@ test("shows only declared visible targets in frozen visual order", { tag: "@all-
       browserErrors.push(`${response.status()} ${response.url()}`);
     }
   });
+
   const tasks = actionHintTasks(48);
   await installActionHintFixture(page, tasks);
   await page.goto("/tasks");
@@ -92,6 +93,7 @@ test("shows only declared visible targets in frozen visual order", { tag: "@all-
   await expect(dialog).toBeFocused();
   expect(await dialog.evaluate((element) => element.matches(":focus-visible"))).toBe(true);
   await expect(dialog).toHaveCSS("outline-style", "none");
+
   // A badge shows focus on its own face, as it shows hover, so no edge cuts it.
   const badge = dialog.getByRole("button", { name: / — Task list actions$/ });
   await page.mouse.move(0, 0);
@@ -106,10 +108,12 @@ test("shows only declared visible targets in frozen visual order", { tag: "@all-
   const focused = await focusLook(badge);
   expect(focused).not.toEqual(resting);
   expect(hovered).toEqual(await pointerHovers(page) ? focused : resting);
+
   await dialog.evaluate((element) => element.focus());
   await expect(dialog.locator(":scope > .action-hint-instructions"))
     .toHaveCount(0);
   await expect(dialog.locator(":scope > .sr-only")).toHaveCount(3);
+
   const eligible = await visibleTaskTitles(page);
   expect(eligible.length).toBeGreaterThan(0);
   expect(eligible.length).toBeLessThan(tasks.length);
@@ -174,6 +178,7 @@ test("shows only declared visible targets in frozen visual order", { tag: "@all-
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(routeBeforeOverlayCancel);
   await expect(menu).toBeFocused();
+
   await page.keyboard.press("f");
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
@@ -233,6 +238,7 @@ test("retires newly covered Task rows on panel resize without reallocating froze
   await page.setViewportSize({ width: 933, height: 440 });
   await page.goto("/tasks");
   await expect(page.locator("caffold-active-task-row")).toHaveCount(48);
+
   const initial = await workspaceOcclusionTargets(page.locator("caffold-task-navigator"));
   expect(initial.covered.length).toBeGreaterThan(0);
   const dialog = await enterActionHints(page);
@@ -240,6 +246,7 @@ test("retires newly covered Task rows on panel resize without reallocating froze
   const frozen = await dialog.locator('button[data-action-hint-code^="T"]').evaluateAll((badges) => badges.map((badge) => ({
     label: badge.getAttribute("aria-label").replace(/^[A-Z]+ — /, ""), code: badge.dataset.actionHintCode,
   })));
+
   const panel = page.locator("caffold-task-workspace-navigation");
   await panel.evaluate((element) => { element.style.height = `${element.getBoundingClientRect().height + 80}px`; });
   const expanded = await workspaceOcclusionTargets(page.locator("caffold-task-navigator"));
@@ -251,12 +258,15 @@ test("retires newly covered Task rows on panel resize without reallocating froze
   for (const { code, label } of surviving) await expect(dialog.locator(`[data-action-hint-code="${code}"]`)).toHaveAttribute("aria-label", `${code} — ${label}`);
   await expect(dialog.getByLabel(/Open Notes$/)).toBeVisible();
   await captureReviewScreenshot(page, testInfo, "floating-hints-resize");
+
   await panel.evaluate((element) => { element.style.removeProperty("height"); });
   for (const { code } of retired) await expect(dialog.locator(`[data-action-hint-code="${code}"]`)).toHaveCount(0);
+
   await page.keyboard.press("Escape");
   await enterActionHints(page);
   for (const { label } of retired) await expect(dialog.getByLabel(new RegExp(` — ${label}$`))).toBeVisible();
   await page.keyboard.press("Escape");
+
   await page.locator(".task-list-scroll").evaluate((element) => { element.scrollTop = element.scrollHeight; });
   await enterActionHints(page);
   const last = dialog.getByLabel(/Open task: Action Hint Task 48$/);
@@ -479,6 +489,7 @@ test("activates a Task through its existing route and responsive focus owner", {
       ".task-follow-up-form textarea[name='prompt']",
     ),
   ).toBeVisible();
+
   const streamedPatch = page.locator(
     ".task-conversation [data-action-hint-conversation-patch]",
   );
@@ -501,6 +512,7 @@ test("activates a Task through its existing route and responsive focus owner", {
   await page.keyboard.press("f");
   const dialog = actionHintDialog(page);
   await expect(dialog).toBeVisible();
+
   await streamedPatch.evaluate((patch) => {
     patch.textContent = "Streamed Conversation patch B";
   });
@@ -510,6 +522,7 @@ test("activates a Task through its existing route and responsive focus owner", {
     "aria-label",
     "P — Edit follow-up prompt",
   );
+
   await page.locator(".task-list-scroll").evaluate((scroller) => {
     scroller.dispatchEvent(new Event("scroll"));
   });
@@ -542,6 +555,7 @@ test("allocates Settings navigation automatically and accepts F inside Hint mode
   ).toEqual([]);
   expect(codes.every((code) => !["N", "M", "P", "T"].includes(code[0])))
     .toBe(true);
+
   const fBadge = dialog.locator('[data-action-hint-code="F"]');
   await expect(fBadge).toBeVisible();
   await page.keyboard.press("f");
@@ -564,6 +578,7 @@ test("allocates Settings navigation automatically and accepts F inside Hint mode
     scroller.dispatchEvent(new Event("scroll"));
   });
   await expect(dialog).toBeVisible();
+
   const back = dialog.getByLabel(/Back to settings$/);
   if (testInfo.project.name === "phone") {
     await expect(back).toBeVisible();
@@ -679,6 +694,7 @@ test("does not enter while a Task route is still loading", { tag: "@server-stead
   await page.keyboard.press("a");
   await expect(page).toHaveURL(`/tasks/${tasks[0].taskId}`);
   await expect(page.getByText("Loading conversation…", { exact: true })).toBeVisible();
+
   const row = page.locator(
     `.task-row[data-task-id="${tasks[0].taskId}"]`,
   );
@@ -731,6 +747,7 @@ test("hands create M to the native model popover and P to prompt editing", { tag
     popoverHint.getByRole("button", { name: / — Codex$/ }),
     modelPopover.locator('[data-turn-options-action="browse-provider"][data-provider="codex"]'),
   )).toEqual({ atEnd: true, middle: true });
+
   await page.keyboard.press("Escape");
   await expect(popoverHint).toBeHidden();
   await expect(modelPopover).toBeHidden();
@@ -763,6 +780,7 @@ test("hands create M to the native model popover and P to prompt editing", { tag
         : option),
     } });
   });
+
   await modelButton.click();
   await expect(modelPopover).toBeVisible();
   await expect(popoverHint).toBeHidden();
@@ -773,6 +791,7 @@ test("hands create M to the native model popover and P to prompt editing", { tag
     .getByRole("button", { name: / — GPT-5\.6-Sol.*Selected$/ })
     .getAttribute("data-action-hint-code");
   expect(selectedCode).toBeTruthy();
+
   const rootBeforeRefresh = await modelPopover.elementHandle();
   const presentation = modelPopover.locator(":scope > caffold-keyboard-navigation-presentation");
   const presentationBeforeRefresh = await presentation.elementHandle();
@@ -1014,6 +1033,7 @@ test("keeps same-named models distinct by provider through native selection", { 
   await expect(options.locator('[data-turn-options-action="browse-provider"][data-provider="claude"]')).toBeFocused();
   expect(await options.evaluate((element) => element.submissionOptions()))
     .toMatchObject({ provider: "codex", model: "shared-model" });
+
   await page.keyboard.press("f");
   const claude = hint.getByRole("button", { name: / — Claude Shared$/ });
   const claudeCode = await claude.getAttribute("data-action-hint-code");
@@ -1076,6 +1096,7 @@ test("uses a mouse-open Permission context and preserves its existing confirmati
     ]);
     expect(badgeBox.x).toBeGreaterThanOrEqual(textBox.x + textBox.width);
   }
+
   let fullAccessCode = await fullAccess.getAttribute("data-action-hint-code");
   expect(fullAccessCode).toBeTruthy();
   page.once("dialog", async (dialog) => {
@@ -1252,6 +1273,7 @@ test("honors the setting, editing ownership, and composition-safe Latin fallback
       data: "ㅎ",
     }));
   });
+
   await page.keyboard.press("Escape");
   const detail = page.locator(".tasks-detail-pane");
   await expect(detail).toBeFocused();
@@ -1275,6 +1297,7 @@ test("honors the setting, editing ownership, and composition-safe Latin fallback
   });
   expect(ignoredKeys).toEqual({ ctrl: false, repeat: false });
   await expect(actionHintDialog(page)).toBeHidden();
+
   await detail.evaluate((region) => {
     region.dispatchEvent(new KeyboardEvent("keydown", {
       bubbles: true,
@@ -1286,6 +1309,7 @@ test("honors the setting, editing ownership, and composition-safe Latin fallback
   });
   const dialog = actionHintDialog(page);
   await expect(dialog).toBeVisible();
+
   await dialog.evaluate((element) => {
     element.dispatchEvent(new CompositionEvent("compositionstart", {
       bubbles: true,
@@ -1406,6 +1430,7 @@ test("retires only a changed Conversation owner while preserving codes and the r
   await page.goto(`/tasks/${task.taskId}`);
   const conversation = page.locator("caffold-conversation");
   await expect(conversation).toBeVisible();
+
   await conversation.evaluate((element, { imageUrl, taskId }) => {
     const now = 1_780_000_100_000;
     const events = Array.from({ length: 17 }, (_, index) => ({
@@ -1456,6 +1481,7 @@ test("retires only a changed Conversation owner while preserving codes and the r
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAF/gL+X3PxWQAAAABJRU5ErkJggg==",
     taskId: task.taskId,
   });
+
   const scroller = conversation.locator(".task-conversation-scroll");
   await expect.poll(() => scroller.evaluate(
     (element) => element.scrollHeight > element.clientHeight + 1,
@@ -1474,6 +1500,7 @@ test("retires only a changed Conversation owner while preserving codes and the r
       button.style.maxHeight = "24px";
     });
   }
+
   const anchor = await scroller.evaluate((element) => {
     const event = element.querySelector(
       '.task-event[data-event-id="conversation_hint_reading_anchor"]',
@@ -1993,6 +2020,7 @@ async function installActionHintFixture(
     autoOpen: true,
     bootstrapFunctionKey: "__actionHintTaskDetailBootstrap",
   });
+
   await mockAgentModels(page);
   await page.route(/\/api\/agent\/permissions(?:\?|$)/, (route) =>
     route.fulfill({ json: TASK_PERMISSION_FIXTURE })
@@ -2055,6 +2083,7 @@ async function visibleTaskTitles(page) {
       ...(element.matches(selector) ? [element] : []),
       ...(element.shadowRoot ? deepAll(element.shadowRoot, selector) : []),
     ]);
+
     const scroll = navigator.shadowRoot.querySelector(".task-list-scroll");
     const navigatorRect = navigator.getBoundingClientRect();
     const scrollRect = scroll.getBoundingClientRect();
@@ -2069,6 +2098,7 @@ async function visibleTaskTitles(page) {
         (window.visualViewport?.offsetTop ?? 0) +
         (window.visualViewport?.height ?? document.documentElement.clientHeight),
     };
+
     return deepAll(navigator.shadowRoot, "button.task-row:not(:disabled)").filter((row) =>
       row.getRootNode().host.localName === "caffold-active-task-row"
     ).filter((row) => {
@@ -2101,20 +2131,24 @@ async function captureActionHintVisualState(page) {
         (window.visualViewport?.offsetTop ?? 0) +
         (window.visualViewport?.height ?? document.documentElement.clientHeight),
     };
+
     const intersection = (rects) => ({
       left: Math.max(...rects.map((rect) => rect.left)),
       top: Math.max(...rects.map((rect) => rect.top)),
       right: Math.min(...rects.map((rect) => rect.right)),
       bottom: Math.min(...rects.map((rect) => rect.bottom)),
     });
+
     // Every match below `root`, through the open shadow roots under it, in tree
     // order.
     const deepAll = (root, selector) => [...root.querySelectorAll("*")].flatMap((element) => [
       ...(element.matches(selector) ? [element] : []),
       ...(element.shadowRoot ? deepAll(element.shadowRoot, selector) : []),
     ]);
+
     const first = (selector) => deepAll(document, selector)[0] ?? null;
     const panel = first("caffold-task-workspace-navigation").getBoundingClientRect();
+
     const target = (element, clips, content = true) => {
       if (!element) {
         return null;
@@ -2137,11 +2171,13 @@ async function captureActionHintVisualState(page) {
         ? visible
         : null;
     };
+
     const navigator = first("caffold-task-navigator");
     const taskScroll = navigator.shadowRoot.querySelector(".task-list-scroll");
     const taskTargets = deepAll(navigator.shadowRoot, "button.task-row:not(:disabled)")
       .filter((row) => row.getRootNode().host.localName === "caffold-active-task-row")
       .map((row) => target(row, [navigator, taskScroll])).filter(Boolean);
+
     const taskNew = first("caffold-task-new:not([hidden])");
     const createScroll = taskNew?.shadowRoot.querySelector(".task-new-workspace");
     const inTaskNew = (selector) => (taskNew ? deepAll(taskNew.shadowRoot, selector) : []);
@@ -2149,6 +2185,7 @@ async function captureActionHintVisualState(page) {
       ["M", target(inTaskNew(".task-model-button")[0], [taskNew, createScroll])],
       ["P", target(inTaskNew("textarea[name='prompt']")[0], [taskNew, createScroll])],
     ]);
+
     const automaticTargets = new Map();
     for (const selector of [".task-list-switcher", ".task-list-actions"]) {
       const control = navigator.shadowRoot.querySelector(selector);
@@ -2177,6 +2214,7 @@ async function captureActionHintVisualState(page) {
         target(control, [taskNew, createScroll]),
       );
     }
+
     for (const header of deepAll(navigator.shadowRoot, ".task-repository-header")) {
       const name = header.querySelector(".task-repository-label")?.textContent.trim() ?? "";
       const fold = header.querySelector(
@@ -2193,6 +2231,7 @@ async function captureActionHintVisualState(page) {
         automaticTargets.set(`New Task in ${name}`, target(open, [navigator, taskScroll]));
       }
     }
+
     const workspaceNavigation = first("caffold-task-workspace-navigation");
     const workspaceModeNames = {
       tasks: "Tasks",
@@ -2227,6 +2266,7 @@ async function captureActionHintVisualState(page) {
         target(workspaceHandle, [workspaceSeparator, workspace, masterDetail], false),
       );
     }
+
     let taskIndex = 0;
     const alignmentErrors = [];
     const viewportEscapes = [];
@@ -2265,6 +2305,7 @@ async function captureActionHintVisualState(page) {
         viewportEscapes.push(code);
       }
     }
+
     const sample = badges[0];
     const single = badges.find(
       ({ dataset }) => dataset.actionHintCode.length === 1,

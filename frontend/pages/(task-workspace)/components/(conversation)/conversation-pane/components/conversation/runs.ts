@@ -24,6 +24,7 @@ export function groupRuns(
   let run: TaskEvent[] = [];
   let runKind: RunKind | null = null;
   let count = 0;
+
   const closeRun = () => {
     if (runKind && count >= SMALLEST_RUN_GROUP) {
       segments.push({ kind: runKind, group: run });
@@ -34,6 +35,7 @@ export function groupRuns(
     runKind = null;
     count = 0;
   };
+
   for (const event of events) {
     const kind = eventRunKind(event);
     const status = kind ? runStatus(event) : "";

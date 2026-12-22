@@ -67,6 +67,7 @@ test("an absent Task's notice takes the screen, and its Restore is answered here
     detail: { type },
     stopPropagation: () => { stopped += 1; },
   });
+
   recovery.absenceIntent.call(owner, intent("restore"));
   recovery.absenceIntent.call(owner, intent("other"));
   assert.equal(restores, 1);

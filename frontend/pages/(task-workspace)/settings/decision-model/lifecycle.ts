@@ -122,6 +122,7 @@ export class DecisionModelSettingsLifecycle {
       (this.phase !== PHASES.INACTIVE && this.phase !== PHASES.IDLE)
     )
       return;
+
     const operation = ++this.operation;
     this.transition(PHASES.LOADING);
     this.failure = null;
@@ -180,6 +181,7 @@ export class DecisionModelSettingsLifecycle {
     { refusalBesideCriteria = false } = {},
   ) {
     if (!this.active || !this.fresh || this.phase !== PHASES.IDLE) return false;
+
     const operation = ++this.operation;
     this.transition(PHASES.MUTATING);
     this.failure = null;

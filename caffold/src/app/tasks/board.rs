@@ -1,6 +1,8 @@
 //! One Bot owns its graph. Linked Tasks and schedules keep their original owners.
 //! Any conversation may read a named board, but only the owner changes it.
+
 mod mutations;
+
 use super::{
     active_list::{ActiveTask, observe_tasks, tasks_in_managed_worktrees},
     live::TaskListEvents,
@@ -347,6 +349,7 @@ pub(super) fn read(
             .collect::<Result<Vec<_>>>()?;
         payload["neighbors"] = Value::Array(summaries);
     }
+
     if mcp {
         let linked = t
             .current_schedules(bot)?
@@ -366,6 +369,7 @@ pub(super) fn read(
             .collect::<Vec<_>>();
         payload["schedules"] = json!(linked);
     }
+
     let worktrees = if active.is_empty() {
         vec![]
     } else {
@@ -410,6 +414,7 @@ pub(super) fn closed(
             Ok((at, id))
         })
         .transpose()?;
+
     let mut rows = t.closed_issues(bot, before, 21)?;
     let next = if rows.len() > 20 {
         rows.truncate(20);
@@ -421,6 +426,7 @@ pub(super) fn closed(
     } else {
         None
     };
+
     let ids = rows.iter().map(|r| r.issue_id.clone()).collect::<Vec<_>>();
     let links = t.issue_labels(&ids)?;
     let (_, labels) = ordered_labels(t, bot)?;
@@ -745,6 +751,7 @@ mod tests {
         assert_eq!(detail["edges"].as_array().unwrap().len(), 4);
         assert_eq!(detail["neighbors"].as_array().unwrap().len(), 1);
         assert_eq!(detail["neighbors"][0]["issueId"], *j);
+
         assert!(
             call(
                 "reopen_issues",
@@ -883,6 +890,7 @@ mod tests {
         .unwrap();
         let i = &created["issues"][0]["issueId"];
         let edit = |patch| call("update_board", patch);
+
         for forbidden in [edge(i, b), edge(b, i)] {
             assert!(edit(json!({"setEdges":[forbidden]})).is_err());
         }
@@ -909,6 +917,7 @@ mod tests {
         assert_eq!(updated["setEdges"], 1);
         assert_eq!(updated["removeEdges"], 2);
         assert_eq!(view(&s)["edges"], json!([edge(b, i)]));
+
         let back = json!([{"issueId":i,"row":0,"column":0,"boxId":b}]);
         assert!(edit(json!({"issues":back})).is_err());
         edit(json!({"issues":back,"removeEdges":[edge(b,i)]})).unwrap();
@@ -951,6 +960,7 @@ mod tests {
         )
         .unwrap()["issues"][0]["issueId"]
             .clone();
+
         edit(json!({"setEdges":[edge(&a,&issue),edge(&issue,&a)]})).unwrap();
         let before = view(&s);
         let nest = json!([{"boxId":b,"parentBoxId":a}]);
@@ -968,6 +978,7 @@ mod tests {
             assert!(edit(patch).is_err());
             assert_eq!(view(&s), before);
         }
+
         edit(json!({"boxes":nest,"removeEdges":[edge(&a,&issue), edge(&issue,&a)]})).unwrap();
         assert!(edit(json!({"setEdges":[edge(&issue,&a)]})).is_err());
 
@@ -1010,6 +1021,7 @@ mod tests {
         )
         .unwrap();
         let id = |i: usize| &lists["lists"][i]["listId"];
+
         let before = view(&s);
         assert!(call("create_lists", json!({"lists":[column(3,&right)]})).is_err());
         for patch in [
@@ -1075,6 +1087,7 @@ mod tests {
             } else {
                 json!([b, c])
             };
+
             let before = view(&s);
             let deletion = json!({"boxIds":ids});
             let result: Result<()> = s.transaction(|t| {
@@ -1094,6 +1107,7 @@ mod tests {
             assert_eq!(after["issues"][0]["boxId"], a);
             assert_eq!(after["issues"][1], before["issues"][1]);
             assert_eq!(after["edges"], json!([edge(l, &d)]));
+
             write(&s, "a", "delete_boxes", json!({"boxIds":[a]})).unwrap();
             let root = view(&s);
             assert!(root["boxes"][0]["parentBoxId"].is_null());
@@ -1137,6 +1151,7 @@ mod tests {
             watch::channel(None).1,
             state.shutdown.clone(),
         );
+
         for generation in [1, 2] {
             let response = app
                 .clone()
@@ -1152,6 +1167,7 @@ mod tests {
                     .unwrap();
                 serde_json::from_str::<Value>(data).unwrap()
             }));
+
             let ready = frames.next().await.unwrap();
             let id = ready["connectionId"].as_str().unwrap();
             let control = Request::put(format!("/api/live/{id}/subscriptions"))
@@ -1170,6 +1186,7 @@ mod tests {
                 app.clone().oneshot(control).await.unwrap().status(),
                 StatusCode::NO_CONTENT
             );
+
             tokio::time::timeout(Duration::from_secs(5), async {
                 let opened = frames.next().await.unwrap();
                 assert_eq!(opened["type"], "channel-open");
@@ -1210,6 +1227,7 @@ mod tests {
             projection::{TaskRecord, task_record_from_conversation},
             test_support::task_thread_list,
         };
+
         let root = tempfile::tempdir().unwrap();
         let list = task_thread_list("worker", root.path());
         let client = CodexThreadClient::mock(vec![MockCodexResponse::ok("thread/list", &list)]);
@@ -1226,12 +1244,14 @@ mod tests {
             ]}),
         )
         .unwrap();
+
         state.task_runtime.spawn_test_bridge(client.clone(), 1);
         let mut stream = Box::pin(TaskLiveSource::new(&state).bot_board("a".into()));
         let first = stream.next().await.unwrap();
         assert_eq!(first["payload"]["tasks"].as_array().unwrap().len(), 1);
         assert_eq!(first["payload"]["tasks"][0]["recovery"], true);
         assert_eq!(client.mock_requests().await.len(), 1);
+
         let thread: CodexThread = serde_json::from_value(list["data"][0].clone()).unwrap();
         let mut task = task_record_from_conversation(&Conversation::from(&thread), &[], None);
         task.title = "Renamed".into();
@@ -1259,6 +1279,7 @@ mod tests {
         assert_eq!(change["payload"]["changedTaskId"], "worker");
         assert_eq!(change["payload"]["tasks"][0]["title"], "Renamed");
         assert_eq!(change["payload"]["tasks"][0]["backgroundWork"], true);
+
         publish(3, task.clone());
         task.title = "Outdated".into();
         publish(1, task.clone());
@@ -1269,6 +1290,7 @@ mod tests {
             "Current"
         );
         assert_eq!(client.mock_requests().await.len(), 1);
+
         state
             .lifecycle
             .archive_record("worker")
@@ -1281,6 +1303,7 @@ mod tests {
             stream.next().await.unwrap()["payload"]["tasks"][0]["archived"],
             true
         );
+
         let rows = &created["issues"];
         write(
             &state.task_store,
@@ -1291,6 +1314,7 @@ mod tests {
         .unwrap();
         state.task_list_events.refresh_board("a".into());
         assert_eq!(stream.next().await.unwrap()["payload"]["issues"], json!([]));
+
         publish(5, task);
         let update = stream.next().await.unwrap();
         assert_eq!(update["type"], "bot-board-invalidated");
@@ -1329,6 +1353,7 @@ mod tests {
             let a = &rows["issues"][0]["issueId"];
             let b = &rows["issues"][1]["issueId"];
             let before = view(&s);
+
             // A storage error after a valid write must roll back the whole batch.
             let failed = s.transaction(|t| {
                 let call = command(
@@ -1346,6 +1371,7 @@ mod tests {
             assert_eq!(view(&s), before);
             assert_eq!(before["issues"][0]["labelIds"][0], *l);
             assert!(before["issues"][0].get("description").is_none());
+
             let error = submit(
                 "update_board",
                 json!({"issues": [
@@ -1368,6 +1394,7 @@ mod tests {
             );
             assert!(write(&s, "b", "close_issues", json!({"issueIds":[a]})).is_err());
             assert_eq!(view(&s), before);
+
             submit(
                 "update_board",
                 json!({"issues": [
@@ -1387,6 +1414,7 @@ mod tests {
                 )
                 .is_err()
             );
+
             submit(
                 "update_board",
                 json!({"labels":[{"labelId":l,"name":"renamed","color":"pink","position":-2}]}),
@@ -1398,6 +1426,7 @@ mod tests {
             })
             .unwrap();
             assert_eq!(view(&s)["tasks"][0]["archived"], true);
+
             submit("close_issues", json!({"issueIds":[a]})).unwrap();
             assert_eq!(view(&s)["edges"], json!([]));
             let id = a.as_str().unwrap().to_string();
@@ -1405,6 +1434,7 @@ mod tests {
             assert_eq!(detail["issues"][0]["description"], "  **a**\n");
             assert_eq!(detail["neighbors"][0]["issueId"], *b);
             assert_eq!(detail["edges"].as_array().unwrap().len(), 2);
+
             let foreign = write(
                 &s,
                 "b",
@@ -1426,6 +1456,7 @@ mod tests {
                 )
                 .is_err()
             );
+
             submit(
                 "update_board",
                 json!({"issues":[{"issueId":a,"description":"","labelIds":[],"taskId":null}]}),
@@ -1436,6 +1467,7 @@ mod tests {
             assert_eq!(cleared["issues"][0]["labelIds"], json!([]));
             assert!(cleared["issues"][0]["taskId"].is_null());
             assert_eq!(cleared["issues"][0]["description"], "");
+
             submit("delete_labels", json!({"labelIds":[l]})).unwrap();
             let occupy = submit(
                 "create_issues",
@@ -1473,6 +1505,7 @@ mod tests {
                     .iter()
                     .all(|e| e.get("labelId").is_none())
             );
+
             submit("update_board", json!({"removeEdges":[ab]})).unwrap();
             submit(
                 "update_board",
@@ -2480,6 +2513,7 @@ mod tests {
             created["boxes"][1]["path"],
             format!("/bots/a/board?box={}", second.as_str().unwrap())
         );
+
         let labels = write(
             &s,
             "a",
@@ -2501,6 +2535,7 @@ mod tests {
         let a = &created["issues"][0]["issueId"];
         let b = &created["issues"][1]["issueId"];
         let c = &created["issues"][2]["issueId"];
+
         let detail = || {
             s.read(|t| {
                 read(
@@ -2513,6 +2548,7 @@ mod tests {
             .unwrap()
             .payload
         };
+
         let before = detail();
         assert_eq!(before["issues"][1]["boxId"], *first);
         let duplicate = write(
@@ -2567,6 +2603,7 @@ mod tests {
             .is_err()
         );
         assert!(s.read(|t| closed(t, "a", None)).unwrap()["issues"][0]["boxId"].is_null());
+
         write(
             &s,
             "a",
@@ -2584,6 +2621,7 @@ mod tests {
         )
         .unwrap_err();
         assert!(conflict.to_string().contains("Item 2"));
+
         assert!(write(&s, "a", "reopen_issues", json!({"issues":[{"issueId":a}]})).is_err());
         write(
             &s,
@@ -2593,6 +2631,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(detail()["issues"][0]["boxId"], *first);
+
         write(
             &s,
             "a",
@@ -2643,6 +2682,7 @@ mod tests {
             json!({"lists":[{"name":"Review","color":"blue","row":0,"column":0,"rowSpan":2}]});
         write(&s, "a", "create_lists", args.clone()).unwrap();
         write(&s, "b", "create_lists", args).unwrap();
+
         s.transaction(|t| {
             let ids = t.node_ids("b")?;
             t.remove_bot_boxes(&ids)?;
@@ -2685,6 +2725,7 @@ mod tests {
         )
         .unwrap();
         let id = &created["boxes"][0]["boxId"];
+
         let invalid = write(
             &s,
             "a",
@@ -2701,6 +2742,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(invalid.to_string(), unknown.to_string());
         assert_eq!(view(&s)["issues"], json!([]));
+
         let created = write(
             &s,
             "a",
@@ -2720,6 +2762,7 @@ mod tests {
             json!({"setEdges":[{"sourceNodeId":a,"targetNodeId":b}]}),
         )
         .unwrap();
+
         write(
             &s,
             "a",
@@ -2763,6 +2806,7 @@ mod tests {
             .is_err()
         );
         assert_eq!(view(&s), before);
+
         let deletion = command("delete_boxes", json!({"boxIds":[id]}));
         let rolled_back = s.transaction(|t| {
             mutations::apply(t, "a", deletion)?;
@@ -2793,6 +2837,7 @@ mod tests {
                 .box_id()
                 .is_none()
         );
+
         write(
             &s,
             "a",
@@ -2816,6 +2861,7 @@ mod tests {
             .payload;
         assert_eq!(detail["issues"][0]["boxId"], Value::Null);
         assert_eq!(detail["boxes"], json!([]));
+
         write(
             &s,
             "a",
@@ -2854,10 +2900,12 @@ mod tests {
             .map(|v| &v["issueId"])
             .collect::<Vec<_>>();
         write(&s, "a", "close_issues", json!({"issueIds":ids})).unwrap();
+
         let page = s.read(|t| closed(t, "a", None)).unwrap();
         let cursor = page["nextCursor"].as_str().unwrap();
         assert!(s.read(|t| closed(t, "b", Some(cursor))).is_err());
         assert!(s.read(|t| closed(t, "a", Some("a:1:no"))).is_err());
+
         let end = s.read(|t| closed(t, "a", Some(cursor))).unwrap();
         assert!(end["nextCursor"].is_null());
         let all = page["issues"]
@@ -3227,6 +3275,7 @@ mod tests {
             label_placements(&later["labels"]),
             [("F", Some(scope), 2048)]
         );
+
         let later = submit(
             "create_label_sections",
             json!({"labelSections":[{"name":"Later"}]}),
@@ -3465,6 +3514,7 @@ mod tests {
                 ))
             })
             .unwrap();
+
             let linked = |task: &str| s.read(|t| linked_issues(t, task)).unwrap();
             let ids = |task: &str| {
                 linked(task)
@@ -3585,6 +3635,7 @@ mod tests {
         for s in &mut streams {
             assert_eq!(s.next().await.unwrap()["payload"]["issues"], json!([]));
         }
+
         let call = |caller: &str, name: &str, args: Value| {
             execute(
                 &state.task_runtime,
@@ -3595,6 +3646,7 @@ mod tests {
                 command(name, args),
             )
         };
+
         assert!(call("worker", "get_board", json!({})).await.is_err());
         let boxes = call(
             "pm",
@@ -3610,6 +3662,7 @@ mod tests {
                 boxes["boxes"]
             );
         }
+
         call(
             "pm",
             "update_board",
@@ -3667,6 +3720,7 @@ mod tests {
                 lists["lists"]
             );
         }
+
         let enabled = call(
             "pm",
             "update_board",
@@ -3691,6 +3745,7 @@ mod tests {
                 id
             );
         }
+
         call(
             "pm",
             "update_board",
@@ -3703,6 +3758,7 @@ mod tests {
             assert_eq!(event["payload"]["issues"][0]["listId"], *list);
             assert_eq!(event["payload"]["issues"][0]["listPosition"], 0);
         }
+
         call(
             "pm",
             "update_board",
@@ -3716,6 +3772,7 @@ mod tests {
                 *box_id
             );
         }
+
         call(
             "pm",
             "update_board",
@@ -3733,6 +3790,7 @@ mod tests {
                 .unwrap()["issues"][0]["description"],
             "Body"
         );
+
         assert!(delete(&state.task_store, &state.task_list_events, "a", id).is_err());
         call("pm", "close_issues", json!({"issueIds":[id]}))
             .await
@@ -3745,6 +3803,7 @@ mod tests {
             streams[0].next().await.unwrap()["payload"]["issues"],
             json!([])
         );
+
         call(
             "pm",
             "update_board",
@@ -3756,6 +3815,7 @@ mod tests {
             streams[0].next().await.unwrap()["type"],
             "bot-board-invalidated"
         );
+
         assert!(delete(&state.task_store, &state.task_list_events, "b", id).is_err());
         call(
             "pm",
@@ -3769,6 +3829,7 @@ mod tests {
             call("pm", "get_board", json!({})).await.unwrap()["boxes"][0]["boxId"],
             *box_id
         );
+
         assert!(
             call("worker", "delete_boxes", json!({"boxIds":[box_id]}))
                 .await
@@ -3781,6 +3842,7 @@ mod tests {
             call("pm", "get_board", json!({})).await.unwrap()["boxes"],
             json!([])
         );
+
         assert!(
             call("pm", "get_issues", json!({"issueIds":[id]}))
                 .await
@@ -3809,6 +3871,7 @@ mod tests {
                 command(name, args),
             )
         };
+
         let boxes = call(
             "pm",
             "create_boxes",
@@ -3873,6 +3936,7 @@ mod tests {
             .as_str()
             .unwrap()
             .to_owned();
+
         // Stored positions are not the slots a reader sees.
         let members = [front, q(0), q(2)];
         let stored = state
@@ -3900,6 +3964,7 @@ mod tests {
         .await
         .unwrap();
         let foreign = &elsewhere["issues"][0]["issueId"];
+
         let mut stream = Box::pin(TaskLiveSource::new(&state).bot_board("a".into()));
         let first = stream.next().await.unwrap();
         assert_eq!(first["payload"]["issues"][0]["title"], "Spec");
@@ -3991,6 +4056,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(closed["issues"], json!([]));
+
         call(
             "editor",
             "create_issues",
@@ -4012,6 +4078,7 @@ mod tests {
         .unwrap();
         let next = stream.next().await.unwrap();
         assert_eq!(next["payload"]["issues"][0]["title"], "Spec v2");
+
         state
             .task_store
             .read(|t| {
@@ -4034,6 +4101,7 @@ mod tests {
             http::{Request, StatusCode},
         };
         use tower::ServiceExt;
+
         let dir = tempfile::tempdir().unwrap();
         let state = task_state_with_codex_client(
             RootedFs::new(dir.path()).unwrap(),
@@ -4078,6 +4146,7 @@ mod tests {
             Ok(())
         })
         .unwrap();
+
         let app = routes::router(state.clone());
         let path = format!("/api/bots/a/issues/{id}");
         let status = async |request: axum::http::request::Builder| {
@@ -4087,6 +4156,7 @@ mod tests {
                 .unwrap()
                 .status()
         };
+
         assert_eq!(status(Request::get(&path)).await, StatusCode::OK);
         assert_eq!(
             status(Request::get(format!("/api/bots/b/issues/{id}"))).await,
@@ -4096,12 +4166,14 @@ mod tests {
             status(Request::get("/api/bots/a/closed-issues?cursor=wrong")).await,
             StatusCode::BAD_REQUEST
         );
+
         let close = || write(s, "a", "close_issues", json!({"issueIds":[id]})).unwrap();
         close();
         assert_eq!(
             status(Request::get("/api/bots/a/closed-issues")).await,
             StatusCode::OK
         );
+
         write(
             s,
             "a",
@@ -4117,10 +4189,12 @@ mod tests {
             json!({"issues":[{"issueId":id,"row":-1,"column":2}]}),
         )
         .unwrap();
+
         assert_eq!(status(Request::delete(&path)).await, StatusCode::CONFLICT);
         close();
         assert_eq!(status(Request::delete(&path)).await, StatusCode::OK);
         assert_eq!(status(Request::delete(&path)).await, StatusCode::NOT_FOUND);
+
         s.read(|t| {
             assert!(t.node_edges(&[id.into()])?.is_empty());
             assert_eq!(t.node_ids("a")?, vec![other.as_str().unwrap().to_string()]);

@@ -39,6 +39,7 @@ type Intent = "activate" | "deactivate" | "request" | "settled";
 @customElement("caffold-settings-antigravity-page")
 export class CaffoldSettingsAntigravityPage extends CaffoldElement {
   static override styles = styles;
+
   @state() private accessor control: Control = "inactive";
   @state() private accessor status: AntigravityStatus | null = null;
   // Why a read or refresh failed; a restart's own failure is runtimeError.
@@ -46,15 +47,18 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
   @state() private accessor runtimeError: Pick<Error, "message"> | null = null;
   @state() private accessor loading = false;
   @state() private accessor didRestart = false;
+
   private readonly runtime = new DrawnRef<CaffoldSettingsRuntime>(this);
   private readonly refreshButton = new DrawnRef<CaffoldSettingsRefreshButton>(
     this,
   );
+
   private requestAction: (() => Promise<AntigravityStatus>) | null = null;
   private generation = 0;
   private readGeneration = 0;
   private reading: AbortController | null = null;
   private poll: ReturnType<typeof setTimeout> | null = null;
+
   private readonly scrollport = new DrawnRef<HTMLDivElement>(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly hints: ActionHints = new ActionHints(this, {
@@ -65,6 +69,7 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
     if (!this.transition("activate")) return;
     void this.reconcile(true);
   }
+
   deactivate() {
     if (!this.transition("deactivate")) return;
     this.generation += 1;
@@ -78,6 +83,7 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
     this.runtime.value?.close();
     // An accepted refresh or restart survives browser navigation.
   }
+
   override disconnectedCallback() {
     super.disconnectedCallback();
     this.deactivate();
@@ -86,6 +92,7 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
   async reconcile(refreshOnEntry = false) {
     if (this.control === "inactive" || document.visibilityState === "hidden")
       return;
+
     this.clearPoll();
     this.reading?.abort();
     const controller = new AbortController();
@@ -108,6 +115,7 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
         this.schedulePoll();
       }
     }
+
     const status = this.status;
     if (
       refreshOnEntry &&
@@ -133,6 +141,7 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
     if (this.runtimeError) runtimeMessage = this.runtimeError.message;
     else if (this.didRestart)
       runtimeMessage = translate(copy.antigravityRunnerRestarted);
+
     return html`<div class="settings-content-scroll" ${drawn(this.scrollport)} ${this.surfaces.surface({ id: "scroll", clipRoots: () => [this, this.scrollport.value] })}>
       <div class="settings-content-section">
         <header>
@@ -259,6 +268,7 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
       }),
     );
   }
+
   scrollSurfaceScope({
     scopeId = "settings:antigravity",
     label = translate(copy.antigravitySettings),
@@ -304,8 +314,10 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
     this.control = target;
     return true;
   }
+
   private async run(action: () => Promise<AntigravityStatus>) {
     if (!this.transition("request")) return;
+
     this.requestAction = action;
     this.clearPoll();
     this.readGeneration += 1;
@@ -334,9 +346,11 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
       }
     }
   }
+
   private accept(status: AntigravityStatus) {
     this.status = status;
   }
+
   private schedulePoll() {
     this.clearPoll();
     const status = this.status;
@@ -351,11 +365,13 @@ export class CaffoldSettingsAntigravityPage extends CaffoldElement {
         void this.reconcile();
       }, 1000);
   }
+
   private clearPoll() {
     if (this.poll !== null) clearTimeout(this.poll);
     this.poll = null;
   }
 }
+
 function usageWindowValue(
   window: AntigravityStatus["usage"]["windows"][number],
 ) {

@@ -3,6 +3,7 @@ import test from "node:test";
 import { ConversationHistory } from "./history.js";
 
 const position = (anchorMs) => ({ anchorMs, index: 0 });
+
 function page(from, to, nextCursor = null, revision = 1) {
   return {
     task: { taskId: "t" }, eventRevision: revision,
@@ -11,6 +12,7 @@ function page(from, to, nextCursor = null, revision = 1) {
     eventsPage: { nextCursor },
   };
 }
+
 function fixture() {
   const requests = [];
   const applied = [];
@@ -22,12 +24,14 @@ function fixture() {
   });
   return { model, requests, applied, get display() { return display; } };
 }
+
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 test("inactive rejects requests; first page never eagerly walks all older history", async () => {
   const { model, requests } = fixture();
   await model.request({ retry: true });
   assert.equal(model.state, "inactive");
+
   model.activate("t");
   model.accept(page(20, 30, "older"));
   await settle();
@@ -45,6 +49,7 @@ test("thread updates cannot extend a loaded page into a gap between turns", asyn
   model.accept(page(10, 14, "gap", 2));
   await settle();
   assert.deepEqual(requests.map(({ cursor }) => cursor), ["gap"]);
+
   requests[0].resolve(page(4, 9, null, 3));
   await settle();
   assert.equal(model.pages.length, 1);
@@ -58,10 +63,12 @@ test("independent updates do not satisfy a pending history request", async () =>
   const update = { id: "notice", type: "notice", scope: "identity", position: position(1) };
   model.accept({ ...recent, events: [update, ...recent.events], eventsRange: null });
   assert.deepEqual(model.pages[0].from, position(10));
+
   const pending = model.request();
   model.accept({ ...page(10, 20, "older", 2), events: [update, ...recent.events] });
   assert.equal(model.state, "loading");
   assert.equal(requests.length, 1);
+
   requests[0].resolve(page(1, 9, null, 3));
   await pending;
   assert.equal(applied.length, 1);
@@ -77,8 +84,10 @@ test("open membership extents do not join missing pages; recovery and scrolling 
   await settle();
   assert.deepEqual(requests.map(({ cursor }) => cursor), ["middle"]);
   assert.equal(model.state, "loading");
+
   const pending = model.request();
   assert.equal(pending, model.request({ retry: true }));
+
   requests[0].resolve(page(1, 29, null, 3));
   await pending;
   await settle();
@@ -106,9 +115,11 @@ test("cursor chains cross adjacent nonoverlapping slices and stop at retained hi
   model.accept(page(1, 3));
   model.accept(page(30, 40, "a"));
   await settle();
+
   requests[0].resolve(page(20, 29, "b", 2));
   await settle();
   assert.deepEqual(requests.map(({ cursor }) => cursor), ["a", "b"]);
+
   requests[1].resolve(page(3, 19, "older", 3));
   await settle();
   assert.equal(model.pages.length, 1);
@@ -134,6 +145,7 @@ for (const nextCursor of ["known-older", null]) {
     model.accept({ ...page(20, 30, "unscoped-hint", 2), eventsRange: null });
     await settle();
     assert.equal(model.cursor, nextCursor);
+
     const pending = model.request();
     if (nextCursor) requests[0].resolve(page(1, 19, null, 3));
     await pending;
@@ -152,14 +164,17 @@ test("an error blocks automatic and scroll retries until an explicit retry succe
   await pending;
   assert.equal(f.model.state, "blocked");
   assert.equal(f.display.error.message, "offline");
+
   await f.model.request();
   await f.model.request({ automatic: true });
   assert.equal(f.requests.length, 1);
+
   const retry = f.model.request({ retry: true });
   f.requests[1].resolve(page(1, 9, null, 2));
   await retry;
   assert.equal(f.model.state, "ready");
   assert.equal(f.display.error, null);
+
   await f.model.request({ retry: true });
   assert.equal(f.requests.length, 2);
 });
@@ -207,6 +222,7 @@ for (const transition of ["deactivate", "reset", "switch"]) {
       if (transition === "deactivate") model.deactivate();
       else model.activate(transition === "switch" ? "other" : "t");
       assert.equal(requests[0].signal.aborted, true);
+
       if (failed) requests[0].reject(new Error("old error"));
       else requests[0].resolve(page(1, 9));
       await pending;
@@ -223,6 +239,7 @@ test("a multi-page cursor cycle stops after its first repetition", async () => {
   model.accept(page(1, 3));
   model.accept(page(30, 40, "a"));
   await settle();
+
   requests[0].resolve(page(20, 29, "b", 2));
   await settle();
   requests[1].resolve(page(10, 19, "a", 3));
@@ -235,6 +252,7 @@ test("a new baseline discards pages whose rows the canonical snapshot deleted", 
   const { model, requests } = fixture();
   model.activate("t");
   model.accept(page(40, 41, "old-cursor", 40));
+
   model.activate("t");
   const replacement = page(1, 2, null, 1);
   model.accept(replacement, null, replacement.events);
@@ -253,6 +271,7 @@ test("an unscoped loading answer preserves a manual cursor without claiming cove
   assert.deepEqual(model.pages[0].from, model.pages[0].to, "only one position is known");
   assert.equal(model.cursor, "manual");
   assert.equal(requests.length, 0);
+
   const pending = model.request();
   requests[0].resolve(page(1, 2));
   await pending;
@@ -266,6 +285,7 @@ test("the first manual continuation connects a disjoint unscoped entry to the ne
   model.accept({ ...page(20, 30, "first-older"), eventsRange: null });
   await settle();
   assert.equal(requests.length, 0, "entry does not eagerly read older history");
+
   const first = model.request();
   requests[0].resolve(page(10, 19, "next-older", 2));
   await first;
@@ -274,6 +294,7 @@ test("the first manual continuation connects a disjoint unscoped entry to the ne
   assert.equal(model.error, null);
   assert.equal(model.cursor, "next-older");
   assert.equal(requests.length, 1, "a cursor continuation closes the entry gap");
+
   const second = model.request();
   requests[1].resolve(page(1, 9, null, 3));
   await second;
@@ -294,6 +315,7 @@ test("a later unscoped hint connects its own entry position without skipping an 
   await settle();
   assert.deepEqual(requests.map(({ cursor }) => cursor), ["first-older", "gap"],
     "the newer hint cannot claim to have loaded the gap back to the earlier entry");
+
   requests[1].resolve(page(1, 19, null, 4));
   await settle();
   assert.equal(model.state, "ready");
@@ -308,6 +330,7 @@ for (const failed of [false, true]) {
     model.accept(page(1, 3));
     model.accept(page(10, 20, "gap", 2));
     await settle();
+
     model.accept(page(1, 20, null, 3));
     if (failed) requests[0].reject(new Error("old failure"));
     else requests[0].resolve(page(1, 9, "gap"));
@@ -336,6 +359,7 @@ test("a new revision and cursor without new page coverage cannot prolong travers
   model.accept(page(1, 3));
   model.accept(page(10, 20, "a", 1));
   await settle();
+
   requests[0].resolve(page(10, 20, "b", 2));
   await settle();
   assert.equal(model.state, "blocked");
@@ -348,13 +372,16 @@ test("inactive snapshots are ignored and canonical coverage resolves only the ob
   const { model, requests } = fixture();
   assert.equal(model.accept(page(1, 3, "ignored")), false);
   assert.equal(model.pages.length, 0);
+
   model.activate("t");
   model.accept(page(10, 20, "a", 1));
   const pending = model.request();
   requests[0].reject(new Error("offline"));
   await pending;
+
   model.accept(page(10, 20, "a", 2));
   assert.equal(model.state, "blocked");
+
   model.accept(page(1, 20, null, 3));
   await settle();
   assert.equal(model.state, "ready");
@@ -368,9 +395,11 @@ test("an unscoped first response anchors later gap recovery without declaring it
   model.accept({ ...page(1, 3), eventsRange: null, historyLoading: true });
   await settle();
   assert.equal(requests.length, 0);
+
   model.accept(page(10, 20, "gap", 2));
   await settle();
   assert.equal(requests[0].cursor, "gap");
+
   requests[0].resolve(page(1, 9, null, 3));
   await settle();
   assert.equal(model.pages.length, 1);
@@ -411,12 +440,14 @@ test("idle entry hydration settles a covered first history request before its HT
   model.accept(page(20, 30, "cached-cursor", 10));
   const pending = model.request();
   assert.equal(requests.length, 1);
+
   // Opening an idle Task sends cached state before its resumed canonical page.
   // That page can satisfy Load more while the separate HTTP answer is pending.
   model.accept(page(1, 30, null, 11));
   assert.equal(model.state, "ready", "the initial hydration already supplied the requested history");
   assert.equal(model.cursor, null);
   assert.equal(requests[0].signal.aborted, true);
+
   requests[0].resolve(page(1, 19, null, 10));
   await pending;
   assert.equal(model.state, "ready");
@@ -431,6 +462,7 @@ for (const failed of [false, true]) {
     model.accept(page(10, 30, "older", 11));
     assert.equal(model.state, "ready");
     assert.equal(requests[0].signal.aborted, true);
+
     const second = model.request();
     assert.equal(requests[1].signal.aborted, false);
     if (failed) requests[0].reject(new Error("obsolete failure"));
@@ -439,6 +471,7 @@ for (const failed of [false, true]) {
     assert.equal(model.state, "loading");
     assert.equal(model.pending, second);
     assert.equal(model.error, null);
+
     requests[1].resolve(page(1, 9, null, 12));
     await second;
     assert.equal(model.state, "ready");

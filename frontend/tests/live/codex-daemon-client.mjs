@@ -29,14 +29,17 @@ function waitForEvent(target, name, timeoutMs = REQUEST_TIMEOUT_MS) {
       target.removeEventListener(name, resolveEvent);
       target.removeEventListener("error", rejectEvent);
     };
+
     const resolveEvent = (event) => {
       cleanup();
       resolve(event);
     };
+
     const rejectEvent = (event) => {
       cleanup();
       reject(event.error ?? new Error("WebSocket connection failed"));
     };
+
     const timer = setTimeout(() => {
       cleanup();
       reject(new Error(`Timed out waiting for WebSocket ${name}`));
@@ -217,6 +220,7 @@ export class CodexDaemonClient {
     this.rejectPending(new Error("Codex daemon client closed"));
     this.socket.close();
     this.stream.destroy();
+
     if (this.child.exitCode !== null) {
       return;
     }

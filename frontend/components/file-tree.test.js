@@ -25,6 +25,7 @@ const file = (path) => ({
   name: path.split("/").at(-1),
   path,
 });
+
 const directory = (path, nodes) => ({
   key: `directory:${path}`,
   kind: "directory",
@@ -32,6 +33,7 @@ const directory = (path, nodes) => ({
   path,
   children: { status: "ready", nodes },
 });
+
 const group = (name, order, nodes) => ({
   key: `group:${name}`,
   kind: "group",
@@ -99,6 +101,7 @@ test("gives each built directory the letter of the changes it holds", () => {
     change("src/merge/deep/conflict.rs", "U"),
     change("src/merge/state.rs", "A"),
   ]);
+
   const statusByDirectory = {};
   const visit = (items) => {
     for (const node of items) {
@@ -131,13 +134,16 @@ function foldedList() {
     constructor(callback) {
       this.callback = callback;
     }
+
     observe() {
       watching.add(this);
     }
+
     disconnect() {
       watching.delete(this);
     }
   };
+
   const tree = elementStandIn(fileTree, {
     scrollport: { value: scroller },
     pendingScrollRestore: null,

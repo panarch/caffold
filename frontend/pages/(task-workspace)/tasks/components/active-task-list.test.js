@@ -265,12 +265,14 @@ test("keeps the Section composer settings that changed during a read", async () 
     const list = readingHost({
       sections: [appSection([{ taskId: "thread-a" }])],
     });
+
     const settings = (model) => ({
       model,
       effort: "high",
       speed: "default",
       permissionMode: null,
     });
+
     const withSettings = (model) => ({
       sections: [
         {

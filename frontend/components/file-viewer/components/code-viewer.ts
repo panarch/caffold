@@ -293,6 +293,7 @@ function lineMarks(changes: LineChanges | null | undefined, rowCount: number) {
       added.add(line);
     }
   }
+
   const above = new Set<number>();
   const below = new Set<number>();
   for (const after of changes?.removedAfter ?? []) {

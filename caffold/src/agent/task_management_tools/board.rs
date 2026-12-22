@@ -157,6 +157,7 @@ pub(crate) struct NewBox {
     pub color: String,
     pub position: Option<i64>,
 }
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct EditBox {
@@ -167,6 +168,7 @@ pub(crate) struct EditBox {
     pub color: Option<String>,
     pub position: Option<i64>,
 }
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Link {
@@ -630,6 +632,7 @@ impl Read {
         {
             return Err(format!("{} does not accept {key}.", self.name));
         }
+
         let bot_id = obj
             .get("botId")
             .map(|v| {
@@ -839,6 +842,7 @@ mod tests {
             let fields = &spec["inputSchema"]["properties"][key]["items"]["properties"];
             assert_eq!(fields["parentBoxId"]["type"], json!(["string", "null"]));
         }
+
         for patch in [
             json!({"lists":[{"listId":"l","parentBoxId":" "}]}),
             json!({"boxes":[{"boxId":"b","parentBoxId":true}]}),
@@ -1004,10 +1008,12 @@ mod tests {
         ] {
             assert!(parse(name, &args).unwrap().is_err(), "{name} {args}");
         }
+
         assert_eq!(
             parse("list_closed_issues", &Value::Null).unwrap(),
             Ok(BoardCall::Closed(None))
         );
+
         let BoardCall::Update(BoardUpdate { issues: edits, .. }) = parse(
             "update_board",
             &json!({"issues":[{"issueId":"x","taskId":null},{"issueId":"y","description":""}]}),
@@ -1061,6 +1067,7 @@ mod tests {
                 issue_ids: vec!["y".into(), "x".into()],
             })
         );
+
         for (name, args) in [
             ("get_board", json!({"botId":""})),
             ("get_board", json!({"botId":"  "})),

@@ -117,13 +117,16 @@ test("a connected component follows every change and stops when it leaves", () =
   const host = {
     controllers: [],
     updates: 0,
+
     addController(controller) {
       this.controllers.push(controller);
     },
+
     requestUpdate() {
       this.updates += 1;
     },
   };
+
   const server = new ServerIdentityController(host);
   assert.deepEqual(host.controllers, [server]);
 

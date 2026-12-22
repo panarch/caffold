@@ -54,6 +54,7 @@ test("browses source through the shared Files navigator and one root watch", { t
       listRequests += 1;
     }
   });
+
   const { taskScenario, tasksPage, taskReview } =
     await openCompletedTaskForReview(page);
   await activateActionHint(page, /Open Working Tree$/);
@@ -86,6 +87,7 @@ test("browses source through the shared Files navigator and one root watch", { t
   );
   await expect(rootFolder).toBeVisible();
   await expect(rootFolder).toHaveAttribute("aria-expanded", "false");
+
   await activateActionHint(page, /Expand planner$/);
   await plannerDirectoryRequested;
   await expect(rootFolder).toHaveAttribute("aria-expanded", "true");
@@ -107,6 +109,7 @@ test("browses source through the shared Files navigator and one root watch", { t
   ).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(loadingSnapshot).toBeHidden();
+
   await rootFolder.scrollIntoViewIfNeeded();
   await page.evaluate(() => new Promise((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(resolve))
@@ -121,6 +124,7 @@ test("browses source through the shared Files navigator and one root watch", { t
   await activateActionHint(page, /Expand planner$/);
   await expect(rootFolder).toHaveAttribute("aria-expanded", "true");
   await expect(plannerFile).toBeVisible();
+
   await enterActionHints(page);
   await navigator.locator(".file-tree-scroll").evaluate((scroller) => {
     scroller.dispatchEvent(new Event("scroll"));
@@ -128,6 +132,7 @@ test("browses source through the shared Files navigator and one root watch", { t
   await expect(actionHintDialog(page)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(actionHintDialog(page)).toBeHidden();
+
   expect((await rootFolder.boundingBox()).y).toBeLessThan(
     (await rootFile.boundingBox()).y,
   );
@@ -190,6 +195,7 @@ test("browses source through the shared Files navigator and one root watch", { t
   await expect(taskReview.locator("caffold-review-file-viewer")).toContainText(
     "pub const ALPHA",
   );
+
   await activateActionHintIntoPopover(page, "Show details for alpha.rs");
   const detailsPopover = taskReview.locator(
     "caffold-review-file-viewer:not([hidden]) .file-details-popover",
@@ -241,6 +247,7 @@ test("browses source through the shared Files navigator and one root watch", { t
     await expect(detailsPopover).toBeHidden();
     await page.setViewportSize({ width: 1280, height: 800 });
   }
+
   await stabilizeDynamicText(page);
   await captureReviewScreenshot(page, testInfo, "tasks-file-browser");
 
@@ -256,6 +263,7 @@ test("browses source through the shared Files navigator and one root watch", { t
       `/tasks/${taskScenario.taskId}/review?nav=files&view=source`,
     );
   }
+
   const reviewWatchSubscriptionId = await activeWatchSubscriptionId(page);
   expect(reviewWatchSubscriptionId).not.toBeNull();
   await tasksPage.getByRole("button", { name: "Conversation", exact: true }).click();
@@ -525,15 +533,18 @@ test("File details draws its popover, head, folder line, paths, and Download as 
       const computed = getComputedStyle(node);
       return names.map((name) => computed.getPropertyValue(name));
     };
+
     const offset = (node, from) => {
       const box = node.getBoundingClientRect();
       const origin = from.getBoundingClientRect();
       return [box.left - origin.left, box.top - origin.top, box.width, box.height].map(Math.round);
     };
+
     const find = (selector) => element.querySelector(selector) ??
       [...element.querySelectorAll("*")]
         .map((node) => node.shadowRoot?.querySelector(selector))
         .find(Boolean);
+
     const title = find(selectors.title);
     const status = find(selectors.status);
     const location = find(selectors.location);
@@ -731,18 +742,22 @@ test("File details keeps a wrapped folder's icon, its chevron, and each path's C
     root.querySelector(".file-details-location").click();
     await details.updateComplete;
     await new Promise(requestAnimationFrame);
+
     // The lines a node's words take, and the middle of the first.
     const textLines = (node) => {
       const range = document.createRange();
       range.selectNodeContents(node);
       return [...range.getClientRects()].filter(({ width, height }) => width > 0 && height > 0);
     };
+
     const offFirstLine = (node, words) => {
       const [first] = textLines(words);
       const rect = node.getBoundingClientRect();
       return Math.abs(rect.top + rect.height / 2 - (first.top + first.height / 2));
     };
+
     const lineCount = (node) => new Set(textLines(node).map(({ top }) => Math.round(top))).size;
+
     const words = root.querySelector(".file-details-folder > span:not(.sr-only)");
     const paths = [...root.querySelectorAll(".file-details-path")];
     return {
@@ -808,6 +823,7 @@ test("renders a route-owned Markdown Preview without changing file selection", {
   });
   await expect(previewControl).toBeVisible();
   await expect(previewControl).toBeEnabled();
+
   expect(await previewControl.evaluate((button) => {
     // The choices sit in the control's shadow root.
     const root = button.getRootNode();
@@ -838,6 +854,7 @@ test("renders a route-owned Markdown Preview without changing file selection", {
     control.setSnapshot({ ...snapshot, selected });
     return retained && root.activeElement === button;
   })).toBe(true);
+
   await previewControl.click();
   await expect(page).toHaveURL(
     `/tasks/${taskScenario.taskId}/review?nav=files&view=preview&file=README.md`,
@@ -873,6 +890,7 @@ test("renders a route-owned Markdown Preview without changing file selection", {
   expect(await markdownPreview.evaluate((element) => element.scrollTop)).toBe(
     previewScroll,
   );
+
   await markdownPreview.evaluate((element) => {
     element.scrollTop = 0;
   });
@@ -888,6 +906,7 @@ test("renders a route-owned Markdown Preview without changing file selection", {
     .toBeGreaterThan(0);
   await page.keyboard.press("Escape");
   await expect(workspaceHud).toBeHidden();
+
   await markdownPreview.evaluate((element) => {
     element.scrollTop = 0;
   });
@@ -913,6 +932,7 @@ test("renders a route-owned Markdown Preview without changing file selection", {
   ).toBeUndefined();
   expect(embeddedResourceRequests).toEqual([]);
   await expect(previewControl).toHaveAttribute("aria-pressed", "true");
+
   await externalDocumentation.scrollIntoViewIfNeeded();
   await page.evaluate(() => new Promise((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(resolve))
@@ -1289,7 +1309,9 @@ test("keeps the line Source reads at the top as it wraps, the width changes, and
       return [...element.querySelectorAll(".code-row")]
         .find((row) => row.getBoundingClientRect().bottom > top)?.dataset.lineNumber ?? null;
     });
+
     const overflows = () => lines.evaluate((element) => element.scrollWidth > element.clientWidth);
+
     // The top edge halfway down line 150, so no rounding of the scroll can
     // put it on another line.
     await lines.evaluate((element) => {
@@ -1493,6 +1515,7 @@ test("selects supported source and preview representations for images", { tag: "
     await expect(viewer).toContainText("PNG image");
     await expect.poll(() => rasterRequests.length).toBe(1);
     await expectFetchedPicture(viewer.locator("img.image-preview"));
+
     const imageStage = viewer.locator(".image-stage");
     await viewer.locator("img.image-preview").evaluate((image) => {
       image.style.height = "1200px";
@@ -1680,6 +1703,7 @@ test("brings a linked file into view after the repository tree loads", { tag: ["
   const taskReview = tasksPage.locator("caffold-task-review");
   const link = tasksPage.getByRole("link", { name: "Open the planner source", exact: true });
   await expect(link).toBeVisible();
+
   const plannerListing = await page.request.get("/api/list", { params: { path: "src/planner" } });
   await expect(plannerListing).toBeOK();
   const directory = await plannerListing.json();
@@ -1989,6 +2013,7 @@ async function openGuide(page, folder, view) {
     `/tasks/${taskScenario.taskId}/review?nav=files&view=${view}` +
       `&file=${encodeURIComponent(`${folder}/guide.md`)}`,
   );
+
   const viewer = taskReview.locator("caffold-review-file-viewer");
   const source = view === "source";
   const shown = viewer.locator(source ? "caffold-code-viewer" : "caffold-markdown-preview");
@@ -1996,6 +2021,7 @@ async function openGuide(page, folder, view) {
     ? expect(shown.locator(".code-row").first()).toBeVisible()
     : expect(shown).toHaveAttribute("data-render-state", "markdown");
   await drawn();
+
   await markShownAgain(viewer, source ? "setFile" : "setMarkdown");
   const statusArrived = page.waitForResponse(statusPattern);
   status.letThrough();
@@ -2171,6 +2197,7 @@ test("keeps the open file shown while the next one loads and fades it under the 
     await expect(title).toHaveText("lib.rs");
     await expect(panel).not.toHaveAttribute("data-waiting");
     await expect(viewer.locator("caffold-loading-text")).toHaveCount(0);
+
     await page.clock.runFor(200);
     // The header names the file asked for and keeps its buttons; the line
     // counts leave with the file they count.
@@ -2267,6 +2294,7 @@ test("the file viewer offers a notice's representation button, details only for 
     const viewer = document.createElement("caffold-review-file-viewer");
     document.body.append(viewer);
     const drawn = () => new Promise(requestAnimationFrame);
+
     const targets = async () => {
       await drawn();
       return viewer.actionHintScope({
@@ -2278,6 +2306,7 @@ test("the file viewer offers a notice's representation button, details only for 
         },
       }).targets.map((target) => [target.id, target.actionId, target.label]);
     };
+
     const openDetails = async () => {
       viewer.shadowRoot
         .querySelector("caffold-file-details")
@@ -2300,11 +2329,13 @@ test("the file viewer offers a notice's representation button, details only for 
       action: "retry",
     });
     const otherNotice = await targets();
+
     viewer.setDiff({ diff: "" }, {
       presentation: { title: "a.rs", subtitle: "src/a.rs", details: null },
     });
     const bare = await targets();
     const bareDetails = await openDetails();
+
     viewer.setDiff({ diff: "" }, {
       presentation: {
         title: "a.rs",
@@ -2440,16 +2471,21 @@ test("offers Wrap for source and a diff beside the choice of representation, and
       return viewer;
     });
     const long = `    const line = "${"wrap ".repeat(60)}";`;
+
     const actions = (viewer) =>
       [...(viewer.shadowRoot.querySelector(".viewer-actions")?.children ?? [])]
         .map((element) => element.classList[0] ?? element.localName);
+
     const wrapButton = (viewer) => viewer.shadowRoot.querySelector(".viewer-wrap-button");
+
     const leaf = (viewer) =>
       viewer.shadowRoot.querySelector("caffold-code-viewer, caffold-diff-viewer");
+
     const overflows = (viewer) => {
       const scroller = leaf(viewer).shadowRoot.querySelector(".code-lines, .diff-lines");
       return scroller.scrollWidth > scroller.clientWidth;
     };
+
     // Where each row of the wide line starts, beside where its code column's
     // text starts.
     const rowStarts = (viewer, selector) => {
@@ -2471,15 +2507,18 @@ test("offers Wrap for source and a diff beside the choice of representation, and
         ),
       };
     };
+
     const button = (viewer) => ({
       pressed: wrapButton(viewer).getAttribute("aria-pressed"),
       label: wrapButton(viewer).getAttribute("aria-label"),
     });
+
     // Pressed, Wrap draws as the Task code block's Wrap does.
     const surface = (viewer) => {
       const look = getComputedStyle(wrapButton(viewer), "::before");
       return [look.backgroundColor, look.borderTopColor];
     };
+
     const tokens = (viewer) => {
       const probe = document.createElement("span");
       probe.style.backgroundColor = "var(--selection-bg)";
@@ -2597,8 +2636,10 @@ test("scrolls a narrow viewer's line numbers away with the code and gives a narr
     const viewer = document.createElement("caffold-review-file-viewer");
     document.body.append(viewer);
     const long = `const line = "${"wide ".repeat(60)}";`;
+
     const root = () =>
       viewer.shadowRoot.querySelector("caffold-code-viewer, caffold-diff-viewer").shadowRoot;
+
     // With the lines 200px sideways, how far a row's numbers and the column
     // behind them sit from the viewer's left edge.
     const read = async (width, numbers, backdrop) => {
@@ -2617,6 +2658,7 @@ test("scrolls a narrow viewer's line numbers away with the code and gives a narr
       scroller.scrollLeft = 0;
       return place;
     };
+
     // The numbers each kind of diff row shows, and how wide a row's numbers
     // and sign are together.
     const diffNumbers = () => {
@@ -2646,6 +2688,7 @@ test("scrolls a narrow viewer's line numbers away with the code and gives a narr
     const narrowNumbers = diffNumbers();
     const wide = await read(521, ".diff-row-context .diff-gutter", ".diff-gutter-backdrop");
     const wideNumbers = diffNumbers();
+
     viewer.style.width = "520px";
     viewer.shadowRoot.querySelector(".viewer-wrap-button").click();
     await drawn();
@@ -2712,9 +2755,12 @@ test("runs the line numbers through the room a floating control leaves after the
       scroller.scrollTop = scroller.scrollHeight;
       await drawn();
       await drawn();
+
       const box = (selector) => root.querySelector(selector).getBoundingClientRect();
+
       // Whole pixels, with a hair below zero read as 0 rather than -0.
       const px = (value) => Math.round(value) || 0;
+
       const bottom = leaf.getBoundingClientRect().bottom;
       const room = box("slot[name=end-room]");
       const touched = root.elementFromPoint(
@@ -2892,9 +2938,11 @@ test("keeps a long Source file's adjacent files with the scroll while a card has
   const previous = viewer
     .getByRole("navigation", { name: "Changed files" })
     .locator(".viewer-adjacent-previous");
+
   const scrollTo = (end) => code.locator(".code-lines").evaluate((element, end) => {
     element.scrollTop = end ? element.scrollHeight : 0;
   }, end);
+
   const cardsBelowViewer = () => code.evaluate((element) => {
     const band = element.shadowRoot.querySelector("slot[name=end]").getBoundingClientRect();
     return band.top >= element.getBoundingClientRect().bottom - 1;
@@ -2922,6 +2970,7 @@ test("stops Source and Diff at their sideways ends instead of bouncing, and keep
     viewer.style.cssText = "display: block; width: 520px; height: 300px;";
     document.body.append(viewer);
     const drawn = () => new Promise(requestAnimationFrame);
+
     const scrollArea = () => {
       const leaf = viewer.shadowRoot.querySelector("caffold-code-viewer, caffold-diff-viewer");
       const style = getComputedStyle(leaf.shadowRoot.querySelector(".code-lines, .diff-lines"));
@@ -2978,12 +3027,14 @@ test("spaces the file header's choice and buttons as the Detail header spaces it
       },
     });
     const root = viewer.shadowRoot;
+
     // Where a control's drawn surface starts and ends, inside its hit area.
     const surface = (element, pseudo) => {
       const rect = element.getBoundingClientRect();
       const inset = pseudo ? Number.parseFloat(getComputedStyle(element, pseudo).left) : 0;
       return { left: rect.left + inset, right: rect.right - inset };
     };
+
     // The Task workspace decides when the choices show icons alone, so this
     // bare viewer takes that look as the workspace hands it down.
     const look = async (width, { iconsAlone }) => {
@@ -3013,6 +3064,7 @@ test("spaces the file header's choice and buttons as the Detail header spaces it
         wrapToInfo: info.left - wrap.right,
       };
     };
+
     // The Detail header's gap between two buttons' surfaces.
     const probe = document.createElement("div");
     probe.style.width = `calc(

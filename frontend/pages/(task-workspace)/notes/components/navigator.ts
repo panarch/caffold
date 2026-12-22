@@ -90,6 +90,7 @@ export class CaffoldNotesNavigator extends CaffoldElement {
   private pendingRevealKeys: string[] = [];
   private linkNavigation: symbol | undefined;
   private pendingLinkedNote = "";
+
   private readonly hints = new ActionHints(this, {
     clipRoots: () => [this],
   });
@@ -150,6 +151,7 @@ export class CaffoldNotesNavigator extends CaffoldElement {
       ICON,
     );
     const closeIcon = inlineIcon("X", translate(copy.closeSideBySide), ICON);
+
     return html`
       <header class="notes-navigator-header">
         <caffold-server-mark></caffold-server-mark>
@@ -232,9 +234,11 @@ export class CaffoldNotesNavigator extends CaffoldElement {
       this.pendingLinkedNote = "";
       this.fileTree.cancelRequestedReveal();
     }
+
     if (this.dataset.picker !== picker) {
       this.dataset.picker = picker;
     }
+
     if (!levels.get("")?.listing) {
       return;
     }
@@ -304,6 +308,7 @@ export class CaffoldNotesNavigator extends CaffoldElement {
       this.revealSignature = signature;
       this.pendingRevealKeys = [...reveal.keys];
     }
+
     const fileTree = this.fileTree;
     const arrived = this.pendingRevealKeys.filter((key) =>
       fileTree.hasKey(key),

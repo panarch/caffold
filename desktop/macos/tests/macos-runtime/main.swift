@@ -70,6 +70,7 @@ private func loopbackListener() throws -> (Int32, Int) {
         Darwin.close(server)
         throw TestFailure(description: "cannot bind fixture listener")
     }
+
     var length = socklen_t(MemoryLayout<sockaddr_in>.size)
     _ = withUnsafeMutablePointer(to: &address) { pointer in
         pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
@@ -157,6 +158,7 @@ private func externalDiagnosticsTests() throws {
     let second = captures[1]
     lock.unlock()
     try require(second.failure == nil && second.report != first.report, "a second incident must save new stacks")
+
     let before = ProcessInfo.processInfo.systemUptime
     let reused = diagnostics.captureBeforeStopping(reason: "test restart")
     try require(reused?.report == second.report, "restart must reuse completed incident evidence")
@@ -178,6 +180,7 @@ private func captureBeforeHealthyRestart(in root: URL) throws {
     try Data().write(to: root.appendingPathComponent("healthy"))
     let (child, healthURL, _) = try diagnosticChild(in: root)
     defer { _ = terminateOwnedProcess(child, gracefulTimeout: 0.1) }
+
     let quiet = OwnedServerDiagnostics(process: child, healthURL: healthURL, directory: root.appendingPathComponent("quiet")) { _ in }
     try require(quiet.captureBeforeStopping(reason: "healthy quit", requireCapture: false) == nil, "an ordinary healthy quit must skip collection")
     try require(!FileManager.default.fileExists(atPath: root.appendingPathComponent("quiet").path), "a healthy quit must not create capture files")
@@ -234,6 +237,7 @@ private func diagnosticFailureTests(in root: URL) throws {
     try Data("old context".utf8).write(to: directory.appendingPathComponent("external-000-report.context.txt"))
     try FileManager.default.createSymbolicLink(at: linkedReport, withDestinationURL: untouched)
     let diagnostics = OwnedServerDiagnostics(process: exited, healthURL: URL(string: "http://127.0.0.1:1/api/health")!, directory: directory) { _ in }
+
     for _ in 0..<12 {
         let capture = diagnostics.captureBeforeStopping(reason: "exited target")!
         try require(capture.failure?.contains("exited") == true, "an exited target must leave an explicit failure")
@@ -257,6 +261,7 @@ private func diagnosticFailureTests(in root: URL) throws {
         try require(error.description.contains("deadline"), "a timeout must identify its deadline")
     }
     try require(!helper.isRunning, "the timed-out exact sampler Process must be killed and reaped")
+
     let failedHelper = try startProcess(arguments: ["--fail"])
     do {
         try waitForDiagnosticSample(failedHelper, timeout: 1)
@@ -320,6 +325,7 @@ private func serverLifecycleTests() throws {
         restarted.handle(.exited(SIGKILL)) && restarted.phase == .restarting,
         "the stopped server's exit leaves the app about to start it again"
     )
+
     _ = restarted.handle(.launched)
     try require(
         restarted.phase == .starting && restarted.generation > hungGeneration,
@@ -379,10 +385,12 @@ private func serverLifecycleTests() throws {
     var reclaimed = external
     _ = reclaimed.handle(.inspected(.inUse))
     try require(!reclaimed.handle(.launched), "a competing listener blocks relaunch")
+
     try require(external.handle(.launched), "start the app's own child after exit")
     try require(!external.phase.canInstallUpdate, "the new child has not answered yet")
     _ = external.handle(.healthAnswered(true, generation: external.generation))
     try require(external.phase == .ready && external.phase.canInstallUpdate, "owned and ready permits updates")
+
     let old = external.generation
     _ = external.handle(.stopRequested)
     _ = external.handle(.exited(0))
@@ -405,6 +413,7 @@ private func listenerTests() throws {
             binary: URL(fileURLWithPath: CommandLine.arguments[0]), bundle: root, dataDirectory: data,
             preferences: ServerRuntimePreferences(bindMode: .local, port: port, autoStartTailscaleServe: false)
         )
+
         let cli = ["serve", "--port=\(port)", "--data-dir", data.path]
         try require(expected.matches(cli), "a matching CLI may omit the default host and app bundle")
         try require(expected.matches(expected.launchArguments), "the app recognizes its own launch options")
@@ -437,6 +446,7 @@ private func listenerTests() throws {
             try require(expected.inspect() == .inUse && child.isRunning, "custom CLI stays untouched")
             continue
         }
+
         let other = ServerListener(binary: root.appendingPathComponent("other"), bundle: root,
                                    dataDirectory: data, preferences: expected.preferences)
         try require(other.inspect() == .inUse, "an unrelated image must not be selected")
@@ -444,6 +454,7 @@ private func listenerTests() throws {
             throw TestFailure(description: "failed to identify the test listener on \(port)")
         }
         try require(server.pid == child.processIdentifier, "must select the exact listener")
+
         let stale = ServerIdentity(pid: server.pid, version: server.version &+ 1)
         try require(!expected.stop(stale, timeout: 0) && child.isRunning, "a reused PID is not the same server")
         if mode == "ignore" {

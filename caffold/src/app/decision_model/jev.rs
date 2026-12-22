@@ -59,6 +59,7 @@ pub(super) async fn read(
         json!({ "type": "noul", "instructions": question.instructions }),
     );
     let body = json!({ "model": MODEL, "state": state, "questions": questions });
+
     let response = client
         .post(format!("{api_base}/v1/systemone"))
         .bearer_auth(key.expose())
@@ -68,11 +69,13 @@ pub(super) async fn read(
         .send()
         .await
         .map_err(NoJudgement::NoAnswer)?;
+
     let status = response.status();
     let headers = response.headers().clone();
     if !status.is_success() {
         return Err(no_judgement(status, headers));
     }
+
     let body = response.bytes().await.map_err(NoJudgement::NoAnswer)?;
     serde_json::from_slice::<SystemOneResponse>(&body)
         .ok()

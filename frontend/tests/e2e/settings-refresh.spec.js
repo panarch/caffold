@@ -38,11 +38,13 @@ for (const [section, endpoint, report] of reports) {
       else json.executable.version = version;
       return route.fulfill({ json });
     });
+
     await page.clock.install();
     await page.goto(`/settings/${section}`);
     const settings = page.locator(`caffold-settings-${section}-page`);
     await expect(page.locator("caffold-app-shell")).toHaveAttribute("data-foreground-recovery-trigger", "bootstrap");
     await expect(settings).toContainText(`99.0.${reads}`);
+
     const before = reads;
     for (const hiddenTime of [120_000, 1_000]) {
       await page.evaluate(() => {
@@ -81,11 +83,13 @@ for (const [section, endpoint, report] of reports) {
       expensiveChecks += 1;
       return route.fulfill({ json: mockCaffoldUpdate() });
     });
+
     await page.clock.install();
     await page.goto(`/settings/${section}`);
     const settings = page.locator(`caffold-settings-${section}-page`);
     await expect(page.locator("caffold-app-shell")).toHaveAttribute("data-foreground-recovery-trigger", "bootstrap");
     await expect(settings).toContainText(`99.0.${reads}`);
+
     const initial = reads;
     const initialExpensive = expensiveChecks;
     await page.clock.runFor(120_001);
@@ -104,6 +108,7 @@ for (const [section, endpoint, report] of reports) {
       await expect(settings).toContainText(`99.0.${away + 1}`);
       expect(reads).toBe(away + 1);
     }
+
     const beforeDisconnect = reads;
     await page.locator("caffold-app-shell").evaluate(shell => {
       window.detachedSettingsShell = shell;
@@ -127,11 +132,13 @@ test("a Codex foreground refresh preserves the page's rows, focus, selection and
     reads += 1;
     return route.fulfill({ json: mockCodexStatus() });
   });
+
   await page.goto("/settings/codex");
   const settings = page.locator("caffold-settings-codex-page");
   await expect(page.locator("caffold-app-shell")).toHaveAttribute("data-foreground-recovery-trigger", "bootstrap");
   await expect(settings.getByRole("button", { name: "Refresh", exact: true })).toBeEnabled();
   const initial = reads;
+
   const before = await settings.evaluate(element => {
     const root = element.shadowRoot;
     const row = root.querySelector("caffold-settings-detail-list").shadowRoot.querySelector("dd");
@@ -149,6 +156,7 @@ test("a Codex foreground refresh preserves the page's rows, focus, selection and
   });
   expect(before.scrollTop).toBeGreaterThan(0);
   expect(before.selection.length).toBeGreaterThan(0);
+
   await page.evaluate(() => {
     window.settingsVisibility = "hidden";
     document.dispatchEvent(new Event("visibilitychange"));
@@ -177,11 +185,13 @@ test("a failed manual Codex refresh cannot authorize runtime actions from retain
       ? route.fulfill({ status: 503, json: { error: "Status unavailable" } })
       : route.fulfill({ json: mockCodexStatus() });
   });
+
   await page.goto("/settings/codex");
   const settings = page.locator("caffold-settings-codex-page");
   const restart = settings.getByRole("button", { name: "Restart runtime", exact: true });
   await expect(restart).toBeEnabled();
   await expect(settings.getByRole("button", { name: "Refresh", exact: true })).toBeEnabled();
+
   await settings.getByRole("button", { name: "Refresh", exact: true }).click();
   await expect(settings).toContainText("Status unavailable");
   await expect(restart).toBeDisabled();
@@ -207,12 +217,14 @@ test("a Codex restart completed while hidden requires a fresh report on immediat
     await restarted;
     return route.fulfill({ json: { status: "restarted" } });
   });
+
   await page.goto("/settings/codex");
   const settings = page.locator("caffold-settings-codex-page");
   await expect(page.locator("caffold-app-shell")).toHaveAttribute("data-foreground-recovery-trigger", "bootstrap");
   await settings.getByRole("button", { name: "Restart runtime", exact: true }).click();
   await formDialog(page, { name: "Restart Codex runtime?" }).getByRole("button", { name: "Restart Codex", exact: true }).click();
   await expect.poll(() => settings.evaluate(element => element.runtimeAction)).toBe("restarting");
+
   await page.evaluate(() => {
     window.settingsVisibility = "hidden";
     document.dispatchEvent(new Event("visibilitychange"));
@@ -221,6 +233,7 @@ test("a Codex restart completed while hidden requires a fresh report on immediat
   release();
   await expect.poll(() => settings.evaluate(element => element.runtimeAction)).toBe("idle");
   expect(reads).toBe(1);
+
   await page.evaluate(() => {
     window.settingsVisibility = "visible";
     document.dispatchEvent(new Event("visibilitychange"));
@@ -239,9 +252,11 @@ test("Claude rejects a response superseded by re-entry and retries a failure on 
     if (read === 4) return route.fulfill({ status: 503, json: { error: "Unavailable" } });
     return route.fulfill({ json: mockClaudeStatus({ executable: { version: `version-${read}`, path: "/claude" } }) });
   });
+
   await page.goto("/settings/claude");
   const settings = page.locator("caffold-settings-claude-page");
   await expect(settings).toContainText("version-1");
+
   await settings.getByRole("button", { name: "Refresh", exact: true }).click();
   await expect.poll(() => reads).toBe(2);
   await expect(settings).toContainText("version-1");
@@ -250,11 +265,13 @@ test("Claude rejects a response superseded by re-entry and retries a failure on 
   await page.locator('caffold-settings-navigator button[data-settings-section="claude"]').click();
   await expect(settings).toContainText("version-3");
   expect(reads).toBe(3);
+
   const oldResponse = page.waitForResponse(response => response.url().endsWith("/api/claude/status") && response.status() === 200);
   release();
   await (await oldResponse).finished();
   await expect(settings).toContainText("version-3");
   await expect(settings.getByRole("button", { name: "Refresh", exact: true })).toBeEnabled();
+
   await settings.getByRole("button", { name: "Refresh", exact: true }).click();
   await expect(settings).toContainText("Unavailable");
   await expect(settings.getByRole("button", { name: "Refresh", exact: true })).toBeEnabled();

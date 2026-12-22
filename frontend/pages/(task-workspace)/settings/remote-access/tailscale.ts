@@ -42,6 +42,7 @@ const STATES = new Set<string>([
 ]);
 const TRANSITION_STATES = new Set<string>(["configuring", "disabling"]);
 const POLL_INTERVAL_MS = 750;
+
 const PHASES = Object.freeze({
   INACTIVE: "inactive",
   IDLE: "idle",
@@ -64,6 +65,7 @@ export class TailscaleLifecycle {
   private readonly onChange: (snapshot: TailscaleSnapshot) => void;
   private readonly schedule: (callback: () => void, delay: number) => number;
   private readonly cancel: (timer: number) => void;
+
   private active = false;
   private operation = 0;
   private pollTimer: number | null = null;
@@ -193,6 +195,7 @@ export class TailscaleLifecycle {
     if (this.retryIntent === "enable") return this.setEnabled(true);
     if (this.retryIntent === "disable") return this.setEnabled(false);
     if (this.retryIntent === "refresh") return this.refresh();
+
     const reason = this.status?.reasonCode ?? "";
     const canManage = this.statusFresh && this.status?.canManage === true;
     if (canManage && reason.startsWith("serveEnable")) {

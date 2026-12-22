@@ -1,6 +1,7 @@
 import type { DisplayLocale } from "#app/localization.js";
 import { message } from "#app/localization.js";
 import { copy } from "./shortcuts.locale.js";
+
 export const KEYBOARD_NAVIGATION_KEY = Object.freeze({
   ACTION_HINTS: "F",
   NAME_HINTS: "G",

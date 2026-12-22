@@ -168,6 +168,7 @@ export class CaffoldModelPicker extends CaffoldElement {
         ${modelFallback(this.state.unavailableReason)}
       </section>`;
     }
+
     return html`
       <button
         ${drawn(this.button)}
@@ -280,6 +281,7 @@ export class CaffoldModelPicker extends CaffoldElement {
       agents[0];
     const provider = browsed?.provider ?? "";
     const label = agentDisplayName(provider);
+
     // An agent whose models could not be read says why in their place, with
     // the way to its Settings; one whose models are still on their way says
     // so; another agent of an existing Task offers the handoff; otherwise the
@@ -340,6 +342,7 @@ export class CaffoldModelPicker extends CaffoldElement {
           : nothing
       }</div>`;
     }
+
     return html`
       <div class="task-model-browser">
         <section class="task-provider-options" aria-label=${translate(copy.providers)}>

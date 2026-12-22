@@ -303,6 +303,7 @@ mod tests {
                 ..Default::default()
             },
         );
+
         let quotas = account_quotas(account);
         assert!(quotas["chat"].unlimited);
         assert!(quotas["completions"].unlimited);
@@ -325,6 +326,7 @@ mod tests {
         );
         let mut quotas = account_quotas(account);
         let mut errors = vec![];
+
         apply_budgets(&mut quotas, vec![premium_budget()], &mut errors);
         assert!(errors.is_empty());
         assert_eq!(quotas.len(), 1);
@@ -369,6 +371,7 @@ mod tests {
             acquisition_status: Some(ProviderQuotaAcquisitionStatus::Failed),
             ..premium_budget()
         };
+
         errors.clear();
         apply_budgets(
             &mut quotas,

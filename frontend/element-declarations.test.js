@@ -55,6 +55,7 @@ test("forgets a declaration once its element is no longer drawn", () => {
     declarations.list().map((entry) => entry.value),
     ["redrawn"],
   );
+
   declarations.remove(key);
   assert.deepEqual(declarations.list(), []);
 });

@@ -59,6 +59,7 @@ export interface RequestSettingsRouteDetail {
 }
 
 const SETTINGS_MASTER_DETAIL_MEDIA_QUERY = "(min-width: 900px)";
+
 // The pages that read while they are shown and stop when they are not.
 const ACTIVE_PAGES = [
   "about",
@@ -118,16 +119,19 @@ export class CaffoldSettingsWorkspace extends CaffoldElement {
   private active = false;
   private foreground = document.visibilityState !== "hidden";
   private connectedSettingsNavigator: CaffoldSettingsNavigator | null = null;
+
   private readonly responsiveChange = () => {
     this.wide = this.masterDetailMedia.matches;
     this.syncPresentation();
   };
+
   private readonly navigatorIntent = (
     event: CustomEvent<SettingsNavigatorIntentDetail>,
   ) => {
     event.stopPropagation();
     this.requestSection(event.detail?.section);
   };
+
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly detailPane = new DrawnRef<HTMLDivElement>(this);
@@ -306,6 +310,7 @@ export class CaffoldSettingsWorkspace extends CaffoldElement {
     if (!navigator) {
       return;
     }
+
     navigator.addEventListener(
       "caffold:settings-navigator-intent",
       this.navigatorIntent,

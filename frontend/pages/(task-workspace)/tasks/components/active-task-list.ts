@@ -222,9 +222,11 @@ export class CaffoldActiveTaskList extends CaffoldElement {
   private selectedTaskId = "";
   private selectedSectionId = "";
   private readonly revisionByThread = new Map<string, number>();
+
   private readonly hints = new ActionHints(this);
   private readonly groups = new DrawnRef<HTMLOListElement>(this);
   private readonly announcement = new DrawnRef<HTMLParagraphElement>(this);
+
   private active = false;
   private taskOperations = taskStoreOperationsPresentation(null);
   private reorderMode: ReorderMode = "none";
@@ -248,6 +250,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
   private reorderError: { subjectTitle: string } | null = null;
   private dragState: TaskDrag | null = null;
   private sectionDragState: SectionDrag | null = null;
+
   private liveUpdates: WorkspaceLiveUpdates | null = null;
   private readonly taskListStream = new TaskStreamLifecycle({
     subscribe: (_contextKey, listener) => {
@@ -415,6 +418,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     if (this.dragState?.taskId === taskId) {
       this.cancelDrag();
     }
+
     const previousCount = this.allTasks().length;
     this.pinnedGroup = withoutPinned(this.pinnedGroup, taskId);
     this.sections = this.withoutTask(this.sections, taskId);
@@ -426,6 +430,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     }
     this.revisionByThread.delete(taskId);
     this.draw();
+
     if (!restoreHandleFocus || !context) {
       return;
     }
@@ -681,6 +686,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
         @caffold:active-task-section-intent=${this.handleSectionIntent}
       ></ol>`;
     }
+
     const failed = this.reorderMode !== "none" ? this.reorderError : null;
     const alert = failed
       ? html`<div class="task-reorder-error" role="alert">
@@ -692,6 +698,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
           >
         </div>`
       : nothing;
+
     return html`
       <div class="task-list-alerts">${alert}</div>
       <div class="task-list-content">${content}</div>
@@ -733,6 +740,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     const listedTaskIds = new Set(
       sections.flatMap((section) => section.tasks.map(taskIdOf)),
     );
+
     // A Task that moved to another Section takes its row element along.
     const availableRows = new Map<string, HTMLLIElement>();
     for (const [sectionId, group] of existingGroups) {
@@ -744,6 +752,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
         availableRows.set(taskId, row);
       }
     }
+
     const listedSectionIds = new Set(sections.map((section) => section.id));
     const nextListedGroup = (start: Element | null) => {
       let group = start;
@@ -775,6 +784,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       this.syncSectionElement(group, section, { availableRows, prune: false });
       existingGroups.delete(section.id);
     }
+
     for (const group of existingGroups.values()) {
       group.remove();
     }
@@ -956,6 +966,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       this.cancelSectionDrag();
       return;
     }
+
     const candidates = this.groupItems().filter(
       (group) =>
         group !== source &&
@@ -968,6 +979,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
         return clientY < bounds.top + bounds.height / 2;
       }) ?? null;
     drag.beforeSectionId = before?.dataset.taskRepositoryKey ?? null;
+
     this.clearSectionDragTarget();
     const target = before ?? candidates.at(-1) ?? source;
     this.sectionIn(target)?.setDropPosition(before ? "before" : "after");
@@ -1287,6 +1299,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     this.unsectioned = listed(response.unsectioned).map((task) =>
       withRuntime(task, runtimeByThread.get(taskIdOf(task))),
     );
+
     this.reorder.reapply();
     this.taskListLoaded = true;
     for (const { task, placement } of this.pendingTopPlacements.values()) {
@@ -1297,6 +1310,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       this.applyRuntimeSnapshot(this.pendingRuntimeSnapshot);
       this.pendingRuntimeSnapshot = null;
     }
+
     const firstAnswer = this.markSettled();
     this.draw();
     this.announceSettled(firstAnswer);
@@ -1344,6 +1358,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     const targetId = placement.section.id;
     this.pinnedGroup = withoutPinned(this.pinnedGroup, taskId);
     const remaining = this.withoutTask(this.sections, taskId, targetId);
+
     const target: HeldSection = remaining.find(
       (section) => section.id === targetId,
     ) ?? { ...placement.section, composerSettings: null, tasks: [] };
@@ -1355,6 +1370,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
         )
       : target.tasks.length;
     target.tasks.splice(Math.max(beforeIndex, 0), 0, task);
+
     const others = remaining.filter((section) => section.id !== targetId);
     const destination = placement.beforeSectionId
       ? others.findIndex((section) => section.id === placement.beforeSectionId)
@@ -1429,6 +1445,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       }
       return;
     }
+
     const message = parseJson<{
       taskId: string;
       revision: number;
@@ -1620,6 +1637,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
         ? null
         : tasks.map((candidate, at) => (at === index ? task : candidate));
     };
+
     for (const section of this.taskGroups()) {
       const tasks = replace(section.tasks);
       if (tasks) {

@@ -69,6 +69,7 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
         </section>
       `;
     }
+
     if (state.status !== "ready") {
       const header = html`
         <header>
@@ -80,6 +81,7 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
       const loadingLabel = message(copy.loadingPullRequestNumber, {
         number: state.number,
       });
+
       return state.status === "loading"
         ? html`
             <section
@@ -99,8 +101,10 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
             </section>
           `;
     }
+
     const pull = state.payload.pull;
     const prefix = encodeURIComponent(pull.number);
+
     // Each block of GitHub's HTML is numbered in reading order so its Action
     // Hints keep their identity across a reread.
     let markdownIndex = 0;
@@ -118,11 +122,13 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
         : html`<article class="github-pull-raw-body">${
             body.trim() || emptyText
           }</article>`;
+
     const description = markdownOrRaw(
       pull.bodyHtml,
       pull.body,
       message(copy.noDescription),
     );
+
     const comments = pull.conversationComments.map(
       (comment, index) => html`
         <li class="github-pull-comment">
@@ -157,6 +163,7 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
         </li>
       `,
     );
+
     const reviews = pull.reviewComments.map(
       (review) => html`
         <li class="github-pull-comment">
@@ -173,6 +180,7 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
         </li>
       `,
     );
+
     const commits = repeat(
       pull.commitSummaries,
       (commit) => commit.sha,
@@ -204,6 +212,7 @@ export class CaffoldGithubPullDetailPage extends CaffoldElement {
       `;
       },
     );
+
     return html`
       <section class="github-pull-viewer-panel">
         <header>

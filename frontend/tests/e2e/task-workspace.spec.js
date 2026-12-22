@@ -39,6 +39,7 @@ test("navigates Settings as responsive master-detail pages with browser history"
   );
   await expect(paneTitle).toHaveText("Settings");
   await expect(taskWorkspace.getByText("Local to this browser")).toHaveCount(0);
+
   // The list's title and the page's sit in the shadow roots of their owners.
   // They share a size; the list's is in the header icons' color, quieter than
   // the page's.
@@ -77,6 +78,7 @@ test("navigates Settings as responsive master-detail pages with browser history"
   expect(settingsHeaderTypography.listTitleColor).not.toBe(
     settingsHeaderTypography.detailTitleColor,
   );
+
   const rootGeometry = await taskWorkspace.evaluate((element, [
     navigatorHeader,
     detailHeader,
@@ -130,6 +132,7 @@ test("navigates Settings as responsive master-detail pages with browser history"
     testInfo,
     "settings-workspace-header-chrome",
   );
+
   if (testInfo.project.name === "phone") {
     await expect(workspace).toHaveAttribute("data-settings-view", "list");
     await expect(detailPane).toBeHidden();
@@ -232,7 +235,6 @@ test("navigates Settings as responsive master-detail pages with browser history"
 test("reflows the Settings root without changing its route", { tag: "@desktop" }, async ({
   page,
 }, testInfo) => {
-
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/settings");
 
@@ -465,7 +467,6 @@ test("shares navigation pane resizing across Tasks and Settings", { tag: "@all-v
 test("clamps the shared navigation pane across the desktop boundary and restores the chosen width", { tag: "@desktop" }, async ({
   page,
 }, testInfo) => {
-
   await installEventSourceMock(page);
   await installTaskRoutes(page, workspaceTask());
   await page.goto("/settings/about");
@@ -594,10 +595,13 @@ test("collapses the navigation pane from the corner toggle only while a Task is 
   const toggle = taskWorkspace.locator(".task-workspace-side-pane-toggle");
   const listTitle = taskWorkspace.locator("caffold-task-navigator .task-list-title");
   const title = page.locator("caffold-task-detail-summary .task-detail-heading h2");
+
   const left = (locator) =>
     locator.evaluate((element) => Math.round(element.getBoundingClientRect().left));
+
   const collapsedStored = () =>
     page.evaluate(() => window.localStorage.getItem("caffold:pane-collapsed:task-workspace"));
+
   // The header leaves room for the toggle's visible box, not its touch target,
   // so the gap after the toggle is the same with a mouse and on touch.
   const gapAfterToggle = async (content) =>
@@ -606,6 +610,7 @@ test("collapses the navigation pane from the corner toggle only while a Task is 
         Number.parseFloat(getComputedStyle(toggle, "::before").right);
       return element.getBoundingClientRect().left - visibleRight;
     }, await page.locator(".task-workspace-side-pane-toggle").elementHandle());
+
   const lengths = (content, names) =>
     content.evaluate((element, properties) => {
       const rem = Number.parseFloat(
@@ -813,6 +818,7 @@ test("shares the collapsed navigation pane with Notes and Settings while they sh
       .locator(".settings-navigator-title")
       .evaluate((element) => element.getBoundingClientRect().left),
   ).toBeGreaterThanOrEqual(toggleBox.x + toggleBox.width);
+
   await toggle.click();
   await expect(settingsNavigator).toBeHidden();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");

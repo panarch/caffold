@@ -14,6 +14,7 @@ import baseStyles from "./caffold-element/base.css.js";
  */
 export class CaffoldElement extends LitElement {
   private previousDefaultName: string | null = null;
+
   protected get defaultAccessibleName(): string | null {
     return null;
   }

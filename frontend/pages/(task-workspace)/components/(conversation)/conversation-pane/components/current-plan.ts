@@ -86,6 +86,7 @@ export class CaffoldCurrentPlan extends CaffoldElement {
   private watchUnsubscribe: (() => void) | null = null;
   // Whether focus sat on the status controls before a drawing hid them.
   private statusHadFocus = false;
+
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly strip = new DrawnRef<HTMLElement>(this);
@@ -181,6 +182,7 @@ export class CaffoldCurrentPlan extends CaffoldElement {
       presentation.presentation === "ready" ? this.projection?.plan : null;
     const attention = presentation.issues.length > 0;
     const popoverId = this.statusPopoverId;
+
     const documentIcon = inlineIcon(
       "FileText",
       "",
@@ -213,6 +215,7 @@ export class CaffoldCurrentPlan extends CaffoldElement {
     // controls are clipped by it.
     const stripClipRoots = () => [this, this.strip.value];
     const taskId = this.context?.taskId ?? "";
+
     return html`
       <section
         ${drawn(this.strip)}
@@ -365,6 +368,7 @@ export class CaffoldCurrentPlan extends CaffoldElement {
     if (this.dataset.lifecycle !== this.node) {
       this.dataset.lifecycle = this.node;
     }
+
     const strip = this.strip.value;
     const status = this.statusAction.value;
     if (!strip?.hidden && status?.hidden && this.statusHadFocus) {
@@ -405,6 +409,7 @@ export class CaffoldCurrentPlan extends CaffoldElement {
     this.requestController?.abort();
     const controller = new AbortController();
     this.requestController = controller;
+
     let projection: CurrentPlanProjection | null = null;
     let readError: Error | null = null;
     try {
@@ -417,6 +422,7 @@ export class CaffoldCurrentPlan extends CaffoldElement {
       }
       readError = error instanceof Error ? error : new Error(`${error}`);
     }
+
     if (!this.acceptRead(generation, requestId, context)) {
       return;
     }
@@ -457,6 +463,7 @@ export class CaffoldCurrentPlan extends CaffoldElement {
     // A reported interruption stays until the replacement Watch is ready.
     this.releaseWatch();
     this.watchPath = path;
+
     let readyObserved = false;
     this.watchUnsubscribe = subscribeToWatch(this.liveUpdates, path, {
       onReady: ({ recovered }) => {

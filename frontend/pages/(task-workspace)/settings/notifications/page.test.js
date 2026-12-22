@@ -22,6 +22,7 @@ test("notification permission is requested only by the explicit Enable action", 
     source.indexOf("private enable() {"),
     source.indexOf("private async subscribe("),
   );
+
   assert.equal(source.match(/Notification\.requestPermission\(\)/g)?.length, 1);
   assert.match(enable, /^private enable\(\) \{\n\s+const permissionRequest = Notification\.requestPermission\(\);/);
   assert.match(source, /@click=\$\{this\.enable\}/);

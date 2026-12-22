@@ -32,6 +32,7 @@ async function withClipboard(writeText, body) {
   const navigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   const window = Object.getOwnPropertyDescriptor(globalThis, "window");
   const written = [];
+
   Object.defineProperty(globalThis, "navigator", {
     configurable: true,
     value: {
@@ -48,6 +49,7 @@ async function withClipboard(writeText, body) {
     configurable: true,
     value: { setTimeout, clearTimeout },
   });
+
   try {
     await body(written);
   } finally {

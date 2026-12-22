@@ -184,6 +184,7 @@ test("turns the repository on, waits while it gets ready, and announces the chan
     updates.map(({ path, enabled }) => [path, enabled]),
     [[PATH, true]],
   );
+
   updates[0].resolve(repository("starting"));
   await settle();
   assert.equal(lifecycle.phase, "waiting");
@@ -201,6 +202,7 @@ test("turns the repository off and settles without reading again", async () => {
 
   lifecycle.turn(false);
   assert.equal(lifecycle.snapshot.turning, "off");
+
   updates[0].resolve(repository("off"));
   await settle();
   assert.equal(lifecycle.phase, "idle");
@@ -267,9 +269,11 @@ test("a switch pressed while the answer is read again replaces the read", async 
     updates.map(({ path, enabled }) => [path, enabled]),
     [[PATH, false]],
   );
+
   reads[1].resolve(repository("ready"));
   await settle();
   assert.equal(lifecycle.phase, "turning", "the replaced read is dropped");
+
   updates[0].resolve(repository("off"));
   await settle();
   assert.equal(lifecycle.phase, "idle");
@@ -394,6 +398,7 @@ test("opening while the closed read runs reads again, and closing drops that rea
   lifecycle.show(PATH);
   assert.equal(lifecycle.phase, "reading");
   assert.equal(reads.length, 2);
+
   reads[0].resolve(repository("off"));
   reads[1].resolve(repository("ready"));
   await settle();
@@ -410,6 +415,7 @@ test("opening while the closed read runs reads again, and closing drops that rea
   assert.equal(reads.length, 3, "the read already under way is kept");
   lifecycle.preload("third");
   assert.equal(reads.length, 4, "another repository replaces it");
+
   lifecycle.stop();
   assert.equal(lifecycle.phase, "closed");
   reads[2].resolve(repository("ready", { path: "other" }));
@@ -426,6 +432,7 @@ test("stopping drops a shown read and its timer", async () => {
   await settle();
   assert.equal(lifecycle.phase, "waiting");
   assert.equal(timers.size, 1);
+
   lifecycle.stop();
   assert.equal(lifecycle.phase, "closed");
   assert.equal(timers.size, 0);

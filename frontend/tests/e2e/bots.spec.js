@@ -87,6 +87,7 @@ test.beforeEach(async ({ page }) => {
   await page.route(new RegExp(`/api/tasks/${taskId}(?:\\?|$)`), (route) =>
     route.fulfill({ json: detail }),
   );
+
   const bots = [
     {...activeListTask(task),botId},
     {
@@ -124,17 +125,20 @@ test(
         json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ko" },
       }),
     );
+
     await page.goto("/bots");
     const list = page.locator("caffold-bot-navigator");
     await expect(list).toBeVisible();
     await expect(list.locator(".open")).toHaveCount(3);
     await captureReviewScreenshot(page, testInfo, "bot-list");
+
     await list.getByRole("button", { name: "봇 순서 변경" }).click();
     await list.locator(".handle").first().press("ArrowDown");
     await expect(list.locator(".row").nth(1)).toContainText(task.title);
     await expect(list.locator(".handle").nth(1)).toBeEnabled();
     await captureReviewScreenshot(page, testInfo, "bot-order");
     await list.getByRole("button", { name: "봇 순서 변경" }).click();
+
     await list.getByText(task.title).click();
     await expect(page).toHaveURL(`/bots/${botId}`);
     await emitTaskDetailBootstrap(page, detail);
@@ -144,9 +148,11 @@ test(
     await expect(page.locator("caffold-detail-header")).toBeHidden();
     await expect(page.getByText(task.cwd)).toBeHidden();
     await captureReviewScreenshot(page, testInfo, "bot-conversation");
+
     await header.getByRole("button", { name: "봇 정보" }).click();
     await expect(header.getByText(botId)).toBeVisible();
     await captureReviewScreenshot(page, testInfo, "bot-info");
+
     await header.locator(".info").getByRole("button", { name: "봇 삭제" }).click();
     await expect(header.getByRole("dialog")).toBeVisible();
     await captureReviewScreenshot(page, testInfo, "bot-delete");
@@ -264,12 +270,14 @@ test("deleting a bot confirms the selected ID and returns to Bots", { tag: "@ser
     deleted = route.request().method() === "DELETE";
     return route.fulfill({ json: null });
   });
+
   await page.goto(`/bots/${botId}`);
   await emitTaskDetailBootstrap(page, detail);
   const header = page.locator("caffold-bot-header");
   await header.locator('[popovertarget="info"]').click();
   await header.locator(".info").getByRole("button", { name: "Delete bot" }).click();
   expect(deleted).toBe(false);
+
   await formDialog(page, { name: "Permanently delete this bot?" })
     .getByRole("button", { name: "Delete permanently" })
     .click();
@@ -285,12 +293,14 @@ test("reordering with the keyboard preserves the active bot and draft", { tag: "
   await emitTaskDetailBootstrap(page, detail);
   const prompt = page.locator('caffold-composer:visible textarea[name="prompt"]');
   await prompt.fill("확인 중인 초안");
+
   const list = page.locator("caffold-bot-navigator");
   await list.getByRole("button", { name: "Reorder bots" }).click();
   await list.locator(".handle").first().press("ArrowDown");
   await expect(list.locator(".row").nth(1)).toContainText(task.title);
   await expect(list.locator(".row[aria-current=page]")).toContainText(task.title);
   await expect(list.locator(".handle").nth(1)).toBeFocused();
+
   await page.keyboard.press("Escape");
   await expect(list.getByRole("button", { name: "Reorder bots" })).toBeFocused();
   await expect(list.locator(".open[aria-current=page]")).toContainText(task.title);
@@ -309,11 +319,13 @@ test("a long bot name leaves room for controls and is readable in RTL", { tag: "
       json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
     }),
   );
+
   await page.goto("/bots");
   const list = page.locator("caffold-bot-navigator");
   const name = list.locator(".title");
   await expect(name).toHaveText(title);
   expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+
   await name.click();
   await emitTaskDetailBootstrap(page, long);
   const header = page.locator("caffold-bot-header");
@@ -333,6 +345,7 @@ test("a long bot name leaves room for controls and is readable in RTL", { tag: "
   ).toBe(true);
   await page.keyboard.press("Escape");
   await expect(header.locator(".info")).toBeHidden();
+
   await info.click();
   await header.locator('.info [aria-labelledby="delete-label"]').click();
   const dialog = header.locator("caffold-form-dialog");
@@ -369,6 +382,7 @@ test("a Bot notification opens its Bot address above the Bots list", { tag: ["@s
   await emitTaskDetailBootstrap(page, detail);
   await expect(page).toHaveURL(`/bots/${botId}`);
   await expect(page.locator("caffold-bot-header")).toBeVisible();
+
   await page.goBack();
   await expect(page).toHaveURL("/bots");
   await page.goForward();
@@ -393,6 +407,7 @@ test("a saved invalid Review address leaves Tasks navigation available", { tag: 
   await page.addInitScript((tasks) => {
     sessionStorage.setItem("caffold:workspace-tab-routes", JSON.stringify({ tasks }));
   }, address);
+
   await page.goto("/bots");
   const tasks = page.locator('button[data-workspace-mode="tasks"]');
   if (testInfo.project.use.hasTouch) await tasks.tap();
@@ -401,6 +416,7 @@ test("a saved invalid Review address leaves Tasks navigation available", { tag: 
   await expect(page.locator("caffold-task-absence")).toContainText("Task not found");
   await expect(page).toHaveURL(address);
   await expect(tasks).toHaveAttribute("aria-current", "");
+
   if (testInfo.project.name === "phone") {
     await page.locator(".task-workspace-back").tap();
     await expect(page).toHaveURL("/");
@@ -455,6 +471,7 @@ test("bot details copy the ID and expose only the prepared browser", { tag: "@se
   await emitTaskDetailBootstrap(page, detail);
   const header = page.locator("caffold-bot-header");
   const info = header.getByRole("button", { name: "Bot details" });
+
   await info.press("Enter");
   await expect(header.getByRole("link", { name: "View browser" })).toHaveCount(0);
   await header.getByRole("button", { name: "Copy Bot ID" }).press("Enter");
@@ -462,6 +479,7 @@ test("bot details copy the ID and expose only the prepared browser", { tag: "@se
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(botId);
   await page.keyboard.press("Escape");
   await expect(header.getByText(botId)).toBeHidden();
+
   await page.evaluate(
     (state) => {
       window.__caffoldTaskSse.source(state.taskId).emit("task-state", state);
@@ -481,6 +499,7 @@ test("a failed deletion keeps the active bot in view and can be retried", { tag:
       json: { error: { code: "bot_busy", message: "Stop the bot before deleting it." } },
     }),
   );
+
   await page.goto(`/bots/${botId}`);
   await emitTaskDetailBootstrap(page, detail);
   const header = page.locator("caffold-bot-header");
@@ -490,6 +509,7 @@ test("a failed deletion keeps the active bot in view and can be retried", { tag:
   await dialog.getByRole("button", { name: "Delete permanently" }).click();
   await expect(dialog.getByText("Stop the bot before deleting it.")).toBeVisible();
   await expect(page).toHaveURL(`/bots/${botId}`);
+
   await page.route(`**/api/bots/${botId}`, (route) => route.fulfill({ json: null }));
   await dialog.getByRole("button", { name: "Delete permanently" }).click();
   await expect(page).toHaveURL("/bots");
@@ -537,6 +557,7 @@ test("subscribed Tasks stay live without opening a Task or changing the draft", 
   await setPageDisplayLocale(page, "ko");
   const draft = page.locator('caffold-bot-detail textarea[name="prompt"]:visible');
   await draft.fill("문서 검토가 끝나면 알려 줘.");
+
   const header = page.locator("caffold-bot-header");
   const subscriptionsButton = header.locator("caffold-bot-subscribed-tasks");
   const opener = subscriptionsButton.getByRole("button", { name: "구독한 작업" });
@@ -551,6 +572,7 @@ test("subscribed Tasks stay live without opening a Task or changing the draft", 
   await page.keyboard.press("Escape");
   await expect(popup).toBeHidden();
   await publishSubscriptions(page, subscriptions());
+
   // Enter by keyboard. After a click on the opener's SVG, Linux WebKit
   // keeps Tab on the opener if we just focus the same button again.
   const details = header.locator('[popovertarget="info"]');
@@ -567,6 +589,7 @@ test("subscribed Tasks stay live without opening a Task or changing the draft", 
   expect(divider.x).toBeGreaterThan(panel.x);
   expect(divider.x + divider.width).toBeLessThan(panel.x + panel.width);
   await expect(opener).toBeFocused();
+
   const rows = popup.locator("section > button");
   await expect(rows).toHaveCount(5);
   await expect(rows.first()).toHaveAttribute("title", worker.title);
@@ -580,11 +603,13 @@ test("subscribed Tasks stay live without opening a Task or changing the draft", 
   await expect(popup).toBeInViewport({ ratio: 0.99 });
   expect(await popup.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await captureReviewScreenshot(page, info, "subscriptions-list");
+
   await page.keyboard.press(tab);
   await expect(rows.first()).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(opener).toBeFocused();
   await expect(draft).toHaveValue("문서 검토가 끝나면 알려 줘.");
+
   await opener.click();
   await details.click();
   await expect(popup).toBeHidden();
@@ -592,6 +617,7 @@ test("subscribed Tasks stay live without opening a Task or changing the draft", 
   await opener.click();
   await expect(header.locator(".info")).toBeHidden();
   await expect(rows.first().locator(".task-unseen")).toBeVisible();
+
   const first = rows.first();
   if (info.project.use.hasTouch) await first.tap();
   else await first.click();
@@ -599,6 +625,7 @@ test("subscribed Tasks stay live without opening a Task or changing the draft", 
   await emitTaskDetailBootstrap(page, target);
   await expect(page.getByRole("heading", { name: worker.title, exact: true })).toBeVisible();
   await page.waitForFunction(() => window.__botTaskListSource.closed);
+
   await page.goBack();
   await expect(page).toHaveURL("/");
   await page.locator('[data-workspace-mode="bots"]').click();
@@ -664,6 +691,7 @@ test("the subscribed Tasks can retry their own channel and scroll a long list", 
     window.__failedList = window.__botTaskListSource;
     window.__failedList.emitChannelError();
   });
+
   const header = page.locator("caffold-bot-header");
   const opener = header.locator('[popovertarget="tasks"]');
   await opener.click();
@@ -673,10 +701,12 @@ test("the subscribed Tasks can retry their own channel and scroll a long list", 
   await expect(retry.locator('svg[aria-hidden="true"]')).toBeVisible();
   expect(await popup.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await captureReviewScreenshot(page, info, "subscriptions-error");
+
   await retry.press("Enter");
   await expect(popup).toContainText("불러오는 중");
   await expect(opener).toBeFocused();
   await page.waitForFunction(() => window.__failedList.closed && window.__botTaskListSource !== window.__failedList);
+
   const list = subscriptions();
   list.sections = [list.sections[0]];
   const tasks = list.sections[0].tasks;
@@ -690,17 +720,20 @@ test("the subscribed Tasks can retry their own channel and scroll a long list", 
   await last.focus();
   const offset = await popup.evaluate(el => el.scrollTop);
   expect(offset).toBeGreaterThan(0);
+
   tasks.at(-1).title = "호환성 검토 완료";
   await publishSubscriptions(page, list);
   await expect(last).toContainText("호환성 검토 완료");
   await expect(last).toBeFocused();
   expect(await popup.evaluate(el => el.scrollTop)).toBe(offset);
   await captureReviewScreenshot(page, info, "subscriptions-scroll");
+
   tasks.pop();
   await publishSubscriptions(page, list);
   await expect(popup.locator("section > button")).toHaveCount(tasks.length);
   await expect(popup).toBeVisible();
   await expect(opener).toBeFocused();
+
   await page.evaluate(() => window.__botTaskListSource.emitChannelError());
   await expect(popup.getByRole("alert")).toBeVisible();
   await expect(popup.locator("section > button")).toHaveCount(tasks.length);
@@ -726,6 +759,7 @@ test("the subscribed Tasks heading stays put as rows scroll under it, clear of T
   const rows = popup.locator("section > button");
   await opener.press("Enter");
   await expect(rows).toHaveCount(25);
+
   const rest = await pinnedBand(band);
   expect(rest.covers).toBe(true);
   await popup.evaluate((el) => (el.scrollTop = el.scrollHeight));
@@ -775,6 +809,7 @@ test("subscribed Tasks fit long RTL labels and maximum text size", { tag: ["@all
   await expect(rows).toHaveCount(5);
   await expect(popup).toBeInViewport({ ratio: 0.99 });
   await captureReviewScreenshot(page, info, "subscriptions-dark");
+
   if (info.project.name === "phone") await page.setViewportSize({ width: 320, height: 680 });
   list.sections[0].name = "التحقق من توافق الإصدار الجديد";
   list.sections[0].tasks[0].title = "مراجعة توافق واجهة سطر الأوامر مع الإصدارات السابقة والتحقق من نتائج الاختبارات على جميع أنظمة التشغيل المدعومة";
@@ -800,6 +835,7 @@ test("Action Hints reach subscribed Tasks and open recovery", { tag: ["@server-c
   await page.goto(`/bots/${botId}`);
   await emitTaskDetailBootstrap(page, detail);
   await publishSubscriptions(page, { botId, sections: [], unsectioned: [activeListTask(worker)] });
+
   await activateActionHintIntoPopover(page, "Subscribed Tasks");
   await expect(page.locator("caffold-bot-subscribed-tasks .task-recovery")).toBeVisible();
   const hints = popoverActionHintDialog(page);
@@ -833,6 +869,7 @@ test("Caffold turn updates and a direct report remain separate in the bot conver
   }));
   await emitTaskDetailBootstrap(page, { ...detail, events });
   await setPageDisplayLocale(page, "ko");
+
   const updates = page.getByRole("button", { name: "Caffold 작업 알림" });
   await expect(updates).toHaveCount(2);
   const messages = page.locator("caffold-user-message");
@@ -840,6 +877,7 @@ test("Caffold turn updates and a direct report remain separate in the bot conver
   await expect(messages.filter({ hasText: "턴 실행에 실패했습니다." }).getByRole("link")).toHaveAttribute("href", "/tasks/package");
   await expect(messages.filter({ hasText: "회귀 테스트" })).toBeVisible();
   await captureReviewScreenshot(page, info, "subscription-events");
+
   await updates.last().click();
   const original = page.locator("caffold-agent-message-dialog pre");
   await expect(original).toContainText('kind = "failed"');
@@ -847,6 +885,7 @@ test("Caffold turn updates and a direct report remain separate in the bot conver
   await captureReviewScreenshot(page, info, "subscription-event-details");
   await page.keyboard.press("Escape");
   await expect(original).toBeHidden();
+
   const timeOrigin = await page.evaluate(() => performance.timeOrigin);
   const target = { ...detail, taskId: worker.taskId, task: worker, events: [] };
   await page.route(/\/api\/tasks(?:\?|$)/, route => route.fulfill({ json: activeTaskProjection([worker]) }));
@@ -894,6 +933,7 @@ test("a Bot shows an original attachment as text and keeps Tasks reachable", { t
   const message = page.locator("caffold-bot-detail caffold-markdown");
   await expect(message.getByText("Sample file", { exact: true })).toBeVisible();
   await expect(message.locator("a")).toHaveCount(0);
+
   if (testInfo.project.name === "phone") {
     await page.locator(".task-workspace-back").tap();
     await expect(page).toHaveURL("/bots");
@@ -978,6 +1018,7 @@ test("a failed first upload keeps the message on its single registered bot", { t
       }),
     { times: 1 },
   );
+
   await page.goto("/bots/new");
   const draft = page.locator("caffold-bot-new:visible");
   await draft.locator("textarea[name=prompt]").fill("Check for changes");
@@ -994,6 +1035,7 @@ test("a failed first upload keeps the message on its single registered bot", { t
   await expect(composer.getByRole("alert")).toContainText("Could not upload release.txt");
   await expect(composer.getByRole("button", { name: "Remove release.txt" })).toBeVisible();
   expect(prompts).toHaveLength(0);
+
   await prompt.press("Enter");
   await expect.poll(() => prompts.length).toBe(1);
   expect(created).toBe(1);
@@ -1063,6 +1105,7 @@ test(
       "marginInlineEnd",
     ]);
     await captureReviewScreenshot(page, testInfo, "bot-reference-list-large-dark");
+
     await page.getByRole("button", { name: "Delete Release notes", exact: true }).click();
     const reference = page.locator("caffold-task-archived-delete-dialog caffold-form-dialog");
     await expect(formDialogWindow(reference)).toBeVisible();
@@ -1074,6 +1117,7 @@ test(
     const deletion = await appearance(reference.locator('button[data-emphasis="danger"]'), button);
     await captureReviewScreenshot(page, testInfo, "bot-reference-delete-large-dark");
     await page.keyboard.press("Escape");
+
     await taskRow.click();
     await emitTaskDetailBootstrap(page, workerDetail);
     await page.locator(".task-detail-info-button").click();
@@ -1098,6 +1142,7 @@ test(
     expect(await appearance(list.locator("header"), ["height", "padding"])).toEqual(taskHeader);
     expect(await appearance(list.locator(".actions"), ["gap", "marginInlineEnd"])).toEqual(taskTools);
     await captureReviewScreenshot(page, testInfo, "bot-list-large-dark");
+
     await botRow.click();
     await emitTaskDetailBootstrap(page, detail);
     const header = page.locator("caffold-bot-header");
@@ -1109,6 +1154,7 @@ test(
     expect(await appearance(info.locator(".action"), action)).toEqual(archive);
     expect(await appearance(info.locator(".description"), type)).toEqual(description);
     await captureReviewScreenshot(page, testInfo, "bot-info-large-dark");
+
     await info.getByRole("button", { name: "Delete bot" }).click();
     const dialog = formDialog(page, { name: "Permanently delete this bot?" });
     await expect(formDialogWindow(dialog)).toBeVisible();
@@ -1127,11 +1173,13 @@ test("action hints follow the bot into its details and deletion confirmation", {
   await activateActionHintIntoPopover(page, "Bot details");
   const hints = popoverActionHintDialog(page);
   await expect(hints.getByLabel("Copy Bot ID")).toBeVisible();
+
   const code = await hints.getByLabel("Delete bot").getAttribute("data-action-hint-code");
   expect(code).toMatch(/^[A-Z]+$/);
   await page.keyboard.type(code.toLowerCase());
   const dialog = formDialog(page, { name: "Permanently delete this bot?" });
   await expect(formDialogWindow(dialog)).toBeVisible();
+
   const actions = actionHintDialog(page);
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   await page.keyboard.press("f");
@@ -1153,6 +1201,7 @@ test("on touch screens only the right grip drags a bot", { tag: ["@phone", "@fol
   const grip = list.locator(".handle").first();
   await expect(grip).toHaveCSS("touch-action", "none");
   await expect(rows.first().locator(".title")).toHaveCSS("touch-action", "auto");
+
   const start = await grip.boundingBox();
   const end = await rows.last().boundingBox();
   const x = Math.round(start.x + start.width / 2);
@@ -1177,6 +1226,7 @@ test("a bot's status, details and deletion follow the open conversation and disp
   const trigger = header.getByRole("button", { name: "Bot details" });
   await trigger.click();
   await expect(info.getByRole("button", { name: "Copy Bot ID" })).toBeVisible();
+
   const running = { ...task, ...canonicalTaskState("active", { turnId: "next", startedAtMs: now }) };
   await page.evaluate(
     (state) => {
@@ -1186,9 +1236,11 @@ test("a bot's status, details and deletion follow the open conversation and disp
   );
   await expect(trigger.locator("caffold-conversation-status-chip")).toBeVisible();
   await expect(info.getByRole("button", { name: "Delete bot" })).toBeDisabled();
+
   await setPageDisplayLocale(page, "ko");
   await expect(info.getByRole("button", { name: "봇 ID 복사" })).toBeVisible();
   await expect(info.getByRole("button", { name: "봇 삭제" })).toBeDisabled();
+
   await page.evaluate(
     (state) => {
       window.__caffoldTaskSse.source(state.taskId).emit("task-state", state);
@@ -1199,6 +1251,7 @@ test("a bot's status, details and deletion follow the open conversation and disp
   const dialog = formDialog(page, { name: "봇을 영구 삭제할까요?" });
   await expect(dialog.getByRole("button", { name: "영구 삭제" })).toBeEnabled();
   await expect(dialog).toContainText("노트와 맡긴 작업은 남습니다.");
+
   await setPageDisplayLocale(page, "en");
   await expect(
     formDialog(page, { name: "Permanently delete this bot?" }).getByRole("button", {
@@ -1258,6 +1311,7 @@ test(
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     expect(creations).toHaveLength(0);
+
     await model.click();
     await menu.getByRole("button", { name: "Codex", exact: true }).click();
     await menu.getByRole("button", { name: "Continue with Codex", exact: true }).click();
@@ -1286,6 +1340,7 @@ test(
       connections++;
       socket.send(JSON.stringify({ kind: "frame", origin: "https://releases.example", data, request: null }));
     });
+
     await page.goto(`/bots/${botId}/browser`);
     await emitTaskDetailBootstrap(page, { ...detail, browserPrepared: true });
     const view = page.locator("caffold-browser-view");
@@ -1309,6 +1364,7 @@ test(
     await open.click();
     await expect(draft).toHaveValue("Check this changelog");
     expect(connections).toBe(1);
+
     await card.getByRole("button", { name: "Fold the conversation" }).click();
     await view.getByRole("button", { name: "Close", exact: true }).click();
     await expect(page).toHaveURL(`/bots/${botId}`);
@@ -1375,6 +1431,7 @@ test(
     await emitTaskDetailBootstrap(page, { ...detail, browserPrepared: true });
     const view = page.locator("caffold-browser-view");
     await expect(view).toBeVisible();
+
     await page.evaluate(() => window.__botListSource.emit("bot-list-snapshot", []));
     await expect(page.locator("caffold-bot-detail").getByRole("status").locator("h3")).toHaveText("Bot not found");
     await expect(view).toBeHidden();
@@ -1416,11 +1473,13 @@ test("a bot list update preserves the draft and a deleted bot cannot be opened",
   await emitTaskDetailBootstrap(page, detail);
   const draft = page.locator('caffold-bot-detail textarea[name="prompt"]:visible');
   await draft.fill("An unsent follow-up");
+
   await page.evaluate((rows) => {
     window.__botListSource.emit("bot-list-snapshot", rows);
   }, [{ ...task, title: "Daily changes" }]);
   await expect(page.locator("caffold-bot-navigator .open")).toContainText("Daily changes");
   await expect(draft).toHaveValue("An unsent follow-up");
+
   await page.evaluate(() => window.__botListSource.emit("bot-list-snapshot", []));
   const missing = page.locator("caffold-bot-detail").getByRole("status").locator("h3");
   await expect(missing).toHaveText("Bot not found");
@@ -1492,6 +1551,7 @@ test("an unreadable bot conversation shows its reason and Retry at the top", { t
   const retry = alert.getByRole("button", { name: "Retry" });
   await expect(retry).toHaveText("Retry");
   await expect(retry.locator("svg")).toBeVisible();
+
   const layout = await alert.evaluate((section) => {
     const color = (value) => {
       const probe = document.createElement("span");
@@ -1501,6 +1561,7 @@ test("an unreadable bot conversation shows its reason and Retry at the top", { t
       probe.remove();
       return computed;
     };
+
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const body = section.parentElement.getBoundingClientRect();
     const box = section.getBoundingClientRect();
@@ -1589,6 +1650,7 @@ test(
       if (file === path + "/CHECKLIST.md") return route.fulfill({ json: { content: "- [ ] Verify API compatibility" } });
       return route.fallback();
     });
+
     await page.goto(`/bots/${botId}`);
     await emitTaskDetailBootstrap(page, detail);
     const plan = page.locator("caffold-bot-detail caffold-current-plan");
@@ -1597,6 +1659,7 @@ test(
     await expect(plan.locator('[title*="private"]')).toHaveCount(0);
     await expect(page.locator("caffold-bot-detail")).not.toContainText(task.cwdPath);
     await captureReviewScreenshot(page, testInfo, "bot-plan");
+
     await plan.locator('[data-current-plan-action="plan"]').click();
     const dialog = plan.getByRole("dialog");
     await expect(plan.getByText("Review the changelog")).toBeVisible();
@@ -1605,6 +1668,7 @@ test(
     await captureReviewScreenshot(page, testInfo, "bot-document");
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
+
     await plan.locator('[data-current-plan-action="checklist"]').click();
     await expect(plan.getByText("Verify API compatibility")).toBeVisible();
     await expect(dialog.locator("header p")).toHaveText(".caffold/plans/current/CHECKLIST.md");
@@ -1715,6 +1779,7 @@ test("a bot browser removes just the accepted input request and stays with the b
   });
   const applied = { ...request, status: "applied" };
   await page.route(`**${stream}/requests/${id}`, (route) => route.fulfill({ json: applied }));
+
   await page.goto(path + "?request=" + id);
   await emitTaskDetailBootstrap(page, { ...detail, browserPrepared: true });
   const view = page.locator("caffold-browser-view");
@@ -1722,6 +1787,7 @@ test("a bot browser removes just the accepted input request and stays with the b
   await view.getByRole("button", { name: "Submit", exact: true }).click();
   await expect(view.locator("main").getByRole("status")).toHaveText("Caffold entered the password on the site.");
   await expect(page).toHaveURL(path + "?request=" + id);
+
   connection.send(JSON.stringify({ ...frame, request: {
     ...applied, delivery: { state: "accepted", turnId: "first", messageId: "result" },
   } }));
@@ -1756,6 +1822,7 @@ test(
         json: { ...detail, revision: 2, cancelledPrompts: [{ prompt: cancelled }] },
       });
     });
+
     await page.goto(`/bots/${botId}`);
     await emitTaskDetailBootstrap(page, running);
     const form = page.locator("caffold-bot-detail .task-follow-up-form");
@@ -2092,6 +2159,7 @@ test.describe("Bot schedules", () => {
         'caffold-bot-detail textarea[name="prompt"]:visible',
       );
       await draft.fill("오늘 회의 준비 상황을 확인해 줘.");
+
       const header = page.locator("caffold-bot-automation");
       const trigger = header.getByRole("button", { name: "자동화" });
       const panel = header.locator("#automation");
@@ -2103,6 +2171,7 @@ test.describe("Bot schedules", () => {
         panel.getByRole("button", { name: "실행 기록" }),
       ).toBeVisible();
       await captureReviewScreenshot(page, info, "automation-empty");
+
       const current = schedules();
       await publishSchedules(page, current);
       const rows = panel.locator(".schedule");
@@ -2113,6 +2182,7 @@ test.describe("Bot schedules", () => {
       await expect(panel).not.toContainText("Asia/Seoul");
       await expect(panel).toBeInViewport({ ratio: 0.99 });
       await captureReviewScreenshot(page, info, "automation");
+
       await rows.nth(1).press("Enter");
       const dialog = header.locator("caffold-content-dialog .body");
       await expect(panel).toBeHidden();
@@ -2123,18 +2193,21 @@ test.describe("Bot schedules", () => {
       await expect(dialog.getByRole("button", { name: "프롬프트 복사" })).toBeVisible();
       const paragraph = await preview.locator("p").elementHandle();
       await captureReviewScreenshot(page, info, "schedule-detail");
+
       await paragraph.evaluate((p) => window.getSelection().selectAllChildren(p));
       current[1].nextRunAt = "2026-12-19T00:00:00Z";
       await publishSchedules(page, current);
       await expect(dialog.locator("dd").last()).toContainText("19");
       expect(await paragraph.evaluate((p) => p.isConnected)).toBe(true);
       expect(await page.evaluate(() => window.getSelection().toString())).toContain("별도 조치");
+
       await mockScheduleDetails(page, [{ ...current[1], nextRunAt: null }]);
       await publishSchedules(page, []);
       await expect(dialog).toContainText("종료됨");
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
       await expect(trigger).toBeFocused();
+
       await trigger.press("Enter");
       const foreign = schedules("America/New_York");
       foreign[0].recurrence = null;
@@ -2165,6 +2238,7 @@ test.describe("Bot schedules", () => {
         "",
         ...Array.from({ length: 26 }, (_, i) => `- 확인 사항 ${i + 1}`),
       ].join("\n");
+
       await page.goto(`/bots/${botId}`);
       await emitTaskDetailBootstrap(page, detail);
       await setPageDisplayLocale(page, "ko");
@@ -2182,6 +2256,7 @@ test.describe("Bot schedules", () => {
       await expect(preview.locator("ol strong")).toHaveText("변경 사항");
       await expect(preview.getByRole("link", { name: "담당 작업" })).toHaveAttribute("href", "/tasks/usage");
       await expect(preview.getByRole("link", { name: "기획서" })).toHaveAttribute("href", "/notes/plan");
+
       expect(await body.evaluate(el => el.scrollHeight > el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true);
       expect(await preview.evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
       expect(await preview.locator("pre").evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
@@ -2200,6 +2275,7 @@ test.describe("Bot schedules", () => {
     schedule.prompt = `Read [Tickets](${files}).`;
     await page.route(`**/api/bots/${botId}/files-root`, route =>
       route.fulfill({ json: { path: "src/planner/missing-schedule-files" } }));
+
     await page.goto(`/bots/${botId}`);
     await emitTaskDetailBootstrap(page, detail);
     await publishSchedules(page, [schedule]);
@@ -2209,6 +2285,7 @@ test.describe("Bot schedules", () => {
     const dialog = owner.locator("caffold-content-dialog > dialog");
     await waitForDialogMotion(dialog);
     await expect(owner.getByRole("link", { name: "Tickets" })).toBeVisible();
+
     const origin = await page.evaluate(() => performance.timeOrigin);
     await page.keyboard.press("f");
     const hints = actionHintDialog(page);
@@ -2271,6 +2348,7 @@ test.describe("Bot schedules", () => {
               : null,
         };
       });
+
       await mockScheduleDetails(page, runs.map((run) => run.schedule));
       const latest = {
         ...runs[0],
@@ -2297,6 +2375,7 @@ test.describe("Bot schedules", () => {
               : { runs: logRows(runs.slice(0, 20)), nextCursor: "more" },
         });
       });
+
       await page.goto(`/bots/${botId}`);
       await emitTaskDetailBootstrap(page, detail);
       await setPageDisplayLocale(page, "ko");
@@ -2304,6 +2383,7 @@ test.describe("Bot schedules", () => {
       const header = page.locator("caffold-bot-automation");
       const trigger = header.locator('[popovertarget="automation"]');
       const history = header.locator(".history");
+
       await trigger.click();
       expect(requests).toEqual([]);
       await history.click();
@@ -2314,12 +2394,14 @@ test.describe("Bot schedules", () => {
       await expect(run.nth(2)).toContainText("미확인");
       await expect(run.nth(3)).toContainText("거절");
       await captureReviewScreenshot(page, info, "history");
+
       await run.first().click();
       await expect(dialog.locator(".details")).toContainText("수락");
       await expect(dialog.locator(".details")).toContainText("Asia/Seoul");
       await expect(dialog.locator(".details")).toContainText(runs[0].schedule.prompt);
       await expect(dialog.locator(".reason")).toHaveCount(0);
       await captureReviewScreenshot(page, info, "history-expanded");
+
       await run.nth(3).click();
       await expect(dialog.locator(".details")).toHaveCount(2);
       await expect(dialog.locator(".details").last()).toContainText("거절");
@@ -2329,6 +2411,7 @@ test.describe("Bot schedules", () => {
       await expect(dialog.locator(".reason")).toHaveText([runs[2].reason, runs[3].reason]);
       await run.nth(2).scrollIntoViewIfNeeded();
       await captureReviewScreenshot(page, info, "history-exceptions");
+
       await run.first().click();
       await publishSchedules(page, rows);
       await expect(run).toHaveCount(20);
@@ -2338,6 +2421,7 @@ test.describe("Bot schedules", () => {
       await expect(run).toHaveCount(21);
       await expect(run.first()).toHaveAttribute("aria-expanded", "true");
       expect(requests).toEqual([null, "more", "more"]);
+
       await page.keyboard.press("Escape");
       await expect(trigger).toBeFocused();
       await trigger.click();
@@ -2434,6 +2518,7 @@ test.describe("Bot schedules", () => {
       await page.route("**/api/bots/*/schedule-runs*", (route) =>
         route.fulfill({ json: { runs: logRows(runs), nextCursor: null } }),
       );
+
       await page.goto(`/bots/${botId}`);
       await emitTaskDetailBootstrap(page, detail);
       await setPageDisplayLocale(page, "ko");
@@ -2444,6 +2529,7 @@ test.describe("Bot schedules", () => {
       const rows = header.locator(".run");
       await expect(rows).toHaveCount(2);
       await waitForDialogMotion(header.locator("dialog[open]"));
+
       const first = rows.first();
       const positions = () => first.evaluate((row) => {
         const left = row.parentElement.getBoundingClientRect().left;
@@ -2452,6 +2538,7 @@ test.describe("Bot schedules", () => {
           return [Math.round(rect.left - left), Math.round(rect.width)];
         });
       });
+
       const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
       await rows.last().press(`Shift+${tab}`);
       await expect(first).toBeFocused();
@@ -2474,6 +2561,7 @@ test.describe("Bot schedules", () => {
       expect(paint.inset + paint.left).toBeGreaterThanOrEqual(0);
       expect(paint.color).not.toBe("rgba(0, 0, 0, 0)");
       await captureReviewScreenshot(page, info, "history-keyboard");
+
       await first.press("Space");
       await expect(first).toHaveAttribute("aria-expanded", "false");
       await page.keyboard.press(tab);
@@ -2483,6 +2571,7 @@ test.describe("Bot schedules", () => {
       await expect(header.locator(".details")).toContainText("미확인");
       await expect(header.locator(".reason")).toHaveCount(0);
       await rows.last().press("Space");
+
       await first.click();
       await expect(first).toHaveAttribute("aria-expanded", "true");
       await expect(header.locator("caffold-markdown-preview")).toHaveAttribute("data-render-state", "markdown");
@@ -2526,6 +2615,7 @@ test.describe("Bot schedules", () => {
       await page.route("**/api/bots/*/schedule-runs*", (route) =>
         route.fulfill({ json: { runs: logRows([run]), nextCursor: null } }),
       );
+
       await page.goto(`/bots/${botId}`);
       await emitTaskDetailBootstrap(page, detail);
       await setPageDisplayLocale(page, "ar");
@@ -2562,6 +2652,7 @@ test.describe("Bot schedules", () => {
       await expect(item).toContainText(schedule.name);
       await expect(item).not.toContainText(schedule.prompt);
       await captureReviewScreenshot(page, info, "scheduled-summary");
+
       await item.getByRole("button", { name: "Caffold 예약 요청" }).click();
       const dialog = page.locator("caffold-agent-message-dialog");
       await expect(dialog.locator("pre")).toContainText(
@@ -2604,6 +2695,7 @@ test.describe("Bot schedules", () => {
         json: { runs: logRows([run]), nextCursor: cursor ? null : "older" },
       });
     });
+
     await page.goto(`/bots/${botId}`);
     await emitTaskDetailBootstrap(page, detail);
     await publishSchedules(page, []);
@@ -2615,6 +2707,7 @@ test.describe("Bot schedules", () => {
     await expect(rows).toHaveCount(2);
     expect(requests).toEqual([null, "older"]);
     await expect(rows.locator(".outcome")).toHaveCount(0);
+
     await rows.first().press("Space");
     await expect(dialog.locator(".details .outcome")).toContainText("Accepted");
     await rows.first().press("Space");
@@ -2652,6 +2745,7 @@ test.describe("Bot schedules", () => {
       "zh-Hans",
       "zh-Hant",
     ];
+
     await opener.click();
     for (const locale of locales) {
       await setPageDisplayLocale(page, locale);
@@ -2673,6 +2767,7 @@ test.describe("Bot schedules", () => {
           .locator("bdi"),
       ).toContainText(/17:00|١٧:٠٠/);
     }
+
     await panel.locator(".schedule").nth(1).click();
     const prompt = automation.locator(".prompt");
     const button = prompt.getByRole("button");
@@ -2686,6 +2781,7 @@ test.describe("Bot schedules", () => {
       await expect(prompt.locator("caffold-markdown-preview")).toHaveText(schedule.prompt);
       expect(await prompt.evaluate(el => el.scrollWidth <= el.clientWidth), locale).toBe(true);
     }
+
     await page.keyboard.press("Escape");
     await expect(opener).toBeFocused();
     await item.locator(".task-user-message-sent-by-agent").click();
@@ -2764,18 +2860,21 @@ test(
     await page.evaluate(() =>
       window.__botScheduleListSource.emitChannelError(),
     );
+
     const header = page.locator("caffold-bot-automation");
     const opener = header.locator('[popovertarget="automation"]');
     await opener.click();
     const panel = header.locator("#automation");
     await expect(panel.getByRole("alert")).toBeVisible();
     await expect(panel.locator(".retry svg")).toBeVisible();
+
     await panel.locator(".retry").press("Enter");
     await expect(opener).toBeFocused();
     await publishSchedules(page, schedules());
     await expect(panel.locator(".schedule")).toHaveCount(4);
     await setPageDisplayLocale(page, "ko");
     await captureReviewScreenshot(page, info, "automation-dark");
+
     if (info.project.name === "phone")
       await page.setViewportSize({ width: 320, height: 680 });
     const rows = schedules();
@@ -2817,6 +2916,7 @@ test("the Automation heading stays put as schedules scroll under it, clear of Ta
   const rows = panel.locator(".schedule");
   await opener.press("Enter");
   await expect(rows).toHaveCount(12);
+
   const rest = await pinnedBand(band);
   expect(rest.covers).toBe(true);
   await panel.evaluate((el) => (el.scrollTop = el.scrollHeight));
@@ -2859,6 +2959,7 @@ test("Action Hints reach Automation even with no schedules", {
   await page.goto(`/bots/${botId}`);
   await emitTaskDetailBootstrap(page, detail);
   await publishSchedules(page, []);
+
   await activateActionHintIntoPopover(page, "Automation");
   const hint = popoverActionHintDialog(page)
     .locator("[data-action-hint-code]")

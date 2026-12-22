@@ -25,6 +25,7 @@
     var(--code-line-number-padding) +
     var(--code-gutter-border-width)
   );
+
   container-type: inline-size;
   display: grid;
   grid-template-rows: 1fr auto;

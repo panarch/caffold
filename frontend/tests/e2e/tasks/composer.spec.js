@@ -81,6 +81,7 @@ test("starts a completed task follow-up clock only from canonical turn metadata"
       position: { anchorMs: firstTurnCompletedMs, index: 0 },
     },
   ];
+
   const detail = (overrides = {}) => ({
     taskId,
     syncState: "ready",
@@ -137,6 +138,7 @@ test("starts a completed task follow-up clock only from canonical turn metadata"
   const tasksPage = page.locator("caffold-tasks-page");
   const form = tasksPage.locator(".task-follow-up-form");
   const prompt = form.locator('textarea[name="prompt"]');
+
   await prompt.fill("Start a fresh timed turn");
   await expect(form.locator(".task-primary-action-button")).toBeEnabled();
   await prompt.press("Enter");
@@ -147,6 +149,7 @@ test("starts a completed task follow-up clock only from canonical turn metadata"
 
   releasePromptResponse();
   await expect(form).toHaveAttribute("aria-busy", "false");
+
   const canonicalStartedMs = Date.now();
   await page.evaluate(({ taskId, detail }) => {
     const source = window.__taskEventSources.find((candidate) =>
@@ -191,6 +194,7 @@ test("starts a completed task follow-up clock only from canonical turn metadata"
     `${canonicalStartedMs}`,
   );
 });
+
 test("submits completed task follow-ups and reloads canonical messages", { tag: "@all-viewports" }, async ({
   page,
 }) => {
@@ -229,6 +233,7 @@ test("submits completed task follow-ups and reloads canonical messages", { tag: 
   const submittedBodies = [];
   let rejectedAttempts = 0;
   let timedOutAttempts = 0;
+
   const detail = () => ({
     revision,
     eventRevision: revision,
@@ -499,6 +504,7 @@ test("submits completed task follow-ups and reloads canonical messages", { tag: 
     }),
   ).toHaveAttribute("data-delivery-state", "outcomeUnknown");
 });
+
 test("keeps exact prompt order when Detail or live content arrives before the prompt response", { tag: "@server-changes" }, async ({
   page,
 }, testInfo) => {
@@ -546,6 +552,7 @@ test("keeps exact prompt order when Detail or live content arrives before the pr
   const secondPromptGate = new Promise((resolve) => {
     releaseSecondPrompt = resolve;
   });
+
   const detail = () => ({
     revision,
     eventRevision: revision,
@@ -651,6 +658,7 @@ test("keeps exact prompt order when Detail or live content arrives before the pr
   await expect(tasksPage.locator("caffold-user-message").filter({ hasText: "Canonical item prompt" })).toContainText("Sending");
   await expect(messages.filter({ hasText: "Canonical item answer" })).toBeVisible();
   await expect(form).toHaveAttribute("aria-busy", "true");
+
   releaseFirstPrompt();
   await expect(form).toHaveAttribute("aria-busy", "false");
   await expect(messages.nth(1)).toContainText("Canonical item prompt");
@@ -726,6 +734,7 @@ test("keeps exact prompt order when Detail or live content arrives before the pr
     tasksPage.locator('[data-event-id="event_live_race_answer"]'),
   ).toContainText("Live race answer");
   await expect(form).toHaveAttribute("aria-busy", "true");
+
   releaseSecondPrompt();
   await expect(form).toHaveAttribute("aria-busy", "false");
   await expect(messages).toHaveCount(5);
@@ -741,8 +750,8 @@ test("keeps exact prompt order when Detail or live content arrives before the pr
     "data-event-id",
     "event_live_race_answer",
   );
-
 });
+
 test("unlocks canonical follow-ups after switching tasks with a pending response", { tag: "@server-changes" }, async ({
   page,
 }, testInfo) => {
@@ -814,8 +823,10 @@ test("unlocks canonical follow-ups after switching tasks with a pending response
       })),
     ],
   ]);
+
   const taskFor = (taskId) =>
     taskId === taskA.taskId ? taskA : taskB;
+
   const detailFor = (taskId) => ({
     revision: revisions.get(taskId),
     eventRevision: revisions.get(taskId),
@@ -825,6 +836,7 @@ test("unlocks canonical follow-ups after switching tasks with a pending response
     eventsRange: { from: null, to: null },
     pendingApprovals: [],
   });
+
   const submittedPrompts = [];
   const submittedBPrompts = [];
   let releaseFirstPrompt;
@@ -932,6 +944,7 @@ test("unlocks canonical follow-ups after switching tasks with a pending response
     "Steer B while A response is pending",
   ]);
   await expect(form).toHaveAttribute("aria-busy", "false");
+
   const conversation = tasksPage.locator(".task-conversation-scroll");
   await conversation.evaluate((element) => {
     element.scrollTop = -180;
@@ -946,6 +959,7 @@ test("unlocks canonical follow-ups after switching tasks with a pending response
   prompt = form.locator('textarea[name="prompt"]');
   send = form.locator(".task-primary-action-button");
   await expect(form).toHaveAttribute("aria-busy", "true");
+
   releaseFirstPrompt?.();
   await expect(form).toHaveAttribute("aria-busy", "false");
   await expect(prompt).toBeEnabled();
@@ -1009,6 +1023,7 @@ test("waits to send while the Task archives, saying why above the Composer", { t
       },
     });
   });
+
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, detail);
 
@@ -1171,6 +1186,7 @@ test("attaches files from the picker, the clipboard, and a drop onto the Compose
     { name: "photo.heic", mimeType: "image/heic", buffer: Buffer.from("heic") },
   ]);
   await expect(files).toHaveCount(1);
+
   // Remove sits at the chip's rounded end; its face stays inside the chip.
   const remove = files.first().getByRole("button", { name: /^Remove / });
   await page.mouse.move(0, 0);
@@ -1254,6 +1270,7 @@ test("keeps each attachment on screen while others come and go", { tag: "@server
     { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("notes") },
   ]);
   await expect(form.locator(".task-composer-file")).toHaveCount(1);
+
   // A node drawn again loses its mark.
   const marked = form.locator("[data-test-shown-before]");
   await form.evaluate((element) => {
@@ -1409,6 +1426,7 @@ function iconContrastOnCircle(remove) {
     });
     return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
   };
+
   const icon = remove.querySelector(".task-composer-attachment-remove-icon");
   const iconLuminance = luminance(getComputedStyle(icon).color);
   const circleLuminance = luminance(getComputedStyle(remove, "::before").backgroundColor);
@@ -1461,6 +1479,7 @@ test("a queued Muse prompt is reclaimed without stopping the other turn", { tag:
     requests.push(new URL(route.request().url()).search);
     return route.fulfill({ json: { ...detail, cancelledPrompts: [] } });
   });
+
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, detail);
   const prompt = page.getByRole("textbox", { name: "Follow-up prompt" });
@@ -1469,10 +1488,12 @@ test("a queued Muse prompt is reclaimed without stopping the other turn", { tag:
   await pasteImage(prompt, "queued.png");
   const attachments = page.locator(".task-follow-up-form .task-composer-attachment");
   await expect(attachments).toHaveCount(1);
+
   await page.getByRole("button", { name: "Send prompt" }).click();
   await expect(page.locator(".task-user-message-delivery")).toHaveText("queued");
   await expect(attachments).toHaveCount(0);
   expect(uploads.uploads).toHaveLength(1);
+
   await page.getByRole("button", { name: "Stop current turn" }).click();
   await expect(prompt).toHaveValue("Queued work");
   await expect(attachments).toHaveCount(1);

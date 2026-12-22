@@ -63,6 +63,7 @@ pub(super) fn status_from_results(
             daemon,
         };
     }
+
     if let Some(running) = runtime_facts
         .running_app_server_version
         .as_deref()
@@ -90,6 +91,7 @@ pub(super) fn status_from_results(
             daemon,
         };
     }
+
     let account_result = match account_result {
         Ok(account_result) => account_result,
         Err(error) => {
@@ -507,6 +509,7 @@ mod tests {
             );
             assert_eq!(status.readiness.state, CodexReadinessState::Ready);
         }
+
         let mut daemon = daemon_versions("0.166.0", "0.166.0");
         daemon.managed_codex_version = None;
         daemon.cli_version = Some("0.170.0".to_string());
@@ -554,6 +557,7 @@ mod tests {
             None,
             None,
         );
+
         assert_eq!(status.readiness.state, CodexReadinessState::Error);
         assert_eq!(
             status.readiness.reason_code,
@@ -768,6 +772,7 @@ mod tests {
         let installation = eligible_installation("0.162.1");
         let error = CodexThreadError::Protocol("Codex app-server version query failed".to_string());
         let status = unavailable_status(Some(&installation), &error);
+
         assert_eq!(status.readiness.state, CodexReadinessState::Error);
         assert!(status.readiness.blocks_task_operations);
         assert_eq!(

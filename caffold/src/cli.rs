@@ -120,6 +120,7 @@ pub async fn run() -> anyhow::Result<ExitCode> {
         crate::agent::copilot::run(program).await?;
         return Ok(ExitCode::SUCCESS);
     }
+
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env()
@@ -250,6 +251,7 @@ mod tests {
             args.app_bundle,
             Some(PathBuf::from("/Applications/Caffold Server.app"))
         );
+
         let Command::Serve(args) = Cli::try_parse_from(["caffold", "serve"]).unwrap().command
         else {
             panic!("expected serve");
@@ -325,11 +327,13 @@ mod tests {
             args.install_root,
             Some(PathBuf::from("/home/me/.local/share/caffold"))
         );
+
         let Command::Serve(args) = Cli::try_parse_from(["caffold", "serve"]).unwrap().command
         else {
             panic!("expected serve");
         };
         assert_eq!(args.install_root, None);
+
         assert!(Cli::try_parse_from(["caffold", "serve", "--app-bundle", "/A.app"]).is_err());
     }
 

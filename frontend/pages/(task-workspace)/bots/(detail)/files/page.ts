@@ -69,13 +69,16 @@ export class CaffoldBotFiles extends CaffoldElement {
     scopedStyle(fileListHeading, ".file-panes"),
     styles,
   ];
+
   live!: WorkspaceLiveUpdates;
   private readonly watches = new Map<string, FolderWatch>();
   private rootMissing = false;
+
   private readonly split = new DrawnRef<CaffoldSplitView>(this);
   private readonly list = new DrawnRef<CaffoldFileList>(this);
   private readonly viewer = new DrawnRef<CaffoldReviewFileViewer>(this);
   private readonly hints = new ActionHints(this);
+
   private route: ParsedRoute | null = null;
   private place?: FilePlace;
   private rootRequest?: AbortController;
@@ -141,10 +144,12 @@ export class CaffoldBotFiles extends CaffoldElement {
       this.returningTo = route.path ? "" : (previous?.path ?? "");
       this.list.value?.cancelRequestedReveal();
     }
+
     this.route = route;
     this.split.value?.setDetailOpen(Boolean(route.path));
     this.list.value?.setSelectedPath(route.path);
     this.updateChoices();
+
     if (!previous) {
       void this.resolveRoot();
       return;
@@ -160,6 +165,7 @@ export class CaffoldBotFiles extends CaffoldElement {
       }
       return;
     }
+
     if (fileChanged) void this.loadFile(this.place);
     if (previous.path !== route.path) {
       this.syncWatches();
@@ -186,6 +192,7 @@ export class CaffoldBotFiles extends CaffoldElement {
   private remember() {
     const scroll = this.list.value?.captureScroll();
     if (scroll) this.listScroll = scroll;
+
     const position = this.viewer.value?.readingPosition();
     if (position && this.route?.path && !this.textRequest) {
       this.reading = {
@@ -206,6 +213,7 @@ export class CaffoldBotFiles extends CaffoldElement {
     await list.updateComplete;
     if (!current()) return;
     if (this.listScroll) list.restoreScroll(this.listScroll);
+
     const path = route.path || this.returningTo;
     if (!path) return;
     await list.revealPath(path, { isCurrent: current, scroll: true });
@@ -234,6 +242,7 @@ export class CaffoldBotFiles extends CaffoldElement {
           folders.set(path, join(root, path));
       }
     }
+
     const covered = new Map([...folders].slice(0, WATCH_LIMIT));
     for (const [path, watch] of this.watches) {
       if (covered.get(path) !== watch.scope) {
@@ -263,6 +272,7 @@ export class CaffoldBotFiles extends CaffoldElement {
     this.watches.set(path, watch);
     const current = () => this.watches.get(path) === watch;
     let recheckFile: string | undefined;
+
     const pending = createRefreshCoordinator(async () => {
       if (!current() || !this.place) return;
       const file = recheckFile;
@@ -276,6 +286,7 @@ export class CaffoldBotFiles extends CaffoldElement {
           : null,
       ]);
     });
+
     const reconcile = (change?: WatchChange) => {
       if (!current() || !this.place || !this.route) return;
       const root = this.place.rootPath;
@@ -293,6 +304,7 @@ export class CaffoldBotFiles extends CaffoldElement {
         recheckFile = file;
       void pending.request();
     };
+
     watch.close = subscribeToWatch(this.live, scope, {
       onReady: () => reconcile(),
       onRecover: () => reconcile(),
@@ -322,6 +334,7 @@ export class CaffoldBotFiles extends CaffoldElement {
   private async resolveRoot() {
     const botId = this.route?.botId;
     if (!botId) return;
+
     this.failed = false;
     this.rootRequest?.abort();
     const request = new AbortController();
@@ -357,6 +370,7 @@ export class CaffoldBotFiles extends CaffoldElement {
   private async loadRoot(place: FilePlace, resume = false) {
     const list = this.list.value;
     if (!list) return;
+
     this.listRequest?.abort();
     const request = new AbortController();
     this.listRequest = request;
@@ -380,6 +394,7 @@ export class CaffoldBotFiles extends CaffoldElement {
       this.rootMissing = true;
       directory = { path: "", entries: [] };
     }
+
     const listing = relativeDirectory("", directory);
     const tree = {
       rootPath: "",
@@ -396,6 +411,7 @@ export class CaffoldBotFiles extends CaffoldElement {
     };
     if (cached) list.updateDirectories([listing], tree);
     else list.setDirectory(listing, tree);
+
     await list.updateComplete;
     if (request.signal.aborted) return;
     this.syncWatches();
@@ -415,6 +431,7 @@ export class CaffoldBotFiles extends CaffoldElement {
       viewer?.setEmpty();
       return;
     }
+
     const path = join(place.rootPath, file);
     const name = fileNameFromPath(file);
     const { previewKind, documentKind, source } =
@@ -424,6 +441,7 @@ export class CaffoldBotFiles extends CaffoldElement {
       this.reading?.path === file && this.reading.view === this.route?.view
         ? this.reading.position
         : null;
+
     if (documentKind) {
       viewer.setDocument(
         { path, name, kind: documentKind },
@@ -431,6 +449,7 @@ export class CaffoldBotFiles extends CaffoldElement {
       );
       return;
     }
+
     if (preview && previewKind === "image") {
       viewer.setImage(
         {
@@ -444,6 +463,7 @@ export class CaffoldBotFiles extends CaffoldElement {
       );
       return;
     }
+
     const request = new AbortController();
     this.textRequest = request;
     const presentation = sourceViewerPresentation({ path, name }, place);

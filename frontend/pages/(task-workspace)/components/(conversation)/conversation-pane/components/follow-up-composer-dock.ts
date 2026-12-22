@@ -130,6 +130,7 @@ export class CaffoldFollowUpComposerDock extends CaffoldElement {
         clean.push(taskId);
       }
     }
+
     for (const taskId of clean.slice(0, -CLEAN_INACTIVE_LIMIT)) {
       this.composers.delete(taskId);
       this.forgetOptions(taskId);
@@ -176,6 +177,7 @@ export class CaffoldFollowUpComposerDock extends CaffoldElement {
         : access?.mode === "unavailable"
           ? access.reason
           : this.unavailableReason;
+
     return html`${notice ? html`<p class="task-follow-up-composer-notice" role="status">${notice}</p>` : nothing}
       <slot name="current-plan"></slot>
       <div ${drawn(this.mount)} class="task-follow-up-composer-slot"></div>`;
@@ -186,6 +188,7 @@ declare global {
   interface HTMLElementTagNameMap {
     "caffold-follow-up-composer-dock": CaffoldFollowUpComposerDock;
   }
+
   interface HTMLElementEventMap {
     "caffold:composer-options-ended": CustomEvent<{ taskId: string }>;
   }

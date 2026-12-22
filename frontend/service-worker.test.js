@@ -29,6 +29,7 @@ function createHarness(options = {}) {
   const notifications = [];
   const openedWindows = [];
   const puts = [];
+
   const cacheEntries = options.cacheEntries ?? {
     "caffold-shell-test-build": new Map(),
   };
@@ -43,6 +44,7 @@ function createHarness(options = {}) {
       },
     };
   };
+
   const controlledClients = options.controlledClients ?? [];
   const allClients = options.allClients ?? controlledClients;
   const context = {
@@ -73,9 +75,11 @@ function createHarness(options = {}) {
         claim() {
           claimCalls.push(true);
         },
+
         async matchAll(matchOptions = {}) {
           return matchOptions.includeUncontrolled ? allClients : controlledClients;
         },
+
         async openWindow(route) {
           openedWindows.push(route);
           return options.openWindowResult;
@@ -104,6 +108,7 @@ function createHarness(options = {}) {
     notifications,
     puts,
     skipWaitingCalls,
+
     async dispatchExtendable(type, properties = {}) {
       let completion = Promise.resolve();
       listeners.get(type)({
@@ -114,6 +119,7 @@ function createHarness(options = {}) {
       });
       await completion;
     },
+
     dispatchFetch(request) {
       let response;
       listeners.get("fetch")({
@@ -392,6 +398,7 @@ test("keeps the shell network deadline active while the response body is pending
   assert.equal(response.status, 200);
   const reader = response.body.getReader();
   assert.deepEqual(await reader.read(), { value: chunk, done: false });
+
   deadline.abort(new DOMException("Shell response timed out", "TimeoutError"));
   await assert.rejects(reader.read(), { name: "TimeoutError" });
 });
@@ -406,6 +413,7 @@ test("a missing offline app page uses the last confirmed host language ahead of 
     languages: ["en-US"],
     fetch: async () => { throw new Error("offline"); },
   });
+
   const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/notes" });
   assert.equal(response.status, 504);
   assert.equal(response.headers.get("Content-Language"), "ko");
@@ -417,6 +425,7 @@ test("an unreadable shell cache can still load the page from the network", async
     match: async () => { throw new Error("storage unavailable"); },
     fetch: async () => new Response("fresh shell"),
   });
+
   const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/notes" });
   assert.equal(await response.text(), "fresh shell");
 });
@@ -431,6 +440,7 @@ test("an offline browser without a known host language uses its first supported 
     languages: ["nl", "ja-JP", "ko-KR", "en-US"],
     fetch: async () => { throw new Error("offline"); },
   });
+
   const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/tasks" });
   assert.equal(response.headers.get("Content-Language"), "ja");
   assert.equal(await response.text(), "Caffold アプリを読み込めません。");
@@ -442,6 +452,7 @@ test("unavailable storage and unsupported browser languages leave the offline re
     languages: ["nl", "pl-PL"],
     fetch: async () => { throw new Error("offline"); },
   });
+
   const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/settings" });
   assert.equal(response.headers.get("Content-Language"), "en");
   assert.equal(await response.text(), "Caffold app shell is unavailable.");
@@ -457,6 +468,7 @@ test("offline navigation keeps the host's Simplified Chinese over a Traditional 
     languages: ["zh-TW"],
     fetch: async () => { throw new Error("offline"); },
   });
+
   const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/settings" });
   assert.equal(response.headers.get("Content-Language"), "zh-Hans");
   assert.equal(await response.text(), "无法加载 Caffold。");
@@ -467,6 +479,7 @@ test("an offline browser in Hong Kong uses Traditional Chinese while the host la
     languages: ["nl", "zh-HK", "en-US"],
     fetch: async () => { throw new Error("offline"); },
   });
+
   const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/settings" });
   assert.equal(response.headers.get("Content-Language"), "zh-Hant");
   assert.equal(await response.text(), "無法載入 Caffold。");
@@ -477,6 +490,7 @@ test("an offline Russian browser uses Russian while the host language is unknown
     languages: ["nl", "ru-RU", "en-US"],
     fetch: async () => { throw new Error("offline"); },
   });
+
   const response = await harness.dispatchFetch({ method: "GET", url: "https://caffold.test/settings" });
   assert.equal(response.headers.get("Content-Language"), "ru");
   assert.equal(await response.text(), "Не удалось загрузить Caffold.");
@@ -509,6 +523,7 @@ test("retains old shell caches while an older client is still open", async () =>
     cacheKeys: ["caffold-shell-old-build", "caffold-shell-test-build"],
     controlledClients: [],
   });
+
   await harness.dispatchExtendable("activate");
   assert.deepEqual(harness.deletedCaches, []);
   assert.deepEqual(harness.claimCalls, []);
@@ -580,6 +595,7 @@ test("reports pending shell lookups with elapsed time and forgets completed work
     performance: { now: () => now },
     match: () => { entered.resolve(); return lookup.promise; },
   });
+
   const fetch = harness.dispatchFetch({ method: "GET", url: "https://caffold.test/tasks/private-id?query=private" });
   await entered.promise;
   now = 5600;
@@ -626,6 +642,7 @@ test("removes only stale shell caches after all clients transition", async () =>
     ],
     controlledClients: [client],
   });
+
   await harness.dispatchExtendable("message", {
     data: {
       type: "caffold:prune-shell-caches",
@@ -678,6 +695,7 @@ test("a completed Bot turn opens its Bot address from the notification", async (
   }) } });
   const [, options] = harness.notifications[0];
   assert.equal(options.data.route, "/bots/coordinator");
+
   await harness.dispatchExtendable("notificationclick", {
     notification: { data: options.data, close() {} },
   });
@@ -698,6 +716,7 @@ for (const [target, route] of [
     assert.equal(title, "Release");
     assert.equal(options.body, "The build is ready.");
     assert.equal(options.data.route, route);
+
     await harness.dispatchExtendable("notificationclick", {
       notification: { data: options.data, close() {} },
     });
@@ -1006,6 +1025,7 @@ test("a waiting Bot notification focuses its open Bot and passes the Bot route",
       postMessage(message) { messages.push({ ...message }); },
     },
   ] });
+
   await harness.dispatchExtendable("push", { data: { json: () => ({
     kind: "actionRequired", botId: "coordinator", tag: "topic_123",
   }) } });
@@ -1096,6 +1116,7 @@ test("a sampled click reports each wait and its late outcome without opening a s
     allClients: windows.promise,
     get openWindowResult() { opened.resolve(); return opening.promise; },
   });
+
   const click = clickNotification(harness);
   now += 5_000;
   const enumeration = await sampleWork(harness);
@@ -1125,6 +1146,7 @@ test("a sampled click reports each wait and its late outcome without opening a s
   const open = await sampleWork(harness);
   assert.match(open[0].work, /focus 1\/2 .*failed NotFoundError .*focus 2\/2 .*ok .*postMessage failed .*openWindow pending \(300 ms\)/);
   assert.equal(enumeration.length, 1);
+
   opening.resolve(null);
   await click;
   for (const replies of [enumeration, focus, open]) {
@@ -1174,22 +1196,27 @@ test("concurrent sampled clicks can finish in reverse order", async () => {
     url: "https://caffold.test/settings",
     focused: true,
     visibilityState: "visible",
+
     focus() {
       const next = queue.shift();
       if (queue.length === 0) focusing.resolve();
       return next.promise;
     },
+
     postMessage() { sent++; },
   }] });
+
   const one = clickNotification(harness);
   const two = clickNotification(harness);
   await focusing.promise;
   const replies = await sampleWork(harness);
   assert.match(replies[0].work, /#1 .*focus 1\/1 visible focused=true pending.*#2 .*pending/);
+
   second.resolve();
   await two;
   assert.match(replies[1].work, /#2 finished .*postMessage sent/);
   assert.equal(replies[1].watching, true);
+
   first.resolve();
   await one;
   assert.match(replies[2].work, /#1 finished .*postMessage sent/);
@@ -1215,6 +1242,7 @@ test("notification click focuses a client already showing the matching task", as
     postMessage(message) { messages.push(["matching", message]); },
   };
   const harness = createHarness({ allClients: [other, matching] });
+
   let closed = false;
   await harness.dispatchExtendable("notificationclick", {
     notification: {
@@ -1243,6 +1271,7 @@ test("notification click hands its Task route to a window showing another surfac
     postMessage(message) { messages.push(message); },
   };
   const harness = createHarness({ allClients: [existing] });
+
   await harness.dispatchExtendable("notificationclick", {
     notification: { data: { route: "/tasks/thread-2" }, close() {} },
   });
@@ -1262,6 +1291,7 @@ test("notification click opens a new window when no client can be focused", asyn
     async navigate(route) { navigated.push(route); return this; },
   };
   const harness = createHarness({ allClients: [stale] });
+
   await harness.dispatchExtendable("notificationclick", {
     notification: { data: { route: "/tasks/thread-4" }, close() {} },
   });

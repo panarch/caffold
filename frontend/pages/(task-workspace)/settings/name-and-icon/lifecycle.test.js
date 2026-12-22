@@ -162,6 +162,7 @@ test("nothing is changed before the settings are read or after the page is left"
   assert.equal(await lifecycle.saveIcon("red"), false);
   lifecycle.activate();
   assert.equal(await lifecycle.saveIcon("red"), false);
+
   load.resolve(settings());
   await settle();
   lifecycle.deactivate();

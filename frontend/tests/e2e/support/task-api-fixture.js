@@ -44,6 +44,7 @@ export async function installTaskApiFixture(page, overrides = {}) {
       body: JSON.stringify(mockCodexStatus()),
     }),
   );
+
   await page.addInitScript(installTaskSseControllerInBrowser);
   await page.addInitScript((fixtureOptions) => {
     window.__taskPermissionEventSources = [];
@@ -83,6 +84,7 @@ export async function installTaskApiFixture(page, overrides = {}) {
   }, {
     detailAvailabilityKey: overrides.detailAvailabilityKey ?? null,
   });
+
   await page.route("**/api/agent/permissions*", (route) =>
     route.fulfill({ json: overrides.permissions ?? TASK_PERMISSION_FIXTURE }),
   );
@@ -105,6 +107,7 @@ export async function installTaskApiFixture(page, overrides = {}) {
       },
     }),
   );
+
   await page.route("**/api/tasks", (route) =>
     route.fulfill({ json: activeTaskProjection() }),
   );

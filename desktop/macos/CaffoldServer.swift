@@ -13,6 +13,7 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var serverProcess: Process?
     private var serverDiagnostics: OwnedServerDiagnostics?
     private var logHandle: FileHandle?
+
     private var statusItem: NSStatusItem?
     private var statusMenuItem: NSMenuItem?
     private var openMenuItem: NSMenuItem?
@@ -29,6 +30,7 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var githubStatusMenuItem: NSMenuItem?
     private var voiceStatusMenuItem: NSMenuItem?
     private var updateMenuItem: NSMenuItem?
+
     private var updater: ApplicationUpdater?
     private var preferences = ServerRuntimePreferences.load()
     private var lastTailscaleStatus: TailscaleStatus?
@@ -146,6 +148,7 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let status = makeStatusItem("Checking server...")
         menu.addItem(status)
         statusMenuItem = status
+
         let settings = actionItem("Server Settings...", action: #selector(showServerSettings), key: ",")
         menu.addItem(settings)
         settingsMenuItem = settings
@@ -355,12 +358,14 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.startServer()
                     return
                 }
+
                 self.apply(.inspected(port))
                 if !stopped {
                     self.presentError("Could not confirm server shutdown", detail: "Check the server and try again.")
                 } else if restarting {
                     self.presentError("Could not restart Caffold", detail: "Port \(self.preferences.port) is in use.")
                 }
+
                 guard case .external = self.lifecycle.phase else { return }
                 if checking && self.preferences.autoStartTailscaleServe {
                     self.configureTailscaleServe()
@@ -481,6 +486,7 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     return item
                 })
             }
+
             for (item, agent) in zip(agentMenuItems, agents) {
                 applyIntegrationStatus(agent.status, to: item)
                 let settings = NSMenuItem(
@@ -717,6 +723,7 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         guard alert.runModal() == .alertFirstButtonReturn,
               lifecycle.generation == generation, lifecycle.phase.canAccessServer else { return }
+
         let name = form.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else {
             presentError("Server name cannot be empty", detail: "Enter a name and try again.")

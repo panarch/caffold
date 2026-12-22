@@ -103,6 +103,7 @@ test("accepts each context once, its lists without repeats", () => {
     null,
     "a presentation outside the root",
   );
+
   const host = element();
   root.append(host);
   const drawnInHost = element({
@@ -115,6 +116,7 @@ test("accepts each context once, its lists without repeats", () => {
     1,
     "a presentation in the shadow root of a component under the root",
   );
+
   assert.equal(
     normalizeKeyboardNavigationContexts([
       {
@@ -177,6 +179,7 @@ test("makes a context for each declared modal or popover that is open and offere
   assert.deepEqual(pulls, [
     { scopeId: "restart", clipRoots: [modal], contextRoot: modal },
   ]);
+
   const [prefixed] = keyboard.contexts({
     ...capabilities,
     scopeId: "review:viewer",
@@ -241,10 +244,12 @@ test("the workspace context is rooted at the owner and reads outside its roots",
       pulls.push(pull);
       return { targets: [] };
     },
+
     scroll(pull) {
       pulls.push(pull);
       return { surfaces: [] };
     },
+
     editing: { escapeTarget },
   });
 
@@ -277,17 +282,21 @@ function element(properties = {}) {
   const children = new Set();
   return Object.assign(new HTMLElement(), {
     isConnected: true,
+
     append(...elements) {
       for (const child of elements) {
         children.add(child);
       }
     },
+
     contains(candidate) {
       return candidate === this || children.has(candidate);
     },
+
     getRootNode() {
       return this;
     },
+
     getBoundingClientRect: () => ({
       left: 0,
       top: 0,

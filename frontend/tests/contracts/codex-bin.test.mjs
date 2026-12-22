@@ -56,6 +56,7 @@ test("Codex binary resolution matches the backend install priorities", () => {
       }),
       homeCodex,
     );
+
     rmSync(homeCodex);
     assert.throws(
       () =>

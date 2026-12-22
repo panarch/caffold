@@ -61,6 +61,7 @@ export class CaffoldGithubPullFilesPage extends CaffoldElement {
   private filesRequestId = 0;
   private fileRequestId = 0;
   private treeScrollTop = 0;
+
   private readonly filesList = new DrawnRef<CaffoldGithubPullFilesTree>(this);
   private readonly splitView = new DrawnRef<CaffoldSplitView>(this);
   private readonly viewer = new DrawnRef<CaffoldReviewFileViewer>(this);
@@ -123,6 +124,7 @@ export class CaffoldGithubPullFilesPage extends CaffoldElement {
       this.filePlace = place;
       this.fileViewer.setPlace(place);
     }
+
     const nextPath = path ?? this.currentPath;
     const nextRepository = repository ?? this.repository;
     const contextChanged =
@@ -172,6 +174,7 @@ export class CaffoldGithubPullFilesPage extends CaffoldElement {
     if (!this.repository || !Number.isFinite(number)) {
       return null;
     }
+
     const requestId = ++this.filesRequestId;
     const viewerRequestId = ++this.fileRequestId;
     this.pullNumber = number;
@@ -225,12 +228,14 @@ export class CaffoldGithubPullFilesPage extends CaffoldElement {
     if (!number || !path) {
       return null;
     }
+
     const requestId = ++this.fileRequestId;
     this.tree.setSelectedPath(path);
     this.treeScrollTop = this.tree.scroller()?.scrollTop ?? this.treeScrollTop;
     this.setView("viewer");
     this.split.closeDrawer();
     this.emitStateChange();
+
     const presentation = this.diffPresentation(path, status);
     this.viewerPresentation = presentation;
     const loadingTimer = window.setTimeout(() => {
@@ -477,6 +482,7 @@ export class CaffoldGithubPullFilesPage extends CaffoldElement {
     const path = this.detailView === "viewer" ? this.tree.selectedPath : "";
     const order = path ? this.tree.changedPathsInOrder() : [];
     const index = order.indexOf(path);
+
     const describe = (candidate: string | undefined): AdjacentFile | null => {
       const file = candidate ? this.findFile(candidate) : null;
       if (!file) {
@@ -490,6 +496,7 @@ export class CaffoldGithubPullFilesPage extends CaffoldElement {
         folder: slash > 0 ? shown.slice(0, slash) : "",
       };
     };
+
     this.fileViewer.setAdjacentFiles({
       previous: index > 0 ? describe(order[index - 1]) : null,
       next: index >= 0 ? describe(order[index + 1]) : null,

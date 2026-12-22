@@ -168,6 +168,7 @@ test("normalizes and compacts shared file-tree statuses", { tag: "@all-viewports
     const labelRect = label.getBoundingClientRect();
     const iconRect = icon.getBoundingClientRect();
     const nameRect = name.getBoundingClientRect();
+
     const statusColors = {};
     for (const [tone, token] of [
       ["added", "--file-status-added-fg"],
@@ -189,6 +190,7 @@ test("normalizes and compacts shared file-tree statuses", { tag: "@all-viewports
       };
       probe.remove();
     }
+
     return {
       statusColumn: tree.dataset.statusColumn,
       statusWidth: statusRect.width,
@@ -774,6 +776,7 @@ test("hands the Branch comparison base Hint to its retained native select", { ta
   await page.keyboard.type(code.toLowerCase());
   await expect(actionHintDialog(page)).toBeHidden();
   await expect(baseSelect).toBeFocused();
+
   const requestsBefore = reviewScenario.gitCompareRequests;
   await baseSelect.selectOption("origin/release");
   await expect.poll(() => reviewScenario.gitCompareRequests)
@@ -1463,6 +1466,7 @@ test("keeps compact review controls and available panes inside the workspace", {
       ),
     )
     .toBe(0);
+
   const longBaseRef =
     "origin/feature/this-is-a-very-long-branch-name-used-for-responsive-review-testing";
   const compareTree = taskReview.locator("caffold-git-compare-tree");
@@ -1579,6 +1583,7 @@ test("keeps compact review controls and available panes inside the workspace", {
   expect(changesAlignment.labelGap).toBeGreaterThanOrEqual(
     changesAlignment.expectedLabelGap - 1,
   );
+
   await taskReview
     .locator(
       'caffold-segmented-control[data-review-axis="navigator"]:visible '
@@ -1626,6 +1631,7 @@ test("keeps compact review controls and available panes inside the workspace", {
   expect(filesAlignment.labelGap).toBeGreaterThanOrEqual(
     filesAlignment.expectedLabelGap - 1,
   );
+
   await taskReview
     .locator(
       'caffold-segmented-control[data-review-axis="navigator"]:visible '
@@ -1746,6 +1752,7 @@ test("keeps compact review controls and available panes inside the workspace", {
   expect(layout.layoutStartsAtWorkspaceTop).toBe(true);
   expect(layout.detailSwitch.gridAutoColumns).toBe("max-content");
   expect(layout.detailSwitch.insidePage).toBe(true);
+
   const expectedLabelPaddingInline =
     layout.rootFontSize * (testInfo.project.name === "phone" ? 0.75 : 1);
   // A choice is at least a compact touch target wide: 1.875rem, or the 40px
@@ -1783,6 +1790,7 @@ test("keeps compact review controls and available panes inside the workspace", {
       1,
     );
   }
+
   // Each bar is as wide as its choices, each at least a touch target, and
   // shows its labels where its container leaves the title 12rem beside them:
   // the navigator pane from 26.5rem, the Task workspace from 50.25rem for the
@@ -2014,6 +2022,7 @@ test("maps the visible source line when Diff and Source representations switch",
   expect(sourceControl.selectedRight).toBeLessThanOrEqual(sourceControl.groupRight + 1);
   expect(sourceControl.selectedOverflow).toBe(false);
   expect(sourceControl.selectedShadow).toContain("0px 0px 0px 1px");
+
   await expect(viewer.locator("caffold-code-viewer")).toBeVisible();
   await expect(viewer.locator("caffold-code-viewer header")).toHaveCount(0);
   const codeScroll = viewer.locator("caffold-code-viewer .code-lines");
@@ -2051,6 +2060,7 @@ test("maps the visible source line when Diff and Source representations switch",
     .toBeGreaterThan(0);
   await page.keyboard.press("Escape");
   await expect(workspaceHud).toBeHidden();
+
   expect(await viewer.evaluate((element) => element.scrollToLine(60))).toBe(true);
   await expect
     .poll(() => viewer.evaluate((element) => element.visibleLine()))
@@ -2565,6 +2575,7 @@ async function scrollViewerAndWatchReload(viewer, contentSelector, scrollSelecto
     const content = element.shadowRoot.querySelector(contentSelector);
     const scroller = content.shadowRoot.querySelector(scrollSelector);
     scroller.scrollTop = scroller.scrollHeight / 2;
+
     const probe = {
       content,
       handedAgain: false,
@@ -2582,6 +2593,7 @@ async function scrollViewerAndWatchReload(viewer, contentSelector, scrollSelecto
         }
       },
     };
+
     // The diff or source viewer stays and is handed the file read again.
     const updated = probe.content.updated;
     probe.content.updated = function (changed) {
@@ -2590,6 +2602,7 @@ async function scrollViewerAndWatchReload(viewer, contentSelector, scrollSelecto
       }
       return updated.call(this, changed);
     };
+
     probe.observer = new MutationObserver((records) => probe.record(records));
     probe.observer.observe(element.shadowRoot, { childList: true, subtree: true });
     window.__reviewViewerReloadProbe = probe;

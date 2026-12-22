@@ -65,18 +65,23 @@ function picture(source) {
     loading,
     box,
     parentElement: box,
+
     addEventListener(type, listener) {
       listeners.set(type, listener);
     },
+
     dispatch(type) {
       listeners.get(type)?.();
     },
+
     hasAttribute(name) {
       return this[name] !== undefined;
     },
+
     removeAttribute(name) {
       delete this[name];
     },
+
     nextElementSibling: loading,
   };
   return image;
@@ -91,16 +96,20 @@ function watchedHost(pictures) {
       this.observed = new Set();
       observers.push(this);
     }
+
     observe(target) {
       this.observed.add(target);
     }
+
     unobserve(target) {
       this.observed.delete(target);
     }
+
     disconnect() {
       this.observed.clear();
     }
   };
+
   const host = attachmentsHost({
     attachments: pictures.map(() => ({})),
     fetchedPictures: new Map(),

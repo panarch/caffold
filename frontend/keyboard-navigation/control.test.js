@@ -37,6 +37,7 @@ test("declares every keyboard navigation edge and reaches every node", () => {
       "scroll-cancelled": "normal",
     },
   });
+
   const reached = new Set(Object.values(KEYBOARD_NAVIGATION_GRAPH).flatMap(
     (edges) => Object.values(edges),
   ));

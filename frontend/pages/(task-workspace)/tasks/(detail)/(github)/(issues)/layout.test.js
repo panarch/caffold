@@ -59,7 +59,9 @@ test("delegates Scroll only to the active Issue view", () => {
     listPage: { scrollSurfaceScope: () => ({ surfaces: [listSurface] }) },
     detailPage: { scrollSurfaceScope: () => ({ surfaces: [detailSurface] }) },
   };
+
   assert.deepEqual(layout.scrollSurfaceScope.call(owner).surfaces, [listSurface]);
+
   owner.view = "detail";
   assert.deepEqual(layout.scrollSurfaceScope.call(owner).surfaces, [detailSurface]);
 });

@@ -156,6 +156,7 @@ impl TaskRuntime {
         let mutation = self.sessions.reserve_mutation(task).await;
         let request = self.sessions.reserve_request(task).await;
         let managed = active_record(&self.task_store, task).await?;
+
         let store = self.task_store.clone();
         let id = task.to_owned();
         let worktree = tokio::task::spawn_blocking(move || store.worktree_for_task(&id))
@@ -167,6 +168,7 @@ impl TaskRuntime {
             Some(cwd) => Some(cwd),
             None => managed_prompt_cwd(worktree.as_ref())?,
         };
+
         self.require_workspace_write(&managed).await?;
         Ok(ReservedPrompt {
             managed,
@@ -248,6 +250,7 @@ impl TaskRuntime {
                             false,
                         ),
                     };
+
                     let origin =
                         self.observe_continuation_origin(task, agent.generation(), setup_only);
                     let started = self
@@ -274,6 +277,7 @@ impl TaskRuntime {
                     }
                 }
             };
+
             match result {
                 Ok(accepted) => {
                     if steering && matches!(input.source, PromptSource::Composer { .. }) {
@@ -365,6 +369,7 @@ impl TaskRuntime {
                 (turn_id, *user_message, None, revision)
             }
         };
+
         self.publish_prompt(task, &turn_id, &user_message, observed_ms, revision);
         AcceptedPrompt {
             queued: false,

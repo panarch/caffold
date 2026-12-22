@@ -54,6 +54,7 @@ export class CaffoldGithubPullsLayout extends CaffoldElement {
   private selectedPullSummary: { number: number; title?: string } | null = null;
   private pullListRequestId = 0;
   private pullDetailRequestId = 0;
+
   private readonly list = new DrawnRef<CaffoldGithubPullsListPage>(this);
   private readonly detail = new DrawnRef<CaffoldGithubPullDetailPage>(this);
   private readonly files = new DrawnRef<CaffoldGithubPullFilesPage>(this);
@@ -117,6 +118,7 @@ export class CaffoldGithubPullsLayout extends CaffoldElement {
     this.detailPage.setEmpty();
     this.filesPage.reset();
     this.emitStateChange();
+
     if (options.skipReload) {
       if (this.pulls) {
         this.listPage.setPulls(this.pulls);
@@ -175,6 +177,7 @@ export class CaffoldGithubPullsLayout extends CaffoldElement {
       this.emitStateChange();
       return null;
     }
+
     const requestId = ++this.pullDetailRequestId;
     this.page = normalizePage(options.page ?? this.page);
     this.selectedPullSummary = this.pullSummary(number);
@@ -223,6 +226,7 @@ export class CaffoldGithubPullsLayout extends CaffoldElement {
       this.emitStateChange();
       return null;
     }
+
     this.page = normalizePage(options.page ?? this.page);
     this.selectedPullSummary =
       this.selectedPullSummary?.number === number
@@ -280,6 +284,7 @@ export class CaffoldGithubPullsLayout extends CaffoldElement {
       this.emitStateChange();
       return;
     }
+
     this.selectedPullSummary = this.pullSummary(route.number);
     this.listPage.setSelectedPull(route.number);
     if (route.files) {
@@ -422,6 +427,7 @@ export class CaffoldGithubPullsLayout extends CaffoldElement {
     if (!this.repository || !this.pullsAvailable()) {
       return null;
     }
+
     const nextPage = normalizePage(page);
     const requestId = ++this.pullListRequestId;
     const loadingTimer = window.setTimeout(() => {

@@ -108,6 +108,7 @@ test("confirms permanent deletion and removes the archived row only after succes
   );
   const cancel = dialog.getByRole("button", { name: "Cancel" });
   await expect(cancel).toBeFocused();
+
   // Deleting is the shared button's danger emphasis.
   const confirm = dialog.getByRole("button", { name: "Delete permanently" });
   await expect(confirm).toHaveAttribute("data-emphasis", "danger");
@@ -186,6 +187,7 @@ test("aligns archived group and row actions while long names yield space to the 
   expect(groupButton.x).toBeCloseTo(rowButton.x, 1);
   expect(groupButton.width).toEqual(rowButton.width);
   expect(groupButton.height).toEqual(rowButton.height);
+
   const groupLabel = group.locator(".task-repository-label");
   const title = group.locator(".task-row-title");
   expect(await title.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
@@ -243,6 +245,7 @@ test("confirms the loaded group once and deletes its snapshot sequentially acros
   await expect(page.locator('.task-archived-row[data-task-id="second"]')).toHaveCount(0);
   await expect(page.getByRole("alert")).toContainText("Could not delete the first task.");
   expect(deletes).toEqual(["first", "second"]);
+
   await page.getByRole("button", { name: "Retry deleting First task" }).click();
   await formDialog(page, { name: "Permanently delete archived task?" })
     .getByRole("button", { name: "Delete permanently" }).click();
@@ -264,6 +267,7 @@ test("keeps a deleted group out of an archived page already in flight", { tag: "
     await route.fulfill({ json: { tasks: [first, later], nextCursor: null } });
   });
   await page.route("**/api/tasks/first", (route) => route.fulfill({ json: { taskId: "first" } }));
+
   await page.goto("/tasks");
   await page.getByRole("button", { name: "Load more archived tasks" }).click();
   await pageStarted.promise;
@@ -274,6 +278,7 @@ test("keeps a deleted group out of an archived page already in flight", { tag: "
   await expect(archived.locator(".task-archived-row")).toHaveCount(0);
   await expect(archived.getByText("No archived Caffold tasks.")).toHaveCount(0);
   await expect(archived.getByRole("button", { name: /Loading more/ })).toBeVisible();
+
   pageResponse.resolve();
   await expect(archived.locator(".task-row-title")).toHaveText(["Later task"]);
 });
@@ -291,6 +296,7 @@ test("activates Archived retry, paging, restore, and Task-list scrolling through
     "thread_archived_page_more",
     "Archived loaded later",
   );
+
   let archivedReads = 0;
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection() })
@@ -310,6 +316,7 @@ test("activates Archived retry, paging, restore, and Task-list scrolling through
         : { tasks: firstPage, nextCursor: "archived-next" },
     });
   });
+
   let restoreRequests = 0;
   await page.route(
     `/api/tasks/${firstPage[0].taskId}/restore`,

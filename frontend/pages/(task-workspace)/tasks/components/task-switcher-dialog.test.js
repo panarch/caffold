@@ -234,9 +234,11 @@ test("takes no snapshot while it is closed", () => {
 function openedSwitcher() {
   const dialog = {
     open: true,
+
     close() {
       this.open = false;
     },
+
     showModal() {
       this.open = true;
     },

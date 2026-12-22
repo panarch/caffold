@@ -43,6 +43,7 @@ export class CaffoldTaskArchivedDeleteDialog extends CaffoldElement {
     const targetKey = target
       ? targetTaskIds(target).map(encodeURIComponent).join(",")
       : "";
+
     return html`
       <caffold-form-dialog
         ${drawn(this.dialog)}

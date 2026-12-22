@@ -48,6 +48,7 @@ impl TaskRuntime {
         } else {
             None
         };
+
         if let Some(provider) = required_provider {
             let managed = self
                 .managed_task(task)
@@ -57,6 +58,7 @@ impl TaskRuntime {
                 return Err("This MCP endpoint belongs to another agent".into());
             }
         }
+
         if tool == ISOLATE_CURRENT_TASK_TOOL_NAME
             && arguments
                 .get("continueWith")
@@ -124,6 +126,7 @@ impl TaskRuntime {
             takes_no_arguments(tool, &arguments)?;
             return self.current_task_agent_settings(task_id).await;
         }
+
         let tool = mcp_task_tool(tool)?;
         let Some(managed) = self.managed_task(task_id).await? else {
             return Err(unmanaged_task_error(tool));
@@ -190,6 +193,7 @@ impl TaskRuntime {
                     let registered = isolation.prepared(&isolated);
                     Ok(isolated_answer(isolated, include_changes, registered))
                 };
+
                 if holds_queue {
                     // Once reserved, the queue must be released even if the HTTP caller disconnects.
                     tokio::spawn(prepare).await.map_err(|e| e.to_string())?
@@ -365,6 +369,7 @@ impl TaskRuntime {
         if let Some(path) = worktree {
             return Ok(path);
         }
+
         let cwd = self
             .agent_for(managed)
             .await
@@ -694,6 +699,7 @@ mod tests {
             ),
         ]);
         runtime.install_test_client(1, client.clone()).await;
+
         let request = tokio::spawn(async move {
             runtime
                 .execute_mcp_tool(
@@ -710,6 +716,7 @@ mod tests {
         })
         .await
         .expect("native rename started");
+
         assert!(store.delete("thread_1").unwrap());
         release.send(()).unwrap();
         let error = request.await.unwrap().unwrap_err();
@@ -999,6 +1006,7 @@ mod tests {
             store.worktree(&records[0].worktree_id).unwrap().unwrap(),
             stored_before_switch
         );
+
         fs::rename(&records[0].worktree_path, root.path().join("held-worktree")).unwrap();
         let refused = runtime
             .execute_mcp_tool(
@@ -1149,6 +1157,7 @@ mod tests {
         fs::write(project.join("result.md"), "wrong Git root").unwrap();
         fs::write(cwd.join("result.md"), "Task cwd").unwrap();
         fs::write(root.path().join("shared.md"), "server sibling").unwrap();
+
         let store = TaskStore::memory().unwrap();
         store
             .claim(
@@ -1167,6 +1176,7 @@ mod tests {
         let runtime = test_runtime(store.clone())
             .with_filesystem(Arc::new(RootedFs::new(root.path()).unwrap()));
         runtime.install_test_client(1, client.clone()).await;
+
         for (path, expected) in [
             ("result.md", "Task cwd"),
             ("../../shared.md", "server sibling"),
@@ -1186,6 +1196,7 @@ mod tests {
                 .unwrap();
             assert_eq!(note.content, expected);
         }
+
         let refused = runtime
             .execute_mcp_tool(
                 "notes-codex",
@@ -1266,6 +1277,7 @@ mod tests {
             .unwrap();
         let runtime = test_runtime(store.clone())
             .with_filesystem(Arc::new(RootedFs::new(root.path()).unwrap()));
+
         let error = runtime
             .execute_mcp_tool(
                 "notes-claude",
@@ -1281,6 +1293,7 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+
         store
             .create_worktree(ManagedWorktree {
                 worktree_id: "not-ready".to_string(),
@@ -1308,6 +1321,7 @@ mod tests {
             refused.contains("managed worktree is not ready"),
             "{refused}"
         );
+
         runtime
             .execute_mcp_tool(
                 "notes-claude",
@@ -1327,6 +1341,7 @@ mod tests {
         let default = serde_json::from_value::<IsolateCurrentTaskArguments>(json!({})).unwrap();
         assert!(!default.include_changes);
         assert!(default.base_ref.is_none());
+
         let explicit = serde_json::from_value::<IsolateCurrentTaskArguments>(
             json!({ "baseRef": "origin/release", "includeChanges": false }),
         )
@@ -1350,6 +1365,7 @@ mod tests {
                 .unwrap();
             assert!(output.status.success());
         }
+
         fs::write(path.join("README.md"), "initial\n").unwrap();
         for arguments in [&["add", "README.md"][..], &["commit", "-m", "Initial"]] {
             let output = Command::new("git")

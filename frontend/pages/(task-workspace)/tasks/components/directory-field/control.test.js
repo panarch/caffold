@@ -228,6 +228,7 @@ test("typing another folder asks for it once and highlights when it arrives", ()
   );
   assert.equal(moved.effects.filter((effect) => effect.type === "request").length, 1);
   assert.deepEqual(directoryFieldRows(moved.state), []);
+
   const loaded = run(moved.state, {
     type: "listing-loaded",
     generation: lastRequest(moved.effects).generation,
@@ -243,6 +244,7 @@ test("typed text that cannot be read shows why and asks nothing", () => {
   assert.equal(typed.state.error, "Start the path with / or ~.");
   assert.deepEqual(typed.effects, []);
   assert.deepEqual(directoryFieldRows(typed.state), []);
+
   const submitted = run(typed.state, { type: "submit" });
   assert.equal(submitted.state.node, "editing");
   assert.deepEqual(submitted.effects, []);
@@ -395,6 +397,7 @@ test("the field's own choice handed back is not a change of context", () => {
     generation: lastRequest(asked.effects).generation,
     directory: directory(`${HOME}/Workspace`, []),
   }).state;
+
   const echoed = run(chosen, {
     type: "context",
     path: `${HOME}/Workspace`,
@@ -494,6 +497,7 @@ test("only deactivation or a lock closes a field kept open, and its next context
   const state = keptOpenAt(HOME, ["Workspace"]);
   const deactivated = run(state, { type: "deactivate" });
   assert.equal(deactivated.state.node, DIRECTORY_FIELD_NODE.CLOSED);
+
   const locked = run(state, {
     type: "context",
     path: HOME,
@@ -502,6 +506,7 @@ test("only deactivation or a lock closes a field kept open, and its next context
     keepOpen: true,
   });
   assert.equal(locked.state.node, DIRECTORY_FIELD_NODE.CLOSED);
+
   const reopened = run(deactivated.state, {
     type: "context",
     path: HOME,

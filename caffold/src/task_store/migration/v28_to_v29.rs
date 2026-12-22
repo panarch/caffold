@@ -188,6 +188,7 @@ mod tests {
             detect_redb_schema(&path).unwrap(),
             DetectedSchemaVersion::V27
         );
+
         v27_to_v28::migrate(&path).unwrap();
         migrate(&path).unwrap();
         assert!(migrate(&path).is_err());

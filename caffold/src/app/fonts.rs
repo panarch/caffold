@@ -96,6 +96,7 @@ async fn upload_font(
     if declared.is_some_and(|length| length > MAX_FONT_UPLOAD_BYTES) {
         return Err(FontApiError::too_large());
     }
+
     let bytes = read_upload(body).await?;
     let font = service
         .uploads
@@ -262,6 +263,7 @@ impl FontService {
                 state: self.presets.state(preset).await,
             });
         }
+
         let uploads = self
             .uploads
             .list()
@@ -284,6 +286,7 @@ impl FontService {
             }
             return served_file(&path, preset.format, false).await;
         }
+
         let file = self
             .uploads
             .face_file(sha256)
@@ -310,6 +313,7 @@ impl FontService {
                     .collect(),
             });
         }
+
         let font = self
             .uploads
             .find(id)
@@ -373,6 +377,7 @@ async fn served_file(
         }
         Err(error) => return Err(FontApiError::storage(error)),
     };
+
     let mut response = Body::from(bytes).into_response();
     let headers = response.headers_mut();
     headers.insert(

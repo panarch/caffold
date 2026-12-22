@@ -186,6 +186,7 @@ test("stands a phone's Settings on the edge line, with this host's meerkat over 
   page,
 }) => {
   const box = (locator) => locator.evaluate((element) => element.getBoundingClientRect().toJSON());
+
   const textLeft = (locator) =>
     locator.evaluate((element) => {
       const range = document.createRange();
@@ -486,6 +487,7 @@ test("draws no Settings page text larger than the page's description", { tag: ["
     const descriptionSize = await description.evaluate(
       (element) => getComputedStyle(element).fontSize,
     );
+
     const larger = await settingsPage.evaluate((host, limit) => {
       const found = [];
       const visit = (root) => {
@@ -546,6 +548,7 @@ test("stands every Settings page's first section and each next one 2rem apart", 
     await page.locator(`button[data-settings-section="${section}"]`).click();
     const settingsPage = page.locator(`caffold-settings-${section}-page`);
     await expect(settingsPage.locator("header p").first()).toBeVisible();
+
     const blocks = await settingsPage.evaluate((host) => {
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       const header = host.shadowRoot.querySelector("header");
@@ -598,6 +601,7 @@ test("About's meerkat stands on the heading's border, facing the description cen
       side: Math.sign((text.left + text.right) / 2 - (mark.left + mark.right) / 2),
     };
   });
+
   const expectLayout = async () => {
     const measured = await layout();
     expect(measured.markToLine).toBeCloseTo(0, 1);
@@ -729,6 +733,7 @@ test("keeps CLI reference separate from the running App-server", { tag: "@all-vi
   };
   await serveCodexStatus(page, () => status);
   await serveCodexUpdates(page, () => mockCodexUpdates({ installedVersion: "0.166.0", runningVersion: "0.166.0", latestVersion: "0.166.0" }));
+
   await page.goto("/settings/codex");
   const settings = page.locator("caffold-settings-codex-page");
   await expect(settings.locator('[data-codex-detail] [data-key="runtime-version"] dd')).toHaveText("0.166.0");
@@ -736,6 +741,7 @@ test("keeps CLI reference separate from the running App-server", { tag: "@all-vi
   await expect(settings.locator('[data-codex-cli] [data-key="cli-version"] dd')).toHaveText("0.162.1");
   await expect(settings.locator('[data-updates-summary]')).toHaveText("App-server is up to date.");
   await expect(settings.getByRole("button", { name: "Update Codex", exact: true })).toBeDisabled();
+
   await settings.locator('[data-codex-detail]').scrollIntoViewIfNeeded();
   await captureReviewScreenshot(page, testInfo, "settings-codex-app-server");
   const reference = settings.locator('[data-codex-cli]');
@@ -938,6 +944,7 @@ test("shows Codex versions and explicitly restarts an outdated runtime", { tag: 
   const dialog = formDialog(page, { name: "Restart Codex runtime?" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("other connected Codex clients");
+
   const dialogHost = page.locator(
     "caffold-task-workspace > caffold-codex-runtime-restart-dialog",
   );
@@ -2014,6 +2021,7 @@ test("shows reset expiration and requires confirmation before consuming a credit
   await expect.poll(() => statusReads).toBeGreaterThan(previousReads);
   await expect(use).toBeEnabled();
   expect(await use.evaluate((element) => element === window.__resetCreditButton)).toBe(true);
+
   const dialog = page.locator("caffold-codex-reset-credit-dialog caffold-form-dialog");
   await use.click();
   await expect(dialog).toBeVisible();
@@ -2114,6 +2122,7 @@ test("offers a generic reset when Codex omits individual credit details", { tag:
   await expect(credits.locator("[data-reset-credit-count]")).toHaveText("2 available");
   await expect(credits.getByText("2 credits cannot be selected individually from Codex's details."))
     .toBeVisible();
+
   await credits.getByRole("button", { name: "Let Codex choose a reset" }).click();
   const dialog = page.locator("caffold-codex-reset-credit-dialog caffold-form-dialog");
   await expect(dialog.getByText("Codex will choose an available credit.", { exact: false }))
@@ -2204,6 +2213,7 @@ test("hides the previous Codex balance and reset credits after a failed refresh"
   await expect(balance.locator("dd")).toHaveText("75");
   const credits = page.locator("caffold-settings-codex-page .settings-codex-reset-credits");
   await expect(credits.locator("[data-reset-credit-count]")).toHaveText("1 available");
+
   failStatus = true;
   await page.getByRole("button", { name: "Refresh" }).click();
   await expect(credits.locator("[data-reset-credit-count]")).toHaveText("Unavailable");
@@ -3215,6 +3225,7 @@ test("keeps Service status with the page description", { tag: "@all-viewports" }
     await expect(link).toHaveAttribute("href", url);
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", "noreferrer");
+
     await page.mouse.move(0, 0);
     await link.evaluate((element) => element.blur());
     const resting = await focusLook(link);
@@ -3227,6 +3238,7 @@ test("keeps Service status with the page description", { tag: "@all-viewports" }
     const focused = await focusLook(link);
     expect(focused).not.toEqual(resting);
     expect(hovered).toEqual(await pointerHovers(page) ? focused : resting);
+
     const layout = await settings.locator(".settings-content-section > header").evaluate((header) => {
       const box = (element) => {
         const rect = element.getBoundingClientRect();
@@ -3712,6 +3724,7 @@ test("selects, persists, and resolves System, Light, and Dark themes", { tag: "@
   await expect(resetTheme).toBeHidden();
   await page.emulateMedia({ colorScheme: "dark" });
   await expectThemeState(page, { mode: "system", resolvedTheme: "dark" });
+
   await setPageDisplayLocale(page, "ko");
   await expect(appearance.getByRole("radio", { name: "시스템" })).toBeChecked();
   await expect(appearance.getByRole("radio", { name: "라이트" })).toBeVisible();
@@ -3806,6 +3819,7 @@ test("turns keyboard navigation off through its declared switch", { tag: "@all-v
     testInfo,
     "settings-keyboard-shortcuts",
   );
+
   await activateActionHint(page, "Turn keyboard navigation off");
   await expect(actionHintDialog(page)).toBeHidden();
   await expect(setting).not.toBeChecked();
@@ -3860,6 +3874,7 @@ test("updates independent ranges live without replacing their DOM", { tag: "@all
   await expect(conversationRange).toHaveAttribute("max", "24");
   await expect(codeRange).toHaveAttribute("min", "8");
   await expect(codeRange).toHaveAttribute("max", "24");
+
   const settingsSmallText = settingsPage
     .locator(".settings-field-copy > span:not(.settings-field-label)")
     .first();
@@ -3883,6 +3898,7 @@ test("updates independent ranges live without replacing their DOM", { tag: "@all
     })
     .toBe(true);
   await setRange(interfaceRange, 100);
+
   const inlineResets = settingsPage.locator(".settings-inline-reset");
   await expect(inlineResets).toHaveCount(4);
   for (const reset of await inlineResets.all()) {
@@ -3902,6 +3918,7 @@ test("updates independent ranges live without replacing their DOM", { tag: "@all
   expect(responsiveDefaults.rootFontSize).toBe(touchInterface ? "17px" : "16px");
   expect(responsiveDefaults.touchAction).toBe("manipulation");
   expect(responsiveDefaults.targetFloor).toBe(touchInterface ? "40px" : "0px");
+
   await setRange(interfaceRange, 105);
   const settingsControlTiers = await settingsPage.evaluate((element) => {
     const tokenHeight = (token) => {
@@ -3912,8 +3929,10 @@ test("updates independent ranges live without replacing their DOM", { tag: "@all
       probe.remove();
       return value;
     };
+
     const height = (selector) =>
       element.shadowRoot.querySelector(selector).getBoundingClientRect().height;
+
     const visualHeight = (selector) => {
       const control = element.shadowRoot.querySelector(selector);
       const box = control.getBoundingClientRect();
@@ -3922,6 +3941,7 @@ test("updates independent ranges live without replacing their DOM", { tag: "@all
       );
       return box.height - inset * 2;
     };
+
     return {
       regularHit: tokenHeight("--interface-control-hit-size"),
       regularVisual: tokenHeight("--interface-control-visual-size"),
@@ -3941,6 +3961,7 @@ test("updates independent ranges live without replacing their DOM", { tag: "@all
     settingsControlTiers.compactVisual,
     1,
   );
+
   await setRange(interfaceRange, 100);
   await expect(
     settingsPage.locator(".settings-conversation-message p").first(),
@@ -4412,22 +4433,27 @@ async function installPushBrowserMock(
       subscribeCalls: 0,
       unsubscribeCalls: 0,
     };
+
     const createSubscription = () => ({
       endpoint: "https://push.example.test/current",
       expirationTime: null,
+
       toJSON() {
         return { keys: { p256dh: "browser-public", auth: "browser-auth" } };
       },
+
       async unsubscribe() {
         state.unsubscribeCalls += 1;
         state.subscription = null;
         return true;
       },
     });
+
     if (initialSubscription) {
       state.subscription = createSubscription();
     }
     window.__pushMock = state;
+
     class MockNotification {
       static get permission() {
         return state.permission;
@@ -4443,10 +4469,12 @@ async function installPushBrowserMock(
       configurable: true,
       value: MockNotification,
     });
+
     const pushManager = {
       async getSubscription() {
         return state.subscription;
       },
+
       async subscribe() {
         state.subscribeCalls += 1;
         state.subscription = createSubscription();
@@ -4470,8 +4498,10 @@ async function settingsSurfaceMetrics(surface, selectors) {
     pageAction: selectors.pageAction ? await part(surface.locator(selectors.pageAction)) : null,
     contextAction: selectors.contextAction ? await part(surface.locator(selectors.contextAction)) : null,
   };
+
   return surface.evaluate((element, parts) => {
     const number = (value) => Number.parseFloat(value) || 0;
+
     const tokenHeight = (token) => {
       const probe = document.createElement("div");
       probe.style.cssText = `position:fixed;height:var(${token})`;
@@ -4480,6 +4510,7 @@ async function settingsSurfaceMetrics(surface, selectors) {
       probe.remove();
       return height;
     };
+
     const actionMetric = (action) => {
       if (!action) {
         return null;
@@ -4491,6 +4522,7 @@ async function settingsSurfaceMetrics(surface, selectors) {
         visualHeight: box.height - inset * 2,
       };
     };
+
     const leading = parts.leading.getBoundingClientRect();
     const trailing = parts.trailing.getBoundingClientRect();
     const scroll = parts.scroll;
@@ -4560,7 +4592,9 @@ function headedSectionLayout(content) {
     }
     return current;
   };
+
   const round = (value) => Math.round(value * 10) / 10;
+
   const header = content.querySelector(":scope > header");
   const sections = [...content.querySelectorAll(":scope > section:not([hidden])")]
     .filter((section) =>
@@ -4607,7 +4641,9 @@ async function modelPickerMetrics(composer) {
     const modelPickerRect = modelPicker.host.getBoundingClientRect();
     const modelButtonRect = modelButton.getBoundingClientRect();
     const permissionButtonRect = permissionButton.getBoundingClientRect();
+
     const number = (value) => Number.parseFloat(value) || 0;
+
     const tokenHeight = (token) => {
       const probe = document.createElement("div");
       probe.style.cssText = `position:fixed;height:var(${token})`;
@@ -4616,7 +4652,9 @@ async function modelPickerMetrics(composer) {
       probe.remove();
       return height;
     };
+
     const shown = (icon) => icon && getComputedStyle(icon).display !== "none";
+
     const permissionIcon = permissionButton.querySelector("svg.task-permission-icon");
     const iconGeometry = [
       ["send", element.querySelector(".task-primary-action-button"), element.querySelector(".task-primary-action-icon")],
@@ -4641,6 +4679,7 @@ async function modelPickerMetrics(composer) {
         ),
       };
     });
+
     return {
       rootFontSize: number(rootStyle.fontSize),
       targetFloor: number(rootStyle.getPropertyValue("--interface-target-floor")),

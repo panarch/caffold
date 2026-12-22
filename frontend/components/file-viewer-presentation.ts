@@ -152,6 +152,7 @@ export function diffViewerPresentation(
   const repoRelativePath =
     `${diff.repoRelativePath ?? ""}` || relativePath(path, repositoryPath);
   const title = repoRelativePath || fileNameFromPath(path);
+
   const paths: FileDetailsPath[] = [];
   if (repositoryPath) {
     paths.push({

@@ -351,6 +351,7 @@ mod tests {
             CodexThreadClient::mock(vec![]),
         )
         .await;
+
         let error = agent_permissions(
             State(state),
             Query(AgentPermissionsQuery {
@@ -361,6 +362,7 @@ mod tests {
         )
         .await
         .unwrap_err();
+
         assert!(matches!(
             error,
             ApiError::BadRequest {

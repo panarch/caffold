@@ -44,6 +44,7 @@ pub(super) async fn mark_task_seen(
     let worktree = runs_in_managed_worktree(&state.task_store, &task_id).await?;
     let agent = state.task_runtime.task_agent(&task_id).await?;
     let snapshot = state.task_sessions.snapshot(&task_id).await;
+
     let mut task = match agent.codex() {
         Some(connection) => {
             let conversation = Conversation::from(&connection.client.read_thread(&task_id).await?);
@@ -66,6 +67,7 @@ pub(super) async fn mark_task_seen(
                 .unwrap_or_else(|| unavailable_task_record(&managed)),
         },
     };
+
     // Recovered native history can expose a completion that no live event
     // recorded in the Task index. Acknowledge that observed completion, without
     // promoting a history read into a live turn event or acknowledging a later
@@ -78,12 +80,14 @@ pub(super) async fn mark_task_seen(
         .filter_map(|turn| turn.completed_at_ms)
         .max()
         .max(managed.last_completed_at_ms);
+
     let activity_ms = task_activity_ms(&task);
     let Some(managed) =
         task_store_mark_seen(&state, &task_id, activity_ms, task.last_completed_ms).await?
     else {
         return Err(moved_refusal(&state.task_store, &task_id).await);
     };
+
     task.bot_id = bots::bot_id(&state.task_store, &task_id).await?;
     apply_managed_task_metadata(&mut task, &managed);
     if task.bot_id.is_some() {
@@ -105,6 +109,7 @@ pub(super) async fn task_generated_image(
         .load(&task_id, &item_id)
         .await
         .map_err(|error| generated_image_api_error(error, &task_id, &item_id))?;
+
     let mut response = Response::new(Body::from(bytes));
     response
         .headers_mut()
@@ -254,6 +259,7 @@ mod tests {
             .acquire_viewer(&client.driver(), 1, thread_id)
             .await
             .unwrap();
+
         let started = decode_notification("turn/started", json!({
             "threadId": thread_id, "turn": {"id": "long", "status": "inProgress", "startedAt": 2.0, "itemsView": "notLoaded", "items": []}
         })).unwrap();
@@ -286,6 +292,7 @@ mod tests {
             .map(|event| (event.id, event.position))
             .collect::<HashMap<_, _>>();
         assert_eq!(before.len(), 601);
+
         let mut live = test_task_stream(state.clone(), thread_id.to_string())
             .await
             .unwrap();
@@ -377,6 +384,7 @@ mod tests {
                     .as_u64()
                     .unwrap()
         );
+
         drop(live);
         let mut reattached = test_task_stream(state.clone(), thread_id.to_string())
             .await
@@ -805,6 +813,7 @@ mod tests {
                 1,
             )
             .unwrap();
+
         let _viewer = state
             .task_sessions
             .acquire_viewer(&client.driver(), 1, thread_id)

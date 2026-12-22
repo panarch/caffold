@@ -18,6 +18,7 @@ pub(super) enum Phase {
     Closing,
     Unavailable,
 }
+
 #[derive(Debug, Clone, Copy)]
 pub(super) enum ConnectionEvent {
     Start,
@@ -27,6 +28,7 @@ pub(super) enum ConnectionEvent {
     Close,
     Closed,
 }
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "camelCase")]
 pub(super) enum Input {
@@ -46,11 +48,13 @@ pub(super) struct PendingInput {
     requests: Vec<InputRequest>,
     native_started: bool,
 }
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct InputRequest {
     rpc: u64,
     accepted: bool,
 }
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "method", rename_all = "camelCase")]
 pub(super) enum Purpose {
@@ -74,6 +78,7 @@ pub(super) enum Purpose {
     },
     Prompt,
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Checkpoint {
@@ -153,6 +158,7 @@ impl Phase {
         Ok(())
     }
 }
+
 impl Input {
     fn run(&self) -> Option<&PendingInput> {
         match self {
@@ -160,12 +166,14 @@ impl Input {
             Self::Pending { run } | Self::Stopping { run, .. } => Some(run),
         }
     }
+
     fn run_mut(&mut self) -> Option<&mut PendingInput> {
         match self {
             Self::Idle => None,
             Self::Pending { run } | Self::Stopping { run, .. } => Some(run),
         }
     }
+
     pub(super) fn begin(&mut self, rpc: u64) -> Result<(), AntigravityError> {
         if !matches!(self, Self::Idle) {
             return Err(AntigravityError::InputBusy);
@@ -182,6 +190,7 @@ impl Input {
         };
         Ok(())
     }
+
     pub(super) fn steer(&mut self, rpc: u64) -> Result<(), AntigravityError> {
         match self {
             Self::Pending { run } => {
@@ -195,10 +204,12 @@ impl Input {
             Self::Stopping { .. } => Err(AntigravityError::InputBusy),
         }
     }
+
     pub(super) fn contains(&self, rpc: u64) -> bool {
         self.run()
             .is_some_and(|run| run.requests.iter().any(|request| request.rpc == rpc))
     }
+
     pub(super) fn accepted(&mut self, rpc: u64) -> bool {
         let Some(accepted) = self.run_mut().and_then(|run| {
             run.requests
@@ -211,6 +222,7 @@ impl Input {
         *accepted = true;
         true
     }
+
     pub(super) fn accepted_rpc(&self, rpc: u64) -> bool {
         self.run()
             .and_then(|run| {
@@ -222,6 +234,7 @@ impl Input {
             .copied()
             .unwrap_or(false)
     }
+
     pub(super) fn unaccepted(&self) -> Vec<u64> {
         self.run()
             .into_iter()
@@ -229,6 +242,7 @@ impl Input {
             .filter_map(|request| (!request.accepted).then_some(request.rpc))
             .collect()
     }
+
     pub(super) fn stop(&mut self) -> bool {
         if !matches!(self, Self::Pending { .. }) {
             return false;
@@ -242,6 +256,7 @@ impl Input {
         };
         true
     }
+
     /// CLI 1.5.1 can ignore cancel before its SDK agent starts. A live SDK
     /// tool/thought update or permission callback proves readiness.
     pub(super) fn native_started(&mut self) {
@@ -249,6 +264,7 @@ impl Input {
             run.native_started = true;
         }
     }
+
     pub(super) fn cancel_due(&self) -> Option<u64> {
         match self {
             Self::Stopping {
@@ -260,6 +276,7 @@ impl Input {
             _ => None,
         }
     }
+
     pub(super) fn cancel_accepted(&mut self, rpc: u64) -> bool {
         match self {
             Self::Stopping {
@@ -272,6 +289,7 @@ impl Input {
             _ => false,
         }
     }
+
     pub(super) fn cancel_refused(&mut self, rpc: u64) -> bool {
         if !matches!(self, Self::Stopping { run, cancel_accepted: false } if run.anchor == rpc) {
             return false;
@@ -282,6 +300,7 @@ impl Input {
         *self = Self::Pending { run };
         true
     }
+
     /// Only the last exact prompt response ends the running input group.
     pub(super) fn finish(&mut self, rpc: u64) -> bool {
         let Some(run) = self.run_mut() else {
@@ -297,6 +316,7 @@ impl Input {
         *self = Self::Idle;
         true
     }
+
     pub(super) fn operation(&self, phase: Phase) -> InputOperation {
         if phase != Phase::Ready {
             return InputOperation::Unavailable;
@@ -307,15 +327,18 @@ impl Input {
             Self::Stopping { .. } => InputOperation::Stopping,
         }
     }
+
     pub(super) fn was_accepted(&self) -> bool {
         self.run()
             .is_some_and(|run| run.requests.iter().any(|request| request.accepted))
     }
+
     #[cfg(test)]
     pub(super) fn rpc(&self) -> Option<u64> {
         self.run().map(|run| run.anchor)
     }
 }
+
 impl Checkpoint {
     pub(super) fn validate(
         &self,
@@ -340,6 +363,7 @@ impl Checkpoint {
         {
             return Err(invalid());
         }
+
         if let Some(run) = self.input.run()
             && (run.anchor == 0
                 || run.anchor >= self.next_rpc
@@ -360,6 +384,7 @@ impl Checkpoint {
         {
             return Err(invalid());
         }
+
         if !valid_binding(&self.mcp_binding) {
             return Err(invalid());
         }
@@ -373,6 +398,7 @@ impl Checkpoint {
                 return Err(invalid());
             }
         }
+
         for purpose in self.pending.values() {
             match purpose {
                 Purpose::New { cwd, .. }
@@ -399,6 +425,7 @@ impl Checkpoint {
         }
         Ok(())
     }
+
     pub(super) fn new(
         task_id: String,
         mcp_binding: String,
@@ -425,6 +452,7 @@ impl Checkpoint {
             bypass,
         }
     }
+
     pub(super) fn next_id(&mut self) -> Result<u64, AntigravityError> {
         let id = self.next_rpc;
         self.next_rpc = id
@@ -432,6 +460,7 @@ impl Checkpoint {
             .ok_or_else(|| AntigravityError::Protocol("RPC identifier exhausted".to_string()))?;
         Ok(id)
     }
+
     pub(super) fn encode(&self) -> Result<String, AntigravityError> {
         serde_json::to_string(self).map_err(|e| AntigravityError::Protocol(e.to_string()))
     }
@@ -456,6 +485,7 @@ mod tests {
                 if context.used_tokens == used && context.window_tokens == 64000)
             );
         }
+
         for update in [
             json!({"sessionUpdate":"usage_update", "used":1200, "size":0}),
             json!({"sessionUpdate":"usage_update", "used":1200}),
@@ -478,12 +508,14 @@ mod tests {
         let mut restored: Checkpoint = serde_json::from_value(encoded).unwrap();
         assert_eq!(restored.context, None);
         restored.validate(&task, None).unwrap();
+
         restored.context = Some(Context {
             used: 1200,
             size: 0,
         });
         assert!(restored.validate(&task, None).is_err());
     }
+
     #[test]
     fn a_checkpoint_written_before_tool_lists_were_named_names_none() {
         let task = Uuid::new_v4().to_string();
@@ -497,6 +529,7 @@ mod tests {
         assert_eq!(restored.caffold_tools_digest, None);
         restored.validate(&task, None).unwrap();
     }
+
     #[test]
     fn checkpoint_rejects_foreign_bindings_and_inconsistent_accepted_inputs() {
         let task = Uuid::new_v4().to_string();
@@ -507,15 +540,18 @@ mod tests {
                 .validate(&Uuid::new_v4().to_string(), None)
                 .is_err()
         );
+
         let id = checkpoint.next_id().unwrap();
         checkpoint.input.begin(id).unwrap();
         checkpoint.input.accepted(id);
         assert!(checkpoint.validate(&task, None).is_err());
         checkpoint.pending.insert(id, Purpose::Prompt);
         checkpoint.validate(&task, None).unwrap();
+
         checkpoint.input.finish(id);
         assert!(checkpoint.validate(&task, None).is_err());
     }
+
     #[test]
     fn a_result_before_the_send_receipt_cannot_resurrect_an_input() {
         let mut input = Input::Idle;
@@ -529,24 +565,29 @@ mod tests {
     fn steering_replies_drain_exact_requests_and_keep_one_cancel_owner() {
         let mut input = Input::Idle;
         assert!(matches!(input.steer(1), Err(AntigravityError::InputGone)));
+
         input.begin(1).unwrap();
         input.accepted(1);
         input.steer(2).unwrap();
         input.accepted(2);
         input.steer(3).unwrap();
         input.accepted(3);
+
         assert!(!input.finish(1));
         assert!(!input.contains(1));
         assert_eq!(input.operation(Phase::Ready), InputOperation::Pending);
+
         input.native_started();
         assert!(input.stop());
         assert!(matches!(input.steer(4), Err(AntigravityError::InputBusy)));
         assert_eq!(input.cancel_due(), Some(1));
         input.cancel_accepted(1);
+
         assert!(!input.finish(3));
         assert_eq!(input.cancel_due(), None);
         assert!(input.finish(2));
         assert_eq!(input, Input::Idle);
+
         input.begin(4).unwrap();
         input.accepted(4);
         input.native_started();
@@ -556,6 +597,7 @@ mod tests {
             "Stop must not leak to the next input"
         );
     }
+
     #[test]
     fn stop_before_acceptance_waits_then_cancels_once_without_finishing_input() {
         let mut input = Input::Idle;
@@ -563,8 +605,10 @@ mod tests {
         assert!(input.stop());
         assert_eq!(input.cancel_due(), None);
         assert!(!input.stop());
+
         assert!(input.accepted(17));
         assert_eq!(input.cancel_due(), None);
+
         input.native_started();
         assert_eq!(input.cancel_due(), Some(17));
         assert!(input.cancel_accepted(17));
@@ -573,6 +617,7 @@ mod tests {
         assert!(input.finish(17));
         assert_eq!(input, Input::Idle);
     }
+
     #[test]
     fn stale_results_and_duplicate_submissions_do_not_mutate_the_slot() {
         let mut input = Input::Idle;
@@ -586,6 +631,7 @@ mod tests {
             InputOperation::Unavailable
         );
     }
+
     #[test]
     fn a_definitely_refused_cancel_returns_to_pending_and_allows_manual_stop() {
         let mut input = Input::Idle;
@@ -593,13 +639,16 @@ mod tests {
         input.accepted(17);
         input.native_started();
         input.stop();
+
         assert!(input.cancel_refused(17));
         assert_eq!(input.operation(Phase::Ready), InputOperation::Pending);
+
         assert!(input.stop());
         assert_eq!(input.cancel_due(), Some(17));
         input.cancel_accepted(17);
         assert!(!input.cancel_refused(17));
     }
+
     #[test]
     fn connection_nodes_have_one_transition_owner_and_late_prepared_cannot_reopen() {
         use ConnectionEvent::*;
@@ -607,6 +656,7 @@ mod tests {
         phase.transition(Start).unwrap();
         phase.transition(Prepared).unwrap();
         assert_eq!(phase, Phase::Ready);
+
         phase.transition(Restore).unwrap();
         phase.transition(Prepared).unwrap();
         phase.transition(Lost).unwrap();
@@ -614,6 +664,7 @@ mod tests {
         phase.transition(Close).unwrap();
         assert!(phase.transition(Prepared).is_err());
         assert_eq!(phase, Phase::Closing);
+
         phase.transition(Lost).unwrap();
         phase.transition(Close).unwrap();
         phase.transition(Closed).unwrap();

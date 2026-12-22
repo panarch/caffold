@@ -51,6 +51,7 @@ test("the Korean approval menu keeps the reviewer's name, the agent's own wordin
   await page.route("**/api/server/settings", (route) => route.fulfill({
     json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ko" },
   }));
+
   await page.goto("/tasks/new?cwd=src");
   const form = page.locator('.task-new-form[data-task-form="create"]');
   const picker = form.getByRole("button", { name: "승인 모드 선택" });
@@ -59,6 +60,7 @@ test("the Korean approval menu keeps the reviewer's name, the agent's own wordin
   await expect(reviewed).toBeDisabled();
   await expect(reviewed).toContainText("OpenAI 모델이 승인합니다");
   await expect(reviewed).toContainText("설정 → 권한 승인 모델에서 키를 추가하세요.");
+
   const custom = form.getByRole("button", { name: /Preview mode/ });
   await expect(custom).toContainText("Agent-supplied description.");
   await expect(custom).toHaveAttribute("data-permission-mode", "agent:new-mode");

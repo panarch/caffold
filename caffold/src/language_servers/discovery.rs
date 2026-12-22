@@ -90,6 +90,7 @@ async fn find_server_on(language: Language, root: &Path, search_path: Option<&Os
             .find(|candidate| is_executable_file(candidate)),
         Language::TypeScript => None,
     };
+
     let Some(program) = candidates(language, root, search_path).into_iter().next() else {
         let toolchain = match &rustup {
             Some(rustup) => active_toolchain(rustup, root).await,
@@ -97,6 +98,7 @@ async fn find_server_on(language: Language, root: &Path, search_path: Option<&Os
         };
         return Discovery::NotInstalled(MissingServer::new(language, toolchain));
     };
+
     let reason = match version(&program, root).await {
         Ok(version) => {
             return Discovery::Found(FoundServer {
@@ -111,6 +113,7 @@ async fn find_server_on(language: Language, root: &Path, search_path: Option<&Os
         }
         Err(reason) => reason,
     };
+
     match rustup {
         Some(rustup) if !toolchain_has(&rustup, language.server_name(), root).await => {
             let toolchain = active_toolchain(&rustup, root).await;

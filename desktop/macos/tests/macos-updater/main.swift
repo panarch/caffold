@@ -5,6 +5,7 @@ private final class MockURLProtocol: URLProtocol {
     static var handler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
 
     override class func canInit(with request: URLRequest) -> Bool { true }
+
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
@@ -61,6 +62,7 @@ private func runTests() throws {
         release.webpageURL.absoluteString.hasSuffix("/v0.1.1"),
         "release page must be preserved"
     )
+
     let releaseRequest = caffoldLatestReleaseRequest(currentVersion: try version("0.1.0"))
     try require(
         releaseRequest.url?.absoluteString == "https://api.github.com/repos/panarch/caffold/releases/latest",
@@ -95,6 +97,7 @@ private func runTests() throws {
         ],
         "the menu bar must hand caffold update its app, data, and port"
     )
+
     try require(
         updateConfirmationText(for: try version("0.18.3"))
             == "Caffold backs up this version, installs 0.18.3 with Homebrew, and restarts. If 0.18.3 does not start, this version is restored. Running Tasks keep going; open terminals close.",
@@ -109,6 +112,7 @@ private func runTests() throws {
         latestUpdateAttempt(in: records) == nil,
         "no attempt is read before the first update"
     )
+
     func writeAttempt(_ id: String, _ json: String) throws {
         let directory = records
             .appendingPathComponent("attempts", isDirectory: true)
@@ -116,6 +120,7 @@ private func runTests() throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data(json.utf8).write(to: directory.appendingPathComponent("attempt.json"))
     }
+
     try writeAttempt(
         "20261004T100000.000Z",
         #"{"id":"20261004T100000.000Z","startedAt":"2026-10-04T10:00:00Z","finishedAt":"2026-10-04T10:01:00Z","fromVersion":"0.18.2","toVersion":"0.18.3","startedFromMenuBar":true,"pid":1,"outcome":"succeeded","reason":null}"#
@@ -148,6 +153,7 @@ private func runTests() throws {
         ),
         "a rollback must say why and where its records are"
     )
+
     func alert(_ outcome: UpdateAttempt.Outcome, reason: String? = nil) -> UpdateResultAlert? {
         updateResultAlert(
             for: UpdateAttempt(
@@ -161,6 +167,7 @@ private func runTests() throws {
             recordsDirectory: records
         )
     }
+
     try require(alert(.running) == nil, "a running attempt has no result yet")
     try require(
         alert(.succeeded)?.title == "Caffold was updated"
@@ -221,6 +228,7 @@ private func runTests() throws {
         logger: { _ in }
     )
     try require(updater != nil, "a valid bundle version must create the updater")
+
     updater?.checkAutomatically()
     let deadline = Date().addingTimeInterval(2)
     while menuItem.title == "Checking for Updates…", Date() < deadline {

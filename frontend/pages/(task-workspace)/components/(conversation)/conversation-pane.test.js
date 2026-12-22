@@ -26,6 +26,7 @@ test("reads Current Plan without a follow-up input and keeps the bot root privat
     setComposer() {},
     setLiveUpdates() {},
   };
+
   pane.setSnapshot.call(owner, {
     transcript: { taskId: "task-a", task: { cwdPath: "repo/./subdir" } },
     workspaceRoot: "repo",
@@ -70,6 +71,7 @@ test("combines actions from the dock, transcript, and plan within the pane", () 
     transcript: { value: contribution("message", {}) },
     plan: { value: contribution("plan", {}) },
   };
+
   const scope = pane.actionHintScope.call(owner, "task:a", parent);
   assert.deepEqual(scope.targets.map(({ id }) => id), ["input", "message", "plan"]);
   assert.deepEqual(pulls.map(({ scopeId }) => scopeId), ["task:a", "task:a:conversation", "task:a:current-plan"]);
@@ -89,7 +91,9 @@ test("offers its input, plan, and transcript contexts", () => {
     plan: { value: { keyboardNavigationContexts: () => [{ id: "plan" }] } },
     transcript: { value: { keyboardNavigationContexts: () => [{ id: "message" }] } },
   };
+
   assert.deepEqual(pane.keyboardNavigationContexts.call(owner, "task:a"), [{ id: "input" }, { id: "plan" }, { id: "message" }]);
+
   owner.plan.value = undefined;
   assert.deepEqual(pane.keyboardNavigationContexts.call(owner, "task:a"), [{ id: "input" }, { id: "message" }]);
 });
@@ -101,6 +105,7 @@ test("only the mounted input can submit for its Task", () => {
     resolveSubmission(id, result) { rejected.push([id, result.status, result.error.message]); },
   };
   const owner = { dock: { value: { activeComposer: composer } } };
+
   pane.submit.call(owner, composer, { taskId: "b", submissionId: "wrong-task" });
   assert.deepEqual(rejected[0], ["wrong-task", "rejected", "This prompt belongs to a task that is no longer selected."]);
 

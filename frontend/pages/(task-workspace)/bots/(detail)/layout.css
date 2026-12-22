@@ -7,10 +7,12 @@
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
 }
+
 :host([hidden]),
 [hidden] {
   display: none;
 }
+
 .body {
   grid-row: 2;
   min-height: 0;
@@ -18,17 +20,21 @@
   position: relative;
   overflow: hidden;
 }
+
 @media (max-width: 560px) {
   caffold-bot-header[data-file-open] {
     display: none;
   }
 }
+
 caffold-conversation-pane {
   height: 100%;
 }
+
 .body[data-browser] {
   grid-row: 1 / -1;
 }
+
 .body[data-browser],
 .body[data-board],
 .body[data-files] {
@@ -43,6 +49,7 @@ caffold-conversation-pane {
     env(safe-area-inset-bottom)
   );
 }
+
 /* On iOS the page can reach the screen's rounded corners, so the button and
    the card stand further in there. Only iOS's WebKit supports
    -webkit-touch-callout. */
@@ -53,6 +60,7 @@ caffold-conversation-pane {
     --task-detail-floating-inset: var(--interface-space-10);
   }
 }
+
 .body[data-board] > caffold-floating-conversation,
 .body[data-browser] > caffold-floating-conversation,
 .body[data-files] > caffold-floating-conversation {
@@ -61,11 +69,13 @@ caffold-conversation-pane {
   z-index: 2;
   pointer-events: none;
 }
+
 /* The list drawer, its shade and the pane resizer Files raises stay under
    the card. */
 .body[data-files] > caffold-bot-files {
   isolation: isolate;
 }
+
 caffold-loading-text {
   position: absolute;
   inset: 0;
@@ -74,6 +84,7 @@ caffold-loading-text {
   height: fit-content;
   font-size: var(--interface-meta-font-size);
 }
+
 /* Stands where Task Detail puts its load error, at the top of the pane. */
 .load-error {
   position: absolute;
@@ -87,14 +98,17 @@ caffold-loading-text {
   color: var(--text);
   overflow-wrap: anywhere;
 }
+
 .load-error p {
   margin: 0;
 }
+
 .reason {
   color: var(--muted);
   font-size: var(--interface-meta-font-size);
   line-height: var(--interface-line-height);
 }
+
 /* A Bot Caffold cannot find is shown as Task Absence shows a missing Task.
    The header takes the Bot header's place and leaves Back its room. */
 .absence-header {
@@ -115,6 +129,7 @@ caffold-loading-text {
   border-bottom: 1px solid var(--border);
   box-shadow: var(--structural-shadow-block-end);
 }
+
 .absence-header h2 {
   min-width: 0;
   margin: 0;
@@ -124,11 +139,13 @@ caffold-loading-text {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
 .absence {
   position: absolute;
   inset: 0;
   overflow: auto;
 }
+
 .absence-content {
   display: grid;
   justify-items: start;
@@ -136,6 +153,7 @@ caffold-loading-text {
   width: min(calc(100% - 2.5rem), 38rem);
   margin: var(--interface-space-14) auto;
 }
+
 .absence-heading {
   display: grid;
   grid-template-columns: 1lh minmax(0, 1fr);
@@ -144,26 +162,31 @@ caffold-loading-text {
   font-size: var(--interface-font-size);
   line-height: var(--interface-line-height);
 }
+
 .absence-icon-slot {
   display: grid;
   width: 1lh;
   height: 1lh;
   place-items: center;
 }
+
 .absence-icon {
   display: block;
   width: 1em;
   height: 1em;
   color: var(--warning);
 }
+
 .absence h3,
 .absence p {
   margin: 0;
 }
+
 .absence h3 {
   font-size: inherit;
   line-height: inherit;
 }
+
 .absence-description {
   display: grid;
   gap: var(--interface-space-1);
@@ -171,10 +194,12 @@ caffold-loading-text {
   font-size: var(--interface-meta-font-size);
   line-height: var(--interface-line-height);
 }
+
 @media (max-width: 520px) {
   .absence-header {
     --absence-header-padding-inline: var(--interface-space-4);
   }
+
   .absence-content {
     width: calc(100% - 2rem);
     margin-block: var(--interface-space-7);

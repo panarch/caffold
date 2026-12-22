@@ -80,6 +80,7 @@ export class ConversationReadingPosition {
 
     draw(kind === "live" && onScreen?.atBottom === true);
     if (!taskId) return;
+
     const surface = this.transcript.surface();
     if (!surface) {
       this.suspend();
@@ -91,6 +92,7 @@ export class ConversationReadingPosition {
     }
     const view = this.state.view;
     if (!view) return;
+
     if (
       previous &&
       !previous.atBottom &&
@@ -101,6 +103,7 @@ export class ConversationReadingPosition {
     } else {
       this.transition({ type: "settle" });
     }
+
     this.restore(view, previous, kind);
     this.restoreDisclosure(view);
     this.remember();

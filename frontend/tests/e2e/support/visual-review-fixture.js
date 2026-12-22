@@ -106,6 +106,7 @@ async function installVisualChanges(page, failing) {
       }),
     }),
   );
+
   await page.route(/\/api\/git\/diff-versions(?:\?|$)/, (route) => {
     const address = new URL(route.request().url());
     const file = address.searchParams.get("file");
@@ -123,6 +124,7 @@ async function installVisualChanges(page, failing) {
       }),
     });
   });
+
   await page.route(/\/api\/git\/blob(?:\?|$)/, (route) => {
     const blobId = new URL(route.request().url()).searchParams.get("oid");
     requests.blobs.push(blobId);
@@ -142,6 +144,7 @@ async function installVisualChanges(page, failing) {
       body: picture.bytes,
     });
   });
+
   await page.route(/\/api\/image(?:\?|$)/, (route) => {
     const path = new URL(route.request().url()).searchParams.get("path");
     const picture = workingTree[path];

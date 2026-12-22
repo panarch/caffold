@@ -442,6 +442,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
   private async confirmDelete() {
     const issue = this.issue;
     if (!issue?.closedAt || this.deleting) return;
+
     this.cancel();
     this.deleting = true;
     this.deleteFailed = false;

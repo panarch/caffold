@@ -194,6 +194,7 @@ export class ForegroundRecoveryRuntime {
       intent,
       trigger,
     });
+
     if (this.state.observation.visibility !== "visible") {
       this.apply({
         type: FOREGROUND_RECOVERY_EVENT.REQUEST_QUEUED,
@@ -204,6 +205,7 @@ export class ForegroundRecoveryRuntime {
       }
       return this.runtime.inFlight ?? Promise.resolve(null);
     }
+
     if (this.runtime.inFlight) {
       if (
         nextRequest.activationRoute &&
@@ -222,6 +224,7 @@ export class ForegroundRecoveryRuntime {
       }
       return this.runtime.inFlight;
     }
+
     this.clearRetryTimer();
     return this.startRecovery({
       attempt: 0,
@@ -362,6 +365,7 @@ export class ForegroundRecoveryRuntime {
       });
       return Promise.resolve(null);
     }
+
     this.apply({
       type: FOREGROUND_RECOVERY_EVENT.ATTEMPT_STARTED,
       attempt,
@@ -369,6 +373,7 @@ export class ForegroundRecoveryRuntime {
     });
     const generation = this.state.generation;
     const recoveryRequest = this.state.activeRequest as RecoveryRequest;
+
     const promise: Promise<unknown> = Promise.resolve()
       .then(() =>
         this.onRecover({
@@ -454,6 +459,7 @@ export class ForegroundRecoveryRuntime {
       });
       return;
     }
+
     const nextAttempt = attempt + 1;
     const activeRetryRequest = normalizeRecoveryRequest({
       activationRoute: this.state.activeRequest?.activationRoute ?? "",
@@ -464,6 +470,7 @@ export class ForegroundRecoveryRuntime {
       activeRetryRequest,
       this.state.pendingRequest,
     );
+
     this.apply({
       type: FOREGROUND_RECOVERY_EVENT.BACKOFF_STARTED,
       attempt: nextAttempt,
@@ -543,6 +550,7 @@ export class ForegroundRecoveryRuntime {
       this.clearAutomaticRetryTimer();
       return;
     }
+
     if (this.runtime.automaticRetryTimer !== null) {
       return;
     }

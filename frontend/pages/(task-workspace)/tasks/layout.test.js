@@ -64,13 +64,17 @@ test("combines Navigator with only the active direct-child surface", () => {
   const owner = {
     visible: true,
     view: "new",
+
     getClientRects() {
       return this.visible ? [{}] : [];
     },
+
     performUpdate() {},
+
     taskNavigator() {
       return navigatorOwner;
     },
+
     taskNew: {
       value: {
         hidden: false,
@@ -85,6 +89,7 @@ test("combines Navigator with only the active direct-child surface", () => {
         },
       },
     },
+
     taskDetail() {
       return {
         hidden: false,
@@ -100,6 +105,7 @@ test("combines Navigator with only the active direct-child surface", () => {
         },
       };
     },
+
     taskRecovery: {
       value: {
         hidden: false,
@@ -112,6 +118,7 @@ test("combines Navigator with only the active direct-child surface", () => {
       },
     },
     taskStoreRecoveryVisible: () => false,
+
     activeDirectSurfaceOwners() {
       return tasksPage.activeDirectSurfaceOwners.call(this);
     },
@@ -271,12 +278,15 @@ test("passes only the selected managed Task to Detail and clears it off-route", 
     selectedSectionId: "",
     taskNavigator: () => ({
       recoveryFor: () => null,
+
       taskFor(taskId) {
         return taskId === task.taskId ? task : null;
       },
+
       sectionForTask(taskId) {
         return taskId === task.taskId ? { id: "app", repository: true } : null;
       },
+
       isPinned(taskId) {
         return taskId === task.taskId;
       },
@@ -337,6 +347,7 @@ test("a late navigator read for a Section cannot bind over the next route", asyn
     requestRoute() { calls.push("correct route"); },
     taskStoreRecoveryVisible: () => false,
   };
+
   const opening = tasksPage.openRoute.call(owner, { kind: "tasks", sectionId: "old" });
   owner.prepareRoute({ kind: "tasks", taskId: "next" });
   navigatorReady.resolve();
@@ -393,6 +404,7 @@ test("delivers the Recovery projection only after the route refresh completes", 
     taskRecovery: { value: { updateRecovery: (value) => updates.push(value) } },
     draw() {},
   };
+
   const opened = tasksPage.openRoute.call(owner, {
     kind: "tasks", taskId: recovery.taskId, recovery: true,
   });

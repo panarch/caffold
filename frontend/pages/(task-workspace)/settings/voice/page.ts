@@ -62,6 +62,7 @@ const PROVIDER_CHOICES = Object.freeze([
     },
   },
 ]);
+
 const KEY_PROVIDER_NAMES: Readonly<Record<VoiceKeyProvider, string>> =
   Object.freeze({ openai: "OpenAI", gemini: "Gemini", grok: "Grok" });
 const PROVIDER_DESCRIPTION =
@@ -96,6 +97,7 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
       this.announceReadiness(snapshot.settings);
     },
   });
+
   private readonly hints: ActionHints = new ActionHints(this, {
     clipRoots: () => [this, this.scrollport.value],
   });
@@ -150,6 +152,7 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
     );
     const removeShown = Boolean(whisper?.installed && !whisper.downloading);
     const whisperSelected = settings?.selected === "whisper";
+
     return html`
       <div
         ${drawn(this.scrollport)}
@@ -389,6 +392,7 @@ export class CaffoldSettingsVoicePage extends CaffoldElement {
       },
     ] as const;
     const placeholder = saved ? translate(copy.enterNewKeyReplaceSavedOne) : "";
+
     return html`
       <section
         class="settings-voice-provider"

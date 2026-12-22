@@ -94,6 +94,7 @@ func probeGithubStatus(completion: @escaping (IntegrationStatus) -> Void) {
         ))
         return
     }
+
     var environment = caffoldEnvironment()
     // These force gh to color its output even into a pipe, which corrupts the
     // JSON. An app opened from a color-forcing shell inherits them.

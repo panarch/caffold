@@ -245,10 +245,12 @@ export class ActionHintController {
     this.onSessionExit = onSessionExit;
     this.connected = false;
     this.session = null;
+
     this.boundActivate = (event) => {
       event.stopPropagation();
       this.activate(`${event.detail?.code ?? ""}`);
     };
+
     this.boundCancel = (event) => {
       event.stopPropagation();
       const detail = event.detail;
@@ -307,6 +309,7 @@ export class ActionHintController {
     if (dialog?.allowsNativeActivation(event)) {
       return;
     }
+
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -319,6 +322,7 @@ export class ActionHintController {
       this.applyInput("Backspace");
       return;
     }
+
     const key = normalizeActionHintKey(event);
     if (!key) {
       if (`${event.key ?? ""}`.length === 1) {
@@ -362,6 +366,7 @@ export class ActionHintController {
     if (!dialog) {
       return false;
     }
+
     const binding: ActionHintBinding = snapshot.binding ?? {
       context: null,
       dialog,
@@ -386,6 +391,7 @@ export class ActionHintController {
       resizeObserver: null,
       scrollCleanup: [],
     };
+
     this.session = session;
     try {
       this.attachDialogSignals(session);
@@ -439,6 +445,7 @@ export class ActionHintController {
     if (!session || !requestedTarget) {
       return false;
     }
+
     if (!this.closeSession(session)) {
       return false;
     }
@@ -447,6 +454,7 @@ export class ActionHintController {
       target: requestedTarget,
       context: session.binding.context,
     });
+
     if (!this.revalidateSnapshot(session)) {
       this.restoreFocus(session.opener);
       this.workspace.dataset.actionHintLastExit = "activation-invalidated";
@@ -458,6 +466,7 @@ export class ActionHintController {
       this.workspace.dataset.actionHintLastExit = "activation-invalidated";
       return false;
     }
+
     try {
       target.activate();
       this.afterActivation(target, { context: session.binding.context });
@@ -575,6 +584,7 @@ export class ActionHintController {
           tree.removeEventListener("beforetoggle", handleBeforeToggle, true);
       }),
     );
+
     this.replaceRevalidationSignals(session);
   }
 
@@ -616,8 +626,10 @@ export class ActionHintController {
     ) {
       return;
     }
+
     this.detachRevalidationSignals(session);
     const revalidate = () => this.queueRevalidation(session);
+
     if (
       typeof MutationObserver === "function" &&
       session.mutationRoots.length
@@ -639,18 +651,21 @@ export class ActionHintController {
         });
       }
     }
+
     if (typeof ResizeObserver === "function") {
       session.resizeObserver = new ResizeObserver(revalidate);
       for (const element of session.resizeElements) {
         session.resizeObserver.observe(element);
       }
     }
+
     for (const root of session.scrollRoots) {
       root.addEventListener("scroll", revalidate, { passive: true });
       session.scrollCleanup.push(() =>
         root.removeEventListener("scroll", revalidate),
       );
     }
+
     session.observedMutationRoots = [...session.mutationRoots];
     session.observedResizeElements = [...session.resizeElements];
     session.observedScrollRoots = [...session.scrollRoots];
@@ -711,6 +726,7 @@ export class ActionHintController {
     if (snapshot.binding && !sameActionHintBinding(snapshot.binding, binding)) {
       return false;
     }
+
     const scope = binding?.scope ?? this.safeCollectScope();
     if (!scope || scope.blocked) {
       return false;
@@ -722,6 +738,7 @@ export class ActionHintController {
     ) {
       return false;
     }
+
     const reconciliation = reconcileActionHintTargets(
       snapshot.targets,
       current.descriptorStates,
@@ -737,6 +754,7 @@ export class ActionHintController {
     if (!presentation.matches.length) {
       return false;
     }
+
     snapshot.targets = reconciliation.targets;
     snapshot.mutationRoots = current.mutationRoots;
     snapshot.scrollRoots = current.scrollRoots;
@@ -752,6 +770,7 @@ export class ActionHintController {
     if (this.session === snapshot) {
       this.replaceRevalidationSignals(this.session);
     }
+
     if (refreshPresentation) {
       const dialog = snapshot.binding?.dialog ?? this.dialog;
       if (!dialog?.reconcileTargets(snapshot.targets, snapshot.viewport.rect)) {
@@ -775,6 +794,7 @@ export class ActionHintController {
     if (!state) {
       return null;
     }
+
     const { descriptorStates, ...snapshot } = state;
     let targets: ActionHintSessionTarget[];
     try {
@@ -803,6 +823,7 @@ export class ActionHintController {
     if (!descriptors || !mutationRoots || !scrollRoots) {
       return null;
     }
+
     const viewport = captureViewport();
     const descriptorStates = descriptors.map((descriptor): DescriptorState => {
       const actionable = descriptorIsActionable(descriptor);
@@ -828,6 +849,7 @@ export class ActionHintController {
           : null,
       };
     });
+
     const dependencyElements = uniqueElements(
       descriptors.flatMap(({ clipRoots, occlusionRoots }) => [
         ...clipRoots,
@@ -952,11 +974,13 @@ function normalizeDescriptors(targets: unknown) {
     ) {
       return null;
     }
+
     const clipRoots = normalizeElementList(target.clipRoots ?? []);
     const occlusionRoots = normalizeElementList(target.occlusionRoots ?? []);
     if (!clipRoots || !occlusionRoots) {
       return null;
     }
+
     ids.add(id);
     descriptors.push({
       ...target,

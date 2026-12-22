@@ -75,11 +75,13 @@ test("keeps its buttons when only whether they can be chosen changes", () => {
 
   offer(owner, [{ ...COMPARE }, { ...TRACE }]);
   assert.equal(owner.offered, drawn, "the same requests again keep their buttons");
+
   owner.disabled = true;
   assert.equal(
     [...templateHtml(owner.render()).matchAll(/\?disabled="true"/g)].length,
     2,
   );
+
   offer(owner, [TRACE]);
   assert.notEqual(owner.offered, drawn, "different requests get new buttons");
 });

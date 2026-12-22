@@ -16,6 +16,7 @@ export function fileServer(t, files) {
       }
     },
   };
+
   t.mock.method(globalThis, "fetch", async (url) => {
     // A blob is named by its id; any other file by its path.
     const query = new URL(url).searchParams;

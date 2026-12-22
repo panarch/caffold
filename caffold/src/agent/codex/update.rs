@@ -121,6 +121,7 @@ fn report(observations: Observations) -> CodexUpdateReport {
             "Codex did not report a running app-server version.".to_string(),
         );
     }
+
     let latest_version = answered("latestVersion", observations.latest_version, &mut problems);
     let automatic_updates = answered("settings", observations.automatic_updates, &mut problems);
     let update = availability(
@@ -307,6 +308,7 @@ mod tests {
             assert_eq!(report.update, UpdateAvailability::UpToDate);
             assert_eq!(report.installed_version.as_deref(), Some("0.166.0"));
         }
+
         assert_eq!(
             availability(
                 Some("0.165.0"),
@@ -327,6 +329,7 @@ mod tests {
             latest_version: Ok(Version::parse("0.166.0").unwrap()),
             automatic_updates: Ok(AutomaticUpdates::Disabled),
         });
+
         assert_eq!(report.update, UpdateAvailability::Unknown);
         assert!(report.installed_version.is_none());
         assert!(report.running_version.is_none());

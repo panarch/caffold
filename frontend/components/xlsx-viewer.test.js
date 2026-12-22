@@ -20,9 +20,11 @@ function drawingViewer() {
       generation: 4,
       selectedSheetName: "Q3",
       renderState: "xlsx",
+
       release() {
         xlsxViewer.release.call(this);
       },
+
       open(generation, file) {
         opened.push({ generation, file });
       },

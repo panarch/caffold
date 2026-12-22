@@ -31,17 +31,20 @@ function eventTarget() {
       current.push(listener);
       listeners.set(type, current);
     },
+
     removeEventListener(type, listener) {
       listeners.set(
         type,
         (listeners.get(type) ?? []).filter((candidate) => candidate !== listener),
       );
     },
+
     dispatch(type, event = {}) {
       for (const listener of listeners.get(type) ?? []) {
         listener(event);
       }
     },
+
     listenerCount(type) {
       return (listeners.get(type) ?? []).length;
     },
@@ -219,6 +222,7 @@ test("coalesces overlapping hints into one in-flight generation", async () => {
     recoveries[0].trigger,
     FOREGROUND_RECOVERY_TRIGGER.WINDOW_FOCUSED,
   );
+
   gate.resolve();
   await first;
   assert.equal(lifecycle.snapshot().node.type, FOREGROUND_RECOVERY_NODE.READY);
@@ -349,6 +353,7 @@ test("uses a real blur-to-focus transition and ignores repeated focus", async ()
   browser.windowTarget.dispatch("focus");
   await settle();
   assert.equal(recoveries, 0);
+
   browser.windowTarget.dispatch("blur");
   browser.windowTarget.dispatch("focus");
   await settle();
@@ -444,9 +449,11 @@ test("fresh origin reachability recovers without a browser online edge", async (
     lifecycle.snapshot().node.type,
     FOREGROUND_RECOVERY_NODE.VALIDATING_STATUS,
   );
+
   gate.resolve();
   await recovery;
   assert.equal(lifecycle.snapshot().node.type, FOREGROUND_RECOVERY_NODE.READY);
+
   await lifecycle.reportOriginReachable();
   assert.equal(recoveries.length, 1);
   lifecycle.disconnect();
@@ -559,6 +566,7 @@ test("uses default delays, bounds server retries, and exposes reconnecting", asy
   assert.equal(attempts, 4);
   assert.equal(lifecycle.snapshot().node.type, FOREGROUND_RECOVERY_NODE.EXHAUSTED);
   assert.equal(lifecycle.snapshot().node.attempt, 3);
+
   const firstValidation = snapshots.find(
     (snapshot) => snapshot.node.type === FOREGROUND_RECOVERY_NODE.VALIDATING_STATUS,
   );
@@ -813,6 +821,7 @@ test("publishes graph snapshots without exposing activation routes", async () =>
     snapshots.every((snapshot) => !("activationRoute" in snapshot)),
     true,
   );
+
   lifecycle.disconnect();
   assert.equal(lifecycle.snapshot().node.type, FOREGROUND_RECOVERY_NODE.DETACHED);
 });

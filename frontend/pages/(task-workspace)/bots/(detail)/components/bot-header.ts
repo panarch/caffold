@@ -159,6 +159,7 @@ export class CaffoldBotHeader extends CaffoldElement {
     const info = message(copy.info);
     const label = message(copy.remove);
     const busy = isTaskActivelyWorking(task) || task.backgroundWork;
+
     return html`
       <header>
         <h2 title=${title}><bdi>${title}</bdi></h2>
@@ -309,6 +310,7 @@ export class CaffoldBotHeader extends CaffoldElement {
   private async confirmDelete() {
     const id = this.bot?.botId;
     if (!id || this.deleting) return;
+
     this.deleting = true;
     this.error = "";
     try {
@@ -320,6 +322,7 @@ export class CaffoldBotHeader extends CaffoldElement {
       }
       return;
     }
+
     if (!this.isConnected || this.bot?.botId !== id) return;
     this.close();
     this.dispatchEvent(

@@ -68,6 +68,7 @@ export function conversationGroups(events: TaskEvent[]) {
     group.events.push(event);
     activeGroup = isTerminalTurnEvent(event) ? null : group;
   }
+
   const positionedGroups = groups.map((group, index) => ({
     group,
     index,
@@ -343,6 +344,7 @@ export function applyDetailRange(
       keptOutside.add(key);
     }
   }
+
   for (const event of detailEvents) {
     const key = eventIdentityKey(event);
     if (key && !keptOutside.has(key)) {

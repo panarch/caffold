@@ -186,6 +186,7 @@ test("reopening a Review keeps it when the seventh subject displaces the least r
     const id = new URL(route.request().url()).pathname.split("/").at(-1);
     return route.fulfill({ json: details.find((detail) => detail.taskId === id) });
   });
+
   await page.goto(`/tasks/${details[0].taskId}`);
   await emitTaskDetailBootstrap(page, details[0]);
   const detail = page.locator("caffold-detail-layout");
@@ -200,6 +201,7 @@ test("reopening a Review keeps it when the seventh subject displaces the least r
     await emitTaskDetailBootstrap(page, taskDetail);
     await reviewButton.click();
   }
+
   await openReview(details[1]);
   const second = await review.elementHandle();
   for (const taskDetail of details.slice(2, 6)) {
@@ -536,6 +538,7 @@ test("keeps both Review navigator scroll positions during unrelated live updates
       body: JSON.stringify(directory),
     });
   });
+
   const fileScroll = await scrollAwayFromTop(fileList);
   expect(fileScroll).toBeGreaterThan(0);
   await fileList.evaluate((element) => {
@@ -726,6 +729,7 @@ test("keeps the first Branch loads running through Task updates", { tag: "@serve
       'caffold-git-diff-changes-tree button[data-file-tree-relative-path="planner.rs"]',
     ),
   ).toBeVisible();
+
   const refsRelease = Promise.withResolvers();
   let refsRequests = 0;
   await page.route(/\/api\/git\/refs(?:\?|$)/, async (route) => {

@@ -91,6 +91,7 @@ export class ClaudeSettingsLifecycle {
   /** Resolves `true` only when the server saved the directory. */
   async save(configDir: string) {
     if (!this.active || this.phase !== PHASES.READY) return false;
+
     const operation = ++this.operation;
     this.transition(PHASES.SAVING);
     this.failure = null;

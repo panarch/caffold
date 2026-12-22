@@ -9,6 +9,7 @@ mod agent;
 // constant lets the protocol contract in `tests/` assert against the real value
 // instead of repeating it.
 pub use agent::codex::MINIMUM_SUPPORTED_CODEX_CLI_VERSION;
+
 mod git;
 mod github;
 mod language_servers;

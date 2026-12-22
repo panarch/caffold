@@ -126,6 +126,7 @@ final class ApplicationUpdater {
                     else {
                         throw ApplicationUpdateError.invalidResponse
                     }
+
                     let release = try decodeCaffoldRelease(data)
                     self.latestRelease = release
                     self.updateMenuTitle()
@@ -234,6 +235,7 @@ final class ApplicationUpdater {
             guard let self else { return }
             self.isInstalling = false
             self.updateMenuTitle()
+
             if let attempt = latestUpdateAttempt(in: self.recordsDirectory),
                attempt.id != attemptBefore,
                attempt.startedFromMenuBar,
@@ -244,6 +246,7 @@ final class ApplicationUpdater {
                 }
                 return
             }
+
             // No attempt was recorded: `caffold update` refused and said why.
             let output: String
             switch result {

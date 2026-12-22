@@ -117,6 +117,7 @@ test("listeners take the declared detail rather than casting the event", () => {
 function ownerOf(name, senders, hearers) {
   if (senders.length === 1) return senders[0];
   if (hearers.length === 1) return hearers[0];
+
   const directories = senders.map((path) => dirname(path).split("/"));
   const common = [];
   for (let index = 0; directories.every((parts) => index < parts.length); index += 1) {

@@ -9,6 +9,7 @@ pub(super) fn erase(root: &Path, native: &str) -> Result<(), AntigravityError> {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(invalid(&error.to_string())),
     };
+
     // Refuse intermediate directory links before removing any target. A link
     // inside a brain tree is unlinked by remove_dir_all, never traversed.
     for name in ["conversations", "brain"] {
@@ -21,6 +22,7 @@ pub(super) fn erase(root: &Path, native: &str) -> Result<(), AntigravityError> {
             Err(error) => return Err(invalid(&error.to_string())),
         }
     }
+
     let paths = [
         root.join("conversations").join(format!("{native}.db")),
         root.join("conversations").join(format!("{native}.db-wal")),
@@ -44,6 +46,7 @@ pub(super) fn erase(root: &Path, native: &str) -> Result<(), AntigravityError> {
             Err(error) => return Err(invalid(&error.to_string())),
         }
     }
+
     for (index, path) in paths.iter().enumerate() {
         let result = if index == 4 {
             fs::remove_dir_all(path)
@@ -63,6 +66,7 @@ pub(super) fn erase(root: &Path, native: &str) -> Result<(), AntigravityError> {
 mod tests {
     use super::*;
     const NATIVE: &str = "63910fa2-b1ed-4e64-87b8-b9928c1d7015";
+
     #[test]
     fn exact_native_files_are_removed_and_other_sessions_and_shared_auth_survive() {
         let root = tempfile::tempdir().unwrap();
@@ -76,12 +80,14 @@ mod tests {
         }
         fs::write(conversations.join("other.db"), b"other").unwrap();
         fs::write(root.path().join("credentials"), b"kept").unwrap();
+
         erase(root.path(), NATIVE).unwrap();
         erase(root.path(), NATIVE).unwrap();
         assert!(!brain.exists());
         assert_eq!(fs::read(conversations.join("other.db")).unwrap(), b"other");
         assert_eq!(fs::read(root.path().join("credentials")).unwrap(), b"kept");
     }
+
     #[test]
     fn links_at_cleanup_parents_or_targets_do_not_remove_anything() {
         use std::os::unix::fs::symlink;
@@ -92,6 +98,7 @@ mod tests {
         symlink(outside.path(), root.path().join("conversations")).unwrap();
         assert!(erase(root.path(), NATIVE).is_err());
         assert_eq!(fs::read(&kept).unwrap(), b"kept");
+
         fs::remove_file(root.path().join("conversations")).unwrap();
         fs::create_dir(root.path().join("conversations")).unwrap();
         symlink(

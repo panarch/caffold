@@ -110,6 +110,7 @@ test("offers the links drawn from the Markdown, inside the tables that scroll th
     renderState: "markdown",
     body: { value: body },
   };
+
   const scope = markdownPreview.actionHintScope.call(owner, {
     scopeId: "review:file:preview",
     actions: { link: "link.open" },

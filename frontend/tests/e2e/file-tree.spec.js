@@ -25,11 +25,13 @@ test("file icons keep their shapes when their descriptions switch to Korean", { 
       { key: "file", kind: "file", name: "data.bin" },
     ] });
   });
+
   const icons = page.locator("#localized-icons .entry-icon");
   const shapes = () => icons.locator("svg").evaluateAll((nodes) => nodes.map((svg) => svg.innerHTML));
   await expect(icons.locator("svg")).toHaveCount(4);
   const englishShapes = await shapes();
   expect(new Set(englishShapes).size).toBe(4);
+
   await page.getByRole("radio", { name: "한국어" }).check();
   await expect(page.locator("#localized-icons").getByTitle("디렉터리", { exact: true })).toHaveCount(1);
   await expect(page.locator("#localized-icons").getByTitle("SQL 파일", { exact: true })).toHaveCount(1);
@@ -102,6 +104,7 @@ test("reorders existing rows while preserving structural and reconciled state", 
     const rowKeys = (target) => [
       ...target.shadowRoot.querySelectorAll(".file-tree-rows > li"),
     ].map((row) => row.dataset.fileTreeRowKey);
+
     const selectedRow = tree.rowForKey("file:zeta");
     const selectedButton = selectedRow.querySelector("button");
     selectedRow.contractMarker = "retained-row";
@@ -248,7 +251,9 @@ for (const [language, themeMode] of [["en", "light"], ["en", "dark"], ["ar", "li
       applyDisplayLocale(language);
       setThemeMode(themeMode);
       setFileTreeDirection(language === "ar" ? "ltr" : "rtl");
+
       const ready = (nodes) => ({ status: "ready", nodes });
+
       const directory = (name, children) => ({
         key: `directory:${name}`,
         kind: "directory",
@@ -256,6 +261,7 @@ for (const [language, themeMode] of [["en", "light"], ["en", "dark"], ["ar", "li
         expandedByDefault: true,
         children,
       });
+
       const file = (name, status) => ({ key: `file:${name}`, kind: "file", name, status });
 
       const fixture = document.createElement("div");
@@ -288,6 +294,7 @@ for (const [language, themeMode] of [["en", "light"], ["en", "dark"], ["ar", "li
           },
         ],
       });
+
       files.setModel({
         entityKey: "indent-guides-files",
         nodes: [
@@ -297,8 +304,10 @@ for (const [language, themeMode] of [["en", "light"], ["en", "dark"], ["ar", "li
           ])),
         ],
       });
+
       await document.fonts.load(getComputedStyle(changes.shadowRoot.querySelector(".file-tree-entry")).font);
     }, { language, themeMode });
+
     const viewport = page.viewportSize();
     await page.mouse.move(viewport.width - 1, viewport.height - 1);
 
@@ -307,6 +316,7 @@ for (const [language, themeMode] of [["en", "light"], ["en", "dark"], ["ar", "li
       caret: "hide",
       scale: "css",
     });
+
     const guides = await page.evaluate(async (base64) => {
       const bitmap = await createImageBitmap(
         new Blob([Uint8Array.from(atob(base64), (character) => character.charCodeAt(0))]),
@@ -315,10 +325,12 @@ for (const [language, themeMode] of [["en", "light"], ["en", "dark"], ["ar", "li
       const context = canvas.getContext("2d");
       context.drawImage(bitmap, 0, 0);
       const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+
       const color = (x, y) => {
         const offset = (y * bitmap.width + Math.floor(x)) * 4;
         return [pixels[offset], pixels[offset + 1], pixels[offset + 2]];
       };
+
       const contrast = (x, y, background, inlineSign) => Math.max(
         ...[x, x + inlineSign].flatMap((column) =>
           color(column, y).map((channel, index) => Math.abs(channel - background[index]))
@@ -336,6 +348,7 @@ for (const [language, themeMode] of [["en", "light"], ["en", "dark"], ["ar", "li
               (row.querySelector(":scope > button") ?? row).style.getPropertyValue("--tree-depth"),
             ),
           }));
+
           const iconCenters = [];
           for (const { row, depth } of rows) {
             const icon = row.querySelector(".file-tree-icon")?.getBoundingClientRect();
@@ -353,6 +366,7 @@ for (const [language, themeMode] of [["en", "light"], ["en", "dark"], ["ar", "li
               const background = color(betweenGuides, y);
               return columns.map((x) => contrast(x, y, background, inlineSign) >= 6);
             });
+
             const branchX = (depth > 0 ? columns[depth - 1] : columns[0] - indent) + 4 * inlineSign;
             const branchBackground = color(branchX, Math.ceil(rect.top) + 1);
             const middle = Math.floor(rect.top + rect.height / 2);
@@ -362,6 +376,7 @@ for (const [language, themeMode] of [["en", "light"], ["en", "dark"], ["ar", "li
                 contrast(branchX, y, branchBackground, inlineSign) >= 6
               ),
             };
+
             const directory = row.querySelector(':scope > button[aria-expanded="true"]');
             if (directory) {
               const icon = directory.querySelector(".entry-icon-svg").getBoundingClientRect();
@@ -404,6 +419,7 @@ for (const [language, statusColumn] of [["en", false], ["en", true], ["ar", fals
       await import("/assets/components/file-tree.js");
       const { applyDisplayLocale } = await import("/assets/localization.js");
       applyDisplayLocale(language);
+
       const directory = (name, children) => ({
         key: `directory:${name}`,
         kind: "directory",
@@ -411,6 +427,7 @@ for (const [language, statusColumn] of [["en", false], ["en", true], ["ar", fals
         expandedByDefault: true,
         children,
       });
+
       const tree = document.createElement("caffold-file-tree");
       document.body.replaceChildren(tree);
       tree.setModel({
@@ -422,12 +439,14 @@ for (const [language, statusColumn] of [["en", false], ["en", true], ["ar", fals
           { key: "status:top", kind: "status", name: "No matching folders." },
         ],
       });
+
       const rows = [...tree.shadowRoot.querySelectorAll(".file-tree-status")];
       await Promise.all(
         [rows[0], rows[0].querySelector(".file-tree-status-message")].map((element) =>
           document.fonts.load(getComputedStyle(element).font)
         ),
       );
+
       const entry = (key) => tree.shadowRoot.querySelector(`[data-file-tree-key="${key}"]`);
       const rightToLeft = document.documentElement.dir === "rtl";
       const inlineStart = (rect) => rightToLeft ? rect.right : rect.left;
@@ -438,6 +457,7 @@ for (const [language, statusColumn] of [["en", false], ["en", true], ["ar", fals
         message.selectNodeContents(row.lastChild);
         const text = message.getBoundingClientRect();
         const rect = row.getBoundingClientRect();
+
         const parentKey = row.dataset.fileTreeParentKey;
         const icon = parentKey ? entry(parentKey).querySelector(".file-tree-icon").getBoundingClientRect() : null;
         const stemStyles = getComputedStyle(row.querySelector(".file-tree-guides"), "::before");
@@ -548,6 +568,7 @@ test("draws every folder glyph in the folder color and dims it with a dimmed nam
       { key: "file", kind: "file", name: "README.md" },
     ] });
     await tree.updateComplete;
+
     const probe = document.createElement("span");
     probe.style.color = "var(--tree-folder-icon)";
     tree.shadowRoot.append(probe);
@@ -599,10 +620,12 @@ test("offers its rows as Action Hints: directories toggle, entries open, the ope
       { key: "plain.js", kind: "file", name: "plain.js" },
       { key: "off.js", kind: "file", name: "off.js", disabled: true },
     ];
+
     const pull = () => tree.actionHintScope({
       scopeId: "review:files",
       actions: { file: "navigation.file.open", disclosure: "disclosure.toggle" },
     });
+
     const described = (scope) => scope.targets.map((target) => ({
       id: target.id,
       actionId: target.actionId,
@@ -611,14 +634,17 @@ test("offers its rows as Action Hints: directories toggle, entries open, the ope
         target.control.contains(target.anchor),
       clippedByScroll: target.clipRoots.includes(tree.scroller()),
     }));
+
     tree.setModel({ entityKey: "review", nodes, selectedKey: "current.js" });
     const scope = pull();
     const collapsed = described(scope);
     const scrollRoots = scope.scrollRoots.map((root) => root === tree.scroller());
+
     tree.shadowRoot.querySelector('[data-file-tree-key="src"]').click();
     const expanded = described(pull())
       .filter(({ id }) => id.includes("src"))
       .map(({ id, label }) => [id, label]);
+
     tree.setModel({
       entityKey: "picker",
       nodes,
@@ -698,6 +724,7 @@ test("the file list offers Refresh files while it shows the button, under the la
       path: "project",
       entries: [{ name: "a.js", path: "project/a.js", kind: "file", supported: true }],
     });
+
     const refreshTargets = async () => {
       await new Promise(requestAnimationFrame);
       return list.actionHintScope({
@@ -705,6 +732,7 @@ test("the file list offers Refresh files while it shows the button, under the la
         actions: { refresh: "button.activate" },
       }).targets.map((target) => [target.id, target.actionId, target.label]);
     };
+
     list.setRefreshVisible(false);
     const hidden = await refreshTargets();
     list.setRefreshVisible(true);

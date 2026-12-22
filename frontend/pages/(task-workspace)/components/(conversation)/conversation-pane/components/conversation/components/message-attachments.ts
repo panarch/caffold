@@ -75,6 +75,7 @@ export class CaffoldMessageAttachments extends CaffoldElement {
   private pictureObserver: IntersectionObserver | null = null;
   // The box each watched picture is observed through.
   private readonly watchedBoxes = new Map<Element, HTMLImageElement>();
+
   private readonly hints = new ActionHints(this, {
     clipRoots: () => [this],
   });
@@ -180,6 +181,7 @@ export class CaffoldMessageAttachments extends CaffoldElement {
     if (!pictures.length) {
       return;
     }
+
     this.pictureObserver ??= new IntersectionObserver(
       (entries) => this.fetchNearbyPictures(entries),
       NEARBY_PICTURES,
@@ -199,6 +201,7 @@ export class CaffoldMessageAttachments extends CaffoldElement {
   releasePictures() {
     this.pictureObserver?.disconnect();
     this.watchedBoxes.clear();
+
     for (const [picture, record] of this.fetchedPictures) {
       record.fetching.abort();
       if (record.objectUrl) {
@@ -220,6 +223,7 @@ export class CaffoldMessageAttachments extends CaffoldElement {
       if (!isIntersecting || !picture || this.fetchedPictures.has(picture)) {
         continue;
       }
+
       this.pictureObserver?.unobserve(box);
       const fetching = new AbortController();
       const record: FetchedPicture = { fetching, objectUrl: "" };

@@ -205,6 +205,7 @@ export class TaskStoreStatusLifecycle {
   private readonly recheckDelayMs: number;
   private readonly setTimer: (callback: () => void, delay: number) => Timer;
   private readonly clearTimer: (timer: Timer) => void;
+
   private state: TaskStoreStatusState;
   private generation: number;
   private pendingCheck: Deferred<TaskStoreReadiness | null> | null;

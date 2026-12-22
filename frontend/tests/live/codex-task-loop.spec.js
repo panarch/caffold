@@ -30,6 +30,7 @@ const MULTIMODAL_MODEL = LIVE_MODEL_POLICY.models.multimodal;
 const LIVE_REASONING_EFFORT = LIVE_MODEL_POLICY.reasoningEffort;
 const PASTED_IMAGE_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+
 const liveThreadIds = new Set();
 const measuredThreadModels = new Map();
 const removableLiveFixtures = new Set();
@@ -254,6 +255,7 @@ test.afterEach(async ({ request }, testInfo) => {
   } catch (error) {
     errors.push(error);
   }
+
   for (const threadId of [...liveThreadIds]) {
     try {
       await archiveLiveThread(request, threadId);
@@ -261,6 +263,7 @@ test.afterEach(async ({ request }, testInfo) => {
       errors.push(error);
     }
   }
+
   measuredThreadModels.clear();
   if (errors.length > 0) {
     throw new AggregateError(errors, "live usage measurement or teardown failed");
@@ -277,6 +280,7 @@ test.afterAll(async ({ request }) => {
     afterStatus,
     tests: liveUsageTests,
   });
+
   const artifactPath = join(repositoryRoot, "test-results", "codex-live-usage.json");
   let report = currentReport;
   if (existsSync(artifactPath)) {
@@ -412,6 +416,7 @@ test("hydrates, orders, and restores Tasks through the local navigator ledger", 
     expect(created.activeTopPlacement?.section?.name).toBe(fixture.cwd);
     expect(created.activeTopPlacement?.section?.repository).toBe(true);
     trackLiveThread(threadId, "task", TASK_MODEL);
+
     const prompted = await request.post(`/api/tasks/${threadId}/prompts`, {
       data: {
         prompt,
@@ -491,6 +496,7 @@ test("hydrates, orders, and restores Tasks through the local navigator ledger", 
   await expect(secondRow.locator(".task-row-title")).not.toContainText(
     "External stale navigator name",
   );
+
   await page.reload();
   await expect(firstRow).toHaveAttribute("data-task-status", "idle");
   await expect(secondRow).toHaveAttribute("data-task-status", "idle");
@@ -536,6 +542,7 @@ test("rechecks externally archived and deleted Codex Threads through explicit Re
   const threadId = created.detail?.taskId;
   expect(threadId).toBeTruthy();
   trackLiveThread(threadId, "task", TASK_MODEL);
+
   const promptedResponse = await request.post(`/api/tasks/${threadId}/prompts`, {
     data: {
       prompt,
@@ -1060,17 +1067,20 @@ test("names a new Caffold task at first-turn completion and preserves it", async
   );
   // The name Caffold gives the tool it offers Codex for renaming a Task.
   const RENAME_TOOL_NAME = "rename_current_task";
+
   const readTaskDetail = async () => {
     const response = await page.request.get(`/api/tasks/${threadId}`);
     expect(response.ok()).toBeTruthy();
     return response.json();
   };
+
   // Caffold renames a Task through a tool it offers Codex, which arrives as a
   // tool call under the tool's name.
   const isCompletedRename = (event) =>
     event.type === "tool_call" &&
     event.payload?.name === RENAME_TOOL_NAME &&
     event.payload?.status === "completed";
+
   const completedRenames = (detail) =>
     (detail.events ?? []).filter(isCompletedRename);
 
@@ -1212,6 +1222,7 @@ test("moves one dirty Luna task into a worktree and resumes the same thread", as
     expect(initialDetail.task?.worktree?.branch).toBe(branchName);
     expect(existsSync(worktreePath)).toBe(true);
     expect(existsSync(join(worktreePath, continuationFile))).toBe(false);
+
     expect(
       execFileSync("git", ["-C", fixture.repository, "branch", "--show-current"], {
         encoding: "utf8",
@@ -1349,6 +1360,7 @@ test("starts a worktree follow-up from one Codex prompt", async ({ page }) => {
     await expect(page).toHaveURL(/\/tasks\/[^?]+$/);
     threadId = new URL(page.url()).pathname.split("/").filter(Boolean).at(-1);
     trackLiveThread(threadId, "task", TASK_MODEL);
+
     let worktree;
     await expect.poll(async () => {
       const response = await page.request.get("/api/tasks/" + threadId);
@@ -1462,6 +1474,7 @@ test("reconciles a managed Luna task through a second daemon client", async ({
   const externalReply = `caffold-external-daemon-${marker}`;
   const ambientRequest = `caffold-external-ambient-${marker}`;
   const ambientReply = `caffold-external-ambient-reply-${marker}`;
+
   await page.goto(`/tasks/new?cwd=${encodeURIComponent(cwd)}`);
   const tasksPage = page.locator("caffold-tasks-page");
   const navigator = taskNavigator(page);

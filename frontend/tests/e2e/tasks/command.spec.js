@@ -211,6 +211,7 @@ test("a dialog opened on a running command follows it to its end where the reade
   const details = commandDialog.locator(".task-command-dialog-details dt");
   const outputSection = commandDialog.locator(".task-command-dialog-output");
   const block = outputSection.locator(":scope > caffold-code-block");
+
   const scrollTop = () => body.evaluate((element) => element.scrollTop);
   const scrollTo = (top) => body.evaluate((element, top) => {
     element.scrollTop = top;
@@ -241,6 +242,7 @@ test("a dialog opened on a running command follows it to its end where the reade
   await expect(block).toHaveAttribute("data-code-wrap", "on");
   await scrollTo(320);
   await expect.poll(scrollTop).toBe(320);
+
   const output = [
     "Compiling caffold v0.30.0",
     "test result: ok. 412 passed; 0 failed",
@@ -423,6 +425,7 @@ test("reads stored command output on demand and keeps the preview if it is gone"
     }
     return route.fulfill({ status: 404 });
   });
+
   await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, detail);
   const open = page.locator("caffold-command").getByRole("button", { name: "View output" });
@@ -430,6 +433,7 @@ test("reads stored command output on demand and keeps the preview if it is gone"
   expect(reads).toEqual([]);
   const dialog = page.locator("caffold-command-dialog > caffold-content-dialog > dialog");
   const result = page.locator("caffold-command-dialog .task-command-dialog-output");
+
   await open.click();
   const notice = result.locator(':scope > [role="status"]');
   await expect(notice).toHaveText("Loading full output…");
@@ -445,6 +449,7 @@ test("reads stored command output on demand and keeps the preview if it is gone"
   await open.click();
   await expect(notice).toHaveText("Full output is unavailable. Only the preview is shown.");
   await expect(result.locator("pre")).toHaveText(preview);
+
   await setPageDisplayLocale(page, "ko");
   await expect(notice).toHaveText("전체 출력을 불러올 수 없어 미리보기만 표시합니다.");
   await expect(dialog.getByRole("button", { name: "명령 출력 닫기" })).toBeVisible();
@@ -493,6 +498,7 @@ test("the output is a code block whose Copy and Wrap act on the output alone", {
       output: "",
     }),
   ];
+
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
@@ -501,6 +507,7 @@ test("the output is a code block whose Copy and Wrap act on the output alone", {
   );
   await page.goto(`/tasks/${taskId}`);
   await emitTaskDetailBootstrap(page, taskDetail(task, events, 1));
+
   await page.evaluate(() => {
     window.__copiedCode = [];
     Object.defineProperty(navigator.clipboard, "writeText", {

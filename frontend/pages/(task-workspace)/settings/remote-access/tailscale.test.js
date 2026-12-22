@@ -110,6 +110,7 @@ test("polls a server-owned transition until the canonical state is ready", async
   await settle();
   assert.equal(snapshots.at(-1).status.state, "configuring");
   assert.equal(snapshots.at(-1).busy, true);
+
   poll();
   await settle();
   assert.equal(snapshots.at(-1).status.state, "ready");
@@ -144,10 +145,12 @@ test("retains canonical state until the server publishes mutation progress", asy
   assert.equal(snapshots.at(-1).status.state, "serveOff");
   assert.equal(snapshots.at(-1).busy, true);
   assert.deepEqual(updates, [true]);
+
   scheduled.shift()();
   await settle();
   assert.equal(snapshots.at(-1).status.state, "configuring");
   assert.equal(snapshots.at(-1).busy, true);
+
   gate.resolve();
   await updating;
   assert.equal(snapshots.at(-1).status.state, "ready");
@@ -197,6 +200,7 @@ test("ignores late mutation and mutation-poll responses after deactivation", asy
   await settle();
   const updating = lifecycle.setEnabled(true);
   scheduled.shift()();
+
   lifecycle.deactivate();
   pollGate.resolve(status("configuring"));
   updateGate.resolve(status("ready"));

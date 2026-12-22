@@ -54,6 +54,7 @@ test("support distinguishes unsupported and iOS installation requirements", () =
       userAgent: "Mozilla/5.0 (Macintosh)",
     },
   };
+
   assert.deepEqual(pushSupport(supported), {
     supported: true,
     requiresInstallation: false,

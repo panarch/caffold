@@ -101,6 +101,7 @@ export class CaffoldDiffViewer extends CaffoldElement {
     const oldDigits = diffLineNumberDigits(rows, "oldLine");
     const newDigits = diffLineNumberDigits(rows, "newLine");
     const names = Boolean(this.names);
+
     const drawnRows = rows.length
       ? rows.map((row) => {
           const sourceLine = row.newLine ?? row.oldLine;
@@ -135,6 +136,7 @@ export class CaffoldDiffViewer extends CaffoldElement {
             <span class="diff-code" dir="auto">${translate(EMPTY_DIFF_MESSAGE)}</span>
           </div>
         `;
+
     return html`
       <section class="diff-viewer" aria-label=${translate(copy.gitDiff)}>
         <div

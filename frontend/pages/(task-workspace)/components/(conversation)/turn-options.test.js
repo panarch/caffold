@@ -366,6 +366,7 @@ test("a pick for Caffold's own mode survives the list being asked again", async 
   };
   answer(server.permissions().at(-1), offering);
   await drain();
+
   element.handlePermissionSelect({ detail: "caffold:decides" });
   assert.equal(element.snapshot().permissionMode, "caffold:decides");
 
@@ -392,6 +393,7 @@ test("marks only the selected model and permission options as the popover autofo
     /data-provider="codex"[\s\S]*?aria-pressed="true" \?autofocus="true"/,
   );
   assert.equal(models.match(/\?autofocus="true"/g).length, 1);
+
   const permissions = menuMarkup(element, "permission");
   assert.match(
     permissions,
@@ -462,16 +464,19 @@ test("handoff browsing shows guidance without changing the Task's model or permi
   await answerModes(server);
   const before = element.submissionOptions();
   const announced = events.length;
+
   element.modelPicker.value.browseProvider("claude");
   const menu = menuMarkup(element, "model");
   assert.match(menu, /Continue with Claude/);
   assert.match(menu, /reads this conversation and the current files/);
   assert.doesNotMatch(menu, /data-turn-options-action="select-model"/);
   assert.doesNotMatch(menu, /Continue with Claude(?:…|\.\.\.)/);
+
   element.selectModel("haiku", "claude");
   assert.deepEqual(element.submissionOptions(), before);
   assert.equal(events.length, announced);
   assert.deepEqual(server.asked(), ["codex/gpt-6-astra"]);
+
   element.modelPicker.value.browseProvider("codex");
   assert.match(menuMarkup(element, "model"), /data-turn-options-action="select-model"/);
   assert.doesNotMatch(menuMarkup(element, "model"), /data-turn-options-action="handoff"/);
@@ -485,14 +490,17 @@ test("handoff emits the target and focus owner only when the Task can hand off",
   const opener = {};
   const intents = [];
   element.dispatchEvent = event => { if (event.type === "caffold:turn-options-handoff") intents.push(event); return true; };
+
   element.handleModelIntent({ detail: { type: "handoff", provider: "codex", opener } });
   element.handleModelIntent({ detail: { type: "handoff", provider: "missing", opener } });
   assert.equal(intents.length, 0);
+
   element.handleModelIntent({ detail: { type: "handoff", provider: "claude", opener } });
   assert.equal(intents.length, 1);
   assert.deepEqual(intents[0].detail, { provider: "claude", opener });
   assert.equal(intents[0].bubbles, true);
   assert.equal(intents[0].composed, true);
+
   element.setContext({ locked: true });
   element.handleModelIntent({ detail: { type: "handoff", provider: "grok", opener } });
   element.setContext({ locked: false, allowHandoff: false });
@@ -511,8 +519,10 @@ test("a new Task can prefer an agent without fixing its conversation-start permi
   assert.equal(element.submissionOptions().model, "grok-4.6");
   assert.equal(drawing(element).permission.disabled, false);
   assert.deepEqual(server.asked(), ["grok/grok-4.6"]);
+
   element.handlePermissionSelect({ detail: "autoMode" });
   assert.equal(element.submissionOptions().permissionMode, "autoMode");
+
   element.selectModel("gpt-6-astra", "codex");
   await answerModes(server);
   assert.equal(element.submissionOptions().provider, "codex");
@@ -525,6 +535,7 @@ test("initial agent preference identifies a shared model name and changes on res
   await answerModels(server, SHARED_NAME_CATALOG);
   assert.equal(element.submissionOptions().provider, "claude");
   assert.equal(element.submissionOptions().effort, "high");
+
   element.reset({ initialSelection: { provider: "codex", model: "shared" } });
   assert.equal(element.submissionOptions().provider, "codex");
   assert.equal(element.submissionOptions().effort, "low");
@@ -638,6 +649,7 @@ test("counts a pending list once across the requests that ask for it", () => {
       timers.push({ callback, delay });
       return timers.length;
     },
+
     clearTimeout(id) {
       cleared.push(id);
     },
@@ -712,6 +724,7 @@ test("announces a permission list as it goes out and holds a submission until it
     permissionExplicit: false,
     ready: false,
   });
+
   refuse(server.permissions().at(-1), "offline");
   await drain();
   assert.equal(events.at(-1).ready, false);
@@ -1315,6 +1328,7 @@ test("asking the other agents again leaves an agent's list that is still on its 
     "antigravity",
     "muse",
   ]);
+
   answer(copilot, {
     models: [{
       provider: "copilot",
@@ -1478,6 +1492,7 @@ test("a list answered after the control is detached is not taken up", async (t) 
 
   assert.equal(element.snapshot().model, "gpt-6-astra");
   assert.equal(server.models().length, AGENTS.length * 2);
+
   openModelMenu(element);
   assert.equal(server.models().length, AGENTS.length * 3);
 });
@@ -1503,6 +1518,7 @@ test("a list still on its way when the control is detached is asked for again wh
     "grok/grok-4.6",
   ]);
   assert.equal(element.readyForSubmission(), false);
+
   await answerModes(server);
   assert.deepEqual(element.submissionOptions(), {
     model: "grok-4.6",
@@ -1602,6 +1618,7 @@ function turnOptionsHost(properties = {}) {
     },
     ...properties,
   });
+
   const ModelPicker = registry.element("caffold-model-picker");
   const model = Object.assign(new ModelPicker(), {
     menu: {
@@ -1613,6 +1630,7 @@ function turnOptionsHost(properties = {}) {
     dispatchEvent: (event) => owner.handleModelIntent(event),
   });
   owner.modelPicker = { value: model };
+
   const PermissionPicker = registry.element("caffold-permission-picker");
   const permission = Object.assign(new PermissionPicker(), {
     performUpdate() {
@@ -1642,6 +1660,7 @@ function drawing(element) {
       content,
     };
   };
+
   return {
     model: button(element.modelPicker.value, "task-model-button"),
     permission: button(element.permissionPicker.value, "task-permission-button"),
@@ -1662,10 +1681,12 @@ function installAgentServer() {
   const timers = [];
   globalThis.window = Object.assign(new EventTarget(), {
     location: { origin: "http://127.0.0.1" },
+
     setTimeout(callback) {
       timers.push(callback);
       return timers.length;
     },
+
     clearTimeout(id) {
       if (id) {
         timers[id - 1] = null;
@@ -1677,6 +1698,7 @@ function installAgentServer() {
     requests.push({ url: new URL(url), response });
     return response.promise;
   };
+
   const server = {
     models: () =>
       requests.filter((request) => request.url.pathname === "/api/agent/models"),
@@ -1693,12 +1715,14 @@ function installAgentServer() {
       server.permissions().map(({ url }) =>
         `${url.searchParams.get("provider")}/${url.searchParams.get("model")}`
       ),
+
     fireTimers() {
       timers.forEach((callback, index) => {
         timers[index] = null;
         callback?.();
       });
     },
+
     restore() {
       restoreGlobal("fetch", previous.fetch);
       restoreGlobal("window", previous.window);
@@ -1801,6 +1825,7 @@ test("a late prompt response clears only the options captured for that request",
   const submitted=element.choiceRevision();
   element.holdSubmissionOptions({provider:"antigravity",model:"fixture",effort:"high",permissionMode:"default"});
   const latest=element.choiceRevision();
+
   assert.equal(element.resetOverrides(submitted),false);
   assert.equal(element.choiceRevision(),latest);
   assert.equal(element.resetOverrides(latest),true);

@@ -127,6 +127,7 @@ async function openTask(page, repository, { servers, enabled = false }) {
     enabled: state.enabled,
     servers: state.servers,
   });
+
   // Integrated Review reads the same repository to know whether names can be
   // pressed, so the section's own reads are told apart by who asked.
   await page.addInitScript(() => {
@@ -142,6 +143,7 @@ async function openTask(page, repository, { servers, enabled = false }) {
       return fetch.call(this, input, init);
     };
   });
+
   await installEventSourceMock(page, {
     registryKey: "__taskLanguageServerEventSources",
     autoOpen: true,
@@ -335,6 +337,7 @@ test("reports why turning on failed under the row and turns the switch back", { 
         })
       : route.fallback(),
   );
+
   await detailsButton.click();
   await toggle.click();
   await expect(under.getByRole("alert")).toHaveText(
@@ -373,6 +376,7 @@ test("holds the Language servers switch and install while the Task archives", { 
       },
     });
   });
+
   await detailsButton.click();
   const description = section.locator(".task-detail-action-description");
   const install = under.getByRole("button", {
@@ -457,6 +461,7 @@ test("says which check failed for each language and offers one install under the
       }),
     ],
   });
+
   await detailsButton.click();
   await expect(under.locator("> p:not(.task-detail-action-error)")).toHaveText([
     `Rust: rust-analyzer is not installed for the ${RUST_TOOLCHAIN} toolchain.`,

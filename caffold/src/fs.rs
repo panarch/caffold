@@ -486,6 +486,7 @@ impl RootedFs {
                 action: "read status",
                 path: requested_path.to_string(),
             })?;
+
         // Status lists the files and how they are staged; each file's letter
         // is its change since the last commit, which its diff shows.
         let base = diff_base(&repository, "HEAD", requested_path)?;
@@ -497,6 +498,7 @@ impl RootedFs {
             .into_iter()
             .map(|file| (file.repo_relative_path, file.status))
             .collect::<HashMap<_, _>>();
+
         let untracked = entries
             .iter()
             .filter(|entry| entry.untracked)
@@ -508,6 +510,7 @@ impl RootedFs {
                 path: requested_path.to_string(),
             }
         })?;
+
         let files = entries
             .into_iter()
             .map(|entry| {
@@ -562,6 +565,7 @@ impl RootedFs {
         let base = diff_base(&repository, &base_ref, requested_path)?;
         let head_ref =
             git::current_compare_ref(&repository).ok_or_else(|| failed("resolve head"))?;
+
         let untracked =
             git::untracked_paths(&repository).ok_or_else(|| failed("read untracked files"))?;
         let changed = git::changed_files(&repository, &base)
@@ -598,6 +602,7 @@ impl RootedFs {
     ) -> Result<GitLogResponse, FsError> {
         let repository = self.repository_for_request(requested_path)?;
         let repository_info = self.git_info_for_repository(&repository)?;
+
         let per_page = per_page.clamp(1, 100);
         let requested_page = page.max(1);
         let total_commits =
@@ -615,6 +620,7 @@ impl RootedFs {
         } else {
             requested_page.min(total_pages)
         };
+
         let commits = git::log_entries(&repository, page, per_page)
             .ok_or_else(|| FsError::GitCommandFailed {
                 action: "read log",
@@ -722,6 +728,7 @@ impl RootedFs {
         let repo_relative_path = strip_repo_root(&repository_info.root_path, &logical_file_path)
             .ok_or(FsError::PathEscapesRoot)?
             .to_string();
+
         let diff =
             git::commit_diff(&repository, commit_sha, &repo_relative_path).ok_or_else(|| {
                 FsError::GitCommandFailed {
@@ -839,6 +846,7 @@ impl RootedFs {
         let repo_relative_path = strip_repo_root(&repository_info.root_path, &logical_file_path)
             .ok_or(FsError::PathEscapesRoot)?
             .to_string();
+
         let diff = git::compare_diff(&repository, &refs, &repo_relative_path).ok_or_else(|| {
             FsError::GitCommandFailed {
                 action: "read compare diff",

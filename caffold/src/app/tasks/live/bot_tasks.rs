@@ -95,6 +95,7 @@ impl TaskLiveSource {
                                     publication.task().map(|task| ActiveTask::of(task, current.worktree))
                                 }
                             };
+
                             if let Some(task) = update {
                                 let Some(current) = rows.row(&task.task_id) else {
                                     continue;
@@ -159,6 +160,7 @@ impl TaskListLiveSource {
         .await
         .ok()?
         .ok()?;
+
         let codex = self.runtime.usable_codex_connection().await;
         let projection = observe_tasks(
             &tasks,
@@ -179,6 +181,7 @@ impl TaskListLiveSource {
                     .await;
             }
         }
+
         let mut live = projection
             .snapshot
             .tasks
@@ -202,6 +205,7 @@ impl TaskListLiveSource {
                     &b.task_id,
                 ))
         });
+
         let mut sections = sections
             .into_iter()
             .map(|section| Section {
@@ -278,6 +282,7 @@ mod tests {
             watch::channel(None).1,
             state.shutdown.clone(),
         );
+
         for generation in [1, 2] {
             let response = app
                 .clone()
@@ -295,6 +300,7 @@ mod tests {
             }));
             let ready = frames.next().await.unwrap();
             let id = ready["connectionId"].as_str().unwrap();
+
             let control = Request::put(format!("/api/live/{id}/subscriptions"))
                 .header("host", "localhost")
                 .header("origin", "http://localhost")
@@ -311,6 +317,7 @@ mod tests {
                 app.clone().oneshot(control).await.unwrap().status(),
                 StatusCode::NO_CONTENT
             );
+
             tokio::time::timeout(Duration::from_secs(5), async {
                 let opened = frames.next().await.unwrap();
                 assert_eq!(opened["type"], "channel-open");
@@ -326,6 +333,7 @@ mod tests {
                     a.unwrap();
                     b.unwrap();
                 }
+
                 let rows = frames.next().await.unwrap();
                 assert_eq!(rows["type"], "bot-task-list-snapshot");
                 assert_eq!(rows["channel"], "bot-task-list");
@@ -370,6 +378,7 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+
         let mut stream = Box::pin(TaskLiveSource::new(&state).bot_task_list("bot".into()));
         let before = snapshot(&mut stream).await;
         assert_eq!(before["sections"], json!([]));
@@ -444,6 +453,7 @@ mod tests {
             .unwrap();
         record_managed_worktree(&state.task_store, "worker", ManagedWorktreeState::Ready);
         state.task_runtime.spawn_test_bridge(client.clone(), 1);
+
         let mut stream = Box::pin(TaskLiveSource::new(&state).bot_task_list("bot".into()));
         let rows = snapshot(&mut stream).await;
         assert_eq!(rows["sections"][0]["tasks"][0]["title"], "Worker");
@@ -566,6 +576,7 @@ mod tests {
                     .is_err()
             );
         }
+
         for id in ["worker", "worker", "pinned", "pending"] {
             runtime
                 .execute_mcp_tool("pm", "subscribe_task", json!({"taskId":id}))
@@ -582,6 +593,7 @@ mod tests {
         assert_eq!(rows["sections"][0]["tasks"][0]["taskId"], "pinned");
         assert_eq!(rows["sections"][0]["tasks"][1]["taskId"], "worker");
         assert_eq!(rows["unsectioned"][0]["taskId"], "pending");
+
         let mut second = Box::pin(source.bot_task_list("one".into()));
         assert_eq!(snapshot(&mut second).await, rows);
         let mut other = Box::pin(source.bot_task_list("two".into()));
@@ -648,6 +660,7 @@ mod tests {
         let updated = snapshot(&mut first).await;
         assert_eq!(updated["sections"][1]["tasks"][0]["unseen"], true);
         assert_eq!(snapshot(&mut second).await, updated);
+
         drop(first);
         for id in ["worker", "pinned", "pending", "pending"] {
             runtime

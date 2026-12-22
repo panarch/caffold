@@ -31,6 +31,7 @@ test("CLI authentication is observed without app login or installation controls"
     if (route.request().method() === "POST") actions.push(new URL(route.request().url()).pathname);
     return route.fulfill({ json: status });
   });
+
   await page.goto("/settings/antigravity");
   const owner = page.locator("caffold-settings-antigravity-page");
   await expect(owner).toContainText("Not checked");
@@ -39,6 +40,7 @@ test("CLI authentication is observed without app login or installation controls"
   await expect(owner.getByRole("button", { name: /Sign in|Sign out|Install Antigravity|Finish sign-in|Cancel sign-in/ })).toHaveCount(0);
   await expect(owner.getByRole("textbox")).toHaveCount(0);
   await expect.poll(() => actions).toEqual(["/api/antigravity/refresh"]);
+
   status.auth.verified = { authenticated: true, tier: { id: "pro", name: "Google AI Pro" }, verifiedAtMs: 1234 };
   await activateActionHint(page, "Refresh");
   await expect(owner).toContainText("Signed in");
@@ -63,6 +65,7 @@ test(
     await page.route("**/api/antigravity/status", (route) =>
       route.fulfill({ json: status }),
     );
+
     await page.goto("/settings/antigravity");
     const owner = page.locator("caffold-settings-antigravity-page");
     await expect(owner).toContainText("Unavailable");
@@ -75,6 +78,7 @@ test(
         .locator(".settings-content-scroll")
         .evaluate((e) => e.scrollWidth <= e.clientWidth),
     ).toBe(true);
+
     await setPageDisplayLocale(page, "ja");
     const instructions = owner.locator("p").filter({ hasText: "Antigravity CLI 1.5.23 以降をインストールし" });
     await expect(instructions.locator("code")).toHaveText("agy");
@@ -93,9 +97,11 @@ test("failed initial inspection retries one refresh and presents structured quot
     return reads === 1 ? route.fulfill({ status: 503, json: { error: { message: "Inspection unavailable" } } }) : route.fulfill({ json: status });
   });
   await page.route("**/api/antigravity/refresh", route => route.fulfill({ json: status }));
+
   await page.goto("/settings/antigravity");
   const owner = page.locator("caffold-settings-antigravity-page");
   await expect(owner).toContainText("Inspection unavailable");
+
   await owner.getByRole("button", { name: "Refresh", exact: true }).click();
   await expect(owner).toContainText("9% used · resets");
   await expect(owner).toContainText("Signed in");
@@ -119,6 +125,7 @@ test("one refresh updates native quota and the official icon uses existing theme
     if (route.request().method() === "POST") actions.push(new URL(route.request().url()).pathname);
     return route.fulfill({ json: status });
   });
+
   await page.goto("/settings/antigravity");
   const owner = page.locator("caffold-settings-antigravity-page");
   await expect(owner.getByRole("button", { name: /Refresh/ })).toHaveCount(1);
@@ -126,6 +133,7 @@ test("one refresh updates native quota and the official icon uses existing theme
   await expect(owner.getByRole("button", { name: "Refresh", exact: true })).toBeEnabled();
   await activateActionHint(page, "Refresh");
   await expect.poll(() => actions).toEqual(["/api/antigravity/refresh", "/api/antigravity/refresh"]);
+
   const quota = owner.locator('section[aria-labelledby="agy-usage-title"]');
   await expect(quota.locator("dl > div")).toHaveCount(5);
   await expect(quota).toContainText("Gemini · 5 hours");
@@ -133,6 +141,7 @@ test("one refresh updates native quota and the official icon uses existing theme
   await expect(quota).toContainText("9% used · resets");
   await expect(quota).not.toContainText("Remaining");
   await expect(quota).not.toContainText("**");
+
   const icon = page.locator('img[src="/assets/brand/antigravity-icon.svg"]');
   await expect(icon).toHaveJSProperty("naturalWidth", 180);
   const filters = [];
@@ -177,12 +186,15 @@ test("refresh requiring login directs the user to the CLI and preserves a runnin
     }
     return route.fulfill({ json: status });
   });
+
   await page.goto("/settings/antigravity");
   const owner = page.locator("caffold-settings-antigravity-page");
   await expect.poll(() => actions).toEqual(["/api/antigravity/refresh"]);
+
   await page.goto("/settings/appearance");
   await page.goto("/settings/antigravity");
   await expect(owner.getByRole("button", { name: /Refresh/ })).toBeDisabled();
+
   status = { ...status, refreshing: false, auth: { ...status.auth, verified: { authenticated: false, tier: null, verifiedAtMs: 2 } }, usage: { windows: [], error: "Run agy in a terminal and sign in" }, modelsError: "Run agy in a terminal and sign in" };
   finishRefresh();
   await expect(owner).toContainText("Sign in with CLI");
@@ -204,15 +216,18 @@ test("entry refreshes once and only a new activation refreshes again", { tag: "@
     }
     return route.fulfill({ json: status });
   });
+
   await page.goto("/settings/antigravity");
   const owner = page.locator("caffold-settings-antigravity-page");
   await expect(owner).toContainText("1% used");
+
   await owner.evaluate(async element => {
     element.activate();
     await element.reconcile();
   });
   await page.clock.runFor(60000);
   expect(refreshes).toBe(1);
+
   await page.getByRole("button", { name: "Appearance", exact: true }).click();
   await expect(owner).not.toBeVisible();
   await page.getByRole("button", { name: "Antigravity", exact: true }).click();
@@ -233,10 +248,12 @@ test("leaving during the entry inspection cannot start a late refresh", { tag: "
     } else actions.push(new URL(route.request().url()).pathname);
     return route.fulfill({ json: base() });
   });
+
   await page.goto("/settings/antigravity");
   await expect.poll(() => reads).toBe(1);
   await page.getByRole("button", { name: "Appearance", exact: true }).click();
   await expect(page.locator("caffold-settings-antigravity-page")).not.toBeVisible();
+
   release();
   await page.getByRole("button", { name: "Antigravity", exact: true }).click();
   await expect.poll(() => actions).toEqual(["/api/antigravity/refresh"]);
@@ -257,6 +274,7 @@ for (const installation of [
       if (route.request().method() !== "GET") actions.push(new URL(route.request().url()).pathname);
       return route.fulfill({ json: status });
     });
+
     await page.goto("/settings/antigravity");
     await expect(page.locator("caffold-settings-antigravity-page")).toContainText(installation.label);
     await page.clock.runFor(5000);
@@ -270,6 +288,7 @@ test("keeps AGY Settings gutters and header alignment consistent with the other 
   const layouts = [];
   await page.route("**/api/copilot/status", route => route.fulfill({json:copilotSettings}));
   await page.route("**/api/muse/status", route => route.fulfill({json:museSettings}));
+
   for (const name of ["codex", "claude", "grok", "antigravity", "copilot", "muse"]) {
     await page.goto(`/settings/${name}`);
     const owner = page.locator(`caffold-settings-${name}-page`);
@@ -294,6 +313,7 @@ test("keeps AGY Settings gutters and header alignment consistent with the other 
     }));
     await captureReviewScreenshot(page, info, `settings-${name}-gutters`);
   }
+
   await info.attach("settings-gutters", { body: JSON.stringify(layouts, null, 2), contentType: "application/json" });
   for (const layout of layouts) {
     expect(layout.padding).toEqual(layouts[0].padding);
@@ -316,6 +336,7 @@ test("AGY runtime matches Claude and confirms restart through the modal keyboard
     if (path.endsWith("/restart")) status = { ...status, runtime: { ...status.runtime, pid: 4302, sessions: 0 } };
     return route.fulfill({ json: status });
   });
+
   const layouts = [];
   for (const agent of ["claude", "antigravity"]) {
     await page.goto(`/settings/${agent}`);
@@ -337,10 +358,12 @@ test("AGY runtime matches Claude and confirms restart through the modal keyboard
   expect(layouts[1]).toEqual(layouts[0]);
   expect(layouts[1].overflow).toBe(false);
   expect(layouts[1].buttonInside).toBe(true);
+
   const owner = page.locator("caffold-settings-antigravity-page");
   await expect(owner).toContainText("Running · pid 4301");
   await expect(owner).toContainText("10 min");
   await captureReviewScreenshot(page, info, "antigravity-runtime");
+
   await activateActionHint(page, /Restart runtime$/);
   const dialog = formDialog(page, { name: "Restart Antigravity runtime?" });
   await expect(dialog).toBeVisible();
@@ -348,6 +371,7 @@ test("AGY runtime matches Claude and confirms restart through the modal keyboard
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   expect(actions).toEqual(["/api/antigravity/refresh"]);
+
   const restart = owner.getByRole("button", { name: "Restart runtime", exact: true });
   await expect(restart).toBeFocused();
   await restart.click();
@@ -398,6 +422,7 @@ test("AGY observes an accepted restart across navigation without another quota r
     }
     return route.fulfill({ json: status });
   });
+
   await page.goto("/settings/antigravity");
   const owner = page.locator("caffold-settings-antigravity-page");
   const restart = owner.getByRole("button", { name: /^Restart/ });
@@ -406,16 +431,19 @@ test("AGY observes an accepted restart across navigation without another quota r
   await formDialog(page, { name: "Restart Antigravity runtime?" }).getByRole("button", { name: "Restart Antigravity" }).click();
   await expect.poll(() => actions).toEqual(["/api/antigravity/refresh", "/api/antigravity/restart"]);
   await expect(restart).toBeDisabled();
+
   const nav = page.locator('nav[aria-label="Settings sections"]');
   await nav.getByRole("button", { name: "Appearance", exact: true }).click();
   await expect(owner).toBeHidden();
   await nav.getByRole("button", { name: "Antigravity", exact: true }).click();
   await expect(owner.getByRole("button", { name: "Restarting…" })).toBeDisabled();
   await expect(owner.getByRole("button", { name: "Refresh", exact: true })).toBeDisabled();
+
   // A newer backend observation wins over the old page request's result.
   status = { ...status, runtime: { ...status.runtime, restarting: false, pid: 4400, sessions: 0 } };
   await page.clock.runFor(1000);
   await expect(owner).toContainText("Running · pid 4400");
+
   const completion = page.waitForResponse(response => new URL(response.url()).pathname === "/api/antigravity/restart");
   release();
   await (await completion).finished();
@@ -432,6 +460,7 @@ test("AGY runtime inspection errors remain distinct from a stopped runner", { ta
   const problem = `Permission denied reading /Users/server/${"long-directory-name/".repeat(18)}runner.sock`;
   status.runtime = { ...status.runtime, running: null, pid: null, error: problem };
   await page.route("**/api/antigravity/**", route => route.fulfill({ json: status }));
+
   await page.goto("/settings/antigravity");
   const owner = page.locator("caffold-settings-antigravity-page");
   const card = owner.locator("caffold-settings-runtime");
@@ -439,6 +468,7 @@ test("AGY runtime inspection errors remain distinct from a stopped runner", { ta
   await expect(card).toContainText(`Unavailable — ${problem}`);
   await expect(card).not.toContainText("Not running");
   expect(await owner.locator(".settings-content-scroll").evaluate(scroll => scroll.scrollWidth > scroll.clientWidth)).toBe(false);
+
   status = { ...status, runtime: { ...status.runtime, running: false, error: null } };
   await owner.getByRole("button", { name: "Refresh", exact: true }).click();
   await expect(card).toContainText("Not running");

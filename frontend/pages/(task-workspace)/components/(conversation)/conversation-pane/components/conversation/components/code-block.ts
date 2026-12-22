@@ -65,6 +65,7 @@ export class CaffoldCodeBlock extends CaffoldElement {
   private savedScrollLeft = 0;
   private generation = 0;
   private feedbackTimer: number | undefined;
+
   private readonly hints = new ActionHints(this, {
     clipRoots: () => [this],
   });
@@ -93,6 +94,7 @@ export class CaffoldCodeBlock extends CaffoldElement {
       ? message(localeCopy.stopWrappingCodeLines)
       : message(localeCopy.wrapCodeLines);
     const language = this.label.toLowerCase();
+
     return html`
       <header class="code-block-header">
         <span
@@ -319,6 +321,7 @@ export class CaffoldCodeBlock extends CaffoldElement {
       }
       this.copyState = "failed";
     }
+
     this.feedbackTimer = window.setTimeout(() => {
       if (!this.acceptsCompletion(generation)) {
         return;

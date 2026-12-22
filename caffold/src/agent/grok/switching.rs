@@ -99,10 +99,12 @@ impl GrokClient {
                 "Finish the running Task before reconnecting its folder.".to_string(),
             ));
         }
+
         self.plan_switch(thread_id, destination).await?;
         if let Some(switch) = self.advance_switch(thread_id, true).await? {
             return Err(GrokError::Agent(turn_refusal(&switch)));
         }
+
         let conversation = self
             .watched_conversation(thread_id)
             .await
@@ -141,6 +143,7 @@ impl GrokClient {
         if same_directory(&binding.current.cwd, target_cwd) {
             return Ok(());
         }
+
         let target_cwd = target_cwd.to_string();
         self.inner
             .bindings
@@ -234,12 +237,14 @@ impl GrokClient {
                 self.settled_switch(thread_id);
                 return Ok(None);
             };
+
             // Archived: the switch waits for the restore, whatever its phase.
             if let Some(session) = self.session(thread_id).await
                 && session.state.lock().await.closed
             {
                 return Ok(Some(switch));
             }
+
             let next = match &switch.phase {
                 SwitchPhase::Pending => {
                     if self.source_is_idle(thread_id).await {
@@ -263,6 +268,7 @@ impl GrokClient {
                 }
                 SwitchPhase::RecoveryRequired { .. } => Next::Wait,
             };
+
             match next {
                 Next::Wait => return Ok(Some(switch)),
                 Next::Again => {}
@@ -394,6 +400,7 @@ impl GrokClient {
             session_id: switch.new_session_id.clone(),
             cwd: switch.target_cwd.clone(),
         };
+
         // Claimed and routed before the load, so what the leader streams
         // while loading the copy reaches this session.
         let (previous, mode) = {
@@ -408,6 +415,7 @@ impl GrokClient {
             .lock()
             .await
             .insert(copy.session_id.clone(), thread_id.to_string());
+
         match self.load_and_check(&bridge, thread_id, &copy, mode).await {
             Ok((loaded, info)) => {
                 let source = mem::replace(&mut *session.native.lock().await, copy);
@@ -775,6 +783,7 @@ mod tests {
             .start_conversation(CWD, &GrokTurnOptions::default())
             .await
             .unwrap();
+
         let destination = "/Users/example/moved-plain-folder";
         let moved = client
             .reconnect_directory(&conversation.id, destination)
@@ -787,11 +796,13 @@ mod tests {
         assert!(binding.switch.is_none());
         assert_ne!(binding.current.session_id, conversation.id);
         assert_eq!(leader.requests("_x.ai/session/fork").len(), 1);
+
         client
             .reconnect_directory(&conversation.id, destination)
             .await
             .unwrap();
         assert_eq!(leader.requests("_x.ai/session/fork").len(), 1);
+
         client
             .start_turn(
                 &conversation.id,
@@ -817,6 +828,7 @@ mod tests {
             .await
             .unwrap();
         let id = conversation.id.clone();
+
         client.plan_switch(&id, TARGET).await.unwrap();
         let binding = settled(&client, &id).await;
         assert_eq!(binding.current.cwd, TARGET);
@@ -824,6 +836,7 @@ mod tests {
         assert_eq!(leader.requests("session/load").len(), 1);
         assert_eq!(leader.requests("session/close").len(), 1);
         assert_eq!(client.watched_conversation(&id).await.unwrap().cwd, TARGET);
+
         // Planning the same move again changes nothing.
         client.plan_switch(&id, TARGET).await.unwrap();
         assert!(binding_of(&client, &id).await.switch.is_none());
@@ -899,6 +912,7 @@ mod tests {
             session_id: COPY.to_string(),
             cwd: TARGET.to_string(),
         };
+
         // (case, phase on disk, whether the copy exists, current, history,
         // forks expected, sessions loaded expected). A switch still pending
         // loads the source first, to see it idle; every later phase loads
@@ -955,6 +969,7 @@ mod tests {
                 vec![COPY],
             ),
         ];
+
         for (case, phase, copy_exists, current, history, forks, loads) in cases {
             let dir = tempfile::tempdir().unwrap();
             write_binding(
@@ -973,6 +988,7 @@ mod tests {
                     }),
                 },
             );
+
             let (client, bridges) = GrokClient::mock(dir.path());
             let (leader, memory) = scripted_leader(bridges);
             {
@@ -982,6 +998,7 @@ mod tests {
                     memory.cwds.insert(COPY.to_string(), TARGET.to_string());
                 }
             }
+
             client.watch();
             let opened = client.open_conversation(TASK).await.expect(case);
             assert_eq!(opened.cwd, TARGET, "{case}");
@@ -1097,6 +1114,7 @@ mod tests {
             .await
             .unwrap();
         let id = conversation.id.clone();
+
         client.plan_switch(&id, TARGET).await.unwrap();
         for asked in 1..=2 {
             requests_reaching(&leader, "_x.ai/session/fork", asked).await;
@@ -1138,6 +1156,7 @@ mod tests {
                 }),
             },
         );
+
         let (client, bridges) = GrokClient::mock(dir.path());
         let (leader, memory) = scripted_leader(bridges);
         memory
@@ -1146,6 +1165,7 @@ mod tests {
             .cwds
             .insert(SOURCE.to_string(), CWD.to_string());
         client.watch();
+
         let opened = client.open_conversation(TASK).await.unwrap();
         assert_eq!(opened.cwd, TARGET);
         let binding = settled(&client, TASK).await;
@@ -1174,6 +1194,7 @@ mod tests {
             .await
             .unwrap();
         let id = conversation.id.clone();
+
         client.plan_switch(&id, TARGET).await.unwrap();
         let stuck = stopped_short(&client, &id).await;
         let SwitchPhase::RecoveryRequired { reason } = &stuck.phase else {

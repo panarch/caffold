@@ -357,6 +357,7 @@ pub(super) fn closed_task_ids<S: GStore + GStoreMut + Planner>(
     struct Id {
         task_id: String,
     }
+
     Ok(table(TABLE)
         .select()
         .join(bot_node::TABLE)

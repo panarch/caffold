@@ -417,6 +417,7 @@ mod tests {
             socket_path(&args).expect("socket"),
             PathBuf::from("/tmp/agy/runner.sock")
         );
+
         assert!(
             Cli::try_parse_from([
                 "caffold-runner",

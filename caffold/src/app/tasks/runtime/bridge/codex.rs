@@ -74,6 +74,7 @@ impl TaskRuntime {
                     }
                 }
             };
+
             runtime.withdraw_codex_approvals(generation).await;
             let affected = runtime
                 .sessions
@@ -141,6 +142,7 @@ impl TaskRuntime {
                 return;
             }
         };
+
         let task_store = self.task_store.clone();
         let managed_tasks = match tokio::task::spawn_blocking(move || {
             loaded_thread_ids

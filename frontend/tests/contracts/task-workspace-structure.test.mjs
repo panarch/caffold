@@ -94,6 +94,7 @@ test("task workspace declares one shared master pane and one detail pane", () =>
     workspace,
     /closeActiveSubview|tasksPage\.taskDetailView|tasksPage\?\.taskDetailView/,
   );
+
   const routeControls = workspace.match(
     /<div\s+\$\{drawn\(this\.parts\.of\("route-controls"\)\)\}\s+class="task-workspace-route-controls"\s*>[\s\S]*?<\/div>/,
   )?.[0];
@@ -106,6 +107,7 @@ test("task workspace declares one shared master pane and one detail pane", () =>
     routeControls,
     /class="task-workspace-route-control task-workspace-switcher"/,
   );
+
   assert.doesNotMatch(tasksPage, /<caffold-task-navigator|workspaceNavigationHost/);
   assert.doesNotMatch(tasksPage, /closeActiveSubview/);
   assert.doesNotMatch(taskSummary, /getGitRefs|\/api\/git\/refs/);
@@ -118,6 +120,7 @@ test("task workspace declares one shared master pane and one detail pane", () =>
     notesWorkspace,
     /<caffold-notes-navigator|workspaceNavigationHost/,
   );
+
   assert.equal(
     [...workspace.matchAll(/<caffold-action-hint-dialog>/g)].length,
     0,
@@ -372,6 +375,7 @@ test("the Detail header owns one native popover for Git and GitHub", () => {
   const git = readFrontend(
     "pages/(task-workspace)/tasks/(detail)/components/git-menu.ts",
   );
+
   assert.match(detailLayout, /import "\.\/components\/header\.js"/);
   assert.match(detailLayout, /<caffold-detail-header\b/);
   assert.doesNotMatch(detailLayout, /<caffold-task-detail-(?:summary|git|terminal)\b|<caffold-section-detail-summary\b|<caffold-segmented-control\b/);
@@ -488,6 +492,7 @@ test("common Detail owns shared surfaces while Task and Section keep subject wor
   assert.match(conversationForkDialog, /previewTaskForkSource/);
   assert.match(conversationForkDialog, /createTaskFork/);
   assert.match(conversationForkDialog, /caffold:task-created/);
+
   assert.match(sectionLayout, /browseCwd: false/);
   assert.match(globalNew, /import "\.\.\/components\/task-create\.js"/);
   assert.match(globalNew, /browseCwd: true/);
@@ -894,6 +899,7 @@ test("Task and Section reordering keep navigation, ordering, and row presentatio
   assert.match(api, /body: \{ beforeTaskId: beforeTaskId \?\? null \}/);
   assert.match(api, /export async function reorderSection\(\s*sectionId: string,\s*beforeSectionId: string \| null,\s*\)/);
   assert.match(api, /body: \{ beforeSectionId: beforeSectionId \?\? null \}/);
+
   const switcherControl = navigator.indexOf(
     'data-task-action="open-task-switcher"',
   );
@@ -988,6 +994,7 @@ test("Task and Section reordering keep navigation, ordering, and row presentatio
     /^button\.task-repository-select \{[\s\S]*?position: absolute[\s\S]*?inset: 0/m,
   );
   assert.doesNotMatch(sectionStyles, /task-repository-count/);
+
   assert.match(section, /inlineIcon\(\s*"Grip",\s*message\(copy\.reorderSection\)/);
   assert.match(section, /const POINTER_DRAG_THRESHOLD_PX = 5/);
   assert.match(section, /event\.isPrimary === false/);
@@ -1086,6 +1093,7 @@ test("Codex status, Task-store status, and the Task-store card keep explicit lif
     assert.doesNotMatch(codexSource, /taskStore|TaskStore/);
   }
   assert.match(lifecycle, /class CodexStatusLifecycle/);
+
   assert.match(workspace, /from "\.\/task-store-status\.js"/);
   assert.match(storeOwner, /from "\.\/task-store-status\/model\.js"/);
   assert.match(storeOwner, /from "\.\/task-store-status\/lifecycle\.js"/);
@@ -1099,6 +1107,7 @@ test("Codex status, Task-store status, and the Task-store card keep explicit lif
   for (const storeSource of [storeOwner, storeModel, storeLifecycle]) {
     assert.doesNotMatch(storeSource, /codex/i);
   }
+
   assert.match(lifecycle, /new CodexRuntimeRestartLifecycle/);
   assert.match(lifecycle, /new CodexRuntimeUpdateLifecycle/);
   assert.match(restartLifecycle, /class CodexRuntimeRestartLifecycle/);
@@ -1107,6 +1116,7 @@ test("Codex status, Task-store status, and the Task-store card keep explicit lif
   assert.match(restartDialog, /@customElement\(/);
   assert.match(updateDialog, /<caffold-form-dialog\b/);
   assert.match(updateDialog, /@customElement\(/);
+
   assert.doesNotMatch(tasks, /codex-readiness-card|CODEX_INSTALL_COMMAND/);
   assert.match(tasks, /import "\.\/components\/task-store-recovery\.js"/);
   assert.match(
@@ -1136,6 +1146,7 @@ test("Codex status, Task-store status, and the Task-store card keep explicit lif
         `${path} must consume non-visual Codex status behavior through codex-status.ts`,
       );
     }
+
     const insideStoreOwner =
       path === "pages/(task-workspace)/task-store-status.ts" ||
       path.startsWith("pages/(task-workspace)/task-store-status/");
@@ -1146,6 +1157,7 @@ test("Codex status, Task-store status, and the Task-store card keep explicit lif
         `${path} must consume Task-store status through task-store-status.ts`,
       );
     }
+
     if (
       path !== "pages/(task-workspace)/layout.ts" &&
       !assetInventory &&

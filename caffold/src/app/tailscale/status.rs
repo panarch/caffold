@@ -212,6 +212,7 @@ pub(super) fn describe_node(status_json: &str) -> String {
         .get("Version")
         .and_then(Value::as_str)
         .unwrap_or("unknown version");
+
     let https = match status.get("Self") {
         Some(Value::Object(node)) => {
             let in_cap_map = node
@@ -234,6 +235,7 @@ pub(super) fn describe_node(status_json: &str) -> String {
         }
         _ => "unknown",
     };
+
     let warnings = status
         .get("Health")
         .and_then(Value::as_array)
@@ -250,6 +252,7 @@ pub(super) fn describe_node(status_json: &str) -> String {
     } else {
         summarize_output(&warnings)
     };
+
     format!("Tailscale {version}, HTTPS capability {https}, health: {health}")
 }
 
@@ -312,6 +315,7 @@ mod tests {
             canonical_tailnet_url_value("https://studio.example.ts.net/"),
             Some("https://studio.example.ts.net/".to_string())
         );
+
         for invalid in [
             "http://studio.example.ts.net/",
             "https://example.com/",

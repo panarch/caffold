@@ -142,11 +142,13 @@ impl TaskLifecycle {
         if let Some(owner) = source.owner() {
             self.ensure_managed_fork_source_is_current(owner).await?;
         }
+
         let driver = agent.driver();
         let mut source_before = source.read(&driver, false).await?;
         if !source.can_fork(&source_before.conversation) {
             return Err(task_fork_source_not_idle());
         }
+
         if let ForkTaskSource::Managed(managed) = &source {
             source_before.settings.model = source_before.settings.model.or(managed.model.clone());
             source_before.settings.effort = source_before
@@ -164,6 +166,7 @@ impl TaskLifecycle {
             }
             source_before.settings.speed = managed.speed.clone();
         }
+
         let title = format!(
             "Fork of {}",
             source.display_name(&source_before.conversation)
@@ -174,6 +177,7 @@ impl TaskLifecycle {
         if source_before.settings.permission_mode.as_deref() == Some(REVIEWED_PERMISSION_MODE) {
             forked.settings.permission_mode = Some(REVIEWED_PERMISSION_MODE.to_string());
         }
+
         let child_thread_id = forked.conversation.id.clone();
         let request = self.sessions.reserve_request(&child_thread_id).await;
         let validated = async {
@@ -216,6 +220,7 @@ impl TaskLifecycle {
                 return Err(error);
             }
         };
+
         self.sessions
             .register_created_thread(
                 &driver,

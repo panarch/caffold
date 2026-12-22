@@ -257,6 +257,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
       event.stopPropagation();
       this.syncSidePaneToggle();
     });
+
     this.addEventListener(CAFFOLD_UPDATE_TASK_REQUEST_EVENT, (event) => {
       event.stopPropagation();
       const status = this.caffoldUpdate?.status ?? null;
@@ -268,6 +269,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
         opener: event.detail?.opener,
       });
     });
+
     this.addEventListener("caffold:language-server-install-intent", (event) => {
       event.stopPropagation();
       const { servers, opener } = event.detail;
@@ -283,26 +285,31 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
         opener,
       });
     });
+
     this.addEventListener(CODEX_STATUS_REFRESH_REQUEST_EVENT, (event) => {
       event.stopPropagation();
       void this.codexStatusLifecycle.refresh().catch(() => {});
     });
+
     this.addEventListener(TASK_STORE_RETRY_REQUEST_EVENT, (event) => {
       event.stopPropagation();
       this.taskStoreStatusLifecycle.retry();
     });
+
     this.addEventListener(CODEX_RUNTIME_RESTART_REQUEST_EVENT, (event) => {
       event.stopPropagation();
       if (this.codexStatusLifecycle.canRestartRuntime()) {
         this.codexRuntimeRestartDialog.open();
       }
     });
+
     this.addEventListener(CODEX_RUNTIME_UPDATE_REQUEST_EVENT, (event) => {
       event.stopPropagation();
       if (this.codexStatusLifecycle.canUpdateRuntime()) {
         this.codexRuntimeUpdateDialog.open();
       }
     });
+
     this.addEventListener(CODEX_RESET_CREDIT_REQUEST_EVENT, (event) => {
       event.stopPropagation();
       const request = event.detail;
@@ -320,6 +327,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
         retry: request?.retry === true,
       });
     });
+
     this.addEventListener(CLAUDE_RUNTIME_RESTART_REQUEST_EVENT, (event) => {
       event.stopPropagation();
       void this.restartClaudeRunner(event);
@@ -367,6 +375,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     this.route = route;
     this.mode = routeTab(route);
     this.selectedTab = options.selectedTab ?? this.mode;
+
     if (previousMode === "tasks" && this.mode !== "tasks")
       this.tasksPage.deactivate();
     if (previousMode === "bots" && this.mode !== "bots")
@@ -377,6 +386,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     if (previousMode === "settings" && this.mode !== "settings") {
       this.settingsWorkspace.deactivate();
     }
+
     if (this.mode === "bots")
       this.botsPage.prepareRoute(route, options.linkNavigation);
     else if (this.mode === "tasks") {
@@ -390,6 +400,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     } else {
       this.settingsWorkspace.prepareRoute(route);
     }
+
     this.updateChrome();
     if (this.switchedTaskToFocus) {
       const taskId = this.switchedTaskToFocus;
@@ -442,6 +453,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     this.taskStoreStatusLifecycle.resume();
     this.codexStatusLifecycle.resume();
     progress?.validatingStatus();
+
     let storeError: unknown = null;
     // Connecting already asked the store, so the initial activation reuses an
     // answer it has instead of asking again.
@@ -457,12 +469,14 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     if (!isCurrent()) {
       return { stale: true, retry: false };
     }
+
     if (!storeError) {
       this.settingsWorkspace.resumeForeground();
     }
     if (this.mode === "notes" && !initialActivation && isCurrentRoute()) {
       this.notesWorkspace.reload();
     }
+
     // Hiding suspends the shared list in every mode. Navigation can replace
     // the detail while the store check is pending; its new route opens it.
     const tasksRecovery = this.tasksPage.recoverForeground({
@@ -474,6 +488,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     this.liveUpdates.resume();
     this.liveUpdates.retry();
     const tasks = await tasksRecovery;
+
     if (!initialActivation && this.mode === "bots" && isCurrentRoute()) {
       try {
         await this.botsPage.recoverForeground();
@@ -481,6 +496,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
         return { retry: true, error };
       }
     }
+
     if (!isCurrent()) {
       return { stale: true, retry: false };
     }
@@ -500,6 +516,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     const nextStatus = nextSnapshot.status;
     this.codexStatusSnapshotValue = nextSnapshot;
     this.settingsWorkspace.setCodexStatusSnapshot(nextSnapshot);
+
     if (
       nextStatus?.readiness &&
       nextStatus.readiness.state !== "restartRequired"
@@ -555,6 +572,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     if (this.hidden) {
       return emptyActionHintScope();
     }
+
     const navigationClipRoots = [this, this.masterPane];
     const detailClipRoots = [this, this.detailPane];
     const navigator =
@@ -595,6 +613,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
                   })
                 : null,
             );
+
     const resizer = this.masterResizer;
     const resizerScope = hasActionHintLayoutBox(resizer)
       ? resizer.actionHintScope({
@@ -603,6 +622,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
           clipRoots: [this, this.masterDetail],
         })
       : null;
+
     return mergeActionHintScopes(
       own,
       hasActionHintLayoutBox(this.navigation)
@@ -787,6 +807,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
       this.child<HTMLDivElement>("notes-primary-slot"),
     );
     this.settingsWorkspace.connectSettingsNavigator(this.settingsNavigator);
+
     this.setTaskStoreStatusSnapshot(this.taskStoreStatusSnapshot);
     this.setCodexStatusSnapshot(this.codexStatusSnapshotValue);
     const settings = this.settingsWorkspace;
@@ -795,6 +816,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     settings.setCodexResetCreditState(this.codexResetCreditState);
     settings.setCodexRuntimeAction(this.codexRuntimeAction);
     settings.setClaudeRestartState(this.claudeRestartState);
+
     this.applyNavigationPaneWidth();
     this.updateChrome();
   }
@@ -816,12 +838,14 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
         this.dataset[name] = value;
       }
     }
+
     const side = this.sidePaneToggleState.side;
     if (!side) {
       delete this.dataset.sidePaneToggle;
     } else if (this.dataset.sidePaneToggle !== side) {
       this.dataset.sidePaneToggle = side;
     }
+
     const flags: Record<string, boolean> = {
       "data-workspace-route-control-visible": this.showBack,
       "data-workspace-detail-full-width":
@@ -1063,6 +1087,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   private chooseTab(event: CustomEvent<WorkspaceNavigationIntentDetail>) {
     event.stopPropagation();
     const tab = event.detail?.mode;
+
     // A wide navigator can scroll in place. A compact detail with a parent
     // asks the shell to navigate. An empty Tasks home also occupies the detail
     // pane, and a visible Notes pair keeps both documents in place.
@@ -1090,6 +1115,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
         return;
       }
     }
+
     // Where a tab opens the first time it is used, before it has a route to
     // return to.
     const fallbackRoute =
@@ -1285,6 +1311,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
       }
       this.tasksPage.focusActionHintDestination();
     };
+
     const navigationFinished = window.navigation?.transition?.finished;
     if (navigationFinished) {
       void navigationFinished.then(focusDestination, () => {});
@@ -1345,6 +1372,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
       notesPicker: notes.notesPicker ?? "",
       settingsView: this.settingsWorkspace.dataset.settingsView ?? "list",
     };
+
     this.syncRouteControls();
     this.syncNavigationPane();
   }

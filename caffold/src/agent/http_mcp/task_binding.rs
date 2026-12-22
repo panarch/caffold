@@ -201,12 +201,14 @@ mod tests {
         let binding = first.bind("task-1");
         let session = first.initialize_session(&binding).await.unwrap();
         drop(first);
+
         let replacement = TaskMcpBindings::new(McpSessionSigner::persistent(key));
         assert_eq!(
             replacement.authorize_session(&binding, &session).await,
             McpSessionAuthorization::Task("task-1".into())
         );
         assert!(replacement.initialize_session(&binding).await.is_none());
+
         replacement.restore(&binding, "task-1").unwrap();
         assert!(replacement.initialize_session(&binding).await.is_some());
         assert!(replacement.restore(&binding, "task-2").is_err());

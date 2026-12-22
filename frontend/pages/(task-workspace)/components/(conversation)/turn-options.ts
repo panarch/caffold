@@ -202,6 +202,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
   private permissionRequestId = 0;
   private permissionLoadingFeedback = createLoadingFeedback();
   private choiceVersion = 0;
+
   private readonly modelPicker = new DrawnRef<CaffoldModelPicker>(this);
   private readonly permissionPicker = new DrawnRef<CaffoldPermissionPicker>(
     this,
@@ -254,6 +255,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
       allowHandoff: Boolean(context.allowHandoff ?? this.context.allowHandoff),
       voiceInput: Boolean(context.voiceInput),
     };
+
     const changed =
       next.cwd !== this.context.cwd ||
       next.locked !== this.context.locked ||
@@ -263,6 +265,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
       next.provider !== this.context.provider ||
       next.allowHandoff !== this.context.allowHandoff ||
       !sameSelection(next.initialSelection, this.context.initialSelection);
+
     this.context = next;
     if (next.locked) {
       this.hidePopovers();
@@ -429,6 +432,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
     const { provider, locked, lockedReason, placement, voiceInput } =
       this.context;
     this.toggleAttribute("data-voice-input", voiceInput);
+
     const selected = this.selectedModel();
     const { waitingFor } = this.automaticChoice();
     this.modelPicker.value?.setSnapshot({
@@ -447,6 +451,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
       lockedReason,
       placement,
     });
+
     const list = this.settledPermissionList();
     this.permissionPicker.value?.setSnapshot({
       hasModel: Boolean(selected),
@@ -675,6 +680,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
       // nothing about the installation, so the agent stays listed with why.
       answer = { reason: errorMessage(error), installed: true };
     }
+
     if (list.requestId !== requestId) {
       return;
     }
@@ -718,6 +724,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
         error,
       };
     }
+
     if (requestId !== this.permissionRequestId) {
       return;
     }

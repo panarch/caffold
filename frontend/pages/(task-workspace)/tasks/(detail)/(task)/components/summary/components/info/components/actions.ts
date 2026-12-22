@@ -120,6 +120,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
       this.languageServers = snapshot;
     },
   });
+
   private popoverOpen = false;
   private detailsButton: HTMLElement | null = null;
 
@@ -172,6 +173,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
     // Every row but Archive waits while the Task archives. A row whose own
     // request runs keeps showing it; any other says why it waits.
     const archiveWait = archiving ? message(ARCHIVING) : "";
+
     const pinned = snapshot.pinned;
     const pinning = snapshot.pinState.loading;
     const pinError = actionErrorMessage(snapshot.pinState.error);
@@ -179,11 +181,13 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
     const pinDescription = pinned
       ? message(copy.returnItSection)
       : message(copy.keepItAtTopTaskList);
+
     const fork = taskForkAction(snapshot);
     const archiveUnavailable =
       !archiving && snapshot.archiveBlockedByWork ? message(IDLE_ONLY) : "";
     const archiveError = actionErrorMessage(snapshot.archiveState.error);
     const forceTarget = snapshot.archiveState.forceTarget;
+
     const languageServers = this.languageServers;
     const repository = languageServers.repository;
     const servers = repository?.servers ?? [];
@@ -215,6 +219,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
     const serversError = actionErrorMessage(languageServers.error);
     // Each language's line shows only while the servers are on.
     const serverLines = serversKnown && serversOn;
+
     return html`
       <hr class="task-detail-actions-divider">
       ${
@@ -452,6 +457,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
       <span class="task-detail-action-label" id="browser-label">${label}</span>
       <span class="task-detail-action-description" id="browser-description">${message(description)}</span>
     `;
+
     if (!archiving) {
       return html`<a
         ${this.hints.link({ ...hint, action: ACTION_HINT_ACTION.LINK_OPEN })}

@@ -321,6 +321,7 @@ impl TaskRuntime {
         if arguments.base_ref.is_some() && arguments.include_changes {
             return Err("`baseRef` cannot be combined with `includeChanges: true`.".to_string());
         }
+
         let managed = {
             let store = self.task_store.clone();
             let thread_id = thread_id.to_string();
@@ -335,6 +336,7 @@ impl TaskRuntime {
         let RunBy::Claude { cwd, .. } = &managed.run_by else {
             return Err("Caffold can only isolate a task that it manages.".to_string());
         };
+
         let task_name = {
             let name = managed.display_name.trim();
             if name.is_empty() { "task" } else { name }.to_string()
@@ -400,10 +402,12 @@ impl TaskRuntime {
         let Some(managed) = managed else {
             return Err("Caffold can only rename tasks that it manages.".to_string());
         };
+
         self.claude
             .rename_conversation(thread_id, &name)
             .await
             .map_err(|error| format!("Caffold could not rename the current task: {error}"))?;
+
         let persisted = {
             let store = self.task_store.clone();
             let thread_id = thread_id.to_string();
@@ -430,6 +434,7 @@ impl TaskRuntime {
                 "Caffold renamed the agent's session but could not persist the Task name: {error}"
             ));
         }
+
         if let Some(lifecycle) = &self.lifecycle {
             lifecycle.refresh_conversation_list(thread_id);
         }
@@ -722,6 +727,7 @@ mod tests {
             .acquire_viewer(&driver, CLAUDE_GENERATION, SESSION)
             .await
             .expect("the Claude Task is subscribed");
+
         let projects = root.path().join(".caffold-test/projects");
         let project = std::fs::read_dir(&projects)
             .expect("Claude's project directory")
@@ -1167,6 +1173,7 @@ mod tests {
                 "start",
             ],
         );
+
         let (state, runner) = watched_in(root.path(), &source).await;
         state
             .task_store
@@ -1227,11 +1234,13 @@ mod tests {
                 "start",
             ],
         );
+
         let (state, runner) = watched_in(root.path(), &source).await;
         state
             .task_store
             .claim(managed_claude_row(&source), 1)
             .unwrap();
+
         // A turn is running when the tool call arrives, so the first ask to
         // move is answered mid-turn.
         state

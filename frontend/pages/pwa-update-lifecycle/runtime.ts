@@ -119,6 +119,7 @@ export class PwaUpdateRuntime {
     this.firstInstallationServiceWorker = null;
     this.suppressNextServiceWorkerAsFirstInstall = false;
     this.lastStatusKey = null;
+
     this.boundUpdateFound = () => this.handleUpdateFound();
     this.boundMessage = (event) => this.handleMessage(event);
     this.boundControllerChange = () => {
@@ -382,6 +383,7 @@ export class PwaUpdateRuntime {
       this.emitStatus();
       return;
     }
+
     const buildId = event.data?.buildId;
     if (
       event.data?.type === UPDATE_CONTROLLED_MESSAGE &&
@@ -392,6 +394,7 @@ export class PwaUpdateRuntime {
       this.syncServiceWorkerState();
       return;
     }
+
     if (
       event.data?.type !== UPDATE_READY_MESSAGE ||
       !event.source ||
@@ -432,6 +435,7 @@ export class PwaUpdateRuntime {
       this.emitStatus();
       return;
     }
+
     for (const worker of [
       registration.installing,
       registration.waiting,
@@ -441,6 +445,7 @@ export class PwaUpdateRuntime {
       this.observeServiceWorker(worker);
     }
     this.reconcilePreparedServiceWorker();
+
     for (const worker of [
       registration.waiting,
       registration.active,
@@ -454,6 +459,7 @@ export class PwaUpdateRuntime {
         worker.postMessage({ type: GET_SERVICE_WORKER_BUILD_ID_MESSAGE });
       }
     }
+
     this.syncHandoffState(resumeReason);
     this.emitStatus();
     this.ensureServerBuildChecked();
@@ -580,6 +586,7 @@ export class PwaUpdateRuntime {
     if (resumeReason) {
       this.diagnostics.event(`recheck (${resumeReason})`);
     }
+
     if (
       this.readyServiceWorkerBuildId &&
       this.readyServiceWorkerBuildId !== buildId &&
@@ -810,6 +817,7 @@ export class PwaUpdateRuntime {
     ) {
       return;
     }
+
     const currentCacheName = `${SHELL_CACHE_PREFIX}${this.currentBuildId}`;
     let cacheNames: string[];
     try {

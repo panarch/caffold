@@ -149,6 +149,7 @@ test("reads Source against the scope's base and a Markdown preview without one",
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
   });
+
   const shown = [];
   const owner = {
     isConnected: true,
@@ -168,6 +169,7 @@ test("reads Source against the scope's base and a Markdown preview without one",
     acceptsLoad: selectedFile.acceptsLoad,
     restorePosition() {},
   };
+
   const fileView = (path, representation, base) => ({
     ...diffView(path),
     stateKey: `branch:${path}:${representation}`,

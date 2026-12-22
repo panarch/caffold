@@ -42,8 +42,10 @@ export class CaffoldSettingsDisplayLanguagePage extends CaffoldElement {
 
   @state() private accessor pendingLocale: DisplayLocale | null = null;
   @state() private accessor saveFailed = false;
+
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
+
   private readonly statusChanged = () => this.requestUpdate();
 
   override connectedCallback() {

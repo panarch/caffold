@@ -436,6 +436,7 @@ mod tests {
             .canonicalize()
             .unwrap()
             .join(".caffold-test/worktrees");
+
         let mut responses = Vec::new();
         for (id, _, worktree_id) in cases {
             let thread = task_thread_list(id, &worktree_root.join(worktree_id))["data"][0].clone();
@@ -454,6 +455,7 @@ mod tests {
         }
         let client = CodexThreadClient::mock(responses);
         let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
+
         let app = router(state.clone());
         for (id, source, worktree_id) in cases {
             manage_test_thread(&state, id, source).await;
@@ -472,6 +474,7 @@ mod tests {
                     updated_at_ms: 1,
                 })
                 .unwrap();
+
             let response = app
                 .clone()
                 .oneshot(
@@ -508,6 +511,7 @@ mod tests {
             }
             assert!(!path.exists());
         }
+
         let before = state
             .task_store
             .read(|tables| tables.managed_worktrees())
@@ -643,6 +647,7 @@ mod tests {
                 updated_at_ms: 1,
             })
             .unwrap();
+
         assert_eq!(
             archived_repository_path(&state, "escaped").await.unwrap(),
             None
@@ -682,6 +687,7 @@ mod tests {
                 updated_at_ms: 1,
             })
             .unwrap();
+
         let response = list_archived_tasks(State(state), Query(TasksQuery { cursor: None }))
             .await
             .unwrap()

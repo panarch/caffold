@@ -23,10 +23,12 @@ export async function expectDomainBackChrome(header, label, { square = true } = 
       top: backBounds.top + Number.parseFloat(visualStyle.top),
       bottom: backBounds.bottom - Number.parseFloat(visualStyle.bottom),
     };
+
     const center = (bounds, axis) =>
       axis === "x"
         ? bounds.left + bounds.width / 2
         : bounds.top + bounds.height / 2;
+
     const visualCenter = (start, end) => start + (end - start) / 2;
 
     return {

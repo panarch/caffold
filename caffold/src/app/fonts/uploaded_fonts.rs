@@ -104,6 +104,7 @@ impl UploadedFonts {
             monospaced: facts.monospaced,
             bytes: bytes.len() as u64,
         };
+
         let _changes = self.inner.changes.lock().await;
         let family = family_key(&facts.name);
         let existing = self
@@ -122,6 +123,7 @@ impl UploadedFonts {
                 },
             ),
         };
+
         let directory = self.inner.directory.join(&id);
         tokio::fs::create_dir_all(&directory)
             .await
@@ -342,6 +344,7 @@ async fn remove_unused_files(directory: &Path, record: &FontRecord) -> io::Resul
         kept.push(format!("{name}.gz"));
         kept.push(name);
     }
+
     let mut entries = tokio::fs::read_dir(directory).await?;
     while let Some(entry) = entries.next_entry().await? {
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -512,6 +515,7 @@ mod tests {
             let bytes = bytes.to_vec();
             async move { fonts.add(bytes).await.err().unwrap() }
         };
+
         assert!(matches!(
             rejected(include_bytes!("fixtures/GeistMono-Italic.ttf")).await,
             AddFontError::Unusable(UnusableFont::Italic)
@@ -536,6 +540,7 @@ mod tests {
             rejected(include_bytes!("fixtures/GeistMono-Regular.woff2")).await,
             AddFontError::Unreadable(UnreadableFont::WebFont)
         ));
+
         assert!(!temp.path().join("uploads").exists());
     }
 

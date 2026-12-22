@@ -67,6 +67,7 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
   private readonly refreshCoordinator = createRefreshCoordinator(() =>
     this.performPendingRefresh(),
   );
+
   private readonly compare = new DrawnRef<CaffoldGitComparePage>(this);
   private readonly log = new DrawnRef<CaffoldGitLogLayout>(this);
 
@@ -356,6 +357,7 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
     if (!this.repository) {
       return null;
     }
+
     if (mode === "compare") {
       this.comparePage.setContext({
         path: this.currentPath,
@@ -380,6 +382,7 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
         this.comparePage.setSelectedPath("");
         return compare;
       }
+
       const fullPath = this.resolveRoutePath(route.path, options);
       const file = this.comparePage.fileForPath(fullPath);
       return fullPath
@@ -389,6 +392,7 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
           )
         : null;
     }
+
     if (mode !== "log") {
       return null;
     }
@@ -403,6 +407,7 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
       }
       return log;
     }
+
     const commit = await this.logLayout.openCommit(route.sha, {
       path: this.currentPath,
       repository: this.repository,
@@ -415,6 +420,7 @@ export class CaffoldTaskGitLayout extends CaffoldElement {
     if (!route.path) {
       return commit;
     }
+
     const fullPath = this.resolveRoutePath(route.path, options);
     const file = this.logLayout.findCommitFile(fullPath);
     return fullPath

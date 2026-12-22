@@ -155,6 +155,7 @@ test("keeps running spinner phases through updates and reopening", { tag: "@serv
   const dialog = page.locator("caffold-task-switcher-dialog > dialog");
   await expect(dialog).toBeVisible();
   const spinners = dialog.locator(".task-status-spinner");
+
   const phases = () => spinners.evaluateAll((elements) => elements.map((spinner) => {
     const style = getComputedStyle(spinner);
     return {
@@ -163,6 +164,7 @@ test("keeps running spinner phases through updates and reopening", { tag: "@serv
       name: style.animationName,
     };
   }));
+
   await expect(spinners).toHaveCount(3);
   const initial = await phases();
   for (const phase of initial) {
@@ -371,6 +373,7 @@ test("keeps compact ages on one line and announces them in the selected language
     switcherTask("days", "지난 작업", { lastCompletedMs: NOW - 13 * 24 * hour, recencyMs: NOW }),
     switcherTask("months", "오래된 작업", { lastCompletedMs: NOW - 330 * 24 * hour, recencyMs: NOW }),
   ]);
+
   await page.goto("/tasks");
   await expect(page.locator("html")).toHaveAttribute("lang", "ko");
   await listSwitcherOpener(page).click();
@@ -380,6 +383,7 @@ test("keeps compact ages on one line and announces them in the selected language
   await expect(rows.nth(0)).toHaveAccessibleDescription("15시간 전");
   await expect(rows.nth(1)).toHaveAccessibleDescription("13일 전");
   await expect(rows.nth(2)).toHaveAccessibleDescription("11개월 전");
+
   const geometry = await rows.evaluateAll((items) => items.map((row) => {
     const time = row.querySelector("time");
     const range = document.createRange();
@@ -772,10 +776,12 @@ test("returns from successive switched Tasks to the list and then leaves Caffold
   await page.keyboard.type(middleCode.toLowerCase());
   await expect(page).toHaveURL("/tasks/switcher_middle");
   await expect(page.locator(".tasks-detail-pane")).toBeFocused();
+
   await openSwitcher(page);
   const workingCode = await hintCode(page, "Open task: Working task, finished long ago in home");
   await page.keyboard.type(workingCode.toLowerCase());
   await expect(page).toHaveURL("/tasks/switcher_newest");
+
   await page.goBack();
   await expect(page).toHaveURL("/");
   await expect(page.locator("caffold-task-navigator")).toBeVisible();
@@ -794,6 +800,7 @@ test("stands at the end of Back's row, as far from it as Back from the start", {
   await page.goto("/tasks/switcher_oldest");
   await expect(page.locator("caffold-task-detail")).toBeVisible();
   await expect(routeSwitcherOpener(page)).toBeVisible();
+
   const layout = await page.locator("caffold-task-workspace").evaluate(
     (workspace, titleElement) => {
       const back = workspace.shadowRoot
@@ -1082,6 +1089,7 @@ async function dialogHeaderGeometry(dialog, selectors) {
   await dialog.locator(selectors.close).evaluate((button) => button.blur());
   return dialog.evaluate((element, { header, title, close }) => {
     const round = (value) => Math.round(value * 100) / 100;
+
     const outer = element.getBoundingClientRect();
     const frame = getComputedStyle(element);
     const box = {
@@ -1089,6 +1097,7 @@ async function dialogHeaderGeometry(dialog, selectors) {
       right: outer.right - parseFloat(frame.borderRightWidth),
       top: outer.top + parseFloat(frame.borderTopWidth),
     };
+
     const headerElement = element.querySelector(header);
     const headerBox = headerElement.getBoundingClientRect();
     const headerBorder = parseFloat(
@@ -1097,6 +1106,7 @@ async function dialogHeaderGeometry(dialog, selectors) {
     const titleElement = element.querySelector(title);
     const titleBox = titleElement.getBoundingClientRect();
     const titleStyle = getComputedStyle(titleElement);
+
     const closeButton = element.querySelector(close);
     const closeBox = closeButton.getBoundingClientRect();
     // The square the button draws, or its icon where it draws none.
@@ -1108,6 +1118,7 @@ async function dialogHeaderGeometry(dialog, selectors) {
             left: closeBox.left + parseFloat(surface.left),
             right: closeBox.right - parseFloat(surface.right),
           };
+
     const rtl = getComputedStyle(headerElement).direction === "rtl";
     const startOffset = (outer, inner) => rtl ? outer.right - inner.right : inner.left - outer.left;
     const endOffset = (outer, inner) => rtl ? inner.left - outer.left : outer.right - inner.right;

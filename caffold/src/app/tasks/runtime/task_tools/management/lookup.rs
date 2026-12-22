@@ -53,6 +53,7 @@ impl TaskRuntime {
         .await
         .map_err(internal)?
         .map_err(internal)?;
+
         let section_ids: HashSet<_> = registered.into_iter().map(|s| s.section_id).collect();
         if section_id
             .as_ref()
@@ -67,6 +68,7 @@ impl TaskRuntime {
                 .is_none_or(|id| row.section_id() == Some(id))
                 && matches_name(&row.display_name)
         });
+
         let mut codex_threads = HashMap::new();
         if rows.iter().any(|row| matches!(row.run_by, RunBy::Codex)) {
             let connection = self.usable_codex_connection().await;
@@ -74,6 +76,7 @@ impl TaskRuntime {
                 codex_threads.insert(thread.id.clone(), thread);
             }
         }
+
         let mut tasks = Vec::with_capacity(rows.len());
         for row in rows {
             let conversation = match &row.run_by {
@@ -125,6 +128,7 @@ impl TaskRuntime {
     pub(super) async fn management_task(&self, id: &str) -> Result<Value, ApiError> {
         bots::require_regular(&self.task_store, id).await?;
         let row = active_record(&self.task_store, id).await?;
+
         let store = self.task_store.clone();
         let task = row.task_id.clone();
         let section = row.section_id().map(str::to_owned);
@@ -142,6 +146,7 @@ impl TaskRuntime {
         .await
         .map_err(internal)?
         .map_err(internal)?;
+
         let snapshot = self
             .sessions
             .snapshot(id)
@@ -164,6 +169,7 @@ impl TaskRuntime {
                 RunBy::Muse { .. } | RunBy::Copilot { .. } | RunBy::Antigravity { .. } => None,
             },
         };
+
         let record = conversation.as_ref().map(|c| {
             let mut record = task_record_from_conversation(c, &[], None);
             let turns = match snapshot.as_ref().and_then(|s| s.turns_page.as_ref()) {
@@ -177,6 +183,7 @@ impl TaskRuntime {
             Some(record) => ActiveTask::of(record, worktree.is_some()),
             None => ActiveTask::stored(&row, worktree.is_some()),
         };
+
         let mut body = summary(
             &row,
             section.as_ref().map(|s| s.section_id.as_str()),
@@ -257,6 +264,7 @@ mod tests {
             .unwrap();
         let runtime =
             test_runtime(store).with_filesystem(Arc::new(RootedFs::new(root.path()).unwrap()));
+
         let listed = runtime.management_sections().await.unwrap();
         assert_eq!(listed["sections"][0]["sectionId"], "missing");
         assert_eq!(listed["sections"][0]["directoryStatus"], "missing");
@@ -306,6 +314,7 @@ mod tests {
             })
             .unwrap();
         let runtime = test_runtime(store.clone());
+
         let listed = runtime
             .management_tasks(Some("work".into()), Some("WATCH".into()), None)
             .await
@@ -314,6 +323,7 @@ mod tests {
         assert_eq!(listed["tasks"][0]["taskId"], "A");
         assert_eq!(listed["tasks"][0]["sectionId"], "work");
         assert_eq!(listed["tasks"][0]["threadStatus"]["type"], "notLoaded");
+
         store.archive("A", 2).unwrap();
         let listed = runtime.management_tasks(None, None, None).await.unwrap();
         assert_eq!(listed["tasks"].as_array().unwrap().len(), 1);
@@ -336,6 +346,7 @@ mod tests {
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         manage_test_thread(&state, "worker", root.path()).await;
         assert!(state.task_sessions.snapshot("worker").await.is_none());
+
         let listed = state
             .task_runtime
             .execute_mcp_tool("worker", "list_tasks", json!({}))
@@ -385,9 +396,11 @@ mod tests {
             )
             .unwrap();
         let runtime = test_runtime(store);
+
         let listed = runtime.management_tasks(None, None, None).await.unwrap();
         assert_eq!(listed["tasks"][0]["taskId"], "A");
         assert_eq!(listed["tasks"][0]["sectionId"], Value::Null);
+
         let response = runtime
             .execute_mcp_tool("A", "get_task", json!({}))
             .await
@@ -398,6 +411,7 @@ mod tests {
         assert_eq!(task["agentSettings"]["model"], "sonnet");
         assert_eq!(task["sectionId"], Value::Null);
         assert_eq!(task["activeTurn"], Value::Null);
+
         let error = runtime
             .execute_mcp_tool("unmanaged", "get_task", json!({"taskId":"A"}))
             .await
@@ -422,6 +436,7 @@ mod tests {
                 .claim(ManagedTask::new(id, claude(), None, None, None), 1)
                 .unwrap();
         }
+
         let issue = |id: &str, placement: IssuePlacement| BotIssue {
             issue_id: id.into(),
             bot_id: "bot".into(),
@@ -454,6 +469,7 @@ mod tests {
                 )
             })
             .unwrap();
+
         let runtime = test_runtime(store);
         let get_task = async |caller: &str, arguments: Value| {
             let response = runtime
@@ -474,6 +490,7 @@ mod tests {
             let task = get_task(caller, arguments).await.unwrap();
             assert_eq!(task["linkedIssues"], linked, "{caller}");
         }
+
         let unlinked = get_task("B", json!({})).await.unwrap();
         assert_eq!(unlinked["linkedIssues"], json!([]));
         assert_eq!(

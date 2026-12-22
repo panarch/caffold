@@ -24,6 +24,7 @@ impl AntigravityClient {
                 "wait for the Antigravity runtime operation to finish".into(),
             )
         })?;
+
         let slots: Vec<_> = self
             .inner
             .sessions
@@ -47,6 +48,7 @@ impl AntigravityClient {
             let _ = self.inner.events.send(AntigravityRuntimeEvent::Closed {
                 conversation_id: task.clone(),
             });
+
             match self.read_snapshot(&task, None, 100).await {
                 Ok(snapshot) => {
                     let _ = self
@@ -70,6 +72,7 @@ impl AntigravityClient {
                 }
             }
         }
+
         self.inner
             .runner
             .restart()
@@ -97,11 +100,13 @@ mod tests {
         let root = tempfile::tempdir_in("/tmp").unwrap();
         let owner = AntigravityClient::at_paths(root.path(), root.path().join("native"));
         let socket = owner.inner.data.join("runner.sock");
+
         let absent = status(&owner).await;
         assert_eq!(absent["running"], false);
         assert_eq!(absent["restarting"], false);
         assert_eq!(absent.get("error"), Some(&Value::Null));
         assert!(!socket.exists(), "a status read must not start a runner");
+
         fs::create_dir_all(&owner.inner.data).unwrap();
         let listener = UnixListener::bind(&socket).unwrap();
         let peer = tokio::spawn(async move {
@@ -120,11 +125,13 @@ mod tests {
     async fn replacement_excludes_new_work_without_queuing_it_for_after_restart() {
         let root = tempfile::tempdir_in("/tmp").unwrap();
         let owner = AntigravityClient::at_paths(root.path(), root.path().join("native"));
+
         // An accepted open/close/refresh must finish before replacement can start.
         let access = owner.runtime_access().unwrap();
         assert!(owner.restart_runtime().await.is_err());
         assert_eq!(status(&owner).await["restarting"], false);
         drop(access);
+
         let replace = owner.inner.runtime_gate.write().await;
         assert_eq!(status(&owner).await["restarting"], true);
         assert!(owner.restart_runtime().await.is_err());
@@ -142,6 +149,7 @@ mod tests {
                 .is_err()
         );
         assert!(owner.close_conversation("task").await.is_err());
+
         drop(replace);
         assert!(owner.runtime_access().is_ok());
         assert_eq!(status(&owner).await["restarting"], false);

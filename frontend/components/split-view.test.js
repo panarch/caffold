@@ -57,6 +57,7 @@ function splitView({ detailOpen = false, collapsed = false } = {}) {
 test("shows one pane up to 560px, the drawer up to 1,060px, and both wider", () => {
   assert.equal(SPLIT_VIEW_SINGLE_MAX_WIDTH_PX, 560);
   assert.equal(SPLIT_VIEW_DRAWER_MAX_WIDTH_PX, 1060);
+
   const { view } = splitView({ detailOpen: true });
   for (const [viewportWidth, onePane, besideToggle] of [
     [560, true, false],
@@ -173,9 +174,11 @@ test("closes the drawer on Escape the keyboard mode left to it", () => {
       metaKey: false,
       shiftKey: false,
       ...fields,
+
       preventDefault() {
         prevented = true;
       },
+
       stopPropagation() {},
     });
     return prevented;

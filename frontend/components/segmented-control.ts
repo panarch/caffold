@@ -117,6 +117,7 @@ export class CaffoldSegmentedControl extends CaffoldElement {
             return true;
           })
       : [];
+
     this.snapshot = {
       label: `${snapshot.label ?? message(copy.options)}`,
       selected: `${snapshot.selected ?? ""}`,

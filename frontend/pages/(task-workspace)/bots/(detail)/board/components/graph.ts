@@ -122,6 +122,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
   @state() private accessor wires: Wire[] = [];
   @state() private accessor failed = false;
   @state() private accessor ready = false;
+
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly viewport = new DrawnRef<HTMLDivElement>(this);
@@ -136,6 +137,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
     this.fitMap();
     this.position();
   });
+
   private view: View | null = null;
   private layout = place([]);
   private extent = this.layout.origin;
@@ -421,6 +423,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
       return;
     }
     this.signature = signature;
+
     const { origin, boxes } = this.layout;
     let wires: Wire[] = [];
     try {
@@ -436,6 +439,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
       this.failed = true;
     }
     this.wires = wires;
+
     if (!this.view) {
       this.view = savedView(this.data.botId) ?? { ...center(origin), zoom: 1 };
     }
@@ -463,6 +467,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
   private drawMap() {
     const map = this.map.value;
     if (!map) return;
+
     const cards: MapCard[] = [];
     for (const [id, box] of this.layout.boxes) {
       const el = this.cards.get(id);
@@ -489,6 +494,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
         ),
       });
     }
+
     const lists: MapList[] = [];
     for (const { listId, color } of this.data.lists) {
       const frame = this.layout.lists.get(listId),
@@ -644,6 +650,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
       rect.right <= cover.left
     )
       return;
+
     if (card.closest(".list-frame")) {
       this.pan({ x: 0, y: rect.top + rect.height / 2 - cover.bottom - 8 });
       return;

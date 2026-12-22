@@ -34,6 +34,7 @@ test("an explicit opening survives preparation of the same terminal and takes it
   const navigation = new TerminalNavigation();
   const task = { kind: "task", id: "a" };
   assert.equal(navigation.consumeActivationMode(task), "resume");
+
   const terminal = navigation.enter(task, null);
   navigation.followRoute(terminal);
   navigation.followRoute({ ...terminal, new: false, cwd: "" });

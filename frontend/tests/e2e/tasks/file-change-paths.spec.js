@@ -84,6 +84,7 @@ test("renders managed Task file changes relative in live cards and Work details"
     recencyMs: 10,
     lastEventSummary: "Files changed",
   };
+
   const event = (id, type, anchorMs, payload = {}) => ({
     id,
     taskId,

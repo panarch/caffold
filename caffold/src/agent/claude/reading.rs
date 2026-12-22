@@ -50,6 +50,7 @@ impl ClaudeClient {
                     }
                 }
             }
+
             // A session that stops speaking is no longer one Caffold can drive,
             // whether it exited or the connection went away.
             if !said_goodbye {
@@ -72,6 +73,7 @@ impl ClaudeClient {
                     client.report_turn_ended(&session.id, ended, gone_at_ms);
                 }
             }
+
             let was_held = {
                 // By identity, not by name: a conversation closed and opened
                 // again in the meantime is a session this reader never read.
@@ -84,6 +86,7 @@ impl ClaudeClient {
                 }
                 ours
             };
+
             if said_goodbye {
                 if was_held {
                     client.publish(ClaudeRuntimeEvent::Closed {
@@ -205,6 +208,7 @@ impl ClaudeClient {
                 state.steered.clone(),
             )
         };
+
         let cwd = session.cwd.lock().await.clone();
         let filed = self
             .filed_own_turn(
@@ -216,6 +220,7 @@ impl ClaudeClient {
                 &steered,
             )
             .await;
+
         let opened = {
             let mut state = session.state.lock().await;
             match filed {
@@ -240,6 +245,7 @@ impl ClaudeClient {
                 }
             }
         };
+
         if let Some((turn, retold)) = opened {
             self.report_turn_opened(&session.id, turn);
             if let Some(turn_id) = retold {
@@ -263,6 +269,7 @@ impl ClaudeClient {
             };
             reply.clone()
         };
+
         let cwd = session.cwd.lock().await.clone();
         let Some(path) = self
             .projects(session.config_dir.as_deref())
@@ -440,6 +447,7 @@ impl ClaudeClient {
             // Other work the agent names here is not drawn.
             Some(_) => return,
         };
+
         let at_ms = now_ms();
         let (turn_id, item) = {
             let mut state = session.state.lock().await;
@@ -501,6 +509,7 @@ impl ClaudeClient {
         if spoken_by_user && !answers_tool_calls(&frame.message) {
             return;
         }
+
         if !spoken_by_user {
             // Every response fills the context further, and the agent says
             // how full it is only when asked.
@@ -520,6 +529,7 @@ impl ClaudeClient {
                 self.name_monitor_turn(session).await;
             }
         }
+
         let at_ms = frame
             .timestamp
             .as_deref()
@@ -566,12 +576,14 @@ impl ClaudeClient {
                         0,
                     ),
                 };
+
             let Some(turn_id) = state.active_turn.clone() else {
                 // This frame alone does not say what opened the work. Its
                 // terminal result asks the application to reconcile Claude's
                 // canonical transcript, where that relationship is recorded.
                 return;
             };
+
             if !spoken_by_user
                 && !frame.is_api_error_message
                 && state.quiet_turn.is_none()
@@ -591,6 +603,7 @@ impl ClaudeClient {
                     ended_normally: false,
                 });
             }
+
             let mut items = message_items(
                 &frame.message,
                 &anchor,
@@ -606,6 +619,7 @@ impl ClaudeClient {
             }
             (turn_id, items)
         };
+
         for item in items {
             self.record_item(session, &turn_id, item.clone()).await;
             self.report(
@@ -679,6 +693,7 @@ impl ClaudeClient {
                         ) => thinking.push_str(&more),
                         _ => return,
                     }
+
                     let block = block.clone();
                     let Some(turn_id) = state
                         .active_turn
@@ -702,6 +717,7 @@ impl ClaudeClient {
                 StreamEvent::Other => return,
             }
         };
+
         let at_ms = now_ms();
         let item = ConversationItem {
             observed_at_ms: Some(at_ms),
@@ -742,6 +758,7 @@ impl ClaudeClient {
             let _ = waiting.send(answer);
             return;
         }
+
         self.take_up_the_turn_the_file_names(session).await;
         let completed = {
             let mut state = session.state.lock().await;
@@ -751,6 +768,7 @@ impl ClaudeClient {
             // Whatever the agent left open, it will not answer now.
             let reply = state.reply_text.take();
             let mut ended = end_active_turn(&mut state, status, completed_at_ms);
+
             if status == TurnStatus::Completed
                 && result
                     .result
@@ -858,6 +876,7 @@ impl ClaudeClient {
             }
             state.active_turn.clone()
         };
+
         let cwd = session.cwd.lock().await.clone();
         let Some(filed) = self
             .newest_filed_turn(&cwd, session.config_dir.as_deref(), &session.id)
@@ -865,6 +884,7 @@ impl ClaudeClient {
         else {
             return;
         };
+
         let mut state = session.state.lock().await;
         // A turn opened while the file was being read is this session's own,
         // and nothing read from the file outranks it.
@@ -922,6 +942,7 @@ impl ClaudeClient {
                 return;
             }
         }
+
         let turn_id = {
             let mut state = session.state.lock().await;
             state.pending_approvals.insert(
@@ -960,6 +981,7 @@ impl ClaudeClient {
                 state.background_work,
             )
         };
+
         session.unowned_turn_settled.notify_waiters();
         self.publish(ClaudeRuntimeEvent::Diagnostic {
             message: match code {
@@ -1165,6 +1187,7 @@ mod tests {
         let (client, runner, mut events) = watching().await;
         running_turn(&client, &mut events, "Which option should we use?").await;
         let session = client.session(SESSION).await.unwrap();
+
         client.handle_line(&session, &json!({
             "type":"control_request", "request_id":"clarification-1",
             "request":{
@@ -1214,6 +1237,7 @@ mod tests {
         runner
             .reject_next_send(SESSION, "runner disconnected")
             .await;
+
         client
             .handle_line(
                 &session,
@@ -1293,8 +1317,8 @@ mod tests {
             unreachable!("asked for an activity change");
         };
         assert_eq!(status, ThreadStatus::Idle);
-        let session = client.session(SESSION).await.expect("the session");
 
+        let session = client.session(SESSION).await.expect("the session");
         client.report_status(&session).await;
         let SessionEventKind::ActivityChanged { status } =
             next_session_event(&mut events, "activity change").await
@@ -1356,6 +1380,7 @@ mod tests {
                 active_flags: Vec::new()
             }
         );
+
         let session = client.session(SESSION).await.expect("the session");
         client.report_status(&session).await;
         let SessionEventKind::ActivityChanged { status } =
@@ -1551,6 +1576,7 @@ mod tests {
             json!([{ "type": "text", "text": "Checking CI." }]),
         );
         client.write_test_transcript(CWD, SESSION, &filed_monitor_event(&reply, "monitor-event"));
+
         client
             .handle_line(&session, &session_state_frame("running").to_string())
             .await;
@@ -1566,6 +1592,7 @@ mod tests {
         };
         assert_eq!(turn.id, "monitor-event");
         assert!(matches!(turn.origin, TurnOrigin::BackgroundTask(_)));
+
         client
             .steer_turn(SESSION, &turn.id, "Check the first failure.", &[])
             .await
@@ -1629,6 +1656,7 @@ mod tests {
         };
         assert_eq!(item.id, "bash-1");
         assert_eq!(item.status, ActivityStatus::Completed);
+
         client
             .steer_turn(SESSION, &turn.id, "Check the first failure.", &[])
             .await
@@ -1688,6 +1716,7 @@ mod tests {
         client
             .handle_line(&session, &result_frame(Some("end_turn")).to_string())
             .await;
+
         client.write_test_transcript(CWD, SESSION, &filed_monitor_event(&reply, "monitor-event"));
         client
             .handle_line(&session, &init_frame(SESSION).to_string())
@@ -2753,6 +2782,7 @@ mod tests {
         else {
             panic!("the answer")
         };
+
         runner
             .say(
                 SESSION,
@@ -2803,6 +2833,7 @@ mod tests {
             )
             .await;
         next_session_event(&mut events, "item").await;
+
         runner
             .say(
                 SESSION,
@@ -2847,6 +2878,7 @@ mod tests {
             )
             .await;
         next_session_event(&mut events, "item").await;
+
         runner
             .say(
                 SESSION,
@@ -4000,6 +4032,7 @@ mod tests {
             .handle_line(&session, &result_frame(Some("interrupt")).to_string())
             .await;
         next_session_event(&mut events, "turn end").await;
+
         client
             .handle_line(
                 &session,
@@ -4268,8 +4301,8 @@ mod tests {
             },
         };
         assert_eq!(opened, counted);
-        running_turn(&client, &mut events, "run it").await;
 
+        running_turn(&client, &mut events, "run it").await;
         runner.say(SESSION, result_frame(Some("end_turn"))).await;
 
         assert_eq!(next_session_event(&mut events, "context").await, counted);

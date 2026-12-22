@@ -99,7 +99,9 @@ const CHOICES: Readonly<
   }),
 });
 const ROLES = Object.keys(CHOICES) as TypefaceRole[];
+
 const SYSTEM_FONTS = new Set(["system", "system-mono"]);
+
 const ROLE_LABELS: Readonly<Record<FontRole, string>> = Object.freeze({
   get interface() {
     return translate(copy.interface2);
@@ -108,6 +110,7 @@ const ROLE_LABELS: Readonly<Record<FontRole, string>> = Object.freeze({
     return translate(copy.code);
   },
 });
+
 const UPLOAD_TYPES = ".ttf,.otf,font/ttf,font/otf";
 // A static font's missing face, named with its weight where it is described.
 const MISSING_FACES = Object.freeze({
@@ -128,6 +131,7 @@ const MISSING_FACES = Object.freeze({
     },
   }),
 });
+
 const PRESET_ACTIONS = {
   absent: "Download",
   failed: "Download",
@@ -177,12 +181,14 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
       }
     },
   });
+
   private readonly settingsChanged = (
     event: CustomEvent<SettingsChangeDetail>,
   ) => {
     this.settings = event.detail?.settings ?? getSettings();
   };
   private readonly typefaceChanged = () => this.requestUpdate();
+
   private readonly hints: ActionHints = new ActionHints(this, {
     clipRoots: () => [this, this.scrollport.value],
   });
@@ -232,6 +238,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
       (total, font) => total + font.bytes,
       0,
     );
+
     return html`
       <div
         ${drawn(this.scrollport)}
@@ -277,6 +284,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                 const lowerLabel = choice.label.toLowerCase();
                 const isDefault =
                   selected === DEFAULT_TYPEFACE_SETTINGS[choice.setting];
+
                 const builtInList = Object.values(choice.builtIns);
                 const downloaded = presets.filter(
                   (preset) =>
@@ -302,6 +310,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                 const offered = new Set(
                   [...plain, ...nerdFonts, ...uploaded].map((font) => font.id),
                 );
+
                 // What draws instead when the chosen font is not on this
                 // host, still needs a file, or this browser cannot read it.
                 // Whether the host has it is the host's answer.
@@ -344,6 +353,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                   noticeKind === "not-on-host" &&
                   preset &&
                   preset.state !== "downloading";
+
                 return html`
                   <li data-typeface-role=${role}>
                     <div class="settings-fonts-choice">
@@ -486,6 +496,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                 } else if (preset.state === "failed") {
                   detail = [role, preset.error, size].join(" · ");
                 }
+
                 return html`
                   <li class="settings-fonts-row" data-preset=${preset.id}>
                     <span class="settings-fonts-copy">
@@ -597,6 +608,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
                   shape,
                   formatBytes(font.bytes),
                 ].join(" · ");
+
                 return html`
                   <li class="settings-fonts-row" data-upload=${font.id}>
                     <span class="settings-fonts-copy">
@@ -685,6 +697,7 @@ export class CaffoldSettingsFontsPage extends CaffoldElement {
         name: directionalValue(preset.name),
       }),
     }[action];
+
     return html`
       <button
         ${this.hints.button({

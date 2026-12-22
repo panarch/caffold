@@ -56,6 +56,7 @@ async fn reconnect_owned(
     let Some(initial) = prepare(&state.section_directories, &id, &request).await? else {
         return directory(State(state), Path(id)).await;
     };
+
     let threads = initial.threads();
     let mut mutations = Vec::new();
     for thread in &threads {
@@ -69,6 +70,7 @@ async fn reconnect_owned(
     if plan.threads() != threads {
         return Err(changed());
     }
+
     for thread in &plan.active_threads {
         let store = state.task_store.clone();
         let task_id = thread.clone();
@@ -90,6 +92,7 @@ async fn reconnect_owned(
         }
     }
     reconnect_archived(&state, plan.clone()).await;
+
     let plan = prepare(&state.section_directories, &id, &request)
         .await?
         .ok_or_else(changed)?;
@@ -114,6 +117,7 @@ async fn reconnect_active_task(
     let driver = agent.driver();
     let direct = plan.direct_tasks.iter().any(|task| &task.task_id == thread);
     let described = driver.describe(thread).await?;
+
     let observed = if direct {
         let cwd = match &described {
             Some(conversation) => conversation.cwd.clone(),
@@ -140,6 +144,7 @@ async fn reconnect_active_task(
     } else {
         described
     };
+
     ensure_not_running(state, thread).await?;
     let mut viewer = None;
     let conversation = match observed {
@@ -175,6 +180,7 @@ async fn reconnect_active_task(
         return Err(busy());
     }
     ensure_not_running(state, thread).await?;
+
     if direct {
         if let Some(destination) = plan.destination_for(&conversation.cwd) {
             let destination = rooted_destination(state, destination).await?;
@@ -217,6 +223,7 @@ async fn reconnect_archived(state: &TaskState, plan: Arc<Reconnection>) {
             return;
         }
     };
+
     let directories = state.section_directories.clone();
     let archived_plan = plan.clone();
     match tokio::task::spawn_blocking(move || directories.archived_worktrees(&archived_plan)).await
@@ -256,6 +263,7 @@ async fn reconnect_archived(state: &TaskState, plan: Arc<Reconnection>) {
             eprintln!("could not inspect archived worktrees during Section reconnection: {error}")
         }
     }
+
     for managed in tasks {
         if worktrees
             .iter()
@@ -296,6 +304,7 @@ async fn reconnect_archived_task(
     if current.as_ref() != Some(managed) {
         return Err(changed());
     }
+
     ensure_not_running(state, &managed.task_id).await?;
     let agent = state.task_runtime.agent_for(managed).await?;
     let driver = agent.driver();
@@ -306,6 +315,7 @@ async fn reconnect_archived_task(
     {
         return Err(busy());
     }
+
     let cwd = described
         .as_ref()
         .map(|conversation| conversation.cwd.as_str())
@@ -447,6 +457,7 @@ mod tests {
             CodexThreadClient::mock(Vec::from(responses)),
         )
         .await;
+
         let mut records = Vec::new();
         for (index, thread) in ["one", "two", "archived"].into_iter().enumerate() {
             claim_cached_active(&state, thread, thread, 1, "section", "source");
@@ -469,6 +480,7 @@ mod tests {
                     .unwrap(),
             );
         }
+
         state
             .lifecycle
             .archive_worktree("archived".to_string())
@@ -544,6 +556,7 @@ mod tests {
                 }
                 _ => unreachable!(),
             };
+
             let before_records = state.task_store.managed_worktrees().unwrap();
             let before_sections = state
                 .task_store
@@ -576,6 +589,7 @@ mod tests {
         initialize_git_repository(&other);
         fs::rename(&source, &moved).unwrap();
         let marker = fs::read(PathBuf::from(&records[0].worktree_path).join(".git")).unwrap();
+
         assert_eq!(post(&state, "source", "other").await.0, 400);
         let (status, body) = post(&state, "source", "moved").await;
         assert_eq!(status, 409, "{body}");
@@ -608,6 +622,7 @@ mod tests {
             .task_runtime
             .install_test_client(2, client.clone())
             .await;
+
         let first_state = state.clone();
         let first_request =
             tokio::spawn(async move { post(&first_state, "source", "moved").await });
@@ -626,6 +641,7 @@ mod tests {
                 .is_none(),
             "the provider check holds every affected Task's mutation reservation"
         );
+
         let duplicate_state = state.clone();
         let duplicate =
             tokio::spawn(async move { post(&duplicate_state, "source", "moved").await });
@@ -706,6 +722,7 @@ mod tests {
                     .await,
                 WorkspaceAccess::ReadOnly { .. }
             ));
+
             let moved = state.fs.root().join("moved");
             fs::rename(&source, &moved).unwrap();
             let native_cwd = if aliased {
@@ -729,6 +746,7 @@ mod tests {
                 .task_runtime
                 .install_test_client(2, client.clone())
                 .await;
+
             let (status, body) = post(&state, "source", "moved").await;
             assert_eq!(status, 200, "aliased={aliased}: {body}");
             let calls = client.mock_requests().await;
@@ -799,6 +817,7 @@ mod tests {
         ]);
         state.task_runtime.install_test_client(2, client).await;
         fs::rename(&source, state.fs.root().join("moved")).unwrap();
+
         let (status, body) = post(&state, "source", "moved").await;
         assert_eq!(status, 200, "{body}");
         assert!(claude.live_conversations().await.is_empty());
@@ -806,6 +825,7 @@ mod tests {
         assert!(snapshot.conversation.is_none());
         assert_eq!(snapshot.viewer_leases, 0);
         assert!(!snapshot.runtime_lease);
+
         let detail = state
             .detail
             .recorded_detail(id, None)
@@ -834,6 +854,7 @@ mod tests {
         fs::create_dir_all(source.join("nested")).unwrap();
         fs::create_dir(&outside).unwrap();
         fs::write(source.join("nested/keep"), "kept").unwrap();
+
         let client = CodexThreadClient::mock(vec![
             MockCodexResponse::ok(
                 "thread/read",
@@ -881,6 +902,7 @@ mod tests {
             )
             .unwrap();
         let archived = state.task_store.archive("archived-claude", 2).unwrap();
+
         fs::rename(&source, &moved).unwrap();
         let (status, body) = post(&state, "source", "moved").await;
         assert_eq!(status, 200, "{body}");
@@ -977,6 +999,7 @@ mod tests {
                     .cwd,
                 moved.to_string_lossy()
             );
+
             let response = router(state)
                 .oneshot(
                     Request::post("/api/tasks/direct/prompts")
@@ -1032,6 +1055,7 @@ mod tests {
                 CodexThreadClient::mock(Vec::new()),
             )
             .await;
+
             let id = "92b11700-eec3-4269-8e95-75bf5e4632fb";
             let history =
                 include_str!("../../../agent/claude/transcript/a-session-claude-wrote.jsonl");
@@ -1044,6 +1068,7 @@ mod tests {
             runner
                 .greet_next_session_as(json!({"response": {"session_state": "idle"}}))
                 .await;
+
             seed_section(&state, "section", "source");
             let mut thread = state
                 .task_store
@@ -1093,6 +1118,7 @@ mod tests {
                     root.to_string_lossy()
                 );
             }
+
             if !archived {
                 assert!(
                     runner
@@ -1117,6 +1143,7 @@ mod tests {
                     moved.to_str()
                 );
             }
+
             let page = claude
                 .read_turns(id, &moved.to_string_lossy(), None, None, 8)
                 .await
@@ -1165,7 +1192,9 @@ mod tests {
             .task_runtime
             .install_test_client(2, client.clone())
             .await;
+
         assert_eq!(post(&state, "source", "moved").await.0, 200);
+
         let response = router(state)
             .oneshot(
                 Request::post("/api/tasks/one/prompts")
@@ -1345,9 +1374,11 @@ mod tests {
         }
         fs::rename(&source, state.fs.root().join("old-repository")).unwrap();
         fs::create_dir(state.fs.root().join("moved")).unwrap();
+
         let (status, body) = post(&state, "source", "moved").await;
         assert_eq!(status, 200, "{body}");
         assert!(body.get("archivedWarnings").is_none());
+
         let client = CodexThreadClient::mock(vec![
             MockCodexResponse::ok(
                 "thread/unarchive",
@@ -1398,6 +1429,7 @@ mod tests {
             .task_store
             .read(|tables| Ok((tables.managed_sections()?, tables.active_managed_tasks()?)))
             .unwrap();
+
         let moved = state.fs.root().join("moved");
         fs::rename(&source, &moved).unwrap();
         let projection = active_list::load_cached(state.fs.clone(), state.task_store.clone())
@@ -1407,6 +1439,7 @@ mod tests {
             serde_json::to_value(projection).unwrap()["sections"][0]["directory"]["status"],
             "missing"
         );
+
         let (status, body) = post(&state, "source", "moved").await;
         assert_eq!(status, 200, "{body}");
         assert_eq!(body["path"], "moved");
@@ -1432,6 +1465,7 @@ mod tests {
         }
         assert_eq!(fs::read(external.join(".git")).unwrap(), external_marker);
         assert!(!PathBuf::from(&records[2].worktree_path).exists());
+
         let archived = router(state.clone())
             .oneshot(
                 Request::get("/api/tasks/archived")
@@ -1445,6 +1479,7 @@ mod tests {
             serde_json::from_slice(&to_bytes(archived.into_body(), usize::MAX).await.unwrap())
                 .unwrap();
         assert_eq!(archived["tasks"][0]["repositoryPath"], "moved");
+
         state
             .lifecycle
             .restore_worktree("archived".to_string())
@@ -1466,6 +1501,7 @@ mod tests {
             .restore_worktree("two".to_string())
             .await
             .unwrap();
+
         assert_eq!(
             post(&state, "source", "moved").await.0,
             200,
@@ -1487,6 +1523,7 @@ mod tests {
             }}),
         )]);
         state.task_runtime.install_test_client(2, client).await;
+
         let (status, body) = post(&state, "source", "moved").await;
         assert_eq!(status, 200, "{body}");
         assert!(!PathBuf::from(&records[0].worktree_path).exists());
@@ -1509,6 +1546,7 @@ mod tests {
         .unwrap()
         .apply()
         .unwrap();
+
         let (status, body) = post(&state, "source", "moved").await;
         assert_eq!(status, 200, "{body}");
         assert_eq!(

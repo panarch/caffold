@@ -91,6 +91,7 @@ for line in sys.stdin:
             continue
         if pending is not None and behavior == 'steering':
             emit({'jsonrpc': '2.0', 'id': pending, 'result': {'stopReason': 'end_turn'}})
+
         pending = frame['id']
         context(1200)
         if behavior != 'startup':
@@ -104,6 +105,7 @@ for line in sys.stdin:
                 started = True
                 emit({'jsonrpc': '2.0', 'method': 'session/update', 'params': {'sessionId': native, 'update': {'sessionUpdate': 'agent_thought_chunk', 'content': {'type': 'text', 'text': 'fixture started'}}}})
             threading.Thread(target=startup, daemon=True).start()
+
         if behavior in ('immediate', 'context'):
             finish()
         elif behavior in ('gated', 'context-gated', 'steering', 'steering-rejected'):

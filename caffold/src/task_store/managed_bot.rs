@@ -112,6 +112,7 @@ pub(super) fn move_before<S: GStore + GStoreMut + Planner>(
     if destination == origin {
         return Ok(());
     }
+
     bots.insert(destination, target);
     for (position, bot) in bots.into_iter().enumerate() {
         let position = position as i64;
@@ -156,6 +157,7 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+
         assert!(store.transaction(|t| t.insert_bot("bot", "other")).is_err());
         assert!(
             store
@@ -173,6 +175,7 @@ mod tests {
                 t.insert_bot("second", "thread-b")?;
                 assert!(t.is_bot("thread-a")?);
                 assert_eq!(t.managed_bots()?[0].bot_id, "second");
+
                 t.move_bot_before("second", None)?;
                 assert_eq!(t.managed_bots()?[1].bot_id, "second");
                 t.move_bot_before("second", Some("first"))?;
@@ -184,6 +187,7 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+
         assert!(
             store
                 .transaction(|t| t.move_bot_before("first", Some("gone")))
@@ -193,6 +197,7 @@ mod tests {
             store.read(|t| t.managed_bots()).unwrap()[0].bot_id,
             "second"
         );
+
         assert!(
             store
                 .transaction(|t| t.insert_bot("first", "thread-a"))

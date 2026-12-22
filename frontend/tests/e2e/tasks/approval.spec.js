@@ -24,6 +24,7 @@ for (const scopes of [[], ["allowForSession"], ["allowForSession", "allowAlways"
       });
       if (!response.ok) throw new Error("Task seed failed");
     }, scenario.contextPath);
+
     const approvalId = 'mcp:"42"';
     const longValue = `https://example.com/${"long-document-path/".repeat(35)}`;
     const approval = scenario.eventRecord("mcp-approval", "approval_requested", "Read document", {
@@ -39,6 +40,7 @@ for (const scopes of [[], ["allowForSession"], ["allowForSession", "allowAlways"
     }, 5);
     scenario.events = [approval];
     scenario.updateTask(canonicalTaskState("active", { activeFlags: ["waitingOnApproval"] }));
+
     let submitted = null;
     let requestStarted;
     let releaseReply;
@@ -54,6 +56,7 @@ for (const scopes of [[], ["allowForSession"], ["allowForSession", "allowAlways"
       }, 6)];
       await route.fulfill({ contentType: "application/json", body: JSON.stringify(scenario.detailResponse({ revision: 3 })) });
     });
+
     await page.goto(`/tasks/${scenario.taskId}`);
     const card = page.locator(".task-approval-card");
     const labels = ["Allow", ...scopes.map((scope) => scope === "allowForSession" ? "Allow for this session" : "Allow Always"), "Deny", "Cancel"];
@@ -61,6 +64,7 @@ for (const scopes of [[], ["allowForSession"], ["allowForSession", "allowAlways"
     await expect(card).toContainText("documents-server");
     await expect(card).toContainText("Documents");
     await expect(card).not.toContainText("Deny and Stop");
+
     const argument = card.getByLabel("Document", { exact: true });
     await expect(argument).toHaveText(JSON.stringify(longValue));
     await expect.poll(() => page.locator("caffold-conversation").evaluate(
@@ -71,6 +75,7 @@ for (const scopes of [[], ["allowForSession"], ["allowForSession", "allowAlways"
       ["Options", "horizontal"],
     ]));
     await expect(card.getByLabel("Options", { exact: true })).toHaveText(JSON.stringify({ comments: false, revision: null, sections: [1, 2] }, null, 2));
+
     // The appearance fixture loads fonts asynchronously. Their metrics must
     // be settled before testing native keyboard scrolling and geometry.
     await page.evaluate(() => document.fonts.ready);
@@ -83,6 +88,7 @@ for (const scopes of [[], ["allowForSession"], ["allowForSession", "allowAlways"
     await argument.press("ArrowRight");
     await page.evaluate(() => window.__mcpScrollEnded);
     await expect.poll(() => argument.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+
     const geometry = await card.evaluate((node, scroll) => {
       const parent = scroll.getBoundingClientRect();
       const box = node.getBoundingClientRect();
@@ -97,6 +103,7 @@ for (const scopes of [[], ["allowForSession"], ["allowForSession", "allowAlways"
       };
     }, await page.locator(".task-conversation-scroll").elementHandle());
     expect(geometry).toEqual({ contained: true, overflow: false, buttonsReadable: true });
+
     // Equivalent projection keeps DOM-owned horizontal scroll, text selection,
     // and focus intact, even when an independent detail refresh arrives.
     await argument.evaluate((node) => {
@@ -115,11 +122,13 @@ for (const scopes of [[], ["allowForSession"], ["allowForSession", "allowAlways"
     expect(await argument.evaluate((node) => node === window.__mcpArgument && node.scrollLeft === 80)).toBe(true);
     expect(await page.evaluate(() => window.getSelection().toString())).toBe(JSON.stringify(longValue));
     await page.evaluate(() => window.getSelection().removeAllRanges());
+
     await stabilizeDynamicText(page);
     await captureReviewScreenshot(page, testInfo, `mcp-approval-${scopes.length + 3}-choices`);
     const choice = card.getByRole("button", { name: scopes.length ? "Allow for this session" : "Cancel", exact: true });
     await choice.scrollIntoViewIfNeeded();
     await captureReviewScreenshot(page, testInfo, `mcp-approval-${scopes.length + 3}-actions`);
+
     await choice.focus();
     await choice.press("Enter");
     await started;
@@ -141,6 +150,7 @@ test("approval owner retains native state through refresh, errors, and lifecycle
     });
     if (!response.ok) throw new Error("Task seed failed");
   }, scenario.contextPath);
+
   const approval = scenario.eventRecord("approval-owner", "approval_requested", "Read document", {
     approvalId: "approval-owner", title: "Read document",
     tool: { serverName: "documents", arguments: [{ name: "url", label: "Document", value: "https://example.com/" + "long-path/".repeat(60) }] },
@@ -148,11 +158,13 @@ test("approval owner retains native state through refresh, errors, and lifecycle
   }, 5);
   scenario.events = [approval];
   scenario.updateTask(canonicalTaskState("active", { activeFlags: ["waitingOnApproval"] }));
+
   let requests = 0;
   await page.route(`**/api/tasks/${scenario.taskId}/approvals/**`, (route) => {
     requests += 1;
     return route.fulfill({ status: 409, json: { error: { code: "approval_failed", message: "Approval reply failed." } } });
   });
+
   await page.goto(`/tasks/${scenario.taskId}`);
   const owner = page.locator("caffold-approval");
   const argument = owner.getByLabel("Document", { exact: true });
@@ -174,6 +186,7 @@ test("approval owner retains native state through refresh, errors, and lifecycle
   await activateActionHint(page, /Allow$/);
   await expect(owner.getByRole("alert")).toHaveText("Approval reply failed.");
   expect(requests).toBe(1);
+
   await argument.focus();
   await argument.evaluate((node) => {
     node.scrollLeft = 80;
@@ -207,6 +220,7 @@ test("approval owner retains native state through refresh, errors, and lifecycle
     conversation.actionHintScope().targets.filter((target) => target.invalidationOwner === window.__approvalOwner).length,
   )).toBe(0);
   expect(await argument.evaluate((node) => node === window.__approvalNode && node.scrollLeft === 80)).toBe(true);
+
   await page.locator("caffold-conversation").evaluate((conversation) => {
     conversation.setSnapshot({ ...conversation.snapshot, transportState: "live" });
     conversation.setActive(false);
@@ -225,6 +239,7 @@ test("approval owner retains native state through refresh, errors, and lifecycle
   expect(await page.locator("caffold-conversation").evaluate((conversation) =>
     conversation.actionHintScope().targets.filter((target) => target.invalidationOwner === window.__approvalOwner).length,
   )).toBe(0);
+
   await page.locator("caffold-conversation").evaluate((conversation) => conversation.setSnapshot({ ...conversation.snapshot, events: [] }));
   await expect(owner).toHaveCount(0);
   expect(scenario.pageErrors).toEqual([]);
@@ -248,6 +263,7 @@ test("two approval cards show their own errors when the second reply arrives fir
     },
   ];
   await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: detail }));
+
   const readReply = Promise.withResolvers();
   await page.route("**/approvals/read", async (route) => {
     await readReply.promise;
@@ -262,6 +278,7 @@ test("two approval cards show their own errors when the second reply arrives fir
       json: { error: { code: "approval_resolution_mismatch", message: "approval decision does not match the pending request" } },
     }),
   );
+
   await page.goto("/tasks/thread-1?cwd=src");
   await emitTaskDetailBootstrap(page, detail);
 
@@ -296,6 +313,7 @@ test("renders permission and network approvals without clipping at appearance ex
       }),
     );
   });
+
   const scenario = await installTaskLoopFixture(page, {
     taskId: "thread_permission_card",
   });
@@ -315,6 +333,7 @@ test("renders permission and network approvals without clipping at appearance ex
     if (!created.ok) {
       throw new Error(`task seed failed: ${created.status}`);
     }
+
     const picture = ".caffold/uploads/20270101-000000-seed/planner-layout.png";
     const uploaded = await fetch(`/api/tasks/${taskId}/uploads/20270101-000000-seed/planner-layout.png`, {
       method: "PUT",
@@ -327,6 +346,7 @@ test("renders permission and network approvals without clipping at appearance ex
     if (!uploaded.ok) {
       throw new Error(`task upload seed failed: ${uploaded.status}`);
     }
+
     const prompted = await fetch(`/api/tasks/${taskId}/prompts`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -411,6 +431,7 @@ test("renders permission and network approvals without clipping at appearance ex
       ),
     ]);
   scenario.updateTask({ lastEventSummary: "Permission approval requested" });
+
   let permissionBody = null;
   await page.route(
     `**/api/tasks/${scenario.taskId}/approvals/permission_1`,
@@ -449,6 +470,7 @@ test("renders permission and network approvals without clipping at appearance ex
   );
   const commandCard = tasksPage.locator(".task-approval-card:has(pre)");
   await expect(permissionCard).toBeVisible();
+
   // Tab stops on the command so the keyboard can scroll it sideways.
   const command = commandCard.locator("pre");
   await page.mouse.move(0, 0);
@@ -463,6 +485,7 @@ test("renders permission and network approvals without clipping at appearance ex
   const focused = await focusLook(command);
   expect(focused).not.toEqual(resting);
   expect(hovered).toEqual(await pointerHovers(page) ? focused : resting);
+
   await expect(networkCard).toContainText("https://api.github.com");
   await expect(networkCard).not.toContainText("command unavailable");
   await expect(permissionCard.getByRole("button")).toHaveText([
@@ -470,6 +493,7 @@ test("renders permission and network approvals without clipping at appearance ex
     "Allow for this session",
     "Deny",
   ]);
+
   const interfaceFontSize = await page.evaluate(
     () => getComputedStyle(document.documentElement).fontSize,
   );
@@ -541,6 +565,7 @@ test("renders permission and network approvals without clipping at appearance ex
     testInfo,
     "tasks-permission-approval-responsive",
   );
+
   await permissionCard.getByRole("button", { name: "Allow for this session" }).click();
   await expect(permissionCard).toHaveCount(0);
   expect(permissionBody).toEqual({ decision: "allowForSession" });

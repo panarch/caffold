@@ -59,6 +59,7 @@ test("merges the Action Hints of the Markdown preview it draws", () => {
     actions,
     clipRoots: [owner, layout],
   });
+
   assert.deepEqual(
     viewerWith({ status: "file" }).actionHintScope({ scopeId: "review:viewer" })
       .targets.map(({ id }) => id),
@@ -129,6 +130,7 @@ test("passes scrolling and Action Hints to the document viewer of its kind", () 
         received.scroll = pull;
         return { surfaces: [{ id: kind }] };
       },
+
       actionHintScope(pull) {
         received.actions = pull;
         return { targets: [{ id: `${kind}-link` }] };
@@ -149,6 +151,7 @@ test("passes scrolling and Action Hints to the document viewer of its kind", () 
       label: `${title} preview`,
       clipRoots: [owner],
     });
+
     assert.deepEqual(
       owner.actionHintScope({ scopeId: "review:viewer", actions }).targets.map(({ id }) => id),
       ["own", `${kind}-link`],
@@ -167,6 +170,7 @@ test("names where the leaf it shows was last read", () => {
   const anchor = { page: 2, fraction: 0.5 };
   const workbook = { sheet: "Q2", scrolls: new Map() };
   const leaf = (position) => ({ readingPosition: () => position });
+
   for (const [state, children, expected] of [
     [{ status: "file" }, { codeViewer: leaf(code) }, code],
     [{ status: "diff" }, { diffViewer: leaf(code) }, code],
@@ -242,10 +246,12 @@ function retainingViewer(state) {
       timers.set(nextTimerId, { callback, delay });
       return nextTimerId;
     },
+
     clearTimeout(id) {
       timers.delete(id);
     },
   };
+
   const owner = {
     state,
     retainedContent: null,
@@ -272,6 +278,7 @@ function retainingViewer(state) {
   ]) {
     owner[method] = fileViewer[method].bind(owner);
   }
+
   const runTimers = () => {
     for (const [id, timer] of [...timers]) {
       timers.delete(id);
@@ -647,6 +654,7 @@ test("merges the Action Hints and scrolling of Visual and the change choices", (
       pulls.visual = pull;
       return { targets: [{ id: "mode" }] };
     },
+
     scrollSurfaceScope(pull) {
       pulls.scroll = pull;
       return { surfaces: [{ id: "visual" }] };

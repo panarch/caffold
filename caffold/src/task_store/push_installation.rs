@@ -98,6 +98,7 @@ impl TryFrom<PushInstallationRow> for PushInstallation {
             created_at_ms: from_timestamp(row.created_at, "created_at")?,
             updated_at_ms: from_timestamp(row.updated_at, "updated_at")?,
         };
+
         let active_shape = installation.revoked_at_ms.is_none()
             && installation.installation_label.is_some()
             && installation.endpoint.is_some()

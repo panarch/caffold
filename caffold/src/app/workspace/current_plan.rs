@@ -239,6 +239,7 @@ fn parse_plan_documents(plan: &str, checklist: &str) -> ParsedPlanDocuments {
     }
 
     let title = heading.split_whitespace().collect::<Vec<_>>().join(" ");
+
     let mut completed = 0;
     let mut total = 0;
     for event in Parser::new_ext(checklist, Options::ENABLE_TASKLISTS) {
@@ -291,6 +292,7 @@ mod tests {
         let (root, rooted) = fixture();
         write_current(&root, b"# API plan\n", b"- [x] done\n- [ ] next\n");
         let app = router().with_state(WorkspaceState::new(std::sync::Arc::new(rooted)));
+
         let response = app
             .oneshot(
                 Request::builder()

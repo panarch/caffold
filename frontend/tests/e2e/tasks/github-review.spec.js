@@ -104,6 +104,7 @@ async function installLinkedWorktreeGithubFixture(page, options = {}) {
     nameWithOwner: options.githubNameWithOwner ?? "gluesql/gluesql",
     url: "https://github.com/gluesql/gluesql",
   };
+
   const counts = {
     issues: 0,
     issue: 0,
@@ -125,6 +126,7 @@ async function installLinkedWorktreeGithubFixture(page, options = {}) {
     pullHeadFailure: null,
     pullHeadGate: null,
   };
+
   const issue = {
     number: 1984,
     title: options.issueTitle ?? "Keep task GitHub lists fresh",
@@ -278,6 +280,7 @@ async function installLinkedWorktreeGithubFixture(page, options = {}) {
         }))
       : []),
   ];
+
   const createdTask = {
     ...task,
     id: CREATED_THREAD_ID,
@@ -728,6 +731,7 @@ test("opens direct and rendered Issue links through the Issue owner", { tag: "@a
   await page.evaluate(() => new Promise((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(resolve))
   ));
+
   const issueHint = await enterActionHints(page);
   await expect(
     issueHint.getByLabel(/Open issue #1984 on GitHub in a new tab$/),
@@ -737,6 +741,7 @@ test("opens direct and rendered Issue links through the Issue owner", { tag: "@a
   ).toBeVisible();
   await captureReviewScreenshot(page, testInfo, "github-issue-link-hints");
   await page.keyboard.press("Escape");
+
   await activatePopupActionHint(
     page,
     issueDetail.getByRole("link", { name: "GitHub", exact: true }),
@@ -864,6 +869,7 @@ test("opens direct and rendered Pull links through the Pull owner", { tag: "@all
   await page.evaluate(() => new Promise((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(resolve))
   ));
+
   const pullHint = await enterActionHints(page);
   if (testInfo.project.name === "phone") {
     await expect(pullHeaderLink).toBeHidden();
@@ -880,6 +886,7 @@ test("opens direct and rendered Pull links through the Pull owner", { tag: "@all
   ).toBeVisible();
   await captureReviewScreenshot(page, testInfo, "github-pull-link-hints");
   await page.keyboard.press("Escape");
+
   if (testInfo.project.name !== "phone") {
     await activatePopupActionHint(
       page,
@@ -1082,6 +1089,7 @@ test("scrolls a retained GitHub Issue body through its public Shadow DOM host", 
   await expect.poll(() => table.evaluate(
     (element) => element.scrollWidth > element.clientWidth + 1,
   )).toBe(true);
+
   const initialHints = await enterActionHints(page);
   await expect(
     initialHints.getByLabel(/ — Open Deep issue reference in a new tab$/),
@@ -1106,6 +1114,7 @@ test("scrolls a retained GitHub Issue body through its public Shadow DOM host", 
     testInfo,
     "github-issue-nested-scroll-selector",
   );
+
   const bodyBeforeNested = await body.evaluate((element) => element.scrollTop);
   await selector.getByLabel(
     /^[A-Z]+ — Issue description code block 1$/,
@@ -1142,6 +1151,7 @@ test("scrolls a retained GitHub Issue body through its public Shadow DOM host", 
   await expect.poll(() => body.evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);
   await page.keyboard.press("Escape");
+
   await body.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
@@ -1195,6 +1205,7 @@ test("scrolls GitHub lists, Pull detail, and exact Pull Files surfaces from the 
   const hud = page.locator(
     "caffold-app-shell > caffold-keyboard-navigation-presentation > caffold-scroll-mode-hud .scroll-mode-status",
   );
+
   const scrollSingleSurface = async (scrollport, label) => {
     await expect.poll(() => scrollport.evaluate(
       (element) => element.scrollHeight > element.clientHeight + 1,
@@ -1235,6 +1246,7 @@ test("scrolls GitHub lists, Pull detail, and exact Pull Files surfaces from the 
   await expect.poll(() => pullCode.evaluate(
     (element) => element.scrollWidth > element.clientWidth + 1,
   )).toBe(true);
+
   await workspace.focus();
   await page.keyboard.press("s");
   await expect(selector).toBeVisible();
@@ -1252,6 +1264,7 @@ test("scrolls GitHub lists, Pull detail, and exact Pull Files surfaces from the 
     pullDetailBeforeCode,
   );
   await page.keyboard.press("Escape");
+
   await workspace.focus();
   await page.keyboard.press("s");
   await selector.getByLabel(/^[A-Z]+ — Pull request details$/).click();
@@ -1260,6 +1273,7 @@ test("scrolls GitHub lists, Pull detail, and exact Pull Files surfaces from the 
     pullDetailScroll.evaluate((element) => element.scrollTop)
   ).toBeGreaterThan(0);
   await page.keyboard.press("Escape");
+
   await activateActionHint(page, /Open files for PR #1983$/);
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}/github/pulls/1983/files`);
 
@@ -1269,6 +1283,7 @@ test("scrolls GitHub lists, Pull detail, and exact Pull Files surfaces from the 
   await expect.poll(() => treeScroll.evaluate(
     (element) => element.scrollHeight > element.clientHeight + 1,
   )).toBe(true);
+
   const pullFilesSeparator = page.locator(
     "caffold-github-pull-files-page",
   ).getByRole("separator", { name: "Resize review side panel" });
@@ -1572,11 +1587,13 @@ test("toggles retained Pull Files directories through the GitHub owner", { tag: 
   );
   await expect(srcDirectory).toHaveAccessibleName("Collapse src");
   await expect(srcFile).toBeVisible();
+
   await activateActionHint(page, /Collapse src$/);
   await expect(actionHintDialog(page)).toBeHidden();
   await expect(srcDirectory).toHaveAccessibleName("Modified. Expand src");
   await expect(srcFile).toHaveCount(0);
   await expect(srcDirectory).toBeFocused();
+
   await activateActionHint(page, /Expand src$/);
   await expect(srcDirectory).toHaveAccessibleName("Collapse src");
   await expect(srcFile).toBeVisible();
@@ -1641,6 +1658,7 @@ test("preserves Issue Start Task setup, focus return, and created Task selection
     chevron: select.parentElement.shadowRoot.querySelector(".select-chevron").getClientRects().length,
   }))).toEqual({ host: "caffold-select", appearance: "none", height: 32, chevron: 1 });
   await expect(dialog.getByRole("button", { name: "Start Task" })).toBeEnabled();
+
   await dialog.getByRole("button", { name: "Cancel", exact: true }).focus();
   await page.keyboard.press("f");
   const dialogHint = actionHintDialog(page);
@@ -1727,6 +1745,7 @@ test("holds Start Task while the chosen model's permission modes are still arriv
       },
     })
   );
+
   // The chosen model's list is held until the test lets it go, and the test
   // learns when that request has gone out.
   const asked = Promise.withResolvers();
@@ -1739,6 +1758,7 @@ test("holds Start Task while the chosen model's permission modes are still arriv
     }
     return route.fulfill({ json: TASK_PERMISSION_FIXTURE });
   });
+
   const issueDetail = await openLinkedWorktreeIssue(page);
   const dialog = page.locator("caffold-github-task-start-dialog caffold-form-dialog");
   const start = dialog.getByRole("button", { name: "Start Task" });
@@ -1878,6 +1898,7 @@ test("owns Issue Task Start Hint, native select, Editing Escape, and Scroll cont
   await expect(select).toBeFocused();
   await expect.poll(() => select.evaluate((element) => element.matches(":open")))
     .toBe(true);
+
   await page.keyboard.press("f");
   await expect(actionHintDialog(page)).toBeHidden();
   await expect(dialog).toBeVisible();
@@ -1903,6 +1924,7 @@ test("owns Issue Task Start Hint, native select, Editing Escape, and Scroll cont
   await cancel.focus();
   await page.keyboard.press("s");
   await expect(hud).toBeHidden();
+
   await body.evaluate((element) => {
     element.style.height = "120px";
     element.style.maxHeight = "120px";
@@ -2161,6 +2183,7 @@ test("starts a same-repository PR Task from the exact prepared head", { tag: "@a
   await page.keyboard.type(pullStartCode.toLowerCase());
   await expect(openerHint).toBeHidden();
   await expect(dialog).toBeVisible();
+
   await expect(dialog.locator('[data-pull-ref="base"]')).toContainText(
     "gluesql/gluesql:main @ 111111111111",
   );
@@ -2174,6 +2197,7 @@ test("starts a same-repository PR Task from the exact prepared head", { tag: "@a
       .map(({ label }) => label),
   )).toContain("Pull request base and head relationship");
   await captureReviewScreenshot(page, testInfo, "github-pr-start-task-dialog");
+
   await dialog.getByRole("button", { name: "Cancel", exact: true }).focus();
   await page.keyboard.press("f");
   const hint = actionHintDialog(page);
@@ -2348,6 +2372,7 @@ test("requires an explicit PR refresh after the head moves", { tag: "@server-cha
   await expect(dialog.locator('[data-pull-ref="head"]')).toContainText(
     "@ 333333333333",
   );
+
   await dialog.getByRole("button", {
     name: "Start Task",
     exact: true,
@@ -2392,6 +2417,7 @@ test("reloads a Task-scoped GitHub route from canonical Task context", { tag: "@
   await expect(domainHeader.locator(".task-domain-subtitle")).toHaveText(
     "gluesql/gluesql · 53 PRs",
   );
+
   const domainHeaderGeometry = await domainHeader.evaluate((header, [taskHeader, taskTitle, taskInfo]) => {
     const headerStyle = getComputedStyle(header);
     const taskHeaderStyle = getComputedStyle(taskHeader);
@@ -2439,6 +2465,7 @@ test("reloads a Task-scoped GitHub route from canonical Task context", { tag: "@
     edgeMatchesTask: true,
     titleSizeMatchesTask: true,
   });
+
   await expect(pullsPage.locator(".github-pulls-panel > header")).toHaveCount(0);
   await expect(pullsPage).toContainText("Reject unsupported table function arguments");
   await expect(page.locator("caffold-task-workspace")).toBeVisible();
@@ -2504,6 +2531,7 @@ test("keeps a phone's Task header and GitHub row over an open PR file, its headi
   await expect(
     page.locator("caffold-task-github-layout > .task-github-surface > .task-domain-header"),
   ).toBeVisible();
+
   const fileBack = files.getByRole("button", { name: "Back to PR files" });
   await expect(fileBack).toBeVisible();
   // One row: Back, the path, and the file's buttons, shorter than two touch
@@ -2512,6 +2540,7 @@ test("keeps a phone's Task header and GitHub row over an open PR file, its headi
     .locator("caffold-review-file-viewer .viewer-panel > header")
     .boundingBox();
   expect(heading.height).toBeLessThan(2 * (await fileBack.boundingBox()).height);
+
   await fileBack.click();
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}/github/pulls/1983/files`);
 });
@@ -2532,6 +2561,7 @@ test("heads PR Files' list and an open file as tall as Git's headings, their con
       hasNext: false,
     },
   }));
+
   // A heading's height and the controls in its row that run past its top or
   // bottom.
   const heading = (header, row) => header.evaluate((element, row) => {
@@ -2628,6 +2658,7 @@ test("navigates and reloads Task-scoped Issue, PR, and PR file routes", { tag: "
 }) => {
   const fixture = await installLinkedWorktreeGithubFixture(page);
   await page.goto(`/tasks/${THREAD_ID}`);
+
   await activateActionHintIntoPopover(page, /Open Git and GitHub$/);
   const githubPopover = page.locator(
     ".detail-layout-summary caffold-task-detail-git > .task-git-popover",
@@ -2643,6 +2674,7 @@ test("navigates and reloads Task-scoped Issue, PR, and PR file routes", { tag: "
   ).click();
   await expect(githubPopover).toBeVisible();
   await expect(githubHint).toBeHidden();
+
   await page.keyboard.press("s");
   await expect(
     githubPopover.locator("caffold-scroll-mode-hud .scroll-mode-status"),
@@ -2666,6 +2698,7 @@ test("navigates and reloads Task-scoped Issue, PR, and PR file routes", { tag: "
   await page.keyboard.type(issuesCode.toLowerCase());
   await expect(githubPopover).toBeHidden();
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}/github/issues`);
+
   await page.reload();
   await expect(page.locator("caffold-github-issues-list-page")).toContainText(
     "Keep task GitHub lists fresh",
@@ -2693,12 +2726,14 @@ test("navigates and reloads Task-scoped Issue, PR, and PR file routes", { tag: "
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}/github/pulls?page=2`);
   await activateActionHint(page, /Newest pull request page$/);
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}/github/pulls`);
+
   // A page shows the same list another way, so neither page added an entry:
   // Back returns to the Issue the Pull Requests were chosen from.
   await page.goBack();
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}/github/issues/1984`);
   await page.goForward();
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}/github/pulls`);
+
   await activateActionHint(
     page,
     /Open pull request #1983: Reject unsupported table function arguments$/,
@@ -2715,6 +2750,7 @@ test("navigates and reloads Task-scoped Issue, PR, and PR file routes", { tag: "
   ).toBeVisible();
   await expect(pullHints.getByLabel(/ — GitHub$/)).toHaveCount(0);
   await page.keyboard.press("Escape");
+
   await activateActionHint(page, /Open files for PR #1983$/);
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}/github/pulls/1983/files`);
   const pullFile = page.locator(`button[data-file-tree-path="${PULL_FILE_PATH}"]`);
@@ -2745,6 +2781,7 @@ test("navigates and reloads Task-scoped Issue, PR, and PR file routes", { tag: "
   await page.keyboard.press("Escape");
   await expect(detailsHints).toBeHidden();
   await expect(detailsPopover).toBeHidden();
+
   await fileViewer.locator(".file-details-button").click();
   await expect(detailsPopover).toBeVisible();
   await page.getByRole("button", { name: "Conversation", exact: true }).click();
@@ -2835,6 +2872,7 @@ test("rejects an inactive GitHub list response before the cached child is reacti
   });
   await openLinkedWorktreePullRequests(page);
   await expect.poll(() => pendingRoutes.length).toBe(1);
+
   await page.getByRole("button", { name: "Conversation", exact: true }).click();
   await pendingRoutes[0].fulfill({
     json: githubPullsResponse("Stale pull request"),
@@ -2912,6 +2950,7 @@ for (const list of [
     await page.route(list.route, (route) => {
       pendingRoutes.push(route);
     });
+
     // The list draws its phrase into its shadow root, which a document observer
     // does not see, so every root is observed as it is attached.
     await page.addInitScript((selector) => {
@@ -2932,6 +2971,7 @@ for (const list of [
         return root;
       };
     }, list.element);
+
     await page.goto(`/tasks/${THREAD_ID}`);
     // Fast-forwarding moves past the list's own wait without racing it.
     await page.clock.install();
@@ -2984,6 +3024,7 @@ test("an open issue list switches its pager tooltip, accessible name and header 
   await page.route(/\/api\/github\/issues(?:\?|$)/, (route) => route.fulfill({
     json: pagedGithubListResponse(githubIssuesResponse("Keep this issue title"), 1, 3),
   }));
+
   await page.goto(`/tasks/${THREAD_ID}/github/issues`);
   const list = page.locator("caffold-github-issues-list-page");
   const older = list.locator('button[data-page-kind="next"]');

@@ -132,6 +132,7 @@ test("names this host and picks its icon, and this window shows both", { tag: "@
     await name.fill(unchanged);
     await expect(save).toBeDisabled();
   }
+
   await name.fill("Caffold Linux");
   await save.click();
   await expect(page).toHaveTitle("Caffold Linux");

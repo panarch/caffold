@@ -79,6 +79,7 @@ export class CaffoldSettingsDecisionModelPage extends CaffoldElement {
       this.announceOffer(snapshot.settings);
     },
   });
+
   private readonly hints: ActionHints = new ActionHints(this, {
     clipRoots: () => [this, this.scrollport.value],
   });

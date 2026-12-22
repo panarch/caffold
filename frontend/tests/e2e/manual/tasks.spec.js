@@ -164,6 +164,7 @@ for (const theme of ["light", "dark"]) {
       await expect(strip).toHaveAttribute("data-presentation", "ready");
       await expect(strip).toContainText("Dark theme for Settings");
       await expect(strip).toContainText("5 / 5");
+
       const pane = await page.locator("caffold-conversation").boundingBox();
       const plan = await strip.boundingBox();
       const composer = await page.locator('.task-follow-up-form[data-task-form="follow-up"]').boundingBox();
@@ -271,6 +272,7 @@ for (const theme of ["light", "dark"]) {
           },
         });
       });
+
       await page.goto(`/tasks/${MANUAL_TASKS.darkTheme.taskId}`);
       await page.getByRole("button", { name: /^Task details/ }).click();
       await page.locator(".task-detail-popover").getByRole("button", { name: "Fork task" }).click();
@@ -350,6 +352,7 @@ for (const theme of ["light", "dark"]) {
         cwd:"/Users/avery/Workspace/lumen",lastActivityMs:Date.UTC(2026,9,30,9,15),
         recentHistory:[{role:"user",text:"Review keyboard navigation in Settings."},{role:"assistant",text:"The focus order is clear. Next, check the theme selector on a narrow screen."}],
       }}));
+
       await page.goto(`/?section=${MANUAL_SECTION_ID}`);
       await page.getByRole("button", {name:"Fork conversation"}).click();
       const dialog = formDialog(page, {name:"Fork a conversation"});
@@ -361,6 +364,7 @@ for (const theme of ["light", "dark"]) {
         "GitHub Copilot",
         "Muse Code",
       ]);
+
       await dialog.getByLabel("Agent").selectOption("claude");
       await dialog.getByLabel("Session ID").fill(sourceId);
       await dialog.getByRole("button", {name:"Preview conversation"}).click();

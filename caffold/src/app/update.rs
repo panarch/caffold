@@ -749,6 +749,7 @@ mod tests {
                 .update_directory(),
             None
         );
+
         let installed = server(FakeSources::new(Ok("0.0.1")), Some(INSTALLATION));
         assert_eq!(
             installed.routes.update_directory(),

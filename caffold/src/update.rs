@@ -103,6 +103,7 @@ async fn follow(
                 AttemptOutcome::Succeeded | AttemptOutcome::UpToDate
             );
         }
+
         if attempt.pid == processes.pid() {
             waited_for_worker += 1;
             if waited_for_worker >= WORKER_START_POLLS {

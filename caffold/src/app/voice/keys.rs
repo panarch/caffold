@@ -155,6 +155,7 @@ fn read_keys(directory: &Path) -> Result<StoredKeys, String> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(StoredKeys::default()),
         Err(error) => return Err(error.to_string()),
     }
+
     #[cfg(unix)]
     {
         fs::set_permissions(directory, fs::Permissions::from_mode(0o700))
@@ -162,6 +163,7 @@ fn read_keys(directory: &Path) -> Result<StoredKeys, String> {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o600))
             .map_err(|error| error.to_string())?;
     }
+
     let body = fs::read(&path).map_err(|error| error.to_string())?;
     // serde_json's message can quote a string from the file, and that string may be a key.
     serde_json::from_slice(&body).map_err(|error| {
@@ -183,12 +185,14 @@ fn write_keys(directory: &Path, keys: &StoredKeys) -> io::Result<()> {
             path.display()
         )));
     }
+
     let replacement = directory.join(REPLACEMENT_FILE_NAME);
     if let Err(error) = fs::remove_file(&replacement)
         && error.kind() != io::ErrorKind::NotFound
     {
         return Err(error);
     }
+
     let body = serde_json::to_vec_pretty(keys).map_err(io::Error::other)?;
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);

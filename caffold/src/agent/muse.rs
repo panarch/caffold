@@ -227,6 +227,7 @@ impl MuseClient {
 
             return false;
         }
+
         let result = match &mut sub.state {
             Watch::Opening(events) if events.len() < 2048 => {
                 events.push((method.to_owned(), params.clone()));
@@ -289,6 +290,7 @@ impl Tools {
                  If the tool is unavailable or denied, continue the request without retrying.",
             ));
         }
+
         json!({
             "developerPrompt": prompt,
             "mcpServers": {
@@ -340,6 +342,7 @@ mod tests {
         let catalog = caffold_mcp_tools();
         client.attach_mcp(bindings.clone(), "http://localhost".into(), &catalog);
         let tools = client.tools().unwrap();
+
         let task_key = bindings.bind("task");
         let task = tools.catalog("task");
         assert!(task.names.iter().any(|name| name == "isolate_current_task"));
@@ -364,6 +367,7 @@ mod tests {
                 .unwrap()
                 .contains("rename_current_bot")
         );
+
         let resumed = tools.config("assistant", &key, false);
         let prompt = resumed["developerPrompt"].as_str().unwrap();
         assert!(prompt.contains("Caffold bot"));
@@ -395,11 +399,14 @@ mod tests {
         assert!(!client.receive(1, "turn/started", &p));
         client.disconnected(1);
         assert!(events.try_recv().is_err());
+
         client.receive(2, "turn/started", &p);
 
         assert!(matches!(events.try_recv(),Ok(MuseEvent::Session(s)) if s.thread_id == "task"));
+
         client.receive(2, "view/gap", &p);
         assert!(matches!(events.try_recv(),Ok(MuseEvent::Lost(t)) if t == "task"));
+
         client.receive(2, "turn/started", &p);
         client.disconnected(2);
 
@@ -432,10 +439,12 @@ mod tests {
         let p = json!({"sessionId": "native", "turnId": "turn"});
         client.receive(3, "turn/started", &p);
         assert!(events.try_recv().is_err());
+
         client.receive(3, "item/delta", &p);
         assert!(matches!(events.try_recv(),Ok(MuseEvent::Lost(t)) if t=="a"));
         assert!(!client.sessions().contains_key("native"));
         assert!(client.sessions().contains_key("sibling"));
+
         client.disconnected(3);
 
         assert!(matches!(events.try_recv(),Ok(MuseEvent::Lost(t)) if t=="b"));
@@ -458,6 +467,7 @@ mod tests {
         let mut msg = json!({"sessionId": "native", "commandId": "old", "outcome": "released"});
         client.receive(2, "session/leaveCompleted", &msg);
         assert!(answer.try_recv().is_err());
+
         msg["commandId"] = json!("release");
         client.receive(2, "session/leaveCompleted", &msg);
 

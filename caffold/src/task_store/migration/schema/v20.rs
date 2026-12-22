@@ -12,6 +12,7 @@ pub(in crate::task_store::migration) const MANAGED_BOT_COLUMN_DEFINITIONS: &[&st
     "task_id TEXT NOT NULL UNIQUE",
     "position INTEGER NOT NULL",
 ];
+
 const MANAGED_TASKS_TABLE: &str = "managed_tasks";
 const MANAGED_SECTIONS_TABLE: &str = "managed_sections";
 const MANAGED_WORKTREES_TABLE: &str = "managed_worktrees";

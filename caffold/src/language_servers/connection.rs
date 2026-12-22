@@ -30,6 +30,7 @@ use super::{Language, discovery::FoundServer};
 const INITIALIZE_TIMEOUT: Duration = Duration::from_secs(120);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(2);
+
 /// Documents stay open between requests so a server keeps their analysis;
 /// past this many, the longest unused one closes.
 const OPEN_DOCUMENT_LIMIT: usize = 32;
@@ -104,6 +105,7 @@ impl Connection {
             .map_err(|error| format!("{} could not start: {error}", server.program.display()))?;
         let stdin = child.stdin.take().expect("stdin is piped");
         let stdout = child.stdout.take().expect("stdout is piped");
+
         let connection = Arc::new(Self {
             pid: child.id(),
             configuration: language.configuration(),
@@ -241,6 +243,7 @@ impl Connection {
             open.push_back(current);
             return Ok(uri);
         }
+
         self.notify(
             "textDocument/didOpen",
             json!({
@@ -258,6 +261,7 @@ impl Connection {
             version: 1,
             text: document.text,
         });
+
         if open.len() > OPEN_DOCUMENT_LIMIT
             && let Some(oldest) = open.pop_front()
         {
@@ -360,6 +364,7 @@ async fn read_messages(
             _ => {}
         }
     }
+
     lock(&pending).clear();
     let _ = notices.send(Notice::Exited);
 }
@@ -382,6 +387,7 @@ async fn read_message(reader: &mut BufReader<ChildStdout>) -> Option<Value> {
             length = value.trim().parse::<usize>().ok();
         }
     }
+
     let mut body = vec![0; length?];
     reader.read_exact(&mut body).await.ok()?;
     serde_json::from_slice(&body).ok()
@@ -559,6 +565,7 @@ mod tests {
         assert_eq!(next(&mut notices).await, Notice::Progress(None));
         assert_eq!(next(&mut notices).await, Notice::Quiescent(true));
         assert!(connection.pid().is_some());
+
         connection.stop().await;
         assert_eq!(next(&mut notices).await, Notice::Exited);
     }
@@ -597,6 +604,7 @@ mod tests {
             Connection::start(&fake_server("status"), root.path(), Language::Rust, sender)
                 .await
                 .unwrap();
+
         connection
             .definition(main_document(root.path()), 1, 4)
             .await

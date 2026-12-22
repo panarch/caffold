@@ -879,6 +879,7 @@ pub(crate) fn mcp_tool_listing() -> Value {
             },
         ],
     });
+
     let tools = listing["tools"]
         .as_array_mut()
         .expect("the listing starts as an array of the Task tools");
@@ -1263,6 +1264,7 @@ mod tests {
             .map(|tool| format!("mcp__{MCP_SERVER_NAME}__{}", tool["name"].as_str().unwrap()))
             .collect();
         assert_eq!(granted, served);
+
         // The qualified names are derived by the CLI, not chosen by Caffold,
         // so a grant only holds while the three names actually compose.
         assert_eq!(

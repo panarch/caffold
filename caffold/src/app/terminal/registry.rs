@@ -97,6 +97,7 @@ impl Registry {
                 }
             }
         };
+
         match started.wait_for(Option::is_some).await {
             Ok(started) => started
                 .clone()
@@ -161,6 +162,7 @@ impl Registry {
             };
             let _ = started.wait_for(Option::is_some).await;
         };
+
         let viewer = session.next_viewer();
         match session.attach(viewer, mode, tab, size).await {
             Answer::Attached {
@@ -245,6 +247,7 @@ impl Registry {
                 })
                 .collect()
         };
+
         // A terminal a viewer attaches to meanwhile refuses, and the backend
         // holds more than the cap until some terminal ends.
         if let Some(victim) = least_needed(candidates) {
@@ -388,6 +391,7 @@ impl Launch {
                 return;
             }
         };
+
         let wanted = self
             .registry
             .upgrade()
@@ -831,6 +835,7 @@ mod tests {
                 "awk 'BEGIN { for (i = 0; i < 40000; i++) print \"0123456789012345678901234567890123456789\" }'; echo flood-$((5 + 5))\n",
             )
             .await;
+
         let overflowed = async {
             while !viewer.attachment.deliveries.has_overflowed() {
                 sleep(Duration::from_millis(10)).await;

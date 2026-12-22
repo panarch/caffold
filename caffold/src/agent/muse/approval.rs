@@ -30,6 +30,7 @@ impl Pending {
             .ok_or_else(|| failed("Missing Muse approval stage."))?;
         let tool = field(p, "toolName")?;
         let subject = &p["subject"];
+
         let mut choices = Vec::new();
         for c in p["availableChoices"]
             .as_array()
@@ -113,6 +114,7 @@ impl View {
             for k in ["currentRequirementId", "availableChoices", "subject"] {
                 params[k] = p[k].clone()
             }
+
             client.emit(MuseEvent::Resolved(
                 self.task.clone(),
                 prev.request.id.clone(),
@@ -257,6 +259,7 @@ mod tests {
         assert_eq!(card.decisions, [Decision::Allow, Decision::DenyAndStop]);
         assert_eq!(card.detail.command.as_deref(), Some("pwd"));
         assert!(!card.requires_human);
+
         view.request(&client, &request).unwrap();
 
         assert!(events.try_recv().is_err());
@@ -280,6 +283,7 @@ mod tests {
         assert_eq!(next.id, "muse:task:request:1");
         assert!(next.requires_human);
         assert_eq!(next.decisions, [Decision::Deny]);
+
         view.request(&client, &request).unwrap();
         assert!(events.try_recv().is_err());
 

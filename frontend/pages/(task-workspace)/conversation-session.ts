@@ -26,6 +26,7 @@ import { TaskStreamLifecycle } from "./tasks/stream.js";
 // whatever the conversation's size. What follows has no limit here: the server
 // ends its own reading, and the live connection judges the link.
 const DEFAULT_BOOTSTRAP_TIMEOUT_MS = 8_000;
+
 const TASK_DETAIL_SESSION_PHASE = Object.freeze({
   INACTIVE: "inactive",
   WAITING_BOOTSTRAP: "waiting-bootstrap",
@@ -375,6 +376,7 @@ export class TaskDetailSession {
   ) {
     this.closeBootstrap();
     this.settleAttempt({ ok: false, stale: true });
+
     let resolveAttempt: Attempt["resolve"] = () => {};
     const promise = new Promise<TaskDetailOutcome>((resolve) => {
       resolveAttempt = resolve;
@@ -502,6 +504,7 @@ export class TaskDetailSession {
     if (this.onTaskSync(message) === false) {
       return;
     }
+
     if (Array.isArray(message.error?.allowedActions)) {
       this.transition(EVENT.SOURCE_ERROR);
       bootstrap.pendingEvents = [];
@@ -513,6 +516,7 @@ export class TaskDetailSession {
       });
       return;
     }
+
     if (!message.detail?.task) {
       if (initial) {
         this.transition(EVENT.ACCEPT_LOADING_BOOTSTRAP);
@@ -529,6 +533,7 @@ export class TaskDetailSession {
     this.transition(
       initial ? EVENT.ACCEPT_READABLE_BOOTSTRAP : EVENT.ACCEPT_READABLE_SYNC,
     );
+
     const pendingEvents = bootstrap.pendingEvents;
     const pendingState = bootstrap.pendingState;
     bootstrap.pendingEvents = [];
@@ -539,6 +544,7 @@ export class TaskDetailSession {
     if (pendingState) {
       this.onTaskState(pendingState);
     }
+
     readyBootstrap(bootstrap);
     this.settleAttempt({
       ok: true,
@@ -629,6 +635,7 @@ export class TaskDetailSession {
     if (!this.isCurrentFallback(attempt)) {
       return;
     }
+
     const absence = taskAbsence(error);
     if (absence) {
       this.transport.subjectGone(absence);

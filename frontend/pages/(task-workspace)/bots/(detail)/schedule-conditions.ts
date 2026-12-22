@@ -26,14 +26,17 @@ export function conditions(
   const locale = displayLocale();
   const number = new Intl.NumberFormat(locale, { useGrouping: false });
   const list = new Intl.ListFormat(locale, { type: "unit", style: "short" });
+
   const weekday = new Intl.DateTimeFormat(locale, {
     weekday: "short",
     timeZone: "UTC",
   });
   const day = (d: ScheduleWeekday) =>
     weekday.format(Date.UTC(2024, 0, 1 + days.indexOf(d)));
+
   const ordinal = (n: number) =>
     n < 0 ? message(copy.fromEnd, { n: number.format(-n) }) : number.format(n);
+
   const rows: Condition[] = [];
   const add = (key: keyof typeof copy, value: string) =>
     rows.push([message(copy[key]), value]);
@@ -48,6 +51,7 @@ export function conditions(
   }
 
   if (!compact) add("start", fullTime(`${startLocal}:00Z`, "UTC"));
+
   if (!r) add("frequency", message(copy.once));
   else {
     const {
@@ -60,6 +64,7 @@ export function conditions(
       months = [],
       setPositions = [],
     } = r;
+
     const duration = new Intl.NumberFormat(locale, {
       style: "unit",
       unit: units[frequency],
@@ -91,6 +96,7 @@ export function conditions(
       hours.every((h, i) => h === hours[0] + i) &&
       minutes.length === 0 &&
       !setPositions.length;
+
     if (!range && !(lastWorkday && interval === 1)) add("frequency", every);
     if (months.length) {
       const month = new Intl.DateTimeFormat(locale, {
@@ -128,6 +134,7 @@ export function conditions(
       const values = r[field];
       if (values?.length) add(field, list.format(values.map(ordinal)));
     }
+
     const digits = new Intl.NumberFormat(locale, {
       useGrouping: false,
       minimumIntegerDigits: 2,
@@ -149,6 +156,7 @@ export function conditions(
       if (minutes.length)
         add("minutes", list.format(minutes.map(number.format)));
     }
+
     if (setPositions.length && !lastWorkday && !lastSingle)
       add("positions", list.format(setPositions.map(ordinal)));
     if (r.count) add("count", number.format(r.count));
@@ -158,6 +166,7 @@ export function conditions(
         fullTime(r.until, timeZone, new Date(r.until).getUTCSeconds() !== 0),
       );
   }
+
   const zone = canonical(timeZone);
   if (!compact || !zone || zone !== canonical(localZone)) add("zone", timeZone);
   if (nextRunAt)

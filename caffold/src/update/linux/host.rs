@@ -134,6 +134,7 @@ async fn unpack_checked(
     if download(&client, url, &file).await? != expected {
         return Err(format!("The checksum of {archive} does not match."));
     }
+
     let unpacked = staging.join("unpacked");
     fs::create_dir(&unpacked).map_err(|error| error.to_string())?;
     succeed(
@@ -150,6 +151,7 @@ async fn unpack_checked(
         .await?,
     )
     .map_err(|error| format!("{archive} could not be unpacked: {error}"))?;
+
     if let Some(missing) = ARCHIVE_FILES
         .iter()
         .find(|name| !unpacked.join(name).is_file())

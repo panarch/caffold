@@ -19,9 +19,11 @@ function drawingViewer() {
       generation: 4,
       renderState: "pdf",
       shown: { forget() {} },
+
       release() {
         pdfViewer.release.call(this);
       },
+
       open(generation, file) {
         opened.push({ generation, file });
       },

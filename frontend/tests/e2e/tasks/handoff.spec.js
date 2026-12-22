@@ -42,6 +42,7 @@ for (const managed of [true, false]) {
     });
     const source = task("handoff-source", "Review the remaining implementation");
     const target = task("handoff-target", "Continue the implementation");
+
     const detail = (task, access, provider = "claude") => ({
       provider, taskId: task.taskId, task, workspaceAccess: access,
       syncState: "ready", revision: 1, eventRevision: 1,
@@ -51,6 +52,7 @@ for (const managed of [true, false]) {
     const writable = { mode: "readWrite", ...(managed ? { ownerTaskId: source.id } : {}) };
     const sourceDetail = detail(source, writable);
     const targetDetail = detail(target, { mode: "readWrite", ...(managed ? { ownerTaskId: target.id } : {}) }, "codex");
+
     const prompt = "Read the source history with read_task_history. Summarize the situation, then wait for the user's next request. Do not modify files or run tests.";
     let created = false;
     const creations = [];
@@ -68,6 +70,7 @@ for (const managed of [true, false]) {
       submissions.push({ url: route.request().url(), body: route.request().postDataJSON() });
       await route.fulfill({ json: { taskId: target.id, turnId: "preparation", userItemId: "handoff-prompt", steered: false } });
     });
+
     await page.goto(`/tasks/${source.id}`);
     await emitTaskDetailBootstrap(page, sourceDetail);
     await expect(page.getByRole("textbox", { name: "Follow-up prompt" })).toBeEnabled();
@@ -75,6 +78,7 @@ for (const managed of [true, false]) {
     await details.click();
     await expect(page.locator('[data-task-info-action="handoff"]')).toHaveCount(0);
     await page.keyboard.press("Escape");
+
     const composer = page.locator(".task-follow-up-form");
     const draft = composer.getByRole("textbox", { name: "Follow-up prompt" });
     await draft.fill("Keep this draft until I send it");
@@ -92,17 +96,20 @@ for (const managed of [true, false]) {
       "Antigravity",
       "GitHub Copilot",
     ]);
+
     await menu.getByRole("button", { name: "Antigravity", exact: true }).click();
     await expect(menu.getByRole("button", { name: "Continue with Antigravity", exact: true })).toBeVisible();
     await expect(menu.locator('[data-turn-options-action="select-model"]')).toHaveCount(0);
     expect(await menu.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
     if (managed) await captureReviewScreenshot(page, info, "handoff-model-picker");
+
     await menu.getByRole("button", { name: "Codex", exact: true }).click();
     const continueButton = menu.getByRole("button", { name: "Continue with Codex", exact: true });
     await expect(continueButton.locator("svg")).toBeVisible();
     await expect(modelButton).toHaveText(modelLabel);
     await expect(permission).toHaveAttribute("title", permissionLabel);
     await expect(draft).toHaveValue("Keep this draft until I send it");
+
     await continueButton.scrollIntoViewIfNeeded();
     await continueButton.focus();
     await page.keyboard.press("f");
@@ -117,6 +124,7 @@ for (const managed of [true, false]) {
     const badge = await hint.boundingBox();
     expect(badge.x).toBeGreaterThan(icon.x + icon.width);
     if (managed) await captureReviewScreenshot(page, info, "handoff-action-hint");
+
     const code = await hint.getAttribute("data-action-hint-code");
     await page.keyboard.type(code.toLowerCase());
     const dialog = formDialog(page, { name: "Continue with another agent", exact: true });
@@ -126,6 +134,7 @@ for (const managed of [true, false]) {
     const start = dialog.getByRole("button", { name: "Continue with selected agent", exact: true });
     await expect(start).toBeEnabled();
     await expect(dialog.locator(".task-model-button")).toContainText("5.6 Sol");
+
     const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
     const restingBorder = await start.evaluate(element => getComputedStyle(element).borderTopColor);
     await start.focus();
@@ -140,6 +149,7 @@ for (const managed of [true, false]) {
       await page.mouse.move(0, 0);
     }
     expect(await formDialogWindow(dialog).evaluate(element => getComputedStyle(element).boxShadow)).not.toBe("none");
+
     const geometry = await formDialogWindow(dialog).evaluate(element => {
       const rect = element.getBoundingClientRect();
       const path = element.getRootNode().host.querySelector(".path");
@@ -160,11 +170,13 @@ for (const managed of [true, false]) {
     expect(geometry.pathOverflow).toBeLessThanOrEqual(1);
     expect(geometry.footerBottom).toBeLessThanOrEqual(geometry.bottom);
     await captureReviewScreenshot(page, info, managed ? "handoff-managed-dialog" : "handoff-directory-dialog");
+
     await page.keyboard.press("Escape");
     await expect(dialog).not.toBeVisible();
     await expect(modelButton).toBeFocused();
     await expect(draft).toHaveValue("Keep this draft until I send it");
     await expect(modelButton).toHaveText(modelLabel);
+
     await modelButton.click();
     await menu.getByRole("button", { name: "Codex", exact: true }).click();
     await continueButton.click();
@@ -177,6 +189,7 @@ for (const managed of [true, false]) {
     expect(submissions[0].url).toContain("/handoff-target/prompts");
     expect(submissions[0].body.prompt).toBe(prompt);
     expect(submissions.some(({ url }) => url.includes("handoff-source/prompts"))).toBe(false);
+
     await page.goto(`/tasks/${source.id}`);
     await emitTaskDetailBootstrap(page, sourceDetail);
     if (managed) {
@@ -225,6 +238,7 @@ test("leaving Conversation for Review closes Handoff and keeps the source draft"
   });
   await expect(page.locator("caffold-task-review")).toBeVisible();
   await expect(dialog).toBeHidden();
+
   await page.getByRole("button", { name: "Conversation", exact: true }).click();
   await expect(draft).toHaveValue("Keep the source draft");
   await expect(dialog).toBeHidden();
@@ -284,6 +298,7 @@ for (const unavailable of [true, false]) {
     };
     await page.route(/\/api\/tasks(?:\?|$)/, route => route.fulfill({ json: activeTaskProjection([source]) }));
     await page.route(/\/api\/tasks\/locked-handoff(?:\?|$)/, route => route.fulfill({ json: detail }));
+
     await page.goto(`/tasks/${source.id}`);
     await emitTaskDetailBootstrap(page, detail);
     await expect(page.locator(".task-follow-up-form").getByRole("button", { name: /^Choose model/ })).toBeDisabled();
@@ -319,6 +334,7 @@ test("holds the model picker while Archive is pending and offers handoff again a
     await pending.promise;
     await route.fulfill({ status: 409, json: { error: "Archive could not finish." } });
   });
+
   try {
     await page.goto(`/tasks/${task.id}`);
     await emitTaskDetailBootstrap(page, detail);
@@ -328,11 +344,13 @@ test("holds the model picker while Archive is pending and offers handoff again a
     await trigger.click();
     await expect(picker.getByRole("button", { name: "Claude", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
+
     await page.getByRole("button", { name: /^Task details/ }).click();
     await page.locator('[data-task-info-action="archive"]').click();
     await expect.poll(() => requested).toBe(true);
     await expect(trigger).toBeDisabled();
     await expect(trigger).toHaveAttribute("title", "Unavailable while the Task is archiving.");
+
     pending.resolve();
     await expect(trigger).toBeEnabled();
     await trigger.click();

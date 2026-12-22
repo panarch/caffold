@@ -87,6 +87,7 @@ export async function readVideoFacts(url: string, signal: AbortSignal) {
     signal,
   });
   void response.body?.cancel();
+
   let size: string | null = null;
   if (response.status === 206) {
     size =
@@ -99,6 +100,7 @@ export async function readVideoFacts(url: string, signal: AbortSignal) {
   if (size === null || !/^\d+$/.test(size)) {
     throw new Error(`Video request failed with HTTP ${response.status}`);
   }
+
   const version =
     /^(?:W\/)?"([^"]*)"$/.exec(response.headers.get("ETag") ?? "")?.[1] || null;
   const address = new URL(url, window.location.origin);

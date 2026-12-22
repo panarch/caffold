@@ -63,6 +63,7 @@ test("fits local Markdown images between the headings and keeps ordinary file li
     fixture.events = fixture.events.filter((event) => event.id !== "event_11_duplicate");
     fixture.updateTask({ cwdPath: "src/nested" });
     await page.goto(`/tasks/${fixture.taskId}`);
+
     const markdown = page.locator(".task-assistant-message caffold-markdown");
     const wide = markdown.locator('img[alt="Desktop"]');
     await expect(wide).toBeVisible();
@@ -78,6 +79,7 @@ test("fits local Markdown images between the headings and keeps ordinary file li
     await expect(markdown.getByRole("link", { name: "Desktop file" })).toHaveAttribute("href", /review\?.*file=.*wide\.svg$/);
     await expect(markdown.getByRole("link", { name: "Phone file" })).toHaveAttribute("href", /review\?.*file=\.\.%2Fpreview-image\.svg$/);
     await captureReviewScreenshot(page, testInfo, "conversation-local-images");
+
     await markdown.getByRole("link", { name: "Desktop file" }).click();
     await expect(page).toHaveURL(reviewRoute(fixture.taskId, links[0].taskRelativePath));
     await page.goBack();
@@ -141,6 +143,7 @@ test("reads conversation pictures only through the workspace image routes and de
     });
     await fixture.seedCompletedTask();
     fixture.updateTask({ worktree: null, cwdPath: "src" });
+
     await page.route(/\/api\/task-image\?/, (route) => {
       const path = new URL(route.request().url()).searchParams.get("path");
       return path === "/tmp/planner-layout.png" ? route.fallback() : route.continue();
@@ -160,6 +163,7 @@ test("reads conversation pictures only through the workspace image routes and de
         responses.set(url.searchParams.get("path"), response.ok());
       }
     });
+
     await page.goto(`/tasks/${fixture.taskId}`);
     const markdown = page.locator(".task-assistant-message caffold-markdown");
     await expect(markdown.getByRole("button", { name: "Preview Relative" })).toBeVisible();
@@ -207,6 +211,7 @@ test("keeps mixed-direction Markdown list markers inside the conversation", { ta
   const fixture = await installTaskLoopFixture(page, { completedAssistantResponse: source });
   await fixture.seedCompletedTask();
   await page.goto(`/tasks/${fixture.taskId}`);
+
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   const markdown = page.locator(".task-assistant-message caffold-markdown");
   const numbered = markdown.locator("ol");
@@ -243,6 +248,7 @@ test("places each Markdown quote border on its reading start", { tag: ["@all-vie
   const fixture = await installTaskLoopFixture(page, { completedAssistantResponse: source });
   await fixture.seedCompletedTask();
   await page.goto(`/tasks/${fixture.taskId}`);
+
   const markdown = page.locator(".task-assistant-message caffold-markdown");
   const arabic = markdown.locator("blockquote").filter({ hasText: "أحيانًا تكشف نافذة" });
   await expect(arabic).toHaveCSS("border-right-width", "3px");
@@ -279,6 +285,7 @@ test("keeps folded work before the final answer after a late unbound permission 
     },
     { ...terminal, position: { anchorMs: answer.position.anchorMs + 2, index: 0 } },
   ];
+
   await page.goto(`/tasks/${scenario.taskId}`);
   const conversation = page.locator("caffold-conversation");
   const work = conversation.locator(".task-turn-work");
@@ -350,6 +357,7 @@ test("opens resolved Markdown file links through Task Review with native link se
     "[Server health](/api/health)",
     "[Browser view](/tasks/thread_local_file_links/browser)",
   ].join("\n\n");
+
   await installTaskReviewFixture(page);
   const resolverRequests = [];
   page.on("request", (request) => {
@@ -382,6 +390,7 @@ test("opens resolved Markdown file links through Task Review with native link se
       }),
     });
   });
+
   await scenario.seedCompletedTask();
   await page.goto(`/tasks/${scenario.taskId}`);
   const browserLink = page.getByRole("link", { name: "Browser view" }).first();
@@ -837,6 +846,7 @@ test("owns final Markdown links without guessing fragments or stale bindings", {
   }, markdownSource);
   await expect(markdown).toContainText("Written after the links.");
   await expect(hint.getByLabel(/Open External docs in a new tab$/)).toBeVisible();
+
   // Markdown drawn again from its start replaces its links, so the shown hint
   // is withdrawn.
   await markdown.evaluate((element, source) => {
@@ -1137,6 +1147,7 @@ test("names the work an agent did that Caffold draws no surface for", { tag: "@a
   const workSummary = tasksPage.locator(
     "caffold-work-details > details > summary",
   );
+
   await workSummary.scrollIntoViewIfNeeded();
   await page.mouse.move(0, 0);
   await workSummary.evaluate((element) => element.blur());
@@ -1296,6 +1307,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
   const { taskId } = scenario;
   await scenario.seedCompletedTask();
   await page.goto(`/tasks/${taskId}`);
+
   const tasksPage = page.locator("caffold-tasks-page");
   await expect(tasksPage.locator('.task-assistant-message')).toContainText(
     "The planner changes are ready to review.",
@@ -1322,6 +1334,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
       }),
     )
     .toBe(true);
+
   await tasksPage.evaluate(() => {
     const probe = document.createElement("caffold-markdown");
     probe.id = "unsafe-markdown-probe";
@@ -1332,6 +1345,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
   const unsafeProbe = page.locator("#unsafe-markdown-probe");
   await expect(unsafeProbe).toHaveAttribute("data-render-state", "markdown");
   await expect(unsafeProbe.locator("a")).toHaveCount(0);
+
   await expect(tasksPage.locator(".task-assistant-message")).toHaveCount(1);
   await expect(
     tasksPage.locator(
@@ -1359,6 +1373,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
     .toBe(true);
   await expect(tasksPage.locator(".task-work-details-item")).toHaveCount(6);
   await expect(tasksPage.locator(".task-work-details-item").first()).not.toBeVisible();
+
   const workDetails = tasksPage.locator("caffold-work-details > details");
   const workSummary = workDetails.locator(":scope > summary");
   await workSummary.scrollIntoViewIfNeeded();
@@ -1380,6 +1395,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
   await expect(tasksPage.locator('.task-work-details-item[data-event-type="plan"]')).toContainText(
     "Run focused tests",
   );
+
   const commandGroup = tasksPage.locator(
     ".task-work-details-run-group > caffold-run-group > details",
   );
@@ -1399,6 +1415,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
   await expect(completedCommandRow).toContainText("cargo test");
   await expect(completedCommandRow).toContainText("1s");
   await expect(completedCommandRow).not.toContainText("test result: ok");
+
   await completedCommandAction.click({ trial: true });
   const conversationScrollBeforeDialog = await tasksPage
     .locator(".task-conversation-scroll")
@@ -1434,6 +1451,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
   await expect(commandOutput).toContainText("1s");
   await expect(commandOutput).toContainText("Exit code");
   await expect(commandOutput).toContainText("test result: ok");
+
   const completedCommandOutput = commandOutput.locator(".task-command-dialog-output pre");
   await expect
     .poll(() =>
@@ -1467,6 +1485,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
     )
     .toEqual(conversationScrollBeforeDialog);
   await captureReviewScreenshot(page, testInfo, "tasks-command-output");
+
   await commandDialogClose.click();
   await expect(commandDialog).not.toHaveAttribute("open", "");
   await expect
@@ -1506,6 +1525,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
     await expect
       .poll(() => commandDialogBody.evaluate((element) => element.scrollTop))
       .toBeGreaterThan(0);
+
     await commandDialogClose.click();
     await completedCommandAction.click();
     await expect
@@ -1555,6 +1575,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
       ),
     )
     .toBe(true);
+
   const workItemOrder = await tasksPage.locator(".task-work-details-item").evaluateAll((items) =>
     items.map((item) => item.getAttribute("data-event-type")),
   );
@@ -1580,6 +1601,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
   );
   await stabilizeDynamicText(page);
   await captureReviewScreenshot(page, testInfo, "tasks-work-details");
+
   await tasksPage.locator("caffold-work-details > details > summary").click();
   await expect(
     tasksPage.locator("caffold-work-details > details"),
@@ -1590,6 +1612,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
   await expect(tasksPage).not.toContainText("assistant message");
   await expect(tasksPage).not.toContainText("user message");
   await expect(tasksPage).not.toContainText("turn started");
+
   const taskDetailsButton = tasksPage.getByRole("button", { name: /Task details/ });
   await expect(taskDetailsButton).toBeVisible();
   await expect(taskDetailsButton).toHaveAttribute("title", "Status: idle");
@@ -1608,6 +1631,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
   await expect(
     taskDetailsPopover.locator('[data-task-info-path="path"] .task-detail-path-value'),
   ).toHaveText(contextPath);
+
   if (testInfo.project.name !== "phone") {
     const metadataLayout = await taskDetailsPopover.evaluate((popover) => {
       const lineCount = (element) => {
@@ -1633,6 +1657,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
     expect(metadataLayout.threadLines).toBe(1);
     expect(metadataLayout.locationLines).toBe(1);
   }
+
   const [taskDetailsButtonBox, taskDetailsPopoverBox] = await Promise.all([
     taskDetailsButton.boundingBox(),
     taskDetailsPopover.boundingBox(),
@@ -1652,6 +1677,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
   expect(taskDetailsButtonBox.x + taskDetailsButtonBox.width / 2).toBeLessThanOrEqual(
     taskDetailsPopoverBox.x + taskDetailsPopoverBox.width + 1,
   );
+
   const detailActionGeometry = await tasksPage
     .locator(
       ".detail-layout-actions > caffold-task-detail-git > .task-git-button, .task-detail-info-button",
@@ -1706,6 +1732,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
     ).toBeLessThanOrEqual(0.5);
   }
   expect(new Set(detailActionGeometry.map(({ iconWidth }) => iconWidth)).size).toBe(1);
+
   // The header's parts sit in the Detail layout's root and in the roots of the
   // controls that draw them.
   const detailLayout = page.locator("caffold-detail-layout");
@@ -1795,6 +1822,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
       JSON.stringify(contextualControlGeometry.expandedTouchHits),
     ).toBe(true);
   }
+
   const workspaceHeaderMetrics = await tasksPage.evaluate((element, [
     [summary, heading, actions, title],
     actionControls,
@@ -1889,6 +1917,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
     expect(workspaceHeaderMetrics.sameRow).toBe(true);
     expect(workspaceHeaderMetrics.summaryHeight).toBeLessThanOrEqual(64);
   }
+
   if (testInfo.project.name === "foldable") {
     await page.setViewportSize({ width: 800, height: 1100 });
     const compactFoldableHeader = await page.evaluate(([summary, headingElement, actionsElement, close]) => {
@@ -1915,6 +1944,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
     expect(compactFoldableHeader.sameRow).toBe(true);
     expect(compactFoldableHeader.summaryHeight).toBeLessThanOrEqual(64);
   }
+
   await taskDetailsButton.click();
   await expect(taskDetailsPopover).toBeHidden();
   await stabilizeDynamicText(page);
@@ -2002,11 +2032,13 @@ test("keeps the same picture and request as a streamed paragraph grows", { tag: 
     const url = new URL(request.url());
     if (url.pathname === "/api/image") requests.push(url.searchParams.get("path"));
   });
+
   const start = "Growing answer ![First](../preview-image.svg) ![Missing](unavailable.png) and";
   await write(start);
   const image = markdown.getByRole("img", { name: "First" });
   await expect(image).toBeVisible();
   await expect(markdown).toContainText("[Image: Missing]");
+
   const drawn = await image.elementHandle();
   await markdown.locator("p").evaluate((paragraph) => {
     const text = paragraph.firstChild;
@@ -2036,6 +2068,7 @@ test("updates Markdown image labels and descriptions in place when the language 
   const button = markdown.getByRole("button");
   await expect(button).toHaveAccessibleName("Preview preview-image.svg");
   await expect(markdown).toContainText("[Image: Draft]");
+
   const original = await button.elementHandle();
   displayLocale = "ko";
   await page.evaluate(() => {
@@ -2067,10 +2100,12 @@ test("stops pending pictures while the conversation is hidden and resumes them o
     await expect(picture).toBeVisible();
     const source = await picture.getAttribute("src");
     await started.promise;
+
     const tasksPage = page.locator("caffold-tasks-page");
     await tasksPage.evaluate((tasks) => tasks.prepareRoute({ kind: "tasks", new: true }));
     await expect(picture).toBeHidden();
     await stopped;
+
     held.resolve();
     await page.route(pending, (route) => route.fulfill({
       contentType: "image/svg+xml",
@@ -2106,6 +2141,7 @@ test("releases a Markdown image when its Task leaves during a read", { tag: "@se
     await pending.promise;
     const picture = page.locator('.task-assistant-message img[alt="Held"]');
     const original = await picture.elementHandle();
+
     await page.locator("caffold-tasks-page").evaluate((tasks) => {
       tasks.prepareRoute({ kind: "tasks", taskId: "thread_after_held_image" });
     });
@@ -2160,6 +2196,7 @@ test("keeps the blocks an agent message has finished while the rest is still wri
       codeBlock: body.querySelector("caffold-code-block") === nodes.codeBlock,
     };
   })).toEqual({ paragraph: true, link: true, codeBlock: true });
+
   // What was drawn piece by piece is what the whole text draws at once, apart
   // from the pieces added text arrives in and the line breaks between blocks.
   expect(await markdown.evaluate(async (element, text) => {
@@ -2581,6 +2618,7 @@ test("keeps the reader in place when a tall Markdown image arrives in earlier hi
     await anchor.scrollIntoViewIfNeeded();
     await page.evaluate(() => document.fonts.ready);
     const top = () => anchor.evaluate((element) => element.getBoundingClientRect().top);
+
     const earlier = scenario.eventRecord("earlier", "assistant_message", "Answer", {
       text: "![Tall](tall.svg)",
     }, 0);
@@ -2589,6 +2627,7 @@ test("keeps the reader in place when a tall Markdown image arrives in earlier hi
     }), earlier);
     await requested.promise;
     const before = await top();
+
     hold.resolve();
     const tall = conversation.getByRole("img", { name: "Tall" });
     await expect(tall).toHaveJSProperty("height", 1400);
@@ -2617,16 +2656,20 @@ test("keeps the reader's newer position when prepended Markdown finishes", { tag
   try {
     await page.goto(`/tasks/${scenario.taskId}`);
     const transcript = page.locator("caffold-conversation");
+
     const row = (id) => transcript.locator(`.task-event[data-event-id="${id}"]`);
+
     const readRow = (anchor) => anchor.evaluate((element) => {
       const scroller = element.closest(".task-conversation-scroll");
       scroller.scrollTop += element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16;
       scroller.dispatchEvent(new Event("scroll"));
       return element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
     });
+
     const offset = (anchor) => anchor.evaluate((element) =>
       element.getBoundingClientRect().top - element.closest(".task-conversation-scroll").getBoundingClientRect().top,
     );
+
     const firstOffset = await readRow(row("read-6"));
     const older = scenario.eventRecord("older-answer", "assistant_message", "Assistant response", {
       text: Array.from({ length: 24 }, (_, index) => `Paragraph ${index}.`).join("\n\n"),
@@ -2680,6 +2723,7 @@ test("keeps a visible prompt still when an earlier answer grows and shrinks", { 
   const later = conversation.locator('[data-event-id="later"]');
   await expect(later).toBeInViewport();
   await page.evaluate(() => document.fonts.ready);
+
   const changeEarlier = (text) => later.evaluate((row, text) => {
     const owner = row.getRootNode().host;
     const scroll = owner.scroller();
@@ -2691,6 +2735,7 @@ test("keeps a visible prompt still when an earlier answer grows and shrinks", { 
     ] });
     return { movement: Math.abs(row.getBoundingClientRect().top - before), growth: scroll.scrollHeight - height, bottom: scroll.scrollTop };
   }, text);
+
   const longer = await changeEarlier(original.repeat(6));
   expect(longer.growth).toBeGreaterThan(500);
   expect(longer.movement).toBeLessThanOrEqual(1);
@@ -2712,6 +2757,7 @@ test("keeps an earlier message in place through consecutive live appends", { tag
   await expect(reading).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
   const subsequent = Array.from({ length: 24 }, (_, index) => prompt(16 + index));
+
   const movement = await reading.evaluate(async (row, events) => {
     const owner = row.getRootNode().host;
     // Scaled type and spacing give rows fractional CSS-pixel heights.
@@ -2786,6 +2832,7 @@ test("narrows its rows by the conversation column's width, not the window's", { 
     autoOpen: true,
   });
   await mockAgentModels(page);
+
   const taskId = "thread_narrow_rows";
   const doneTurnId = "turn_done";
   const activeTurnId = "turn_active";
@@ -2808,6 +2855,7 @@ test("narrows its rows by the conversation column's width, not the window's", { 
     recencyMs: now + 11_000,
     lastEventSummary: "Running the tests",
   };
+
   const event = (id, type, anchorMs, turnId, payload = {}) => ({
     id,
     taskId,
@@ -2816,6 +2864,7 @@ test("narrows its rows by the conversation column's width, not the window's", { 
     payload: { taskId, turnId, ...payload },
     position: { anchorMs, index: 0 },
   });
+
   const command = (id, anchorMs, turnId) =>
     event(id, "command_execution", anchorMs, turnId, {
       itemId: id,
@@ -2826,6 +2875,7 @@ test("narrows its rows by the conversation column's width, not the window's", { 
       durationMs: 1_250,
       output: "test result: ok",
     });
+
   // The finished turn folds its two commands into a group; the running
   // turn's command keeps its own row.
   const detail = {
@@ -2855,6 +2905,7 @@ test("narrows its rows by the conversation column's width, not the window's", { 
     eventsRange: { from: null, to: null },
     pendingApprovals: [],
   };
+
   await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
     route.fulfill({ json: activeTaskProjection([task]) }),
   );
@@ -2885,6 +2936,7 @@ test("narrows its rows by the conversation column's width, not the window's", { 
   await expect(rowMeta).toBeVisible();
   await expect(groupMeta).toBeVisible();
   await expect(working).toBeVisible();
+
   const rows = async () => ({
     column: await conversation
       .locator(".task-conversation-scroll")
@@ -2951,6 +3003,7 @@ test("stacks a prompt's pictures one under another at every column width", { tag
     .locator("caffold-conversation caffold-user-message caffold-message-attachments")
     .first();
   await expect(pictures.locator(".task-message-attachment")).toHaveCount(2);
+
   const layout = () => pictures.evaluate((host) => {
     const figures = [...host.shadowRoot.querySelectorAll(".task-message-attachment")]
       .map((figure) => figure.getBoundingClientRect());

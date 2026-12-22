@@ -21,6 +21,7 @@ const registry = installCustomElementUnitRegistry();
 const { NotesSelection } = await import("./layout/selection.js");
 await import("./layout.js");
 const workspace = registry.element("caffold-notes-workspace").prototype;
+
 const timers = new Map();
 let nextTimerId = 0;
 globalThis.window = {
@@ -29,10 +30,12 @@ globalThis.window = {
     timers.set(nextTimerId, { callback, delay });
     return nextTimerId;
   },
+
   clearTimeout(id) {
     timers.delete(id);
   },
 };
+
 after(() => {
   registry.restore();
   apiHook.deregister();
@@ -407,15 +410,18 @@ test("replacing the secondary cancels only its request; closing drops its late a
     return read.promise;
   } };
   const owner = readingOwner();
+
   workspace.prepareRoute.call(owner, { kind: "notes", noteId: "A", secondaryNoteId: "B" });
   workspace.prepareRoute.call(owner, { kind: "notes", noteId: "A", secondaryNoteId: "C" });
   assert.equal(reads.get("A").signal.aborted, false);
   assert.equal(reads.get("B").signal.aborted, true);
+
   reads.get("A").resolve({ id: "A", content: "A", location: [] });
   reads.get("B").resolve({ id: "B", content: "stale", location: [] });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(owner.noteState.note.id, "A");
   assert.equal(owner.secondaryState.state, "loading");
+
   workspace.prepareRoute.call(owner, { kind: "notes", noteId: "A" });
   assert.equal(reads.get("C").signal.aborted, true);
   reads.get("C").resolve({ id: "C", content: "late", location: [] });
@@ -430,9 +436,11 @@ test("leaving Notes invalidates both document reads and returning rereads the re
   workspace.prepareRoute.call(owner, { kind: "notes", noteId: "A", secondaryNoteId: "B" });
   const primary = owner.noteRead.controller;
   const secondary = owner.secondaryRead.controller;
+
   owner.deactivate();
   assert.equal(primary.signal.aborted, true);
   assert.equal(secondary.signal.aborted, true);
+
   workspace.activate.call(owner);
   assert.deepEqual(calls, ["note:A", "note:B", "level:", "note:A", "note:B"]);
   assert.equal(owner.selection.node, "paired");
@@ -446,6 +454,7 @@ test("a picker excludes the other pane and changes only its chosen document", ()
   owner.selection.transition("primary");
   const routes = [];
   owner.requestNote = (...ids) => routes.push(ids);
+
   workspace.handleNavigatorIntent.call(owner, { type: "open-note", noteId: "B" });
   workspace.handleNavigatorIntent.call(owner, { type: "open-note", noteId: "C" });
   workspace.handleNavigatorIntent.call(owner, { type: "close" });

@@ -82,6 +82,7 @@ export class CaffoldContentDialog extends CaffoldElement {
   private opener: HTMLElement | null = null;
   private replacement?: Animation;
   private leaving: { value: string | undefined; timer: number } | null = null;
+
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly dialog = new DrawnRef<HTMLDialogElement>(this);

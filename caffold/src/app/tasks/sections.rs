@@ -155,6 +155,7 @@ impl SectionDirectories {
     pub fn read(&self, id: &str) -> Result<SectionDirectory, ApiError> {
         let section = self.section(id)?;
         let directory = DirectoryObservation::read(&self.fs, &section.logical_path);
+
         let old_common = self.fs.root().join(&section.logical_path).join(".git");
         let records = self.records(&old_common)?;
         let reason = if records.iter().any(|record| {
@@ -170,6 +171,7 @@ impl SectionDirectories {
         } else {
             None
         };
+
         let mut browse_path = Path::new(&section.logical_path)
             .parent()
             .unwrap_or(Path::new(""))
@@ -186,6 +188,7 @@ impl SectionDirectories {
                 break;
             }
         }
+
         Ok(SectionDirectory {
             section_id: section.section_id,
             path: section.logical_path,
@@ -208,6 +211,7 @@ impl SectionDirectories {
         if section.logical_path == destination && expected != destination {
             return Ok(None);
         }
+
         if section.logical_path != expected
             || DirectoryObservation::read(&self.fs, expected).status != DirectoryStatus::Missing
         {
@@ -236,6 +240,7 @@ impl SectionDirectories {
                 "Another Section already uses the selected folder.",
             ));
         }
+
         let original = self.fs.root().join(expected);
         let old_common = original.join(".git");
         let (active, worktrees) = self
@@ -269,6 +274,7 @@ impl SectionDirectories {
             })
             .cloned()
             .collect::<Vec<_>>();
+
         let mut links = Vec::new();
         let mut active_threads = direct_tasks
             .iter()
@@ -312,6 +318,7 @@ impl SectionDirectories {
             }
             common_dir = Some(new_common);
         }
+
         active_threads.sort();
         Ok(Some(Reconnection {
             section,
@@ -419,6 +426,7 @@ impl SectionDirectories {
                     .cloned()
                     .collect::<Vec<_>>();
                 records.sort_by(|a, b| a.worktree_id.cmp(&b.worktree_id));
+
                 if !sections.iter().any(|section| section == &plan.section)
                     || sections.iter().any(|section| {
                         section.section_id != plan.section.section_id
@@ -431,6 +439,7 @@ impl SectionDirectories {
                         "Section changed during reconnection",
                     ));
                 }
+
                 if let Some(common) = &plan.common_dir {
                     for record in &plan.records {
                         tables.reconnect_managed_worktree(record, &common.to_string_lossy())?;
@@ -441,6 +450,7 @@ impl SectionDirectories {
                 tables.upsert_managed_section(&section)
             })
             .map_err(store_error)?;
+
         self.terminals.close_section(&plan.section.section_id);
         self.read(&plan.section.section_id)
     }
@@ -461,6 +471,7 @@ impl SectionDirectories {
                 "Select the moved original repository, with its existing .git directory.",
             ));
         }
+
         let common = common.canonicalize().map_err(io_error)?;
         self.fs.logical_path_for_absolute(&common)?;
         let repository = git::repository_for(target)
@@ -554,6 +565,7 @@ mod tests {
         store
             .transaction(|tables| tables.upsert_managed_section(&section))
             .unwrap();
+
         fs::create_dir(temp.path().join("moved")).unwrap();
         let plan = directories
             .prepare("section", "old", "moved")
@@ -574,6 +586,7 @@ mod tests {
             Err(ApiError::Conflict { .. })
         ));
         assert_eq!(directories.read("section").unwrap().path, "old");
+
         let plan = directories
             .prepare("section", "old", "moved")
             .unwrap()

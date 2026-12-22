@@ -218,6 +218,7 @@ impl TaskLifecycle {
         let task = &opened.task;
         let conversation_id = task.task_id.clone();
         let managed = opened.managed.clone();
+
         if let CreatePlacement::Handoff(source) = &placement
             && let Err(error) = self.release_handoff_source(source).await
         {
@@ -227,6 +228,7 @@ impl TaskLifecycle {
                 .await;
             return Err(error);
         }
+
         let owns_worktree =
             matches!(&placement, CreatePlacement::Handoff(source) if source.worktree.is_some());
         let placement_result = match placement {
@@ -271,6 +273,7 @@ impl TaskLifecycle {
         let bot_id = Uuid::now_v7().to_string();
         let directory = self.new_bot_directory(&bot_id)?;
         let cwd = directory.to_string_lossy().into_owned();
+
         let created = async {
             let agent = runtime.new_task_agent_by_name(provider, &cwd).await?;
             let task = self
@@ -291,6 +294,7 @@ impl TaskLifecycle {
             })
         }
         .await;
+
         if created.is_err()
             && let Err(error) = std::fs::remove_dir_all(&directory)
         {
@@ -317,6 +321,7 @@ impl TaskLifecycle {
         if matches!(task.run_by, RunBy::Codex) {
             task.codex_cwd = Some(cwd);
         }
+
         let store = self.store.clone();
         let row = task.clone();
         let result = tokio::task::spawn_blocking(move || {
@@ -335,6 +340,7 @@ impl TaskLifecycle {
                 .await;
             return Err(error);
         }
+
         self.register_conversation(agent, &opened).await;
         self.list_events.refresh_bots();
         Ok(opened.managed)
@@ -355,6 +361,7 @@ impl TaskLifecycle {
         // The agent agrees to the options first: a model it never had would
         // otherwise leave a conversation behind before anyone found out.
         let accepted = driver.accept_turn_options(&turn_options).await?;
+
         use crate::agent::role::ConversationRole;
         let role = match opening {
             Opening::Task(_) => ConversationRole::Task,
@@ -370,6 +377,7 @@ impl TaskLifecycle {
                 message: "The agent reused the source Task ID. Target initialization and cleanup were not attempted.".into(),
             });
         }
+
         let request = self.sessions.reserve_request(&conversation_id).await;
         let initial_name = match opening {
             Opening::Task(CreatePlacement::Section { title, .. }) => title.clone(),
@@ -387,6 +395,7 @@ impl TaskLifecycle {
         if matches!(opening, Opening::Bot) {
             started.conversation.cwd.clone_from(&cwd);
         }
+
         let same_directory = !matches!(opening, Opening::Task(CreatePlacement::Handoff(_)))
             || matches!(
                 (
@@ -404,6 +413,7 @@ impl TaskLifecycle {
                 message: "The target conversation did not open in the source directory.".into(),
             });
         }
+
         // The driver accepts the selection first. Creation can report a
         // concrete value for a setting left at the provider default.
         let settled = TurnOptions {
@@ -417,6 +427,7 @@ impl TaskLifecycle {
         };
         let effective_model = settled.model.clone();
         let effective_reasoning_effort = settled.effort.clone();
+
         let task = match self.record_from_conversation(&started.conversation) {
             Ok(task) => task,
             Err(error) => {
@@ -528,6 +539,7 @@ impl TaskLifecycle {
                 code: "task_workspace_read_only",
                 message,
             })?;
+
         let outcome = self
             .worktrees
             .isolate_current(
@@ -540,6 +552,7 @@ impl TaskLifecycle {
             )
             .await
             .map_err(worktree_api_error)?;
+
         // The Task now works in the new worktree; its terminal was started
         // where the Task used to be.
         if matches!(outcome, IsolateOutcome::Isolated { .. }) {
@@ -748,6 +761,7 @@ impl TaskLifecycle {
                         )?,
                     },
                 };
+
                 let before_task_id = tables
                     .active_managed_tasks()?
                     .into_iter()
@@ -760,6 +774,7 @@ impl TaskLifecycle {
                     })
                     .min()
                     .map(|(_, candidate_id)| candidate_id);
+
                 if let LocalPlacementMutation::ClaimInSection {
                     handoff: Some(source),
                     ..
@@ -778,6 +793,7 @@ impl TaskLifecycle {
                         tables.transfer_worktree_owner(worktree, &task_id, now_ms())?;
                     }
                 }
+
                 let managed = match mutation {
                     LocalPlacementMutation::Claim {
                         thread,
@@ -803,6 +819,7 @@ impl TaskLifecycle {
                 let Some(_) = managed else {
                     return Ok(None);
                 };
+
                 let active_section_ids = tables
                     .active_managed_tasks()?
                     .into_iter()
@@ -1131,6 +1148,7 @@ mod tests {
         std::fs::create_dir_all(&second_directory).unwrap();
         let first = task(&lifecycle, "thread-first", &first_directory);
         let second = task(&lifecycle, "thread-second", &second_directory);
+
         let first_placement = lifecycle
             .claim_at_top(
                 managed_task_from_task_record(

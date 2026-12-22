@@ -147,6 +147,7 @@ export class CaffoldTasksPage extends CaffoldElement {
   private pendingTaskCreation: PendingTaskCreation | null = null;
   private liveUpdates: WorkspaceLiveUpdates | null = null;
   private connectedTaskNavigator: CaffoldTaskNavigator | null = null;
+
   private readonly detailPane = new DrawnRef<HTMLDivElement>(this);
   private readonly taskStoreRecovery = new DrawnRef<CaffoldTaskStoreRecovery>(
     this,
@@ -157,6 +158,7 @@ export class CaffoldTasksPage extends CaffoldElement {
   private readonly imagePreviewDialog = new DrawnRef<CaffoldImagePreviewDialog>(
     this,
   );
+
   private readonly navigatorIntent = (
     event: CustomEvent<TaskNavigatorIntentDetail>,
   ) => {
@@ -180,6 +182,7 @@ export class CaffoldTasksPage extends CaffoldElement {
       this.requestNewTaskRoute();
     }
   };
+
   private readonly navigatorListState = (
     event: CustomEvent<TaskNavigatorListState>,
   ) => {
@@ -187,6 +190,7 @@ export class CaffoldTasksPage extends CaffoldElement {
     this.syncTaskListState(event.detail);
     this.publishTransportState();
   };
+
   private readonly navigatorTransportChange = (
     event: CustomEvent<TaskNavigatorTransportChangeDetail>,
   ) => {
@@ -214,6 +218,7 @@ export class CaffoldTasksPage extends CaffoldElement {
       start.accepted = Boolean(completion);
       start.completion = completion;
     });
+
     this.addEventListener("caffold:task-created", (event) => {
       event.stopPropagation();
       const handoff = event.detail;
@@ -222,10 +227,12 @@ export class CaffoldTasksPage extends CaffoldElement {
         handoff?.submission,
       );
     });
+
     this.addEventListener("caffold:task-pin-changed", (event) => {
       event.stopPropagation();
       event.detail.listed = this.taskNavigator()?.reloadTasks() ?? null;
     });
+
     // A terminal that ended under the keyboard hands focus to the pane that
     // Escape leaves an editor for.
     this.addEventListener(TERMINAL_PAGE_FOCUS_RELEASE_EVENT, (event) => {
@@ -234,6 +241,7 @@ export class CaffoldTasksPage extends CaffoldElement {
         preventScroll: true,
       });
     });
+
     this.addEventListener(TASK_IMAGE_PREVIEW_EVENT, (event) => {
       event.stopPropagation();
       this.imagePreviewDialog.value?.openImage(event.detail);
@@ -259,6 +267,7 @@ export class CaffoldTasksPage extends CaffoldElement {
     if (this.connectedTaskNavigator === navigator) {
       return;
     }
+
     const previous = this.connectedTaskNavigator;
     previous?.removeEventListener(
       "caffold:task-navigator-intent",
@@ -272,6 +281,7 @@ export class CaffoldTasksPage extends CaffoldElement {
       "caffold:task-navigator-transport-change",
       this.navigatorTransportChange,
     );
+
     this.connectedTaskNavigator = navigator ?? null;
     this.connectedTaskNavigator?.addEventListener(
       TASK_NAVIGATOR_INTENT_EVENT,
@@ -285,6 +295,7 @@ export class CaffoldTasksPage extends CaffoldElement {
       "caffold:task-navigator-transport-change",
       this.navigatorTransportChange,
     );
+
     this.syncTaskListState(this.connectedTaskNavigator?.listState());
     this.taskNew.value?.setTransportAvailable(
       Boolean(this.connectedTaskNavigator?.isTransportAvailable()),
@@ -354,6 +365,7 @@ export class CaffoldTasksPage extends CaffoldElement {
     if (initialActivation || !isCurrent()) {
       return { retry: false };
     }
+
     const listRecovery = this.taskNavigator()?.recoverForeground();
     const detailRecovery =
       isDetailCurrent() &&
@@ -361,6 +373,7 @@ export class CaffoldTasksPage extends CaffoldElement {
       !this.taskStoreOperationsBlocked()
         ? this.taskDetail()?.recoverForeground()
         : null;
+
     const pending = {
       list: Boolean(listRecovery),
       detail: Boolean(detailRecovery),
@@ -372,6 +385,7 @@ export class CaffoldTasksPage extends CaffoldElement {
         progress?.validatingTransports(pending);
       }
     };
+
     const [list, detail] = await Promise.allSettled([
       listRecovery?.finally(() => settled("list")),
       detailRecovery?.finally(() => settled("detail")),
@@ -390,6 +404,7 @@ export class CaffoldTasksPage extends CaffoldElement {
     this.taskNavigator()?.exitReorderMode({ restoreFocus: false });
     if (this.currentRoute.kind !== route.kind) this.taskNew.value?.deactivate();
     this.currentRoute = { ...route };
+
     const target = routeTarget(route);
     const domain = routeDomain(route);
     const nextView: TasksView =
@@ -410,6 +425,7 @@ export class CaffoldTasksPage extends CaffoldElement {
             : "conversation");
     const nextTaskId = `${route?.taskId ?? ""}`;
     const nextSectionId = `${route?.sectionId ?? ""}`;
+
     if (
       nextView !== this.view ||
       nextTaskId !== this.selectedTaskId ||
@@ -417,6 +433,7 @@ export class CaffoldTasksPage extends CaffoldElement {
     ) {
       this.imagePreviewDialog.value?.dismiss();
     }
+
     const preserveAdopted =
       nextTaskId &&
       this.adoptedTaskId === nextTaskId &&
@@ -433,6 +450,7 @@ export class CaffoldTasksPage extends CaffoldElement {
     this.selectedTaskId = nextTaskId;
     this.selectedSectionId = nextSectionId;
     this.taskNavigator()?.setSelectedSubject(this.selectedSubject());
+
     if (nextView !== "detail") {
       this.taskDetail()?.deactivate();
     }
@@ -460,6 +478,7 @@ export class CaffoldTasksPage extends CaffoldElement {
       this.taskNew.value?.deactivate();
       this.taskRecovery.value?.prepare(options.recovery ?? null);
     }
+
     this.syncSelectedManagedTask();
     this.draw();
     return { preserveLoadedTask };
@@ -469,6 +488,7 @@ export class CaffoldTasksPage extends CaffoldElement {
     const prepared = this.prepareRoute(route, options);
     const navigatorRequest = this.taskNavigator()?.activate();
     const target = routeTarget(route);
+
     if (target === "new") {
       this.taskNew.value?.prepare({
         cwd: route.cwd ?? "",
@@ -478,6 +498,7 @@ export class CaffoldTasksPage extends CaffoldElement {
       this.draw();
       return null;
     }
+
     if (target === "recovery" && route?.taskId) {
       this.taskNew.value?.deactivate();
       this.taskDetail()?.deactivate();
@@ -495,6 +516,7 @@ export class CaffoldTasksPage extends CaffoldElement {
       this.draw();
       return recovery;
     }
+
     if (route?.sectionId) {
       this.taskNew.value?.deactivate();
       const opening = this.currentRoute;
@@ -516,6 +538,7 @@ export class CaffoldTasksPage extends CaffoldElement {
         options.linkNavigation,
       );
     }
+
     if (route?.taskId) {
       this.taskNew.value?.deactivate();
       const recovery = this.taskNavigator()?.recoveryFor(route.taskId);
@@ -537,6 +560,7 @@ export class CaffoldTasksPage extends CaffoldElement {
       }
       return result;
     }
+
     this.taskNew.value?.prepare({
       defaultCwdPath: options.defaultCwdPath ?? "",
     });
@@ -561,6 +585,7 @@ export class CaffoldTasksPage extends CaffoldElement {
     ) {
       return null;
     }
+
     const pending: PendingTaskCreation = { submissionId, completion: null };
     this.pendingTaskCreation = pending;
     pending.completion = this.createAndAdoptTask(
@@ -586,6 +611,7 @@ export class CaffoldTasksPage extends CaffoldElement {
       this.taskStoreStatusSnapshot,
     );
     this.taskStoreRecovery.value?.setSnapshot(this.taskStoreStatusSnapshot);
+
     if (this.taskStoreRecoveryVisible()) {
       this.taskDetail()?.deactivate();
     } else if (wasTakenOver && this.view === "detail" && !this.hidden) {
@@ -701,6 +727,7 @@ export class CaffoldTasksPage extends CaffoldElement {
         this.dataset[name] = value;
       }
     }
+
     // The corner controls stand on the Detail header, which the terminal can
     // give up, and which a phone gives up to an open file's heading.
     const headerHidden =
@@ -829,12 +856,14 @@ export class CaffoldTasksPage extends CaffoldElement {
     if (!created || !taskId || !detail?.task) {
       return false;
     }
+
     this.adoptedTaskId = taskId;
     this.selectedTaskId = taskId;
     const adopted = this.taskDetail()?.adoptCreatedDetail(detail, submission);
     if (!adopted) {
       return false;
     }
+
     this.taskNavigator()?.placeCanonicalTaskAtTop(
       created.activeTask,
       created.activeTopPlacement,
@@ -917,6 +946,7 @@ export class CaffoldTasksPage extends CaffoldElement {
     this.reconcileSelectedTask(state);
     this.reconcileSelectedSection(state);
     this.syncSelectedManagedTask();
+
     const count = Number(state.count ?? 0);
     const nextState = state.loaded
       ? count > 0
@@ -1062,6 +1092,7 @@ export class CaffoldTasksPage extends CaffoldElement {
           : "inactive",
       },
     };
+
     const publicationKey = JSON.stringify(targets);
     if (publicationKey === this.lastPublishedTransportTargets) {
       return;

@@ -31,6 +31,7 @@ test("a small usable area shrinks both dimensions or waits for layout", () => {
   const map = project(board, canvas, { width: 110, height: 100 });
   assert.equal(map.width, 78);
   assert.equal(map.height, 98);
+
   assert.equal(project(board, canvas, { width: 0, height: 100 }), null);
   assert.equal(project(board, { width: 0, height: 0 }, canvas), null);
 });

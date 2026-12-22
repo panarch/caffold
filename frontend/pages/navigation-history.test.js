@@ -23,10 +23,12 @@ function walk(urls, { start = "/" } = {}) {
   const port = {
     get length() { return length; },
     firstRetainedDepth: 0,
+
     write(entry, next) {
       if (entry.action === PUSH) length++;
       record = next;
     },
+
     saveTabs() {},
   };
   history.arrive(parseRoute(start), null, "initial", port);
@@ -63,6 +65,7 @@ function browser(start = "/", initialRecord = null) {
     get index() { return index; },
     get length() { return entries.length; },
     firstRetainedDepth: 0,
+
     write(entry, record) {
       const written = { url: routeUrl(entry.route), record };
       if (entry.action === PUSH) {
@@ -73,9 +76,11 @@ function browser(start = "/", initialRecord = null) {
         entries[index] = written;
       }
     },
+
     go(distance) { index += distance; },
     saveTabs() {},
   };
+
   function arrive(cause = "traversal") {
     const { url, record } = entries[index];
     const destination = history.arrive(parseRoute(url), record, cause, port);
@@ -87,6 +92,7 @@ function browser(start = "/", initialRecord = null) {
     return routeUrl(current);
   }
   arrive("initial");
+
   function navigate({ entries, destination }) {
     if (history.apply(entries, port)) current = destination.route;
     else arrive();
@@ -102,10 +108,12 @@ function browser(start = "/", initialRecord = null) {
     get length() {
       return entries.length;
     },
+
     go(url, type = "open-route") {
       const route = parseRoute(url);
       navigate(history.plan({ type, route }));
     },
+
     follow(url) {
       const route = parseRoute(url);
       entries.splice(index + 1);
@@ -113,9 +121,11 @@ function browser(start = "/", initialRecord = null) {
       index += 1;
       arrive("navigation");
     },
+
     tab(name, fallback) {
       navigate(history.plan({ type: "select-tab", tab: name, route: parseRoute(fallback) }));
     },
+
     back() {
       if (index === 0) {
         return null;
@@ -123,6 +133,7 @@ function browser(start = "/", initialRecord = null) {
       index -= 1;
       return arrive();
     },
+
     forward() {
       if (index === entries.length - 1) {
         return null;
@@ -254,6 +265,7 @@ test("opens the last Settings page as one entry when choosing its tab", () => {
     "/tasks/thread/review?file=src%2Flib.rs",
   );
   assert.equal(history.tabRoutes().notes, "/notes/note-1");
+
   const toSettings = history.plan({ type: "select-tab", tab: "settings", route: parseRoute("/settings") }).entries;
   assert.deepEqual(toSettings.map((entry) => routeUrl(entry.route)), [
     "/settings/voice",
@@ -511,12 +523,14 @@ test("Tasks resumes linked Notes with their return path and independent Notes po
     tasks: { route: "/notes/next?beside=other", taskTrail: ["/tasks/one", "/notes/journal"] },
     notes: "/notes/draft", bots: null, settings: null,
   });
+
   visit.tab("notes", "/notes");
   assert.equal(visit.url, "/notes/draft");
   assert.equal(visit.selectedTab, "notes");
   visit.tab("tasks", "/");
   assert.equal(visit.url, "/notes/next?beside=other");
   assert.equal(visit.selectedTab, "tasks");
+
   assert.equal(visit.back(), "/notes/journal");
   assert.equal(visit.selectedTab, "tasks");
   assert.equal(visit.back(), "/tasks/one");
@@ -548,6 +562,7 @@ test("the same Note has separate owners and Back destinations", () => {
   assert.equal(visit.selectedTab, "notes");
   assert.equal(visit.back(), "/notes");
   assert.equal(visit.forward(), "/notes/same");
+
   visit.tab("tasks", "/");
   assert.equal(visit.url, "/notes/same");
   assert.equal(visit.selectedTab, "tasks");
@@ -595,6 +610,7 @@ test("restores a Task's linked Note only with a valid same-origin Task return pa
     tasks: { route: "/notes/log?beside=other", taskTrail: ["/tasks/one", "/notes/references"] },
     notes: "/notes/draft", bots: null, settings: null,
   });
+
   const invalid = new NavigationHistory();
   invalid.restoreTabRoutes({ tasks: { route: "/notes/log", taskTrail: ["https://elsewhere.test/tasks/one"] } });
   assert.equal(invalid.tabRoutes().tasks, null);
@@ -602,6 +618,7 @@ test("restores a Task's linked Note only with a valid same-origin Task return pa
   assert.equal(invalid.tabRoutes().tasks, null);
   invalid.restoreTabRoutes({ tasks: { route: "/notes/log", taskTrail: ["/tasks/one", "/settings"] } });
   assert.equal(invalid.tabRoutes().tasks, null);
+
   invalid.arrive(parseRoute("/notes/draft"), { beneath: "/tasks/one" }, "initial", { saveTabs() {} });
   assert.equal(invalid.selectedTab, "notes");
 });
@@ -615,15 +632,18 @@ test("a failed write only remembers the entries the browser accepted", () => {
   const port = {
     length: 1,
     firstRetainedDepth: 0,
+
     write(entry, record) {
       if (entry.action === PUSH) {
         throw new Error("write rejected");
       }
       accepted = record;
     },
+
     saveTabs() {},
     showAfterInterruptedWrite: (route) => displayed.push(routeUrl(route)),
   };
+
   assert.throws(() => history.apply(plan, port), /write rejected/);
   assert.deepEqual(displayed, ["/notes"]);
   assert.equal(history.ready, true);

@@ -14,14 +14,17 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
   await installExternalModuleDefaults(page);
   await page.route("http://caffold.test/**", serveComponent);
   await page.goto("http://caffold.test/");
+
   const locales = await page.evaluate(async () => {
     const { displayLanguages } = await import("/assets/localization.js");
     await import("/assets/pages/(task-workspace)/notes/components/info.js");
     await import("/assets/pages/(task-workspace)/components/navigation.js");
     await import("/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.js");
+
     const tabs = document.createElement("caffold-task-workspace-navigation");
     document.body.append(tabs);
     await tabs.updateComplete;
+
     const taskRow = document.createElement("caffold-active-task-row");
     taskRow.style.setProperty("--task-repository-indent", "0px");
     taskRow.style.fontSize = "var(--task-list-font-size)";
@@ -37,6 +40,7 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
       taskOperations: { blocked: false }, selectedTaskId: "",
       reorderMode: false, reorderable: false, pending: false,
     });
+
     const info = document.createElement("caffold-notes-info");
     info.note = {
       id: "example", name: "Example", content: "# Example", location: [],
@@ -48,6 +52,7 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
     info.shadowRoot.querySelector("button").click();
     return Object.keys(displayLanguages);
   });
+
   const navigationLabels = () => page.locator("[data-workspace-mode]").evaluateAll((tabs) =>
     tabs.map((button) => {
       const label = button.lastElementChild;
@@ -62,6 +67,7 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
       };
     }),
   );
+
   for (const locale of locales) {
     await page.evaluate(async (language) => {
       const { applyDisplayLocale } = await import("/assets/localization.js");
@@ -69,6 +75,7 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
       await new Promise(requestAnimationFrame);
       await document.fonts.ready;
     }, locale);
+
     if (locale !== "ja" && !locale.startsWith("zh-")) {
       const wrapping = await page.evaluate(() => {
         const paragraph = document.createElement("p");
@@ -95,9 +102,11 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
       assert.deepEqual(wrapping.lines.slice(0, 3), [1, 1, 1], locale);
       assert.ok(wrapping.wordOnNextLine && wrapping.lines[3] > 1 && wrapping.fits, JSON.stringify({ locale, wrapping }));
     }
+
     for (const result of await navigationLabels()) {
       assert.ok(result.lines === 1 && result.fits, JSON.stringify({ locale, ...result }));
     }
+
     const elapsed = await page.locator("time.task-row-time").evaluate((time) => {
       const range = document.createRange();
       range.selectNodeContents(time);
@@ -111,6 +120,7 @@ test("translated Note details, workspace tabs and Task ages fit at the narrow vi
     });
     assert.ok(elapsed.lines === 1 && elapsed.fits,
       JSON.stringify({ locale, viewport: page.viewportSize(), ...elapsed }));
+
     for (const action of ["copy-path", "copy-markdown"]) {
       const row = page.locator(`.notes-info-${action}-button`);
       await assertCopyRowFits(row, { locale, action, viewport: page.viewportSize() });
@@ -158,6 +168,7 @@ test("Japanese and Chinese text wrap at normal break points without stranding pu
   const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
   await page.route("http://caffold.test/**", serveComponent);
   await page.goto("http://caffold.test/");
+
   const samples = [
     { language: "ja", text: "日本語、表示言語を選びます。" },
     { language: "zh-Hans", text: "简体字，选择显示语言。" },
@@ -266,6 +277,7 @@ async function assertCopyRowFits(row, context) {
     const rtl = getComputedStyle(button).direction === "rtl";
     return { panel: bounds(popover), icon: bounds(icon), label: bounds(label), description: bounds(description), rtl };
   });
+
   const { panel, icon, label, description, rtl } = measurements;
   const details = JSON.stringify({ ...context, ...measurements });
   assert.ok(label.width > 0 && description.width > 0, details);

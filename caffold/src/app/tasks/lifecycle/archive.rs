@@ -41,6 +41,7 @@ impl TaskLifecycle {
                 None
             }
         };
+
         let task = match &driver {
             Some(driver) => match driver.describe(&managed.task_id).await {
                 Ok(described) => {
@@ -175,6 +176,7 @@ impl TaskLifecycle {
                 });
             }
         }
+
         let placement = match self.restore_active_task(&task).await {
             Ok(Some(placement)) => placement,
             Ok(None) => {
@@ -188,6 +190,7 @@ impl TaskLifecycle {
                 return Err(error);
             }
         };
+
         let isolated = match &worktree {
             RestoreOutcome::NotManaged => false,
             RestoreOutcome::Restored(record) | RestoreOutcome::AlreadyReady(record) => {

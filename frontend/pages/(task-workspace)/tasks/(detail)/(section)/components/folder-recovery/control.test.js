@@ -22,11 +22,13 @@ function editing() {
 test("only an explicitly chosen candidate can submit, and a failure preserves it", () => {
   let state = editing();
   assert.equal(reduceRecovery(state, { type: "submit" }), state);
+
   state = reduceRecovery(state, { type: "choose", path: "moved" });
   state = reduceRecovery(state, { type: "submit" });
   assert.equal(state.phase, "submitting");
   assert.equal(reduceRecovery(state, { type: "submit" }), state);
   assert.equal(reduceRecovery(state, { type: "choose", path: "other" }), state);
+
   state = reduceRecovery(state, {
     type: "failed",
     generation: state.generation,
@@ -41,6 +43,7 @@ test("deactivation rejects both old check and old mutation completions", () => {
   let state = reduceRecovery(editing(), { type: "choose", path: "moved" });
   state = reduceRecovery(state, { type: "submit" });
   const generation = state.generation;
+
   state = reduceRecovery(state, { type: "deactivate" });
   for (const event of [
     { type: "checked", generation, directory },
@@ -51,6 +54,7 @@ test("deactivation rejects both old check and old mutation completions", () => {
   ]) {
     assert.equal(reduceRecovery(state, event), state);
   }
+
   const current = reduceRecovery(state, { type: "activate" });
   assert.equal(
     reduceRecovery(current, { type: "checked", generation, directory }),
@@ -61,12 +65,14 @@ test("deactivation rejects both old check and old mutation completions", () => {
 test("success requests a canonical check and an unavailable observation cannot submit", () => {
   let state = reduceRecovery(editing(), { type: "choose", path: "moved" });
   state = reduceRecovery(state, { type: "submit" });
+
   state = reduceRecovery(state, {
     type: "reconnected",
     generation: state.generation,
     directory
   });
   assert.equal(state.phase, "checking");
+
   state = reduceRecovery(state, {
     type: "checked",
     generation: state.generation,
@@ -76,6 +82,7 @@ test("success requests a canonical check and an unavailable observation cannot s
     }
   });
   assert.equal(reduceRecovery(state, { type: "submit" }), state);
+
   const checking = reduceRecovery(state, { type: "recheck" });
   assert.equal(reduceRecovery(checking, { type: "recheck" }), checking);
 });
@@ -90,6 +97,7 @@ test("a failed check remains retryable and a restored original cannot submit", (
   assert.equal(state.phase, "editing");
   assert.equal(state.directory, null);
   assert.equal(state.error, "Offline");
+
   state = reduceRecovery(state, { type: "recheck" });
   state = reduceRecovery(state, {
     type: "checked",

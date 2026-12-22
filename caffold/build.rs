@@ -19,6 +19,7 @@ fn main() {
             return;
         }
     }
+
     let frontend = out_dir.join("frontend");
     if let Err(problem) = compile_frontend(&frontend) {
         for line in problem.lines() {
@@ -43,6 +44,7 @@ fn main() {
         commit
     };
     let build_id = format!("{commit_label}.{build_number}");
+
     let version = env::var("CARGO_PKG_VERSION").expect("Cargo package version must be set");
     let module = format!(
         "export const BUILD_INFO = Object.freeze({{\n  id: {build_id:?},\n  label: {build_id:?},\n  version: {version:?},\n  commit: {commit_label:?},\n  number: {build_number},\n}});\n"
@@ -83,6 +85,7 @@ fn compile_frontend(output: &Path) -> Result<(), String> {
         fs::remove_dir_all(output)
             .map_err(|error| format!("{} could not be cleared: {error}", output.display()))?;
     }
+
     let compilers = ["tsconfig.json", "tsconfig.worker.json"].map(|project| {
         let child = Command::new("node")
             .arg("../frontend/node_modules/typescript/bin/tsc")
@@ -94,6 +97,7 @@ fn compile_frontend(output: &Path) -> Result<(), String> {
             .spawn();
         (project, child)
     });
+
     let mut problems = Vec::new();
     for (project, child) in compilers {
         let compiled = child

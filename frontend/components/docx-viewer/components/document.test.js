@@ -19,9 +19,11 @@ function drawingViewer() {
       isConnected: true,
       generation: 4,
       renderState: "docx",
+
       release() {
         docxDocument.release.call(this);
       },
+
       open(generation, file) {
         opened.push({ generation, file });
       },
@@ -125,6 +127,7 @@ test("measures each page once, before any zoom applies, and zooms it at once", (
   docxDocument.measurePages.call(owner);
 
   assert.equal(element.style.zoom, "0.5");
+
   Object.defineProperty(element, "offsetWidth", {
     get: () => assert.fail("a zoomed page must not be measured again"),
   });

@@ -117,6 +117,7 @@ impl Recovery {
             }
             _ => state.detach(),
         }
+
         let lease = Uuid::new_v4().to_string();
         let fence = state.produced;
         let delivered = state.acknowledged;
@@ -133,6 +134,7 @@ impl Recovery {
             fence_offered: false,
             fence_written: false,
         };
+
         info.attached = true;
         Ok(RecoverySnapshot {
             session: info,
@@ -174,6 +176,7 @@ impl Recovery {
         if checkpoint.state.len() > self.limits.checkpoint_bytes {
             return Err(invalid("checkpoint exceeds its byte limit"));
         }
+
         loop {
             let notified = self.changed.notified();
             tokio::pin!(notified);
@@ -200,6 +203,7 @@ impl Recovery {
                 }
                 return Err(invalid("checkpoint acknowledges output not delivered"));
             }
+
             if finish_replay {
                 match &state.node {
                     Node::Replaying {
@@ -220,6 +224,7 @@ impl Recovery {
                     _ => return Err(invalid("apply the exact replay fence before going live")),
                 }
             }
+
             if input.is_some() && !matches!(state.node, Node::Live(_)) {
                 return Err(wrong_state("finish replay before sending input"));
             }
@@ -230,6 +235,7 @@ impl Recovery {
                 })?),
                 None => None,
             };
+
             state.acknowledged = checkpoint.through;
             state.checkpoint = checkpoint.state;
             while state
@@ -315,6 +321,7 @@ impl Recovery {
                 .produced
                 .checked_add(1)
                 .ok_or_else(|| wrong_state("output sequence exhausted"))?;
+
             // Another producer can append while this one waits for space, so
             // the sequence and envelope are assigned at the acceptance lock.
             if encoded
@@ -333,6 +340,7 @@ impl Recovery {
                 }
                 encoded = Some((next, Arc::new(bytes)));
             }
+
             let (_, bytes) = encoded.as_ref().expect("encoded above");
             if state.bytes + bytes.len() <= self.limits.journal_bytes {
                 let (seq, encoded) = encoded.take().expect("encoded above");
@@ -361,6 +369,7 @@ impl Recovery {
                 if held.lease != lease {
                     return;
                 }
+
                 let lane = held.lane.clone();
                 let next = held.delivered.checked_add(1);
                 let limit = match &state.node {
@@ -398,6 +407,7 @@ impl Recovery {
                 notified.await;
                 continue;
             };
+
             let encoded = match &delivery {
                 Delivery::Entry { encoded, .. } | Delivery::Fence(encoded) => Arc::clone(encoded),
             };
@@ -419,6 +429,7 @@ impl Recovery {
                 }
                 return;
             }
+
             let mut state = self.state.lock().await;
             if state
                 .node
@@ -557,6 +568,7 @@ mod tests {
             rx.try_recv().is_err(),
             "nothing precedes the snapshot reply"
         );
+
         assert!(matches!(
             recovery
                 .commit(
@@ -568,6 +580,7 @@ mod tests {
                 .await,
             Err(SessionError::RecoveryState(_))
         ));
+
         recovery.start(&snapshot.lease).await;
         assert_eq!(read(&mut rx).await.seq, Some(1));
         assert_eq!(read(&mut rx).await.t, EventKind::ReplayFence);
@@ -576,12 +589,14 @@ mod tests {
             .await
             .unwrap();
         assert!(matches!(recovery.state.lock().await.node, Node::Live(_)));
+
         recovery.append(frame("live output")).await.unwrap();
         assert_eq!(read(&mut rx).await.seq, Some(2));
         recovery
             .commit(1, checkpoint(&snapshot, 2, "applied"), false, None)
             .await
             .unwrap();
+
         recovery.detach_lane(&tx).await;
         assert!(!recovery.attached().await);
         let next = recovery
@@ -590,6 +605,7 @@ mod tests {
             .unwrap();
         assert_eq!((next.acknowledged, next.fence), (2, 2));
         assert_eq!(next.checkpoint, "applied");
+
         recovery.close().await;
         assert!(matches!(recovery.state.lock().await.node, Node::Closed));
         assert!(
@@ -646,6 +662,7 @@ mod tests {
             .commit(3, checkpoint(&third_snapshot, 3, "restored"), true, None)
             .await
             .unwrap();
+
         // Old cleanup is fenced just like old acknowledgements.
         recovery.detach_lane(&first).await;
         assert!(recovery.attached().await);
@@ -667,6 +684,7 @@ mod tests {
             },
         )
         .unwrap();
+
         let (tx, mut rx) = mpsc::channel(1);
         assert!(matches!(
             recovery
@@ -678,6 +696,7 @@ mod tests {
             .attach(1, tx, recovery.incarnation(), info())
             .await
             .unwrap();
+
         recovery
             .append(frame("later than the fence"))
             .await
@@ -707,6 +726,7 @@ mod tests {
             Err(SessionError::InvalidCheckpoint(_))
         ));
         assert_eq!(recovery.state.lock().await.checkpoint, "");
+
         recovery.start(&snapshot.lease).await;
         assert_eq!(read(&mut rx).await.t, EventKind::ReplayFence);
         recovery
@@ -714,6 +734,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(read(&mut rx).await.seq, Some(1));
+
         recovery
             .commit(1, checkpoint(&snapshot, 1, "once"), false, None)
             .await
@@ -748,6 +769,7 @@ mod tests {
             },
         )
         .unwrap();
+
         recovery.append(frame(&"a".repeat(500))).await.unwrap();
         let pending = recovery.append(frame(&"b".repeat(500)));
         tokio::pin!(pending);
@@ -757,6 +779,7 @@ mod tests {
                 .is_pending()
         );
         assert_eq!(recovery.state.lock().await.produced, 1);
+
         let (tx, mut rx) = mpsc::channel(1);
         let snapshot = recovery
             .attach(1, tx, recovery.incarnation(), info())
@@ -771,6 +794,7 @@ mod tests {
         pending.await.unwrap();
         assert_eq!(recovery.state.lock().await.produced, 2);
         assert!(recovery.state.lock().await.bytes <= 1024);
+
         assert!(matches!(
             recovery.append(frame(&"x".repeat(1024))).await,
             Err(SessionError::RecoveryState(_))
@@ -792,6 +816,7 @@ mod tests {
             .commit(1, checkpoint(&snapshot, 0, "idle"), true, None)
             .await
             .unwrap();
+
         let (stdin, mut input) = mpsc::channel(1);
         stdin.try_send(b"occupied\n".to_vec()).unwrap();
         assert!(matches!(
@@ -807,6 +832,7 @@ mod tests {
         ));
         assert_eq!(recovery.state.lock().await.checkpoint, "idle");
         assert_eq!(input.recv().await.unwrap(), b"occupied\n");
+
         recovery
             .commit(
                 1,
@@ -818,6 +844,7 @@ mod tests {
             .unwrap();
         assert_eq!(input.recv().await.unwrap(), b"prompt\n");
         assert_eq!(recovery.state.lock().await.checkpoint, "pending");
+
         drop(input);
         assert!(matches!(
             recovery
@@ -868,6 +895,7 @@ mod tests {
             .attach(1, first.clone(), recovery.incarnation(), info())
             .await
             .unwrap();
+
         assert!(matches!(
             recovery
                 .attach(2, mpsc::channel(1).0, recovery.incarnation(), info())
@@ -880,11 +908,13 @@ mod tests {
                 .await,
             Err(SessionError::InvalidCheckpoint(_))
         ));
+
         recovery.start("stale start").await;
         assert!(first_rx.try_recv().is_err());
         recovery.start(&snapshot.lease).await;
         recovery.start(&snapshot.lease).await;
         assert_eq!(read(&mut first_rx).await.t, EventKind::ReplayFence);
+
         recovery
             .commit(1, checkpoint(&snapshot, 0, "live"), true, None)
             .await
@@ -895,6 +925,7 @@ mod tests {
                 .await,
             Err(SessionError::InvalidCheckpoint(_))
         ));
+
         recovery.detach_lane(&first).await;
         recovery.start(&snapshot.lease).await;
         assert!(!recovery.attached().await);
@@ -908,6 +939,7 @@ mod tests {
             .attach(1, lane, recovery.incarnation(), info())
             .await
             .unwrap();
+
         recovery
             .diagnostic(Event::Stderr {
                 session: "s".to_string(),
@@ -915,6 +947,7 @@ mod tests {
             })
             .await;
         assert!(rx.try_recv().is_err());
+
         recovery.start(&snapshot.lease).await;
         assert_eq!(read(&mut rx).await.t, EventKind::ReplayFence);
         recovery
@@ -945,6 +978,7 @@ mod tests {
             },
         )
         .unwrap();
+
         let (first, rx) = mpsc::channel(1);
         let snapshot = recovery
             .attach(1, first, recovery.incarnation(), info())
@@ -957,6 +991,7 @@ mod tests {
             .await
             .unwrap();
         assert_ne!(replacement.lease, snapshot.lease);
+
         recovery.append(frame(&"a".repeat(500))).await.unwrap();
         let pending = recovery.append(frame(&"b".repeat(500)));
         tokio::pin!(pending);
@@ -965,6 +1000,7 @@ mod tests {
                 .await
                 .is_pending()
         );
+
         recovery.start(&replacement.lease).await;
         assert_eq!(read(&mut rx).await.t, EventKind::ReplayFence);
         // Closing is the accepted loss boundary, even with unacknowledged
@@ -983,12 +1019,14 @@ mod tests {
             .attach(1, lane, recovery.incarnation(), info())
             .await
             .unwrap();
+
         recovery.start(&snapshot.lease).await;
         let Outbound::Buffered { written, .. } = events.recv().await.unwrap() else {
             panic!("journal delivery")
         };
         // The socket writer failed and dropped its completion sender.
         drop(written);
+
         loop {
             let notified = recovery.changed.notified();
             tokio::pin!(notified);

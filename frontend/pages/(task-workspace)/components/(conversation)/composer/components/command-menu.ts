@@ -140,6 +140,7 @@ export class CaffoldCommandMenu extends CaffoldElement {
     }
     const { matching, open, highlighted } = this.view();
     this.togglePopover(open);
+
     const command = open ? matching[highlighted] : undefined;
     const text = command
       ? message(copy.highlightedCommand, {
@@ -157,6 +158,7 @@ export class CaffoldCommandMenu extends CaffoldElement {
         }),
       );
     }
+
     if (command) {
       this.shadowRoot
         ?.querySelectorAll(".task-command-option")

@@ -191,10 +191,12 @@ async function installStream(page, initial) {
     get connections() {
       return connections;
     },
+
     publish(next) {
       message = next;
       viewer.send(JSON.stringify(next));
     },
+
     close() {
       viewer.close();
     },
@@ -314,6 +316,7 @@ test(
       view.getByRole("heading", { name: "브라우저 보기" }),
     ).toBeVisible();
     await expect(view.locator(".address")).toHaveCount(0);
+
     stream.close();
     await expect(view.locator("img")).toHaveCount(0);
     await expect(view.getByRole("button")).toHaveCount(1);
@@ -477,6 +480,7 @@ test(
 
     await expect(open).toHaveAttribute("data-unseen", "");
     expect(marks).toEqual([]);
+
     await open.click();
     await expect(page.locator(".floating-conversation-header")).toBeFocused();
     await expect.poll(() => marks).toEqual(["PUT"]);
@@ -792,6 +796,7 @@ test(
     const next = "https://portal.example.test:8443";
     stream.publish({ ...frame, origin: next });
     await expect(text).toHaveText(next);
+
     await setPageDisplayLocale(page, "en");
     await expect(address).toHaveAccessibleName("site address");
     await expect(view.locator(".heading h2")).toHaveText("Browser view");
@@ -1593,6 +1598,7 @@ test(
     const address = view.locator(".address");
     const text = address.locator(".origin");
     await expect(text).toHaveText(origin);
+
     const bounds = await address.boundingBox();
     stream.publish({ ...frame, origin: shownOrigin });
     await expect(text).toHaveText(shownOrigin);

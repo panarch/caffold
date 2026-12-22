@@ -166,6 +166,7 @@ async fn open_terminal(
     let subject = Subject::from_request(request.task, request.section)?;
     let size = TerminalSize::from_request(request.cols, request.rows)?;
     let cwd = state.fs.absolute_directory_path(&request.cwd)?;
+
     let _mutation = match &subject {
         Subject::Task(id) => Some(state.sessions.reserve_mutation(id).await),
         Subject::Section(_) => None,
@@ -187,6 +188,7 @@ async fn open_terminal(
             message,
         })?;
     }
+
     state
         .registry
         .open(subject, &cwd, size)
@@ -253,6 +255,7 @@ async fn relay(
         Attach::Elsewhere => return finish(socket, ServerMessage::Elsewhere).await,
         Attach::Absent => return finish(socket, ServerMessage::Absent).await,
     };
+
     // Input read from the socket but not yet taken by the PTY.
     let mut typed = Vec::new();
     loop {
@@ -547,6 +550,7 @@ mod tests {
                 "{body}"
             );
         }
+
         for query in [
             "task=t&mode=take&tab=tab-1&cols=0&rows=24",
             "task=t&mode=take&tab=&cols=80&rows=24",
@@ -710,6 +714,7 @@ mod tests {
             drop(release);
             panic!("the server stopped answering while a terminal was held up");
         }
+
         assert_eq!(
             server
                 .post(&open_body(json!({ "task": "thread-2" })), Some(&origin))
@@ -725,6 +730,7 @@ mod tests {
             .await
             .unwrap();
         expect_attached(&mut other).await;
+
         TaskTerminals {
             registry: server.registry.clone(),
         }

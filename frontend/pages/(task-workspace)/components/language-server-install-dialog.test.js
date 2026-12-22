@@ -49,12 +49,14 @@ test("asks the agent to name the Task, then install and check each server", (t) 
       "Do not change anything unrelated to this install.",
     ].join("\n"),
   );
+
   const both = languageServerInstallPrompt([RUST, TYPESCRIPT]);
   assert.match(both, /Name this Task exactly "Install language servers"\./);
   assert.match(
     both,
     /   - typescript-language-server\n     Install: `npm install --global typescript-language-server typescript`\n     Check: `typescript-language-server --version`/,
   );
+
   applyDisplayLocale("ko");
   t.after(() => applyDisplayLocale("en"));
   assert.equal(languageServerInstallPrompt([RUST]), rust);
@@ -84,7 +86,9 @@ function dialogHost({ accept = true, completion = Promise.resolve({}) } = {}) {
       },
     },
     dialog: { value: { close: (value) => closes.push(value) } },
+
     updateSetup() {},
+
     dispatchEvent(event) {
       events.push(event);
       if (accept) {
@@ -141,6 +145,7 @@ test("ignores a start whose dialog was opened again meanwhile", async () => {
     finish = resolve;
   });
   const { host, closes } = dialogHost({ completion });
+
   const started = dialog.startInstall.call(host);
   host.createRequestId += 1;
   finish({});

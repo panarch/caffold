@@ -24,6 +24,7 @@ const VISIBLE = Object.freeze({
     effectiveType: "4g",
   }),
 });
+
 function connectedState() {
   return transitionForegroundRecovery(
     createForegroundRecoveryState({ observation: VISIBLE }),

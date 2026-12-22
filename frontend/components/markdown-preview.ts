@@ -94,6 +94,7 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
   private renderToken: symbol | null = null;
   private actionHintLinks: LinkRecord[] = [];
   private scrollSurfaceRecords: ScrollSurfaceRecord[] = [];
+
   private readonly imageLoader = new MarkdownImageLoader();
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly body = new DrawnRef<HTMLElement>(this);
@@ -143,6 +144,7 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
                 role="status"
               >${message(copy.renderingMarkdown)}</span>`
             : nothing;
+
     return html`<slot></slot><article
       ${drawn(this.body)}
       ${this.surfaces.surface({
@@ -264,6 +266,7 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
     if (!actionId || !body || this.renderState !== "markdown") {
       return emptyActionHintScope();
     }
+
     const tableScrollRoots: Element[] = [];
     const targets = this.actionHintLinks.flatMap(
       ({ binding, control, ordinal }) => {
@@ -276,6 +279,7 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
         ) {
           return [];
         }
+
         const tableScrollRoot = control.closest(
           ".markdown-preview-table-scroll",
         );
@@ -299,6 +303,7 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
         ];
       },
     );
+
     return {
       blocked: false,
       targets,
@@ -352,9 +357,11 @@ export class CaffoldMarkdownPreview extends CaffoldElement {
       if (!this.acceptRender(renderToken)) {
         return;
       }
+
       this.renderedContent = content;
       this.renderState = "markdown";
       this.performUpdate();
+
       const body = this.body.value;
       this.actionHintLinks = body ? collectActionHintLinks(body) : [];
       this.scrollSurfaceRecords = body ? collectScrollSurfaceRecords(body) : [];
@@ -425,6 +432,7 @@ async function markdownContent(
   });
   // Only the document form returns metadata alongside the HTML bytes.
   const wordsHtml = Array.isArray(result) ? result[1] : result;
+
   const template = document.createElement("template");
   template.innerHTML = new TextDecoder().decode(wordsHtml);
   sanitizeChildren(template.content, images);

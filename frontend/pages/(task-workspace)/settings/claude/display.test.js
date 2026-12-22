@@ -85,6 +85,7 @@ test("an update that installed nothing keeps Claude's line and says whether sess
       said: "Claude Code 2.1.353 is installed.\nThe Claude runtime restarted so open sessions use Claude Code 2.1.353.",
     },
   ];
+
   for (const { restarted, message, said } of cases) {
     assert.equal(
       updateOutcomeMessage({

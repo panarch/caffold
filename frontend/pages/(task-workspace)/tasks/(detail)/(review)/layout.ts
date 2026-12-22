@@ -176,6 +176,7 @@ export class CaffoldTaskReview extends CaffoldElement {
   private languageServersTimer: ReturnType<typeof setTimeout> | null = null;
   private placesReading: AbortController | null = null;
   private codeNameAsking: AbortController | null = null;
+
   private readonly navigatorPane = new DrawnRef<HTMLElement>(this);
   private readonly viewerPane = new DrawnRef<HTMLElement>(this);
   // Changes and Files stand at the end of each list's heading.
@@ -429,6 +430,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     if (!this.active || this.hidden || !subjectId || !this.contextKey) {
       return emptyActionHintScope();
     }
+
     const scopeId = `review:${encodeURIComponent(subjectId)}`;
     const navigatorPane: Element | null = this.navigatorPane.value ?? null;
     const viewerPane: Element | null = this.viewerPane.value ?? null;
@@ -442,6 +444,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     const viewerClipRoots = [this, viewerPane].filter(
       (root): root is Element => root !== null,
     );
+
     const find = this.route.find;
     const navigatorAxis =
       navigatorActive && !find
@@ -491,6 +494,7 @@ export class CaffoldTaskReview extends CaffoldElement {
                 },
                 clipRoots: navigatorClipRoots,
               });
+
     // The file's representations stand in its header even before a file is
     // chosen.
     const viewerScope = viewerActive
@@ -512,6 +516,7 @@ export class CaffoldTaskReview extends CaffoldElement {
       actionId: ACTION_HINT_ACTION.CONTROL_SEPARATOR_FOCUS,
       clipRoots: [this],
     });
+
     return mergeActionHintScopes(
       navigatorAxis,
       navigatorScope,
@@ -525,6 +530,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     if (!this.active || this.hidden || !subjectId || !this.contextKey) {
       return emptyScrollSurfaceScope();
     }
+
     const scopeId = `review:${encodeURIComponent(subjectId)}`;
     const navigatorPane: Element | null = this.navigatorPane.value ?? null;
     const viewerPane: Element | null = this.viewerPane.value ?? null;
@@ -534,6 +540,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     const viewerClipRoots = [this, viewerPane].filter(
       (root): root is Element => root !== null,
     );
+
     const find = this.route.find;
     const navigatorScope = !(
       this.split.listShown() && hasScrollLayoutBox(navigatorPane)
@@ -562,6 +569,7 @@ export class CaffoldTaskReview extends CaffoldElement {
                 label: translate(copy.workingTreeChanges),
                 clipRoots: navigatorClipRoots,
               });
+
     const viewerScope =
       this.split.detailShown() &&
       hasScrollLayoutBox(viewerPane) &&
@@ -622,6 +630,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     const nextRoute = normalizeForTask(requestedRoute, task);
     const nextRouteKey = reviewRouteKey(nextRoute);
     const addressDiffers = reviewRouteKey(requestedRoute) !== nextRouteKey;
+
     const routeChanged = Boolean(
       this.previousRouteKey && this.previousRouteKey !== nextRouteKey,
     );
@@ -643,10 +652,12 @@ export class CaffoldTaskReview extends CaffoldElement {
         linkNavigation &&
         linkNavigation !== this.linkedFileNavigation,
     );
+
     if (fileSelectionChanged || revealLinkedFile) {
       if (this.linkedFileNavigation) this.fileNavigator.cancelRequestedReveal();
       this.linkedFileNavigation = revealLinkedFile ? linkNavigation : undefined;
     }
+
     if (this.active && !contextChanged && !routeChanged && !revealLinkedFile) {
       // Detail hands the context over on every Task update; keep its newest
       // branch and HEAD for later requests without restarting any load.
@@ -657,6 +668,7 @@ export class CaffoldTaskReview extends CaffoldElement {
       }
       return false;
     }
+
     if (contextChanged) {
       this.resetContext();
       this.contextKey = contextKey;
@@ -724,10 +736,12 @@ export class CaffoldTaskReview extends CaffoldElement {
     event.stopPropagation();
     const changes = event.currentTarget as ReviewChangesElement;
     const { ok, hadData, wasOutdated, background = false } = event.detail;
+
     this.patchErrorState();
     this.patchListName();
     this.patchAdjacentFiles();
     this.patchFileChanges();
+
     if (!ok) {
       this.followRereadInViewer(changes);
       return;
@@ -826,6 +840,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     if (!this.active || !this.task) {
       return;
     }
+
     this.patchControls();
     this.patchLayout();
     this.syncSelection();
@@ -835,6 +850,7 @@ export class CaffoldTaskReview extends CaffoldElement {
       revealLinkedFile: options.revealLinkedFile,
     });
     this.subscribeWatch(taskRootPath(this.task));
+
     if (this.task.worktree) {
       const working = this.workingTreeChanges.snapshot();
       if (
@@ -861,6 +877,7 @@ export class CaffoldTaskReview extends CaffoldElement {
         }
       }
     }
+
     const reload = Boolean(
       options.contextChanged || options.routeChanged || options.reactivated,
     );
@@ -868,6 +885,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     if (reload || options.findClosed) {
       this.restoreNavigatorScroll();
     }
+
     if (
       options.contextChanged ||
       options.reactivated ||
@@ -1038,6 +1056,7 @@ export class CaffoldTaskReview extends CaffoldElement {
         choices: navigatorChoices,
       });
     }
+
     // With no file selected, the chosen representation stays on offer.
     const offered = (viewer: ReviewViewer) =>
       this.route.path
@@ -1063,6 +1082,7 @@ export class CaffoldTaskReview extends CaffoldElement {
       selected: this.route.viewer,
       choices: viewerChoices,
     });
+
     this.patchErrorState();
   }
 
@@ -1100,6 +1120,7 @@ export class CaffoldTaskReview extends CaffoldElement {
         ? this.shownChanges.changedPathsInOrder()
         : [];
     const index = order.indexOf(logicalPath);
+
     const describe = (path: string | undefined): AdjacentFile | null => {
       if (!path) {
         return null;
@@ -1242,6 +1263,7 @@ export class CaffoldTaskReview extends CaffoldElement {
           ),
           revision: change.revision,
         });
+
         if (!this.task?.worktree) {
           return;
         }
@@ -1253,6 +1275,7 @@ export class CaffoldTaskReview extends CaffoldElement {
             (change.gitStatusChanged &&
               watchChangeAffectsPath(change, this.logicalSelectedPath())),
         );
+
         // Working Tree compares with HEAD, so a moved ref changes it too.
         if (change.gitStatusChanged || change.gitRefsChanged) {
           void this.readChanges(this.workingTreeChanges, {
@@ -1287,6 +1310,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     if (!this.active || !this.task) {
       return;
     }
+
     const path = taskRootPath(this.task);
     this.stopLanguageServers();
     const read = this.languageServersRead;
@@ -1298,6 +1322,7 @@ export class CaffoldTaskReview extends CaffoldElement {
       this.languageServersKnown = false;
       this.syncCodeNames();
     }
+
     let repository: LanguageServerRepository | null = null;
     try {
       repository = await (lookAgain
@@ -1306,6 +1331,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     } catch {
       repository = null;
     }
+
     if (read !== this.languageServersRead) {
       return;
     }
@@ -1314,6 +1340,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     this.languageServersKnown = true;
     this.syncCodeNames();
     this.syncPlaces();
+
     if (languageServersGettingReady(repository)) {
       this.languageServersTimer = setTimeout(() => {
         void this.readLanguageServers();
@@ -1379,6 +1406,7 @@ export class CaffoldTaskReview extends CaffoldElement {
       this.placesRead = null;
       return;
     }
+
     const name = read?.key === key ? read.name : "";
     const path = joinLogicalPath(taskRootPath(this.task), find.path);
     if (
@@ -1417,6 +1445,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     } catch (error) {
       next = { key, name, status: "failed", message: errorMessage(error) };
     }
+
     if (this.placesReading !== reading) {
       return;
     }
@@ -1436,6 +1465,7 @@ export class CaffoldTaskReview extends CaffoldElement {
     if (!route.path || !path) {
       return;
     }
+
     this.codeNameAsking?.abort();
     const asking = new AbortController();
     this.codeNameAsking = asking;
@@ -1457,6 +1487,7 @@ export class CaffoldTaskReview extends CaffoldElement {
       }
       return;
     }
+
     if (
       this.codeNameAsking !== asking ||
       reviewRouteKey(route) !== reviewRouteKey(this.route)
@@ -1464,6 +1495,7 @@ export class CaffoldTaskReview extends CaffoldElement {
       return;
     }
     this.codeNameAsking = null;
+
     const [first] = places;
     if (!first) {
       this.selectedFile.showCodeNameMessage(position, () =>
@@ -1486,6 +1518,7 @@ export class CaffoldTaskReview extends CaffoldElement {
       }
       return;
     }
+
     const find: ReviewFind = {
       kind: action === "definition" ? "definitions" : "references",
       path: route.path,

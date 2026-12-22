@@ -257,6 +257,7 @@ mod tests {
                 "https://github.com/panarch/caffold.git",
             ],
         );
+
         std::fs::write(repo_path.join("local.txt"), "dirty checkout\n").unwrap();
         std::fs::write(repo_path.join("untracked.txt"), "untracked\n").unwrap();
         let checkout_head = git_output(&repo_path, &["rev-parse", "HEAD"]);

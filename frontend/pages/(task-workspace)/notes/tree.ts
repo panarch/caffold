@@ -41,6 +41,7 @@ export function notesTreeNodes(
       ...(note.id === disabledNoteId ? { disabled: true } : {}),
     })),
   ];
+
   const directoryChildren = (
     directory: NoteDirectorySummary,
   ): FileTreeChildren => {
@@ -59,6 +60,7 @@ export function notesTreeNodes(
     }
     return unloadedFileTreeChildren();
   };
+
   const top = levels.get("")?.listing;
   return top ? nodesIn(top) : [];
 }

@@ -61,6 +61,7 @@ export interface FontSettingsSnapshot {
 type Request = () => Promise<unknown>;
 
 const DOWNLOAD_POLL_INTERVAL_MS = 1_000;
+
 const PHASES = Object.freeze({
   INACTIVE: "inactive",
   LOADING: "loading",
@@ -94,6 +95,7 @@ export class FontSettingsLifecycle {
   private readonly onChange: (snapshot: FontSettingsSnapshot) => void;
   private readonly schedule: (callback: () => void, delay: number) => number;
   private readonly cancel: (timer: number) => void;
+
   private active = false;
   private operation = 0;
   private pollTimer: number | null = null;
@@ -207,6 +209,7 @@ export class FontSettingsLifecycle {
     this.failure = null;
     this.rejected = [];
     this.publish();
+
     for (const file of files) {
       try {
         const response = (await this.requests.upload(file)) as {
@@ -238,6 +241,7 @@ export class FontSettingsLifecycle {
       }
       this.publish();
     }
+
     this.uploading = false;
     this.settle();
     return this.rejected.length === 0 && !this.failure?.message;

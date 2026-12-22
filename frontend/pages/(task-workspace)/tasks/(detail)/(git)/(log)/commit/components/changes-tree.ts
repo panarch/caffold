@@ -58,6 +58,7 @@ export class CaffoldCommitChangesTree extends CaffoldElement {
 
   private readonly treeElement = new DrawnRef<CaffoldFileTree>(this);
   private readonly hints = new ActionHints(this);
+
   selectedPath = "";
   private fileKeyByPath = new Map<string, string>();
 
@@ -81,6 +82,7 @@ export class CaffoldCommitChangesTree extends CaffoldElement {
       ? countMessage(files.length, copy.oneFile, copy.fileCount)
       : "";
     const stats = payload ? lineStats(payload) : null;
+
     return html`
       <section
         class=${panelClass}

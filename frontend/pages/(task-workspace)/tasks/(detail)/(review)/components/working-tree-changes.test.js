@@ -31,6 +31,7 @@ test("drops a Working Tree status read sent before the page came back", async (t
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
   });
+
   const clean = { repository: { rootPath: "/repo" }, files: [] };
   const changed = {
     repository: { rootPath: "/repo" },
@@ -95,6 +96,7 @@ test("reads each diff from the last commit, whichever way the file is staged", a
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
   });
+
   const owner = {
     rootPath: "/repo",
     base: workingTreeChanges.base,

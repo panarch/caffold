@@ -46,6 +46,7 @@ test("new consumers declare their own scope, retain local overrides and share on
       document.createElement("caffold-style-contract"),
     );
   }, modules);
+
   const hosts = page.locator("caffold-style-contract");
   const button = hosts.first().locator(".contract-actions > .contract-button");
   await expect(button).toHaveCSS("display", "grid");
@@ -72,6 +73,7 @@ test("new consumers declare their own scope, retain local overrides and share on
   });
   expect(focusedSurface).not.toBe("rgb(12, 34, 56)");
   await expect.poll(() => button.evaluate((element) => getComputedStyle(element, "::before").backgroundColor)).toBe("rgb(12, 34, 56)");
+
   await button.evaluate((element) => { element.disabled = true; });
   await expect(button).toHaveCSS("opacity", "0.35");
   expect(await page.evaluate(() => document.adoptedStyleSheets.length)).toBe(0);
@@ -100,6 +102,7 @@ test("a busy spin turns only its owner's busy element and stops for reduced moti
     other.innerHTML = `<button class="contract-button is-busy"><span class="contract-icon"></span></button>`;
     document.body.append(document.createElement("caffold-spin-contract"), other);
   }, modules);
+
   const busy = page.locator('caffold-spin-contract [data-contract="busy"] > .contract-icon');
   const idle = page.locator('caffold-spin-contract [data-contract="idle"] > .contract-icon');
   const otherOwner = page.locator("caffold-unregistered-spin .contract-icon");
@@ -142,6 +145,7 @@ test("a compact icon button draws its icon alone on a phone and its square again
     });
     document.body.append(document.createElement("caffold-phone-square-contract"));
   }, modules);
+
   const button = page.locator("caffold-phone-square-contract .contract-button");
   const square = () =>
     button.evaluate((element) => {
@@ -151,11 +155,13 @@ test("a compact icon button draws its icon alone on a phone and its square again
   const transparent = { border: "rgba(0, 0, 0, 0)", background: "rgba(0, 0, 0, 0)" };
 
   await expect.poll(square).toEqual(transparent);
+
   await button.focus();
   await page.keyboard.press("Shift");
   const focused = await square();
   expect(focused.border).not.toBe(transparent.border);
   expect(focused.background).not.toBe(transparent.background);
+
   await button.blur();
   await page.setViewportSize({ width: 600, height: 844 });
   const wide = await square();
@@ -177,6 +183,7 @@ test("pagination keeps its compact surface, disabled appearance and native activ
     });
     document.body.append(pagination);
   });
+
   const pagination = page.locator("caffold-pagination");
   const first = pagination.getByRole("button", { name: "First page" });
   const next = pagination.getByRole("button", { name: "Next page" });
@@ -184,6 +191,7 @@ test("pagination keeps its compact surface, disabled appearance and native activ
   await expect(first).toHaveCSS("opacity", "0.55");
   await expect(first).toHaveCSS("cursor", "default");
   await expect(next).toHaveCSS("margin-top", "0px");
+
   const metrics = await next.evaluate((element) => {
     const box = element.getBoundingClientRect();
     const root = getComputedStyle(document.documentElement);
@@ -200,6 +208,7 @@ test("pagination keeps its compact surface, disabled appearance and native activ
   expect(metrics.height).toBeCloseTo(Math.max(metrics.expectedVisual, metrics.floor), 1);
   expect(metrics.visual).toBeCloseTo(metrics.expectedVisual, 1);
   expect(metrics.border).toBe("1px");
+
   await next.focus();
   await next.press("Enter");
   await expect(pagination).toHaveAttribute("data-selected-page", "2");
@@ -263,26 +272,32 @@ test("a drawn ref keeps its element out of the document and lets go once it is n
       static properties = { shown: { attribute: false }, keys: { attribute: false } };
       panel = new DrawnRef(this);
       rows = new DrawnRefs(this);
+
       constructor() {
         super();
         this.shown = true;
         this.keys = ["a", "b"];
       }
+
       render() {
         return html`${this.shown ? html`<section ${drawn(this.panel)}></section>` : nothing}
           ${this.keys.map((key) => html`<p ${drawn(this.rows.of(key))}>${key}</p>`)}`;
       }
+
       draw() {
         this.performUpdate();
       }
     }
     customElements.define("caffold-drawn-ref-probe", DrawnRefProbe);
+
     const probe = document.createElement("caffold-drawn-ref-probe");
     probe.draw();
     const beforeAttach = [probe.panel.value?.localName, probe.rows.get("b")?.textContent];
+
     document.body.append(probe);
     probe.remove();
     const afterDetach = [probe.panel.value?.localName, probe.rows.get("a")?.textContent];
+
     document.body.append(probe);
     probe.shown = false;
     probe.keys = ["a"];
@@ -312,12 +327,14 @@ test("pagination offers its enabled page buttons as Action Hints from the page i
     pagination.setAttribute("total-pages", "3");
     pagination.setAttribute("has-next", "");
     document.body.append(pagination);
+
     const clip = document.body;
     const pull = () => pagination.actionHintScope({
       scopeId: "issues:page",
       actionId: "navigation.page",
       clipRoots: [clip],
     });
+
     const targets = async () => {
       await new Promise(requestAnimationFrame);
       return pull().targets.map((target) => ({
@@ -327,11 +344,13 @@ test("pagination offers its enabled page buttons as Action Hints from the page i
         clipped: target.clipRoots.includes(clip),
       }));
     };
+
     const firstPage = await targets();
     // A change inside any of the shadow roots revalidates.
     const buttons = [...pagination.shadowRoot.querySelectorAll("caffold-pagination-button")];
     const watchesEveryRoot = [pagination, ...buttons].every((owner) =>
       pull().mutationRoots.includes(owner.shadowRoot));
+
     pagination.setAttribute("has-previous", "");
     pagination.setAttribute("page", "2");
     const secondPage = await targets();
@@ -362,6 +381,7 @@ test("a select draws the native select its owner places in it as a field or as t
     const owner = new CSSStyleSheet();
     owner.replaceSync("caffold-select.owned > select { font-size: 14px; }");
     document.adoptedStyleSheets = [owner];
+
     const place = (text) => {
       const host = document.createElement("caffold-select");
       host.toggleAttribute("text", text);
@@ -370,8 +390,10 @@ test("a select draws the native select its owner places in it as a field or as t
       document.body.append(host);
       return host;
     };
+
     const hosts = { field: place(false), text: place(true) };
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
     const read = (host) => {
       const select = host.querySelector("select");
       const style = getComputedStyle(select);
@@ -388,6 +410,7 @@ test("a select draws the native select its owner places in it as a field or as t
         chevronCentered: Math.abs(box.top + box.height / 2 - (chevron.top + chevron.height / 2)) <= 1,
       };
     };
+
     const looks = { field: read(hosts.field), text: read(hosts.text) };
     for (const host of Object.values(hosts)) host.remove();
     document.adoptedStyleSheets = [];
@@ -411,6 +434,7 @@ test("segmented control offers the choices other than the current one as Action 
       { value: "changes", label: "Changes", icon: "FileDiff" },
       { value: "file path", label: "Files", icon: "FolderTree" },
     ];
+
     const targets = async () => {
       await new Promise(requestAnimationFrame);
       return control.actionHintScope({
@@ -418,6 +442,7 @@ test("segmented control offers the choices other than the current one as Action 
         actionId: "navigation.review.axis",
       }).targets.map((target) => [target.id, target.label]);
     };
+
     control.setSnapshot({ label: "Review navigator", selected: "changes", choices, actionVerb: "Show" });
     const onChanges = await targets();
     control.setSnapshot({ label: "Review navigator", selected: "file path", choices });
@@ -448,6 +473,7 @@ test("segmented control shows keyboard focus on a choice the way it shows hover"
     });
     await control.updateComplete;
   });
+
   const control = page.locator("body > caffold-segmented-control");
   // The current choice and the other one each have a face of their own.
   for (const name of ["Changes", "Files"]) {
@@ -485,6 +511,7 @@ test("segmented control keeps no hover look after a tap", { tag: "@foldable" }, 
     });
     await control.updateComplete;
   });
+
   const choice = page.locator("body > caffold-segmented-control").getByRole("button", { name: "Changes" });
   const resting = await focusLook(choice, "span");
   await choice.tap();
@@ -555,12 +582,14 @@ test("segmented control draws each choice's icon before its label, and the icon 
     });
     await control.updateComplete;
   });
+
   const control = page.locator("body > caffold-segmented-control");
   // A choice without an icon is not drawn.
   await expect(control.getByRole("button")).toHaveCount(3);
   await expect(control.getByRole("button", { name: "Conversation" }).locator('svg path[d^="M22 17a2 2"]')).toHaveCount(1);
   await expect(control.getByRole("button", { name: "Working Tree" }).locator('svg path[d="M9 10h6"]')).toHaveCount(1);
   await expect(control.getByRole("button", { name: "Branch" }).locator('svg circle[cx="18"]')).toHaveCount(1);
+
   const sizes = await page.evaluate(() => {
     const probe = document.createElement("div");
     document.body.append(probe);
@@ -576,6 +605,7 @@ test("segmented control draws each choice's icon before its label, and the icon 
     probe.remove();
     return result;
   });
+
   const choices = () =>
     control.evaluate((host) =>
       [...host.shadowRoot.querySelectorAll("button")].map((button) => {
@@ -594,6 +624,7 @@ test("segmented control draws each choice's icon before its label, and the icon 
         };
       }),
     );
+
   const labelled = await choices();
   expect(labelled.map(({ name, title }) => [name, title])).toEqual([
     ["Conversation", "Conversation"],
@@ -631,6 +662,7 @@ test("the Settings refresh button turns its icon inside its shadow root and noth
     outside.innerHTML = `<button class="is-refreshing"><span><span class="settings-button-icon"></span></span></button>`;
     document.body.append(button, outside);
   });
+
   const icon = page.locator("#refresh-contract .settings-button-icon");
   const outside = page.locator("#refresh-outside .settings-button-icon");
   await expect(icon).toHaveCSS("animation-name", "none");
@@ -654,18 +686,22 @@ test("pagination changes its page in place and leaves the same page untouched", 
     pagination.setAttribute("total-pages", "3");
     pagination.setAttribute("has-next", "");
     document.body.append(pagination);
+
     const hosts = () => [...pagination.shadowRoot.querySelectorAll(
       ".pagination-panel > caffold-pagination-button",
     )];
+
     const rendered = async () => {
       await pagination.updateComplete;
       await Promise.all(hosts().map((host) => host.updateComplete));
     };
+
     await rendered();
     const buttons = () => hosts().map((host) => host.shadowRoot.querySelector(".pagination-button"));
     const indicator = () => pagination.shadowRoot.querySelector(".pagination-panel > .pagination-indicator");
     const firstButtons = buttons();
     const firstIndicator = indicator();
+
     const records = [];
     const observer = new MutationObserver((delivered) => records.push(...delivered));
     for (const root of [pagination, pagination.shadowRoot, ...hosts().map((host) => host.shadowRoot)]) {
@@ -677,6 +713,7 @@ test("pagination changes its page in place and leaves the same page untouched", 
     pagination.setAttribute("page", "1");
     await rendered();
     const samePageRecords = renderedChanges().length;
+
     pagination.setAttribute("has-previous", "");
     pagination.setAttribute("page", "2");
     await rendered();

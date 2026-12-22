@@ -89,6 +89,7 @@ struct Inner {
     cli: Cli,
     authentication: Authentication,
 }
+
 #[derive(Default)]
 struct Slot {
     session: Option<Arc<Session>>,
@@ -96,10 +97,12 @@ struct Slot {
     native_turns: BTreeMap<String, Turn>,
     native_usage: BTreeMap<String, TokenCount>,
 }
+
 struct RecordWatcher {
     _watcher: RecommendedWatcher,
     task: JoinHandle<()>,
 }
+
 impl Drop for RecordWatcher {
     fn drop(&mut self) {
         self.task.abort();
@@ -146,16 +149,19 @@ impl AntigravityClient {
             models_error: self.inner.catalog_error.lock().await.clone(),
         }
     }
+
     /// Whether `agy` is installed and fit to run, without starting an ACP
     /// process or asking about the account.
     pub(crate) async fn installation(&self) -> AgentInstallation {
         self.inner.cli.installation().await
     }
+
     #[cfg(test)]
     pub(crate) fn uninstalled() -> Self {
         let root = env::temp_dir().join(format!("caffold-agy-test-{}", Uuid::new_v4()));
         Self::at_paths(&root, root.join("native-home"))
     }
+
     /// A client whose `agy` is installed but older than Caffold supports.
     #[cfg(test)]
     pub(crate) fn below_minimum_version() -> Self {
@@ -164,6 +170,7 @@ impl AntigravityClient {
             .join("src/agent/antigravity/installation/fixtures/native-home-1.4.5");
         Self::at_paths(&root, native_home)
     }
+
     pub(crate) fn in_data_dir(data: &Path) -> Self {
         let native_home = env::var_os("HOME")
             .map(PathBuf::from)
@@ -171,6 +178,7 @@ impl AntigravityClient {
             .join(".gemini");
         Self::at_paths(data, native_home)
     }
+
     fn at_paths(data: &Path, native_home: PathBuf) -> Self {
         let data = data.join("antigravity");
         let (events, _) = broadcast::channel(1024);
@@ -208,6 +216,7 @@ impl AntigravityClient {
             }),
         }
     }
+
     /// Serve Task sessions the Caffold MCP endpoint, whose `tools` are the
     /// list it answers `tools/list` with.
     pub(crate) fn attach_mcp(&self, bindings: TaskMcpBindings, endpoint: String, tools: &[Value]) {
@@ -229,12 +238,15 @@ impl AntigravityClient {
         }));
         let _ = self.inner.environment.set(Arc::new(environment));
     }
+
     pub(crate) fn subscribe(&self) -> broadcast::Receiver<AntigravityRuntimeEvent> {
         self.inner.events.subscribe()
     }
+
     pub(crate) fn driver(&self) -> Driver {
         Driver::Antigravity(self.clone())
     }
+
     pub(crate) async fn live_conversations(&self) -> Vec<String> {
         self.inner.runner.live_sessions().await
     }
@@ -266,6 +278,7 @@ impl AntigravityClient {
         binding.cwd = cwd.to_string();
         self.inner.bindings.write(&binding)
     }
+
     /// Backend shutdown releases observation only. The runner owns its children.
     pub(crate) async fn stop(&self) {
         for slot in self.inner.sessions.lock().await.values() {
@@ -289,6 +302,7 @@ impl AntigravityClient {
             .or_default()
             .clone())
     }
+
     async fn binding(&self, task: &str) -> Result<Binding, AntigravityError> {
         let bindings = self.inner.bindings.clone();
         let task = task.to_string();
@@ -321,6 +335,7 @@ impl AntigravityClient {
         let _runtime = self.runtime_access()?;
         let slot = self.slot(task).await?;
         let mut slot = slot.lock().await;
+
         if let Some(session) = &slot.session {
             if session.ready().await {
                 if observe {
@@ -335,6 +350,7 @@ impl AntigravityClient {
         }
         slot.watcher.take();
         slot.session.take();
+
         let binding = match self.binding(task).await {
             Ok(binding) => Some(binding),
             Err(AntigravityError::ConversationGone(_)) if cwd.is_some() => None,
@@ -345,6 +361,7 @@ impl AntigravityClient {
             // Never ask the CLI to recreate a missing legacy conversation.
             self.read_snapshot(task, None, 1).await?;
         }
+
         let cwd = cwd
             .map(str::to_string)
             .or_else(|| binding.as_ref().map(|binding| binding.cwd.clone()))
@@ -354,6 +371,7 @@ impl AntigravityClient {
                 "Task directory must be absolute".into(),
             ));
         }
+
         let mcp =
             self.inner.mcp.get().ok_or_else(|| {
                 AntigravityError::Unreachable("Caffold MCP is not attached".into())
@@ -382,6 +400,7 @@ impl AntigravityClient {
                 caffold_tools_digest: None,
             })
         };
+
         let executable = self.inner.cli.executable().await?;
         let mut argv = vec![
             executable.display().to_string(),
@@ -396,6 +415,7 @@ impl AntigravityClient {
             cwd: cwd.clone(),
             env: BTreeMap::new(),
         };
+
         let token = if !observe {
             binding
                 .as_ref()
@@ -408,6 +428,7 @@ impl AntigravityClient {
         } else {
             mcp.bind(task)
         };
+
         let result = async {
             let session = match Session::attach(
                 task.into(),
@@ -447,6 +468,7 @@ impl AntigravityClient {
                 }
                 Err(error) => return Err(error),
             };
+
             if observe {
                 mcp.restore(&session.mcp_binding().await, task)
                     .map_err(AntigravityError::Binding)?;
@@ -457,6 +479,7 @@ impl AntigravityClient {
             if !observe {
                 return Ok(session);
             }
+
             let native = session.binding().await?.native_id;
             let baseline = self.read_snapshot(task, None, 100).await?;
             session
@@ -473,6 +496,7 @@ impl AntigravityClient {
             Ok(session)
         }
         .await;
+
         if result.is_err() && observe && !reconstructed {
             mcp.release(&token);
         }
@@ -503,6 +527,7 @@ impl AntigravityClient {
         {
             mcp.bots.register(&task);
         }
+
         let result = async {
             let session = self
                 .open_for(
@@ -521,6 +546,7 @@ impl AntigravityClient {
             })
         }
         .await;
+
         if result.is_err() {
             self.forget_role(&task);
             self.erase(&task).await?;
@@ -565,6 +591,7 @@ impl AntigravityClient {
         if session.caffold_tools_current().await {
             return Ok(());
         }
+
         let bypass = session.bypass().await;
         self.close_session(task, true).await?;
         self.open_for(task, None, SessionStart::New { first: false }, true, bypass)
@@ -605,6 +632,7 @@ impl AntigravityClient {
         }
         .await
         .map_err(input_rejected)?;
+
         let reservation = session.reserve().await.map_err(input_rejected)?;
         let prepared=async{
             let applied=self.apply_options(&session,options).await?;
@@ -623,6 +651,7 @@ impl AntigravityClient {
                 return Err(input_rejected(error));
             }
         };
+
         let mut display = vec![MessageContent::Text { text: text.into() }];
         display.extend(images.iter().map(|image| MessageContent::LocalImage {
             path: image.path.clone(),
@@ -674,12 +703,15 @@ impl AntigravityClient {
     pub(crate) async fn interrupt(&self, task: &str) -> Result<(), AntigravityError> {
         self.current(task).await?.interrupt().await
     }
+
     pub(crate) async fn working_directory(&self, task: &str) -> Result<String, AntigravityError> {
         Ok(self.binding(task).await?.cwd)
     }
+
     pub(crate) async fn reviewed_permissions(&self, task: &str) -> Result<bool, AntigravityError> {
         Ok(self.current(task).await?.reviewed().await)
     }
+
     pub(crate) async fn resolve_approval(
         &self,
         task: &str,
@@ -702,6 +734,7 @@ impl AntigravityClient {
         }
         Ok(self.read_snapshot(task, before, limit).await?.page)
     }
+
     pub(crate) async fn read_recorded_history(
         &self,
         task: &str,
@@ -737,6 +770,7 @@ impl AntigravityClient {
         .await
         .map_err(|e| AntigravityError::Record(e.to_string()))?
     }
+
     async fn read_conversation(
         &self,
         task: &str,
@@ -746,6 +780,7 @@ impl AntigravityClient {
         let snapshot = self.read_snapshot(task, None, 8).await?;
         let path = self.inner.records.path(&binding.native_id)?;
         let mut conversation = snapshot.conversation(task, &binding.cwd, status, &path);
+
         if let Ok(session) = self.current(task).await
             && let Some(page) = session.live_page(None, 8).await?
         {
@@ -764,6 +799,7 @@ impl AntigravityClient {
         }
         Ok(conversation)
     }
+
     pub(crate) async fn describe(
         &self,
         task: &str,
@@ -778,6 +814,7 @@ impl AntigravityClient {
         };
         self.read_conversation(task, status).await.map(Some)
     }
+
     pub(crate) async fn conversation_exists(&self, task: &str) -> Result<bool, AntigravityError> {
         match self.binding(task).await {
             Ok(binding) => {
@@ -831,6 +868,7 @@ impl AntigravityClient {
         slot.session.take();
         Ok(())
     }
+
     pub(crate) async fn move_directory(
         &self,
         task: &str,
@@ -840,6 +878,7 @@ impl AntigravityClient {
         if session.observation().await.operation != InputOperation::Idle {
             return Err(AntigravityError::InputBusy);
         }
+
         self.close_conversation(task).await?;
         let session = self.open(task, Some(cwd), false).await?;
         self.read_conversation(
@@ -860,6 +899,7 @@ impl AntigravityClient {
             .parent()
             .ok_or_else(|| AntigravityError::Record("native record has no directory".into()))?;
         let names = [format!("{native}.db"), format!("{native}.db-wal")];
+
         let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
         let initial = sender.clone();
         let mut watcher =
@@ -890,6 +930,7 @@ impl AntigravityClient {
             .watch(directory, RecursiveMode::NonRecursive)
             .map_err(|e| AntigravityError::Record(e.to_string()))?;
         let _ = initial.try_send(Ok(()));
+
         let weak: Weak<Inner> = Arc::downgrade(&self.inner);
         let task_id = task.to_string();
         let reader = tokio::spawn(async move {
@@ -938,6 +979,7 @@ impl AntigravityClient {
         {
             return Ok(false);
         }
+
         let mut changed = false;
         for turn in snapshot.page.turns.iter().rev() {
             let previous = slot.native_turns.get(&turn.id);
@@ -945,6 +987,7 @@ impl AntigravityClient {
                 continue;
             }
             changed = true;
+
             let mut events = Vec::new();
             if previous.is_none() {
                 events.push(SessionEventKind::TurnStarted {
@@ -979,6 +1022,7 @@ impl AntigravityClient {
                     usage,
                 });
             }
+
             for kind in events {
                 let _ = self
                     .inner
@@ -989,6 +1033,7 @@ impl AntigravityClient {
                     })));
             }
         }
+
         slot.native_turns = snapshot
             .page
             .turns
@@ -1012,6 +1057,7 @@ impl AntigravityClient {
             .await
             .map_err(|e| AntigravityError::Record(e.to_string()))?
     }
+
     pub(crate) async fn forget_erased_binding(&self, task: &str) -> Result<(), AntigravityError> {
         let binding = match self.binding(task).await {
             Ok(binding) => binding,
@@ -1032,6 +1078,7 @@ impl AntigravityClient {
         }
         Ok(())
     }
+
     pub(crate) async fn erase(&self, task: &str) -> Result<(), AntigravityError> {
         self.erase_contents(task).await?;
         self.forget_erased_binding(task).await
@@ -1154,10 +1201,12 @@ mod tests {
                 mcp_binding: new_binding_value(),
             })
             .unwrap();
+
         let page = client.read_recorded_history(&task, None).await.unwrap();
         assert_eq!(page.page.turns.len(), 1);
         assert_eq!(page.page.turns[0].items.len(), 2);
         assert!(client.inner.sessions.lock().await.is_empty());
+
         client
             .retain_closed_directory(&task, "/shared-worktree")
             .await
@@ -1175,6 +1224,7 @@ mod tests {
                 .turns
                 .is_empty()
         );
+
         assert_eq!(before, fs::read(path).unwrap());
         assert!(client.read_recorded_history("missing", None).await.is_err());
     }
@@ -1198,6 +1248,7 @@ mod tests {
             mcp_binding: new_binding_value(),
         };
         client.inner.bindings.write(&binding).unwrap();
+
         assert!(matches!(
             client.open(&task, None, false).await,
             Err(AntigravityError::ConversationGone(_))
@@ -1227,6 +1278,7 @@ mod tests {
                 mcp_binding: new_binding_value(),
             })
             .unwrap();
+
         let mut events = client.subscribe();
         let snapshot = client.read_snapshot(&task, None, 100).await.unwrap();
         assert!(!snapshot.page.turns.is_empty());
@@ -1251,11 +1303,13 @@ mod tests {
                 "native lifecycle must not suppress item publication"
             );
         }
+
         assert!(
             !client.publish_native_changes(&task).await.unwrap(),
             "reading unchanged WAL must not cause another publication"
         );
         assert!(events.try_recv().is_err());
+
         let latest = &snapshot.page.turns[0];
         assert!(
             latest
@@ -1269,6 +1323,7 @@ mod tests {
                 .iter()
                 .any(|item| matches!(item.kind, ItemKind::AssistantMessage { .. }))
         );
+
         eprintln!(
             "read-only review: {} turns, latest {} items, exact lifecycle/item publication verified",
             snapshot.page.turns.len(),

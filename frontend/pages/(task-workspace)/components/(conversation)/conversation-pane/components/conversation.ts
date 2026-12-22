@@ -197,6 +197,7 @@ export class CaffoldConversation extends CaffoldElement {
   private uploadProgressByEvent = new Map<string, UploadProgress>();
   // The entries last drawn, which the keyboard modes read their parts by.
   private shownEntries: ConversationEntry[] = [];
+
   private readonly scrollerElement = new DrawnRef<HTMLDivElement>(this);
   private readonly column = new DrawnRef<HTMLDivElement>(this);
   private readonly history = new DrawnRef<HTMLDivElement>(this);
@@ -262,6 +263,7 @@ export class CaffoldConversation extends CaffoldElement {
       transportState: snapshot.transportState ?? "idle",
       updateKind: snapshot.updateKind ?? null,
     };
+
     if (sameConversationSnapshot(previousSnapshot, nextSnapshot)) {
       this.snapshot = {
         ...previousSnapshot,
@@ -272,6 +274,7 @@ export class CaffoldConversation extends CaffoldElement {
       }
       return false;
     }
+
     if (previousTaskId !== nextSnapshot.taskId || !nextSnapshot.task) {
       this.dismissDialogs();
     }
@@ -367,6 +370,7 @@ export class CaffoldConversation extends CaffoldElement {
         : [entry],
     );
     this.shownEntries = entries;
+
     return html`
       <div
         ${drawn(this.scrollerElement)}
@@ -583,6 +587,7 @@ export class CaffoldConversation extends CaffoldElement {
       const found = this.parts.get(`${key}:${entry.identity}`);
       return found ? [{ kind, part: found as unknown as EntryPart }] : [];
     };
+
     switch (entry.kind) {
       case "user-message":
       case "assistant-message":
@@ -942,6 +947,7 @@ export class CaffoldConversation extends CaffoldElement {
       owner.disclosureAnchorTop(),
       owner,
     );
+
     let choices = this.thinkingChoices.get(taskId);
     if (!choices) {
       choices = new Map();
@@ -967,6 +973,7 @@ export class CaffoldConversation extends CaffoldElement {
       toggle.getBoundingClientRect().top,
       toggle,
     );
+
     if (open) {
       this.openAcknowledgedTurns.add(identity);
     } else {
@@ -1169,6 +1176,7 @@ export class CaffoldConversation extends CaffoldElement {
 
   private handleScroll() {
     this.readingPosition.scrolled();
+
     const scroller = this.scroller();
     if (
       !this.active ||

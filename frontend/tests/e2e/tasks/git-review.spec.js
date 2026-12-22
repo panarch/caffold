@@ -125,6 +125,7 @@ async function installTaskGitFixture(
     bootstrapFunctionKey: "__taskGitDetailBootstrap",
   });
   await mockAgentModels(page);
+
   const repository = { rootPath, branch, dirty: false };
   const compareFiles = [
     { path: "src/alpha.rs", repoRelativePath: "alpha.rs", status: "A" },
@@ -244,6 +245,7 @@ async function installTaskGitFixture(
   if (!mockGit) {
     return counts;
   }
+
   await page.route(/\/api\/git\/refs(?:\?|$)/, (route) => {
     counts.refs += 1;
     return route.fulfill({
@@ -413,6 +415,7 @@ test("opens Git and selects its destination through declared keyboard contexts",
   await page.keyboard.press("Escape");
   await expect(hint).toBeHidden();
   await expect(popover).toBeHidden();
+
   await page.locator(
     ".detail-layout-summary caffold-task-detail-git > .task-git-button",
   ).click();
@@ -598,6 +601,7 @@ test("names the Compare range in its file list's heading, shortening a long ref"
   await expect(tree.locator("h2")).toHaveText("Compare");
   await expect(tree.locator(".compare-base-ref")).toHaveText(longRef);
   await expect(tree.locator(".compare-head-ref")).toHaveText("feature/review");
+
   // The long base shortens and the short head stays whole, both on the
   // line under the title, before the counts; the two lines keep clear of the
   // heading's edges, which stand only a touch target apart on a phone.
@@ -636,10 +640,13 @@ test("stands Compare's, a commit's, and Log's list headings as tall as the file'
   page,
 }, testInfo) => {
   await installTaskGitFixture(page);
+
   const height = (locator) =>
     locator.evaluate((element) => Math.round(element.getBoundingClientRect().height));
+
   const fileHeading = (owner) =>
     page.locator(`${owner} caffold-review-file-viewer:not([hidden]) .viewer-panel > header`);
+
   const compare = `/tasks/${THREAD_ID}/git/compare?base=origin%2Fmain&head=feature%2Freview`;
 
   await page.goto(compare);
@@ -683,6 +690,7 @@ test("lines Git's headings up with the Task header's last button, as Integrated 
   page,
 }, testInfo) => {
   await installTaskGitFixture(page);
+
   // A button's box as it is drawn: the square its pseudo-element paints
   // inside the touch target, its icon where a phone paints no square, or the
   // element itself.
@@ -707,6 +715,7 @@ test("lines Git's headings up with the Task header's last button, as Integrated 
       }
       return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
     });
+
   const inner = (locator) =>
     locator.evaluate((element) => {
       const rect = element.getBoundingClientRect();
@@ -716,6 +725,7 @@ test("lines Git's headings up with the Task header's last button, as Integrated 
         bottom: rect.bottom - Number.parseFloat(getComputedStyle(element).borderBottomWidth),
       };
     });
+
   const compare = `/tasks/${THREAD_ID}/git/compare?base=origin%2Fmain&head=feature%2Freview`;
 
   await page.goto(compare);
@@ -726,6 +736,7 @@ test("lines Git's headings up with the Task header's last button, as Integrated 
   const taskLast = await drawn(page.locator(".task-detail-info-button"));
   const taskGap = taskLast.left - (await drawn(page.locator(".task-terminal-button"))).right;
   const taskInset = (await inner(page.locator(".detail-layout-summary"))).right - taskLast.right;
+
   // The last button stands where the Task header's does, the one before it as
   // far away as the Task header's buttons stand apart, both centered in the
   // heading's row: a phone's second.
@@ -739,6 +750,7 @@ test("lines Git's headings up with the Task header's last button, as Integrated 
     expect(Math.abs(details.left - wrap.right - taskGap)).toBeLessThanOrEqual(0.5);
     expect(Math.abs(details.top - top - (heading.bottom - details.bottom))).toBeLessThanOrEqual(1);
   };
+
   const counts = await drawn(compareHeading.locator(".compare-tree-secondary"));
   expect(Math.abs((await inner(compareHeading)).right - counts.right - taskInset))
     .toBeLessThanOrEqual(0.5);
@@ -772,6 +784,7 @@ test("stands Git's headings, rows, and buttons on a phone's edge line, an open f
 }) => {
   await installTaskGitFixture(page);
   const width = page.viewportSize().width;
+
   // Where a box's text starts.
   const textLeft = (locator) =>
     locator.evaluate((element) => {
@@ -779,8 +792,10 @@ test("stands Git's headings, rows, and buttons on a phone's edge line, an open f
       range.selectNodeContents(element);
       return range.getBoundingClientRect().left;
     });
+
   const expectOnLine = async (left, line) =>
     expect(Math.abs(left - line)).toBeLessThanOrEqual(0.5);
+
   const compare = `/tasks/${THREAD_ID}/git/compare?base=origin%2Fmain&head=feature%2Freview`;
 
   await page.goto(compare);
@@ -841,6 +856,7 @@ test("leads a commit's Back to the Log from the top while the Task list is out o
   await expect(back).toHaveAttribute("aria-label", "Back to log");
   await expect(back).toBeVisible();
   await expect(commitBack).toBeHidden();
+
   // A file keeps the list toggle at the top, with no Back there.
   await page.goto(`/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}&file=example.rs`);
   await expect(page.locator("caffold-git-log-commit-page caffold-diff-viewer")).toContainText("new commit");
@@ -879,6 +895,7 @@ test("hands Compare ref and separator Hints to their native controls", { tag: "@
   await page.mouse.move(0, 0);
   await base.evaluate((element) => element.blur());
   const resting = await focusLook(primary, ".compare-base-ref");
+
   // Base and Head read as their refs in full, without a box, under the
   // title; each one's transparent select covers its column of the heading,
   // the title included, at least a compact touch target tall.
@@ -918,6 +935,7 @@ test("hands Compare ref and separator Hints to their native controls", { tag: "@
     apart: true,
     pressHeight: testInfo.project.name === "desktop" ? 30 : 40,
   });
+
   await base.hover();
   const hovered = await focusLook(primary, ".compare-base-ref");
   await page.mouse.move(0, 0);
@@ -1047,6 +1065,7 @@ test("rereads Compare when a ref moves and scrolls the exact visible Compare tre
   const hud = page.locator(
     "caffold-app-shell > caffold-keyboard-navigation-presentation > caffold-scroll-mode-hud .scroll-mode-status",
   );
+
   await expect.poll(() => treeScroll.evaluate(
     (element) => element.scrollHeight > element.clientHeight + 1,
   )).toBe(true);
@@ -1079,6 +1098,7 @@ test("rereads Compare when a ref moves and scrolls the exact visible Compare tre
   await expect.poll(() => diffScroll.evaluate(
     (element) => element.scrollHeight > element.clientHeight + 1,
   )).toBe(true);
+
   // Opening the file went through its route, which reread the comparison
   // before drawing the diff, so the counts start here. An open file is reread
   // with its comparison; the file's heading offers no Refresh of its own.
@@ -1201,6 +1221,7 @@ test("uses Log actions and scrolls the exact visible Commit tree and diff from t
   await expect.poll(() => treeScroll.evaluate(
     (element) => element.scrollHeight > element.clientHeight + 1,
   )).toBe(true);
+
   const commitSeparator = page.locator(
     "caffold-git-log-commit-page",
   ).getByRole("separator", { name: "Resize review side panel" });
@@ -1232,6 +1253,7 @@ test("uses Log actions and scrolls the exact visible Commit tree and diff from t
   await expect(generatedDirectory).toHaveAccessibleName("Collapse generated");
   await expect(generatedDirectory).toHaveAttribute("aria-expanded", "true");
   await expect(generatedFile).toBeVisible();
+
   const directoryTop = await generatedDirectory.evaluate(
     (element) => element.getBoundingClientRect().top,
   );
@@ -1243,6 +1265,7 @@ test("uses Log actions and scrolls the exact visible Commit tree and diff from t
     "task-git-directory-disclosure-hints",
   );
   await page.keyboard.press("Escape");
+
   await activateActionHint(page, /Collapse generated$/);
   await expect(generatedDirectory).toHaveAccessibleName("Modified. Expand generated");
   await expect(generatedDirectory).toHaveAttribute("aria-expanded", "false");
@@ -1255,6 +1278,7 @@ test("uses Log actions and scrolls the exact visible Commit tree and diff from t
       )
     )
     .toBeCloseTo(directoryTop, 1);
+
   await activateActionHint(page, /Expand generated$/);
   await expect(generatedDirectory).toHaveAccessibleName("Collapse generated");
   await expect(generatedDirectory).toHaveAttribute("aria-expanded", "true");
@@ -1309,6 +1333,7 @@ test("uses Log actions and scrolls the exact visible Commit tree and diff from t
       elements.map((element) => element.getAttribute("aria-label")
         .replace(/^[A-Z]+ — /, ""))
     ))).toEqual(new Set(["Commit files", "example.rs diff"]));
+
     await selector.getByLabel(/^[A-Z]+ — Commit files$/).click();
     await page.keyboard.press("j");
     await expect.poll(() => treeScroll.evaluate((element) => element.scrollTop))
@@ -1320,6 +1345,7 @@ test("uses Log actions and scrolls the exact visible Commit tree and diff from t
     await page.keyboard.press("s");
     await selector.getByLabel(/^[A-Z]+ — example\.rs diff$/).click();
   }
+
   const treeBeforeDiffScroll = await treeScroll.evaluate(
     (element) => element.scrollTop,
   );
@@ -1392,6 +1418,7 @@ test("reloads Task-scoped Compare and releases its refs watch while inactive", {
   await expect(layout.locator(".task-git-surface > header")).toHaveCount(0);
   await expect.poll(() => counts.compare).toBe(1);
   await expect.poll(() => counts.refs).toBe(1);
+
   await emitGitTaskEvent(page, 2);
   await expect(page.locator("caffold-git-compare-page")).toContainText("example.rs");
   await expect(page.locator("caffold-git-compare-page")).not.toContainText(
@@ -1399,6 +1426,7 @@ test("reloads Task-scoped Compare and releases its refs watch while inactive", {
   );
   expect(counts.compare).toBe(1);
   expect(counts.refs).toBe(1);
+
   await layout.evaluate((element) => {
     element.dataset.testIdentity = "retained";
   });
@@ -1469,6 +1497,7 @@ test("reloads Section-scoped Log from the Section repository context", { tag: "@
     layout.evaluate((element) => element.repository?.rootPath ?? null)
   ).toBe(ROOT_PATH);
   expect(counts.fetch).toBe(0);
+
   await layout.getByRole("button", { name: "Fetch remote default branch" }).click();
   await expect(layout.locator(".log-list-count")).toHaveText("1 commit");
   await expect(layout.locator(".log-list-branch")).toHaveText("feature/review");
@@ -1613,10 +1642,12 @@ test("folds the Commit tree when the shade or the open file is selected", { tag:
   const commit = page.locator("caffold-git-log-commit-page");
   const commitTree = commit.locator("caffold-commit-changes-tree");
   const commitStrip = commit.locator("caffold-split-view .split-view-strip");
+
   await page.goto(`/tasks/${THREAD_ID}/git/log?sha=${COMMIT.sha}&file=example.rs`);
   await expect(commit.locator("caffold-diff-viewer")).toContainText("new commit");
   await expect(commitTree).toBeHidden();
   await expect(commitStrip).toHaveText("Changes 3");
+
   await toggle.click();
   await expect(commitTree).toBeVisible();
   const dim = commit.locator("caffold-split-view .split-view-dim");
@@ -1638,7 +1669,9 @@ test("ends a compared file and a commit's file with the files around them", { ta
   const counts = await installTaskGitFixture(page, [taskRecord()]);
   const compare = page.locator("caffold-git-compare-browser");
   const commit = page.locator("caffold-git-log-commit-page");
+
   const name = (path) => path.split("/").at(-1);
+
   const order = (host) =>
     host.locator('button[data-file-tree-kind="file"]').evaluateAll((buttons) =>
       buttons.map((button) => button.dataset.fileTreeRelativePath)
@@ -1724,11 +1757,13 @@ test("collapses the Compare and Commit trees from the corner toggle, each rememb
   const compareTree = compare.locator("caffold-git-compare-tree");
   const commit = page.locator("caffold-git-log-commit-page");
   const commitTree = commit.locator("caffold-commit-changes-tree");
+
   const stored = (kind) =>
     page.evaluate(
       (key) => window.localStorage.getItem(key),
       `caffold:pane-collapsed:${kind}`,
     );
+
   const viewerFills = (host) =>
     host.evaluate((element) => {
       const bounds = element.getBoundingClientRect();
@@ -1800,6 +1835,7 @@ test("navigates Compare files and Log commits with deterministic domain Back", {
   await page.goto(
     `/tasks/${THREAD_ID}/git/compare?base=origin%2Fmain&head=feature%2Freview`,
   );
+
   await waitForActionHintTarget(
     page,
     /Show compare diff for example\.rs$/,
@@ -1810,6 +1846,7 @@ test("navigates Compare files and Log commits with deterministic domain Back", {
   });
   await expect(actionHintDialog(page)).toBeVisible();
   await page.keyboard.press("Escape");
+
   await activateActionHint(page, /Show compare diff for example\.rs$/);
   await expect(page).toHaveURL(
     `/tasks/${THREAD_ID}/git/compare?base=origin%2Fmain&head=feature%2Freview&file=example.rs`,
@@ -1826,6 +1863,7 @@ test("navigates Compare files and Log commits with deterministic domain Back", {
       `/tasks/${THREAD_ID}/git/compare?base=origin%2Fmain&head=feature%2Freview`,
     );
   }
+
   await chooseGitTool(page, "Log");
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}/git/log`);
   await page.reload();
@@ -1844,6 +1882,7 @@ test("navigates Compare files and Log commits with deterministic domain Back", {
   await expect(
     logHeader.getByRole("button", { name: "Fetch remote default branch" }),
   ).toHaveClass(/log-fetch-button/);
+
   // The title over the branch, the count at the end of the title's line, and
   // Fetch's drawn square at the heading's end, as Compare's heading stands.
   const logHeaderGeometry = await logHeader.evaluate((header) => {
@@ -1871,6 +1910,7 @@ test("navigates Compare files and Log commits with deterministic domain Back", {
     fetchAtTrailingEdge: true,
     noHorizontalOverflow: true,
   });
+
   await activateActionHint(page, /Older page$/);
   await expect(page).toHaveURL(`/tasks/${THREAD_ID}/git/log?page=2`);
   await activateActionHint(page, /Newest page$/);
@@ -1878,6 +1918,7 @@ test("navigates Compare files and Log commits with deterministic domain Back", {
   await expect(
     logPage.getByRole("button", { name: "Newest page" }),
   ).toBeDisabled();
+
   await activateActionHint(
     page,
     new RegExp(`Open commit diff for ${COMMIT.shortSha} ${COMMIT.subject}$`),
@@ -1902,6 +1943,7 @@ test("navigates Compare files and Log commits with deterministic domain Back", {
   } else {
     await expect(commitHeader.locator(".commit-tree-back-icon")).toBeVisible();
   }
+
   const commitFile = page.getByRole("button", {
     name: "Show commit diff for example.rs",
   });
@@ -1930,6 +1972,7 @@ test("navigates Compare files and Log commits with deterministic domain Back", {
   await expect(detailsHints).toBeHidden();
   // Details with actions close with the keyboard session.
   await expect(detailsPopover).toBeHidden();
+
   // A phone's open file leads the screen, with no Conversation in sight.
   if (testInfo.project.name !== "phone") {
     await fileViewer.locator(".file-details-button").click();
@@ -2209,11 +2252,13 @@ function createSyntaxScenario(projectName) {
   mkdirSync(repo);
   const comment = Array.from({ length: 12 }, (_, index) => ` * line ${index + 1}\n`).join("");
   const original = `/**\n${comment} */\nexport const answer = 1;\n`;
+
   git(repo, ["init"]);
   writeFileSync(resolve(repo, "example.js"), original);
   git(repo, ["add", "example.js"]);
   gitCommit(repo, "Add example");
   git(repo, ["branch", "-M", "main"]);
+
   git(repo, ["checkout", "-b", "feature"]);
   writeFileSync(
     resolve(repo, "example.js"),
@@ -2240,6 +2285,7 @@ async function expectSyntaxScenarioColors(diffViewer) {
       ]),
     })),
   );
+
   const commentRows = rows.filter(({ text }) => text.startsWith(" * line"));
   expect(commentRows.map(({ type, text }) => `${type} ${text}`)).toEqual([
     "context  * line 6",
@@ -2399,20 +2445,24 @@ function createFetchScenario(projectName) {
   const local = resolve(root, "local");
   mkdirSync(seed);
   mkdirSync(remote);
+
   git(seed, ["init"]);
   writeFileSync(resolve(seed, "base.txt"), "base\n");
   git(seed, ["add", "base.txt"]);
   gitCommit(seed, "Add base");
   git(seed, ["branch", "-M", "main"]);
+
   git(remote, ["init", "--bare"]);
   git(remote, ["symbolic-ref", "HEAD", "refs/heads/main"]);
   git(seed, ["remote", "add", "origin", remote]);
   git(seed, ["push", "origin", "main"]);
+
   git(root, ["clone", remote, local]);
   git(local, ["checkout", "-b", "feature/review"]);
   writeFileSync(resolve(local, "feature.txt"), "feature\n");
   git(local, ["add", "feature.txt"]);
   gitCommit(local, "Add feature");
+
   writeFileSync(resolve(seed, "remote.txt"), "remote\n");
   git(seed, ["add", "remote.txt"]);
   gitCommit(seed, "Advance main");
@@ -2465,6 +2515,7 @@ test("opens a picture's change as Visual in Commit and Compare, and offers Diff 
       '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="10"><rect width="30" height="10"/></svg>',
     ],
   };
+
   const versions = (file) => ({
     repository,
     path: file,
@@ -2472,6 +2523,7 @@ test("opens a picture's change as Visual in Commit and Compare, and offers Diff 
     before: { source: "blob", oid: (file.endsWith(".svg") ? "3" : "1").repeat(40) },
     after: { source: "blob", oid: (file.endsWith(".svg") ? "3" : "2").repeat(40) },
   });
+
   const requested = [];
   await page.route(/\/api\/git\/commit(?:\?|$)/, (route) =>
     route.fulfill({

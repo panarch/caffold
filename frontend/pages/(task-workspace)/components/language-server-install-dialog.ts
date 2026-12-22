@@ -69,6 +69,7 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
   private pending = false;
   private error: Error | null = null;
   private createRequestId = 0;
+
   private readonly hints = new ActionHints(this);
   private readonly dialog = new DrawnRef<CaffoldFormDialog>(this);
   private readonly turnOptions = new DrawnRef<CaffoldTurnOptions>(this);
@@ -213,6 +214,7 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
     ) {
       return;
     }
+
     const requestId = ++this.createRequestId;
     const options = turnOptions.submissionOptions();
     const prompt = languageServerInstallPrompt(this.servers);
@@ -228,6 +230,7 @@ export class CaffoldLanguageServerInstallDialog extends CaffoldElement {
       accepted: false,
       completion: null,
     };
+
     this.pending = true;
     this.error = null;
     this.updateSetup();

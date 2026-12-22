@@ -6,6 +6,7 @@ export function toneWav(seconds) {
   for (let index = 0; index < rate * seconds; index += 1) {
     samples.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 440 * index) / rate) * 8000), index * 2);
   }
+
   const header = Buffer.alloc(44);
   header.write("RIFF", 0);
   header.writeUInt32LE(36 + samples.length, 4);

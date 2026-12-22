@@ -71,6 +71,7 @@ test("merges Task Create popovers and the Fork modal independently", () => {
     sectionDetail.keyboardNavigationContexts.call(owner),
     [createContext, forkContext],
   );
+
   owner.taskCreate = () => null;
   assert.deepEqual(
     sectionDetail.keyboardNavigationContexts.call(owner),

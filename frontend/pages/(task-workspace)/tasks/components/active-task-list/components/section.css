@@ -1,6 +1,7 @@
 /* Task states read the same in the header and in the rows. */
 :host {
   display: block;
+
   --task-status-chip-warning-background: var(--warning-chip-bg);
   --task-status-chip-danger-background: var(--danger-chip-bg);
 }

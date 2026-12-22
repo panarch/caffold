@@ -226,6 +226,7 @@ impl TaskSessions {
                 {
                     return Err(error.clone());
                 }
+
                 let subscribed = state.generation == generation
                     && state.lifecycle == SessionLifecycle::Subscribed;
                 // A prompt can start watching without requesting history. Live
@@ -243,6 +244,7 @@ impl TaskSessions {
                 if subscribed && !matches!(kind, OpenKind::Refresh | OpenKind::Recheck) {
                     return Ok(snapshot(&state));
                 }
+
                 if !subscribed {
                     if kind == OpenKind::Recheck {
                         return Err(AgentError::Failed(format!(
@@ -256,6 +258,7 @@ impl TaskSessions {
                     state.on_connection(&driver, generation);
                     state.terminal_candidate_turn_id = None;
                 }
+
                 (
                     subscribed,
                     state.revision,
@@ -263,10 +266,12 @@ impl TaskSessions {
                     state.observation_epoch,
                 )
             };
+
             let opened = driver
                 .open_conversation(&task_id, kind != OpenKind::Prompt, &speed)
                 .await;
             let commands = driver.commands_of(&task_id).await;
+
             let mut state = entry.state.lock().await;
             if !state.same_observation(generation, observation_epoch) {
                 return Err(AgentError::Failed(format!(
@@ -318,6 +323,7 @@ impl TaskSessions {
         let entry = self.entry(&thread.id).await;
         let _operation = entry.operation.lock().await;
         let mut state = entry.state.lock().await;
+
         if let Some(page) = turns_page.as_ref() {
             state
                 .events
@@ -325,6 +331,7 @@ impl TaskSessions {
             state.events.trim(&thread.id);
         }
         let turns_page = turns_page.as_ref().map(SessionTurnPage::from);
+
         state.transition(SubscriptionTransition::Registered);
         state.driver = Some(driver.clone());
         state.on_connection(driver, generation);
@@ -347,6 +354,7 @@ impl TaskSessions {
         // A new conversation starts empty. A fork supplies its inherited page.
         state.history_base_revision = Some(state.revision);
         state.runtime_lease = false;
+
         state.revision = state.revision.saturating_add(1);
         state.status_revision = state.revision;
         state.name_revision = state.revision;
@@ -458,6 +466,7 @@ impl SessionEntry {
         {
             return Ok(state);
         }
+
         state.transition(SubscriptionTransition::BeginClose);
         let epoch = state.observation_epoch;
         drop(state);
@@ -471,6 +480,7 @@ impl SessionEntry {
                 "conversation {task_id} changed connection during tool refresh"
             )));
         }
+
         // Even a missing reply can mean the subscription ended. Reopen
         // before allowing the prompt to use this session.
         match result {
@@ -545,6 +555,7 @@ mod tests {
             CodexThreadError::ProcessUnavailable,
         )]);
         let sessions = TaskSessions::default();
+
         assert!(
             sessions
                 .acquire_viewer(&client.driver(), 1, "thread-1")
@@ -580,6 +591,7 @@ mod tests {
         let sessions = TaskSessions::default();
         let driver = client.driver();
         let id = "thread-1";
+
         let before = sessions.failed_opens(id).await;
         let (left, right) = tokio::join!(
             sessions.open_for_detail(&driver, 1, id, before),
@@ -648,6 +660,7 @@ mod tests {
             .ensure_subscribed(&replacement.driver(), 2, id)
             .await
             .unwrap();
+
         assert!(sessions.ensure_subscribed(&driver, 1, id).await.is_err());
         assert!(methods(&old).await.is_empty());
         let current = sessions.snapshot(id).await.unwrap();
@@ -759,6 +772,7 @@ mod tests {
         let driver = client.driver();
         let _request = sessions.reserve_request("thread-1").await;
         sessions.ensure_subscribed(&driver, 1, "thread-1").await?;
+
         let idle = session_event(
             "thread-1",
             SessionEventKind::StatusChanged {
@@ -794,6 +808,7 @@ mod tests {
         let sessions = TaskSessions::default();
         let driver = client.driver();
         let idle = sessions.ensure_subscribed(&driver, 1, "thread-1").await?;
+
         let reopen = sessions.resubscribe_for_tools(&driver, 1, "thread-1", idle.revision);
         let disconnect = async {
             wait_for_unsubscribe(&client).await;
@@ -826,6 +841,7 @@ mod tests {
         let sessions = TaskSessions::default();
         let driver = client.driver();
         let _viewer = sessions.acquire_viewer(&driver, 1, "thread-1").await?;
+
         let initial = sessions.snapshot("thread-1").await.unwrap();
         let result = sessions
             .resubscribe_for_tools(&driver, 1, "thread-1", initial.revision)
@@ -863,6 +879,7 @@ mod tests {
         let driver = client.driver();
         let _request = sessions.reserve_request("thread-1").await;
         let current = sessions.ensure_subscribed(&driver, 1, "thread-1").await?;
+
         let reopen = sessions.resubscribe_for_tools(&driver, 1, "thread-1", current.revision);
         let notify = async {
             wait_for_method_count(&client, "thread/resume", 2).await;
@@ -906,6 +923,7 @@ mod tests {
             .ensure_subscribed(&client.driver(), 1, "thread-1")
             .await
             .unwrap();
+
         let closing = {
             let sessions = sessions.clone();
             let entry = sessions.entry("thread-1").await;
@@ -958,6 +976,7 @@ mod tests {
                     .await
                     .unwrap();
             }
+
             let before = sessions.events.for_thread("thread-1");
             let opening = {
                 let sessions = sessions.clone();
@@ -976,6 +995,7 @@ mod tests {
                 .codex_connection_lost(1, "observation ended".into())
                 .await;
             release.send(()).unwrap();
+
             assert!(opening.await.unwrap().is_err());
             assert_eq!(sessions.events.for_thread("thread-1"), before);
             let state = sessions.snapshot("thread-1").await.unwrap();
@@ -1005,6 +1025,7 @@ mod tests {
             .prepare_prompt(&client.driver(), 1, "thread-1")
             .await
             .unwrap();
+
         let before = sessions.events.for_thread("thread-1");
         let opening = {
             let sessions = sessions.clone();
@@ -1197,6 +1218,7 @@ mod tests {
         while sessions.snapshot("thread-1").await.unwrap().viewer_leases != 0 {
             tokio::task::yield_now().await;
         }
+
         tokio::time::advance(UNUSED_SUBSCRIPTION_RETENTION - Duration::from_millis(1)).await;
         assert_eq!(methods(&client).await, vec!["thread/resume"]);
         tokio::time::advance(Duration::from_millis(1)).await;
@@ -1222,6 +1244,7 @@ mod tests {
         while sessions.snapshot("thread-1").await.unwrap().viewer_leases != 0 {
             tokio::task::yield_now().await;
         }
+
         tokio::time::advance(UNUSED_SUBSCRIPTION_RETENTION - Duration::from_millis(1)).await;
         let _stream = sessions
             .acquire_viewer(&client.driver(), 1, "thread-1")
@@ -1249,6 +1272,7 @@ mod tests {
         while sessions.diagnostics().await.request_leases != 0 {
             tokio::task::yield_now().await;
         }
+
         tokio::time::advance(UNUSED_SUBSCRIPTION_RETENTION - Duration::from_millis(1)).await;
         let _viewer = sessions
             .acquire_viewer(&client.driver(), 1, "thread-1")
@@ -1281,6 +1305,7 @@ mod tests {
         while sessions.snapshot("thread-1").await.unwrap().viewer_leases != 0 {
             tokio::task::yield_now().await;
         }
+
         tokio::time::advance(UNUSED_SUBSCRIPTION_RETENTION / 2).await;
         let second = sessions
             .acquire_viewer(&client.driver(), 1, "thread-1")
@@ -1290,6 +1315,7 @@ mod tests {
         while sessions.snapshot("thread-1").await.unwrap().viewer_leases != 0 {
             tokio::task::yield_now().await;
         }
+
         tokio::time::advance(UNUSED_SUBSCRIPTION_RETENTION - Duration::from_millis(1)).await;
         for _ in 0..10 {
             tokio::task::yield_now().await;
@@ -1321,6 +1347,7 @@ mod tests {
         while sessions.snapshot("thread-1").await.unwrap().viewer_leases != 0 {
             tokio::task::yield_now().await;
         }
+
         tokio::time::advance(UNUSED_SUBSCRIPTION_RETENTION / 2).await;
         let before = tokio::time::Instant::now();
         sessions
@@ -1336,6 +1363,7 @@ mod tests {
             .await;
         assert_eq!(before.elapsed(), Duration::ZERO);
         assert_eq!(methods(&client).await, ["thread/resume"]);
+
         tokio::time::advance(UNUSED_SUBSCRIPTION_RETENTION / 2 - Duration::from_millis(1)).await;
         assert_eq!(methods(&client).await, ["thread/resume"]);
         tokio::time::advance(Duration::from_millis(1)).await;
@@ -1417,10 +1445,12 @@ mod tests {
         while sessions.snapshot("thread-1").await.unwrap().viewer_leases != 0 {
             tokio::task::yield_now().await;
         }
+
         tokio::time::advance(UNUSED_SUBSCRIPTION_RETENTION).await;
         while sessions.snapshot("thread-1").await.unwrap().lifecycle != SessionLifecycle::Unloaded {
             tokio::task::yield_now().await;
         }
+
         let _stream = sessions
             .acquire_viewer(&client.driver(), 1, "thread-1")
             .await
@@ -1584,6 +1614,7 @@ mod tests {
         }
         tokio::time::advance(UNUSED_SUBSCRIPTION_RETENTION).await;
         wait_for_unsubscribe(&client).await;
+
         let opening = {
             let sessions = sessions.clone();
             let driver = client.driver();
@@ -1597,6 +1628,7 @@ mod tests {
             methods(&client).await,
             ["thread/resume", "thread/unsubscribe"]
         );
+
         release.send(()).unwrap();
         let _viewer = opening.await.unwrap().unwrap();
         let snapshot = sessions.snapshot("thread-1").await.unwrap();
@@ -1624,6 +1656,7 @@ mod tests {
             .await
             .unwrap();
         assert!(matches!(target, PromptTarget::Start { .. }));
+
         for kind in [
             SessionEventKind::TitleChanged {
                 title: Some("accepted title".into()),
@@ -1641,6 +1674,7 @@ mod tests {
             assert_eq!(snapshot.lifecycle, SessionLifecycle::Subscribed);
             assert_eq!(methods(&client).await, ["thread/resume"]);
         }
+
         drop(request);
         while sessions.diagnostics().await.request_leases != 0 {
             tokio::task::yield_now().await;
@@ -1669,9 +1703,11 @@ mod tests {
             })
         };
         wait_for_method_count(&client, "thread/resume", 1).await;
+
         request.abort();
         assert!(request.await.unwrap_err().is_cancelled());
         assert_eq!(methods(&client).await, ["thread/resume"]);
+
         release.send(()).unwrap();
         tokio::time::advance(UNUSED_SUBSCRIPTION_RETENTION).await;
         wait_for_unsubscribe(&client).await;
@@ -1696,6 +1732,7 @@ mod tests {
         while entry.state.lock().await.viewer_leases != 0 {
             tokio::task::yield_now().await;
         }
+
         sessions.forget_thread("thread-1").await;
         tokio::time::advance(UNUSED_SUBSCRIPTION_RETENTION).await;
         for _ in 0..10 {

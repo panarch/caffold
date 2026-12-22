@@ -39,10 +39,12 @@ test("frames follow measured members even far from the origin and ignore gaps", 
     { issueId: "closed", boxId: "empty" },
   ];
   const layers = ["review","other","empty"].map(boxId => ({ boxId }));
+
   const frames = boxFrames(members, cards, 16, [], new Map(), layers);
   assert.deepEqual(frames.get("review"), { x: -1212, y: -400, width: 904, height: 232 });
   assert.deepEqual(frames.get("other"), { x: -876, y: -400, width: 232, height: 292 });
   assert.equal(frames.size, 2);
+
   const enlarged = boxFrames([{ issueId: "a", boxId: "review" }], cards, 20, [], new Map(), layers);
   assert.deepEqual(enlarged.get("review"), { x: -1215, y: -410, width: 238, height: 175 });
   assert.equal(boxFrames([{ issueId: "a", boxId: null }], cards, 16, [], new Map(), layers).size, 0);
@@ -59,10 +61,12 @@ test("a box title starts at the reading start and stops short of a narrow frame'
     ["wide", { width: 150, height: 27 }],
     ["narrow", { width: 400, height: 27 }],
   ]);
+
   assert.deepEqual(Object.fromEntries(boxTitles(frames, sizes, false, 16)), {
     wide: { x: -12, y: -40, width: 150, height: 27 },
     narrow: { x: 324, y: 152, width: 220, height: 27 },
   });
+
   assert.deepEqual(Object.fromEntries(boxTitles(frames, sizes, true, 20)), {
     wide: { x: 406, y: -40, width: 150, height: 27 },
     narrow: { x: 339, y: 152, width: 217, height: 27 },
@@ -74,6 +78,7 @@ test("fit includes the empty origin, wire bounds and padding without imposing th
   const rect = bounds(origin, [...boxes.values(), { x: -10, y: -40, width: 104, height: 18 }]);
   assert.deepEqual(rect, { x: -10, y: -40, width: 3194, height: 160 });
   assert.deepEqual(fit(rect, { width: 327, height: 500 }), { x: 1587, y: 40, zoom: 279 / 3194 });
+
   assert.equal(step(0.08, true), 0.1);
   assert.equal(step(0.333, false), 0.33);
   assert.equal(step(1, true), 1.25);
@@ -92,6 +97,7 @@ test("zooming out can reach a tiny fit and zooming in starts at the restored sca
   const start = { x: 0, y: 0, zoom: 1 };
   const offset = { x: 0, y: 0 };
   assert.equal(pinchView(start, offset, offset, 0.01, 0.3).zoom, 0.1);
+
   const tiny = pinchView(start, offset, offset, 0.01, 0.04);
   assert.equal(tiny.zoom, 0.04);
   assert.equal(pinchView(tiny, offset, offset, 1.25, 0.08).zoom, 0.05);
@@ -115,6 +121,7 @@ test("only half a screen pixel of rounding can separate matching centers", () =>
   const fitted = { x: -20, y: 42, zoom: 0.25 };
   assert.equal(selectedPreset({ ...fitted, y: 44 }, origin, fitted), "fit");
   assert.equal(selectedPreset({ ...fitted, y: 45 }, origin, fitted), "");
+
   const enlarged = { ...center(origin), zoom: 4 };
   assert.equal(selectedPreset({ ...enlarged, x: 104.125 }, origin, fitted), "origin");
   assert.equal(selectedPreset({ ...enlarged, x: 104.25 }, origin, fitted), "");
@@ -145,12 +152,15 @@ test("viewport storage is local to each bot and access failures are harmless", (
       setItem: (key, value) => store.set(key, value),
     },
   });
+
   const v = { x: -903.5, y: 283, zoom: 1.5 };
   saveView("a", v);
   assert.deepEqual(savedView("a"), v);
   assert.equal(savedView("b"), null);
+
   saveView("a", { ...v, zoom: 0 });
   assert.equal(savedView("a"), null);
+
   Object.defineProperty(globalThis, "localStorage", {
     configurable: true,
     get() {
@@ -244,6 +254,7 @@ test("long runs divide the original extent without accumulating rounding error",
   const layout = place([], items);
   const span = 36 * 272 + 232;
   assert.deepEqual(layout.listObstacles, [{ x: -12, y: 120, width: span, height: 332 }]);
+
   let edge = -12;
   for (const frame of layout.lists.values()) {
     assert.equal(frame.x, edge);
@@ -263,6 +274,7 @@ test("facing outlines reserve space before routing and keep whole rows and colum
     card("end", 1, 2, 120),
   ];
   const layers = ["web","release","qa"].map(boxId => ({ boxId }));
+
   const { boxes, frames } = place(items, [], 16, layers, [
     { sourceNodeId: "a", targetNodeId: "b" },
   ]);
@@ -368,13 +380,17 @@ test("visible boxes count issues through lists without counting the list itself"
     { boxId: "parent" },
   ];
   const lists = [{ listId: "l", parentBoxId: "child", row: 0, column: 0, rowSpan: 2 }];
+
   const { counts, order } = boxLayers({ boxes, lists, issues: [] });
   assert.deepEqual(Object.fromEntries(counts), { child: 0, parent: 0 });
+
   const issues = [{ listId: "l" }, { boxId: "child" }, { boxId: "parent" }];
   assert.deepEqual(Object.fromEntries(boxLayers({ boxes, lists, issues }).counts), { child: 2, parent: 3 });
+
   const layout = place([], lists, 16, order);
   assert.equal(layout.frames.size, 2);
   assert.deepEqual(layout.frames.get("parent"), { x: -36, y: -120, width: 280, height: 436 });
+
   assert.equal(boxLayers({ boxes, lists: [], issues: [] }).counts.size, 0);
 });
 
@@ -384,6 +400,7 @@ test("joined runs keep their seams and share one gap with a nested sibling", () 
     listId: String(column), row: 0, column, joinLeft: true, rowSpan: 2, parentBoxId: "a",
   }));
   const cards = [{ ...card("side", 0, 1, 218), boxId: "b" }, card("outside", 0, 2, 60)];
+
   const layout = place(cards, lists, 16, layers);
   const a = layout.frames.get("a"), b = layout.frames.get("b"), root = layout.frames.get("root");
   assert.equal(b.x - a.x - a.width, 40);
@@ -398,6 +415,7 @@ test("deep titles use the available empty row before pushing the next boundary",
   const above = card("above", -2, 0, 57);
   const below = { ...card("below", 0, 0, 128), boxId: "8" };
   const far = card("far", 0, 100000, 196);
+
   const { frames, boxes } = place([above, below, far], [], 16, layers);
   assert.equal(frames.get("0").y - boxes.get("above").y - 57, 40);
   assert.equal(boxes.get("far").x, 24800000);
@@ -414,6 +432,7 @@ test("a deeper branch can set its parent's top edge from a later row", () => {
     { ...card("first", 0, 0, 120), boxId: "0" },
     { ...card("deep", 1, 1, 120), boxId: "8" },
   ];
+
   const { frames, boxes } = place(cards, [], 16, layers);
   assert.equal(frames.get("0").y - boxes.get("above").y - 90, 40);
   assert.equal(boxes.get("deep").y - boxes.get("first").y, 160);

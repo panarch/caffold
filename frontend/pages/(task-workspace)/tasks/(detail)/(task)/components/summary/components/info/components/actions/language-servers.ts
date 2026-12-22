@@ -187,6 +187,7 @@ export class LanguageServersLifecycle {
     ) {
       return;
     }
+
     const operation = ++this.operation;
     this.turning = enabled ? "on" : "off";
     this.error = null;
@@ -241,6 +242,7 @@ export class LanguageServersLifecycle {
     } catch {
       answer = null;
     }
+
     if (operation !== this.operation) return;
     if (answer) {
       this.repository = answer;

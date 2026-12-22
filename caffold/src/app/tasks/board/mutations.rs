@@ -155,6 +155,7 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
             for (i, id) in ids.iter().enumerate() {
                 label(&labels, i, id)?;
             }
+
             for id in &ids {
                 t.remove_label_links(id)?;
                 t.delete_label(id)?;
@@ -227,6 +228,7 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
             let boxes = t.bot_boxes(bot)?;
             let mut last = boxes.last().map(|b| b.position);
             let mut rows = Vec::new();
+
             for (i, item) in batch.into_iter().enumerate() {
                 let position = match item.position {
                     Some(p) => p,
@@ -245,6 +247,7 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
                     position,
                 });
             }
+
             insert_boxes(t, &rows)?;
             Ok(json!({"boxes":box_summaries(&rows)}))
         }
@@ -279,6 +282,7 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
                     owned(t, bot, id, i)?;
                 }
             }
+
             for link in &links {
                 t.link_schedule(&link.schedule_id, link.issue_id.as_deref())?;
             }

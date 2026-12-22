@@ -96,6 +96,7 @@ impl Output {
                     self.cell(cell);
                 }
             }
+
             if line != bottom.0 && !wrapped {
                 // A colored pen would fill the line a scroll opens.
                 self.set_pen(Pen::default());
@@ -140,6 +141,7 @@ impl Output {
             let _ = write!(self.text, "\x1b[{line};{}H", cursor.point.column.0 + 1);
             return;
         }
+
         // A cursor waiting to wrap cannot be placed there; drawing the line's
         // last character again leaves the terminal waiting in the same way.
         let row = &grid[cursor.point.line];
@@ -466,6 +468,7 @@ mod tests {
                 );
             }
         }
+
         assert_eq!(grid.cursor.point, restored_grid.cursor.point);
         assert_eq!(
             grid.cursor.input_needs_wrap,
@@ -479,6 +482,7 @@ mod tests {
             grid.cursor.template.hyperlink(),
             restored_grid.cursor.template.hyperlink()
         );
+
         assert_eq!(
             *original.mode() & RESTORED_MODES,
             *restored.mode() & RESTORED_MODES

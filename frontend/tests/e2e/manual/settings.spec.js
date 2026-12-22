@@ -104,6 +104,7 @@ for (const theme of ["light", "dark"]) {
           extraRules: "Use a 1280 × 800 viewport.",
         },
       }));
+
       await page.goto("/settings/browser-use");
       const settings = page.locator("caffold-settings-browser-use-page");
       await expect(settings.getByText("Ready", { exact: true })).toBeVisible();
@@ -165,6 +166,7 @@ for (const theme of ["light", "dark"]) {
             },
           }),
         );
+
         await page.goto("/settings/muse");
         const settings = page.locator("caffold-settings-muse-page");
         await expect(settings).toContainText("Avery");
@@ -214,6 +216,7 @@ for (const theme of ["light", "dark"]) {
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         await showSelectedAgent(page);
         await captureReviewScreenshot(page, testInfo, `settings-copilot-${theme}`);
+
         await models.scrollIntoViewIfNeeded();
         await expect(models.getByText("MAI Code 2 Flash")).toBeInViewport();
         await showSelectedAgent(page);
@@ -238,6 +241,7 @@ for (const theme of ["light", "dark"]) {
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await showSelectedAgent(page);
       await captureReviewScreenshot(page, testInfo, `settings-antigravity-${theme}`);
+
       await owner.locator("caffold-settings-runtime").scrollIntoViewIfNeeded();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await showSelectedAgent(page);

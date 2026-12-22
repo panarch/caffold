@@ -134,6 +134,7 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
   private readonly clientId = safeClientId();
   private browserSubscription: PushSubscription | null = null;
   private serverState = "unknown";
+
   private readonly hints: ActionHints = new ActionHints(this, {
     clipRoots: () => [this, this.scrollport.value],
   });
@@ -162,6 +163,7 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
       });
       return;
     }
+
     this.state = "syncing";
     this.notice = null;
     this.browserSubscription = null;
@@ -233,6 +235,7 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
         : localeCopy.browsers,
       { count: installationCount.toLocaleString(displayLocale()) },
     );
+
     const installations = installationCount
       ? repeat(
           this.installations,
@@ -242,6 +245,7 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
       : html`<p class="settings-installation-empty">
           ${translate(localeCopy.noBrowsersAreCurrentlySubscribed)}
         </p>`;
+
     return html`
       <div
         ${drawn(this.scrollport)}
@@ -416,6 +420,7 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
         this.syncState(pushSupport(window));
         return;
       }
+
       const [registration, config] = await Promise.all([
         navigator.serviceWorker.ready,
         getPushConfig(),
@@ -433,6 +438,7 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
         subscriptionPayload(subscription, label),
       );
       if (!this.isCurrent(operation)) return;
+
       this.browserSubscription = subscription;
       this.serverState = "subscribed";
       this.installations = upsertSummary(this.installations, summary);
@@ -463,12 +469,14 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
       this.installations = this.installations.filter(
         (item) => item.clientId !== this.clientId,
       );
+
       let localCleanupFailed = false;
       try {
         await this.browserSubscription?.unsubscribe();
       } catch {
         localCleanupFailed = true;
       }
+
       if (!this.isCurrent(operation)) return;
       if (!localCleanupFailed) {
         this.browserSubscription = null;
@@ -501,6 +509,7 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
       await this.disableCurrent();
       return;
     }
+
     const operation = ++this.operation;
     this.state = "syncing";
     this.notice = null;

@@ -88,6 +88,7 @@ test("link Action Hint targets freeze native navigation and click the exact anch
       rel: "noopener noreferrer",
     }),
   );
+
   target.activate();
   assert.deepEqual(calls, [
     ["focus", { preventScroll: true }],
@@ -149,6 +150,7 @@ test("link presentation derives an accessible name and native outcome", () => {
     linkActionHintLabel(control),
     "Open Diagram destination in a new tab",
   );
+
   attributes.set("href", "mailto:reviewer@example.com");
   assert.equal(
     linkActionHintLabel(control),
@@ -274,6 +276,7 @@ test("a container adds its occlusion dependency without rewriting child actions"
   assert.equal(result.mutationRoots, scope.mutationRoots);
   assert.equal(result.scrollRoots, scope.scrollRoots);
   assert.deepEqual(target.occlusionRoots, [existingRoot]);
+
   assert.equal(withActionHintOcclusionRoots(scope, []), scope);
   assert.equal(withActionHintOcclusionRoots(null, [root]), null);
 });
@@ -310,6 +313,7 @@ test("editable Action Hint targets focus synchronously and select uses native pi
   assert.equal(selectTarget.controlKind, "select");
   assert.equal(selectTarget.control, select);
   assert.equal(selectTarget.anchor, selectAnchor);
+
   textboxTarget.activate();
   selectTarget.activate();
   assert.deepEqual(calls, [
@@ -385,6 +389,7 @@ test("Action Hint scope helpers return complete shapes and reject malformed list
     scrollRoots: [],
   });
   assert.notEqual(first.targets, second.targets);
+
   assert.throws(
     () => mergeActionHintScopes({ targets: {} }),
     /scope targets must be an array/,
@@ -399,6 +404,7 @@ test("Action Hint scope helpers return complete shapes and reject malformed list
     }),
     /require an invalidation owner/,
   );
+
   assert.equal(hasActionHintLayoutBox({ getClientRects: () => [{}] }), true);
   assert.equal(hasActionHintLayoutBox({ getClientRects: () => [] }), false);
   assert.equal(hasActionHintLayoutBox(null), false);

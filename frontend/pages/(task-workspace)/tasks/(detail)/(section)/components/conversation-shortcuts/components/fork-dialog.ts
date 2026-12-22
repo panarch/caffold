@@ -45,6 +45,7 @@ type ForkEvent =
   | "failed"
   | "closed"
   | "deactivate";
+
 // See PLAN's control graph. There is no edit, dismiss or duplicate submit
 // edge while creation is in flight; deactivation invalidates its completion.
 const FORK_EDGES: Record<ForkNode, Partial<Record<ForkEvent, ForkNode>>> = {
@@ -90,6 +91,7 @@ const HISTORY_HEADINGS: Record<string, string> = {
     return translate(copy.failed);
   },
 };
+
 // A fork the server refused because the source moved on: its preview no
 // longer says what would be forked.
 const STALE_SOURCE_CODES = [
@@ -133,19 +135,23 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
   private get previewPending() {
     return this.node === "previewing";
   }
+
   private get forkPending() {
     return this.node === "forking";
   }
+
   private get sourceId() {
     return this.provider === "codex"
       ? normalizeCodexThreadId(this.threadIdText)
       : this.threadIdText.trim();
   }
+
   private get idLabel() {
     return this.provider === "codex"
       ? translate(copy.threadID)
       : translate(copy.sessionID);
   }
+
   private get forkLabel() {
     return this.forkPending
       ? translate(copy.forking)
@@ -166,6 +172,7 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
   private previewRequestId = 0;
   private forkRequestId = 0;
   private previewController: AbortController | null = null;
+
   private readonly hints = new ActionHints(this);
   private readonly dialog = new DrawnRef<CaffoldFormDialog>(this);
   private readonly threadIdInput = new DrawnRef<HTMLInputElement>(this);
@@ -245,6 +252,7 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
       : translate(copy.unknown);
     const history = preview?.recentHistory ?? [];
     const unavailable = preview ? forkUnavailableReason(preview) : "";
+
     return html`
       <caffold-form-dialog
         ${drawn(this.dialog)}
@@ -485,6 +493,7 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
     if (this.forkPending || !preview || !this.canFork()) {
       return;
     }
+
     const sourceId = preview.sourceId;
     const sectionId = this.context.sectionId;
     const requestId = ++this.forkRequestId;
@@ -512,6 +521,7 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
           copy.forkedTaskDidNotMatchRequestedConversationAndSection,
         );
       }
+
       this.created = created;
       const handoff = { created, submission: null, adopted: false };
       this.dispatchEvent(
@@ -630,6 +640,7 @@ function normalizePreview(
   ) {
     throw localizedError(copy.agentReturnedInvalidConversationPreview);
   }
+
   return {
     provider: requestedProvider,
     sourceId: requestedSourceId,

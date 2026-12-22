@@ -16,6 +16,7 @@ export type ActiveTaskListIntent =
 export type ArchivedDeleteTarget =
   | { kind: "task"; title: string; taskId: string }
   | { kind: "group"; label: string; taskIds: readonly string[] };
+
 export interface ArchivedTaskListIntent {
   type: "delete-archived-tasks";
   target: ArchivedDeleteTarget;

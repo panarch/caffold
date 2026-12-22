@@ -187,6 +187,7 @@ impl Backend {
             .spawn()
             .expect("start the backend");
         self.process = Some(process);
+
         let deadline = Instant::now() + STARTUP;
         while Instant::now() < deadline {
             // The listener answers with a migration diagnostic before the
@@ -322,6 +323,7 @@ impl Backend {
                 String::from_utf8_lossy(&output.stderr)
             );
         };
+
         git(&["init", "--initial-branch=main"]);
         git(&["add", "."]);
         git(&[
@@ -703,6 +705,7 @@ impl Http {
         let mut stream = response.bytes_stream();
         let mut body = String::new();
         let deadline = Instant::now() + Duration::from_secs(30);
+
         const READY: &str = "event: gateway-ready\ndata: ";
         let connection_id = loop {
             let chunk = match tokio::time::timeout(Duration::from_secs(5), stream.next()).await {
@@ -723,6 +726,7 @@ impl Http {
             body.drain(..start + end + 2);
             break ready["connectionId"].as_str()?.to_string();
         };
+
         reqwest::Client::new()
             .put(self.url(&format!("/api/live/{connection_id}/subscriptions")))
             .header("origin", self.url(""))
@@ -741,6 +745,7 @@ impl Http {
             .ok()?
             .error_for_status()
             .ok()?;
+
         while Instant::now() < deadline {
             let chunk = match tokio::time::timeout(Duration::from_secs(5), stream.next()).await {
                 Ok(Some(Ok(chunk))) => chunk,

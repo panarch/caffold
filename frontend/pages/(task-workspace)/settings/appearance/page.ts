@@ -69,6 +69,7 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
   ) => {
     this.settings = event.detail?.settings ?? getSettings();
   };
+
   private readonly hints: ActionHints = new ActionHints(this, {
     clipRoots: () => [this, this.scrollport.value],
   });
@@ -99,6 +100,7 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
         (name) => settings[name] === DEFAULT_APPEARANCE_SETTINGS[name],
       );
     const resetAllIcon = inlineIcon("RotateCcw", "", "settings-button-icon");
+
     return html`
       <div
         ${drawn(this.scrollport)}
@@ -176,6 +178,7 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
         </label>
       `,
     );
+
     return html`
       <div class="settings-appearance-group settings-theme-group">
         <div class="settings-field">
@@ -254,6 +257,7 @@ export class CaffoldSettingsAppearancePage extends CaffoldElement {
     const descriptionId = `${id}-description`;
     const value = this.settings[name];
     const valueText = `${value}${definition.suffix}`;
+
     return html`
       <div class="settings-field">
         <div class="settings-field-copy">

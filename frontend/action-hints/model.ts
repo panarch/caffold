@@ -278,6 +278,7 @@ export function allocateActionHintCodes<
     return { target, policy };
   });
   assertUniqueTargetIds(targets);
+
   const taskCount = resolved.filter(
     ({ policy }) => policy.allocation === ACTION_HINT_ALLOCATION.PREFIXED,
   ).length;
@@ -294,6 +295,7 @@ export function allocateActionHintCodes<
     ...reserved,
     ...shownFixedCodes,
   ]);
+
   let taskIndex = 0;
   let automaticIndex = 0;
   const allocated = resolved.map(({ target, policy }) => {
@@ -333,6 +335,7 @@ export function taskHintSuffix(index: number, width: number) {
   if (index >= capacity) {
     throw new Error("Task Hint index exceeds the selected suffix width.");
   }
+
   let value = index;
   let suffix = "";
   for (let place = 0; place < width; place += 1) {
@@ -637,6 +640,7 @@ export function reconcileActionHintTargets<
   if (!Array.isArray(frozenTargets) || !Array.isArray(currentTargets)) {
     return null;
   }
+
   const currentById = new Map<string, (typeof currentTargets)[number]>();
   for (const target of currentTargets) {
     if (!target?.id || currentById.has(target.id)) {
@@ -644,6 +648,7 @@ export function reconcileActionHintTargets<
     }
     currentById.set(target.id, target);
   }
+
   const retiredOwners = new Set<Element>();
   for (const target of frozenTargets) {
     if (!target?.invalidationOwner) {
@@ -658,6 +663,7 @@ export function reconcileActionHintTargets<
       retiredOwners.add(target.invalidationOwner);
     }
   }
+
   return {
     retiredOwners: [...retiredOwners],
     targets: frozenTargets.flatMap((target): Frozen[] => {

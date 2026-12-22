@@ -564,6 +564,7 @@ mod tests {
         for kind in ["assistant.turn_end", "assistant.turn_start"] {
             assert!(record.apply(&event(kind, kind, json!({}))).is_empty());
         }
+
         for (chunk_id, delta, expected) in [("a", "hel", "hel"), ("b", "lo", "hello")] {
             let changes = record.apply(&event(
                 chunk_id,
@@ -616,6 +617,7 @@ mod tests {
                 status: ThreadStatus::Idle
             }]
         ));
+
         assert!(matches!(
             record.restore_activity(&json!({ "processing": false, "activeTurn": null })),
             Some(SessionEventKind::ActivityChanged {
@@ -694,6 +696,7 @@ mod tests {
             compaction_changes(&started),
             [("one", ActivityStatus::InProgress)]
         );
+
         record.apply(&event(
             "reply",
             "assistant.message",

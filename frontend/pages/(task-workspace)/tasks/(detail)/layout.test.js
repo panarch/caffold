@@ -283,6 +283,7 @@ test("delegates Scroll to the presented layout across Task and Section routes", 
     },
     floatingConversation: { value: null },
   });
+
   owner.subject.selectTask("thread-a", { kind: "tasks", review: true });
   assert.deepEqual(owner.scrollSurfaceScope().surfaces, []);
 
@@ -444,9 +445,11 @@ test("opening a Task presents its published snapshot once before activating Revi
     reviews: { show: () => ({
       setDetailContext: ({ identity, path }) => calls.push([identity.id, path]),
     }) },
+
     draw() {
       calls.push(this.headerSnapshot(this.subject.presentedSurface).summary.task.title);
     },
+
     syncHeaderVisibility() {},
   });
 
@@ -477,6 +480,7 @@ test("a Section activates with its own data and stays active when the previous T
       setTransportAvailable() {},
       setTaskStoreStatusSnapshot() {},
       activate() { calls.push(boundSection?.id); },
+
       deactivate() {
         if (boundSection) calls.push("deactivated Section");
       },
@@ -511,6 +515,7 @@ test("binds the created Task before handing off its first prompt and keeps it wh
       owner.taskSubjectSnapshot({ target: this, detail, stopPropagation() {} });
       return true;
     },
+
     prepare() { calls.push("prepare"); },
   };
   const owner = taskOwner({
@@ -520,11 +525,14 @@ test("binds the created Task before handing off its first prompt and keeps it wh
     syncTaskPresentation() { calls.push(this.subject.canonicalTask.title); },
     activateSharedSurface() { calls.push(this.subject.presentedSurface); },
   });
+
   owner.subject.selectTask("previous", { kind: "tasks", review: true });
   assert.equal(owner.adoptCreatedDetail({ taskId: "other", task: created.task }, submission), false);
   assert.equal(owner.subject.identityKey, "task:previous");
+
   assert.equal(owner.adoptCreatedDetail(created, submission), true);
   assert.deepEqual(calls, ["Created", "conversation"]);
+
   owner.prepare("new", { route: { kind: "tasks", taskId: "new", review: true } });
   assert.equal(owner.subject.canonicalTask, created.task);
   assert.equal(owner.subject.presentedSurface, "review");
@@ -548,6 +556,7 @@ test("releasing a Task rejects the snapshot its child publishes during deactivat
     syncTaskPresentation() { calls.push("draw"); },
     activateSharedSurface() { calls.push("activate"); },
   });
+
   owner.subject.selectTask("a", { kind: "compare" });
   owner.subject.observeTask({ taskId: "a", task: { taskId: "a" } });
   owner.deactivate({ retainComposerDom: true });
@@ -569,6 +578,7 @@ test("uses managed identity only as a header fallback and prefers canonical Deta
     cwdPath: "canonical-worktree",
     worktree: { rootPath: "canonical-worktree" },
   };
+
   const owner = taskOwner();
   owner.subject.selectTask("thread-a", { kind: "tasks", review: true });
   owner.subject.observeTask({ taskId: "thread-a", task: null, transportState: "unavailable" });
@@ -654,6 +664,7 @@ test("only the current Git child can request navigation to a Section file", () =
   });
   owner.subject.selectSection({ id: "section-a", name: "src", repository: true });
   const detail = { route: { kind: "compare", path: "src/lib.rs" } };
+
   owner.handleGitRouteIntent({ target: {}, detail, stopPropagation() {} });
   assert.equal(requests.length, 0);
 
@@ -673,6 +684,7 @@ test("a retained Section shortcut cannot open GitHub for a Task with the same ID
     dispatchEvent: (event) => requests.push(event.detail.route),
   });
   const event = { target: section, detail: { type: "open-github", kind: "pulls" }, stopPropagation() {} };
+
   owner.subject.selectSection({ id: "shared", name: "repo", repository: true });
   owner.handleSectionDetailIntent(event);
   assert.equal(requests.length, 1);
@@ -702,6 +714,7 @@ test("the header toggle requests the Task terminal and the page returns Detail t
   owner.subject.observeTask({ taskId: "thread-a", task: { taskId: "thread-a", cwdPath: "projects/app" } });
   assert.equal(owner.toggleTerminal(), true);
   assert.deepEqual(requested, [{ kind: "tasks", taskId: "thread-a", terminal: true }]);
+
   owner.prepare("thread-a", { route: requested[0] });
   owner.activateTerminal();
   assert.deepEqual(activations, [{
@@ -710,6 +723,7 @@ test("the header toggle requests the Task terminal and the page returns Detail t
 
   owner.terminalLeave({ target: page, stopPropagation() {} });
   assert.deepEqual(requested.at(-1), reviewRoute);
+
   owner.prepare("thread-a", { route: reviewRoute });
   owner.terminalLeave({ target: page, stopPropagation() {} });
   assert.equal(requested.length, 2);
@@ -734,6 +748,7 @@ test("leaving Detail before the terminal opens lets a later visit resume it", ()
   const snapshot = { taskId: "thread-a", task: { taskId: "thread-a", cwdPath: "projects/app" } };
   owner.subject.observeTask(snapshot);
   owner.toggleTerminal();
+
   owner.deactivate();
   owner.prepare("thread-a", { route: requested[0] });
   owner.subject.observeTask(snapshot);
@@ -794,6 +809,7 @@ test("marks an open Integrated Review or Git file, whose heading a phone puts in
   t.after(() => {
     globalThis.window = previousWindow;
   });
+
   const attributes = new Set();
   const owner = Object.assign(Object.create(detailLayout), {
     subject: { route: null },
@@ -802,6 +818,7 @@ test("marks an open Integrated Review or Git file, whose heading a phone puts in
     toggleAttribute: (name, on) => (on ? attributes.add(name) : attributes.delete(name)),
     dispatchEvent() {},
   });
+
   const fileOpen = (url, surface) => {
     owner.subject.route = parseRoute(url);
     detailLayout.syncHeaderVisibility.call(owner, surface);

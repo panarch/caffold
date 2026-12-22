@@ -215,6 +215,7 @@ test("offers each message's Copy, the Thinking disclosure, and the conversation'
     "Copy message",
     expect.stringMatching(/^(?:Expand|Collapse) Thinking$/),
   ]));
+
   // Every prompt offers its Copy with the messages': the person's and the
   // agent's in the conversation, and the agent's folded into work details.
   await expect.poll(copies).toEqual(expect.arrayContaining([
@@ -223,6 +224,7 @@ test("offers each message's Copy, the Thinking disclosure, and the conversation'
     "work-details:thread_message_copy_hints:turn-work:turn_1:user-message:item:thread_message_copy_hints:turn_1:agent_steer:copy-button:copy",
   ]));
   expect(await copies()).toHaveLength(6);
+
   await expect.poll(() => conversation.evaluate((element) =>
     element.scrollSurfaceScope().surfaces.map(({ label }) => label)
   )).toEqual(expect.arrayContaining([
@@ -382,6 +384,7 @@ test("copies each message's text exactly, showing the outcome on the icon alone,
   await expect(finalStatus).toHaveText("Copy failed");
   expect(await headerLayout(finalMessage)).toEqual(restingHeader);
   await expect(finalCopy).toBeEnabled();
+
   await finalCopy.click();
   await expect(finalCopy).toHaveAttribute("aria-label", "Copied");
   await expect
@@ -446,6 +449,7 @@ test("drops a copy of text the message no longer holds", { tag: "@server-steady"
     iconAtStart: true,
     timeText: "",
   });
+
   await copy.evaluate((button) => button.click());
   await expect(copy).toHaveAttribute("aria-label", "Copying message");
   await expect(copy).toHaveAttribute("aria-disabled", "true");
@@ -480,6 +484,7 @@ async function seedMessageCopyTask(page, taskId, { activeTurn = false } = {}) {
     completedAssistantResponse: FINAL_RESPONSE,
   });
   await scenario.seedCompletedTask();
+
   // A request another Task sent while the turn ran folds into its work details.
   scenario.events = [
     ...scenario.events,

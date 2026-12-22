@@ -310,6 +310,7 @@ impl GrokClient {
                 }
                 _ => false,
             };
+
             let title = summary
                 .title
                 .clone()
@@ -318,6 +319,7 @@ impl GrokClient {
             if title_changed {
                 state.title = title;
             }
+
             let mut settings_changed = false;
             if let Some(model) = summary.model_id.clone()
                 && state.model.as_ref() != Some(&model)
@@ -331,8 +333,10 @@ impl GrokClient {
                 state.effort = Some(effort);
                 settings_changed = true;
             }
+
             (activity_changed, title_changed, settings_changed)
         };
+
         if activity_changed {
             self.report_activity(thread_id, session).await;
             if !session.state.lock().await.working {
@@ -392,6 +396,7 @@ impl GrokClient {
                 .await;
             return;
         }
+
         let request: PermissionRequestParams = match serde_json::from_value(params) {
             Ok(request) => request,
             Err(error) => {
@@ -414,6 +419,7 @@ impl GrokClient {
                 .await;
             return;
         };
+
         let (turn_id, cwd) = {
             let mut state = session.state.lock().await;
             state.pending_approvals.insert(
@@ -429,6 +435,7 @@ impl GrokClient {
                 session.native.lock().await.cwd.clone(),
             )
         };
+
         let approval = translate::approval_request(&request, turn_id.as_deref(), Some(&cwd));
         self.publish(GrokRuntimeEvent::Approval {
             conversation_id: session.thread_id.clone(),

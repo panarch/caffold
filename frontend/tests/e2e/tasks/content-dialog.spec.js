@@ -38,6 +38,7 @@ async function openContentDialog(
     },
     { heading, subheading, fitContent, content },
   );
+
   await page.locator("#content-dialog-probe > button").click();
   const dialog = page.locator("#content-dialog-probe caffold-content-dialog > dialog");
   await expect(dialog).toHaveAttribute("open", "");
@@ -80,9 +81,11 @@ test("fitted to what it shows, is as tall as that up to its usual height, past w
   page,
 }, testInfo) => {
   await installBrowserDefaults(page);
+
   // What the dialog shows, scrolling itself as an owner's body does.
   const shows = (height) =>
     `<div class="probe-scroll" style="min-height: 0; overflow: auto"><div style="height: ${height}px"></div></div>`;
+
   const measure = (dialog) =>
     dialog.evaluate((element) => {
       const box = element.getBoundingClientRect();
@@ -100,6 +103,7 @@ test("fitted to what it shows, is as tall as that up to its usual height, past w
         scrollRange: scroll.scrollHeight - scroll.clientHeight,
       };
     });
+
   const usual = await measure(await openContentDialog(page, { content: shows(120) }));
   const short = await measure(await openContentDialog(page, { fitContent: true, content: shows(120) }));
   const tall = await measure(await openContentDialog(page, { fitContent: true, content: shows(4000) }));
@@ -124,10 +128,12 @@ test("has one header height for a title alone and one for a title with its line"
   page,
 }) => {
   await installBrowserDefaults(page);
+
   const headerHeight = async (options) => {
     const dialog = await openContentDialog(page, options);
     return dialog.locator("header").evaluate((header) => header.getBoundingClientRect().height);
   };
+
   const short = await headerHeight({ heading: "Output" });
   const long = await headerHeight({ heading: "A title much longer than the dialog is wide ".repeat(4) });
   const withLine = await headerHeight({ heading: "Output", subheading: "Completed" });

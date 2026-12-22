@@ -21,6 +21,7 @@ test("PowerPoint document replacement rejects an older render completion and cle
   const viewer = page.locator("#document-lifecycle-viewer");
   const child = viewer.locator("caffold-pptx-document");
   await expect(child).toHaveAttribute("data-render-state", "empty");
+
   await viewer.evaluate((element) => {
     window.documentRenderer.hold.add("old");
     element.file = { file: new Blob(["old"]), newerCopy: false };
@@ -35,6 +36,7 @@ test("PowerPoint document replacement rejects an older render completion and cle
   await expect(child).toHaveAttribute("data-render-state", "pptx");
   await expect(viewer).toHaveAttribute("data-render-state", "pptx");
   await expect(child.locator("[data-slide-index]")).toHaveText("current");
+
   await page.evaluate(() => window.documentRenderer.pending.get("old")());
   await expect.poll(() => page.evaluate(() => window.documentRenderer.completed)).toContain("old");
   await expect(child.locator("[data-slide-index]")).toHaveText("current");
@@ -65,6 +67,7 @@ test("PowerPoint document disconnect cancels pending work and reconnect renders 
     element.file = { file: new Blob(["pending"]), newerCopy: false };
   });
   await expect.poll(() => page.evaluate(() => window.documentRenderer.started)).toEqual(["pending"]);
+
   await page.evaluate(async () => {
     const fixture = window.documentRenderer;
     fixture.child = fixture.viewer.shadowRoot.querySelector("caffold-pptx-document");
@@ -86,6 +89,7 @@ test("PowerPoint document disconnect cancels pending work and reconnect renders 
   await expect.poll(() => page.evaluate(() => window.documentRenderer.started)).toEqual(["pending", "pending"]);
   expect(await page.evaluate(() => window.documentRenderer.observers
     .some((record) => (record.target.className === "pptx-viewer-slides") && record.active))).toBe(true);
+
   await viewer.evaluate((element) => element.remove());
   expect(await page.evaluate(() => window.documentRenderer.observers
     .filter((record) => record.target.className === "pptx-viewer-slides")
@@ -105,6 +109,7 @@ test("PowerPoint render failures release owned resources and allow a replacement
     .filter((record) => record.target.className === "pptx-viewer-slides")
     .every((record) => !record.active))).toBe(true);
   expect(await page.evaluate(() => window.documentRenderer.instances.every((instance) => instance.destroyed))).toBe(true);
+
   await viewer.evaluate((element) => {
     element.file = { file: new Blob(["recovered"]), newerCopy: false };
   });

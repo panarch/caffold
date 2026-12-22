@@ -74,6 +74,7 @@ impl CodexThreadClient {
                 return Ok(None);
             }
         };
+
         let approval_id = if kind == ApprovalKind::McpToolCall {
             // JSON formatting distinguishes numeric and string MCP request IDs.
             format!("mcp:{id}")
@@ -235,6 +236,7 @@ mod tests {
             }),
         )
         .unwrap();
+
         assert!(
             client
                 .handle_server_request(request)
@@ -262,6 +264,7 @@ mod tests {
             }),
         )
         .unwrap();
+
         assert!(
             client
                 .handle_server_request(request)
@@ -280,6 +283,7 @@ mod tests {
     async fn an_unknown_method_receives_method_not_found_on_the_original_string_id() {
         let client = CodexThreadClient::mock(Vec::new());
         let request = decode_server_request(json!("42"), "future/example", Value::Null).unwrap();
+
         assert!(
             client
                 .handle_server_request(request)
@@ -310,6 +314,7 @@ mod tests {
             .unwrap()
             .unwrap();
         approval.register(&client).await;
+
         assert!(matches!(
             client
                 .resolve_approval("approval-1", ApprovalDecision::Cancel)
@@ -317,6 +322,7 @@ mod tests {
             Err(CodexApprovalError::InvalidDecision)
         ));
         assert!(client.mock_server_responses().await.is_empty());
+
         client
             .resolve_approval("approval-1", ApprovalDecision::Deny)
             .await

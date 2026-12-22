@@ -394,6 +394,7 @@ pub(crate) fn line_changes(
     if untracked {
         return Some(all_lines_added(contents));
     }
+
     let path_attributes = format!("--path={repo_relative_path}");
     let read_id = run_git_with_stdin_allowing_status(
         &repository.root,
@@ -402,6 +403,7 @@ pub(crate) fn line_changes(
         &[0],
     )?;
     let read_id = String::from_utf8(read_id).ok()?.trim().to_string();
+
     let patch = run_git_bytes(
         &repository.root,
         &[
@@ -414,6 +416,7 @@ pub(crate) fn line_changes(
         ],
     )?;
     let patch = String::from_utf8_lossy(&patch);
+
     // A file whose contents match its base prints no index line; its id is
     // then the base's.
     let compared_id = match new_side_id(&patch) {
@@ -899,10 +902,12 @@ pub(crate) fn read_blob_part(
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
+
     let mut stdout = child.stdout.take()?;
     let skipped = io::copy(&mut (&mut stdout).take(first), &mut io::sink());
     let mut part = Vec::new();
     let read = stdout.take(length).read_to_end(&mut part);
+
     let _ = child.kill();
     let _ = child.wait();
     (skipped.ok()? == first && read.is_ok() && part.len() as u64 == length).then_some(part)
@@ -969,6 +974,7 @@ pub(crate) fn fetch_remote_default(
         .and_then(|branch| configured_branch_remote(repository, branch));
     let remote = select_fetch_remote(configured.as_deref(), &remotes)?;
     let branch = remote_default_branch(repository, &remote)?;
+
     let reference = format!("{remote}/{branch}");
     let destination = format!("refs/remotes/{reference}");
     let refspec = format!("+refs/heads/{branch}:{destination}");
@@ -1222,6 +1228,7 @@ fn run_git_with_stdin_allowing_status(
     let writer = thread::spawn(move || stdin.write_all(&input));
     let output = child.wait_with_output().ok()?;
     writer.join().ok()?.ok()?;
+
     let status_code = output.status.code()?;
     if !allowed_codes.contains(&status_code) {
         return None;
@@ -1505,6 +1512,7 @@ fn parse_line_changes(patch: &str) -> LineChanges {
         let (Some((_, removed)), Some((first, added))) = (removed, added) else {
             continue;
         };
+
         if added > 0 {
             changes.added.push((first, first + added - 1));
         }
@@ -1938,6 +1946,7 @@ mod tests {
             ]
             .map(|(path, letter)| (path.to_string(), letter.to_string()))
         );
+
         assert_eq!(
             untracked_paths(&repository),
             Some(vec!["untracked.txt".to_string()])
@@ -2156,6 +2165,7 @@ mod tests {
         let committed = lines(&[(10, "commit 10")]);
         let staged = lines(&[(2, "staged 2"), (10, "commit 10")]);
         let unstaged = lines(&[(2, "staged 2"), (10, "commit 10"), (18, "unstaged 18")]);
+
         let temp = tempfile::tempdir().unwrap();
         git(temp.path(), &["init", "-b", "main"]);
         fs::write(temp.path().join("sample.txt"), &base).unwrap();
@@ -2169,6 +2179,7 @@ mod tests {
         git(temp.path(), &["add", "sample.txt"]);
         fs::write(temp.path().join("sample.txt"), &unstaged).unwrap();
         fs::write(temp.path().join("new.txt"), &base).unwrap();
+
         let repository = repository_for(temp.path()).unwrap();
         let limit = 1024 * 1024;
         let head = run_git(temp.path(), &["rev-parse", "HEAD"]).unwrap();
@@ -2495,6 +2506,7 @@ mod tests {
             &["remote", "add", "origin", remote.to_str().unwrap()],
         );
         git(&seed, &["push", "origin", "main"]);
+
         git(
             temp.path(),
             &["clone", remote.to_str().unwrap(), local.to_str().unwrap()],
@@ -2673,6 +2685,7 @@ mod tests {
             compare_diff_versions(&repository, &refs, "changed.png"),
             versions(old.clone(), staged)
         );
+
         fs::write(root.join("changed.png"), "newer").unwrap();
         let since_main = diff_base(&repository, "origin/main").unwrap();
         assert_eq!(
@@ -2706,6 +2719,7 @@ mod tests {
             Some(&b"0123456789"[..])
         );
         assert_eq!(read_blob(&repository, &id, 9), None);
+
         for (first, last, part) in [(0, 3, &b"0123"[..]), (4, 6, b"456"), (7, 9, b"789")] {
             assert_eq!(
                 read_blob_part(&repository, &id, first, last).as_deref(),

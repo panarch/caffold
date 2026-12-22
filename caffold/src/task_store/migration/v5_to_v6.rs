@@ -55,6 +55,7 @@ pub(super) fn migrate(path: &Path) -> Result<MigrationReport> {
             return Err(error);
         }
     };
+
     begin().execute(&mut glue)?;
     if let Err(error) = publish_replacement(&mut glue) {
         let _ = rollback().execute(&mut glue);
@@ -236,6 +237,7 @@ mod tests {
         );
         let mut glue = Glue::new(RedbStorage::new(&path).unwrap());
         assert_eq!(schema_migration::current_version(&mut glue).unwrap(), 6);
+
         let mut migrated = table(schema::v6::MANAGED_WORKTREES_TABLE)
             .select()
             .project(

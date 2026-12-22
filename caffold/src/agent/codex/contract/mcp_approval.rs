@@ -82,6 +82,7 @@ fn arguments(meta: &Value) -> Vec<ApprovalArgument> {
             value: params.clone(),
         }];
     };
+
     let mut rows = Vec::new();
     let mut shown = HashSet::new();
     if let Some(display) = meta.get("tool_params_display").and_then(Value::as_array) {
@@ -104,6 +105,7 @@ fn arguments(meta: &Value) -> Vec<ApprovalArgument> {
             });
         }
     }
+
     for (name, value) in object {
         if shown.insert(name) {
             rows.push(ApprovalArgument {
@@ -191,6 +193,7 @@ mod tests {
                 ]
             }
         });
+
         let normalized = request("approval-1".to_string(), &params);
         assert_eq!(normalized.title, "Read document");
         assert_eq!(
@@ -231,17 +234,20 @@ mod tests {
         );
         assert_eq!(request.title, "Tool approval requested");
         assert!(request.detail.tool.unwrap().arguments.is_empty());
+
         for value in [json!(null), json!([1, true]), json!("text"), json!(42)] {
             let rows = arguments(&json!({"tool_params":value}));
             assert_eq!(rows.len(), 1);
             assert_eq!(rows[0].value, value);
         }
+
         let rows = arguments(
             &json!({"tool_params":{"a":null},"tool_params_display":[{"name":"a","display_name":" "}]}),
         );
         assert_eq!(rows[0].label, "a");
         assert_eq!(rows[0].value, Value::Null);
     }
+
     /// The installed harness must ask before executing this test-owned tool.
     /// This exercises actual provider metadata as well as the production decoder
     /// and response writer. It makes one authenticated model request.
@@ -279,6 +285,7 @@ for line in sys.stdin:
         result = {}
     print(json.dumps({'jsonrpc':'2.0','id':request['id'],'result':result}), flush=True)
 "#).unwrap();
+
         let mut server = SocketAppServer::start().await.expect("isolated app-server");
         let result: anyhow::Result<()> = async {
             let client = CodexThreadClient::start_with_proxy(
@@ -288,6 +295,7 @@ for line in sys.stdin:
                     socket_path:Some(server.socket_path.display().to_string()),cli_version:None,app_server_version:None,
                 }, None,
             ).await?;
+
             let mut events = client.subscribe();
             let started = client.request_value("thread/start", json!({
                 "cwd":temp.path(), "ephemeral":true, "approvalPolicy":"on-request", "approvalsReviewer":"user",
@@ -305,6 +313,7 @@ for line in sys.stdin:
                 "threadId":thread_id, "effort":"low",
                 "input":[{"type":"text","text":"Call the caffold_approval_probe read_probe MCP tool exactly once. Use only that tool, which returns a harmless fixed marker. Do not use shell commands or other tools. After its result, reply with CAFFOLD_APPROVAL_PROBE_OK.","text_elements":[]}],
             })).await?;
+
             let verification = tokio::time::timeout(Duration::from_secs(120), async {
                 let mut approved = false;
                 loop {
@@ -332,9 +341,11 @@ for line in sys.stdin:
                     }
                 }
             }).await.context("MCP approval round trip timed out")?;
+
             client.shutdown().await;
             verification
         }.await;
+
         server.stop().await;
         result.expect("live MCP tool approval round trip");
     }

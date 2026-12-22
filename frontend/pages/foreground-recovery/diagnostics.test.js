@@ -38,6 +38,7 @@ function harness({ send = async () => {}, stored = null } = {}) {
   const queuedEntries = [];
   let deliverEntries = () => {};
   const sent = [];
+
   const recorder = new ForegroundRecoveryDiagnostics({
     send: (records) => {
       sent.push(records);
@@ -63,23 +64,28 @@ function harness({ send = async () => {}, stored = null } = {}) {
         timers.set(id, { callback, delay });
         return id;
       },
+
       clearTimeout(id) {
         timers.delete(id);
       },
     },
   });
   recorder.connect();
+
   return {
     recorder,
     sent,
     timers,
     stored: () => JSON.parse(items.get(DIAGNOSTICS_STORAGE_KEY) ?? "[]"),
+
     at(ms) {
       clock = ms;
     },
+
     see(state, presentation = "none") {
       recorder.observe(snapshot(state), presentation);
     },
+
     entries: (entries) => deliverEntries(entries),
     queueEntries: (entries) => queuedEntries.push(...entries),
   };
@@ -107,6 +113,7 @@ test("declares the diagnostics graph and rejects every other event", () => {
       assert.equal(transitionDiagnostics(node, event), expected, `${node} + ${event}`);
     }
   }
+
   assert.equal(
     transitionDiagnostics(DIAGNOSTICS_NODE.WAITING, DIAGNOSTICS_EVENT.RETURNED),
     DIAGNOSTICS_NODE.RECORDING,
@@ -286,6 +293,7 @@ test("records that cannot be delivered stay, at most twenty, for the next recove
       }
     },
   });
+
   browser.see({ visible: true });
   browser.see({ visible: false, node: "suspended" });
   browser.see({ visible: true, node: "validating-status" });

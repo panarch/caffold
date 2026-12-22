@@ -36,6 +36,7 @@ test("captures declared occlusion, observes its geometry, and retires only cover
     const controller = new ActionHintController({
       workspace: new FakeHTMLElement(), dialog: new FakeDialog(), collectScope: () => scope,
     });
+
     const initial = controller.captureSnapshot(scope);
     assert.deepEqual(initial.targets.map(({ id }) => id), ["adjacent"]);
     assert.ok(initial.resizeElements.includes(panel));
@@ -155,13 +156,16 @@ test("unmatched and unsupported printable input closes Hint without a recoverabl
     assert.equal(opener.focusCount, 1);
     assert.equal(workspace.dataset.actionHintLastExit, "no-match");
     assert.equal(dialog.inputUpdates.length, 1);
+
     controller.startSession(snapshotFor(target));
     const number = {
       key: "1",
       code: "Digit1",
+
       preventDefault() {
         this.prevented = true;
       },
+
       stopPropagation() {
         this.stopped = true;
       },
@@ -614,6 +618,7 @@ test("coalesces owner signals, reads DOM changes after a frame, and cleans every
         this.disconnected = true;
       }
     };
+
     document.documentElement = new FakeHTMLElement();
     const workspace = Object.assign(new FakeEventTarget(), { dataset: {} });
     const dialog = new FakeDialog();
@@ -894,6 +899,7 @@ test("binds one session to the selected context-local dialog", () => {
     assert.equal(localDialog.openCount, 1);
     assert.equal(fallbackDialog.openCount, 0);
     assert.equal(localDialog.listenerCount(), 2);
+
     controller.cancel("unit");
     assert.equal(localDialog.closeCount, 1);
     assert.equal(localDialog.listenerCount(), 0);
@@ -1026,6 +1032,7 @@ test("snapshot capture keeps known badge placements and falls back to top-start"
     const controller = new ActionHintController({
       workspace: new FakeHTMLElement(), dialog: new FakeDialog(), collectScope: () => scope,
     });
+
     assert.deepEqual(
       controller.captureSnapshot(scope).targets.map(({ id, badgeAt }) => [id, badgeAt]),
       [["icon", "center"], ["end", "bottom-end"], ["unknown", "top-start"]],
@@ -1062,6 +1069,7 @@ test("snapshot capture rejects a descriptor outside the central semantic policy"
       mutationRoots: [],
       scrollRoots: [],
     }), null);
+
     assert.equal(controller.captureSnapshot({
       targets: [{
         id: "task:invalid-anchor",
@@ -1078,6 +1086,7 @@ test("snapshot capture rejects a descriptor outside the central semantic policy"
       mutationRoots: [],
       scrollRoots: [],
     }), null);
+
     assert.equal(controller.captureSnapshot({
       targets: [{
         id: "task:ownerless",
@@ -1257,6 +1266,7 @@ function installDomGlobals() {
       value,
     });
   };
+
   const windowTarget = new FakeEventTarget();
   windowTarget.devicePixelRatio = 1;
   windowTarget.innerWidth = 100;
@@ -1268,12 +1278,14 @@ function installDomGlobals() {
   documentTarget.activeElement = null;
   documentTarget.documentElement = null;
   documentTarget.querySelector = () => null;
+
   install("Element", FakeElement);
   install("HTMLElement", FakeHTMLElement);
   install("window", windowTarget);
   install("document", documentTarget);
   install("MutationObserver", undefined);
   install("ResizeObserver", undefined);
+
   return () => {
     for (const [name, descriptor] of previous) {
       if (descriptor) {

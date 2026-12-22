@@ -10,6 +10,7 @@ mod list;
 mod live;
 pub(super) use list::{ActiveBot, snapshot};
 pub(super) use live::{BotListEvent, bot_list};
+
 use uuid::Uuid;
 
 use super::lifecycle::TaskLifecycle;

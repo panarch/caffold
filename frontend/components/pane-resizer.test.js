@@ -28,6 +28,7 @@ test("keeps the start pane within its share of the container and the end minimum
   assert.equal(panel(1000, navigation).clampValue(10_000), 480);
   assert.equal(panel(900, navigation).clampValue(10_000), 380);
   assert.equal(panel(700, navigation).clampValue(10_000), 280);
+
   assert.equal(panel(1280).clampValue(10_000), 896);
   for (const ratio of ["0", "1.5", "half"]) {
     assert.equal(
@@ -76,6 +77,7 @@ test("applies a changed limit at once and keeps the chosen width", () => {
   attributes["start-min"] = "320";
   pane.attributeChangedCallback("start-min", "220", "320");
   assert.equal(pane.value, 320);
+
   attributes["start-min"] = "220";
   pane.attributeChangedCallback("start-min", "320", "220");
   assert.equal(pane.value, 250);
@@ -104,6 +106,7 @@ test("returns to the chosen width when its container widens again", () => {
   containerWidth = 900;
   pane.handleContainerResize();
   assert.equal(pane.value, 380);
+
   containerWidth = 1280;
   pane.handleContainerResize();
   assert.equal(pane.value, 500);
@@ -119,6 +122,7 @@ test("remembers the chosen width under its storage key", () => {
       setItem: (key, value) => stored.set(key, value),
     },
   };
+
   const attributes = {
     "start-default": "380",
     "storage-key": "caffold:pane-width:test",
@@ -141,6 +145,7 @@ test("remembers the chosen width under its storage key", () => {
   try {
     const first = connect();
     assert.equal(first.value, 380);
+
     first.adjustFromKeyboard({
       key: "ArrowRight",
       shiftKey: false,
@@ -170,6 +175,7 @@ test("remembers the collapsed choice under its own key, apart from the width", (
       setItem: (key, value) => stored.set(key, value),
     },
   };
+
   const attributes = {
     "storage-key": "caffold:pane-width:test",
     "collapsed-storage-key": "caffold:pane-collapsed:test",

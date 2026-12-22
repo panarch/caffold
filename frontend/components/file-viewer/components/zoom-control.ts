@@ -93,6 +93,7 @@ export class CaffoldZoomControl extends CaffoldElement {
   private readonly fitControl = new DrawnRef<CaffoldSegmentedControl>(this);
   private readonly slider = new DrawnRef<HTMLInputElement>(this);
   private readonly percentField = new DrawnRef<HTMLInputElement>(this);
+
   // Whether a finger or the mouse holds the slider. A change it makes is any
   // size; a change while nothing holds it is one notch from the keyboard or a
   // screen reader, and moves one step.
@@ -209,6 +210,7 @@ export class CaffoldZoomControl extends CaffoldElement {
       selected: "fit" in zoom ? zoom.fit : "",
       choices: FIT_CHOICES,
     });
+
     const slider = this.slider.value;
     if (slider && !this.holding) {
       slider.value = `${sliderPosition(percent ?? 100)}`;
@@ -262,6 +264,7 @@ export class CaffoldZoomControl extends CaffoldElement {
       this.intend({ percent: sliderPercent(position) }, true);
       return;
     }
+
     const percent = this.percent;
     if (percent === null) {
       return;

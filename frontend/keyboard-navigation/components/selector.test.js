@@ -25,13 +25,16 @@ test("opens one modal selector, focuses it, and clears its frozen surfaces", () 
   const calls = [];
   const dialog = {
     open: false,
+
     showModal() {
       this.open = true;
       calls.push("show-modal");
     },
+
     focus(options) {
       calls.push(["focus", options]);
     },
+
     close() {
       this.open = false;
       calls.push("close");
@@ -39,9 +42,11 @@ test("opens one modal selector, focuses it, and clears its frozen surfaces", () 
   };
   const owner = selectorOwner({
     dialog: { value: dialog },
+
     draw() {
       calls.push(["draw", this.input]);
     },
+
     positionBadges() {
       calls.push("position");
     },
@@ -82,6 +87,7 @@ test("keeps pinch gestures native while blocking background wheel and one-finger
 
   assert.equal(prevented, 2);
   assert.equal(owner.wheel.passive, false);
+
   const button = new HTMLButtonElement();
   const shown = selectorOwner({
     dialog: { value: { contains: (element) => element === button } },

@@ -39,6 +39,7 @@ test("diagnostics localize missing values and keep the runtime's actual identifi
       { name: "unknown", runtimeStatus: null, authStatus: null },
     ] }],
   };
+
   const english = about.diagnosticsText.call(host, mcp).split("\n");
   assert.ok(english.includes("Server build: unavailable"));
   assert.ok(english.includes("Prepared update: none"));
@@ -82,21 +83,25 @@ test("tells each update state in one sentence", () => {
       actionEnabled: false,
     },
   );
+
   const offer = ({ action, actionEnabled }) => ({ action, actionEnabled });
   const check = { action: "check-for-updates", actionEnabled: true };
 
   const unreachable = view({ checking: false, status: null, error: "Request timed out." });
   assert.equal(unreachable.summary, "Caffold could not check for updates.\nRequest timed out.");
   assert.deepEqual(offer(unreachable), check);
+
   const githubFailed = view(answered({ version: "0.18.2", releaseError: "GitHub answered HTTP 403 Forbidden.", updateAvailable: false }));
   assert.equal(
     githubFailed.summary,
     "Caffold could not check for updates.\nGitHub answered HTTP 403 Forbidden.",
   );
   assert.deepEqual(offer(githubFailed), check);
+
   const upToDate = view(answered({ ...NEWER, latestRelease: { ...NEWER.latestRelease, version: "0.18.2" }, updateAvailable: false, updateTask: undefined }));
   assert.equal(upToDate.summary, "Caffold is up to date.");
   assert.deepEqual(offer(upToDate), check);
+
   const available = view(answered(NEWER));
   assert.equal(
     available.summary,
@@ -180,6 +185,7 @@ test("offers a reload first while this window has a new build", () => {
   ]) {
     assert.deepEqual(offer(caffoldUpdatesView(snapshot, null, true)), reload);
   }
+
   // The release stays on show beside it.
   const beforeRelease = caffoldUpdatesView(answered(NEWER), null, true);
   assert.equal(beforeRelease.version, "0.18.2");

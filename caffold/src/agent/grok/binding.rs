@@ -219,6 +219,7 @@ async fn read_binding(path: &Path, thread_id: &str) -> Result<Option<Binding>, G
             )));
         }
     };
+
     let binding: Binding = serde_json::from_slice(&contents).map_err(|error| {
         GrokError::Binding(format!(
             "the Grok binding for Task {thread_id} cannot be read: {error}"
@@ -256,10 +257,12 @@ async fn write_atomically(path: &Path, binding: &Binding) -> Result<(), GrokErro
                 .unwrap_or("binding"),
             Uuid::new_v4()
         ));
+
         let mut file = fs::File::create(&staged)?;
         file.write_all(&contents)?;
         file.sync_all()?;
         drop(file);
+
         if let Err(error) = fs::rename(&staged, &path) {
             let _ = fs::remove_file(&staged);
             return Err(error);
@@ -300,6 +303,7 @@ mod tests {
             ),
             "a change decided against another generation is refused"
         );
+
         let changed = store
             .update_if(THREAD, created.generation, |binding| {
                 binding.history.push(ClosedSession {
@@ -371,6 +375,7 @@ mod tests {
     async fn writers_take_turns_and_every_write_advances_the_generation() {
         let (_dir, store) = store();
         store.create(THREAD, THREAD, "/work").await.unwrap();
+
         let mut writers = Vec::new();
         for i in 0..8u64 {
             let store = store.clone();
@@ -400,6 +405,7 @@ mod tests {
         let binding = store.read(THREAD).await.unwrap().unwrap();
         assert_eq!(binding.generation, 9);
         assert_eq!(binding.history.len(), 8);
+
         // No staged file is left behind.
         let leftovers = fs::read_dir(store.dir())
             .unwrap()

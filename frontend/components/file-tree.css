@@ -7,6 +7,7 @@
     var(--file-tree-icon-slot-size) /
     2
   );
+
   display: block;
   min-width: 0;
   min-height: 0;

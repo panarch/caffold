@@ -43,15 +43,18 @@ test("leaving Settings pauses Serve progress reads and re-entry reads the server
     reads += 1;
     return route.fulfill({ json: tailscaleStatus(state) });
   });
+
   await page.clock.install();
   await page.goto("/settings/remote-access");
   const remote = page.locator("caffold-settings-remote-access-page");
   await expect(remote.getByRole("heading", { name: "Configuring private access" })).toBeVisible();
+
   await page.locator('caffold-task-workspace-navigation button[data-workspace-mode="tasks"]').click();
   await expect(remote).toBeHidden();
   const away = reads;
   await page.clock.runFor(60_000);
   expect(reads).toBe(away);
+
   state = "ready";
   await page.locator('caffold-task-workspace-navigation button[data-workspace-mode="settings"]').click();
   await expect(remote.getByRole("heading", { name: "Private access is ready" })).toBeVisible();
@@ -68,6 +71,7 @@ test("presents every canonical Tailscale state with only its available action", 
       body: JSON.stringify(tailscaleStatus(state)),
     }),
   );
+
   const cases = [
     ["notInstalled", "Tailscale is not installed", null],
     ["disconnected", "Tailscale is disconnected", null],
@@ -163,6 +167,7 @@ test("enables, retries, and disables only Caffold's Serve mapping", { tag: "@ser
     remoteAccess.getByRole("heading", { name: "Private access is ready" }),
   ).toBeVisible();
   await expect(failureDetail).toBeHidden();
+
   await revealActionTarget(
     page,
     remoteAccess.getByRole("button", { name: "Disable" }),
@@ -283,6 +288,7 @@ test("hands off one exact private URL while remote management stays read-only", 
   await outsideBadge.evaluate((element) => {
     window.__remoteAccessOutsideBadge = element;
   });
+
   tailnetUrl = REPLACEMENT_TAILNET_URL;
   const refreshedStatus = page.waitForResponse((response) =>
     new URL(response.url()).pathname === "/api/tailscale/status",
@@ -307,6 +313,7 @@ test("hands off one exact private URL while remote management stays read-only", 
   ).evaluate((badge) => badge === window.__remoteAccessOutsideBadge)).toBe(true);
   await page.keyboard.press("Escape");
   expect(serveUpdates).toBe(0);
+
   await setPageDisplayLocale(page, "ko");
   await expect(remoteAccess.getByText("이 주소에서는 Serve 설정을 변경할 수 없습니다. 호스트에서 localhost 주소로 Caffold를 여세요.")).toBeVisible();
   await expect(remoteAccess.getByRole("button", { name: "새로고침" })).toBeVisible();
@@ -337,6 +344,7 @@ test("keeps canonical local status when a refresh request fails", { tag: "@serve
   await expect(
     remoteAccess.getByRole("heading", { name: "Private access is ready" }),
   ).toBeVisible();
+
   await remoteAccess.getByRole("button", { name: "Refresh" }).click();
   await expect(remoteAccess.getByRole("alert")).toContainText(
     "Tailscale status is temporarily unavailable.",

@@ -411,6 +411,7 @@ function styleDeclarations({
       declarations.push(["color", color]);
     }
   }
+
   if (fill?.patternType && fill.patternType !== "none") {
     const color =
       colorValue(fill.fgColor, palette) ?? colorValue(fill.bgColor, palette);
@@ -418,6 +419,7 @@ function styleDeclarations({
       declarations.push(["background-color", color]);
     }
   }
+
   for (const side of BORDER_SIDES) {
     const edge = border?.[side];
     const pattern = edge && BORDER_STYLES[edge.style];
@@ -426,6 +428,7 @@ function styleDeclarations({
       declarations.push([`border-${side}`, `${pattern} ${color}`]);
     }
   }
+
   const horizontal = alignment?.horizontal
     ? HORIZONTAL_ALIGNMENT[alignment.horizontal]
     : undefined;
@@ -444,6 +447,7 @@ function styleDeclarations({
   if (alignment?.wrapText) {
     declarations.push(["white-space", "pre-wrap"]);
   }
+
   return {
     declarations,
     alignsHorizontally: Boolean(horizontal),
@@ -527,6 +531,7 @@ function sheetXmlPaths(workbook: SheetJsWorkbook) {
       );
     }
   }
+
   return workbook.SheetNames.map((_, index) => {
     const id = workbook.Workbook?.Sheets?.[index]?.id;
     return (

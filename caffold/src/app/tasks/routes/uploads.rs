@@ -77,6 +77,7 @@ pub(super) async fn task_upload(
     if length.is_some_and(|length| length > MAX_UPLOAD_BYTES) {
         return Err(upload_too_large());
     }
+
     let _mutation = state.task_sessions.reserve_mutation(&task_id).await;
     let base = task_working_directory(&state, &task_id).await?;
     ensure_room(&base, length)?;
@@ -86,6 +87,7 @@ pub(super) async fn task_upload(
     if !real_directory(&folder_path)? {
         create_directory(&folder_path)?;
     }
+
     let path = folder_path.join(&name);
     let file = tokio::fs::OpenOptions::new()
         .write(true)
@@ -166,6 +168,7 @@ async fn task_working_directory(state: &TaskState, task_id: &str) -> Result<Path
         managed_cwd.as_deref(),
         state.task_sessions.snapshot(task_id).await.as_ref(),
     )?;
+
     let base = task_directory(state.fs.root(), &cwd)?;
     state
         .lifecycle
@@ -202,6 +205,7 @@ async fn write_body(
             code: "upload_interrupted",
             message: format!("{name} did not finish uploading: {error}"),
         })?;
+
         written += chunk.len() as u64;
         if written > limit {
             return Err(upload_too_large());
@@ -799,6 +803,7 @@ mod tests {
         let uploads = root.path().join(".caffold/uploads");
         std::fs::create_dir_all(&uploads).unwrap();
         std::fs::write(uploads.join(".gitignore"), "!keep.txt\n").unwrap();
+
         let elsewhere = tempfile::tempdir().unwrap();
         let target = elsewhere.path().join("rules");
         std::fs::write(&target, "mine\n").unwrap();
@@ -838,6 +843,7 @@ mod tests {
         read_only(&caffold);
         let (no_uploads, _) = send(&app, put(FOLDER, "log.txt", "x")).await;
         writable(&caffold);
+
         let folder = caffold.join("uploads").join(FOLDER);
         std::fs::create_dir_all(&folder).unwrap();
         read_only(&folder);
@@ -882,6 +888,7 @@ mod tests {
         cache_and_manage_test_thread(&state, THREAD, root.path()).await;
         let shutdown = state.shutdown.clone();
         let app = router(state);
+
         // The browser sends one part and then nothing, as if more were on the way.
         let (parts, received) = mpsc::unbounded_channel::<Result<Bytes, std::io::Error>>();
         parts.send(Ok(Bytes::from_static(b"first part"))).unwrap();
@@ -1000,6 +1007,7 @@ mod tests {
                 .join(FOLDER)
                 .join("shot.png")
         );
+
         for (relative, code) in [
             (
                 format!(".caffold/uploads/{FOLDER}/missing.png"),
@@ -1071,6 +1079,7 @@ mod tests {
         closed(&folder);
         let inside_folder = uploaded_file(root.path(), &working_directory, &relative);
         open(&folder);
+
         closed(&caffold);
         let inside_caffold = uploaded_file(root.path(), &working_directory, &relative);
         open(&caffold);

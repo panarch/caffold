@@ -112,6 +112,7 @@ impl Session {
             .map_err(transport_error)?;
         let snapshot = attached.snapshot;
         let starting = snapshot.session.spawned && snapshot.checkpoint.is_empty();
+
         let mut checkpoint = if snapshot.checkpoint.is_empty() {
             Checkpoint::new(task_id.clone(), mcp_binding, binding, bypass)
         } else {
@@ -122,12 +123,14 @@ impl Session {
             checkpoint.validate(&task_id, binding.as_ref())?;
             checkpoint
         };
+
         // A reservation persisted by an earlier configuration request is not a
         // prompt enqueue. Only the runner's atomic accepted checkpoint is one.
         for id in checkpoint.input.unaccepted() {
             checkpoint.input.finish(id);
             checkpoint.pending.remove(&id);
         }
+
         let replies = checkpoint
             .pending
             .keys()
@@ -156,6 +159,7 @@ impl Session {
             outbound: Mutex::new(()),
             changed: Notify::new(),
         });
+
         session.state.lock().await.phase.transition(if starting {
             ConnectionEvent::Start
         } else {
@@ -190,6 +194,7 @@ impl Session {
             self.rpc(Purpose::Initialize, "initialize", protocol::initialize())
                 .await?;
         }
+
         let binding = self.state.lock().await.checkpoint.binding.clone();
         if !self.state.lock().await.checkpoint.loaded {
             let mcp_binding = self.state.lock().await.checkpoint.mcp_binding.clone();
@@ -211,6 +216,7 @@ impl Session {
                     CAFFOLD_CLARIFICATION_FEEDBACK
                 ));
             }
+
             if let Some(binding) = binding {
                 params["sessionId"] = json!(binding.native_id);
                 self.rpc(
@@ -242,6 +248,7 @@ impl Session {
                 }
             }
         }
+
         loop {
             let unfinished = {
                 let state = self.state.lock().await;
@@ -264,6 +271,7 @@ impl Session {
                     )
                 })??;
         }
+
         let mut state = self.state.lock().await;
         state.phase.transition(ConnectionEvent::Prepared)?;
         if let Some(account) = state.checkpoint.account.clone() {
@@ -429,6 +437,7 @@ impl Session {
                         .unwrap_or_else(|| "connection is not ready".into()),
                 ));
             }
+
             let id = match reserved {
                 Some(id) => id,
                 None => state.checkpoint.next_id()?,
@@ -440,6 +449,7 @@ impl Session {
                     "input reservation no longer belongs to this request".into(),
                 ));
             }
+
             state.checkpoint.pending.insert(id, purpose.clone());
             let (sender, reply) = watch::channel(None);
             state.replies.insert(id, sender);
@@ -455,6 +465,7 @@ impl Session {
                 reply,
             )
         };
+
         let frame = RawValue::from_string(
             json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}).to_string(),
         )
@@ -509,6 +520,7 @@ impl Session {
                 return Ok(());
             }
         }
+
         self.rpc(
             Purpose::Configure {
                 id: id.into(),
@@ -567,6 +579,7 @@ impl Session {
                 .as_ref()
                 .ok_or_else(|| AntigravityError::Protocol("missing native session".into()))?;
             let native_id = binding.native_id.clone();
+
             if state.live.as_ref().is_some_and(Live::needs_rebuild) {
                 self.publish(vec![SessionEventKind::ConversationReplaced {
                     turns_page: baseline.page.clone(),
@@ -574,6 +587,7 @@ impl Session {
                 self.publish_context(&state);
                 state.live = None;
             }
+
             let turn = state
                 .live
                 .get_or_insert_with(|| {
@@ -589,6 +603,7 @@ impl Session {
                 .track_prompt(id, &turn.items[0].id);
             (native_id, turn)
         };
+
         let sent = self
             .request(
                 Purpose::Prompt,
@@ -606,6 +621,7 @@ impl Session {
                 return Err(error);
             }
         }
+
         drop(state);
         // This prompt is already enqueued. A remembered Stop has its own
         // result and cannot turn that known acceptance into a prompt rejection.
@@ -633,6 +649,7 @@ impl Session {
             if !state.checkpoint.approvals.is_empty() {
                 return Err(AntigravityError::InputRejected("Answer the pending permission or question, or stop the turn before sending another prompt".into()));
             }
+
             let native = state
                 .checkpoint
                 .binding
@@ -649,6 +666,7 @@ impl Session {
                 .steer(id, text, display)?;
             (id, native, item)
         };
+
         match self
             .request(
                 Purpose::Prompt,
@@ -766,6 +784,7 @@ impl Session {
                 frame,
             )
         };
+
         match frames.send(through, encoded, frame).await {
             Ok(()) => {
                 self.state
@@ -801,38 +820,48 @@ impl Session {
             .clone()
             .ok_or_else(|| AntigravityError::Binding("native session has not been created".into()))
     }
+
     pub(super) async fn mcp_binding(&self) -> String {
         self.state.lock().await.checkpoint.mcp_binding.clone()
     }
+
     pub(super) async fn options(&self) -> Vec<protocol::ConfigOption> {
         self.state.lock().await.checkpoint.options.clone()
     }
+
     pub(super) async fn observation(&self) -> InputObservation {
         self.state.lock().await.observation.clone()
     }
+
     pub(super) async fn bypass(&self) -> bool {
         self.state.lock().await.checkpoint.bypass
     }
+
     pub(super) async fn caffold_tools_current(&self) -> bool {
         self.state.lock().await.checkpoint.caffold_tools_digest
             == self.environment.caffold_tools_digest
     }
+
     pub(super) async fn reviewed(&self) -> bool {
         self.state.lock().await.checkpoint.reviewed
     }
+
     pub(super) async fn set_reviewed(&self, reviewed: bool) {
         self.state.lock().await.checkpoint.reviewed = reviewed;
     }
+
     pub(super) async fn ready(&self) -> bool {
         let state = self.state.lock().await;
         state.phase == Phase::Ready && !state.retired
     }
+
     pub(super) async fn requires_new_child(&self) -> bool {
         matches!(
             self.state.lock().await.failure,
             Some(AntigravityError::NativeEnded(_))
         )
     }
+
     pub(super) async fn retire(&self) {
         let _outbound = self.outbound.lock().await;
         self.state.lock().await.retired = true;
@@ -862,6 +891,7 @@ impl Session {
             state.phase.transition(ConnectionEvent::Close)?;
             self.publish_input(&mut state);
         }
+
         // Runner closes stdin first and waits for native cancellation, the
         // harness and stdout drain before acknowledging writer termination.
         match self
@@ -967,6 +997,7 @@ impl Session {
                 });
         }
         state.checkpoint.approvals.clear();
+
         for reply in state.replies.values() {
             reply.send_replace(Some(Err(AntigravityError::Unreachable(
                 "native session closed".into(),
@@ -995,7 +1026,6 @@ mod tests {
     use std::{fs, path::PathBuf};
     use tempfile::TempDir;
     use tokio::task::{JoinHandle, LocalSet};
-
     use uuid::Uuid;
 
     /// The native session ID `fixtures/fake_acp.py` answers with.
@@ -1039,6 +1069,7 @@ mod tests {
         task: String,
         spawn: SpawnRequest,
     }
+
     impl Harness {
         async fn start(behavior: &str) -> Self {
             let directory = TempDir::new().unwrap();
@@ -1046,6 +1077,7 @@ mod tests {
             let listener = daemon::bind(&socket).await.unwrap();
             let daemon =
                 tokio::task::spawn_local(daemon::Runner::new(socket.clone(), None).serve(listener));
+
             let (events, _) = broadcast::channel(256);
             fs::create_dir(directory.path().join("records")).unwrap();
             let environment = Arc::new(Environment {
@@ -1058,6 +1090,7 @@ mod tests {
                 bot: false,
                 caffold_tools_digest: Some("served tools".into()),
             });
+
             let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("src/agent/antigravity/session/fixtures/fake_acp.py");
             let spawn = SpawnRequest {
@@ -1079,6 +1112,7 @@ mod tests {
                     ("ACP_FIXTURE_BEHAVIOR".into(), behavior.into()),
                 ]),
             };
+
             Self {
                 directory,
                 environment,
@@ -1087,6 +1121,7 @@ mod tests {
                 spawn,
             }
         }
+
         async fn attach(&self) -> Arc<Session> {
             let binding = self.environment.bindings.read(&self.task).unwrap();
             Session::attach(
@@ -1100,6 +1135,7 @@ mod tests {
             .await
             .unwrap()
         }
+
         async fn open(&self) -> Arc<Session> {
             let session = self.attach().await;
             session
@@ -1110,6 +1146,7 @@ mod tests {
             session.publish_opened(None).await;
             session
         }
+
         /// The fixture child's native record with its one execution still
         /// running, and the writer that can end it.
         fn running_record(&self) -> (Connection, FixtureData) {
@@ -1126,6 +1163,7 @@ mod tests {
                 .unwrap();
             (connection, data)
         }
+
         /// Serve another tool list from the same paths and runner, the way the
         /// next Caffold does after an update.
         fn serve_other_tools(&mut self) {
@@ -1141,6 +1179,7 @@ mod tests {
                 caffold_tools_digest: Some("other tools".into()),
             });
         }
+
         fn calls(&self) -> Vec<Value> {
             fs::read_to_string(self.directory.path().join("calls.jsonl"))
                 .unwrap()
@@ -1148,6 +1187,7 @@ mod tests {
                 .map(|line| serde_json::from_str(line).unwrap())
                 .collect()
         }
+
         async fn stop(self) {
             let mut client = Client::connect(&self.directory.path().join("runner.sock"))
                 .await
@@ -1156,6 +1196,7 @@ mod tests {
             self.daemon.await.unwrap().unwrap();
         }
     }
+
     async fn finished(session: &Session) {
         tokio::time::timeout(Duration::from_secs(10), async {
             loop {
@@ -1172,6 +1213,7 @@ mod tests {
         .await
         .unwrap();
     }
+
     async fn restored(harness: &Harness, first: &Arc<Session>) -> Arc<Session> {
         first.retire().await;
         harness.environment.runner.disconnect().await;
@@ -1200,6 +1242,7 @@ mod tests {
             .run_until(async {
                 let harness = Harness::start("old-version").await;
                 let session = harness.attach().await;
+
                 let error = session
                     .prepare(&harness.spawn.cwd, SessionStart::New { first: true })
                     .await
@@ -1226,6 +1269,7 @@ mod tests {
                 let first = harness.attach().await;
                 let token = first.mcp_binding().await;
                 let cwd = harness.spawn.cwd.clone();
+
                 let dispatched = tokio::spawn({
                     let first = first.clone();
                     async move {
@@ -1265,10 +1309,12 @@ mod tests {
                     frame["params"]["_meta"]["antigravity"]["disabledTools"],
                     json!(["ask_question"])
                 );
+
                 dispatched.abort();
                 first.retire().await;
                 harness.environment.runner.disconnect().await;
                 let recovered = harness.attach().await;
+
                 data.identity.cascade = FIXTURE_FORK.into();
                 data.identity.trajectory = Uuid::new_v4().to_string();
                 let child_path = harness
@@ -1321,6 +1367,7 @@ mod tests {
                 let harness = Harness::start("fork-returns-source").await;
                 let (_source_writer, _) = harness.running_record();
                 let session = harness.attach().await;
+
                 let error = session
                     .prepare(
                         &harness.spawn.cwd,
@@ -1371,6 +1418,7 @@ mod tests {
                     }
                 );
                 assert!(!first.has_live_view().await);
+
                 first.close().await.unwrap();
                 first.retire().await;
                 let mut events = harness.environment.events.subscribe();
@@ -1395,12 +1443,14 @@ mod tests {
             .run_until(async {
                 let harness = Harness::start("context").await;
                 let first = harness.open().await;
+
                 let id = first.reserve().await.unwrap();
                 first
                     .test_prompt(id, json!([{"type":"text","text":"fixture"}]))
                     .await
                     .unwrap();
                 finished(&first).await;
+
                 let calls: Vec<_> = harness
                     .calls()
                     .into_iter()
@@ -1423,6 +1473,7 @@ mod tests {
                     first.state.lock().await.incarnation,
                     second.state.lock().await.incarnation
                 );
+
                 let mut events = harness.environment.events.subscribe();
                 second.publish_opened(Some(TurnPage::default())).await;
                 let AntigravityRuntimeEvent::Session(event) = events.recv().await.unwrap() else {
@@ -1479,6 +1530,7 @@ mod tests {
                 let harness = Harness::start("context-gated").await;
                 let _record = harness.running_record();
                 let first = harness.open().await;
+
                 let mut events = harness.environment.events.subscribe();
                 let id = first.reserve().await.unwrap();
                 first
@@ -1486,6 +1538,7 @@ mod tests {
                     .await
                     .unwrap();
                 assert_eq!(next_context(&mut events).await.used_tokens, 1200);
+
                 let mut events = harness.environment.events.subscribe();
                 let second = restored(&harness, &first).await;
                 assert_eq!(next_context(&mut events).await.used_tokens, 1200);
@@ -1494,6 +1547,7 @@ mod tests {
                     second.observation().await.operation,
                     InputOperation::Pending
                 );
+
                 fs::write(harness.directory.path().join("finish"), b"finish").unwrap();
                 assert_eq!(next_context(&mut events).await.used_tokens, 2400);
                 finished(&second).await;
@@ -1508,11 +1562,13 @@ mod tests {
         LocalSet::new().run_until(async {
             let harness = Harness::start("context").await;
             let session = harness.open().await;
+
             for _ in 0..8 {
                 let id = session.reserve().await.unwrap();
                 session.test_prompt(id, json!([{"type":"text","text":"fixture"}])).await.unwrap();
                 finished(&session).await;
             }
+
             let mut events = harness.environment.events.subscribe();
             let id = session.reserve().await.unwrap();
             session.test_prompt(id, json!([{"type":"text","text":"fixture"}])).await.unwrap();
@@ -1537,6 +1593,7 @@ mod tests {
                 let mut harness = Harness::start("context").await;
                 let first = harness.open().await;
                 assert!(first.state.lock().await.checkpoint.context.is_some());
+
                 first.close().await.unwrap();
                 first.retire().await;
                 harness
@@ -1596,6 +1653,7 @@ mod tests {
                     )
                     .await
                     .unwrap();
+
                     let error = session
                         .prepare(&harness.spawn.cwd, SessionStart::New { first: true })
                         .await
@@ -1650,6 +1708,7 @@ mod tests {
                     .prepare(&harness.spawn.cwd, SessionStart::New { first: true })
                     .await
                     .unwrap();
+
                 let id = session.reserve().await.unwrap();
                 session
                     .test_prompt(id, json!([{"type":"text","text":"first"}]))
@@ -1664,6 +1723,7 @@ mod tests {
                     session.observation().await.operation,
                     InputOperation::Pending
                 );
+
                 fs::write(harness.directory.path().join("finish"), "go").unwrap();
                 finished(&session).await;
                 let reattached = restored(&harness, &session).await;
@@ -1683,6 +1743,7 @@ mod tests {
             let harness = Harness::start("steering").await;
             let mut events = harness.environment.events.subscribe();
             let session = harness.open().await;
+
             let id = session.reserve().await.unwrap();
             session.test_prompt(id, json!([{"type":"text","text":"first"}])).await.unwrap();
             let turn = session.live_page(None, 8).await.unwrap().unwrap().turns[0].id.clone();
@@ -1697,6 +1758,7 @@ mod tests {
             while let Ok(event) = events.try_recv() {
                 assert!(!matches!(event, AntigravityRuntimeEvent::Session(event) if matches!(event.kind, SessionEventKind::TurnEnded { .. })));
             }
+
             fs::write(harness.directory.path().join("finish"), "go").unwrap();
             finished(&session).await;
             assert_eq!(session.live_page(None, 8).await.unwrap().unwrap().turns[0].status, TurnStatus::Completed);
@@ -1715,6 +1777,7 @@ mod tests {
             let id = session.reserve().await.unwrap();
             session.test_prompt(id, json!([{"type":"text","text":"first"}])).await.unwrap();
             let turn = session.live_page(None, 8).await.unwrap().unwrap().turns[0].id.clone();
+
             let result = session.steer(&turn, json!([{"type":"text","text":"second"}]), "second", vec![]).await;
             if let Err(error) = result { assert!(matches!(error, AntigravityError::Rpc { code: -32603, .. })); }
             tokio::time::timeout(Duration::from_secs(5), async {
@@ -1725,6 +1788,7 @@ mod tests {
                 }
             }).await.unwrap();
             assert_eq!(session.observation().await.operation, InputOperation::Pending);
+
             fs::write(harness.directory.path().join("finish"), "go").unwrap();
             finished(&session).await;
             assert_eq!(session.live_page(None, 8).await.unwrap().unwrap().turns[0].status, TurnStatus::Completed);
@@ -1741,6 +1805,7 @@ mod tests {
                 let harness = Harness::start("question").await;
                 let mut events = harness.environment.events.subscribe();
                 let session = harness.open().await;
+
                 let reserved = session.reserve().await.unwrap();
                 session
                     .test_prompt(reserved, json!([{"type":"text","text":"fixture"}]))
@@ -1758,12 +1823,14 @@ mod tests {
             })
             .await;
     }
+
     #[tokio::test]
     async fn early_stop_waits_for_native_start_instead_of_losing_cancel_during_sdk_bootstrap() {
         LocalSet::new()
             .run_until(async {
                 let harness = Harness::start("startup").await;
                 let session = harness.open().await;
+
                 let reserved = session.reserve().await.unwrap();
                 session
                     .test_prompt(reserved, json!([{"type":"text","text":"fixture"}]))
@@ -1780,6 +1847,7 @@ mod tests {
                         .iter()
                         .any(|frame| frame["method"] == "session/cancel")
                 );
+
                 fs::write(harness.directory.path().join("finish.start"), b"start").unwrap();
                 finished(&session).await;
                 let calls = harness.calls();
@@ -1800,6 +1868,7 @@ mod tests {
             })
             .await;
     }
+
     #[tokio::test]
     async fn accepted_prompt_survives_backend_detach_and_idless_stop_uses_the_same_child() {
         LocalSet::new()
@@ -1807,19 +1876,23 @@ mod tests {
                 let harness = Harness::start("pending").await;
                 let _record = harness.running_record();
                 let first = harness.open().await;
+
                 let reserved = first.reserve().await.unwrap();
                 first
                     .test_prompt(reserved, json!([{"type":"text","text":"fixture"}]))
                     .await
                     .unwrap();
+
                 let second = restored(&harness, &first).await;
                 assert_eq!(
                     second.observation().await.operation,
                     InputOperation::Pending
                 );
+
                 second.interrupt().await.unwrap();
                 finished(&second).await;
                 assert_eq!(second.observation().await.operation, InputOperation::Idle);
+
                 let calls = harness.calls();
                 assert_eq!(
                     calls
@@ -1848,6 +1921,7 @@ mod tests {
             })
             .await;
     }
+
     #[tokio::test]
     async fn native_completion_while_detached_replays_to_idle_without_resending_input() {
         LocalSet::new()
@@ -1859,6 +1933,7 @@ mod tests {
                     .test_prompt(reserved, json!([{"type":"text","text":"fixture"}]))
                     .await
                     .unwrap();
+
                 first.retire().await;
                 harness.environment.runner.disconnect().await;
                 fs::write(harness.directory.path().join("finish"), b"finish").unwrap();
@@ -1876,6 +1951,7 @@ mod tests {
                 })
                 .await
                 .unwrap();
+
                 let mut events = harness.environment.events.subscribe();
                 let second = harness.open().await;
                 let mut latest = None;
@@ -1909,12 +1985,14 @@ mod tests {
             })
             .await;
     }
+
     #[tokio::test]
     async fn stop_reserved_before_enqueue_waits_and_does_not_finish_without_the_native_result() {
         LocalSet::new()
             .run_until(async {
                 let harness = Harness::start("pending").await;
                 let session = harness.open().await;
+
                 let reserved = session.reserve().await.unwrap();
                 session.interrupt().await.unwrap();
                 assert_eq!(
@@ -1927,6 +2005,7 @@ mod tests {
                         .iter()
                         .any(|frame| frame["method"] == "session/cancel")
                 );
+
                 session
                     .test_prompt(reserved, json!([{"type":"text","text":"fixture"}]))
                     .await
@@ -1947,6 +2026,7 @@ mod tests {
             })
             .await;
     }
+
     #[tokio::test]
     async fn pending_permission_replays_under_its_original_rpc_and_child_identity() {
         LocalSet::new()
@@ -1955,6 +2035,7 @@ mod tests {
                 let _record = harness.running_record();
                 let mut events = harness.environment.events.subscribe();
                 let first = harness.open().await;
+
                 let reserved = first.reserve().await.unwrap();
                 first
                     .test_prompt(reserved, json!([{"type":"text","text":"fixture"}]))
@@ -1976,6 +2057,7 @@ mod tests {
                     Some("Review this command before it runs.")
                 );
                 assert!(approval.turn_id.as_deref().unwrap().starts_with("acp:"));
+
                 let mut replayed = harness.environment.events.subscribe();
                 let second = restored(&harness, &first).await;
                 let mut continued = None;
@@ -2016,6 +2098,7 @@ mod tests {
                         .unwrap()
                         .ends_with(":tool:wire-control-only")
                 );
+
                 second
                     .resolve(&approval.id, ApprovalDecision::Allow)
                     .await
@@ -2055,6 +2138,7 @@ mod tests {
                     .test_prompt(reserved, json!([{"type":"text","text":"fixture"}]))
                     .await
                     .unwrap();
+
                 let opened = harness
                     .environment
                     .records
@@ -2067,6 +2151,7 @@ mod tests {
                 let second = restored(&harness, &first).await;
                 assert!(second.has_live_view().await);
                 second.publish_opened(Some(opened)).await;
+
                 let executor = &record.executors[0];
                 writer
                     .execute(
@@ -2133,6 +2218,7 @@ mod tests {
                     totals,
                     [(continued.clone(), native.total_usage.total_tokens)]
                 );
+
                 let page = second.live_page(None, 8).await.unwrap().unwrap();
                 assert_eq!(&page.turns[0].id, continued);
                 assert_eq!(page.turns[1].id, frozen.id);
@@ -2156,6 +2242,7 @@ mod tests {
                     .test_prompt(reserved, json!([{"type":"text","text":"fixture"}]))
                     .await
                     .unwrap();
+
                 let mut events = harness.environment.events.subscribe();
                 let second = restored(&harness, &first).await;
                 drop(writer);

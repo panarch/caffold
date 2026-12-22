@@ -90,6 +90,7 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
   private compareRequestId = 0;
   private diffRequestId = 0;
   private compareScrollTop = 0;
+
   private readonly tree = new DrawnRef<CaffoldGitCompareTree>(this);
   private readonly splitView = new DrawnRef<CaffoldSplitView>(this);
   private readonly fileViewer = new DrawnRef<CaffoldReviewFileViewer>(this);
@@ -213,6 +214,7 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
     this.setView("viewer");
     this.split.closeDrawer();
     this.patchAdjacentFiles();
+
     const presentation = this.diffPresentation(path, status);
     const loadingTimer = window.setTimeout(() => {
       if (requestId === this.diffRequestId) {
@@ -243,6 +245,7 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
     if (!this.repository) {
       return null;
     }
+
     const refsRequestId = ++this.refsRequestId;
     const compareRequestId = ++this.compareRequestId;
     this.pendingCompare = null;
@@ -252,6 +255,7 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
       if (refsRequestId !== this.refsRequestId) {
         return null;
       }
+
       const baseRef = chooseCompareRef(
         this.baseRef,
         refs.defaultBaseRef,
@@ -305,6 +309,7 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
       this.filePlace = place;
       this.viewer.setPlace(place);
     }
+
     const nextPath = path ?? this.currentPath;
     const nextRepository = repository ?? this.repository;
     const contextChanged =
@@ -614,6 +619,7 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
     this.viewer.setChangeChoices(
       changeRepresentationChoices(path, this.changeView),
     );
+
     if (this.changeView === "visual") {
       const versions = await getGitCompareDiffVersions(
         this.currentPath,
@@ -629,6 +635,7 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
       });
       return versions;
     }
+
     const diff = await getGitCompareDiff(
       this.currentPath,
       compare.baseRef,
@@ -747,6 +754,7 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
       this.detailView === "viewer" ? this.compareTree.selectedPath : "";
     const order = path ? this.compareTree.changedPathsInOrder() : [];
     const index = order.indexOf(path);
+
     const describe = (candidate: string | undefined): AdjacentFile | null => {
       const file = candidate ? this.fileForPath(candidate) : null;
       if (!file) {
@@ -760,6 +768,7 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
         folder: slash > 0 ? shown.slice(0, slash) : "",
       };
     };
+
     this.viewer.setAdjacentFiles({
       previous: index > 0 ? describe(order[index - 1]) : null,
       next: index >= 0 ? describe(order[index + 1]) : null,
@@ -775,6 +784,7 @@ export class CaffoldGitCompareBrowser extends CaffoldElement {
       this.compare?.files?.length ?? null,
     );
     this.patchAdjacentFiles();
+
     this.dispatchEvent(
       new CustomEvent<GitCompareStateChangeDetail>(
         "caffold:git-compare-state-change",

@@ -59,6 +59,7 @@ test("every Lit module a page reaches is its package's browser build, served and
       `${assetPath} must be served from the installed package`,
     );
   }
+
   const sorted = [...reached].sort();
   const litPath = String.raw`((?:lit|lit-html|lit-element|@lit/reactive-element)/[^"]+)`;
   const listed = (source, pattern) => [...source.matchAll(new RegExp(pattern, "g"))].map(([, path]) => path).sort();

@@ -91,6 +91,7 @@ function withDetailFileLinks(
     links.push(link);
     linksByEvent.set(eventId, links);
   }
+
   return events.map((event) =>
     withEventFileLinks(event, linksByEvent.get(`${event?.id ?? ""}`), fileHref),
   );

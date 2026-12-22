@@ -5,6 +5,7 @@ import { center } from "./geometry.js";
 // Use only MSAGL's geometry distribution, loaded on the first connected graph.
 // The production TypeScript build does not install browser test dependencies.
 const library = "https://cdn.jsdelivr.net/npm/@msagl/core@1.1.25/dist.min.js";
+
 interface Segment {
   start: Point;
   end: Point;
@@ -14,12 +15,14 @@ interface Segment {
   axis0?: unknown;
   axisA?: unknown;
 }
+
 interface Geometry {
   targetArrowhead: { tipPosition: Point; length: number };
   curve: Segment & { segs?: Segment[] };
   sourcePort?: object;
   targetPort?: object;
 }
+
 interface Core {
   Graph: new (id: string) => { addNode(node: object): void };
   Node: new (id: string) => object;
@@ -49,6 +52,7 @@ interface Core {
     separation: number,
   ): void;
 }
+
 export interface Wire {
   key: string;
   d: string;
@@ -118,12 +122,14 @@ export function route(
       }
       points.push(segment.end);
     }
+
     const p = g.curve.end,
       t = g.targetArrowhead.tipPosition;
     points.push(t);
     const angle = (Math.atan2(p.y - t.y, t.x - p.x) * 180) / Math.PI;
     const d = `M${points.map((point) => `${point.x.toFixed(2)} ${(-point.y).toFixed(2)}`).join("L")}`;
     const arrow = `translate(${t.x} ${-t.y}) rotate(${angle})`;
+
     const xs = points.map((pt) => pt.x),
       ys = points.map((pt) => -pt.y);
     const x = Math.min(...xs) - 5,

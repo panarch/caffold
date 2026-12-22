@@ -235,6 +235,7 @@ test("release checks the source before versioning and packaging on macOS", () =>
   assert.match(macos, /git checkout -B main "\$\{REQUESTED_SHA\}"/);
   assert.match(macos, /main changed after this workflow was dispatched/);
   assert.equal(macos.match(/git commit -m "Release v/g)?.length, 1);
+
   const stableOrCandidate = "startsWith(inputs.action, 'release-') || startsWith(inputs.action, 'rc-')";
   for (const [name, condition] of [
     ["Check the release notes preview", "inputs.action == 'dry-run'"],
@@ -248,6 +249,7 @@ test("release checks the source before versioning and packaging on macOS", () =>
     assert.ok(macos.includes(`- name: ${name}\n        if: ${condition}\n`), `${name} runs for ${condition}`);
   }
   assert.match(macos, /if \[\[ "\$\{RELEASE_ACTION\}" == rc-\* \]\]; then\n\s+args\+=\(--rc\)/);
+
   const ordered = [
     "npm ci --omit=dev",
     "node scripts/bump-release-version.mjs", "node scripts/prepare-release-notes.mjs finalize",
@@ -261,11 +263,13 @@ test("release checks the source before versioning and packaging on macOS", () =>
     'git push origin "${RELEASE_SHA}:refs/tags/${tag}"',
   ].map((command) => macos.indexOf(command));
   assert.ok(ordered.every((index, i) => index >= 0 && (i === 0 || index > ordered[i - 1])));
+
   // A release candidate publishes its tag alone; main keeps the stable version.
   const candidateTagPush = workflowStep(macos, "Push the verified release candidate tag");
   assert.match(candidateTagPush, /Release source changed during verification/);
   assert.match(candidateTagPush, /git ls-remote origin "refs\/tags\/\$\{tag\}"/);
   assert.doesNotMatch(candidateTagPush, /refs\/heads\/main|main changed/);
+
   assert.match(macos, /Release source changed during verification/);
   assert.match(macos, /git ls-remote origin refs\/heads\/main/);
   for (const suite of ["test-system-status", "test-updater"]) {
@@ -288,6 +292,7 @@ test("release checks the source before versioning and packaging on macOS", () =>
   assert.match(releaseJob, /shasum -a 256 -c/);
   assert.match(releaseJob, /node scripts\/prepare-release-notes\.mjs render/);
   assert.ok(releaseJob.includes('--notes-file "${notes_file}"'));
+
   const existingReleaseIndex = releaseJob.indexOf('if [[ -n "${state}" ]]');
   const newReleaseIndex = releaseJob.indexOf(
     "          else\n            release_args=(",
@@ -316,6 +321,7 @@ test("release checks the source before versioning and packaging on macOS", () =>
   assert.match(homebrewJob, /published-caffold-macos-arm64-v/);
   assert.match(homebrewJob, /repository: panarch\/homebrew-tap/);
   assert.match(homebrewJob, /token: \$\{\{ secrets\.HOMEBREW_TAP_TOKEN \}\}/);
+
   const renderIndex = homebrewJob.indexOf(
     ">homebrew-tap/Casks/caffold.rb",
   );
@@ -369,6 +375,7 @@ test("a release candidate is a pre-release whose notes start from the candidate 
   const start = releaseJob.indexOf('notes_start=""');
   const end = releaseJob.indexOf('release_args+=(--generate-notes --notes-start-tag "${notes_start}")');
   assert.ok(start >= 0 && end > start && releaseJob.indexOf("            release_args=(") < start);
+
   // Actions runs these steps with bash -e.
   const notesFor = (version) => run("bash", ["-c", `
     set -e
@@ -398,6 +405,7 @@ test("failed or skipped checks block the release chain in every mode", () => {
       ? [...list.matchAll(/- (\w+)/g)].map(([, dependency]) => dependency)
       : [job.match(/^    needs: (\w+)$/m)?.[1]];
   };
+
   const chain = ["macos", "linux", "publish_release", "publish_homebrew", "publish_site"];
   // The localization layout workflow runs on every PR, including website-only changes.
   const requiredChecks = ["localization", ...Object.keys(sharedWorkflows)];
@@ -407,6 +415,7 @@ test("failed or skipped checks block the release chain in every mode", () => {
   assert.deepEqual(dependencies("publish_release"), ["macos", "linux"]);
   assert.deepEqual(dependencies("publish_homebrew"), ["macos", "publish_release"]);
   assert.deepEqual(dependencies("publish_site"), ["macos", "publish_homebrew"]);
+
   // These jobs intentionally use Actions' default success() condition. A
   // status-function override would invalidate this failure-propagation model.
   const stableOrResume = [
@@ -424,6 +433,7 @@ test("failed or skipped checks block the release chain in every mode", () => {
     const condition = workflowJob(source, name).match(/^    if: (.+)$/m)?.[1];
     assert.equal(condition, conditions[name][0]);
   }
+
   const runChain = (action, overrides = {}) => {
     const results = Object.fromEntries(requiredChecks.map((name) => [name, "success"]));
     for (const name of requiredChecks) results[name] = overrides[name] ?? results[name];
@@ -434,6 +444,7 @@ test("failed or skipped checks block the release chain in every mode", () => {
     }
     return results;
   };
+
   for (const action of [
     "dry-run", "resume", "release-patch", "release-minor", "release-major", "rc-patch", "rc-minor", "rc-major",
   ]) {

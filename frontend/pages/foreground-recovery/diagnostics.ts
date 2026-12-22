@@ -70,6 +70,7 @@ const STEP_LIMIT = 40;
 const CONNECTION_LIMIT = 16;
 const REQUEST_LIMIT = 60;
 const HELD_REPORT_LIMIT = 32;
+
 // The live stream stays open for the whole visit, and the diagnostics route is
 // this record's own delivery.
 const UNTIMED_PATHS = new Set([
@@ -329,6 +330,7 @@ export class ForegroundRecoveryDiagnostics {
       connections: record.connections,
       requests: record.requests,
     });
+
     // A settled return has just heard from Caffold, even when its transports
     // settled after recovery did.
     if (event === DIAGNOSTICS_EVENT.SETTLED) {
@@ -355,6 +357,7 @@ export class ForegroundRecoveryDiagnostics {
       }
       return;
     }
+
     const connection = connections.find((candidate) => candidate.id === id);
     if (!connection || connection.end) {
       return;

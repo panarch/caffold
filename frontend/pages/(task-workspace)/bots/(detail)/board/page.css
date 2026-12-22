@@ -6,6 +6,7 @@
   min-width: 0;
   min-height: 0;
 }
+
 .empty,
 .notice,
 caffold-loading-text {
@@ -14,6 +15,7 @@ caffold-loading-text {
   color: var(--muted);
   overflow-wrap: anywhere;
 }
+
 .empty,
 caffold-loading-text {
   place-self: center;
@@ -22,13 +24,16 @@ caffold-loading-text {
   max-height: 100%;
   overflow: auto;
 }
+
 .empty strong {
   font-size: var(--task-list-font-size);
   color: var(--text);
 }
+
 .empty p {
   margin: var(--interface-space-3) 0 0;
 }
+
 .notice {
   display: flex;
   align-items: center;

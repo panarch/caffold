@@ -223,6 +223,7 @@ function toolDetails(
       : []),
   ];
   const toolArguments = tool.arguments ?? [];
+
   return html`
     ${definitionList(context, message(copy.toolContext))}
     ${

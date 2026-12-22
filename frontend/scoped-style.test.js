@@ -16,6 +16,7 @@ test("a shadow root takes one sheet per target and refuses anything but a local 
     scopedStyle(style, "button.is-refreshing > span > .refresh-icon").text,
     /^@layer component-styles \{\s*@scope \(button\.is-refreshing > span > \.refresh-icon\) \{/,
   );
+
   for (const target of [
     "> .button",
     ".button, button",

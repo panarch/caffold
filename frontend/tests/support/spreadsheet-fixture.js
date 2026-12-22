@@ -27,6 +27,7 @@ export async function spreadsheetWorkbook({
 }) {
   const zip = new JSZip();
   const files = sheets.map((sheet, index) => sheet.file ?? `sheet${index + 1}.xml`);
+
   zip.file("[Content_Types].xml", [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
     '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
@@ -41,6 +42,7 @@ export async function spreadsheetWorkbook({
       `<Override PartName="/xl/worksheets/${file}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`),
     "</Types>",
   ].join(""));
+
   zip.file("_rels/.rels", relationshipsXml([
     { id: "rIdWorkbook", type: "officeDocument", target: "xl/workbook.xml" },
   ]));
@@ -53,6 +55,7 @@ export async function spreadsheetWorkbook({
     { id: "rIdStyles", type: "styles", target: "styles.xml" },
     ...(themeColors ? [{ id: "rIdTheme", type: "theme", target: "theme/theme1.xml" }] : []),
   ]));
+
   zip.file("xl/workbook.xml", [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
     `<workbook xmlns="${SPREADSHEET_NAMESPACE}" xmlns:r="${RELATIONSHIPS_NAMESPACE}"><sheets>`,
@@ -68,6 +71,7 @@ export async function spreadsheetWorkbook({
   if (themeColors) {
     zip.file("xl/theme/theme1.xml", themeXml(themeColors));
   }
+
   for (const [index, { body, links = {} }] of sheets.entries()) {
     const external = Object.entries(links).filter(([, target]) => !target.startsWith("#"));
     const hyperlinks = Object.entries(links).map(([cell, target]) =>

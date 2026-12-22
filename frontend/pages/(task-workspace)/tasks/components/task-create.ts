@@ -77,6 +77,7 @@ export class CaffoldTaskCreate extends CaffoldElement {
   private taskOperationsBlocked = false;
   private error: Error | null = null;
   private activeSubmissionId = "";
+
   private readonly hints = new ActionHints(this);
   private readonly composerElement = new DrawnRef<CaffoldComposer>(this);
   private readonly directoryElement = new DrawnRef<CaffoldTaskDirectoryField>(
@@ -244,6 +245,7 @@ export class CaffoldTaskCreate extends CaffoldElement {
         locked: Boolean(this.activeSubmissionId),
       });
     }
+
     const settings = this.composerSettings;
     this.composer()?.setContext({
       mode: "create",
@@ -295,6 +297,7 @@ export class CaffoldTaskCreate extends CaffoldElement {
     if (!submissionId || this.activeSubmissionId) {
       return;
     }
+
     this.activeSubmissionId = submissionId;
     this.error = null;
     this.draw();
@@ -303,6 +306,7 @@ export class CaffoldTaskCreate extends CaffoldElement {
       if (!submission) {
         throw localizedError(copy.taskPromptCouldNotBePreparedForCreation);
       }
+
       const cwd = this.selectedContextPath();
       const intent: TaskStartIntent = {
         type: "start",
@@ -325,6 +329,7 @@ export class CaffoldTaskCreate extends CaffoldElement {
       if (!intent.accepted || !intent.completion) {
         throw localizedError(copy.anotherTaskAlreadyStarting);
       }
+
       await intent.completion;
       this.composer()?.takeSubmission(submissionId);
       // The Tasks page handed the request and its exact options to the new

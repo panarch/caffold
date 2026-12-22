@@ -298,6 +298,7 @@ test("a failed read shows nothing in place of the servers until a read succeeds"
   lifecycle.activate();
   loads[0].resolve(running(["repo"]));
   await settle();
+
   fireTimer();
   loads[1].reject(new Error("The server did not answer."));
   await settle();
@@ -318,6 +319,7 @@ test("a turn off that answers after the page was left is still announced, and no
   lifecycle.activate();
   lifecycle.turnOff("repo");
   assert.equal(lifecycle.phase, "stopping", "a read in flight gives way");
+
   lifecycle.deactivate();
   stops[0].resolve({ path: "repo", enabled: false, servers: [] });
   loads[0].resolve(running(["repo"]));

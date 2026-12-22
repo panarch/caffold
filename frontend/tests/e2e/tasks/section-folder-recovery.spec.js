@@ -36,6 +36,7 @@ async function fixture(
 ) {
   const state = { path: original, status, posts: [], checks: 0 };
   const updatedMs = Date.now() - 120_000;
+
   const snapshot = () => ({
     sectionId: "source",
     path: state.path,
@@ -46,6 +47,7 @@ async function fixture(
     browsePath: PARENT,
     reconnectUnavailableReason: null
   });
+
   await page.route("**/api/health*", async (route) => {
     const response = await route.fetch();
     await route.fulfill({
@@ -169,14 +171,17 @@ test("a late GitHub answer cannot uncover shortcuts during folder recovery", { t
       message: null,
     } });
   });
+
   await page.goto("/?section=source");
   await expect.poll(() => state.checks).toBeGreaterThan(0);
   await expect.poll(() => githubRequests).toBeGreaterThan(0);
   const shortcuts = page.locator("caffold-section-github-shortcuts");
+
   state.status = "missing";
   releaseCheck();
   await expect(page.locator("caffold-section-folder-recovery")).toBeVisible();
   await expect(shortcuts).toBeHidden();
+
   releaseGitHub();
   // Wait for the answer's rendered content, rather than an unrelated turn
   // of the event loop, before checking that the deactivated row stays hidden.
@@ -202,6 +207,7 @@ test("a live list refresh before the mutation reply leaves the completed Section
       await expect(page.locator("caffold-section-folder-recovery")).toBeHidden();
     },
   });
+
   await page.goto("/?section=source");
   const recovery = page.locator("caffold-section-folder-recovery");
   await recovery.getByRole("button", { name: "Show folders", exact: true }).click();
@@ -234,6 +240,7 @@ test(
     await expect(
       recovery.getByRole("button", { name: "Reconnect folder", exact: true })
     ).toBeDisabled();
+
     const picker = recovery.locator("caffold-task-directory-field");
     await picker
       .getByRole("button", { name: "Show folders", exact: true })
@@ -252,6 +259,7 @@ test(
     await expect(
       recovery.getByRole("button", { name: "Reconnect folder", exact: true })
     ).toBeEnabled();
+
     const presentation = await recovery.evaluate((host) => {
       const root = host.shadowRoot;
       const button = (selector) => {
@@ -284,6 +292,7 @@ test(
     const bounds = await recovery.boundingBox();
     expect(bounds.width).toBeLessThanOrEqual(page.viewportSize().width);
     await expect(page.getByRole("dialog")).toHaveCount(0);
+
     await recovery
       .getByRole("button", { name: "Reconnect folder", exact: true })
       .click();
@@ -294,6 +303,7 @@ test(
     await expect(page.locator(".section-folder-warning")).toHaveCount(0);
     await expect(page).toHaveURL("/?section=source");
     expect(state.posts).toEqual([{ expectedPath: OLD, path: MOVED }]);
+
     const existing = page.locator("caffold-section-conversation-shortcuts");
     await expect(existing).toBeVisible();
     const reference = await existing.evaluate((host) => {
@@ -353,6 +363,7 @@ test("locks submission, retains a rejected candidate, and retries explicitly", {
     release = resolve;
   });
   const state = await fixture(page, { holdPost, failFirst: true });
+
   await page.goto("/?section=source");
   const recovery = page.locator("caffold-section-folder-recovery");
   const picker = recovery.locator("caffold-task-directory-field");
@@ -361,6 +372,7 @@ test("locks submission, retains a rejected candidate, and retries explicitly", {
     .click();
   await picker.getByRole("combobox").fill("~/Projects/codger/");
   await picker.getByRole("combobox").press("Enter");
+
   const reconnect = recovery.getByRole("button", {
     name: "Reconnect folder",
     exact: true
@@ -374,6 +386,7 @@ test("locks submission, retains a rejected candidate, and retries explicitly", {
     picker.getByRole("button", { name: "Show folders", exact: true })
   ).toBeDisabled();
   await expect.poll(() => state.posts.length).toBe(1);
+
   release();
   await expect(recovery.getByRole("alert")).toContainText(
     "A Task is still running"
@@ -382,6 +395,7 @@ test("locks submission, retains a rejected candidate, and retries explicitly", {
     "~/Projects/codger"
   );
   expect(state.posts).toHaveLength(1);
+
   await reconnect.click();
   await expect(recovery).toBeHidden();
   expect(state.posts).toHaveLength(2);
@@ -395,9 +409,11 @@ test("an old folder check cannot replace another Section", {
     release = resolve;
   });
   const state = await fixture(page, { holdCheck });
+
   await page.goto("/?section=source");
   await expect(page.locator("caffold-section-folder-recovery")).toBeVisible();
   await expect.poll(() => state.checks).toBe(1);
+
   await page
     .locator(
       'caffold-active-task-section[data-section-id="other"] .section-open'
@@ -419,6 +435,7 @@ test("an inactive normal Section ignores its old check and rechecks on return", 
     release = resolve;
   });
   const state = await fixture(page, { status: "available", holdCheck });
+
   await page.goto("/?section=source");
   await expect(
     page.locator("caffold-section-detail .task-create-fixed-directory-path")
@@ -481,6 +498,7 @@ test("a restored original returns to normal Section creation after recheck", {
   await expect(
     recovery.getByRole("heading", { name: "Reconnect folder", exact: true })
   ).toBeVisible();
+
   state.status = "available";
   await recovery.getByRole("button", { name: "Check again" }).click();
   await expect(recovery).toBeHidden();
@@ -498,6 +516,7 @@ test("a mutation finishing after navigation leaves the selected Section intact",
     release = resolve;
   });
   const state = await fixture(page, { holdPost });
+
   await page.goto("/?section=source");
   const recovery = page.locator("caffold-section-folder-recovery");
   const picker = recovery.locator("caffold-task-directory-field");
@@ -513,6 +532,7 @@ test("a mutation finishing after navigation leaves the selected Section intact",
     .getByRole("button", { name: "Reconnect folder", exact: true })
     .click();
   await expect.poll(() => state.posts.length).toBe(1);
+
   await page
     .locator(
       'caffold-active-task-section[data-section-id="other"] .section-open'
@@ -524,6 +544,7 @@ test("a mutation finishing after navigation leaves the selected Section intact",
   await expect(
     page.locator("caffold-section-detail .task-create-fixed-directory-path")
   ).toHaveText("~/Projects/gluesql");
+
   await page.goto("/?section=source");
   await expect(
     page.locator("caffold-section-detail .task-create-fixed-directory-path")
@@ -544,6 +565,7 @@ test("the recovery picker keeps editing Escape and exposes its own Action Hints"
   await picker.getByRole("combobox").press("Escape");
   await expect(picker).toHaveAttribute("data-node", "browsing");
   await expect(page).toHaveURL("/?section=source");
+
   await picker
     .getByRole("button", { name: "Type a path", exact: true })
     .click();
@@ -552,6 +574,7 @@ test("the recovery picker keeps editing Escape and exposes its own Action Hints"
   await expect(
     recovery.getByRole("button", { name: "Reconnect folder", exact: true })
   ).toBeEnabled();
+
   const hints = await enterActionHints(page);
   await expect(
     hints.getByRole("button", { name: / — Reconnect folder$/ })
@@ -579,6 +602,7 @@ test("an open Task error offers Section recovery when its folder goes missing", 
       }
     })
   );
+
   await page.goto("/");
   await page.getByRole("button", { name: /Section folder recovery/ }).click();
   await expect
@@ -611,12 +635,14 @@ test("an open Task error offers Section recovery when its folder goes missing", 
   const retry = notice.getByRole("button", { name: "Retry", exact: true });
   await retry.focus();
   await expect(retry).toBeFocused();
+
   state.status = "missing";
   await page.evaluate(() => window.__taskListSource.emit("task-list-refresh", {}));
   const reconnect = notice.getByRole("button", { name: "Reconnect Section folder", exact: true });
   await expect(reconnect).toBeVisible();
   await expect(reconnect).not.toBeFocused();
   await expect(retry).toHaveCount(0);
+
   await activateActionHint(page, "Reconnect Section folder");
   await expect(page).toHaveURL("/?section=source");
   await expect(
@@ -645,6 +671,7 @@ test("a missing individual worktree keeps its deletion flow", {
       }
     })
   );
+
   await page.goto("/");
   await page.getByRole("button", { name: /Section folder recovery/ }).click();
   await expect
@@ -696,6 +723,7 @@ test(
       settings.setAppearanceRangeSetting("interfaceScalePercent", 120);
       settings.setThemeMode("dark");
     });
+
     const recovery = page.locator("caffold-section-folder-recovery");
     await expect(
       recovery.getByRole("heading", { name: "Reconnect folder", exact: true })
@@ -712,6 +740,7 @@ test(
     await expect(
       page.locator("caffold-section-detail caffold-task-create")
     ).toBeHidden();
+
     await recovery
       .locator("caffold-task-directory-field")
       .getByRole("button", { name: "Show folders", exact: true })
@@ -724,6 +753,7 @@ test(
       testInfo,
       "section-folder-reconnect-dark-long"
     );
+
     const reconnect = recovery.getByRole("button", {
       name: "Reconnect folder",
       exact: true

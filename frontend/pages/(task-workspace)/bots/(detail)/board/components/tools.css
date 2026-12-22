@@ -15,6 +15,7 @@
   font-size: var(--interface-meta-font-size);
   color: var(--muted);
 }
+
 .count {
   flex: 1;
   /* The text has no touch target to contribute its half of the gap. */
@@ -24,10 +25,12 @@
   text-overflow: ellipsis;
   font-weight: 550;
 }
+
 .tool {
   flex: none;
   color: var(--control-fg);
 }
+
 .tool:disabled {
   color: var(--disabled-text);
   cursor: default;
@@ -57,12 +60,14 @@
   line-height: var(--interface-line-height);
   overflow-wrap: anywhere;
 }
+
 h3 {
   margin: 0 0 var(--interface-space-3);
   padding-bottom: var(--interface-space-4);
   font-size: var(--workspace-header-title-size);
   border-bottom: 1px solid var(--border);
 }
+
 /* The heading and the layer tabs stay over the rows that scroll. Sticky stops
    inside the panel's 0.75rem padding, so they stick that much higher and fill
    it, and scroll-padding keeps a row that Tab reaches below them. */
@@ -75,6 +80,7 @@ h3,
   padding-top: 0.75rem;
   background: var(--surface);
 }
+
 #closed {
   scroll-padding-top: calc(
     0.75rem +
@@ -85,10 +91,12 @@ h3,
     var(--interface-space-3)
   );
 }
+
 p {
   margin: var(--interface-space-4) 0;
   color: var(--muted);
 }
+
 #layers {
   box-sizing: border-box;
   width: min(18.75rem, calc(100vw - 1.5rem));
@@ -100,11 +108,13 @@ p {
     var(--interface-space-3)
   );
 }
+
 #layers caffold-segmented-control {
   width: 100%;
   --segmented-control-column-size: minmax(0, 1fr);
   margin-bottom: var(--interface-space-5);
 }
+
 .box-row {
   display: flex;
   align-items: flex-start;
@@ -120,27 +130,34 @@ p {
   font: inherit;
   font-weight: 550;
 }
+
 .box-row .icon {
   margin-block: calc((1lh - var(--interface-icon-size)) / 2);
 }
+
 .box-row bdi {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
 .ink {
   display: flex;
   color: var(--box-color);
 }
+
 button.box-row {
   cursor: pointer;
 }
+
 .empty-box {
   color: var(--disabled-text);
 }
+
 .empty-box .ink {
   opacity: 0.65;
 }
+
 .labels {
   display: flex;
   flex-direction: column;
@@ -148,19 +165,23 @@ button.box-row {
   gap: var(--interface-space-4);
   padding: var(--interface-space-3);
 }
+
 .label-section + .label-section {
   margin-top: var(--interface-space-4);
 }
+
 h4 {
   margin: 0 var(--interface-space-3);
   font-size: var(--task-group-font-size);
   font-weight: 600;
   color: var(--muted);
 }
+
 .label-section p {
   margin: var(--interface-space-3);
   padding-inline-start: var(--interface-space-4);
 }
+
 .closed {
   cursor: pointer;
   border: 0;
@@ -176,16 +197,20 @@ h4 {
   text-align: start;
   padding: var(--interface-space-4) var(--interface-space-2);
 }
+
 .closed + .closed {
   border-top: 1px solid var(--border-subtle);
 }
+
 .closed bdi {
   overflow-wrap: anywhere;
 }
+
 time {
   white-space: nowrap;
   color: var(--muted);
 }
+
 .badges {
   display: flex;
   flex-wrap: wrap;
@@ -194,9 +219,11 @@ time {
 
   grid-column: 1 / -1;
 }
+
 .end {
   height: 1px;
 }
+
 @media (hover: hover) {
   button.box-row:hover,
   .closed:hover {

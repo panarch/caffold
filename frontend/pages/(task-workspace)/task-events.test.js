@@ -65,6 +65,7 @@ test("an event without canonical position preserves projection order instead of 
     sortEventsChronologically([later, unpositioned, earlier]).map(({ id }) => id),
     ["later", "unpositioned", "earlier"],
   );
+
   const merged = applyProjectionDeltas([unpositioned], [
     { ...unpositioned, summary: "Later observation" },
   ]);
@@ -945,6 +946,7 @@ test("a queued receipt keeps one pending row until its own turn starts", () => {
   const queued = handoffOptimisticSubmission([local], local.id, receipt);
   assert.equal(queued[0].payload.submissionState, "queued");
   assert.equal(queued[0].payload.optimistic, true);
+
   const started = event("native", "user_message", 20, {
     turnId: "next",
     itemId: "command",

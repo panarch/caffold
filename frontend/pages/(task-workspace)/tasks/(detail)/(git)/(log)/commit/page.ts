@@ -84,6 +84,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
   // How the last file's change was shown; the next file opens the same way
   // when it can.
   private changeView: ChangeRepresentation = "diff";
+
   private readonly filesList = new DrawnRef<CaffoldCommitChangesTree>(this);
   private readonly splitView = new DrawnRef<CaffoldSplitView>(this);
   private readonly viewer = new DrawnRef<CaffoldReviewFileViewer>(this);
@@ -170,6 +171,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
           ? this.commitPayload.commit.subject
           : "",
     };
+
     this.commitTree.setSelectedPath(options.path ?? "");
     if (this.repository) {
       this.commitTree.setLoading();
@@ -276,6 +278,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
     if (!sha || !path) {
       return null;
     }
+
     this.currentPath = options.currentPath ?? this.currentPath;
     const requestId = ++this.fileRequestId;
     this.commitTree.setSelectedPath(path);
@@ -284,6 +287,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
     this.setDetailView("viewer");
     this.split.closeDrawer();
     this.showState();
+
     const presentation = this.diffPresentation(path, sha, options.status);
     this.viewerPresentation = presentation;
     const loadingTimer = window.setTimeout(() => {
@@ -315,6 +319,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
     if (!sha || !this.repository) {
       return null;
     }
+
     const requestId = ++this.commitRequestId;
     try {
       const commit = await getGitCommit(this.currentPath, sha);
@@ -474,6 +479,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
       }
       return null;
     }
+
     const requestId = ++this.fileRequestId;
     const presentation = this.diffPresentation(path, sha, file.status);
     this.viewerPresentation = presentation;
@@ -508,6 +514,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
     this.fileViewer.setChangeChoices(
       changeRepresentationChoices(path, this.changeView),
     );
+
     if (this.changeView === "visual") {
       const versions = await getGitCommitDiffVersions(
         this.currentPath,
@@ -522,6 +529,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
       this.fileViewer.setVisual(versions, { presentation });
       return versions;
     }
+
     const diff = await getGitCommitDiff(this.currentPath, sha, path);
     if (!current()) {
       return null;
@@ -604,6 +612,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
       this.detailView === "viewer" ? this.commitTree.selectedPath : "";
     const order = path ? this.commitTree.changedPathsInOrder() : [];
     const index = order.indexOf(path);
+
     const describe = (candidate: string | undefined): AdjacentFile | null => {
       const file = candidate ? this.findFile(candidate) : null;
       if (!file) {
@@ -617,6 +626,7 @@ export class CaffoldGitLogCommitPage extends CaffoldElement {
         folder: slash > 0 ? shown.slice(0, slash) : "",
       };
     };
+
     this.fileViewer.setAdjacentFiles({
       previous: index > 0 ? describe(order[index - 1]) : null,
       next: index >= 0 ? describe(order[index + 1]) : null,

@@ -41,6 +41,7 @@ pub(super) fn turn(
             "native terminal metadata names a step outside its execution",
         ));
     }
+
     let origin = if steps
         .iter()
         .any(|(_, step)| matches!(step.payload, Some(Payload::UserInput(_))))
@@ -73,6 +74,7 @@ pub(super) fn turn(
                     .and_then(|metadata| metadata.completed_at.as_ref()),
             )
         });
+
     let mut items = Vec::new();
     for (idx, step) in steps {
         let metadata = step
@@ -88,6 +90,7 @@ pub(super) fn turn(
             status,
             kind,
         };
+
         match &step.payload {
             Some(Payload::UserInput(input)) => {
                 let mut content = Vec::new();
@@ -121,6 +124,7 @@ pub(super) fn turn(
                         activity,
                     ));
                 }
+
                 let text = if response.modified_response.is_empty() {
                     &response.response
                 } else {
@@ -465,6 +469,7 @@ fn tool_name(metadata: &StepMetadata) -> Option<String> {
         .as_ref()
         .and_then(|call| nonempty(&call.name))
 }
+
 fn nonempty(value: &str) -> Option<String> {
     (!value.is_empty()).then(|| value.to_string())
 }
@@ -716,6 +721,7 @@ mod tests {
                 },
             ),
         ];
+
         let translated = turn("native-trajectory", "native-execution", &steps, None).unwrap();
         assert_eq!(
             translated

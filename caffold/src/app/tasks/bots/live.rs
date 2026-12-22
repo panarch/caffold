@@ -43,6 +43,7 @@ pub(in crate::app::tasks) fn bot_list(
                             }
                         }
                     }
+
                     let rows = snapshot(&store, &sessions).await.ok()?;
                     if previous.as_ref() == Some(&rows) {
                         continue;

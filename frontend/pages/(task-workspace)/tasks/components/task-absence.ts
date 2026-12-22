@@ -97,6 +97,7 @@ export class CaffoldTaskAbsence extends CaffoldElement {
       ? `${snapshot.title ?? ""}`.trim() ||
         translate(localeCopy.unavailableTask)
       : "";
+
     return html`<section class="task-absence-view">
       <header class="task-absence-header">
         <h2>${title}</h2>

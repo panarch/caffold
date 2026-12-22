@@ -1,5 +1,6 @@
 import { message } from "#app/localization.js";
 import { copy } from "./transfer.locale.js";
+
 export const CELL_BYTES = 64 * 1024;
 
 // One file fetched in cells of CELL_BYTES, cut at the same places every time:

@@ -282,6 +282,7 @@ test("opens at the end of the conversation, telling Task Detail once the card sh
   await expect.poll(() => isScrolledToBottom(scroller)).toBe(true);
   expect(await scroller.evaluate((element) => element.scrollHeight - element.clientHeight))
     .toBeGreaterThan(100);
+
   await header.click();
   await expect(card).toBeHidden();
   // A fold is told at once, while the conversation still shows its place.
@@ -462,6 +463,7 @@ test("keeps the end of a phone's file list clear of the button", { tag: "@phone"
     'caffold-git-diff-changes-tree button[data-file-tree-kind="file"]',
   );
   await expect(files.first()).toBeVisible();
+
   const scroller = opened.taskReview.locator("caffold-git-diff-changes-tree caffold-file-tree");
   await scroller.evaluate((tree) => {
     const scrollport = tree.shadowRoot.querySelector(".file-tree-scroll");
@@ -596,6 +598,7 @@ test("puts a still green dot on the folded button while the Task's finished turn
         ring: after.boxShadow === listDot.boxShadow,
       };
       probe.remove();
+
       const border = Number.parseFloat(getComputedStyle(button).borderTopWidth);
       const inner = button.getBoundingClientRect().width - border * 2;
       const width = Number.parseFloat(after.width);
@@ -619,6 +622,7 @@ test("puts a still green dot on the folded button while the Task's finished turn
         animation: after.animationName,
       };
     });
+
   await expect(openButton).toHaveAccessibleName("Show the conversation");
   expect((await dot()).drawn).toBe(false);
 
@@ -758,8 +762,8 @@ test("resizes from its top left corner within the body and keeps the size on thi
   expect(Math.round(grown.x + grown.width)).toBe(Math.round(before.x + before.width));
   expect(Math.round(grown.y + grown.height)).toBe(Math.round(before.y + before.height));
   expect(await floatingConversationRoom(taskReview)).toBe(room);
-  const { body, rem, inset } = await bodyRoom(page);
 
+  const { body, rem, inset } = await bodyRoom(page);
   // It stops at the body's insets, and at 20rem each way.
   await dragHandle(page, handle, -2000, -2000);
   const largest = await card.boundingBox();
@@ -788,12 +792,14 @@ test("resizes the Arabic floating conversation from its top right corner", { tag
   const before = await card.boundingBox();
   const corner = await handle.boundingBox();
   expect(corner.x + corner.width / 2).toBeGreaterThan(before.x + before.width - 4);
+
   await dragHandle(page, handle, 80, -60);
   const grown = await card.boundingBox();
   expect(Math.round(grown.width - before.width)).toBe(80);
   expect(Math.round(grown.height - before.height)).toBe(60);
   expect(Math.round(grown.x)).toBe(Math.round(before.x));
   expect(Math.round(grown.y + grown.height)).toBe(Math.round(before.y + before.height));
+
   await handle.press("ArrowRight");
   await expect.poll(async () => Math.round((await card.boundingBox()).width - grown.width)).toBe(24);
   await handle.press("ArrowLeft");
@@ -817,6 +823,7 @@ test("resizes with the arrow keys on its handle", { tag: "@server-steady" }, asy
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowDown");
   await expect.poll(growth).toEqual([0, 48]);
+
   // Escape leaves the handle for the card's header; the next one folds it.
   await page.keyboard.press("Escape");
   await expect(floating.locator(".floating-conversation-header")).toBeFocused();

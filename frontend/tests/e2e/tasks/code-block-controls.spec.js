@@ -188,6 +188,7 @@ test("keeps the code-block toolbar dense and usable across Task viewports", { ta
   // The conversation keeps the place it last recorded, so it must have seen
   // the reader reach the end before a block changes height.
   await expect(scroller).not.toHaveAttribute("data-reading-history", /.*/);
+
   const lastBlock = blocks.last();
   // Showing the JSON as written shortens the block, and the conversation
   // stays at its end as it does for Wrap. The formatted block is taller than
@@ -205,6 +206,7 @@ test("keeps the code-block toolbar dense and usable across Task viewports", { ta
       )
     )
     .toBeLessThanOrEqual(2);
+
   await lastBlock.getByRole("button", { name: "Wrap code lines" }).click();
   await expect
     .poll(() =>
@@ -240,6 +242,7 @@ test("copies each block exactly with bounded success and retryable failure", { t
   const firstCopy = firstBlock.locator('button[data-code-action="copy"]');
   const secondCopy = secondBlock.locator('button[data-code-action="copy"]');
   const firstPre = firstBlock.locator("pre");
+
   await setPageDisplayLocale(page, "es");
   await expect(firstCopy).toHaveAccessibleName("Copiar código");
   await expect(firstCopy.locator("svg rect")).toBeVisible();
@@ -285,6 +288,7 @@ test("copies each block exactly with bounded success and retryable failure", { t
   await expect(secondCopy).toHaveAttribute("aria-label", "Copied");
   await expect(firstCopy).toHaveAttribute("aria-label", "Copied");
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(SECOND_CODE);
+
   await page.clock.fastForward(1_799);
   await expect(firstCopy).toHaveAttribute("aria-label", "Copied");
   await expect(secondCopy).toHaveAttribute("aria-label", "Copied");
@@ -321,6 +325,7 @@ test("copies each block exactly with bounded success and retryable failure", { t
   );
   await expect(secondStatus).toHaveText("Copy failed — retry");
   await expect(secondCopy).toBeEnabled();
+
   await page.clock.fastForward(1_799);
   await expect(secondCopy).toHaveAttribute(
     "aria-label",
@@ -330,6 +335,7 @@ test("copies each block exactly with bounded success and retryable failure", { t
   await expect(secondCopy).toHaveAttribute("aria-label", "Copy code");
   await expect(secondBlock.locator(".code-block-label")).toHaveText("Plain text");
   await expect(secondStatus).toBeEmpty();
+
   await secondCopy.click();
   await expect(secondCopy).toHaveAttribute("aria-label", "Copied");
   await expect
@@ -384,6 +390,7 @@ test("shows complete JSON formatted, and as written a press away", { tag: "@serv
   await format.click();
   await expect(format).toHaveAttribute("aria-pressed", "true");
   await expect.poll(shown).toBe(FORMATTED_JSON);
+
   await setPageDisplayLocale(page, "ko");
   await expect(format).toHaveAccessibleName("JSON 정리 끄기");
   await expect(format).toHaveAttribute("title", "JSON 정리 끄기");
@@ -446,6 +453,7 @@ test("judges a fence by its whole text once the fence closes", { tag: "@server-s
   });
   await expect.poll(() => shown(blocks.first())).toBe('{"notes":[]}\n');
   await expect(blocks.first().locator('[data-code-action="format"]')).toHaveCount(0);
+
   await probe.evaluate((markdown) => {
     window.__jsonFenceBlock = markdown.shadowRoot.querySelector("caffold-code-block");
     markdown.markdown += "   ```\n";
@@ -486,11 +494,13 @@ test("keeps excluded conversation surfaces plain", { tag: "@server-steady" }, as
   const scenario = await seedCodeBlockTask(page, "thread_code_exclusions", {
     activeThinking: true,
   });
+
   const thinking = page.locator(".task-thinking caffold-markdown");
   await expect(thinking).toHaveAttribute("data-render-state", "markdown");
   await expect(thinking).not.toHaveAttribute("code-block-controls", "");
   await expect(thinking.locator("pre > code")).toHaveText("thinking-only\n");
   await expect(thinking.locator("caffold-code-block")).toHaveCount(0);
+
   // A message the agent wrote mid-turn is the same excluded surface whether the
   // conversation lists it or a finished turn folds it into its work details.
   const interim = page.locator(
@@ -534,6 +544,7 @@ test("keeps Markdown fallback text plain", { tag: "@server-changes" }, async ({ 
     route.abort(),
   );
   await page.reload();
+
   const source = "```rust\nfn fallback() {}\n```";
   await page.evaluate((markdown) => {
     const fallback = document.createElement("caffold-markdown");
@@ -576,6 +587,7 @@ test("keeps opt-in code blocks current across rerenders", { tag: "@server-steady
   await expect(probe.locator("pre > code")).toHaveText("fresh\n");
   await expect(probe.getByRole("button", { name: "Copy code" })).toHaveCount(1);
   await expect(probe.getByRole("button", { name: "Wrap code lines" })).toHaveCount(1);
+
   const standaloneGeometry = await probe.evaluate((markdown) => {
     const wrapper = markdown.shadowRoot.querySelector(
       "caffold-code-block",
@@ -608,6 +620,7 @@ test("keeps opt-in code blocks current across rerenders", { tag: "@server-steady
       },
     });
   });
+
   await probe.getByRole("button", { name: "Copy code" }).evaluate((button) => {
     button.click();
   });

@@ -131,6 +131,7 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
       }
     },
   });
+
   private readonly hints: ActionHints = new ActionHints(this, {
     clipRoots: () => [this, this.scrollport.value],
   });
@@ -171,10 +172,12 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
               localeCopy.readingTailscaleStatusFromCaffoldServer,
             ),
           };
+
     const canManage = statusFresh === true && status?.canManage === true;
     const retryShown =
       Boolean(retryIntent) || state === "failed" || state === "unavailable";
     const url = state === "ready" ? (status?.tailnetUrl ?? null) : null;
+
     const copyLabel =
       this.copyState === "copied"
         ? translate(localeCopy.copied)
@@ -185,6 +188,7 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
         : this.copyState === "copied"
           ? translate(localeCopy.privateAccessAddressCopied)
           : "";
+
     return html`
       <div
         ${drawn(this.scrollport)}

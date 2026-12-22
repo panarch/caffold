@@ -186,6 +186,7 @@ pub(crate) fn prepare_worktree_transfer(
     if target.exists() {
         return Err(WorktreeError::TargetExists(target.display().to_string()));
     }
+
     let repository = repository_for(source)
         .ok_or_else(|| WorktreeError::NotRepository(source.display().to_string()))?;
     let metadata = repository_metadata_paths(&repository)
@@ -198,6 +199,7 @@ pub(crate) fn prepare_worktree_transfer(
     if base_ref.is_some() && include_changes {
         return Err(WorktreeError::BaseRefWithChanges);
     }
+
     let source_head_sha = head_sha(&repository)
         .ok_or_else(|| WorktreeError::MissingHead(source.display().to_string()))?;
     let head_sha = if let Some(base_ref) = base_ref {
@@ -205,6 +207,7 @@ pub(crate) fn prepare_worktree_transfer(
     } else {
         source_head_sha.clone()
     };
+
     if base_ref.is_some() {
         let source_branch = current_branch_name(&repository.root)?;
         let branch_name = requested_branch.unwrap_or(automatic_branch).to_string();
@@ -224,6 +227,7 @@ pub(crate) fn prepare_worktree_transfer(
             mode: WorktreeIsolationMode::CreateClean,
         });
     }
+
     let source_branch = current_branch_name(&repository.root)?;
     let default_branch = default_local_branch(&repository.root, source_branch.as_deref())?;
     let reuse_current_branch = source_branch
@@ -248,6 +252,7 @@ pub(crate) fn prepare_worktree_transfer(
             branch: branch_name,
         });
     }
+
     let mode = if include_changes {
         WorktreeIsolationMode::TransferChanges
     } else if reuse_current_branch {
@@ -255,6 +260,7 @@ pub(crate) fn prepare_worktree_transfer(
     } else {
         WorktreeIsolationMode::CreateClean
     };
+
     validate_branch_name(&repository.root, &branch_name)?;
     if !reuse_current_branch && local_branch_exists(&repository.root, &branch_name)? {
         return Err(WorktreeError::BranchAlreadyExists(branch_name));
@@ -278,6 +284,7 @@ pub(crate) fn execute_worktree_transfer(
     transfer_id: &str,
 ) -> Result<WorktreeTransferOutcome, WorktreeError> {
     ensure_source_matches_plan(plan)?;
+
     let (checkout, source_warning) = match plan.mode {
         WorktreeIsolationMode::CreateClean => (
             create_prepared_worktree(&WorktreeCreationPlan {
@@ -320,6 +327,7 @@ pub(crate) fn execute_worktree_transfer(
             (checkout, warning)
         }
     };
+
     let checkout =
         inspect_attached_worktree(&checkout.path, &plan.common_dir, Some(&plan.branch_name))?;
     Ok(WorktreeTransferOutcome {
@@ -479,6 +487,7 @@ pub(crate) fn restore_attached_worktree(
             message: format!("local branch does not exist: {branch_name}"),
         });
     }
+
     if let Some(parent) = target.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -514,6 +523,7 @@ pub(crate) fn inspect_attached_worktree(
         }
         Err(error) => return Err(error.into()),
     }
+
     let expected_common_dir = expected_common_dir.canonicalize()?;
     // Prove absence from the filesystem, not from a failed Git command. Git
     // failures (including permissions and an unavailable executable) must not
@@ -533,6 +543,7 @@ pub(crate) fn inspect_attached_worktree(
             return Err(WorktreeError::NotRepository(target.display().to_string()));
         };
         let git_dir = target.join(git_dir);
+
         // A linked worktree belongs to one entry immediately inside worktrees/.
         // Check the parent even when Git already removed that entry.
         let parent = git_dir
@@ -544,6 +555,7 @@ pub(crate) fn inspect_attached_worktree(
                 actual: git_dir.display().to_string(),
             });
         }
+
         reject_symlink_target(&git_dir)?;
         match std::fs::symlink_metadata(&git_dir) {
             Ok(_) => {}
@@ -564,6 +576,7 @@ pub(crate) fn inspect_attached_worktree(
             }
         }
     }
+
     let git_dir = PathBuf::from(run_git_text(
         target,
         "metadata inspection",
@@ -583,6 +596,7 @@ pub(crate) fn inspect_attached_worktree(
             actual: common_dir.display().to_string(),
         });
     }
+
     let branch_name = run_git_text(target, "branch inspection", ["branch", "--show-current"])?;
     if branch_name.is_empty() {
         return Err(WorktreeError::Detached(target.display().to_string()));
@@ -635,6 +649,7 @@ pub(crate) fn worktree_admin_entries(
             actual: actual.display().to_string(),
         });
     }
+
     let directory = common_dir.join("worktrees");
     reject_symlink_target(&directory)?;
     let entries = match std::fs::read_dir(&directory) {
@@ -642,6 +657,7 @@ pub(crate) fn worktree_admin_entries(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(error.into()),
     };
+
     let marker = target.join(".git");
     let mut owned = Vec::new();
     for entry in entries {
@@ -663,6 +679,7 @@ pub(crate) fn worktree_admin_entries(
             owned.push(entry.path());
         }
     }
+
     // A surviving forward pointer must agree with the backlink. A missing
     // backlink is not evidence that an existing administrative directory is
     // ours to delete.
@@ -990,6 +1007,7 @@ fn reject_dirty_submodules_or_nested_repositories(repository: &Path) -> Result<(
             ));
         }
     }
+
     let untracked = run_git(
         repository,
         "nested repository inspection",
@@ -1328,6 +1346,7 @@ mod tests {
         fs::write(source.join("README.md"), "initial\n").unwrap();
         git(&source, &["add", "README.md"]);
         git(&source, &["commit", "-m", "Initial"]);
+
         let plan = prepare_attached_worktree(&source, &target, "caffold/failed", None).unwrap();
         fs::create_dir_all(&target).unwrap();
         fs::write(target.join("occupied"), "do not replace\n").unwrap();
@@ -1432,6 +1451,7 @@ mod tests {
         fs::write(source.join("README.md"), "initial\n").unwrap();
         git(&source, &["add", "README.md"]);
         git(&source, &["commit", "-m", "Initial"]);
+
         let created =
             create_attached_worktree(&source, &external, "caffold/external", None).unwrap();
         fs::create_dir_all(target.parent().unwrap()).unwrap();
@@ -1480,11 +1500,13 @@ mod tests {
             create_attached_worktree(&source, &target, "bad..branch", None),
             Err(WorktreeError::InvalidBranch(_))
         ));
+
         git(&source, &["branch", "caffold/existing"]);
         assert!(matches!(
             create_attached_worktree(&source, &target, "caffold/existing", None),
             Err(WorktreeError::BranchAlreadyExists(_))
         ));
+
         fs::create_dir_all(&target).unwrap();
         assert!(matches!(
             create_attached_worktree(&source, &target, "caffold/new", None),
@@ -1606,6 +1628,7 @@ mod tests {
         fs::write(source.join("README.md"), "initial\n").unwrap();
         git(&source, &["add", "README.md"]);
         git(&source, &["commit", "-m", "Initial"]);
+
         fs::create_dir(&nested).unwrap();
         git(&nested, &["init"]);
 
@@ -1631,6 +1654,7 @@ mod tests {
         fs::write(source.join("README.md"), "initial\n").unwrap();
         git(&source, &["add", "README.md"]);
         git(&source, &["commit", "-m", "Initial"]);
+
         fs::create_dir(&nested).unwrap();
         git(&nested, &["init"]);
         git(&nested, &["config", "user.email", "test@example.com"]);
@@ -1638,6 +1662,7 @@ mod tests {
         fs::write(nested.join("inner.txt"), "initial\n").unwrap();
         git(&nested, &["add", "inner.txt"]);
         git(&nested, &["commit", "-m", "Nested initial"]);
+
         git(&source, &["add", "nested repo"]);
         git(&source, &["commit", "-m", "Track nested repository"]);
         fs::write(nested.join("inner.txt"), "dirty\n").unwrap();
@@ -1664,12 +1689,14 @@ mod tests {
         git(&source, &["add", "README.md"]);
         git(&source, &["commit", "-m", "Initial"]);
         git(&source, &["branch", "-M", "main"]);
+
         git(&source, &["switch", "-c", "conflicting"]);
         fs::write(source.join("README.md"), "branch\n").unwrap();
         git(&source, &["commit", "-am", "Branch change"]);
         git(&source, &["switch", "main"]);
         fs::write(source.join("README.md"), "main\n").unwrap();
         git(&source, &["commit", "-am", "Main change"]);
+
         let merge = Command::new("git")
             .arg("-C")
             .arg(&source)
@@ -1734,6 +1761,7 @@ mod tests {
         fs::write(source.join("README.md"), "initial\n").unwrap();
         git(&source, &["add", "README.md"]);
         git(&source, &["commit", "-m", "Initial"]);
+
         let repository = managed_repository(&source).unwrap();
         let target_text = target.to_str().unwrap();
         git(

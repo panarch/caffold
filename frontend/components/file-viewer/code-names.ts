@@ -112,6 +112,7 @@ export class CodeNames {
     ) {
       return;
     }
+
     const target = (event.target as Element | null)?.closest?.(".code-name");
     const row = target?.closest(".code-row, .diff-row");
     const line = row ? this.lineOf(row) : null;
@@ -125,6 +126,7 @@ export class CodeNames {
       name: target.textContent ?? "",
       message: null,
     };
+
     if ((event.metaKey || event.ctrlKey) && this.state.status === "ready") {
       this.anchor(name);
       this.intend("definition");
@@ -143,6 +145,7 @@ export class CodeNames {
     if (!this.state || !scrollport || !root) {
       return emptyActionHintScope();
     }
+
     const view = scrollport.getBoundingClientRect();
     const rows = [...root.querySelectorAll(".code-row, .diff-row")];
     let first = 0;
@@ -155,6 +158,7 @@ export class CodeNames {
         last = middle;
       }
     }
+
     const targets: ActionHintTarget[] = [];
     for (const row of rows.slice(first)) {
       if (row.getBoundingClientRect().top >= view.bottom) {

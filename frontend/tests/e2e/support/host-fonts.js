@@ -27,6 +27,7 @@ export async function routeHostFaces(page, presetIds, uploads = {}) {
       files.set(sha256, body);
       return { url: `/api/fonts/files/${sha256}`, weight, format };
     });
+
   const published = Object.fromEntries(
     presetIds.map((id) => [
       id,
@@ -42,6 +43,7 @@ export async function routeHostFaces(page, presetIds, uploads = {}) {
   for (const [id, entries] of Object.entries(uploads)) {
     published[id] = faces(entries);
   }
+
   await page.route("**/api/fonts/*/faces", (route) => {
     const id = decodeURIComponent(new URL(route.request().url()).pathname.split("/")[3]);
     return published[id]

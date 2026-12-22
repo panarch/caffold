@@ -189,6 +189,7 @@ impl RpcClient {
             .stdout
             .take()
             .context("open Codex app-server proxy stdout")?;
+
         let stream = ProxyStream { reader, writer };
         let (socket, response) = client_async("ws://localhost/", stream)
             .await
@@ -198,6 +199,7 @@ impl RpcClient {
             "unexpected WebSocket response: {}",
             response.status()
         );
+
         let mut client = Self {
             socket,
             _proxy_child: proxy_child,
@@ -448,6 +450,7 @@ async fn run_legacy_tool_reconnect(socket_path: &Path, ids: &mut SpikeIds) -> Re
         "unexpected dynamic tool request: {original_request}"
     );
     eprintln!("SPIKE pending_request_id={original_request_id}");
+
     first
         .request(
             THREAD_NAME_SET,
@@ -473,6 +476,7 @@ async fn run_legacy_tool_reconnect(socket_path: &Path, ids: &mut SpikeIds) -> Re
         None,
     )
     .await?;
+
     let mut events = second.subscribe();
     let verification = async {
         let resumed = second
@@ -489,6 +493,7 @@ async fn run_legacy_tool_reconnect(socket_path: &Path, ids: &mut SpikeIds) -> Re
             resumed.pointer("/thread/status/type") == Some(&json!("active")),
             "thread did not resume active: {resumed}"
         );
+
         let mut replayed = false;
         let mut failed = false;
         loop {
@@ -544,12 +549,14 @@ async fn run_legacy_tool_reconnect(socket_path: &Path, ids: &mut SpikeIds) -> Re
                 _ => {}
             }
         }
+
         ensure!(
             second.read_thread(&thread_id).await?.name.as_deref() == Some(original_name),
             "the rejected legacy call changed the thread name"
         );
         Ok(())
     };
+
     let result = timeout(TURN_TIMEOUT, verification).await;
     second.shutdown().await;
     result.context("wait for replay, tool failure, and turn completion")?

@@ -8,6 +8,7 @@ type Request = {
   cursor: string | null;
   controller: AbortController;
 };
+
 type State =
   | { kind: "closed" }
   | { kind: "loading"; request: Request }

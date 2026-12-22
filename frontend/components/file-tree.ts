@@ -136,12 +136,14 @@ export class CaffoldFileTree extends CaffoldElement {
   private requestedRevealKey: string | null = null;
   private pendingScrollRestore: TreeScrollPosition | null = null;
   private visibleScrollObserver: ResizeObserver | null = null;
+
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly scrollport = new DrawnRef<HTMLDivElement>(this);
   private readonly rowsByKey = new DrawnRefs<HTMLLIElement>(this);
   private readonly entriesByKey = new DrawnRefs<HTMLButtonElement>(this);
   private readonly iconsByKey = new DrawnRefs<HTMLSpanElement>(this);
+
   private readonly settingsChanged = (
     event: CustomEvent<SettingsChangeDetail>,
   ) => {
@@ -200,6 +202,7 @@ export class CaffoldFileTree extends CaffoldElement {
                 role=${listbox ? "none" : nothing}
               >${node.name ?? ""}</li>`;
             }
+
             const guides = html`<span
               class="file-tree-guides"
               aria-hidden="true"
@@ -210,6 +213,7 @@ export class CaffoldFileTree extends CaffoldElement {
                   style="--tree-guide-depth: ${guideDepth}"
                 ></span>`,
             )}</span>`;
+
             if (node.kind === "status") {
               const name = node.name ?? "";
               // Owners add a loading row only once its wait is long enough
@@ -236,6 +240,7 @@ export class CaffoldFileTree extends CaffoldElement {
                 >${label}</span
               ></li>`;
             }
+
             const expandable = isExpandable(node);
             const expanded =
               node.kind === "directory" && this.expandedKeys.has(node.key);
@@ -249,6 +254,7 @@ export class CaffoldFileTree extends CaffoldElement {
               clipRoots: () => [this.scrollport.value],
             };
             const key = encodeURIComponent(node.key);
+
             return html`<li
               ${drawn(this.rowsByKey.of(row.key))}
               class="file-tree-row"
@@ -561,6 +567,7 @@ export class CaffoldFileTree extends CaffoldElement {
         this.pendingRevealKey = null;
       }
     }
+
     this.expandedKeys = expandedKeys;
     this.performUpdate();
     requestAnimationFrame(() => {
@@ -570,6 +577,7 @@ export class CaffoldFileTree extends CaffoldElement {
         scroller.scrollTop += row.getBoundingClientRect().top - anchor.top;
       }
     });
+
     const childStatus = childState(node).status;
     if (expanded && (childStatus === "unloaded" || childStatus === "error")) {
       this.dispatchEvent(
@@ -579,6 +587,7 @@ export class CaffoldFileTree extends CaffoldElement {
         }),
       );
     }
+
     this.finishPendingReveal();
     this.dispatchEvent(new Event("caffold:file-tree-disclosure"));
   }
@@ -685,6 +694,7 @@ export function buildFileTreeNodes(
   interface BuiltDirectory extends FileTreeNode {
     childMap: Map<string, BuiltDirectory | FileTreeNode>;
   }
+
   const namespace = `${options.namespace ?? "tree"}`;
   const root = { childMap: new Map<string, BuiltDirectory | FileTreeNode>() };
 
@@ -694,6 +704,7 @@ export function buildFileTreeNodes(
     if (parts.length === 0) {
       continue;
     }
+
     let parent: { childMap: Map<string, BuiltDirectory | FileTreeNode> } = root;
     let directoryPath = "";
     for (const part of parts.slice(0, -1)) {
@@ -713,6 +724,7 @@ export function buildFileTreeNodes(
       }
       parent = directory;
     }
+
     const name = candidate.name ?? parts.at(-1) ?? treePath;
     parent.childMap.set(`file:${candidate.key}`, {
       ...candidate,
@@ -824,6 +836,7 @@ function visibleRows(
         }
         continue;
       }
+
       const firstSibling = index === 0;
       const lastSibling = index === siblings.length - 1;
       rows.push({
@@ -835,6 +848,7 @@ function visibleRows(
         firstSibling,
         lastSibling,
       });
+
       if (node.kind !== "directory" || !expandedKeys.has(node.key)) {
         continue;
       }

@@ -69,9 +69,11 @@ function installBrowserHarness() {
 
   return {
     sources,
+
     subscribe(taskId, listener) {
       return new MockSubscription(taskId, listener);
     },
+
     waitForSource(index) {
       if (sources[index]) {
         return Promise.resolve(sources[index]);
@@ -133,11 +135,13 @@ test("structured worktree errors settle bootstrap without a timeout or provider 
     let reads = 0;
     const session = new TaskDetailSession({ subscribe: browser.subscribe, onTaskSync: (message) => syncs.push(message),
       loadDetail: async () => { reads += 1; throw new Error("unexpected fallback"); } });
+
     const acquisition = session.open("broken");
     const source = browser.sources[0];
     source.emitOpen();
     await Promise.resolve();
     if (!initial) source.emit("task-sync", syncMessage("broken", 1, { readable: false }));
+
     const error = { code: "managed_worktree_not_repository", message: "broken checkout", allowedActions: ["deleteTask"],
       worktreeId: "uuid", worktreePath: "/managed/uuid", worktreeMissing: false };
     source.emit("task-sync", { ...syncMessage("broken", 2, { readable: false, reason: initial ? "stream-bootstrap" : "canonical-source-error" }), error });
@@ -223,6 +227,7 @@ test("keeps the newest Task state until the conversation is readable, then appli
     subscribe: browser.subscribe,
     onTaskState: (message) => states.push(message.revision),
   });
+
   const state = (revision) => ({
     taskId: "thread-a",
     revision,
@@ -296,8 +301,8 @@ test("rejects late inputs from an invalidated Task generation", async () => {
   session.open("thread-b");
   const sourceB = browser.sources[1];
   sourceB.emitOpen();
-
   assert.equal(sourceA.closed, true);
+
   sourceA.emit("task-sync", syncMessage("thread-a", 1));
   sourceA.emit("task-event", {
     taskId: "thread-a",
@@ -487,6 +492,7 @@ test("waits as long as the server reads a conversation once the channel bootstra
   assert.equal(browser.sources.length, 1);
   assert.equal(session.state, TASK_TRANSPORT_STATE.READY);
   assert.equal(session.phase, "waiting-readable");
+
   browser.sources[0].emit(
     "task-sync",
     syncMessage("thread-a", 2, { reason: "session-bootstrap" }),
@@ -548,9 +554,9 @@ test("deactivation rejects a pending REST fallback", async () => {
   assert.equal(session.phase, "rest-fallback");
   session.deactivate();
   assert.deepEqual(await opening, { ok: false, stale: true });
+
   request.resolve(detail("thread-a", 1));
   await nextTask();
-
   assert.equal(applied, false);
   assert.equal(session.phase, "inactive");
 });
@@ -652,6 +658,7 @@ test("a streaming conversation becomes absent and takes the newer reason", async
   assert.equal(session.phase, "absent");
   assert.equal(session.absence, "not-found");
   assert.deepEqual(absences, ["archived", "archived", "not-found"]);
+
   session.deactivate();
   assert.equal(session.phase, "inactive");
   assert.equal(session.absence, null);
@@ -749,6 +756,7 @@ async function sessionIn(phase) {
     loadDetail: () => fallback.promise,
     onFallbackDetail: () => true,
   });
+
   const opening = session.open("thread-a");
   if (phase === "waiting-readable" || phase === "streaming") {
     browser.sources[0].emitOpen();
@@ -778,12 +786,14 @@ test("hiding stops the conversation and recovery starts it again from every phas
     const { browser, session } = await sessionIn(phase);
     session.suspend();
     assert.equal(session.phase, "inactive", `${phase} hides`);
+
     const sources = browser.sources.length;
     void session.recover();
     assert.equal(session.phase, "waiting-bootstrap", `${phase} recovers`);
     assert.equal(browser.sources.length, sources + 1);
     session.deactivate();
   }
+
   for (const phase of [
     "waiting-bootstrap",
     "waiting-readable",

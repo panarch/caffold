@@ -7,6 +7,7 @@ const item = (id, time, text = id) => ({
   id, taskId: "t", type: "assistant_message",
   position: { anchorMs: time, index: 0 }, payload: { itemId: id, text },
 });
+
 const snapshot = (events, eventRevision, eventsRange) => ({ events, eventRevision, eventsRange });
 const from = (time) => ({ from: { anchorMs: time, index: 0 }, to: null });
 
@@ -16,6 +17,7 @@ test("publication order is scoped to a snapshot's extent and a delta's identity"
   events = model.snapshot(events, snapshot([item("three", 3)], 30, from(3)));
   events = model.delta(events, item("two", 2), 20);
   assert.deepEqual(events.map(({ id }) => id), ["one", "two", "three"]);
+
   assert.equal(model.delta(events, item("three", 3, "stale"), 29), null);
   assert.equal(model.delta(events, item("two", 2), 20), null);
 });
@@ -72,6 +74,7 @@ for (const delivery of ["snapshot", "delta"]) {
     const answer = {
       ...request, id: "answer", type: "approval_resolved", position: from(3).from,
     };
+
     const initial = delivery === "snapshot" ? [request, answer] : [];
     let events = model.snapshot([], snapshot([...initial, item("current", 6)], 1, from(6)));
     if (delivery === "delta") {
@@ -80,6 +83,7 @@ for (const delivery of ["snapshot", "delta"]) {
       events = model.delta(events, answer, 3);
     }
     assert.deepEqual(pendingApprovals(events), []);
+
     events = model.snapshot(events, snapshot([item("older", 2), item("last", 4)], 4, {
       from: from(2).from, to: from(4).from,
     }));
@@ -94,10 +98,12 @@ test("a turn-linked approval keeps its placement and accepts fresh fields after 
     ...item("request", 7), type: "approval_requested", scope: "identity",
     payload: { turnId: "turn", approvalId: "question", title: "one" },
   };
+
   let events = model.snapshot([], snapshot([item("current", 6), request], 1, from(6)));
   events = model.snapshot(events, snapshot([item("older", 2)], 2, {
     from: from(2).from, to: from(2).from,
   }));
+
   const update = { ...request, payload: { ...request.payload, title: "two" } };
   events = model.snapshot(events, snapshot([update, item("next", 8)], 3, from(8)));
   assert.deepEqual(pendingApprovals(events).map(({ payload }) => payload.title), ["two"]);
@@ -120,6 +126,7 @@ test("invalid revisions are rejected and a new baseline may restart revision num
     assert.equal(model.snapshot([], snapshot([], revision)), null);
     assert.equal(model.delta([], item("one", 1), revision), null);
   }
+
   let events = model.delta([], item("one", 1), 100);
   model.reset();
   events = model.snapshot(events, snapshot([item("one", 1, "restart")], 1, from(1)));
@@ -132,6 +139,7 @@ test("display reconstruction removes old identities outside the latest page and 
   events = model.delta(events, item("new-live", 4), 25);
   events = model.snapshot(events, { ...snapshot([item("native", 3)], 24, from(3)), eventEpoch: "new", eventResetRevision: 20 });
   assert.deepEqual(events.map(({id}) => id), ["native", "new-live"]);
+
   assert.equal(model.delta(events, item("old", 1), 19), null);
   assert.equal(model.delta(events, { ...item("stale", 1), type: "diff_updated", scope: "identity" }, 19), null);
   assert.equal(model.snapshot(events, { ...snapshot([item("old", 1)], 19, from(1)), eventEpoch: "old" }), null);
@@ -143,6 +151,7 @@ test("ordinary reconnect keeps older pages while a new backend replaces display 
   model.reset();
   events = model.snapshot(events, { ...snapshot([item("live", 3)], 11, from(3)), eventEpoch: "backend-one" });
   assert.deepEqual(events.map(({id}) => id), ["old-page", "live"]);
+
   model.reset();
   events = model.snapshot(events, { ...snapshot([item("native", 3)], 1, from(3)), eventEpoch: "backend-two" });
   assert.deepEqual(events.map(({id}) => id), ["native"]);

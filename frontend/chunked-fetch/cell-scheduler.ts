@@ -41,6 +41,7 @@ export class CellScheduler {
     if (signal?.aborted) {
       return Promise.reject(abortError());
     }
+
     let transfer = this.transfers.find(
       (candidate) => candidate.url === url && !candidate.ended,
     );
@@ -53,6 +54,7 @@ export class CellScheduler {
       transfer = created;
     }
     this.transfers.push(transfer);
+
     transfer.callers += 1;
     const answer = callerAnswer(transfer, signal);
     this.pump();
@@ -101,6 +103,7 @@ export class CellScheduler {
     } catch (error) {
       answer = { kind: "failed", error };
     }
+
     this.inFlight -= 1;
     cell.transfer.answer(cell, answer);
     this.pump();
@@ -129,6 +132,7 @@ function callerAnswer(transfer: Transfer, signal: AbortSignal | undefined) {
       signal?.removeEventListener("abort", letGo);
       finish(value);
     };
+
     const letGo = () => {
       if (settled) {
         return;
@@ -139,6 +143,7 @@ function callerAnswer(transfer: Transfer, signal: AbortSignal | undefined) {
         transfer.cancel();
       }
     };
+
     signal?.addEventListener("abort", letGo, { once: true });
     transfer.done.then(
       (fetched) => settle(resolve, fetched),

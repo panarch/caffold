@@ -180,6 +180,7 @@ async fn a_task_whose_adapter_exited_reopens_with_a_new_adapter() {
         .await
         .unwrap();
     let task = created["detail"]["taskId"].as_str().unwrap();
+
     let held = server.copilot_sessions();
     let exited = held["sessions"][0]["pid"].as_i64().expect("adapter") as i32;
     std::process::Command::new("kill")

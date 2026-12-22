@@ -21,6 +21,7 @@ const appShellAssets = JSON.parse(
     .match(/const APP_SHELL_ASSETS = (\[[\s\S]*?\]);/)[1]
     .replace(/,\s*\]$/, "]"),
 );
+
 const TEST_ACTIVATION_GATE_MESSAGE = "caffold:test-activation-gate";
 const TEST_ACTIVATION_REQUEST_OBSERVED_MESSAGE =
   "caffold:test-activation-request-observed";
@@ -63,6 +64,7 @@ test("tells each browser once that an update of Caffold was rolled back", { tag:
     "0.18.3 could not start, so Caffold 0.18.2 was restored. See Settings → About Caffold for details.",
   );
   await expect(alert.getByRole("button")).toHaveText(["OK"]);
+
   // As wide as two controls are tall, so it does not shrink to its label.
   const ok = await alert.getByRole("button", { name: "OK" }).boundingBox();
   const controlHeight = await page.evaluate(() => {
@@ -75,6 +77,7 @@ test("tells each browser once that an update of Caffold was rolled back", { tag:
   });
   expect(ok.width).toBeGreaterThanOrEqual(2 * controlHeight - 0.5);
   await captureReviewScreenshot(page, testInfo, "update-result-dialog");
+
   await page.keyboard.press("f");
   const resultHint = page.locator("caffold-action-hint-dialog > dialog:modal");
   await expect(resultHint.getByRole("button", { name: / — OK$/ })).toBeVisible();
@@ -339,6 +342,7 @@ test("keeps a dismissed update available and only reports a settled mismatch", {
   await expect(updateDialog).toBeHidden();
   await repeatServiceWorkerStateChange(page);
   await expect(updateDialog).toBeHidden();
+
   // The window keeps its build, so Settings and About say a reload waits.
   const settings = page.locator(
     'caffold-task-workspace-navigation button[data-workspace-mode="settings"]',
@@ -374,6 +378,7 @@ test("keeps a dismissed update available and only reports a settled mismatch", {
   await expect(about).toBeVisible();
   await expect(about).toContainText("Prepared update");
   await expect(about).toContainText("Ready");
+
   // Updates offers the reload; This window keeps only its facts.
   const updates = about.locator(".settings-about-updates");
   await expect(updates.locator("[data-updates-summary]")).toHaveText(
@@ -404,6 +409,7 @@ test("keeps a dismissed update available and only reports a settled mismatch", {
   await expect(aboutEntry).not.toHaveAttribute("data-update-available", "");
   await expect(updateEntry).toHaveCount(0);
   await expect(updates.getByRole("button")).toHaveText("Check for Updates");
+
   await page.locator("caffold-app-shell").evaluate((shell) => {
     shell.updateBuildStatus({
       buildId: "different-server-build",
@@ -597,8 +603,8 @@ test("removes a prepared update when its worker becomes unavailable", { tag: "@s
     name: "Caffold update ready",
   });
   await expect(updateDialog).toBeVisible();
-  await retireLatestServiceWorker(page);
 
+  await retireLatestServiceWorker(page);
   await expect(updateDialog).toBeHidden();
   await expect
     .poll(() =>
@@ -806,6 +812,7 @@ test("routes dialog and About reload intents through the app shell", { tag: "@se
     "caffold-action-hint-dialog > dialog:modal",
   );
   await expect(backgroundHint).toBeVisible();
+
   await triggerServiceWorkerActivation(page, "replacement-build");
   const updateDialog = formDialog(page, { name: "Caffold update ready" });
   await expect(backgroundHint).toBeHidden();
@@ -817,6 +824,7 @@ test("routes dialog and About reload intents through the app shell", { tag: "@se
     .toBeVisible();
   await expect(updateDialog.getByRole("button", { name: "Later" }))
     .toBeVisible();
+
   await page.keyboard.press("f");
   const updateHint = page.locator("caffold-action-hint-dialog > dialog:modal");
   await expect(updateHint).toBeVisible();
@@ -840,6 +848,7 @@ test("routes dialog and About reload intents through the app shell", { tag: "@se
   expect(laterCode).toBeTruthy();
   await page.keyboard.type(laterCode.toLowerCase());
   await expect(updateDialog).toBeHidden();
+
   await openAboutWithoutReload(page);
   await page
     .locator("caffold-settings-about-page")
@@ -857,12 +866,14 @@ test("keeps update progress and retry visible across the dialog and About", { ta
   const opener = about.getByRole("button", { name: "Copy diagnostics" });
   await opener.focus();
   await expect(opener).toBeFocused();
+
   // Pause at a known instant so a slow browser still sees each button state.
   await page.clock.install();
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 60_000));
   await prepareWaitingServiceWorker(page, "held-update");
   const dialog = page.locator("caffold-update-dialog caffold-form-dialog");
   await expect(dialog.getByRole("button", { name: "Later" })).toBeFocused();
+
   await dialog.getByRole("button", { name: "Reload to update" }).click();
   await expect(dialog.getByRole("button", { name: "Applying update" })).toBeDisabled();
   await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
@@ -880,6 +891,7 @@ test("keeps update progress and retry visible across the dialog and About", { ta
     applyDisplayLocale("ko");
   });
   await expect(dialog.getByRole("button", { name: "업데이트 적용 중" })).toBeDisabled();
+
   const retry = dialog.getByRole("button", { name: "다시 시도" });
   await page.clock.runFor(4_999);
   await expect(dialog.getByRole("button", { name: "업데이트 적용 중" })).toBeDisabled();
@@ -888,11 +900,13 @@ test("keeps update progress and retry visible across the dialog and About", { ta
   await expect(dialog.getByRole("status")).toContainText("평소보다 오래");
   await expect(dialog.getByRole("button", { name: "닫기" })).toBeFocused();
   await captureReviewScreenshot(page, testInfo, "pwa-delayed-dialog");
+
   await page.keyboard.press("f");
   const hints = page.locator("caffold-action-hint-dialog > dialog:modal");
   await expect(hints.getByRole("button", { name: / — 다시 시도$/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(hints).toBeHidden();
+
   await retry.click();
   await expect(dialog.getByRole("button", { name: "업데이트 적용 중" })).toBeDisabled();
   await page.keyboard.press("Escape");
@@ -903,6 +917,7 @@ test("keeps update progress and retry visible across the dialog and About", { ta
   await expect(about.locator("button[aria-busy=true] svg")).toHaveCSS("animation-name", "caffold-busy-spin");
   await expect(about.locator("caffold-settings-detail-list")).toContainText("업데이트 적용 중");
   await captureReviewScreenshot(page, testInfo, "pwa-applying-about");
+
   const scroll = about.locator(".settings-content-scroll");
   const before = await scroll.evaluate(el => el.scrollTop);
   await page.clock.runFor(5_000);
@@ -913,10 +928,12 @@ test("keeps update progress and retry visible across the dialog and About", { ta
   await captureReviewScreenshot(page, testInfo, "pwa-delayed-about");
   expect(await serviceWorkerMessageCount(page, "caffold:activate-prepared-build")).toBe(2);
   expect(await serviceWorkerMessageCount(page, "caffold:get-update-work")).toBe(1);
+
   await retireLatestServiceWorker(page);
   await expect(about).not.toContainText("업데이트 지연 중");
   await prepareWaitingServiceWorker(page, "next-update");
   await expect(dialog.getByRole("button", { name: "새로고침하여 업데이트" })).toBeEnabled();
+
   await page.evaluate(async () => {
     const { applyDisplayLocale } = await import("/assets/localization.js");
     applyDisplayLocale("ar");
@@ -972,6 +989,7 @@ test("copies a delayed worker handoff after the replacement document opens", { t
     });
     await page.evaluate(() => { void fetch("/assets/styles.css?handoff-test"); });
     await expect.poll(() => outgoing.evaluate(() => typeof self.releaseCacheRead)).toBe("function");
+
     await dialog.getByRole("button", { name: "Reload" }).click();
     const about = page.locator("caffold-settings-about-page");
     await expect.poll(() => about.evaluate(el => el.diagnosticsText()), { timeout: 12_000 }).toMatch(
@@ -982,10 +1000,12 @@ test("copies a delayed worker handoff after the replacement document opens", { t
     await expect(delayed.getByRole("button", { name: "Try again" })).toBeEnabled();
     await delayed.getByRole("button", { name: "Close" }).click();
     await expect(about.getByRole("button", { name: "Try again" })).toBeEnabled();
+
     const navigation = page.waitForNavigation({ waitUntil: "domcontentloaded" });
     await outgoing.evaluate(() => self.releaseCacheRead());
     await navigation;
     await expect(about).toContainText("browser-build-b");
+
     await about.getByRole("button", { name: "Copy diagnostics" }).click();
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("target controls document");
     const report = await page.evaluate(() => navigator.clipboard.readText());
@@ -1008,6 +1028,7 @@ test("records a silent older controller once and distinguishes resume and online
   await waitForServiceWorkerRegistration(page);
   await openAboutWithoutReload(page);
   await prepareWaitingServiceWorker(page, "older-worker");
+
   await formDialog(page, { name: "Caffold update ready" }).getByRole("button", { name: "Reload" }).click();
   await expect.poll(() => serviceWorkerMessageCount(page, "caffold:activate-prepared-build")).toBe(1);
   await page.evaluate(() => document.dispatchEvent(new Event("resume")));
@@ -1015,11 +1036,13 @@ test("records a silent older controller once and distinguishes resume and online
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   const about = page.locator("caffold-settings-about-page");
   await expect.poll(() => about.evaluate(el => el.diagnosticsText()), { timeout: 12_000 }).toContain("outgoing worker: no reply");
+
   const delayed = formDialog(page, { name: "Update delayed" });
   await delayed.getByRole("button", { name: "Close" }).click();
   await about.getByRole("button", { name: "Try again" }).click();
   await expect(about.getByRole("button", { name: "Applying update" })).toBeDisabled();
   await expect.poll(() => serviceWorkerMessageCount(page, "caffold:activate-prepared-build")).toBe(4);
+
   const report = await about.evaluate(el => el.diagnosticsText());
   expect(report).toContain("activate #1 (reload)");
   expect(report).toContain("recheck (resume)");
@@ -1121,6 +1144,7 @@ test("prepares and reloads the latest consecutive replacement through the real b
     await expect(updateDialog).toBeVisible();
     await expect(about).toContainText("Update ready");
     await expect(page.locator("caffold-build-mismatch-alert")).toBeHidden();
+
     await updateDialog.getByRole("button", { name: "Later" }).click();
     await expect(updateDialog).toBeHidden();
     // Settings and About Caffold also name a waiting reload; only one control
@@ -1129,6 +1153,7 @@ test("prepares and reloads the latest consecutive replacement through the real b
       page.getByRole("button", { name: "Reload to update", exact: true }),
     ).toHaveCount(1);
     await captureReviewScreenshot(page, testInfo, "pwa-update-about-latest-ready");
+
     await deferUpdateNavigation(page);
     await armWaitingServiceWorkerActivation(page, "browser-build-c");
     await about.getByRole("button", { name: "Reload to update" }).click();
@@ -1146,6 +1171,7 @@ test("prepares and reloads the latest consecutive replacement through the real b
       navigationAttemptCount: 1,
       targetBuildId: "browser-build-c",
     });
+
     const navigation = page.waitForNavigation({ waitUntil: "domcontentloaded" });
     await releaseDeferredUpdateNavigation(page);
     const navigationResponse = await navigation;
@@ -1260,6 +1286,7 @@ test("reloads through controllerchange without a custom acknowledgement or loop"
       "content",
       "browser-build-a",
     );
+
     await page.evaluate(() => {
       sessionStorage.setItem("caffold-controlled-message-count", "0");
       navigator.serviceWorker.addEventListener("message", (event) => {
@@ -1301,6 +1328,7 @@ test("reloads through controllerchange without a custom acknowledgement or loop"
       navigationAttemptCount: 1,
       targetBuildId: "browser-build-b",
     });
+
     const navigation = page.waitForNavigation({ waitUntil: "domcontentloaded" });
     await releaseDeferredUpdateNavigation(page);
     const navigationResponse = await navigation;
@@ -1506,6 +1534,7 @@ async function installServiceWorkerFixture(
     registration.waiting = waitingBuildId
       ? new MockServiceWorker(waitingBuildId, "installed")
       : null;
+
     class MockServiceWorkerContainer extends EventTarget {
       constructor(activeController) {
         super();
@@ -1557,6 +1586,7 @@ async function installServiceWorkerFixture(
         }
       }
     }
+
     const serviceWorker = new MockServiceWorkerContainer(controller);
     window.__caffoldServiceWorkerMessages = [];
     window.__caffoldServiceWorkerFixture = {
@@ -1564,6 +1594,7 @@ async function installServiceWorkerFixture(
       pendingWorkerName: null,
       updatesHeld: false,
       workersByName: new Map(controller ? [[controller.name, controller]] : []),
+
       activate(name) {
         const worker = new MockServiceWorker(name, "installing");
         this.workersByName.set(name, worker);
@@ -1576,6 +1607,7 @@ async function installServiceWorkerFixture(
         registration.installing = null;
         this.latestWorker = worker;
       },
+
       prepare(name) {
         const worker = new MockServiceWorker(name, "installing");
         this.workersByName.set(name, worker);
@@ -1587,6 +1619,7 @@ async function installServiceWorkerFixture(
         registration.waiting = worker;
         serviceWorker.announceReady(worker);
       },
+
       startPreparedActivation({
         preservePreviousActive = false,
         temporarilyUnowned = true,
@@ -1602,6 +1635,7 @@ async function installServiceWorkerFixture(
           : worker;
         worker.setState("activating");
       },
+
       completePreparedActivation() {
         const worker = this.latestWorker;
         if (!worker) {
@@ -1610,34 +1644,42 @@ async function installServiceWorkerFixture(
         registration.active = worker;
         worker.setState("activated");
       },
+
       controlLatest({ dispatch = true } = {}) {
         serviceWorker.setController(this.latestWorker, { dispatch });
       },
+
       control(name, { dispatch = true } = {}) {
         serviceWorker.setController(this.workersByName.get(name), { dispatch });
       },
+
       announceLatestControlled({ differentSource = false } = {}) {
         serviceWorker.announceControlled(this.latestWorker, { differentSource });
       },
+
       beginInstall(name) {
         const worker = new MockServiceWorker(name, "installing");
         registration.installing = worker;
         this.latestWorker = worker;
         registration.dispatchEvent(new Event("updatefound"));
       },
+
       failInstall() {
         registration.installing?.setState("redundant");
         registration.installing = null;
       },
+
       holdUpdates() {
         this.updatesHeld = true;
       },
+
       releaseUpdates() {
         this.updatesHeld = false;
         for (const resolve of this.heldUpdateResolvers.splice(0)) {
           resolve();
         }
       },
+
       activatePending() {
         if (!this.pendingWorkerName) {
           return;
@@ -1646,19 +1688,24 @@ async function installServiceWorkerFixture(
         this.pendingWorkerName = null;
         this.activate(name);
       },
+
       publish(name) {
         this.pendingWorkerName = name;
       },
+
       repeatStateChange() {
         this.latestWorker?.dispatchEvent(new Event("statechange"));
       },
+
       retireLatest() {
         registration.active = controller;
         this.latestWorker?.setState("redundant");
       },
+
       registration,
       serviceWorker,
     };
+
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,
       value: serviceWorker,
@@ -1991,6 +2038,7 @@ async function armWaitingServiceWorkerActivation(page, expectedBuildId) {
       registration,
       transcript: [],
       worker,
+
       record(entry) {
         const recorded = {
           activeWorkerState: this.activeWorker?.state ?? null,
@@ -2019,6 +2067,7 @@ async function armWaitingServiceWorkerActivation(page, expectedBuildId) {
         this.phaseWaiters.delete(recorded.phase);
         return recorded;
       },
+
       snapshot() {
         return {
           activeBuildId: this.activeBuildId,
@@ -2032,6 +2081,7 @@ async function armWaitingServiceWorkerActivation(page, expectedBuildId) {
           workerState: this.worker.state,
         };
       },
+
       waitForPhase(phase) {
         const recorded = this.transcript.find((entry) => entry.phase === phase);
         if (recorded) {
@@ -2046,6 +2096,7 @@ async function armWaitingServiceWorkerActivation(page, expectedBuildId) {
           this.phaseWaiters.set(phase, waiters);
         });
       },
+
       async waitForPhaseWithTimeout(phase) {
         let timeoutId;
         try {
@@ -2091,6 +2142,7 @@ async function armWaitingServiceWorkerActivation(page, expectedBuildId) {
       });
     });
     channel.port1.start();
+
     worker.postMessage({
       action: "arm",
       type: gateMessageType,
@@ -2143,6 +2195,7 @@ async function expectWaitingServiceWorkerActivationRequest(
 async function releaseWaitingServiceWorkerActivation(page, expectedBuildId) {
   await stopActiveServiceWorker(page);
   const waitingTarget = await serviceWorkerTargetForBuild(page, expectedBuildId);
+
   await page.evaluate(() => {
     const gate = window.__caffoldWaitingActivationGate;
     if (!gate) {
@@ -2172,6 +2225,7 @@ async function releaseWaitingServiceWorkerActivation(page, expectedBuildId) {
     buildId: expectedBuildId,
     waitingState: "installed",
   });
+
   const stateChange = await waitForWaitingServiceWorkerActivationPhase(
     page,
     "statechange",
@@ -2216,6 +2270,7 @@ async function stopActiveServiceWorker(page) {
   });
   const requestedDiagnostic = activationGateDiagnostic(requested);
   expect(requested.activeBuildId, requestedDiagnostic).toBeTruthy();
+
   const cdp = await page.context().newCDPSession(page);
   try {
     await cdp.send("ServiceWorker.enable");
@@ -2223,6 +2278,7 @@ async function stopActiveServiceWorker(page) {
   } finally {
     await cdp.detach();
   }
+
   const result = await page.evaluate(async ({ gateMessageType }) => {
     const gate = window.__caffoldWaitingActivationGate;
     gate.record({
@@ -2245,6 +2301,7 @@ async function stopActiveServiceWorker(page) {
     }, [channel.port2]);
     return await gate.waitForPhaseWithTimeout("rearmed");
   }, { gateMessageType: TEST_ACTIVATION_GATE_MESSAGE });
+
   const diagnostic = activationGateDiagnostic(result.snapshot);
   expect(result.entry, diagnostic).toMatchObject({
     activeWorkerState: "activated",
@@ -2305,6 +2362,7 @@ async function startBuildLifecycleServer(upstreamOrigin, { gateActivation = true
     omitControlledAck: false,
   };
   let fileRequests = [];
+
   const server = createServer(async (request, response) => {
     try {
       const url = new URL(request.url, "http://caffold.test");
@@ -2317,6 +2375,7 @@ async function startBuildLifecycleServer(upstreamOrigin, { gateActivation = true
           servedCacheName,
           `const CACHE_NAME = ${JSON.stringify(`caffold-shell-${currentBuild.id}`)};`,
         );
+
         if (gateActivation) {
           const activate = "event.waitUntil(worker.skipWaiting());";
           if (!body.includes(activate)) {
@@ -2327,6 +2386,7 @@ async function startBuildLifecycleServer(upstreamOrigin, { gateActivation = true
             "        return;",
           ].join("\n"));
         }
+
         body += `\nself.addEventListener("message", (event) => {
   if (event.data?.type !== ${JSON.stringify(TEST_ACTIVATION_GATE_MESSAGE)}) {
     return;
@@ -2344,6 +2404,7 @@ async function startBuildLifecycleServer(upstreamOrigin, { gateActivation = true
     return;
   }
 });\n`;
+
         if (currentBuild.omitControlledAck) {
           const controlledAck =
             "    client?.postMessage({ type: UPDATE_CONTROLLED_MESSAGE, buildId: BUILD_ID });";
@@ -2355,6 +2416,7 @@ async function startBuildLifecycleServer(upstreamOrigin, { gateActivation = true
             "    // Lifecycle fixture intentionally omits the custom acknowledgement.",
           );
         }
+
         response.writeHead(200, {
           "Cache-Control": "no-cache",
           "Content-Type": "text/javascript; charset=utf-8",
@@ -2425,14 +2487,17 @@ async function startBuildLifecycleServer(upstreamOrigin, { gateActivation = true
   const address = server.address();
   return {
     origin: `http://127.0.0.1:${address.port}`,
+
     setBuild(id, number, { omitControlledAck = false } = {}) {
       currentBuild = { id, number, omitControlledAck };
     },
+
     takeFileRequests() {
       const taken = fileRequests;
       fileRequests = [];
       return taken;
     },
+
     close() {
       return new Promise((resolve, reject) => {
         server.close((error) => error ? reject(error) : resolve());

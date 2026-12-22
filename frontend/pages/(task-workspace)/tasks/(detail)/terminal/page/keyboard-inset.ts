@@ -18,6 +18,7 @@ export function watchKeyboardInset(
     onChange(0);
     return () => {};
   }
+
   let covered = -1;
   let frame = 0;
   const measure = () => {
@@ -35,12 +36,15 @@ export function watchKeyboardInset(
       onChange(covered);
     }
   };
+
   const schedule = () => {
     frame ||= requestAnimationFrame(measure);
   };
+
   viewport.addEventListener("resize", schedule);
   viewport.addEventListener("scroll", schedule);
   measure();
+
   return () => {
     viewport.removeEventListener("resize", schedule);
     viewport.removeEventListener("scroll", schedule);

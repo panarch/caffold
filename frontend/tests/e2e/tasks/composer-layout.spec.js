@@ -208,6 +208,7 @@ async function installScrollableTask(page, { themeMode, trailingText = "" } = {}
       }),
     );
   }, themeMode);
+
   const detail = taskDetailFixture();
   const texts = Array.from(
     { length: 8 },
@@ -228,6 +229,7 @@ async function installScrollableTask(page, { themeMode, trailingText = "" } = {}
     },
     position: { anchorMs: 1_767_300_000_000 + index, index: 0 },
   }));
+
   await page.route("**/api/tasks/thread-1", (route) =>
     route.fulfill({ json: detail }),
   );
@@ -405,6 +407,7 @@ function taskColumn(page) {
       }
       return null;
     };
+
     const conversation = find(document, "caffold-conversation");
     const form = find(document, ".task-follow-up-form");
     const permission = form && find(form, ".task-permission-label");

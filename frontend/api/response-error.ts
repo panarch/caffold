@@ -1,5 +1,6 @@
 import { localizedError } from "#app/localization.js";
 import { copy } from "./response-error.locale.js";
+
 export function responseError(payload: unknown, status: number) {
   const reported = (payload as { error?: { code?: string } } | null)?.error;
   const error = taskResponseError(
@@ -28,6 +29,7 @@ export function taskResponseError(
     localizedError(copy.taskDetailsAreTemporarilyUnavailable);
   const error: TaskResponseError =
     detail instanceof Error ? detail : new Error(String(detail));
+
   for (const key of [
     "code",
     "allowedActions",

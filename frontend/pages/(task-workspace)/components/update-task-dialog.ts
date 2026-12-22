@@ -63,6 +63,7 @@ export class CaffoldUpdateTaskDialog extends CaffoldElement {
   private pending = false;
   private error: Error | null = null;
   private createRequestId = 0;
+
   private readonly hints = new ActionHints(this);
   private readonly dialog = new DrawnRef<CaffoldFormDialog>(this);
   private readonly turnOptions = new DrawnRef<CaffoldTurnOptions>(this);
@@ -199,6 +200,7 @@ export class CaffoldUpdateTaskDialog extends CaffoldElement {
     ) {
       return;
     }
+
     const requestId = ++this.createRequestId;
     const options = turnOptions.submissionOptions();
     const prompt = updateTaskPrompt(this.updateTask);
@@ -214,6 +216,7 @@ export class CaffoldUpdateTaskDialog extends CaffoldElement {
       accepted: false,
       completion: null,
     };
+
     this.pending = true;
     this.error = null;
     this.updateSetup();

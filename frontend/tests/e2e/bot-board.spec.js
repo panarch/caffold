@@ -49,6 +49,7 @@ const detail = {
   eventsRange: { from: null, to: null },
   historyLoading: false,
 };
+
 const colors = [
   "blue",
   "green",
@@ -100,6 +101,7 @@ const labels = colors.map((color, position) => ({
   color,
   name: names[position],
 }));
+
 const titles = [
   "보드 데모 시나리오",
   "제품 소개 영상 제작",
@@ -160,6 +162,7 @@ const tasks = issues.map((issue, i) => ({
   recovery: false,
 }));
 const graph = { botId, issues, labels, labelSections: [], lists: [], boxes: [], edges, tasks };
+
 const schedule = {
   scheduleId: "daily",
   issueId: "i8",
@@ -169,6 +172,7 @@ const schedule = {
   nextRunAt: "2026-12-16T00:00:00Z",
   recurrence: { frequency: "daily", interval: 1, times: ["09:00"] },
 };
+
 const closed = Array.from({ length: 23 }, (_, n) => ({
   issueId: `past${n}`,
   title:
@@ -249,6 +253,7 @@ async function visit(page, board = graph, query = "", blockLibrary = false) {
     });
   });
   if (blockLibrary) await page.route("**/@msagl/core@*/dist.min.js", (r) => r.abort());
+
   await page.goto(url + query);
   await emitTaskDetailBootstrap(page, detail);
   await page.waitForFunction(
@@ -306,6 +311,7 @@ test(
     await expect(surface.locator(".wire")).toHaveCount(10);
     await expect(surface.locator(".card").first()).toBeVisible();
     await expect(board.getByText("열린 이슈 9개")).toBeVisible();
+
     const header = page.locator("caffold-bot-header");
     const columns = async (locator) =>
       locator.evaluateAll((els) =>
@@ -323,6 +329,7 @@ test(
     await expect(tools.getByRole("button", { name: "미니맵" })).not.toHaveAttribute("popovertarget");
     await expect(board.locator("caffold-board-minimap .box")).toHaveCount(9);
     await captureReviewScreenshot(page, info, "board");
+
     await tools.locator('[popovertarget="zoom"]').click();
     const zoom = tools.locator("#zoom");
     await expect(zoom.locator(".percent")).toHaveValue("100%");
@@ -334,6 +341,7 @@ test(
     await page.keyboard.press("Escape");
     await expect(zoom).toBeHidden();
     await captureReviewScreenshot(page, info, "fit");
+
     const card = surface.locator('[data-issue="i5"]');
     await card.click();
     const dialog = board.locator("caffold-content-dialog .body");
@@ -371,6 +379,7 @@ test(
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(card).toBeFocused();
+
     await tools.locator('[popovertarget="closed"]').click();
     await expect(tools.locator(".closed")).toHaveCount(20);
     await captureReviewScreenshot(page, info, "closed");
@@ -380,6 +389,7 @@ test(
     const remove = dialog.getByRole("button", { name: "영구 삭제" });
     await expect(remove).toBeVisible();
     await captureReviewScreenshot(page, info, "closed-detail");
+
     await remove.click();
     await expect(board.getByRole("button", { name: "취소" })).toBeFocused();
     await captureReviewScreenshot(page, info, "delete");
@@ -388,6 +398,7 @@ test(
     await expect(remove).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
+
     await tools.locator('[popovertarget="layers"]').click();
     await expect(tools.locator(".badge")).toHaveCount(20);
     await captureReviewScreenshot(page, info, "labels");
@@ -415,6 +426,7 @@ test(
       });
     await expect.poll(center).toBeLessThan(2);
     expect(await center()).toBeGreaterThan(-2);
+
     await card.focus();
     const initial = await card.elementHandle();
     await publish(page, {
@@ -428,6 +440,7 @@ test(
     expect(await initial.evaluate((e) => e.isConnected)).toBe(true);
     await publish(page, graph);
     await expect.poll(center).toBeGreaterThan(-2);
+
     await card.click();
     await board.getByRole("button", { name: "보드에서 찾기" }).click();
     await expect(board.getByRole("dialog")).toBeHidden();
@@ -449,6 +462,7 @@ test(
     await expect(board.getByRole("button", { name: "미니맵" })).toBeDisabled();
     await expect(board.locator("caffold-board-minimap")).toHaveCount(0);
     await captureReviewScreenshot(page, info, "empty");
+
     await publish(page, {
       ...graph,
       issues: [
@@ -469,6 +483,7 @@ test(
     await expect(board.locator(".link")).toHaveCount(1);
     await captureReviewScreenshot(page, info, "long");
     expect(requests).toEqual([]);
+
     for (const locale of [
       "en",
       "ko",
@@ -553,11 +568,13 @@ test(
     const selected = panel.getByRole("button", { pressed: true });
     await expect(origin).toHaveAttribute("aria-pressed", "true");
     await expect(panel.getByRole("slider")).toHaveValue("500");
+
     const height = (locator) => locator.evaluate((el) => el.offsetHeight);
     expect(await height(panel.locator("caffold-segmented-control"))).toBe(
       await height(page.locator("caffold-bot-header caffold-segmented-control")),
     );
     expect(await height(panel.getByRole("button", { name: "축소", exact: true }))).toBe(await height(open));
+
     const x = await viewport.evaluate((el) => el.scrollLeft);
     await viewport.evaluate((el) => el.scrollBy(60, 0));
     await expect(selected).toHaveCount(0);
@@ -576,6 +593,7 @@ test(
     await page.setViewportSize({ width: size.width - 30, height: size.height });
     await expect(selected).toHaveCount(0);
     await expect(field).toHaveValue(previous);
+
     await fit.click();
     await expect(fit).toHaveAttribute("aria-pressed", "true");
     const resized = await field.inputValue();
@@ -692,6 +710,7 @@ test("a cancelled pinch on a list row releases the next tap and ignores duplicat
   await client.send("Input.dispatchTouchEvent", {
     type: "touchStart", touchPoints: [{ x: x - 30, y }, { x: x + 30, y }],
   });
+
   // A browser may also report the same touch pair as a gesture.
   await row.evaluate((el) => {
     for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
@@ -701,6 +720,7 @@ test("a cancelled pinch on a list row releases the next tap and ignores duplicat
     }
   });
   expect((await row.boundingBox()).width).toBe(before.width);
+
   await client.send("Input.dispatchTouchEvent", {
     type: "touchMove", touchPoints: [{ x: x - 45, y }, { x: x + 45, y }],
   });
@@ -708,6 +728,7 @@ test("a cancelled pinch on a list row releases the next tap and ignores duplicat
   await client.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
   await client.detach();
   await expect(board.getByRole("dialog")).toHaveCount(0);
+
   await row.tap();
   await expect(board.locator(".body h3")).toHaveText(titles[0]);
 });
@@ -754,6 +775,7 @@ test("a pinch from below ten percent restores its scale and position on return",
   await page.keyboard.press("Escape");
   const before = await card.boundingBox();
   expect(before.width).toBeLessThan(10);
+
   const viewport = board.locator(".viewport");
   await viewport.dispatchEvent("wheel", {
     ctrlKey: true, clientX: before.x + 100, clientY: before.y, deltaY: -100 * Math.log(2),
@@ -761,6 +783,7 @@ test("a pinch from below ten percent restores its scale and position on return",
   const after = await card.boundingBox();
   expect(after.width).toBeCloseTo(before.width * 2, 1);
   expect(after.x).toBeLessThan(before.x - 95);
+
   const header = page.locator("caffold-bot-header");
   await header.getByRole("button", { name: "대화", exact: true }).click();
   await expect(board).toHaveCount(0);
@@ -805,6 +828,7 @@ test("the board slider drags continuously and steps from the released position",
   const slider = board.getByRole("slider");
   const track = await slider.boundingBox();
   const middle = track.y + track.height / 2;
+
   await page.mouse.move(track.x + track.width / 2, middle);
   await page.mouse.down();
   await page.mouse.move(track.x + track.width * 0.6, middle, { steps: 6 });
@@ -812,6 +836,7 @@ test("the board slider drags continuously and steps from the released position",
   await expect.poll(async () => parseFloat(await field.inputValue())).toBeGreaterThan(125);
   await page.mouse.up();
   expect(parseFloat(await field.inputValue())).toBeLessThan(150);
+
   await slider.press("ArrowRight");
   await expect(field).toHaveValue("150%");
   await slider.press("Home");
@@ -832,6 +857,7 @@ test(
     await expect(origin).toBeVisible();
     const tools = board.locator("caffold-board-tools");
     const open = tools.locator('[popovertarget="zoom"]');
+
     await open.focus();
     await open.press("Space");
     const input = tools.locator(".percent");
@@ -843,12 +869,14 @@ test(
     await tools.getByRole("button", { name: "확대", exact: true }).click();
     await tools.getByRole("slider").press("ArrowLeft");
     await expect(input).toHaveValue("125%");
+
     await input.fill("300");
     await input.press("Escape");
     await expect(input).toHaveValue("125%");
     await input.fill("invalid");
     await input.press("Enter");
     await expect(input).toHaveValue("125%");
+
     await input.fill("100%");
     await input.press("Enter");
     await tools.getByRole("button", { name: "원점 복귀" }).press("Space");
@@ -857,6 +885,7 @@ test(
     await expect(open).toBeFocused();
     const bounds = await origin.boundingBox();
     expect(bounds.width).toBe(208);
+
     const card = page.locator("caffold-bot-detail caffold-floating-conversation");
     const show = card.getByRole("button", { name: /대화 표시/ });
     await show.click();
@@ -870,6 +899,7 @@ test(
     await show.click();
     await expect(draft).toHaveValue("배포 전에 필요한 검수를 보드에 정리해 줘.");
     await card.getByRole("button", { name: /대화 접기/ }).click();
+
     const header = page.locator("caffold-bot-header");
     await header.getByRole("button", { name: "대화", exact: true }).click();
     await expect(board).toHaveCount(0);
@@ -998,6 +1028,7 @@ test(
         ],
       },
     );
+
     const answer = (n, change, data = graph) =>
       page.route(`**/api/bots/*/issues/i${n}`, (r) =>
         r.fulfill({
@@ -1016,6 +1047,7 @@ test(
     await answer(7, { description: "" });
 
     const body = board.locator("caffold-content-dialog .body");
+
     const blocks = () =>
       body.evaluate((el) => {
         const gap = Number.parseFloat(getComputedStyle(el).rowGap);
@@ -1033,13 +1065,16 @@ test(
             .map((child, i) => Math.abs(child.offsetTop - children[i].offsetTop - children[i].offsetHeight - gap) <= 1),
         };
       });
+
     const shows = async (n) => {
       await expect(body.getByRole("heading", { name: titles[n], exact: true })).toBeVisible();
       if (n === 7) await expect(body.locator("caffold-markdown-preview")).toHaveCount(0);
       else await expect(body.locator("caffold-markdown-preview p").first()).toBeVisible();
     };
+
     const follow = (direction, n) =>
       body.locator("section").filter({ hasText: direction }).getByRole("button", { name: new RegExp(titles[n]) }).click();
+
     const linkedTask = "연결된 작업";
     const linkedSchedules = "연결된 일정";
     const incoming = "들어오는 연결";
@@ -1169,6 +1204,7 @@ test("a closed deep link rechecks a concurrent reopen and ignores a late respons
   await board.getByRole("button", { name: "영구 삭제" }).click();
   const confirm = board.getByRole("button", { name: "취소" });
   await expect(confirm).toBeVisible();
+
   await page.route("**/api/bots/*/issues/past0", (r) =>
     r.fulfill({ json: { ...graph, issues: [{ ...issues[0], issueId: "past0" }], neighbors: [] } }),
   );
@@ -1179,6 +1215,7 @@ test("a closed deep link rechecks a concurrent reopen and ignores a late respons
   await expect(confirm).toBeHidden();
   await expect(board.getByRole("button", { name: "영구 삭제" })).toHaveCount(0);
   await expect(board.getByRole("button", { name: "보드에서 찾기" })).toBeVisible();
+
   await page.keyboard.press("Escape");
   const waiting = Promise.withResolvers();
   const response = Promise.withResolvers();
@@ -1371,6 +1408,7 @@ test(
     await expect(card).toBeVisible();
     const wire = await board.locator(".wire").first().elementHandle();
     const before = await card.boundingBox();
+
     for (const status of ["idle", "active", "idle"]) {
       await publish(page, {
         ...graph,
@@ -1383,6 +1421,7 @@ test(
       expect((await card.boundingBox()).height).toBe(before.height);
       expect(await wire.evaluate((w) => w.isConnected)).toBe(true);
     }
+
     const header = page.locator("caffold-bot-header");
     const centers = (l) =>
       l.evaluateAll((elements) =>
@@ -1398,6 +1437,7 @@ test(
         expected.push(...(await centers(header.getByRole("button", { name, exact: true }))));
       expect(await centers(board.locator("button.tool[popovertarget]"))).toEqual(expected);
     }
+
     await page.emulateMedia({ reducedMotion: "reduce" });
     const swapped = issues.map((i) => (i.issueId === "i4" ? { ...i, row: -3, column: -2 } : i));
     await publish(page, {
@@ -1422,6 +1462,7 @@ test(
     const viewport = board.locator(".viewport");
     const first = board.locator('[data-issue="i4"]');
     await expect(first).toBeVisible();
+
     await activateActionHintIntoPopover(page, "배율");
     const hints = popoverActionHintDialog(page);
     await expect(hints.getByRole("button", { name: /전체 맞춤/ })).toBeVisible();
@@ -1429,6 +1470,7 @@ test(
     await page.keyboard.press("Escape");
     await expect(hints).toBeHidden();
     await page.keyboard.press("Escape");
+
     const zoom = board.locator('[popovertarget="zoom"]');
     await zoom.click();
     const field = board.locator(".percent");
@@ -1436,6 +1478,7 @@ test(
     await field.press("Enter");
     await page.keyboard.press("Escape");
     await expect(field).toBeHidden();
+
     const left = () => viewport.evaluate((el) => el.scrollLeft);
     const top = () => viewport.evaluate((el) => el.scrollTop);
     const x = await left(),
@@ -1449,6 +1492,7 @@ test(
     await page.keyboard.press("j");
     await expect.poll(top).toBeGreaterThan(y);
     await page.keyboard.press("Escape");
+
     await viewport.evaluate((el) => el.scrollTo({ left: 131, top: 168, behavior: "instant" }));
     await expect.poll(left).toBe(131);
     const header = page.locator("caffold-bot-header");
@@ -1492,6 +1536,7 @@ test(
       sourceNodeId: `i${from}`,
       targetNodeId: `i${to}`,
     }));
+
     const board = await visit(page, { ...graph, issues: cells, edges: links });
     await expect(board.locator(".wire")).toHaveCount(20);
     await expect(board.locator(".card")).toHaveCount(15);
@@ -1638,6 +1683,7 @@ test("a missing issue and a deleted issue leave the board available", {
 }, async ({ page }) => {
   const board = await visit(page, graph, "?issue=unknown");
   await expect(board.getByText("이 이슈를 찾을 수 없습니다.")).toBeVisible();
+
   await board.locator('[popovertarget="closed"]').click();
   await board.locator(".closed").first().click();
   await board.getByRole("button", { name: "영구 삭제", exact: true }).click();
@@ -1666,6 +1712,7 @@ test("an issue link in Markdown returns to the moved card even at the same URL",
     return Math.abs(box.x + box.width / 2 - parent.x - parent.width / 2);
   });
   await expect.poll(distance).toBeLessThan(2);
+
   await publish(page, {...graph, issues: issues.map((issue, i) => i === 4 ? {...issue, column: -1} : i === 3 ? {...issue, column: 0} : issue)});
   await expect.poll(distance).toBeCloseTo(248, 0);
   await card.click();
@@ -1755,6 +1802,7 @@ test(
     expect(await map.locator("path").evaluateAll((w) => w.map((e) => e.getAttribute("d")))).toEqual(
       paths,
     );
+
     const card = board.locator(".card").first();
     const shape = map.locator(".box").first();
     await expect(shape).toHaveAttribute("width", "208");
@@ -1767,6 +1815,7 @@ test(
     await expect(pill).toHaveAttribute("width", String(await label.evaluate((e) => e.offsetWidth)));
     await expect(pill).toHaveCSS("fill", await label.evaluate((e) => getComputedStyle(e).color));
     await expect(map.locator(".link-row")).toHaveCount(10);
+
     await expect(map).toHaveCSS("opacity", "1");
     await expect(map).toHaveCSS("backdrop-filter", "blur(10px)");
     await expect(map).toHaveCSS("background-color", "rgba(242, 244, 246, 0.36)");
@@ -1780,6 +1829,7 @@ test(
     expect(frame.height / frame.width).toBeGreaterThanOrEqual(0.75);
     expect(frame.height / frame.width).toBeLessThanOrEqual(1.25);
     await captureReviewScreenshot(page, info, "minimap");
+
     await page.locator("html").evaluate((e) => (e.dataset.theme = "dark"));
     await expect(map).toHaveCSS("background-color", "rgba(72, 76, 80, 0.36)");
     await expect(pill).toHaveCSS("fill", await label.evaluate((e) => getComputedStyle(e).color));
@@ -1911,6 +1961,7 @@ test("the minimap remembers a choice through empty states and tab switches witho
   await expect(map).toHaveCount(0);
   await expect(button).toHaveAttribute("aria-pressed", "false");
   expect(await saved()).toEqual(view);
+
   await publish(page, { ...graph, issues: [], edges: [] });
   await expect(button).toBeDisabled();
   await publish(page, graph);
@@ -1939,6 +1990,7 @@ test(
     const toggle = board.getByRole("button", { name: "미니맵", exact: true });
     const map = board.locator("caffold-board-minimap");
     await expect(map.locator(".box")).toHaveCount(9);
+
     await board.locator('[popovertarget="layers"]').press("Enter");
     await expect(board.locator("#layers")).toBeVisible();
     await page.keyboard.press("Escape");
@@ -1949,6 +2001,7 @@ test(
     await expect(map).toHaveCount(0);
     await activateActionHint(page, "미니맵");
     await expect(map.locator(".view")).toBeVisible();
+
     const viewport = board.locator(".viewport");
     const first = board.locator('[data-issue="i0"]');
     const area = await viewport.boundingBox();
@@ -2026,6 +2079,7 @@ test(
     await expect(folded.getByLabel(titles[8])).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(folded).toBeHidden();
+
     const viewport = board.locator(".viewport");
     const spot = await show.boundingBox();
     const rect = await issue(8).boundingBox();
@@ -2065,6 +2119,7 @@ test("a map with a distant card excludes the empty origin, then tracks a live ex
   await expect(region).toBeHidden();
   await map.locator("svg").click();
   await expect(region).toBeVisible();
+
   const card = board.locator('[data-issue="i4"]');
   const relativeCenter = () =>
     card.evaluate((c) => {
@@ -2074,6 +2129,7 @@ test("a map with a distant card excludes the empty origin, then tracks a live ex
     });
   await expect.poll(async () => Math.abs(await relativeCenter())).toBeLessThan(3);
   const before = await relativeCenter();
+
   await publish(page, {
     ...graph,
     issues: [distant, { ...issues[2], column: 120, row: -60 }],
@@ -2098,6 +2154,7 @@ test("a live color change updates map labels without replacing paths, and scroll
   const pill = map.locator(".pill").first();
   const color = await pill.evaluate((e) => getComputedStyle(e).fill);
   const region = map.locator(".view");
+
   await publish(page, {
     ...graph,
     labels: labels.map((l, i) => (i === 0 ? { ...l, color: "red" } : l)),
@@ -2105,6 +2162,7 @@ test("a live color change updates map labels without replacing paths, and scroll
   await expect(pill).not.toHaveCSS("fill", color);
   const label = board.locator('[data-issue="i0"] .badge');
   await expect(pill).toHaveCSS("fill", await label.evaluate((e) => getComputedStyle(e).color));
+
   const y = await region.getAttribute("y");
   await board.locator(".viewport").evaluate((el) => el.scrollBy(0, 210));
   await expect(region).not.toHaveAttribute("y", y);
@@ -2124,6 +2182,7 @@ test("tabbing to a card hidden under the map reveals it and returning from its d
   await percent.fill("50");
   await percent.press("Enter");
   await page.keyboard.press("Escape");
+
   const first = board.locator('[data-issue="i0"]');
   await board.locator('[data-issue="i1"]').focus();
   const rect = await first.boundingBox();
@@ -2136,10 +2195,12 @@ test("tabbing to a card hidden under the map reveals it and returning from its d
     return box.x + box.width < frame.x + frame.width && box.y + box.height < frame.y + frame.height;
   };
   await expect.poll(covered).toBe(true);
+
   const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
   await page.keyboard.press(`Shift+${tab}`);
   await expect(first).toBeFocused();
   await expect.poll(covered).toBe(false);
+
   const after = await first.boundingBox();
   await page.keyboard.press("Enter");
   await expect(board.getByRole("dialog")).toBeVisible();
@@ -2213,6 +2274,7 @@ test(
         boxId: n === 3 || n === 4 ? "build" : n === 5 ? "review" : null,
       })),
     };
+
     const board = await visit(page, data);
     const map = board.locator("caffold-board-minimap");
     const build = board.locator('[data-box="build"]');
@@ -2228,6 +2290,7 @@ test(
     const card = board.locator('[data-issue="i4"]');
     const before = await card.boundingBox();
     await captureReviewScreenshot(page, info, "box-before");
+
     await card.click();
     const dialog = board.locator("caffold-issue-dialog");
     await expect(dialog.locator(".membership")).toHaveText("구현 및 검증");
@@ -2246,6 +2309,7 @@ test(
     await expect(board.getByRole("dialog")).toBeHidden();
     expect(await card.boundingBox()).toEqual(before);
     await captureReviewScreenshot(page, info, "box-after");
+
     await board.getByRole("button", { name: "라벨, 박스 및 리스트" }).click();
     const panel = board.locator("#layers");
     await panel.getByRole("button", { name: "박스", exact: true }).click();
@@ -2259,6 +2323,7 @@ test(
     await expect(map.locator(".frame").last()).toHaveAttribute("style", /board-label-red/);
     await expect(build).toHaveText("구현 및 검증");
     await page.keyboard.press("Escape");
+
     await publish(page, { ...moved, boxes: [], issues });
     await expect(board.locator(".world .frame")).toHaveCount(0);
     await expect(map.locator(".frame")).toHaveCount(0);
@@ -2283,6 +2348,7 @@ test(
         { ...issues[3], column: -4, boxId: "build" },
       ],
     };
+
     const board = await visit(page, data, "?box=review");
     const frame = board
       .locator(".world .frame")
@@ -2304,6 +2370,7 @@ test(
     expect(rect.width).toBeLessThanOrEqual(area.width - 47);
     expect(rect.height).toBeLessThanOrEqual(area.height - 47);
     await captureReviewScreenshot(page, info, "box-link");
+
     const layerButton = board.getByRole("button", { name: "라벨, 박스 및 리스트" });
     await layerButton.click();
     const panel = board.locator("#layers");
@@ -2326,10 +2393,12 @@ test(
     await panel.getByRole("button", { name: "박스", exact: true }).click();
     await panel.getByRole("button", { name: /앱 검수 대기/ }).click();
     await expect.poll(distance).toBeLessThan(2);
+
     await viewport.evaluate((el) => el.scrollBy(-35, 0));
     await expect.poll(distance).toBeGreaterThan(20);
     await target.press("Enter");
     await expect.poll(distance).toBeLessThan(2);
+
     await board.locator('[data-issue="i4"]').click();
     const membership = board.locator("button.membership");
     await expect(membership).toContainText("앱 검수 대기");
@@ -2338,6 +2407,7 @@ test(
     await membership.click();
     await expect(board.getByRole("dialog")).toBeHidden();
     await expect.poll(distance).toBeLessThan(2);
+
     await board.locator('[popovertarget="zoom"]').click();
     await board.getByRole("button", { name: "전체 맞춤" }).click();
     await expect.poll(distance).toBeGreaterThan(20);
@@ -2368,6 +2438,7 @@ test(
     expect(await panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
     await expect(panel.locator("button.box-row")).toHaveCount(0);
     await expect(board.locator("caffold-issue-graph")).toHaveCount(0);
+
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
     await board.getByRole("button", { name: "라벨, 박스 및 리스트" }).click();
@@ -2438,6 +2509,7 @@ test(
     await expect(tab).toBeVisible();
     expect(await tab.locator("bdi").evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
     await captureReviewScreenshot(page, info, "box-long-tab");
+
     await page.locator("html").evaluate((el) => {
       el.dataset.theme = "dark";
       el.style.setProperty("--interface-scale", "1.25");
@@ -2448,6 +2520,7 @@ test(
     expect(await membership.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await expect.poll(() => membership.evaluate(boxRowOffsets)).toEqual([0, 0]);
     await captureReviewScreenshot(page, info, "box-long-dark");
+
     await page.keyboard.press("Escape");
     await expect(board.getByRole("dialog")).toBeHidden();
     await setPageDisplayLocale(page, "ar");
@@ -2489,11 +2562,13 @@ test(
       });
     await expect.poll(distance).toBeLessThan(2);
     await captureReviewScreenshot(page, info, "box-overlap");
+
     await board.locator('[data-issue="i3"]').click();
     await expect(board.getByRole("dialog")).toBeVisible();
     await expect(board.locator(".membership")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(board.getByRole("dialog")).toBeHidden();
+
     await page.route("**/api/bots/*/issues/i4", (r) =>
       r.fulfill({
         json: {
@@ -2529,6 +2604,7 @@ test(
     );
     const tab = board.locator('[data-box="review"]');
     await expect(tab).toBeVisible();
+
     const viewport = board.locator(".viewport");
     const left = async () => Math.round((await tab.boundingBox()).x);
     const start = await left();
@@ -2540,12 +2616,14 @@ test(
     await page.mouse.move(p.x + 35, p.y + 10);
     await page.mouse.up();
     await expect.poll(left).toBe(start + 45);
+
     await activateActionHint(page, "앱 검수 대기");
     await expect.poll(left).toBe(start);
     await viewport.evaluate((el) => el.scrollBy(-45, 0));
     await expect.poll(left).toBe(start + 45);
     await tab.press("Space");
     await expect.poll(left).toBe(start);
+
     const trigger = board.locator('[popovertarget="layers"]');
     await trigger.press("Enter");
     const panel = board.locator("#layers");
@@ -2597,6 +2675,7 @@ test(
     const title = board.locator('[data-box="build"]');
     const map = board.locator("caffold-board-minimap");
     await expect(title).toBeVisible();
+
     await board.locator('[data-issue="i0"]').focus();
     const r = await title.boundingBox();
     const cover = await map.boundingBox();
@@ -2605,6 +2684,7 @@ test(
       .evaluate((el, [x, y]) => el.scrollBy(x, y), [r.x - cover.x - 6, r.y - cover.y - 6]);
     const top = async () => (await title.boundingBox()).y;
     await expect.poll(top).toBeLessThan(cover.y + 10);
+
     const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
     await page.keyboard.press(`Shift+${tab}`);
     await expect(title).toBeFocused();
@@ -2628,6 +2708,7 @@ test("a touch scroll from a box title is not a tap", { tag: "@phone" }, async ({
   await expect.poll(left).toBe(center + 40);
   await title.tap();
   await expect.poll(left).toBe(center);
+
   const r = await title.boundingBox();
   const client = await page.context().newCDPSession(page);
   const point = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -2665,10 +2746,12 @@ test(
     const outline = board.locator(".world .frame");
     const inset = (await card.boundingBox()).x - (await outline.boundingBox()).x;
     expect(inset).toBeCloseTo(12 * initial.zoom, 1);
+
     await viewport.evaluate((el) => el.scrollBy(51, 0));
     await expect.poll(async () => (await saved()).x).toBeGreaterThan(initial.x + 45);
     const current = await saved();
     const position = await card.boundingBox();
+
     const previous = await viewport.elementHandle();
     await publish(page, { ...data, issues: [] });
     await expect(viewport).toHaveCount(0);
@@ -3296,8 +3379,8 @@ test(
     await expect(last).toBeFocused();
     await expect.poll(async () => Math.abs((await last.boundingBox()).y - y)).toBeLessThan(2);
     await captureReviewScreenshot(page, info, "lists-scrolled");
-    const selected = body.locator('[data-issue="i8"]');
 
+    const selected = body.locator('[data-issue="i8"]');
     await selected.click();
     await expect(board.locator(".body h3")).toHaveText(titles[8]);
     await publish(page, { ...data, issues: data.issues.filter((i) => i.issueId !== "i8") });
@@ -4563,6 +4646,7 @@ test(
     await expect(wires).toHaveCount(1);
     await expect.poll(() => wires.evaluate(hitsBorder, [stage, true])).toBe(true);
     await captureReviewScreenshot(page, info, "node-inbound");
+
     const swapped = flow.lists.map((l, i) => ({ ...l, listId: flow.lists[(i + 1) % 3].listId }));
     await publish(page, { ...inbound, lists: swapped });
     await expect.poll(() => wires.evaluate(hitsBorder, [stage, true])).toBe(true);

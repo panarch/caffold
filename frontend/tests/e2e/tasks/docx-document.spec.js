@@ -35,6 +35,7 @@ test("Word document replacement rejects an older render completion and clears nu
   await expect(child).toHaveAttribute("data-render-state", "docx");
   await expect(viewer).toHaveAttribute("data-render-state", "docx");
   await expect(child.locator("section.docx")).toHaveText("current");
+
   await page.evaluate(() => window.documentRenderer.pending.get("old")());
   await expect.poll(() => page.evaluate(() => window.documentRenderer.completed)).toContain("old");
   await expect(child.locator("section.docx")).toHaveText("current");
@@ -57,6 +58,7 @@ test("Word document disconnect cancels pending work and reconnect renders the cu
     element.file = { file: new Blob(["pending"]), newerCopy: false };
   });
   await expect.poll(() => page.evaluate(() => window.documentRenderer.started)).toEqual(["pending"]);
+
   await page.evaluate(async () => {
     const fixture = window.documentRenderer;
     fixture.child = fixture.viewer.shadowRoot.querySelector("caffold-docx-document");
@@ -75,6 +77,7 @@ test("Word document disconnect cancels pending work and reconnect renders the cu
   await expect(child.locator("section.docx")).toHaveText("pending");
   expect(await child.evaluate((element) => element === window.documentRenderer.child)).toBe(true);
   await expect.poll(() => page.evaluate(() => window.documentRenderer.started)).toEqual(["pending", "pending"]);
+
   // The viewer watches the room it gives the document while it is on the
   // page, and lets go of that watch when it leaves.
   expect(await page.evaluate(() => window.documentRenderer.observers
@@ -96,6 +99,7 @@ test("Word render failures release owned resources and allow a replacement", { t
   expect(await page.evaluate(() => window.documentRenderer.observers
     .filter((record) => record.target.localName === "caffold-docx-document")
     .every((record) => !record.active))).toBe(true);
+
   await viewer.evaluate((element) => {
     element.file = { file: new Blob(["recovered"]), newerCopy: false };
   });

@@ -36,19 +36,23 @@ const MERMAID_IMPORT = `https://cdn.jsdelivr.net/npm/mermaid@${MERMAID_VERSION}/
 interface RenderRequest {
   key: string;
 }
+
 type RenderState =
   | { kind: "inactive"; result: SvgResult | null }
   | { kind: "pending"; request: RenderRequest }
   | { kind: "ready"; result: SvgResult }
   | { kind: "error"; request: RenderRequest; message: string };
+
 type RenderEvent =
   | { type: "input" | "retry" }
   | { type: "complete"; request: RenderRequest; svg: string }
   | { type: "failed"; request: RenderRequest; message: string };
+
 interface SvgResult {
   key: string;
   svg: string;
 }
+
 interface Appearance {
   theme: string;
   fontFamily: string;
@@ -63,9 +67,11 @@ interface Appearance {
 export class CaffoldMermaidDiagram extends CaffoldElement {
   private sourceValue = "";
   private activeValue = false;
+
   get source() {
     return this.sourceValue;
   }
+
   @property({ attribute: false })
   set source(value: string) {
     const previous = this.sourceValue;
@@ -73,9 +79,11 @@ export class CaffoldMermaidDiagram extends CaffoldElement {
     if (previous !== value && this.isConnected)
       this.transition({ type: "input" });
   }
+
   get active() {
     return this.activeValue;
   }
+
   @property({ type: Boolean })
   set active(value: boolean) {
     const previous = this.activeValue;
@@ -83,6 +91,7 @@ export class CaffoldMermaidDiagram extends CaffoldElement {
     if (previous !== value && this.isConnected)
       this.transition({ type: "input" });
   }
+
   @state() private accessor renderState: RenderState = {
     kind: "inactive",
     result: null,
@@ -92,6 +101,7 @@ export class CaffoldMermaidDiagram extends CaffoldElement {
     binding: LinkActionHintBinding;
   }[] = [];
   private drawnSvg: Element | null = null;
+
   private readonly hints = new ActionHints(this, { clipRoots: () => [this] });
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly appearanceChanged = () => this.transition({ type: "input" });
@@ -123,6 +133,7 @@ export class CaffoldMermaidDiagram extends CaffoldElement {
 
   override updated() {
     this.dataset.renderState = this.renderState.kind;
+
     const svg = this.renderRoot.querySelector(".diagram > svg");
     if (svg === this.drawnSvg) return;
     this.drawnSvg = svg;
@@ -134,6 +145,7 @@ export class CaffoldMermaidDiagram extends CaffoldElement {
       svg.style.height = `${height}px`;
       svg.style.maxWidth = "none";
     }
+
     this.links = [
       ...(svg?.querySelectorAll<HTMLAnchorElement | SVGAElement>("a") ?? []),
     ].map((control) => ({
@@ -221,6 +233,7 @@ export class CaffoldMermaidDiagram extends CaffoldElement {
       scrollRoots: [this],
     });
   }
+
   scrollSurfaceScope(pull: ScrollSurfacePull = {}) {
     return this.surfaces.scope({
       label: translate(copy.mermaidDiagram),
@@ -248,6 +261,7 @@ export class CaffoldMermaidDiagram extends CaffoldElement {
           : { kind: "error", request: event.request, message: event.message };
       return;
     }
+
     const settings = getSettings();
     const appearance: Appearance = {
       theme: getThemeState().resolvedTheme,
@@ -263,6 +277,7 @@ export class CaffoldMermaidDiagram extends CaffoldElement {
       "result" in previous && previous.result?.key === key
         ? previous.result
         : null;
+
     if (!this.isConnected || !this.active || !this.source.trim()) {
       if (previous.kind !== "inactive" || previous.result !== result)
         this.renderState = { kind: "inactive", result };
@@ -280,6 +295,7 @@ export class CaffoldMermaidDiagram extends CaffoldElement {
     )
       return;
     if (event.type === "retry" && previous.kind !== "error") return;
+
     const request = { key };
     this.renderState = { kind: "pending", request };
     renderSvg(this.source, appearance).then(
@@ -321,6 +337,7 @@ function renderSvg(source: string, appearance: Appearance) {
     await document.fonts
       .load(`${appearance.fontSize}px ${appearance.fontFamily}`, source)
       .catch(() => undefined);
+
     mermaid.initialize({
       startOnLoad: false,
       theme: appearance.theme === "dark" ? "dark" : "default",
@@ -338,6 +355,7 @@ function renderSvg(source: string, appearance: Appearance) {
     );
     return svg;
   });
+
   renders = rendered.catch(() => undefined);
   return rendered;
 }

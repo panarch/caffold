@@ -106,12 +106,14 @@ export class CaffoldFloatingConversation extends CaffoldElement {
         startY: number;
       })
     | null = null;
+
   private readonly hints = new ActionHints(this);
   private readonly openButton = new DrawnRef<HTMLButtonElement>(this);
   private readonly scrim = new DrawnRef<HTMLElement>(this);
   private readonly card = new DrawnRef<HTMLElement>(this);
   private readonly header = new DrawnRef<HTMLButtonElement>(this);
   private readonly resizeHandle = new DrawnRef<HTMLButtonElement>(this);
+
   private phoneQuery: MediaQueryList | null = null;
   private readonly followPhone = () => {
     this.phone = Boolean(this.phoneQuery?.matches);
@@ -439,6 +441,7 @@ export class CaffoldFloatingConversation extends CaffoldElement {
       this.header.value?.focus({ preventScroll: true });
       return;
     }
+
     const direction = KEY_RESIZE[event.key];
     if (!direction || event.altKey || event.ctrlKey || event.metaKey) {
       return;

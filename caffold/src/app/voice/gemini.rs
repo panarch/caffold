@@ -39,6 +39,7 @@ pub(super) async fn transcribe(
         }),
     };
     let body = serde_json::to_vec(&request).expect("an interaction request serializes");
+
     let mut key_header =
         HeaderValue::from_str(key.expose()).map_err(|_| ProviderFailure::KeyRejected)?;
     key_header.set_sensitive(true);
@@ -51,6 +52,7 @@ pub(super) async fn transcribe(
         .send()
         .await
         .map_err(|_| ProviderFailure::Unavailable)?;
+
     let status = response.status();
     let body = response
         .bytes()
@@ -157,6 +159,7 @@ fn names_an_invalid_key(body: &[u8]) -> bool {
     let Some(error) = error else {
         return false;
     };
+
     let invalid_key_reason =
         error
             .get("details")
@@ -221,6 +224,7 @@ mod tests {
                 (status, [("content-type", "application/json")], body)
             }
         });
+
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move {

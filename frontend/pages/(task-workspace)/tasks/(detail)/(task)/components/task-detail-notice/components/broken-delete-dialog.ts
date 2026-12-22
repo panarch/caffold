@@ -68,6 +68,7 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
 
   private generation = 0;
   private context: BrokenTaskContext | null = null;
+
   private readonly hints = new ActionHints(this);
   private readonly dialog = new DrawnRef<CaffoldFormDialog>(this);
 
@@ -130,6 +131,7 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
         : message(
             copy.caffoldCannotCheckForUncommittedChangesInWorktreePermanently,
           );
+
     return html`<caffold-form-dialog
       ${drawn(this.dialog)}
       danger
@@ -206,6 +208,7 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
     if (!target || !worktreeId || !this.transition("confirm")) {
       return;
     }
+
     const generation = ++this.generation;
     this.failure = null;
     const current = () =>
@@ -227,6 +230,7 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
       if (!current()) {
         return;
       }
+
       // Ask the owning source again after a partial failure. A failed request
       // does not prove that the original confirmation remains eligible.
       let diagnostic: TaskResponseError | null = null;

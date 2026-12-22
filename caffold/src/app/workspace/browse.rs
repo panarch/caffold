@@ -448,6 +448,7 @@ mod tests {
             line_changes(&body(first).await),
             serde_json::json!({ "added": [[2, 2]], "removedAfter": [1] })
         );
+
         let plain = request(app(root.path()), "/api/file?path=repo/sample.txt").await;
         assert_eq!(line_changes(&body(plain).await), Value::Null);
         let outside = request(app(root.path()), "/api/file?path=outside.txt&base=HEAD").await;

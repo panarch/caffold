@@ -137,6 +137,7 @@ export class CaffoldTerminalView extends CaffoldElement {
   private fitAddon: FitAddon | null = null;
   private stopTouch: (() => void) | null = null;
   private fitFrame = 0;
+
   private readonly appearanceChanged = () => this.applyAppearance();
   private readonly resizeObserver = new ResizeObserver(() =>
     this.scheduleFit(),
@@ -263,6 +264,7 @@ export class CaffoldTerminalView extends CaffoldElement {
     if (root && !root.adoptedStyleSheets.includes(stylesheet)) {
       root.adoptedStyleSheets = [...root.adoptedStyleSheets, stylesheet];
     }
+
     const appearance = terminalAppearance(this);
     // Cells are measured when the terminal opens, so the Code font has to be
     // loaded by then.
@@ -277,6 +279,7 @@ export class CaffoldTerminalView extends CaffoldElement {
     if (this.terminal) {
       return;
     }
+
     const terminal = new Terminal({
       ...appearance,
       scrollback: SCROLLBACK_LINES,
@@ -285,12 +288,14 @@ export class CaffoldTerminalView extends CaffoldElement {
     const fitAddon = new FitAddon();
     terminal.loadAddon(fitAddon);
     terminal.open(this.screen.value as HTMLDivElement);
+
     terminal.onData((data) => this.emitInput(data, false));
     terminal.onBinary((data) => this.emitInput(data, true));
     terminal.onSelectionChange(() =>
       this.emitSelection(terminal.hasSelection()),
     );
     this.stopTouch = followTouch(terminal);
+
     this.terminal = terminal;
     this.fitAddon = fitAddon;
     this.updateLocalizedContent();
@@ -352,11 +357,13 @@ export class CaffoldTerminalView extends CaffoldElement {
     ) {
       return;
     }
+
     const cols = Math.max(MIN_COLUMNS, proposed.cols);
     const rows = Math.max(1, proposed.rows);
     if (cols !== this.terminal.cols || rows !== this.terminal.rows) {
       this.terminal.resize(cols, rows);
     }
+
     if (this.size?.cols === cols && this.size?.rows === rows) {
       return;
     }
@@ -409,6 +416,7 @@ async function loadStylesheet(href: string) {
       status: response.status,
     });
   }
+
   const stylesheet = new CSSStyleSheet();
   stylesheet.replaceSync(await response.text());
   return stylesheet;
@@ -444,6 +452,7 @@ function followTouch(terminal: Terminal) {
   const { IDLE } = TOUCH_GESTURE_NODE;
   const { PRESS, ABANDON, MOVE, HOLD_ELAPSED, EDGE_TICK, LIFT } =
     TOUCH_GESTURE_EVENT;
+
   let node: TouchGestureNode = IDLE;
   let holdTimer = 0;
   let edgeTimer = 0;
@@ -469,6 +478,7 @@ function followTouch(terminal: Terminal) {
     pixels = 0;
     apply({ type: PRESS });
   });
+
   screen.addEventListener(
     "touchmove",
     (event) => {
@@ -490,12 +500,14 @@ function followTouch(terminal: Terminal) {
     },
     { passive: false },
   );
+
   screen.addEventListener("touchend", (event) => {
     if (event.touches.length === 0 && apply({ type: LIFT })) {
       event.preventDefault();
     }
   });
   screen.addEventListener("touchcancel", () => apply({ type: ABANDON }));
+
   // Android sends a long press as a context menu, which xterm.js takes for a
   // right click: it moves its input under the finger and focuses it.
   terminal.element.addEventListener(

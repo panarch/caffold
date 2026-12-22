@@ -1668,6 +1668,7 @@ mod tests {
             ),
             ""
         );
+
         assert_eq!(
             prepare_pull_head_from_remote(&repository, "upstream", 17, "not-an-oid"),
             Err(GithubPullHeadError::InvalidOid("not-an-oid".to_string()))
@@ -1680,6 +1681,7 @@ mod tests {
             prepare_pull_head_from_remote(&repository, "upstream", 19, &blob_oid),
             Err(GithubPullHeadError::PrepareFailed)
         );
+
         git(
             &local,
             &["update-ref", "refs/caffold/github/pulls/20", "HEAD"],

@@ -229,6 +229,7 @@ impl ServerSettingsStore {
                 next.display_locale = Some(value);
             }
         }
+
         if next != *settings {
             if let Some(path) = &self.path {
                 persist_settings(path, &next)?;
@@ -373,6 +374,7 @@ mod tests {
         assert_eq!(store.get().display_locale, None);
         let mut updates = store.subscribe_display_locale();
         let start = Arc::new(Barrier::new(2));
+
         let first = std::thread::scope(|scope| {
             let other = scope.spawn(|| {
                 start.wait();
@@ -387,6 +389,7 @@ mod tests {
             assert_eq!(other.join().unwrap(), value);
             value
         });
+
         assert!(first.display_locale.is_some());
         assert_eq!(*updates.borrow_and_update(), first.display_locale);
         assert_eq!(ServerSettingsStore::persistent(path).unwrap().get(), first);
@@ -398,19 +401,23 @@ mod tests {
     fn an_explicit_language_survives_late_initialization_and_unrelated_changes() {
         let store = ServerSettingsStore::memory();
         let mut updates = store.subscribe_display_locale();
+
         store
             .update(None, None, Some(DisplayLocaleChange::Set("ko")))
             .unwrap();
         assert!(updates.has_changed().unwrap());
         assert_eq!(*updates.borrow_and_update(), Some(DisplayLocale::Ko));
+
         let late = store
             .update(None, None, Some(DisplayLocaleChange::Initialize("en")))
             .unwrap();
         assert_eq!(late.display_locale, Some(DisplayLocale::Ko));
         assert!(!updates.has_changed().unwrap());
+
         let renamed = store.update(Some("Studio"), None, None).unwrap();
         assert_eq!(renamed.display_locale, Some(DisplayLocale::Ko));
         assert!(!updates.has_changed().unwrap());
+
         assert!(matches!(
             store.update(None, None, Some(DisplayLocaleChange::Set("pl"))),
             Err(ServerSettingsError::UnknownDisplayLocale)
@@ -425,6 +432,7 @@ mod tests {
         let store = ServerSettingsStore::persistent(path.clone()).unwrap();
         let updates = store.subscribe_display_locale();
         fs::create_dir(&path).unwrap();
+
         assert!(matches!(
             store.update(None, None, Some(DisplayLocaleChange::Set("ko"))),
             Err(ServerSettingsError::Write(_))

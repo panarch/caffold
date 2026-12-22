@@ -25,6 +25,7 @@ const DEFAULT_RETRY_DELAYS_MS = Object.freeze([250, 1_000, 3_000]);
 const DEFAULT_AUTOMATIC_RETRY_DELAYS_MS = Object.freeze([
   5_000, 10_000, 20_000, 30_000,
 ]);
+
 const LIVE_CHANNELS = Object.freeze([
   "task-list",
   "bot-list",
@@ -345,6 +346,7 @@ export class WorkspaceLiveUpdates {
       this.partialMessages.delete(previous);
       previous.listener.onInvalidated?.();
     }
+
     const binding: ChannelBinding = {
       channel,
       context,
@@ -367,6 +369,7 @@ export class WorkspaceLiveUpdates {
     binding.closed = true;
     this.clearOpenCheck(binding);
     this.partialMessages.delete(binding);
+
     if (binding.channel === "watch") {
       if (this.watchBindings.get(binding.subscriptionId) !== binding) {
         return;
@@ -472,6 +475,7 @@ export class WorkspaceLiveUpdates {
     if (this.controlPublication || !this.connectionId || !this.controlDirty) {
       return this.controlPublication;
     }
+
     const sourceGeneration = this.sourceGeneration;
     const connectionId = this.connectionId;
     const publication = (async () => {
@@ -485,6 +489,7 @@ export class WorkspaceLiveUpdates {
         // gateway-ready included, takes a new revision.
         this.controlRevision += 1;
         const subscriptions = this.desiredSubscriptions();
+
         // The checks start as the snapshot leaves, so a connection that
         // stopped delivering is found while its answer is still outstanding.
         this.expectChannelsOpen(
@@ -711,6 +716,7 @@ export class WorkspaceLiveUpdates {
     ) {
       return;
     }
+
     const generation = ++this.sourceGeneration;
     let source: EventSource;
     try {
@@ -722,6 +728,7 @@ export class WorkspaceLiveUpdates {
     this.source = source;
     this.connectionId = "";
     this.onConnectionReport({ kind: "opened", id: generation });
+
     source.addEventListener("open", () => {
       if (this.isCurrentSource(source, generation)) {
         reportOriginReachable();
@@ -764,6 +771,7 @@ export class WorkspaceLiveUpdates {
       );
       return;
     }
+
     this.connectionId = connectionId;
     this.onDisplayLocaleInvalidated?.();
     this.controlDirty = true;
@@ -781,6 +789,7 @@ export class WorkspaceLiveUpdates {
       return;
     }
     this.extendOpenChecks();
+
     const message = parsePayload(event);
     const channel = message?.channel;
     const binding = this.addressedBinding(message);
@@ -792,6 +801,7 @@ export class WorkspaceLiveUpdates {
     ) {
       return;
     }
+
     if (message.type === "channel-open") {
       binding.openedOn = {
         connectionId: this.connectionId,
@@ -836,6 +846,7 @@ export class WorkspaceLiveUpdates {
       return;
     }
     this.extendOpenChecks();
+
     const data = `${event?.data ?? ""}`;
     const lineEnd = data.indexOf("\n");
     const part =
@@ -855,6 +866,7 @@ export class WorkspaceLiveUpdates {
     ) {
       return;
     }
+
     if (part.index === 0) {
       this.partialMessages.set(binding, {
         generation: part.generation,

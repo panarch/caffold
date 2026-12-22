@@ -1322,6 +1322,7 @@ where
     {
         return Ok(target);
     }
+
     let position = match first {
         Some(first) => first.checked_sub(POSITION_STEP),
         None => Some(0),
@@ -1361,6 +1362,7 @@ where
     if target.pinned() {
         return Ok(false);
     }
+
     let pinned = ordered(glue, &Order::Pinned)?;
     let position = match pinned.first() {
         Some(first) => Order::Pinned
@@ -1703,6 +1705,7 @@ mod tests {
         }
         archive(&mut glue, "archived", 2).unwrap();
         claim(&mut glue, task("another-provider", Some(1)), 1).unwrap();
+
         let mut owners = list_for_provider(&mut glue, TaskProvider::Copilot).unwrap();
         owners.sort_by(|a, b| a.task_id.cmp(&b.task_id));
         assert_eq!(owners.len(), 2);
@@ -2395,6 +2398,7 @@ mod tests {
         for id in ["a", "b"] {
             claim_at_top(&mut glue, task(id, Some(1)), id, "one", 1).unwrap();
         }
+
         place_at_top(&mut glue, "a", "two").unwrap();
         assert_eq!(position_in_section(&mut glue, "b"), Some(-1024));
         assert_eq!(position_in_section(&mut glue, "a"), Some(0));
@@ -2649,6 +2653,7 @@ mod tests {
                 ("b".to_string(), -1024),
             ]
         );
+
         assert!(matches!(
             move_before(&mut glue, "a", Some("d")),
             Err(TaskStoreError::TaskReorderConflict(

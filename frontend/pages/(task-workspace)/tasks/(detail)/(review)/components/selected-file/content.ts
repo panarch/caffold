@@ -79,6 +79,7 @@ export function contentFor({
   if (!fileMode && !changes.ready) {
     return { kind: "unchanged" };
   }
+
   const title = fileNameFromPath(logicalPath);
   const change = changes.change;
   if (fileMode && change?.deleted) {
@@ -90,6 +91,7 @@ export function contentFor({
       { title },
     );
   }
+
   const representations = fileRepresentationCapabilities(logicalPath);
   if (previewMode && representations.previewKind === "document") {
     return { kind: "document", documentKind: representations.documentKind };
@@ -115,6 +117,7 @@ export function contentFor({
       title,
     });
   }
+
   if (!fileMode && !change) {
     if (changes.outdated) {
       return changes.failed
@@ -129,6 +132,7 @@ export function contentFor({
       title,
     });
   }
+
   if (previewMode) {
     return { kind: "markdown" };
   }

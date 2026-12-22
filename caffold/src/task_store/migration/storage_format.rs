@@ -60,6 +60,7 @@ fn migrate_staged_copy(path: &Path) -> Result<()> {
         }
         version => migrate_staged_schema(&staged, version)?,
     }
+
     if detect_redb_schema(staged.path())? != DetectedSchemaVersion::V30 {
         return Err(TaskStoreError::IncompleteSchema);
     }
@@ -191,6 +192,7 @@ mod tests {
                     vec![Value::I64(index as i64 + 1), Value::Timestamp(recorded)]
                 );
             }
+
             glue.execute(
                 "INSERT INTO managed_tasks (task_id, claimed_at, display_name)
                 VALUES ('new-task', TIMESTAMP '2026-07-01 00:00:00', 'New task')",

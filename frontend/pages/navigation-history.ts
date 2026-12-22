@@ -102,6 +102,7 @@ export class NavigationHistory {
     if (effect.type !== "restore") {
       return null;
     }
+
     const reached = transitionWorkspace(this.workspace, {
       type: "browser-arrived",
       route,
@@ -114,6 +115,7 @@ export class NavigationHistory {
     if (!destination) {
       return null;
     }
+
     if (entries.length) {
       if (!this.execute(entries, browser)) {
         return null;
@@ -163,6 +165,7 @@ export class NavigationHistory {
     if (effect.type !== "write") {
       return effect.type === "settled";
     }
+
     let lastWritten: HistoryEntry | undefined;
     try {
       for (const entry of effect.entries) {

@@ -30,6 +30,7 @@ test("keeps a clean working tree explicit and offers branch review", { tag: "@al
   );
   await stabilizeDynamicText(page);
   await captureReviewScreenshot(page, testInfo, "tasks-review-clean-working-tree");
+
   await taskReview.getByRole("button", { name: "Review branch changes" }).click();
   await expect(page).toHaveURL(
     `/tasks/${taskScenario.taskId}/review?scope=branch&base=origin%2Fmain`,
@@ -107,6 +108,7 @@ test("normalizes a non-Git task to Files and Source", { tag: "@all-viewports" },
   expect(await taskReview.evaluate((review) =>
     review.shadowRoot.querySelector(".task-review-layout").getBoundingClientRect().top
       - review.getBoundingClientRect().top)).toBe(0);
+
   if (testInfo.project.name === "phone") {
     await expect(
       taskReview.locator(
@@ -146,6 +148,7 @@ test("keeps unchanged and deleted file representations explicit", { tag: "@all-v
   }
   await stabilizeDynamicText(page);
   await captureReviewScreenshot(page, testInfo, "tasks-review-no-scope-changes");
+
   await taskReview.getByRole("button", { name: "View source" }).click();
   await expect(taskReview.locator("caffold-review-file-viewer")).toContainText("pub const ALPHA");
 

@@ -52,8 +52,8 @@ impl View {
         mut active: bool,
     ) {
         let (tx, mut rx) = mpsc::channel(1);
-
         self.background = Some(tx);
+
         let events = client.0.events.clone();
         let task = self.task.clone();
         let native = native.to_owned();

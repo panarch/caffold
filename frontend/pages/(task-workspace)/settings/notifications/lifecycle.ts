@@ -169,6 +169,7 @@ export async function installationLabel(
   } catch {
     // Low-entropy browser and platform labels remain useful when hints are denied.
   }
+
   return [
     ...message(copy.browserOnPlatformDevice, {
       browser,

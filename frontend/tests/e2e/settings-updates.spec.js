@@ -83,6 +83,7 @@ test("About tells whether a newer Caffold exists and how the last update ended",
   const latest = updates.locator("[data-updates-latest] a");
   await expect(latest).toHaveText("0.18.3");
   await expect(latest).toHaveAttribute("href", RELEASE_URL);
+
   await page.mouse.move(0, 0);
   await latest.evaluate((element) => element.blur());
   const resting = await focusLook(latest);
@@ -95,6 +96,7 @@ test("About tells whether a newer Caffold exists and how the last update ended",
   const focused = await focusLook(latest);
   expect(focused).not.toEqual(resting);
   expect(hovered).toEqual(await pointerHovers(page) ? focused : resting);
+
   const last = updates.locator("[data-updates-last]");
   await expect(last).toContainText(
     "Rolled back to 0.18.2 — 0.18.3 could not start · ",
@@ -255,6 +257,7 @@ test("About offers its update action and the Settings list names the entry with 
   await expect.poll(async () =>
     (await workspaceTargets(page, "settings:")).find(([id]) => id === "update"),
   ).toEqual(["update", "Caffold 0.18.3 available"]);
+
   await page.goto("/settings/keyboard");
   await expect.poll(async () =>
     (await workspaceTargets(page, "settings:section:")).find(([id]) => id === "about"),
@@ -463,6 +466,7 @@ test("marks Settings, About, and the update entry with the green dot while a new
     const dot = await dotEdges(icon);
     expect(labelBox.x - dot.right).toBeGreaterThan(0);
   }
+
   await setPageDisplayLocale(page, "ar");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await captureReviewScreenshot(page, testInfo, "update-dot-ar");
@@ -513,6 +517,7 @@ test("starts an update Task from About in the update directory", { tag: ["@deskt
       cwdPath: UPDATE_DIRECTORY,
     },
   };
+
   const creates = [];
   const prompts = [];
   await page.route(/\/api\/tasks(?:\?|$)/, (route) => {
@@ -540,6 +545,7 @@ test("starts an update Task from About in the update directory", { tag: ["@deskt
       },
     });
   });
+
   // The Section's settings come from the Task list, which loads with Tasks.
   await page.goto("/tasks");
   await expect(page.getByText("Update Caffold to 0.18.2")).toBeVisible();

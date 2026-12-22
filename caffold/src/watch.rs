@@ -252,6 +252,7 @@ impl WatchHub {
             batches_stopped,
             self.inner.shutdown.subscribe(),
         ));
+
         let native = NativeWatcher {
             hub: Arc::downgrade(&self.inner),
             scope,
@@ -360,6 +361,7 @@ impl NativeWatcher {
             #[cfg(test)]
             mut hold,
         } = self;
+
         #[cfg(test)]
         pause(&mut hold, HoldPoint::Starting);
         let watcher = match start_native_watcher(&config, events) {
@@ -375,6 +377,7 @@ impl NativeWatcher {
             }
         };
         let _ = report.send(Some(Ok(())));
+
         // Returns once the hub drops the scope's entry, which holds the sender.
         let _ = released.blocking_recv();
         #[cfg(test)]
@@ -779,6 +782,7 @@ mod tests {
                 )
             })
             .collect();
+
         let change = normalize_batch(&config, events).unwrap().unwrap();
         assert_eq!(change.paths.len(), MAX_BATCH_PATHS);
         assert!(change.overflow);
@@ -995,6 +999,7 @@ mod tests {
             .expect("the scope starts")
             .unwrap()
             .unwrap();
+
         timeout(WAIT, tokio::spawn(async move { drop(first) }))
             .await
             .expect("the last subscriber leaves at once")
@@ -1052,6 +1057,7 @@ mod tests {
         git(&main, &["add", "tracked.txt"]);
         git(&main, &["commit", "-m", "initial"]);
         git(&main, &["worktree", "add", "-b", "linked", "../linked"]);
+
         let fs = Arc::new(RootedFs::new(root.path()).unwrap());
         let (shutdown, _) = broadcast::channel(1);
         let hub = WatchHub::new(fs, shutdown);
@@ -1169,6 +1175,7 @@ mod tests {
             stop_receiver,
             shutdown.subscribe(),
         ));
+
         tokio::spawn(async move {
             for index in 0..30 {
                 let _ = raw_sender.send(event(

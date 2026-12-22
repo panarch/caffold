@@ -23,6 +23,7 @@ test("Task age keeps its compact notation while its accessible label follows the
   const now = 300000;
   const then = now - 120000;
   assert.deepEqual(formatRelativeAgePresentation(then, now), { text: "2m", label: "2 minutes ago" });
+
   applyDisplayLocale("ko");
   t.after(() => applyDisplayLocale("en"));
   assert.deepEqual(formatRelativeAgePresentation(then, now), { text: "2m", label: "2분 전" });
@@ -99,6 +100,7 @@ test("Task file presentation prefers the managed worktree root and falls back to
     }),
     "/ordinary/task",
   );
+
   const ordinaryRoot = effectiveTaskFileRoot({ cwdPath: "/repo/project/" });
   assert.equal(
     presentTaskFilePath("/repo/project/src/main.rs", ordinaryRoot).displayPath,

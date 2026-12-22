@@ -158,6 +158,7 @@ test("a truncated final report starts one read and closing releases it", () => {
     loadOutput(stored) { reads.push(stored); },
     requestUpdate() {},
   });
+
   host.follow([running]);
   assert.equal(reads.length, 0);
 

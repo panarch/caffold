@@ -151,6 +151,7 @@ async fn notes_level(
     .await
     .map_err(worker_failure)?
     .map_err(store_api_error)??;
+
     Ok(Json(NotesLevelResponse {
         directories: level
             .directories
@@ -198,6 +199,7 @@ async fn note_detail(
     let Some((note, location, created_by, updated_by)) = found else {
         return Err(note_not_found(&note_id));
     };
+
     Ok(Json(NoteResponse {
         id: note.note_id,
         name: note.name,
@@ -222,6 +224,7 @@ async fn note_download(
         .map_err(worker_failure)?
         .map_err(store_api_error)?
         .ok_or_else(|| note_not_found(&note_id))?;
+
     let headers = [
         (
             header::CONTENT_TYPE,
@@ -300,6 +303,7 @@ fn read_level(
                     .cmp(&right.directory.directory_id)
             })
     });
+
     let mut level_notes = notes
         .into_iter()
         .filter(|note| note.directory_id.as_deref() == directory_id)
@@ -309,6 +313,7 @@ fn read_level(
             .cmp(&right.name)
             .then_with(|| left.note_id.cmp(&right.note_id))
     });
+
     Ok(NotesLevel {
         directories: level_directories,
         notes: level_notes,
@@ -436,6 +441,7 @@ fn list_notes(store: &TaskStore, directory_id: Option<&str>) -> Result<String, S
             Ok(Ok(read_level(tables, directory_id)?))
         })
         .map_err(store_failure)??;
+
     Ok(json!({
         "directories": level
             .directories
@@ -530,6 +536,7 @@ fn update_note_content(
             Ok(update)
         })
         .map_err(store_failure)?;
+
     match update {
         NoteContentUpdate::Updated {
             content_version, ..
@@ -663,6 +670,7 @@ fn move_directory(
                     )));
                 }
             }
+
             tables.move_note_directory(directory_id, parent_id, now_ms)?;
             Ok(Ok(match parent_id {
                 Some(parent_id) => {
@@ -979,6 +987,7 @@ mod tests {
             directory("middle", Some("top")),
             directory("deep", Some("middle")),
         ];
+
         assert_eq!(
             ids(note_location(&tree, Some("deep"))),
             ["top", "middle", "deep"]
@@ -1007,6 +1016,7 @@ mod tests {
         let store_path = temp.path().join("notes.redb");
         let store = TaskStore::redb(&store_path).unwrap();
         let parse = |tool: &str, args: Value| notes_tool_call(tool, &args).unwrap().unwrap();
+
         let created = execute_tool(
             store.clone(),
             "writer".to_string(),
@@ -1047,6 +1057,7 @@ mod tests {
         let expected = store.read(|tables| tables.note(note_id)).unwrap().unwrap();
         assert_eq!(expected.content, "# Updated\n");
         assert_eq!(expected.updated_by_task_id, "editor");
+
         let stale = execute_tool(
             store.clone(),
             "stale".to_string(),
@@ -1106,6 +1117,7 @@ mod tests {
                 );
             }
         }
+
         drop(store);
         let reopened = TaskStore::redb(&store_path).unwrap();
         assert_eq!(
@@ -1134,6 +1146,7 @@ mod tests {
             1,
         );
         let note_id = created["noteId"].as_str().unwrap();
+
         let prepared = content::resolve(
             NoteContent::File("file.md".to_string()),
             Some(&fs),
@@ -1141,6 +1154,7 @@ mod tests {
         )
         .unwrap();
         update_note_content(&store, note_id, "other writer", 1, "other", 2).unwrap();
+
         let before = store.read(|tables| tables.note(note_id)).unwrap().unwrap();
         assert!(
             update_note_content(&store, note_id, &prepared, 1, "late writer", 3)
@@ -1309,6 +1323,7 @@ mod tests {
             ),
             Value::String(format!("Deleted the directory `{decisions}`."))
         );
+
         apply(
             &store,
             "task-c",
@@ -1418,6 +1433,7 @@ mod tests {
         };
         assert_eq!(names("directories"), ["Alpha", "Alpha", "Zeta"]);
         assert_eq!(names("notes"), ["Earlier", "Later"]);
+
         let alpha_ids = listed["directories"]
             .as_array()
             .unwrap()

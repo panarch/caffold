@@ -22,10 +22,12 @@ struct Backend {
     child: Option<Child>,
     http: reqwest::Client,
 }
+
 impl Backend {
     async fn start() -> Self {
         Self::isolated(true).await
     }
+
     async fn isolated(cached_auth: bool) -> Self {
         let root = tempfile::Builder::new()
             .prefix("ca-agy-")
@@ -36,6 +38,7 @@ impl Backend {
         let bin = root.join("bin");
         fs::create_dir_all(home.join(".gemini")).unwrap();
         fs::create_dir(&bin).unwrap();
+
         let cli = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
             .map(|directory| directory.join("agy"))
             .chain(std::iter::once(
@@ -43,6 +46,7 @@ impl Backend {
             ))
             .find(|path| path.is_file())
             .expect("install Antigravity CLI before running live tests");
+
         let quote = |path: &std::path::Path| {
             format!("'{}'", path.display().to_string().replace('\'', "'\"'\"'"))
         };
@@ -63,6 +67,7 @@ impl Backend {
         );
         fs::write(bin.join("agy"), wrapper).unwrap();
         fs::set_permissions(bin.join("agy"), fs::Permissions::from_mode(0o700)).unwrap();
+
         let port = TcpListener::bind("127.0.0.1:0")
             .unwrap()
             .local_addr()
@@ -80,6 +85,7 @@ impl Backend {
         owner.spawn().await;
         owner
     }
+
     async fn spawn(&mut self) {
         let log = fs::OpenOptions::new()
             .create(true)
@@ -114,6 +120,7 @@ impl Backend {
                 .spawn()
                 .unwrap(),
         );
+
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             if let Ok(response) = self
@@ -136,15 +143,18 @@ impl Backend {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     }
+
     async fn replace(&mut self) {
         let mut child = self.child.take().unwrap();
         child.kill().unwrap();
         child.wait().unwrap();
         self.spawn().await;
     }
+
     fn url(&self, path: &str) -> String {
         format!("http://127.0.0.1:{}{path}", self.port)
     }
+
     async fn request(&self, method: reqwest::Method, path: &str, body: Option<Value>) -> Value {
         let mut request = self.http.request(method, self.url(path));
         if let Some(body) = body {
@@ -158,12 +168,15 @@ impl Backend {
         assert!(status.is_success(), "{path}: {status} {text}");
         serde_json::from_str(&text).unwrap()
     }
+
     async fn get(&self, path: &str) -> Value {
         self.request(reqwest::Method::GET, path, None).await
     }
+
     async fn post(&self, path: &str, body: Value) -> Value {
         self.request(reqwest::Method::POST, path, Some(body)).await
     }
+
     async fn check_cli(&self) {
         let status = self.get("/api/antigravity/status").await;
         assert_eq!(status["installation"]["ready"], true, "{status}");
@@ -173,6 +186,7 @@ impl Backend {
     async fn create(&self) -> String {
         self.create_at(".").await
     }
+
     async fn create_at(&self, cwd: &str) -> String {
         let models = self.get("/api/agent/models?provider=antigravity").await;
         let model = models["models"]
@@ -188,12 +202,14 @@ impl Backend {
         assert!(created["detail"].get("supportsSteering").is_none());
         created["detail"]["taskId"].as_str().unwrap().into()
     }
+
     async fn erase(&self, task: &str) {
         self.post(&format!("/api/tasks/{task}/archive"), json!({}))
             .await;
         self.request(reqwest::Method::DELETE, &format!("/api/tasks/{task}"), None)
             .await;
     }
+
     async fn wait_detail(&self, task: &str, check: impl Fn(&Value) -> bool) -> Value {
         let deadline = Instant::now() + Duration::from_secs(90);
         loop {
@@ -208,6 +224,7 @@ impl Backend {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     }
+
     async fn prompt(&self, task: &str, text: &str, mode: &str) -> Value {
         self.post(
             &format!("/api/tasks/{task}/prompts"),
@@ -217,6 +234,7 @@ impl Backend {
         )
         .await
     }
+
     async fn allow_rename(&self, task: &str, name: &str) {
         let waiting = self
             .wait_detail(task, |detail| {
@@ -237,6 +255,7 @@ impl Backend {
                 .any(|argument| { argument["name"] == "name" && argument["value"] == name }),
             "{request}"
         );
+
         let approval = request["approvalId"].as_str().unwrap();
         self.post(
             &format!("/api/tasks/{task}/approvals/{approval}"),
@@ -244,6 +263,7 @@ impl Backend {
         )
         .await;
     }
+
     fn native_id(&self, task: &str) -> String {
         let binding: Value = serde_json::from_slice(
             &fs::read(
@@ -256,6 +276,7 @@ impl Backend {
         .unwrap();
         binding["nativeId"].as_str().unwrap().into()
     }
+
     fn runner(&self, args: &[&str]) {
         let binary = PathBuf::from(env!("CARGO_BIN_EXE_caffold")).with_file_name("caffold-runner");
         let _ = Command::new(binary)
@@ -277,6 +298,7 @@ async fn cli_managed_fork_keeps_history_and_gives_the_child_its_own_tools() {
     fs::create_dir(backend.root.join("fork-target")).unwrap();
     let parent = backend.create().await;
     let parent_native = backend.native_id(&parent);
+
     backend
         .prompt(
             &parent,
@@ -348,6 +370,7 @@ async fn cli_managed_fork_keeps_history_and_gives_the_child_its_own_tools() {
         .await;
     assert_eq!(reopened["task"]["title"], "Fork child live check");
     assert_eq!(backend.native_id(child), child_native);
+
     backend.erase(child).await;
     let parent_detail = backend.get(&format!("/api/tasks/{parent}")).await;
     assert_eq!(parent_detail["task"]["title"], parent_name);
@@ -385,6 +408,7 @@ async fn cli_native_id_forks_into_the_selected_section_without_reopening_its_sou
         .unwrap()["id"]
         .as_str()
         .unwrap();
+
     backend
         .post(&format!("/api/tasks/{parent}/archive"), json!({}))
         .await;
@@ -425,6 +449,7 @@ async fn cli_native_id_forks_into_the_selected_section_without_reopening_its_sou
             .display()
             .to_string()
     );
+
     backend.erase(child).await;
     assert_eq!(backend.native_id(&parent), parent_native);
     backend
@@ -461,6 +486,7 @@ async fn cli_folder_reconnection_loads_the_same_native_conversation_at_its_new_c
         .expect("the Task has a Section")["id"]
         .as_str()
         .unwrap();
+
     fs::rename(backend.root.join("source"), backend.root.join("moved")).unwrap();
     let reconnected = backend
         .post(
@@ -496,6 +522,7 @@ async fn cli_steering_permissions_cancel_and_recovery_keep_one_native_conversati
     assert_eq!(settings["modelsAvailable"], true, "{settings}");
     let task = backend.create().await;
     let native = backend.native_id(&task);
+
     let first = backend.prompt(&task,
         "Use rename_current_task once to name this Task CLI live check. Then run /bin/sleep 12 exactly once. After it finishes, reply BASE plus every extra word requested in follow-up messages. Do not run other commands or change files.",
         "bypassPermissions").await;
@@ -512,6 +539,7 @@ async fn cli_steering_permissions_cancel_and_recovery_keep_one_native_conversati
         .await;
     assert_eq!(working["pendingApprovals"], json!([]));
     assert_eq!(working["permissionMode"], "bypassPermissions");
+
     for word in ["STEER_ONE", "STEER_TWO"] {
         let receipt = backend
             .prompt(
@@ -523,6 +551,7 @@ async fn cli_steering_permissions_cancel_and_recovery_keep_one_native_conversati
         assert_eq!(receipt["steered"], true, "{receipt}");
         assert_eq!(receipt["turnId"], first["turnId"]);
     }
+
     backend.replace().await;
     let done = backend
         .wait_detail(&task, |detail| {
@@ -532,6 +561,7 @@ async fn cli_steering_permissions_cancel_and_recovery_keep_one_native_conversati
         .await;
     assert_eq!(done["pendingApprovals"], json!([]));
     assert_eq!(backend.native_id(&task), native);
+
     backend.post("/api/antigravity/restart", json!({})).await;
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
@@ -546,6 +576,7 @@ async fn cli_steering_permissions_cancel_and_recovery_keep_one_native_conversati
         );
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+
     let recorded = backend
         .wait_detail(&task, |detail| detail["syncState"] == "ready")
         .await;
@@ -594,6 +625,7 @@ async fn cli_steering_permissions_cancel_and_recovery_keep_one_native_conversati
         native,
         "permission changes resume the same native ID"
     );
+
     let rejected = backend
         .http
         .post(backend.url(&format!("/api/tasks/{task}/prompts")))
@@ -611,6 +643,7 @@ async fn cli_steering_permissions_cancel_and_recovery_keep_one_native_conversati
             .unwrap()
             .contains("Answer the pending permission")
     );
+
     let approval = waiting["pendingApprovals"][0]["payload"]["approvalId"]
         .as_str()
         .unwrap();
@@ -658,6 +691,7 @@ async fn cli_steering_permissions_cancel_and_recovery_keep_one_native_conversati
         .await;
     assert_eq!(stopped["pendingApprovals"], json!([]));
     assert_eq!(stopped["task"]["latestTurnStatus"], "interrupted");
+
     backend
         .prompt(
             &task,
@@ -672,6 +706,7 @@ async fn cli_steering_permissions_cancel_and_recovery_keep_one_native_conversati
         .await;
     assert_eq!(next["task"]["latestTurnStatus"], "completed");
     assert_eq!(backend.native_id(&task), native);
+
     backend.erase(&task).await;
     assert!(
         !backend
@@ -681,6 +716,7 @@ async fn cli_steering_permissions_cancel_and_recovery_keep_one_native_conversati
             .exists()
     );
 }
+
 impl Drop for Backend {
     fn drop(&mut self) {
         if let Some(mut child) = self.child.take() {
@@ -700,6 +736,7 @@ impl Drop for Backend {
 async fn cli_catalog_and_empty_task_lifecycle() {
     let mut backend = Backend::start().await;
     backend.check_cli().await;
+
     let http = backend.http.clone();
     let url = backend.url("/api/antigravity/refresh");
     let refresh = tokio::spawn(async move { http.post(url).send().await.unwrap() });
@@ -714,10 +751,12 @@ async fn cli_catalog_and_empty_task_lifecycle() {
         );
         tokio::task::yield_now().await;
     }
+
     for path in ["/api/antigravity/refresh", "/api/antigravity/restart"] {
         let rejected = backend.http.post(backend.url(path)).send().await.unwrap();
         assert_eq!(rejected.status(), reqwest::StatusCode::CONFLICT);
     }
+
     let response = refresh.await.unwrap();
     assert!(response.status().is_success());
     let status: Value = serde_json::from_str(&response.text().await.unwrap()).unwrap();
@@ -744,6 +783,7 @@ async fn cli_catalog_and_empty_task_lifecycle() {
     assert_eq!(usage["refreshing"], false);
     assert!(usage["auth"]["requestId"].is_null());
     assert!(usage["auth"]["authorizationUrl"].is_null());
+
     let bindings = backend.root.join("data/antigravity/bindings");
     assert_eq!(
         fs::read_dir(bindings).unwrap().count(),
@@ -761,6 +801,7 @@ async fn cli_catalog_and_empty_task_lifecycle() {
         sessions.is_empty(),
         "refresh must close and remove its native child"
     );
+
     let task = backend.create().await;
     let empty = backend.get(&format!("/api/tasks/{task}")).await;
     assert_eq!(empty["events"], json!([]));
@@ -770,6 +811,7 @@ async fn cli_catalog_and_empty_task_lifecycle() {
         .join("data/antigravity/bindings")
         .join(format!("{task}.json"));
     let binding = fs::read(&binding_file).unwrap();
+
     let before = backend.get("/api/antigravity/status").await;
     assert_eq!(before["runtime"]["running"], true);
     assert_eq!(before["runtime"]["sessions"], 1);
@@ -791,6 +833,7 @@ async fn cli_catalog_and_empty_task_lifecycle() {
     else {
         panic!("other runner missing")
     };
+
     let restarted = backend.post("/api/antigravity/restart", json!({})).await;
     let ReplyBody::Daemon(other_after) = other.request(Request::DaemonStatus).await.unwrap() else {
         panic!("other runner was replaced")
@@ -810,11 +853,13 @@ async fn cli_catalog_and_empty_task_lifecycle() {
     );
     assert_eq!(restarted["usage"], before["usage"]);
     assert_eq!(fs::read(&binding_file).unwrap(), binding);
+
     let passive = backend.get("/api/antigravity/status").await;
     assert_eq!(
         passive["runtime"]["sessions"], 0,
         "passive reads must not reopen tasks"
     );
+
     let deadline = Instant::now() + Duration::from_secs(30);
     let reopened = loop {
         let detail = backend.get(&format!("/api/tasks/{task}")).await;
@@ -838,6 +883,7 @@ async fn cli_catalog_and_empty_task_lifecycle() {
         backend.get("/api/antigravity/status").await["runtime"]["sessions"],
         1
     );
+
     backend
         .post(&format!("/api/tasks/{task}/archive"), json!({}))
         .await;
@@ -848,6 +894,7 @@ async fn cli_catalog_and_empty_task_lifecycle() {
     let reopened = backend.get(&format!("/api/tasks/{task}")).await;
     assert_eq!(reopened["taskId"], task);
     assert_eq!(reopened["events"], json!([]));
+
     backend.erase(&task).await;
     assert!(
         !backend
@@ -896,11 +943,13 @@ async fn cli_prompt_permission_survives_display_reconstruction() {
     );
     assert_eq!(status["modelsAvailable"], true, "{status}");
     let task = backend.create().await;
+
     let receipt=backend.post(&format!("/api/tasks/{task}/prompts"),json!({"prompt":"Use the Caffold rename_current_task tool to name this Task ACP live check. Then run pwd once and finish in one brief sentence. Do not edit files or browse the web.","effort":"low","permissionMode":"default"})).await;
     let display_turn = receipt["turnId"].as_str().unwrap();
     assert!(display_turn.starts_with("acp:"));
     assert_eq!(receipt["userMessageId"], format!("{display_turn}:prompt"));
     assert!(receipt.get("receipt").is_none());
+
     let deadline = Instant::now() + Duration::from_secs(90);
     let (approval, initial_context) = loop {
         let detail = backend.get(&format!("/api/tasks/{task}")).await;
@@ -924,6 +973,7 @@ async fn cli_prompt_permission_survives_display_reconstruction() {
             .starts_with(display_turn)
     );
     let id = approval["payload"]["approvalId"].as_str().unwrap();
+
     backend.replace().await;
     let deadline = Instant::now() + Duration::from_secs(30);
     let recovered = loop {
@@ -950,6 +1000,7 @@ async fn cli_prompt_permission_survives_display_reconstruction() {
     );
     let account = backend.get("/api/antigravity/status").await;
     assert_eq!(account["auth"]["verified"]["authenticated"], true);
+
     let waiting = recovered["pendingApprovals"]
         .as_array()
         .unwrap()
@@ -978,6 +1029,7 @@ async fn cli_prompt_permission_survives_display_reconstruction() {
         );
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
+
     backend
         .post(
             &format!("/api/tasks/{task}/approvals/{id}"),
@@ -1007,6 +1059,7 @@ async fn cli_prompt_permission_survives_display_reconstruction() {
         );
         tokio::time::sleep(Duration::from_millis(200)).await;
     };
+
     let final_events = final_detail["events"].as_array().unwrap();
     let frozen = final_events
         .iter()
@@ -1026,6 +1079,7 @@ async fn cli_prompt_permission_survives_display_reconstruction() {
             "turn {turn} ends: {final_detail}"
         );
     }
+
     let completed_context = final_detail["context"].clone();
     if !initial_context.is_null() {
         assert_eq!(
@@ -1046,6 +1100,7 @@ async fn cli_prompt_permission_survives_display_reconstruction() {
         );
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
+
     eprintln!(
         "context before active restart: {initial_context}; after recovered completion and idle restart: {completed_context}"
     );

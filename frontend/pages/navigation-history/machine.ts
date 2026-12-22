@@ -105,6 +105,7 @@ function startRequest(
       { type: "write", entries: request.entries },
     );
   }
+
   const distance = Math.min(first.steps ?? 1, request.available);
   if (distance <= 0) {
     const root: HistoryEntry = {

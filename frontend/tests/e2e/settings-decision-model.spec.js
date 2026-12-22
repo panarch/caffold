@@ -23,6 +23,7 @@ async function installDecisionModelSettings(page, overrides = {}) {
   };
   const requests = [];
   const settings = () => structuredClone(state);
+
   await page.route("**/api/decision-model/settings", (route) =>
     route.fulfill({ json: settings() }),
   );
@@ -119,6 +120,7 @@ test("chooses a model, keeps a key for each, and never shows a key again", { tag
     ["DELETE", "openai", null],
     ["criteria", { criteria: "Reading inside the worktree is allowed." }],
   ]);
+
   await setPageDisplayLocale(page, "ko");
   await expect(page.getByRole("heading", { level: 1, name: "권한 승인 모델" })).toBeVisible();
 });

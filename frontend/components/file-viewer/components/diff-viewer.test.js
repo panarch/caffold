@@ -26,6 +26,7 @@ function scrolledViewer({ heights = [20, 60, 20, 20], onPage = true } = {}) {
     get offsetTop() {
       return heights.slice(0, index).reduce((sum, height) => sum + height, 0);
     },
+
     getBoundingClientRect() {
       const top = 100 + this.offsetTop - scroller.scrollTop;
       return { top, bottom: top + heights[index], height: heights[index] };

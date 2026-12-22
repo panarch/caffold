@@ -32,6 +32,7 @@ test("retains a quick handoff across reload without restoring an intent or probi
   trace.acknowledge(target, attempt, Date.now());
   controller = target;
   trace.observeController();
+
   const restored = new UpdateHandoffDiagnostics(() => {});
   assert.equal(restored.report(), trace.report());
   assert.ok(restored.report().startsWith(previousDelay));
@@ -39,6 +40,7 @@ test("retains a quick handoff across reload without restoring an intent or probi
   assert.match(restored.report(), /skipWaiting #1 called/);
   assert.match(restored.report(), /target controls document/);
   assert.doesNotMatch(restored.report(), /outgoing worker sample/);
+
   restored.connect();
   restored.observeController();
   assert.equal(restored.report(), trace.report());
@@ -64,19 +66,23 @@ test("a sampled notification can finish after a retry without changing the next 
     delete navigator.serviceWorker;
     delete globalThis.window;
   });
+
   const target = { state: "activating" };
   trace.begin(target, "old", "new", "reload");
   const [sample] = timers;
   timers.delete(sample);
   sample();
+
   const reply = (work, watching) => {
     changed = Promise.withResolvers();
     port.postMessage({ buildId: "old", work, watching });
     return changed.promise;
   };
+
   await reply("open notification #1 openWindow pending", true);
   assert.match(trace.report(), /outcome not yet observed/);
   assert.equal(timers.size, 0);
+
   trace.begin(target, "old", "new", "reload");
   assert.equal(timers.size, 0);
   trace.stateChanged(target);
@@ -85,9 +91,11 @@ test("a sampled notification can finish after a retry without changing the next 
   assert.match(trace.report(), /openWindow pending/);
   assert.match(trace.report(), /target state activating/);
   assert.doesNotMatch(trace.report(), /not yet observed/);
+
   for (let i = 0; i < 40; i++) trace.begin(target, "old", "new", "reload");
   assert.match(trace.report(), /openWindow pending/);
   assert.match(trace.report(), /openWindow ok/);
+
   trace.begin({}, "old", "newer", "reload");
   assert.equal(timers.size, 1);
   assert.match(trace.report(), /openWindow ok[\s\S]*handoff old -> newer/);

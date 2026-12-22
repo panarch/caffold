@@ -212,6 +212,7 @@ test("lines the directory up with the Composer card, joins its list below it, an
 
 test("Section New shows its fixed directory where New Task shows the field", { tag: "@all-viewports" }, async ({ page }) => {
   const { field } = await openNewTask(page, `${HOME}/Workspace/rust/codger`);
+
   const measure = (selector, iconSelector, textSelector) => page.locator(selector).first().evaluate(
     (row, [icon, text]) => {
       // The row is drawn inside Task creation, whose Composer draws the card.
@@ -237,6 +238,7 @@ test("Section New shows its fixed directory where New Task shows the field", { t
     },
     [iconSelector, textSelector],
   );
+
   await expect(field.locator(".task-directory-field-glyph").first()).toBeVisible();
   const global = await measure(
     ".task-directory-field-box",
@@ -334,6 +336,7 @@ test("uses the file tree direction for the folder list and keeps paths left to r
   const input = field.getByRole("combobox");
   const tree = field.locator("caffold-file-tree .file-tree-scroll");
   const prompt = page.locator('caffold-task-new textarea[name="prompt"]');
+
   await expect(field).toHaveCSS("direction", "rtl");
   await field.locator(".task-directory-field-edit").click();
   await expect(input).toBeFocused();
@@ -556,6 +559,7 @@ test("an answer for a folder left behind does not land", { tag: "@server-changes
   const requests = await installDirectories(page, {
     hold: new Map([[`${HOME}/Applications`, applicationsHeld]]),
   });
+
   await page.goto("/tasks/new");
   const field = directoryField(page);
   await field.getByRole("button", { name: "Show folders" }).click();
@@ -596,6 +600,7 @@ test("locks the directory while the Task starts", { tag: "@server-changes" }, as
       json: { error: { code: "unavailable", message: "The Task could not start." } },
     });
   });
+
   await page.goto("/tasks/new");
   const field = directoryField(page);
   await field.getByRole("button", { name: "Show folders" }).click();

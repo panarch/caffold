@@ -100,6 +100,7 @@ async fn tailscale_qr(
         .dark_color(svg::Color("#000000"))
         .light_color(svg::Color("#ffffff"))
         .build();
+
     let mut headers = HeaderMap::new();
     headers.insert(
         CONTENT_TYPE,
@@ -247,6 +248,7 @@ impl TailscaleService {
         {
             return Ok(self.publish(inspected.status, inspected.failure).await);
         }
+
         let incomplete = TailscaleStatus::new(
             TailscaleState::Failed,
             if enabled {
@@ -340,6 +342,7 @@ impl TailscaleService {
             };
             return self.inspect_connection(cli, node, node_description).await;
         }
+
         Inspection {
             status: reported.unwrap_or_else(command_failed),
             failure: Some(Failure {
@@ -387,6 +390,7 @@ impl TailscaleService {
                 };
             }
         };
+
         let status = classify_serve_status(&stdout, &self.target);
         let failure = (status.state == TailscaleState::Failed).then(|| Failure {
             event: "tailscale serve status could not be read",
@@ -494,6 +498,7 @@ fn same_origin(origin: &str, request_host: &str) -> bool {
     let Ok(authority) = Authority::from_str(request_host) else {
         return false;
     };
+
     if !matches!(origin.scheme(), "http" | "https")
         || origin.path() != "/"
         || origin.query().is_some()
@@ -506,6 +511,7 @@ fn same_origin(origin: &str, request_host: &str) -> bool {
     {
         return false;
     }
+
     let request_port = authority.port_u16().or_else(|| match origin.scheme() {
         "http" => Some(80),
         "https" => Some(443),
@@ -825,6 +831,7 @@ mod tests {
             immediate(true, serve_status("http://127.0.0.1:5178")),
         ]);
         let service = service(runner.clone());
+
         let operation = {
             let service = service.clone();
             tokio::spawn(async move { service.set_serve(true).await.unwrap() })
@@ -835,6 +842,7 @@ mod tests {
             service.set_serve(false).await,
             Err(TailscaleControlError::OperationInProgress)
         ));
+
         release.notify_one();
         assert_eq!(operation.await.unwrap().state, TailscaleState::Ready);
         assert_eq!(
@@ -865,12 +873,14 @@ mod tests {
             immediate(true, r#"{"Web":{}}"#),
         ]);
         let service = service(runner.clone());
+
         let operation = {
             let service = service.clone();
             tokio::spawn(async move { service.set_serve(false).await.unwrap() })
         };
         started.notified().await;
         assert_eq!(service.snapshot().await.state, TailscaleState::Disabling);
+
         release.notify_one();
         assert_eq!(operation.await.unwrap().state, TailscaleState::ServeOff);
         assert_eq!(runner.calls()[2], ["serve", "--yes", "--https=443", "off"]);
@@ -936,6 +946,7 @@ mod tests {
                 response(true, serve_status("http://127.0.0.1:5178")),
             ],
         );
+
         let ready = service(runner.clone()).set_serve(true).await.unwrap();
         assert_eq!(ready.state, TailscaleState::Ready);
         assert_eq!(
@@ -1097,6 +1108,7 @@ mod tests {
             })),
         ]);
         runner.executables[0].1 = PathBuf::from(APP_CLI);
+
         let enable = service(runner);
         let failed = enable.set_serve(true).await.unwrap();
         assert_eq!(failed.reason_code, TailscaleReason::ServeEnableFailed);

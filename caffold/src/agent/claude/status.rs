@@ -117,6 +117,7 @@ impl ClaudeClient {
         if self.inner.runner.is_mock() {
             return stand_in_status();
         }
+
         let config_dir = self.config_dir();
         let (executable, auth, usage, runner) = tokio::join!(
             probe(executable_report()),
@@ -131,6 +132,7 @@ impl ClaudeClient {
             // could otherwise hold this report open forever.
             tokio::time::timeout(ANSWER_TIMEOUT, self.inner.runner.status()),
         );
+
         let mut problems = BTreeMap::new();
         ClaudeStatus {
             executable: keep("executable", executable, &mut problems),
