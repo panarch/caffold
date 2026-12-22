@@ -14,18 +14,16 @@ function markdownFiles(directory) {
   });
 }
 
-// Every tracked Markdown file is documentation, wherever its owner keeps it,
-// including the user manual under website/docs. Asking Git for the list
-// excludes ignored trees — local notes, node_modules, build output — without
-// naming them. Fixture Markdown is test data rather than documentation, so it
-// stays out.
+// Check tracked Markdown still present in the working tree. Git lists files
+// pending deletion until staged. Fixture Markdown is test data.
 const trackedDocs = execFileSync("git", ["ls-files", "*.md"], {
   cwd: repoRoot,
   encoding: "utf8",
 })
   .split("\n")
   .filter((path) => path && !path.split("/").includes("fixtures"))
-  .map((path) => resolve(repoRoot, path));
+  .map((path) => resolve(repoRoot, path))
+  .filter(existsSync);
 
 test("official documentation uses repository-owned entrypoints", () => {
   for (const path of trackedDocs) {

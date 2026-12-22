@@ -461,7 +461,7 @@ test("a reader anchored on a command keeps their place when it folds into a grou
     output: "Compiling caffold v0.19.0",
   });
   const docs = commandEvent("docs", now + 22_000, {
-    command: "uv run zensical build --strict",
+    command: "node --test docs/tests/*.test.mjs",
     status: "completed",
     exitCode: 0,
   });

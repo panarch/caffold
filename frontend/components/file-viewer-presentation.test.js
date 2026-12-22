@@ -72,16 +72,16 @@ test("loaded source keeps explicit unknown facts instead of looking incomplete",
 
 test("source details name the folder below the place's root and the full path as the server reads it", () => {
   const nested = sourceViewerPresentation(
-    { path: "Users/taehoon/worktrees/956f/website/docs/notes/index.md" },
+    { path: "Users/taehoon/worktrees/956f/docs/review/frontend/glossary.md" },
     place,
   ).details;
-  assert.equal(nested.name, "index.md");
-  assert.equal(nested.folder, "website/docs/notes");
+  assert.equal(nested.name, "glossary.md");
+  assert.equal(nested.folder, "docs/review/frontend");
   assert.deepEqual(nested.paths, [
     {
       name: "path",
       label: "Path",
-      path: "~/worktrees/956f/website/docs/notes/index.md",
+      path: "~/worktrees/956f/docs/review/frontend/glossary.md",
     },
   ]);
 
@@ -126,8 +126,8 @@ test("diff details name the file, its change, its folder, and both full paths", 
   const details = diffViewerPresentation(
     {
       repository: { rootPath: "Users/taehoon/worktrees/956f" },
-      path: "Users/taehoon/worktrees/956f/website/docs/notes/index.md",
-      repoRelativePath: "website/docs/notes/index.md",
+      path: "Users/taehoon/worktrees/956f/docs/review/frontend/glossary.md",
+      repoRelativePath: "docs/review/frontend/glossary.md",
       kind: "vs HEAD",
       status: "M",
     },
@@ -135,15 +135,15 @@ test("diff details name the file, its change, its folder, and both full paths", 
   ).details;
 
   assert.deepEqual(details, {
-    name: "index.md",
+    name: "glossary.md",
     kind: "Modified",
-    folder: "website/docs/notes",
+    folder: "docs/review/frontend",
     paths: [
       { name: "repository", label: "Repository", path: "~/worktrees/956f" },
       {
         name: "path",
         label: "Path",
-        path: "~/worktrees/956f/website/docs/notes/index.md",
+        path: "~/worktrees/956f/docs/review/frontend/glossary.md",
       },
     ],
     facts: [{ field: "diff", label: "Diff", value: "vs HEAD" }],

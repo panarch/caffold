@@ -102,7 +102,7 @@ Then check, in the same machine:
   `curl http://127.0.0.1:5178/api/claude/status`;
 - running the script again prints that the version is already installed and
   leaves `systemctl --user show caffold -p MainPID` unchanged; and
-- the user manual's [uninstall commands](../../website/docs/reference/uninstall.md)
+- the [uninstall instructions](https://caffold.dev/en/docs/updates/#uninstall)
   remove the service and the installation and keep `~/.caffold`.
 
 To see that a restart leaves the server's children running, give the service a

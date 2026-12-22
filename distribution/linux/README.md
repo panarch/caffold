@@ -6,17 +6,15 @@ service. The browser/PWA is the whole interface; there is no desktop wrapper.
 
 ## Install
 
-The supported user installation, update, and removal workflow is owned by the
-user manual, starting at
-[Install on Linux](../../website/docs/get-started/install.md#install-on-linux):
+Follow [Get Started](https://caffold.dev/en/get-started/#install) to install Caffold on Linux.
 
 ```sh
 curl -fsSL https://caffold.dev/install.sh | sh
 ```
 
-`install.sh` here is that script. The website serves this file through the
-`website/docs/install.sh` link, and a release candidate's notes run it from the
-candidate's tag with `--version`. `CAFFOLD_LATEST_RELEASE_URL` and
+[Website publication](../../docs/operations/release.md#website-publication) serves
+`install.sh` from the stable release commit. A release candidate's notes run
+the script from the candidate's tag with `--version`. `CAFFOLD_LATEST_RELEASE_URL` and
 `CAFFOLD_RELEASE_DOWNLOAD_URL` point it at another release source, which its
 tests and local checks use.
 

@@ -102,8 +102,8 @@ live-test boundary and the coverage workflow.
 
 ## Documentation ownership
 
-- `website/docs/` is the user manual that the Caffold website is built from. It
-  owns installation and usage procedures.
+- [caffold-website](https://github.com/panarch/caffold-website) maintains the
+  [user manual](https://caffold.dev/en/docs/) and its screenshots.
 - `docs/product/` describes product behavior and direction. Unfinished behavior
   belongs in the roadmap rather than current workflow or surface documents.
 - `docs/architecture/` defines implementation and source-of-truth boundaries.

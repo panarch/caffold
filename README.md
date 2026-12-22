@@ -5,7 +5,7 @@ from any screen. Keep Codex, Claude Code, Grok, Antigravity, GitHub Copilot, or 
 or Linux machine you control, then follow the conversation, answer approvals, inspect commands and tests, and read
 the actual files and diff from a desktop, foldable, tablet, or phone.
 
-The user manual is at [caffold.dev](https://caffold.dev).
+Read the [user manual](https://caffold.dev/en/docs/) on caffold.dev.
 
 The layout adapts to the screen; the workflow stays the same. A Task still
 contains one agent conversation and the repository context needed to judge its
@@ -17,11 +17,11 @@ repositories, credentials, conversations, and execution remain on your host.
 
 ## What it looks like
 
-![A finished Caffold Task with its conversation, current plan, and the Task list](website/docs/assets/screenshots/task-conversation-light-desktop.webp)
+![A finished Caffold Task with its conversation, current plan, and the Task list](docs/assets/task-conversation-light-desktop.webp)
 
 _Follow a Task as it runs, then read the result and decide what comes next._
 
-![The same Caffold Task's changed files and diff in Working Tree](website/docs/assets/screenshots/review-working-tree-light-desktop.webp)
+![The same Caffold Task's changed files and diff in Working Tree](docs/assets/review-working-tree-light-desktop.webp)
 
 _Open Working Tree to review the actual files and diff without leaving the
 Task._
@@ -126,8 +126,8 @@ least one supported agent on the host:
   or at `~/.local/bin/agy`, installed and signed in separately.
 
 Any of them may be installed, and Caffold will offer the models it can reach.
-[Set up your agents](website/docs/get-started/agents.md) in the user manual has
-the agent-specific setup.
+See [Agents and permissions](https://caffold.dev/en/docs/agents/) for sign-in
+and account setup.
 
 On a Mac, install Caffold with Homebrew, launch `Caffold Server` from
 Applications, then choose `Open Caffold` from its menu-bar menu:
@@ -143,8 +143,7 @@ systemd user service:
 curl -fsSL https://caffold.dev/install.sh | sh
 ```
 
-[Install](website/docs/get-started/install.md) in the user manual has the
-details for both.
+See [Get Started](https://caffold.dev/en/get-started/#install) for setup on both platforms.
 
 ## With or without a keyboard
 
@@ -153,7 +152,7 @@ Press `F` and a short code appears on each action in view; `S` does the same
 for areas that scroll, `G` for the names in code you can look up, and key
 combinations reach the terminal, the side panel, and those codes even while you
 type. See
-[Keyboard navigation](website/docs/keyboard.md).
+[Keyboard and voice](https://caffold.dev/en/docs/input/).
 
 You can also work without one. The Task composer supports multilingual voice
 input. Under **Settings → Voice Input**, choose Whisper to transcribe on the
@@ -190,9 +189,7 @@ are tracked in [Current Product Status](docs/product/status.md).
 
 ## Documentation and development
 
-- [User manual](https://caffold.dev), with its pages in
-  [website/docs](website/docs/get-started/how-caffold-works.md), starting with
-  [Install](website/docs/get-started/install.md)
+- [User manual](https://caffold.dev/en/docs/) and [Get Started](https://caffold.dev/en/get-started/)
 - [Product vision](docs/product/vision.md)
 - [Current product status](docs/product/status.md)
 - [Product workflows](docs/product/workflows.md)

@@ -6,10 +6,9 @@ not who is allowed to read them.
 
 ## User manual
 
-The user manual in `website/docs/` is the source of the Caffold website. It
-owns how to install, set up, and use Caffold, starting at
-[Install](../website/docs/get-started/install.md); [its README](../website/README.md)
-describes how the site is built.
+[Get Started](https://caffold.dev/en/get-started/) covers installation and the
+first Task. The [user manual](https://caffold.dev/en/docs/) is maintained in
+[caffold-website](https://github.com/panarch/caffold-website).
 
 ## Release notes
 

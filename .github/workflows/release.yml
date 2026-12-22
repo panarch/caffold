@@ -66,6 +66,8 @@ jobs:
     uses: ./.github/workflows/macos-release.yml
     with:
       action: ${{ inputs.action }}
+    secrets:
+      WEBSITE_READ_TOKEN: ${{ (startsWith(inputs.action, 'release-') || inputs.action == 'resume') && secrets.WEBSITE_READ_TOKEN || '' }}
 
   # The macOS job makes the release commit; Linux builds that same commit.
   linux:
@@ -145,6 +147,14 @@ jobs:
             jq -r --arg tag "${tag}" '.[] | select(.tag_name == $tag) |
               if .draft then "draft" elif .prerelease then "rc" else "stable" end')"
           remote_tag="$(git ls-remote --refs origin "refs/tags/${tag}")"
+
+          if [[ -n "${remote_tag}" && ( -z "${state}" || "${RELEASE_ACTION}" != rc-* ) ]]; then
+            tag_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/refs/tags/${tag}" --jq .sha)"
+            if [[ "${tag_sha}" != "${RELEASE_SHA}" ]]; then
+              echo "${tag} points to ${tag_sha}, not ${RELEASE_SHA}." >&2
+              exit 1
+            fi
+          fi
 
           if [[ -n "${state}" ]]; then
             # A published release owns its notes. Resume only needs its verified assets.
@@ -228,11 +238,6 @@ jobs:
               release_args+=(--notes "${notes}")
             fi
             if [[ -n "${remote_tag}" ]]; then
-              tag_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${tag}" --jq .sha)"
-              if [[ "${tag_sha}" != "${RELEASE_SHA}" ]]; then
-                echo "${tag} points to ${tag_sha}, not ${RELEASE_SHA}." >&2
-                exit 1
-              fi
               release_args+=(--verify-tag)
             else
               release_args+=(--target "${RELEASE_SHA}")
@@ -346,24 +351,42 @@ jobs:
       - macos
       - publish_homebrew
     if: startsWith(inputs.action, 'release-') || inputs.action == 'resume'
+    environment: website-production
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 30
     permissions:
-      contents: write
+      contents: read
     env:
       RELEASE_SHA: ${{ needs.macos.outputs.release_sha }}
+      WEBSITE_ARTIFACT: ${{ needs.macos.outputs.website_artifact }}
 
     steps:
-      # Git accepts the push to site as a fast-forward only when the commit
-      # site points to is in the local history, so this checkout keeps it all.
-      - name: Check out the release source
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.macos.outputs.release_sha }}
-          fetch-depth: 0
-          persist-credentials: true
+          persist-credentials: false
 
-      # Cloudflare builds caffold.dev from the site branch, so the published
-      # manual moves only once the release it describes installs from Homebrew.
-      - name: Move the site branch to the release
-        run: git push origin "${RELEASE_SHA}:refs/heads/site"
+      - name: Download the website saved before the version push
+        uses: actions/download-artifact@v8
+        with:
+          name: website-${{ needs.macos.outputs.website_artifact }}
+          path: distribution/site/public
+          digest-mismatch: error
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - name: Add the release installer and headers
+        run: node distribution/site/release.mjs assemble
+
+      - name: Install the locked Worker uploader
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: distribution/site
+
+      - name: Publish the website
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node distribution/site/release.mjs publish

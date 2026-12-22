@@ -25,4 +25,4 @@ jobs:
           node-version: 26
 
       - name: Test repository tooling
-        run: node --test scripts/tests/*.test.mjs
+        run: node --test scripts/tests/*.test.mjs distribution/site/tests/*.test.mjs

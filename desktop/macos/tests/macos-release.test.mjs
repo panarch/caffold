@@ -23,7 +23,6 @@ const bundlePlist = resolve(repoRoot, "desktop/macos/Info.plist");
 const menuBarWrapper = resolve(repoRoot, "desktop/macos/CaffoldServer.swift");
 const rootReadme = resolve(repoRoot, "README.md");
 const macosReadme = resolve(repoRoot, "desktop/macos/README.md");
-const productInstallGuide = resolve(repoRoot, "website/docs/get-started/install.md");
 const macosArm64Only =
   process.platform === "darwin" && process.arch === "arm64"
     ? false
@@ -143,7 +142,7 @@ test("Homebrew cask installs the app and bundled CLI without a user quarantine f
   assert.notEqual(invalid.status, 0);
   assert.match(invalid.stderr, /64 lowercase hexadecimal characters/);
 
-  for (const readme of [rootReadme, macosReadme, productInstallGuide]) {
+  for (const readme of [rootReadme, macosReadme]) {
     const documentation = readFileSync(readme, "utf8");
     assert.match(documentation, /brew install --cask panarch\/tap\/caffold/);
     assert.match(documentation, /Homebrew/);
@@ -199,7 +198,8 @@ test("release checks the source before versioning and packaging on macOS", () =>
   assert.match(macosCall, /uses: \.\/\.github\/workflows\/macos-release\.yml/);
   assert.match(macosCall, /action: \$\{\{ inputs\.action \}\}/);
   assert.match(macosCall, /contents: write/);
-  assert.doesNotMatch(macosCall, /if:|secrets:/);
+  assert.doesNotMatch(macosCall, /if:|HOMEBREW_TAP_TOKEN|CLOUDFLARE/);
+  assert.match(macosCall, /startsWith\(inputs\.action, 'release-'\) \|\| inputs\.action == 'resume'\) && secrets\.WEBSITE_READ_TOKEN/);
 
   const browser = workflowJob(readWorkflow("browser-tests.yml"), "browser");
   assert.match(browser, /fail-fast: false/);
@@ -234,6 +234,7 @@ test("release checks the source before versioning and packaging on macOS", () =>
   assert.match(macos, /persist-credentials: false/);
   assert.match(macos, /git checkout -B main "\$\{REQUESTED_SHA\}"/);
   assert.match(macos, /main changed after this workflow was dispatched/);
+  assert.match(macos, /release\.mjs resume-sha/);
   assert.equal(macos.match(/git commit -m "Release v/g)?.length, 1);
 
   const stableOrCandidate = "startsWith(inputs.action, 'release-') || startsWith(inputs.action, 'rc-')";
@@ -242,6 +243,8 @@ test("release checks the source before versioning and packaging on macOS", () =>
     ["Bump the release version locally", stableOrCandidate],
     ["Require an unused release version", stableOrCandidate],
     ["Finalize the reviewed release notes", "startsWith(inputs.action, 'release-')"],
+    ["Pin and verify the website for the requested version", "startsWith(inputs.action, 'release-') || inputs.action == 'resume'"],
+    ["Preserve the selected website for publication", "startsWith(inputs.action, 'release-') || inputs.action == 'resume'"],
     ["Commit the release version locally", stableOrCandidate],
     ["Push the verified release commit", "startsWith(inputs.action, 'release-')"],
     ["Push the verified release candidate tag", "startsWith(inputs.action, 'rc-')"],
@@ -256,9 +259,11 @@ test("release checks the source before versioning and packaging on macOS", () =>
     'git add -- "${files[@]}"', "git diff --cached --no-renames --name-only",
     "git diff --cached --check", "node --test docs/tests/*.test.mjs",
     'git commit -m "Release v${RELEASE_VERSION}"',
+    "desktop/macos/package-app metadata", "distribution/site/release.mjs prepare",
+    "Download the selected website-dist", "name: website-${{ steps.website.outputs.artifact }}",
     "desktop/macos/test-contracts", "desktop/macos/test-runtime",
     "cargo test --locked", "cargo clippy --locked --all-targets -- -D warnings",
-    "desktop/macos/release --dry-run", "uses: actions/upload-artifact@",
+    "desktop/macos/release --dry-run", "Upload the verified macOS artifact",
     "gh auth setup-git", "main changed after verification", 'git push origin "${RELEASE_SHA}:refs/heads/main"',
     'git push origin "${RELEASE_SHA}:refs/tags/${tag}"',
   ].map((command) => macos.indexOf(command));
@@ -294,18 +299,8 @@ test("release checks the source before versioning and packaging on macOS", () =>
   assert.ok(releaseJob.includes('--notes-file "${notes_file}"'));
 
   const existingReleaseIndex = releaseJob.indexOf('if [[ -n "${state}" ]]');
-  const newReleaseIndex = releaseJob.indexOf(
-    "          else\n            release_args=(",
-    existingReleaseIndex,
-  );
-  const tagMismatchIndex = releaseJob.indexOf(
-    'if [[ "${tag_sha}" != "${RELEASE_SHA}" ]]',
-  );
-  assert.ok(
-    existingReleaseIndex >= 0 &&
-      newReleaseIndex > existingReleaseIndex &&
-      tagMismatchIndex > newReleaseIndex,
-  );
+  const tagMismatchIndex = releaseJob.indexOf('if [[ "${tag_sha}" != "${RELEASE_SHA}" ]]');
+  assert.ok(tagMismatchIndex >= 0 && tagMismatchIndex < existingReleaseIndex);
   assert.doesNotMatch(releaseJob, /rev-list --count/);
   assert.doesNotMatch(releaseJob, /cmp --/);
   assert.doesNotMatch(releaseJob, /HOMEBREW_TAP_TOKEN/);
@@ -356,18 +351,19 @@ test("release checks the source before versioning and packaging on macOS", () =>
   assert.match(homebrewJob, /git push origin HEAD:main/);
   assert.doesNotMatch(homebrewJob, /gh release create/);
 
-  // The website's production branch follows the release only after Homebrew
-  // serves it, and only ever fast-forwards.
-  assert.match(
-    siteJob,
-    /^    if: startsWith\(inputs\.action, 'release-'\) \|\| inputs\.action == 'resume'$/m,
-  );
-  assert.match(siteJob, /^\s+contents: write$/m);
+  assert.match(siteJob, /^    if: startsWith\(inputs\.action, 'release-'\) \|\| inputs\.action == 'resume'$/m);
+  assert.match(siteJob, /^\s+contents: read$/m);
+  assert.match(siteJob, /environment: website-production/);
   assert.match(siteJob, /RELEASE_SHA: \$\{\{ needs\.macos\.outputs\.release_sha \}\}/);
-  assert.match(siteJob, /git push origin "\$\{RELEASE_SHA\}:refs\/heads\/site"/);
-  // A shallow checkout lacks site's commit, and Git rejects the push.
-  assert.match(siteJob, /^\s+fetch-depth: 0$/m);
-  assert.doesNotMatch(siteJob, /HOMEBREW_TAP_TOKEN|--force|gh release create/);
+  assert.match(siteJob, /name: website-\$\{\{ needs\.macos\.outputs\.website_artifact \}\}/);
+  assert.match(siteJob, /WEBSITE_ARTIFACT: \$\{\{ needs\.macos\.outputs\.website_artifact \}\}/);
+  assert.match(macos, /artifact-ids: \$\{\{ steps\.website\.outputs\.artifact \}\}/);
+  assert.match(macos, /digest-mismatch: error/);
+  assert.doesNotMatch(siteJob, /WEBSITE_READ_TOKEN|release\.mjs prepare/);
+  assert.ok(siteJob.indexOf("distribution/site/release.mjs assemble") > siteJob.indexOf("download-artifact"));
+  assert.ok(siteJob.indexOf("distribution/site/release.mjs publish") > siteJob.indexOf("distribution/site/release.mjs assemble"));
+  assert.doesNotMatch(siteJob, /HOMEBREW_TAP_TOKEN|git push|gh release create|contents: write|npm run build/);
+  assert.doesNotMatch(source + macos, /refs\/heads\/site/);
 });
 
 test("a release candidate is a pre-release whose notes start from the candidate before it", () => {
@@ -407,7 +403,6 @@ test("failed or skipped checks block the release chain in every mode", () => {
   };
 
   const chain = ["macos", "linux", "publish_release", "publish_homebrew", "publish_site"];
-  // The localization layout workflow runs on every PR, including website-only changes.
   const requiredChecks = ["localization", ...Object.keys(sharedWorkflows)];
   assert.match(workflowJob(source, "localization"), /uses: \.\/\.github\/workflows\/localization-layout\.yml/);
   assert.deepEqual(dependencies("macos"), requiredChecks);
