@@ -64,10 +64,6 @@ h4 {
   font-size: var(--settings-text-size);
 }
 
-.settings-notification-privacy {
-  margin-top: var(--interface-space-2);
-}
-
 .settings-notification-status {
   margin-top: var(--settings-section-gap);
   padding: var(--interface-space-8);
