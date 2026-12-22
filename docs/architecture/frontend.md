@@ -642,17 +642,25 @@ failed read opens the dialog with Retry.
 `caffold-issue-graph` measures cards and box titles in unscaled CSS
 pixels. It uses the Bot's cells and the tallest
 card in each row. Each list reserves one column and at least 120 CSS
-pixels per row. The grid reserves at least 40 pixels between facing
+pixels per row. The initial grid reserves at least 40 pixels between facing
 outlines. The largest frame margins needed at each row or column boundary
 apply across the grid. Empty ranges use the default pitch. The 16-pixel
 dot grid stays anchored to the origin through pan and zoom.
 
-The graph checks each box independently before drawing frames and routing
-connections. If its direct members are all canvas issues and form a single
-unbroken row or column of two or more cards, the graph centers them in
-their original span with 12 CSS pixels between borders. Any connection
-between those issues restores grid spacing for the entire box so the arrow
-has room. Occupied cells and neighboring rows and columns stay fixed.
+Before drawing frames and routing connections, the graph lays out each
+box independently if its only direct members are two or more canvas cards.
+The cards keep their relative rows and columns, including empty cells.
+The box keeps the initial grid if it skips an entire row or column or if
+a card outside the box or any part of a list occupies a cell inside that
+range.
+
+Within an independent grid, cards align at the top of each row. The
+tallest card in that row of the box determines the row height. Rows and
+columns have 12 CSS pixels between them. Both gaps increase to 40
+throughout the box if two of its cards are connected or if a connection
+enters or leaves a card with immediate neighbors above, below, left and
+right. The graph centers the grid on the original bounds of the measured
+cards. Stored cells and the positions of neighboring elements stay fixed.
 
 The graph divides a [joined run](agent-runtimes.md#bot-issue-boards)
 equally between its outer edges. Each list keeps its own hit area, fit

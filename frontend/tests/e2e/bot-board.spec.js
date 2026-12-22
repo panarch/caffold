@@ -4502,7 +4502,7 @@ function hitsBorder(wire, [selector, end]) {
 }
 
 test(
-  "one internal connection restores grid spacing across a row of parallel checks",
+  "one internal connection opens space across a row of parallel checks",
   { tag: "@server-changes" },
   async ({ page }) => {
     const checks = Array.from({ length: 7 }, (_, i) =>
@@ -4552,6 +4552,66 @@ test(
     await board.locator('[data-issue="i0"]').click();
     await detailRequest;
     await expect(board.getByRole("dialog")).toBeVisible();
+  },
+);
+
+test(
+  "a box keeps its own row heights and opens both gaps for a wire to the center",
+  { tag: "@server-changes" },
+  async ({ page }) => {
+    const cards = Array.from({ length: 9 }, (_, i) =>
+      titleCard(`doc${i}`, `Document ${i + 1}`, Math.floor(i / 3) - 1, i % 3 - 1, "review"),
+    );
+    const neighbor = titleCard("other", "Check documentation and video links on mobile and desktop", -1, 2);
+    const reviewLabels = ["Planning", "In progress", "Frontend", "Localization", "Docs"].map(
+      (name, i) => ({ ...labels[i], name }),
+    );
+    const data = {
+      ...graph,
+      boxes: [{ ...boxes[1], name: "App review" }],
+      labels: reviewLabels,
+      issues: [...cards, { ...neighbor, labelIds: reviewLabels.map((label) => label.labelId) }],
+      edges: [titleEdge(["other", "doc2"])],
+    };
+    const board = await visit(page, data);
+    const wire = board.locator(".wire");
+    await expect(wire).toHaveCount(1);
+    await fitFlow(page, board);
+
+    const gaps = () =>
+      board.locator('.card[data-issue="doc0"]').evaluate((first) => {
+        const rect = (id) =>
+          first.getRootNode().querySelector(`[data-issue="${id}"]`).getBoundingClientRect();
+        const top = first.getBoundingClientRect();
+        const zoom = top.width / first.offsetWidth;
+        return [
+          Math.round((rect("doc1").left - top.right) / zoom),
+          Math.round((rect("doc3").top - top.bottom) / zoom),
+        ];
+      });
+    await expect.poll(gaps).toEqual([12, 12]);
+    await publish(page, { ...data, edges: [titleEdge(["other", "doc4"])] });
+    await expect.poll(gaps).toEqual([40, 40]);
+    await expect.poll(() => wire.evaluate(hitsBorder, ['[data-issue="doc4"]', true])).toBe(true);
+
+    const crossesNeighbor = () =>
+      wire.evaluate((path) => {
+        const neighbors = path.getRootNode().querySelectorAll('.card[data-issue^="doc"]:not([data-issue="doc4"])');
+        const rects = Array.from(neighbors, (card) => card.getBoundingClientRect());
+        const matrix = path.getScreenCTM();
+        const length = path.getTotalLength();
+        for (let at = 0; at < length; at++) {
+          const p = path.getPointAtLength(at).matrixTransform(matrix);
+          if (rects.some((r) => p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom))
+            return true;
+        }
+        return false;
+      });
+    await expect.poll(crossesNeighbor).toBe(false);
+
+    await publish(page, data);
+    await expect.poll(gaps).toEqual([12, 12]);
+    await expect.poll(() => wire.evaluate(hitsBorder, ['[data-issue="doc2"]', true])).toBe(true);
   },
 );
 
