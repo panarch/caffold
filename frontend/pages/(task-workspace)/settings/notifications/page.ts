@@ -261,9 +261,6 @@ export class CaffoldSettingsNotificationsPage extends CaffoldElement {
               <p>
                 ${translate(localeCopy.receiveSystemNotificationWhenManagedTaskTurnCompletesFails)}
               </p>
-              <p class="settings-notification-privacy">
-                ${translate(localeCopy.notificationsIncludeOnlyCurrentTaskNameWithTerminalStatus)}
-              </p>
             </div>
             <button
               ${this.hints.button({
