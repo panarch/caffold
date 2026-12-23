@@ -58,17 +58,6 @@ test("offers its commands' actions only while it is open", () => {
   ]);
 });
 
-test("knows which entries it folded in by their event ids", () => {
-  const owner = {
-    events: [{ id: "thinking-a" }, { id: "event-a" }, { id: "event-b" }],
-  };
-
-  assert.equal(runGroup.holdsEvent.call(owner, "event-b"), true);
-  assert.equal(runGroup.holdsEvent.call(owner, "thinking-a"), true);
-  assert.equal(runGroup.holdsEvent.call(owner, "event-c"), false);
-  assert.equal(runGroup.holdsEvent.call(owner, ""), false);
-});
-
 test("the same events again change nothing", () => {
   const first = { id: "a", type: "command_execution" };
   const second = { id: "b", type: "command_execution" };
@@ -91,6 +80,8 @@ test("draws each command as a row of the group, so the group draws the frame", (
   owner.hints = new ActionHints(owner);
   owner.rows = new DrawnRefs(owner);
 
+  assert.doesNotMatch(templateHtml(owner.render()), /<li\s/);
+  owner.rememberedOpen = () => true;
   const html = templateHtml(owner.render());
   assert.match(
     html,
@@ -113,6 +104,8 @@ test("draws each tool call as a row of the group and offers its View details whi
   owner.hints = new ActionHints(owner);
   owner.rows = new DrawnRefs(owner);
 
+  assert.doesNotMatch(templateHtml(owner.render()), /<li\s/);
+  owner.rememberedOpen = () => true;
   const html = templateHtml(owner.render());
   assert.match(
     html,

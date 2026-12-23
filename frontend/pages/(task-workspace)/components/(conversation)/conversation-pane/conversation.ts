@@ -24,7 +24,7 @@ export class TaskConversations {
   }
 
   setEvents(taskId: string, events: TaskEvent[]) {
-    retainEvents(this.forTask(taskId), events);
+    retainEvents(this.forTask(taskId), [...events]);
   }
 
   resetRevision(taskId: string) {
@@ -55,7 +55,7 @@ export class TaskConversations {
       eventRevision,
     );
     if (!events) return null;
-    retainEvents(conversation, events);
+    conversation.events = events;
     return entry;
   }
 
@@ -71,7 +71,7 @@ export class TaskConversations {
 
 function retainEvents(conversation: RetainedConversation, events: TaskEvent[]) {
   if (!sameDetailValue(conversation.events, events)) {
-    conversation.events = [...events];
+    conversation.events = events;
   }
   return conversation.events;
 }

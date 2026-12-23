@@ -145,13 +145,20 @@ export class CaffoldWorkDetails extends CaffoldElement {
     }
   }
 
+  // Keep a visited body while this disclosure is mounted, including
+  // its native scroll positions. A closed summary needs no child views.
+  private openedIdentity?: string;
+
   // The summary toggles the native disclosure; drawing again keeps what the
   // person chose.
   override render() {
-    const open = this.disclosureState().get("root") ?? false;
+    const open =
+      disclosureStateByIdentity.get(this.identity)?.get("root") ?? false;
     const label = this.label.trim() || translate(copy.workDetails);
     const count = this.items.length;
-    const outputs = outputOrdinals(this.items);
+    const body =
+      open || this.openedIdentity === this.identity ? this.items : [];
+    const outputs = outputOrdinals(body);
     const parts = {
       parts: this.parts,
       taskRoot: this.taskRoot,
@@ -202,7 +209,7 @@ export class CaffoldWorkDetails extends CaffoldElement {
           <span class="task-work-details-count">${count === 1 ? translate(copy.count1Update) : translate(copy.countUpdates, { count })}</span>
         </summary>
         <div ${drawn(this.body)} class="task-work-details-body">${repeat(
-          this.items,
+          body,
           (item) => item.key,
           (item) => workItemTemplate(item, outputs.get(item.key) ?? 0, parts),
         )}</div>
@@ -211,9 +218,36 @@ export class CaffoldWorkDetails extends CaffoldElement {
   }
 
   override updated(changed: PropertyValues<this>) {
+    this.parts.prune();
+    if (this.disclosureOpen()) this.openedIdentity = this.identity;
     if (changed.has("identity")) {
       this.dataset.workDetailsIdentity = this.identity;
     }
+  }
+
+  protected override async getUpdateComplete() {
+    const complete = await super.getUpdateComplete();
+    if (this.disclosureOpen()) {
+      await Promise.all(
+        this.items.map((item) =>
+          item.kind === "run-group"
+            ? this.parts.get(`run-group:${item.identity}`)?.updateComplete
+            : undefined,
+        ),
+      );
+    }
+    return complete;
+  }
+
+  get markdownLoading() {
+    return (
+      this.disclosureOpen() &&
+      this.items.some((item) => {
+        if (item.kind !== "message") return false;
+        const part = this.parts.get(`message:${item.identity}`);
+        return part && "markdownLoading" in part && part.markdownLoading;
+      })
+    );
   }
 
   disclosureOpen(key = "root") {
@@ -288,7 +322,12 @@ export class CaffoldWorkDetails extends CaffoldElement {
     }
     const key = disclosure.dataset.workDetailsDisclosureKey ?? "";
     const open = !disclosure.open;
-    this.disclosureState().set(key, open);
+    // Prepare the body for the native toggle without changing the open
+    // attribute before the browser handles the click.
+    if (open) {
+      this.openedIdentity = this.identity;
+      this.requestUpdate();
+    }
     this.dispatchEvent(
       new CustomEvent<WorkDetailsDisclosureIntentDetail>(
         "caffold:work-details-disclosure-intent",
@@ -303,6 +342,7 @@ export class CaffoldWorkDetails extends CaffoldElement {
 
   // The disclosure has opened or closed, so its Action Hint says the other.
   private followDisclosure() {
+    this.rememberDisclosureState();
     this.requestUpdate();
   }
 
@@ -328,7 +368,10 @@ export class CaffoldWorkDetails extends CaffoldElement {
       return;
     }
     const disclosure = this.details.value;
-    if (disclosure) {
+    if (
+      disclosure &&
+      (disclosure.open || disclosureStateByIdentity.has(this.identity))
+    ) {
       this.disclosureState().set("root", disclosure.open);
     }
   }

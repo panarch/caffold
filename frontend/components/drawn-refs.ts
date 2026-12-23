@@ -50,6 +50,14 @@ export class DrawnRefs<T extends Element> {
     return found;
   }
 
+  // Drop removed keys after a keyed list has committed. Detaching the
+  // owner itself still leaves its children available.
+  prune() {
+    for (const [key, ref] of this.refs) {
+      if (!ref.value) this.refs.delete(key);
+    }
+  }
+
   get(key: string) {
     return this.refs.get(key)?.value;
   }

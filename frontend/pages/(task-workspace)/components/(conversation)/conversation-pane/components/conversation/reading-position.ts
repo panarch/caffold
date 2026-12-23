@@ -17,10 +17,13 @@ interface ReadingSurface {
   list: HTMLElement;
 }
 
-interface Transcript {
+interface ReadingHost {
   surface(): ReadingSurface | null;
-  groupHolding(eventId: string): HTMLElement | null;
+  replacement(key: string, eventId?: string): string | null;
   markdownLoading(): boolean;
+  resized(records: ResizeObserverEntry[]): void;
+  refresh(): void;
+  estimatedAnchor(y: number): ReadingPlace["anchor"];
 }
 
 interface DisclosureAnchor {
@@ -35,6 +38,8 @@ interface DisclosureAnchor {
 interface ReadingView extends ReadingSurface {
   taskId: string;
   observer: ResizeObserver | null;
+  observed: Set<Element>;
+  refresh: number | null;
   disclosure: DisclosureAnchor | null;
   placedTop: number | null;
 }
@@ -56,20 +61,24 @@ type ReadingEvent =
 
 /** Keeps a Task's visible event, or its bottom, through changes to the transcript. */
 export class ConversationReadingPosition {
+  private revision = 0;
   private readonly places = new Map<string, ReadingPlace>();
   private state: ReadingState = { phase: "inactive", view: null };
 
-  constructor(private readonly transcript: Transcript) {}
+  constructor(private readonly host: ReadingHost) {}
 
   hasPlace(taskId: string) {
     return this.places.has(taskId);
   }
 
   // Keep the visible event when reading back. At the end, CSS follows growth.
-  redraw(
+  async redraw(
     taskId: string | null,
     kind: ConversationUpdateKind,
-    draw: (followingLive: boolean) => void,
+    draw: (
+      followingLive: boolean,
+      place: ReadingPlace | null,
+    ) => undefined | Promise<unknown>,
   ) {
     const oldView = this.state.view;
     const sameTask = oldView?.taskId === taskId;
@@ -78,10 +87,15 @@ export class ConversationReadingPosition {
     const previous =
       onScreen ?? (taskId ? this.places.get(taskId) : null) ?? null;
 
-    draw(kind === "live" && onScreen?.atBottom === true);
-    if (!taskId) return;
+    const revision = ++this.revision;
+    const update = draw(
+      kind === "live" && onScreen?.atBottom === true,
+      kind === "bottom" ? null : previous,
+    );
+    if (update) await update;
+    if (!taskId || revision !== this.revision) return;
 
-    const surface = this.transcript.surface();
+    const surface = this.host.surface();
     if (!surface) {
       this.suspend();
       return;
@@ -92,12 +106,20 @@ export class ConversationReadingPosition {
     }
     const view = this.state.view;
     if (!view) return;
+    if (view.observer) {
+      const rows = new Set(Array.from(view.list.children));
+      for (const row of view.observed)
+        if (!rows.has(row)) view.observer.unobserve(row);
+      for (const row of rows)
+        if (!view.observed.has(row)) view.observer.observe(row);
+      view.observed = rows;
+    }
 
     if (
       previous &&
       !previous.atBottom &&
       kind !== "bottom" &&
-      this.transcript.markdownLoading()
+      this.host.markdownLoading()
     ) {
       this.transition({ type: "hold-markdown", place: previous });
     } else {
@@ -110,6 +132,7 @@ export class ConversationReadingPosition {
   }
 
   suspend() {
+    this.revision++;
     this.transition({ type: "leave" });
   }
 
@@ -152,7 +175,7 @@ export class ConversationReadingPosition {
     this.viewportResized();
     if (
       this.state.phase === "awaiting-markdown" &&
-      !this.transcript.markdownLoading()
+      !this.host.markdownLoading()
     ) {
       this.transition({ type: "settle" });
       this.remember();
@@ -190,15 +213,28 @@ export class ConversationReadingPosition {
           ...event.surface,
           taskId: event.taskId,
           observer: null,
+          observed: new Set(),
+          refresh: null,
           disclosure: null,
           placedTop: null,
         };
         this.state = { phase: "reading", view };
         if (typeof ResizeObserver !== "undefined") {
-          view.observer = new ResizeObserver(() => {
-            if (this.state.view === view) this.viewportResized();
+          view.observer = new ResizeObserver((records) => {
+            if (this.state.view !== view || !view.scroller.clientHeight) return;
+            this.viewportResized();
+            this.host.resized(records);
+            // A new range changes the observed column. Commit it outside
+            // resize delivery and use the latest viewport, even after a jump.
+            if (view.refresh === null) {
+              view.refresh = window.requestAnimationFrame(() => {
+                view.refresh = null;
+                if (this.state.view === view) this.host.refresh();
+              });
+            }
           });
           view.observer.observe(view.column);
+          view.observer.observe(view.scroller);
         }
         return;
       }
@@ -221,6 +257,8 @@ export class ConversationReadingPosition {
         this.remember();
         this.state = { phase: "inactive", view: null };
         state.view.observer?.disconnect();
+        if (state.view.refresh !== null)
+          window.cancelAnimationFrame(state.view.refresh);
         clearDisclosure(state.view);
     }
   }
@@ -231,7 +269,7 @@ export class ConversationReadingPosition {
     const place =
       this.state.phase === "awaiting-markdown"
         ? this.state.place
-        : capture(view);
+        : capture(view, this.places.get(view.taskId)?.anchor, this.host);
     if (place) {
       const previous = this.places.get(view.taskId)?.anchor;
       // The browser can round a scroll we placed. Keep the requested offset
@@ -266,16 +304,24 @@ export class ConversationReadingPosition {
   private restoreAnchor(view: ReadingView, place: ReadingPlace | undefined) {
     const anchor = place?.anchor;
     if (!anchor) return false;
-    // A formerly separate event may now stand inside a folded run group.
+    const rows = eventRows(view.list);
+    const same = rows.find(
+      (row) =>
+        (row.dataset.conversationEntryKey ?? row.dataset.eventId) ===
+        anchor.key,
+    );
+    const replacement = same
+      ? null
+      : this.host.replacement(anchor.key, anchor.eventId);
     const row =
-      eventRows(view.list).find(
-        (entry) =>
-          (entry.dataset.conversationEntryKey ?? entry.dataset.eventId) ===
-          anchor.key,
-      ) ??
-      (anchor.eventId ? this.transcript.groupHolding(anchor.eventId) : null);
+      same ??
+      rows.find((row) => row.dataset.conversationEntryKey === replacement);
     if (!row) return false;
-    align(view, row.getBoundingClientRect().top, anchor.offset);
+    align(
+      view,
+      row.getBoundingClientRect().top,
+      same ? anchor.offset : Math.max(0, anchor.offset),
+    );
     return true;
   }
 
@@ -293,21 +339,40 @@ export class ConversationReadingPosition {
   }
 }
 
-function capture(view: ReadingView): ReadingPlace | null {
+function capture(
+  view: ReadingView,
+  previous: ReadingPlace["anchor"] | undefined,
+  host: ReadingHost,
+): ReadingPlace | null {
   const { scroller } = view;
   if (!scroller.clientHeight) return null;
   const top = scroller.scrollTop;
   if (top >= -1) return { top, atBottom: true, anchor: null };
   const viewport = scroller.getBoundingClientRect();
   const rows = eventRows(view.list);
+  // Newly prepended material may now be visible just above the old anchor.
+  // Retain the original row through subsequent layout of the new material.
+  if (previous && view.placedTop === top) {
+    const retained = rows.find(
+      (row) => row.dataset.conversationEntryKey === previous.key,
+    );
+    if (
+      retained &&
+      Math.abs(
+        retained.getBoundingClientRect().top - viewport.top - previous.offset,
+      ) < 1
+    )
+      return { top, atBottom: false, anchor: previous };
+  }
   const row =
     rows.find((entry) => {
       const { top } = entry.getBoundingClientRect();
       return top >= viewport.top + 1 && top < viewport.bottom - 1;
     }) ??
-    rows.find(
-      (entry) => entry.getBoundingClientRect().bottom > viewport.top + 1,
-    );
+    rows.find((entry) => {
+      const rect = entry.getBoundingClientRect();
+      return rect.bottom > viewport.top + 1 && rect.top < viewport.bottom;
+    });
   const key = row?.dataset.conversationEntryKey ?? row?.dataset.eventId;
   return {
     top,
@@ -319,7 +384,10 @@ function capture(view: ReadingView): ReadingPlace | null {
             eventId: row.dataset.eventId,
             offset: row.getBoundingClientRect().top - viewport.top,
           }
-        : null,
+        : // A large scrollbar jump can land entirely inside reserved space.
+          host.estimatedAnchor(
+            viewport.top - view.list.getBoundingClientRect().top,
+          ),
   };
 }
 

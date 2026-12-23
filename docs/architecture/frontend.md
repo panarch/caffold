@@ -139,9 +139,9 @@ including when they connect, render on Lit's update.
 Icons come from lucide, which loads after the first render. `CaffoldElement`
 starts that load when it connects and renders again when the icons arrive, so
 a component that draws an icon does nothing of its own to wait for it.
-The Task conversation renders the components its entries mount at once in the
-same way, because Task Detail reads the whole transcript right after it
-changes.
+Conversation accepts a snapshot immediately. It measures the committed rows
+after Lit updates, including the runs inside open Work Details. Only the most
+recent update of the visible Task can restore its reading position.
 Event listeners bound in a template come and go with their nodes.
 A custom event that carries a detail is declared once: its detail type and its
 entry in the DOM event map (`WindowEventMap` for one sent on `window`) live in
@@ -1009,7 +1009,7 @@ action per request that can be chosen, Message Attachments declares one
 Preview per picture it can open, and Code Block declares Format JSON, Wrap,
 Copy, and Preview. Thinking
 includes its Markdown links while its summary is open. Conversation merges the
-scopes of its retained rows, including Thinking, Assistant Message, User
+scopes of its mounted rows, including Thinking, Assistant Message, User
 Message, Message Attachments, Run Group, Tool Call, and Work Details. Reusable
 controls such as the segmented
 control, file tree, pagination, file navigator, and file viewer expose public
@@ -1731,22 +1731,47 @@ result back to the input that submitted it. Task Detail owns the prompt request.
 When the active follow-up Composer requests another agent, the pane opens its
 Handoff dialog for that Task. The dialog hands the created Task and its
 preparation prompt to the Tasks page only while the source is still visible.
-Conversation places
-the transcript entries and remembers each Task's Thinking disclosure choices
-by entry. Its private `conversation/reading-position`
-module remembers each Task's visible event and its offset, or follows the
-bottom. While Markdown finishes rendering it can hold that event through
-successive changes in height. Scrolling to another message replaces that
-anchor. Only the visible transcript observes its column
-or holds a disclosure summary in place. Leaving it releases both, including
-when another Task reuses the same scroll element. The dock mounts the
-selected Task's own Composer, places the workspace or archiving notice above
-the input, and keeps the same input and attachments when the person returns
-to that Task. An inactive Composer is retained while it has a draft,
-attachment, or error to restore, or its Task has a pending prompt request or
-a message with an unknown delivery outcome. The dock also keeps the six most
-recently used clean inactive Composers. Moving from Tasks to Settings ends
-editing and transport work with the mounted Composer and its draft in place.
+
+Task and Bot conversations use the same projection and transcript. The
+projection indexes event identities in the current ordered array. A patch
+can replace one record or append to the end. An earlier insertion or a local
+prompt confirmation goes through the ordering rules. Snapshots keep equal
+records by reference while advancing the applicable revision. Loading,
+replacing and deleting history remain decisions of the projection and
+history owners.
+
+Conversation passes the ordered events to `ConversationTimeline` in
+`conversation/timeline.ts`. It reads the Task's active turn and the pending
+approvals in those events to decide which rows to show. It reuses a turn's
+rows while its events, active state, pending approvals, file root, language
+and time zone agree. It places those rows in event order so an answer can
+appear after a different turn's prompt.
+
+Inside the timeline, `turn-rows.ts` decides which parts of one turn to fold
+into Work Details or an acknowledgment. Both standalone events and events
+within a turn use `event-rows.ts`. The timeline and the components that draw
+its rows share the row types in `conversation/entries.ts`. Work Details
+uses the same user message presentation as the transcript.
+
+Conversation remembers each Task's Thinking disclosure choices by entry.
+Its private `conversation/reading-position.ts` module remembers each Task's
+visible event and its offset, or follows the bottom. While Markdown renders,
+it can hold that event through successive changes in height. Scrolling to
+another message replaces that anchor. When the row disappears, an enclosing
+run, Work Details or acknowledgment takes its place. For a deletion the
+next surviving row takes priority over the previous one. Only the visible
+transcript observes its scrollport, column and rows or holds a disclosure
+summary in place. Leaving it releases those observers and scheduled frames,
+including when another Task reuses the same scroll element.
+
+The dock mounts the selected Task's own Composer, places the workspace or
+archiving notice above the input, and keeps the same input and attachments
+when the person returns to that Task. An inactive Composer is retained while
+it has a draft, attachment, or error to restore, or its Task has a pending
+prompt request or a message with an unknown delivery outcome. The dock
+also keeps the six most recently used clean inactive Composers. Moving
+from Tasks to Settings ends editing and transport work with the mounted
+Composer and its draft in place.
 
 The dock hands a follow-up Composer the commands its Task's agent lists (see
 [Agent Runtimes](agent-runtimes.md#runtime-comparison)); New Task has none. The
@@ -1821,13 +1846,29 @@ and the turn options measure the room their owner gives them, the
 `turn-options` container, to show only the approval-mode shield where the row
 has 20rem or less, in a Composer and in the dialogs that offer them alike.
 
-Conversation's scrollport has its origin at the bottom. Its single content
-column keeps the entries in chronological DOM order and starts at the top
-when the conversation is short. At the end the browser follows live entries,
-Markdown, and images as they change height. An update to an earlier answer
-leaves the latest visible text in place. New rows appended to the visible end
-appear over 180 ms when the reader allows motion. Streaming Markdown fades
-only the text it adds.
+Conversation's native scrollport has its origin at the bottom. Its single
+content column keeps mounted entries in chronological order and starts at
+the top when the conversation is short. Up to 32 rows stay mounted together.
+For longer lists, `ConversationWindow` in `conversation/window.ts` uses
+cumulative heights and binary search to find about four screens of rows.
+The window advances by one screen at a time from the bottom origin.
+Conversation draws the rows and reserves space for the ones it skips.
+Estimates give way to measured heights, including the reduced gap between
+folded acknowledgments.
+Pending approvals, focused controls, selected content and dialog openers can
+keep rows and their immediate neighbors mounted outside this window.
+The history controls and working row remain outside the window.
+
+Scrolling through loaded history reuses the retained data. The cursor still
+governs requests for earlier pages. Browser search, selection and assistive
+technology can only traverse mounted content. Closed Work Details and run
+groups first draw their bodies when opened and retain them while the row
+stays mounted.
+
+At the end the browser follows live entries, Markdown, and images as they
+change height. An update to an earlier answer leaves the latest visible
+text in place. New rows appended to the visible end appear over 180 ms when
+the reader allows motion. Streaming Markdown fades only the text it adds.
 
 The working row reserves its one or two lines at the end, including while
 idle or reconnecting. Its text and clock are active only while the Task shows
@@ -3446,6 +3487,11 @@ frontend/
 |       |   |-- conversation-pane/history.ts
 |       |   `-- conversation-pane/components/
 |       |       |-- conversation.ts
+|       |       |-- conversation/entries.ts
+|       |       |-- conversation/timeline.ts
+|       |       |-- conversation/timeline/turn-rows.ts
+|       |       |-- conversation/timeline/event-rows.ts
+|       |       |-- conversation/window.ts
 |       |       |-- conversation/reading-position.ts
 |       |       |-- conversation/components/
 |       |       |   |-- thinking.ts

@@ -156,3 +156,33 @@ test("ordinary reconnect keeps older pages while a new backend replaces display 
   events = model.snapshot(events, { ...snapshot([item("native", 3)], 1, from(3)), eventEpoch: "backend-two" });
   assert.deepEqual(events.map(({id}) => id), ["native"]);
 });
+
+test("one edit in a fresh page and one delta share the same unchanged records", () => {
+  const model = new ConversationProjection();
+  const page = Array.from({ length: 100 }, (_, i) => item(String(i), i));
+  const before = model.snapshot([], snapshot(page, 3, from(0)));
+  const update = structuredClone(page);
+  update[97].payload.text = "changed";
+  const after = model.snapshot(before, snapshot(update, 5, from(0)));
+  assert.deepEqual(after.filter((event, i) => event !== before[i]), [update[97]]);
+  assert.equal(model.delta(after, item("1", 1, "stale"), 4), null);
+  const next = model.delta(after, item("97", 10, "again"), 6);
+  assert.equal(next[97].payload.text, "again");
+  assert.equal(next[97].position.anchorMs, 97);
+  assert.equal(next[98], after[98]);
+  assert.equal(after[97].payload.text, "changed");
+  assert.equal(model.delta(next, item("97", 97, "again"), 7), next);
+  assert.equal(model.delta(next, item("97", 97, "stale"), 6), null);
+});
+
+test("a local overlay and a page reorder invalidate stream indices", () => {
+  const model = new ConversationProjection();
+  let events = model.delta([], item("a", 3), 1);
+  events = model.delta(events, item("b", 4), 2);
+  events = model.delta(events, item("c", 2), 3);
+  events = model.delta([item("local", 1), ...events], item("a", 3, "updated"), 4);
+  assert.deepEqual(events.map(e => e.payload.text), ["local", "c", "updated", "b"]);
+  events = model.snapshot(events, snapshot([item("b", 2), item("a", 5)], 5, from(2)));
+  events = model.delta(events, item("a", 5, "moved"), 6);
+  assert.deepEqual(events.map(e => e.payload.text), ["local", "b", "moved"]);
+});

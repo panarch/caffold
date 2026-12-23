@@ -480,6 +480,7 @@ test("keeps events seen before a bounded snapshot's extent when that snapshot ar
   });
 
   await expect(tasksPage).toContainText("Step five done");
+  await tasksPage.locator("caffold-work-details > details > summary").click();
   await expect(tasksPage).toContainText("Step three done, final");
   for (const text of ["Start the long turn", "Step one done", "Step two done", "Step four done"]) {
     await expect(tasksPage).toContainText(text);
@@ -525,6 +526,7 @@ test("drops a retained event that a snapshot omits inside its extent", { tag: "@
   });
 
   await expect(tasksPage).toContainText("Newest step");
+  await tasksPage.locator("caffold-work-details > details > summary").click();
   await expect(tasksPage).not.toContainText("Withdrawn step");
   await expect(tasksPage).toContainText("Kept step");
 });
@@ -693,10 +695,7 @@ test("loads older collapsed work without a scrollbar and waits for each requeste
     await expect(loadOlder).toBeEnabled();
     await expect(loading).toHaveCount(0);
     expect(await historyLayout()).toEqual(readyLayout);
-    // The turn's commands ran one after another, so they are rows of one group.
-    await expect(
-      conversation.locator(".task-work-details-run-group .task-run-group-item"),
-    ).toHaveCount(99);
+    await expect(work.locator("caffold-run-group")).toHaveCount(0);
     await expectNoOverflow();
     expect(cursors).toEqual(["older-1"]);
 
@@ -708,6 +707,14 @@ test("loads older collapsed work without a scrollbar and waits for each requeste
     await expect(history).toBeHidden();
     expect(await history.evaluate((element, original) => element === original, historyHost)).toBe(true);
     expect(cursors).toEqual(["older-1", "older-2"]);
+    await work.locator("summary").first().click();
+    const run = work.locator("caffold-run-group");
+    await expect(run.locator(".task-run-group-item")).toHaveCount(0);
+    await run.locator("summary").click();
+    await expect(
+      conversation.locator(".task-work-details-run-group .task-run-group-item"),
+    ).toHaveCount(99);
+    await work.locator("summary").first().click();
   } finally {
     releaseOlder();
   }

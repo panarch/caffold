@@ -100,6 +100,10 @@ export class CaffoldThinking extends CaffoldElement {
     return this.summary.value?.getBoundingClientRect().top ?? null;
   }
 
+  get markdownLoading() {
+    return this.markdown.value?.renderState === "loading";
+  }
+
   actionHintScope({ clipRoots = [], ...pull }: ActionHintPull = {}) {
     const scope = { ...pull, clipRoots: [this, ...clipRoots] };
     return mergeActionHintScopes(

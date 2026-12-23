@@ -351,17 +351,33 @@ export function shortId(id: unknown) {
   return `${id ?? ""}`.slice(0, 8);
 }
 
+// A change of display language or system time zone invalidates formatted rows.
+let zone: string | undefined;
+const dateFormat = forDisplayLocale((language) => {
+  let formatter: Intl.DateTimeFormat;
+  let formattedZone: string | undefined;
+  return (date: Date) => {
+    if (!formatter || zone !== formattedZone) {
+      formatter = new Intl.DateTimeFormat(language, {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      formattedZone = zone;
+    }
+    return formatter.format(date);
+  };
+});
+
+export function displayTimeZone() {
+  zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return zone;
+}
+
 export function formatDate(ms: unknown) {
   const date = new Date(Number(ms));
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-  return date.toLocaleString(displayLocale(), {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return Number.isNaN(date.getTime()) ? "" : dateFormat()(date);
 }
 
 /// The time the backend has direct evidence for, as distinct from the event's

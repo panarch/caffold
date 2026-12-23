@@ -1002,13 +1002,13 @@ test("keeps a folded agent message inside the element already rendering it", { t
   const tasksPage = page.locator("caffold-tasks-page");
   const foldedMarkdown =
     '.task-work-details-item[data-event-type="assistant_message"] caffold-markdown';
+  await expect(tasksPage.locator(foldedMarkdown)).toHaveCount(0);
+  await tasksPage.locator("caffold-work-details > details > summary").click();
   await expect(tasksPage.locator(foldedMarkdown)).toHaveCount(1);
   await expect
     .poll(() => page.evaluate(() => Boolean(window.__taskDetailSource)))
     .toBe(true);
-  await page.evaluate((selector) => {
-    window.__foldedCommentaryMarkdown = document.querySelector(selector);
-  }, foldedMarkdown);
+  const original = await tasksPage.locator(foldedMarkdown).elementHandle();
 
   await page.evaluate((event) => {
     window.__taskDetailSource.emit("task-event", {
@@ -1028,10 +1028,8 @@ test("keeps a folded agent message inside the element already rendering it", { t
     tasksPage.locator('.task-work-details-item[data-event-type="plan"]'),
   ).toContainText("Inspect the planner and its tests");
   expect(
-    await page.evaluate(
-      (selector) =>
-        document.querySelector(selector) === window.__foldedCommentaryMarkdown,
-      foldedMarkdown,
+    await tasksPage.locator(foldedMarkdown).evaluate(
+      (element, original) => element === original, original,
     ),
   ).toBe(true);
 });

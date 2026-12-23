@@ -13,6 +13,8 @@ const conversationOwners = new Set([
   // A command's arguments sit over the prompt in its size.
   "pages/(task-workspace)/components/(conversation)/composer/components/command-hint.css",
   "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation.css",
+  // Changing the conversation font invalidates the retained row heights.
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation.ts",
   "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/approval.css",
   "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/assistant-message.css",
   "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/markdown.css",

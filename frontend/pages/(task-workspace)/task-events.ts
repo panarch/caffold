@@ -17,7 +17,7 @@ export type ConversationGroup =
   | { kind: "turn"; turnId: string; events: TaskEvent[] }
   | { kind: "event"; event: TaskEvent };
 
-type TurnGroup = Extract<ConversationGroup, { kind: "turn" }>;
+export type TurnGroup = Extract<ConversationGroup, { kind: "turn" }>;
 
 export type AssistantMessagePhase = "final" | "progress";
 
@@ -202,7 +202,7 @@ export function canAcceptTurnContinuation(
   return !events.some((event) => isTerminalTurnEvent(event));
 }
 
-export function isTurnStatusEvent(event: TaskEvent) {
+function isTurnStatusEvent(event: TaskEvent) {
   return [
     "turn_started",
     "turn_completed",
@@ -400,7 +400,7 @@ export function confirmedPromptEvent(
   );
 }
 
-function applyProjectionDeltaRecord(
+export function applyProjectionDeltaRecord(
   existing: TaskEvent | undefined,
   incoming: TaskEvent,
 ) {
