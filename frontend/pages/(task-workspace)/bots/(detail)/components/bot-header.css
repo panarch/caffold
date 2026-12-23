@@ -133,9 +133,13 @@ caffold-conversation-status-chip {
   grid-template-columns: max-content minmax(0, max-content) max-content;
   justify-content: start;
   align-items: start;
-  align-content: center;
   column-gap: var(--interface-space-3);
   min-width: 0;
+}
+
+/* Room for Copy's touch target; a line without Copy is as tall as its text. */
+.identity:has(> caffold-copy-value) {
+  align-content: center;
   min-height: var(--interface-compact-control-size);
 }
 
