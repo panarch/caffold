@@ -419,6 +419,7 @@ mod tests {
         assert_eq!(
             *call,
             TaskManagementCall::CreateBot {
+                workspace_id: None,
                 title_source: String::new(),
                 provider: None,
                 selection: Default::default(),
@@ -486,8 +487,7 @@ mod tests {
 
     #[test]
     fn a_task_can_ask_for_a_named_board_read_but_not_for_other_board_tools() {
-        let read =
-            json!({"params":{"name":"get_issues","arguments":{"botId":"B","issueIds":["I"]}}});
+        let read = json!({"params":{"name":"get_issues","arguments":{"workspaceId":"B","issueIds":["I"]}}});
         let ask = tool_ask_for(ConversationRole::Task, &read, "a", &json!(1)).unwrap();
         let AskedTool::ManageTask(call) = ask.asked else {
             panic!("expected a board read");
@@ -495,7 +495,7 @@ mod tests {
         assert_eq!(
             *call,
             TaskManagementCall::Board(BoardCall::Issues {
-                bot_id: Some("B".into()),
+                workspace_id: Some("B".into()),
                 issue_ids: vec!["I".into()],
             })
         );

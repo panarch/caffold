@@ -237,12 +237,14 @@ impl CopilotClient {
         let slot = self.slot(task).await?;
         let mut slot = slot.lock().await;
         let mut binding = self.binding(task)?;
+        // A fresh adapter must start in the destination. The old directory may
+        // have been moved offline. A live adapter still needs the Move request.
+        binding.cwd = cwd.into();
         let connection = self.open_locked(&mut slot, &mut binding).await?;
         connection
             .request(Operation::Move { cwd: cwd.into() })
             .await?;
 
-        binding.cwd = cwd.into();
         binding.destination = None;
         self.inner.bindings.write(&binding)?;
 

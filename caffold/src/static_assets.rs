@@ -1141,12 +1141,10 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.locale.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/components/active-task-list/components/section/unseen-complete.locale.js" => {
-            Some(js(include_str!(concat!(
-                env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/components/active-task-list/components/section/unseen-complete.locale.js"
-            ))))
-        }
+        "pages/(task-workspace)/unseen-complete.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/unseen-complete.locale.js"
+        )))),
         "pages/(task-workspace)/tasks/components/archived-delete-dialog.locale.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -2440,6 +2438,12 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/bots/components/navigator.js"
         )))),
+        "pages/(task-workspace)/bots/components/navigator/reorder.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/navigator/reorder.js"
+            ))))
+        }
         "pages/(task-workspace)/bots/components/navigator.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -2922,6 +2926,14 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/(detail)/(section)/components/summary.js"
             ))))
         }
+        "pages/(task-workspace)/list-fold.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/list-fold.js"
+        )))),
+        "pages/(task-workspace)/list-reorder.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/list-reorder.js"
+        )))),
         "pages/(task-workspace)/runtime-state.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/runtime-state.js"
@@ -4040,18 +4052,16 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/components/active-task-list/components/section/component-styles/unseen-complete.css.js" => {
+        "pages/(task-workspace)/component-styles/unseen-complete.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/components/active-task-list/components/section/component-styles/unseen-complete.css.js"
+                "/frontend/pages/(task-workspace)/component-styles/unseen-complete.css.js"
             ))))
         }
-        "pages/(task-workspace)/tasks/components/active-task-list/components/section/unseen-complete.js" => {
-            Some(js(include_str!(concat!(
-                env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/components/active-task-list/components/section/unseen-complete.js"
-            ))))
-        }
+        "pages/(task-workspace)/unseen-complete.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/unseen-complete.js"
+        )))),
         "pages/(task-workspace)/tasks/components/archived-task-list.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -4786,7 +4796,7 @@ mod tests {
             "pages/(task-workspace)/component-styles/file-list-heading.css.js",
             "pages/(task-workspace)/component-styles/file-header.css.js",
             "component-styles/action-icon.css.js",
-            "pages/(task-workspace)/tasks/components/active-task-list/components/section/component-styles/unseen-complete.css.js",
+            "pages/(task-workspace)/component-styles/unseen-complete.css.js",
         ] {
             let asset = get(path).expect("shared style asset");
             assert_eq!(asset.content_type, "text/javascript; charset=utf-8");
@@ -5645,6 +5655,18 @@ mod tests {
                 b"moveBefore".as_slice(),
             ),
             (
+                "pages/(task-workspace)/list-fold.js",
+                b"foldedGroups".as_slice(),
+            ),
+            (
+                "pages/(task-workspace)/list-reorder.js",
+                b"ListReorder".as_slice(),
+            ),
+            (
+                "pages/(task-workspace)/bots/components/navigator/reorder.js",
+                b"BotListReorder".as_slice(),
+            ),
+            (
                 "pages/(task-workspace)/tasks/components/active-task-list/reorder.js",
                 b"TaskListReorder".as_slice(),
             ),
@@ -5653,7 +5675,7 @@ mod tests {
                 b"caffold-active-task-row".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/components/active-task-list/components/section/unseen-complete.js",
+                "pages/(task-workspace)/unseen-complete.js",
                 b"task-unseen-complete".as_slice(),
             ),
             (
@@ -6077,8 +6099,8 @@ mod tests {
             "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section.js",
             "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.css",
             "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.js",
-            "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/component-styles/unseen-complete.css",
-            "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/unseen-complete.js",
+            "/assets/pages/(task-workspace)/component-styles/unseen-complete.css",
+            "/assets/pages/(task-workspace)/unseen-complete.js",
             "/assets/pages/(task-workspace)/tasks/components/archived-task-list.css",
             "/assets/pages/(task-workspace)/tasks/components/archived-task-list.js",
             "/assets/pages/(task-workspace)/components/(conversation)/conversation-status-chip.css",

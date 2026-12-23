@@ -201,6 +201,7 @@ struct CreateTaskRequest {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TaskPromptRequest {
+    workspace_id: Option<String>,
     prompt: String,
     #[serde(default)]
     setup_only: bool,

@@ -49,12 +49,15 @@ canonical query route; Task URLs use path routes:
 /bots/new
 /bots/:botId
 /bots/:botId/browser?request=<request-id>
-/bots/:botId/board
-/bots/:botId/board?issue=<issue-id>
-/bots/:botId/board?list=<list-id>
-/bots/:botId/board?box=<box-id>
-/bots/:botId/files
-/bots/:botId/files?file=...&view=source
+/workspaces/:workspaceId/new
+/workspaces/:workspaceId/board
+/workspaces/:workspaceId/board?issue=<issue-id>
+/workspaces/:workspaceId/board?bot=<bot-id>&issue=<issue-id>
+/workspaces/:workspaceId/board?list=<list-id>
+/workspaces/:workspaceId/board?box=<box-id>
+/workspaces/:workspaceId/files
+/workspaces/:workspaceId/files?file=...&view=source
+/workspaces/:workspaceId/files?bot=<bot-id>&file=...
 /notes
 /notes/:noteId
 /settings
@@ -82,6 +85,19 @@ A Task address that names a Bot's internal conversation shows **Task not
 found** in Tasks. The address stays in place. The navigator remains available
 on wide screens, and compact Back leads to the Tasks list.
 
+The Bots menu opens `/bots/new` with a workspace picker. The add button beside
+a workspace opens `/workspaces/:workspaceId/new` with that workspace fixed.
+Folding the group leaves the address alone. The workspace header switches
+between New Bot, Board and Files without selecting a Bot.
+
+Board and Files belong to the workspace in the path. The optional `bot`
+query selects a conversation for the floating card and Back. Opening a saved
+link with a Bot that no longer belongs there drops that query and keeps the
+workspace and target. If the open Bot moves while the page is live, the
+page follows it to the destination workspace and clears the selected board
+item or file. Addresses under `/bots/:botId/board` and `/bots/:botId/files`
+have no redirect.
+
 A Board address names the issue independently of its cell. Each visit or
 activation of the link finds the open card once at its current position or
 opens the closed issue. For a list member the board centers a fully exposed
@@ -91,7 +107,7 @@ boxes and empty lists. With no visible contents it reveals the box in the
 popover. The first nonempty target wins in
 the order `issue`, `list`, `box`. Scrolling and zooming leave the address unchanged.
 
-Bot Files uses paths relative to the Bot's `files/` directory. Opening a
+Files uses paths relative to the workspace's `files/` directory. Opening a
 `file` reveals its row in the tree. Expanding or collapsing folders leaves
 the URL and history unchanged. Switching between the default preview and
 `view=source` replaces the current history entry.
@@ -292,8 +308,11 @@ not patch or reactivate a stale destination.
 - Issue detail -> Issues list;
 - PR file -> PR Files; PR Files -> PR detail; PR detail -> PR list;
 - Browser view -> the same Task or Bot's Conversation;
-- Bot Board -> Bot Conversation -> Bots list,
-- Bot file -> Files tree -> Bot Conversation -> Bots list;
+- New Bot from the menu or from a workspace -> Bots list
+- workspace file -> Files tree;
+- Board or Files tree -> Bot Conversation -> Bots list with a Bot, or
+  directly to the Bots list without one;
+- missing workspace -> Bots list, even when the address includes a file;
 - Other Task child root or Conversation -> Tasks home;
 - Section child root or fixed-context New Task -> Tasks home;
 - New Task -> Tasks home;
@@ -419,8 +438,9 @@ URL also occurs in Notes. Entries from earlier versions use the tab of their URL
 ## Server fallback and tests
 
 The Rust server serves the application shell for `/`, `/notes*`, `/settings*`,
-`/bots*`, and known `/tasks*` frontend routes. API and asset paths retain their own
-errors. Unknown frontend paths return the general unknown-route response.
+`/bots*`, `/workspaces/*` and known `/tasks*` frontend routes. API and asset
+paths retain their own errors. Unknown frontend paths return the general
+unknown-route response.
 
 Route changes require pure route-helper coverage plus browser coverage for
 direct entry, reload, internal navigation, deterministic Back, browser

@@ -706,11 +706,11 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   }
 
   actionHintEditingEscapeTarget(editable: Element | null) {
-    // Escape in a terminal belongs to the program running there, and Escape
-    // in New Task's directory path returns to its folder list.
+    // The terminal and the directory and workspace editors handle Escape locally.
     if (
       this.tasksPage.ownsTerminalInput(editable) ||
-      this.tasksPage.ownsEditingEscape(editable)
+      this.tasksPage.ownsEditingEscape(editable) ||
+      this.botsPage.ownsEditingEscape(editable)
     ) {
       return null;
     }
@@ -870,9 +870,13 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   override render() {
     const toggle = this.sidePaneToggleState;
     const mode = this.mode;
-    const backLabel = this.backToLog
-      ? translate(copy.backLog)
-      : translate(copy.backTasks);
+    const backLabel = translate(
+      mode === "bots"
+        ? copy.back
+        : this.backToLog
+          ? copy.backLog
+          : copy.backTasks,
+    );
     return html`
       <div
         ${drawn(this.parts.of("route-controls"))}
@@ -1042,11 +1046,11 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     `;
   }
 
-  // A missing or archived Task shows a single notice, even at a file URL.
-  // Its Back button leads to the list, as it does for a conversation.
+  // A missing workspace or unavailable Task has no file tree to return to.
+  // Keep the parent of the tree as the destination of Back.
   private get routeForControls() {
     if (this.mode === "bots" && this.route.files && !this.botsPage.filesOpen)
-      return { kind: "bots" as const, botId: this.route.botId };
+      return { ...this.route, path: "", view: "" };
     return this.mode === "tasks" &&
       this.presentation.taskDetailView === "absence"
       ? { kind: "tasks" as const, taskId: this.route.taskId }
@@ -1074,7 +1078,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     }
   }
 
-  private botListChange(event: CustomEvent<import("#app/api.js").ActiveBot[]>) {
+  private botListChange(event: CustomEvent<import("#app/api.js").Workspace[]>) {
     this.botsPage.listChanged(event.detail);
   }
 
@@ -1338,7 +1342,10 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     this.showBack =
       target === "new" ||
       Boolean(
-        (taskRoute?.taskId || taskRoute?.botId || taskRoute?.sectionId) &&
+        (taskRoute?.taskId ||
+          taskRoute?.botId ||
+          taskRoute?.workspaceId ||
+          taskRoute?.sectionId) &&
           (domain
             ? target === "list" || this.backToLog
             : target !== "review-file"),
@@ -1351,7 +1358,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     this.presentation = {
       tasksView:
         this.mode === "bots"
-          ? this.route?.botId
+          ? this.route?.botId || this.route?.workspaceId
             ? "detail"
             : this.route?.new
               ? "new"

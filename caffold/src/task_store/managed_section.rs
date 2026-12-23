@@ -380,7 +380,7 @@ where
     }
 }
 
-fn sparse_position_between(previous: Option<i64>, next: Option<i64>) -> Option<i64> {
+pub(super) fn sparse_position_between(previous: Option<i64>, next: Option<i64>) -> Option<i64> {
     match (previous, next) {
         (None, None) => Some(0),
         (None, Some(next)) => next.checked_sub(POSITION_STEP),

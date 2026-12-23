@@ -128,8 +128,7 @@ mod tests {
         let membership = db.execute("SELECT issue_id AS node_id, box_id FROM bot_issues WHERE box_id IS NOT NULL ORDER BY issue_id").unwrap();
         drop(db);
 
-        migrate_to_latest(&path).unwrap();
-        migrate_to_latest(&path).unwrap();
+        migrate(&path).unwrap();
         let mut db = Glue::new(RedbStorage::new(&path).unwrap());
         assert_eq!(detect_schema(&mut db).unwrap(), DetectedSchemaVersion::V30);
         assert_eq!(db.execute(preserved).unwrap(), before);
@@ -196,7 +195,7 @@ mod tests {
             .unwrap();
         drop(db);
 
-        migrate_to_latest(&path).unwrap();
+        migrate(&path).unwrap();
 
         let mut db = Glue::new(RedbStorage::new(&path).unwrap());
         assert_eq!(detect_schema(&mut db).unwrap(), DetectedSchemaVersion::V30);

@@ -2,7 +2,7 @@
 use super::store::task_store_update_composer_settings;
 
 use super::store::task_store_record_prompt;
-use super::uploads::uploaded_file;
+use super::uploads::{check_workspace, uploaded_file};
 use super::{
     CancelledPromptResponse, CreateTaskRequest, CreatedTaskResponse, MAX_TASK_IMAGES,
     TaskApprovalRequest, TaskInterruptResponse, TaskPromptRequest, TaskPromptResponse, TasksQuery,
@@ -102,6 +102,11 @@ async fn task_prompt_owned(
     let observed_ms = now_ms();
     let runtime = &state.task_runtime;
     let recipient = runtime.reserve_prompt(&task_id).await?;
+    check_workspace(
+        request.workspace_id.as_deref(),
+        recipient.cwd.as_deref().map(Path::new),
+    )?;
+
     let prompt = normalize_task_input(&request.prompt, request.image_paths.len())?;
     let _ = request.active_turn_id;
     let agent = runtime.prepare_prompt_agent(&recipient.managed).await?;
@@ -990,6 +995,7 @@ mod tests {
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
+                workspace_id: None,
                 setup_only: false,
                 prompt: "Use the selected approval mode".to_string(),
                 image_paths: Vec::new(),
@@ -1170,6 +1176,7 @@ mod tests {
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
+                workspace_id: None,
                 setup_only: false,
                 prompt: "Read the planner".to_string(),
                 image_paths: Vec::new(),
@@ -1348,6 +1355,7 @@ mod tests {
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
+                workspace_id: None,
                 setup_only: false,
                 prompt: "Is anyone there?".to_string(),
                 image_paths: Vec::new(),
@@ -1374,6 +1382,7 @@ mod tests {
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
+                workspace_id: None,
                 setup_only: false,
                 prompt: String::new(),
                 image_paths: Vec::new(),
@@ -1426,6 +1435,7 @@ mod tests {
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
+                workspace_id: None,
                 setup_only: false,
                 prompt: "Do not start in a missing directory".to_string(),
                 image_paths: Vec::new(),
@@ -1479,6 +1489,7 @@ mod tests {
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
+                workspace_id: None,
                 setup_only: false,
                 prompt: "Do not lose my work".to_string(),
                 image_paths: Vec::new(),
@@ -1593,6 +1604,7 @@ mod tests {
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
+                workspace_id: None,
                 setup_only: false,
                 prompt: "Do not steer the old turn".to_string(),
                 image_paths: Vec::new(),
@@ -1691,6 +1703,7 @@ mod tests {
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
+                workspace_id: None,
                 setup_only: false,
                 prompt: "Steer the managed turn after restart".to_string(),
                 image_paths: Vec::new(),
@@ -1776,6 +1789,7 @@ mod tests {
             state.clone(),
             id.to_owned(),
             TaskPromptRequest {
+                workspace_id: None,
                 setup_only: false,
                 prompt: "Create a worktree and write the plan there.".into(),
                 image_paths: Vec::new(),
@@ -1999,6 +2013,7 @@ Write the plan."#
             state.clone(),
             id.into(),
             TaskPromptRequest {
+                workspace_id: None,
                 setup_only: true,
                 prompt: "Prepare the issue worktree.".into(),
                 image_paths: Vec::new(),
@@ -2225,6 +2240,7 @@ Write the plan."#
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
+                workspace_id: None,
                 setup_only: false,
                 prompt: "Review the issue now".to_string(),
                 image_paths: Vec::new(),
@@ -2411,6 +2427,7 @@ Write the plan."#
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
+                workspace_id: None,
                 setup_only: false,
                 prompt: format!("What is this?\n\nAttached files:\n- {shot}"),
                 image_paths: vec![shot.to_string()],
@@ -2500,6 +2517,7 @@ Write the plan."#
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
+                workspace_id: None,
                 setup_only: false,
                 prompt: prompt.to_string(),
                 image_paths: Vec::new(),
@@ -2657,6 +2675,7 @@ Write the plan."#
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
+                workspace_id: None,
                 setup_only: false,
                 prompt: "Retry after the failed turn".to_string(),
                 image_paths: Vec::new(),
@@ -2739,6 +2758,7 @@ Write the plan."#
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
+                workspace_id: None,
                 setup_only: false,
                 prompt: "Continue after restore".to_string(),
                 image_paths: Vec::new(),
@@ -2854,6 +2874,7 @@ Write the plan."#
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
+                workspace_id: None,
                 setup_only: false,
                 prompt: "Read the planner".to_string(),
                 image_paths: Vec::new(),
@@ -2994,6 +3015,7 @@ Write the plan."#
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
+                workspace_id: None,
                 setup_only: false,
                 prompt: "Start after the completed turn".to_string(),
                 image_paths: Vec::new(),
@@ -3067,6 +3089,7 @@ Write the plan."#
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
+                workspace_id: None,
                 setup_only: false,
                 prompt: "Keep the user before the answer".to_string(),
                 image_paths: Vec::new(),
@@ -3226,6 +3249,7 @@ Write the plan."#
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
+                workspace_id: None,
                 setup_only: false,
                 prompt: "Use xhigh".to_string(),
                 image_paths: Vec::new(),
@@ -3346,6 +3370,7 @@ Write the plan."#
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
+                workspace_id: None,
                 setup_only: false,
                 prompt: "Continue with xhigh".to_string(),
                 image_paths: Vec::new(),
@@ -3466,6 +3491,7 @@ Write the plan."#
             AxumPath(thread_id.to_string()),
             Query(TasksQuery { cursor: None }),
             Json(TaskPromptRequest {
+                workspace_id: None,
                 setup_only: false,
                 prompt: "Continue".to_string(),
                 image_paths: Vec::new(),

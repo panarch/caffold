@@ -344,7 +344,12 @@ export function uploadTaskFile(
   {
     onProgress,
     signal,
-  }: { onProgress?: (loaded: number) => void; signal?: AbortSignal } = {},
+    workspaceId,
+  }: {
+    onProgress?: (loaded: number) => void;
+    signal?: AbortSignal;
+    workspaceId?: string;
+  } = {},
 ) {
   return new Promise<unknown>((resolve, reject) => {
     if (signal?.aborted) {
@@ -365,6 +370,8 @@ export function uploadTaskFile(
       `/api/tasks/${encodeURIComponent(taskId)}/uploads/${encodeURIComponent(folder)}/${encodeURIComponent(name)}`,
     );
     request.setRequestHeader("content-type", "application/octet-stream");
+    if (workspaceId)
+      request.setRequestHeader("x-caffold-workspace", workspaceId);
 
     request.upload.addEventListener("progress", (event) => {
       onProgress?.(event.loaded);
@@ -404,10 +411,14 @@ export function uploadTaskFile(
   });
 }
 
-export async function discardTaskUploads(taskId: string, folder: string) {
+export async function discardTaskUploads(
+  taskId: string,
+  folder: string,
+  workspaceId?: string,
+) {
   return requestJson(
     `/api/tasks/${encodeURIComponent(taskId)}/uploads/${encodeURIComponent(folder)}`,
-    {},
+    { workspaceId },
     { method: "DELETE", expectJson: false },
   );
 }

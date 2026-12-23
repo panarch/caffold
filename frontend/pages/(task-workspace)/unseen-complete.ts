@@ -5,10 +5,9 @@ import { copy } from "./unseen-complete.locale.js";
 const ATTENTION_PHASE_COUNT = 8;
 const ATTENTION_PHASE_INTERVAL_MS = 300;
 
-// The mark of a Task that finished while nobody looked at it: beside a row's
-// title, or on a folded Section's header for the Tasks it hides. `placement`
-// is the owner's class for where the mark sits. Its look comes from the shared
-// `component-styles/unseen-complete.css`.
+// A Task or Bot that finished unseen marks its row or folded group.
+// The owner positions the mark with `placement` and applies
+// `component-styles/unseen-complete.css` to draw it.
 export function unseenCompleteMark(taskId: string, placement: string) {
   return html`<span
     class="${placement} task-unseen-complete"

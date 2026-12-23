@@ -83,18 +83,28 @@ it open. Wider, the list sits beside the file as described above.
 ## Bots
 
 A Bot is one ongoing conversation that can coordinate Tasks across projects on
-the host. Open **Bots** and send a first prompt to create one. Caffold supplies
-its working directory. Its name and activity appear in a single ordered list.
-A reply can start another turn without changing its position. The activity
-indicator describes the Bot itself, even when a Task it contacted is busy.
+the host. Open **Bots** and send a first prompt. The first Bot creates a
+workspace with the displayed name. Edit it in place before sending. Choose
+**New bot** from the Bot list menu to pick an existing workspace or create
+one. The picker defaults to the open workspace or the first in list order
+and explains who shares the board and files. Leaving without sending creates
+nothing. The same menu lets you reorder workspaces and reorder Bots within
+each workspace separately.
+
+Select a workspace name to fold or expand its Bot list without leaving the
+current view. The **+** beside the name opens **New bot** with that workspace
+fixed. Switch to **Board** or **Files** in the workspace header and back
+without losing the draft. The info menu lets you rename the workspace or
+delete it once empty.
+**Automation** lists upcoming schedules with the responsible Bots. In a Bot
+conversation it shows just that Bot's schedules and run history.
 
 The Bot header switches between **Conversation**, **Board** and **Files**.
-Files opens
-the folders and files the Bot has set aside for the user. An upload appears
-only when placed there. A missing or empty folder at the top shows an empty
-list. Files updates as the contents change and offers Refresh if live
-updates are unavailable. A link in a Bot reply to a file set aside there
-opens it in the same Bot's Files tab. Other local files appear as text.
+Files opens the shared `files/` directory. A missing or empty folder at
+the top shows an empty list. Files updates as the contents change and offers
+Refresh if live updates are unavailable. Absolute references to files here
+can open in this tab. Relative file links in Bot conversations stay as text
+so a move cannot redirect the reader to a different file with the same name.
 Folders expand in place. Switching tabs preserves the conversation draft,
 the expanded folders and the tree's scroll position.
 
@@ -103,9 +113,9 @@ opens in Preview when supported. The switch to Source appears only when
 both views are available. On a phone the file's Back returns to its row in
 the tree. File details and copied paths start inside Files.
 
-A round button opens the Bot's [floating conversation](#detail) over the
-tree and the open file. Folding it leaves the tree, the file and the place
-in it as they were.
+When you open Board or Files from a Bot, a round button opens its
+[floating conversation](#detail) over the page. Folding it keeps your place.
+Opening the workspace directly leaves the conversation out.
 
 **Board** shows open issues, labels and directed connections across the
 available width. Open the floating conversation to ask the Bot to arrange
@@ -132,7 +142,7 @@ The minimap in the top corner where reading starts shows the open issues
 and outlines the visible area. Select a point to center the board there
 or drag the outline to move without changing zoom. The button beside the
 issue count toggles the minimap. It starts open and remembers the last
-choice for each Bot in this browser. With the button focused and the
+choice for each workspace in this browser. With the button focused and the
 minimap open, the arrow keys pan the board. Escape closes the minimap
 after any open menu.
 
@@ -147,12 +157,14 @@ version links to it, and **Ended** otherwise. **Previous version** and
 **Next version** open one adjacent schedule at a time. Only known links
 appear. You can follow them even before the first submission.
 
-**Run history** remains available when the list is empty. It groups attempts
-by day in the browser's time zone, newest first. Collapsed rows mark only
-rejected and unconfirmed attempts. Expand any rows in place to compare the
-submission result, scheduled and attempted times, zone and original prompt.
+In a Bot, **Run history** remains available even with no upcoming schedules.
+It groups attempts by day in the browser's time zone, newest first.
+Collapsed rows mark only rejected and unconfirmed attempts. Expand rows in
+place to compare the submission result, scheduled and attempted times, zone
+and original prompt.
 Opening another version from a run leaves the original attempt in place.
-Close the detail to return to that run. Scrolling loads older attempts. Reopening starts with the latest attempts.
+Close the detail to return to that run. Scrolling loads older attempts.
+Reopening starts with the latest attempts.
 Both schedule details and expanded runs display the saved prompt as Markdown.
 Copy beside Prompt copies the full source, including its formatting.
 
@@ -162,15 +174,23 @@ Select a row to open the Task. Caffold posts turn completions and failures
 in the Bot conversation even when the Task sends no report. Each update
 links to the Task. A direct report appears separately.
 
-Bot details opens the Bot's name, state, ID, and deletion controls. A prepared
-browser is available there too. A Bot has no project picker, Git, terminal,
-worktree or archive controls. Deleting an idle Bot removes its board, schedules,
-run history, conversation and managed directory, including Files and attachments.
+Bot details shows the name, status, ID and current workspace. A prepared
+browser is available there too. Active turns, including questions and approvals,
+and background work block moving or deleting the Bot. An idle Bot can move
+with its conversation and settings. The confirmation shows which upcoming
+schedules lose their issue links. They continue on the same Bot and use its
+new workspace. Moving back does not restore the links.
+
+Deleting a Bot removes its conversation, subscriptions, remaining schedules
+and their runs. The confirmation counts upcoming schedules. To keep them,
+ask the Bot to transfer them to another Bot in the same workspace before
+deleting it. The workspace keeps its board and directory even after the last
+Bot leaves. Deleting an empty workspace removes both, including hidden files.
 Notes and delegated Tasks remain.
 
-A Bot can hand off conversation context to another agent. The new Bot reads
+**Continue with another agent** creates a Bot in the same workspace. It reads
 the original conversation, summarizes it and waits. Existing requests still
-report to the original Bot. The two Bots have separate working directories.
+report to the original Bot.
 
 ## Task Navigator
 
@@ -649,10 +669,10 @@ A prompt a person sent reads as the characters typed into the Composer, so
 Markdown syntax in it stays literal. Agent responses, reasoning summaries, and
 messages an agent sent render as Markdown.
 
-Task and Bot conversations display Markdown images that Caffold can read
-from the workspace. Relative paths start at the worktree root when there is
-one, or at the conversation's working directory. An absolute path can name a file
-anywhere inside the server's workspace root. Choose an image to enlarge it.
+Task and Bot conversations can display local Markdown images with absolute
+paths inside the server's workspace root. In Tasks, relative paths start at
+the worktree root or the Task's working directory. In Bots, relative images
+show their descriptions. Choose an image to enlarge it.
 If the author wrapped the image in a link, choosing it follows that link.
 External and unreadable images show their descriptions.
 

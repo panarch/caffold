@@ -12,7 +12,7 @@ export const copy = {
     fr: "Terminé - non consulté",
     de: "Abgeschlossen - nicht angesehen",
     it: "Completato - non visualizzato",
-    ru: "Завершено - не просматривается",
+    ru: "Завершено · не просмотрено",
     ar: "أنجزت - لم تطلع عليها",
   },
 } satisfies Messages;

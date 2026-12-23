@@ -45,6 +45,7 @@ import { TurnInterrupt } from "./turn-interrupt.js";
 // Each detail owns its connection and supplies the decisions specific to
 // that page. Conversation changes use the same path for both kinds of page.
 interface ConversationOwner {
+  workspaceId?(): string | undefined;
   pane(): CaffoldConversationPane | undefined | null;
   draw(): void;
   fileHref(taskId: string, link: TaskFileLink): string | null;
@@ -405,7 +406,12 @@ export class ConversationState {
       ? { activeTurnId: task?.activeTurn?.id ?? null }
       : { ...submission.options, activeTurnId: null };
     await this.promptSubmissions.submit(
-      { taskId, prompt, attachments, options },
+      {
+        taskId,
+        prompt,
+        attachments,
+        options: { ...options, workspaceId: this.owner.workspaceId?.() },
+      },
       resolve,
     );
   }

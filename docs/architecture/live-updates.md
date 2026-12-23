@@ -3,9 +3,9 @@
 Caffold multiplexes backend-owned live observations through one physical SSE
 connection per visible Task Workspace tab. Task List, Bot List, Task Detail
 and filesystem Watch consumers use live events alongside REST reads and
-mutations. The selected Bot's subscribed Tasks and current schedules
-arrive as live snapshots. Terminal input
-and output do not use this gateway: a shown terminal has its own WebSocket
+mutations. The selected Bot's subscribed Tasks and the workspace's board and
+current schedules arrive as live snapshots. A shown terminal uses its own
+WebSocket
 ([Terminals](terminal.md#http-and-websocket)).
 
 ## Gateway contract
@@ -20,7 +20,8 @@ the complete desired logical subscription snapshot to
   "controlRevision": 4,
   "taskList": { "generation": 1 },
   "botList": { "generation": 2 },
-  "botScheduleList": { "generation": 1, "botId": "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d91" },
+  "workspaceBoard": { "generation": 1, "workspaceId": "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d90" },
+  "workspaceScheduleList": { "generation": 1, "workspaceId": "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d90" },
   "botTaskList": { "generation": 1, "botId": "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d91" },
   "taskDetail": { "generation": 3, "taskId": "task-id" },
   "watches": [
@@ -94,16 +95,19 @@ mounted components in place.
 The first visit to Bots subscribes to `bot-list`. This subscription can coexist
 with `task-list` and remains open when another workspace tab is selected.
 Its generation is independent. A `bot-list-snapshot` carries the ordered rows
-returned by `GET /api/bots`. Each row includes the public `botId` and the
-underlying Task's `taskId`. Membership and order come from the store. The
-server observes changes before the first read, coalesces refreshes and
-publishes only changed snapshots. It omits Bot rows from Task List events.
+returned by `GET /api/workspaces`, including groups with no members. Each
+group has `workspaceId`, `name` and `bots`. Each Bot includes its `workspaceId`,
+public `botId` and the underlying Task's `taskId`. Membership and order come
+from the store. The server observes changes before the first read,
+coalesces refreshes and publishes only changed snapshots. It omits Bot rows
+from Task List events.
 
 The Bot conversation uses the same single `task-detail` channel as a selected
-Task. Direct entry to Bot Files resolves the Bot through Bot List and opens
-Task Detail only when the floating conversation over Files first opens.
-Switching from the conversation to Files keeps its subscription without
-marking replies read while that conversation is folded.
+Task. Direct entry to Board or Files with a Bot resolves the Bot through Bot
+List and defers Task Detail until the floating conversation first opens.
+Switching from Conversation to either tab keeps its subscription without
+marking replies read while the conversation is folded. Opening the workspace
+alone requires neither Task Detail nor a Bot's subscribed Tasks.
 Switching the detail or retrying the Bot list leaves the other list subscribed.
 Deleting a Bot ends its open detail and refreshes Bot List.
 
@@ -133,17 +137,19 @@ another snapshot. A missing Bot or lost receiver ends just this channel.
 
 ## Current schedules
 
-Bot detail holds `bot-schedule-list` for the same lifetime as `bot-task-list`,
-with its own generation. The server observes changes before reading the first
-`bot-schedule-list-snapshot`. Each snapshot carries `botId` and all remaining
-`schedules`, including the name, local start, zone, structured
-recurrence, optional issue ID and next UTC instant. Link changes, creation,
-replacement, cancellation and time
-advancement trigger a comparison. Only changed snapshots are sent. A reconnect
-starts with a fresh snapshot. [Prompt submission](agent-runtimes.md#bot-schedules)
-continues when all browsers disconnect.
+Bot and workspace detail share one `workspace-schedule-list` subscription
+by `workspaceId`. The server observes changes before reading the first
+`workspace-schedule-list-snapshot`. It carries `workspaceId` and all remaining
+`schedules`, including `botId`, `botName`, name, local start, zone, structured
+recurrence, optional issue ID and next UTC instant.
 
-History uses `GET /api/bots/{id}/schedule-runs` on demand. Each page contains
+The server compares snapshots when schedules change, advance or transfer,
+when issue links change and when owners move, change names or leave.
+It sends only changed snapshots. A reconnect starts with a fresh snapshot.
+[Prompt submission](agent-runtimes.md#bot-schedules) continues when all
+browsers disconnect.
+
+Bot history uses `GET /api/bots/{id}/schedule-runs` on demand. Each page contains
 up to 20 attempts ordered by descending attempt time and run ID. Passing
 `nextCursor` as `cursor` reads strictly older keys in the same Bot. An open
 history has no live subscription or polling.
@@ -154,11 +160,11 @@ It returns the same detail as [`read_schedule`](agent-runtimes.md#bot-schedules)
 Expired and replaced schedules remain readable. A missing schedule and one
 owned by another Bot both return 404.
 
-## Bot board
+## Workspace board
 
-Only the Board tab requests `bot-board` with the public `botId` and a visit
+Only the Board tab requests `workspace-board` with the `workspaceId` and a visit
 generation. The server subscribes before reading, then sends a complete
-`bot-board-snapshot` at entry and reconnection. This contains open issues,
+`workspace-board-snapshot` at entry and reconnection. This contains open issues,
 their cells, `boxId`, `listId` and `listPosition`, labels in display order,
 all label sections, boxes and lists including empty ones, and linked Task
 states. Directed pairs (`sourceNodeId`, `targetNodeId`) include every
@@ -167,17 +173,17 @@ hides an endpoint or a connection inside a joined run. Renaming a label section 
 order or `joinLeft` updates the snapshot even when all cells stay put.
 Each box and list includes its direct `parentBoxId`. Changing only this
 field also produces a new snapshot.
-The existing [schedule channel](#current-schedules) supplies remaining
-schedules. Neither Task List nor the subscribed Tasks popover needs to be open.
+The [schedule channel](#current-schedules) supplies remaining schedules.
+Neither Task List nor the subscribed Tasks popover needs to be open.
 
 A committed change or a linked Task update triggers comparison with the
 last snapshot. Task-only publications can identify the `changedTaskId`.
-When a change affects only details or closed issues, `bot-board-invalidated`
+When a change affects only details or closed issues, `workspace-board-invalidated`
 lets the client refresh the open read, optionally for a specific Task.
-The browser requests `GET /api/bots/{id}/issues/{issueId}` for a detail and
-`GET /api/bots/{id}/closed-issues` for 20 closed issues at a time. Pass
+The browser requests `GET /api/workspaces/{id}/issues/{issueId}` for a detail and
+`GET /api/workspaces/{id}/closed-issues` for 20 closed issues at a time. Pass
 `nextCursor` as `cursor` for older issues. A confirmed `DELETE` on the
-detail route rechecks that the issue is still closed in the same Bot.
+detail route rechecks that the issue is still closed in the same workspace.
 The detail includes incident pairs in both directions. Resolve other
 issues, including closed ones, in `neighbors` and containers in `lists`
 and `boxes`.
@@ -326,7 +332,7 @@ not refresh the UI.
 Bot Files watches its root and each visible expanded folder while the tab
 is active. The selected file keeps its containing folder watched even when
 the branch folds. If `files/` is missing, the page watches for its creation
-without listing the Bot's working directory. On registration and reconnection
+without listing the workspace directory. On registration and reconnection
 the page rechecks the listing and any file open in that folder. Changes to
 a sibling refresh only the listing. When the tree exceeds the gateway's
 64 Watch subscriptions, Files offers manual refresh for the whole tree.

@@ -121,7 +121,7 @@ impl TaskState {
             default_cwd_path,
             shutdown,
             task_store,
-            worktree_root.with_file_name("bots"),
+            worktree_root.with_file_name("workspaces"),
             worktree_root,
             push,
             AgentRuntimeDependencies {
@@ -144,7 +144,7 @@ impl TaskState {
         default_cwd_path: String,
         shutdown: broadcast::Sender<()>,
         task_store: TaskStore,
-        bot_root: PathBuf,
+        workspace_root: PathBuf,
         worktree_root: PathBuf,
         push: PushService,
         agents: AgentRuntimeDependencies,
@@ -169,7 +169,7 @@ impl TaskState {
             task_list_events.clone(),
             task_store.clone(),
             managed_worktrees.clone(),
-            bot_root,
+            workspace_root,
             terminals.clone(),
         );
 
@@ -242,7 +242,7 @@ impl TasksApp {
         default_cwd_path: String,
         shutdown: broadcast::Sender<()>,
         task_store: TaskStore,
-        bot_root: PathBuf,
+        workspace_root: PathBuf,
         worktree_root: PathBuf,
         browser: BrowserUse,
         claude: ClaudeClient,
@@ -294,7 +294,7 @@ impl TasksApp {
             default_cwd_path,
             shutdown.clone(),
             task_store,
-            bot_root,
+            workspace_root,
             worktree_root,
             push.service(),
             AgentRuntimeDependencies {
@@ -366,12 +366,15 @@ impl TasksApp {
             .parent()
             .map(Path::to_path_buf)
             .ok_or_else(|| anyhow::anyhow!("the Task database has no directory"))?;
+        let store = TaskStore::redb(database_path)?;
+        bots::recover_workspace_removals(&store, &data_dir.join("workspaces"))?;
+        bots::move_legacy_directories(&store, &data_dir)?;
         let app = Self::new(
             fs,
             default_cwd_path,
             shutdown,
-            TaskStore::redb(database_path)?,
-            data_dir.join("bots"),
+            store,
+            data_dir.join("workspaces"),
             worktree_root,
             BrowserUse::new(&data_dir)?,
             ClaudeClient::in_data_dir(&data_dir),
@@ -417,7 +420,7 @@ impl TasksApp {
             default_cwd_path,
             shutdown,
             TaskStore::memory()?,
-            data_dir.join("bots"),
+            data_dir.join("workspaces"),
             worktree_root,
             BrowserUse::new(&data_dir)?,
             ClaudeClient::in_data_dir(&data_dir),
@@ -572,7 +575,7 @@ pub(in crate::app::tasks) mod test_support {
             String::new(),
             shutdown,
             TaskStore::memory().expect("in-memory task store"),
-            worktree_root.with_file_name("bots"),
+            worktree_root.with_file_name("workspaces"),
             worktree_root,
             push,
             AgentRuntimeDependencies {
@@ -626,7 +629,7 @@ pub(in crate::app::tasks) mod test_support {
             String::new(),
             shutdown,
             task_store,
-            worktree_root.with_file_name("bots"),
+            worktree_root.with_file_name("workspaces"),
             worktree_root,
             push,
             AgentRuntimeDependencies {

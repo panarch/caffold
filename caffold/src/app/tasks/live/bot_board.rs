@@ -14,9 +14,9 @@ struct BoardState {
 }
 
 impl TaskLiveSource {
-    pub(in crate::app) fn bot_board(
+    pub(in crate::app) fn workspace_board(
         &self,
-        bot: String,
+        workspace: String,
     ) -> impl Stream<Item = Value> + Send + use<> {
         let source = self.list.clone();
         let changes = source.events.board.subscribe();
@@ -25,7 +25,7 @@ impl TaskLiveSource {
             (BoardState::default(), changes, receivers),
             move |(mut state, mut changes, mut rx)| {
                 let source = source.clone();
-                let bot = bot.clone();
+                let workspace = workspace.clone();
                 async move {
                     let event = loop {
                         let mut invalidate = false;
@@ -34,7 +34,7 @@ impl TaskLiveSource {
                                 _ = rx.shutdown.recv() => return None,
                                 change = changes.recv() => {
                                     match change {
-                                        Ok(id) if id != bot => continue,
+                                        Ok(id) if id != workspace => continue,
                                         Err(RecvError::Closed) => return None,
                                         _ => invalidate = true,
                                     }
@@ -95,7 +95,7 @@ impl TaskLiveSource {
                                     let fresh = board::task_row(&task, false);
                                     if *previous != fresh {
                                         *previous = fresh;
-                                        break invalidated(&bot, Some(id));
+                                        break invalidated(&workspace, Some(id));
                                     }
                                 }
                                 continue;
@@ -103,7 +103,7 @@ impl TaskLiveSource {
                         }
 
                         let store = source.store.clone();
-                        let id = bot.clone();
+                        let id = workspace.clone();
                         let (view, closed) = tokio::task::spawn_blocking(move || {
                             store.read(|t| {
                                 Ok((
@@ -129,7 +129,7 @@ impl TaskLiveSource {
                             break snapshot(&state.payload);
                         }
                         if invalidate {
-                            break invalidated(&bot, None);
+                            break invalidated(&workspace, None);
                         }
                     };
                     Some((event, (state, changes, rx)))
@@ -153,9 +153,9 @@ impl BoardState {
 }
 
 fn snapshot(payload: &Value) -> Value {
-    json!({"type":"bot-board-snapshot","payload":payload})
+    json!({"type":"workspace-board-snapshot","payload":payload})
 }
 
-fn invalidated(bot: &str, task: Option<&str>) -> Value {
-    json!({"type":"bot-board-invalidated","payload":{"botId":bot,"taskId":task}})
+fn invalidated(workspace: &str, task: Option<&str>) -> Value {
+    json!({"type":"workspace-board-invalidated","payload":{"workspaceId":workspace,"taskId":task}})
 }

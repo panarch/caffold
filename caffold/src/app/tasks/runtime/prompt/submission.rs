@@ -1,7 +1,7 @@
 use super::{NewPrompt, SubmissionError, TaskAgent, TaskRuntime};
 use crate::agent::driver::{StartedTurn, TurnAdmission};
 use crate::agent::{
-    AgentError, ConversationItem, PromptImage, TurnOptions,
+    AgentError, Conversation, ConversationItem, PromptImage, ThreadStatus, TurnOptions,
     task_management_tools::TaskTurnSelection,
 };
 use crate::app::error::ApiError;
@@ -21,32 +21,6 @@ pub(in crate::app::tasks) struct ReservedPrompt {
     pub cwd: Option<String>,
     _request: RequestLease,
     _mutation: OwnedMutexGuard<()>,
-}
-
-impl ReservedPrompt {
-    fn workspace_target(
-        &self,
-        target: PromptTarget,
-        snapshot: Option<&SessionSnapshot>,
-    ) -> Result<PromptTarget, ApiError> {
-        let Some(cwd) = self.cwd.as_deref() else {
-            return Ok(target);
-        };
-        match target {
-            PromptTarget::Start { .. } => Ok(PromptTarget::Start { cwd: cwd.to_owned() }),
-            PromptTarget::Steer { turn_id }
-                if snapshot
-                    .and_then(|s| s.active_turn_cwd.as_deref())
-                    .is_some_and(|active| same_directory(active, cwd)) =>
-            {
-                Ok(PromptTarget::Steer { turn_id })
-            }
-            PromptTarget::Steer { .. } => Err(ApiError::BadRequest {
-                code: "worktree_transfer_finishing",
-                message: "the isolation turn is still finishing in the original checkout; retry after it completes".into(),
-            }),
-        }
-    }
 }
 
 pub(in crate::app::tasks) enum PromptSource<'a> {
@@ -182,7 +156,12 @@ impl TaskRuntime {
         &self,
         managed: &ManagedTask,
     ) -> Result<TaskAgent, ApiError> {
-        let agent = self.agent_for(managed).await?;
+        let agent = if self.prepare_bot_session(managed).await? {
+            self.task_agent(&managed.task_id).await?
+        } else {
+            self.agent_for(managed).await?
+        };
+
         self.sessions
             .restore_managed_composer_settings(
                 &managed.task_id,
@@ -190,7 +169,76 @@ impl TaskRuntime {
                 managed.permission_mode.as_deref(),
             )
             .await;
+
         Ok(agent)
+    }
+
+    /// Called under the conversation mutation lease, on first access, never at migration.
+    pub(in crate::app::tasks) async fn prepare_bot_session(
+        &self,
+        managed: &ManagedTask,
+    ) -> Result<bool, ApiError> {
+        let Some(destination) =
+            bots::fixed_cwd(&self.task_store, self.lifecycle.as_ref(), managed).await?
+        else {
+            return Ok(false);
+        };
+
+        if managed.run_by.cwd().or(managed.codex_cwd.as_deref()) == Some(&destination) {
+            return Ok(false);
+        }
+
+        let id = &managed.task_id;
+        if self
+            .sessions
+            .snapshot(id)
+            .await
+            .is_some_and(|s| s.active_turn_id.is_some())
+        {
+            return Err(reconnection_conflict());
+        }
+
+        let agent = self.agent_for(managed).await?;
+        let driver = agent.driver();
+        let current = driver
+            .prepare_directory_reconnection(id, &destination)
+            .await?;
+
+        let busy = |c: &Conversation| {
+            matches!(c.status, ThreadStatus::Active { .. }) || c.background_work.is_active()
+        };
+        if current.as_ref().is_some_and(busy) {
+            return Err(reconnection_conflict());
+        }
+
+        let confirmed = match current {
+            Some(c) if c.cwd == destination && c.status != ThreadStatus::NotLoaded => c,
+            _ => {
+                driver
+                    .move_working_directory(id, &destination, &managed.speed)
+                    .await?
+            }
+        };
+
+        if confirmed.id != *id
+            || confirmed.cwd != destination
+            || confirmed.status == ThreadStatus::NotLoaded
+            || busy(&confirmed)
+        {
+            return Err(reconnection_conflict());
+        }
+
+        let store = self.task_store.clone();
+        let expected = managed.clone();
+        tokio::task::spawn_blocking(move || {
+            store.transaction(|t| t.reconnect_managed_task(&expected, &destination))
+        })
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+        self.sessions.observe_thread_metadata(confirmed).await;
+        Ok(true)
     }
 
     pub(in crate::app::tasks) async fn prompt_target(
@@ -378,6 +426,40 @@ impl TaskRuntime {
             applied,
             revision,
         }
+    }
+}
+
+impl ReservedPrompt {
+    fn workspace_target(
+        &self,
+        target: PromptTarget,
+        snapshot: Option<&SessionSnapshot>,
+    ) -> Result<PromptTarget, ApiError> {
+        let Some(cwd) = self.cwd.as_deref() else {
+            return Ok(target);
+        };
+
+        match target {
+            PromptTarget::Start { .. } => Ok(PromptTarget::Start { cwd: cwd.to_owned() }),
+            PromptTarget::Steer { turn_id }
+                if snapshot
+                    .and_then(|s| s.active_turn_cwd.as_deref())
+                    .is_some_and(|active| same_directory(active, cwd)) =>
+            {
+                Ok(PromptTarget::Steer { turn_id })
+            }
+            PromptTarget::Steer { .. } => Err(ApiError::BadRequest {
+                code: "worktree_transfer_finishing",
+                message: "the isolation turn is still finishing in the original checkout; retry after it completes".into(),
+            }),
+        }
+    }
+}
+
+fn reconnection_conflict() -> ApiError {
+    ApiError::Conflict {
+        code: "bot_workspace_reconnect",
+        message: "Could not confirm the bot's idle conversation in this workspace. Try again when the bot is idle.".into(),
     }
 }
 

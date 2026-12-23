@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { repositoryPath } from "../repository-paths.mjs";
 import {
+  activateActionHint,
   activateActionHintIntoPopover,
   actionHintDialog,
   enterActionHints,
@@ -24,7 +26,20 @@ import {
   mockAgentModels,
 } from "./support/task-fixtures.js";
 
+// Keep the workspace fixture in control across navigations and reloads.
+test.use({ serviceWorkers: "block" });
+
 const botId = "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d91";
+const workspaceId = "workspace-1";
+
+function grouped(rows) {
+  return [{
+    workspaceId,
+    name: "Office",
+    bots: rows.map((row) => ({ ...row, workspaceId })),
+  }];
+}
+
 const taskId = "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d93";
 const now = Date.now() - 60_000;
 const task = {
@@ -32,8 +47,8 @@ const task = {
   taskId,
   ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
   title: "📡 CLI 업데이트 확인",
-  cwd: "data/bots/private",
-  cwdPath: "data/bots/private",
+  cwd: "data/workspaces/private",
+  cwdPath: "data/workspaces/private",
   relativeCwd: "",
   worktree: null,
   createdMs: now,
@@ -89,21 +104,23 @@ test.beforeEach(async ({ page }) => {
   );
 
   const bots = [
-    {...activeListTask(task),botId},
+    { ...activeListTask(task), botId },
     {
       ...task,
-      botId:"review-bot",taskId: "review",
+      botId: "review-bot",
+      taskId: "review",
       title: "🔎 코드 리뷰",
       ...canonicalTaskState("active"),
     },
     {
       ...task,
-      botId:"notes-bot",taskId: "notes",
+      botId: "notes-bot",
+      taskId: "notes",
       title: "🗂️ 프로젝트 기록",
       unseen: true,
     },
   ];
-  await page.route(/\/api\/bots(?:\?|$)/, (route) => route.fulfill({ json: bots }));
+  await page.route(/\/api\/workspaces(?:\?|$)/, (route) => route.fulfill({ json: grouped(bots) }));
   await page.route("**/api/bots/*/reorder", (route) => {
     const id = new URL(route.request().url()).pathname.split("/")[3];
     const [moved] = bots.splice(
@@ -132,12 +149,14 @@ test(
     await expect(list.locator(".open")).toHaveCount(3);
     await captureReviewScreenshot(page, testInfo, "bot-list");
 
-    await list.getByRole("button", { name: "봇 순서 변경" }).click();
-    await list.locator(".handle").first().press("ArrowDown");
-    await expect(list.locator(".row").nth(1)).toContainText(task.title);
+    await list.getByRole("button", { name: "봇 목록 동작" }).click();
+    await captureReviewScreenshot(page, testInfo, "bot-actions");
+    await list.getByRole("button", { name: "봇 순서 변경", exact: true }).click();
+    await list.locator(".members .handle").first().press("ArrowDown");
+    await expect(list.locator(".members .row").nth(1)).toContainText(task.title);
     await expect(list.locator(".handle").nth(1)).toBeEnabled();
     await captureReviewScreenshot(page, testInfo, "bot-order");
-    await list.getByRole("button", { name: "봇 순서 변경" }).click();
+    await list.getByRole("button", { name: "봇 순서 변경 마치기" }).click();
 
     await list.getByText(task.title).click();
     await expect(page).toHaveURL(`/bots/${botId}`);
@@ -176,13 +195,15 @@ test(
         json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ko" },
       }),
     );
+    const list = page.locator("caffold-bot-navigator");
     const newBot = page.locator("caffold-bot-new:visible");
     const workspace = newBot.locator(".bot-new-workspace");
     const composer = workspace.locator("caffold-composer");
     const examples = workspace.locator(".bot-examples");
 
     await page.goto("/bots");
-    await page.locator("caffold-bot-navigator").getByRole("button", { name: "새 봇" }).click();
+    await list.getByRole("button", { name: "봇 목록 동작" }).click();
+    await list.getByRole("button", { name: "새 봇", exact: true }).click();
     await expect(page).toHaveURL("/bots/new");
     await expect(newBot.getByRole("heading", { name: "새 봇" })).toBeVisible();
     await expect(newBot.locator("caffold-task-directory-field")).toHaveCount(0);
@@ -214,7 +235,7 @@ test("the first message creates one bot and goes to that conversation", { tag: "
   await page.route("**/api/bots", (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     creations.push(route.request().postDataJSON());
-    return route.fulfill({ json: { detail: { ...detail, events: [] } } });
+    return route.fulfill({ json: { workspaceId, detail: { ...detail, events: [] } } });
   });
   await page.route(`**/api/tasks/${taskId}/prompts`, (route) => {
     prompts.push(route.request().postDataJSON());
@@ -252,6 +273,7 @@ test("the first message creates one bot and goes to that conversation", { tag: "
   expect(creations).toHaveLength(1);
   expect(creations[0]).toMatchObject({
     titleSource: "Track Antigravity releases",
+    workspaceId,
   });
   expect(creations[0]).not.toHaveProperty("cwd");
   expect(creations[0]).not.toHaveProperty("bot");
@@ -295,14 +317,18 @@ test("reordering with the keyboard preserves the active bot and draft", { tag: "
   await prompt.fill("확인 중인 초안");
 
   const list = page.locator("caffold-bot-navigator");
-  await list.getByRole("button", { name: "Reorder bots" }).click();
-  await list.locator(".handle").first().press("ArrowDown");
-  await expect(list.locator(".row").nth(1)).toContainText(task.title);
+  await list.getByRole("button", { name: "Bot list actions" }).click();
+  await list.getByRole("button", { name: "Reorder bots", exact: true }).click();
+  await expect(list.locator(".group .handle, .section-open")).toHaveCount(0);
+  await expect(list.locator(".group button[aria-expanded]")).toBeVisible();
+  await expect(list.getByRole("button", { name: "Finish reordering bots" })).toHaveAttribute("aria-pressed", "true");
+  await list.locator(".members .handle").first().press("ArrowDown");
+  await expect(list.locator(".members .row").nth(1)).toContainText(task.title);
   await expect(list.locator(".row[aria-current=page]")).toContainText(task.title);
-  await expect(list.locator(".handle").nth(1)).toBeFocused();
+  await expect(list.locator(".members .handle").nth(1)).toBeFocused();
 
   await page.keyboard.press("Escape");
-  await expect(list.getByRole("button", { name: "Reorder bots" })).toBeFocused();
+  await expect(list.getByRole("button", { name: "Bot list actions" })).toBeFocused();
   await expect(list.locator(".open[aria-current=page]")).toContainText(task.title);
   await expect(prompt).toHaveValue("확인 중인 초안");
   await expect(page).toHaveURL(`/bots/${botId}`);
@@ -313,7 +339,7 @@ test("a long bot name leaves room for controls and is readable in RTL", { tag: "
 }) => {
   const title = "🔍 " + "مراجعة تغييرات أدوات التطوير ".repeat(9).trim();
   const long = { ...detail, task: { ...task, title } };
-  await page.route("**/api/bots", (route) => route.fulfill({ json: [{...activeListTask(long.task),botId}] }));
+  await page.route("**/api/workspaces", (route) => route.fulfill({ json: grouped([{ ...activeListTask(long.task), botId }]) }));
   await page.route("**/api/server/settings", (route) =>
     route.fulfill({
       json: { name: "Caffold", icon: "default", icons: [], displayLocale: "ar" },
@@ -433,11 +459,12 @@ test("a saved invalid Review address leaves Tasks navigation available", { tag: 
 });
 
 test("an empty Bots tab opens the composer and Back returns to the list", { tag: "@server-steady" }, async ({ page }) => {
-  await page.route("**/api/bots", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/workspaces", (route) => route.fulfill({ json: [] }));
   await page.goto("/bots");
   const list = page.locator("caffold-bot-navigator");
   await expect(list.locator(".open")).toHaveCount(0);
-  await list.getByRole("button", { name: "New bot" }).click();
+  await list.getByRole("button", { name: "Bot list actions" }).click();
+  await list.getByRole("button", { name: "New bot", exact: true }).click();
   await expect(page).toHaveURL("/bots/new");
   await expect(page.locator("caffold-bot-new:visible textarea[name=prompt]")).toBeVisible();
   await page.goBack();
@@ -450,10 +477,11 @@ test("a mouse drag changes only the bot order and survives reload", { tag: "@ser
 }) => {
   await page.goto("/bots");
   const list = page.locator("caffold-bot-navigator");
-  await list.getByRole("button", { name: "Reorder bots" }).click();
-  const rows = list.locator(".row");
+  await list.getByRole("button", { name: "Bot list actions" }).click();
+  await list.getByRole("button", { name: "Reorder bots", exact: true }).click();
+  const rows = list.locator(".members .row");
   await list
-    .locator(".handle")
+    .locator(".members .handle")
     .first()
     .dragTo(rows.last(), { targetPosition: { x: 40, y: 29 } });
   await expect(rows.last()).toContainText(task.title);
@@ -488,9 +516,18 @@ test("bot details copy the ID and expose only the prepared browser", { tag: "@se
   );
   await expect.poll(() => header.evaluate((element) => element.browserPrepared)).toBe(true);
   await info.click();
-  await header.getByRole("link", { name: "View browser" }).click();
+  const move = header.getByRole("button", { name: "Move bot" });
+  const browser = header.getByRole("link", { name: "View browser" });
+  expect(await gap(move, browser)).toBe(0);
+  await browser.click();
   await expect(page).toHaveURL(`/bots/${botId}/browser`);
 });
+
+async function gap(upper, lower) {
+  const above = await upper.boundingBox();
+  const below = await lower.boundingBox();
+  return below.y - above.y - above.height;
+}
 
 test("a failed deletion keeps the active bot in view and can be retried", { tag: "@server-changes" }, async ({ page }) => {
   await page.route(`**/api/bots/${botId}`, (route) =>
@@ -947,14 +984,16 @@ test("a Bot shows an original attachment as text and keeps Tasks reachable", { t
 });
 
 test("a Bot previews its local picture and follows a linked picture in the same tab", { tag: ["@server-changes", "@webkit"] }, async ({ page, context }) => {
+  const image = encodeURI(repositoryPath("frontend/tests/e2e/fixtures/home", "preview-image.svg")).replaceAll("(", "%28").replaceAll(")", "%29");
   const pictured = {
     ...detail,
     events: [
       event("answer", "assistant_message", 2000, {
         phase: "final",
         text: [
-          "![Sketch](../../../preview-image.svg)",
-          "[![Worker](../../../preview-image.svg)](/tasks/worker)",
+          `![Sketch](${image})`,
+          `[![Worker](${image})](/tasks/worker)`,
+          "![Unqualified](../../../preview-image.svg)",
         ].join("\n\n"),
       }),
     ],
@@ -977,6 +1016,7 @@ test("a Bot previews its local picture and follows a linked picture in the same 
   await emitTaskDetailBootstrap(page, pictured);
 
   const bot = page.locator("caffold-bots-page");
+  await expect(bot.getByRole("button", { name: "Preview Unqualified" })).toHaveCount(0);
   const preview = bot.getByRole("button", { name: "Preview Sketch" });
   await preview.click();
   const dialog = bot.locator(":scope > caffold-image-preview-dialog");
@@ -1002,7 +1042,7 @@ test("a failed first upload keeps the message on its single registered bot", { t
   await page.route("**/api/bots", (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     created++;
-    return route.fulfill({ json: { detail: { ...detail, events: [] } } });
+    return route.fulfill({ json: { workspaceId, detail: { ...detail, events: [] } } });
   });
   await page.route(`**/api/tasks/${taskId}/prompts`, (route) => {
     prompts.push(route.request().postDataJSON());
@@ -1098,6 +1138,13 @@ test(
     const taskRow = page.locator("caffold-active-task-row .task-row").first();
     await expect(taskRow).toBeVisible();
     const taskRowLook = await appearance(taskRow, row);
+    const section = page.locator(".task-repository-header").first();
+    const groupStyle = ["height", "padding", "columnGap", "gridTemplateColumns"];
+    const sectionLook = await appearance(section, groupStyle);
+    const hitArea = ["position", "width", "height", "padding", "gap", "gridTemplateColumns"];
+    const sectionHit = await appearance(section.locator(".task-repository-select"), hitArea);
+    const sectionPlus = await appearance(section.locator(".section-open"), button);
+    const sectionTitle = await appearance(section.locator(".task-repository-label"), type);
     const taskTitle = await appearance(taskRow.locator(".task-row-title"), type);
     const taskHeader = await appearance(page.locator(".task-list-primary-header"), ["height", "padding"]);
     const taskTools = await appearance(page.locator(".task-list-primary-actions"), [
@@ -1125,6 +1172,11 @@ test(
     await expect(taskPopover).toBeVisible();
     const heading = await appearance(taskPopover.locator(".task-detail-popover-title"), type);
     const id = await appearance(taskPopover.locator('[data-task-info-field="thread"]'), type);
+    const location = taskPopover.locator(".task-detail-location");
+    const taskIdRow = taskPopover.locator(".task-detail-meta-line");
+    const aboveRows = await gap(taskPopover.locator(".task-detail-popover-head"), location);
+    const betweenRows = await gap(location, taskIdRow);
+    const beforeActions = await gap(taskIdRow, taskPopover.locator("hr").first());
     const archive = await appearance(taskPopover.locator('[data-task-info-action="archive"]'), action);
     const description = await appearance(
       taskPopover.locator('[data-task-info-action="archive"] .task-detail-action-description'),
@@ -1138,6 +1190,10 @@ test(
     const botRow = list.locator(".open").first();
     await expect(botRow).toBeVisible();
     expect(await appearance(botRow, row)).toEqual(taskRowLook);
+    expect(await appearance(list.locator(".group"), groupStyle)).toEqual(sectionLook);
+    expect(await appearance(list.locator(".group-start"), hitArea)).toEqual(sectionHit);
+    expect(await appearance(list.locator(".section-open"), button)).toEqual(sectionPlus);
+    expect(await appearance(list.locator(".workspace"), type)).toEqual(sectionTitle);
     expect(await appearance(botRow.locator(".title"), type)).toEqual(taskTitle);
     expect(await appearance(list.locator("header"), ["height", "padding"])).toEqual(taskHeader);
     expect(await appearance(list.locator(".actions"), ["gap", "marginInlineEnd"])).toEqual(taskTools);
@@ -1149,13 +1205,23 @@ test(
     await header.getByRole("button", { name: "Bot details" }).click();
     const info = header.locator(".info");
     await expect(info.locator("caffold-copy-value")).toBeVisible();
-    expect(await appearance(info.locator(".title"), type)).toEqual(heading);
+    expect(await appearance(info.locator(".title").first(), type)).toEqual(heading);
     expect(await appearance(info.locator(".id-value"), type)).toEqual(id);
-    expect(await appearance(info.locator(".action"), action)).toEqual(archive);
-    expect(await appearance(info.locator(".description"), type)).toEqual(description);
+    const botIdRow = info.locator(".identity").first();
+    const workspaceRow = info.locator(".identity").last();
+    expect(await gap(info.locator(".name"), botIdRow)).toBeCloseTo(aboveRows, 1);
+    expect(await gap(botIdRow, workspaceRow)).toBeCloseTo(betweenRows, 1);
+    expect(await gap(workspaceRow, info.locator("hr").first())).toBeCloseTo(beforeActions, 1);
+
+    const move = info.getByRole("button", { name: "Move bot", exact: true });
+    const remove = info.getByRole("button", { name: "Delete bot", exact: true });
+    for (const button of [move, remove]) {
+      expect(await appearance(button, action)).toEqual(archive);
+      expect(await appearance(button.locator(".description"), type)).toEqual(description);
+    }
     await captureReviewScreenshot(page, testInfo, "bot-info-large-dark");
 
-    await info.getByRole("button", { name: "Delete bot" }).click();
+    await remove.click();
     const dialog = formDialog(page, { name: "Permanently delete this bot?" });
     await expect(formDialogWindow(dialog)).toBeVisible();
     await page.mouse.move(0, 0);
@@ -1196,9 +1262,10 @@ test("on touch screens only the right grip drags a bot", { tag: ["@phone", "@fol
 }) => {
   await page.goto("/bots");
   const list = page.locator("caffold-bot-navigator");
-  await list.getByRole("button", { name: "Reorder bots" }).tap();
-  const rows = list.locator(".row");
-  const grip = list.locator(".handle").first();
+  await list.getByRole("button", { name: "Bot list actions" }).tap();
+  await list.getByRole("button", { name: "Reorder bots", exact: true }).tap();
+  const rows = list.locator(".members .row");
+  const grip = rows.first().locator(".handle");
   await expect(grip).toHaveCSS("touch-action", "none");
   await expect(rows.first().locator(".title")).toHaveCSS("touch-action", "auto");
 
@@ -1239,6 +1306,9 @@ test("a bot's status, details and deletion follow the open conversation and disp
 
   await setPageDisplayLocale(page, "ko");
   await expect(info.getByRole("button", { name: "봇 ID 복사" })).toBeVisible();
+  const move = info.getByRole("button", { name: "봇 이동", exact: true });
+  await expect(move).toBeDisabled();
+  await expect(move).toHaveAccessibleDescription("이 봇을 다른 워크스페이스로 옮깁니다.");
   await expect(info.getByRole("button", { name: "봇 삭제" })).toBeDisabled();
 
   await page.evaluate(
@@ -1287,9 +1357,13 @@ test(
     await page.route("**/api/bots", (route) => {
       if (route.request().method() === "POST") {
         creations.push(route.request().postDataJSON());
-        return route.fulfill({ json: { detail: target } });
+        return route.fulfill({ json: { workspaceId, detail: target } });
       }
-      return route.fulfill({ json: creations.length ? [target.task, source.task] : [source.task] });
+      return route.fallback();
+    });
+    await page.route("**/api/workspaces", (route) => {
+      const rows = creations.length ? [target.task, source.task] : [source.task];
+      return route.fulfill({ json: grouped(rows) });
     });
     await page.route("**/api/tasks/next-conversation", (route) => route.fulfill({ json: target }));
     await page.route("**/api/tasks/*/prompts", (route) => {
@@ -1320,6 +1394,7 @@ test(
     await expect.poll(() => prompts.length).toBe(1);
     expect(creations).toHaveLength(1);
     expect(creations[0].provider).toBe("codex");
+    expect(creations[0]).toMatchObject({ workspaceId, sourceBotId: botId });
     expect(prompts[0].path).toBe("/api/tasks/next-conversation/prompts");
     expect(prompts[0].body.prompt).toContain("read_bot_history");
     expect(prompts[0].body.prompt).toContain(botId);
@@ -1449,9 +1524,9 @@ test("a bot row shows what its conversation is doing over an unseen reply", { ta
   const notes = { ...task, botId: "notes-bot", taskId: "notes", title: "🗂️ 프로젝트 기록", unseen: true };
   const row = page.locator("caffold-bot-navigator .open").filter({ hasText: notes.title });
   const status = row.locator("caffold-conversation-status-chip");
-  const unseen = row.locator(".unseen");
+  const unseen = row.locator(".task-unseen-complete");
   const publish = (state) =>
-    page.evaluate((rows) => window.__botListSource.emit("bot-list-snapshot", rows), [{ ...notes, ...state }]);
+    page.evaluate((rows) => window.__botListSource.emit("bot-list-snapshot", rows), grouped([{ ...notes, ...state }]));
   await expect(unseen).toBeVisible();
   await page.waitForFunction(() => window.__botListSource?.readyState === 1);
 
@@ -1476,7 +1551,7 @@ test("a bot list update preserves the draft and a deleted bot cannot be opened",
 
   await page.evaluate((rows) => {
     window.__botListSource.emit("bot-list-snapshot", rows);
-  }, [{ ...task, title: "Daily changes" }]);
+  }, grouped([{ ...task, title: "Daily changes" }]));
   await expect(page.locator("caffold-bot-navigator .open")).toContainText("Daily changes");
   await expect(draft).toHaveValue("An unsent follow-up");
 
@@ -1484,7 +1559,7 @@ test("a bot list update preserves the draft and a deleted bot cannot be opened",
   const missing = page.locator("caffold-bot-detail").getByRole("status").locator("h3");
   await expect(missing).toHaveText("Bot not found");
   await expect(draft).toBeHidden();
-  await page.route("**/api/bots", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/workspaces", (route) => route.fulfill({ json: [] }));
   await page.reload();
   await expect(missing).toHaveText("Bot not found");
   await expect(draft).toBeHidden();
@@ -1903,8 +1978,11 @@ async function publishSchedules(page, schedules) {
   );
   await page.evaluate(
     (data) =>
-      window.__botScheduleListSource.emit("bot-schedule-list-snapshot", data),
-    { botId, schedules: schedules.map(summary) },
+      window.__botScheduleListSource.emit("workspace-schedule-list-snapshot", data),
+    {
+      workspaceId,
+      schedules: schedules.map((row) => ({ ...summary(row), botId, botName: task.title })),
+    },
   );
 }
 
@@ -2271,9 +2349,9 @@ test.describe("Bot schedules", () => {
     tag: ["@server-changes", "@webkit"]
   }, async ({ page }) => {
     const [schedule] = schedules();
-    const files = `/bots/${botId}/files`;
+    const files = `/workspaces/${workspaceId}/files?bot=${botId}`;
     schedule.prompt = `Read [Tickets](${files}).`;
-    await page.route(`**/api/bots/${botId}/files-root`, route =>
+    await page.route(`**/api/workspaces/${workspaceId}/files-root`, route =>
       route.fulfill({ json: { path: "src/planner/missing-schedule-files" } }));
 
     await page.goto(`/bots/${botId}`);
@@ -2974,4 +3052,722 @@ test("Action Hints reach Automation even with no schedules", {
   await expect(
     automation.locator('[popovertarget="automation"]'),
   ).toBeFocused();
+});
+
+test(
+  "workspace selection and fixed membership follow the New Task directory field",
+  { tag: "@all-viewports" },
+  async ({ page }, info) => {
+    const reference = { ...task, botId: undefined, cwd: "project", cwdPath: "project" };
+    await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+      route.fulfill({ json: activeTaskProjection([reference]) }),
+    );
+
+    const look = (locator) => locator.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const { x, width, height } = element.getBoundingClientRect();
+      return {
+        x, width, height,
+        gap: style.columnGap,
+        padding: style.padding,
+        radius: style.borderRadius,
+        border: style.border,
+        font: style.fontSize,
+        lineHeight: style.lineHeight,
+        background: style.backgroundColor,
+      };
+    });
+    const glyph = (locator) => locator.evaluate((svg) => ({
+      shape: svg.innerHTML,
+      color: getComputedStyle(svg).color,
+    }));
+
+    const menuShape = async (button, name) => {
+      await button.click();
+      const items = page.locator(":popover-open > button");
+      await expect(items).toHaveCount(3);
+      const result = await items.evaluateAll((choices) => choices.map((choice) => {
+        const style = getComputedStyle(choice);
+        const icon = choice.querySelector("svg").getBoundingClientRect();
+        return {
+          padding: style.padding,
+          gap: style.columnGap,
+          height: style.height,
+          font: style.fontSize,
+          inset: choice.getBoundingClientRect().top - choice.parentElement.getBoundingClientRect().top,
+          icon: [icon.width, icon.height],
+        };
+      }));
+      await captureReviewScreenshot(page, info, name);
+      await page.keyboard.press("Escape");
+      await expect(items).toHaveCount(0);
+      return result;
+    };
+
+    await page.goto("/tasks");
+    const taskMenu = await menuShape(
+      page.getByRole("button", { name: "Task list actions" }),
+      "reference-list-actions",
+    );
+
+    await page.goto("/tasks/new");
+    const field = page.locator("caffold-task-new .task-directory-field-box");
+    await expect(field).toBeVisible();
+    const folder = await glyph(field.locator(".task-directory-field-icon svg"));
+    const taskBox = await look(field);
+    const pencil = await look(field.locator(".task-directory-field-edit"));
+    const spacing = await gap(field, page.locator("caffold-task-new .task-composer-panel"));
+    await captureReviewScreenshot(page, info, "reference-directory");
+
+    await page.goto("/?section=fixture-section-1");
+    const fixed = page.locator("caffold-section-detail .task-create-fixed-directory");
+    await expect(fixed).toBeVisible();
+    const fixedBox = await look(fixed);
+    const fixedTop = (await fixed.boundingBox()).y;
+    await captureReviewScreenshot(page, info, "reference-section");
+
+    await page.goto("/bots");
+    const nav = page.locator("caffold-bot-navigator");
+    const form = page.locator("caffold-bot-new:visible");
+    const choice = form.locator(".choice");
+    const composer = form.locator(".task-composer-panel");
+    const botMenu = await menuShape(
+      nav.getByRole("button", { name: "Bot list actions" }),
+      "workspace-list-actions",
+    );
+    expect(botMenu).toEqual(taskMenu);
+    const workspace = await glyph(nav.locator(".group-icon").first());
+    expect(workspace.shape).not.toBe(folder.shape);
+
+    await nav.getByRole("button", { name: "New bot in Office" }).click();
+    await expect(choice).toBeVisible();
+    expect(await look(choice)).toEqual(fixedBox);
+    expect((await choice.boundingBox()).y).toBeCloseTo(fixedTop, 1);
+    expect(await glyph(choice.locator(".glyph"))).toEqual(workspace);
+    expect(await gap(choice, composer)).toBeCloseTo(spacing, 1);
+    await captureReviewScreenshot(page, info, "workspace-fixed");
+
+    await page.goto("/bots/new");
+    const label = form.getByText("Workspace", { exact: true });
+    const help = form.getByText("Bots in this workspace share a board and files.");
+    const toggle = form.locator(".toggle");
+    await expect(toggle).toHaveText("Office");
+    expect(await look(choice)).toEqual(taskBox);
+
+    const textStart = (locator) => locator.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().x;
+    });
+    const icon = choice.locator(".workspace-icon svg");
+    expect(await glyph(icon)).toEqual(workspace);
+    const start = (await icon.boundingBox()).x;
+    expect(await textStart(label)).toBeCloseTo(start, 1);
+    expect(await textStart(help)).toBeCloseTo(start, 1);
+
+    expect(await gap(label, help)).toBeGreaterThan(0);
+    expect(await gap(help, choice)).toBeGreaterThan(0);
+    expect(await gap(choice, composer)).toBeCloseTo(spacing, 1);
+
+    await toggle.click();
+    const option = form.locator(".option").first();
+    expect(await glyph(icon)).toEqual(workspace);
+    expect(await glyph(option.locator(".node-glyph"))).toEqual(workspace);
+    const face = (locator) => locator.evaluate((el) => getComputedStyle(el).fontFamily);
+    expect(await face(option)).toBe(await face(toggle));
+    expect(await gap(form.locator(".panel"), composer)).toBeCloseTo(spacing, 1);
+    await captureReviewScreenshot(page, info, "workspace-choices");
+
+    await form.getByRole("button", { name: "New workspace" }).click();
+    const name = choice.locator("input");
+    await expect(name).toBeFocused();
+    const long = "Long workspace name ".repeat(15);
+    await name.fill(long);
+    await name.press("Enter");
+    await expect(toggle).toHaveAttribute("title", long);
+    expect(await look(choice.locator(".edit"))).toEqual(pencil);
+    expect(await form.locator(".path").evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await form.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  },
+);
+
+test(
+  "workspace creation waits for the first message",
+  { tag: ["@all-viewports", "@webkit"] },
+  async ({ page }, info) => {
+    const received = [];
+    await page.route("**/api/workspaces", (r) => r.fulfill({ json: [] }));
+    await page.route("**/api/bots", (r) => {
+      received.push(r.request().postDataJSON());
+      return r.fulfill({
+        status: 409,
+        json: { error: { message: "fixture" } },
+      });
+    });
+    await page.goto("/bots/new");
+    const form = page.locator("caffold-bot-new");
+    await expect(form.locator(".choice")).toContainText("My workspace");
+    await form.getByRole("button", { name: "Rename workspace" }).click();
+    await form.locator(".choice input").fill("Release");
+    await form.locator(".choice input").press("Enter");
+    expect(received).toHaveLength(0);
+    await expect(form.locator(".choice")).toContainText("Release");
+    await expect(form.locator(".chooser")).toBeVisible();
+    expect(
+      await form
+        .locator(".chooser")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    ).toBe(true);
+    await captureReviewScreenshot(page, info, "workspace-new");
+    const prompt = form.locator('textarea[name="prompt"]');
+    await prompt.fill("Plan the release");
+    await prompt.press("Enter");
+    await expect.poll(() => received.length).toBe(1);
+    expect(received[0]).toMatchObject({
+      workspaceName: "Release",
+      titleSource: "Plan the release",
+    });
+  },
+);
+
+test("the workspace plus follows the Section plus on selection and a second press", {
+  tag: ["@desktop", "@webkit"]
+}, async ({ page }) => {
+  const reference = { ...task, botId: undefined, cwd: "project", cwdPath: "project" };
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) =>
+    route.fulfill({ json: activeTaskProjection([reference]) }),
+  );
+
+  async function selectTwice(button) {
+    await expect(button).toHaveAttribute("aria-current", "false");
+    await button.click();
+    await expect(button).toHaveAttribute("aria-current", "page");
+    const first = page.url();
+    await button.click();
+    await page.mouse.move(1, 1);
+    await page.locator(".task-workspace-surface").evaluate((surface) => surface.focus());
+    const style = await button.evaluate((element) => {
+      const { backgroundColor, borderColor, width, height } = getComputedStyle(element);
+      return { backgroundColor, borderColor, width, height };
+    });
+    return { sameAddress: page.url() === first, current: await button.getAttribute("aria-current"), style };
+  }
+
+  await page.goto("/tasks");
+  const section = await selectTwice(page.locator("caffold-active-task-section .section-open").first());
+  await page.goto("/bots");
+  const workspace = await selectTwice(page.locator("caffold-bot-navigator .section-open"));
+  expect(section).toMatchObject({ sameAddress: true, current: "page" });
+  expect(workspace).toEqual(section);
+  await page.goBack();
+  await expect(page).toHaveURL("/bots");
+});
+
+test("the workspace name and chevron fold one section without leaving the bot", {
+  tag: ["@desktop", "@webkit"]
+}, async ({ page }) => {
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  const nav = page.locator("caffold-bot-navigator");
+  const prompt = page.locator('caffold-bot-detail textarea[name="prompt"]:visible');
+  await prompt.fill("Still talking to this bot");
+  const fold = nav.locator(".group button[aria-expanded]");
+  await nav.getByText("Office", { exact: true }).click();
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await expect(nav.locator(".members .open")).toHaveCount(0);
+  await expect(nav.locator(".group caffold-conversation-status-chip")).toHaveAttribute("data-status", "running");
+  await expect(page).toHaveURL(`/bots/${botId}`);
+
+  await page.evaluate((rows) => window.__botListSource.emit("bot-list-snapshot", rows), grouped([
+    task,
+    { ...task, botId: "review-bot", taskId: "review", title: "Review" },
+    { ...task, botId: "notes-bot", taskId: "notes", title: "Notes", unseen: true },
+  ]));
+  await expect(nav.locator(".group .task-unseen-complete")).toBeVisible();
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await fold.locator(".group-chevron").click();
+  await expect(nav.locator(".members .open")).toHaveCount(3);
+  await fold.locator(".group-icon").click();
+  await fold.press("Enter");
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+  await expect(prompt).toHaveValue("Still talking to this bot");
+});
+
+test("the workspace plus opens New bot alongside Board, Files, Automation and Info", {
+  tag: ["@all-viewports", "@webkit"]
+}, async ({ page }, info) => {
+  const path = `/workspaces/${workspaceId}`;
+  await page.route(`**/api${path}/files-root`, (route) =>
+    route.fulfill({ json: { path: "src/planner" } }),
+  );
+  await page.goto("/bots");
+  const nav = page.locator("caffold-bot-navigator");
+  const add = nav.getByRole("button", { name: "New bot in Office" });
+  await add.click();
+  await expect(page).toHaveURL(`${path}/new`);
+  const header = page.locator("caffold-bot-header");
+  const create = header.getByRole("button", { name: "New bot", exact: true });
+  const automation = header.locator("caffold-bot-automation .tool");
+  const details = header.getByRole("button", { name: "Workspace", exact: true });
+  const prompt = page.locator('caffold-bot-new:visible textarea[name="prompt"]');
+  await expect(create).toHaveAttribute("aria-pressed", "true");
+  await expect(header.getByRole("heading")).toHaveText("Office");
+  await expect(page.locator(".bot-new-header:visible")).toHaveCount(0);
+  await expect(automation).toBeVisible();
+  await expect(details).toBeVisible();
+  await expect(header.getByRole("button", { name: "Conversation" })).toHaveCount(0);
+  await captureReviewScreenshot(page, info, "workspace-new-tab");
+  await prompt.fill("Draft for this workspace");
+  await publishSchedules(page, [schedules()[0]]);
+  await automation.click();
+  await expect(header.locator(".schedule").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(header.locator(".schedule").first()).toBeHidden();
+  await automation.press("Enter");
+  await expect(header.locator(".schedule .condition").first()).toContainText(task.title);
+  await expect(header.locator(".history")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(automation).toBeFocused();
+
+  for (const name of ["Board", "Files"]) {
+    await header.getByRole("button", { name, exact: true }).click();
+    await expect(page).toHaveURL(`${path}/${name.toLowerCase()}`);
+    await expect(automation).toBeVisible();
+    await expect(details).toBeVisible();
+    await expect(prompt).toHaveCount(0);
+    await create.click();
+    await expect(page).toHaveURL(`${path}/new`);
+    await expect(prompt).toHaveValue("Draft for this workspace");
+  }
+
+  await details.press("Enter");
+  await expect(header.locator(".info .title")).toHaveText("Office");
+  await expect(header.getByRole("button", { name: "Rename workspace" })).toBeEnabled();
+  await expect(header.getByRole("button", { name: "Delete workspace" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(details).toBeFocused();
+  await expect(page.locator("caffold-floating-conversation:visible")).toHaveCount(0);
+});
+
+test("a new workspace tab starts with its own draft and selects only its own plus", {
+  tag: ["@desktop", "@webkit"]
+}, async ({ page }) => {
+  const groups = [...grouped([task]), { workspaceId: "empty", name: "Next", bots: [] }];
+  await page.route("**/api/workspaces", (route) => route.fulfill({ json: groups }));
+  await page.goto("/bots");
+  const nav = page.locator("caffold-bot-navigator");
+  const office = nav.getByRole("button", { name: "New bot in Office" });
+  const next = nav.getByRole("button", { name: "New bot in Next" });
+  const form = page.locator("caffold-bot-new:visible");
+  const prompt = form.locator('textarea[name="prompt"]');
+  await prompt.fill("General draft");
+  await office.click();
+  await expect(prompt).toHaveValue("");
+  await prompt.fill("Only in Office");
+  await page.locator("caffold-bot-header").getByRole("button", { name: "Board", exact: true }).click();
+  await expect(nav).toBeHidden();
+  await page.locator("caffold-bot-header").getByRole("button", { name: "New bot", exact: true }).click();
+  await expect(office).toHaveAttribute("aria-current", "page");
+  await expect(prompt).toHaveValue("Only in Office");
+
+  await next.click();
+  await expect(page).toHaveURL("/workspaces/empty/new");
+  await expect(next).toHaveAttribute("aria-current", "page");
+  await expect(office).toHaveAttribute("aria-current", "false");
+  await expect(prompt).toHaveValue("");
+  await nav.getByRole("button", { name: "Bot list actions" }).click();
+  await nav.getByRole("button", { name: "New bot", exact: true }).click();
+  await expect(form.locator(".toggle")).toHaveText("Next");
+  await expect(prompt).toHaveValue("General draft");
+  await expect(next).toHaveAttribute("aria-current", "false");
+});
+
+test("workspace creation from the group plus fixes membership", { tag: ["@all-viewports", "@webkit"] }, async ({ page }) => {
+  const groups = [
+    { workspaceId: "empty", name: "Empty room", bots: [] },
+    ...grouped([task]),
+  ];
+  await page.route("**/api/workspaces", (r) => r.fulfill({ json: groups }));
+  await page.goto("/bots");
+  const form = page.locator("caffold-bot-new:visible");
+  const nav = page.locator("caffold-bot-navigator");
+  await expect(nav.getByText("No bots yet")).toBeVisible();
+  await nav.getByRole("button", { name: "New bot in Office" }).click();
+  await expect(page).toHaveURL(`/workspaces/${workspaceId}/new`);
+  await page.reload();
+  await expect(form.locator(".choice")).toHaveText("Office");
+  await expect(form.locator(".choice button, .choice input")).toHaveCount(0);
+  await expect(form.locator(".choice")).toHaveCSS("border-color", "rgba(0, 0, 0, 0)");
+
+  const created = [];
+  const prompts = [];
+  await page.route("**/api/bots", (route) => {
+    created.push(route.request().postDataJSON());
+    return route.fulfill({ json: { workspaceId, detail: { ...detail, events: [] } } });
+  });
+  await page.route(`**/api/tasks/${taskId}/prompts`, (route) => {
+    prompts.push(route.request().postDataJSON());
+    return route.fulfill({ json: {
+      taskId, turnId: "first", userMessageId: "first-message", steered: false,
+    } });
+  });
+  const prompt = form.locator('textarea[name="prompt"]');
+  await prompt.fill("Start in Office");
+  await page.evaluate((rows) => window.__botListSource.emit("bot-list-snapshot", rows), [
+    { ...groups[1], name: "Renamed" }, groups[0],
+  ]);
+  await expect(form.locator(".choice")).toHaveText("Renamed");
+  await expect(prompt).toHaveValue("Start in Office");
+  expect(created).toHaveLength(0);
+  await prompt.press("Enter");
+  await expect(page).toHaveURL(`/bots/${botId}`);
+  await expect.poll(() => prompts.length).toBe(1);
+  expect(prompts[0].prompt).toBe("Start in Office");
+  expect(created).toHaveLength(1);
+  expect(created[0]).toMatchObject({ workspaceId, titleSource: "Start in Office" });
+  expect(created[0]).not.toHaveProperty("workspaceName");
+  await expect(page.locator("caffold-bot-header").getByRole("button", { name: "Conversation" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("workspace creation from the menu defaults to the first group on the list", { tag: ["@all-viewports", "@webkit"] }, async ({ page }) => {
+  const groups = [
+    { workspaceId: "empty", name: "Empty room", bots: [] },
+    ...grouped([task]),
+  ];
+  await page.route("**/api/workspaces", (r) => r.fulfill({ json: groups }));
+  await page.goto("/bots");
+  const nav = page.locator("caffold-bot-navigator");
+  const form = page.locator("caffold-bot-new");
+  await expect(
+    nav.getByRole("button", { name: "New bot in Empty room" }),
+  ).toBeVisible();
+  await nav.getByRole("button", { name: "Bot list actions" }).click();
+  await nav.getByRole("button", { name: "New bot", exact: true }).click();
+  const toggle = form.locator(".choice .toggle");
+  await expect(toggle).toHaveText("Empty room");
+  await toggle.click();
+  await expect(form.locator(".option")).toHaveText(["Empty room", "Office", "New workspace"]);
+  await form.getByRole("button", { name: "Office", exact: true }).click();
+  await expect(toggle).toHaveText("Office");
+  await expect(toggle).toBeFocused();
+  await toggle.press("ArrowDown");
+  await expect(form.locator(".option").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(toggle).toBeFocused();
+  await toggle.click();
+  await form.getByRole("button", { name: "New workspace", exact: true }).click();
+  const name = form.locator(".choice input");
+  await expect(name).toBeFocused();
+  await name.fill("Release");
+  await name.press("Escape");
+  await expect(toggle).toHaveText("My workspace");
+  await expect(toggle).toBeFocused();
+});
+
+test(
+  "workspace detail opens without a conversation and renames through the shared form",
+  { tag: ["@all-viewports", "@webkit"] },
+  async ({ page }, info) => {
+    const groups = [
+      { workspaceId: "empty", name: "Empty room", bots: [] },
+      ...grouped([task]),
+    ];
+    await page.route("**/api/workspaces", (r) => r.fulfill({ json: groups }));
+    const edits = [];
+    await page.route("**/api/workspaces/empty", (r) => {
+      edits.push([r.request().method(), r.request().postDataJSON()]);
+      return r.fulfill({ json: null });
+    });
+    await page.goto("/workspaces/empty/board");
+    const header = page.locator("caffold-bot-header");
+    await expect(header.getByRole("heading")).toHaveText("Empty room");
+    await expect(
+      header.getByRole("button", { name: "Conversation" }),
+    ).toHaveCount(0);
+    await expect(
+      page.locator("caffold-floating-conversation:visible"),
+    ).toHaveCount(0);
+    await page.waitForFunction(
+      () => window.__botBoardSource?.context === "empty",
+    );
+    await page.evaluate(() =>
+      window.__botBoardSource.emit("workspace-board-snapshot", {
+        workspaceId: "empty",
+        issues: [],
+        boxes: [],
+        lists: [],
+        edges: [],
+        labels: [],
+        labelSections: [],
+        tasks: [],
+      }),
+    );
+    await expect(page.locator("caffold-bot-board .empty p")).toHaveText([
+      "Bots in this workspace share this board.",
+    ]);
+
+    await header.getByRole("button", { name: "New bot", exact: true }).click();
+    await expect(page).toHaveURL("/workspaces/empty/new");
+    await expect(page.locator("caffold-bot-new:visible .choice")).toHaveText("Empty room");
+    await header.getByRole("button", { name: "Board", exact: true }).click();
+    await expect(page).toHaveURL("/workspaces/empty/board");
+    const infoButton = header.getByRole("button", {
+      name: "Workspace",
+      exact: true,
+    });
+    await infoButton.click();
+    const menu = header.locator(".info");
+    const rename = menu.getByRole("button", { name: "Rename workspace", exact: true });
+    const remove = menu.getByRole("button", { name: "Delete workspace", exact: true });
+    await expect(rename).toHaveAccessibleDescription(
+      "The address and working folder stay the same.",
+    );
+    await expect(remove).toHaveAccessibleDescription(
+      "This also deletes the shared board and files.",
+    );
+
+    await rename.click();
+    const dialog = header.locator("caffold-form-dialog");
+    await expect(dialog).toHaveAttribute("divided", "");
+    await expect(dialog.locator('[slot="description"]')).toHaveText(
+      "The workspace address and folder stay the same.",
+    );
+    await expect(dialog.locator("input")).toHaveValue("Empty room");
+    await expect(dialog.locator("input")).toBeFocused();
+    await captureReviewScreenshot(page, info, "workspace-rename");
+    await page.keyboard.press("Escape");
+    await expect(infoButton).toBeFocused();
+    await infoButton.click();
+    await rename.click();
+    await dialog.locator("input").fill("Release");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect.poll(() => edits).toEqual([["PATCH", { name: "Release" }]]);
+    groups[0].name = "Release";
+    await page.evaluate(
+      (rows) => window.__botListSource.emit("bot-list-snapshot", rows),
+      groups,
+    );
+    await expect(
+      header.getByRole("heading", { name: "Release", exact: true }),
+    ).toBeVisible();
+    await expect(page).toHaveURL("/workspaces/empty/board");
+    await infoButton.click();
+    await remove.click();
+    await expect(dialog).toContainText("entire shared folder");
+    await expect(dialog.locator('button[value="cancel"]')).toBeFocused();
+    await expect(dialog).toHaveAttribute("danger", "");
+    await page.keyboard.press("Escape");
+    expect(edits).toHaveLength(1);
+
+    await infoButton.click();
+    await page.evaluate(
+      (rows) => window.__botListSource.emit("bot-list-snapshot", rows),
+      [
+        { ...groups[0], bots: [{ ...task, workspaceId: "empty" }] },
+        { ...groups[1], bots: [] },
+      ],
+    );
+    await expect(remove).toBeDisabled();
+    await expect(remove).toHaveAccessibleDescription("Move or delete all bots first.");
+  },
+);
+
+test(
+  "workspace change shows linked schedules and filters the bot's automation",
+  { tag: ["@all-viewports", "@webkit"] },
+  async ({ page }, info) => {
+    const groups = [
+      { workspaceId: "empty", name: "Next", bots: [] },
+      ...grouped([task]),
+    ];
+    await page.route("**/api/workspaces", (r) => r.fulfill({ json: groups }));
+    const moves = [];
+    const preview = { workspaceId, schedules: [["daily", "Release check"]] };
+    await page.route("**/api/bots/*/workspace", (r) => {
+      if (r.request().method() === "POST") {
+        moves.push(r.request().postDataJSON());
+        return r.fulfill({ json: null });
+      }
+      return r.fulfill({ json: preview });
+    });
+    await page.goto(`/bots/${botId}`);
+    await emitTaskDetailBootstrap(page, detail);
+    const header = page.locator("caffold-bot-header");
+    const infoButton = header.getByRole("button", { name: "Bot details" });
+    await page.waitForFunction(
+      () => window.__botScheduleListSource?.readyState === 1,
+    );
+    await page.evaluate(
+      ({ workspaceId, botId }) =>
+        window.__botScheduleListSource.emit(
+          "workspace-schedule-list-snapshot",
+          {
+            workspaceId,
+            schedules: [
+              { botId, scheduleId: "daily", name: "Release check" },
+              { botId: "other", scheduleId: "weekly", name: "Other" },
+            ],
+          },
+        ),
+      { workspaceId, botId },
+    );
+    await infoButton.click();
+    await header.getByRole("button", { name: "Delete bot" }).click();
+    await expect(header.locator("caffold-form-dialog")).toContainText(
+      "Upcoming schedules · 1",
+    );
+    await page.keyboard.press("Escape");
+    await infoButton.click();
+    const move = header.getByRole("button", { name: "Move bot", exact: true });
+    await expect(move).toHaveAccessibleDescription("Move this bot to another workspace.");
+    await move.click();
+    const dialog = header.locator("caffold-form-dialog");
+    await expect(dialog).toContainText("Release check");
+    await expect(dialog.locator("caffold-select select")).toBeFocused();
+    await expect(dialog.locator("dd")).toHaveText("Office");
+    await expect(dialog.locator(".impact")).toContainText("board and files in Next");
+    await captureReviewScreenshot(page, info, "workspace-move");
+    await dialog.getByRole("button", { name: "Move to Next" }).click();
+    await expect.poll(() => moves).toEqual([{ workspaceId: "empty", preview }]);
+  },
+);
+
+test(
+  "shared automation identifies the owner without offering a bot's run history",
+  { tag: ["@all-viewports", "@webkit"] },
+  async ({ page }, info) => {
+    await page.goto(`/workspaces/${workspaceId}/board`);
+    const [row] = schedules();
+    await publishSchedules(page, [row]);
+    const automation = page.locator("caffold-bot-automation");
+    await automation.locator(".tool").click();
+    await expect(automation.locator(".history")).toHaveCount(0);
+    await expect(automation.locator(".schedule .condition").first()).toContainText(task.title);
+    await automation.locator(".schedule").click();
+    await expect(automation.locator(".details dd").first()).toHaveText(task.title);
+    await expect(automation.locator("caffold-markdown-preview")).toHaveAttribute("data-render-state", "markdown");
+    await captureReviewScreenshot(page, info, "workspace-schedule");
+    await page.keyboard.press("Escape");
+    await expect(automation.locator(".tool")).toBeFocused();
+  },
+);
+
+test("workspace reorder keeps the visible group and exposes only its own handles", {
+  tag: ["@all-viewports", "@webkit"]
+}, async ({ page }, info) => {
+  const groups = Array.from({ length: 40 }, (_, i) => ({
+    workspaceId: `workspace-${i}`,
+    name: `Room ${i}`,
+    bots: [{ ...task, workspaceId: `workspace-${i}`, botId: `bot-${i}`, taskId: `task-${i}` }],
+  }));
+  await page.route("**/api/workspaces", (route) => route.fulfill({ json: groups }));
+  await page.goto("/bots");
+  const nav = page.locator("caffold-bot-navigator");
+  const anchor = nav.locator("section").nth(4);
+  const offset = await anchor.evaluate((group) => {
+    const list = group.parentElement;
+    const offset = () => group.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    list.scrollTop = offset() + 1;
+    return offset();
+  });
+  const current = () => anchor.evaluate((group) =>
+    group.getBoundingClientRect().top - group.parentElement.getBoundingClientRect().top,
+  );
+
+  await activateActionHintIntoPopover(page, "Bot list actions");
+  const choices = popoverActionHintDialog(page);
+  const badge = choices.getByLabel("Reorder workspaces");
+  await expect(badge).toBeVisible();
+  await page.keyboard.type((await badge.getAttribute("data-action-hint-code")).toLowerCase());
+  await expect(choices).toBeHidden();
+  await expect(nav.locator(".group .handle")).toHaveCount(40);
+  await expect(nav.locator(".members, .section-open")).toHaveCount(0);
+  await expect.poll(current).toBeCloseTo(offset, 0);
+  await captureReviewScreenshot(page, info, "workspace-order");
+  await activateActionHint(page, "Reorder Room 6");
+  await expect(nav.getByRole("button", { name: "Reorder Room 6", exact: true })).toBeFocused();
+  await activateActionHint(page, "Finish reordering workspaces");
+  await expect(nav.locator(".members")).toHaveCount(40);
+  await expect.poll(current).toBeCloseTo(offset, 0);
+});
+
+test("a refused bot reorder restores the saved rows and keeps the handle focused", {
+  tag: ["@server-changes", "@webkit"]
+}, async ({ page }) => {
+  let refuse;
+  const pending = new Promise((resolve) => { refuse = resolve; });
+  await page.route("**/api/bots/*/reorder", async (route) => {
+    await pending;
+    await route.fulfill({ status: 409, json: { error: { message: "fixture" } } });
+  });
+  await page.goto("/bots");
+  const nav = page.locator("caffold-bot-navigator");
+  await nav.getByRole("button", { name: "Bot list actions" }).click();
+  await nav.getByRole("button", { name: "Reorder bots", exact: true }).click();
+  const handles = nav.locator(".members .handle");
+  const rows = nav.locator(".members .row");
+  await handles.first().press("ArrowDown");
+  await expect(rows.nth(1)).toContainText(task.title);
+  await expect(handles.first()).toBeDisabled();
+  refuse();
+  await expect(nav.getByRole("alert")).toContainText("Move wasn't saved");
+  await expect(rows.first()).toContainText(task.title);
+  await expect(handles.first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(nav.getByRole("alert")).toHaveCount(0);
+  await expect(nav.getByRole("button", { name: "Bot list actions" })).toBeFocused();
+});
+
+test("workspace order and folding keep each member with its group", { tag: ["@desktop", "@phone", "@webkit"] }, async ({ page }) => {
+  const groups = [...grouped([task]), { workspaceId: "empty", name: "Next", bots: [] }];
+  await page.route("**/api/workspaces", (r) => r.fulfill({ json: groups }));
+  const moves = [];
+  await page.route("**/api/workspaces/*/reorder", (r) => {
+    moves.push([new URL(r.request().url()).pathname, r.request().postDataJSON()]);
+    groups.reverse();
+    return r.fulfill({ json: null });
+  });
+  await page.goto("/bots");
+  const nav = page.locator("caffold-bot-navigator");
+  await nav.locator(".group [aria-expanded]").first().click();
+  await expect(nav.locator(".members .row")).toHaveCount(0);
+  await page.reload();
+  await expect(nav.locator(".group [aria-expanded]")).toHaveAttribute("aria-expanded", "false");
+  await expect(nav.locator(".members .row")).toHaveCount(0);
+  await nav.getByRole("button", { name: "Bot list actions" }).click();
+  await nav.getByRole("button", { name: "Reorder workspaces", exact: true }).click();
+  await expect(nav.locator(".members, .group-chevron, .section-open")).toHaveCount(0);
+  await expect(nav.getByRole("button", { name: "Finish reordering workspaces" })).toHaveAttribute("aria-pressed", "true");
+  const groupsInOrder = nav.locator("section > .group");
+  await groupsInOrder.first().locator(".handle").press("ArrowDown");
+  await expect(groupsInOrder.last()).toContainText("Office");
+  await expect(groupsInOrder.last().locator(".handle")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await nav.locator(".group [aria-expanded]").last().click();
+  await expect(nav.locator("section").last().locator(".members .row")).toContainText(task.title);
+  expect(moves).toEqual([[`/api/workspaces/${workspaceId}/reorder`, { beforeWorkspaceId: null }]]);
+});
+
+test("workspace deletion returns to the list even when the snapshot arrives first", { tag: ["@desktop", "@phone", "@webkit"] }, async ({ page }) => {
+  const groups = [{ workspaceId: "empty", name: "Next", bots: [] }, ...grouped([task])];
+  await page.route("**/api/workspaces", (r) => r.fulfill({ json: groups }));
+  let deleted = 0;
+  await page.route("**/api/workspaces/empty", async (r) => {
+    expect(r.request().method()).toBe("DELETE");
+    ++deleted;
+    groups.shift();
+    await page.evaluate(
+      (rows) => window.__botListSource.emit("bot-list-snapshot", rows),
+      groups,
+    );
+    await r.fulfill({ json: null });
+  });
+  await page.goto("/workspaces/empty/board");
+  const header = page.locator("caffold-bot-header");
+  await header.getByRole("button", { name: "Workspace", exact: true }).click();
+  await header.getByRole("button", { name: "Delete workspace" }).click();
+  await header.locator("caffold-form-dialog").getByRole("button", { name: "Delete workspace" }).click();
+  await expect(page).toHaveURL("/bots");
+  expect(deleted).toBe(1);
+  await expect(page.locator("caffold-bot-navigator .workspace")).toHaveText("Office");
 });

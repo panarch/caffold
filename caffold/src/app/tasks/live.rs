@@ -226,11 +226,10 @@ impl TaskListEvents {
             reason: "deleted",
         });
         self.refresh_bots();
-        self.refresh_bot_schedules();
     }
 
-    pub(super) fn refresh_board(&self, bot: String) {
-        let _ = self.board.send(bot);
+    pub(super) fn refresh_board(&self, workspace: String) {
+        let _ = self.board.send(workspace);
     }
 
     pub(super) fn refresh_bot_schedules(&self) {
@@ -238,6 +237,8 @@ impl TaskListEvents {
     }
 
     pub(super) fn refresh_bots(&self) {
+        // The workspace schedule list includes the owner's name and membership.
+        self.refresh_bot_schedules();
         self.bots.send_replace(());
     }
 

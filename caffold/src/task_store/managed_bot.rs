@@ -1,5 +1,5 @@
-//! One bot ID identifies one agent conversation and one place in the Bots list.
-use super::{Result, TaskStoreError};
+//! One bot ID identifies one agent conversation and one place within a workspace.
+use super::{Result, TaskStoreError, ordered_positions};
 use gluesql::{
     FromGlueRow,
     core::{
@@ -17,6 +17,7 @@ const TABLE: &str = "managed_bots";
 pub(crate) struct ManagedBot {
     pub bot_id: String,
     pub task_id: String,
+    pub workspace_id: String,
     pub position: i64,
 }
 
@@ -25,6 +26,7 @@ pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) 
         .create_table_if_not_exists()
         .add_column("bot_id TEXT PRIMARY KEY")
         .add_column("task_id TEXT NOT NULL UNIQUE")
+        .add_column("workspace_id TEXT NOT NULL")
         .add_column("position INTEGER NOT NULL")
         .execute(glue)?;
     Ok(())
@@ -69,21 +71,32 @@ pub(super) fn insert_at_top<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
     bot_id: &str,
     task_id: &str,
+    workspace: &str,
 ) -> Result<()> {
-    let position = match list(glue)?.first() {
-        Some(first) => first
-            .position
-            .checked_sub(1)
-            .ok_or(TaskStoreError::InvalidRow("position"))?,
-        None => 0,
-    };
+    let pos = top(glue, workspace, bot_id)?;
     table(TABLE)
         .insert()
         .values(vec![vec![
             text(bot_id.to_owned()),
             text(task_id.to_owned()),
-            value(Value::I64(position)),
+            text(workspace.to_owned()),
+            value(Value::I64(pos)),
         ]])
+        .execute(glue)?;
+    Ok(())
+}
+
+pub(super) fn change_workspace<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    id: &str,
+    workspace: &str,
+) -> Result<()> {
+    let pos = top(glue, workspace, id)?;
+    table(TABLE)
+        .update()
+        .filter(col("bot_id").eq(text(id.to_owned())))
+        .set("workspace_id", text(workspace.to_owned()))
+        .set("position", value(Value::I64(pos)))
         .execute(glue)?;
     Ok(())
 }
@@ -93,38 +106,38 @@ pub(super) fn move_before<S: GStore + GStoreMut + Planner>(
     id: &str,
     before: Option<&str>,
 ) -> Result<()> {
-    let mut bots = list(glue)?;
-    let origin = bots
+    let row = by_id(glue, id)?.ok_or(TaskStoreError::TaskReorderUnavailable("bot not found"))?;
+    let mut rows = members(glue, &row.workspace_id)?;
+    let old = rows
         .iter()
         .position(|b| b.bot_id == id)
         .ok_or(TaskStoreError::TaskReorderUnavailable("bot not found"))?;
-    if before == Some(id) {
-        return Ok(());
-    }
-    let target = bots.remove(origin);
-    let destination = match before {
-        None => bots.len(),
-        Some(anchor) => bots
-            .iter()
-            .position(|b| b.bot_id == anchor)
-            .ok_or(TaskStoreError::TaskReorderConflict("bot anchor not found"))?,
-    };
-    if destination == origin {
+    if before == Some(id) || before == rows.get(old + 1).map(|b| b.bot_id.as_str()) {
         return Ok(());
     }
 
-    bots.insert(destination, target);
-    for (position, bot) in bots.into_iter().enumerate() {
-        let position = position as i64;
-        if bot.position != position {
-            table(TABLE)
-                .update()
-                .filter(col("bot_id").eq(text(bot.bot_id)))
-                .set("position", value(Value::I64(position)))
-                .execute(glue)?;
-        }
-    }
-    Ok(())
+    rows.remove(old);
+    let pos = position(glue, &rows, id, before)?;
+    update_position(glue, id, pos)
+}
+
+fn members<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    workspace: &str,
+) -> Result<Vec<ManagedBot>> {
+    Ok(list(glue)?
+        .into_iter()
+        .filter(|b| b.workspace_id == workspace)
+        .collect())
+}
+
+fn top<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    workspace: &str,
+    id: &str,
+) -> Result<i64> {
+    let rows = members(glue, workspace)?;
+    position(glue, &rows, id, rows.first().map(|b| b.bot_id.as_str()))
 }
 
 pub(super) fn delete<S: GStore + GStoreMut + Planner>(
@@ -136,6 +149,35 @@ pub(super) fn delete<S: GStore + GStoreMut + Planner>(
         .filter(col("bot_id").eq(text(id.to_owned())))
         .execute(glue)?;
     Ok(matches!(result, Payload::Delete(1)))
+}
+
+fn position<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    rows: &[ManagedBot],
+    id: &str,
+    before: Option<&str>,
+) -> Result<i64> {
+    ordered_positions(
+        rows.iter()
+            .map(|b| (b.bot_id.as_str(), b.position))
+            .collect(),
+        id,
+        before,
+        |key, n| update_position(glue, key, n),
+    )
+}
+
+fn update_position<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    id: &str,
+    n: i64,
+) -> Result<()> {
+    table(TABLE)
+        .update()
+        .filter(col("bot_id").eq(text(id.to_owned())))
+        .set("position", value(Value::I64(n)))
+        .execute(glue)?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -171,8 +213,9 @@ mod tests {
         let store = TaskStore::memory().unwrap();
         store
             .transaction(|t| {
-                t.insert_bot("first", "thread-a")?;
-                t.insert_bot("second", "thread-b")?;
+                t.insert_workspace("room", "Room")?;
+                t.register_bot("first", "thread-a", "room")?;
+                t.register_bot("second", "thread-b", "room")?;
                 assert!(t.is_bot("thread-a")?);
                 assert_eq!(t.managed_bots()?[0].bot_id, "second");
 

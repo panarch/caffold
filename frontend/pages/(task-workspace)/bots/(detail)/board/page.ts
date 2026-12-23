@@ -49,7 +49,8 @@ export class CaffoldBotBoard extends CaffoldElement {
     styles,
   ];
 
-  @property({ attribute: false }) accessor botId = "";
+  @property({ attribute: false }) accessor workspaceId = "";
+  @property({ attribute: false }) accessor fromBot = false;
   @property({ attribute: false }) accessor live!: WorkspaceLiveUpdates;
   @property({ attribute: false }) accessor issue = "";
   @property({ attribute: false }) accessor list = "";
@@ -99,11 +100,11 @@ export class CaffoldBotBoard extends CaffoldElement {
   }
 
   recover() {
-    if (!this.subscription && this.botId) this.subscribe();
+    if (!this.subscription && this.workspaceId) this.subscribe();
   }
 
   protected override updated(changed: PropertyValues<this>) {
-    if (changed.has("botId")) {
+    if (changed.has("workspaceId")) {
       this.suspend();
       this.data = null;
       this.layers = undefined;
@@ -120,7 +121,7 @@ export class CaffoldBotBoard extends CaffoldElement {
     }
 
     if (
-      changed.has("botId") ||
+      changed.has("workspaceId") ||
       changed.has("issue") ||
       changed.has("list") ||
       changed.has("box") ||
@@ -139,19 +140,24 @@ export class CaffoldBotBoard extends CaffoldElement {
 
   private subscribe() {
     this.suspended = false;
-    const bot = this.botId;
-    this.subscription = this.live.subscribeBotBoard(bot, {
+    const workspaceId = this.workspaceId;
+    this.subscription = this.live.subscribeWorkspaceBoard(workspaceId, {
       onEvent: (type, payload) => {
         const data = payload as BotBoard;
-        if (bot !== this.botId || data?.botId !== bot) return;
-        if (type === "bot-board-invalidated") {
+        if (
+          workspaceId !== this.workspaceId ||
+          data?.workspaceId !== workspaceId
+        )
+          return;
+
+        if (type === "workspace-board-invalidated") {
           const task = (payload as { taskId?: string }).taskId;
           if (!task) this.tools.value?.refresh();
           this.dialog.value?.refresh(task);
           return;
         }
 
-        if (type !== "bot-board-snapshot") return;
+        if (type !== "workspace-board-snapshot") return;
         const taskId = this.current
           ? (payload as { changedTaskId?: string }).changedTaskId
           : undefined;
@@ -222,10 +228,13 @@ export class CaffoldBotBoard extends CaffoldElement {
     const request = new AbortController();
     this.lookup = request;
     try {
-      const detail = await getIssue(this.botId, id, request.signal);
+      const detail = await getIssue(this.workspaceId, id, request.signal);
       if (this.lookup !== request) return;
       this.lookup = undefined;
-      if (detail.botId !== this.botId || detail.issues[0]?.issueId !== id) {
+      if (
+        detail.workspaceId !== this.workspaceId ||
+        detail.issues[0]?.issueId !== id
+      ) {
         this.notFound();
         return;
       }
@@ -310,7 +319,7 @@ export class CaffoldBotBoard extends CaffoldElement {
   // Scrolling in another window can save the view but must never write
   // this choice. Only an explicit toggle or dismissal writes it.
   private get mapKey() {
-    return `caffold:bot-board-minimap:${this.botId}`;
+    return `caffold:bot-board-minimap:${this.workspaceId}`;
   }
 
   private get hasGraph() {
@@ -387,7 +396,7 @@ export class CaffoldBotBoard extends CaffoldElement {
         ${drawn(this.tools)}
         .data=${this.data}
         .boxCounts=${this.layers?.counts}
-        .botId=${this.botId}
+        .workspaceId=${this.workspaceId}
         .minimap=${this.hasGraph && !this.suspended ? this.minimap : null}
         .zoom=${this.zoom}
         .selected=${this.selected}
@@ -413,7 +422,7 @@ export class CaffoldBotBoard extends CaffoldElement {
       <caffold-issue-dialog
         ${drawn(this.dialog)}
         @close=${this.resolveLink}
-        .botId=${this.botId}
+        .workspaceId=${this.workspaceId}
         .schedules=${this.schedules?.schedules ?? []}
         .blockedTitle=${this.blockedTitle}
         .locate=${this.locate}
@@ -503,8 +512,14 @@ export class CaffoldBotBoard extends CaffoldElement {
       return html`
         <div class="empty" role="status">
           <strong>${message(copy.empty)}</strong>
-          <p>${message(copy.description)}</p>
-          <p>${message(copy.example)}</p>
+          ${
+            this.fromBot
+              ? html`
+                  <p>${message(copy.description)}</p>
+                  <p>${message(copy.example)}</p>
+                `
+              : html`<p>${message(copy.sharedBoard)}</p>`
+          }
         </div>
       `;
     }

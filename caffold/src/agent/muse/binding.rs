@@ -37,9 +37,67 @@ pub(super) struct Binding {
     pub(super) erasing: bool,
 }
 
+// Muse 1.4.28 reads its initial workspace when loading the session MCP
+// configuration, even after a confirmed change of runtime roots. Keep only
+// a deleted workspace's path available for the duration of that RPC.
+pub(super) struct ResumeDirectory(PathBuf);
+
+impl Drop for ResumeDirectory {
+    fn drop(&mut self) {
+        // An existing or populated directory must never be removed.
+        if let Err(error) = fs::remove_dir(&self.0) {
+            tracing::warn!(%error, "Could not release the temporary Muse directory");
+        }
+    }
+}
+
 impl Bindings {
     pub(super) fn new(directory: PathBuf) -> Self {
         Self { directory }
+    }
+
+    pub(super) fn resume_directory(
+        &self,
+        original: &Path,
+        current: &Path,
+    ) -> Result<Option<ResumeDirectory>, AgentError> {
+        if original == current || original.try_exists().map_err(binding_error)? {
+            return Ok(None);
+        }
+
+        let data = self
+            .directory
+            .parent()
+            .ok_or_else(|| binding_error("Missing data root"))?
+            .canonicalize()
+            .map_err(binding_error)?;
+        let workspaces = data.join("workspaces");
+
+        let valid_id = |path: &Path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|id| {
+                    Uuid::parse_str(id)
+                        .is_ok_and(|uuid| uuid.get_version_num() == 7 && uuid.to_string() == id)
+                })
+        };
+
+        if current.parent() != Some(workspaces.as_path())
+            || original.parent() != Some(workspaces.as_path())
+            || !valid_id(current)
+            || !valid_id(original)
+            || !workspaces
+                .symlink_metadata()
+                .is_ok_and(|info| info.is_dir())
+        {
+            return Ok(None);
+        }
+
+        match fs::create_dir(original) {
+            Ok(()) => Ok(Some(ResumeDirectory(original.to_owned()))),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(None),
+            Err(e) => Err(binding_error(e)),
+        }
     }
 
     pub(super) fn read(&self, task: &str) -> Result<Option<Binding>, AgentError> {
@@ -168,6 +226,37 @@ mod tests {
     use super::*;
 
     use std::os::unix::fs::{PermissionsExt, symlink};
+
+    #[test]
+    fn resume_only_borrows_a_deleted_workspace() {
+        let home = tempfile::tempdir().unwrap();
+        let data = home.path().canonicalize().unwrap();
+        let store = Bindings::new(data.join("muse-bindings"));
+        let next = data.join("workspaces").join(Uuid::now_v7().to_string());
+        fs::create_dir_all(&next).unwrap();
+
+        let root = data.join("workspaces").join(Uuid::now_v7().to_string());
+        let held = store.resume_directory(&root, &next).unwrap().unwrap();
+        assert!(root.is_dir());
+        drop(held);
+        assert!(!root.exists());
+
+        fs::create_dir(&root).unwrap();
+        assert!(store.resume_directory(&root, &next).unwrap().is_none());
+        assert!(root.is_dir());
+
+        fs::create_dir(data.join("bots")).unwrap();
+        let legacy = data.join("bots").join(Uuid::now_v7().to_string());
+        assert!(store.resume_directory(&legacy, &next).unwrap().is_none());
+        assert!(!legacy.exists());
+        let invalid = data.join("workspaces/not-an-id");
+        assert!(store.resume_directory(&invalid, &next).unwrap().is_none());
+        fs::rename(data.join("workspaces"), data.join("elsewhere")).unwrap();
+        symlink(data.join("elsewhere"), data.join("workspaces")).unwrap();
+        let link = data.join("workspaces").join(Uuid::now_v7().to_string());
+        assert!(store.resume_directory(&link, &next).unwrap().is_none());
+        assert!(!link.exists());
+    }
 
     #[test]
     fn bindings_are_private_and_can_only_be_restored_for_their_original_task() {

@@ -1,6 +1,20 @@
 import type { Messages } from "#app/localization.js";
 
 export const copy = {
+  owner: {
+    en: "Bot",
+    ko: "담당 봇",
+    ja: "担当ボット",
+    es: "Bot",
+    "zh-Hans": "负责的机器人",
+    "zh-Hant": "負責的機器人",
+    pt: "Bot",
+    fr: "Bot",
+    de: "Bot",
+    it: "Bot",
+    ru: "Бот",
+    ar: "الروبوت",
+  },
   status: {
     en: "Status",
     ko: "상태",

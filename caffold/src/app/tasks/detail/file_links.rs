@@ -134,18 +134,18 @@ impl TaskFileLinkResolver {
 
     pub(super) async fn project_event(
         &self,
-        task_root: &str,
+        task_root: &LinkRoot,
         event: &TaskEventRecord,
     ) -> (TaskEventRecord, Vec<TaskFileLink>) {
         let (mut events, links) = self
-            .project(task_root.to_string(), std::slice::from_ref(event))
+            .project(task_root.clone(), std::slice::from_ref(event))
             .await;
         (events.pop().unwrap_or_else(|| event.clone()), links)
     }
 
     async fn project(
         &self,
-        task_root: String,
+        task_root: LinkRoot,
         events: &[TaskEventRecord],
     ) -> (Vec<TaskEventRecord>, Vec<TaskFileLink>) {
         let targets = collect_event_link_targets(events);
@@ -177,10 +177,10 @@ impl TaskFileLinkResolver {
 
     fn resolve_blocking(
         &self,
-        task_root: &str,
+        task_root: &LinkRoot,
         targets: Vec<EventLinkTarget>,
     ) -> Vec<ProjectedCandidate> {
-        let root = PreparedTaskRoot::new(self.fs.as_ref(), task_root);
+        let root = PreparedTaskRoot::new(self.fs.as_ref(), &task_root.path);
         targets
             .into_iter()
             .map(|candidate| {
@@ -188,11 +188,27 @@ impl TaskFileLinkResolver {
                     TaskFileLinkOutcome::Rejected {
                         reason: TaskFileLinkRejection::Truncated,
                     }
+                } else if task_root.bot
+                    && !candidate.target.starts_with('/')
+                    && !candidate.target.starts_with("file:///")
+                {
+                    // A bot may have moved since this message was written. A
+                    // relative path cannot identify the workspace that owns it.
+                    TaskFileLinkOutcome::Rejected {
+                        reason: TaskFileLinkRejection::OutsideRoot,
+                    }
                 } else {
                     root.as_ref()
                         .map_err(|failure| *failure)
                         .and_then(|root| {
                             self.resolve_cached(root, &candidate.target, candidate.recovered)
+                        })
+                        .and_then(|target| {
+                            if task_root.bot && !target.task_relative_path.starts_with("files/") {
+                                Err(ResolveFileLinkFailure::OutsideRoot)
+                            } else {
+                                Ok(target)
+                            }
                         })
                         .map(TaskFileLinkOutcome::from)
                         .unwrap_or_else(TaskFileLinkOutcome::from)
@@ -249,14 +265,25 @@ impl PreparedTaskRoot {
     }
 }
 
-pub(super) fn task_root(task: &TaskRecord) -> String {
-    task.worktree
+#[derive(Clone)]
+pub(super) struct LinkRoot {
+    path: String,
+    bot: bool,
+}
+
+pub(super) fn task_root(task: &TaskRecord) -> LinkRoot {
+    let path = task
+        .worktree
         .as_ref()
         .map(|worktree| worktree.root_path.as_str())
         .or(task.cwd_path.as_deref())
         .filter(|path| !path.trim().is_empty())
         .unwrap_or(".")
-        .to_string()
+        .to_string();
+    LinkRoot {
+        path,
+        bot: task.bot_id.is_some(),
+    }
 }
 
 fn collect_event_link_targets(events: &[TaskEventRecord]) -> Vec<EventLinkTarget> {
@@ -500,6 +527,8 @@ fn is_caffold_application_path(value: &str) -> bool {
         || path.starts_with("/tasks/")
         || path == "/bots"
         || path.starts_with("/bots/")
+        || path == "/workspaces"
+        || path.starts_with("/workspaces/")
         || path == "/notes"
         || path.starts_with("/notes/")
         || path == "/settings"
@@ -683,6 +712,65 @@ mod tests {
         },
     };
 
+    fn task_scope(path: &str) -> LinkRoot {
+        LinkRoot {
+            path: path.to_owned(),
+            bot: false,
+        }
+    }
+
+    #[tokio::test]
+    async fn bot_file_links_never_rebind_an_older_file_to_a_namesake() {
+        let root = tempdir().unwrap();
+        let dir = root.path().canonicalize().unwrap();
+        let current = dir.join("current/files/plan.md");
+        let old = dir.join("old/files/plan.md");
+        for file in [&old, &current] {
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, file.display().to_string()).unwrap();
+        }
+
+        let resolver = TaskFileLinkResolver::new(Arc::new(RootedFs::new(root.path()).unwrap()));
+        let scope = LinkRoot {
+            path: "current".into(),
+            bot: true,
+        };
+
+        let text = format!(
+            "[relative](files/plan.md) [old]({}) [new]({}) [board](/workspaces/w/board)",
+            old.display(),
+            current.display()
+        );
+        let event = task_event_record(
+            "bot",
+            "answer",
+            "assistant_message",
+            "Answer",
+            Some(json!({"text":text})),
+            1,
+        );
+
+        let (live, links) = resolver.project_event(&scope, &event).await;
+        assert_eq!(
+            live.payload.as_ref().unwrap()["text"],
+            "relative old [new](files/plan.md) [board](/workspaces/w/board)"
+        );
+        assert_eq!(links.len(), 3);
+        assert!(
+            links[..2]
+                .iter()
+                .all(|l| matches!(l.outcome, TaskFileLinkOutcome::Rejected { .. }))
+        );
+        assert!(matches!(
+            links[2].outcome,
+            TaskFileLinkOutcome::Resolved { .. }
+        ));
+
+        let (initial, initial_links) = resolver.project(scope, &[event]).await;
+        assert_eq!(initial[0], live);
+        assert_eq!(initial_links, links);
+    }
+
     fn prepared(fs: &RootedFs, task_root: &str) -> PreparedTaskRoot {
         PreparedTaskRoot::new(fs, task_root).unwrap()
     }
@@ -748,7 +836,7 @@ mod tests {
             ),
         ];
 
-        let (projected, links) = resolver.project("task".to_string(), &events).await;
+        let (projected, links) = resolver.project(task_scope("task"), &events).await;
 
         assert_eq!(projected, events);
         assert_eq!(links, Vec::new());
@@ -774,7 +862,7 @@ mod tests {
 
         let (events, links) = resolver
             .project(
-                "Application Support/project".to_string(),
+                task_scope("Application Support/project"),
                 std::slice::from_ref(&event),
             )
             .await;
@@ -814,7 +902,7 @@ mod tests {
             1,
         )];
 
-        let (projected, links) = resolver.project("task".to_string(), &events).await;
+        let (projected, links) = resolver.project(task_scope("task"), &events).await;
 
         assert_eq!(links.len(), 2);
         assert_eq!(
@@ -834,7 +922,7 @@ mod tests {
             Some(json!({ "text": "[live](owned.rs:7)" })),
             5,
         );
-        let (live, live_links) = resolver.project_event("task", &live).await;
+        let (live, live_links) = resolver.project_event(&task_scope("task"), &live).await;
         assert_eq!(
             live.payload.as_ref().unwrap()["text"],
             "[live](owned.rs#L7)"
@@ -850,7 +938,9 @@ mod tests {
             6,
         );
         assert_eq!(
-            resolver.project_event("task", &untouched).await,
+            resolver
+                .project_event(&task_scope("task"), &untouched)
+                .await,
             (untouched, Vec::new())
         );
     }
@@ -878,7 +968,7 @@ mod tests {
             1,
         );
 
-        let (events, links) = resolver.project("task".to_string(), &[event]).await;
+        let (events, links) = resolver.project(task_scope("task"), &[event]).await;
 
         let canonical = "space%20name%20%28%ED%95%9C%EA%B8%80%29.rs#L12";
         assert_eq!(links[0].target, canonical);
@@ -907,11 +997,11 @@ mod tests {
         );
 
         let (first_events, first) = resolver
-            .project("task".to_string(), std::slice::from_ref(&event))
+            .project(task_scope("task"), std::slice::from_ref(&event))
             .await;
         fs::remove_file(task.join("owned.rs")).unwrap();
         let (cached_events, cached) = resolver
-            .project("task".to_string(), std::slice::from_ref(&event))
+            .project(task_scope("task"), std::slice::from_ref(&event))
             .await;
 
         assert_eq!(first, cached);
@@ -1028,7 +1118,7 @@ mod tests {
         .unwrap();
         let event = task_event_from_item("thread", "turn", 1, &item).unwrap();
 
-        let (events, links) = resolver.project("task".to_string(), &[event]).await;
+        let (events, links) = resolver.project(task_scope("task"), &[event]).await;
 
         let target = canonical_link_target("deliverables/06. architecture (v2).pdf", None);
         assert_eq!(
@@ -1080,7 +1170,7 @@ mod tests {
             1,
         );
 
-        let (events, projected) = resolver.project("task".to_string(), &[event]).await;
+        let (events, projected) = resolver.project(task_scope("task"), &[event]).await;
 
         assert_eq!(
             events[0].payload.as_ref().unwrap()["text"],
@@ -1118,7 +1208,7 @@ mod tests {
             1,
         );
 
-        let (events, projected) = resolver.project("missing-task".to_string(), &[event]).await;
+        let (events, projected) = resolver.project(task_scope("missing-task"), &[event]).await;
 
         assert_eq!(projected.len(), 2);
         assert_eq!(events[0].payload.as_ref().unwrap()["text"], "One Two");

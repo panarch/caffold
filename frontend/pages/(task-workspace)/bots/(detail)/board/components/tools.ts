@@ -62,7 +62,7 @@ export class CaffoldBoardTools extends CaffoldElement {
     styles,
   ];
 
-  @property({ attribute: false }) accessor botId = "";
+  @property({ attribute: false }) accessor workspaceId = "";
   @property({ attribute: false }) accessor boxCounts:
     | ReadonlyMap<string, number>
     | undefined = undefined;
@@ -187,7 +187,11 @@ export class CaffoldBoardTools extends CaffoldElement {
     const panel = this.panels.get("closed");
     try {
       do {
-        const page = await getClosedIssues(this.botId, cursor, request.signal);
+        const page = await getClosedIssues(
+          this.workspaceId,
+          cursor,
+          request.signal,
+        );
         if (this.request !== request) return;
         rows.push(...page.issues);
         cursor = page.nextCursor;
@@ -336,7 +340,7 @@ export class CaffoldBoardTools extends CaffoldElement {
      ${this.hints.button({ id: `board:${id}`, label, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE, when: !disabled })}
      popovertarget=${id} aria-label=${label} title=${label} ?disabled=${disabled}>${inlineIcon(icon, "", "icon")}</button>
     <div class="panel" id=${id} popover="auto" aria-label=${label} ${drawn(this.panels.of(id))}
-      ${this.keyboard.popover({ id: `${this.botId}:board:${id}`, label, sessionBound: true })}
+      ${this.keyboard.popover({ id: `${this.workspaceId}:board:${id}`, label, sessionBound: true })}
       ${this.surfaces.surface({ id, label: () => label })}
       @beforetoggle=${this.toggle} @caffold:keyboard-session-dismiss=${this.close}>
        ${id === "closed" ? html`<h3 ${drawn(this.pinned.of(id))}>${label}</h3>` : nothing}

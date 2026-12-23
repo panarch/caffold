@@ -1,5 +1,6 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { keyed } from "lit/directives/keyed.js";
 import {
   ACTION_HINT_ACTION,
   ActionHints,
@@ -8,12 +9,14 @@ import {
 } from "#app/action-hints.js";
 import {
   type ActiveBot,
+  type BotDestination,
   type BotScheduleList,
   type BotTaskList,
   type TaskDetail,
   type TaskResponseError,
   taskAbsence,
   taskResponseError,
+  type Workspace,
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
@@ -48,6 +51,8 @@ import "../../components/(conversation)/floating-conversation.js";
 import type { CaffoldFloatingConversation } from "../../components/(conversation)/floating-conversation.js";
 import "../../components/browser-view.js";
 import type { CaffoldBrowserView } from "../../components/browser-view.js";
+import "../new/page.js";
+import type { CaffoldBotNew } from "../new/page.js";
 import "./components/bot-header.js";
 import type { CaffoldBotHeader } from "./components/bot-header.js";
 import "./components/handoff-dialog.js";
@@ -63,6 +68,7 @@ import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./layout.css.js";
 
 const BOT_MISSING = localizedError(copy.botNotFound);
+const WORKSPACE_MISSING = localizedError(copy.workspaceNotFound);
 
 @customElement("caffold-bot-detail")
 export class CaffoldBotDetail extends CaffoldElement {
@@ -74,6 +80,9 @@ export class CaffoldBotDetail extends CaffoldElement {
 
   private readonly header = new DrawnRef<CaffoldBotHeader>(this);
   private readonly pane = new DrawnRef<CaffoldConversationPane>(this);
+  @property({ attribute: false }) accessor groups: Workspace[] = [];
+  @state() private accessor workspace: Workspace | null = null;
+  private readonly fresh = new DrawnRef<CaffoldBotNew>(this);
   private readonly board = new DrawnRef<CaffoldBotBoard>(this);
   @state() private accessor boardRoute: ParsedRoute | null = null;
   private boardLink?: symbol;
@@ -97,10 +106,14 @@ export class CaffoldBotDetail extends CaffoldElement {
   private scheduleList: LiveSubscription | null = null;
   private taskList: LiveSubscription | null = null;
   live!: WorkspaceLiveUpdates;
-  create?: (submission: Partial<ComposerSubmission>) => Promise<void>;
+  create?: (
+    submission: Partial<ComposerSubmission>,
+    destination?: BotDestination,
+  ) => Promise<void>;
 
   private readonly conversation: ConversationState = new ConversationState({
     pane: () => this.pane.value,
+    workspaceId: () => this.bot?.workspaceId,
     fileHref: (taskId, { taskRelativePath }) => {
       if (
         !this.bot ||
@@ -108,7 +121,8 @@ export class CaffoldBotDetail extends CaffoldElement {
         !taskRelativePath.startsWith("files/")
       )
         return null;
-      const route = botFilesRoute(this.bot.botId, {
+      const route = botFilesRoute(this.bot.workspaceId, {
+        botId: this.bot.botId,
         path: taskRelativePath.slice("files/".length),
       });
       return route.path ? routeUrl(route) : null;
@@ -169,6 +183,10 @@ export class CaffoldBotDetail extends CaffoldElement {
       : null;
   }
 
+  private get creating() {
+    return Boolean(this.workspace && !this.boardRoute && !this.fileRoute);
+  }
+
   get boardOpen() {
     return Boolean(this.boardRoute);
   }
@@ -207,8 +225,15 @@ export class CaffoldBotDetail extends CaffoldElement {
 
   async open(bot: ActiveBot, route: ParsedRoute, linkNavigation?: symbol) {
     const same =
-      bot.botId === this.bot?.botId && bot.taskId === this.bot?.taskId;
-    if (!same) this.deactivate();
+      bot.botId === this.bot?.botId &&
+      bot.taskId === this.bot?.taskId &&
+      bot.workspaceId === this.bot?.workspaceId;
+    if (!same)
+      this.deactivate(
+        Boolean(
+          route.board && this.boardRoute?.workspaceId === bot.workspaceId,
+        ),
+      );
     this.bot = bot;
 
     if (this.fileRoute && !route.files) this.files.value?.deactivate();
@@ -233,11 +258,34 @@ export class CaffoldBotDetail extends CaffoldElement {
       if (!this.files.value) this.performUpdate();
       this.files.value?.open(this.fileRoute);
       this.draw();
-    } else if (this.session.taskId === bot.taskId) {
+    } else if (route.board || this.session.taskId === bot.taskId) {
       this.visibleChanged();
     } else {
       await this.load(bot);
     }
+  }
+
+  openWorkspace(group: Workspace, route: ParsedRoute, link?: symbol) {
+    if (group.workspaceId !== this.workspace?.workspaceId) {
+      this.deactivate(
+        Boolean(
+          route.board && this.boardRoute?.workspaceId === group.workspaceId,
+        ),
+      );
+      this.followSchedules(group.workspaceId);
+    }
+
+    if (this.creating && !route.new) this.fresh.value?.deactivate();
+
+    this.workspace = group;
+    if (this.fileRoute && !route.files) this.files.value?.deactivate();
+    const changed = this.fileRoute !== route;
+    this.fileRoute = route.files ? route : null;
+    this.boardRoute = route.board ? route : null;
+    this.boardLink = link;
+
+    this.draw();
+    if (changed && this.fileRoute) this.files.value?.open(this.fileRoute);
   }
 
   private changeView(
@@ -246,11 +294,20 @@ export class CaffoldBotDetail extends CaffoldElement {
     event.stopPropagation();
     const id = this.bot?.botId;
     const view = event.detail.value;
-    if (!id) return;
-    const route =
-      view === "files"
-        ? botFilesRoute(id)
-        : { kind: "bots", botId: id, board: view === "board" };
+    const workspaceId = this.bot?.workspaceId ?? this.workspace?.workspaceId;
+    if (!workspaceId) return;
+
+    let route: ParsedRoute;
+    if (view === "files") {
+      route = botFilesRoute(workspaceId, { botId: id });
+    } else if (view === "board") {
+      route = { kind: "bots", workspaceId, botId: id, board: true };
+    } else if (this.workspace) {
+      route = { kind: "bots", workspaceId, new: true };
+    } else {
+      route = { kind: "bots", botId: id };
+    }
+
     this.dispatchEvent(
       new CustomEvent("caffold:request-tasks-route", {
         bubbles: true,
@@ -260,9 +317,17 @@ export class CaffoldBotDetail extends CaffoldElement {
     );
   }
 
-  // A list refresh changes the header, never the detail subscription.
+  // Keep the conversation on a list refresh unless the bot changed workspaces.
   updateBot(bot: ActiveBot) {
     if (this.bot?.botId !== bot.botId) return;
+    if (bot.workspaceId !== this.bot.workspaceId) {
+      void this.open(bot, {
+        kind: "bots",
+        botId: bot.botId,
+        browser: this.browser,
+      });
+      return;
+    }
     this.bot = bot;
     this.draw();
   }
@@ -311,7 +376,7 @@ export class CaffoldBotDetail extends CaffoldElement {
       onEvent: (type, payload) => {
         if (type !== "bot-task-list-snapshot") return;
         const list = payload as BotTaskList;
-        if (list?.botId !== bot.botId) return;
+        if (list?.botId !== bot.botId || this.bot?.botId !== bot.botId) return;
         this.subscribed = list;
         this.tasksFailed = false;
       },
@@ -320,11 +385,20 @@ export class CaffoldBotDetail extends CaffoldElement {
       },
     });
 
-    this.scheduleList = this.live.subscribeBotScheduleList(bot.botId, {
+    this.followSchedules(bot.workspaceId);
+  }
+
+  private followSchedules(workspaceId: string) {
+    if (this.scheduleList) return;
+    this.scheduleList = this.live.subscribeWorkspaceScheduleList(workspaceId, {
       onEvent: (type, payload) => {
-        if (type !== "bot-schedule-list-snapshot") return;
+        if (type !== "workspace-schedule-list-snapshot") return;
         const list = payload as BotScheduleList;
-        if (list?.botId !== bot.botId) return;
+        if (
+          list?.workspaceId !== workspaceId ||
+          workspaceId !== (this.bot?.workspaceId ?? this.workspace?.workspaceId)
+        )
+          return;
         this.schedules = list;
         this.schedulesFailed = false;
       },
@@ -344,26 +418,31 @@ export class CaffoldBotDetail extends CaffoldElement {
     if (this.taskList?.retry()) this.tasksFailed = false;
   }
 
-  unavailable() {
+  unavailable(subject: "bot" | "workspace" = "bot") {
     this.deactivate();
-    this.error = BOT_MISSING;
+    this.error = subject === "workspace" ? WORKSPACE_MISSING : BOT_MISSING;
     this.draw();
   }
 
-  deactivate() {
+  deactivate(keepBoard = false) {
+    this.fresh.value?.deactivate();
     this.files.value?.deactivate();
     this.fileRoute = null;
-    this.boardRoute = null;
+    if (!keepBoard) this.boardRoute = null;
     this.boardLink = undefined;
-    this.scheduleList?.close();
-    this.scheduleList = null;
-    this.schedules = null;
-    this.schedulesFailed = false;
+    if (!keepBoard) {
+      this.scheduleList?.close();
+      this.scheduleList = null;
+      this.schedules = null;
+      this.schedulesFailed = false;
+    }
+
     this.taskList?.close();
     this.taskList = null;
     this.subscribed = null;
     this.tasksFailed = false;
     this.bot = null;
+    this.workspace = null;
     this.browser = false;
     this.request = "";
     this.error = null;
@@ -383,7 +462,7 @@ export class CaffoldBotDetail extends CaffoldElement {
   }
 
   async recover() {
-    if (!this.bot) return;
+    if (!this.bot && !this.workspace) return;
     this.board.value?.recover();
     if (this.fileRoute) this.files.value?.open(this.fileRoute);
     if (!this.session.taskId) return;
@@ -425,13 +504,20 @@ export class CaffoldBotDetail extends CaffoldElement {
     this.conversation.paneIntent(event);
   }
 
+  private get scopeId() {
+    return this.workspace
+      ? `workspace:${this.workspace.workspaceId}`
+      : `bot:${this.bot?.botId}`;
+  }
+
   actionHintScope() {
-    const scopeId = `bot:${this.bot?.botId}`;
+    const { scopeId } = this;
     const pull = { scopeId, clipRoots: [this] };
     return mergeActionHintScopes(
       { mutationRoots: [this, this.renderRoot] },
       this.hints.scope(pull),
       this.header.value?.actionHintScope(pull),
+      this.creating ? this.fresh.value?.actionHintScope() : null,
       withActionHintOcclusionRoots(
         this.board.value?.actionHintScope(pull),
         this.card.value?.actionHintOcclusionRoots() ?? [],
@@ -445,9 +531,12 @@ export class CaffoldBotDetail extends CaffoldElement {
   }
 
   keyboardNavigationContexts() {
-    const scopeId = `bot:${this.bot?.botId}`;
+    const { scopeId } = this;
     return mergeKeyboardNavigationContexts(
       this.header.value?.keyboardNavigationContexts(scopeId) ?? [],
+      this.creating
+        ? (this.fresh.value?.keyboardNavigationContexts() ?? [])
+        : [],
       this.board.value?.keyboardNavigationContexts(scopeId) ?? [],
       this.handoff.value?.keyboardNavigationContexts() ?? [],
       this.fileRoute
@@ -466,6 +555,7 @@ export class CaffoldBotDetail extends CaffoldElement {
 
   scrollSurfaceScope() {
     return mergeScrollSurfaceScopes(
+      this.creating ? this.fresh.value?.scrollSurfaceScope() : null,
       this.fileRoute ? this.files.value?.scrollSurfaceScope() : null,
       this.board.value?.scrollSurfaceScope(),
       this.viewer.value?.scrollSurfaceScope(),
@@ -526,21 +616,49 @@ export class CaffoldBotDetail extends CaffoldElement {
     }
   }
 
+  // Keep a draft across Board and Files, scoped to the workspace that
+  // would receive the first prompt.
+  private newBot() {
+    const group = this.workspace;
+    if (!group || (!this.creating && !this.fresh.value)) return nothing;
+
+    return keyed(
+      group.workspaceId,
+      html`<caffold-bot-new
+        ${drawn(this.fresh)}
+        .workspace=${group}
+        .create=${this.create}
+        .disabled=${this.taskBlockedTitle !== null}
+        ?hidden=${!this.creating}
+      ></caffold-bot-new>`,
+    );
+  }
+
   override render() {
     const bot = this.bot;
     const detail = this.detail;
     const loading =
       bot && !this.error && (!detail || this.conversation.waitingForHistory);
-    const missing = !this.fileRoute && this.error === BOT_MISSING && !detail;
+    const workspaceMissing = this.error === WORKSPACE_MISSING;
+    const missing =
+      !this.fileRoute &&
+      !detail &&
+      (workspaceMissing || this.error === BOT_MISSING);
     const retry = bot
       ? html`<button type="button" class="retry" ${this.hints.button({ id: "retry", label: message(copy.retry), action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })} @click=${this.retry}>${inlineIcon("RefreshCw", "", "icon")}${message(copy.retry)}</button>`
       : nothing;
-    const heading = message(copy.botNotFound);
-    const title = bot?.title.trim() || message(copy.unavailableBot);
 
     let header: TemplateResult | typeof nothing = nothing;
     let notice: TemplateResult | typeof nothing = nothing;
     if (missing) {
+      const heading = message(
+        workspaceMissing ? copy.workspaceNotFound : copy.botNotFound,
+      );
+      const title = workspaceMissing
+        ? message(copy.unavailableWorkspace)
+        : bot?.title.trim() || message(copy.unavailableBot);
+      const record = workspaceMissing ? copy.noWorkspaceRecord : copy.noRecord;
+
       header = html`<header class="absence-header"><h2 title=${title}><bdi>${title}</bdi></h2></header>`;
       notice = html`<section class="absence">
         <div class="absence-content">
@@ -549,15 +667,16 @@ export class CaffoldBotDetail extends CaffoldElement {
             <h3>${heading}</h3>
           </div>
           <div class="absence-description">
-            <p>${message(copy.noRecord)}</p>
+            <p>${message(record)}</p>
             <p>${message(copy.deletedOrWrongLink)}</p>
           </div>
           ${retry}
         </div>
       </section>`;
     } else {
-      if (bot && !this.browser)
+      if ((bot || this.workspace) && !this.browser)
         header = html`<caffold-bot-header ${drawn(this.header)}
+          .workspace=${this.workspace} .groups=${this.groups}
           .files=${Boolean(this.fileRoute)}
           .board=${this.boardOpen}
           .taskBlockedTitle=${this.taskBlockedTitle}
@@ -583,11 +702,13 @@ export class CaffoldBotDetail extends CaffoldElement {
     return html`
       ${header}
       <div class="body" ?data-browser=${this.browser} ?data-board=${this.boardOpen} ?data-files=${this.filesOpen}>
+        ${this.newBot()}
         ${
-          bot && this.boardRoute
+          this.boardRoute
             ? html`<caffold-bot-board
                 ${drawn(this.board)}
-                .botId=${bot.botId}
+                .workspaceId=${this.boardRoute.workspaceId}
+                .fromBot=${Boolean(bot)}
                 .live=${this.live}
                 .issue=${this.boardRoute.issue ?? ""}
                 .list=${this.boardRoute.list ?? ""}
@@ -602,7 +723,7 @@ export class CaffoldBotDetail extends CaffoldElement {
         }
         ${this.browser && bot ? html`<caffold-browser-view ${drawn(this.viewer)} .session=${{ taskId: bot.taskId, request: this.request }} @caffold:browser-request-accepted=${this.browserAccepted}></caffold-browser-view>` : nothing}
         ${
-          bot && (this.fileRoute || this.files.value)
+          (bot || this.workspace) && (this.fileRoute || this.files.value)
             ? html`<caffold-bot-files
           ${drawn(this.files)} .live=${this.live} ?hidden=${!this.fileRoute}
         ></caffold-bot-files>`

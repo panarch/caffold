@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { templateHtml } from "../../../../../../../tests/support/lit-template.js";
+import { templateHtml } from "../../tests/support/lit-template.js";
 import { unseenCompleteMark } from "./unseen-complete.js";
 
 test("marks an unseen finish where its owner places it, blinking at its Task's own phase", () => {

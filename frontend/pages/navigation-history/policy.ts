@@ -120,7 +120,8 @@ export function transitionWorkspace(
         state.beneath &&
         state.beneath.kind === current.route.kind &&
         (current.route.kind === "bots"
-          ? state.beneath.botId === current.route.botId
+          ? state.beneath.botId === current.route.botId &&
+            state.beneath.workspaceId === current.route.workspaceId
           : state.beneath.taskId === current.route.taskId) &&
         !state.beneath.browser
       ) {
@@ -443,7 +444,7 @@ function openAboveList(
 
 function conversationList(route: ParsedRoute) {
   return (route.kind === "tasks" || route.kind === "bots") &&
-    (route.kind === "bots" ? route.botId : route.taskId) &&
+    (route.kind === "bots" ? route.botId || route.workspaceId : route.taskId) &&
     routeTarget(route) === "detail"
     ? parentRoute(route)
     : null;
@@ -486,6 +487,6 @@ export function isNote(route: ParsedRoute) {
 export function isTask(route: ParsedRoute) {
   return (
     (routeTab(route) === "tasks" || routeTab(route) === "bots") &&
-    Boolean(route.botId || route.taskId)
+    Boolean(route.botId || route.workspaceId || route.taskId)
   );
 }

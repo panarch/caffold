@@ -33,7 +33,11 @@ import { inlineIcon } from "#components/icons.js";
 import "#components/loading-text.js";
 import "#components/markdown-preview.js";
 import type { CaffoldMarkdownPreview } from "#components/markdown-preview.js";
-import { conditions, versions } from "../../schedule-conditions.js";
+import {
+  conditions,
+  scheduleOwner,
+  versions,
+} from "../../schedule-conditions.js";
 import { ScheduleRead } from "../../schedule-read.js";
 import {
   boxColor,
@@ -70,7 +74,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
     styles,
   ];
 
-  @property({ attribute: false }) accessor botId = "";
+  @property({ attribute: false }) accessor workspaceId = "";
   @property({ attribute: false }) accessor schedules: Schedule[] = [];
   @property({ attribute: false }) accessor blockedTitle: string | null = null;
   @property({ attribute: false }) accessor board: BotBoard | null = null;
@@ -342,9 +346,12 @@ export class CaffoldIssueDialog extends CaffoldElement {
     this.request = request;
 
     try {
-      const data = await getIssue(this.botId, id, request.signal);
+      const data = await getIssue(this.workspaceId, id, request.signal);
       if (request !== this.request) return false;
-      if (data.botId !== this.botId || data.issues[0]?.issueId !== id)
+      if (
+        data.workspaceId !== this.workspaceId ||
+        data.issues[0]?.issueId !== id
+      )
         throw new Error("Unexpected issue");
       if (!data.issues[0].closedAt) this.confirmation.value?.close();
 
@@ -380,18 +387,22 @@ export class CaffoldIssueDialog extends CaffoldElement {
     this.cancel();
     this.failed = false;
 
-    void this.scheduleRead.open(this.botId, id, (commit) =>
-      this.replace(() => {
-        commit();
-        this.target = "";
-        this.detail = null;
-      }),
+    void this.scheduleRead.open(
+      this.schedules.find((s) => s.scheduleId === id)?.botId ??
+        this.scheduleRead.owner,
+      id,
+      (commit) =>
+        this.replace(() => {
+          commit();
+          this.target = "";
+          this.detail = null;
+        }),
     );
   }
 
   protected override updated(changes: PropertyValues<this>) {
     if (changes.has("schedules"))
-      this.scheduleRead.refresh(this.botId, this.schedules);
+      this.scheduleRead.refresh(this.scheduleRead.owner, this.schedules);
 
     if (this.listId && !this.list) {
       this.anchor = undefined;
@@ -447,7 +458,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
     this.deleting = true;
     this.deleteFailed = false;
     try {
-      await deleteIssue(this.botId, issue.issueId);
+      await deleteIssue(this.workspaceId, issue.issueId);
       if (!this.isConnected || this.issue !== issue) return;
       this.confirmation.value?.close(undefined, { focusOpener: false });
       this.dialog.value?.close();
@@ -476,7 +487,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
         .fitContent=${true}
         .heading=${this.heading}
         .closeLabel=${message(copy.close)}
-        .keyboardId=${`${this.botId}:issue`}
+        .keyboardId=${`${this.workspaceId}:issue`}
         @close=${this.closed}
       >
         <div
@@ -512,7 +523,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
         .heading=${this.list?.name ?? ""}
         .subheading=${openIssueCount(rows.length)}
         .closeLabel=${message(copy.close)}
-        .keyboardId=${`${this.botId}:list`}
+        .keyboardId=${`${this.workspaceId}:list`}
         @close=${this.listClosed}
       >
         <div
@@ -809,7 +820,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
         @click=${() => this.openSchedule(scheduleId)}
       >
         ${inlineIcon("CalendarClock", "", "small")}
-        <bdi>${name}<small>${summary.map(([, value]) => value).join(" · ")}</small></bdi>
+        <bdi>${name}<small>${schedule.botName ? html`<bdi>${schedule.botName}</bdi> · ` : nothing}${summary.map(([, value]) => value).join(" · ")}</small></bdi>
         ${this.scheduleIndicator(scheduleId)}
       </button>
     `;
@@ -817,11 +828,18 @@ export class CaffoldIssueDialog extends CaffoldElement {
 
   private scheduleBody(schedule: ScheduleDetail) {
     const prompt = message(copy.prompt);
+    const owner = this.schedules.find(
+      (row) => row.botId === this.scheduleRead.owner,
+    );
+    const fields = [
+      ...scheduleOwner(owner?.botName),
+      ...conditions(schedule, false),
+    ];
 
     return html`
       <h3><bdi>${schedule.name}</bdi></h3>
       <dl>
-        ${conditions(schedule, false).map(
+        ${fields.map(
           ([name, value]) => html`
             <div>
               <dt>${name}</dt>
@@ -880,7 +898,9 @@ export class CaffoldIssueDialog extends CaffoldElement {
     const cancel = message(copy.cancel),
       remove = message(copy.remove);
     return html`<caffold-form-dialog ${drawn(this.confirmation)} danger .busy=${this.deleting} .heading=${message(copy.question)}
-      .keyboardId=${`${this.botId}:delete-issue`} @cancel=${(e: Event) => {
+      .keyboardId=${`${this.workspaceId}:delete-issue`} @cancel=${(
+        e: Event,
+      ) => {
         if (this.deleting) e.preventDefault();
       }}>
      <p slot="description"><strong><bdi>${this.issue?.title}</bdi></strong></p>

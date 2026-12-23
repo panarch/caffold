@@ -141,7 +141,7 @@ impl TaskRuntime {
             result: result.into(),
             reason,
         };
-        tokio::task::spawn_blocking(move || schedules.record(&row.bot_id, &run))
+        tokio::task::spawn_blocking(move || schedules.record(&run))
             .await
             .map_err(|e| e.to_string())?
             .map_err(|e| e.to_string())
@@ -162,6 +162,7 @@ mod tests {
     };
     use crate::app::tasks::TaskState;
     use crate::app::tasks::{
+        bots,
         live::TaskLiveSource,
         sent_by_agent::SentPrompt,
         test_support::{resumed_task, task_state_with_codex_client},
@@ -179,7 +180,12 @@ mod tests {
         let path = root.path().join("tasks.redb");
         let bot = Uuid::now_v7().to_string();
         let other = Uuid::now_v7().to_string();
-        let cwd = root.path().canonicalize().unwrap().join("bots").join(&bot);
+        let cwd = root
+            .path()
+            .canonicalize()
+            .unwrap()
+            .join("workspaces")
+            .join(&bot);
         std::fs::create_dir_all(&cwd).unwrap();
         let mut pm = ManagedTask::new("pm", RunBy::Codex, None, None, None);
         pm.codex_cwd = Some(cwd.display().to_string());
@@ -243,7 +249,7 @@ mod tests {
         assert_eq!(run.result, "rejected");
         assert_eq!(
             run.reason.as_deref(),
-            Some("The bot's managed directory is unavailable.")
+            Some("The workspace directory is unavailable.")
         );
 
         let third = BotSchedule {
@@ -318,7 +324,7 @@ mod tests {
     async fn steering_a_user_turn_keeps_its_alerts_and_a_refused_submission_stays_ended() {
         let root = tempfile::tempdir().unwrap();
         let bot = Uuid::now_v7().to_string();
-        let cwd = root.path().join(".caffold-test/bots").join(&bot);
+        let cwd = root.path().join(".caffold-test/workspaces").join(&bot);
         let mut running = resumed_task("pm", &cwd);
         running["thread"]["status"] = json!({"type":"active","activeFlags":[]});
         running["initialTurnsPage"]["data"] =
@@ -338,7 +344,7 @@ mod tests {
         pm.codex_cwd = Some(
             state
                 .lifecycle
-                .new_bot_directory(&bot)
+                .new_workspace_directory(&bot)
                 .unwrap()
                 .display()
                 .to_string(),
@@ -425,7 +431,7 @@ mod tests {
         ] {
             let root = tempfile::tempdir().unwrap();
             let bot = Uuid::now_v7().to_string();
-            let cwd = root.path().join(".caffold-test/bots").join(&bot);
+            let cwd = root.path().join(".caffold-test/workspaces").join(&bot);
             let message = failure.to_string();
             let client = CodexThreadClient::mock(vec![
                 MockCodexResponse::ok("thread/resume", resumed_task("pm", &cwd)),
@@ -439,7 +445,7 @@ mod tests {
             pm.codex_cwd = Some(
                 state
                     .lifecycle
-                    .new_bot_directory(&bot)
+                    .new_workspace_directory(&bot)
                     .unwrap()
                     .display()
                     .to_string(),
@@ -487,10 +493,115 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_schedule_can_be_the_first_request_after_offline_migration() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path().canonicalize().unwrap().join(".caffold-test");
+        let bot = Uuid::now_v7().to_string();
+        let workspace = Uuid::now_v7().to_string();
+        let old = data.join("bots").join(&bot);
+        let target = data.join("workspaces").join(&workspace);
+
+        let previous = resumed_task("pm", &old);
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/read", json!({"thread": previous["thread"]})),
+            MockCodexResponse::ok("thread/resume", previous),
+            MockCodexResponse::ok("thread/settings/update", json!({})),
+            MockCodexResponse::ok("thread/resume", resumed_task("pm", &target)),
+            MockCodexResponse::ok("thread/resume", resumed_task("pm", &target)),
+            MockCodexResponse::ok(
+                "turn/start",
+                json!({"turn":{"id":"scheduled","status":"inProgress","items":[]}}),
+            ),
+        ]);
+
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("plan"), "morning").unwrap();
+
+        let mut pm = ManagedTask::new("pm", RunBy::Codex, None, None, None);
+        pm.codex_cwd = Some(old.display().to_string());
+        let schedule = BotSchedule {
+            previous_schedule_id: None,
+            issue_id: None,
+            bot_id: bot.clone(),
+            schedule_id: Uuid::now_v7().to_string(),
+            name: "Morning".into(),
+            prompt: "Check builds".into(),
+            dtstart: "20000101T000000Z".into(),
+            rrule: None,
+            next_run_at: Some(946684800000),
+        };
+
+        state
+            .task_store
+            .transaction(|t| {
+                t.insert_managed_task(&pm)?;
+                t.insert_workspace(&workspace, "Shared")?;
+                t.register_bot(&bot, "pm", &workspace)?;
+                t.insert_schedule(&schedule)
+            })
+            .unwrap();
+
+        bots::move_legacy_directories(&state.task_store, &data).unwrap();
+        assert!(client.mock_requests().await.is_empty());
+        assert_eq!(
+            std::fs::read_to_string(target.join("plan")).unwrap(),
+            "morning"
+        );
+        assert_eq!(
+            state.task_store.get("pm").unwrap().unwrap().codex_cwd,
+            pm.codex_cwd
+        );
+
+        let service = state.lifecycle.schedules();
+        let (row, task) = service.due(now()).unwrap().pop().unwrap();
+        for _ in 0..2 {
+            state
+                .task_runtime
+                .deliver_schedule(service.clone(), row.clone(), task.clone(), now)
+                .await
+                .unwrap();
+        }
+
+        let receipt = wait_for_run(&state.task_store, &row).await;
+        assert_eq!(receipt.result, "accepted", "{receipt:?}");
+
+        let requests = client.mock_requests().await;
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|(method, _)| method == "thread/settings/update")
+                .count(),
+            1
+        );
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|(method, _)| method == "turn/start")
+                .count(),
+            1
+        );
+        assert_eq!(requests.last().unwrap().1["threadId"], "pm");
+
+        assert_eq!(
+            state
+                .task_store
+                .get("pm")
+                .unwrap()
+                .unwrap()
+                .codex_cwd
+                .as_deref(),
+            target.to_str()
+        );
+        assert!(std::fs::read_dir(old).unwrap().next().is_none());
+    }
+
+    #[tokio::test]
     async fn scheduled_input_preserves_prompt_and_times_through_mcp_live_and_history() {
         let root = tempfile::tempdir().unwrap();
         let bot = Uuid::now_v7().to_string();
-        let cwd = root.path().join(".caffold-test/bots").join(&bot);
+        let cwd = root.path().join(".caffold-test/workspaces").join(&bot);
         let client = CodexThreadClient::mock(vec![
             MockCodexResponse::ok("thread/resume", resumed_task("pm", &cwd)),
             MockCodexResponse::ok(
@@ -505,7 +616,7 @@ mod tests {
         pm.codex_cwd = Some(
             state
                 .lifecycle
-                .new_bot_directory(&bot)
+                .new_workspace_directory(&bot)
                 .unwrap()
                 .display()
                 .to_string(),
@@ -520,8 +631,8 @@ mod tests {
             .unwrap();
 
         let source = TaskLiveSource::new(&state);
-        let mut live = Box::pin(source.bot_schedule_list(bot.clone()));
-        let mut other = Box::pin(source.bot_schedule_list(bot.clone()));
+        let mut live = Box::pin(source.workspace_schedule_list(bot.clone()));
+        let mut other = Box::pin(source.workspace_schedule_list(bot.clone()));
         let empty = live.next().await.unwrap();
         assert_eq!(empty["payload"]["schedules"], json!([]));
         assert_eq!(other.next().await.unwrap(), empty);
@@ -556,11 +667,11 @@ mod tests {
         )
         .unwrap();
         let list = live.next().await.unwrap();
-        assert_eq!(list["type"], "bot-schedule-list-snapshot");
+        assert_eq!(list["type"], "workspace-schedule-list-snapshot");
         assert!(list["payload"]["schedules"][0].get("prompt").is_none());
         assert_eq!(other.next().await.unwrap(), list);
         assert_eq!(
-            Box::pin(source.bot_schedule_list(bot.clone()))
+            Box::pin(source.workspace_schedule_list(bot.clone()))
                 .next()
                 .await
                 .unwrap(),

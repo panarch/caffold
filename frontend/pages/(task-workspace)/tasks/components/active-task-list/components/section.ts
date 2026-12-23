@@ -20,20 +20,21 @@ import { inlineIcon } from "#components/icons.js";
 import { copy } from "./section.locale.js";
 import "#app/pages/(task-workspace)/components/(conversation)/conversation-status-chip.js";
 import {
-  type TaskStatusView,
-  taskStatusView,
-} from "#app/pages/(task-workspace)/runtime-state.js";
+  foldedGroups,
+  mostPressing,
+  storeFold,
+} from "#app/pages/(task-workspace)/list-fold.js";
 import { sectionLabel } from "#app/pages/(task-workspace)/task-format.js";
 import { taskIdOf } from "#app/pages/(task-workspace)/task-identity.js";
+import { unseenCompleteMark } from "#app/pages/(task-workspace)/unseen-complete.js";
 import type { ListedTask } from "#tasks/task-list-model.js";
 import { moveListItemBefore } from "../move-list-item.js";
 import {
   CaffoldActiveTaskRow,
   type TaskRowIntent,
 } from "./section/components/row.js";
-import { unseenCompleteMark } from "./section/unseen-complete.js";
 
-import unseenComplete from "./section/component-styles/unseen-complete.css.js";
+import unseenComplete from "#app/pages/(task-workspace)/component-styles/unseen-complete.css.js";
 import styles from "./section.css.js";
 
 export const ACTIVE_TASK_SECTION_INTENT_EVENT =
@@ -87,15 +88,6 @@ const POINTER_DRAG_THRESHOLD_PX = 5;
 
 // The ids of the groups folded in this browser, as a JSON array.
 const FOLDED_GROUPS_KEY = "caffold:task-list-folded-groups";
-
-// A folded header names the most pressing of these among its hidden Tasks.
-const PRESSING_STATUSES: TaskStatusView["status"][] = [
-  "waiting_for_approval",
-  "waiting_on_user_input",
-  "failed",
-  "running",
-  "background",
-];
 
 interface PointerGesture {
   pointerId: number;
@@ -536,7 +528,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
     const { section, selectedTaskId } = this.snapshot;
     const id = section?.id ?? "";
     if (id !== (previous.section?.id ?? "")) {
-      this.folded = foldedGroups().has(id);
+      this.folded = foldedGroups(FOLDED_GROUPS_KEY).has(id);
     }
 
     const arrived =
@@ -558,7 +550,7 @@ export class CaffoldActiveTaskSection extends CaffoldElement {
 
   private setFold(folded: boolean) {
     this.folded = folded;
-    storeFold(this.snapshot.section?.id ?? "", folded);
+    storeFold(FOLDED_GROUPS_KEY, this.snapshot.section?.id ?? "", folded);
   }
 
   // Only rows fold: the Tasks awaiting recovery always show theirs.
@@ -797,55 +789,6 @@ function holdsTask(section: ListedSection | null, taskId: string) {
   return Boolean(
     taskId && section?.tasks.some((task) => taskIdOf(task) === taskId),
   );
-}
-
-function mostPressing(tasks: ListedTask[]) {
-  let pressing: ListedTask | null = null;
-  let rank = PRESSING_STATUSES.length;
-  for (const task of tasks) {
-    const status = taskStatusView(task)?.status;
-    const taskRank = status ? PRESSING_STATUSES.indexOf(status) : -1;
-    if (taskRank >= 0 && taskRank < rank) {
-      pressing = task;
-      rank = taskRank;
-    }
-  }
-  return pressing;
-}
-
-// The groups folded in this browser. What cannot be read folds nothing.
-function foldedGroups() {
-  try {
-    const stored: unknown = JSON.parse(
-      window.localStorage.getItem(FOLDED_GROUPS_KEY) ?? "[]",
-    );
-    return new Set(
-      Array.isArray(stored)
-        ? stored.filter((id): id is string => typeof id === "string")
-        : [],
-    );
-  } catch {
-    return new Set<string>();
-  }
-}
-
-// Read again before each write, as every group writes the same list. A group
-// that leaves the list keeps its entry, so it comes back as it was.
-function storeFold(groupId: string, folded: boolean) {
-  const groups = foldedGroups();
-  if (!groupId || groups.has(groupId) === folded) {
-    return;
-  }
-  if (folded) {
-    groups.add(groupId);
-  } else {
-    groups.delete(groupId);
-  }
-  try {
-    window.localStorage.setItem(FOLDED_GROUPS_KEY, JSON.stringify([...groups]));
-  } catch {
-    // localStorage can be unavailable in private or restricted contexts.
-  }
 }
 
 declare global {

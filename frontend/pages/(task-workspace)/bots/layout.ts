@@ -1,7 +1,12 @@
 import { html, nothing } from "lit";
 import { customElement } from "lit/decorators.js";
 import { mergeActionHintScopes } from "#app/action-hints.js";
-import { type ActiveBot, createBot } from "#app/api.js";
+import {
+  type ActiveBot,
+  type BotDestination,
+  createBot,
+  type Workspace,
+} from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import { localizedError } from "#app/localization.js";
@@ -16,7 +21,6 @@ import {
 import type { WorkspaceLiveUpdates } from "../live-updates.js";
 import {
   type TaskStoreStatusSnapshot,
-  taskStoreBlocksTaskOperations,
   taskStoreOperationsPresentation,
 } from "../task-store-status.js";
 import type { CaffoldBotNavigator } from "./components/navigator.js";
@@ -28,8 +32,8 @@ import { copy } from "./layout.locale.js";
 
 import styles from "./layout.css.js";
 
-/** The public URL selects a bot. Only its registered conversation ID may
- * open a detail subscription or receive the first prompt. */
+/** A workspace opens without a recipient. Only a selected bot can open
+ * a conversation or receive a prompt. */
 @customElement("caffold-bots-page")
 export class CaffoldBotsPage extends CaffoldElement {
   static override styles = styles;
@@ -43,6 +47,7 @@ export class CaffoldBotsPage extends CaffoldElement {
   private store: TaskStoreStatusSnapshot | null = null;
   private live: WorkspaceLiveUpdates | null = null;
   private opening = false;
+  private linkNavigation?: symbol;
 
   constructor() {
     super();
@@ -54,15 +59,23 @@ export class CaffoldBotsPage extends CaffoldElement {
 
   connect(navigator: CaffoldBotNavigator, live: WorkspaceLiveUpdates) {
     this.navigator = navigator;
+    this.updateNavigator();
     this.live = live;
     this.requestUpdate();
   }
 
   setStore(snapshot: TaskStoreStatusSnapshot) {
     this.store = snapshot;
+    this.updateNavigator();
     this.requestUpdate();
-    if (this.selected && !this.selected.botId)
-      this.fresh.value?.open(taskStoreBlocksTaskOperations(snapshot));
+  }
+
+  private updateNavigator() {
+    if (!this.navigator) return;
+    const operations = taskStoreOperationsPresentation(this.store);
+    this.navigator.taskBlockedTitle = operations.blocked
+      ? operations.title
+      : null;
   }
 
   // A browser URL alone does not guarantee that the bot is still available.
@@ -82,43 +95,103 @@ export class CaffoldBotsPage extends CaffoldElement {
     return this.detail.value?.boardOpen ?? false;
   }
 
-  private linkNavigation?: symbol;
   prepareRoute(route: ParsedRoute, linkNavigation?: symbol) {
     this.linkNavigation = linkNavigation;
     if (this.selected?.botId !== route.botId) {
       this.preview.value?.dismiss();
-      if (this.selected?.botId && route.botId) this.detail.value?.deactivate();
+      if (
+        this.selected?.botId &&
+        route.botId &&
+        !(route.board && route.workspaceId === this.selected.workspaceId)
+      ) {
+        this.detail.value?.deactivate();
+      }
     }
     this.selected = route;
     this.requestUpdate();
     this.performUpdate();
-    if (!route.botId) {
+    if (!route.botId && !route.workspaceId) {
+      this.fresh.value?.choose(
+        this.navigator?.snapshot ?? null,
+        this.navigator?.takeSelection(),
+      );
       this.detail.value?.deactivate();
-      this.fresh.value?.open(taskStoreBlocksTaskOperations(this.store));
     }
   }
 
   openRoute(route: ParsedRoute) {
     if (!this.live || !this.navigator) return;
     this.navigator.activate(this.live);
-    if (!route.botId) return;
+    if (!route.botId && !route.workspaceId) return;
+
     this.fresh.value?.deactivate();
     this.opening = true;
     const rows = this.navigator.snapshot;
     if (rows) this.listChanged(rows);
   }
 
-  listChanged(rows: ActiveBot[]) {
+  listChanged(groups: Workspace[]) {
+    this.fresh.value?.updateGroups(groups);
+    const detail = this.detail.value;
+    if (detail) detail.groups = groups;
+
     const route = this.selected;
-    if (!route?.botId) return;
-    const bot = rows.find((row) => row.botId === route.botId);
+    if (!route) return;
+
+    if (route.workspaceId && !route.botId) {
+      const group = groups.find((w) => w.workspaceId === route.workspaceId);
+      if (group) {
+        this.opening = false;
+        detail?.openWorkspace(group, route, this.linkNavigation);
+      } else if (this.opening) {
+        detail?.unavailable("workspace");
+      } else {
+        // Deletion can reach the live list before the DELETE response.
+        this.correctRoute({ kind: "bots" });
+      }
+      return;
+    }
+
+    if (!route.botId) return;
+    const bot = groups
+      .flatMap((group) => group.bots)
+      .find((row) => row.botId === route.botId);
+    if (route.workspaceId && bot?.workspaceId !== route.workspaceId) {
+      // An open bot follows its move. A saved workspace URL keeps its
+      // board or file and drops a recipient that no longer belongs there.
+      const next =
+        !this.opening && bot
+          ? {
+              kind: "bots",
+              workspaceId: bot.workspaceId,
+              botId: bot.botId,
+              board: route.board,
+              files: route.files,
+            }
+          : { ...route, botId: undefined };
+      this.correctRoute(next);
+      return;
+    }
+
     if (!bot) {
       this.opening = true;
       this.detail.value?.unavailable();
     } else if (this.opening) {
       this.opening = false;
       void this.detail.value?.open(bot, route, this.linkNavigation);
-    } else this.detail.value?.updateBot(bot);
+    } else {
+      detail?.updateBot(bot);
+    }
+  }
+
+  private correctRoute(route: ParsedRoute) {
+    this.dispatchEvent(
+      new CustomEvent("caffold:request-tasks-route", {
+        bubbles: true,
+        composed: true,
+        detail: { route, correction: true },
+      }),
+    );
   }
 
   deactivate() {
@@ -133,12 +206,13 @@ export class CaffoldBotsPage extends CaffoldElement {
   }
 
   async recoverForeground() {
-    if (this.selected?.botId) await this.detail.value?.recover();
+    if (this.selected?.botId || this.selected?.workspaceId)
+      await this.detail.value?.recover();
   }
 
   actionHintScope() {
     return mergeActionHintScopes(
-      this.selected?.botId
+      this.selected?.botId || this.selected?.workspaceId
         ? this.detail.value?.actionHintScope()
         : this.fresh.value?.actionHintScope(),
     );
@@ -146,7 +220,7 @@ export class CaffoldBotsPage extends CaffoldElement {
 
   scrollSurfaceScope() {
     return mergeScrollSurfaceScopes(
-      this.selected?.botId
+      this.selected?.botId || this.selected?.workspaceId
         ? this.detail.value?.scrollSurfaceScope()
         : this.fresh.value?.scrollSurfaceScope(),
     );
@@ -154,11 +228,16 @@ export class CaffoldBotsPage extends CaffoldElement {
 
   keyboardNavigationContexts() {
     return mergeKeyboardNavigationContexts(
+      this.navigator?.keyboardNavigationContexts() ?? [],
       this.preview.value?.keyboardNavigationContexts() ?? [],
-      this.selected?.botId
+      this.selected?.botId || this.selected?.workspaceId
         ? (this.detail.value?.keyboardNavigationContexts() ?? [])
         : (this.fresh.value?.keyboardNavigationContexts() ?? []),
     );
+  }
+
+  ownsEditingEscape(editable: Element | null) {
+    return this.fresh.value?.ownsEditingEscape(editable) ?? false;
   }
 
   editingEscapeTarget(editable: Element | null) {
@@ -168,10 +247,14 @@ export class CaffoldBotsPage extends CaffoldElement {
   override render() {
     // Keep each visited composer mounted while the workspace shows another tab.
     if (!this.selected && !this.detail.value) return nothing;
-    const existing = Boolean(this.selected?.botId);
+    const existing = Boolean(
+      this.selected?.botId || this.selected?.workspaceId,
+    );
     const operations = taskStoreOperationsPresentation(this.store);
     return html`
-      <caffold-bot-new ${drawn(this.fresh)} ?hidden=${existing} .create=${this.create}></caffold-bot-new>
+      <caffold-bot-new ${drawn(this.fresh)} ?hidden=${existing}
+        .disabled=${operations.blocked} .create=${this.create}
+      ></caffold-bot-new>
       <caffold-bot-detail ${drawn(this.detail)} ?hidden=${!existing}
         .taskBlockedTitle=${operations.blocked ? operations.title : null}
         .live=${this.live} .create=${this.create}
@@ -179,9 +262,20 @@ export class CaffoldBotsPage extends CaffoldElement {
       <caffold-image-preview-dialog ${drawn(this.preview)}></caffold-image-preview-dialog>`;
   }
 
-  private readonly create = async (submission: Partial<ComposerSubmission>) => {
+  private readonly create = async (
+    submission: Partial<ComposerSubmission>,
+    destination?: BotDestination,
+  ) => {
     const route = this.selected;
-    const { detail } = await createBot({
+    const original = this.navigator?.snapshot
+      ?.flatMap((w) => w.bots)
+      .find((b) => b.botId === route?.botId);
+    if (!destination && !original) throw localizedError(copy.checkList);
+    const { detail, workspaceId } = await createBot({
+      ...(destination ?? {
+        workspaceId: original?.workspaceId,
+        sourceBotId: original?.botId,
+      }),
       titleSource: submission.prompt,
       ...submission.options,
     });
@@ -190,6 +284,7 @@ export class CaffoldBotsPage extends CaffoldElement {
       throw localizedError(copy.checkList);
 
     const bot: ActiveBot = {
+      workspaceId,
       botId: task.botId,
       taskId: task.taskId,
       title: task.title ?? "",
@@ -200,7 +295,12 @@ export class CaffoldBotsPage extends CaffoldElement {
       updatedMs: task.updatedMs ?? Date.now(),
     };
 
-    this.navigator?.created(bot);
+    this.navigator?.created(
+      bot,
+      destination && "workspaceName" in destination
+        ? destination.workspaceName
+        : "",
+    );
     this.prepareRoute({ kind: "bots", botId: bot.botId });
     if (!this.detail.value?.adopt(bot, detail, submission))
       throw localizedError(copy.checkList);

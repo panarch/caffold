@@ -625,9 +625,9 @@ export function selectedPreset(
   return centered(center(origin)) ? "origin" : "";
 }
 
-export function savedView(bot: string): View | null {
+export function savedView(workspaceId: string): View | null {
   try {
-    const v = JSON.parse(localStorage.getItem(key(bot)) ?? "null");
+    const v = JSON.parse(localStorage.getItem(key(workspaceId)) ?? "null");
     if (
       v &&
       Number.isFinite(v.x) &&
@@ -643,16 +643,16 @@ export function savedView(bot: string): View | null {
   return null;
 }
 
-export function saveView(bot: string, v: View) {
+export function saveView(workspaceId: string, v: View) {
   try {
-    localStorage.setItem(key(bot), JSON.stringify(v));
+    localStorage.setItem(key(workspaceId), JSON.stringify(v));
   } catch {
     /* Keep this view in memory. */
   }
 }
 
-function key(bot: string) {
-  return `caffold:bot-board:${bot}`;
+function key(workspaceId: string) {
+  return `caffold:bot-board:${workspaceId}`;
 }
 
 const zoomSteps = [10, 25, 33, 50, 67, 75, 90, 100, 125, 150, 200, 300, 400];

@@ -10,11 +10,11 @@ use std::path::{Path, PathBuf};
 
 use axum::Json;
 use axum::body::Body;
-use axum::extract::{Path as AxumPath, State};
+use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use futures_util::StreamExt;
 use rustix::fs::statvfs;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::broadcast;
 
@@ -40,23 +40,35 @@ pub(super) struct UploadedFileResponse {
     path: String,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct UploadOrigin {
+    workspace_id: Option<String>,
+}
+
 /// Remove one send's files, for a send the agent never received.
 pub(super) async fn task_upload_discard(
     State(state): State<TaskState>,
     AxumPath((task_id, folder)): AxumPath<(String, String)>,
+    Query(origin): Query<UploadOrigin>,
 ) -> Result<StatusCode, ApiError> {
     validate_folder(&folder)?;
+
     let _mutation = state.task_sessions.reserve_mutation(&task_id).await;
     let base = task_working_directory(&state, &task_id).await?;
+    check_workspace(origin.workspace_id.as_deref(), Some(&base))?;
+
     let Some(uploads) = uploads_directory(&base, false)? else {
         return Ok(StatusCode::NO_CONTENT);
     };
+
     let folder_path = uploads.join(&folder);
     if real_directory(&folder_path)? {
         std::fs::remove_dir_all(&folder_path).map_err(|error| {
             ApiError::Internal(format!("could not remove upload folder {folder}: {error}"))
         })?;
     }
+
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -80,7 +92,12 @@ pub(super) async fn task_upload(
 
     let _mutation = state.task_sessions.reserve_mutation(&task_id).await;
     let base = task_working_directory(&state, &task_id).await?;
+    let workspace = headers
+        .get("x-caffold-workspace")
+        .and_then(|value| value.to_str().ok());
+    check_workspace(workspace, Some(&base))?;
     ensure_room(&base, length)?;
+
     let uploads = uploads_directory(&base, true)?
         .ok_or_else(|| ApiError::Internal("the uploads directory was not created".to_string()))?;
     let folder_path = uploads.join(&folder);
@@ -180,6 +197,19 @@ async fn task_working_directory(state: &TaskState, task_id: &str) -> Result<Path
             message,
         })?;
     Ok(base)
+}
+
+pub(super) fn check_workspace(expected: Option<&str>, base: Option<&Path>) -> Result<(), ApiError> {
+    if let Some(expected) = expected
+        && base.and_then(Path::file_name).and_then(|s| s.to_str()) != Some(expected)
+    {
+        return Err(ApiError::Conflict {
+            code: "bot_moved",
+            message: "The bot moved to a different workspace.".into(),
+        });
+    }
+
+    Ok(())
 }
 
 async fn write_body(

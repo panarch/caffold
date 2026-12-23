@@ -176,14 +176,20 @@ async fn fixture_response(
     });
 
     let step = if has_server
-        && input.contains("Run the background command")
+        && (input.contains("Run the background command")
+            || input.contains("Continue the checklist"))
         && !held.background_started.swap(true, Ordering::SeqCst)
     {
-        let arguments = json!({
-            "command": "sleep 6 && printf 'fixture finished'",
-            "description": "Wait six seconds and print the test marker",
-            "yield_time_ms": 100
-        });
+        let arguments = if input.contains("Continue the checklist") {
+            json!({"command":"pwd > continued.txt", "description":"Record the bot's working directory"})
+        } else {
+            json!({
+                "command": "sleep 6 && printf 'fixture finished'",
+                "description": "Wait six seconds and print the test marker",
+                "yield_time_ms": 100
+            })
+        };
+
         json!({
             "type": "response.function_call_arguments.done", "sequence_number": 2, "output_index": 0,
             "item_id": format!("fc_{id}"), "call_id": format!("call_{id}"),
@@ -950,6 +956,156 @@ async fn a_running_model_call_survives_both_kinds_of_backend_replacement() {
 
 #[tokio::test]
 #[ignore = "requires the installed Muse CLI, loopback model only"]
+async fn moved_bot_resumes_after_its_old_workspace_and_backend_are_gone() {
+    check_workspace_move(true).await;
+}
+
+#[tokio::test]
+#[ignore = "requires the installed Muse CLI, loopback model only"]
+async fn moved_bot_resumes_when_its_old_workspace_remains() {
+    check_workspace_move(false).await;
+}
+
+async fn check_workspace_move(remove_source: bool) {
+    let temp = tempfile::tempdir_in("/tmp").unwrap();
+    let data = temp.path().to_str().unwrap();
+    local_provider(temp.path()).await;
+    let _host = listen(temp.path(), true).await;
+    let mut app = Backend::start_with_environment(&[
+        ("XDG_DATA_HOME", data),
+        ("XDG_CONFIG_HOME", data),
+        ("HOME", data),
+        ("META_API_KEY", "local-test-only"),
+        ("MUSE_NO_AUTO_UPDATE", "1"),
+    ])
+    .await;
+
+    let create = |name: &str| {
+        app.post(
+            "/api/bots",
+            json!({
+                "provider": "muse",
+                "workspaceName": name,
+                "titleSource": "Bot",
+                "permissionMode": ":ask-me"
+            }),
+        )
+    };
+
+    let source = create("Source").await.unwrap();
+    let target = create("Destination").await.unwrap();
+    let task = source["detail"]["taskId"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{source}"));
+    let bot = source["detail"]["task"]["botId"].as_str().unwrap();
+    let old = Path::new(source["detail"]["task"]["cwd"].as_str().unwrap());
+    let new = Path::new(target["detail"]["task"]["cwd"].as_str().unwrap());
+    assert_ne!(old, new);
+
+    let binding = app
+        .data_dir()
+        .join("muse-bindings")
+        .join(format!("{task}.json"));
+    let native = || {
+        serde_json::from_slice::<Value>(&fs::read(&binding).unwrap()).unwrap()["nativeId"].clone()
+    };
+    let before = native();
+    assert!(before.is_string(), "{before}");
+
+    let chat = app.task(task);
+    let prompt = |text: &str| json!({"prompt":text,"images":[]});
+    let url = format!("/api/tasks/{task}/prompts");
+    let first = app
+        .post(&url, prompt("Remember the release checklist"))
+        .await
+        .unwrap();
+    assert!(first["turnId"].is_string(), "first input: {first}");
+    chat.wait_for(TurnState::Idle, Duration::from_secs(25))
+        .await;
+    assert!(
+        chat.detail().await["events"]
+            .to_string()
+            .contains("Fixture complete")
+    );
+
+    let path = format!("/api/bots/{bot}/workspace");
+    let preview = app.get(&path).await.unwrap();
+    let moved = app
+        .post(
+            &path,
+            json!({"workspaceId":target["workspaceId"],"preview":preview}),
+        )
+        .await
+        .unwrap();
+    assert!(moved.is_null(), "{moved}");
+
+    if remove_source {
+        let deleted = app
+            .delete(&format!(
+                "/api/workspaces/{}",
+                source["workspaceId"].as_str().unwrap()
+            ))
+            .await
+            .unwrap();
+        assert!(deleted.is_null(), "{deleted}");
+    }
+    assert_eq!(old.exists(), !remove_source);
+
+    app.shutdown_backend().await;
+    app.spawn().await;
+    let resumed = app.task(task);
+
+    let next = app
+        .post(&url, prompt("Continue the checklist"))
+        .await
+        .unwrap();
+    assert!(
+        next["turnId"].is_string(),
+        "second input: {next}, new binding: {}",
+        serde_json::from_slice::<Value>(&fs::read(&binding).unwrap()).unwrap()["cwd"]
+            == new.to_str().unwrap()
+    );
+
+    let question = resumed.wait_for_a_question(Duration::from_secs(12)).await;
+    resumed.answer(&question, "allow").await;
+    resumed
+        .wait_for(TurnState::Idle, Duration::from_secs(25))
+        .await;
+
+    let detail = resumed.detail().await;
+    assert_eq!(native(), before);
+    assert_eq!(detail["task"]["cwd"], new.to_str().unwrap());
+    assert_eq!(
+        fs::read_to_string(new.join("continued.txt"))
+            .unwrap()
+            .trim(),
+        new.to_str().unwrap()
+    );
+    assert!(!old.join("continued.txt").exists());
+    assert_eq!(old.exists(), !remove_source);
+
+    let prompts = detail["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["type"] == "user_message")
+        .map(|e| e["payload"]["text"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        prompts,
+        ["Remember the release checklist", "Continue the checklist"]
+    );
+    assert!(
+        detail["events"]
+            .to_string()
+            .matches("Fixture complete")
+            .count()
+            >= 2
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires the installed Muse CLI, loopback model only"]
 async fn a_bot_keeps_its_own_tools_alongside_a_task_after_restart() {
     let temp = tempfile::tempdir_in("/tmp").unwrap();
     let data = temp.path().to_str().unwrap();
@@ -975,7 +1131,7 @@ async fn a_bot_keeps_its_own_tools_alongside_a_task_after_restart() {
     let created = app
         .post(
             "/api/bots",
-            json!({"provider":"muse", "titleSource":"Bot", "permissionMode":":ask-me"}),
+            json!({"provider":"muse", "workspaceName":"Release", "titleSource":"Bot", "permissionMode":":ask-me"}),
         )
         .await
         .unwrap();

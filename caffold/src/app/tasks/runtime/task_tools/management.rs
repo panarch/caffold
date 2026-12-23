@@ -10,7 +10,11 @@ use crate::agent::task_management_tools::{
 use crate::agent::{NORMAL_SPEED, TurnOptions};
 use crate::app::error::ApiError;
 use crate::app::tasks::{board, bot_path, bots, task_path};
-use crate::app::tasks::{lifecycle::CreateTask, presence::active_record, runtime::TaskRuntime};
+use crate::app::tasks::{
+    lifecycle::{BotWorkspace, CreateTask},
+    presence::active_record,
+    runtime::TaskRuntime,
+};
 use crate::fs::RootedFs;
 use crate::task_store::{
     ComposerSettings, ManagedSection, ManagedTask, SectionComposerSettings, TaskProvider,
@@ -73,6 +77,37 @@ impl TaskRuntime {
                 };
                 self.management_tasks(section_id, query, subscriber).await
             }
+            TaskManagementCall::ListWorkspaces => {
+                let store = self.task_store.clone();
+                let workspaces =
+                    tokio::task::spawn_blocking(move || store.read(|t| t.workspaces()))
+                        .await
+                        .map_err(|e| e.to_string())?
+                        .map_err(|e| tool_error(internal(e)))?;
+
+                let rows = workspaces
+                    .into_iter()
+                    .map(|w| {
+                        json!({
+                            "workspaceId": w.workspace_id,
+                            "name": w.name,
+                        })
+                    })
+                    .collect::<Vec<_>>();
+
+                Ok(json!({"workspaces": rows}))
+            }
+            TaskManagementCall::RenameWorkspace { workspace_id, name } => {
+                let events = self
+                    .lifecycle
+                    .as_ref()
+                    .ok_or("Task lifecycle unavailable.")?
+                    .board_events();
+
+                bots::rename(self.task_store.clone(), events, workspace_id.clone(), &name)
+                    .await
+                    .map(|()| json!({ "workspaceId": workspace_id, "name": name }))
+            }
             TaskManagementCall::ListBots { query } => self.management_bots(query).await,
             TaskManagementCall::GetTask { task_id } => {
                 if task_id.is_none()
@@ -109,6 +144,7 @@ impl TaskRuntime {
                 .map_err(|e| e.to_string())?
             }
             TaskManagementCall::CreateBot {
+                workspace_id,
                 title_source,
                 provider,
                 selection,
@@ -119,6 +155,22 @@ impl TaskRuntime {
                         .lifecycle
                         .as_ref()
                         .ok_or_else(|| internal("Task lifecycle unavailable."))?;
+
+                    let (id, source) = match workspace_id {
+                        Some(id) => (id, None),
+                        None => {
+                            let store = runtime.task_store.clone();
+                            let owner = tokio::task::spawn_blocking(move || {
+                                store.read(|t| t.bot_for_task(&managed.task_id))
+                            })
+                            .await
+                            .map_err(internal)?
+                            .map_err(internal)?
+                            .ok_or_else(bots::unavailable)?;
+                            (owner.workspace_id, Some(owner.bot_id))
+                        }
+                    };
+
                     let created = lifecycle
                         .create_bot(
                             &runtime,
@@ -130,10 +182,13 @@ impl TaskRuntime {
                                 speed: selection.speed.unwrap_or_else(|| NORMAL_SPEED.into()),
                                 permission_mode: selection.permission_mode,
                             },
+                            BotWorkspace::Existing { id, source },
                         )
                         .await?;
+
                     Ok(json!({
                         "botId": created.bot_id,
+                        "workspaceId": created.workspace_id,
                         "botPath": bot_path(&created.bot_id),
                         "name": created.task.display_name,
                         "agentSettings": agent_settings(&created.task),
@@ -452,6 +507,7 @@ mod tests {
         task_state_with_reviewer, task_thread_list,
     };
     use crate::task_store::RunBy;
+    use uuid::Uuid;
 
     #[tokio::test]
     async fn claude_permissions_follow_the_selected_model_into_an_empty_section_task() {
@@ -1113,12 +1169,17 @@ mod tests {
         ]);
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+
+        let workspace = Uuid::now_v7().to_string();
+        state.lifecycle.new_workspace_directory(&workspace).unwrap();
+
         let caller = ManagedTask::new("caller", RunBy::Codex, None, Some("other".into()), None);
         state
             .task_store
             .transaction(|tables| {
                 tables.insert_managed_task(&caller)?;
-                tables.insert_bot("pm", "caller")
+                tables.insert_workspace(&workspace, "Office")?;
+                tables.register_bot("pm", "caller", &workspace)
             })
             .unwrap();
 
@@ -1145,16 +1206,16 @@ mod tests {
 
     #[tokio::test]
     async fn rejected_bot_settings_leave_only_the_callers_folder_and_registration() {
-        use uuid::Uuid;
-
         let root = tempfile::tempdir().unwrap();
         let state = task_state_with_codex_client(
             RootedFs::new(root.path()).unwrap(),
             CodexThreadClient::mock(vec![]),
         )
         .await;
+
         let id = Uuid::now_v7().to_string();
-        let directory = state.lifecycle.new_bot_directory(&id).unwrap();
+        let directory = state.lifecycle.new_workspace_directory(&id).unwrap();
+
         let mut caller = ManagedTask::new("caller", RunBy::Codex, None, None, None);
         caller.codex_cwd = Some(directory.display().to_string());
         let store = &state.task_store;
@@ -1188,7 +1249,7 @@ mod tests {
         );
         let registered = store.read(bots::registered).unwrap();
         assert_eq!(registered.len(), 1);
-        assert_eq!(registered[0].0, id);
+        assert_eq!(registered[0].0.bot_id, id);
         assert!(
             state
                 .task_runtime

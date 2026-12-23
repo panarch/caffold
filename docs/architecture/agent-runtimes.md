@@ -338,6 +338,11 @@ An initialize answer is only a current snapshot: until this backend sees a live
 activity frame, it retains the turn-based fallback for a child that may have
 survived from before activity events were enabled.
 
+Claude moves its own transcript when it accepts a directory change. The
+`set_cwd` response can precede the local turn's result or the session's
+idle report. The driver waits for an outstanding local turn and any remaining
+move activity to settle before it reports the new directory to the caller.
+
 Background work is a third Claude fact beside activity and the turn ledger.
 Claude sends the whole set of background tasks it has running, the commands and
 subagents it sent to the background, each time that set changes and right
@@ -703,6 +708,14 @@ applied options, whether input was attempted, and the native log's location.
 On reopen, the native ID and canonical path must match the binding and the
 log must be a regular file. Device numbers can change across mounts, so
 reopening ignores the directory metadata stored in v1 bindings.
+
+Muse 1.4.28 loads the original directory's MCP configuration even after
+the session has moved. If the original workspace has been deleted, Caffold
+creates an empty directory just for the Bot's `session/resume`. Both paths
+must identify UUIDv7 directories directly under the managed `workspaces`
+directory. Caffold removes only the empty directory it created. The original
+files stay where they are. `turn/start` names the current workspace root.
+
 A fresh Task reserves a UUID for `session/start`.
 A fork records the different ID Muse returns after checking its parent and
 command. Only an empty, never-submitted original session may be recreated
@@ -1187,7 +1200,7 @@ on version conflicts. Edits elsewhere or moves across that boundary need an
 explicit user request. These are agent instructions. The existing Notes tools
 and their version checks still perform the operations.
 
-The Bot role instructions describe `files/` under the Bot's working directory
+The Bot role instructions describe `files/` under the shared workspace directory
 as the folder users can browse. The Bot chooses which uploads and outputs to
 keep there, creates folders as needed and decides whether to move or copy
 files according to the user's preferences. HTTP MCP supplies this guidance
@@ -1196,8 +1209,9 @@ it received at initialization.
 
 Only Bots can call `read_bot_history`. Its `botId` resolves to the registered
 conversation for the same history reader and cursor checks as `read_task_history`.
-The result identifies the source by `botId`. A handoff creates another Bot and
-asks it to read this history, summarize decisions and wait for instructions.
+The result identifies the source by `botId`. A handoff creates another Bot
+in the same workspace and asks it to read this history, summarize decisions
+and wait for instructions.
 Requests already sent still address the original Bot.
 
 ### Working with other Tasks on the host
@@ -1211,11 +1225,13 @@ Task tools reject a Bot's underlying conversation ID.
 | --- | --- | --- |
 | `list_sections` | None | Registered Section IDs, names, logical paths and directory status, including empty Sections. |
 | `list_tasks` | Optional `sectionId`, title substring `query` and (Bots only) boolean `subscribedOnly` | Active Task IDs, titles, Section membership, observed status, recency and Task links. Pinned Tasks keep their Section. |
-| `list_bots` | Omit `query` for all Bots on this host or supply a case-insensitive name substring | The `bots` array follows Bot List order. Each entry contains only `name`, `botId` and `botPath`. Bots with the same name have distinct IDs and paths. Lookup sends no messages. |
-| `get_task` | Optional `taskId`, defaults to the caller | Task summary, workspace, saved agent settings, active turn and latest observed turn status. Dormant Tasks can have unknown state. `linkedIssues` lists the open issues on any Bot's board that link this Task, each with `botId`, `issueId`, `title` and `path`. |
+| `list_workspaces` | No arguments | Ordered `workspaces` with `workspaceId` and `name`, including empty ones. |
+| `rename_workspace` (Bots only) | `workspaceId` and `name` | Changes the display name. The ID, paths and Bot names stay unchanged. |
+| `list_bots` | Omit `query` for all Bots on this host or supply a case-insensitive name substring | The `bots` array follows Bot List order. Each entry contains `name`, `botId`, `botPath`, `workspaceId` and `workspaceName`. Bots with the same name have distinct IDs and paths. Lookup sends no messages. |
+| `get_task` | Optional `taskId`, defaults to the caller | Task summary, workspace, saved agent settings, active turn and latest observed turn status. Dormant Tasks can have unknown state. `linkedIssues` lists the open issues on any workspace board that link this Task, each with `workspaceId`, `issueId`, `title` and `path`. |
 | `list_agent_options` | Optional `provider`, `model`, and either `sectionId` or `taskId` | With no arguments, agent installations. With a selection, models, efforts, speeds and the Composer's permission modes for the target workspace and model. |
 | `create_task` | Either `sectionId` or `cwd`, optional `title`, `provider`, `model`, `effort`, `speed`, `permissionMode` | A new, empty Task and its applied selection. The Section's settings supply defaults. With no Section selection, the caller's agent and model are preferred. |
-| `create_bot` (Bots only) | Optional `titleSource`, `provider`, `model`, `effort`, `speed`, `permissionMode` | An empty Bot in its own directory. Returns `botId`, `botPath`, the initial `name` and applied `agentSettings`. |
+| `create_bot` (Bots only) | Optional `workspaceId`, `titleSource`, `provider`, `model`, `effort`, `speed`, `permissionMode` | A Bot in the given existing workspace or the caller’s current one. Returns `workspaceId`, `botId`, `botPath`, the initial `name` and applied `agentSettings`. |
 | `send_bot_prompt` | `botId`, `prompt`, optional `replyTo`, `muteCompletionPush` and new-turn settings | Delivery details with `botId` and `botPath`. |
 | `send_task_prompt` | `taskId`, `prompt`, optional `replyTo`, `muteCompletionPush`, `model`, `effort`, `speed`, `permissionMode` | The request ID, sender, recipient and accepted turn and message IDs. A new turn also returns the applied settings. |
 | `notify_user` | `message` (plain text) | `{queued}` counts browser notifications queued for the calling conversation. Zero means no active subscriptions. |
@@ -1334,12 +1350,12 @@ unconfirmed submission can lose an event. The subscription survives.
 
 ### Bot issue boards
 
-The bound Bot owns one board, and only its session changes it. Changes and
-`list_closed_issues` take no owner argument and act on the caller's own board.
-`get_board` and `get_issues` read the board of the registered Bot named by
-`botId`, with the same response its owner receives. Regular Tasks receive
-only these two board reads. They can find a Bot by name with `list_bots` or
-through `get_task`'s `linkedIssues`.
+Each workspace has one board. Mutations and `list_closed_issues` resolve
+the bound Bot's current membership. Only the owning Bot can change a schedule.
+`get_board` and `get_issues` accept `workspaceId` for any workspace, including
+an empty one. MCP integrations using `botId` for these reads must switch to
+`workspaceId`. Find it via `list_workspaces`, `list_bots` or `get_task`'s
+`linkedIssues`. Linked schedules include `botId` and `botName`.
 Reading a board sends no notifications and starts no turns. Read the board
 before choosing cells or making connections. A link to a regular Task leaves its
 [subscription](#bot-subscriptions-to-tasks) unchanged. Board changes update
@@ -1347,8 +1363,8 @@ open views without submitting prompts.
 
 | Tool | Input and effect |
 |---|---|
-| `get_board` | Tasks must pass `botId`. Bots may omit it for their own board. Read open issues with paths and placements, directed edges among open issues, lists and boxes, `labels` with `sectionId`, all `labelSections`, boxes and lists including empty ones, linked Tasks and remaining schedules. |
-| `get_issues` | Tasks must pass `botId`. Bots may omit it for their own board. Pass `issueIds` in the desired order for descriptions, boxes, lists and neighbors in both directions, including closed issues. An ID from another board fails the whole call. |
+| `get_board` | Tasks must pass `workspaceId`. Bots may omit it for their current board. Read open issues with paths and placements, directed edges between board nodes, `labels` with `sectionId`, all `labelSections`, boxes and lists including empty ones, linked Tasks and remaining schedules. |
+| `get_issues` | Tasks must pass `workspaceId`. Bots may omit it for their current board. Pass `issueIds` in the desired order for descriptions, boxes, lists and neighbors in both directions, including closed issues. An ID from another board fails the whole call. |
 | `list_closed_issues` | Pass the optional `cursor` from the preceding page for up to 20 summaries, newest first. |
 | `create_issues`, `reopen_issues` | Supply a title for each new issue or an `issueId` to reopen. Choose a cell (`row` and `column`, optional `boxId`) or a `listId` with optional `listPosition` for each. |
 | `close_issues` | Supply `issueIds` to release placements. Content, labels, connections and linked Tasks and schedules remain. |
@@ -1396,7 +1412,7 @@ destination. Board reads return the stored signed integers, so a Bot
 can place a label at 512 between 0 and 1024 without moving its neighbors.
 Assigning the same section preserves the position by default.
 
-Label section names must be unique within the Bot after all edits, so one
+Label section names must be unique on the workspace board after all edits, so one
 `update_board` call can swap names. Deleting sections appends their labels
 to the uncategorized group in prior display order. Issues keep their label references.
 
@@ -1427,6 +1443,7 @@ the Bot from the bound conversation. A name can occur more than once. Check
 | `replace_schedule` | `scheduleId`, `name`, `prompt`, optional timing and `issueId` | New schedule and ID. The old ID has no remaining runs. |
 | `cancel_schedule` | `scheduleId` | Ends remaining runs. Submitted prompts stay in their conversations or queues. |
 | `list_schedule_runs` | Optional `cursor` | Latest 20 submission attempts, their original settings and `nextCursor` |
+| `transfer_schedules` | `transfers`, a nonempty array of `{scheduleId, targetBotId}` | `transferred` lists the active schedules and their new owners. |
 
 Both lists omit `prompt`. Pass `schedules[].scheduleId` or
 `runs[].schedule.scheduleId` to `read_schedule` to retrieve the saved text.
@@ -1436,6 +1453,16 @@ responses still include the full prompt.
 
 A replacement inherits the link to an issue when `issueId` is omitted.
 Pass null to unlink. Closing the issue leaves the schedule active.
+
+Only the owner can transfer a schedule. Each target must be another Bot in
+the same workspace. The transaction checks the entire batch before moving
+the active schedules and their previous versions. Issue links, timing and
+run history stay with each schedule. A run already claimed goes to the
+original Bot. Future runs go to the new owner.
+
+Moving the Bot to another workspace clears issue links on all its schedules,
+including ended versions. The move preview lists linked schedules with
+future runs. The Bot keeps its schedules, run history and Task subscriptions.
 
 Use a future minute such as `TZID=Asia/Seoul:20261216T090000` or
 `20261216T000000Z`. Omit `rrule` for one run. For repetition, supply one
@@ -1516,8 +1543,8 @@ a Note it creates or changes.
 
 `create_note` and `update_note_content` accept exactly one of `content` or
 `contentPath`. Existing files use `contentPath` so the agent need not send their
-text back through the tool. For a Bot, relative paths start in its fixed
-directory. For a Task, they start in its ready managed worktree or the
+text back through the tool. For a Bot, relative paths start in its current
+workspace directory. For a Task, they start in its ready managed worktree or the
 current directory owned by its agent. An unavailable base fails without a
 fallback. Absolute paths require no working directory lookup. Both forms
 allow files outside the working directory when their resolved targets remain inside the
@@ -1564,7 +1591,7 @@ contract belongs to [Managed Worktree Lifecycle](worktree-lifecycle.md).
 | Muse history, turns, queue, pending requests and approvals | Muse session daemon and native session log |
 | Muse Task to session identity, effective root and tool binding | Muse driver's private binding |
 | Task membership, provider, display name, Section placement, composer state, and managed-worktree recovery | Caffold Redb |
-| Bot identities, order, Task subscriptions, boards, schedules and run history | Caffold Redb |
+| Workspaces, Bot membership and order, Task subscriptions, boards, schedules and run history | Caffold Redb |
 | Notes, their directories, and the Tasks that created and last changed them | Caffold Redb |
 | Current plan documents and checklist markers | Filesystem under the Task's effective working directory |
 | Files, diffs, branches, and commits | Git checkout or worktree |

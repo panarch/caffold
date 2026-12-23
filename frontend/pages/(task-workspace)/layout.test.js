@@ -382,10 +382,11 @@ test("the side pane key combination acts only where the corner button would", ()
   }
 });
 
-test("Escape in a terminal or New Task's directory path gets no editing destination", () => {
+test("Escape stays in the terminal, New Task directory or New Bot workspace editor", () => {
   const pane = { id: "detail-pane" };
   const terminalInput = { id: "terminal-input" };
   const directoryInput = { id: "directory-input" };
+  const workspaceInput = { id: "workspace-input" };
   const composer = { id: "composer" };
   const owner = {
     mode: "tasks",
@@ -395,11 +396,17 @@ test("Escape in a terminal or New Task's directory path gets no editing destinat
       contains: () => true,
       editingEscapeTarget: () => pane,
     },
+    botsPage: {
+      ownsEditingEscape: (element) => element === workspaceInput,
+    },
   };
 
   assert.equal(workspace.actionHintEditingEscapeTarget.call(owner, terminalInput), null);
   assert.equal(workspace.actionHintEditingEscapeTarget.call(owner, directoryInput), null);
   assert.equal(workspace.actionHintEditingEscapeTarget.call(owner, composer), pane);
+
+  owner.mode = "bots";
+  assert.equal(workspace.actionHintEditingEscapeTarget.call(owner, workspaceInput), null);
 });
 
 test("requests the switched Task and holds its focus target until the route opens", () => {

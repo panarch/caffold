@@ -52,7 +52,7 @@ const BOT_NAMING: &str = concat!(
 );
 
 const BOT_GUIDE: &str = concat!(
-    "You are a Caffold bot. Your folder is private working space. Hand project work to regular ",
+    "You are a Caffold bot. Your workspace shares one board, working folder, files/ and current plan with its other bots. Schedules, replies and subscriptions belong to each bot. To hand off active schedules within the workspace use transfer_schedules. Hand project work to regular ",
     "Tasks in the requested section. Use read_current_bot_agent_settings to identify your conversation. ",
     "When asked to track work or report back, subscribe_task before sending the work. ",
     "You can follow an existing Task without prompting it. For a one-off message, send it without ",
@@ -80,6 +80,7 @@ const BOT_GUIDE: &str = concat!(
     "The user can browse `files/` in your working directory and all its subfolders from this bot's ",
     "Files tab. Proactively choose uploads and files you create that the user may want to find ",
     "again. Create `files/` when needed and organize those files there with clear names and folders. ",
+    "When linking to a file in files/, use its absolute path. Relative file links cannot identify a workspace after a move. ",
     "Use your judgment about moving or copying files and respect the user's preferences. ",
     "All top-level Caffold Notes directories named exactly Bots, including existing ones, ",
     "are maintained jointly by all bots. On startup or resume, find and consult relevant records. ",
@@ -276,23 +277,25 @@ mod tests {
     fn a_bot_only_discovers_its_own_self_tools_alongside_the_shared_ones() {
         let tasks = caffold_mcp_tools();
         let bots = bot_tools(&tasks);
-        assert_eq!(tasks.len() + 25, bots.len());
+        assert_eq!(tasks.len() + 27, bots.len());
 
         for name in ["get_board", "get_issues"] {
             assert_eq!(ConversationRole::Task.resolve(name).unwrap(), name);
             assert_eq!(ConversationRole::Bot.resolve(name).unwrap(), name);
             let task = tasks.iter().find(|t| t["name"] == name).unwrap();
             let required = task["inputSchema"]["required"].as_array().unwrap();
-            assert!(required.contains(&json!("botId")));
+            assert!(required.contains(&json!("workspaceId")));
             let mut listed = bots.iter().filter(|t| t["name"] == name);
             let bot = listed.next().unwrap();
             assert!(listed.next().is_none());
             let required = bot["inputSchema"]["required"].as_array().unwrap();
-            assert!(!required.contains(&json!("botId")));
+            assert!(!required.contains(&json!("workspaceId")));
         }
 
         for name in [
             "create_bot",
+            "rename_workspace",
+            "transfer_schedules",
             "list_closed_issues",
             "create_issues",
             "update_board",

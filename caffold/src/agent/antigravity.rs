@@ -874,13 +874,21 @@ impl AntigravityClient {
         task: &str,
         cwd: &str,
     ) -> Result<Conversation, AntigravityError> {
-        let session = self.open(task, None, false).await?;
+        // A cold attachment can no longer spawn under the previous folder.
+        // Require the existing binding before passing a directory to open.
+        self.binding(task).await?;
+        let session = self.open(task, Some(cwd), false).await?;
         if session.observation().await.operation != InputOperation::Idle {
             return Err(AntigravityError::InputBusy);
         }
 
-        self.close_conversation(task).await?;
-        let session = self.open(task, Some(cwd), false).await?;
+        let session = if self.binding(task).await?.cwd == cwd {
+            session
+        } else {
+            self.close_session(task, true).await?;
+            self.open(task, Some(cwd), false).await?
+        };
+
         self.read_conversation(
             task,
             session

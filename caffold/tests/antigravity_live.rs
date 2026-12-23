@@ -463,6 +463,81 @@ async fn cli_native_id_forks_into_the_selected_section_without_reopening_its_sou
 }
 
 #[tokio::test]
+#[ignore = "installed CLI and saved sign-in; isolated bot workspace move with zero model prompts"]
+async fn bot_reopens_native_session_after_the_previous_workspace_was_deleted() {
+    let mut backend = Backend::start().await;
+    backend.check_cli().await;
+    let settings = backend.post("/api/antigravity/refresh", json!({})).await;
+    assert_eq!(
+        settings["modelsAvailable"], true,
+        "authenticated={}, modelsError={}",
+        settings["auth"]["verified"]["authenticated"], settings["modelsError"]
+    );
+
+    let create = |name: &str| {
+        backend.post(
+            "/api/bots",
+            json!({
+                "workspaceName": name,
+                "provider": "antigravity",
+                "titleSource": "Workspace check",
+                "model": "gemini-4-hydrogen",
+                "effort": "low",
+                "permissionMode": "default"
+            }),
+        )
+    };
+
+    let first = create("Source").await;
+    let second = create("Destination").await;
+    let task = first["detail"]["taskId"].as_str().unwrap();
+    let bot = first["detail"]["task"]["botId"].as_str().unwrap();
+    let native = backend.native_id(task);
+    let old = PathBuf::from(first["detail"]["task"]["cwd"].as_str().unwrap());
+    let destination = &second["detail"]["task"]["cwd"];
+    assert!(old.is_dir());
+    assert_ne!(first["detail"]["task"]["cwd"], *destination);
+
+    let path = format!("/api/bots/{bot}/workspace");
+    let preview = backend.get(&path).await;
+    backend
+        .post(
+            &path,
+            json!({"workspaceId":second["workspaceId"],"preview":preview}),
+        )
+        .await;
+
+    backend
+        .request(
+            reqwest::Method::DELETE,
+            &format!("/api/workspaces/{}", first["workspaceId"].as_str().unwrap()),
+            None,
+        )
+        .await;
+    assert!(!old.exists());
+
+    backend.replace().await;
+    let detail = backend
+        .wait_detail(task, |detail| detail["syncState"] == "ready")
+        .await;
+    assert_eq!(detail["task"]["cwd"], *destination);
+    assert_eq!(backend.native_id(task), native);
+
+    // Reconnecting can publish an idle status without creating a conversation turn.
+    let events = detail["events"].as_array().unwrap();
+    assert!(
+        events.len() <= 1
+            && events.iter().all(|event| {
+                event["type"] == "thread_status_changed"
+                    && event["taskId"] == task
+                    && event["payload"]["status"] == "idle"
+            }),
+        "{events:?}"
+    );
+    assert!(!old.exists());
+}
+
+#[tokio::test]
 #[ignore = "installed CLI and saved sign-in; isolated folder move with zero model prompts"]
 async fn cli_folder_reconnection_loads_the_same_native_conversation_at_its_new_cwd() {
     let backend = Backend::start().await;

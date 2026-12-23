@@ -7,7 +7,7 @@ import {
 } from "#app/action-hints.js";
 import {
   type DirectoryListing,
-  getBotFilesRoot,
+  getWorkspaceFilesRoot,
   listDirectory,
   readFile,
   type TaskResponseError,
@@ -332,8 +332,8 @@ export class CaffoldBotFiles extends CaffoldElement {
   }
 
   private async resolveRoot() {
-    const botId = this.route?.botId;
-    if (!botId) return;
+    const workspaceId = this.route?.workspaceId;
+    if (!workspaceId) return;
 
     this.failed = false;
     this.rootRequest?.abort();
@@ -345,7 +345,7 @@ export class CaffoldBotFiles extends CaffoldElement {
         title: fileNameFromPath(this.route.path),
       });
     try {
-      const { path } = await getBotFilesRoot(botId, request.signal);
+      const { path } = await getWorkspaceFilesRoot(workspaceId, request.signal);
       if (request.signal.aborted) return;
       this.place = {
         rootPath: path,
@@ -521,8 +521,13 @@ export class CaffoldBotFiles extends CaffoldElement {
   }
 
   private navigate(selection: Pick<ParsedRoute, "path" | "view">) {
-    if (this.route?.botId)
-      this.requestRoute(botFilesRoute(this.route.botId, selection));
+    if (this.route?.workspaceId)
+      this.requestRoute(
+        botFilesRoute(this.route.workspaceId, {
+          ...selection,
+          botId: this.route.botId,
+        }),
+      );
   }
 
   private requestRoute(route: ParsedRoute | null) {
@@ -585,7 +590,7 @@ export class CaffoldBotFiles extends CaffoldElement {
 
   scrollSurfaceScope() {
     const split = this.split.value;
-    const scopeId = `bot:${this.route?.botId}`;
+    const scopeId = `bot:${this.route?.workspaceId}`;
     return mergeScrollSurfaceScopes(
       split?.listShown()
         ? this.list.value?.scrollSurfaceScope({

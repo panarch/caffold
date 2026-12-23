@@ -8,12 +8,12 @@ use gluesql::{
     prelude::{Glue, SelectResultExt},
 };
 
-pub(super) const TABLE: &str = "bot_nodes";
+pub(super) const TABLE: &str = "board_nodes";
 
 #[derive(ToGlueRow)]
-pub(crate) struct BotNode<'a> {
+pub(crate) struct BoardNode<'a> {
     pub node_id: &'a str,
-    pub bot_id: &'a str,
+    pub workspace_id: &'a str,
     pub box_id: Option<&'a str>,
 }
 
@@ -21,7 +21,7 @@ pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) 
     table(TABLE)
         .create_table_if_not_exists()
         .add_column("node_id TEXT PRIMARY KEY")
-        .add_column("bot_id TEXT NOT NULL")
+        .add_column("workspace_id TEXT NOT NULL")
         .add_column("box_id TEXT NULL")
         .execute(glue)?;
     Ok(())
@@ -29,7 +29,7 @@ pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) 
 
 pub(super) fn insert<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
-    rows: &[BotNode<'_>],
+    rows: &[BoardNode<'_>],
 ) -> Result<()> {
     if !rows.is_empty() {
         table(TABLE).insert().values_from(rows)?.execute(glue)?;
@@ -52,15 +52,15 @@ pub(super) fn set_box<S: GStore + GStoreMut + Planner>(
 
 pub(super) fn move_children<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
-    bot: &str,
+    workspace: &str,
     from: &str,
     to: Option<&str>,
 ) -> Result<()> {
     table(TABLE)
         .update()
         .filter(
-            col("bot_id")
-                .eq(text(bot.to_owned()))
+            col("workspace_id")
+                .eq(text(workspace.to_owned()))
                 .and(col("box_id").eq(text(from.to_owned()))),
         )
         .set("box_id", to.map_or_else(null, |id| text(id.to_owned())))
@@ -70,7 +70,7 @@ pub(super) fn move_children<S: GStore + GStoreMut + Planner>(
 
 pub(super) fn ids<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
-    bot: &str,
+    workspace: &str,
 ) -> Result<Vec<String>> {
     #[derive(FromGlueRow)]
     struct Id {
@@ -79,7 +79,7 @@ pub(super) fn ids<S: GStore + GStoreMut + Planner>(
 
     Ok(table(TABLE)
         .select()
-        .filter(col("bot_id").eq(text(bot.to_owned())))
+        .filter(col("workspace_id").eq(text(workspace.to_owned())))
         .project(vec![col("node_id")])
         .execute(glue)
         .rows_as::<Id>()?

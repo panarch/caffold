@@ -2179,9 +2179,28 @@ mod tests {
         host.bindings.bots.register("third");
         host.attach_runtime(state.task_runtime.with_push_service(push));
 
-        let first = json!({"name":"📌 개발 PM","botId":"a","botPath":"/bots/a"});
-        let second = json!({"name":"📌 개발 PM","botId":"b","botPath":"/bots/b"});
-        let third = json!({"name":"검토 PM","botId":"c","botPath":"/bots/c"});
+        let first = json!({
+            "name": "📌 개발 PM",
+            "botId": "a",
+            "botPath": "/bots/a",
+            "workspaceId": "a",
+            "workspaceName": "a"
+        });
+        let second = json!({
+            "name": "📌 개발 PM",
+            "botId": "b",
+            "botPath": "/bots/b",
+            "workspaceId": "b",
+            "workspaceName": "b"
+        });
+        let third = json!({
+            "name": "검토 PM",
+            "botId": "c",
+            "botPath": "/bots/c",
+            "workspaceId": "c",
+            "workspaceName": "c"
+        });
+
         for caller in ["worker", "third"] {
             let session = bind_thread(&host, caller).await;
             let list = async |query: Option<&str>| {
@@ -2426,6 +2445,7 @@ mod tests {
         use crate::agent::driver::{ModelOption, REVIEWED_PERMISSION_MODE, SpeedOption};
         use crate::app::decision_model::test_reviewer;
         use crate::app::tasks::{bots, test_support::task_state_with_reviewer};
+        use uuid::Uuid;
 
         let root = tempfile::tempdir().unwrap();
         let reviewer = test_reviewer(root.path(), "http://127.0.0.1:1".into(), "test-key", "");
@@ -2436,14 +2456,19 @@ mod tests {
         )
         .await;
         let store = &state.task_store;
+
+        let workspace = Uuid::now_v7().to_string();
+        let directory = state.lifecycle.new_workspace_directory(&workspace).unwrap();
         store
             .transaction(|tables| {
                 let mut caller = ManagedTask::new("caller", RunBy::Codex, None, None, None);
-                caller.codex_cwd = Some(root.path().display().to_string());
+                caller.codex_cwd = Some(directory.display().to_string());
                 tables.insert_managed_task(&caller)?;
-                tables.insert_bot("pm", "caller")
+                tables.insert_workspace(&workspace, "Office")?;
+                tables.register_bot("pm", "caller", &workspace)
             })
             .unwrap();
+
         state
             .task_runtime
             .claude()
@@ -2494,14 +2519,23 @@ mod tests {
         let id = created["botId"].as_str().unwrap();
         let task_id = bots::task_id(store, id).await.unwrap();
         assert_ne!(id, task_id);
-        let saved = store.get(&task_id).unwrap().unwrap();
-        assert!(state.lifecycle.bot_directory(id, &saved).unwrap().is_dir());
+        assert_eq!(created["workspaceId"], workspace);
+        assert!(
+            state
+                .lifecycle
+                .workspace_directory(created["workspaceId"].as_str().unwrap())
+                .unwrap()
+                .is_dir()
+        );
         assert!(runner.prompts(&task_id).await.is_empty());
         assert_eq!(
             created,
             json!({
-                "botId": id, "botPath": format!("/bots/{id}"),
-                "name": "[REQ] Review releases", "agentSettings": settings,
+                "workspaceId": workspace,
+                "botId": id,
+                "botPath": format!("/bots/{id}"),
+                "name": "[REQ] Review releases",
+                "agentSettings": settings,
             })
         );
 
@@ -2511,7 +2545,11 @@ mod tests {
         assert_eq!(
             listed["bots"],
             json!([{
-                "botId": id, "botPath": created["botPath"], "name": created["name"]
+                "workspaceName": "Office",
+                "workspaceId": workspace,
+                "botId": id,
+                "botPath": created["botPath"],
+                "name": created["name"]
             }])
         );
 
@@ -2541,16 +2579,16 @@ mod tests {
 
     #[tokio::test]
     async fn a_regular_session_reads_a_named_board_but_cannot_change_it() {
-        use crate::task_store::{BotIssue, IssuePlacement};
+        use crate::task_store::{BoardIssue, IssuePlacement};
 
         let root = tempfile::tempdir().unwrap();
         let client = CodexThreadClient::mock(vec![]);
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         manage_test_thread(&state, "caller", root.path()).await;
-        let issue = BotIssue {
+        let issue = BoardIssue {
             issue_id: "spec".into(),
-            bot_id: "bot".into(),
+            workspace_id: "bot".into(),
             title: "Spec".into(),
             description: "Read me".into(),
             task_id: Some("caller".into()),
@@ -2578,24 +2616,27 @@ mod tests {
         let result = response_json(bound_request(&host, &session, list).await).await;
         let tools = result["result"]["tools"].as_array().unwrap();
         for (name, required) in [
-            ("get_board", json!(["botId"])),
-            ("get_issues", json!(["botId", "issueIds"])),
+            ("get_board", json!(["workspaceId"])),
+            ("get_issues", json!(["workspaceId", "issueIds"])),
         ] {
             let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
             assert_eq!(tool["inputSchema"]["required"], required);
         }
 
         let linked = call(2, "get_task", json!({})).await.unwrap()["linkedIssues"].clone();
-        assert_eq!(linked[0]["botId"], "bot");
-        let detail = json!({"botId":linked[0]["botId"],"issueIds":[linked[0]["issueId"]]});
+        assert_eq!(linked[0]["workspaceId"], "bot");
+        let detail =
+            json!({"workspaceId":linked[0]["workspaceId"],"issueIds":[linked[0]["issueId"]]});
         let read = call(3, "get_issues", detail).await.unwrap();
         assert_eq!(read["issues"][0]["description"], "Read me");
-        let board = call(4, "get_board", json!({"botId":"bot"})).await.unwrap();
+        let board = call(4, "get_board", json!({"workspaceId":"bot"}))
+            .await
+            .unwrap();
         assert_eq!(board["issues"][0]["title"], "Spec");
 
         assert_eq!(
             call(5, "get_board", json!({})).await.unwrap_err(),
-            "Supply botId to read a bot's board."
+            "Supply workspaceId to read a workspace's board."
         );
         for (name, arguments) in [
             ("list_closed_issues", json!({})),
@@ -2841,7 +2882,7 @@ mod tests {
         let list = &rows[1]["listId"];
         assert_eq!(
             rows[1]["path"],
-            format!("/bots/bot/board?list={}", list.as_str().unwrap())
+            format!("/workspaces/bot/board?list={}", list.as_str().unwrap())
         );
 
         call(
@@ -2877,7 +2918,7 @@ mod tests {
     async fn reopened_list_slots_agree_over_mcp_web_and_live_snapshots() {
         use crate::{
             app::tasks::{TaskState, live::TaskLiveSource},
-            task_store::{BotIssue, BotList, BotNodeEdge, IssuePlacement, ListBounds},
+            task_store::{BoardIssue, BoardList, BoardNodeEdge, IssuePlacement, ListBounds},
         };
         use futures_util::StreamExt;
 
@@ -2889,10 +2930,10 @@ mod tests {
                 t.insert_managed_task(&ManagedTask::new("pm", RunBy::Codex, None, None, None))?;
                 t.insert_bot("bot", "pm")?;
                 let lists = [("queue", 0, 7, false), ("later", 1, 8, true)].map(
-                    |(id, column, position, join_left)| BotList {
+                    |(id, column, position, join_left)| BoardList {
                         parent_box_id: None,
                         list_id: id.into(),
-                        bot_id: "bot".into(),
+                        workspace_id: "bot".into(),
                         name: id.into(),
                         color: "blue".into(),
                         bounds: ListBounds::new(0, column, 2).unwrap(),
@@ -2909,9 +2950,9 @@ mod tests {
                     ("c", "queue", 0),
                     ("d", "later", 9),
                 ]
-                .map(|(id, list, position)| BotIssue {
+                .map(|(id, list, position)| BoardIssue {
                     issue_id: id.into(),
-                    bot_id: "bot".into(),
+                    workspace_id: "bot".into(),
                     title: id.into(),
                     description: String::new(),
                     task_id: None,
@@ -2921,7 +2962,7 @@ mod tests {
                     },
                 });
                 board::insert_issues(t, &rows)?;
-                t.insert_node_edges(&[BotNodeEdge {
+                t.insert_node_edges(&[BoardNodeEdge {
                     source_node_id: "a".into(),
                     target_node_id: "b".into(),
                 }])
@@ -2984,13 +3025,13 @@ mod tests {
         assert_eq!(detail["neighbors"][0]["listPosition"], 0);
 
         let source = TaskLiveSource::new(&state);
-        let mut live = Box::pin(source.bot_board("bot".into()));
+        let mut live = Box::pin(source.workspace_board("bot".into()));
         let snapshot = live.next().await.unwrap();
 
         assert_eq!(snapshot["payload"]["lists"], board["lists"]);
         assert_eq!(snapshot["payload"]["issues"], *issues);
 
-        let mut other = Box::pin(source.bot_board("bot".into()));
+        let mut other = Box::pin(source.workspace_board("bot".into()));
         assert_eq!(other.next().await.unwrap(), snapshot);
 
         let pair = json!({"sourceNodeId":"queue","targetNodeId":"d"});
@@ -3035,7 +3076,7 @@ mod tests {
         let nested = call(8, "get_issues", json!({"issueIds":["a"]})).await;
         for stream in [&mut live, &mut other] {
             let update = stream.next().await.unwrap();
-            assert_eq!(update["type"], "bot-board-snapshot");
+            assert_eq!(update["type"], "workspace-board-snapshot");
             assert_eq!(update["payload"]["lists"], updated["lists"]);
             assert_eq!(update["payload"]["boxes"], nested["boxes"]);
             assert_eq!(update["payload"]["issues"], *issues);
@@ -3044,7 +3085,7 @@ mod tests {
         let web = router(state);
         for issue in issues.as_array().unwrap() {
             let id = issue["issueId"].as_str().unwrap();
-            let request = Request::get(format!("/api/bots/bot/issues/{id}"))
+            let request = Request::get(format!("/api/workspaces/bot/issues/{id}"))
                 .body(Body::empty())
                 .unwrap();
             let response = web.clone().oneshot(request).await.unwrap();
@@ -3069,8 +3110,11 @@ mod tests {
         );
 
         call(10, "update_board", json!({"removeEdges":[pair]})).await;
-        assert_eq!(live.next().await.unwrap()["type"], "bot-board-invalidated");
-        let mut again = Box::pin(source.bot_board("bot".into()));
+        assert_eq!(
+            live.next().await.unwrap()["type"],
+            "workspace-board-invalidated"
+        );
+        let mut again = Box::pin(source.workspace_board("bot".into()));
         assert_eq!(again.next().await.unwrap()["payload"], closed["payload"]);
         assert_eq!(
             call(11, "get_issues", json!({"issueIds":["d"]})).await["edges"],

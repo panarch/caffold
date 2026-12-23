@@ -57,6 +57,7 @@ interface DiscardEntry {
   key: string;
   taskId: string;
   folder: string;
+  workspaceId?: string;
   node: UploadDiscardNode;
 }
 
@@ -64,6 +65,7 @@ export class UploadDiscards {
   private readonly request: (
     taskId: string,
     folder: string,
+    workspaceId?: string,
   ) => Promise<unknown>;
   private readonly folders = new Map<string, DiscardEntry>();
 
@@ -71,13 +73,17 @@ export class UploadDiscards {
   constructor({
     discard,
   }: {
-    discard: (taskId: string, folder: string) => Promise<unknown>;
+    discard: (
+      taskId: string,
+      folder: string,
+      workspaceId?: string,
+    ) => Promise<unknown>;
   }) {
     this.request = discard;
   }
 
-  discard(taskId: string, folder: string) {
-    const key = `${taskId}\n${folder}`;
+  discard(taskId: string, folder: string, workspaceId?: string) {
+    const key = `${workspaceId ?? ""}/${taskId}\n${folder}`;
     if (this.folders.has(key)) {
       return;
     }
@@ -85,6 +91,7 @@ export class UploadDiscards {
       key,
       taskId,
       folder,
+      workspaceId,
       node: SENDING,
     };
     this.folders.set(key, entry);
@@ -103,7 +110,7 @@ export class UploadDiscards {
   private async send(entry: DiscardEntry) {
     let event: UploadDiscardEvent = EVENT.ANSWERED;
     try {
-      await this.request(entry.taskId, entry.folder);
+      await this.request(entry.taskId, entry.folder, entry.workspaceId);
     } catch (error) {
       event =
         Number((error as { status?: unknown } | null)?.status) > 0

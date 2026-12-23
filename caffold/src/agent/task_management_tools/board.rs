@@ -1,5 +1,5 @@
-//! Board tools. Bots change only their own board, and a mutation always
-//! describes one atomic batch. Two reads name any bot's board, and they are the
+//! Board tools. Bots change only their workspace board, and a mutation always
+//! describes one atomic batch. Two reads name any workspace's board, and they are the
 //! only board tools regular Tasks receive.
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -13,10 +13,10 @@ const COLORS: &[&str] = &[
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum BoardCall {
     Board {
-        bot_id: Option<String>,
+        workspace_id: Option<String>,
     },
     Issues {
-        bot_id: Option<String>,
+        workspace_id: Option<String>,
         issue_ids: Vec<String>,
     },
     Closed(Option<String>),
@@ -221,7 +221,7 @@ fn nullable<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<Stri
     Option::<String>::deserialize(d).map(Some)
 }
 
-// A bot may omit botId to read its own board. A regular Task must name one.
+// A bot may omit workspaceId to read its workspace's board. A regular Task must name one.
 struct Read {
     name: &'static str,
     issues: bool,
@@ -233,11 +233,11 @@ const READS: &[Read] = &[
     Read {
         name: "get_board",
         issues: false,
-        bot_help: "Read this bot's open issues, directed edges among issues, lists and boxes, labels in display order, \
+        bot_help: "Read the workspace's open issues, directed edges among issues, lists and boxes, labels in display order, \
             all label sections, boxes and lists (including empty ones), list membership \
             and order with paths, linked Tasks and remaining schedules. Use get_issues \
-            for descriptions and closed neighbors.",
-        task_help: "Read one bot's open issues, directed edges among issues, lists and boxes, labels in display order, \
+            for descriptions and closed neighbors. Omit workspaceId to read your current workspace.",
+        task_help: "Read a workspace's open issues, directed edges among issues, lists and boxes, labels in display order, \
             all label sections, boxes and lists (including empty ones), list membership \
             and order with paths, linked Tasks and remaining schedules. Use get_issues \
             for descriptions and closed neighbors.",
@@ -246,8 +246,8 @@ const READS: &[Read] = &[
         name: "get_issues",
         issues: true,
         bot_help: "Read open or closed issues in order, including Markdown and incoming and \
-            outgoing connections.",
-        task_help: "Read one bot's open or closed issues in order, including Markdown and \
+            outgoing connections. Omit workspaceId to read your current workspace.",
+        task_help: "Read a workspace's open or closed issues in order, including Markdown and \
             incoming and outgoing connections.",
     },
 ];
@@ -273,11 +273,11 @@ struct Batch {
     optional: &'static [&'static str],
 }
 
-// Tools that act only on the calling bot's own board, like update_board below.
+// Tools that act only on the calling bot's workspace board, like update_board below.
 const TOOLS: &[Tool] = &[
     Tool {
         name: "list_closed_issues",
-        help: "Read this bot's latest 20 closed issues. Use nextCursor as cursor for older \
+        help: "Read the latest 20 closed issues in your current workspace. Use nextCursor as cursor for older \
             issues.",
         batch: Batch {
             key: "cursor",
@@ -600,11 +600,11 @@ impl Read {
             &[]
         };
         let mut definition = definition(self.name, self.bot_help, batches);
-        definition["inputSchema"]["properties"]["botId"] = json!({
+        definition["inputSchema"]["properties"]["workspaceId"] = json!({
             "type": "string",
             "minLength": 1,
-            "description": "The bot whose board to read, as in get_task linkedIssues or a \
-                /bots/<botId>/board path."
+            "description": "The workspace whose board to read, as in get_task linkedIssues or a \
+                /workspaces/<workspaceId>/board path."
         });
         definition
     }
@@ -615,7 +615,7 @@ impl Read {
         let required = definition["inputSchema"]["required"]
             .as_array_mut()
             .expect("required is a list");
-        required.insert(0, json!("botId"));
+        required.insert(0, json!("workspaceId"));
         definition
     }
 
@@ -628,22 +628,22 @@ impl Read {
         };
         if let Some(key) = obj
             .keys()
-            .find(|k| *k != "botId" && !(self.issues && *k == ISSUE_IDS.key))
+            .find(|k| *k != "workspaceId" && !(self.issues && *k == ISSUE_IDS.key))
         {
             return Err(format!("{} does not accept {key}.", self.name));
         }
 
-        let bot_id = obj
-            .get("botId")
+        let workspace_id = obj
+            .get("workspaceId")
             .map(|v| {
                 v.as_str()
                     .filter(|s| !s.trim().is_empty())
                     .map(str::to_owned)
-                    .ok_or("Expected a non-empty botId.")
+                    .ok_or("Expected a non-empty workspaceId.")
             })
             .transpose()?;
         if !self.issues {
-            return Ok(BoardCall::Board { bot_id });
+            return Ok(BoardCall::Board { workspace_id });
         }
 
         let values = obj
@@ -653,7 +653,10 @@ impl Read {
             .ok_or("Supply one or more issueIds.")?;
         ISSUE_IDS.validate(values, false)?;
         let issue_ids = items(values)?;
-        Ok(BoardCall::Issues { bot_id, issue_ids })
+        Ok(BoardCall::Issues {
+            workspace_id,
+            issue_ids,
+        })
     }
 }
 
@@ -918,7 +921,7 @@ mod tests {
                 "update_board",
                 json!({"lists":[{"listId":"l","position":false}]}),
             ),
-            ("update_board", json!({"botId":"elsewhere"})),
+            ("update_board", json!({"workspaceId":"elsewhere"})),
             ("reopen_issues", json!({"issues":[{"issueId":"i"}]})),
             ("get_board", json!({"taskId":"other"})),
             ("get_board", json!([])),
@@ -1032,10 +1035,10 @@ mod tests {
         let tasks = task_definitions().collect::<Vec<_>>();
         let names = tasks.iter().map(|t| t["name"].as_str().unwrap());
         assert_eq!(names.collect::<Vec<_>>(), ["get_board", "get_issues"]);
-        assert_eq!(tasks[0]["inputSchema"]["required"], json!(["botId"]));
+        assert_eq!(tasks[0]["inputSchema"]["required"], json!(["workspaceId"]));
         assert_eq!(
             tasks[1]["inputSchema"]["required"],
-            json!(["botId", "issueIds"])
+            json!(["workspaceId", "issueIds"])
         );
         for task in &tasks {
             let bot = bots.iter().find(|t| t["name"] == task["name"]).unwrap();
@@ -1044,7 +1047,7 @@ mod tests {
                 task["inputSchema"]["properties"]
             );
             let required = bot["inputSchema"]["required"].as_array().unwrap();
-            assert!(!required.contains(&json!("botId")));
+            assert!(!required.contains(&json!("workspaceId")));
             assert_ne!(bot["description"], task["description"]);
         }
         for tool in &bots {
@@ -1052,39 +1055,50 @@ mod tests {
             let shared = tasks.iter().any(|t| t["name"] == name);
             assert_eq!(bot_only(name), !shared, "{name}");
             if !shared {
-                assert!(tool["inputSchema"]["properties"].get("botId").is_none());
+                assert!(
+                    tool["inputSchema"]["properties"]
+                        .get("workspaceId")
+                        .is_none()
+                );
             }
         }
 
         assert_eq!(
             parse("get_board", &Value::Null).unwrap(),
-            Ok(BoardCall::Board { bot_id: None })
+            Ok(BoardCall::Board { workspace_id: None })
         );
         assert_eq!(
-            parse("get_issues", &json!({"botId":"b","issueIds":["y","x"]})).unwrap(),
+            parse(
+                "get_issues",
+                &json!({"workspaceId":"b","issueIds":["y","x"]})
+            )
+            .unwrap(),
             Ok(BoardCall::Issues {
-                bot_id: Some("b".into()),
+                workspace_id: Some("b".into()),
                 issue_ids: vec!["y".into(), "x".into()],
             })
         );
 
         for (name, args) in [
-            ("get_board", json!({"botId":""})),
-            ("get_board", json!({"botId":"  "})),
-            ("get_board", json!({"botId":null})),
-            ("get_board", json!({"botId":7})),
-            ("get_board", json!({"botId":"b","issueIds":["x"]})),
-            ("get_issues", json!({"botId":"b"})),
-            ("get_issues", json!({"botId":"b","issueIds":[]})),
-            ("get_issues", json!({"botId":"b","issueIds":["x","x"]})),
-            ("get_issues", json!({"botId":"b","issueIds":[" "]})),
-            ("get_issues", json!({"botId":"b","issueIds":[null]})),
+            ("get_board", json!({"workspaceId":""})),
+            ("get_board", json!({"workspaceId":"  "})),
+            ("get_board", json!({"workspaceId":null})),
+            ("get_board", json!({"workspaceId":7})),
+            ("get_board", json!({"workspaceId":"b","issueIds":["x"]})),
+            ("get_issues", json!({"workspaceId":"b"})),
+            ("get_issues", json!({"workspaceId":"b","issueIds":[]})),
             (
                 "get_issues",
-                json!({"botId":"b","issueIds":["x"],"taskId":"t"}),
+                json!({"workspaceId":"b","issueIds":["x","x"]}),
             ),
-            ("list_closed_issues", json!({"botId":"b"})),
-            ("close_issues", json!({"botId":"b","issueIds":["x"]})),
+            ("get_issues", json!({"workspaceId":"b","issueIds":[" "]})),
+            ("get_issues", json!({"workspaceId":"b","issueIds":[null]})),
+            (
+                "get_issues",
+                json!({"workspaceId":"b","issueIds":["x"],"taskId":"t"}),
+            ),
+            ("list_closed_issues", json!({"workspaceId":"b"})),
+            ("close_issues", json!({"workspaceId":"b","issueIds":["x"]})),
         ] {
             assert!(parse(name, &args).unwrap().is_err(), "{name} {args}");
         }

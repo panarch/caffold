@@ -539,6 +539,11 @@ export async function installExternalModuleDefaults(page) {
         export const Globe = [["circle", { cx: "12", cy: "12", r: "10" }], ["path", { d: "M2 12h20" }], ["ellipse", { cx: "12", cy: "12", rx: "4", ry: "10" }]];
         export const Palette = [["path", { d: "M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z" }], ["circle", { cx: "13.5", cy: "6.5", r: ".5", fill: "currentColor" }], ["circle", { cx: "17.5", cy: "10.5", r: ".5", fill: "currentColor" }], ["circle", { cx: "6.5", cy: "12.5", r: ".5", fill: "currentColor" }], ["circle", { cx: "8.5", cy: "7.5", r: ".5", fill: "currentColor" }]];
         export const PanelLeft = [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }], ["path", { d: "M9 3v18" }]];
+        export const PanelsTopLeft = [
+          ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }],
+          ["path", { d: "M3 9h18" }],
+          ["path", { d: "M9 21V9" }],
+        ];
         export const PanelTopOpen = [["rect", { x: "3", y: "4", width: "18", height: "16", rx: "2" }], ["path", { d: "M3 9h18" }]];
         export const Paperclip = [["path", { d: "m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551" }]];
         export const Pencil = [["path", { d: "M17 3a2.8 2.8 0 0 1 4 4L7 21H3v-4z" }]];

@@ -30,8 +30,8 @@ const LIVE_CHANNELS = Object.freeze([
   "task-list",
   "bot-list",
   "bot-task-list",
-  "bot-schedule-list",
-  "bot-board",
+  "workspace-schedule-list",
+  "workspace-board",
   "task-detail",
   "watch",
 ] as const);
@@ -295,12 +295,18 @@ export class WorkspaceLiveUpdates {
     return this.bind("bot-task-list", botId, listener);
   }
 
-  subscribeBotBoard(botId: string, listener: LiveSubscriptionListener) {
-    return this.bind("bot-board", botId, listener);
+  subscribeWorkspaceBoard(
+    workspaceId: string,
+    listener: LiveSubscriptionListener,
+  ) {
+    return this.bind("workspace-board", workspaceId, listener);
   }
 
-  subscribeBotScheduleList(botId: string, listener: LiveSubscriptionListener) {
-    return this.bind("bot-schedule-list", botId, listener);
+  subscribeWorkspaceScheduleList(
+    workspaceId: string,
+    listener: LiveSubscriptionListener,
+  ) {
+    return this.bind("workspace-schedule-list", workspaceId, listener);
   }
 
   subscribeTaskDetail(taskId: string, listener: LiveSubscriptionListener) {
@@ -430,8 +436,8 @@ export class WorkspaceLiveUpdates {
     const taskList = this.bindings.get("task-list");
     const botList = this.bindings.get("bot-list");
     const botTaskList = this.bindings.get("bot-task-list");
-    const botBoard = this.bindings.get("bot-board");
-    const botScheduleList = this.bindings.get("bot-schedule-list");
+    const workspaceBoard = this.bindings.get("workspace-board");
+    const workspaceScheduleList = this.bindings.get("workspace-schedule-list");
     const taskDetail = this.bindings.get("task-detail");
     return {
       controlRevision: this.controlRevision,
@@ -442,13 +448,16 @@ export class WorkspaceLiveUpdates {
           generation: botTaskList.generation,
         },
       }),
-      ...(botBoard && {
-        botBoard: { botId: botBoard.context, generation: botBoard.generation },
+      ...(workspaceBoard && {
+        workspaceBoard: {
+          workspaceId: workspaceBoard.context,
+          generation: workspaceBoard.generation,
+        },
       }),
-      ...(botScheduleList && {
-        botScheduleList: {
-          botId: botScheduleList.context,
-          generation: botScheduleList.generation,
+      ...(workspaceScheduleList && {
+        workspaceScheduleList: {
+          workspaceId: workspaceScheduleList.context,
+          generation: workspaceScheduleList.generation,
         },
       }),
       taskList: taskList ? { generation: taskList.generation } : null,

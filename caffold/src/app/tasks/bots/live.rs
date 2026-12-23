@@ -2,7 +2,7 @@ use futures_util::{Stream, stream};
 use serde::Serialize;
 use tokio::sync::{broadcast, watch};
 
-use super::{ActiveBot, snapshot};
+use super::{WorkspaceRow, snapshot};
 use crate::{
     app::tasks::{TaskDetailPublication, sessions::TaskSessions},
     task_store::TaskStore,
@@ -12,7 +12,7 @@ use crate::{
 #[serde(tag = "type", content = "payload")]
 pub(in crate::app) enum BotListEvent {
     #[serde(rename = "bot-list-snapshot")]
-    Snapshot(Vec<ActiveBot>),
+    Snapshot(Vec<WorkspaceRow>),
 }
 
 /// Subscribe before reading. Order and membership come from the store, so
@@ -25,7 +25,7 @@ pub(in crate::app::tasks) fn bot_list(
     shutdown: broadcast::Receiver<()>,
 ) -> impl Stream<Item = BotListEvent> + Send {
     stream::unfold(
-        (None::<Vec<ActiveBot>>, changes, publications, shutdown),
+        (None::<Vec<WorkspaceRow>>, changes, publications, shutdown),
         move |(mut previous, mut changes, mut publications, mut shutdown)| {
             let store = store.clone();
             let sessions = sessions.clone();
@@ -37,7 +37,8 @@ pub(in crate::app::tasks) fn bot_list(
                             changed = changes.changed() => changed.ok()?,
                             event = publications.recv() => {
                                 let publication = event.ok()?;
-                                if !rows.iter().any(|row| row.task_id == publication.task_id()) {
+                                let mut bots = rows.iter().flat_map(|workspace| &workspace.bots);
+                                if !bots.any(|bot| bot.task_id == publication.task_id()) {
                                     continue;
                                 }
                             }
@@ -48,6 +49,7 @@ pub(in crate::app::tasks) fn bot_list(
                     if previous.as_ref() == Some(&rows) {
                         continue;
                     }
+
                     previous = Some(rows.clone());
                     return Some((
                         BotListEvent::Snapshot(rows),

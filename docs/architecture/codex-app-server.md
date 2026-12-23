@@ -756,15 +756,12 @@ the latest Note. Reconstruction verifies SHA-256 over the exact UTF-8 bytes
 before and after each patch. A store upgraded from v18 starts with each Note's
 existing content version and an empty history table.
 
-Schema v20 creates an empty `managed_bots` table. Caffold assigns the primary
-key `bot_id` (UUID v7) before it creates the directory or opens the agent.
-The unique, required `task_id` identifies that conversation in `managed_tasks`.
-The required integer `position` orders Bots independently. The application
-inserts or removes both rows in one transaction.
-Bot membership excludes a conversation from Task placement and recovery.
-For every provider, including Codex, the stored `cwd` of a Bot points at a
-`bots/<bot_id>` directory under the host data directory. A provider's
-reported path cannot change the directory used for attachments and cleanup.
+Schema v20 creates an empty `managed_bots` table with primary key `bot_id`
+(UUID v7). The unique, required `task_id` identifies that conversation in
+`managed_tasks`. The application inserts or removes both rows in one
+transaction. Bot membership excludes a conversation from Task placement and
+recovery. The required integer `position` determines the order used by the
+v31 migration.
 
 Schema v21 adds an empty `bot_task_subscriptions` table. Each row pairs
 `bot_id` from `managed_bots` with `task_id` from an active regular Task.
@@ -782,7 +779,7 @@ schedule. `bot_schedule_runs` stores an attempt ID, schedule ID, scheduled
 and attempted instants, result and optional reason. Instants are UTC
 milliseconds. Ended schedules retain the settings referenced by old runs.
 Deletion removes the Bot's runs and schedules in the Bot transaction.
-There is no time-based pruning or transfer to another Bot.
+Schedules can transfer between Bots in the same workspace from v31 onward.
 
 Schema v23 adds four empty tables for [Bot issue boards](agent-runtimes.md#bot-issue-boards).
 `bot_issues` stores each issue's owner, text, signed cell, optional Task and
@@ -791,7 +788,7 @@ close time. `bot_labels` stores the Bot's ordered palette entries.
 directed connections with an optional label. The nullable `issue_id` in
 `bot_schedules` starts empty. Deleting an issue clears its links on active
 and ended schedules. Archiving a Task keeps its references, and permanent
-deletion clears them. Deleting the Bot removes its board in the same transaction.
+deletion clears them.
 
 Schema v24 adds `bot_boxes` with an ID, Bot owner, name, color and list
 position. The nullable `bot_issues.box_id` starts empty for existing open
@@ -801,8 +798,7 @@ Schema v25 adds `bot_lists` with an owner, name, color, display order,
 top-left cell and row span. The staged migration preserves open cells
 and box membership and releases closed placements. In `bot_issues`, the
 cell coordinates become nullable and `list_id` and `list_position` start
-empty. Closing an issue clears its placement. Deleting a Bot also deletes
-its boxes and lists.
+empty. Closing an issue clears its placement.
 
 Schema v26 adds `bot_lists.join_left`, a non-null boolean that defaults
 to false. Existing lists stay separate. The store keeps only the
@@ -820,8 +816,7 @@ to such a build, preserve the current store and use a compatible backup.
 Schema v27 adds `bot_label_sections` with an ID, Bot owner, name and display
 position, and a nullable `bot_labels.section_id`. Existing labels keep their
 IDs, order and uses and start uncategorized. A label's `position` orders it
-within its section or among uncategorized labels. Deleting the Bot also
-deletes its label sections.
+within its section or among uncategorized labels.
 
 Schema v28 adds the nullable `bot_schedules.previous_schedule_id`. Replacing a
 schedule clears the original's next instant and inserts the new row with its
@@ -843,6 +838,38 @@ upgrade copies each issue's stored value, including references to missing
 boxes. Lists and boxes start with no parent. A list member keeps only its
 `list_id` and inherits the list's box. The editor checks new relationships
 when processing changes. Startup does not reinterpret existing boards.
+
+Schema v31 assigns each existing Bot an independent UUID v7 workspace in
+`(position, bot_id)` order. Positions start at zero, 1024 apart.
+`managed_workspaces` holds the name, initially copied from the conversation,
+and position. `managed_bots.workspace_id` identifies the workspace. Bot
+positions are local to it. Eight `bot_*` board tables become `board_*`.
+Nodes, labels and label sections receive `workspace_id`. All graph IDs,
+linked Tasks, schedules, run history and subscriptions survive.
+
+After database publication and before starting agents, the server checks
+which conversations still name their original `bots/<bot_id>` directory.
+For those Bots it builds both paths from the registered IDs, moves the
+directory including hidden files to `workspaces/<workspace_id>` and leaves
+an empty directory at the original path. A restart after the rename can
+complete that last step. If both directories exist and the original contains
+data, startup stops for review. If both are missing, the workspace remains
+unavailable.
+
+The stored conversation `cwd` remains the last connection location. The
+upgrade and subsequent membership changes use the same reconnection path.
+Opening the conversation or delivering the first manual or automated request
+serializes reconnection with Bot moves. The driver must confirm the same
+idle conversation at its destination before the store records the new path.
+Failure leaves the operation retryable.
+
+Deleting a Bot leaves its workspace and board in place. Only an empty
+workspace can be deleted. The server serializes deletion with creation and
+moves. Before committing the board and workspace removal it renames the
+directory to `workspaces/<workspace_id>.deleting`. On completion or restart,
+the server restores the directory if the workspace row survived, or removes
+the staged directory if the deletion committed. An occupied destination
+stops the rename.
 
 While the store is being prepared, the HTTP server answers `GET /api/task-store/status`
 and the migration retry, and refuses every other request the Tasks app serves,

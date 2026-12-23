@@ -233,8 +233,7 @@ pub(crate) enum ClaudeRuntimeEvent {
 struct Session {
     id: String,
     /// Where the session runs — and so where the agent keeps its transcript,
-    /// which follows a moved session. Moves once at most, when the Task is
-    /// isolated into a worktree.
+    /// which follows a moved session, including each Bot workspace change.
     cwd: AsyncMutex<String>,
     /// The config directory the session runs under, which holds its
     /// transcript. `None` is Claude's default.
@@ -249,8 +248,8 @@ struct Session {
 
     frames: AsyncMutex<SessionFrames>,
     state: AsyncMutex<SessionState>,
-    /// Woken when a turn the agent began on its own is named, can no longer
-    /// be named, or ends, which is what a held-back prompt waits to learn.
+    /// Recheck a pending prompt or directory move when a local turn settles
+    /// or the agent reports a change in session activity.
     unowned_turn_settled: Notify,
     /// Control requests Caffold has sent and is waiting on.
     pending: AsyncMutex<HashMap<String, oneshot::Sender<Result<protocol::ControlAnswer, String>>>>,

@@ -8,6 +8,7 @@
 }
 
 :host([hidden]),
+.choice [hidden],
 [hidden] {
   display: none;
 }
@@ -43,6 +44,7 @@
 
 .bot-new-workspace {
   display: grid;
+  grid-row: 2;
   align-content: start;
   gap: var(--interface-space-16);
   min-height: 0;
@@ -50,8 +52,20 @@
   padding-top: clamp(1.125rem, 6vh, 4.5rem);
 }
 
+.bot-create {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+/* A fixed destination has the Section's outer gutter around creation. */
+.bot-create:has(.fixed) {
+  width: min(calc(100% - 1.75rem), 952px);
+  margin-inline: auto;
+}
+
 caffold-composer {
-  padding-bottom: 0;
+  padding-block: 0;
 }
 
 .bot-examples {
@@ -68,6 +82,10 @@ caffold-composer {
 }
 
 @media (max-width: 959px) {
+  .bot-new-workspace {
+    padding-top: 0;
+  }
+
   .bot-examples {
     width: calc(100% - 1.25rem);
   }
@@ -91,4 +109,344 @@ caffold-composer {
 .bot-examples strong {
   color: var(--control-fg);
   font-weight: 600;
+}
+
+/* New Task's directory and the Composer share both edges. */
+.chooser {
+  width: calc(min(100% - 1.75rem, 952px) - 1.75rem);
+  margin: 0.875rem auto 0;
+}
+
+section.chooser {
+  display: grid;
+  gap: var(--interface-space-3);
+  min-width: 0;
+  font-size: var(--interface-meta-font-size);
+}
+
+/* Align both lines with the first icon inside the choice's border. */
+section.chooser > span,
+.chooser > p {
+  margin: 0;
+  padding-inline: var(--interface-space-5);
+  border-inline: 1px solid transparent;
+}
+
+section.chooser > span {
+  font-weight: 600;
+}
+
+.chooser > p {
+  color: var(--muted);
+  line-height: var(--interface-line-height);
+}
+
+.choice.fixed {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.4375rem;
+  min-height: max(2.5rem, var(--interface-target-floor));
+  margin-bottom: 0;
+  padding: 0 var(--interface-space-5);
+  border: 1px solid transparent;
+  color: var(--text);
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+}
+
+.fixed .glyph {
+  display: block;
+  width: var(--interface-icon-size);
+  height: var(--interface-icon-size);
+  color: var(--muted);
+}
+
+.frame {
+  --height: max(2.5rem, var(--interface-target-floor));
+  /* Smaller than the box by an even gap, so the edit button's pressed
+     background keeps clear of the border. */
+  --edit-size: calc(var(--height) - 2px - 2 * var(--interface-space-2));
+  --list-height: 15rem;
+  --edge: var(--border);
+
+  display: block;
+  min-width: 0;
+  border-radius: 14px;
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+}
+
+.frame:has(> .choice > .toggle:focus-visible),
+.frame[data-mode="editing"] {
+  --edge: var(--border-strong);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.frame .choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.4375rem;
+  min-height: var(--height);
+  padding: 0 var(--interface-space-5);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.frame[data-mode="editing"] .choice {
+  cursor: text;
+}
+
+/* With no pencil or no list the remaining control gets the last column. */
+.choice:has(.edit[hidden]),
+.choice:has(.chevron[hidden]) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.choice:has(.chevron[hidden]) {
+  padding-inline-end: calc(
+    var(--interface-space-5) -
+    (var(--edit-size) - var(--interface-icon-size)) /
+    2
+  );
+}
+
+.frame[data-mode="closed"] .choice:has(.chevron[hidden]) {
+  cursor: default;
+}
+
+/* An open list joins the box into one card, parted by a light line. */
+.choice:has(~ .panel:not([hidden])) {
+  border-bottom-color: var(--border-subtle);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.workspace-icon,
+.chevron {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.glyph {
+  display: block;
+  width: var(--interface-icon-size);
+  height: var(--interface-icon-size);
+}
+
+.chevron {
+  width: 1rem;
+}
+
+.chevron-glyph {
+  display: block;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.toggle {
+  align-self: stretch;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: inherit;
+}
+
+.toggle:focus-visible {
+  outline: none;
+}
+
+.path {
+  display: block;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.input {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.edit {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--edit-size);
+  height: var(--edit-size);
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--control-fg);
+  cursor: pointer;
+}
+
+.edit::before {
+  position: absolute;
+  inset: calc(0px - var(--interface-compact-hit-outset));
+  content: "";
+}
+
+.edit:focus-visible,
+.edit[aria-pressed="true"] {
+  background: var(--control-active-bg);
+  outline: none;
+}
+
+@media (hover: hover) {
+  .edit:hover {
+    background: var(--control-active-bg);
+    outline: none;
+  }
+}
+
+.edit:disabled {
+  color: var(--disabled-text);
+  cursor: not-allowed;
+}
+
+.panel {
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-top: 0;
+  border-radius: 0 0 14px 14px;
+  background: var(--surface);
+}
+
+/* The flat choices follow the rows of the directory field's file tree. */
+.choices {
+  max-height: var(--list-height);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.choices ol {
+  display: grid;
+  grid-template-columns: auto;
+  align-content: start;
+  width: max-content;
+  min-width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0.25rem 0 0.25rem;
+  list-style: none;
+}
+
+.choices ol > li {
+  width: auto;
+  min-width: 0;
+}
+
+.option {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, max-content);
+  width: 100%;
+  min-width: 0;
+  min-height: var(--file-tree-row-height);
+  align-items: center;
+  padding-block: var(--file-tree-padding-y);
+  padding-inline: calc(0.1875rem + var(--file-tree-padding-inline-start))
+    var(--file-tree-padding-inline-end);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--file-tree-font-size);
+  text-align: start;
+}
+
+.option:focus-visible {
+  background: var(--row-hover-bg);
+  outline: none;
+}
+
+@media (hover: hover) {
+  .option:hover {
+    background: var(--row-hover-bg);
+    outline: none;
+  }
+}
+
+.option[aria-current="true"] {
+  background: var(--selection-bg);
+}
+
+.node {
+  display: grid;
+  grid-template-columns: var(--file-tree-icon-slot-size) max-content;
+  gap: var(--file-tree-column-gap);
+  align-items: center;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.node-icon {
+  position: relative;
+  display: inline-grid;
+  width: var(--file-tree-icon-slot-size);
+  height: var(--file-tree-icon-slot-size);
+  place-items: center;
+  justify-self: center;
+}
+
+.node-glyph {
+  display: block;
+  width: var(--file-tree-icon-size);
+  height: var(--file-tree-icon-size);
+  stroke-width: 1.9;
+}
+
+.choices li:not(:last-child) .node-glyph {
+  color: var(--muted);
+}
+
+@media (max-width: 620px) {
+  .frame {
+    --list-height: 40dvh;
+  }
+}
+
+@media (max-width: 959px) {
+  .chooser {
+    width: calc(100% - 1.25rem);
+    margin-top: 0.625rem;
+  }
+}
+
+@media (max-width: 520px) {
+  :host {
+    --bot-new-header-padding-inline: var(--interface-space-4);
+  }
+
+  .bot-create:has(.fixed) {
+    width: 100%;
+  }
+
+  .chooser {
+    width: calc(100% - 2 * var(--task-workspace-edge-line));
+  }
+
+  caffold-composer {
+    padding-inline: var(--task-workspace-edge-line);
+  }
 }

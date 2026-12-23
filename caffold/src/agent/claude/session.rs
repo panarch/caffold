@@ -322,11 +322,9 @@ impl ClaudeClient {
     /// the application accounts for by asking for the worktree path whenever
     /// a Task has one.
     ///
-    /// The agent may not trust the destination yet. It answers `needs_trust`
-    /// with the directory it wants accepted, and the acceptance is echoed
-    /// back on the user's behalf: the only directories Caffold moves a
-    /// session into are worktrees Caffold made or a folder explicitly selected
-    /// by the user to reconnect a missing Section.
+    /// If Claude answers `needs_trust`, confirm the directory it names for
+    /// a managed worktree, a Bot workspace or the folder the user selected
+    /// to reconnect a missing Section.
     pub(crate) async fn move_working_directory(
         &self,
         conversation_id: &str,
@@ -355,9 +353,8 @@ impl ClaudeClient {
             Some("ok") if answer.payload.get("cwd").and_then(Value::as_str) == Some(path) => {
                 *session.cwd.lock().await = path.to_string();
 
-                // Claude can acknowledge set_cwd while the local turn it ran
-                // to move is still answering. Its result must arrive before
-                // a prompt can open a turn in the new directory.
+                // Claude can acknowledge set_cwd before the local turn's
+                // result or its separate idle report. Either can arrive first.
                 let deadline = tokio::time::Instant::now() + ANSWER_TIMEOUT;
                 loop {
                     let settled = session.unowned_turn_settled.notified();
@@ -368,10 +365,15 @@ impl ClaudeClient {
                                 "Claude exited while moving to the new directory.".into(),
                             ));
                         }
-                        if state.unowned_turn.is_none() {
+
+                        let waiting_for_idle = state.activity == Some(SessionActivity::Running)
+                            && state.active_turn.is_none()
+                            && state.pending_approvals.is_empty();
+                        if state.unowned_turn.is_none() && !waiting_for_idle {
                             return Ok(WorkingDirectoryMove::Moved);
                         }
                     }
+
                     tokio::time::timeout_at(deadline, settled)
                         .await
                         .map_err(|_| {
@@ -1100,35 +1102,59 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn moving_waits_for_claudes_idle_report_after_the_path_is_confirmed() {
+        let (client, runner, _events) = watching().await;
+        let destination = "/somewhere/workspaces/release";
+        runner.hold_next_move_answer(SESSION).await;
+        let moving = tokio::spawn({
+            let client = client.clone();
+            async move { client.move_working_directory(SESSION, destination).await }
+        });
+        wrote(&runner, |frame| frame["request"]["subtype"] == "set_cwd").await;
+        runner.say(SESSION, session_state_frame("running")).await;
+        runner.answer_held_move(SESSION).await;
+
+        let session = client.require_session(SESSION).await.unwrap();
+        tokio::time::timeout(REPORT_TIMEOUT, async {
+            while *session.cwd.lock().await != destination {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert!(!client.is_in_a_turn_of_its_own(SESSION).await);
+        assert!(!moving.is_finished());
+
+        runner.say(SESSION, session_state_frame("idle")).await;
+        assert_eq!(
+            tokio::time::timeout(REPORT_TIMEOUT, moving)
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap(),
+            WorkingDirectoryMove::Moved
+        );
+        assert_eq!(
+            client.conversation_of(&session).await.status,
+            ThreadStatus::Idle
+        );
+    }
+
+    #[tokio::test]
     async fn a_prompt_waits_for_the_local_turn_started_by_set_cwd() {
         let (client, runner, _events) = watching().await;
         let destination = "/somewhere/worktrees/task-1";
         runner.hold_next_move_answer(SESSION).await;
+
         let moving_client = client.clone();
         let moving = tokio::spawn(async move {
             moving_client
                 .move_working_directory(SESSION, destination)
                 .await
         });
-        tokio::time::timeout(REPORT_TIMEOUT, async {
-            while !runner
-                .heard(SESSION)
-                .await
-                .iter()
-                .any(|frame| frame["request"]["subtype"] == "set_cwd")
-            {
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .unwrap();
+        wrote(&runner, |frame| frame["request"]["subtype"] == "set_cwd").await;
 
-        runner
-            .say(
-                SESSION,
-                json!({"type": "system", "subtype": "session_state_changed", "state": "running"}),
-            )
-            .await;
+        runner.say(SESSION, session_state_frame("running")).await;
         runner
             .say(
                 SESSION,
@@ -1151,6 +1177,7 @@ mod tests {
         let mut directory = std::pin::pin!(client.ensure_prompt_directory(SESSION, destination));
         assert!(futures_util::poll!(&mut directory).is_pending());
 
+        runner.say(SESSION, session_state_frame("idle")).await;
         runner
             .say(SESSION, json!({"type": "result", "subtype": "success"}))
             .await;

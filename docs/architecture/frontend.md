@@ -581,11 +581,28 @@ owns:
   product-overlay context providers for the App Shell coordinator;
 - forwarding routes to Tasks, Bots, Notes, or Settings.
 
-The Bot navigator reads the ordered list from `GET /api/bots` and accepts
-`bot-list-snapshot` events through the workspace live gateway. Its selection,
-reorder target, links and deletion use `botId`. The Bots page resolves the
-selected row to a `taskId` for the detail subscription, browser stream,
-attachments and prompt submission. New Bot owns a separate Composer draft.
+The Bot navigator reads ordered workspaces and their Bots from
+`GET /api/workspaces` and accepts `bot-list-snapshot` through the live gateway.
+As in the Task navigator, the icon, name and chevron form one fold button.
+Folding leaves the route and conversation alone. Both lists use
+`list-fold.ts` for the status shown on a folded group and store their folded
+groups under separate browser keys. Empty workspaces keep the add button.
+
+The group's add button opens `/workspaces/<workspaceId>/new`. Its pressed
+state identifies the open workspace across New Bot, Board and Files. The
+three views share Automation and workspace information. Workspace detail
+keeps the creation form mounted across these views and keys its draft by
+workspace. A Bot opens its own Conversation, Board and Files with Bot tools.
+It retains its `botId` when moved. The Bots page resolves the row to a
+`taskId` for the conversation and to a `workspaceId` for Board and Files.
+
+The navigator menu opens New Bot at `/bots/new` or selects one reorder
+mode. The New Bot picker follows the New Task directory field. It preserves
+workspace order and holds a proposed name locally until submission. Agent
+handoff sends the source Bot ID so the server can check membership at
+creation. Bot reorder keeps each Bot in its workspace and leaves the
+fold buttons available. Workspace reorder shows only the compact headers
+and their handles. The menu button or Escape finishes the reorder.
 
 Bot detail owns the [subscribed Tasks channel](live-updates.md#subscribed-tasks).
 The header's private `caffold-bot-subscribed-tasks` component owns the
@@ -595,10 +612,14 @@ sends its ID and recovery flag to the workspace for navigation and focus.
 If the channel fails, the popover keeps the last available snapshot and
 offers a Retry button. Bot detail handles the retry.
 
-Bot detail also owns the [current schedules channel](live-updates.md#current-schedules).
+Bot and workspace detail share the
+[current schedules channel](live-updates.md#current-schedules).
+Workspace Automation shows the owner's name for each schedule. A Bot filters
+that list to its own schedules and keeps its own run history.
 The header's `caffold-bot-automation` owns the read-only popover, the selected
 schedule and the run history dialog. Selecting a schedule, expanding a run or
-following a version link fetches the corresponding detail. Live updates supply a new next run or issue link directly.
+following a version link fetches the corresponding detail. Board links use
+the schedule owner's Bot ID. Live updates supply the next run and issue link.
 If an active schedule leaves the list, an open view reads it again to
 distinguish a replacement from an ending.
 The current request owns the result. Closing the view aborts it.
@@ -614,7 +635,7 @@ leading YAML in the body and passes the original text to `caffold-copy-value`.
 Rejection reasons remain plain text. Closing the outer dialog returns focus
 to Automation unless a link or a change of Bot takes the reader away.
 
-`caffold-bot-board` owns the [board channel](live-updates.md#bot-board)
+`caffold-bot-board` owns the [board channel](live-updates.md#workspace-board)
 and one pending [issue, list or box link](navigation.md). The workspace
 gives Board the full width while Bot detail keeps the same conversation
 and Composer in `caffold-floating-conversation`. Board tools own the zoom panel,
@@ -640,8 +661,8 @@ a pending read. A missing issue shows the board's notice instead, and a
 failed read opens the dialog with Retry.
 
 `caffold-issue-graph` measures cards and box titles in unscaled CSS
-pixels. It uses the Bot's cells and the tallest
-card in each row. Each list reserves one column and at least 120 CSS
+pixels. It uses the board's cell positions and the tallest card in each row.
+Each list reserves one column and at least 120 CSS
 pixels per row. The initial grid reserves at least 40 pixels between facing
 outlines. The largest frame margins needed at each row or column boundary
 apply across the grid. Empty ranges use the default pitch. The 16-pixel
@@ -678,7 +699,7 @@ to pointer and keyboard activation. The first
 graph with connections loads MSAGL Core from the pinned CDN URL in
 `board/routing.ts` for routing. If loading fails,
 the cards and the links in issue details remain usable. The graph stores
-the center and zoom per Bot in local storage. Its scrollport handles
+the center and zoom per workspace in local storage. Its scrollport handles
 two-finger touch, Ctrl+wheel and WebKit pinch gestures. The graph adjusts
 the center and scale together to keep the board point under the moving
 midpoint or pointer. The zoom panel and minimap follow that same view.
@@ -701,26 +722,27 @@ joined runs. Boxes, lists and cards on it follow the interface direction.
 Box and list titles sit in the top corner where reading starts, and each
 title, name and label keeps its own direction.
 
-The board page stores the minimap choice separately so scrolling in another
-window cannot change it. The graph passes measured cards, list rows,
+The board page stores each workspace's minimap choice separately so scrolling
+in another window cannot change it. The graph passes measured cards, list rows,
 box outlines and routed paths to its `caffold-board-minimap`. The minimap fits
 the drawing to the occupied area, excluding unused space around the origin.
 Scrolling and zooming move the viewport rectangle without routing edges.
 The graph handles a minimap move through the same center and zoom it uses
 for navigation.
 
-`caffold-bot-files` resolves `GET /api/bots/{id}/files-root` from the
-registered Bot and its managed working directory. It uses the returned
-logical path with the workspace file APIs. Its route selects the file and
+`caffold-bot-files` requests `GET /api/workspaces/{id}/files-root` even for
+a workspace with no Bots. It uses the resulting logical path with the
+workspace file APIs. Its route selects the file and
 representation. The page supplies relative entries to `caffold-file-list`
 and a `FilePlace` to `caffold-review-file-viewer` for labels and copy actions.
 The list and viewer occupy the slots of `caffold-split-view`. The Files page
 cancels superseded reads and watches the displayed folders through
-[Filesystem Watch](live-updates.md#filesystem-watch). Changing Bots discards
-the page. Bot detail keeps the conversation in `caffold-floating-conversation`
-over Files as over Board. Opening a file needs no conversation or Task Review
-session. Until the card first [opens the conversation](live-updates.md#bot-list),
-the button's unseen dot follows the Bot's row in the list.
+[Filesystem Watch](live-updates.md#filesystem-watch). A workspace change
+discards the old view. Direct workspace links have no conversation. Views
+opened from a Bot keep its conversation in `caffold-floating-conversation`.
+Opening a file needs no conversation or Task Review session. Until the card
+first [opens the conversation](live-updates.md#bot-list), the button's
+unseen dot follows the Bot's row in the list.
 
 Each detail owns a `TaskDetailSession`. It passes updates to its conversation
 pane, which retains history, pending approvals, submissions and interrupted
@@ -2082,26 +2104,28 @@ with the attributes it keeps; Words drops other raw HTML elements, and the
 text of an HTML block made of them goes with them.
 
 Task and Bot conversations use the same Markdown renderer. Like the server,
-it excludes Caffold paths such as `/tasks`, `/bots`, and `/notes` from file
-resolution. It leaves native links without `target` when `parseLinkRoute`
-recognizes a root-relative path, including links to other conversations, Review,
-[Browser view](#browser-view), Notes, and Settings.
+it excludes Caffold paths such as `/tasks`, `/bots`, `/workspaces` and
+`/notes` from file resolution. It leaves native links without `target` when
+`parseLinkRoute` recognizes a root-relative path, including links to other
+conversations, Review, [Browser view](#browser-view), Notes, and Settings.
 The App Shell handles a click or Action Hint in the current document under
 the [History policy](navigation.md#history-policy). External web links and
 paths such as `/api/health` open in a new tab.
 
 For each snapshot and live event, `TaskConversations` asks the detail page
 for a destination for each local file the server resolved. Task detail
-links to Review at the source line when supplied. Bot detail links files
-under that Bot's `files/` to its Files tab, with the path relative to that
-folder. Markdown matches the original link target to the supplied URL.
+links to Review at the source line when supplied. For a Bot, the server
+requires an absolute path or local file URI under the current workspace's
+`files/`. Bot detail opens Files with the path relative to that folder.
+Markdown matches the original link target to the supplied URL.
 A local file without a destination keeps only its label.
 
 Conversation Markdown keeps each block in a template until it has replaced the
 original image elements. This keeps the browser from fetching their addresses
-while the block is being sanitized. Conversation passes the worktree root
-or the working directory from the Task or Bot detail to each Markdown body.
-Relative image paths resolve there and use `/api/image`. Absolute paths
+while the block is being sanitized. Task detail passes the worktree root
+or working directory as the base for relative images through `/api/image`.
+Bot detail passes a null base. A relative link or image cannot identify
+which workspace owned it when the Bot wrote the message. Absolute paths
 use `/api/task-image` and must stay inside the server's workspace root.
 An image inside a link keeps the link's action. A standalone picture opens
 the conversation's image preview once the image has loaded.
@@ -3001,7 +3025,7 @@ Reusable RootedFs capabilities remain shared:
 With a tree root and a directory reader, `caffold-file-list` reads children
 as folders open and caches each listing. Without them, a folder requests
 navigation. The navigator supplies a tree for a Git repository. Bot Files
-always supplies one rooted at the Bot's `files/`, with an empty relative
+always supplies one rooted at the workspace's `files/`, with an empty relative
 path and a reader that returns entries in the same relative space.
 `caffold-file-tree` owns which rows are expanded. Following a file link
 reveals its ancestors in the tree.
@@ -3628,8 +3652,12 @@ Within the Task navigator, `caffold-task-navigator` owns the header's Task list
 actions menu, which opens New Task or selects the exclusive Task or Section
 reorder mode; while a mode is on, the menu's button finishes it.
 `caffold-active-task-list` owns the active list. Its private
-`active-task-list/reorder.ts` handles one Task or Section move at a time.
-While the save is pending, the list reapplies the move to incoming lists.
+`active-task-list/reorder.ts` supplies Task and Section moves to
+`list-reorder.ts`. The Bot navigator's `navigator/reorder.ts` supplies Bot
+and workspace moves. Both lists preserve the first visible group's position
+on mode changes and use the same edge scrolling while dragging. Each list
+saves one move at a time. While the save is pending, the list reapplies
+the move to incoming lists.
 After the save answers, the list accepts the server's order and waits for a
 fresh read to settle before accepting another move. A refused save first
 restores the original order of the items still present.
@@ -3656,9 +3684,8 @@ the Pinned header, which has none. New Task raises the Section selection and
 carries `aria-current="page"` for the open Section, drawn pressed; reordering
 takes the marks and New Task away, as it takes a row's marks. A section that
 shows only its header, folded or with no rows of its own, sets
-`data-header-only` on its host, and the list sets the next group close to it. A row and a folded header draw an unseen completion from
-the section's private `section/unseen-complete.ts` and the shared
-`section/component-styles/unseen-complete.css`. Each private
+`data-header-only` on its host, and the list sets the next group close to it. Rows and folded headers in the Task and Bot navigators share the workspace's
+`unseen-complete.ts` and `component-styles/unseen-complete.css`. Each private
 `caffold-active-task-row` owns one Task row's selection and reorder
 interaction. Section and row components raise semantic intents to their parent
 instead of acquiring list API or persistence ownership.
@@ -3790,9 +3817,9 @@ and the danger colors under `data-emphasis="danger"`,
 `switch.css`, a switch drawn on its own checkbox, `details-popover.css`, the
 panel Task, File, and Note details open below their buttons, and
 `markdown-image-reserved.css`, the space held for a loading picture.
-`pages/component-styles/` holds `busy-spin.css`; and the Active list section's
-`component-styles/` holds `unseen-complete.css`, the unseen-completion mark its
-rows and folded header share. A shared style's rules start at
+`pages/component-styles/` holds `busy-spin.css`.
+`pages/(task-workspace)/component-styles/` holds `unseen-complete.css` for
+the mark on a Task or Bot row and on a folded group. A shared style's rules start at
 `:scope`, name no consumer, and may define their own keyframes; its head
 comment says what it draws. `frontend/scoped-style.ts` applies any of them and
 names none. A component imports the stylesheet's module and puts
