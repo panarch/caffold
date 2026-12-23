@@ -2671,6 +2671,9 @@ test("keeps the reader's newer position when prepended Markdown finishes", { tag
       element.getBoundingClientRect().top - element.closest(".task-conversation-scroll").getBoundingClientRect().top,
     );
 
+    // Measure the original row after its text has laid out, before the prepend.
+    await expect(row("read-6")).toBeAttached();
+    await page.evaluate(() => document.fonts.ready);
     const firstOffset = await readRow(row("read-6"));
     const older = scenario.eventRecord("older-answer", "assistant_message", "Assistant response", {
       text: Array.from({ length: 24 }, (_, index) => `Paragraph ${index}.`).join("\n\n"),

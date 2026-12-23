@@ -518,7 +518,10 @@ test("the same four browser input receipts follow the display language", { tag: 
   ]);
 
   await openTask(page, events);
-  const messages = page.locator("caffold-user-message");
+  // Only the first receipt opens the turn. The rest are in its work details.
+  const summary = page.locator("caffold-work-details > details > summary");
+  const messages = page.locator("caffold-user-message:visible");
+  await summary.click();
   await expect(
     messages.filter({ hasText: "Caffold가 사이트에 비밀번호를 입력했습니다." }),
   ).toHaveCount(1);
@@ -538,6 +541,7 @@ test("the same four browser input receipts follow the display language", { tag: 
   displayLocale = "en";
   await page.reload();
   await emitTaskDetailBootstrap(page, taskDetail(completedTask(), events, 1));
+  await summary.click();
   await expect(
     messages.filter({ hasText: "Caffold entered the password on the site." }),
   ).toHaveCount(1);

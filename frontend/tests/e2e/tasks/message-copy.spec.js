@@ -216,14 +216,15 @@ test("offers each message's Copy, the Thinking disclosure, and the conversation'
     expect.stringMatching(/^(?:Expand|Collapse) Thinking$/),
   ]));
 
-  // Every prompt offers its Copy with the messages': the person's and the
-  // agent's in the conversation, and the agent's folded into work details.
+  // Opening work details adds the two folded messages to the keyboard targets.
+  await expect.poll(copies).toHaveLength(4);
+  await conversation.locator("caffold-work-details > details > summary").press("Enter");
   await expect.poll(copies).toEqual(expect.arrayContaining([
     "message:item:thread_message_copy_hints:turn_1:message_initial:copy-button:copy",
     "message:item:thread_message_copy_hints:turn_2:agent_prompt:copy-button:copy",
     "work-details:thread_message_copy_hints:turn-work:turn_1:user-message:item:thread_message_copy_hints:turn_1:agent_steer:copy-button:copy",
   ]));
-  expect(await copies()).toHaveLength(6);
+  await expect.poll(copies).toHaveLength(6);
 
   await expect.poll(() => conversation.evaluate((element) =>
     element.scrollSurfaceScope().surfaces.map(({ label }) => label)
@@ -257,6 +258,10 @@ test("copies each message's text exactly, showing the outcome on the icon alone,
   );
   const foldedPromptCopy = foldedPrompt.locator(".copy-value-button");
 
+  const summary = workDetails.locator(":scope > details > summary");
+  await summary.scrollIntoViewIfNeeded();
+  await summary.click();
+  await expect(foldedPromptCopy).toBeVisible();
   await page.clock.install();
   const pausedAt = await page.evaluate(() => Date.now() + 60_000);
   await page.clock.pauseAt(pausedAt);
@@ -309,9 +314,6 @@ test("copies each message's text exactly, showing the outcome on the icon alone,
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe(sent);
 
-  const summary = workDetails.locator(":scope > details > summary");
-  await summary.scrollIntoViewIfNeeded();
-  await summary.click();
   await expect(foldedCopy).toBeVisible();
   await foldedCopy.click();
   await expect(foldedCopy).toHaveAttribute("aria-label", "Copied");

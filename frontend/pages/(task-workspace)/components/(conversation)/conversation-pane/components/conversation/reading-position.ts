@@ -61,7 +61,7 @@ type ReadingEvent =
 
 /** Keeps a Task's visible event, or its bottom, through changes to the transcript. */
 export class ConversationReadingPosition {
-  private revision = 0;
+  private pendingDraw: symbol | null = null;
   private readonly places = new Map<string, ReadingPlace>();
   private state: ReadingState = { phase: "inactive", view: null };
 
@@ -87,13 +87,18 @@ export class ConversationReadingPosition {
     const previous =
       onScreen ?? (taskId ? this.places.get(taskId) : null) ?? null;
 
-    const revision = ++this.revision;
-    const update = draw(
-      kind === "live" && onScreen?.atBottom === true,
-      kind === "bottom" ? null : previous,
-    );
-    if (update) await update;
-    if (!taskId || revision !== this.revision) return;
+    const token = Symbol();
+    this.pendingDraw = token;
+    try {
+      const update = draw(
+        kind === "live" && onScreen?.atBottom === true,
+        kind === "bottom" ? null : previous,
+      );
+      if (update) await update;
+      if (!taskId || this.pendingDraw !== token) return;
+    } finally {
+      if (this.pendingDraw === token) this.pendingDraw = null;
+    }
 
     const surface = this.host.surface();
     if (!surface) {
@@ -126,13 +131,12 @@ export class ConversationReadingPosition {
       this.transition({ type: "settle" });
     }
 
-    this.restore(view, previous, kind);
-    this.restoreDisclosure(view);
+    if (!this.restoreDisclosure(view)) this.restore(view, previous, kind);
     this.remember();
   }
 
   suspend() {
-    this.revision++;
+    this.pendingDraw = null;
     this.transition({ type: "leave" });
   }
 
@@ -327,13 +331,17 @@ export class ConversationReadingPosition {
 
   private restoreDisclosure(view: ReadingView) {
     const anchor = view.disclosure;
-    if (!anchor) return false;
+    // A child can finish Markdown before the rest of the rows have rendered.
+    // Leave the pressed button's position for the draw that owns the new rows.
+    if (!anchor || this.pendingDraw) return false;
     const disclosure = anchor.read();
     if (disclosure && disclosure.open !== anchor.open) return false;
     clearDisclosure(view);
     if (disclosure?.top == null || !Number.isFinite(disclosure.top)) {
       return false;
     }
+    // The reader chose a new place even if earlier Markdown is still loading.
+    this.transition({ type: "settle" });
     align(view, disclosure.top, anchor.offset);
     return true;
   }
