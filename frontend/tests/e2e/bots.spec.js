@@ -490,6 +490,33 @@ test("a mouse drag changes only the bot order and survives reload", { tag: "@ser
   await expect(rows.first()).toContainText("코드 리뷰");
 });
 
+test("a long workspace name wraps below the Bot ID's whole Copy target", { tag: ["@foldable", "@phone"] }, async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const [workspace] = grouped([{ ...activeListTask(task), botId }]);
+  workspace.name = "Product planning, release checks and website improvements for foldables and phones";
+  await page.route(/\/api\/workspaces(?:\?|$)/, (route) => route.fulfill({ json: [workspace] }));
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, detail);
+  const header = page.locator("caffold-bot-header");
+  await header.getByRole("button", { name: "Bot details" }).tap();
+
+  const copy = header.getByRole("button", { name: "Copy Bot ID" });
+  const target = await copy.boundingBox();
+  const name = header.locator(".workspace-value");
+  const text = await name.boundingBox();
+  const lineHeight = await name.evaluate((element) => parseFloat(getComputedStyle(element).lineHeight));
+  expect(target.height).toBeGreaterThanOrEqual(40);
+  expect(text.height).toBeGreaterThan(1.5 * lineHeight);
+  expect(text.y).toBeGreaterThanOrEqual(target.y + target.height);
+
+  await copy.tap({ position: { x: target.width / 2, y: target.height - 1 } });
+  await expect(header.getByRole("button", { name: "Copied" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(botId);
+});
+
 test("bot details copy the ID and expose only the prepared browser", { tag: "@server-changes" }, async ({
   page,
   context,
@@ -1212,6 +1239,8 @@ test(
     expect(await gap(info.locator(".name"), botIdRow)).toBeCloseTo(aboveRows, 1);
     expect(await gap(botIdRow, workspaceRow)).toBeCloseTo(betweenRows, 1);
     expect(await gap(workspaceRow, info.locator("hr").first())).toBeCloseTo(beforeActions, 1);
+    const workspaceText = await workspaceRow.locator(".workspace-value").boundingBox();
+    expect((await workspaceRow.boundingBox()).height).toBeCloseTo(workspaceText.height, 1);
 
     const move = info.getByRole("button", { name: "Move bot", exact: true });
     const remove = info.getByRole("button", { name: "Delete bot", exact: true });
