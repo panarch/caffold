@@ -26,6 +26,9 @@ import {
   mockAgentModels,
 } from "./support/task-fixtures.js";
 
+// Keep the workspace fixture in control across navigations and reloads.
+test.use({ serviceWorkers: "block" });
+
 const botId = "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d91";
 const workspaceId = "workspace-1";
 
