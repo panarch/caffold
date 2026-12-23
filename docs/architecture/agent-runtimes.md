@@ -1214,7 +1214,7 @@ Task tools reject a Bot's underlying conversation ID.
 | `list_bots` | Omit `query` for all Bots on this host or supply a case-insensitive name substring | The `bots` array follows Bot List order. Each entry contains only `name`, `botId` and `botPath`. Bots with the same name have distinct IDs and paths. Lookup sends no messages. |
 | `get_task` | Optional `taskId`, defaults to the caller | Task summary, workspace, saved agent settings, active turn and latest observed turn status. Dormant Tasks can have unknown state. `linkedIssues` lists the open issues on any Bot's board that link this Task, each with `botId`, `issueId`, `title` and `path`. |
 | `list_agent_options` | Optional `provider`, `model`, and either `sectionId` or `taskId` | With no arguments, agent installations. With a selection, models, efforts, speeds and the Composer's permission modes for the target workspace and model. |
-| `create_task` | `sectionId`, optional `title`, `provider`, `model`, `effort`, `speed`, `permissionMode` | A new, empty Task and its applied selection. The Section's settings supply defaults. With no Section selection, the caller's agent and model are preferred. |
+| `create_task` | Either `sectionId` or `cwd`, optional `title`, `provider`, `model`, `effort`, `speed`, `permissionMode` | A new, empty Task and its applied selection. The Section's settings supply defaults. With no Section selection, the caller's agent and model are preferred. |
 | `create_bot` (Bots only) | Optional `titleSource`, `provider`, `model`, `effort`, `speed`, `permissionMode` | An empty Bot in its own directory. Returns `botId`, `botPath`, the initial `name` and applied `agentSettings`. |
 | `send_bot_prompt` | `botId`, `prompt`, optional `replyTo`, `muteCompletionPush` and new-turn settings | Delivery details with `botId` and `botPath`. |
 | `send_task_prompt` | `taskId`, `prompt`, optional `replyTo`, `muteCompletionPush`, `model`, `effort`, `speed`, `permissionMode` | The request ID, sender, recipient and accepted turn and message IDs. A new turn also returns the applied settings. |
@@ -1223,6 +1223,13 @@ Task tools reject a Bot's underlying conversation ID.
 | `unsubscribe_task` (Bots only) | `taskId` | Ends that Bot's subscription and returns `{taskId, subscribed: false}`. |
 | `archive_task` (Bots only) | `taskId` | Archives one regular Task and returns `{taskId, archived: true}`. |
 | `restore_task` (Bots only) | `taskId` | Returns the Task to the active list with `{taskId, archived: false}`. |
+
+For `create_task`, `cwd` is the absolute path of an existing directory inside the
+browsing root. The Task works in that directory and shares the placement of
+`POST /api/tasks`: it joins the Section of the main checkout when the directory
+is in a Git repository, including a linked worktree, and otherwise the Section
+of the directory itself. When that Section does not exist, creation adds it at
+the top of the list. The result includes its `sectionId`.
 
 `create_bot` shares the creation path and defaults of `POST /api/bots`.
 The provider defaults to Codex. `titleSource` supplies a temporary `[REQ]`

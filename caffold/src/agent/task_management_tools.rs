@@ -32,6 +32,12 @@ pub(crate) enum AgentOptionsTarget {
     Task(String),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum CreateTaskTarget {
+    Section(String),
+    Directory(String),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MembershipAction {
     Archive,
@@ -76,7 +82,7 @@ pub(crate) enum TaskManagementCall {
         target: Option<AgentOptionsTarget>,
     },
     CreateTask {
-        section_id: String,
+        target: CreateTaskTarget,
         title: Option<String>,
         provider: Option<String>,
         selection: TaskTurnSelection,
@@ -178,9 +184,11 @@ const SPECS: &[Spec] = &[
     Spec {
         tool: Tool::CreateTask,
         name: "create_task",
-        description: "Create an empty Task in a registered Section. Choose permissionMode from list_agent_options or omit it to use the existing defaults. Use the returned Task ID with send_task_prompt to start its first turn.",
-        required: &["sectionId"],
+        description: "Create an empty Task in a registered Section or in any directory. Pass either sectionId or cwd. Choose permissionMode from list_agent_options or omit it to use the existing defaults. Use the returned Task ID with send_task_prompt to start its first turn.",
+        required: &[],
         optional: &[
+            "sectionId",
+            "cwd",
             "title",
             "provider",
             "model",
@@ -359,6 +367,11 @@ impl Spec {
                         "type": "boolean",
                         "description": "Set true to skip only the successful completion notification of a new turn started by this call. Omit or set false for normal delivery. Agent prompts keep a running turn’s policy. Direct user input in that turn restores normal delivery. Replies choose independently."
                     }),
+                    "cwd" => json!({
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Absolute path of an existing directory where the Task works. Its Section is reused or created automatically."
+                    }),
                     "message" => json!({
                         "type": "string",
                         "minLength": 1,
@@ -484,7 +497,12 @@ impl Spec {
                 },
             },
             Tool::CreateTask => TaskManagementCall::CreateTask {
-                section_id: required("sectionId")?,
+                // A directory name can end in a space, so cwd stays untrimmed.
+                target: match (field("sectionId"), args.get("cwd").and_then(Value::as_str)) {
+                    (Some(id), None) => CreateTaskTarget::Section(id),
+                    (None, Some(cwd)) => CreateTaskTarget::Directory(cwd.to_owned()),
+                    _ => return Err("create_task requires either sectionId or cwd.".into()),
+                },
                 title: field("title"),
                 provider: field("provider"),
                 selection: selection(),
@@ -680,6 +698,35 @@ mod tests {
         .unwrap()
         .unwrap_err();
         assert!(error.contains("either sectionId or taskId"));
+    }
+
+    #[test]
+    fn a_new_task_belongs_to_one_section_or_directory() {
+        for (args, expected) in [
+            (
+                json!({"sectionId":"section"}),
+                CreateTaskTarget::Section("section".into()),
+            ),
+            (
+                json!({"cwd":"/work/project "}),
+                CreateTaskTarget::Directory("/work/project ".into()),
+            ),
+        ] {
+            let call = task_management_call("create_task", &args).unwrap().unwrap();
+            assert!(
+                matches!(call, TaskManagementCall::CreateTask { target, .. } if target == expected)
+            );
+        }
+
+        for args in [
+            json!({"title":"Review"}),
+            json!({"sectionId":"section","cwd":"/work/project"}),
+        ] {
+            let error = task_management_call("create_task", &args)
+                .unwrap()
+                .unwrap_err();
+            assert_eq!(error, "create_task requires either sectionId or cwd.");
+        }
     }
 
     #[test]

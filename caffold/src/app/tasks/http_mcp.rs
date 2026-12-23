@@ -2125,6 +2125,8 @@ mod tests {
             .iter()
             .find(|tool| tool["name"] == "create_task")
             .unwrap();
+        assert_eq!(create["inputSchema"]["required"], json!([]));
+        assert_eq!(create["inputSchema"]["properties"]["cwd"]["type"], "string");
         assert_eq!(
             create["inputSchema"]["properties"]["permissionMode"]["type"],
             "string"
