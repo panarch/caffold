@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
-import test, { after } from "node:test";
-import {
-  installCustomElementUnitRegistry,
-} from "../../../../../../../tests/support/custom-element-unit.js";
+import test from "node:test";
 
-const registry = installCustomElementUnitRegistry();
-const { ConversationReadingPosition } = await import("./reading-position.js");
-after(() => registry.restore());
+import { ConversationReadingPosition } from "./reading-position.js";
 
 test("released resize and disclosure callbacks cannot move a reused scrollport", (t) => {
   const observers = [];
@@ -40,9 +35,9 @@ test("released resize and disclosure callbacks cannot move a reused scrollport",
     scrollTop: 0, scrollHeight: 800, clientHeight: 200,
     getBoundingClientRect: () => ({ top: 0, bottom: 200 }),
   };
-  const surface = { scroller, column: {}, list: { children: [] } };
+  const surface = { scroller, column: {}, list: { children: [], getBoundingClientRect: () => ({ top: 0 }) } };
   const reader = new ConversationReadingPosition({
-    surface: () => surface, markdownLoading: () => false, groupHolding: () => null,
+    surface: () => surface, markdownLoading: () => false, replacement: () => null, estimatedAnchor: () => null, resized() {},
   });
   reader.redraw("a", null, () => {});
   assert.equal(scroller.scrollTop, 0);
@@ -77,18 +72,61 @@ test("released resize and disclosure callbacks cannot move a reused scrollport",
   assert.equal(scroller.scrollTop, -80);
 });
 
+test("Markdown finishing inside a redraw leaves the pressed disclosure in place", async (t) => {
+  const originalWindow = globalThis.window;
+  t.after(() => {
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+  });
+  globalThis.window = {
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame() {},
+  };
+  const scroller = {
+    toggleAttribute() {},
+    scrollTop: 0, clientHeight: 200,
+    getBoundingClientRect: () => ({ top: 0, bottom: 200 }),
+  };
+  const surface = { scroller, column: {}, list: { children: [], getBoundingClientRect: () => ({ top: 0 }) } };
+  let loading = false;
+  const reader = new ConversationReadingPosition({
+    surface: () => surface, markdownLoading: () => loading, estimatedAnchor: () => null,
+  });
+  await reader.redraw("a", null, () => {});
+
+  // At the bottom, then reading back with another Markdown block still loading.
+  for (const start of [0, -40]) {
+    scroller.scrollTop = start;
+    reader.scrolled();
+    loading = start !== 0;
+    let growth = 0;
+    const top = () => 100 - growth - scroller.scrollTop;
+    const pressed = top();
+    reader.holdDisclosure(pressed, true, () => ({ open: true, top: top() }));
+    await reader.redraw("a", "preserve", async () => {
+      growth = 100;
+      reader.markdownRendered();
+      await Promise.resolve();
+      growth = 90;
+    });
+    assert.equal(top(), pressed);
+    await reader.redraw("a", "live", () => {});
+    assert.equal(top(), pressed);
+  }
+});
+
 test("a request for the bottom supersedes a place held for prepended Markdown", () => {
   const scroller = {
     toggleAttribute() {},
     scrollTop: 0, scrollHeight: 800, clientHeight: 200,
     getBoundingClientRect: () => ({ top: 0, bottom: 200 }),
   };
-  const surface = { scroller, column: {}, list: { children: [] } };
+  const surface = { scroller, column: {}, list: { children: [], getBoundingClientRect: () => ({ top: 0 }) } };
   let loading = false;
   const reader = new ConversationReadingPosition({
     surface: () => surface,
     markdownLoading: () => loading,
-    groupHolding: () => null,
+    replacement: () => null, estimatedAnchor: () => null, resized() {},
   });
   reader.redraw("a", null, () => {});
   scroller.scrollTop = -180;
@@ -106,4 +144,54 @@ test("a request for the bottom supersedes a place held for prepended Markdown", 
   scroller.scrollHeight = 1100;
   reader.markdownRendered();
   assert.equal(scroller.scrollTop, 0);
+});
+
+test("leaving during repeated Markdown updates releases the hold for the next task", async () => {
+  const scroller = {
+    toggleAttribute() {},
+    scrollTop: 0,
+    clientHeight: 200,
+    getBoundingClientRect: () => ({ top: 0, bottom: 200 }),
+  };
+  const surface = {
+    scroller,
+    column: {},
+    list: { children: [], getBoundingClientRect: () => ({ top: 0 }) },
+  };
+  let loading = false;
+  const reader = new ConversationReadingPosition({
+    surface: () => surface,
+    markdownLoading: () => loading,
+    estimatedAnchor: () => null,
+  });
+
+  await reader.redraw("a", null, () => {});
+  scroller.scrollTop = -180;
+  reader.scrolled();
+  loading = true;
+  await reader.redraw("a", "prepend", () => {});
+  // Reflow during loading must not become a new reading position.
+  scroller.scrollTop = -110;
+  await reader.redraw("a", "live", () => {});
+  assert.equal(scroller.scrollTop, -180);
+
+  reader.suspend();
+  loading = false;
+  reader.markdownRendered();
+  await reader.redraw("b", null, () => {});
+  assert.equal(scroller.scrollTop, 0);
+  await reader.redraw("a", null, () => {});
+  assert.equal(scroller.scrollTop, -180);
+});
+
+test("leaving before a Lit update settles cannot restore an old task", async () => {
+  const reader = new ConversationReadingPosition({
+    surface() {
+      assert.fail("left");
+    },
+  });
+  const update = reader.redraw("old", "live", () => Promise.resolve());
+  reader.suspend();
+  await update;
+  assert.equal(reader.hasPlace("old"), false);
 });

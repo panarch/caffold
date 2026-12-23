@@ -68,6 +68,10 @@ export class CaffoldRunGroup extends CaffoldElement {
   private readonly list = new DrawnRef<HTMLOListElement>(this);
   private readonly rows = new DrawnRefs<CaffoldCommand | CaffoldToolCall>(this);
 
+  // Keep a visited body while this disclosure is mounted, including
+  // its native scroll positions. A closed summary needs no child views.
+  private openedIdentity?: string;
+
   // The summary toggles the native disclosure; drawing again keeps what the
   // person chose.
   override render() {
@@ -135,7 +139,7 @@ export class CaffoldRunGroup extends CaffoldElement {
           </span>
         </summary>
         <ol ${drawn(this.list)} class="task-run-group-list">${repeat(
-          this.events,
+          open || this.openedIdentity === this.identity ? this.events : [],
           itemKey,
           (event) => {
             const key = itemKey(event);
@@ -183,20 +187,17 @@ export class CaffoldRunGroup extends CaffoldElement {
     `;
   }
 
+  override updated() {
+    this.rows.prune();
+    if (this.disclosureOpen()) this.openedIdentity = this.identity;
+  }
+
   disclosureOpen() {
     return Boolean(this.disclosure?.open);
   }
 
   disclosureAnchorTop() {
     return this.summary.value?.getBoundingClientRect().top ?? null;
-  }
-
-  // Whether one of the entries folded into this group was drawn on its own
-  // under this event id before the group formed.
-  holdsEvent(eventId: string) {
-    return (
-      Boolean(eventId) && this.events.some((event) => event.id === eventId)
-    );
   }
 
   // A folded group's rows are not on screen.
@@ -226,7 +227,12 @@ export class CaffoldRunGroup extends CaffoldElement {
       return;
     }
     const open = !disclosure.open;
-    disclosureStateByIdentity.set(this.identity, open);
+    // Prepare the body for the native toggle without changing the open
+    // attribute before the browser handles the click.
+    if (open) {
+      this.openedIdentity = this.identity;
+      this.requestUpdate();
+    }
     this.dispatchEvent(
       new CustomEvent<RunGroupDisclosureIntentDetail>(
         "caffold:run-group-disclosure-intent",
@@ -241,6 +247,7 @@ export class CaffoldRunGroup extends CaffoldElement {
 
   // The disclosure has opened or closed, so its Action Hint says the other.
   private followDisclosure() {
+    disclosureStateByIdentity.set(this.identity, this.disclosureOpen());
     this.requestUpdate();
   }
 

@@ -127,6 +127,10 @@ export class CaffoldAssistantMessage extends CaffoldElement {
     }
   }
 
+  get markdownLoading() {
+    return this.markdown.value?.renderState === "loading";
+  }
+
   actionHintScope({ scopeId = "", clipRoots = [] }: ActionHintPull = {}) {
     const childClipRoots = [this, ...clipRoots];
     return mergeActionHintScopes(

@@ -963,6 +963,18 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/entries.locale.js"
             ))))
         }
+        "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/timeline/event-rows.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/timeline/event-rows.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/timeline/turn-rows.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/timeline/turn-rows.locale.js"
+            ))))
+        }
         "pages/(task-workspace)/components/(conversation)/conversation-pane/components/current-plan.locale.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -3824,6 +3836,30 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/entries.js"
             ))))
         }
+        "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/timeline.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/timeline.js"
+            ))))
+        }
+        "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/timeline/event-rows.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/timeline/event-rows.js"
+            ))))
+        }
+        "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/timeline/turn-rows.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/timeline/turn-rows.js"
+            ))))
+        }
+        "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/window.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/window.js"
+            ))))
+        }
         "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/reading-position.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -5535,6 +5571,10 @@ mod tests {
             "pages/(task-workspace)/task-format.js",
             "pages/(task-workspace)/tasks/task-list-model.js",
             "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/entries.js",
+            "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/timeline.js",
+            "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/timeline/event-rows.js",
+            "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/timeline/turn-rows.js",
+            "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/window.js",
             "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/reading-position.js",
             "pages/(task-workspace)/components/(conversation)/conversation-pane/components/current-plan/model.js",
             "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/active-turn.js",

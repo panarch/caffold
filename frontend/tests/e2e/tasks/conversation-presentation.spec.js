@@ -1371,8 +1371,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
       }),
     )
     .toBe(true);
-  await expect(tasksPage.locator(".task-work-details-item")).toHaveCount(6);
-  await expect(tasksPage.locator(".task-work-details-item").first()).not.toBeVisible();
+  await expect(tasksPage.locator(".task-work-details-item")).toHaveCount(0);
 
   const workDetails = tasksPage.locator("caffold-work-details > details");
   const workSummary = workDetails.locator(":scope > summary");
@@ -1385,6 +1384,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
   const beforeOpen = await summaryOffset();
   await workSummary.click();
   await expect(workDetails).toHaveAttribute("open", "");
+  await expect(tasksPage.locator(".task-work-details-item")).toHaveCount(6);
   await expect.poll(async () => Math.abs(await summaryOffset() - beforeOpen)).toBeLessThanOrEqual(1);
   await expect(
     tasksPage.locator('.task-work-details-item[data-event-type="assistant_message"]'),
@@ -2642,7 +2642,8 @@ test("keeps the reader in place when a tall Markdown image arrives in earlier hi
 test("keeps the reader's newer position when prepended Markdown finishes", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
   const scenario = await installTaskLoopFixture(page, { taskId: "thread_read_during_markdown" });
   await scenario.seedCompletedTask();
-  scenario.events = Array.from({ length: 32 }, (_, index) =>
+  // Keep the delayed block mounted while moving the reading anchor.
+  scenario.events = Array.from({ length: 24 }, (_, index) =>
     scenario.eventRecord(`read-${index}`, "user_message", "User prompt", {
       text: `Prompt ${index}. ${"A line in the conversation. ".repeat(12)}`,
     }, index + 1),
@@ -2670,6 +2671,9 @@ test("keeps the reader's newer position when prepended Markdown finishes", { tag
       element.getBoundingClientRect().top - element.closest(".task-conversation-scroll").getBoundingClientRect().top,
     );
 
+    // Measure the original row after its text has laid out, before the prepend.
+    await expect(row("read-6")).toBeAttached();
+    await page.evaluate(() => document.fonts.ready);
     const firstOffset = await readRow(row("read-6"));
     const older = scenario.eventRecord("older-answer", "assistant_message", "Assistant response", {
       text: Array.from({ length: 24 }, (_, index) => `Paragraph ${index}.`).join("\n\n"),
@@ -2724,7 +2728,7 @@ test("keeps a visible prompt still when an earlier answer grows and shrinks", { 
   await expect(later).toBeInViewport();
   await page.evaluate(() => document.fonts.ready);
 
-  const changeEarlier = (text) => later.evaluate((row, text) => {
+  const changeEarlier = (text) => later.evaluate(async (row, text) => {
     const owner = row.getRootNode().host;
     const scroll = owner.scroller();
     const before = row.getBoundingClientRect().top;
@@ -2733,6 +2737,8 @@ test("keeps a visible prompt still when an earlier answer grows and shrinks", { 
     owner.setSnapshot({ ...owner.snapshot, updateKind: "live", events: [
       { ...earlier, payload: { ...earlier.payload, text } }, ...following,
     ] });
+    await owner.updateComplete;
+    await new Promise(requestAnimationFrame);
     return { movement: Math.abs(row.getBoundingClientRect().top - before), growth: scroll.scrollHeight - height, bottom: scroll.scrollTop };
   }, text);
 
@@ -2756,7 +2762,7 @@ test("keeps an earlier message in place through consecutive live appends", { tag
   const reading = page.locator('.task-conversation [data-event-id="prompt-6"]');
   await expect(reading).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
-  const subsequent = Array.from({ length: 24 }, (_, index) => prompt(16 + index));
+  const subsequent = Array.from({ length: 40 }, (_, index) => prompt(16 + index));
 
   const movement = await reading.evaluate(async (row, events) => {
     const owner = row.getRootNode().host;
@@ -2773,9 +2779,61 @@ test("keeps an earlier message in place through consecutive live appends", { tag
     }
     return maximum;
   }, subsequent);
-  await expect(page.locator(".task-conversation > li")).toHaveCount(40);
+  await expect(reading).toHaveAttribute("aria-setsize", "56");
+  expect(await page.locator(".task-conversation > li").count()).toBeLessThan(56);
   await expect(reading).toBeInViewport();
   expect(movement).toBeLessThanOrEqual(1);
+});
+
+test("native jumps replace only the rows around the reader without losing loaded history", { tag: ["@all-viewports", "@webkit"] }, async ({ page }) => {
+  const scenario = await installTaskLoopFixture(page, { taskId: "thread_window" });
+  await scenario.seedCompletedTask();
+  const prompts = Array.from({ length: 160 }, (_, index) =>
+    scenario.eventRecord(`row-${index}`, "user_message", "Prompt", {
+      text: `Message ${index}. ${"Longer text. ".repeat(index % 9)}`,
+    }, index + 1),
+  );
+  scenario.events = prompts;
+  await page.goto(`/tasks/${scenario.taskId}`);
+  const list = page.locator("ol.task-conversation");
+  const scroller = page.locator(".task-conversation-scroll");
+  const first = list.locator('[data-event-id="row-0"]');
+  const last = list.locator('[data-event-id="row-159"]');
+  await expect(last).toBeInViewport();
+  await expect(last).toHaveAttribute("aria-setsize", "160");
+  await expect(first).toHaveCount(0);
+  const requests = [];
+  page.on("request", request => {
+    const url = new URL(request.url());
+    if (url.pathname === `/api/tasks/${scenario.taskId}`) requests.push(url.search);
+  });
+  await scroller.evaluate(element => { element.scrollTop = -element.scrollHeight; });
+  await expect(first).toBeInViewport();
+  await expect(first).toHaveAttribute("aria-posinset", "1");
+  await expect(last).toHaveCount(0);
+  await scroller.evaluate(element => { element.scrollTop = 0; });
+  await expect(last).toBeInViewport();
+  await expect(first).toHaveCount(0);
+  await expect(list.locator("[data-arriving-row]")).toHaveCount(0);
+  // A focused control stays in the document across a disjoint jump.
+  const copy = last.locator("caffold-copy-value button");
+  await copy.focus();
+  await expect(copy).toBeFocused();
+  await scroller.evaluate(element => { element.scrollTop = -element.scrollHeight; });
+  await expect(first).toBeInViewport();
+  await expect(copy).toBeFocused();
+  await copy.blur();
+  const selected = await first.locator(".task-user-message-text").evaluate(element => {
+    const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode();
+    window.getSelection().setBaseAndExtent(text, 0, text, text.length);
+    return text.data;
+  });
+  expect(await page.evaluate(() => window.getSelection().toString())).toBe(selected);
+  await scroller.evaluate(element => { element.scrollTop = 0; });
+  await expect(last).toBeInViewport();
+  expect(await page.evaluate(() => window.getSelection().toString())).toBe(selected);
+  expect(await list.locator(":scope > li").count()).toBeLessThan(80);
+  expect(requests).toEqual([]);
 });
 
 test("opens only rows appended to the same history and respects reduced motion", { tag: "@server-changes" }, async ({ page }) => {
@@ -2788,8 +2846,10 @@ test("opens only rows appended to the same history and respects reduced motion",
   await page.goto(`/tasks/${scenario.taskId}`);
   const conversation = page.locator("caffold-conversation");
   await expect(conversation.locator(".task-event").last()).toHaveText(/second/);
-  const arrivals = (events) => conversation.evaluate((owner, events) => {
+  const arrivals = (events) => conversation.evaluate(async (owner, events) => {
     owner.setSnapshot({ ...owner.snapshot, events, updateKind: "live" });
+    await owner.updateComplete;
+    await new Promise(requestAnimationFrame);
     return [...owner.conversationList().querySelectorAll("[data-arriving-row]")].map((row) => row.dataset.eventId);
   }, events);
 

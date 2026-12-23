@@ -1613,7 +1613,7 @@ test("retires only a changed Conversation owner while preserving codes and the r
     `[data-action-hint-code="${outsideCode}"]`,
   ).evaluate((badge) => badge === window.__conversationHintOutsideBadge)).toBe(true);
 
-  await conversation.evaluate((element) => {
+  await conversation.evaluate(async (element) => {
     // A new picture replaces Owner A's preview button; new words alone would
     // leave the same button in place.
     const events = element.snapshot.events.map((event) =>
@@ -1639,6 +1639,12 @@ test("retires only a changed Conversation owner while preserving codes and the r
       updateKind: "live",
       events,
     });
+    await element.updateComplete;
+    const message = element.conversationList().querySelector(
+      '[data-event-id="conversation_hint_owner_a"] caffold-user-message',
+    );
+    await message.updateComplete;
+    await message.shadowRoot.querySelector("caffold-message-attachments").updateComplete;
     // The button sits in the attachments' root, inside the message's.
     const find = (root, selector) =>
       root.querySelector(selector) ??

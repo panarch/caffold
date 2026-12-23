@@ -506,6 +506,8 @@ test("keeps excluded conversation surfaces plain", { tag: "@server-steady" }, as
   const interim = page.locator(
     'caffold-assistant-message[data-message-phase="progress"] caffold-markdown',
   );
+  await expect(interim).toHaveCount(1);
+  await page.locator("caffold-work-details > details > summary").click();
   await expect(interim).toHaveCount(2);
   await expect(
     page.locator(

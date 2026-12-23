@@ -145,11 +145,13 @@ test("a second running command shares the first row without moving the working s
   await emitTaskEvent(page, second, 2);
   const group = scroller.locator(".task-run-group > caffold-run-group");
   await expect(group.locator(".task-run-group-summary")).toHaveAccessibleName("2 commands Running");
-  await expect(group.locator('[data-command-tone="active"]')).toHaveCount(2);
+  await expect(group.locator('[data-command-tone="active"]')).toHaveCount(0);
   await expect(scroller.locator(".task-command")).toHaveCount(0);
   expect(await scroller.evaluate((element) => element.scrollHeight)).toBe(height);
   expect(Math.abs((await status.boundingBox()).y - before.y)).toBeLessThanOrEqual(1);
   expect(await isScrolledToBottom(scroller)).toBe(true);
+  await group.locator(".task-run-group-summary").click();
+  await expect(group.locator('[data-command-tone="active"]')).toHaveCount(2);
 });
 
 test("the empty thinking around commands folds in as rows as tall as a command", { tag: "@all-viewports" }, async ({
@@ -720,7 +722,7 @@ test("parallel calls keep one line and the bottom in place until the last finish
   await expectStableSummary();
   await emitTaskEvent(page, last, 3);
   await expect(summary).toContainText("도구 4개 호출");
-  await expect(group.locator('[data-tool-call-tone="active"]')).toHaveCount(2);
+  await expect(group.locator('[data-tool-call-tone="active"]')).toHaveCount(0);
   await expectNothingClipped(group);
   await expectStableSummary();
   await captureReviewScreenshot(page, testInfo, "parallel-tools");
@@ -729,7 +731,7 @@ test("parallel calls keep one line and the bottom in place until the last finish
     ...first,
     payload: { ...first.payload, ...TOOL_CALLS.grokFinished },
   }, 4);
-  await expect(group.locator('[data-tool-call-tone="active"]')).toHaveCount(1);
+  await expect(group.locator('[data-tool-call-tone="active"]')).toHaveCount(0);
   await expect(running).toBeVisible();
   await expectStableSummary();
   await emitTaskEvent(page, {
@@ -740,6 +742,9 @@ test("parallel calls keep one line and the bottom in place until the last finish
   await expect(summary).toHaveAccessibleName("도구 4개 호출 실패 1 · 거절 1");
   await expectStableSummary();
   expect(await isScrolledToBottom(scroller)).toBe(true);
+  await summary.click();
+  await expect(group.locator("caffold-tool-call")).toHaveCount(4);
+  await expect(group.locator('[data-tool-call-tone="active"]')).toHaveCount(0);
 });
 
 test("a running command's output follows completion inside the open group", { tag: ["@server-changes", "@webkit"] }, async ({

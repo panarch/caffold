@@ -2,11 +2,14 @@ import type { TaskDetail, TaskEvent, TaskEventsRange } from "#app/api.js";
 import {
   applyDetailRange,
   applyProjectionDelta,
+  applyProjectionDeltaRecord,
   comparePositions,
   eventIdentityKey,
   historyPosition,
   positionWithinRange,
+  taskEventPosition,
 } from "#app/pages/(task-workspace)/task-events.js";
+import { sameDetailValue } from "../detail-value.js";
 
 interface RevisedRange extends TaskEventsRange {
   revision: number;
@@ -20,8 +23,14 @@ export class ConversationProjection {
   private ranges: RevisedRange[] = [];
   private resetRevision = 0;
   private epoch: string | null = null;
+  // Positions belong to one immutable list. A page, reorder, or local prompt
+  // hands us another list and invalidates them.
+  private indexed?: WeakRef<TaskEvent[]>;
+  private indices = new Map<string, number>();
 
   reset() {
+    this.indexed = undefined;
+    this.indices.clear();
     this.items = new Map();
     this.ranges = [];
     this.resetRevision = 0;
@@ -91,19 +100,60 @@ export class ConversationProjection {
       this.ranges.push({ ...range, revision });
     }
 
-    return applyDetailRange(retained, accepted, null);
+    const next = applyDetailRange(retained, accepted, null);
+    // A newer publication can contain a single changed item. Advance the
+    // watermark above even for items whose display input did not change.
+    for (const [index, event] of next.entries()) {
+      const previous =
+        current[index] === event
+          ? event
+          : existing.get(eventIdentityKey(event));
+      if (previous && sameDetailValue(previous, event)) next[index] = previous;
+    }
+    this.indexed = undefined;
+    this.indices.clear();
+    return next;
   }
 
   delta(current: TaskEvent[], event: TaskEvent, value: unknown) {
     const revision = projectionRevision(value);
-    if (revision === null || !eventIdentityKey(event)) return null;
-    const previous = current.find(
-      (candidate) => eventIdentityKey(candidate) === eventIdentityKey(event),
-    );
+    const key = eventIdentityKey(event);
+    if (revision === null || !key) return null;
+    if (this.indexed?.deref() !== current) {
+      this.indices.clear();
+      for (const [index, item] of current.entries()) {
+        this.indices.set(eventIdentityKey(item), index);
+      }
+      this.indexed = new WeakRef(current);
+    }
+    const index = this.indices.get(key);
+    const previous = index === undefined ? undefined : current[index];
     if (revision <= Math.max(this.revision(event), this.revision(previous)))
       return null;
-    this.items.set(eventIdentityKey(event), revision);
-    return applyProjectionDelta(current, event);
+    this.items.set(key, revision);
+
+    // The common stream updates one item in place or extends the tail.
+    // A confirmed local row can move. Let the full ordering rule handle it.
+    const record = applyProjectionDeltaRecord(previous, event);
+    if (sameDetailValue(previous, record)) return current;
+    const last = taskEventPosition(current.at(-1));
+    const position = taskEventPosition(record);
+    if (
+      previous?.payload?.optimistic ||
+      (index === undefined &&
+        last &&
+        position &&
+        comparePositions(position, last) < 0)
+    ) {
+      this.indexed = undefined;
+      return applyProjectionDelta(current, event);
+    }
+    const next = current.slice();
+    const at = index ?? current.length;
+    next[at] = record;
+    this.indices.set(key, at);
+    this.indexed = new WeakRef(next);
+    return next;
   }
 
   private revision(event: TaskEvent | undefined) {

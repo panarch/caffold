@@ -6,6 +6,8 @@ import {
   cleanRelativeTaskPath,
   contextCompactionLabel,
   effectiveTaskFileRoot,
+  formatDate,
+  displayTimeZone,
   formatDecision,
   formatDuration,
   formatRelativeAge,
@@ -264,4 +266,28 @@ test("other work with nothing said about it is still nameable", () => {
     text: "",
     tone: "neutral",
   });
+});
+
+test("dated rows follow the display language and current time zone", (t) => {
+  const zone = process.env.TZ;
+  t.after(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+    displayTimeZone();
+    applyDisplayLocale("en");
+  });
+  const ms = Date.UTC(2026, 0, 5, 18, 15);
+  for (const language of ["en", "ko"]) {
+    applyDisplayLocale(language);
+    for (const target of ["UTC", "Asia/Seoul"]) {
+      process.env.TZ = target;
+      assert.equal(displayTimeZone(), target);
+      const expected = new Date(ms).toLocaleString(language, {
+        month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+      });
+      assert.equal(formatDate(ms), expected);
+      assert.equal(formatDate(ms), expected);
+    }
+  }
+  assert.equal(formatDate(NaN), "");
 });
