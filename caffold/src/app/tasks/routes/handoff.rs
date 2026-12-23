@@ -68,6 +68,7 @@ async fn create_owned(
             &target,
             CreateTask {
                 cwd,
+                title: None,
                 title_source: format!("Continue {}", source),
                 turn_options: TurnOptions {
                     model: request.model,

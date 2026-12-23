@@ -5,7 +5,7 @@ mod requests;
 
 use crate::agent::driver::AgentInstallation;
 use crate::agent::task_management_tools::{
-    AgentOptionsTarget, MembershipAction, TaskManagementCall, TaskTurnSelection,
+    AgentOptionsTarget, CreateTaskTarget, MembershipAction, TaskManagementCall, TaskTurnSelection,
 };
 use crate::agent::{NORMAL_SPEED, TurnOptions};
 use crate::app::error::ApiError;
@@ -94,7 +94,7 @@ impl TaskRuntime {
                     .await
             }
             TaskManagementCall::CreateTask {
-                section_id,
+                target,
                 title,
                 provider,
                 selection,
@@ -102,7 +102,7 @@ impl TaskRuntime {
                 let runtime = self.clone();
                 tokio::spawn(async move {
                     runtime
-                        .management_create(managed, section_id, title, provider, selection)
+                        .management_create(managed, target, title, provider, selection)
                         .await
                 })
                 .await
@@ -227,7 +227,7 @@ impl TaskRuntime {
         let (provider, saved_model, cwd) = match target {
             Some(AgentOptionsTarget::Section(id)) => {
                 let section = self.management_section(id).await?;
-                let settings = section_agent_settings(&section, caller, provider);
+                let settings = section_agent_settings(Some(&section), caller, provider);
                 (
                     settings.provider,
                     settings.settings.model,
@@ -302,35 +302,47 @@ impl TaskRuntime {
     async fn management_create(
         &self,
         caller: ManagedTask,
-        section_id: String,
+        target: CreateTaskTarget,
         title: Option<String>,
         provider: Option<String>,
         selection: TaskTurnSelection,
     ) -> Result<Value, ApiError> {
         let provider = provider.as_deref().map(parse_provider).transpose()?;
-        let section = self.management_section(section_id).await?;
-        let cwd = self.section_directory(&section)?;
-        let SectionComposerSettings { provider, settings } =
-            section_agent_settings(&section, &caller, provider);
-        let agent = self.new_task_agent(provider, &cwd).await?;
-        let options = selection.turn_options(settings, &agent).await?;
-
         let lifecycle = self
             .lifecycle
             .as_ref()
             .ok_or_else(|| internal("Task lifecycle unavailable."))?;
-        let created = lifecycle
-            .create_task_in_section(
-                &agent,
-                CreateTask {
-                    cwd,
-                    title_source: String::new(),
-                    turn_options: options,
-                },
-                section,
-                title,
-            )
-            .await?;
+        let (cwd, section) = match target {
+            CreateTaskTarget::Section(id) => {
+                let section = self.management_section(id).await?;
+                (self.section_directory(&section)?, Some(section))
+            }
+            CreateTaskTarget::Directory(path) => {
+                let cwd = self.requested_directory(&path)?;
+                let section = lifecycle.section_for_directory(&cwd).await?;
+                (cwd, section)
+            }
+        };
+
+        let SectionComposerSettings { provider, settings } =
+            section_agent_settings(section.as_ref(), &caller, provider);
+        let agent = self.new_task_agent(provider, &cwd).await?;
+        let options = selection.turn_options(settings, &agent).await?;
+
+        let request = CreateTask {
+            cwd,
+            title,
+            title_source: String::new(),
+            turn_options: options,
+        };
+        let created = match section {
+            Some(section) => {
+                lifecycle
+                    .create_task_in_section(&agent, request, section)
+                    .await?
+            }
+            None => lifecycle.create_task(&agent, request).await?,
+        };
 
         let task = &created.task.task_id;
         let row = active_record(&self.task_store, task).await?;
@@ -361,14 +373,27 @@ impl TaskRuntime {
             .display()
             .to_string())
     }
+
+    fn requested_directory(&self, path: &str) -> Result<String, ApiError> {
+        let directory = Path::new(path);
+        if !directory.is_absolute() || !directory.is_dir() {
+            return Err(ApiError::BadRequest {
+                code: "invalid_task_cwd",
+                message: format!("cwd must be the absolute path of an existing directory: {path}"),
+            });
+        }
+        let fs = self.management_fs()?;
+        let logical = fs.logical_path_for_absolute(directory)?;
+        Ok(fs.absolute_directory_path(&logical)?.display().to_string())
+    }
 }
 
 fn section_agent_settings(
-    section: &ManagedSection,
+    section: Option<&ManagedSection>,
     caller: &ManagedTask,
     provider: Option<TaskProvider>,
 ) -> SectionComposerSettings {
-    let last = section.last_composer_settings.as_ref();
+    let last = section.and_then(|section| section.last_composer_settings.as_ref());
     let provider = provider.unwrap_or_else(|| {
         last.map(|last| last.provider)
             .unwrap_or(caller.run_by.provider())
@@ -947,6 +972,130 @@ mod tests {
             serde_json::from_str::<Value>(&unknown).unwrap()["code"],
             "unsupported_agent_option"
         );
+    }
+
+    #[tokio::test]
+    async fn a_directory_registers_its_repository_section_once_and_uses_its_settings() {
+        let root = tempfile::tempdir().unwrap();
+        let project = root.path().canonicalize().unwrap().join("project");
+        let docs = project.join("docs");
+        std::fs::create_dir_all(&docs).unwrap();
+        let initialized = std::process::Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(&project)
+            .status()
+            .unwrap();
+        assert!(initialized.success());
+
+        let (state, _leader, _memory, _host) = task_state_with_grok(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+        )
+        .await;
+        let store = &state.task_store;
+        store
+            .claim(
+                ManagedTask::new(
+                    "caller",
+                    RunBy::Grok {
+                        cwd: root.path().display().to_string(),
+                    },
+                    None,
+                    Some("grok-4.5".into()),
+                    None,
+                ),
+                1,
+            )
+            .unwrap();
+
+        let runtime = &state.task_runtime;
+        let first = runtime
+            .execute_mcp_tool(
+                "caller",
+                "create_task",
+                json!({"cwd":docs, "title":"Write the guide"}),
+            )
+            .await
+            .unwrap();
+        let first: Value = serde_json::from_str(&first).unwrap();
+        assert_eq!(first["title"], "Write the guide");
+        assert_eq!(first["agentSettings"]["provider"], "grok");
+        assert_eq!(first["agentSettings"]["model"], "grok-4.5");
+        let row = store
+            .get(first["taskId"].as_str().unwrap())
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.run_by.cwd(), docs.to_str());
+
+        let section = first["sectionId"].as_str().unwrap();
+        store
+            .transaction(|tables| {
+                tables.update_managed_section_composer_settings(
+                    section,
+                    TaskProvider::Grok,
+                    &ComposerSettings {
+                        model: Some("grok-4.6".into()),
+                        reasoning_effort: Some("low".into()),
+                        ..Default::default()
+                    },
+                )
+            })
+            .unwrap();
+
+        let second = runtime
+            .execute_mcp_tool("caller", "create_task", json!({"cwd":project}))
+            .await
+            .unwrap();
+        let second: Value = serde_json::from_str(&second).unwrap();
+        assert_eq!(second["sectionId"], section);
+        assert_eq!(second["agentSettings"]["model"], "grok-4.6");
+        assert_eq!(second["agentSettings"]["effort"], "low");
+
+        let sections = store.read(|tables| tables.managed_sections()).unwrap();
+        assert_eq!(sections.len(), 1);
+        assert_eq!(sections[0].logical_path, "project");
+    }
+
+    #[tokio::test]
+    async fn a_directory_must_be_an_absolute_path_inside_the_host_root() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let file = root.path().join("notes.txt");
+        std::fs::write(&file, "notes").unwrap();
+        let state = task_state_with_codex_client(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+        )
+        .await;
+        let store = &state.task_store;
+        store
+            .claim(
+                ManagedTask::new("caller", RunBy::Codex, None, None, None),
+                1,
+            )
+            .unwrap();
+
+        for (cwd, code) in [
+            (".".into(), "invalid_task_cwd"),
+            (root.path().join("missing"), "invalid_task_cwd"),
+            (file, "invalid_task_cwd"),
+            (outside.path().to_path_buf(), "path_escapes_root"),
+        ] {
+            let error = state
+                .task_runtime
+                .execute_mcp_tool("caller", "create_task", json!({"cwd":cwd}))
+                .await
+                .unwrap_err();
+            assert_eq!(
+                serde_json::from_str::<Value>(&error).unwrap()["code"],
+                code,
+                "{}",
+                cwd.display()
+            );
+        }
+
+        let sections = store.read(|tables| tables.managed_sections()).unwrap();
+        assert!(sections.is_empty());
     }
 
     #[tokio::test]

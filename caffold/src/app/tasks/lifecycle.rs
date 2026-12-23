@@ -12,7 +12,10 @@ use crate::{
     app::tasks::sessions::{ConversationSettings, RequestLease, TaskSessions},
     app::terminal::TaskTerminals,
     fs::RootedFs,
-    task_store::{ManagedSection, ManagedTask, ManagedWorktree, RunBy, TaskStore, TaskStoreError},
+    task_store::{
+        ManagedSection, ManagedTask, ManagedWorktree, RunBy, TaskStore, TaskStoreError,
+        TaskStoreTables,
+    },
 };
 
 use super::{
@@ -20,7 +23,10 @@ use super::{
     active_list::ActiveTask,
     events::now_ms,
     live::TaskListEvents,
-    projection::{resolve_conversation_cwd, task_activity_ms, task_record_from_conversation},
+    projection::{
+        TaskWorktreeContext, resolve_conversation_cwd, resolve_task_cwd, task_activity_ms,
+        task_record_from_conversation,
+    },
     schedules::Schedules,
     workspace_access::WorkspaceAccess,
     worktrees::{
@@ -39,6 +45,8 @@ pub(in crate::app::tasks) use fork::{ForkTarget, ForkTask, ForkTaskSource};
 
 pub(in crate::app::tasks) struct CreateTask {
     pub(in crate::app::tasks) cwd: String,
+    pub(in crate::app::tasks) title: Option<String>,
+    /// A first request to preview as the name when there is no title.
     pub(in crate::app::tasks) title_source: String,
     pub(in crate::app::tasks) turn_options: TurnOptions,
 }
@@ -95,10 +103,7 @@ enum Opening<'a> {
 
 enum CreatePlacement {
     Automatic,
-    Section {
-        section: ManagedSection,
-        title: Option<String>,
-    },
+    Section(ManagedSection),
     Handoff(Box<handoff::HandoffSource>),
 }
 
@@ -200,9 +205,8 @@ impl TaskLifecycle {
         agent: &TaskAgent,
         request: CreateTask,
         section: ManagedSection,
-        title: Option<String>,
     ) -> Result<CreatedTask, ApiError> {
-        self.create_task_inner(agent, request, CreatePlacement::Section { section, title })
+        self.create_task_inner(agent, request, CreatePlacement::Section(section))
             .await
     }
 
@@ -232,7 +236,7 @@ impl TaskLifecycle {
         let owns_worktree =
             matches!(&placement, CreatePlacement::Handoff(source) if source.worktree.is_some());
         let placement_result = match placement {
-            CreatePlacement::Section { section, .. } => {
+            CreatePlacement::Section(section) => {
                 self.claim_in_section_at_top(managed, &task.title, task, &section)
                     .await
             }
@@ -263,6 +267,27 @@ impl TaskLifecycle {
         })
     }
 
+    /// The registered Section that a Task working in `cwd` belongs to.
+    pub(in crate::app::tasks) async fn section_for_directory(
+        &self,
+        cwd: &str,
+    ) -> Result<Option<ManagedSection>, ApiError> {
+        let fs = self.fs.clone();
+        let store = self.store.clone();
+        let cwd = cwd.to_string();
+        tokio::task::spawn_blocking(move || {
+            let Some(identity) = resolve_task_cwd(&fs, &cwd).and_then(|resolved| {
+                task_section_identity(resolved.worktree.as_ref(), resolved.logical_cwd.as_deref())
+            }) else {
+                return Ok(None);
+            };
+            store.read(|tables| section_at(tables, &identity.logical_path))
+        })
+        .await
+        .map_err(task_store_worker_error)?
+        .map_err(|error| ApiError::Internal(error.to_string()))
+    }
+
     pub(super) async fn create_bot(
         &self,
         runtime: &TaskRuntime,
@@ -282,6 +307,7 @@ impl TaskLifecycle {
                     &agent,
                     CreateTask {
                         cwd,
+                        title: None,
                         title_source,
                         turn_options,
                     },
@@ -354,6 +380,7 @@ impl TaskLifecycle {
     ) -> Result<OpenConversation, ApiError> {
         let CreateTask {
             cwd,
+            title,
             title_source,
             turn_options,
         } = request;
@@ -379,11 +406,9 @@ impl TaskLifecycle {
         }
 
         let request = self.sessions.reserve_request(&conversation_id).await;
-        let initial_name = match opening {
-            Opening::Task(CreatePlacement::Section { title, .. }) => title.clone(),
-            _ => initial_request_name::from_prompt(&title_source),
-        }
-        .unwrap_or_else(|| format!("Thread {}", short_thread_id(&conversation_id)));
+        let initial_name = title
+            .or_else(|| initial_request_name::from_prompt(&title_source))
+            .unwrap_or_else(|| format!("Thread {}", short_thread_id(&conversation_id)));
         let turns_page = driver
             .initialize_created_conversation(
                 &mut started.conversation,
@@ -724,12 +749,13 @@ impl TaskLifecycle {
         task: &TaskRecord,
         mutation: LocalPlacementMutation,
     ) -> Result<Option<ActiveTaskTopPlacement>, ApiError> {
-        let identity = task_section_identity(task).ok_or_else(|| {
-            ApiError::Internal(format!(
-                "failed to resolve the active Section path for Task {}",
-                task.task_id
-            ))
-        })?;
+        let identity = task_section_identity(task.worktree.as_ref(), task.cwd_path.as_deref())
+            .ok_or_else(|| {
+                ApiError::Internal(format!(
+                    "failed to resolve the active Section path for Task {}",
+                    task.task_id
+                ))
+            })?;
         let store = self.store.clone();
         let task_id = task.task_id.clone();
         let result = tokio::task::spawn_blocking(move || {
@@ -749,11 +775,7 @@ impl TaskLifecycle {
                                 && section.logical_path == identity.logical_path
                         })
                         .ok_or(TaskStoreError::UnexpectedPayload)?,
-                    None => match tables
-                        .managed_sections()?
-                        .into_iter()
-                        .find(|section| section.logical_path == identity.logical_path)
-                    {
+                    None => match section_at(tables, &identity.logical_path)? {
                         Some(section) => section,
                         None => tables.insert_managed_section_at_top(
                             &Uuid::new_v4().to_string(),
@@ -903,17 +925,30 @@ impl TaskLifecycle {
     }
 }
 
-fn task_section_identity(task: &TaskRecord) -> Option<TaskSectionIdentity> {
-    if let Some(worktree) = &task.worktree {
+fn task_section_identity(
+    worktree: Option<&TaskWorktreeContext>,
+    cwd_path: Option<&str>,
+) -> Option<TaskSectionIdentity> {
+    if let Some(worktree) = worktree {
         return Some(TaskSectionIdentity {
             logical_path: worktree.repository_root_path.clone(),
             repository: true,
         });
     }
-    task.cwd_path.as_ref().map(|cwd_path| TaskSectionIdentity {
-        logical_path: cwd_path.clone(),
+    cwd_path.map(|cwd_path| TaskSectionIdentity {
+        logical_path: cwd_path.to_string(),
         repository: false,
     })
+}
+
+fn section_at(
+    tables: &mut TaskStoreTables<'_>,
+    logical_path: &str,
+) -> Result<Option<ManagedSection>, TaskStoreError> {
+    Ok(tables
+        .managed_sections()?
+        .into_iter()
+        .find(|section| section.logical_path == logical_path))
 }
 
 fn short_thread_id(thread_id: &str) -> &str {

@@ -64,6 +64,7 @@ async fn create_task_owned(
             &agent,
             CreateTask {
                 cwd,
+                title: None,
                 title_source: request.title_source,
                 turn_options,
             },
