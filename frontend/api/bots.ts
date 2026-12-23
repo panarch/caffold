@@ -8,7 +8,18 @@ export interface BotTaskList {
   unsectioned: ActiveTask[];
 }
 
+export interface Workspace {
+  workspaceId: string;
+  name: string;
+  bots: ActiveBot[];
+}
+
+export type BotDestination =
+  | { workspaceId: string; sourceBotId?: string }
+  | { workspaceName: string };
+
 export interface ActiveBot {
+  workspaceId: string;
   botId: string;
   taskId: string;
   title: string;
@@ -19,27 +30,68 @@ export interface ActiveBot {
   updatedMs: number;
 }
 
-export function getBots() {
-  return requestJson<ActiveBot[]>(
-    "/api/bots",
+export function getWorkspaces() {
+  return requestJson<Workspace[]>(
+    "/api/workspaces",
     {},
     { timeoutMs: SLOW_LINK_TIMEOUT_MS },
   );
 }
 
-export function getBotFilesRoot(id: string, signal: AbortSignal) {
+export function getWorkspaceFilesRoot(id: string, signal: AbortSignal) {
   return requestJson<{ path: string }>(
-    `/api/bots/${encodeURIComponent(id)}/files-root`,
+    `${workspacePath(id)}/files-root`,
     {},
     { signal, timeoutMs: SLOW_LINK_TIMEOUT_MS },
   );
 }
 
 export function createBot(body: Record<string, unknown>) {
-  return requestJson<{ detail: TaskDetail }>(
+  return requestJson<{ workspaceId: string; detail: TaskDetail }>(
     "/api/bots",
     {},
     { method: "POST", body },
+  );
+}
+
+export function reorderWorkspace(id: string, beforeWorkspaceId: string | null) {
+  return requestJson<null>(
+    `${workspacePath(id)}/reorder`,
+    {},
+    { method: "POST", body: { beforeWorkspaceId } },
+  );
+}
+
+export function renameWorkspace(id: string, name: string) {
+  return requestJson<null>(
+    workspacePath(id),
+    {},
+    { method: "PATCH", body: { name } },
+  );
+}
+
+export function deleteWorkspace(id: string) {
+  return requestJson<null>(workspacePath(id), {}, { method: "DELETE" });
+}
+
+export interface MovePreview {
+  workspaceId: string;
+  schedules: [string, string][];
+}
+
+export function previewBotMove(bot: string) {
+  return requestJson<MovePreview>(membership(bot), {});
+}
+
+export function moveBot(
+  bot: string,
+  workspaceId: string,
+  preview: MovePreview,
+) {
+  return requestJson<null>(
+    membership(bot),
+    {},
+    { method: "POST", body: { workspaceId, preview } },
   );
 }
 
@@ -57,6 +109,14 @@ export function deleteBot(id: string) {
     {},
     { method: "DELETE" },
   );
+}
+
+function workspacePath(id: string) {
+  return `/api/workspaces/${encodeURIComponent(id)}`;
+}
+
+function membership(bot: string) {
+  return `/api/bots/${encodeURIComponent(bot)}/workspace`;
 }
 
 export type ScheduleWeekday = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
@@ -113,8 +173,13 @@ export async function getSchedule(
 }
 
 export interface BotScheduleList {
-  botId: string;
-  schedules: (BotSchedule & { nextRunAt: string; issueId?: string | null })[];
+  workspaceId: string;
+  schedules: (BotSchedule & {
+    botId: string;
+    botName: string;
+    nextRunAt: string;
+    issueId?: string | null;
+  })[];
 }
 
 export interface ScheduleRun {
@@ -212,7 +277,7 @@ export type BoardTask =
 export interface BotBoard {
   boxes: BoardBox[];
   lists: BoardList[];
-  botId: string;
+  workspaceId: string;
   issues: BoardIssue[];
   edges: BoardEdge[];
   labels: BoardLabel[];
@@ -229,31 +294,35 @@ export interface ClosedIssue extends IssueRef {
   labels: BoardLabel[];
 }
 
-function issueEndpoint(bot: string, id: string) {
-  return `/api/bots/${encodeURIComponent(bot)}/issues/${encodeURIComponent(id)}`;
-}
-
-export function getIssue(bot: string, id: string, signal: AbortSignal) {
+export function getIssue(workspaceId: string, id: string, signal: AbortSignal) {
   return requestJson<IssueDetail>(
-    issueEndpoint(bot, id),
+    issueEndpoint(workspaceId, id),
     {},
     { signal, timeoutMs: SLOW_LINK_TIMEOUT_MS },
   );
 }
 
-export function deleteIssue(bot: string, id: string) {
-  return requestJson<null>(issueEndpoint(bot, id), {}, { method: "DELETE" });
+export function deleteIssue(workspaceId: string, id: string) {
+  return requestJson<null>(
+    issueEndpoint(workspaceId, id),
+    {},
+    { method: "DELETE" },
+  );
 }
 
 export function getClosedIssues(
-  bot: string,
+  workspaceId: string,
   cursor: string | null,
   signal: AbortSignal,
 ) {
   const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
   return requestJson<{ issues: ClosedIssue[]; nextCursor: string | null }>(
-    `/api/bots/${encodeURIComponent(bot)}/closed-issues${query}`,
+    `${workspacePath(workspaceId)}/closed-issues${query}`,
     {},
     { signal, timeoutMs: SLOW_LINK_TIMEOUT_MS },
   );
+}
+
+function issueEndpoint(workspaceId: string, id: string) {
+  return `${workspacePath(workspaceId)}/issues/${encodeURIComponent(id)}`;
 }

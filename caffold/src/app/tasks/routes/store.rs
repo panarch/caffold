@@ -205,7 +205,7 @@ mod tests {
         agent::codex::CodexThreadClient,
         app::tasks::test_support::task_state_with_codex_client,
         fs::RootedFs,
-        task_store::{BotIssue, IssuePlacement, RunBy},
+        task_store::{BoardIssue, IssuePlacement, RunBy},
     };
 
     #[tokio::test]
@@ -225,9 +225,9 @@ mod tests {
                     for bot in ["a", "b"] {
                         board::insert_issues(
                             t,
-                            &[BotIssue {
+                            &[BoardIssue {
                                 issue_id: format!("{bot}-{task}"),
-                                bot_id: bot.into(),
+                                workspace_id: bot.into(),
                                 title: "T".into(),
                                 description: String::new(),
                                 task_id: Some(task.into()),

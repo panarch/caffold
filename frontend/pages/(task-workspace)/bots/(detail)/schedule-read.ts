@@ -7,6 +7,7 @@ import {
 // One owner per dialog or expanded run. Keep the displayed version until the
 // latest request and its outgoing animation have both completed.
 export class ScheduleRead {
+  owner = "";
   private state: State = { kind: "closed" };
   private visible: ScheduleDetail | null = null;
 
@@ -43,6 +44,7 @@ export class ScheduleRead {
     replace?: (commit: () => void) => Promise<void>,
   ) {
     this.cancel();
+    this.owner = bot;
 
     const request = new AbortController();
     const loading: Loading = { kind: "loading", id, request, spinner: false };
@@ -100,10 +102,11 @@ export class ScheduleRead {
 
     const row = rows.find((s) => s.scheduleId === detail.scheduleId);
     if (!row) {
-      void this.open(bot, detail.scheduleId);
+      void this.open(this.owner || bot, detail.scheduleId);
       return;
     }
 
+    this.owner = row.botId;
     const issueId = row.issueId ?? null;
     if (row.nextRunAt !== detail.nextRunAt || issueId !== detail.issueId) {
       this.visible = { ...detail, nextRunAt: row.nextRunAt, issueId };

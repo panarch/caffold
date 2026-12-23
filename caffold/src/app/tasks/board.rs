@@ -1,4 +1,4 @@
-//! One Bot owns its graph. Linked Tasks and schedules keep their original owners.
+//! Each workspace owns its graph. Linked Tasks and schedules keep their original owners.
 //! Any conversation may read a named board, but only the owner changes it.
 
 mod mutations;
@@ -13,8 +13,8 @@ use super::{
 use crate::{
     agent::task_management_tools::board::BoardCall,
     task_store::{
-        BotBox, BotIssue, BotLabel, BotLabelSection, BotList, BotNode, IssuePlacement, ManagedTask,
-        ManagedWorktree, TaskStore, TaskStoreError, TaskStoreTables,
+        BoardBox, BoardIssue, BoardLabel, BoardLabelSection, BoardList, BoardNode, IssuePlacement,
+        ManagedTask, ManagedWorktree, TaskStore, TaskStoreError, TaskStoreTables,
     },
 };
 use serde_json::{Value, json};
@@ -32,29 +32,33 @@ pub(super) async fn execute(
     call: BoardCall,
 ) -> std::result::Result<Value, String> {
     let result = tokio::task::spawn_blocking(move || match call {
-        BoardCall::Board { bot_id } => store.read(|t| {
-            let bot = board_to_read(t, &caller, bot_id)?;
-            read(t, &bot, None, true)
+        BoardCall::Board { workspace_id } => store.read(|t| {
+            let workspace = board_to_read(t, &caller, workspace_id)?;
+            read(t, &workspace, None, true)
         }),
-        BoardCall::Issues { bot_id, issue_ids } => store.read(|t| {
-            let bot = board_to_read(t, &caller, bot_id)?;
-            read(t, &bot, Some(&issue_ids), true)
+        BoardCall::Issues {
+            workspace_id,
+            issue_ids,
+        } => store.read(|t| {
+            let workspace = board_to_read(t, &caller, workspace_id)?;
+            read(t, &workspace, Some(&issue_ids), true)
         }),
         BoardCall::Closed(cursor) => store.read(|t| {
-            let bot = schedules::owner(t, &caller)?;
-            closed(t, &bot, cursor.as_deref()).map(View::plain)
+            let workspace = board_to_read(t, &caller, None)?;
+            closed(t, &workspace, cursor.as_deref()).map(View::plain)
         }),
         command => {
             let links = matches!(command, BoardCall::Link(_));
-            let (bot, answer) = store.transaction(|t| {
-                let bot = schedules::owner(t, &caller)?;
-                let answer = mutations::apply(t, &bot, command)?;
-                Ok((bot, answer))
+            let (workspace, answer) = store.transaction(|t| {
+                let actor = schedules::owner(t, &caller)?;
+                let workspace = board_to_read(t, &caller, None)?;
+                let answer = mutations::apply(t, &workspace, &actor, command)?;
+                Ok((workspace, answer))
             })?;
             if links {
                 events.refresh_bot_schedules()
             } else {
-                events.refresh_board(bot);
+                events.refresh_board(workspace);
             }
             Ok(View::plain(answer))
         }
@@ -65,39 +69,39 @@ pub(super) async fn execute(
     Ok(result.project(runtime, sessions).await)
 }
 
-pub(super) fn insert_issues(t: &mut TaskStoreTables<'_>, rows: &[BotIssue]) -> Result<()> {
+pub(super) fn insert_issues(t: &mut TaskStoreTables<'_>, rows: &[BoardIssue]) -> Result<()> {
     let nodes = rows
         .iter()
-        .map(|row| BotNode {
+        .map(|row| BoardNode {
             node_id: &row.issue_id,
             box_id: row.placement.box_id(),
-            bot_id: &row.bot_id,
+            workspace_id: &row.workspace_id,
         })
         .collect::<Vec<_>>();
     t.insert_nodes(&nodes)?;
     t.insert_issues(rows)
 }
 
-pub(super) fn insert_lists(t: &mut TaskStoreTables<'_>, rows: &[BotList]) -> Result<()> {
+pub(super) fn insert_lists(t: &mut TaskStoreTables<'_>, rows: &[BoardList]) -> Result<()> {
     let nodes = rows
         .iter()
-        .map(|row| BotNode {
+        .map(|row| BoardNode {
             node_id: &row.list_id,
             box_id: row.parent_box_id.as_deref(),
-            bot_id: &row.bot_id,
+            workspace_id: &row.workspace_id,
         })
         .collect::<Vec<_>>();
     t.insert_nodes(&nodes)?;
     t.insert_lists(rows)
 }
 
-pub(super) fn insert_boxes(t: &mut TaskStoreTables<'_>, rows: &[BotBox]) -> Result<()> {
+pub(super) fn insert_boxes(t: &mut TaskStoreTables<'_>, rows: &[BoardBox]) -> Result<()> {
     let nodes = rows
         .iter()
-        .map(|row| BotNode {
+        .map(|row| BoardNode {
             node_id: &row.box_id,
             box_id: row.parent_box_id.as_deref(),
-            bot_id: &row.bot_id,
+            workspace_id: &row.workspace_id,
         })
         .collect::<Vec<_>>();
     t.insert_nodes(&nodes)?;
@@ -107,11 +111,11 @@ pub(super) fn insert_boxes(t: &mut TaskStoreTables<'_>, rows: &[BotBox]) -> Resu
 pub(super) fn delete(
     store: &TaskStore,
     events: &TaskListEvents,
-    bot: &str,
+    workspace: &str,
     issue: &str,
 ) -> Result<()> {
     store.transaction(|t| {
-        let row = owned(t, bot, issue, 0)?;
+        let row = owned(t, workspace, issue, 0)?;
         if row.placement.closed_at().is_none() {
             return Err(TaskStoreError::IssueOpen);
         }
@@ -122,7 +126,7 @@ pub(super) fn delete(
         t.delete_issue(issue)?;
         t.remove_nodes(&ids)
     })?;
-    events.refresh_board(bot.into());
+    events.refresh_board(workspace.into());
     events.refresh_bot_schedules();
     Ok(())
 }
@@ -192,16 +196,16 @@ pub(super) fn task_row(task: &ActiveTask, recovery: bool) -> Value {
 // work when nobody has a board open. Neither path includes prompt bodies.
 pub(super) fn read(
     t: &mut TaskStoreTables<'_>,
-    bot: &str,
+    workspace: &str,
     requested: Option<&[String]>,
     mcp: bool,
 ) -> Result<View> {
-    require_bot(t, bot)?;
-    let lists = t.bot_lists(bot)?;
+    require_workspace(t, workspace)?;
+    let lists = t.board_lists(workspace)?;
     let rows = match requested {
-        Some(ids) => owned_issues(t, bot, ids)?,
+        Some(ids) => owned_issues(t, workspace, ids)?,
         None => {
-            let mut rows = t.open_issues(bot)?;
+            let mut rows = t.open_issues(workspace)?;
             let rank: HashMap<_, _> = lists
                 .iter()
                 .enumerate()
@@ -220,25 +224,25 @@ pub(super) fn read(
     };
 
     let ids = rows.iter().map(|r| r.issue_id.clone()).collect::<Vec<_>>();
-    let (sections, labels) = ordered_labels(t, bot)?;
-    let boxes = t.bot_boxes(bot)?;
+    let (sections, labels) = ordered_labels(t, workspace)?;
+    let boxes = t.board_boxes(workspace)?;
     let links = t.issue_labels(&ids)?;
 
     // Only issues in the main result contribute schedules. Neighbors stay separate.
     let mut nodes = HashMap::new();
     for issue in &rows {
-        nodes.insert(issue.issue_id.as_str(), BoardNode::Issue);
+        nodes.insert(issue.issue_id.as_str(), NodeKind::Issue);
     }
     for list in &lists {
         nodes.insert(
             list.list_id.as_str(),
-            BoardNode::List {
+            NodeKind::List {
                 positions: Vec::new(),
             },
         );
     }
     for item in &boxes {
-        nodes.insert(item.box_id.as_str(), BoardNode::Box);
+        nodes.insert(item.box_id.as_str(), NodeKind::Box);
     }
 
     // Details follow only the selected issues. The canvas also includes edges
@@ -257,7 +261,7 @@ pub(super) fn read(
             .filter(|id| !nodes.contains_key(id.as_str()))
             .cloned()
             .collect::<HashSet<_>>();
-        for row in t.issues_by_ids(bot, &others.into_iter().collect::<Vec<_>>())? {
+        for row in t.issues_by_ids(workspace, &others.into_iter().collect::<Vec<_>>())? {
             neighbors.insert(row.issue_id.clone(), row);
         }
 
@@ -269,7 +273,7 @@ pub(super) fn read(
             }
         }
 
-        for (list, position) in t.issue_list_positions(bot, &selected)? {
+        for (list, position) in t.issue_list_positions(workspace, &selected)? {
             record_position(&mut nodes, &list, position)?;
         }
     } else {
@@ -333,7 +337,7 @@ pub(super) fn read(
     }
 
     let mut payload = json!({
-        "botId": bot,
+        "workspaceId": workspace,
         "lists": list_summaries(&lists),
         "issues": issues,
         "edges": edges,
@@ -351,22 +355,26 @@ pub(super) fn read(
     }
 
     if mcp {
-        let linked = t
-            .current_schedules(bot)?
+        let linked = schedules::workspace_rows(t, workspace)?
             .into_iter()
-            .filter(|s| {
+            .filter(|(s, _)| {
                 matches!(
                     s.issue_id.as_deref().and_then(|id| nodes.get(id)),
-                    Some(BoardNode::Issue)
+                    Some(NodeKind::Issue)
                 )
             })
-            .map(|s| {
+            .map(|(s, name)| {
                 json!({
-                    "scheduleId": s.schedule_id, "issueId": s.issue_id, "name": s.name,
+                    "botName": name,
+                    "botId": s.bot_id,
+                    "scheduleId": s.schedule_id,
+                    "issueId": s.issue_id,
+                    "name": s.name,
                     "nextRunAt": s.next_run_at.map(schedules::instant)
                 })
             })
             .collect::<Vec<_>>();
+
         payload["schedules"] = json!(linked);
     }
 
@@ -392,14 +400,14 @@ pub(super) fn read(
 
 pub(super) fn closed(
     t: &mut TaskStoreTables<'_>,
-    bot: &str,
+    workspace: &str,
     cursor: Option<&str>,
 ) -> Result<Value> {
-    require_bot(t, bot)?;
+    require_workspace(t, workspace)?;
     let before = cursor
         .map(|raw| {
             let mut parts = raw.splitn(3, ':');
-            if parts.next() != Some(bot) {
+            if parts.next() != Some(workspace) {
                 return Err(TaskStoreError::InvalidCursor);
             }
             let at = parts
@@ -415,13 +423,13 @@ pub(super) fn closed(
         })
         .transpose()?;
 
-    let mut rows = t.closed_issues(bot, before, 21)?;
+    let mut rows = t.closed_issues(workspace, before, 21)?;
     let next = if rows.len() > 20 {
         rows.truncate(20);
         rows.last().and_then(|r| {
             r.placement
                 .closed_at()
-                .map(|at| format!("{bot}:{at}:{}", r.issue_id))
+                .map(|at| format!("{workspace}:{at}:{}", r.issue_id))
         })
     } else {
         None
@@ -429,7 +437,7 @@ pub(super) fn closed(
 
     let ids = rows.iter().map(|r| r.issue_id.clone()).collect::<Vec<_>>();
     let links = t.issue_labels(&ids)?;
-    let (_, labels) = ordered_labels(t, bot)?;
+    let (_, labels) = ordered_labels(t, workspace)?;
     let no_nodes = HashMap::new();
     let issues = rows
         .iter()
@@ -450,20 +458,20 @@ pub(super) fn closed(
 }
 
 /// Every label view follows named sections in order, the labels inside each
-/// section, then uncategorized labels. A reference to a section this Bot does
-/// not own reads as uncategorized.
+/// section, then uncategorized labels. A reference to a section outside the
+/// workspace reads as uncategorized.
 fn ordered_labels(
     t: &mut TaskStoreTables<'_>,
-    bot: &str,
-) -> Result<(Vec<BotLabelSection>, Vec<BotLabel>)> {
-    let sections = t.bot_label_sections(bot)?;
+    workspace: &str,
+) -> Result<(Vec<BoardLabelSection>, Vec<BoardLabel>)> {
+    let sections = t.board_label_sections(workspace)?;
     let rank = sections
         .iter()
         .enumerate()
         .map(|(i, section)| (section.section_id.as_str(), i))
         .collect::<HashMap<_, _>>();
 
-    let mut labels = t.bot_labels(bot)?;
+    let mut labels = t.board_labels(workspace)?;
     for label in &mut labels {
         label.section_id = label
             .section_id
@@ -486,7 +494,12 @@ pub(super) fn linked_issues(t: &mut TaskStoreTables<'_>, task: &str) -> Result<V
     Ok(t.open_issues_for_task(task)?
         .iter()
         .map(|row| {
-            json!({"botId":row.bot_id,"issueId":row.issue_id,"title":row.title,"path":path(row)})
+            json!({
+                "workspaceId": row.workspace_id,
+                "issueId": row.issue_id,
+                "title": row.title,
+                "path": path(row)
+            })
         })
         .collect())
 }
@@ -494,20 +507,22 @@ pub(super) fn linked_issues(t: &mut TaskStoreTables<'_>, task: &str) -> Result<V
 fn board_to_read(
     t: &mut TaskStoreTables<'_>,
     caller: &str,
-    bot_id: Option<String>,
+    workspace_id: Option<String>,
 ) -> Result<String> {
-    match bot_id {
-        Some(bot) => Ok(bot),
-        None if t.bot_for_task(caller)?.is_none() => Err(TaskStoreError::BoardInput(
-            "Supply botId to read a bot's board.".into(),
-        )),
-        None => schedules::owner(t, caller),
+    if let Some(workspace) = workspace_id {
+        return Ok(workspace);
     }
+
+    let bot = t.bot_for_task(caller)?.ok_or_else(|| {
+        TaskStoreError::BoardInput("Supply workspaceId to read a workspace's board.".into())
+    })?;
+
+    Ok(bot.workspace_id)
 }
 
-fn require_bot(t: &mut TaskStoreTables<'_>, bot: &str) -> Result<()> {
-    if t.managed_bot(bot)?.is_none() {
-        return Err(TaskStoreError::BoardInput("Unknown bot.".into()));
+fn require_workspace(t: &mut TaskStoreTables<'_>, workspace: &str) -> Result<()> {
+    if t.workspace(workspace)?.is_none() {
+        return Err(TaskStoreError::BoardInput("Unknown workspace.".into()));
     }
     Ok(())
 }
@@ -522,16 +537,25 @@ fn regular_task(t: &mut TaskStoreTables<'_>, id: &str) -> Result<Option<ManagedT
     t.archived_managed_task(id)
 }
 
-fn owned(t: &mut TaskStoreTables<'_>, bot: &str, id: &str, index: usize) -> Result<BotIssue> {
+fn owned(
+    t: &mut TaskStoreTables<'_>,
+    workspace: &str,
+    id: &str,
+    index: usize,
+) -> Result<BoardIssue> {
     t.issue(id)?
-        .filter(|r| r.bot_id == bot)
+        .filter(|r| r.workspace_id == workspace)
         .ok_or_else(|| mutations::invalid(index, "Unknown issue."))
 }
 
 // One ownership join per batch. Preserve input order for responses and errors.
-fn owned_issues(t: &mut TaskStoreTables<'_>, bot: &str, ids: &[String]) -> Result<Vec<BotIssue>> {
+fn owned_issues(
+    t: &mut TaskStoreTables<'_>,
+    workspace: &str,
+    ids: &[String],
+) -> Result<Vec<BoardIssue>> {
     let mut rows = t
-        .issues_by_ids(bot, ids)?
+        .issues_by_ids(workspace, ids)?
         .into_iter()
         .map(|row| (row.issue_id.clone(), row))
         .collect::<HashMap<_, _>>();
@@ -545,54 +569,60 @@ fn owned_issues(t: &mut TaskStoreTables<'_>, bot: &str, ids: &[String]) -> Resul
         .collect()
 }
 
-fn list_summaries(lists: &[BotList]) -> Vec<Value> {
+fn list_summaries(lists: &[BoardList]) -> Vec<Value> {
     lists
         .iter()
         .map(|row| {
             let mut item = json!(row);
-            item["path"] = json!(format!("/bots/{}/board?list={}", row.bot_id, row.list_id));
+            item["path"] = json!(format!(
+                "/workspaces/{}/board?list={}",
+                row.workspace_id, row.list_id
+            ));
             item
         })
         .collect()
 }
 
-fn box_summaries(boxes: &[BotBox]) -> Vec<Value> {
+fn box_summaries(boxes: &[BoardBox]) -> Vec<Value> {
     boxes
         .iter()
         .map(|row| {
             let mut item = json!(row);
-            item["path"] = json!(format!("/bots/{}/board?box={}", row.bot_id, row.box_id));
+            item["path"] = json!(format!(
+                "/workspaces/{}/board?box={}",
+                row.workspace_id, row.box_id
+            ));
             item
         })
         .collect()
 }
 
-enum BoardNode {
+enum NodeKind {
     Issue,
     List { positions: Vec<i64> },
     Box,
 }
 
-fn record_position(nodes: &mut HashMap<&str, BoardNode>, list: &str, position: i64) -> Result<()> {
-    let Some(BoardNode::List { positions }) = nodes.get_mut(list) else {
-        return Err(TaskStoreError::InvalidRow("bot_issues placement"));
+fn record_position(nodes: &mut HashMap<&str, NodeKind>, list: &str, position: i64) -> Result<()> {
+    let Some(NodeKind::List { positions }) = nodes.get_mut(list) else {
+        return Err(TaskStoreError::InvalidRow("board_issues placement"));
     };
     if positions.last() == Some(&position) {
-        return Err(TaskStoreError::InvalidRow("bot_issues list_position"));
+        return Err(TaskStoreError::InvalidRow("board_issues list_position"));
     }
     positions.push(position);
     Ok(())
 }
 
-fn summary(row: &BotIssue, nodes: &HashMap<&str, BoardNode>) -> Result<Value> {
+fn summary(row: &BoardIssue, nodes: &HashMap<&str, NodeKind>) -> Result<Value> {
     let member = match &row.placement {
         IssuePlacement::List { list_id, position } => {
-            let Some(BoardNode::List { positions }) = nodes.get(list_id.as_str()) else {
-                return Err(TaskStoreError::InvalidRow("bot_issues placement"));
+            let Some(NodeKind::List { positions }) = nodes.get(list_id.as_str()) else {
+                return Err(TaskStoreError::InvalidRow("board_issues placement"));
             };
             let slot = positions
                 .binary_search(position)
-                .map_err(|_| TaskStoreError::InvalidRow("bot_issues placement"))?;
+                .map_err(|_| TaskStoreError::InvalidRow("board_issues placement"))?;
             Some((list_id, slot))
         }
         _ => None,
@@ -600,7 +630,7 @@ fn summary(row: &BotIssue, nodes: &HashMap<&str, BoardNode>) -> Result<Value> {
 
     Ok(json!({
         "issueId": row.issue_id,
-        "boxId": row.placement.box_id().filter(|id| matches!(nodes.get(*id), Some(BoardNode::Box))),
+        "boxId": row.placement.box_id().filter(|id| matches!(nodes.get(*id), Some(NodeKind::Box))),
         "listId": member.map(|(id, _)| id),
         "listPosition": member.map(|(_, position)| position),
         "title": row.title,
@@ -609,8 +639,11 @@ fn summary(row: &BotIssue, nodes: &HashMap<&str, BoardNode>) -> Result<Value> {
     }))
 }
 
-fn path(row: &BotIssue) -> String {
-    format!("/bots/{}/board?issue={}", row.bot_id, row.issue_id)
+fn path(row: &BoardIssue) -> String {
+    format!(
+        "/workspaces/{}/board?issue={}",
+        row.workspace_id, row.issue_id
+    )
 }
 
 #[cfg(test)]
@@ -653,7 +686,8 @@ mod tests {
         else {
             panic!()
         };
-        s.transaction(|t| mutations::apply(t, bot, call))
+
+        s.transaction(|t| mutations::apply(t, bot, bot, call))
     }
 
     fn view(s: &TaskStore) -> Value {
@@ -665,7 +699,7 @@ mod tests {
     }
 
     #[test]
-    fn every_pair_of_kinds_shares_one_directed_graph_scoped_to_a_bot() {
+    fn every_pair_of_kinds_shares_one_directed_graph_scoped_to_a_workspace() {
         let s = TaskStore::memory().unwrap();
         seed(&s);
         let call = |name, input| write(&s, "a", name, input);
@@ -834,7 +868,7 @@ mod tests {
 
     #[test]
     fn missing_and_foreign_endpoints_do_not_leak_into_board_or_detail_reads() {
-        use crate::task_store::BotNodeEdge;
+        use crate::task_store::BoardNodeEdge;
 
         let (s, _, _) = queue();
         let other = write(
@@ -847,7 +881,7 @@ mod tests {
         )
         .unwrap();
         let foreign = other["issues"][0]["issueId"].as_str().unwrap();
-        let stored = [("i0", foreign), ("missing", "i0")].map(|(from, to)| BotNodeEdge {
+        let stored = [("i0", foreign), ("missing", "i0")].map(|(from, to)| BoardNodeEdge {
             source_node_id: from.into(),
             target_node_id: to.into(),
         });
@@ -1091,7 +1125,7 @@ mod tests {
             let before = view(&s);
             let deletion = json!({"boxIds":ids});
             let result: Result<()> = s.transaction(|t| {
-                mutations::apply(t, "a", command("delete_boxes", deletion.clone()))?;
+                mutations::apply(t, "a", "a", command("delete_boxes", deletion.clone()))?;
                 Err(TaskStoreError::UnexpectedPayload)
             });
             assert!(result.is_err());
@@ -1177,7 +1211,7 @@ mod tests {
                 .body(Body::from(
                     json!({
                         "controlRevision":1, "taskList":null, "taskDetail":null, "watches":[],
-                        "botBoard":{"botId":bot, "generation":generation}
+                        "workspaceBoard":{"workspaceId":bot, "generation":generation}
                     })
                     .to_string(),
                 ))
@@ -1190,7 +1224,7 @@ mod tests {
             tokio::time::timeout(Duration::from_secs(5), async {
                 let opened = frames.next().await.unwrap();
                 assert_eq!(opened["type"], "channel-open");
-                assert_eq!(opened["channel"], "bot-board");
+                assert_eq!(opened["channel"], "workspace-board");
                 if generation == 1 {
                     assert_eq!(frames.next().await.unwrap()["payload"]["issues"], json!([]));
                     write(
@@ -1205,9 +1239,9 @@ mod tests {
                     state.task_list_events.refresh_board(bot.clone());
                 }
                 let event = frames.next().await.unwrap();
-                assert_eq!(event["type"], "bot-board-snapshot");
+                assert_eq!(event["type"], "workspace-board-snapshot");
                 assert_eq!(event["generation"], generation);
-                assert_eq!(event["payload"]["botId"], bot);
+                assert_eq!(event["payload"]["workspaceId"], bot);
                 assert_eq!(event["payload"]["issues"][0]["row"], -2);
             })
             .await
@@ -1246,7 +1280,7 @@ mod tests {
         .unwrap();
 
         state.task_runtime.spawn_test_bridge(client.clone(), 1);
-        let mut stream = Box::pin(TaskLiveSource::new(&state).bot_board("a".into()));
+        let mut stream = Box::pin(TaskLiveSource::new(&state).workspace_board("a".into()));
         let first = stream.next().await.unwrap();
         assert_eq!(first["payload"]["tasks"].as_array().unwrap().len(), 1);
         assert_eq!(first["payload"]["tasks"][0]["recovery"], true);
@@ -1317,7 +1351,7 @@ mod tests {
 
         publish(5, task);
         let update = stream.next().await.unwrap();
-        assert_eq!(update["type"], "bot-board-invalidated");
+        assert_eq!(update["type"], "workspace-board-invalidated");
         assert_eq!(update["payload"]["taskId"], "worker");
         assert!(
             state
@@ -1363,7 +1397,7 @@ mod tests {
                         {"title":"Second","row":3,"column":3}
                     ]}),
                 );
-                mutations::apply(t, "a", call)?;
+                mutations::apply(t, "a", "a", call)?;
                 let duplicate = t.issue(a.as_str().unwrap())?.unwrap();
                 insert_issues(t, &[duplicate])
             });
@@ -1585,18 +1619,18 @@ mod tests {
             .unwrap();
         assert!(matches!(
             s.read(|t| read(t, "a", None, false)),
-            Err(TaskStoreError::InvalidRow("bot_issues list_position"))
+            Err(TaskStoreError::InvalidRow("board_issues list_position"))
         ));
         let requested = [issue.to_owned()];
         assert!(matches!(
             s.read(|t| read(t, "a", Some(&requested), true)),
-            Err(TaskStoreError::InvalidRow("bot_issues list_position"))
+            Err(TaskStoreError::InvalidRow("board_issues list_position"))
         ));
 
         let duplicate = s.read(|t| t.issue(issue)).unwrap().unwrap();
         assert!(matches!(
             write(&s, "a", "update_board", edit.clone()),
-            Err(TaskStoreError::InvalidRow("bot_issues placement"))
+            Err(TaskStoreError::InvalidRow("board_issues placement"))
         ));
         assert_eq!(s.read(|t| t.issue(issue)).unwrap().unwrap(), duplicate);
 
@@ -1607,12 +1641,12 @@ mod tests {
         .unwrap();
         assert!(matches!(
             s.read(|t| read(t, "a", None, false)),
-            Err(TaskStoreError::InvalidRow("bot_issues placement"))
+            Err(TaskStoreError::InvalidRow("board_issues placement"))
         ));
         let orphan = s.read(|t| t.issue(issue)).unwrap().unwrap();
         assert!(matches!(
             write(&s, "a", "update_board", edit),
-            Err(TaskStoreError::InvalidRow("bot_issues placement"))
+            Err(TaskStoreError::InvalidRow("board_issues placement"))
         ));
         assert_eq!(s.read(|t| t.issue(issue)).unwrap().unwrap(), orphan);
     }
@@ -1959,7 +1993,7 @@ mod tests {
             json!({"issues":[{"title":"Middle","listId":list,"listPosition":1}]}),
         );
         let failed = store.transaction(|t| {
-            mutations::apply(t, "a", insert)?;
+            mutations::apply(t, "a", "a", insert)?;
             Err::<(), _>(TaskStoreError::InvalidRow("after insert"))
         });
 
@@ -1993,9 +2027,9 @@ mod tests {
         let later = lists["lists"][1]["listId"].as_str().unwrap();
 
         let issues = (0..100)
-            .map(|position| BotIssue {
+            .map(|position| BoardIssue {
                 issue_id: format!("i{position}"),
-                bot_id: "a".into(),
+                workspace_id: "a".into(),
                 title: format!("Issue {position}"),
                 description: String::new(),
                 task_id: None,
@@ -2036,7 +2070,7 @@ mod tests {
         let later = &lists["lists"][1]["listId"];
         assert_eq!(
             lists["lists"][0]["path"],
-            format!("/bots/a/board?list={}", id.as_str().unwrap())
+            format!("/workspaces/a/board?list={}", id.as_str().unwrap())
         );
         assert_eq!(view(&s)["lists"][1]["position"], -2);
 
@@ -2435,7 +2469,7 @@ mod tests {
             .unwrap()
             .push(json!({"issueId":b,"listId":l,"listPosition":0}));
         let failed = s.transaction(|t| {
-            mutations::apply(t, "a", command("update_board", change.clone()))?;
+            mutations::apply(t, "a", "a", command("update_board", change.clone()))?;
             Err::<(), _>(TaskStoreError::InvalidRow("forced"))
         });
         assert!(matches!(failed, Err(TaskStoreError::InvalidRow("forced"))));
@@ -2511,7 +2545,7 @@ mod tests {
         assert_eq!(created["boxes"][1]["position"], 1);
         assert_eq!(
             created["boxes"][1]["path"],
-            format!("/bots/a/board?box={}", second.as_str().unwrap())
+            format!("/workspaces/a/board?box={}", second.as_str().unwrap())
         );
 
         let labels = write(
@@ -2685,8 +2719,8 @@ mod tests {
 
         s.transaction(|t| {
             let ids = t.node_ids("b")?;
-            t.remove_bot_boxes(&ids)?;
-            t.remove_bot_lists(&ids)?;
+            t.remove_board_boxes(&ids)?;
+            t.remove_board_lists(&ids)?;
             t.remove_nodes(&ids)
         })
         .unwrap();
@@ -2698,8 +2732,8 @@ mod tests {
         assert_eq!(board["boxes"][0]["position"], -1);
         assert_eq!(board["boxes"][0]["name"], "Review");
         assert_eq!(board["boxes"][0]["color"], "blue");
-        assert!(s.read(|t| t.bot_boxes("b")).unwrap().is_empty());
-        assert!(s.read(|t| t.bot_lists("b")).unwrap().is_empty());
+        assert!(s.read(|t| t.board_boxes("b")).unwrap().is_empty());
+        assert!(s.read(|t| t.board_lists("b")).unwrap().is_empty());
         assert_eq!(board["lists"][0]["name"], "Review");
     }
 
@@ -2809,7 +2843,7 @@ mod tests {
 
         let deletion = command("delete_boxes", json!({"boxIds":[id]}));
         let rolled_back = s.transaction(|t| {
-            mutations::apply(t, "a", deletion)?;
+            mutations::apply(t, "a", "a", deletion)?;
             Err::<(), _>(TaskStoreError::InvalidRow("injected_transaction_failure"))
         });
         assert!(rolled_back.is_err());
@@ -2851,7 +2885,7 @@ mod tests {
             s.read(|t| t.issue(a)).unwrap().unwrap().task_id.as_deref(),
             Some("worker")
         );
-        assert_eq!(s.read(|t| t.bot_boxes("b")).unwrap().len(), 1);
+        assert_eq!(s.read(|t| t.board_boxes("b")).unwrap().len(), 1);
 
         s.transaction(|t| t.set_node_box(a, foreign.as_str()))
             .unwrap();
@@ -3052,7 +3086,7 @@ mod tests {
         .unwrap();
 
         s.transaction(|t| {
-            for mut row in t.bot_labels("a")? {
+            for mut row in t.board_labels("a")? {
                 row.section_id = match row.name.as_str() {
                     "Foreign" => Some(private.clone()),
                     "Missing" => Some("gone".into()),
@@ -3125,7 +3159,7 @@ mod tests {
     }
 
     #[test]
-    fn label_section_names_are_unique_per_bot_after_the_whole_call() {
+    fn label_section_names_are_unique_per_workspace_after_the_whole_call() {
         let s = TaskStore::memory().unwrap();
         seed(&s);
         let sections = new_sections(&s, "a", &["Scope", "State"]);
@@ -3174,7 +3208,7 @@ mod tests {
     }
 
     #[test]
-    fn label_writes_reject_a_section_this_bot_does_not_own() {
+    fn label_writes_reject_a_section_in_another_workspace() {
         let s = TaskStore::memory().unwrap();
         seed(&s);
         let scope = new_sections(&s, "a", &["Scope"]).remove(0);
@@ -3423,7 +3457,7 @@ mod tests {
             [bug, review, merge, building]
         );
         assert!(board["edges"][0].get("labelId").is_none());
-        assert_eq!(s.read(|t| t.bot_label_sections("b")).unwrap().len(), 1);
+        assert_eq!(s.read(|t| t.board_label_sections("b")).unwrap().len(), 1);
     }
 
     #[test]
@@ -3443,7 +3477,7 @@ mod tests {
 
         let deletion = command("delete_label_sections", json!({"sectionIds":[scope]}));
         let rolled_back = s.transaction(|t| {
-            mutations::apply(t, "a", deletion)?;
+            mutations::apply(t, "a", "a", deletion)?;
             Err::<(), _>(TaskStoreError::InvalidRow("injected_transaction_failure"))
         });
 
@@ -3578,8 +3612,8 @@ mod tests {
             assert_eq!(
                 linked("worker")[1],
                 json!({
-                    "botId":"a", "issueId":id(1), "title":"Left",
-                    "path":format!("/bots/a/board?issue={}", id(1))
+                    "workspaceId":"a", "issueId":id(1), "title":"Left",
+                    "path":format!("/workspaces/a/board?issue={}", id(1))
                 })
             );
             assert_eq!(ids("worker"), [id(0), id(1), queued.clone(), other.clone()]);
@@ -3629,8 +3663,8 @@ mod tests {
         seed(&state.task_store);
         let source = TaskLiveSource::new(&state);
         let mut streams = [
-            Box::pin(source.bot_board("a".into())),
-            Box::pin(source.bot_board("a".into())),
+            Box::pin(source.workspace_board("a".into())),
+            Box::pin(source.workspace_board("a".into())),
         ];
         for s in &mut streams {
             assert_eq!(s.next().await.unwrap()["payload"]["issues"], json!([]));
@@ -3731,7 +3765,7 @@ mod tests {
         assert_eq!(enabled["lists"][0]["joinLeft"], true);
         for stream in &mut streams {
             let event = stream.next().await.unwrap();
-            assert_eq!(event["type"], "bot-board-snapshot");
+            assert_eq!(event["type"], "workspace-board-snapshot");
             assert_eq!(event["payload"]["lists"], enabled["lists"]);
         }
 
@@ -3782,7 +3816,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             streams[0].next().await.unwrap()["type"],
-            "bot-board-invalidated"
+            "workspace-board-invalidated"
         );
         assert_eq!(
             call("pm", "get_issues", json!({"issueIds":[id]}))
@@ -3813,7 +3847,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             streams[0].next().await.unwrap()["type"],
-            "bot-board-invalidated"
+            "workspace-board-invalidated"
         );
 
         assert!(delete(&state.task_store, &state.task_list_events, "b", id).is_err());
@@ -3965,7 +3999,7 @@ mod tests {
         .unwrap();
         let foreign = &elsewhere["issues"][0]["issueId"];
 
-        let mut stream = Box::pin(TaskLiveSource::new(&state).bot_board("a".into()));
+        let mut stream = Box::pin(TaskLiveSource::new(&state).workspace_board("a".into()));
         let first = stream.next().await.unwrap();
         assert_eq!(first["payload"]["issues"][0]["title"], "Spec");
 
@@ -3988,11 +4022,11 @@ mod tests {
             ]
         );
         for caller in ["pm", "editor", "worker"] {
-            let named = call(caller, "get_board", json!({"botId":"a"})).await;
+            let named = call(caller, "get_board", json!({"workspaceId":"a"})).await;
             assert_eq!(named.unwrap(), own, "{caller}");
         }
         let error = call("worker", "get_board", json!({})).await.unwrap_err();
-        assert_eq!(error, "Supply botId to read a bot's board.");
+        assert_eq!(error, "Supply workspaceId to read a workspace's board.");
 
         let detail = json!([done, open, members[2]]);
         let own = call("pm", "get_issues", json!({"issueIds":detail}))
@@ -4003,7 +4037,7 @@ mod tests {
         assert_eq!(own["issues"][1]["boxId"], *box_id);
         assert_eq!(own["issues"][2]["listPosition"], 2);
         assert_eq!(own["edges"][0]["sourceNodeId"], *done);
-        let named = json!({"botId":"a","issueIds":detail});
+        let named = json!({"workspaceId":"a","issueIds":detail});
         for caller in ["pm", "editor", "worker"] {
             let read = call(caller, "get_issues", named.clone()).await;
             assert_eq!(read.unwrap(), own, "{caller}");
@@ -4012,21 +4046,29 @@ mod tests {
         for (name, args, reason) in [
             (
                 "get_issues",
-                json!({"botId":"a","issueIds":[open, foreign]}),
+                json!({"workspaceId":"a","issueIds":[open, foreign]}),
                 "Item 2: Unknown issue.",
             ),
             (
                 "get_issues",
-                json!({"botId":"b","issueIds":[open]}),
+                json!({"workspaceId":"b","issueIds":[open]}),
                 "Item 1: Unknown issue.",
             ),
             (
                 "get_issues",
-                json!({"botId":"missing","issueIds":[open]}),
-                "Unknown bot.",
+                json!({"workspaceId":"missing","issueIds":[open]}),
+                "Unknown workspace.",
             ),
-            ("get_board", json!({"botId":"missing"}), "Unknown bot."),
-            ("get_board", json!({"botId":"pm"}), "Unknown bot."),
+            (
+                "get_board",
+                json!({"workspaceId":"missing"}),
+                "Unknown workspace.",
+            ),
+            (
+                "get_board",
+                json!({"workspaceId":"pm"}),
+                "Unknown workspace.",
+            ),
         ] {
             let error = call("worker", name, args.clone()).await.unwrap_err();
             assert_eq!(error, reason, "{name} {args}");
@@ -4148,7 +4190,7 @@ mod tests {
         .unwrap();
 
         let app = routes::router(state.clone());
-        let path = format!("/api/bots/a/issues/{id}");
+        let path = format!("/api/workspaces/a/issues/{id}");
         let status = async |request: axum::http::request::Builder| {
             app.clone()
                 .oneshot(request.body(Body::empty()).unwrap())
@@ -4159,18 +4201,18 @@ mod tests {
 
         assert_eq!(status(Request::get(&path)).await, StatusCode::OK);
         assert_eq!(
-            status(Request::get(format!("/api/bots/b/issues/{id}"))).await,
+            status(Request::get(format!("/api/workspaces/b/issues/{id}"))).await,
             StatusCode::NOT_FOUND
         );
         assert_eq!(
-            status(Request::get("/api/bots/a/closed-issues?cursor=wrong")).await,
+            status(Request::get("/api/workspaces/a/closed-issues?cursor=wrong")).await,
             StatusCode::BAD_REQUEST
         );
 
         let close = || write(s, "a", "close_issues", json!({"issueIds":[id]})).unwrap();
         close();
         assert_eq!(
-            status(Request::get("/api/bots/a/closed-issues")).await,
+            status(Request::get("/api/workspaces/a/closed-issues")).await,
             StatusCode::OK
         );
 

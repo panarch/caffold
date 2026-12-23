@@ -2,6 +2,7 @@
 mod support;
 
 use serde_json::{Value, json};
+use std::path::Path;
 use std::time::{Duration, Instant};
 use support::Backend;
 use uuid::Uuid;
@@ -465,7 +466,7 @@ async fn new_bot(host: &Backend, provider: &str, model: &str) -> Value {
     let created = host
         .post(
             "/api/bots",
-            json!({"provider":provider,"model":model,"titleSource":"Release checks"}),
+            json!({"workspaceName":"Release","provider":provider,"model":model,"titleSource":"Release checks"}),
         )
         .await
         .expect("bot creation answered");
@@ -481,7 +482,7 @@ async fn new_bot(host: &Backend, provider: &str, model: &str) -> Value {
 
 #[tokio::test]
 #[ignore = "opens the five signed-in CLIs on a disposable host without a model prompt"]
-async fn bot_order_and_private_directories_survive_a_host_restart() {
+async fn workspace_order_and_shared_directories_survive_a_host_restart() {
     let mut host = Backend::start().await;
     let created = new_bot(&host, "codex", "gpt-6.2-sol").await;
     assert_eq!(created["events"], json!([]));
@@ -501,36 +502,40 @@ async fn bot_order_and_private_directories_survive_a_host_restart() {
     let agy = created["taskId"].as_str().unwrap().to_owned();
     let created = new_bot(&host, "copilot", "mai-code-2").await;
     assert_eq!(created["events"], json!([]));
-    let copilot_bot = created["task"]["botId"].as_str().unwrap().to_owned();
+
     let copilot = created["taskId"].as_str().unwrap().to_owned();
 
     let tasks = host.get("/api/tasks").await.unwrap();
     assert_eq!(tasks, json!({"sections":[],"unsectioned":[],"pinned":[]}));
-    let list = host.get("/api/bots").await.unwrap();
-    assert_eq!(list[0]["taskId"], copilot);
-    assert_eq!(list[4]["taskId"], codex);
+    let list = host.get("/api/workspaces").await.unwrap();
+    assert_eq!(list[0]["bots"][0]["taskId"], copilot);
+    assert_eq!(list[4]["bots"][0]["taskId"], codex);
 
+    let workspace = list[4]["workspaceId"].as_str().unwrap();
     let before = host.task(&codex).detail().await;
     let cwd = before["task"]["cwd"].as_str().unwrap();
-    assert!(cwd.ends_with(&format!("/bots/{codex_bot}")), "{cwd}");
+    assert!(cwd.ends_with(&format!("/workspaces/{workspace}")), "{cwd}");
     assert_ne!(host.task(&claude).detail().await["task"]["cwd"], cwd);
 
     let moved = host
         .post(
-            &format!("/api/bots/{codex_bot}/reorder"),
-            json!({"beforeBotId":copilot_bot}),
+            &format!("/api/workspaces/{workspace}/reorder"),
+            json!({"beforeWorkspaceId":list[0]["workspaceId"]}),
         )
         .await
         .unwrap();
     assert!(moved.is_null(), "{moved}");
 
     host.replace().await;
-    let list = host.get("/api/bots").await.unwrap();
-    assert_eq!(list[0]["taskId"], codex, "reopened bot list: {list}");
-    assert_eq!(list[1]["taskId"], copilot);
-    assert_eq!(list[2]["taskId"], agy);
-    assert_eq!(list[3]["taskId"], grok);
-    assert_eq!(list[4]["taskId"], claude);
+    let list = host.get("/api/workspaces").await.unwrap();
+    assert_eq!(
+        list[0]["bots"][0]["taskId"], codex,
+        "reopened bot list: {list}"
+    );
+    assert_eq!(list[1]["bots"][0]["taskId"], copilot);
+    assert_eq!(list[2]["bots"][0]["taskId"], agy);
+    assert_eq!(list[3]["bots"][0]["taskId"], grok);
+    assert_eq!(list[4]["bots"][0]["taskId"], claude);
 
     let deadline = Instant::now() + Duration::from_secs(30);
     let reopened = loop {
@@ -552,9 +557,18 @@ async fn bot_order_and_private_directories_survive_a_host_restart() {
         .await
         .unwrap();
     assert!(deleted.is_null(), "{deleted}");
-    assert!(!std::path::Path::new(cwd).exists());
+    assert!(Path::new(cwd).exists());
     assert_eq!(
-        host.get("/api/bots")
+        host.get("/api/workspaces").await.unwrap()[0]["bots"],
+        json!([])
+    );
+
+    host.delete(&format!("/api/workspaces/{workspace}"))
+        .await
+        .unwrap();
+    assert!(!Path::new(cwd).exists());
+    assert_eq!(
+        host.get("/api/workspaces")
             .await
             .unwrap()
             .as_array()

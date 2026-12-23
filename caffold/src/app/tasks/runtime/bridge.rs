@@ -521,7 +521,7 @@ mod tests {
             bot.codex_cwd = Some(
                 state
                     .lifecycle
-                    .new_bot_directory(id)
+                    .new_workspace_directory(id)
                     .unwrap()
                     .display()
                     .to_string(),
@@ -622,7 +622,7 @@ mod tests {
         pm.codex_cwd = Some(
             state
                 .lifecycle
-                .new_bot_directory(&id)
+                .new_workspace_directory(&id)
                 .unwrap()
                 .display()
                 .to_string(),
@@ -783,7 +783,7 @@ mod tests {
             MockCodexResponse::ok("turn/start", started),
         ]);
         let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
-        let path = state.lifecycle.new_bot_directory(&bot_id).unwrap();
+        let path = state.lifecycle.new_workspace_directory(&bot_id).unwrap();
         let mut bot = ManagedTask::new("bot", RunBy::Codex, None, None, None);
         bot.codex_cwd = Some(path.to_string_lossy().into_owned());
         let store = state.task_store;

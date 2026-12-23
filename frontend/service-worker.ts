@@ -220,7 +220,7 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/tasks/components/active-task-list.locale.js",
   "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section.locale.js",
   "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.locale.js",
-  "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/unseen-complete.locale.js",
+  "/assets/pages/(task-workspace)/unseen-complete.locale.js",
   "/assets/pages/(task-workspace)/tasks/components/archived-delete-dialog.locale.js",
   "/assets/pages/(task-workspace)/tasks/components/archived-task-list.locale.js",
   "/assets/pages/(task-workspace)/components/(conversation)/composer.locale.js",
@@ -477,6 +477,7 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/components/(conversation)/conversation-pane/state.js",
   "/assets/pages/(task-workspace)/components/(conversation)/conversation-pane/state.locale.js",
   "/assets/pages/(task-workspace)/bots/components/navigator.js",
+  "/assets/pages/(task-workspace)/bots/components/navigator/reorder.js",
   "/assets/pages/(task-workspace)/bots/components/navigator.css.js",
   "/assets/pages/(task-workspace)/bots/(detail)/components/bot-header.js",
   "/assets/pages/(task-workspace)/bots/(detail)/components/bot-header.css.js",
@@ -618,6 +619,8 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/tasks/(detail)/(section)/components/folder-recovery/control.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(section)/components/summary.css.js",
   "/assets/pages/(task-workspace)/tasks/(detail)/(section)/components/summary.js",
+  "/assets/pages/(task-workspace)/list-fold.js",
+  "/assets/pages/(task-workspace)/list-reorder.js",
   "/assets/pages/(task-workspace)/runtime-state.js",
   "/assets/pages/(task-workspace)/task-identity.js",
   "/assets/pages/(task-workspace)/tasks/stream.js",
@@ -799,8 +802,8 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section.js",
   "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.css.js",
   "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.js",
-  "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/component-styles/unseen-complete.css.js",
-  "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/unseen-complete.js",
+  "/assets/pages/(task-workspace)/component-styles/unseen-complete.css.js",
+  "/assets/pages/(task-workspace)/unseen-complete.js",
   "/assets/pages/(task-workspace)/tasks/components/archived-task-list.css.js",
   "/assets/pages/(task-workspace)/tasks/components/archived-task-list.js",
   "/assets/pages/(task-workspace)/tasks/recovery/page.css.js",
@@ -1047,6 +1050,7 @@ worker.addEventListener("fetch", (event) => {
     url.pathname.startsWith("/settings/") ||
     url.pathname === "/bots" ||
     url.pathname.startsWith("/bots/") ||
+    url.pathname.startsWith("/workspaces/") ||
     url.pathname === "/tasks" ||
     url.pathname.startsWith("/tasks/")
   ) {

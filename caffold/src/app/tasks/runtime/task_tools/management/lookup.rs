@@ -105,23 +105,43 @@ impl TaskRuntime {
 
     pub(super) async fn management_bots(&self, query: Option<String>) -> Result<Value, ApiError> {
         let store = self.task_store.clone();
-        let rows = tokio::task::spawn_blocking(move || store.read(bots::registered))
-            .await
-            .map_err(internal)?
-            .map_err(internal)?;
+        let (workspaces, rows) = tokio::task::spawn_blocking(move || {
+            store.read(|tables| Ok((tables.workspaces()?, bots::registered(tables)?)))
+        })
+        .await
+        .map_err(internal)?
+        .map_err(internal)?;
 
         let matches_name = name_filter(query);
-        let bots = rows
-            .into_iter()
-            .filter(|(_, row)| matches_name(&row.display_name))
-            .map(|(id, row)| {
-                json!({
-                    "name": row.display_name,
+        let mut members = HashMap::<_, Vec<_>>::new();
+        for (bot, task) in rows {
+            if !matches_name(&task.display_name) {
+                continue;
+            }
+
+            members
+                .entry(bot.workspace_id)
+                .or_default()
+                .push((bot.bot_id, task.display_name));
+        }
+
+        let mut bots = Vec::new();
+        for workspace in workspaces {
+            let Some(group) = members.remove(&workspace.workspace_id) else {
+                continue;
+            };
+
+            for (id, name) in group {
+                bots.push(json!({
+                    "name": name,
                     "botId": id,
                     "botPath": bot_path(&id),
-                })
-            })
-            .collect::<Vec<_>>();
+                    "workspaceId": workspace.workspace_id,
+                    "workspaceName": workspace.name,
+                }));
+            }
+        }
+
         Ok(json!({"bots": bots}))
     }
 
@@ -424,7 +444,7 @@ mod tests {
 
     #[tokio::test]
     async fn every_caller_reads_the_same_open_linked_issues_of_a_task() {
-        use crate::task_store::{BotIssue, IssuePlacement};
+        use crate::task_store::{BoardIssue, IssuePlacement};
 
         let store = TaskStore::memory().unwrap();
         let claude = || RunBy::Claude {
@@ -437,9 +457,9 @@ mod tests {
                 .unwrap();
         }
 
-        let issue = |id: &str, placement: IssuePlacement| BotIssue {
+        let issue = |id: &str, placement: IssuePlacement| BoardIssue {
             issue_id: id.into(),
-            bot_id: "bot".into(),
+            workspace_id: "bot".into(),
             title: format!("Issue {id}"),
             description: "Body".into(),
             task_id: Some("A".into()),
@@ -479,8 +499,8 @@ mod tests {
         };
 
         let linked = json!([{
-            "botId":"bot", "issueId":"open", "title":"Issue open",
-            "path":"/bots/bot/board?issue=open"
+            "workspaceId":"bot", "issueId":"open", "title":"Issue open",
+            "path":"/workspaces/bot/board?issue=open"
         }]);
         for (caller, arguments) in [
             ("A", json!({})),

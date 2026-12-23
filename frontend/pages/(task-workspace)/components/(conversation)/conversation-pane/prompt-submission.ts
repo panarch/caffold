@@ -36,7 +36,10 @@ type PromptToSend = Pick<
   ComposerSubmission,
   "taskId" | "prompt" | "attachments"
 > & {
-  options: ComposerSubmission["options"] & { activeTurnId: string | null };
+  options: ComposerSubmission["options"] & {
+    activeTurnId: string | null;
+    workspaceId?: string;
+  };
 };
 
 interface PendingPrompt
@@ -90,7 +93,7 @@ export class PromptSubmissions {
     }
 
     const upload = attachments.length
-      ? new PromptUpload(prompt, attachments)
+      ? new PromptUpload(prompt, attachments, options.workspaceId)
       : null;
     const text = upload?.text ?? prompt;
     const event = optimisticUserMessageEvent(
@@ -175,7 +178,12 @@ export class PromptSubmissions {
     const events = this.conversations.events(taskId);
     // The admitted unqueue guarantees the turn will never read its files.
     // Restore browser files, not the prompt decorated with upload paths.
-    if (request.upload) this.discards.discard(taskId, request.upload.folder);
+    if (request.upload)
+      this.discards.discard(
+        taskId,
+        request.upload.folder,
+        request.upload.workspaceId,
+      );
     this.conversations.setEvents(
       taskId,
       events.filter((event) => event.id !== request.eventId),
@@ -324,7 +332,7 @@ export class PromptSubmissions {
     const { taskId, eventId, upload } = request;
     if (upload) {
       this.host.progress(eventId, null);
-      this.discards.discard(taskId, upload.folder);
+      this.discards.discard(taskId, upload.folder, upload.workspaceId);
     }
     this.conversations.setEvents(
       taskId,

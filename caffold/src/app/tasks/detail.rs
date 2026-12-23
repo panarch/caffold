@@ -329,7 +329,7 @@ impl DetailContext {
             return Ok(detail);
         }
         self.check_worktree(task_id).await?;
-        self.restore_managed_composer_settings(task_id).await?;
+        self.prepare_detail(task_id).await?;
 
         if let Some(cursor) = cursor {
             let agent = self.agent(task_id).await?;
@@ -537,7 +537,8 @@ impl DetailContext {
             self.broadcast_error(task_id, error.into_error_body()).await;
             return;
         }
-        if let Err(error) = self.restore_managed_composer_settings(task_id).await {
+
+        if let Err(error) = self.prepare_detail(task_id).await {
             self.broadcast_error(task_id, error.into_error_body()).await;
             return;
         }
@@ -877,7 +878,18 @@ impl DetailContext {
             .map_err(store_error)
     }
 
-    async fn restore_managed_composer_settings(&self, task_id: &str) -> Result<(), ApiError> {
+    // Only get and bootstrap hold the mutation lease while opening a session.
+    // A live subscription may serve cached data immediately and joins bootstrap.
+    async fn prepare_detail(&self, task_id: &str) -> Result<(), ApiError> {
+        let managed = self.restore_managed_composer_settings(task_id).await?;
+        self.runtime.prepare_bot_session(&managed).await?;
+        Ok(())
+    }
+
+    async fn restore_managed_composer_settings(
+        &self,
+        task_id: &str,
+    ) -> Result<ManagedTask, ApiError> {
         let managed = active_record(&self.store, task_id).await?;
         self.sessions
             .restore_managed_composer_settings(
@@ -886,7 +898,8 @@ impl DetailContext {
                 managed.permission_mode.as_deref(),
             )
             .await;
-        Ok(())
+
+        Ok(managed)
     }
 }
 
@@ -999,7 +1012,7 @@ struct DetailStream {
     task_id: String,
     _viewer: ViewerLease,
     context: DetailContext,
-    file_link_task_root: Option<String>,
+    file_link_task_root: Option<file_links::LinkRoot>,
 }
 
 enum DetailDelivery {
@@ -1042,7 +1055,7 @@ impl DetailStream {
                         .await
                         .map(|snapshot| snapshot.revision)
                         .unwrap_or_default();
-                    let (event, file_links) = match self.file_link_task_root.as_deref() {
+                    let (event, file_links) = match self.file_link_task_root.as_ref() {
                         Some(root) => {
                             self.context
                                 .file_links

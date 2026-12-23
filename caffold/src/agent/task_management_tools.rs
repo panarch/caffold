@@ -54,6 +54,7 @@ pub(crate) enum ScheduleCall {
         dtstart: Option<String>,
         rrule: Option<String>,
     },
+    Transfer(Vec<(String, String)>),
     Cancel(String),
     Read(String),
     List,
@@ -69,6 +70,11 @@ pub(crate) enum TaskManagementCall {
         section_id: Option<String>,
         query: Option<String>,
         subscribed_only: Option<bool>,
+    },
+    ListWorkspaces,
+    RenameWorkspace {
+        workspace_id: String,
+        name: String,
     },
     ListBots {
         query: Option<String>,
@@ -88,6 +94,7 @@ pub(crate) enum TaskManagementCall {
         selection: TaskTurnSelection,
     },
     CreateBot {
+        workspace_id: Option<String>,
         title_source: String,
         provider: Option<String>,
         selection: TaskTurnSelection,
@@ -117,6 +124,9 @@ enum Tool {
     ListSections,
     ListTasks,
     ListBots,
+    ListWorkspaces,
+    RenameWorkspace,
+    TransferSchedules,
     GetTask,
     ListAgentOptions,
     CreateTask,
@@ -161,9 +171,16 @@ const SPECS: &[Spec] = &[
         optional: &["sectionId", "query"],
     },
     Spec {
+        tool: Tool::ListWorkspaces,
+        name: "list_workspaces",
+        description: "List all workspaces including empty ones, with workspaceId and name.",
+        required: &[],
+        optional: &[],
+    },
+    Spec {
         tool: Tool::ListBots,
         name: "list_bots",
-        description: "List all Caffold bots on this host or filter by a case-insensitive substring of the name. Each match includes name, botId and botPath. Names can repeat. If the recipient is unclear, ask which bot to contact. When replying to a bot, use its fromBotId.",
+        description: "List all Caffold bots on this host or filter by a case-insensitive substring of the name. Each match includes name, botId, botPath, workspaceId and workspaceName. Names can repeat. If the recipient is unclear, ask which bot to contact. When replying to a bot, use its fromBotId.",
         required: &[],
         optional: &["query"],
     },
@@ -222,11 +239,26 @@ const SPECS: &[Spec] = &[
 
 const BOT_SPECS: &[Spec] = &[
     Spec {
+        tool: Tool::RenameWorkspace,
+        name: "rename_workspace",
+        description: "Change only a workspace display name.",
+        required: &["workspaceId", "name"],
+        optional: &[],
+    },
+    Spec {
+        tool: Tool::TransferSchedules,
+        name: "transfer_schedules",
+        description: "Transfer active schedules and all their versions to other bots in this workspace. All transfers succeed or none do. A run already claimed stays with its original bot.",
+        required: &["transfers"],
+        optional: &[],
+    },
+    Spec {
         tool: Tool::CreateBot,
         name: "create_bot",
-        description: "Create an empty Caffold bot in its own folder. Optional titleSource supplies a temporary name preview. The provider defaults to Codex. Use the returned botId with send_bot_prompt to send the first request, including any exact name to keep.",
+        description: "Create an empty Caffold bot in your current workspace or the existing workspace named by workspaceId. Optional titleSource supplies a temporary name preview. The provider defaults to Codex. Use the returned botId with send_bot_prompt to send the first request, including any exact name to keep.",
         required: &[],
         optional: &[
+            "workspaceId",
             "titleSource",
             "provider",
             "model",
@@ -348,10 +380,23 @@ impl Spec {
             .chain(self.optional)
             .map(|&key| {
                 let schema = match key {
+                    "transfers" => json!({
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": ["scheduleId", "targetBotId"],
+                            "properties": {
+                                "scheduleId": {"type": "string", "minLength": 1},
+                                "targetBotId": {"type": "string", "minLength": 1}
+                            }
+                        }
+                    }),
                     "issueId" => json!({
                         "type": ["string", "null"],
                         "minLength": 1,
-                        "description": "Link to this bot's issue. Omit to preserve on replacement or pass null to unlink."
+                        "description": "Link to an issue in this workspace. Omit to preserve on replacement or pass null to unlink."
                     }),
                     "dtstart" => json!({
                         "type": "string",
@@ -393,7 +438,7 @@ impl Spec {
                 "required": self.required,
             },
         });
-        if matches!(self.tool, Tool::ListBots) {
+        if matches!(self.tool, Tool::ListBots | Tool::ListWorkspaces) {
             definition["annotations"] = json!({"readOnlyHint": true});
         }
         definition
@@ -416,9 +461,11 @@ impl Spec {
             {
                 return Err(format!("{} does not accept {key}.", self.name));
             }
-            if key == "issueId" && value.is_null() {
+
+            if key == "transfers" || key == "issueId" && value.is_null() {
                 continue;
             }
+
             if subscription_filter || key == "muteCompletionPush" {
                 if !value.is_boolean() {
                     return Err(format!("{key} must be a boolean."));
@@ -443,6 +490,38 @@ impl Spec {
         };
 
         Ok(match self.tool {
+            Tool::ListWorkspaces => TaskManagementCall::ListWorkspaces,
+            Tool::RenameWorkspace => TaskManagementCall::RenameWorkspace {
+                workspace_id: required("workspaceId")?,
+                name: required("name")?,
+            },
+            Tool::TransferSchedules => {
+                let rows = args
+                    .get("transfers")
+                    .and_then(Value::as_array)
+                    .filter(|a| !a.is_empty())
+                    .ok_or("Expected one or more transfers.")?;
+
+                let mut transfers = Vec::with_capacity(rows.len());
+                for row in rows {
+                    let row = row
+                        .as_object()
+                        .filter(|o| o.len() == 2)
+                        .ok_or("Expected scheduleId and targetBotId.")?;
+
+                    let id = |key: &str| {
+                        row.get(key)
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .filter(|v| !v.is_empty())
+                            .map(str::to_owned)
+                            .ok_or_else(|| format!("Invalid {key}."))
+                    };
+                    transfers.push((id("scheduleId")?, id("targetBotId")?));
+                }
+
+                TaskManagementCall::Schedule(ScheduleCall::Transfer(transfers))
+            }
             Tool::CreateSchedule | Tool::ReplaceSchedule => {
                 let replace = matches!(self.tool, Tool::ReplaceSchedule)
                     .then(|| required("scheduleId"))
@@ -508,6 +587,7 @@ impl Spec {
                 selection: selection(),
             },
             Tool::CreateBot => TaskManagementCall::CreateBot {
+                workspace_id: field("workspaceId"),
                 title_source: field("titleSource").unwrap_or_default(),
                 provider: field("provider"),
                 selection: selection(),

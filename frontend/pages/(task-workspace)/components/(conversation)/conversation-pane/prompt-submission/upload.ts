@@ -29,7 +29,9 @@ export class PromptUpload {
   private readonly files: UploadFile[];
   private readonly controller = new AbortController();
 
-  constructor(prompt: string, attachments: Attachment[]) {
+  readonly workspaceId?: string;
+  constructor(prompt: string, attachments: Attachment[], workspaceId?: string) {
+    this.workspaceId = workspaceId;
     const names = uploadFileNames(
       attachments.map((attachment) => attachment.name),
     );
@@ -65,6 +67,7 @@ export class PromptUpload {
           file.attachment.file,
           {
             signal,
+            workspaceId: this.workspaceId,
             onProgress: (loaded) => {
               if (signal.aborted || file.done) return;
               file.loaded = Math.min(loaded, file.size);

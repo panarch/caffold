@@ -1222,7 +1222,7 @@ mod tests {
         let state =
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         let bot_id = Uuid::now_v7().to_string();
-        let folder = state.lifecycle.new_bot_directory(&bot_id).unwrap();
+        let folder = state.lifecycle.new_workspace_directory(&bot_id).unwrap();
         fs::write(root.path().join("result.md"), "server root").unwrap();
         fs::write(folder.join("result.md"), "bot result").unwrap();
         let mut row = ManagedTask::new("notes-bot", RunBy::Codex, None, None, None);

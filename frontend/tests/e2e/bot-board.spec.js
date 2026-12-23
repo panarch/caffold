@@ -12,10 +12,10 @@ import { waitForDialogMotion } from "./support/dialog-frame.js";
 import { pinnedBand } from "./support/pinned-band.js";
 import {
   activeListTask,
+  emitTaskDetailBootstrap,
   activeTaskProjection,
   canonicalTaskState,
   captureReviewScreenshot,
-  emitTaskDetailBootstrap,
   installEventSourceMock,
   mockAgentModels,
 } from "./support/task-fixtures.js";
@@ -23,14 +23,15 @@ import { setPageDisplayLocale } from "./support/display-locale.js";
 
 const botId = "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d91";
 const taskId = "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d93";
-const url = `/bots/${botId}/board`;
+const workspaceId = "board-space";
+const url = `/workspaces/${workspaceId}/board`;
 const task = {
   botId,
   taskId,
   ...canonicalTaskState("idle"),
   title: "Caffold PM",
-  cwd: "data/bots/private",
-  cwdPath: "data/bots/private",
+  cwd: "data/workspaces/private",
+  cwdPath: "data/workspaces/private",
   relativeCwd: "",
   worktree: null,
   createdMs: Date.now(),
@@ -161,9 +162,11 @@ const tasks = issues.map((issue, i) => ({
   unseen: i === 6,
   recovery: false,
 }));
-const graph = { botId, issues, labels, labelSections: [], lists: [], boxes: [], edges, tasks };
+const graph = { workspaceId, issues, labels, labelSections: [], lists: [], boxes: [], edges, tasks };
 
 const schedule = {
+  botId,
+  botName: task.title,
   scheduleId: "daily",
   issueId: "i8",
   name: "배포 후 상태 확인",
@@ -193,10 +196,16 @@ async function visit(page, board = graph, query = "", blockLibrary = false) {
   );
   await page.route(/\/api\/tasks(?:\?|$)/, (r) => r.fulfill({ json: activeTaskProjection([]) }));
   await page.route(`**/api/tasks/${taskId}*`, (r) => r.fulfill({ json: detail }));
-  await page.route(/\/api\/bots(?:\?|$)/, (r) =>
-    r.fulfill({ json: [{ ...activeListTask(task), botId }] }),
+  await page.route(/\/api\/workspaces(?:\?|$)/, (r) =>
+    r.fulfill({
+      json: [{
+        workspaceId,
+        name: "Office",
+        bots: [{ ...activeListTask(task), botId, workspaceId }],
+      }],
+    }),
   );
-  await page.route("**/api/bots/*/closed-issues*", (r) => {
+  await page.route("**/api/workspaces/*/closed-issues*", (r) => {
     const older = new URL(r.request().url()).searchParams.get("cursor");
     return r.fulfill({
       json: {
@@ -232,7 +241,7 @@ async function visit(page, board = graph, query = "", blockLibrary = false) {
     }),
   );
 
-  await page.route("**/api/bots/*/issues/*", (r) => {
+  await page.route("**/api/workspaces/*/issues/*", (r) => {
     if (r.request().method() === "DELETE") return r.fulfill({ json: null });
     const id = new URL(r.request().url()).pathname.split("/").at(-1);
     const issue = [...issues, ...closed].find((c) => c.issueId === id);
@@ -254,22 +263,21 @@ async function visit(page, board = graph, query = "", blockLibrary = false) {
   });
   if (blockLibrary) await page.route("**/@msagl/core@*/dist.min.js", (r) => r.abort());
 
-  await page.goto(url + query);
-  await emitTaskDetailBootstrap(page, detail);
+  await page.goto(url + "?bot=" + botId + (query ? "&" + query.slice(1) : ""));
   await page.waitForFunction(
     () =>
       window.__botBoardSource?.readyState === 1 && window.__botScheduleListSource?.readyState === 1,
   );
   await page.evaluate(
-    (data) => window.__botScheduleListSource.emit("bot-schedule-list-snapshot", data),
-    { botId, schedules: [schedule] },
+    (data) => window.__botScheduleListSource.emit("workspace-schedule-list-snapshot", data),
+    { workspaceId, schedules: [schedule] },
   );
   if (board) await publish(page, board);
   return page.locator("caffold-bot-board");
 }
 
 async function publish(page, board) {
-  await page.evaluate((data) => window.__botBoardSource.emit("bot-board-snapshot", data), board);
+  await page.evaluate((data) => window.__botBoardSource.emit("workspace-board-snapshot", data), board);
 }
 
 // Whether a name too long for its box is cut at its end, so its first letter
@@ -364,7 +372,9 @@ test(
     await expect(dialog.locator("caffold-copy-value")).toBeVisible();
     await expect(dialog).toBeFocused();
     await expect(dialog.locator("strong")).toHaveText("상태");
-    await expect(dialog.locator("dt").first()).toHaveText("상태");
+    await expect(dialog.locator("dt").first()).toHaveText("담당 봇");
+    await expect(dialog.locator("dd").first()).toHaveText(task.title);
+    await expect(dialog.locator("dt").nth(1)).toHaveText("상태");
     await captureReviewScreenshot(page, info, "schedule");
 
     await dialog.getByRole("button", { name: "이전 버전" }).click();
@@ -449,6 +459,36 @@ test(
   },
 );
 
+test("an empty board suggests a prompt only when opened with a bot", {
+  tag: "@server-steady"
+}, async ({ page }) => {
+  const board = await visit(page, {
+    ...graph,
+    issues: [],
+    edges: [],
+    tasks: [],
+  });
+  const guidance = board.locator(".empty p");
+  const botGuidance = [
+    "봇이 진행할 일과 그 관계를 정리해 보여줍니다.",
+    "“지금까지 우리가 논의한 내용을 보드에 정리해 줘”라고 말해 보세요.",
+  ];
+  await expect(guidance).toHaveText(botGuidance);
+
+  await page.locator("caffold-app-shell").evaluate((shell, workspaceId) => {
+    shell.navigateToRoute({ kind: "bots", workspaceId, board: true });
+  }, workspaceId);
+  await expect(page).toHaveURL(url);
+  await expect(board.getByText("열린 이슈가 없습니다.")).toBeVisible();
+  await expect(guidance).toHaveText([
+    "이 워크스페이스의 봇들이 함께 사용하는 보드입니다.",
+  ]);
+
+  await page.goBack();
+  await expect(page).toHaveURL(url + "?bot=" + botId);
+  await expect(guidance).toHaveText(botGuidance);
+});
+
 test(
   "empty and disconnected boards work without the routing library",
   { tag: "@all-viewports" },
@@ -457,7 +497,9 @@ test(
     page.on("request", (r) => {
       if (r.url().includes("@msagl/core")) requests.push(r.url());
     });
-    const board = await visit(page, { botId, labelSections: [], lists: [], boxes: [], issues: [], edges: [], tasks: [], labels: [] });
+    const board = await visit(page, {
+      workspaceId, labelSections: [], lists: [], boxes: [], issues: [], edges: [], tasks: [], labels: [],
+    });
     await expect(board.getByText("열린 이슈가 없습니다.")).toBeVisible();
     await expect(board.getByRole("button", { name: "미니맵" })).toBeDisabled();
     await expect(board.locator("caffold-board-minimap")).toHaveCount(0);
@@ -889,6 +931,7 @@ test(
     const card = page.locator("caffold-bot-detail caffold-floating-conversation");
     const show = card.getByRole("button", { name: /대화 표시/ });
     await show.click();
+    await emitTaskDetailBootstrap(page, detail);
     const draft = card.locator('textarea[name="prompt"]');
     await draft.fill("배포 전에 필요한 검수를 보드에 정리해 줘.");
     await captureReviewScreenshot(page, info, "chat");
@@ -952,10 +995,10 @@ test(
     const board = await visit(page);
     const next = { ...schedule, issueId: "i4", scheduleId: "next", name: "다음 테스트 ".repeat(8) };
     await page.evaluate(
-      (data) => window.__botScheduleListSource.emit("bot-schedule-list-snapshot", data),
-      { botId, schedules: [{ ...schedule, issueId: "i4" }, next] },
+      (data) => window.__botScheduleListSource.emit("workspace-schedule-list-snapshot", data),
+      { workspaceId, schedules: [{ ...schedule, issueId: "i4" }, next] },
     );
-    await page.route("**/api/bots/*/issues/i4", (r) =>
+    await page.route("**/api/workspaces/*/issues/i4", (r) =>
       r.fulfill({
         json: {
           ...graph,
@@ -1017,9 +1060,9 @@ test(
       },
     };
     await page.evaluate(
-      (data) => window.__botScheduleListSource.emit("bot-schedule-list-snapshot", data),
+      (data) => window.__botScheduleListSource.emit("workspace-schedule-list-snapshot", data),
       {
-        botId,
+        workspaceId,
         schedules: [
           schedule,
           { ...schedule, issueId: "i5", scheduleId: "morning" },
@@ -1030,7 +1073,7 @@ test(
     );
 
     const answer = (n, change, data = graph) =>
-      page.route(`**/api/bots/*/issues/i${n}`, (r) =>
+      page.route(`**/api/workspaces/*/issues/i${n}`, (r) =>
         r.fulfill({
           json: {
             ...data,
@@ -1098,8 +1141,11 @@ test(
     });
     const rows = body.locator("section").filter({ hasText: linkedSchedules }).getByRole("button");
     await expect(rows).toHaveCount(3);
-    for (const summary of await rows.locator("small").allTextContents()) expect(summary).not.toBe("");
-    expect(await rows.nth(1).locator("bdi").evaluate((el) => {
+    for (const summary of await rows.locator("small").allTextContents()) {
+      expect(summary).toContain(task.title);
+      expect(summary.split(" · ").at(-1)).not.toBe("");
+    }
+    expect(await rows.nth(1).locator(":scope > bdi").evaluate((el) => {
       const name = el.getBoundingClientRect(),
         summary = el.querySelector("small").getBoundingClientRect();
       return [summary.top - name.top > summary.height * 1.5, el.scrollWidth <= el.clientWidth];
@@ -1183,7 +1229,7 @@ test(
 
 test("failed deletion leaves the closed issue readable", { tag: "@server-steady" }, async ({ page }) => {
   const board = await visit(page, graph, "?issue=past0");
-  await page.route("**/api/bots/*/issues/past0", (route) =>
+  await page.route("**/api/workspaces/*/issues/past0", (route) =>
     route.request().method() === "DELETE"
       ? route.fulfill({ status: 500, json: { error: { code: "internal_error" } } })
       : route.fallback(),
@@ -1205,12 +1251,12 @@ test("a closed deep link rechecks a concurrent reopen and ignores a late respons
   const confirm = board.getByRole("button", { name: "취소" });
   await expect(confirm).toBeVisible();
 
-  await page.route("**/api/bots/*/issues/past0", (r) =>
+  await page.route("**/api/workspaces/*/issues/past0", (r) =>
     r.fulfill({ json: { ...graph, issues: [{ ...issues[0], issueId: "past0" }], neighbors: [] } }),
   );
   await page.evaluate(
-    (botId) => window.__botBoardSource.emit("bot-board-invalidated", { botId }),
-    botId,
+    (workspaceId) => window.__botBoardSource.emit("workspace-board-invalidated", { workspaceId }),
+    workspaceId,
   );
   await expect(confirm).toBeHidden();
   await expect(board.getByRole("button", { name: "영구 삭제" })).toHaveCount(0);
@@ -1219,7 +1265,7 @@ test("a closed deep link rechecks a concurrent reopen and ignores a late respons
   await page.keyboard.press("Escape");
   const waiting = Promise.withResolvers();
   const response = Promise.withResolvers();
-  await page.route("**/api/bots/*/issues/i4", async (r) => {
+  await page.route("**/api/workspaces/*/issues/i4", async (r) => {
     waiting.resolve();
     await response.promise;
     await r.fulfill({ json: { ...graph, issues: [issues[4]], neighbors: [] } }).catch(() => {});
@@ -1316,7 +1362,7 @@ test("a card waits for its one detail request, opens with the content and return
   const body = board.locator("caffold-content-dialog .body");
   const requested = [];
   const response = Promise.withResolvers();
-  await page.route("**/api/bots/*/issues/i4", async (route) => {
+  await page.route("**/api/workspaces/*/issues/i4", async (route) => {
     requested.push(route.request().url());
     await response.promise;
     await route.fallback();
@@ -1343,7 +1389,7 @@ test("a failed detail opens with Retry, which reads the issue again", {
   const board = await visit(page);
   const body = board.locator("caffold-content-dialog .body");
   await page.route(
-    "**/api/bots/*/issues/i4",
+    "**/api/workspaces/*/issues/i4",
     (route) => route.fulfill({ status: 503, json: { error: { code: "unavailable" } } }),
     { times: 1 },
   );
@@ -1361,7 +1407,7 @@ test("a card whose issue is gone shows the board notice instead of a dialog", {
   tag: "@server-steady"
 }, async ({ page }) => {
   const board = await visit(page);
-  await page.route("**/api/bots/*/issues/i4", (route) =>
+  await page.route("**/api/workspaces/*/issues/i4", (route) =>
     route.fulfill({ status: 404, json: { error: { code: "issue_not_found" } } }),
   );
 
@@ -1377,7 +1423,7 @@ test("leaving the board before a card's detail answers opens nothing on return",
   const header = page.locator("caffold-bot-header");
   const started = Promise.withResolvers();
   const response = Promise.withResolvers();
-  await page.route("**/api/bots/*/issues/i4", async (route) => {
+  await page.route("**/api/workspaces/*/issues/i4", async (route) => {
     started.resolve(route.request());
     await response.promise;
     await route.fallback().catch(() => {});
@@ -1703,7 +1749,7 @@ test("an issue link in Markdown returns to the moved card even at the same URL",
   const board = await visit(page, graph, "?issue=i4");
   const card = board.locator('[data-issue="i4"]');
   await expect(card).toBeVisible();
-  await page.route("**/api/bots/*/issues/i4", (request) => request.fulfill({
+  await page.route("**/api/workspaces/*/issues/i4", (request) => request.fulfill({
     json: { ...graph, issues: [{ ...issues[4], description: `[검수 위치](${url}?issue=i4)` }], neighbors: [] },
   }));
   const distance = () => card.evaluate(el => {
@@ -1734,8 +1780,10 @@ test("a board retry preserves the last graph and ignores the previous channel", 
   await expect(board.locator(".card")).toHaveCount(9);
   await retry.click();
   await page.waitForFunction(() => window.__botBoardSource !== window.__failedBoard && window.__botBoardSource?.readyState === 1);
-  await publish(page, {botId, labelSections: [], lists: [], boxes: [], issues: [], labels: [], tasks: [], edges: []});
-  await page.evaluate(data => window.__failedBoard.emit("bot-board-snapshot", data), graph);
+  await publish(page, {
+    workspaceId, labelSections: [], lists: [], boxes: [], issues: [], labels: [], tasks: [], edges: [],
+  });
+  await page.evaluate(data => window.__failedBoard.emit("workspace-board-snapshot", data), graph);
   await expect(board.getByText("열린 이슈가 없습니다.")).toBeVisible();
   await expect(retry).toBeHidden();
 });
@@ -1850,7 +1898,7 @@ test(
     await input.press("Enter");
     await page.keyboard.press("Escape");
     await expect(input).toBeHidden();
-    const key = `caffold:bot-board:${botId}`;
+    const key = `caffold:bot-board:${workspaceId}`;
     const view = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key);
     const before = await view();
     expect(before.zoom).toBe(1.25);
@@ -1912,7 +1960,7 @@ test("a late scroll from a detached board cannot overwrite the view saved on exi
   const viewport = board.locator(".viewport");
   const card = board.locator('[data-issue="i4"]');
   await expect(card).toBeVisible();
-  const key = `caffold:bot-board:${botId}`;
+  const key = `caffold:bot-board:${workspaceId}`;
   const saved = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key);
   await viewport.evaluate((el) => el.scrollBy(80, 0));
   await expect.poll(saved).toMatchObject({ x: 184, zoom: 1 });
@@ -1939,7 +1987,7 @@ test("a connected board saves a scroll to the top left corner", {
   const board = await visit(page);
   await expect(board.locator('[data-issue="i4"]')).toBeVisible();
   await board.locator(".viewport").evaluate((el) => el.scrollTo(0, 0));
-  const key = `caffold:bot-board:${botId}`;
+  const key = `caffold:bot-board:${workspaceId}`;
   await expect
     .poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key))
     .toEqual({ x: -248, y: -160, zoom: 1 });
@@ -1952,7 +2000,7 @@ test("the minimap remembers a choice through empty states and tab switches witho
   const map = board.locator("caffold-board-minimap");
   const button = board.getByRole("button", { name: "미니맵" });
   await expect(map.locator(".box")).toHaveCount(9);
-  const key = `caffold:bot-board:${botId}`;
+  const key = `caffold:bot-board:${workspaceId}`;
   const saved = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key);
   await button.press("ArrowRight");
   await expect.poll(saved).toMatchObject({ x: 184, zoom: 1 });
@@ -2470,7 +2518,7 @@ test(
   async ({ page }) => {
     const data = { ...graph, boxes, edges: [], issues: [] };
     const board = await visit(page, data);
-    await page.route("**/api/bots/*/issues/past0", (r) =>
+    await page.route("**/api/workspaces/*/issues/past0", (r) =>
       r.fulfill({
         json: {
           ...data,
@@ -2569,7 +2617,7 @@ test(
     await page.keyboard.press("Escape");
     await expect(board.getByRole("dialog")).toBeHidden();
 
-    await page.route("**/api/bots/*/issues/i4", (r) =>
+    await page.route("**/api/workspaces/*/issues/i4", (r) =>
       r.fulfill({
         json: {
           ...data,
@@ -2650,7 +2698,7 @@ test(
         window.__botBoardSource !== window.__failedBoard &&
         window.__botBoardSource?.readyState === 1,
     );
-    await page.evaluate((data) => window.__failedBoard.emit("bot-board-snapshot", data), graph);
+    await page.evaluate((data) => window.__failedBoard.emit("workspace-board-snapshot", data), graph);
     await expect(board.locator(".notice")).toHaveCount(0);
     await publish(page, { ...graph, boxes, issues: [], edges: [] });
     await expect(board.locator("#layers")).toBeVisible();
@@ -2739,7 +2787,7 @@ test(
     const card = board.locator('[data-issue="i3"]');
     const viewport = board.locator(".viewport");
     const saved = () =>
-      page.evaluate((key) => JSON.parse(localStorage.getItem(key)), `caffold:bot-board:${botId}`);
+      page.evaluate((key) => JSON.parse(localStorage.getItem(key)), `caffold:bot-board:${workspaceId}`);
     await expect.poll(async () => (await saved())?.zoom).toBeLessThan(1);
     const initial = await saved();
     // The linked card must already be inside its frame on first presentation.
@@ -3073,7 +3121,7 @@ test("scroll mode moves the issue above a full list and returns to the same row"
   tag: ["@server-steady", "@webkit"]
 }, async ({ page }) => {
   const board = await visit(page, listBoard, "?list=review");
-  await page.route("**/api/bots/*/issues/i8", (route) =>
+  await page.route("**/api/workspaces/*/issues/i8", (route) =>
     route.fulfill({
       json: {
         ...listBoard,
@@ -3121,7 +3169,7 @@ test(
     const rows = board.locator(".list-reader .list-item-button");
     const started = Promise.withResolvers();
     const response = Promise.withResolvers();
-    await page.route("**/api/bots/*/issues/i8", async (route) => {
+    await page.route("**/api/workspaces/*/issues/i8", async (route) => {
       started.resolve(route.request());
       await response.promise;
       await route.fallback().catch(() => {});
@@ -3152,7 +3200,7 @@ test(
   async ({ page }) => {
     const board = await visit(page, listBoard, "?list=review");
     const rows = board.locator(".list-reader .list-item-button");
-    await page.route("**/api/bots/*/issues/i8", (route) =>
+    await page.route("**/api/workspaces/*/issues/i8", (route) =>
       route.fulfill({ status: 404, json: { error: { code: "issue_not_found" } } }),
     );
 
@@ -3331,7 +3379,7 @@ test(
   async ({ page }) => {
     const board = await visit(page, null, "?issue=past0");
     await page.route(
-      "**/api/bots/*/issues/past0",
+      "**/api/workspaces/*/issues/past0",
       (r) => r.fulfill({ status: 503, json: { error: { code: "unavailable" } } }),
       { times: 1 },
     );
@@ -3729,7 +3777,7 @@ test(
   { tag: ["@desktop", "@phone", "@webkit"] },
   async ({ page }) => {
     const board = await visit(page, listBoard, "?list=review");
-    await page.route("**/api/bots/*/issues/i0", (route) =>
+    await page.route("**/api/workspaces/*/issues/i0", (route) =>
       route.fulfill({
         json: {
           ...listBoard,
@@ -3876,9 +3924,9 @@ test(
     const height = await frame.evaluate((el) => el.offsetHeight);
 
     await page.evaluate(
-      (data) => window.__botScheduleListSource.emit("bot-schedule-list-snapshot", data),
+      (data) => window.__botScheduleListSource.emit("workspace-schedule-list-snapshot", data),
       {
-        botId,
+        workspaceId,
         schedules: [
           { ...schedule, issueId: "i4" },
           { ...schedule, issueId: "i4", scheduleId: "next", name: "다음 테스트 ".repeat(18) },
@@ -4394,10 +4442,10 @@ function sectionedBoard(order, options = {}) {
 
 // Details and closed rows read the label order of the latest snapshot.
 async function serveLabels(page, served) {
-  await page.route("**/api/bots/*/closed-issues*", (r) =>
+  await page.route("**/api/workspaces/*/closed-issues*", (r) =>
     r.fulfill({ json: { issues: [closedRow(served.board)], nextCursor: null } }),
   );
-  await page.route("**/api/bots/*/issues/*", (r) => {
+  await page.route("**/api/workspaces/*/issues/*", (r) => {
     const id = new URL(r.request().url()).pathname.split("/").at(-1);
     const issue = served.board.issues.find((i) => i.issueId === id);
     if (!issue) return r.fallback();
@@ -4548,7 +4596,7 @@ test(
       await expect.poll(() => outgoing.evaluate(hitsBorder, [selector, false])).toBe(true);
     }
 
-    const detailRequest = page.waitForRequest("**/api/bots/*/issues/i0");
+    const detailRequest = page.waitForRequest("**/api/workspaces/*/issues/i0");
     await board.locator('[data-issue="i0"]').click();
     await detailRequest;
     await expect(board.getByRole("dialog")).toBeVisible();
@@ -4752,7 +4800,7 @@ test(
         ].map(titleEdge),
       ],
     };
-    await page.route("**/api/bots/*/issues/i4", (r) =>
+    await page.route("**/api/workspaces/*/issues/i4", (r) =>
       r.fulfill({
         json: {
           ...connected,
@@ -4805,7 +4853,7 @@ test(
       edges: [["review", "i4"], ["i4", "merge"]].map(titleEdge),
     };
     const board = await visit(page, data);
-    await page.route("**/api/bots/*/issues/i4", (route) =>
+    await page.route("**/api/workspaces/*/issues/i4", (route) =>
       route.fulfill({
         json: {
           ...data,

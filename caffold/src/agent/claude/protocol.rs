@@ -100,6 +100,8 @@ pub(crate) const BASE_ARGUMENTS: &[&str] = &[
     "--allowedTools",
     "mcp__caffold__list_tasks",
     "--allowedTools",
+    "mcp__caffold__list_workspaces",
+    "--allowedTools",
     "mcp__caffold__list_bots",
     "--allowedTools",
     "mcp__caffold__get_task",

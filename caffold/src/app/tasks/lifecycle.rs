@@ -4,6 +4,7 @@ use std::{
 };
 
 use serde::Serialize;
+use tokio::sync::RwLock;
 use uuid::Uuid;
 
 use crate::{
@@ -21,6 +22,7 @@ use crate::{
 use super::{
     TaskAgent, TaskRecord, TaskRuntime,
     active_list::ActiveTask,
+    bots,
     events::now_ms,
     live::TaskListEvents,
     projection::{
@@ -58,7 +60,13 @@ pub(in crate::app::tasks) struct CreatedTask {
     _request: RequestLease,
 }
 
+pub(super) enum BotWorkspace {
+    New(String),
+    Existing { id: String, source: Option<String> },
+}
+
 pub(super) struct CreatedBot {
+    pub(super) workspace_id: String,
     pub(super) bot_id: String,
     pub(super) task: ManagedTask,
     pub(super) agent: TaskAgent,
@@ -129,7 +137,8 @@ pub(in crate::app::tasks) struct TaskLifecycle {
     list_events: TaskListEvents,
     store: TaskStore,
     worktrees: ManagedWorktrees,
-    pub(super) bot_root: PathBuf,
+    pub(super) workspace_root: PathBuf,
+    pub(super) workspace_changes: Arc<RwLock<()>>,
     terminals: TaskTerminals,
 }
 
@@ -171,7 +180,7 @@ impl TaskLifecycle {
         list_events: TaskListEvents,
         store: TaskStore,
         worktrees: ManagedWorktrees,
-        bot_root: PathBuf,
+        workspace_root: PathBuf,
         terminals: TaskTerminals,
     ) -> Self {
         Self {
@@ -180,7 +189,8 @@ impl TaskLifecycle {
             list_events,
             store,
             worktrees,
-            bot_root,
+            workspace_root,
+            workspace_changes: Default::default(),
             terminals,
         }
     }
@@ -294,9 +304,38 @@ impl TaskLifecycle {
         provider: Option<&str>,
         title_source: String,
         turn_options: TurnOptions,
+        workspace: BotWorkspace,
     ) -> Result<CreatedBot, ApiError> {
         let bot_id = Uuid::now_v7().to_string();
-        let directory = self.new_bot_directory(&bot_id)?;
+        let _creating = self.workspace_changes.read().await;
+
+        let (workspace_id, directory) = match &workspace {
+            BotWorkspace::New(_) => {
+                let id = Uuid::now_v7().to_string();
+                let path = self.new_workspace_directory(&id)?;
+                (id, path)
+            }
+            BotWorkspace::Existing { id, .. } => {
+                let store = self.store.clone();
+                let key = id.clone();
+                if tokio::task::spawn_blocking(move || store.read(|t| t.workspace(&key)))
+                    .await
+                    .map_err(|e| ApiError::Internal(e.to_string()))?
+                    .map_err(bots::workspace_error)?
+                    .is_none()
+                {
+                    return Err(bots::unavailable());
+                }
+
+                let path = self.workspace_directory(id)?;
+                if !path.is_dir() {
+                    return Err(bots::unavailable());
+                }
+                (id.clone(), path)
+            }
+        };
+
+        let new_space = matches!(workspace, BotWorkspace::New(_));
         let cwd = directory.to_string_lossy().into_owned();
 
         let created = async {
@@ -304,6 +343,8 @@ impl TaskLifecycle {
             let task = self
                 .claim_bot(
                     bot_id.clone(),
+                    workspace_id.clone(),
+                    workspace,
                     &agent,
                     CreateTask {
                         cwd,
@@ -313,7 +354,9 @@ impl TaskLifecycle {
                     },
                 )
                 .await?;
+
             Ok(CreatedBot {
+                workspace_id,
                 bot_id,
                 task,
                 agent,
@@ -321,20 +364,24 @@ impl TaskLifecycle {
         }
         .await;
 
-        if created.is_err()
+        if new_space
+            && created.is_err()
             && let Err(error) = std::fs::remove_dir_all(&directory)
         {
             eprintln!(
-                "Failed to clean up new bot folder {}: {error}",
+                "Failed to clean up new workspace folder {}: {error}",
                 directory.display()
             );
         }
+
         created
     }
 
     async fn claim_bot(
         &self,
         bot_id: String,
+        workspace_id: String,
+        workspace: BotWorkspace,
         agent: &TaskAgent,
         request: CreateTask,
     ) -> Result<ManagedTask, ApiError> {
@@ -353,12 +400,31 @@ impl TaskLifecycle {
         let result = tokio::task::spawn_blocking(move || {
             store.transaction(|tables| {
                 tables.insert_managed_task(&row)?;
-                tables.insert_bot(&bot_id, &row.task_id)
+
+                match workspace {
+                    BotWorkspace::New(name) => tables.insert_workspace(&workspace_id, &name)?,
+                    BotWorkspace::Existing { source, .. } => {
+                        let source_moved = match source {
+                            Some(id) => tables
+                                .managed_bot(&id)?
+                                .is_none_or(|bot| bot.workspace_id != workspace_id),
+                            None => false,
+                        };
+                        if source_moved || tables.workspace(&workspace_id)?.is_none() {
+                            return Err(TaskStoreError::BoardInput(
+                                "Workspace changed. Choose again.".into(),
+                            ));
+                        }
+                    }
+                }
+
+                tables.register_bot(&bot_id, &row.task_id, &workspace_id)
             })
         })
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?
         .map_err(|e| ApiError::Internal(e.to_string()));
+
         if let Err(error) = result {
             agent
                 .driver()
@@ -1098,13 +1164,14 @@ mod tests {
                 None,
                 String::new(),
                 TurnOptions::default(),
+                BotWorkspace::New("Workspace".into()),
             )
             .await;
         assert!(matches!(result, Err(ApiError::Internal(_))));
         assert!(store.get_archived(id).unwrap().is_some());
         assert!(store.read(bots::registered).unwrap().is_empty());
         assert_eq!(
-            std::fs::read_dir(&state.lifecycle.bot_root)
+            std::fs::read_dir(&state.lifecycle.workspace_root)
                 .unwrap()
                 .count(),
             0

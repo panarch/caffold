@@ -1157,7 +1157,7 @@ function notificationActivationRoute(value: unknown) {
   }
   const route = parseRoute(url.href);
   if (
-    !(route?.taskId || route?.botId) ||
+    !(route?.taskId || route?.botId || route?.workspaceId) ||
     routeUrl(route) !== url.pathname + url.search
   ) {
     return null;

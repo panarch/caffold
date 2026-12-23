@@ -22,11 +22,11 @@ import {
 } from "#app/pages/(task-workspace)/runtime-state.js";
 import { formatRelativeAgePresentation } from "#app/pages/(task-workspace)/task-format.js";
 import { taskIdOf } from "#app/pages/(task-workspace)/task-identity.js";
+import { unseenCompleteMark } from "#app/pages/(task-workspace)/unseen-complete.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import type { ListedTask } from "#tasks/task-list-model.js";
-import { unseenCompleteMark } from "../unseen-complete.js";
 
-import unseenComplete from "../component-styles/unseen-complete.css.js";
+import unseenComplete from "#app/pages/(task-workspace)/component-styles/unseen-complete.css.js";
 import styles from "./row.css.js";
 
 export const ACTIVE_TASK_ROW_INTENT_EVENT = "caffold:active-task-row-intent";

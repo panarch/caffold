@@ -235,9 +235,9 @@ export function installTaskSseControllerInBrowser() {
       window.__botListSource = virtual;
     } else if (descriptor.channel === "bot-task-list") {
       window.__botTaskListSource = virtual;
-    } else if (descriptor.channel === "bot-board") {
+    } else if (descriptor.channel === "workspace-board") {
       window.__botBoardSource = virtual;
-    } else if (descriptor.channel === "bot-schedule-list") {
+    } else if (descriptor.channel === "workspace-schedule-list") {
       window.__botScheduleListSource = virtual;
     } else if (descriptor.channel === "task-detail") {
       window.__taskDetailSource = virtual;
@@ -298,28 +298,28 @@ export function installTaskSseControllerInBrowser() {
       }
     }
 
-    if (subscriptions.botBoard) {
-      const { botId, generation } = subscriptions.botBoard;
-      desiredKeys.add("bot-board");
-      const virtual = replaceVirtual(physical, "bot-board", {
-        channel: "bot-board",
-        context: botId,
+    if (subscriptions.workspaceBoard) {
+      const { workspaceId, generation } = subscriptions.workspaceBoard;
+      desiredKeys.add("workspace-board");
+      const virtual = replaceVirtual(physical, "workspace-board", {
+        channel: "workspace-board",
+        context: workspaceId,
         generation,
-        url: `/api/bots/${encodeURIComponent(botId)}/board/stream`,
+        url: `/api/workspaces/${encodeURIComponent(workspaceId)}/board/stream`,
       });
       if (physical.autoOpen || physical.readyState === 1) {
         openSoon(virtual);
       }
     }
 
-    if (subscriptions.botScheduleList) {
-      const { botId, generation } = subscriptions.botScheduleList;
-      desiredKeys.add("bot-schedule-list");
-      const virtual = replaceVirtual(physical, "bot-schedule-list", {
-        channel: "bot-schedule-list",
-        context: botId,
+    if (subscriptions.workspaceScheduleList) {
+      const { workspaceId, generation } = subscriptions.workspaceScheduleList;
+      desiredKeys.add("workspace-schedule-list");
+      const virtual = replaceVirtual(physical, "workspace-schedule-list", {
+        channel: "workspace-schedule-list",
+        context: workspaceId,
         generation,
-        url: `/api/bots/${encodeURIComponent(botId)}/schedules/stream`,
+        url: `/api/workspaces/${encodeURIComponent(workspaceId)}/schedules/stream`,
       });
       if (physical.autoOpen || physical.readyState === 1) {
         openSoon(virtual);

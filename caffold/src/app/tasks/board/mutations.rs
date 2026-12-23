@@ -11,7 +11,7 @@ use crate::agent::task_management_tools::board::{
     ReopenIssue,
 };
 use crate::task_store::{
-    BotBox, BotIssue, BotIssueLabel, BotLabel, BotLabelSection, BotList, BotNodeEdge,
+    BoardBox, BoardIssue, BoardIssueLabel, BoardLabel, BoardLabelSection, BoardList, BoardNodeEdge,
     IssuePlacement, ListBounds, TaskStoreError, TaskStoreTables,
 };
 use chrono::Utc;
@@ -22,13 +22,18 @@ use uuid::Uuid;
 
 type Result<T> = std::result::Result<T, TaskStoreError>;
 
-pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> Result<Value> {
+pub(super) fn apply(
+    t: &mut TaskStoreTables<'_>,
+    workspace: &str,
+    actor: &str,
+    call: BoardCall,
+) -> Result<Value> {
     match call {
         BoardCall::Create(batch) => {
             let mut rows = Vec::new();
             let mut links = Vec::new();
-            let labels = t.bot_labels(bot)?;
-            let boxes = t.bot_boxes(bot)?;
+            let labels = t.board_labels(workspace)?;
+            let boxes = t.board_boxes(workspace)?;
 
             for (i, item) in batch.into_iter().enumerate() {
                 let id = new_id();
@@ -36,9 +41,9 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
                 check_task(t, i, &item.task_id)?;
                 links.extend(label_links(&labels, i, &id, item.label_ids)?);
 
-                rows.push(BotIssue {
+                rows.push(BoardIssue {
                     issue_id: id,
-                    bot_id: bot.into(),
+                    workspace_id: workspace.into(),
                     title: item.title,
                     description: item.description,
                     task_id: item.task_id,
@@ -46,15 +51,15 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
                 });
             }
 
-            let rows = arrange(t, bot, rows, &[])?;
+            let rows = arrange(t, workspace, rows, &[])?;
             insert_issues(t, &rows)?;
             t.insert_issue_labels(&links)?;
             Ok(changed(&rows))
         }
-        BoardCall::Update(batch) => update(t, bot, batch),
+        BoardCall::Update(batch) => update(t, workspace, batch),
         BoardCall::CreateLists(batch) => {
-            let boxes = t.bot_boxes(bot)?;
-            let mut last = t.bot_lists(bot)?.last().map(|l| l.position);
+            let boxes = t.board_boxes(workspace)?;
+            let mut last = t.board_lists(workspace)?.last().map(|l| l.position);
             let mut rows = Vec::new();
 
             for (i, item) in batch.into_iter().enumerate() {
@@ -66,10 +71,10 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
                         .ok_or_else(|| invalid(i, "Supply an explicit position."))?,
                 };
                 last = Some(last.map_or(position, |n| n.max(position)));
-                rows.push(BotList {
+                rows.push(BoardList {
                     parent_box_id: edited_box(i, &boxes, None, Some(item.parent_box_id))?,
                     list_id: new_id(),
-                    bot_id: bot.into(),
+                    workspace_id: workspace.into(),
                     name: item.name,
                     color: item.color,
                     bounds: list_bounds(i, item.row, item.column, item.row_span)?,
@@ -78,13 +83,13 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
                 });
             }
 
-            arrange(t, bot, Vec::new(), &rows)?;
+            arrange(t, workspace, Vec::new(), &rows)?;
             insert_lists(t, &rows)?;
             Ok(json!({"lists":list_summaries(&rows)}))
         }
         BoardCall::DeleteLists(ids) => {
-            let lists = t.bot_lists(bot)?;
-            let open = t.open_issues(bot)?;
+            let lists = t.board_lists(workspace)?;
+            let open = t.open_issues(workspace)?;
 
             for (i, id) in ids.iter().enumerate() {
                 if !lists.iter().any(|l| l.list_id == *id) {
@@ -111,7 +116,7 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
             let now = Utc::now().timestamp_millis();
             let mut rows = Vec::new();
 
-            let issues = owned_issues(t, bot, &ids)?;
+            let issues = owned_issues(t, workspace, &ids)?;
             for (i, row) in issues.into_iter().enumerate() {
                 if row.placement.closed_at().is_some() {
                     return Err(invalid(i, "Already closed."));
@@ -120,12 +125,12 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
                 rows.push(map_placement(row, |_| Ok(Destination::Closed { at: now }))?);
             }
 
-            let rows = arrange(t, bot, rows, &[])?;
+            let rows = arrange(t, workspace, rows, &[])?;
             save(t, &rows)
         }
-        BoardCall::Reopen(batch) => reopen(t, bot, batch),
+        BoardCall::Reopen(batch) => reopen(t, workspace, batch),
         BoardCall::CreateLabels(batch) => {
-            let (sections, labels) = ordered_labels(t, bot)?;
+            let (sections, labels) = ordered_labels(t, workspace)?;
             let mut last = last_positions(&labels);
             let mut rows = Vec::new();
 
@@ -137,9 +142,9 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
                 let end = last.entry(item.section_id.clone()).or_default();
                 let position = label_position(end, item.position)
                     .ok_or_else(|| invalid(i, "Supply an explicit position."))?;
-                rows.push(BotLabel {
+                rows.push(BoardLabel {
                     label_id: new_id(),
-                    bot_id: bot.into(),
+                    workspace_id: workspace.into(),
                     name: item.name,
                     color: item.color,
                     position,
@@ -151,7 +156,7 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
             Ok(json!({"labels":rows}))
         }
         BoardCall::DeleteLabels(ids) => {
-            let labels = t.bot_labels(bot)?;
+            let labels = t.board_labels(workspace)?;
             for (i, id) in ids.iter().enumerate() {
                 label(&labels, i, id)?;
             }
@@ -163,7 +168,7 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
             Ok(json!({"deleted":ids}))
         }
         BoardCall::CreateLabelSections(batch) => {
-            let sections = t.bot_label_sections(bot)?;
+            let sections = t.board_label_sections(workspace)?;
             let mut names = sections
                 .iter()
                 .map(|s| s.name.clone())
@@ -178,9 +183,9 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
 
                 let position = label_position(&mut last, item.position)
                     .ok_or_else(|| invalid(i, "Supply an explicit position."))?;
-                rows.push(BotLabelSection {
+                rows.push(BoardLabelSection {
                     section_id: new_id(),
-                    bot_id: bot.into(),
+                    workspace_id: workspace.into(),
                     name: item.name,
                     position,
                 });
@@ -190,7 +195,7 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
             Ok(json!({"labelSections":rows}))
         }
         BoardCall::DeleteLabelSections(ids) => {
-            let (sections, labels) = ordered_labels(t, bot)?;
+            let (sections, labels) = ordered_labels(t, workspace)?;
             let mut deleted = HashMap::new();
             for (i, id) in ids.iter().enumerate() {
                 owned_section(&sections, i, id)?;
@@ -225,7 +230,7 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
             Ok(json!({"deleted":ids}))
         }
         BoardCall::CreateBoxes(batch) => {
-            let boxes = t.bot_boxes(bot)?;
+            let boxes = t.board_boxes(workspace)?;
             let mut last = boxes.last().map(|b| b.position);
             let mut rows = Vec::new();
 
@@ -238,10 +243,10 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
                         .ok_or_else(|| invalid(i, "Supply an explicit position."))?,
                 };
                 last = Some(last.map_or(position, |p| p.max(position)));
-                rows.push(BotBox {
+                rows.push(BoardBox {
                     parent_box_id: edited_box(i, &boxes, None, Some(item.parent_box_id))?,
                     box_id: new_id(),
-                    bot_id: bot.into(),
+                    workspace_id: workspace.into(),
                     name: item.name,
                     color: item.color,
                     position,
@@ -252,7 +257,7 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
             Ok(json!({"boxes":box_summaries(&rows)}))
         }
         BoardCall::DeleteBoxes(ids) => {
-            let boxes = t.bot_boxes(bot)?;
+            let boxes = t.board_boxes(workspace)?;
             let mut removed = HashMap::new();
             for (i, id) in ids.iter().enumerate() {
                 let row = owned_box(&boxes, i, id)?;
@@ -261,25 +266,28 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
 
             t.remove_node_edges(&ids)?;
             t.remove_nodes(&ids)?;
+
             for id in &ids {
                 let mut parent = removed[id.as_str()];
                 while let Some(next) = parent.and_then(|p| removed.get(p)) {
                     parent = *next;
                 }
-                t.move_box_children(bot, id, parent)?;
+
+                t.move_box_children(workspace, id, parent)?;
                 t.delete_box(id)?;
             }
+
             Ok(json!({"deleted":ids}))
         }
         BoardCall::Link(links) => {
             for (i, link) in links.iter().enumerate() {
                 if t.schedule(&link.schedule_id)?
-                    .is_none_or(|s| s.bot_id != bot || s.next_run_at.is_none())
+                    .is_none_or(|s| s.bot_id != actor || s.next_run_at.is_none())
                 {
                     return Err(invalid(i, "No remaining schedule with that ID."));
                 }
                 if let Some(id) = &link.issue_id {
-                    owned(t, bot, id, i)?;
+                    owned(t, workspace, id, i)?;
                 }
             }
 
@@ -292,10 +300,10 @@ pub(super) fn apply(t: &mut TaskStoreTables<'_>, bot: &str, call: BoardCall) -> 
     }
 }
 
-fn update(t: &mut TaskStoreTables<'_>, bot: &str, batch: BoardUpdate) -> Result<Value> {
-    let (sections, labels) = ordered_labels(t, bot)?;
-    let boxes = t.bot_boxes(bot)?;
-    let lists = t.bot_lists(bot)?;
+fn update(t: &mut TaskStoreTables<'_>, workspace: &str, batch: BoardUpdate) -> Result<Value> {
+    let (sections, labels) = ordered_labels(t, workspace)?;
+    let boxes = t.board_boxes(workspace)?;
+    let lists = t.board_lists(workspace)?;
 
     let edited_labels =
         edit_labels(&labels, &sections, batch.labels).map_err(in_batch("labels"))?;
@@ -362,7 +370,7 @@ fn update(t: &mut TaskStoreTables<'_>, bot: &str, batch: BoardUpdate) -> Result<
         .iter()
         .map(|item| item.issue_id.clone())
         .collect::<Vec<_>>();
-    let issues = owned_issues(t, bot, &ids).map_err(in_batch("issues"))?;
+    let issues = owned_issues(t, workspace, &ids).map_err(in_batch("issues"))?;
     for (i, (item, row)) in batch.issues.into_iter().zip(issues).enumerate() {
         let mut row = map_placement(row, |current| {
             edit_placement(i, current, item.placement, &boxes)
@@ -385,9 +393,9 @@ fn update(t: &mut TaskStoreTables<'_>, bot: &str, batch: BoardUpdate) -> Result<
         rows.push(row);
     }
 
-    let open = t.open_issues(bot)?;
+    let open = t.open_issues(workspace)?;
     let resolved = placement::resolve(&open, rows, &lists, &edited_lists)?;
-    let edges = connections(t, bot, batch.set_edges, batch.remove_edges)?;
+    let edges = connections(t, workspace, batch.set_edges, batch.remove_edges)?;
     if !edited_boxes.is_empty()
         || !edited_lists.is_empty()
         || !resolved.issues.is_empty()
@@ -454,10 +462,10 @@ fn update(t: &mut TaskStoreTables<'_>, bot: &str, batch: BoardUpdate) -> Result<
 }
 
 fn edit_labels(
-    labels: &[BotLabel],
-    sections: &[BotLabelSection],
+    labels: &[BoardLabel],
+    sections: &[BoardLabelSection],
     edits: Vec<EditLabel>,
-) -> Result<Vec<BotLabel>> {
+) -> Result<Vec<BoardLabel>> {
     if edits.is_empty() {
         return Ok(Vec::new());
     }
@@ -493,9 +501,9 @@ fn edit_labels(
 }
 
 fn edit_label_sections(
-    sections: &[BotLabelSection],
+    sections: &[BoardLabelSection],
     edits: Vec<EditLabelSection>,
-) -> Result<Vec<BotLabelSection>> {
+) -> Result<Vec<BoardLabelSection>> {
     if edits.is_empty() {
         return Ok(Vec::new());
     }
@@ -538,15 +546,15 @@ fn in_batch(name: &'static str) -> impl FnOnce(TaskStoreError) -> TaskStoreError
     }
 }
 
-fn reopen(t: &mut TaskStoreTables<'_>, bot: &str, batch: Vec<ReopenIssue>) -> Result<Value> {
+fn reopen(t: &mut TaskStoreTables<'_>, workspace: &str, batch: Vec<ReopenIssue>) -> Result<Value> {
     let mut rows = Vec::new();
-    let boxes = t.bot_boxes(bot)?;
+    let boxes = t.board_boxes(workspace)?;
 
     let ids = batch
         .iter()
         .map(|item| item.issue_id.clone())
         .collect::<Vec<_>>();
-    let issues = owned_issues(t, bot, &ids)?;
+    let issues = owned_issues(t, workspace, &ids)?;
     for (i, (item, row)) in batch.into_iter().zip(issues).enumerate() {
         if row.placement.closed_at().is_none() {
             return Err(invalid(i, "Already open."));
@@ -557,8 +565,8 @@ fn reopen(t: &mut TaskStoreTables<'_>, bot: &str, batch: Vec<ReopenIssue>) -> Re
         })?);
     }
 
-    let lists = t.bot_lists(bot)?;
-    let resolved = placement::resolve(&t.open_issues(bot)?, rows, &lists, &[])?;
+    let lists = t.board_lists(workspace)?;
+    let resolved = placement::resolve(&t.open_issues(workspace)?, rows, &lists, &[])?;
     check_membership(t, &boxes, &lists, &resolved.issues, &EdgeChanges::default())?;
     let rows = apply_shifts(t, resolved)?;
     save(t, &rows)
@@ -568,7 +576,7 @@ fn destination(
     i: usize,
     target: IssueTarget,
     previous_box: Option<String>,
-    boxes: &[BotBox],
+    boxes: &[BoardBox],
 ) -> Result<Destination> {
     match target {
         IssueTarget::Card {
@@ -594,7 +602,7 @@ fn edit_placement(
     i: usize,
     current: IssuePlacement,
     edit: PlacementEdit,
-    boxes: &[BotBox],
+    boxes: &[BoardBox],
 ) -> Result<Destination> {
     match (current, edit) {
         (IssuePlacement::Closed { at }, PlacementEdit::Current { box_id: None }) => {
@@ -644,7 +652,7 @@ fn edit_placement(
 
 fn edited_box(
     i: usize,
-    boxes: &[BotBox],
+    boxes: &[BoardBox],
     previous: Option<String>,
     edit: Option<Option<String>>,
 ) -> Result<Option<String>> {
@@ -663,15 +671,20 @@ fn list_bounds(i: usize, row: i32, column: i32, span: i64) -> Result<ListBounds>
 
 fn arrange(
     t: &mut TaskStoreTables<'_>,
-    bot: &str,
+    workspace: &str,
     rows: Vec<PendingIssue>,
-    lists: &[BotList],
-) -> Result<Vec<BotIssue>> {
-    let resolved = placement::resolve(&t.open_issues(bot)?, rows, &t.bot_lists(bot)?, lists)?;
+    lists: &[BoardList],
+) -> Result<Vec<BoardIssue>> {
+    let resolved = placement::resolve(
+        &t.open_issues(workspace)?,
+        rows,
+        &t.board_lists(workspace)?,
+        lists,
+    )?;
     apply_shifts(t, resolved)
 }
 
-fn apply_shifts(t: &mut TaskStoreTables<'_>, resolved: Resolved) -> Result<Vec<BotIssue>> {
+fn apply_shifts(t: &mut TaskStoreTables<'_>, resolved: Resolved) -> Result<Vec<BoardIssue>> {
     for shift in resolved.shifted {
         t.set_issue_position(&shift.issue_id, &shift.list_id, shift.position)?;
     }
@@ -680,13 +693,13 @@ fn apply_shifts(t: &mut TaskStoreTables<'_>, resolved: Resolved) -> Result<Vec<B
 
 #[derive(Default)]
 struct EdgeChanges {
-    set: Vec<BotNodeEdge>,
-    remove: Vec<BotNodeEdge>,
+    set: Vec<BoardNodeEdge>,
+    remove: Vec<BoardNodeEdge>,
 }
 
 fn connections(
     t: &mut TaskStoreTables<'_>,
-    bot: &str,
+    workspace: &str,
     set: Vec<Edge>,
     remove: Vec<Edge>,
 ) -> Result<EdgeChanges> {
@@ -695,7 +708,7 @@ fn connections(
         return Ok(changes);
     }
 
-    let known = t.node_ids(bot)?.into_iter().collect::<HashSet<_>>();
+    let known = t.node_ids(workspace)?.into_iter().collect::<HashSet<_>>();
     let sources = set
         .iter()
         .chain(&remove)
@@ -710,7 +723,8 @@ fn connections(
         if !known.contains(&edge.source_node_id) || !known.contains(&edge.target_node_id) {
             return Err(invalid(i, "Unknown issue, list or box on this board."));
         }
-        Ok(BotNodeEdge {
+
+        Ok(BoardNodeEdge {
             source_node_id: edge.source_node_id,
             target_node_id: edge.target_node_id,
         })
@@ -744,9 +758,9 @@ fn connections(
 // relationship without introducing a temporary cycle.
 fn check_membership<'a>(
     t: &mut TaskStoreTables<'_>,
-    boxes: impl IntoIterator<Item = &'a BotBox>,
-    lists: impl IntoIterator<Item = &'a BotList>,
-    issues: impl IntoIterator<Item = &'a BotIssue>,
+    boxes: impl IntoIterator<Item = &'a BoardBox>,
+    lists: impl IntoIterator<Item = &'a BoardList>,
+    issues: impl IntoIterator<Item = &'a BoardIssue>,
     edges: &EdgeChanges,
 ) -> Result<()> {
     let mut parents = boxes
@@ -836,15 +850,15 @@ fn check_task(t: &mut TaskStoreTables<'_>, i: usize, task: &Option<String>) -> R
 }
 
 fn label_links(
-    labels: &[BotLabel],
+    labels: &[BoardLabel],
     i: usize,
     issue: &str,
     ids: Vec<String>,
-) -> Result<Vec<BotIssueLabel>> {
+) -> Result<Vec<BoardIssueLabel>> {
     ids.into_iter()
         .map(|id| {
             label(labels, i, &id)?;
-            Ok(BotIssueLabel {
+            Ok(BoardIssueLabel {
                 issue_id: issue.into(),
                 label_id: id,
             })
@@ -852,7 +866,7 @@ fn label_links(
         .collect()
 }
 
-fn owned_box<'a>(boxes: &'a [BotBox], i: usize, id: &str) -> Result<&'a BotBox> {
+fn owned_box<'a>(boxes: &'a [BoardBox], i: usize, id: &str) -> Result<&'a BoardBox> {
     boxes
         .iter()
         .find(|b| b.box_id == id)
@@ -860,10 +874,10 @@ fn owned_box<'a>(boxes: &'a [BotBox], i: usize, id: &str) -> Result<&'a BotBox> 
 }
 
 fn owned_section<'a>(
-    sections: &'a [BotLabelSection],
+    sections: &'a [BoardLabelSection],
     i: usize,
     id: &str,
-) -> Result<&'a BotLabelSection> {
+) -> Result<&'a BoardLabelSection> {
     sections
         .iter()
         .find(|s| s.section_id == id)
@@ -874,7 +888,7 @@ const DUPLICATE_SECTION: &str = "Another label section already has this name.";
 
 /// The highest position in each label list, keyed by section with `None` for
 /// uncategorized labels.
-fn last_positions(labels: &[BotLabel]) -> HashMap<Option<String>, Option<i64>> {
+fn last_positions(labels: &[BoardLabel]) -> HashMap<Option<String>, Option<i64>> {
     // ordered_labels supplies each group in ascending position order.
     let mut last = HashMap::new();
     for label in labels {
@@ -897,14 +911,14 @@ fn label_position(last: &mut Option<i64>, position: Option<i64>) -> Option<i64> 
     Some(position)
 }
 
-fn label<'a>(labels: &'a [BotLabel], i: usize, id: &str) -> Result<&'a BotLabel> {
+fn label<'a>(labels: &'a [BoardLabel], i: usize, id: &str) -> Result<&'a BoardLabel> {
     labels
         .iter()
         .find(|l| l.label_id == id)
         .ok_or_else(|| invalid(i, "Unknown label."))
 }
 
-fn save(t: &mut TaskStoreTables<'_>, rows: &[BotIssue]) -> Result<Value> {
+fn save(t: &mut TaskStoreTables<'_>, rows: &[BoardIssue]) -> Result<Value> {
     for row in rows {
         t.set_node_box(&row.issue_id, row.placement.box_id())?;
         t.update_issue(row)?;
@@ -912,7 +926,7 @@ fn save(t: &mut TaskStoreTables<'_>, rows: &[BotIssue]) -> Result<Value> {
     Ok(changed(rows))
 }
 
-fn changed(rows: &[BotIssue]) -> Value {
+fn changed(rows: &[BoardIssue]) -> Value {
     json!({"issues":rows.iter().map(|r|json!({"issueId":r.issue_id,"path":path(r)})).collect::<Vec<_>>()})
 }
 

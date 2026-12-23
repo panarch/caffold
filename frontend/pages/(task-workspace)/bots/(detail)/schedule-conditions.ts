@@ -14,6 +14,11 @@ const days: ScheduleWeekday[] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 
 export type Condition = [string, string];
 
+// Shared schedule views identify the Bot responsible for the schedule.
+export function scheduleOwner(name?: string): Condition[] {
+  return name ? [[message(copy.owner), name]] : [];
+}
+
 // Values come from the server's interpretation of the original rule, never
 // from guessing the interval between the current time and the next run.
 export function conditions(

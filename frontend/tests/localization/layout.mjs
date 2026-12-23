@@ -210,6 +210,48 @@ test("Japanese and Chinese text wrap at normal break points without stranding pu
   }
 });
 
+test("the open Bot list menu keeps all three choices in the phone viewport when the language changes", async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
+  await installExternalModuleDefaults(page);
+  await page.route("http://caffold.test/**", serveComponent);
+  await page.goto("http://caffold.test/");
+
+  const languages = await page.evaluate(async () => {
+    const { displayLanguages } = await import("/assets/localization.js");
+    await import("/assets/pages/(task-workspace)/bots/components/navigator.js");
+    const container = document.createElement("div");
+    document.body.append(container);
+    const workspace = container.attachShadow({ mode: "open" });
+    workspace.adoptedStyleSheets = [(await import("/assets/pages/(task-workspace)/layout.css.js")).default];
+    workspace.append(document.createElement("caffold-bot-navigator"));
+    return Object.keys(displayLanguages);
+  });
+  const nav = page.locator("caffold-bot-navigator");
+  await nav.locator("header .tool").click();
+
+  for (const language of languages) {
+    const bounds = await nav.evaluate(async (element, language) => {
+      const { applyDisplayLocale } = await import("/assets/localization.js");
+      applyDisplayLocale(language);
+      await new Promise(requestAnimationFrame);
+      await document.fonts.ready;
+
+      const menu = element.shadowRoot.querySelector(":popover-open");
+      const { left, right } = menu.getBoundingClientRect();
+      const choices = Array.from(menu.querySelectorAll("button"), (button) => ({
+        label: button.innerText,
+        fits: button.scrollWidth <= button.clientWidth && button.scrollHeight <= button.clientHeight,
+      }));
+      return { left, right, choices };
+    }, language);
+    assert.equal(bounds.choices.length, 3);
+    assert.ok(bounds.left >= 0 && bounds.right <= page.viewportSize().width &&
+      bounds.choices.every((choice) => choice.fits), JSON.stringify({ language, bounds }));
+  }
+});
+
 test("source and Diff line numbers keep every digit on one line", async (t) => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
@@ -296,6 +338,12 @@ async function serveComponent(route) {
     const importMap = index.match(/<script type="importmap">[\s\S]*?<\/script>/)[0];
     return route.fulfill({ contentType: "text/html", body:
       `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/assets/styles.css">${importMap}<body></body></html>` });
+  }
+  if (path === "icons/default/caffold.png") {
+    return route.fulfill({
+      contentType: "image/png",
+      body: await readFile(new URL("assets/icons/caffold.png", frontend)),
+    });
   }
   const asset = path.slice("assets/".length);
   if (asset.endsWith(".css.js")) {

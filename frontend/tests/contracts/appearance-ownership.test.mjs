@@ -389,10 +389,10 @@ test("structural shadows separate fixed regions from floating elevation", () => 
 
 test("unseen completion attention blinks the marker without hiding it", () => {
   const mark = readFrontend(
-    "pages/(task-workspace)/tasks/components/active-task-list/components/section/component-styles/unseen-complete.css",
+    "pages/(task-workspace)/component-styles/unseen-complete.css",
   );
   const markView = readFrontend(
-    "pages/(task-workspace)/tasks/components/active-task-list/components/section/unseen-complete.ts",
+    "pages/(task-workspace)/unseen-complete.ts",
   );
 
   cssBlockMatching(mark, ":scope::before", [

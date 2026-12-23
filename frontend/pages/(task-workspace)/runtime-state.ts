@@ -28,7 +28,7 @@ export type PromptSubmissionState =
 
 // Any Task shape that carries the agent's status: a Task, or a Task as the
 // Active list shows it.
-type StatusOf =
+export type StatusOf =
   | { threadStatus?: TaskThreadStatus | null; backgroundWork?: boolean }
   | null
   | undefined;

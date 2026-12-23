@@ -12,20 +12,21 @@ use thiserror::Error;
 
 use crate::agent::NORMAL_SPEED;
 
-mod bot_box;
-mod bot_issue;
-mod bot_issue_label;
-mod bot_label;
-mod bot_label_section;
-mod bot_list;
-mod bot_node;
-mod bot_node_edge;
+mod board_box;
+mod board_issue;
+mod board_issue_label;
+mod board_label;
+mod board_label_section;
+mod board_list;
+mod board_node;
+mod board_node_edge;
 mod bot_schedule;
 mod bot_schedule_run;
 mod bot_task_subscription;
 mod managed_bot;
 mod managed_section;
 mod managed_task;
+mod managed_workspace;
 mod managed_worktree;
 mod migration;
 mod note;
@@ -35,21 +36,22 @@ mod push_installation;
 mod push_vapid_key;
 mod schema_migration;
 
-pub(crate) use bot_box::BotBox;
+pub(crate) use board_box::BoardBox;
 #[cfg(test)]
-pub(crate) use bot_issue::take_issue_updates;
-pub(crate) use bot_issue::{BotIssue, IssuePlacement};
-pub(crate) use bot_issue_label::BotIssueLabel;
-pub(crate) use bot_label::BotLabel;
-pub(crate) use bot_label_section::BotLabelSection;
-pub(crate) use bot_list::{BotList, ListBounds};
-pub(crate) use bot_node::BotNode;
-pub(crate) use bot_node_edge::BotNodeEdge;
+pub(crate) use board_issue::take_issue_updates;
+pub(crate) use board_issue::{BoardIssue, IssuePlacement};
+pub(crate) use board_issue_label::BoardIssueLabel;
+pub(crate) use board_label::BoardLabel;
+pub(crate) use board_label_section::BoardLabelSection;
+pub(crate) use board_list::{BoardList, ListBounds};
+pub(crate) use board_node::BoardNode;
+pub(crate) use board_node_edge::BoardNodeEdge;
 pub(crate) use bot_schedule::BotSchedule;
 pub(crate) use bot_schedule_run::BotScheduleRun;
 pub(crate) use managed_bot::ManagedBot;
 pub(crate) use managed_section::{ManagedSection, SectionComposerSettings};
 pub(crate) use managed_task::{ManagedTask, RecentPrompt, RunBy, TaskProvider};
+pub(crate) use managed_workspace::ManagedWorkspace;
 pub(crate) use managed_worktree::{CheckoutAnchor, ManagedWorktree, ManagedWorktreeState};
 pub(crate) use migration::migrate_to_latest as migrate_task_store;
 pub(crate) use note::{Note, NoteContentUpdate, NoteSummary, NoteVersionOrigin};
@@ -192,11 +194,81 @@ impl TaskStoreTables<'_> {
         Ok(self.bot_for_task(task_id)?.is_some())
     }
 
-    pub(crate) fn insert_bot(&mut self, bot_id: &str, task_id: &str) -> Result<()> {
+    pub(crate) fn workspaces(&mut self) -> Result<Vec<ManagedWorkspace>> {
         match self {
-            Self::Memory(glue) => managed_bot::insert_at_top(glue, bot_id, task_id),
-            Self::Redb(glue) => managed_bot::insert_at_top(glue, bot_id, task_id),
+            Self::Memory(glue) => managed_workspace::list(glue),
+            Self::Redb(glue) => managed_workspace::list(glue),
         }
+    }
+
+    pub(crate) fn workspace(&mut self, id: &str) -> Result<Option<ManagedWorkspace>> {
+        match self {
+            Self::Memory(glue) => managed_workspace::by_id(glue, id),
+            Self::Redb(glue) => managed_workspace::by_id(glue, id),
+        }
+    }
+
+    pub(crate) fn insert_workspace(&mut self, id: &str, name: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => managed_workspace::insert(glue, id, name),
+            Self::Redb(glue) => managed_workspace::insert(glue, id, name),
+        }
+    }
+
+    pub(crate) fn rename_workspace(&mut self, id: &str, name: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => managed_workspace::rename(glue, id, name),
+            Self::Redb(glue) => managed_workspace::rename(glue, id, name),
+        }
+    }
+
+    pub(crate) fn move_workspace_before(&mut self, id: &str, before: Option<&str>) -> Result<()> {
+        match self {
+            Self::Memory(glue) => managed_workspace::move_before(glue, id, before),
+            Self::Redb(glue) => managed_workspace::move_before(glue, id, before),
+        }
+    }
+
+    pub(crate) fn delete_workspace(&mut self, id: &str) -> Result<bool> {
+        match self {
+            Self::Memory(glue) => managed_workspace::delete(glue, id),
+            Self::Redb(glue) => managed_workspace::delete(glue, id),
+        }
+    }
+
+    pub(crate) fn register_bot(
+        &mut self,
+        bot_id: &str,
+        task_id: &str,
+        workspace: &str,
+    ) -> Result<()> {
+        if self.workspace(workspace)?.is_none() {
+            return Err(TaskStoreError::BoardInput("Unknown workspace.".into()));
+        }
+
+        match self {
+            Self::Memory(glue) => managed_bot::insert_at_top(glue, bot_id, task_id, workspace),
+            Self::Redb(glue) => managed_bot::insert_at_top(glue, bot_id, task_id, workspace),
+        }
+    }
+
+    pub(crate) fn change_workspace(&mut self, id: &str, workspace: &str) -> Result<()> {
+        if self.workspace(workspace)?.is_none() || self.managed_bot(id)?.is_none() {
+            return Err(TaskStoreError::BoardInput(
+                "Unknown bot or workspace.".into(),
+            ));
+        }
+
+        match self {
+            Self::Memory(glue) => managed_bot::change_workspace(glue, id, workspace),
+            Self::Redb(glue) => managed_bot::change_workspace(glue, id, workspace),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn insert_bot(&mut self, id: &str, task: &str) -> Result<()> {
+        self.insert_workspace(id, id)?;
+        self.register_bot(id, task, id)
     }
 
     pub(crate) fn move_bot_before(&mut self, id: &str, before: Option<&str>) -> Result<()> {
@@ -215,337 +287,358 @@ impl TaskStoreTables<'_> {
 
     pub(crate) fn remove_nodes(&mut self, ids: &[String]) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_node::remove(glue, ids),
-            Self::Redb(glue) => bot_node::remove(glue, ids),
+            Self::Memory(glue) => board_node::remove(glue, ids),
+            Self::Redb(glue) => board_node::remove(glue, ids),
         }
     }
 
-    pub(crate) fn node_ids(&mut self, bot: &str) -> Result<Vec<String>> {
+    pub(crate) fn node_ids(&mut self, workspace: &str) -> Result<Vec<String>> {
         match self {
-            Self::Memory(glue) => bot_node::ids(glue, bot),
-            Self::Redb(glue) => bot_node::ids(glue, bot),
+            Self::Memory(glue) => board_node::ids(glue, workspace),
+            Self::Redb(glue) => board_node::ids(glue, workspace),
         }
     }
 
-    pub(crate) fn insert_nodes(&mut self, rows: &[BotNode<'_>]) -> Result<()> {
+    pub(crate) fn insert_nodes(&mut self, rows: &[BoardNode<'_>]) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_node::insert(glue, rows),
-            Self::Redb(glue) => bot_node::insert(glue, rows),
+            Self::Memory(glue) => board_node::insert(glue, rows),
+            Self::Redb(glue) => board_node::insert(glue, rows),
         }
     }
 
-    pub(crate) fn insert_issues(&mut self, rows: &[BotIssue]) -> Result<()> {
+    pub(crate) fn insert_issues(&mut self, rows: &[BoardIssue]) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_issue::insert(glue, rows),
-            Self::Redb(glue) => bot_issue::insert(glue, rows),
+            Self::Memory(glue) => board_issue::insert(glue, rows),
+            Self::Redb(glue) => board_issue::insert(glue, rows),
         }
     }
 
-    pub(crate) fn remove_bot_issues(&mut self, ids: &[String]) -> Result<()> {
+    pub(crate) fn remove_board_issues(&mut self, ids: &[String]) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_issue::remove_bot(glue, ids),
-            Self::Redb(glue) => bot_issue::remove_bot(glue, ids),
+            Self::Memory(glue) => board_issue::remove_workspace(glue, ids),
+            Self::Redb(glue) => board_issue::remove_workspace(glue, ids),
         }
     }
 
     pub(crate) fn delete_issue(&mut self, id: &str) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_issue::delete(glue, id),
-            Self::Redb(glue) => bot_issue::delete(glue, id),
+            Self::Memory(glue) => board_issue::delete(glue, id),
+            Self::Redb(glue) => board_issue::delete(glue, id),
         }
     }
 
-    pub(crate) fn update_issue(&mut self, row: &BotIssue) -> Result<()> {
+    pub(crate) fn update_issue(&mut self, row: &BoardIssue) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_issue::update(glue, row),
-            Self::Redb(glue) => bot_issue::update(glue, row),
+            Self::Memory(glue) => board_issue::update(glue, row),
+            Self::Redb(glue) => board_issue::update(glue, row),
         }
     }
 
-    pub(crate) fn issue(&mut self, id: &str) -> Result<Option<BotIssue>> {
+    pub(crate) fn issue(&mut self, id: &str) -> Result<Option<BoardIssue>> {
         match self {
-            Self::Memory(glue) => bot_issue::get(glue, id),
-            Self::Redb(glue) => bot_issue::get(glue, id),
+            Self::Memory(glue) => board_issue::get(glue, id),
+            Self::Redb(glue) => board_issue::get(glue, id),
         }
     }
 
-    pub(crate) fn issues_by_ids(&mut self, bot: &str, ids: &[String]) -> Result<Vec<BotIssue>> {
+    pub(crate) fn issues_by_ids(
+        &mut self,
+        workspace: &str,
+        ids: &[String],
+    ) -> Result<Vec<BoardIssue>> {
         match self {
-            Self::Memory(glue) => bot_issue::by_ids(glue, bot, ids),
-            Self::Redb(glue) => bot_issue::by_ids(glue, bot, ids),
+            Self::Memory(glue) => board_issue::by_ids(glue, workspace, ids),
+            Self::Redb(glue) => board_issue::by_ids(glue, workspace, ids),
         }
     }
 
-    pub(crate) fn open_issues(&mut self, bot: &str) -> Result<Vec<BotIssue>> {
+    pub(crate) fn open_issues(&mut self, workspace: &str) -> Result<Vec<BoardIssue>> {
         match self {
-            Self::Memory(glue) => bot_issue::open(glue, bot),
-            Self::Redb(glue) => bot_issue::open(glue, bot),
+            Self::Memory(glue) => board_issue::open(glue, workspace),
+            Self::Redb(glue) => board_issue::open(glue, workspace),
         }
     }
 
-    pub(crate) fn open_issues_for_task(&mut self, task: &str) -> Result<Vec<BotIssue>> {
+    pub(crate) fn open_issues_for_task(&mut self, task: &str) -> Result<Vec<BoardIssue>> {
         match self {
-            Self::Memory(glue) => bot_issue::open_for_task(glue, task),
-            Self::Redb(glue) => bot_issue::open_for_task(glue, task),
+            Self::Memory(glue) => board_issue::open_for_task(glue, task),
+            Self::Redb(glue) => board_issue::open_for_task(glue, task),
         }
     }
 
     pub(crate) fn issue_list_positions(
         &mut self,
-        bot: &str,
+        workspace: &str,
         lists: &HashSet<&str>,
     ) -> Result<Vec<(String, i64)>> {
         match self {
-            Self::Memory(glue) => bot_issue::list_positions(glue, bot, lists),
-            Self::Redb(glue) => bot_issue::list_positions(glue, bot, lists),
+            Self::Memory(glue) => board_issue::list_positions(glue, workspace, lists),
+            Self::Redb(glue) => board_issue::list_positions(glue, workspace, lists),
         }
     }
 
-    pub(crate) fn closed_issue_tasks(&mut self, bot: &str) -> Result<Vec<String>> {
+    pub(crate) fn closed_issue_tasks(&mut self, workspace: &str) -> Result<Vec<String>> {
         match self {
-            Self::Memory(glue) => bot_issue::closed_task_ids(glue, bot),
-            Self::Redb(glue) => bot_issue::closed_task_ids(glue, bot),
+            Self::Memory(glue) => board_issue::closed_task_ids(glue, workspace),
+            Self::Redb(glue) => board_issue::closed_task_ids(glue, workspace),
         }
     }
 
     pub(crate) fn closed_issues(
         &mut self,
-        bot: &str,
+        workspace: &str,
         before: Option<(i64, &str)>,
         limit: i64,
-    ) -> Result<Vec<BotIssue>> {
+    ) -> Result<Vec<BoardIssue>> {
         match self {
-            Self::Memory(glue) => bot_issue::page(glue, bot, before, limit),
-            Self::Redb(glue) => bot_issue::page(glue, bot, before, limit),
+            Self::Memory(glue) => board_issue::page(glue, workspace, before, limit),
+            Self::Redb(glue) => board_issue::page(glue, workspace, before, limit),
         }
     }
 
     pub(crate) fn clear_issue_task(&mut self, task: &str) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_issue::clear_task(glue, task),
-            Self::Redb(glue) => bot_issue::clear_task(glue, task),
+            Self::Memory(glue) => board_issue::clear_task(glue, task),
+            Self::Redb(glue) => board_issue::clear_task(glue, task),
         }
     }
 
     pub(crate) fn set_node_box(&mut self, id: &str, parent: Option<&str>) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_node::set_box(glue, id, parent),
-            Self::Redb(glue) => bot_node::set_box(glue, id, parent),
+            Self::Memory(glue) => board_node::set_box(glue, id, parent),
+            Self::Redb(glue) => board_node::set_box(glue, id, parent),
         }
     }
 
     pub(crate) fn move_box_children(
         &mut self,
-        bot: &str,
+        workspace: &str,
         from: &str,
         to: Option<&str>,
     ) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_node::move_children(glue, bot, from, to),
-            Self::Redb(glue) => bot_node::move_children(glue, bot, from, to),
+            Self::Memory(glue) => board_node::move_children(glue, workspace, from, to),
+            Self::Redb(glue) => board_node::move_children(glue, workspace, from, to),
         }
     }
 
-    pub(crate) fn insert_boxes(&mut self, rows: &[BotBox]) -> Result<()> {
+    pub(crate) fn insert_boxes(&mut self, rows: &[BoardBox]) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_box::insert(glue, rows),
-            Self::Redb(glue) => bot_box::insert(glue, rows),
+            Self::Memory(glue) => board_box::insert(glue, rows),
+            Self::Redb(glue) => board_box::insert(glue, rows),
         }
     }
 
-    pub(crate) fn remove_bot_boxes(&mut self, ids: &[String]) -> Result<()> {
+    pub(crate) fn remove_board_boxes(&mut self, ids: &[String]) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_box::remove_bot(glue, ids),
-            Self::Redb(glue) => bot_box::remove_bot(glue, ids),
+            Self::Memory(glue) => board_box::remove_workspace(glue, ids),
+            Self::Redb(glue) => board_box::remove_workspace(glue, ids),
         }
     }
 
     pub(crate) fn delete_box(&mut self, id: &str) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_box::delete(glue, id),
-            Self::Redb(glue) => bot_box::delete(glue, id),
+            Self::Memory(glue) => board_box::delete(glue, id),
+            Self::Redb(glue) => board_box::delete(glue, id),
         }
     }
 
-    pub(crate) fn update_box(&mut self, row: &BotBox) -> Result<()> {
+    pub(crate) fn update_box(&mut self, row: &BoardBox) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_box::update(glue, row),
-            Self::Redb(glue) => bot_box::update(glue, row),
+            Self::Memory(glue) => board_box::update(glue, row),
+            Self::Redb(glue) => board_box::update(glue, row),
         }
     }
 
-    pub(crate) fn bot_boxes(&mut self, bot: &str) -> Result<Vec<BotBox>> {
+    pub(crate) fn board_boxes(&mut self, workspace: &str) -> Result<Vec<BoardBox>> {
         match self {
-            Self::Memory(glue) => bot_box::list(glue, bot),
-            Self::Redb(glue) => bot_box::list(glue, bot),
+            Self::Memory(glue) => board_box::list(glue, workspace),
+            Self::Redb(glue) => board_box::list(glue, workspace),
         }
     }
 
-    pub(crate) fn insert_lists(&mut self, rows: &[BotList]) -> Result<()> {
+    pub(crate) fn insert_lists(&mut self, rows: &[BoardList]) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_list::insert(glue, rows),
-            Self::Redb(glue) => bot_list::insert(glue, rows),
+            Self::Memory(glue) => board_list::insert(glue, rows),
+            Self::Redb(glue) => board_list::insert(glue, rows),
         }
     }
 
-    pub(crate) fn remove_bot_lists(&mut self, ids: &[String]) -> Result<()> {
+    pub(crate) fn remove_board_lists(&mut self, ids: &[String]) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_list::remove_bot(glue, ids),
-            Self::Redb(glue) => bot_list::remove_bot(glue, ids),
+            Self::Memory(glue) => board_list::remove_workspace(glue, ids),
+            Self::Redb(glue) => board_list::remove_workspace(glue, ids),
         }
     }
 
     pub(crate) fn delete_list(&mut self, id: &str) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_list::delete(glue, id),
-            Self::Redb(glue) => bot_list::delete(glue, id),
+            Self::Memory(glue) => board_list::delete(glue, id),
+            Self::Redb(glue) => board_list::delete(glue, id),
         }
     }
 
-    pub(crate) fn update_list(&mut self, row: &BotList) -> Result<()> {
+    pub(crate) fn update_list(&mut self, row: &BoardList) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_list::update(glue, row),
-            Self::Redb(glue) => bot_list::update(glue, row),
+            Self::Memory(glue) => board_list::update(glue, row),
+            Self::Redb(glue) => board_list::update(glue, row),
         }
     }
 
-    pub(crate) fn bot_lists(&mut self, bot: &str) -> Result<Vec<BotList>> {
+    pub(crate) fn board_lists(&mut self, workspace: &str) -> Result<Vec<BoardList>> {
         match self {
-            Self::Memory(glue) => bot_list::list(glue, bot),
-            Self::Redb(glue) => bot_list::list(glue, bot),
+            Self::Memory(glue) => board_list::list(glue, workspace),
+            Self::Redb(glue) => board_list::list(glue, workspace),
         }
     }
 
     pub(crate) fn set_issue_position(&mut self, id: &str, list: &str, position: i64) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_issue::set_position(glue, id, list, position),
-            Self::Redb(glue) => bot_issue::set_position(glue, id, list, position),
+            Self::Memory(glue) => board_issue::set_position(glue, id, list, position),
+            Self::Redb(glue) => board_issue::set_position(glue, id, list, position),
         }
     }
 
-    pub(crate) fn insert_labels(&mut self, rows: &[BotLabel]) -> Result<()> {
+    pub(crate) fn insert_labels(&mut self, rows: &[BoardLabel]) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_label::insert(glue, rows),
-            Self::Redb(glue) => bot_label::insert(glue, rows),
+            Self::Memory(glue) => board_label::insert(glue, rows),
+            Self::Redb(glue) => board_label::insert(glue, rows),
         }
     }
 
-    pub(crate) fn remove_bot_labels(&mut self, bot: &str) -> Result<()> {
+    pub(crate) fn remove_board_labels(&mut self, workspace: &str) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_label::remove_bot(glue, bot),
-            Self::Redb(glue) => bot_label::remove_bot(glue, bot),
+            Self::Memory(glue) => board_label::remove_workspace(glue, workspace),
+            Self::Redb(glue) => board_label::remove_workspace(glue, workspace),
         }
     }
 
     pub(crate) fn delete_label(&mut self, id: &str) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_label::delete(glue, id),
-            Self::Redb(glue) => bot_label::delete(glue, id),
+            Self::Memory(glue) => board_label::delete(glue, id),
+            Self::Redb(glue) => board_label::delete(glue, id),
         }
     }
 
-    pub(crate) fn update_label(&mut self, row: &BotLabel) -> Result<()> {
+    pub(crate) fn update_label(&mut self, row: &BoardLabel) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_label::update(glue, row),
-            Self::Redb(glue) => bot_label::update(glue, row),
+            Self::Memory(glue) => board_label::update(glue, row),
+            Self::Redb(glue) => board_label::update(glue, row),
         }
     }
 
-    pub(crate) fn bot_labels(&mut self, bot: &str) -> Result<Vec<BotLabel>> {
+    pub(crate) fn board_labels(&mut self, workspace: &str) -> Result<Vec<BoardLabel>> {
         match self {
-            Self::Memory(glue) => bot_label::list(glue, bot),
-            Self::Redb(glue) => bot_label::list(glue, bot),
+            Self::Memory(glue) => board_label::list(glue, workspace),
+            Self::Redb(glue) => board_label::list(glue, workspace),
         }
     }
 
-    pub(crate) fn insert_label_sections(&mut self, rows: &[BotLabelSection]) -> Result<()> {
+    pub(crate) fn insert_label_sections(&mut self, rows: &[BoardLabelSection]) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_label_section::insert(glue, rows),
-            Self::Redb(glue) => bot_label_section::insert(glue, rows),
+            Self::Memory(glue) => board_label_section::insert(glue, rows),
+            Self::Redb(glue) => board_label_section::insert(glue, rows),
         }
     }
 
-    pub(crate) fn remove_bot_label_sections(&mut self, bot: &str) -> Result<()> {
+    pub(crate) fn remove_board_label_sections(&mut self, workspace: &str) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_label_section::remove_bot(glue, bot),
-            Self::Redb(glue) => bot_label_section::remove_bot(glue, bot),
+            Self::Memory(glue) => board_label_section::remove_workspace(glue, workspace),
+            Self::Redb(glue) => board_label_section::remove_workspace(glue, workspace),
         }
     }
 
     pub(crate) fn delete_label_section(&mut self, id: &str) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_label_section::delete(glue, id),
-            Self::Redb(glue) => bot_label_section::delete(glue, id),
+            Self::Memory(glue) => board_label_section::delete(glue, id),
+            Self::Redb(glue) => board_label_section::delete(glue, id),
         }
     }
 
-    pub(crate) fn update_label_section(&mut self, row: &BotLabelSection) -> Result<()> {
+    pub(crate) fn update_label_section(&mut self, row: &BoardLabelSection) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_label_section::update(glue, row),
-            Self::Redb(glue) => bot_label_section::update(glue, row),
+            Self::Memory(glue) => board_label_section::update(glue, row),
+            Self::Redb(glue) => board_label_section::update(glue, row),
         }
     }
 
-    pub(crate) fn bot_label_sections(&mut self, bot: &str) -> Result<Vec<BotLabelSection>> {
+    pub(crate) fn board_label_sections(
+        &mut self,
+        workspace: &str,
+    ) -> Result<Vec<BoardLabelSection>> {
         match self {
-            Self::Memory(glue) => bot_label_section::list(glue, bot),
-            Self::Redb(glue) => bot_label_section::list(glue, bot),
+            Self::Memory(glue) => board_label_section::list(glue, workspace),
+            Self::Redb(glue) => board_label_section::list(glue, workspace),
         }
     }
 
-    pub(crate) fn insert_issue_labels(&mut self, rows: &[BotIssueLabel]) -> Result<()> {
+    pub(crate) fn insert_issue_labels(&mut self, rows: &[BoardIssueLabel]) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_issue_label::insert(glue, rows),
-            Self::Redb(glue) => bot_issue_label::insert(glue, rows),
+            Self::Memory(glue) => board_issue_label::insert(glue, rows),
+            Self::Redb(glue) => board_issue_label::insert(glue, rows),
         }
     }
 
-    pub(crate) fn issue_labels(&mut self, ids: &[String]) -> Result<Vec<BotIssueLabel>> {
+    pub(crate) fn issue_labels(&mut self, ids: &[String]) -> Result<Vec<BoardIssueLabel>> {
         match self {
-            Self::Memory(glue) => bot_issue_label::connected_rows(glue, ids),
-            Self::Redb(glue) => bot_issue_label::connected_rows(glue, ids),
+            Self::Memory(glue) => board_issue_label::connected_rows(glue, ids),
+            Self::Redb(glue) => board_issue_label::connected_rows(glue, ids),
         }
     }
 
     pub(crate) fn remove_issue_labels(&mut self, ids: &[String]) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_issue_label::remove(glue, ids),
-            Self::Redb(glue) => bot_issue_label::remove(glue, ids),
+            Self::Memory(glue) => board_issue_label::remove(glue, ids),
+            Self::Redb(glue) => board_issue_label::remove(glue, ids),
         }
     }
 
     pub(crate) fn remove_label_links(&mut self, id: &str) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_issue_label::remove_label(glue, id),
-            Self::Redb(glue) => bot_issue_label::remove_label(glue, id),
+            Self::Memory(glue) => board_issue_label::remove_label(glue, id),
+            Self::Redb(glue) => board_issue_label::remove_label(glue, id),
         }
     }
 
-    pub(crate) fn insert_node_edges(&mut self, rows: &[BotNodeEdge]) -> Result<()> {
+    pub(crate) fn insert_node_edges(&mut self, rows: &[BoardNodeEdge]) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_node_edge::insert(glue, rows),
-            Self::Redb(glue) => bot_node_edge::insert(glue, rows),
+            Self::Memory(glue) => board_node_edge::insert(glue, rows),
+            Self::Redb(glue) => board_node_edge::insert(glue, rows),
         }
     }
 
-    pub(crate) fn node_edges(&mut self, ids: &[String]) -> Result<Vec<BotNodeEdge>> {
+    pub(crate) fn node_edges(&mut self, ids: &[String]) -> Result<Vec<BoardNodeEdge>> {
         match self {
-            Self::Memory(glue) => bot_node_edge::connected_rows(glue, ids),
-            Self::Redb(glue) => bot_node_edge::connected_rows(glue, ids),
+            Self::Memory(glue) => board_node_edge::connected_rows(glue, ids),
+            Self::Redb(glue) => board_node_edge::connected_rows(glue, ids),
         }
     }
 
     pub(crate) fn remove_node_edges(&mut self, ids: &[String]) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_node_edge::remove(glue, ids),
-            Self::Redb(glue) => bot_node_edge::remove(glue, ids),
+            Self::Memory(glue) => board_node_edge::remove(glue, ids),
+            Self::Redb(glue) => board_node_edge::remove(glue, ids),
         }
     }
 
     pub(crate) fn delete_node_edge(&mut self, source: &str, target: &str) -> Result<()> {
         match self {
-            Self::Memory(glue) => bot_node_edge::delete(glue, source, target),
-            Self::Redb(glue) => bot_node_edge::delete(glue, source, target),
+            Self::Memory(glue) => board_node_edge::delete(glue, source, target),
+            Self::Redb(glue) => board_node_edge::delete(glue, source, target),
+        }
+    }
+
+    pub(crate) fn transfer_schedule(&mut self, id: &str, to: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_schedule::transfer(glue, id, to),
+            Self::Redb(glue) => bot_schedule::transfer(glue, id, to),
+        }
+    }
+
+    pub(crate) fn unlink_bot_schedules(&mut self, bot: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => bot_schedule::unlink_bot(glue, bot),
+            Self::Redb(glue) => bot_schedule::unlink_bot(glue, bot),
         }
     }
 
@@ -960,9 +1053,10 @@ impl TaskStoreTables<'_> {
         expected: &ManagedTask,
         cwd: &str,
     ) -> Result<()> {
+        let bot = self.is_bot(&expected.task_id)?;
         match self {
-            Self::Memory(glue) => managed_task::reconnect_cwd(glue, expected, cwd),
-            Self::Redb(glue) => managed_task::reconnect_cwd(glue, expected, cwd),
+            Self::Memory(glue) => managed_task::reconnect_cwd(glue, expected, cwd, bot),
+            Self::Redb(glue) => managed_task::reconnect_cwd(glue, expected, cwd, bot),
         }
     }
 
@@ -1609,6 +1703,44 @@ impl TaskStore {
             ),
         }
     }
+}
+
+/// Allocate one position in a sorted list with the moving item already removed.
+/// Rewrite only this list, and only when the adjacent positions have no gap.
+fn ordered_positions(
+    rows: Vec<(&str, i64)>,
+    id: &str,
+    before: Option<&str>,
+    mut update: impl FnMut(&str, i64) -> Result<()>,
+) -> Result<i64> {
+    let index = match before {
+        None => rows.len(),
+        Some(anchor) => rows.iter().position(|(k, _)| *k == anchor).ok_or(
+            TaskStoreError::TaskReorderConflict("anchor not in this list"),
+        )?,
+    };
+
+    let prev = index.checked_sub(1).map(|i| rows[i].1);
+    let next = rows.get(index).map(|r| r.1);
+    if let Some(pos) = managed_section::sparse_position_between(prev, next) {
+        return Ok(pos);
+    }
+
+    let rank = |i: usize| {
+        i64::try_from(i)
+            .ok()
+            .and_then(|v| v.checked_mul(1024))
+            .ok_or(TaskStoreError::InvalidRow("position"))
+    };
+
+    for (i, (key, old)) in rows.into_iter().enumerate() {
+        let pos = rank(i + usize::from(i >= index))?;
+        if old != pos && key != id {
+            update(key, pos)?;
+        }
+    }
+
+    rank(index)
 }
 
 fn lock_glue<T>(glue: &Arc<Mutex<T>>) -> Result<MutexGuard<'_, T>> {

@@ -16,8 +16,9 @@ import { toneWav } from "./support/wav-fixture.js";
 test.use({ serviceWorkers: "block" });
 
 const botId = "ticket-bot";
+const workspaceId = "ticket-office";
 const taskId = "private-conversation";
-const files = `/bots/${botId}/files`;
+const files = `/workspaces/${workspaceId}/files?bot=${botId}`;
 const task = {
   botId, taskId, title: "🎫 Tickets",
   ...canonicalTaskState("idle", { latestTurnStatus: "completed" }),
@@ -29,6 +30,14 @@ const detail = {
   events: [], eventsPage: { nextCursor: null }, pendingApprovals: [],
   eventsRange: { from: null, to: null }, historyLoading: false,
 };
+
+function office(bot) {
+  return {
+    workspaceId,
+    name: "Office",
+    bots: [{ ...activeListTask(bot), botId, workspaceId }],
+  };
+}
 
 function location(info) {
   const path = `src/planner/bot-${info.testId}-${info.repeatEachIndex}`;
@@ -42,14 +51,22 @@ test.beforeEach(async ({ page }, info) => {
   await mockAgentModels(page);
   await page.route(/\/api\/tasks(?:\?|$)/, (route) => route.fulfill({ json: activeTaskProjection([]) }));
   await page.route(`**/api/tasks/${taskId}`, (route) => route.fulfill({ json: detail }));
-  await page.route(/\/api\/bots(?:\?|$)/, (route) => route.fulfill({ json: [
-    { ...activeListTask(task), botId },
-    { ...activeListTask(task), botId: "another", taskId: "other", title: "Another bot" },
-  ] }));
+  const other = {
+    ...activeListTask(task),
+    botId: "another",
+    workspaceId: "other-office",
+    taskId: "other",
+    title: "Another bot",
+  };
+  await page.route(/\/api\/workspaces(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: [office(task), { workspaceId: other.workspaceId, name: "Other", bots: [other] }],
+    }),
+  );
 
   const { path, cwd } = location(info);
   await mkdir(cwd);
-  await page.route(`**/api/bots/${botId}/files-root`, (route) =>
+  await page.route(`**/api/workspaces/${workspaceId}/files-root`, (route) =>
     route.fulfill({ json: { path: path + "/files" } }));
 });
 
@@ -86,7 +103,7 @@ test("a ticket opens independently of a pending conversation and returns to the 
   await ticket.click();
   const pdf = pane.locator(".pdf-viewer-page canvas").first();
   await expect(pdf).toBeVisible();
-  await expect(page).toHaveURL(files + "?file=Tickets%2FFriday.pdf");
+  await expect(page).toHaveURL(files + "&file=Tickets%2FFriday.pdf");
   await expect(pane.locator(".viewer-change-control")).toHaveCount(0);
   const phone = info.project.name === "phone" || info.project.name === "webkit";
   if (phone) {
@@ -136,7 +153,7 @@ test("the list heading stands level with an open file's and takes the same title
   await mkdir(root, { recursive: true });
   await writeFile(root + "/Friday.txt", "event");
 
-  await page.goto(files + "?file=Friday.txt");
+  await page.goto(files + "&file=Friday.txt");
   const pane = page.locator("caffold-bot-files");
   await expect(pane.locator("caffold-code-viewer")).toContainText("event");
 
@@ -155,13 +172,13 @@ test("the subscribed Tasks follow a direct Files visit across views until anothe
   const header = page.locator("caffold-bot-header");
   await expect(header.locator('[popovertarget="tasks"]')).toBeVisible();
   await page.waitForFunction((id) => window.__botTaskListSource?.context === id, botId);
-  await page.waitForFunction(id => window.__botScheduleListSource?.context === id, botId);
-  await page.evaluate((id) => {
+  await page.waitForFunction((id) => window.__botScheduleListSource?.context === id, workspaceId);
+  await page.evaluate(({ workspaceId, botId }) => {
     window.__firstSchedules = window.__botScheduleListSource;
-    window.__firstSchedules.emit("bot-schedule-list-snapshot", { botId: id, schedules: [] });
+    window.__firstSchedules.emit("workspace-schedule-list-snapshot", { workspaceId, schedules: [] });
     window.__firstList = window.__botTaskListSource;
-    window.__firstList.emit("bot-task-list-snapshot", { botId: id, sections: [], unsectioned: [] });
-  }, botId);
+    window.__firstList.emit("bot-task-list-snapshot", { botId, sections: [], unsectioned: [] });
+  }, { workspaceId, botId });
 
   await header.locator('[data-segmented-value="conversation"]').click();
   await expect(page).toHaveURL(`/bots/${botId}`);
@@ -176,7 +193,7 @@ test("the subscribed Tasks follow a direct Files visit across views until anothe
   await page.locator("caffold-bot-navigator .open").getByText("Another bot").click();
   await page.waitForFunction(() => window.__botTaskListSource?.context === "another");
   expect(await page.evaluate(() => window.__firstList.closed)).toBe(true);
-  await page.waitForFunction(() => window.__botScheduleListSource?.context === "another");
+  await page.waitForFunction(() => window.__botScheduleListSource?.context === "other-office");
   expect(await page.evaluate(() => window.__firstSchedules.closed)).toBe(true);
   await header.locator('[popovertarget="automation"]').click();
   await expect(header.locator("#automation")).toContainText("Loading");
@@ -243,7 +260,7 @@ test("the Bot and PDF toolbars align their visible buttons and end with details"
   const { root } = location(info);
   await mkdir(root);
   await copyFile(repositoryPath("frontend/tests/e2e/fixtures/review-document.pdf"), root + "/Ticket.pdf");
-  await page.goto(files + "?file=Ticket.pdf");
+  await page.goto(files + "&file=Ticket.pdf");
   const pane = page.locator("caffold-bot-files");
   await expect(pane.locator(".pdf-viewer-page canvas").first()).toBeVisible();
 
@@ -303,7 +320,7 @@ test("a ticket link in a Bot reply opens its preview and browser Back returns to
   await prompt.fill("Draft");
 
   const link = page.getByRole("link", { name: "티켓" });
-  const url = files + "?" + new URLSearchParams({ file: name });
+  const url = files + "&" + new URLSearchParams({ file: name });
   await expect(link).toHaveAttribute("href", url);
   await link.click();
   await expect(page).toHaveURL(url);
@@ -325,7 +342,7 @@ test("a new Bot answer links only into its own Files and the viewer goes back to
   await page.goto("/bots/" + botId);
   await emitTaskDetailBootstrap(page, detail);
   await page.evaluate(({ taskId, name }) => {
-    const paths = ["files/" + name, "files-other/a.txt", "../private.txt", "files/../private.txt", ".caffold/uploads/a.txt"];
+    const paths = ["files/" + name, "files-other/a.txt", "../private.txt", "files/../private.txt", ".caffold/uploads/a.txt", "../old/files/" + name];
     const fileLinks = paths.map((taskRelativePath, linkId) => ({
       eventId: "live", linkId, target: encodeURI(taskRelativePath), status: "resolved", taskRelativePath,
     }));
@@ -344,7 +361,7 @@ test("a new Bot answer links only into its own Files and the viewer goes back to
   const link = message.getByRole("link");
   await expect(link).toHaveCount(1);
   await expect(link).toHaveText("Item 0");
-  await expect(link).toHaveAttribute("href", files + "?" + new URLSearchParams({ file: name }));
+  await expect(link).toHaveAttribute("href", files + "&" + new URLSearchParams({ file: name }));
 
   await link.press("Enter");
   const pane = page.locator("caffold-bot-files");
@@ -426,13 +443,13 @@ test("direct links open previews with relative details and only offer supported 
     if (request.url().includes(taskId)) requests.push(request.url());
   });
 
-  await page.goto(files + "?file=Event%2Fguide.md");
+  await page.goto(files + "&file=Event%2Fguide.md");
   const pane = page.locator("caffold-bot-files");
   await expect(pane.locator("caffold-markdown-preview")).toContainText("Event guide");
   await expect(pane.getByRole("img", { name: "Picture" })).toHaveJSProperty("naturalWidth", 32);
 
   await pane.getByRole("button", { name: "Source", exact: true }).click();
-  await expect(page).toHaveURL(files + "?file=Event%2Fguide.md&view=source");
+  await expect(page).toHaveURL(files + "&file=Event%2Fguide.md&view=source");
   await expect(pane.locator("caffold-code-viewer")).toContainText("# Event guide");
   await page.reload();
   await expect(pane.locator("caffold-code-viewer")).toContainText("# Event guide");
@@ -480,7 +497,7 @@ test("an audio file plays in place with no other representation and keeps its Do
   await mkdir(root + "/Sounds", { recursive: true });
   await writeFile(root + "/Sounds/take.wav", toneWav(1));
 
-  await page.goto(files + "?file=Sounds%2Ftake.wav");
+  await page.goto(files + "&file=Sounds%2Ftake.wav");
   const pane = page.locator("caffold-bot-files");
   const player = pane.locator("caffold-audio-viewer audio");
   await expect.poll(() => player.evaluate(el => el.duration)).toBeCloseTo(1, 1);
@@ -497,7 +514,7 @@ test("a video plays in place with no other representation and keeps its Download
   await mkdir(root + "/Clips", { recursive: true });
   await copyFile(repositoryPath("frontend/tests/e2e/fixtures/landscape-video.webm"), root + "/Clips/demo.webm");
 
-  await page.goto(files + "?file=Clips%2Fdemo.webm");
+  await page.goto(files + "&file=Clips%2Fdemo.webm");
   const pane = page.locator("caffold-bot-files");
   const player = pane.locator("caffold-video-viewer video");
   await expect.poll(() => player.evaluate(el => el.duration)).toBeCloseTo(30, 1);
@@ -570,7 +587,7 @@ test("folders unfold beside a selected file and only visible branches keep their
   await writeFile(root + "/plan.txt", "Travel plan");
   await writeFile(root + "/Tickets/December/seat.txt", "Front");
 
-  await page.goto(files + "?file=plan.txt");
+  await page.goto(files + "&file=plan.txt");
   const pane = page.locator("caffold-bot-files");
   const list = pane.locator("caffold-file-list");
   const active = pane.locator("caffold-code-viewer");
@@ -581,7 +598,7 @@ test("folders unfold beside a selected file and only visible branches keep their
   await list.getByText("December").click();
   await list.getByText("Notes", { exact: true }).click();
   await expect(list.getByText("seat.txt")).toBeVisible();
-  await expect(page).toHaveURL(files + "?file=plan.txt");
+  await expect(page).toHaveURL(files + "&file=plan.txt");
   expect(await page.evaluate(() => history.length)).toBe(length);
   await expect.poll(() => watchedFolders(page)).toHaveLength(4);
 
@@ -709,7 +726,7 @@ test("a sibling change leaves the open file alone and a selected change rereads 
   await mkdir(root);
   await writeFile(root + "/open.txt", "Before");
 
-  await page.goto(files + "?file=open.txt");
+  await page.goto(files + "&file=open.txt");
   const pane = page.locator("caffold-bot-files");
   const viewer = pane.locator("caffold-code-viewer");
   await expect(viewer).toContainText("Before");
@@ -737,7 +754,7 @@ test("an old bot's pending file read cannot populate the next bot", { tag: "@ser
   await writeFile(root + "/a.txt", "First bot");
   await mkdir(root + "/Another");
   await writeFile(root + "/Another/a.txt", "Second bot");
-  await page.route("**/api/bots/another/files-root", route =>
+  await page.route("**/api/workspaces/other-office/files-root", route =>
     route.fulfill({ json: { path: path + "/files/Another" } }));
   const started = Promise.withResolvers();
   const release = Promise.withResolvers();
@@ -750,7 +767,7 @@ test("an old bot's pending file read cannot populate the next bot", { tag: "@ser
     finished.resolve();
   });
 
-  await page.goto(files + "?file=a.txt");
+  await page.goto(files + "&file=a.txt");
   await started.promise;
 
   const cancelled = page.waitForEvent("requestfailed", request =>
@@ -774,9 +791,9 @@ test("the title and file controls share narrow and wide headers in both directio
   const name = "important-".repeat(16) + "guide.md";
   await mkdir(root);
   await writeFile(root + "/" + name, "# Information");
-  await page.route(/\/api\/bots(?:\?|$)/, route => route.fulfill({ json: [
-    { ...activeListTask(task), botId, title: "🎫 " + "تذاكر الفعاليات ".repeat(18) },
-  ] }));
+  await page.route(/\/api\/workspaces(?:\?|$)/, (route) =>
+    route.fulfill({ json: [office({ ...task, title: "🎫 " + "تذاكر الفعاليات ".repeat(18) })] }),
+  );
   const widths = { desktop: [1061, 1280], foldable: [561, 1060], phone: [320, 520, 521, 560] };
 
   await page.goto(files);
@@ -803,11 +820,13 @@ test("the title and file controls share narrow and wide headers in both directio
   await expect(pane.getByRole("button", { name: "원본" })).toBeInViewport({ ratio: 0.95 });
 });
 
-test("a link to a missing bot on a phone keeps Back to the bot list", { tag: "@phone" }, async ({ page }) => {
-  await page.goto("/bots/missing/files?file=ticket.pdf");
-  await expect(page.getByRole("heading", { name: "Bot not found" })).toBeVisible();
-  await page.locator(".task-workspace-back").click();
-  await expect(page).toHaveURL("/bots");
+test("a missing workspace keeps Back to the bot list on a phone", { tag: "@phone" }, async ({ page }) => {
+  for (const address of ["files?file=ticket.pdf", "board"]) {
+    await page.goto(`/workspaces/missing/${address}`);
+    await expect(page.getByRole("heading", { name: "Workspace not found" })).toBeVisible();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(page).toHaveURL("/bots");
+  }
 });
 
 test("a deleted file leaves focus in its empty folder on Back", { tag: ["@server-changes", "@webkit"] }, async ({ page }, info) => {
@@ -929,7 +948,7 @@ test("the conversation opens over the tree and a PDF and folds back to the same 
   await captureReviewScreenshot(page, info, "files-conversation");
   await fold.click();
   await expect(card).toBeHidden();
-  await expect(page).toHaveURL(files + "?file=Tickets%2FFriday.pdf");
+  await expect(page).toHaveURL(files + "&file=Tickets%2FFriday.pdf");
   expect(await pdf.evaluate(el => el.scrollTop)).toBe(reading);
   await expect(ticket).toHaveAttribute("aria-current", "true");
 
@@ -948,9 +967,9 @@ test("a direct visit reads the conversation once its card first opens and talks 
   const { root } = location(info);
   await mkdir(root);
   await writeFile(root + "/plan.txt", "Travel plan");
-  await page.route(/\/api\/bots(?:\?|$)/, (route) => route.fulfill({ json: [
-    { ...activeListTask({ ...task, unseen: true }), botId },
-  ] }));
+  await page.route(/\/api\/workspaces(?:\?|$)/, (route) =>
+    route.fulfill({ json: [office({ ...task, unseen: true })] }),
+  );
   const marks = [];
   await page.route(`**/api/tasks/${taskId}/seen`, (route) => {
     marks.push(route.request().method());
@@ -964,7 +983,7 @@ test("a direct visit reads the conversation once its card first opens and talks 
   const subscriptions = () => page.evaluate(id => window.__botSources.filter(source =>
     source.channel === "task-detail" && source.context === id).length, taskId);
 
-  await page.goto(files + "?file=plan.txt");
+  await page.goto(files + "&file=plan.txt");
   const viewer = page.locator("caffold-bot-files caffold-code-viewer");
   await expect(viewer).toContainText("Travel plan");
   const { floating, open, card, header, draft } = floatingConversation(page);
@@ -1005,7 +1024,7 @@ test("a direct visit reads the conversation once its card first opens and talks 
   expect(await subscriptions()).toBe(1);
   expect(prompts).toHaveLength(1);
   await expect(viewer).toContainText("Travel plan");
-  await expect(page).toHaveURL(files + "?file=plan.txt");
+  await expect(page).toHaveURL(files + "&file=plan.txt");
 });
 
 test("the keyboard opens the conversation over a file and Escape folds it back to its button", { tag: "@server-changes" }, async ({ page }, info) => {
@@ -1013,7 +1032,7 @@ test("the keyboard opens the conversation over a file and Escape folds it back t
   await mkdir(root);
   await writeFile(root + "/plan.txt", "Travel plan");
 
-  await page.goto(files + "?file=plan.txt");
+  await page.goto(files + "&file=plan.txt");
   await expect(page.locator("caffold-bot-files caffold-code-viewer")).toContainText("Travel plan");
   const { open, card, header, draft } = floatingConversation(page);
 
@@ -1037,7 +1056,7 @@ test("the keyboard opens the conversation over a file and Escape folds it back t
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
   await expect(open).toBeFocused();
-  await expect(page).toHaveURL(files + "?file=plan.txt");
+  await expect(page).toHaveURL(files + "&file=plan.txt");
 });
 
 // The elements under a point, through every open shadow root.
@@ -1063,7 +1082,7 @@ test("the open conversation lies over the Files list drawer and its shade", { ta
   await mkdir(root);
   await writeFile(root + "/plan.txt", "Travel plan");
 
-  await page.goto(files + "?file=plan.txt");
+  await page.goto(files + "&file=plan.txt");
   const pane = page.locator("caffold-bot-files");
   await expect(pane.locator("caffold-code-viewer")).toContainText("Travel plan");
   const { open, card } = floatingConversation(page);
@@ -1093,7 +1112,7 @@ test("a phone's conversation sheet folds when a link in it or Back changes the f
   await mkdir(root);
   await writeFile(root + "/ticket.txt", "Friday ticket");
 
-  await page.goto(`/bots/${botId}/board`);
+  await page.goto(`/workspaces/${workspaceId}/board?bot=${botId}`);
   await page.locator("caffold-bot-header").getByRole("button", { name: "Files", exact: true }).click();
   await expect(page).toHaveURL(files);
   const { floating, open, card } = floatingConversation(page);
@@ -1107,7 +1126,7 @@ test("a phone's conversation sheet folds when a link in it or Back changes the f
   await expect(card).toBeVisible();
 
   await floating.getByRole("link", { name: "Your ticket" }).click();
-  await expect(page).toHaveURL(files + "?file=ticket.txt");
+  await expect(page).toHaveURL(files + "&file=ticket.txt");
   await expect(card).toBeHidden();
   await expect(page.locator("caffold-bot-files caffold-code-viewer")).toContainText("Friday ticket");
 
@@ -1120,7 +1139,7 @@ test("a phone's conversation sheet folds when a link in it or Back changes the f
   await open.click();
   await expect(card).toBeVisible();
   await page.goBack();
-  await expect(page).toHaveURL(`/bots/${botId}/board`);
+  await expect(page).toHaveURL(`/workspaces/${workspaceId}/board?bot=${botId}`);
   await expect(card).toBeHidden();
 });
 
@@ -1151,7 +1170,7 @@ test("the end of a long file and of a phone's list come up above the conversatio
     return;
   }
 
-  await page.goto(files + "?file=long.txt");
+  await page.goto(files + "&file=long.txt");
   const lastLine = pane.locator('caffold-code-viewer .code-row[data-line-number="200"]');
   await expect(lastLine).toBeAttached();
   await scrollToEnd(lastLine);
@@ -1164,8 +1183,8 @@ test("the end of a long file and of a phone's list come up above the conversatio
   expect(await lastLine.boundingBox()).toEqual(line);
 });
 
-test("an unavailable bot directory retries without showing the host path", { tag: "@server-changes" }, async ({ page }) => {
-  await page.route(`**/api/bots/${botId}/files-root`, route => route.fulfill({
+test("an unavailable workspace directory retries without showing the host path", { tag: "@server-changes" }, async ({ page }) => {
+  await page.route(`**/api/workspaces/${workspaceId}/files-root`, route => route.fulfill({
     status: 409,
     json: { error: { code: "bot_directory_unavailable", message: "Cannot read /private/host" } },
   }), { times: 1 });
@@ -1192,7 +1211,7 @@ test("returning to the foreground rechecks the bot folder and the selected file"
   await mkdir(root);
   await writeFile(root + "/plan.txt", "Before");
 
-  await page.goto(files + "?file=plan.txt");
+  await page.goto(files + "&file=plan.txt");
   const pane = page.locator("caffold-bot-files");
   const viewer = pane.locator("caffold-code-viewer");
   await expect(viewer).toContainText("Before");

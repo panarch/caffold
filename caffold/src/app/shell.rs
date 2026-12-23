@@ -59,6 +59,7 @@ pub(super) fn router(
         .route("/settings/{*path}", get(index))
         .route("/bots", get(index))
         .route("/bots/{*path}", get(index))
+        .route("/workspaces/{*path}", get(index))
         .route("/tasks", get(index))
         .route("/tasks/{*path}", get(index))
         .with_state(state)

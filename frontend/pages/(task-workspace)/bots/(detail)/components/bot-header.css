@@ -120,10 +120,15 @@ caffold-conversation-status-chip {
   line-height: var(--interface-line-height);
 }
 
-.identity {
+.meta {
+  display: grid;
+  gap: var(--interface-space-1);
   margin-top: var(--interface-space-3);
   font-size: var(--interface-meta-font-size);
   line-height: var(--interface-line-height);
+}
+
+.identity {
   display: grid;
   grid-template-columns: max-content minmax(0, max-content) max-content;
   justify-content: start;
@@ -134,7 +139,8 @@ caffold-conversation-status-chip {
   min-height: var(--interface-compact-control-size);
 }
 
-.id-value {
+.id-value,
+.workspace-value {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -159,6 +165,10 @@ hr {
   margin: var(--interface-space-3) 0;
   border: 0;
   background: var(--border);
+}
+
+hr:first-of-type {
+  margin-top: var(--interface-space-5);
 }
 
 .action {
@@ -252,4 +262,81 @@ hr {
   font-size: var(--interface-meta-font-size);
   line-height: var(--interface-line-height);
   overflow-wrap: anywhere;
+}
+
+/* Field dialogs follow the source controls and target summary in Fork Conversation. */
+.summary,
+.impact {
+  display: grid;
+  gap: var(--interface-space-4);
+  min-width: 0;
+  margin: 0;
+}
+
+.summary > div {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: var(--interface-space-6);
+  min-width: 0;
+}
+
+dt,
+.field > label,
+.impact > h3 {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  font-weight: 600;
+  line-height: var(--interface-line-height);
+}
+
+dd,
+.impact > p {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+}
+
+.field {
+  display: grid;
+  gap: var(--interface-space-3);
+  min-width: 0;
+}
+
+.field input {
+  min-width: 0;
+  min-height: var(--interface-control-hit-size);
+  padding: var(--interface-space-2) var(--interface-space-5);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--interface-meta-font-size);
+}
+
+.field input:focus-visible {
+  border-color: var(--border-strong);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.dialog-button:has(> span) {
+  grid-template-columns: auto minmax(0, 1fr);
+  max-width: 100%;
+}
+
+.dialog-button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 520px) {
+  .summary > div {
+    grid-template-columns: 1fr;
+    gap: var(--interface-space-1);
+  }
 }

@@ -1,15 +1,15 @@
 //! Resolve all requested destinations before inspecting occupancy or writing any rows.
 
 use super::{Result, invalid};
-use crate::task_store::{BotIssue, BotList, IssuePlacement, TaskStoreError};
+use crate::task_store::{BoardIssue, BoardList, IssuePlacement, TaskStoreError};
 use std::collections::{HashMap, HashSet};
 
 // Requests use final zero-based slots. Stored positions are signed and may have gaps.
-pub(super) type PendingIssue = BotIssue<Option<usize>>;
+pub(super) type PendingIssue = BoardIssue<Option<usize>>;
 pub(super) type Destination = IssuePlacement<Option<usize>>;
 
 pub(super) struct Resolved {
-    pub issues: Vec<BotIssue>,
+    pub issues: Vec<BoardIssue>,
     pub shifted: Vec<Shift>,
 }
 
@@ -20,10 +20,10 @@ pub(super) struct Shift {
 }
 
 pub(super) fn resolve(
-    original: &[BotIssue],
+    original: &[BoardIssue],
     changes: Vec<PendingIssue>,
-    lists: &[BotList],
-    changed_lists: &[BotList],
+    lists: &[BoardList],
+    changed_lists: &[BoardList],
 ) -> Result<Resolved> {
     let mut final_lists = HashMap::new();
     for list in lists {
@@ -101,7 +101,7 @@ pub(super) fn resolve(
     Ok(Resolved { issues, shifted })
 }
 
-fn check_joined_parents<'a>(lists: impl Iterator<Item = &'a BotList>) -> Result<()> {
+fn check_joined_parents<'a>(lists: impl Iterator<Item = &'a BoardList>) -> Result<()> {
     let cells = lists
         .map(|list| {
             let b = list.bounds;
@@ -144,12 +144,12 @@ fn finalize(target: Destination, position: Option<i64>) -> Result<IssuePlacement
 }
 
 pub(super) fn map_placement<P, Q>(
-    issue: BotIssue<P>,
+    issue: BoardIssue<P>,
     f: impl FnOnce(IssuePlacement<P>) -> Result<IssuePlacement<Q>>,
-) -> Result<BotIssue<Q>> {
-    Ok(BotIssue {
+) -> Result<BoardIssue<Q>> {
+    Ok(BoardIssue {
         issue_id: issue.issue_id,
-        bot_id: issue.bot_id,
+        workspace_id: issue.workspace_id,
         title: issue.title,
         description: issue.description,
         task_id: issue.task_id,
@@ -326,7 +326,7 @@ struct Area<'a> {
 }
 
 impl<'a> Area<'a> {
-    fn list(list: &'a BotList, item: Option<usize>) -> Self {
+    fn list(list: &'a BoardList, item: Option<usize>) -> Self {
         let top = i64::from(list.bounds.row());
         Self {
             id: &list.list_id,
@@ -390,7 +390,7 @@ fn card<'a>(
 }
 
 fn broken() -> TaskStoreError {
-    TaskStoreError::InvalidRow("bot_issues placement")
+    TaskStoreError::InvalidRow("board_issues placement")
 }
 
 #[cfg(test)]

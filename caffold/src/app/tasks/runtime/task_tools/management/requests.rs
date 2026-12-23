@@ -302,7 +302,7 @@ Report the version."#
             ),
         ]);
         let state = task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client).await;
-        let path = state.lifecycle.new_bot_directory(&bot_id).unwrap();
+        let path = state.lifecycle.new_workspace_directory(&bot_id).unwrap();
         let mut original = ManagedTask::new("original", RunBy::Codex, None, None, None);
         original.codex_cwd = Some(path.to_string_lossy().into_owned());
         state
@@ -362,8 +362,8 @@ Report the version."#
             task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
         let mut coordinator = ManagedTask::new("coordinator", RunBy::Codex, None, None, None);
         let mut reviewer = ManagedTask::new("reviewer", RunBy::Codex, None, None, None);
-        let first = state.lifecycle.new_bot_directory(&sender).unwrap();
-        let second = state.lifecycle.new_bot_directory(&receiver).unwrap();
+        let first = state.lifecycle.new_workspace_directory(&sender).unwrap();
+        let second = state.lifecycle.new_workspace_directory(&receiver).unwrap();
         coordinator.codex_cwd = Some(first.to_string_lossy().into_owned());
         reviewer.codex_cwd = Some(second.to_string_lossy().into_owned());
         state

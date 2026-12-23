@@ -9,14 +9,14 @@ use gluesql::{
     prelude::{Glue, SelectResultExt},
 };
 
-const TABLE: &str = "bot_label_sections";
+const TABLE: &str = "board_label_sections";
 
 #[derive(Clone, Debug, PartialEq, Eq, FromGlueRow, ToGlueRow, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct BotLabelSection {
+pub(crate) struct BoardLabelSection {
     pub section_id: String,
     #[serde(skip)]
-    pub bot_id: String,
+    pub workspace_id: String,
     pub name: String,
     pub position: i64,
 }
@@ -25,7 +25,7 @@ pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) 
     table(TABLE)
         .create_table_if_not_exists()
         .add_column("section_id TEXT PRIMARY KEY")
-        .add_column("bot_id TEXT NOT NULL")
+        .add_column("workspace_id TEXT NOT NULL")
         .add_column("name TEXT NOT NULL")
         .add_column("position INTEGER NOT NULL")
         .execute(glue)?;
@@ -34,7 +34,7 @@ pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) 
 
 pub(super) fn insert<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
-    rows: &[BotLabelSection],
+    rows: &[BoardLabelSection],
 ) -> Result<()> {
     if !rows.is_empty() {
         table(TABLE).insert().values_from(rows)?.execute(glue)?;
@@ -42,13 +42,13 @@ pub(super) fn insert<S: GStore + GStoreMut + Planner>(
     Ok(())
 }
 
-pub(super) fn remove_bot<S: GStore + GStoreMut + Planner>(
+pub(super) fn remove_workspace<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
-    bot: &str,
+    workspace: &str,
 ) -> Result<()> {
     table(TABLE)
         .delete()
-        .filter(col("bot_id").eq(text(bot.to_owned())))
+        .filter(col("workspace_id").eq(text(workspace.to_owned())))
         .execute(glue)?;
     Ok(())
 }
@@ -63,7 +63,7 @@ pub(super) fn delete<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>, id: &s
 
 pub(super) fn update<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
-    row: &BotLabelSection,
+    row: &BoardLabelSection,
 ) -> Result<()> {
     table(TABLE)
         .update()
@@ -76,19 +76,19 @@ pub(super) fn update<S: GStore + GStoreMut + Planner>(
 
 pub(super) fn list<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
-    bot: &str,
-) -> Result<Vec<BotLabelSection>> {
+    workspace: &str,
+) -> Result<Vec<BoardLabelSection>> {
     Ok(table(TABLE)
         .select()
-        .filter(col("bot_id").eq(text(bot.to_owned())))
+        .filter(col("workspace_id").eq(text(workspace.to_owned())))
         .order_by(vec![col("position").asc(), col("section_id").asc()])
         .execute(glue)
-        .rows_as::<BotLabelSection>()?)
+        .rows_as::<BoardLabelSection>()?)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::BotLabelSection;
+    use super::BoardLabelSection;
     use crate::task_store::TaskStore;
 
     #[test]
@@ -96,9 +96,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("boards.redb");
         let store = TaskStore::redb(&path).unwrap();
-        let section = |id: &str, bot: &str, name: &str| BotLabelSection {
+        let section = |id: &str, workspace: &str, name: &str| BoardLabelSection {
             section_id: id.into(),
-            bot_id: bot.into(),
+            workspace_id: workspace.into(),
             name: name.into(),
             position: 0,
         };
@@ -114,19 +114,19 @@ mod tests {
             .unwrap();
 
         store
-            .transaction(|t| t.remove_bot_label_sections("a"))
+            .transaction(|t| t.remove_board_label_sections("a"))
             .unwrap();
         drop(store);
 
         let reopened = TaskStore::redb(&path).unwrap();
         assert!(
             reopened
-                .read(|t| t.bot_label_sections("a"))
+                .read(|t| t.board_label_sections("a"))
                 .unwrap()
                 .is_empty()
         );
         assert_eq!(
-            reopened.read(|t| t.bot_label_sections("b")).unwrap(),
+            reopened.read(|t| t.board_label_sections("b")).unwrap(),
             [other]
         );
     }

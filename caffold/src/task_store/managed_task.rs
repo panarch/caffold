@@ -765,7 +765,12 @@ where
     Ok(Some(task))
 }
 
-pub(super) fn reconnect_cwd<S>(glue: &mut Glue<S>, expected: &ManagedTask, cwd: &str) -> Result<()>
+pub(super) fn reconnect_cwd<S>(
+    glue: &mut Glue<S>,
+    expected: &ManagedTask,
+    cwd: &str,
+    bot: bool,
+) -> Result<()>
 where
     S: GStore + GStoreMut + Planner,
 {
@@ -783,12 +788,14 @@ where
             "Section changed during reconnection",
         ));
     }
-    if matches!(expected.run_by, RunBy::Codex) {
+
+    if !bot && matches!(expected.run_by, RunBy::Codex) {
         return Ok(());
     }
     if cwd.trim().is_empty() {
         return Err(TaskStoreError::InvalidRow("cwd"));
     }
+
     table(TABLE_NAME)
         .update()
         .filter(col("task_id").eq(text(expected.task_id.clone())))

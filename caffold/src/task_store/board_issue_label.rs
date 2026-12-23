@@ -8,11 +8,11 @@ use gluesql::{
     prelude::{Glue, SelectResultExt},
 };
 
-const TABLE: &str = "bot_issue_labels";
+const TABLE: &str = "board_issue_labels";
 
 #[derive(Clone, Debug, PartialEq, Eq, FromGlueRow, ToGlueRow, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct BotIssueLabel {
+pub(crate) struct BoardIssueLabel {
     pub issue_id: String,
     pub label_id: String,
 }
@@ -28,7 +28,7 @@ pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) 
 
 pub(super) fn insert<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
-    rows: &[BotIssueLabel],
+    rows: &[BoardIssueLabel],
 ) -> Result<()> {
     if !rows.is_empty() {
         table(TABLE).insert().values_from(rows)?.execute(glue)?;
@@ -43,7 +43,7 @@ fn connected(ids: &[String]) -> ExprNode<'static> {
 pub(super) fn connected_rows<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
     ids: &[String],
-) -> Result<Vec<BotIssueLabel>> {
+) -> Result<Vec<BoardIssueLabel>> {
     if ids.is_empty() {
         return Ok(vec![]);
     }
@@ -51,7 +51,7 @@ pub(super) fn connected_rows<S: GStore + GStoreMut + Planner>(
         .select()
         .filter(connected(ids))
         .execute(glue)
-        .rows_as::<BotIssueLabel>()?)
+        .rows_as::<BoardIssueLabel>()?)
 }
 
 pub(super) fn remove<S: GStore + GStoreMut + Planner>(

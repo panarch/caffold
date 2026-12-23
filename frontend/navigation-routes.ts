@@ -5,6 +5,7 @@ export interface ParsedRoute {
   new?: boolean;
   taskId?: string;
   botId?: string;
+  workspaceId?: string;
   board?: boolean;
   issue?: string;
   box?: string;
@@ -454,7 +455,10 @@ const ROUTE_DEFINITIONS = [
     target: "home",
     toRoute: () => ({ kind: "bots" }),
     matchesRoute: (route) =>
-      route?.kind === "bots" && !route.new && !route.botId,
+      route?.kind === "bots" &&
+      !route.new &&
+      !route.botId &&
+      !route.workspaceId,
     parent: () => null,
   }),
   routeDefinition({
@@ -464,7 +468,20 @@ const ROUTE_DEFINITIONS = [
     surface: "task-workspace",
     target: "new",
     toRoute: () => ({ kind: "bots", new: true }),
-    matchesRoute: (route) => route?.kind === "bots" && Boolean(route.new),
+    matchesRoute: (route) =>
+      route?.kind === "bots" && Boolean(route.new) && !route.workspaceId,
+    parent: () => ({ kind: "bots" }),
+  }),
+  routeDefinition({
+    id: "workspace-new-bot",
+    kind: "bots",
+    pattern: "/workspaces/[workspaceId]/new",
+    surface: "task-workspace",
+    target: "new",
+    params: { workspaceId: "string" },
+    toRoute: ({ workspaceId }) => ({ kind: "bots", workspaceId, new: true }),
+    matchesRoute: (route) =>
+      route?.kind === "bots" && Boolean(route.workspaceId && route.new),
     parent: () => ({ kind: "bots" }),
   }),
   routeDefinition({
@@ -488,43 +505,46 @@ const ROUTE_DEFINITIONS = [
   routeDefinition({
     id: "bots-board",
     kind: "bots",
-    pattern: "/bots/[botId]/board",
+    pattern: "/workspaces/[workspaceId]/board",
     surface: "task-workspace",
     target: "board",
-    params: { botId: "string" },
+    params: { workspaceId: "string" },
     query: [
+      { name: "bot", key: "botId", defaultValue: "" },
       { name: "issue", key: "issue", defaultValue: "" },
       { name: "list", key: "list", defaultValue: "" },
       { name: "box", key: "box", defaultValue: "" },
     ],
-    toRoute: ({ botId }, query) => ({
+    toRoute: ({ workspaceId }, query) => ({
       kind: "bots",
-      botId,
+      workspaceId,
       board: true,
       ...query,
       list: query.issue ? "" : query.list,
       box: query.issue || query.list ? "" : query.box,
     }),
     matchesRoute: (route) =>
-      route?.kind === "bots" && Boolean(route.botId && route.board),
+      route?.kind === "bots" && Boolean(route.workspaceId && route.board),
     parent: (route) => ({ kind: "bots", botId: route.botId }),
   }),
   routeDefinition({
     id: "bots-files",
     kind: "bots",
-    pattern: "/bots/[botId]/files",
+    pattern: "/workspaces/[workspaceId]/files",
     target: (route) => (route.path ? "file" : "files"),
-    params: { botId: "string" },
+    params: { workspaceId: "string" },
     query: [
+      { name: "bot", key: "botId", defaultValue: "" },
       { name: "file", key: "path", defaultValue: "" },
       { name: "view", key: "view", defaultValue: "", keepsPlace: true },
     ],
-    toRoute: ({ botId }, query) => (botId ? botFilesRoute(botId, query) : null),
+    toRoute: ({ workspaceId }, query) =>
+      workspaceId ? botFilesRoute(workspaceId, query) : null,
     matchesRoute: (route) =>
-      route?.kind === "bots" && Boolean(route.botId && route.files),
+      route?.kind === "bots" && Boolean(route.workspaceId && route.files),
     parent: (route) =>
-      route.path && route.botId
-        ? botFilesRoute(route.botId)
+      route.path && route.workspaceId
+        ? botFilesRoute(route.workspaceId, { botId: route.botId })
         : { kind: "bots", botId: route.botId },
   }),
   routeDefinition({
@@ -1446,8 +1466,8 @@ function githubPullsRoute(
 
 // Folder disclosure stays with the tree. Each file opens with its best preview.
 export function botFilesRoute(
-  botId: string,
-  { path, view }: Pick<ParsedRoute, "path" | "view"> = {},
+  workspaceId: string,
+  { path, view, botId }: Pick<ParsedRoute, "path" | "view" | "botId"> = {},
 ): ParsedRoute {
   const relative = (value = "") =>
     /^(?:\/|[a-z]:[\\/])/i.test(value) ||
@@ -1459,6 +1479,7 @@ export function botFilesRoute(
   const file = relative(path);
   return {
     kind: "bots",
+    workspaceId,
     botId,
     files: true,
     path: file,

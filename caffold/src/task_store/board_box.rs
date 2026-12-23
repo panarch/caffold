@@ -1,5 +1,5 @@
 use super::Result;
-use super::bot_node;
+use super::board_node;
 use gluesql::{
     FromGlueRow,
     core::{
@@ -10,15 +10,15 @@ use gluesql::{
     prelude::{Glue, SelectResultExt},
 };
 
-const TABLE: &str = "bot_boxes";
+const TABLE: &str = "board_boxes";
 
 #[derive(Clone, Debug, PartialEq, Eq, FromGlueRow, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct BotBox {
+pub(crate) struct BoardBox {
     pub box_id: String,
     pub parent_box_id: Option<String>,
     #[serde(skip)]
-    pub bot_id: String,
+    pub workspace_id: String,
     pub name: String,
     pub color: String,
     pub position: i64,
@@ -37,7 +37,7 @@ pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) 
 
 pub(super) fn insert<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
-    rows: &[BotBox],
+    rows: &[BoardBox],
 ) -> Result<()> {
     if !rows.is_empty() {
         let values = rows
@@ -56,7 +56,7 @@ pub(super) fn insert<S: GStore + GStoreMut + Planner>(
     Ok(())
 }
 
-pub(super) fn remove_bot<S: GStore + GStoreMut + Planner>(
+pub(super) fn remove_workspace<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
     ids: &[String],
 ) -> Result<()> {
@@ -79,7 +79,7 @@ pub(super) fn delete<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>, id: &s
 
 pub(super) fn update<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
-    row: &BotBox,
+    row: &BoardBox,
 ) -> Result<()> {
     table(TABLE)
         .update()
@@ -93,23 +93,23 @@ pub(super) fn update<S: GStore + GStoreMut + Planner>(
 
 pub(super) fn list<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
-    bot: &str,
-) -> Result<Vec<BotBox>> {
+    workspace: &str,
+) -> Result<Vec<BoardBox>> {
     Ok(table(TABLE)
         .select()
-        .join(bot_node::TABLE)
-        .on(col("bot_boxes.box_id")
+        .join(board_node::TABLE)
+        .on(col("board_boxes.box_id")
             .eq(col("node_id"))
-            .and(col("bot_id").eq(text(bot.to_owned()))))
+            .and(col("workspace_id").eq(text(workspace.to_owned()))))
         .project(vec![
-            col("bot_boxes.box_id").alias_as("box_id"),
-            col("bot_nodes.box_id").alias_as("parent_box_id"),
-            col("bot_id").alias_as("bot_id"),
+            col("board_boxes.box_id").alias_as("box_id"),
+            col("board_nodes.box_id").alias_as("parent_box_id"),
+            col("workspace_id").alias_as("workspace_id"),
             col("name").alias_as("name"),
             col("color").alias_as("color"),
             col("position").alias_as("position"),
         ])
-        .order_by(vec![col("position").asc(), col("bot_boxes.box_id").asc()])
+        .order_by(vec![col("position").asc(), col("board_boxes.box_id").asc()])
         .execute(glue)
-        .rows_as::<BotBox>()?)
+        .rows_as::<BoardBox>()?)
 }

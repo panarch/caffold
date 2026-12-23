@@ -388,6 +388,7 @@ impl ClaudeClient {
                 state.steered.clear();
             }
         }
+        session.unowned_turn_settled.notify_waiters();
         self.report_activity(session).await;
     }
 

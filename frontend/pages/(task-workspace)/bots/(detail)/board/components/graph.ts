@@ -167,7 +167,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
 
   scrollSurfaceScope() {
     return this.surfaces.scope({
-      scopeId: `board:${this.data.botId}`,
+      scopeId: `board:${this.data.workspaceId}`,
       label: message(copy.board),
       clipRoots: [this],
     });
@@ -441,7 +441,10 @@ export class CaffoldIssueGraph extends CaffoldElement {
     this.wires = wires;
 
     if (!this.view) {
-      this.view = savedView(this.data.botId) ?? { ...center(origin), zoom: 1 };
+      this.view = savedView(this.data.workspaceId) ?? {
+        ...center(origin),
+        zoom: 1,
+      };
     }
     this.ready = true;
     this.updateFrames(frames);
@@ -616,7 +619,8 @@ export class CaffoldIssueGraph extends CaffoldElement {
   }
 
   private persist() {
-    if (this.view && this.positioned) saveView(this.data.botId, this.view);
+    if (this.view && this.positioned)
+      saveView(this.data.workspaceId, this.view);
   }
 
   private move(v: View) {

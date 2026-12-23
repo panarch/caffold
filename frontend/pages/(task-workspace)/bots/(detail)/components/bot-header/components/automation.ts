@@ -31,6 +31,7 @@ import {
   type Condition,
   conditions,
   fullTime,
+  scheduleOwner,
   versions,
 } from "#app/pages/(task-workspace)/bots/(detail)/schedule-conditions.js";
 import { ScheduleRead } from "#app/pages/(task-workspace)/bots/(detail)/schedule-read.js";
@@ -174,7 +175,9 @@ export class CaffoldBotAutomation extends CaffoldElement {
   }
 
   private get schedules() {
-    return this.list?.botId === this.botId ? this.list.schedules : undefined;
+    return this.botId
+      ? this.list?.schedules.filter((s) => s.botId === this.botId)
+      : this.list?.schedules;
   }
 
   private shownPrompts() {
@@ -252,9 +255,17 @@ export class CaffoldBotAutomation extends CaffoldElement {
         <div class="heading" ${drawn(this.heading)}><h3>${label}</h3></div>
         <div class="section">
           <h4>${inlineIcon("CalendarClock", "", "icon")}${message(copy.schedules)}</h4>
-          <button ${this.hints.button({ id: "history", label: history, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })}
-            type="button" class="history" aria-label=${history} title=${history} aria-haspopup="dialog"
-            @click=${() => this.show(null)}>${inlineIcon("History", "", "icon")}</button>
+          ${
+            this.botId
+              ? html`
+            <button
+              ${this.hints.button({ id: "history", label: history, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })}
+              type="button" class="history" aria-label=${history} title=${history} aria-haspopup="dialog"
+              @click=${() => this.show(null)}
+            >${inlineIcon("History", "", "icon")}</button>
+          `
+              : nothing
+          }
         </div>
         ${
           this.open && this.failed
@@ -360,7 +371,9 @@ export class CaffoldBotAutomation extends CaffoldElement {
     this.detailDialog.value?.cancelReplacement();
     const moving = Boolean(this.selected.detail);
     void this.selected.open(
-      this.botId,
+      this.botId ||
+        this.schedules?.find((s) => s.scheduleId === id)?.botId ||
+        this.selected.owner,
       id,
       moving ? (commit) => this.replace(commit) : undefined,
     );
@@ -397,7 +410,10 @@ export class CaffoldBotAutomation extends CaffoldElement {
           @click=${() => this.show(row.scheduleId)}
         >
           <bdi class="name">${row.name}</bdi>
-          ${conditions(row, true).map(
+          ${[
+            ...scheduleOwner(this.botId ? undefined : row.botName),
+            ...conditions(row, true),
+          ].map(
             ([label, value]) =>
               html`<span class="condition"><span>${label}</span><bdi>${value}</bdi></span>`,
           )}
@@ -476,6 +492,12 @@ export class CaffoldBotAutomation extends CaffoldElement {
           fullTime(run.attemptedAt, schedule.timeZone, true),
         ],
       );
+    }
+    if (!this.botId) {
+      const owner = this.schedules?.find(
+        (row) => row.botId === this.selected.owner,
+      );
+      fields.push(...scheduleOwner(owner?.botName));
     }
     fields.push(...conditions(schedule, false));
 

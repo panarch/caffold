@@ -330,34 +330,52 @@ test("board snapshots and detail invalidations belong to one visit without the T
     onError: () => changes.push("error"),
   };
 
-  const first = liveUpdates.subscribeBotBoard("a", listener);
+  const first = liveUpdates.subscribeWorkspaceBoard("a", listener);
   liveUpdates.connect();
   sources[0].emit("gateway-ready", { connectionId: "one" });
   await settle();
-  assert.deepEqual(publications.at(-1).subscriptions.botBoard, { botId: "a", generation: first.generation });
+  assert.deepEqual(publications.at(-1).subscriptions.workspaceBoard, {
+    workspaceId: "a",
+    generation: first.generation,
+  });
   assert.equal(publications.at(-1).subscriptions.taskList, null);
 
-  const second = liveUpdates.subscribeBotBoard("b", listener);
-  const current = liveUpdates.subscribeBotBoard("a", listener);
+  const second = liveUpdates.subscribeWorkspaceBoard("b", listener);
+  const current = liveUpdates.subscribeWorkspaceBoard("a", listener);
   await settle();
 
   for (const { generation } of [first, second]) {
-    sources[0].emit("live-update", { channel: "bot-board", generation, type: "bot-board-snapshot", payload: "old" });
-    sources[0].emit("live-update", { channel: "bot-board", generation, type: "channel-error" });
+    sources[0].emit("live-update", {
+      channel: "workspace-board",
+      generation,
+      type: "workspace-board-snapshot",
+      payload: "old",
+    });
+    sources[0].emit("live-update", { channel: "workspace-board", generation, type: "channel-error" });
   }
   assert.deepEqual(changes, []);
 
-  sources[0].emit("live-update", { channel: "bot-board", generation: current.generation, type: "bot-board-snapshot", payload: "new" });
-  sources[0].emit("live-update", { channel: "bot-board", generation: current.generation, type: "bot-board-invalidated", payload: "detail" });
+  sources[0].emit("live-update", {
+    channel: "workspace-board",
+    generation: current.generation,
+    type: "workspace-board-snapshot",
+    payload: "new",
+  });
+  sources[0].emit("live-update", {
+    channel: "workspace-board",
+    generation: current.generation,
+    type: "workspace-board-invalidated",
+    payload: "detail",
+  });
   assert.deepEqual(changes, ["new", "detail"]);
 
   current.close();
   await settle();
-  assert.equal(publications.at(-1).subscriptions.botBoard, undefined);
+  assert.equal(publications.at(-1).subscriptions.workspaceBoard, undefined);
   liveUpdates.disconnect();
 });
 
-test("a Bot's schedules only reach the current visit, independently of the main list", async () => {
+test("a workspace's schedules only reach the current visit, independently of the main list", async () => {
   const { liveUpdates, publications, sources } = harness();
   const changes = [];
   const listener = {
@@ -365,29 +383,42 @@ test("a Bot's schedules only reach the current visit, independently of the main 
     onError: () => changes.push("error"),
   };
 
-  const first = liveUpdates.subscribeBotScheduleList("a", listener);
+  const first = liveUpdates.subscribeWorkspaceScheduleList("a", listener);
   liveUpdates.connect();
   sources[0].emit("gateway-ready", { connectionId: "one" });
   await settle();
-  assert.deepEqual(publications.at(-1).subscriptions.botScheduleList, { botId: "a", generation: first.generation });
+  assert.deepEqual(publications.at(-1).subscriptions.workspaceScheduleList, {
+    workspaceId: "a",
+    generation: first.generation,
+  });
   assert.equal(publications.at(-1).subscriptions.taskList, null);
 
-  const second = liveUpdates.subscribeBotScheduleList("b", listener);
-  const current = liveUpdates.subscribeBotScheduleList("a", listener);
+  const second = liveUpdates.subscribeWorkspaceScheduleList("b", listener);
+  const current = liveUpdates.subscribeWorkspaceScheduleList("a", listener);
   await settle();
 
   for (const { generation } of [first, second]) {
-    sources[0].emit("live-update", { channel: "bot-schedule-list", generation, type: "bot-schedule-list-snapshot", payload: "old" });
-    sources[0].emit("live-update", { channel: "bot-schedule-list", generation, type: "channel-error" });
+    sources[0].emit("live-update", {
+      channel: "workspace-schedule-list",
+      generation,
+      type: "workspace-schedule-list-snapshot",
+      payload: "old",
+    });
+    sources[0].emit("live-update", { channel: "workspace-schedule-list", generation, type: "channel-error" });
   }
   assert.deepEqual(changes, []);
 
-  sources[0].emit("live-update", { channel: "bot-schedule-list", generation: current.generation, type: "bot-schedule-list-snapshot", payload: "new" });
+  sources[0].emit("live-update", {
+    channel: "workspace-schedule-list",
+    generation: current.generation,
+    type: "workspace-schedule-list-snapshot",
+    payload: "new",
+  });
   assert.deepEqual(changes, ["new"]);
 
   current.close();
   await settle();
-  assert.equal(publications.at(-1).subscriptions.botScheduleList, undefined);
+  assert.equal(publications.at(-1).subscriptions.workspaceScheduleList, undefined);
   liveUpdates.disconnect();
 });
 

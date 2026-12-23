@@ -1,4 +1,4 @@
-//! Schedule ownership, atomic replacement and read models for one Bot.
+//! Bots own schedules and runs. A workspace lists its members’ current schedules.
 mod recurrence;
 
 use super::live::TaskListEvents;
@@ -32,6 +32,14 @@ impl Schedules {
         command: ScheduleCall,
     ) -> Result<Value, String> {
         tokio::task::spawn_blocking(move || match command {
+            ScheduleCall::Transfer(transfers) => {
+                let answer = self
+                    .store
+                    .transaction(|tables| transfer_schedules(tables, &caller, transfers))
+                    .map_err(error)?;
+                self.events.refresh_bot_schedules();
+                Ok(answer)
+            }
             ScheduleCall::List => {
                 let rows = self
                     .store
@@ -95,6 +103,10 @@ impl Schedules {
                     .store
                     .transaction(|t| {
                         let bot_id = owner(t, &caller)?;
+                        let workspace_id = t
+                            .bot_for_task(&caller)?
+                            .ok_or(TaskStoreError::InvalidRow("bot"))?
+                            .workspace_id;
                         let original = match &replace {
                             Some(id) => {
                                 let Some(row) = t.schedule(id)?.filter(|row| row.bot_id == bot_id)
@@ -113,7 +125,8 @@ impl Schedules {
                             original.as_ref().and_then(|(row, _)| row.issue_id.clone())
                         });
                         if let Some(id) = &issue_id
-                            && t.issue(id)?.is_none_or(|row| row.bot_id != bot_id)
+                            && t.issue(id)?
+                                .is_none_or(|row| row.workspace_id != workspace_id)
                         {
                             return Err(TaskStoreError::BoardInput(
                                 "Unknown issue for this bot.".into(),
@@ -246,12 +259,10 @@ impl Schedules {
         }
     }
 
-    pub(super) fn record(&self, bot_id: &str, run: &BotScheduleRun) -> Result<(), TaskStoreError> {
+    pub(super) fn record(&self, run: &BotScheduleRun) -> Result<(), TaskStoreError> {
         self.store.transaction(|t| {
-            if t.managed_bot(bot_id)?.is_some()
-                && t.schedule(&run.schedule_id)?
-                    .is_some_and(|s| s.bot_id == bot_id)
-            {
+            // Claim decided the recipient. A later transfer keeps the same schedule ID.
+            if t.schedule(&run.schedule_id)?.is_some() {
                 t.insert_schedule_run(run)?;
             }
             Ok(())
@@ -259,21 +270,109 @@ impl Schedules {
     }
 }
 
-pub(super) fn snapshot(store: &TaskStore, id: &str) -> Result<Value, String> {
+// Validate all the recipients and version chains before changing any owner.
+// A run keeps its schedule ID, including a receipt recorded after the transfer.
+fn transfer_schedules(
+    tables: &mut TaskStoreTables<'_>,
+    caller: &str,
+    transfers: Vec<(String, String)>,
+) -> Result<Value, TaskStoreError> {
+    let sender = owner(tables, caller)?;
+    let workspace = tables
+        .managed_bot(&sender)?
+        .ok_or(TaskStoreError::InvalidRow("bot"))?
+        .workspace_id;
+
+    let mut changes = HashMap::new();
+    let mut transferred = Vec::with_capacity(transfers.len());
+    for (id, target) in transfers {
+        if sender == target
+            || tables
+                .managed_bot(&target)?
+                .is_none_or(|bot| bot.workspace_id != workspace)
+        {
+            return Err(TaskStoreError::BoardInput(
+                "Choose another bot in the same workspace.".into(),
+            ));
+        }
+
+        let mut next = Some(id.clone());
+        while let Some(key) = next {
+            let version = tables
+                .schedule(&key)?
+                .filter(|row| row.bot_id == sender && (key != id || row.next_run_at.is_some()))
+                .ok_or_else(|| TaskStoreError::BoardInput(ENDED.into()))?;
+
+            if changes.insert(key, target.clone()).is_some() {
+                return Err(TaskStoreError::BoardInput(
+                    "Duplicate schedule in transfer.".into(),
+                ));
+            }
+
+            next = version.previous_schedule_id;
+        }
+
+        transferred.push(json!({ "scheduleId": id, "targetBotId": target }));
+    }
+
+    for (id, target) in changes {
+        tables.transfer_schedule(&id, &target)?;
+    }
+
+    Ok(json!({ "transferred": transferred }))
+}
+
+pub(super) fn workspace_snapshot(store: &TaskStore, id: &str) -> Result<Value, String> {
     let rows = store
         .read(|t| {
-            let bot = t
-                .managed_bot(id)?
-                .ok_or(TaskStoreError::InvalidRow("bot_id"))?;
-            owner(t, &bot.task_id)?;
-            t.current_schedules(id)
+            if t.workspace(id)?.is_none() {
+                return Err(TaskStoreError::InvalidRow("workspace_id"));
+            }
+
+            workspace_rows(t, id)
         })
         .map_err(error)?;
+
     let schedules = rows
-        .iter()
-        .map(|row| settings(row, false))
+        .into_iter()
+        .map(|(row, name)| {
+            let mut item = settings(&row, false)?;
+            item["botId"] = json!(row.bot_id);
+            item["botName"] = json!(name);
+            Ok::<_, String>(item)
+        })
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(json!({"botId":id,"schedules":schedules}))
+
+    Ok(json!({ "workspaceId": id, "schedules": schedules }))
+}
+
+pub(super) fn workspace_rows(
+    t: &mut TaskStoreTables<'_>,
+    workspace: &str,
+) -> Result<Vec<(BotSchedule, String)>, TaskStoreError> {
+    let mut rows = vec![];
+    for bot in t
+        .managed_bots()?
+        .into_iter()
+        .filter(|b| b.workspace_id == workspace)
+    {
+        let schedules = t.current_schedules(&bot.bot_id)?;
+        if schedules.is_empty() {
+            continue;
+        }
+
+        let name = t
+            .managed_task(&bot.task_id)?
+            .ok_or(TaskStoreError::InvalidRow("managed_bots.task_id"))?
+            .display_name;
+        rows.extend(schedules.into_iter().map(|s| (s, name.clone())));
+    }
+
+    rows.sort_by(|(a, _), (b, _)| {
+        (a.next_run_at, &a.schedule_id).cmp(&(b.next_run_at, &b.schedule_id))
+    });
+
+    Ok(rows)
 }
 
 pub(super) enum Reader<'a> {
@@ -435,7 +534,8 @@ fn cursor<'a>(bot: &str, raw: &'a str) -> Result<(i64, &'a str), ApiError> {
 mod tests {
     use super::*;
     use crate::app::tasks::board;
-    use crate::task_store::{BotIssue, IssuePlacement, ManagedTask, RunBy};
+    use crate::task_store::{BoardIssue, IssuePlacement, ManagedTask, RunBy};
+    use std::collections::HashSet;
 
     fn service() -> Schedules {
         let store = TaskStore::memory().unwrap();
@@ -564,8 +664,8 @@ mod tests {
             .transaction(|t| {
                 board::insert_issues(
                     t,
-                    &["a", "b"].map(|bot| BotIssue {
-                        bot_id: bot.into(),
+                    &["a", "b"].map(|bot| BoardIssue {
+                        workspace_id: bot.into(),
                         issue_id: format!("issue-{bot}"),
                         title: "Release".into(),
                         description: String::new(),
@@ -707,7 +807,7 @@ mod tests {
 
         assert_eq!(list["schedules"], json!([summary(&earlier), summary(&old)]));
 
-        let live = snapshot(&s.store, "a").unwrap();
+        let live = workspace_snapshot(&s.store, "a").unwrap();
         let last = &live["schedules"][1];
         assert!(last.get("rrule").is_none() && last.get("dtstart").is_none());
         assert!(last.get("prompt").is_none());
@@ -844,7 +944,10 @@ mod tests {
                 .unwrap_err(),
             ENDED
         );
-        assert_eq!(snapshot(&s.store, "a").unwrap()["schedules"], json!([]));
+        assert_eq!(
+            workspace_snapshot(&s.store, "a").unwrap()["schedules"],
+            json!([])
+        );
     }
 
     #[tokio::test]
@@ -878,7 +981,7 @@ mod tests {
         assert!(s.claim(&first, "pm", || at).unwrap().is_none());
 
         for i in 0..=21 {
-            let (bot, schedule) = if i == 0 {
+            let (_bot, schedule) = if i == 0 {
                 ("b", other["scheduleId"].as_str().unwrap())
             } else {
                 ("a", id)
@@ -891,9 +994,9 @@ mod tests {
                 result: "accepted".into(),
                 reason: None,
             };
-            s.record(bot, &receipt).unwrap();
+            s.record(&receipt).unwrap();
             if i == 1 {
-                assert!(s.record(bot, &receipt).is_err());
+                assert!(s.record(&receipt).is_err());
             }
         }
         assert!(
@@ -965,5 +1068,128 @@ mod tests {
         });
         assert_ne!(results[0], results[1]);
         assert_eq!(history(&s.store, "a", None).unwrap()["runs"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn transfer_moves_versions_and_inflight_receipts() {
+        let s = service();
+        let create = async |previous: Option<&str>| {
+            s.clone()
+                .execute(
+                    "pm".into(),
+                    command(previous, Some("20990101T000000Z"), Some("FREQ=DAILY")),
+                )
+                .await
+                .unwrap()["scheduleId"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+
+        let old = create(None).await;
+        let current = create(Some(&old)).await;
+        let other = create(None).await;
+
+        let transfer = async |items: Vec<(&str, &str)>| {
+            s.clone()
+                .execute(
+                    "pm".into(),
+                    ScheduleCall::Transfer(
+                        items
+                            .into_iter()
+                            .map(|(id, to)| (id.to_owned(), to.to_owned()))
+                            .collect(),
+                    ),
+                )
+                .await
+        };
+
+        assert!(transfer(vec![(&current, "b")]).await.is_err());
+        s.store
+            .transaction(|t| {
+                t.change_workspace("b", "a")?;
+                t.insert_managed_task(&ManagedTask::new("third", RunBy::Codex, None, None, None))?;
+                t.register_bot("c", "third", "a")?;
+                Ok(())
+            })
+            .unwrap();
+
+        let single = create(None).await;
+        s.store
+            .transaction(|t| t.set_task_subscription("a", "regular", true))
+            .unwrap();
+
+        transfer(vec![(&single, "b")]).await.unwrap();
+        assert_eq!(row(&s, &single).bot_id, "b");
+        assert_eq!(
+            s.store.read(|t| t.subscribed_bots("regular")).unwrap(),
+            HashSet::from(["a".to_owned()])
+        );
+
+        for invalid in [&current, &old, &single, "missing"] {
+            assert!(
+                transfer(vec![(&current, "b"), (invalid, "c")])
+                    .await
+                    .is_err()
+            );
+            assert_eq!(row(&s, &current).bot_id, "a");
+        }
+        assert!(transfer(vec![(&current, "a")]).await.is_err());
+
+        let before = row(&s, &current);
+        let stale = row(&s, &other);
+        let now = before.next_run_at.unwrap();
+        assert!(s.claim(&before, "pm", || now).unwrap().is_some());
+        let claimed = row(&s, &current);
+
+        transfer(vec![(&current, "b"), (&other, "c")])
+            .await
+            .unwrap();
+
+        assert_eq!(row(&s, &old).bot_id, "b");
+        assert_eq!(
+            row(&s, &current),
+            BotSchedule {
+                bot_id: "b".into(),
+                ..claimed
+            }
+        );
+
+        assert!(s.claim(&stale, "pm", || now).unwrap().is_none());
+        assert!(
+            s.claim(&row(&s, &other), "third", || now)
+                .unwrap()
+                .is_some()
+        );
+
+        let receipt = BotScheduleRun {
+            run_id: "inflight".into(),
+            schedule_id: current.clone(),
+            scheduled_at: now,
+            attempted_at: now,
+            result: "accepted".into(),
+            reason: None,
+        };
+        s.record(&receipt).unwrap();
+
+        s.store
+            .transaction(|t| {
+                t.remove_bot_schedules("a")?;
+                t.delete_bot("a")?;
+                let runs = t.schedule_runs(std::slice::from_ref(&current), None, 20)?;
+                assert_eq!(runs.len(), 1);
+                assert_eq!(runs[0].run_id, receipt.run_id);
+                Ok(())
+            })
+            .unwrap();
+
+        assert_eq!(
+            detail(&s.store, Reader::Bot("b"), &old).unwrap()["nextScheduleId"],
+            current
+        );
+        assert_eq!(
+            detail(&s.store, Reader::Bot("b"), &current).unwrap()["previousScheduleId"],
+            old
+        );
     }
 }

@@ -635,7 +635,10 @@ export class CaffoldConversation extends CaffoldElement {
   private entryTemplate(entry: ConversationEntry, controlsDisabled: boolean) {
     const { taskId, task } = this.snapshot;
     // The workspace root has an empty logical path. Only null means unknown.
-    const taskRoot = task?.worktree?.rootPath ?? task?.cwdPath ?? null;
+    // Historical bot messages carry no workspace for relative image references.
+    const taskRoot = task?.botId
+      ? null
+      : (task?.worktree?.rootPath ?? task?.cwdPath ?? null);
     switch (entry.kind) {
       case "status":
         return html`<li

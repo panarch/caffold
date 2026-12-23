@@ -459,44 +459,57 @@ test("compares Task-scoped routes by canonical URL", () => {
   );
 });
 
-test("a board link preserves its bot and issue and ascends to the conversation", () => {
-  const path = "/bots/a/board?issue=review%2Fmobile";
+test("a workspace's New bot tab survives a reload independently of the navigator menu", () => {
+  const path = "/workspaces/a/new";
+  const route = parseRoute(path);
+  assert.equal(route.workspaceId, "a");
+  assert.equal(route.new, true);
+  assert.equal(routeUrl(route), path);
+  assert.equal(routeUrl(parentRoute(route)), "/bots");
+  assert.equal(routeTab(route), "bots");
+  assert.equal(routeUrl(parseRoute("/bots/new")), "/bots/new");
+  assert.equal(routeEquals(route, parseRoute("/bots/new")), false);
+  assert.equal(routeEquals(route, parseRoute("/workspaces/b/new")), false);
+});
+
+test("a board link belongs to its workspace without a conversation", () => {
+  const path = "/workspaces/a/board?issue=review%2Fmobile";
   const board = parseRoute(path);
   assert.equal(board.issue, "review/mobile");
   assert.equal(routeUrl(board), path);
-  assert.equal(routeUrl(parentRoute(board)), "/bots/a");
-  assert.equal(routeUrl(parseRoute("/bots/a/board")), "/bots/a/board");
-  assert.equal(routeEquals(board, parseRoute("/bots/a/board")), false);
+  assert.equal(routeUrl(parentRoute(board)), "/bots");
+  assert.equal(routeUrl(parseRoute("/workspaces/a/board")), "/workspaces/a/board");
+  assert.equal(routeEquals(board, parseRoute("/workspaces/a/board")), false);
   assert.equal(routeTab(board), "bots");
 });
 
 test("board box links round trip and a named issue has priority", () => {
-  const path = "/bots/pm/board?box=review%2Fphone";
+  const path = "/workspaces/pm/board?box=review%2Fphone";
   const route = parseLinkRoute(path);
   assert.equal(route.box, "review/phone");
   assert.equal(routeUrl(route), path);
-  assert.equal(routeUrl(parentRoute(route)), "/bots/pm");
-  assert.equal(routeEquals(route, parseRoute("/bots/pm/board?box=done")), false);
-  assert.equal(routeUrl(parseRoute(`${path}&issue=a`)), "/bots/pm/board?issue=a");
+  assert.equal(routeUrl(parentRoute(route)), "/bots");
+  assert.equal(routeEquals(route, parseRoute("/workspaces/pm/board?box=done")), false);
+  assert.equal(routeUrl(parseRoute(`${path}&issue=a`)), "/workspaces/pm/board?issue=a");
   assert.equal(routeUrl(parseRoute(`${path}&issue=`)), path);
 });
 
 test("bot files return to one tree and then the conversation without changing place for Source", () => {
-  const file = parseRoute("/bots/a/files?file=tickets%2Fconcert%2Fmap.svg");
+  const file = parseRoute("/workspaces/a/files?bot=a&file=tickets%2Fconcert%2Fmap.svg");
   assert.equal(routeTarget(file), "file");
-  assert.equal(routeUrl(file), "/bots/a/files?file=tickets%2Fconcert%2Fmap.svg");
+  assert.equal(routeUrl(file), "/workspaces/a/files?bot=a&file=tickets%2Fconcert%2Fmap.svg");
   assert.equal(routeSamePlace(file, parseRoute(routeUrl(file) + "&view=source")), true);
 
   const root = parentRoute(file);
   assert.equal(routeTarget(root), "files");
-  assert.equal(routeUrl(root), "/bots/a/files");
+  assert.equal(routeUrl(root), "/workspaces/a/files?bot=a");
   assert.equal(routeUrl(parentRoute(root)), "/bots/a");
   assert.equal(routeUrl(parentRoute(parentRoute(root))), "/bots");
 });
 
 test("bot file addresses stay relative to the files folder", () => {
   for (const query of ["file=/home", "file=..%2Fsecret", "file=a/../b", "file=C:%5Ctest", "file=%00"]) {
-    assert.equal(routeUrl(parseRoute("/bots/a/files?" + query)), "/bots/a/files");
+    assert.equal(routeUrl(parseRoute("/workspaces/a/files?" + query)), "/workspaces/a/files");
   }
 });
 
@@ -658,9 +671,9 @@ test("a Notes pair is reloadable, shares the single-note parent, and rejects dup
 });
 
 test("board issue, list and box targets use that priority and preserve the chosen ID", () => {
-  const path = "/bots/pm/board?list=a%2Fb";
+  const path = "/workspaces/pm/board?list=a%2Fb";
   assert.equal(routeUrl(parseRoute(path)), path);
   assert.equal(routeUrl(parseRoute(`${path}&box=b`)), path);
-  assert.equal(routeUrl(parseRoute(`${path}&box=b&issue=i`)), "/bots/pm/board?issue=i");
-  assert.equal(routeEquals(parseRoute(path), parseRoute("/bots/pm/board?list=b")), false);
+  assert.equal(routeUrl(parseRoute(`${path}&box=b&issue=i`)), "/workspaces/pm/board?issue=i");
+  assert.equal(routeEquals(parseRoute(path), parseRoute("/workspaces/pm/board?list=b")), false);
 });

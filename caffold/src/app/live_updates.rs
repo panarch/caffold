@@ -125,8 +125,8 @@ struct SubscriptionSnapshot {
     task_list: Option<ChannelSubscription>,
     bot_list: Option<ChannelSubscription>,
     bot_task_list: Option<BotDetailSubscription>,
-    bot_board: Option<BotDetailSubscription>,
-    bot_schedule_list: Option<BotDetailSubscription>,
+    workspace_board: Option<WorkspaceSubscription>,
+    workspace_schedule_list: Option<WorkspaceSubscription>,
     task_detail: Option<TaskDetailSubscription>,
     #[serde(default)]
     watches: Vec<WatchSubscription>,
@@ -150,11 +150,11 @@ impl SubscriptionSnapshot {
                 .as_ref()
                 .is_some_and(|subscription| subscription.generation == 0)
             || self
-                .bot_board
+                .workspace_board
                 .as_ref()
                 .is_some_and(|subscription| subscription.generation == 0)
             || self
-                .bot_schedule_list
+                .workspace_schedule_list
                 .as_ref()
                 .is_some_and(|subscription| subscription.generation == 0)
             || self
@@ -180,24 +180,31 @@ impl SubscriptionSnapshot {
                 "Bot Task list requires a canonical Bot ID",
             ));
         }
-        if self.bot_board.as_ref().is_some_and(|subscription| {
-            Uuid::parse_str(&subscription.bot_id)
+
+        if self.workspace_board.as_ref().is_some_and(|subscription| {
+            Uuid::parse_str(&subscription.workspace_id)
                 .ok()
-                .is_none_or(|id| id.to_string() != subscription.bot_id)
+                .is_none_or(|id| id.to_string() != subscription.workspace_id)
         }) {
             return Err(invalid_subscriptions(
-                "Bot board requires a canonical Bot ID",
+                "Bot board requires a canonical workspace ID",
             ));
         }
-        if self.bot_schedule_list.as_ref().is_some_and(|subscription| {
-            Uuid::parse_str(&subscription.bot_id)
-                .ok()
-                .is_none_or(|id| id.to_string() != subscription.bot_id)
-        }) {
+
+        if self
+            .workspace_schedule_list
+            .as_ref()
+            .is_some_and(|subscription| {
+                Uuid::parse_str(&subscription.workspace_id)
+                    .ok()
+                    .is_none_or(|id| id.to_string() != subscription.workspace_id)
+            })
+        {
             return Err(invalid_subscriptions(
-                "Bot schedule list requires a canonical Bot ID",
+                "Bot schedule list requires a canonical workspace ID",
             ));
         }
+
         if self.task_detail.as_ref().is_some_and(|subscription| {
             subscription.task_id.trim().is_empty()
                 || subscription.task_id.trim() != subscription.task_id
@@ -239,6 +246,13 @@ struct BotDetailSubscription {
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WorkspaceSubscription {
+    generation: u64,
+    workspace_id: String,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct TaskDetailSubscription {
     generation: u64,
     task_id: String,
@@ -266,16 +280,16 @@ struct LiveSession {
     desired_task_list: Option<ChannelSubscription>,
     desired_bot_list: Option<ChannelSubscription>,
     desired_bot_task_list: Option<BotDetailSubscription>,
-    desired_bot_board: Option<BotDetailSubscription>,
-    desired_bot_schedule_list: Option<BotDetailSubscription>,
+    desired_workspace_board: Option<WorkspaceSubscription>,
+    desired_workspace_schedule_list: Option<WorkspaceSubscription>,
     desired_task_detail: Option<TaskDetailSubscription>,
     desired_watches: HashMap<String, WatchSubscription>,
     channel_outputs: futures_util::stream::SelectAll<ChannelStream>,
     task_list: Option<ChannelTask>,
     bot_list: Option<ChannelTask>,
     bot_task_list: Option<ChannelTask>,
-    bot_board: Option<ChannelTask>,
-    bot_schedule_list: Option<ChannelTask>,
+    workspace_board: Option<ChannelTask>,
+    workspace_schedule_list: Option<ChannelTask>,
     task_detail: Option<ChannelTask>,
     watches: HashMap<String, ChannelTask>,
 }
@@ -308,16 +322,16 @@ impl LiveSession {
             desired_task_list: None,
             desired_bot_list: None,
             desired_bot_task_list: None,
-            desired_bot_board: None,
-            desired_bot_schedule_list: None,
+            desired_workspace_board: None,
+            desired_workspace_schedule_list: None,
             desired_task_detail: None,
             desired_watches: HashMap::new(),
             channel_outputs: futures_util::stream::SelectAll::new(),
             task_list: None,
             bot_list: None,
             bot_task_list: None,
-            bot_board: None,
-            bot_schedule_list: None,
+            workspace_board: None,
+            workspace_schedule_list: None,
             task_detail: None,
             watches: HashMap::new(),
         }
@@ -377,6 +391,7 @@ impl LiveSession {
             });
             self.desired_task_list = subscriptions.task_list;
         }
+
         if subscriptions.bot_list != self.desired_bot_list {
             self.bot_list = subscriptions.bot_list.as_ref().map(|subscription| {
                 self.spawn(spawn_bot_list(
@@ -386,6 +401,7 @@ impl LiveSession {
             });
             self.desired_bot_list = subscriptions.bot_list;
         }
+
         if subscriptions.bot_task_list != self.desired_bot_task_list {
             self.bot_task_list = subscriptions.bot_task_list.as_ref().map(|subscription| {
                 self.spawn(spawn_bot_task_list(
@@ -395,27 +411,31 @@ impl LiveSession {
             });
             self.desired_bot_task_list = subscriptions.bot_task_list;
         }
-        if subscriptions.bot_board != self.desired_bot_board {
-            self.bot_board = subscriptions.bot_board.as_ref().map(|subscription| {
-                self.spawn(spawn_bot_board(
+
+        if subscriptions.workspace_board != self.desired_workspace_board {
+            self.workspace_board = subscriptions.workspace_board.as_ref().map(|subscription| {
+                self.spawn(spawn_workspace_board(
                     self.task_source.clone(),
                     subscription.clone(),
                 ))
             });
-            self.desired_bot_board = subscriptions.bot_board;
+            self.desired_workspace_board = subscriptions.workspace_board;
         }
-        if subscriptions.bot_schedule_list != self.desired_bot_schedule_list {
-            self.bot_schedule_list = subscriptions
-                .bot_schedule_list
-                .as_ref()
-                .map(|subscription| {
-                    self.spawn(spawn_bot_schedule_list(
-                        self.task_source.clone(),
-                        subscription.clone(),
-                    ))
-                });
-            self.desired_bot_schedule_list = subscriptions.bot_schedule_list;
+
+        if subscriptions.workspace_schedule_list != self.desired_workspace_schedule_list {
+            self.workspace_schedule_list =
+                subscriptions
+                    .workspace_schedule_list
+                    .as_ref()
+                    .map(|subscription| {
+                        self.spawn(spawn_workspace_schedule_list(
+                            self.task_source.clone(),
+                            subscription.clone(),
+                        ))
+                    });
+            self.desired_workspace_schedule_list = subscriptions.workspace_schedule_list;
         }
+
         if subscriptions.task_detail != self.desired_task_detail {
             self.task_detail = subscriptions.task_detail.as_ref().map(|subscription| {
                 self.spawn(spawn_task_detail(
@@ -522,15 +542,22 @@ fn spawn_bot_task_list(
     })
 }
 
-fn spawn_bot_board(source: TaskLiveSource, subscription: BotDetailSubscription) -> SpawnedChannel {
+fn spawn_workspace_board(
+    source: TaskLiveSource,
+    subscription: WorkspaceSubscription,
+) -> SpawnedChannel {
     spawn_channel(move |messages| async move {
         let generation = subscription.generation;
-        send_frame(&messages, channel_open_frame("bot-board", None, generation)).await?;
-        let events = Box::pin(source.bot_board(subscription.bot_id));
+        send_frame(
+            &messages,
+            channel_open_frame("workspace-board", None, generation),
+        )
+        .await?;
+        let events = Box::pin(source.workspace_board(subscription.workspace_id));
         forward_list(
             &messages,
             generation,
-            "bot-board",
+            "workspace-board",
             "Bot board updates stopped.",
             events,
         )
@@ -538,22 +565,22 @@ fn spawn_bot_board(source: TaskLiveSource, subscription: BotDetailSubscription) 
     })
 }
 
-fn spawn_bot_schedule_list(
+fn spawn_workspace_schedule_list(
     source: TaskLiveSource,
-    subscription: BotDetailSubscription,
+    subscription: WorkspaceSubscription,
 ) -> SpawnedChannel {
     spawn_channel(move |messages| async move {
         let generation = subscription.generation;
         send_frame(
             &messages,
-            channel_open_frame("bot-schedule-list", None, generation),
+            channel_open_frame("workspace-schedule-list", None, generation),
         )
         .await?;
-        let events = Box::pin(source.bot_schedule_list(subscription.bot_id));
+        let events = Box::pin(source.workspace_schedule_list(subscription.workspace_id));
         forward_list(
             &messages,
             generation,
-            "bot-schedule-list",
+            "workspace-schedule-list",
             "Bot schedule list updates stopped.",
             events,
         )
@@ -1128,7 +1155,7 @@ mod tests {
                             "taskList": null,
                             "botList": {"generation": 3},
                             "botTaskList": {"generation": 4, "botId": Uuid::now_v7()},
-                            "botScheduleList":{"generation":5,"botId":Uuid::now_v7()},
+                            "workspaceScheduleList":{"generation":5,"workspaceId":Uuid::now_v7()},
                             "taskDetail": null,
                             "watches": [
                                 {
@@ -1205,7 +1232,9 @@ mod tests {
                     assert_eq!(payload["generation"], 4);
                     missing_bot = true;
                 }
-                if payload["channel"] == "bot-schedule-list" && payload["type"] == "channel-error" {
+                if payload["channel"] == "workspace-schedule-list"
+                    && payload["type"] == "channel-error"
+                {
                     assert_eq!(payload["generation"], 5);
                     missing_schedule_bot = true;
                 }
@@ -1324,13 +1353,13 @@ mod tests {
             control_revision: 4,
             task_list: Some(ChannelSubscription { generation: 2 }),
             bot_list: None,
-            bot_board: Some(BotDetailSubscription {
+            workspace_board: Some(WorkspaceSubscription {
                 generation: 6,
-                bot_id: Uuid::now_v7().to_string(),
+                workspace_id: Uuid::now_v7().to_string(),
             }),
-            bot_schedule_list: Some(BotDetailSubscription {
+            workspace_schedule_list: Some(WorkspaceSubscription {
                 generation: 6,
-                bot_id: Uuid::now_v7().to_string(),
+                workspace_id: Uuid::now_v7().to_string(),
             }),
             bot_task_list: Some(BotDetailSubscription {
                 generation: 5,
@@ -1360,24 +1389,35 @@ mod tests {
         let mut invalid = valid.clone();
         invalid.bot_task_list.as_mut().unwrap().bot_id = "bad-id".into();
         assert!(invalid.validate().is_err());
+
         invalid = valid.clone();
         invalid.bot_task_list.as_mut().unwrap().generation = 0;
         assert!(invalid.validate().is_err());
+
         invalid = valid.clone();
-        invalid.bot_board.as_mut().unwrap().generation = 0;
+        invalid.workspace_board.as_mut().unwrap().generation = 0;
         assert!(invalid.validate().is_err());
+
         invalid = valid.clone();
-        invalid.bot_schedule_list.as_mut().unwrap().generation = 0;
+        invalid.workspace_schedule_list.as_mut().unwrap().generation = 0;
         assert!(invalid.validate().is_err());
+
         invalid = valid.clone();
-        invalid.bot_board.as_mut().unwrap().bot_id = "bad-id".into();
+        invalid.workspace_board.as_mut().unwrap().workspace_id = "bad-id".into();
         assert!(invalid.validate().is_err());
+
         invalid = valid.clone();
-        invalid.bot_schedule_list.as_mut().unwrap().bot_id = "bad-id".into();
+        invalid
+            .workspace_schedule_list
+            .as_mut()
+            .unwrap()
+            .workspace_id = "bad-id".into();
         assert!(invalid.validate().is_err());
+
         invalid = valid.clone();
         invalid.task_detail.as_mut().unwrap().task_id.clear();
         assert!(invalid.validate().is_err());
+
         invalid = valid.clone();
         invalid.control_revision = 0;
         assert!(invalid.validate().is_err());
@@ -1397,8 +1437,8 @@ mod tests {
             task_list: None,
             bot_list: None,
             bot_task_list: None,
-            bot_board: None,
-            bot_schedule_list: None,
+            workspace_board: None,
+            workspace_schedule_list: None,
             task_detail: None,
             watches: vec![
                 WatchSubscription {
@@ -1419,8 +1459,8 @@ mod tests {
             control_revision: 6,
             task_list: None,
             bot_list: None,
-            bot_board: None,
-            bot_schedule_list: None,
+            workspace_board: None,
+            workspace_schedule_list: None,
             bot_task_list: Some(BotDetailSubscription {
                 generation: 5,
                 bot_id: Uuid::now_v7().to_string(),
@@ -1446,8 +1486,8 @@ mod tests {
             task_list: None,
             bot_list: None,
             bot_task_list: None,
-            bot_board: None,
-            bot_schedule_list: None,
+            workspace_board: None,
+            workspace_schedule_list: None,
             task_detail: None,
             watches: (0..=MAX_WATCH_SUBSCRIPTIONS)
                 .map(|index| WatchSubscription {

@@ -1,4 +1,5 @@
 use serde::Serialize;
+use std::collections::HashMap;
 
 use super::{internal, registered};
 use crate::{
@@ -12,7 +13,16 @@ use crate::{
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub(in crate::app) struct WorkspaceRow {
+    pub(in crate::app::tasks) workspace_id: String,
+    name: String,
+    pub(in crate::app::tasks) bots: Vec<ActiveBot>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(in crate::app) struct ActiveBot {
+    workspace_id: String,
     pub(in crate::app::tasks) bot_id: String,
     pub(in crate::app::tasks) task_id: String,
     title: String,
@@ -28,23 +38,44 @@ pub(in crate::app) struct ActiveBot {
 pub(in crate::app::tasks) async fn snapshot(
     store: &TaskStore,
     sessions: &TaskSessions,
-) -> Result<Vec<ActiveBot>, ApiError> {
+) -> Result<Vec<WorkspaceRow>, ApiError> {
     let store = store.clone();
-    let rows = tokio::task::spawn_blocking(move || store.read(registered))
-        .await
-        .map_err(internal)?
-        .map_err(internal)?;
+    let (spaces, rows) =
+        tokio::task::spawn_blocking(move || store.read(|t| Ok((t.workspaces()?, registered(t)?))))
+            .await
+            .map_err(internal)?
+            .map_err(internal)?;
 
-    let mut result = Vec::with_capacity(rows.len());
-    for (bot_id, row) in rows {
+    let mut result = spaces
+        .into_iter()
+        .map(|w| WorkspaceRow {
+            workspace_id: w.workspace_id,
+            name: w.name,
+            bots: vec![],
+        })
+        .collect::<Vec<_>>();
+
+    let index = result
+        .iter()
+        .enumerate()
+        .map(|(i, w)| (w.workspace_id.clone(), i))
+        .collect::<HashMap<_, _>>();
+
+    for (bot, row) in rows {
         let live = sessions
             .snapshot(&row.task_id)
             .await
             .filter(|s| s.lifecycle == SessionLifecycle::Subscribed)
             .and_then(|s| s.conversation);
         let unseen = row.unseen();
-        result.push(ActiveBot {
-            bot_id,
+
+        let i = index
+            .get(&bot.workspace_id)
+            .ok_or_else(|| internal("Missing workspace"))?;
+
+        result[*i].bots.push(ActiveBot {
+            workspace_id: bot.workspace_id,
+            bot_id: bot.bot_id,
             task_id: row.task_id,
             title: row.display_name,
             thread_status: live
@@ -59,5 +90,6 @@ pub(in crate::app::tasks) async fn snapshot(
             ),
         });
     }
+
     Ok(result)
 }

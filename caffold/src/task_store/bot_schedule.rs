@@ -204,6 +204,35 @@ pub(super) fn link<S: GStore + GStoreMut + Planner>(
     Ok(())
 }
 
+pub(super) fn transfer<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    id: &str,
+    to: &str,
+) -> Result<()> {
+    table(TABLE)
+        .update()
+        .filter(col("schedule_id").eq(text(id.to_owned())))
+        .set("bot_id", text(to.to_owned()))
+        .execute(glue)?;
+    Ok(())
+}
+
+pub(super) fn unlink_bot<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    bot: &str,
+) -> Result<()> {
+    table(TABLE)
+        .update()
+        .filter(
+            col("bot_id")
+                .eq(text(bot.to_owned()))
+                .and(col("issue_id").is_not_null()),
+        )
+        .set("issue_id", null())
+        .execute(glue)?;
+    Ok(())
+}
+
 pub(super) fn clear_issue<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
     id: &str,

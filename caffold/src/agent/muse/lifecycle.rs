@@ -167,6 +167,7 @@ impl MuseClient {
         }
 
         self.restore_binding(task)?;
+        let mut workspace = None;
         let loaded = match c.read(&binding, false).await {
             Err(AgentError::ConversationGone(_))
                 if !binding.first_attempted
@@ -186,7 +187,11 @@ impl MuseClient {
                 binding = self.binding(task)?;
                 true
             }
-            other => other?["session"]["status"] != "notLoaded",
+            other => {
+                let body = other?;
+                workspace = body["session"]["workspaceRoot"].as_str().map(str::to_owned);
+                body["session"]["status"] != "notLoaded"
+            }
         };
 
         // Changing MCP servers on a loaded runtime is rejected. Reattach
@@ -195,7 +200,7 @@ impl MuseClient {
         let config = (!loaded || binding.tools_digest == tools.catalog(task).digest)
             .then(|| tools.config(task, &binding.mcp_binding, !binding.first_attempted));
 
-        self.resume_subscription(&c, &binding, with_turns, config)
+        self.resume_subscription(&c, &binding, with_turns, config, workspace.as_deref())
             .await
     }
 
@@ -209,7 +214,12 @@ impl MuseClient {
         let config = self
             .tools()?
             .config(&b.task_id, &b.mcp_binding, !b.first_attempted);
-        if let Err(error) = self.resume_subscription(c, b, false, Some(config)).await {
+        let metadata = c.read(b, false).await?;
+        let workspace = metadata["session"]["workspaceRoot"].as_str();
+        if let Err(error) = self
+            .resume_subscription(c, b, false, Some(config), workspace)
+            .await
+        {
             self.emit(MuseEvent::Lost(b.task_id.clone()));
             return Err(error);
         }
@@ -223,6 +233,7 @@ impl MuseClient {
         binding: &Binding,
         with_turns: bool,
         config: Option<Value>,
+        workspace: Option<&str>,
     ) -> Result<OpenedConversation> {
         let mut params = json!({
             "sessionId": binding.native_id,
@@ -236,7 +247,7 @@ impl MuseClient {
         }
 
         self.watch(binding, c.generation);
-        let result = self.resume(c, binding, with_turns, params).await;
+        let result = self.resume(c, binding, with_turns, params, workspace).await;
         if result.is_err() {
             self.unwatch(binding, c.generation);
         }
@@ -250,10 +261,22 @@ impl MuseClient {
         b: &Binding,
         with_turns: bool,
         params: Value,
+        workspace: Option<&str>,
     ) -> Result<OpenedConversation> {
         let task = &b.task_id;
+        let body = {
+            let _directory = if let Some(original) = workspace
+                && self.tools()?.bindings.bots.role(task) == ConversationRole::Bot
+            {
+                self.bindings()?
+                    .resume_directory(Path::new(original), Path::new(&b.cwd))?
+            } else {
+                None
+            };
 
-        let body = c.call("session/resume", params).await?;
+            c.call("session/resume", params).await?
+        };
+
         let s = &body["session"];
         b.verify(s)?;
         check_limits(s)?;

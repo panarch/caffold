@@ -22,6 +22,7 @@ import {
 } from "#app/localization.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
+import { autoScrollDrag, preserveGroupPosition } from "../../list-reorder.js";
 import { copy } from "./active-task-list.locale.js";
 import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -460,7 +461,12 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     if (this.reorderMode === mode) {
       return;
     }
-    const anchor = this.captureScrollAnchor();
+    preserveGroupPosition(
+      this.closest(".task-list-scroll"),
+      this.groupItems().filter(
+        (group) => !group.hasAttribute("data-task-recovery"),
+      ),
+    );
     this.reorderMode = mode;
     this.dataset.reorderMode = mode;
     this.revealTasks = mode !== "sections" && revealTasks;
@@ -470,7 +476,6 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       this.reorderError = null;
     }
     this.draw();
-    this.restoreScrollAnchor(anchor);
   }
 
   containsReorderFocus(element: Element | null) {
@@ -983,7 +988,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     this.clearSectionDragTarget();
     const target = before ?? candidates.at(-1) ?? source;
     this.sectionIn(target)?.setDropPosition(before ? "before" : "after");
-    this.autoScrollDrag(clientY);
+    autoScrollDrag(this.closest(".task-list-scroll"), clientY);
   }
 
   private endSectionDrag() {
@@ -1072,7 +1077,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       return;
     }
     drag.beforeTaskId = beforeTaskId;
-    this.autoScrollDrag(clientY);
+    autoScrollDrag(this.closest(".task-list-scroll"), clientY);
   }
 
   private endDrag(taskId: string) {
@@ -1092,21 +1097,6 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     this.dragState = null;
     if (drag) {
       this.sectionComponentFor(drag.sectionId)?.clearTaskDropTarget();
-    }
-  }
-
-  // A drag near the list's top or bottom edge scrolls the list toward it.
-  private autoScrollDrag(clientY: number) {
-    const scroller = this.closest(".task-list-scroll");
-    if (!scroller) {
-      return;
-    }
-    const bounds = scroller.getBoundingClientRect();
-    const edge = Math.min(48, bounds.height / 4);
-    if (clientY < bounds.top + edge) {
-      scroller.scrollBy({ top: -12 });
-    } else if (clientY > bounds.bottom - edge) {
-      scroller.scrollBy({ top: 12 });
     }
   }
 
@@ -1651,47 +1641,6 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     }
     this.unsectioned = unsectioned;
     return "unsectioned";
-  }
-
-  // Which Section heads the visible part of the list, and where.
-  private captureScrollAnchor() {
-    const scroller = this.closest(".task-list-scroll");
-    if (!scroller) {
-      return null;
-    }
-    const scrollerTop = scroller.getBoundingClientRect().top;
-    const groups = this.groupItems().filter(
-      (group) => !group.hasAttribute("data-task-recovery"),
-    );
-    const group =
-      groups.find(
-        (candidate) => candidate.getBoundingClientRect().bottom > scrollerTop,
-      ) ?? groups[0];
-    return group
-      ? {
-          sectionId: group.dataset.taskRepositoryKey ?? "",
-          offset: group.getBoundingClientRect().top - scrollerTop,
-        }
-      : null;
-  }
-
-  private restoreScrollAnchor(
-    anchor: { sectionId: string; offset: number } | null,
-  ) {
-    if (!anchor) {
-      return;
-    }
-    requestAnimationFrame(() => {
-      const scroller = this.closest(".task-list-scroll");
-      const group = this.groupFor(anchor.sectionId);
-      if (!scroller || !group) {
-        return;
-      }
-      const offset =
-        group.getBoundingClientRect().top -
-        scroller.getBoundingClientRect().top;
-      scroller.scrollTop += offset - anchor.offset;
-    });
   }
 
   private groupFor(sectionId: string) {
