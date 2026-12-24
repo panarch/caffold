@@ -2823,11 +2823,24 @@ address bar has an Action Hint. It copies that origin. Scroll mode moves
 the text horizontally when the origin overflows.
 Frames from the same site preserve the selection and scroll position.
 
-The stream checks the Task's CLI session and follows the selected tab. A
-missing session or an empty tab list on entry produces an empty view and
-closes the stream.
+The stream shows what the Task's CLI session has selected, and stays open
+until the viewer closes. Each look at the browser sends one of three messages:
+
+- `frame` carries the selected tab's image and origin.
+- `waiting` carries the message of a native dialog, such as `confirm()`. Chrome
+  captures no image until the dialog closes, so the viewer keeps the last frame
+  and shows the message over its lower edge. A password form closes, and its
+  request stays pending.
+- `empty` means the Task has no session or no tab, or has selected an
+  `about:blank` tab.
+
+A look that gets no answer sends nothing, and the viewer keeps what it shows.
+Chrome does not announce a dialog to a stream that opens after it, so that
+stream stays connecting until the dialog closes.
+
 A link with `?request={id}` pins the stream to the original tab and document
-for that input. Closing the viewer leaves the browser running.
+for that input. Only a pinned stream ends by itself, with `ended`, when it
+cannot read them. Closing the viewer leaves the browser running.
 
 Opening or folding the [conversation](#floating-conversation) leaves the
 stream connected. An incoming request adds a password button in the header

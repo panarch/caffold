@@ -174,10 +174,19 @@ main img {
   text-align: center;
 }
 
+/* The site wrote this text. */
+.dialog {
+  color: var(--text);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 img + .status {
   position: absolute;
   inset-inline: 0;
   inset-block-end: 0;
+  max-block-size: 100%;
+  overflow: hidden;
   background: var(--surface);
   padding-block: var(--interface-space-3);
   padding-inline: var(--task-detail-floating-clearance);

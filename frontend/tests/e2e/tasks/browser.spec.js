@@ -297,7 +297,7 @@ test(
 );
 
 test(
-  "keeps Browser view after the last tab closes and explains an empty view",
+  "keeps watching after the last tab closes and shows the next one",
   { tag: "@server-changes" },
   async ({ page }, testInfo) => {
     const detail = await installBrowserTask(page);
@@ -316,11 +316,25 @@ test(
       view.getByRole("heading", { name: "브라우저 보기" }),
     ).toBeVisible();
     await expect(view.locator(".address")).toHaveCount(0);
-
-    stream.close();
-    await expect(view.locator("img")).toHaveCount(0);
     await expect(view.getByRole("button")).toHaveCount(1);
     await captureReviewScreenshot(page, testInfo, "browser-empty");
+
+    const empty = { kind: "empty", request: null };
+    const data = await blankFrame(page);
+    stream.publish({ kind: "frame", origin, data, request: null });
+    await expect(view.locator("img")).toBeVisible();
+    await expect(view.locator(".origin")).toHaveText(origin);
+    await expect(status).toHaveCount(0);
+
+    stream.publish(empty);
+    await expect(status).toHaveText("현재 열린 탭이 없습니다.");
+    await expect(view.locator("img")).toHaveCount(0);
+    expect(stream.connections).toBe(1);
+
+    stream.close();
+    await view.getByRole("button", { name: "다시 연결" }).click();
+    await expect(status).toHaveText("현재 열린 탭이 없습니다.");
+    expect(stream.connections).toBe(2);
 
     await setPageDisplayLocale(page, "en");
     await expect(status).toHaveText("There are no open tabs.");
@@ -330,6 +344,143 @@ test(
     await view.getByRole("button", { name: "닫기" }).click();
     await info.click();
     await expect(link).toBeVisible();
+  },
+);
+
+test(
+  "a page dialog's text covers only the lower part of the last frame",
+  { tag: "@all-viewports" },
+  async ({ page, context }, testInfo) => {
+    const detail = await installBrowserTask(page);
+    const data = await siteFrame(context);
+    const frame = { kind: "frame", origin, data, request: null };
+    const stream = await installStream(page, frame);
+    await page.goto(browserPath);
+    await emitTaskDetailBootstrap(page, detail);
+
+    const view = page.locator("caffold-browser-view");
+    const image = view.locator("img");
+    const status = view.locator("main").getByRole("status");
+    const dialog = status.locator(".dialog");
+    await expect(image).toBeVisible();
+    const boxes = () =>
+      Promise.all(
+        [image, view.locator(".heading"), view.locator(".address")].map(
+          (part) => part.boundingBox(),
+        ),
+      );
+    const before = await boxes();
+    const pane = await view.locator("main").boundingBox();
+
+    const text = `Delete these 3 files?\n\n${"reports/2026/quarterly-summary.csv ".repeat(6)}`;
+    stream.publish({ kind: "waiting", dialog: text, request: null });
+    await expect(status).toContainText("페이지에 확인창이 떠 있습니다.");
+    await expect(dialog).toHaveText(text, { useInnerText: true });
+    expect(await boxes()).toEqual(before);
+    expect((await dialog.boundingBox()).y).toBeGreaterThan(pane.y);
+    expect(
+      await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth),
+    ).toBe(true);
+    await captureReviewScreenshot(page, testInfo, "browser-dialog");
+
+    // Text taller than the pane stays off the header and its Close button.
+    stream.publish({
+      kind: "waiting",
+      dialog: "Row\n".repeat(200),
+      request: null,
+    });
+    await expect(dialog).toContainText("Row");
+    expect(await status.boundingBox()).toMatchObject({
+      y: pane.y,
+      height: pane.height,
+    });
+
+    stream.publish(frame);
+    await expect(status).toHaveCount(0);
+    expect(await boxes()).toEqual(before);
+  },
+);
+
+test(
+  "consecutive page dialogs replace their text and lead back to the page",
+  { tag: "@server-changes" },
+  async ({ page }) => {
+    const detail = await installBrowserTask(page, "ar");
+    const waiting = { kind: "waiting", dialog: "Delete it?", request: null };
+    const stream = await installStream(page, waiting);
+    await page.goto(browserPath);
+    await emitTaskDetailBootstrap(page, detail);
+
+    const view = page.locator("caffold-browser-view");
+    const status = view.locator("main").getByRole("status");
+    const dialog = status.locator(".dialog");
+    await expect(dialog).toHaveText("Delete it?");
+    await expect(dialog).toHaveCSS("direction", "ltr");
+    await expect(view.locator("img")).toHaveCount(0);
+
+    stream.publish({ ...waiting, dialog: "Done" });
+    await expect(dialog).toHaveText("Done");
+    stream.publish({ ...waiting, dialog: "" });
+    await expect(dialog).toHaveCount(0);
+    await expect(status).toHaveText("تعرض الصفحة مربع حوار.");
+
+    const data = await blankFrame(page);
+    stream.publish({ kind: "frame", origin, data, request: null });
+    await expect(view.locator("img")).toBeVisible();
+    await expect(status).toHaveCount(0);
+
+    // The agent closes the tab while a dialog is open, then opens another.
+    stream.publish(waiting);
+    await expect(dialog).toHaveText("Delete it?");
+    stream.publish({ kind: "empty", request: null });
+    await expect(status).toHaveText("لا توجد علامات تبويب مفتوحة حاليًا.");
+    await expect(view.locator("img")).toHaveCount(0);
+    stream.publish(waiting);
+    await expect(dialog).toHaveText("Delete it?");
+    expect(stream.connections).toBe(1);
+
+    stream.close();
+    await expect(dialog).toHaveCount(0);
+    await view.getByRole("button", { name: "إعادة الاتصال" }).click();
+    await expect(dialog).toHaveText("Delete it?");
+    expect(stream.connections).toBe(2);
+  },
+);
+
+test(
+  "a page dialog puts away the password form and leaves its request pending",
+  { tag: "@server-changes" },
+  async ({ page }) => {
+    const detail = await installBrowserTask(page);
+    const data = await blankFrame(page);
+    const frame = { kind: "frame", origin, data, request };
+    const stream = await installStream(page, frame);
+    await page.goto(browserPath + "?request=" + id);
+    await emitTaskDetailBootstrap(page, detail);
+
+    const view = page.locator("caffold-browser-view");
+    const field = view.locator("#password");
+    const enter = view.getByRole("button", { name: "비밀번호 입력" });
+    await field.fill("fixture-only");
+
+    const waiting = { kind: "waiting", dialog: "Continue?", request: null };
+    stream.publish(waiting);
+    await expect(field).toBeHidden();
+    await expect(enter).toHaveCount(0);
+
+    stream.publish(frame);
+    await expect(enter).toBeVisible();
+    await expect(field).toBeHidden();
+    await enter.click();
+    await expect(field).toBeVisible();
+    await expect(field).toHaveValue("");
+
+    stream.publish(waiting);
+    const status = view.locator("main").getByRole("status");
+    await expect(status).toContainText("Continue?");
+    stream.publish({ kind: "ended", request: { ...request, status: "expired" } });
+    await expect(status).toContainText("만료");
+    await expect(view.locator("img")).toHaveCount(0);
   },
 );
 

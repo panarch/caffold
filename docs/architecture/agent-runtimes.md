@@ -1143,9 +1143,11 @@ calling Task's identity.
 Agents use Playwright CLI for navigation, viewport changes, tab selection and
 normal input. A temporary session opens its own browser. Tasks using the same
 profile attach separate CLI sessions to one Chrome or Chromium process. Each
-Task selects its own tab. The browser view follows that selection. Chrome
-owns the site's cookies and storage. Caffold stores launch settings and
-profile metadata under `browser-use`.
+Task selects its own tab. The browser view follows that selection. Closing the
+selected tab moves the CLI to a neighboring one, which can belong to another
+Task, so the setup asks an agent that no longer needs the browser to close its
+own tabs and detach. Chrome owns the site's cookies and storage. Caffold stores
+launch settings and profile metadata under `browser-use`.
 
 The CLI applies its default idle timeout to the session that opened the shared
 browser. Commands in attached Task sessions do not reset that timer. If the
