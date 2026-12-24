@@ -255,6 +255,7 @@ export interface BoardIssue extends IssueRef {
   column: number | null;
   labelIds: string[];
   taskId: string | null;
+  botId: string | null;
 }
 
 export interface BoardEdge {

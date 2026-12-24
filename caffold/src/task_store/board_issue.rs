@@ -24,6 +24,7 @@ pub(crate) struct BoardIssue<Position = i64> {
     pub title: String,
     pub description: String,
     pub task_id: Option<String>,
+    pub bot_id: Option<String>,
     pub placement: IssuePlacement<Position>,
 }
 
@@ -71,6 +72,7 @@ pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) 
         .add_column("closed_at INTEGER NULL")
         .add_column("list_id TEXT NULL")
         .add_column("list_position INTEGER NULL")
+        .add_column("bot_id TEXT NULL")
         .execute(glue)?;
     Ok(())
 }
@@ -94,6 +96,7 @@ pub(super) fn insert<S: GStore + GStoreMut + Planner>(
                     r.closed_at.map_or_else(null, |n| value(Value::I64(n))),
                     r.list_id.map_or_else(null, text),
                     r.list_position.map_or_else(null, |n| value(Value::I64(n))),
+                    r.bot_id.map_or_else(null, text),
                 ]
             })
             .collect();
@@ -148,6 +151,7 @@ pub(super) fn update<S: GStore + GStoreMut + Planner>(
             row.column_index.map_or_else(null, |v| value(Value::I64(v))),
         )
         .set("task_id", row.task_id.map_or_else(null, text))
+        .set("bot_id", row.bot_id.map_or_else(null, text))
         .set(
             "closed_at",
             row.closed_at.map_or_else(null, |at| value(Value::I64(at))),
@@ -349,6 +353,18 @@ pub(super) fn clear_task<S: GStore + GStoreMut + Planner>(
     Ok(())
 }
 
+pub(super) fn clear_bot<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    bot: &str,
+) -> Result<()> {
+    table(TABLE)
+        .update()
+        .filter(col("bot_id").eq(text(bot.to_owned())))
+        .set("bot_id", null())
+        .execute(glue)?;
+    Ok(())
+}
+
 pub(super) fn closed_task_ids<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
     workspace: &str,
@@ -386,6 +402,7 @@ struct BoardIssueRow {
     row_index: Option<i64>,
     column_index: Option<i64>,
     task_id: Option<String>,
+    bot_id: Option<String>,
     closed_at: Option<i64>,
     box_id: Option<String>,
     list_id: Option<String>,
@@ -422,6 +439,7 @@ impl TryFrom<BoardIssueRow> for BoardIssue {
             title: row.title,
             description: row.description,
             task_id: row.task_id,
+            bot_id: row.bot_id,
             placement,
         })
     }
@@ -435,6 +453,7 @@ impl From<&BoardIssue> for BoardIssueRow {
             title: issue.title.clone(),
             description: issue.description.clone(),
             task_id: issue.task_id.clone(),
+            bot_id: issue.bot_id.clone(),
             row_index: None,
             column_index: None,
             box_id: None,
@@ -491,6 +510,7 @@ mod tests {
             title: "Test".into(),
             description: String::new(),
             task_id: Some("t".into()),
+            bot_id: Some("m".into()),
             placement: IssuePlacement::Card {
                 row: i32::MIN,
                 column: i32::MAX,
@@ -541,11 +561,11 @@ mod tests {
         let mut glue = memory();
         glue.execute(
             "INSERT INTO board_issues VALUES
-              ('a','A','',NULL,NULL,NULL,NULL,'one',9),
-              ('b','B','',NULL,NULL,NULL,NULL,'one',-2),
-              ('c','C','',NULL,NULL,NULL,NULL,'two',0),
-              ('d','D','',NULL,NULL,NULL,NULL,'other',1),
-              ('e','E','',NULL,NULL,NULL,NULL,'one',2)",
+              ('a','A','',NULL,NULL,NULL,NULL,'one',9,NULL),
+              ('b','B','',NULL,NULL,NULL,NULL,'one',-2,NULL),
+              ('c','C','',NULL,NULL,NULL,NULL,'two',0,NULL),
+              ('d','D','',NULL,NULL,NULL,NULL,'other',1,NULL),
+              ('e','E','',NULL,NULL,NULL,NULL,'one',2,NULL)",
         )
         .unwrap();
 
@@ -562,7 +582,7 @@ mod tests {
     fn rejects_out_of_range_card_coordinates_before_returning_an_issue() {
         let mut glue = memory();
         glue.execute(
-            "INSERT INTO board_issues VALUES ('i','Card','',2147483648,0,NULL,NULL,NULL,NULL)",
+            "INSERT INTO board_issues VALUES ('i','Card','',2147483648,0,NULL,NULL,NULL,NULL,NULL)",
         )
         .unwrap();
         assert!(matches!(
@@ -582,7 +602,7 @@ mod tests {
     fn rejects_incomplete_or_mixed_list_placement() {
         let mut glue = memory();
         glue.execute(
-            "INSERT INTO board_issues VALUES ('i','Member','',NULL,NULL,NULL,NULL,'l',NULL)",
+            "INSERT INTO board_issues VALUES ('i','Member','',NULL,NULL,NULL,NULL,'l',NULL,NULL)",
         )
         .unwrap();
         assert!(matches!(
@@ -610,8 +630,10 @@ mod tests {
     #[test]
     fn rejects_a_closed_issue_that_kept_its_cell() {
         let mut glue = memory();
-        glue.execute("INSERT INTO board_issues VALUES ('i','Closed','',1,2,NULL,10,NULL,NULL)")
-            .unwrap();
+        glue.execute(
+            "INSERT INTO board_issues VALUES ('i','Closed','',1,2,NULL,10,NULL,NULL,NULL)",
+        )
+        .unwrap();
 
         assert!(matches!(
             page(&mut glue, "b", None, 20),

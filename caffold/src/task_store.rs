@@ -403,6 +403,13 @@ impl TaskStoreTables<'_> {
         }
     }
 
+    pub(crate) fn clear_issue_bot(&mut self, bot: &str) -> Result<()> {
+        match self {
+            Self::Memory(glue) => board_issue::clear_bot(glue, bot),
+            Self::Redb(glue) => board_issue::clear_bot(glue, bot),
+        }
+    }
+
     pub(crate) fn set_node_box(&mut self, id: &str, parent: Option<&str>) -> Result<()> {
         match self {
             Self::Memory(glue) => board_node::set_box(glue, id, parent),

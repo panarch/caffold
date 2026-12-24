@@ -165,15 +165,16 @@ owned by another Bot both return 404.
 Only the Board tab requests `workspace-board` with the `workspaceId` and a visit
 generation. The server subscribes before reading, then sends a complete
 `workspace-board-snapshot` at entry and reconnection. This contains open issues,
-their cells, `boxId`, `listId` and `listPosition`, labels in display order,
-all label sections, boxes and lists including empty ones, and linked Task
+their cells, `boxId`, `listId`, `listPosition` and `botId`, labels in display
+order, all label sections, boxes and lists including empty ones, and linked Task
 states. Directed pairs (`sourceNodeId`, `targetNodeId`) include every
 connection among these open issues, boxes and lists, even when the graph
 hides an endpoint or a connection inside a joined run. Renaming a label section or changing list membership,
 order or `joinLeft` updates the snapshot even when all cells stay put.
 Each box and list includes its direct `parentBoxId`. Changing only this
 field also produces a new snapshot.
-The [schedule channel](#current-schedules) supplies remaining schedules.
+The [schedule channel](#current-schedules) supplies remaining schedules, and
+[Bot List](#bot-list) the name and state of each assigned Bot.
 Neither Task List nor the subscribed Tasks popover needs to be open.
 
 A committed change or a linked Task update triggers comparison with the

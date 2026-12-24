@@ -670,6 +670,7 @@ mod tests {
                         title: "Release".into(),
                         description: String::new(),
                         task_id: None,
+                        bot_id: None,
                         placement: IssuePlacement::Closed { at: 1 },
                     }),
                 )

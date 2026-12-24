@@ -153,6 +153,7 @@ pub(super) fn map_placement<P, Q>(
         title: issue.title,
         description: issue.description,
         task_id: issue.task_id,
+        bot_id: issue.bot_id,
         placement: f(issue.placement)?,
     })
 }

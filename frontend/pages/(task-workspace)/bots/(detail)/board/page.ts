@@ -7,6 +7,7 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import {
+  type ActiveBot,
   type BotBoard,
   type BotScheduleList,
   getIssue,
@@ -50,6 +51,7 @@ export class CaffoldBotBoard extends CaffoldElement {
   ];
 
   @property({ attribute: false }) accessor workspaceId = "";
+  @property({ attribute: false }) accessor bots: ActiveBot[] = [];
   @property({ attribute: false }) accessor fromBot = false;
   @property({ attribute: false }) accessor live!: WorkspaceLiveUpdates;
   @property({ attribute: false }) accessor issue = "";
@@ -423,6 +425,7 @@ export class CaffoldBotBoard extends CaffoldElement {
         ${drawn(this.dialog)}
         @close=${this.resolveLink}
         .workspaceId=${this.workspaceId}
+        .bots=${this.bots}
         .schedules=${this.schedules?.schedules ?? []}
         .blockedTitle=${this.blockedTitle}
         .locate=${this.locate}
@@ -528,6 +531,7 @@ export class CaffoldBotBoard extends CaffoldElement {
       <caffold-issue-graph
         ${drawn(this.graph)}
         .data=${data}
+        .bots=${this.bots}
         .layers=${this.layers?.order}
         .jump=${this.jump}
         .minimap=${this.minimap && !this.suspended}

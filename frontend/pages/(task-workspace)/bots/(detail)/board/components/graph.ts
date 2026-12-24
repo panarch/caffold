@@ -8,6 +8,7 @@ import {
   withActionHintOcclusionRoots,
 } from "#app/action-hints.js";
 import type {
+  ActiveBot,
   BoardBox,
   BoardIssue,
   BoardLabel,
@@ -40,6 +41,7 @@ import {
   type ViewPreset,
 } from "../geometry.js";
 import {
+  botName,
   boxColor,
   emptyListMessage,
   labelColors,
@@ -72,6 +74,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
   ];
 
   @property({ attribute: false }) accessor data!: BotBoard;
+  @property({ attribute: false }) accessor bots: ActiveBot[] = [];
   @property({ attribute: false }) accessor layers!: readonly BoardBox[];
   @property({ type: Boolean }) accessor minimap = false;
   @property({ attribute: false })
@@ -223,6 +226,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
     const renderedLayout = this.layout;
     if (
       changes.has("data") ||
+      changes.has("bots") ||
       changes.has("schedules") ||
       changes.has("minimap") ||
       changes.has("rtl")
@@ -1003,6 +1007,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
         <caffold-board-list-item
           .issue=${issue}
           .board=${this.data}
+          .bots=${this.bots}
           .schedules=${this.schedules}
         ></caffold-board-list-item>
       </button>
@@ -1080,6 +1085,7 @@ export class CaffoldIssueGraph extends CaffoldElement {
 
   private card(issue: BoardIssue) {
     const { issueId, title } = issue;
+    const bot = this.bots.find((item) => item.botId === issue.botId);
     const task = this.data.tasks.find((item) => item.taskId === issue.taskId);
     const schedules = this.schedules.filter((item) => item.issueId === issueId);
     const tags = this.data.labels.filter((label) =>
@@ -1087,6 +1093,15 @@ export class CaffoldIssueGraph extends CaffoldElement {
     );
     const box = this.layout.boxes.get(issueId);
 
+    const botLink = bot
+      ? html`
+        <span class="link">
+          ${inlineIcon("Bot", "", "small")}
+          <bdi>${botName(bot)}</bdi>
+          <caffold-board-task-state .task=${bot}></caffold-board-task-state>
+        </span>
+      `
+      : nothing;
     const taskLink = task
       ? html`
         <span class="link">
@@ -1124,8 +1139,8 @@ export class CaffoldIssueGraph extends CaffoldElement {
         <strong><bdi>${title}</bdi></strong>
         ${tags.length ? html`<span class="badges">${tags.map(this.badge)}</span>` : nothing}
         ${
-          task || schedules.length
-            ? html`<span class="links">${taskLink}${scheduleLinks}</span>`
+          bot || task || schedules.length
+            ? html`<span class="links">${botLink}${taskLink}${scheduleLinks}</span>`
             : nothing
         }
       </button>

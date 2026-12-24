@@ -39,6 +39,7 @@ pub(super) fn apply(
                 let id = new_id();
                 let placement = destination(i, item.target, None, &boxes)?;
                 check_task(t, i, &item.task_id)?;
+                check_bot(t, workspace, i, &item.bot_id)?;
                 links.extend(label_links(&labels, i, &id, item.label_ids)?);
 
                 rows.push(BoardIssue {
@@ -47,6 +48,7 @@ pub(super) fn apply(
                     title: item.title,
                     description: item.description,
                     task_id: item.task_id,
+                    bot_id: item.bot_id,
                     placement,
                 });
             }
@@ -385,6 +387,10 @@ fn update(t: &mut TaskStoreTables<'_>, workspace: &str, batch: BoardUpdate) -> R
         if let Some(v) = item.task_id {
             check_task(t, i, &v).map_err(in_batch("issues"))?;
             row.task_id = v;
+        }
+        if let Some(v) = item.bot_id {
+            check_bot(t, workspace, i, &v).map_err(in_batch("issues"))?;
+            row.bot_id = v;
         }
         if let Some(ids) = item.label_ids {
             links.extend(label_links(&labels, i, &item.issue_id, ids).map_err(in_batch("issues"))?);
@@ -845,6 +851,21 @@ fn check_task(t: &mut TaskStoreTables<'_>, i: usize, task: &Option<String>) -> R
         && regular_task(t, id)?.is_none()
     {
         return Err(invalid(i, "Expected an existing regular Task."));
+    }
+    Ok(())
+}
+
+fn check_bot(
+    t: &mut TaskStoreTables<'_>,
+    workspace: &str,
+    i: usize,
+    bot: &Option<String>,
+) -> Result<()> {
+    if let Some(id) = bot
+        && t.managed_bot(id)?
+            .is_none_or(|bot| bot.workspace_id != workspace)
+    {
+        return Err(invalid(i, "Expected a bot in this workspace."));
     }
     Ok(())
 }

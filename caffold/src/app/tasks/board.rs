@@ -1,10 +1,11 @@
-//! Each workspace owns its graph. Linked Tasks and schedules keep their original owners.
+//! Each workspace owns its graph. Assigned bots, linked Tasks and schedules keep their original owners.
 //! Any conversation may read a named board, but only the owner changes it.
 
 mod mutations;
 
 use super::{
     active_list::{ActiveTask, observe_tasks, tasks_in_managed_worktrees},
+    bot_path,
     live::TaskListEvents,
     runtime::TaskRuntime,
     schedules,
@@ -192,8 +193,9 @@ pub(super) fn task_row(task: &ActiveTask, recovery: bool) -> Value {
     })
 }
 
-// Web clients already follow the current schedules separately. MCP must also
-// work when nobody has a board open. Neither path includes prompt bodies.
+// Web clients already follow the bot list and current schedules separately.
+// MCP must also work when nobody has a board open. Neither path includes
+// prompt bodies.
 pub(super) fn read(
     t: &mut TaskStoreTables<'_>,
     workspace: &str,
@@ -311,6 +313,7 @@ pub(super) fn read(
         issue["row"] = json!(cell.map(|(row, _)| row));
         issue["column"] = json!(cell.map(|(_, column)| column));
         issue["taskId"] = json!(row.task_id);
+        issue["botId"] = json!(row.bot_id);
         issue["labelIds"] = json!(
             labels
                 .iter()
@@ -355,6 +358,8 @@ pub(super) fn read(
     }
 
     if mcp {
+        payload["bots"] = json!(assigned_bots(t, &rows)?);
+
         let linked = schedules::workspace_rows(t, workspace)?
             .into_iter()
             .filter(|(s, _)| {
@@ -396,6 +401,27 @@ pub(super) fn read(
         active,
         worktrees,
     })
+}
+
+fn assigned_bots(t: &mut TaskStoreTables<'_>, issues: &[BoardIssue]) -> Result<Vec<Value>> {
+    let assigned = issues
+        .iter()
+        .filter_map(|row| row.bot_id.as_deref())
+        .collect::<HashSet<_>>();
+
+    let mut bots = Vec::with_capacity(assigned.len());
+    for bot in t.managed_bots()? {
+        if !assigned.contains(bot.bot_id.as_str()) {
+            continue;
+        }
+
+        let name = t
+            .managed_task(&bot.task_id)?
+            .ok_or(TaskStoreError::InvalidRow("managed_bots.task_id"))?
+            .display_name;
+        bots.push(json!({"name": name, "botId": bot.bot_id, "botPath": bot_path(&bot.bot_id)}));
+    }
+    Ok(bots)
 }
 
 pub(super) fn closed(
@@ -2033,6 +2059,7 @@ mod tests {
                 title: format!("Issue {position}"),
                 description: String::new(),
                 task_id: None,
+                bot_id: None,
                 placement: IssuePlacement::List {
                     list_id: queue.into(),
                     position,
@@ -3528,6 +3555,186 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    fn add_reviewer(s: &TaskStore) {
+        s.transaction(|t| {
+            let mut task = ManagedTask::new("review", RunBy::Codex, None, None, None);
+            task.display_name = "Reviewer".into();
+            t.insert_managed_task(&task)?;
+            t.register_bot("reviewer", "review", "a")
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn an_issue_changes_its_assigned_bot_and_its_task_independently() {
+        let dir = tempfile::tempdir().unwrap();
+        for s in [
+            TaskStore::memory().unwrap(),
+            TaskStore::redb(dir.path().join("assigned.redb")).unwrap(),
+        ] {
+            seed(&s);
+            add_reviewer(&s);
+
+            let created = write(
+                &s,
+                "a",
+                "create_issues",
+                json!({"issues":[
+                    {"title":"Plan","row":0,"column":0},
+                    {"title":"Ship","row":0,"column":1,"taskId":"worker","botId":"a"}
+                ]}),
+            )
+            .unwrap();
+            let plan = &created["issues"][0]["issueId"];
+            let ship = &created["issues"][1]["issueId"];
+
+            let links = || {
+                let board = view(&s);
+                let of = |id: &Value| {
+                    let issue = board["issues"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|issue| issue["issueId"] == *id)
+                        .unwrap();
+                    (issue["botId"].clone(), issue["taskId"].clone())
+                };
+                [of(plan), of(ship)]
+            };
+            let edit = |issue: &Value, field: &str, value: Value| {
+                let mut row = json!({"issueId":issue});
+                row[field] = value;
+                write(&s, "a", "update_board", json!({"issues":[row]})).unwrap()
+            };
+
+            assert_eq!(
+                links(),
+                [(json!(null), json!(null)), (json!("a"), json!("worker"))]
+            );
+
+            edit(plan, "botId", json!("a"));
+            edit(ship, "botId", json!("reviewer"));
+            assert_eq!(
+                links(),
+                [
+                    (json!("a"), json!(null)),
+                    (json!("reviewer"), json!("worker"))
+                ]
+            );
+
+            edit(ship, "title", json!("Release"));
+            edit(ship, "taskId", json!(null));
+            edit(plan, "botId", json!(null));
+            assert_eq!(
+                links(),
+                [(json!(null), json!(null)), (json!("reviewer"), json!(null))]
+            );
+            assert!(
+                s.read(|t| t.subscribed_bots("worker")).unwrap().is_empty(),
+                "assigning a bot must not subscribe it"
+            );
+        }
+    }
+
+    #[test]
+    fn an_unknown_bot_or_one_from_another_workspace_cannot_be_assigned() {
+        let s = TaskStore::memory().unwrap();
+        seed(&s);
+        let created = write(
+            &s,
+            "a",
+            "create_issues",
+            json!({"issues":[{"title":"Plan","row":0,"column":0,"botId":"a"}]}),
+        )
+        .unwrap();
+        let id = &created["issues"][0]["issueId"];
+        let before = view(&s);
+
+        for bot in ["b", "missing"] {
+            for (tool, args) in [
+                (
+                    "create_issues",
+                    json!({"issues":[{"title":"Next","row":1,"column":0,"botId":bot}]}),
+                ),
+                (
+                    "update_board",
+                    json!({"issues":[{"issueId":id,"title":"Changed","botId":bot}]}),
+                ),
+            ] {
+                let error = write(&s, "a", tool, args).unwrap_err().to_string();
+                assert!(
+                    error.contains("Expected a bot in this workspace."),
+                    "{error}"
+                );
+            }
+        }
+        assert_eq!(view(&s), before);
+    }
+
+    #[test]
+    fn an_assigned_bot_survives_closing_reopening_and_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("assigned.redb");
+        let s = TaskStore::redb(&path).unwrap();
+        seed(&s);
+        let created = write(
+            &s,
+            "a",
+            "create_issues",
+            json!({"issues":[{"title":"Plan","row":0,"column":0,"botId":"a"}]}),
+        )
+        .unwrap();
+        let id = created["issues"][0]["issueId"].as_str().unwrap();
+
+        write(&s, "a", "close_issues", json!({"issueIds":[id]})).unwrap();
+        drop(s);
+
+        let s = TaskStore::redb(&path).unwrap();
+        let closed = s
+            .read(|t| read(t, "a", Some(&[id.into()]), true))
+            .unwrap()
+            .payload;
+        assert_eq!(closed["issues"][0]["botId"], "a");
+        assert_eq!(closed["bots"][0]["botId"], "a");
+
+        write(
+            &s,
+            "a",
+            "reopen_issues",
+            json!({"issues":[{"issueId":id,"row":0,"column":0}]}),
+        )
+        .unwrap();
+        assert_eq!(view(&s)["issues"][0]["botId"], "a");
+    }
+
+    #[test]
+    fn agents_read_the_name_and_path_of_each_assigned_bot_once() {
+        let s = TaskStore::memory().unwrap();
+        seed(&s);
+        add_reviewer(&s);
+        assert_eq!(view(&s)["bots"], json!([]));
+
+        write(
+            &s,
+            "a",
+            "create_issues",
+            json!({"issues":[
+                {"title":"Plan","row":0,"column":0,"botId":"reviewer"},
+                {"title":"Ship","row":0,"column":1,"botId":"reviewer"}
+            ]}),
+        )
+        .unwrap();
+        assert_eq!(
+            view(&s)["bots"],
+            json!([{"name":"Reviewer","botId":"reviewer","botPath":"/bots/reviewer"}])
+        );
+
+        // The web follows the bot list for names and states.
+        let web = s.read(|t| read(t, "a", None, false)).unwrap().payload;
+        assert_eq!(web["issues"][0]["botId"], "reviewer");
+        assert!(web.get("bots").is_none());
     }
 
     #[test]
