@@ -20,6 +20,7 @@ pub(super) mod v28;
 pub(super) mod v29;
 pub(super) mod v30;
 pub(super) mod v31;
+pub(super) mod v32;
 pub(super) mod v5;
 pub(super) mod v6;
 pub(super) mod v7;

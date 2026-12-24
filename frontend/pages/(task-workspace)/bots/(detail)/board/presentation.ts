@@ -1,4 +1,4 @@
-import type { BotBoard } from "#app/api.js";
+import type { ActiveBot, BotBoard } from "#app/api.js";
 import { message } from "#app/localization.js";
 import { copy } from "./presentation.locale.js";
 
@@ -14,6 +14,10 @@ export function labelColors(color: string) {
 
 export function openIssueCount(count: number) {
   return message(copy.count, { count });
+}
+
+export function botName(bot: ActiveBot) {
+  return bot.title || message(copy.newBot);
 }
 
 export function members(board: BotBoard, listId: string) {

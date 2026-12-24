@@ -1,5 +1,19 @@
 import type { Messages } from "#app/localization.js";
 export const copy = {
+  newBot: {
+    en: "New bot",
+    ko: "새 봇",
+    ja: "新しいボット",
+    es: "Nuevo bot",
+    "zh-Hans": "新建机器人",
+    "zh-Hant": "新增機器人",
+    pt: "Novo bot",
+    fr: "Nouveau bot",
+    de: "Neuer Bot",
+    it: "Nuovo bot",
+    ru: "Новый бот",
+    ar: "روبوت جديد",
+  },
   count: {
     en: "Open issues {count}",
     ko: "열린 이슈 {count}개",

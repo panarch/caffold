@@ -1361,13 +1361,20 @@ before choosing cells or making connections. A link to a regular Task leaves its
 [subscription](#bot-subscriptions-to-tasks) unchanged. Board changes update
 open views without submitting prompts.
 
+An issue can have one assigned Bot from the same workspace, with or without a
+linked Task. The assignment records who is responsible. It sends that Bot no
+prompt and grants it no extra access. Moving the Bot to another workspace or
+deleting it clears its assignments and leaves the issues and their linked Tasks.
+Board and issue reads describe each assigned Bot once in `bots`, with its
+`name`, `botId` and `botPath`.
+
 | Tool | Input and effect |
 |---|---|
-| `get_board` | Tasks must pass `workspaceId`. Bots may omit it for their current board. Read open issues with paths and placements, directed edges between board nodes, `labels` with `sectionId`, all `labelSections`, boxes and lists including empty ones, linked Tasks and remaining schedules. |
+| `get_board` | Tasks must pass `workspaceId`. Bots may omit it for their current board. Read open issues with paths and placements, directed edges between board nodes, `labels` with `sectionId`, all `labelSections`, boxes and lists including empty ones, assigned Bots, linked Tasks and remaining schedules. |
 | `get_issues` | Tasks must pass `workspaceId`. Bots may omit it for their current board. Pass `issueIds` in the desired order for descriptions, boxes, lists and neighbors in both directions, including closed issues. An ID from another board fails the whole call. |
 | `list_closed_issues` | Pass the optional `cursor` from the preceding page for up to 20 summaries, newest first. |
-| `create_issues`, `reopen_issues` | Supply a title for each new issue or an `issueId` to reopen. Choose a cell (`row` and `column`, optional `boxId`) or a `listId` with optional `listPosition` for each. |
-| `close_issues` | Supply `issueIds` to release placements. Content, labels, connections and linked Tasks and schedules remain. |
+| `create_issues`, `reopen_issues` | Supply a title for each new issue or an `issueId` to reopen. Choose a cell (`row` and `column`, optional `boxId`) or a `listId` with optional `listPosition` for each. A new issue also accepts `description`, `labelIds`, `taskId` and `botId`. |
+| `close_issues` | Supply `issueIds` to release placements. Content, labels, connections, the assigned Bot and linked Tasks and schedules remain. |
 | `create_lists`, `delete_lists` | Each list needs a name, palette color, top-left cell and `rowSpan` of at least two. Delete empty lists by `listIds`. |
 | `create_labels`, `delete_labels` | Supply names, palette colors and optional `sectionId` and `position`. Deleting by `labelIds` clears assignments on issues. |
 | `create_label_sections`, `delete_label_sections` | Send `labelSections` with a name and optional `position` for each. The result gives the new `sectionId` values in request order. Delete by `sectionIds`. |
@@ -1417,7 +1424,7 @@ Label section names must be unique on the workspace board after all edits, so on
 to the uncategorized group in prior display order. Issues keep their label references.
 
 For content edits, omitted fields stay unchanged. Clear a description with
-`""`, a Task or box with `null` and labels with `[]`.
+`""`, an assigned Bot, a Task or a box with `null` and labels with `[]`.
 
 Use `setEdges` to add a directed pair and `removeEdges` to remove an
 existing one. Both accept only the two endpoint IDs. Use the original

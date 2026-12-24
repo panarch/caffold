@@ -119,8 +119,9 @@ Opening the workspace directly leaves the conversation out.
 
 **Board** shows open issues, labels and directed connections across the
 available width. Open the floating conversation to ask the Bot to arrange
-issues or change connections. Select a card to read its description, open
-a Task or follow a connection or schedule within the same dialog. The
+issues, assign one to a Bot in the workspace or change connections. Select a
+card to read its description, open its assigned Bot or Task, or follow a
+connection or schedule within the same dialog. The
 toolbar lists closed issues, labels, boxes and lists and offers zoom, fit
 and return to origin. A Bot can group labels into label sections. Their
 headings appear in the Labels tab, and badge order follows that grouping
@@ -133,8 +134,8 @@ finger on a touchscreen or a regular scroll gesture pans the board.
 
 An independent list is one card wide. Adjacent lists can share the gap
 between them to give each panel more space. Titles and labels wrap, and
-each linked task or schedule takes one line. Select a title to fit just
-that list or use its footer to read every issue at normal size. Closing
+each assigned Bot, linked task or schedule takes one line. Select a title to
+fit just that list or use its footer to read every issue at normal size. Closing
 an issue opened from the full list returns to the selected row. Connections
 involving list members remain available in issue details.
 
@@ -179,13 +180,15 @@ browser is available there too. Active turns, including questions and approvals,
 and background work block moving or deleting the Bot. An idle Bot can move
 with its conversation and settings. The confirmation shows which upcoming
 schedules lose their issue links. They continue on the same Bot and use its
-new workspace. Moving back does not restore the links.
+new workspace. Issues assigned to the Bot become unassigned and keep their
+linked Tasks. Moving back does not restore the links or assignments.
 
 Deleting a Bot removes its conversation, subscriptions, remaining schedules
-and their runs. The confirmation counts upcoming schedules. To keep them,
-ask the Bot to transfer them to another Bot in the same workspace before
-deleting it. The workspace keeps its board and directory even after the last
-Bot leaves. Deleting an empty workspace removes both, including hidden files.
+and their runs, and leaves its assigned issues unassigned. The confirmation
+counts upcoming schedules. To keep them, ask the Bot to transfer them to
+another Bot in the same workspace before deleting it. The workspace keeps its
+board and directory even after the last Bot leaves. Deleting an empty
+workspace removes both, including hidden files.
 Notes and delegated Tasks remain.
 
 **Continue with another agent** creates a Bot in the same workspace. It reads

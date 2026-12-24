@@ -67,6 +67,7 @@ import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import styles from "./layout.css.js";
 
+const NO_BOTS: ActiveBot[] = [];
 const BOT_MISSING = localizedError(copy.botNotFound);
 const WORKSPACE_MISSING = localizedError(copy.workspaceNotFound);
 
@@ -185,6 +186,11 @@ export class CaffoldBotDetail extends CaffoldElement {
 
   private get creating() {
     return Boolean(this.workspace && !this.boardRoute && !this.fileRoute);
+  }
+
+  private get boardBots() {
+    const id = this.boardRoute?.workspaceId;
+    return this.groups.find((w) => w.workspaceId === id)?.bots ?? NO_BOTS;
   }
 
   get boardOpen() {
@@ -708,6 +714,7 @@ export class CaffoldBotDetail extends CaffoldElement {
             ? html`<caffold-bot-board
                 ${drawn(this.board)}
                 .workspaceId=${this.boardRoute.workspaceId}
+                .bots=${this.boardBots}
                 .fromBot=${Boolean(bot)}
                 .live=${this.live}
                 .issue=${this.boardRoute.issue ?? ""}

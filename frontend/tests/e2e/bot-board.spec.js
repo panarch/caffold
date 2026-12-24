@@ -132,6 +132,7 @@ const issues = titles.map((title, i) => ({
   row: Math.floor(i / 3) - 1,
   labelIds: [[0], [2], [2, 3], [0, 1], [1, 5], [3], [2], [6], [4]][i].map(String),
   taskId: `worker${i}`,
+  botId: null,
   boxId: null,
   closedAt: null,
   path: `${url}?issue=i${i}`,
@@ -163,6 +164,15 @@ const tasks = issues.map((issue, i) => ({
   recovery: false,
 }));
 const graph = { workspaceId, issues, labels, labelSections: [], lists: [], boxes: [], edges, tasks };
+
+const lead = { ...activeListTask(task), botId, workspaceId };
+const reviewer = {
+  ...lead,
+  ...canonicalTaskState("active"),
+  botId: "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d95",
+  taskId: "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d97",
+  title: "출시 검수",
+};
 
 const schedule = {
   botId,
@@ -201,7 +211,7 @@ async function visit(page, board = graph, query = "", blockLibrary = false) {
       json: [{
         workspaceId,
         name: "Office",
-        bots: [{ ...activeListTask(task), botId, workspaceId }],
+        bots: [lead],
       }],
     }),
   );
@@ -278,6 +288,31 @@ async function visit(page, board = graph, query = "", blockLibrary = false) {
 
 async function publish(page, board) {
   await page.evaluate((data) => window.__botBoardSource.emit("workspace-board-snapshot", data), board);
+}
+
+async function publishBots(page, bots) {
+  await page.waitForFunction(() => window.__botListSource?.readyState === 1);
+  await page.evaluate(
+    (rows) => window.__botListSource.emit("bot-list-snapshot", rows),
+    [{ workspaceId, name: "Office", bots }],
+  );
+}
+
+function assign(board, changes) {
+  return { ...board, issues: board.issues.map((issue) => ({ ...issue, ...changes[issue.issueId] })) };
+}
+
+async function answerAssigned(page, board) {
+  await page.route("**/api/workspaces/*/issues/*", (r) => {
+    const id = new URL(r.request().url()).pathname.split("/").at(-1);
+    return r.fulfill({
+      json: {
+        ...board,
+        issues: [{ ...board.issues.find((issue) => issue.issueId === id), description: "" }],
+        neighbors: board.issues.filter((issue) => issue.issueId !== id),
+      },
+    });
+  });
 }
 
 // Whether a name too long for its box is cut at its end, so its first letter
@@ -1192,6 +1227,105 @@ test(
     await expect(badge).toBeVisible();
     await page.keyboard.type((await badge.getAttribute("data-action-hint-code")).toLowerCase());
     await expect(page).toHaveURL("/tasks/worker5");
+  },
+);
+
+test(
+  "an assigned bot leads the linked Task on its card and in issue details, and opens its conversation",
+  { tag: "@server-steady" },
+  async ({ page }, info) => {
+    const data = assign(graph, {
+      i3: { botId, taskId: null },
+      i4: { botId: reviewer.botId },
+    });
+    const board = await visit(page, data);
+    await answerAssigned(page, data);
+    await page.route(`**/api/tasks/${reviewer.taskId}*`, (r) =>
+      r.fulfill({
+        json: { ...detail, taskId: reviewer.taskId, task: { ...task, ...reviewer } },
+      }),
+    );
+    await publishBots(page, [lead, reviewer]);
+
+    const links = (id) => board.locator(`[data-issue="${id}"] .link bdi`);
+    await expect(links("i3")).toHaveText([task.title]);
+    await expect(links("i4")).toHaveText([reviewer.title, taskNames[4]]);
+    await expect(links("i5")).toHaveText([taskNames[5]]);
+    await captureReviewScreenshot(page, info, "assigned-bot-board");
+
+    await board.locator('[data-issue="i4"]').click();
+    const body = board.locator("caffold-content-dialog .body");
+    await expect(body.locator("h4")).toHaveText([
+      "담당 봇",
+      "연결된 작업",
+      "들어오는 연결",
+      "나가는 연결",
+    ]);
+    const row = body.getByRole("button", { name: new RegExp(reviewer.title) });
+    await expect(row.locator("caffold-conversation-status-chip")).toHaveAttribute(
+      "data-status",
+      "running",
+    );
+    await captureReviewScreenshot(page, info, "assigned-bot-issue");
+
+    await row.click();
+    await expect(page).toHaveURL(`/bots/${reviewer.botId}`);
+    await expect(board).toHaveCount(0);
+    await expect(page.locator("caffold-bot-header")).toContainText(reviewer.title);
+  },
+);
+
+test(
+  "the assigned bot row in issue details opens its conversation from an Action Hint",
+  { tag: "@server-steady" },
+  async ({ page }) => {
+    const data = assign(graph, { i5: { botId: reviewer.botId } });
+    const board = await visit(page, data);
+    await answerAssigned(page, data);
+    await publishBots(page, [lead, reviewer]);
+    await board.locator('[data-issue="i5"]').click();
+    await expect(
+      board.locator("caffold-content-dialog .body").getByRole("button", { name: new RegExp(reviewer.title) }),
+    ).toBeVisible();
+
+    await page.keyboard.press("f");
+    const badge = actionHintDialog(page).getByLabel(reviewer.title);
+    await expect(badge).toBeVisible();
+    await page.keyboard.type((await badge.getAttribute("data-action-hint-code")).toLowerCase());
+    await expect(page).toHaveURL(`/bots/${reviewer.botId}`);
+  },
+);
+
+test(
+  "an assigned bot follows the live bot list, and its departure leaves the linked Task",
+  { tag: "@server-changes" },
+  async ({ page }) => {
+    const data = assign(graph, { i5: { botId: reviewer.botId } });
+    const board = await visit(page, data);
+    await answerAssigned(page, data);
+    await publishBots(page, [lead, reviewer]);
+
+    const card = board.locator('[data-issue="i5"]');
+    const body = board.locator("caffold-content-dialog .body");
+    await card.click();
+    await expect(body.locator("h4").first()).toHaveText("담당 봇");
+
+    await publishBots(page, [
+      lead,
+      { ...reviewer, ...canonicalTaskState("idle"), title: "접근성 검수", unseen: true },
+    ]);
+    await expect(card.locator(".link bdi")).toHaveText(["접근성 검수", taskNames[5]]);
+    await expect(card.locator(".link").first().locator(".unseen")).toBeVisible();
+    await expect(body.getByRole("button", { name: /접근성 검수/ }).locator(".unseen")).toBeVisible();
+
+    await publishBots(page, [lead, { ...reviewer, title: "" }]);
+    await expect(card.locator(".link bdi")).toHaveText(["새 봇", taskNames[5]]);
+    await expect(body.getByRole("button", { name: /새 봇/ })).toBeVisible();
+
+    await publishBots(page, [lead]);
+    await expect(body.getByText("담당 봇", { exact: true })).toHaveCount(0);
+    await expect(body.locator("h4").first()).toHaveText("연결된 작업");
+    await expect(card.locator(".link bdi")).toHaveText([taskNames[5]]);
   },
 );
 
@@ -2833,6 +2967,28 @@ const queue = issues.map((issue, listPosition) => ({
 }));
 
 const listBoard = { ...graph, lists: [reviewList], issues: queue };
+
+test(
+  "a list row and the full list show the assigned bot before the linked Task",
+  { tag: "@server-steady" },
+  async ({ page }) => {
+    const data = assign(listBoard, { i0: { botId: reviewer.botId }, i1: { botId, taskId: null } });
+    const board = await visit(page, data, "?list=review");
+    await publishBots(page, [lead, reviewer]);
+
+    const frame = board.locator('[data-list="review"]');
+    const names = (surface, id) =>
+      surface.locator(`.list-item-button[data-issue="${id}"] .connection bdi`);
+    await expect(names(frame, "i0")).toHaveText([reviewer.title, taskNames[0]]);
+    await expect(names(frame, "i1")).toHaveText([task.title]);
+
+    await frame.locator(".footer").click();
+    const full = board.locator(".list-reader");
+    await expect(names(full, "i0")).toHaveText([reviewer.title, taskNames[0]]);
+    await expect(names(full, "i1")).toHaveText([task.title]);
+    await expect(names(full, "i2")).toHaveText([taskNames[2]]);
+  },
+);
 
 test(
   "two empty lists keep the map, zoom and a destination in Layers",

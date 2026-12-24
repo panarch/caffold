@@ -648,14 +648,18 @@ Cards, list rows, issue details and closed rows keep the
 [server's badge order](agent-runtimes.md#bot-issue-boards).
 
 The graph and the full list each own their row buttons. Both use
-`caffold-board-list-item` for the title, labels, linked task and schedules.
-The item measures its contents for the minimap. The narrow Content Dialog
+`caffold-board-list-item` for the title, labels, assigned Bot, linked task and
+schedules. Bot detail passes the workspace's Bots from its Bot List groups, and
+an assigned Bot missing from them has no row. The item measures its contents
+for the minimap. The narrow Content Dialog
 keeps the full list open underneath the selected issue. The issue's Content
 Dialog takes the selected row as its opener. Dismissing it returns focus to
 that row. The board compensates for rows moved or removed by live updates.
 A detail opened directly returns to the board. Neither path adds browser
 history. Neighboring issues and linked schedules replace the content of
-the issue dialog. Following a connected list or box locates it on the board. A selected card or row opens that dialog only after its issue is
+the issue dialog. The assigned Bot's row closes it and opens that Bot's
+Conversation. Following a connected list or box locates it on the board. A
+selected card or row opens that dialog only after its issue is
 read. A newer selection, closing the full list or leaving the board discards
 a pending read. A missing issue shows the board's notice instead, and a
 failed read opens the dialog with Retry.

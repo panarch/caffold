@@ -231,6 +231,7 @@ mod tests {
                                 title: "T".into(),
                                 description: String::new(),
                                 task_id: Some(task.into()),
+                                bot_id: None,
                                 placement: if task == "archived" {
                                     IssuePlacement::Closed { at: 100 }
                                 } else {

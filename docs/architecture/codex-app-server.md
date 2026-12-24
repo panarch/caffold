@@ -871,6 +871,10 @@ the server restores the directory if the workspace row survived, or removes
 the staged directory if the deletion committed. An occupied destination
 stops the rename.
 
+Schema v32 adds the nullable `board_issues.bot_id`, which names the
+[assigned Bot](agent-runtimes.md#bot-issue-boards). All pre-upgrade issues
+start unassigned.
+
 While the store is being prepared, the HTTP server answers `GET /api/task-store/status`
 and the migration retry, and refuses every other request the Tasks app serves,
 agent status included, with 503 `task_store_migration_pending`, or

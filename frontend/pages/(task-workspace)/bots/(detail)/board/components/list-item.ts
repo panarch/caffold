@@ -1,11 +1,16 @@
 import { html, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import type { BoardIssue, BotBoard, BotScheduleList } from "#app/api.js";
+import type {
+  ActiveBot,
+  BoardIssue,
+  BotBoard,
+  BotScheduleList,
+} from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { inlineIcon } from "#components/icons.js";
 import type { Box } from "../geometry.js";
-import { labelColors } from "../presentation.js";
+import { botName, labelColors } from "../presentation.js";
 import "./task-state.js";
 
 import labelStyle from "../component-styles/labels.css.js";
@@ -26,6 +31,7 @@ export class CaffoldBoardListItem extends CaffoldElement {
 
   @property({ attribute: false }) accessor issue!: BoardIssue;
   @property({ attribute: false }) accessor board!: BotBoard;
+  @property({ attribute: false }) accessor bots!: ActiveBot[];
   @property({ attribute: false })
   accessor schedules!: BotScheduleList["schedules"];
 
@@ -34,6 +40,7 @@ export class CaffoldBoardListItem extends CaffoldElement {
     const labels = board.labels.filter((label) =>
       issue.labelIds.includes(label.labelId),
     );
+    const bot = this.bots.find((bot) => bot.botId === issue.botId);
     const task = board.tasks.find((task) => task.taskId === issue.taskId);
     const schedules = this.schedules.filter((s) => s.issueId === issue.issueId);
 
@@ -52,6 +59,17 @@ export class CaffoldBoardListItem extends CaffoldElement {
                   ><bdi>${label.name}</bdi></span>
                 `,
               )}
+            </span>
+          `
+          : nothing
+      }
+      ${
+        bot
+          ? html`
+            <span class="connection">
+              ${inlineIcon("Bot", "", "small")}
+              <bdi>${botName(bot)}</bdi>
+              <caffold-board-task-state .task=${bot}></caffold-board-task-state>
             </span>
           `
           : nothing

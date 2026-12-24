@@ -2592,6 +2592,7 @@ mod tests {
             title: "Spec".into(),
             description: "Read me".into(),
             task_id: Some("caller".into()),
+            bot_id: None,
             placement: IssuePlacement::Card {
                 row: 0,
                 column: 0,
@@ -2956,6 +2957,7 @@ mod tests {
                     title: id.into(),
                     description: String::new(),
                     task_id: None,
+                    bot_id: None,
                     placement: IssuePlacement::List {
                         list_id: list.into(),
                         position,

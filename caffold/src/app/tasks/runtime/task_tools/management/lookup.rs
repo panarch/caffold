@@ -463,6 +463,7 @@ mod tests {
             title: format!("Issue {id}"),
             description: "Body".into(),
             task_id: Some("A".into()),
+            bot_id: None,
             placement,
         };
         store

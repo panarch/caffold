@@ -44,6 +44,7 @@ pub(crate) struct NewIssue {
     #[serde(default)]
     pub label_ids: Vec<String>,
     pub task_id: Option<String>,
+    pub bot_id: Option<String>,
     #[serde(flatten)]
     pub target: IssueTarget,
 }
@@ -85,6 +86,8 @@ pub(crate) struct EditIssue {
     pub label_ids: Option<Vec<String>>,
     #[serde(default, deserialize_with = "nullable")]
     pub task_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    pub bot_id: Option<Option<String>>,
     #[serde(flatten)]
     pub placement: PlacementEdit,
 }
@@ -235,11 +238,11 @@ const READS: &[Read] = &[
         issues: false,
         bot_help: "Read the workspace's open issues, directed edges among issues, lists and boxes, labels in display order, \
             all label sections, boxes and lists (including empty ones), list membership \
-            and order with paths, linked Tasks and remaining schedules. Use get_issues \
+            and order with paths, assigned bots, linked Tasks and remaining schedules. Use get_issues \
             for descriptions and closed neighbors. Omit workspaceId to read your current workspace.",
         task_help: "Read a workspace's open issues, directed edges among issues, lists and boxes, labels in display order, \
             all label sections, boxes and lists (including empty ones), list membership \
-            and order with paths, linked Tasks and remaining schedules. Use get_issues \
+            and order with paths, assigned bots, linked Tasks and remaining schedules. Use get_issues \
             for descriptions and closed neighbors.",
     },
     Read {
@@ -295,7 +298,8 @@ const TOOLS: &[Tool] = &[
         help: "Create issues with row and column or listId and optional final zero-based \
             listPosition (default append). Row increases down, column right from (0,0). \
             Negative coordinates are allowed. Description is Markdown. Optional boxId \
-            assigns one box. A linked regular Task is independent of subscriptions.",
+            assigns one box. Optional botId assigns one bot in this workspace, with or without \
+            a Task, and sends it no prompt. A linked regular Task is independent of subscriptions.",
         batch: Batch {
             key: "issues",
             required: &["title"],
@@ -303,6 +307,7 @@ const TOOLS: &[Tool] = &[
                 "description",
                 "labelIds",
                 "taskId",
+                "botId",
                 "boxId",
                 "row",
                 "column",
@@ -315,7 +320,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "close_issues",
         help: "Close open issues. Clear their cells, boxes and lists and compact list order \
-            and retain connections, Tasks and schedules.",
+            and retain connections, assigned bots, Tasks and schedules.",
         batch: Batch {
             key: "issueIds",
             required: &[],
@@ -445,6 +450,7 @@ const EDITS: &[Batch] = &[
             "title",
             "description",
             "taskId",
+            "botId",
             "labelIds",
             "boxId",
             "row",
@@ -498,7 +504,7 @@ pub(super) fn definitions() -> impl Iterator<Item = Value> {
     const HELP: &str = "Atomically edit one or more nonempty arrays. Use row and column together for \
         a cell, or listId for a list (clears box). listPosition is a final zero-based \
         slot, omitted arrivals append. Swaps are allowed. Omitted fields stay \
-        unchanged. Clear with description \"\", taskId or boxId null, labelIds []. \
+        unchanged. Clear with description \"\", taskId, botId or boxId null, labelIds []. \
         lists[].joinLeft toggles the left boundary and follows the list even without a matching neighbor. \
         Set parentBoxId on boxes and lists to nest them, or null to detach. Avoid cycles. \
         Joined lists must have the same direct parent after all changes. \
@@ -733,7 +739,7 @@ impl Batch {
         matches!(
             (self.key, field),
             ("links", "issueId")
-                | ("issues", "taskId" | "boxId")
+                | ("issues", "taskId" | "botId" | "boxId")
                 | ("labels", "sectionId")
                 | ("boxes" | "lists", "parentBoxId")
         )
@@ -1152,6 +1158,27 @@ mod tests {
             edits[2].placement,
             PlacementEdit::Current { box_id: Some(None) }
         );
+    }
+
+    #[test]
+    fn issue_edits_distinguish_keeping_changing_and_clearing_the_assigned_bot() {
+        let BoardCall::Update(BoardUpdate { issues: edits, .. }) = parse(
+            "update_board",
+            &json!({"issues":[
+                {"issueId":"a","taskId":"worker"},
+                {"issueId":"b","botId":"pm"},
+                {"issueId":"c","botId":null}
+            ]}),
+        )
+        .unwrap()
+        .unwrap() else {
+            panic!()
+        };
+
+        assert_eq!(edits[0].bot_id, None);
+        assert_eq!(edits[1].bot_id, Some(Some("pm".into())));
+        assert_eq!(edits[2].bot_id, Some(None));
+        assert_eq!(edits[1].task_id, None);
     }
 
     #[test]

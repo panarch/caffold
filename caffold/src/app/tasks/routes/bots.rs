@@ -276,7 +276,8 @@ async fn move_to_workspace(
                 }
 
                 t.change_workspace(&bot, &to)?;
-                t.unlink_bot_schedules(&bot)
+                t.unlink_bot_schedules(&bot)?;
+                t.clear_issue_bot(&bot)
             })
         })
         .await
@@ -321,6 +322,7 @@ async fn remove(
                 let ids = t.schedule_ids(&bot_id)?;
                 t.remove_schedule_runs(&ids)?;
                 t.remove_bot_schedules(&bot_id)?;
+                t.clear_issue_bot(&bot_id)?;
                 if !t.delete_bot(&bot_id)? || !t.delete_active_managed_task(&target)? {
                     return Err(TaskStoreError::InvalidRow("managed_bots.task_id"));
                 }
@@ -803,6 +805,7 @@ mod tests {
                             box_id: None,
                         },
                         task_id: None,
+                        bot_id: None,
                     }],
                 )?;
                 Ok(())
@@ -966,6 +969,7 @@ mod tests {
                 box_id: Some("b".into()),
             },
             task_id: Some("worker".into()),
+            bot_id: Some(bot_id.clone()),
         };
         state
             .task_store
@@ -1035,13 +1039,8 @@ mod tests {
 
         let result = remove(State(state.clone()), Path(bot_id.clone())).await;
         assert!(result.is_err());
-        assert!(
-            state
-                .task_store
-                .read(|t| t.issue("issue"))
-                .unwrap()
-                .is_some()
-        );
+        let issue = state.task_store.read(|t| t.issue("issue")).unwrap();
+        assert_eq!(issue.unwrap().bot_id.as_ref(), Some(&bot_id));
         let page = schedule_runs(
             State(state.clone()),
             Path(bot_id.clone()),
@@ -1081,7 +1080,10 @@ mod tests {
         state
             .task_store
             .read(|t| {
-                assert!(t.issue("issue")?.is_some());
+                let issue = t.issue("issue")?.unwrap();
+                assert_eq!(issue.bot_id, None);
+                assert_eq!(issue.task_id.as_deref(), Some("worker"));
+                assert!(t.managed_task("worker")?.is_some());
                 assert!(!t.node_ids(&bot_id)?.is_empty());
                 assert!(!t.node_edges(&["b".into(), "l".into()])?.is_empty());
                 assert!(!t.board_boxes(&bot_id)?.is_empty());
@@ -1764,18 +1766,21 @@ mod tests {
 
                 board::insert_issues(
                     t,
-                    &[BoardIssue {
-                        workspace_id: from.clone(),
-                        issue_id: "card".into(),
-                        title: "Shared".into(),
-                        description: String::new(),
-                        placement: IssuePlacement::Card {
-                            row: 0,
-                            column: 0,
-                            box_id: None,
-                        },
-                        task_id: None,
-                    }],
+                    &[("card", 0, "alice"), ("next", 1, "bob")].map(|(id, column, bot)| {
+                        BoardIssue {
+                            workspace_id: from.clone(),
+                            issue_id: id.into(),
+                            title: "Shared".into(),
+                            description: String::new(),
+                            placement: IssuePlacement::Card {
+                                row: 0,
+                                column,
+                                box_id: None,
+                            },
+                            task_id: Some("task".into()),
+                            bot_id: Some(bot.into()),
+                        }
+                    }),
                 )?;
 
                 for bot in ["alice", "bob"] {
@@ -1907,7 +1912,12 @@ mod tests {
         store
             .read(|t| {
                 assert_eq!(t.managed_bot("alice")?.unwrap().workspace_id, to);
-                assert_eq!(t.issue("card")?.unwrap().workspace_id, from);
+                for (id, assigned) in [("card", None), ("next", Some("bob"))] {
+                    let issue = t.issue(id)?.unwrap();
+                    assert_eq!(issue.workspace_id, from);
+                    assert_eq!(issue.task_id.as_deref(), Some("task"));
+                    assert_eq!(issue.bot_id.as_deref(), assigned);
+                }
                 assert_eq!(t.schedule("alice")?.unwrap().issue_id, None);
                 assert_eq!(t.schedule("alice")?.unwrap().next_run_at, Some(5));
                 assert_eq!(

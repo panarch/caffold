@@ -7,6 +7,7 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import {
+  type ActiveBot,
   type BoardLabel,
   type BoardTask,
   type BotBoard,
@@ -40,6 +41,7 @@ import {
 } from "../../schedule-conditions.js";
 import { ScheduleRead } from "../../schedule-read.js";
 import {
+  botName,
   boxColor,
   emptyListMessage,
   labelColors,
@@ -75,6 +77,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
   ];
 
   @property({ attribute: false }) accessor workspaceId = "";
+  @property({ attribute: false }) accessor bots: ActiveBot[] = [];
   @property({ attribute: false }) accessor schedules: Schedule[] = [];
   @property({ attribute: false }) accessor blockedTitle: string | null = null;
   @property({ attribute: false }) accessor board: BotBoard | null = null;
@@ -426,6 +429,17 @@ export class CaffoldIssueDialog extends CaffoldElement {
     }
   }
 
+  private selectBot(bot: ActiveBot) {
+    this.dismiss();
+    this.dispatchEvent(
+      new CustomEvent("caffold:request-tasks-route", {
+        bubbles: true,
+        composed: true,
+        detail: { route: { kind: "bots", botId: bot.botId } },
+      }),
+    );
+  }
+
   private selectTask(task: BoardTask) {
     this.dismiss();
     this.dispatchEvent(
@@ -572,6 +586,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
         <caffold-board-list-item
           .issue=${issue}
           .board=${board}
+          .bots=${this.bots}
           .schedules=${this.schedules}
         ></caffold-board-list-item>
       </button>
@@ -605,6 +620,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
     const tags = data.labels.filter((label) =>
       issue.labelIds.includes(label.labelId),
     );
+    const bot = this.bots.find((item) => item.botId === issue.botId);
     const task = data.tasks.find((item) => item.taskId === issue.taskId);
     const schedules = this.schedules.filter(
       (item) => item.issueId === issue.issueId,
@@ -636,6 +652,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
       </div>
       ${tags.length ? html`<div class="badges">${tags.map(this.badge)}</div>` : nothing}
 
+      ${bot ? this.assignedBot(bot) : nothing}
       ${
         task
           ? html`
@@ -686,6 +703,27 @@ export class CaffoldIssueDialog extends CaffoldElement {
           `
           : nothing
       }
+    `;
+  }
+
+  private assignedBot(bot: ActiveBot) {
+    const name = botName(bot);
+
+    return html`
+      <section>
+        <h4>${message(copy.bot)}</h4>
+        <button
+          class="row"
+          type="button"
+          title=${name}
+          ${this.hint("bot", name)}
+          @click=${() => this.selectBot(bot)}
+        >
+          ${inlineIcon("Bot", "", "small")}
+          <bdi>${name}</bdi>
+          <caffold-board-task-state .task=${bot}></caffold-board-task-state>
+        </button>
+      </section>
     `;
   }
 

@@ -232,8 +232,8 @@ mod tests {
             .unwrap();
         drop(db);
 
-        migrate_to_latest(&path).unwrap();
-        migrate_to_latest(&path).unwrap();
+        migrate(&path).unwrap();
+        assert!(migrate(&path).is_err());
 
         let mut db = Glue::new(RedbStorage::new(&path).unwrap());
         assert_eq!(db.execute(board.replace("bot_", "board_")).unwrap(), before);
