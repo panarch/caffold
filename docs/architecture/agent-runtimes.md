@@ -1043,7 +1043,8 @@ whole final response is exactly `[ACK]`. It answers normally when the person
 wrote during the turn, or when it has an important result, a failure, or a
 request for approval or a decision. [Conversation](frontend.md#conversation)
 can fold a single acknowledged prompt. [Web Push](web-push-notifications.md#delivery-path)
-uses the final answer alone to recognize an acknowledgement.
+and the [unseen state](live-updates.md#task-channels) use the final answer alone
+to recognize an acknowledgement.
 
 Each driver carries that same text through its native initialization
 boundary. Codex returns it as the Caffold MCP server's `instructions` on MCP

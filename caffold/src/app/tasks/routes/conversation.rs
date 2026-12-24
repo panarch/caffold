@@ -629,7 +629,7 @@ mod tests {
         // A turn that finished while nobody was looking is what makes it unseen.
         state
             .task_store
-            .record_completed_turn(thread_id, 4_000)
+            .record_completed_turn(thread_id, 4_000, false)
             .unwrap();
         assert!(
             state.task_store.get(thread_id).unwrap().unwrap().unseen(),

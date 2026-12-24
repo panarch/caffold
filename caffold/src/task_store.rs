@@ -1481,17 +1481,20 @@ impl TaskStore {
         &self,
         task_id: &str,
         completed_at_ms: u64,
+        acknowledged: bool,
     ) -> Result<Option<ManagedTask>> {
         match self {
             Self::Memory(glue) => managed_task::record_completed_turn(
                 &mut *lock_glue(glue)?,
                 task_id,
                 completed_at_ms,
+                acknowledged,
             ),
             Self::Redb(glue) => managed_task::record_completed_turn(
                 &mut *lock_glue(glue)?,
                 task_id,
                 completed_at_ms,
+                acknowledged,
             ),
         }
     }

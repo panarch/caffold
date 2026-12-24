@@ -67,7 +67,10 @@ impl TaskRuntime {
         self.withdraw_unanswerable_approvals(generation, &event)
             .await;
         self.record_reported_usage(&event);
-        self.record_turn_recency(&event);
+        self.record_turn_recency(
+            &event,
+            is_acknowledgement(outcome.completed_answer.as_deref()),
+        );
 
         // A status report can precede the resume reply. It already belongs
         // to the session, but only the completed open can publish the page.
@@ -160,15 +163,17 @@ impl TaskRuntime {
     }
 
     /// Persist Task recency separately from the session's conversation reports.
-    fn record_turn_recency(&self, event: &SessionEvent) {
+    fn record_turn_recency(&self, event: &SessionEvent, acknowledged: bool) {
         let thread_id = event.thread_id.as_str();
         let result = match &event.kind {
             SessionEventKind::TurnStarted { turn } => self
                 .task_store
                 .update_observed_recency(thread_id, turn.started_at_ms.unwrap_or_else(now_ms)),
-            SessionEventKind::TurnEnded { turn } => self
-                .task_store
-                .record_completed_turn(thread_id, turn.completed_at_ms.unwrap_or_else(now_ms)),
+            SessionEventKind::TurnEnded { turn } => self.task_store.record_completed_turn(
+                thread_id,
+                turn.completed_at_ms.unwrap_or_else(now_ms),
+                acknowledged,
+            ),
             _ => return,
         };
         match result {
@@ -226,7 +231,7 @@ impl TaskRuntime {
 
     fn deliver_terminal_push(&self, task: &str, turn: &TurnState, completed_answer: Option<&str>) {
         let muted = self.completion_push_mutes.take(task, &turn.id);
-        let acknowledged = completed_answer.map(str::trim) == Some("[ACK]");
+        let acknowledged = is_acknowledgement(completed_answer);
 
         if turn.status == TurnStatus::Completed && (muted || acknowledged) {
             return;
@@ -252,6 +257,11 @@ impl TaskRuntime {
             lifecycle.refresh_conversation_list(thread_id);
         }
     }
+}
+
+/// Whether a completed turn's final answer left the person nothing to read.
+fn is_acknowledgement(completed_answer: Option<&str>) -> bool {
+    completed_answer.map(str::trim) == Some("[ACK]")
 }
 
 /// Whether a report that changed the session moved only the Task's state
@@ -1283,6 +1293,7 @@ mod tests {
                 }),
             )
             .await,
+            false,
         );
 
         let stored = store.get("thread_1").unwrap().unwrap();
@@ -1314,6 +1325,7 @@ mod tests {
                 }),
             )
             .await,
+            false,
         );
 
         let stored = store.get("thread_1").unwrap().unwrap();
@@ -1321,6 +1333,72 @@ mod tests {
         assert_eq!(stored.last_observed_recency_ms, Some(1_750_000_004_500));
         assert!(stored.unseen());
         assert_eq!(list_events.refresh_count(), 1);
+    }
+
+    #[tokio::test]
+    async fn only_a_final_acknowledgement_keeps_a_task_or_bot_seen_or_unseen() {
+        for (status, phase, answer, seen, expect_unseen) in [
+            ("completed", "final_answer", " \n[ACK]\t", true, false),
+            ("completed", "final_answer", "[ACK]", false, true),
+            ("completed", "final_answer", "Done [ACK]", true, true),
+            ("completed", "commentary", "[ACK]", true, true),
+            ("failed", "final_answer", "[ACK]", true, true),
+            ("interrupted", "final_answer", "[ACK]", true, true),
+        ] {
+            for is_bot in [false, true] {
+                let store = TaskStore::memory().unwrap();
+                store
+                    .claim(ManagedTask::new("pm", RunBy::Codex, None, None, None), 1)
+                    .unwrap();
+                if is_bot {
+                    store
+                        .transaction(|tables| tables.insert_bot("coordinator", "pm"))
+                        .unwrap();
+                }
+                store.record_completed_turn("pm", 3_000, false).unwrap();
+                if seen {
+                    store.mark_seen("pm", 3_000, Some(3_000), 3_500).unwrap();
+                }
+
+                let runtime = test_runtime_with_store(TaskEvents::default(), store.clone());
+                let client = CodexThreadClient::mock(vec![MockCodexResponse::ok(
+                    "thread/resume",
+                    active_codex_resume("pm"),
+                )]);
+                let _viewer = runtime
+                    .sessions
+                    .acquire_viewer(&client.driver(), 1, "pm")
+                    .await
+                    .unwrap();
+
+                let reply = codex_report(
+                    "item/completed",
+                    json!({
+                        "threadId": "pm", "turnId": "turn-active",
+                        "item": {
+                            "id": "reply", "type": "agentMessage", "phase": phase, "text": answer
+                        }
+                    }),
+                )
+                .await;
+                runtime.handle_session_event(1, reply).await;
+                let ended = codex_report(
+                    "turn/completed",
+                    json!({
+                        "threadId": "pm",
+                        "turn": {"id": "turn-active", "status": status, "completedAt": 5.0}
+                    }),
+                )
+                .await;
+                runtime.handle_session_event(1, ended).await;
+
+                assert_eq!(
+                    store.get("pm").unwrap().unwrap().unseen(),
+                    expect_unseen,
+                    "{status} {phase} {answer:?} seen={seen} bot={is_bot}"
+                );
+            }
+        }
     }
 
     #[tokio::test]
