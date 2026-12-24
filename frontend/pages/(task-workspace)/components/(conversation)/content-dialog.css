@@ -37,6 +37,11 @@ dialog {
   max-height: calc(100dvh - 2rem);
 }
 
+/* One lower height however much it shows. */
+:host([short]) dialog {
+  height: min(32rem, calc(100dvh - 2rem));
+}
+
 /* The backdrop fades through its opacity: Chrome on Android, ending a fade
    of its color, can show the color it had before for a frame or two. */
 dialog::backdrop {
@@ -172,6 +177,11 @@ h2 {
       env(safe-area-inset-top) -
       var(--interface-space-5)
     );
+  }
+
+  :host([short]) dialog {
+    top: auto;
+    height: 70dvh;
   }
 
   @starting-style {

@@ -4,8 +4,14 @@ use crate::{
     app::{
         error::ApiError,
         tasks::{
-            TaskAgent, TaskState, board, bots, bots::WorkspaceRow, lifecycle::BotWorkspace,
-            presence::active_record, schedules,
+            TaskAgent, TaskState, board, bots,
+            bots::WorkspaceRow,
+            lifecycle::BotWorkspace,
+            presence::active_record,
+            schedules::{
+                self,
+                days::{self, Days},
+            },
         },
     },
     task_store::{TaskStoreError, TaskStoreTables},
@@ -15,6 +21,7 @@ use axum::{
     extract::{Path, Query, State},
     routing::{delete, get, post},
 };
+use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -34,10 +41,15 @@ pub(super) fn routes() -> Router<TaskState> {
         .route("/api/bots/{id}", delete(remove))
         .route("/api/bots/{id}/reorder", post(reorder))
         .route("/api/workspaces/{id}/files-root", get(files_root))
-        .route("/api/bots/{id}/schedule-runs", get(schedule_runs))
+        .route("/api/schedule-calendar", get(schedule_calendar))
+        .route("/api/bots/{id}/schedule-runs", get(schedule_history))
         .route(
             "/api/bots/{id}/schedules/{schedule_id}",
             get(schedule_detail),
+        )
+        .route(
+            "/api/bots/{id}/schedules/{schedule_id}/runs",
+            get(schedule_runs),
         )
         .route(
             "/api/workspaces/{id}/issues/{issue}",
@@ -406,18 +418,41 @@ async fn files_root(
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CursorPage {
-    cursor: Option<String>,
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CalendarQuery {
+    days: String,
+    bot_id: Option<String>,
 }
 
-async fn schedule_runs(
+async fn schedule_calendar(
+    State(state): State<TaskState>,
+    Query(query): Query<CalendarQuery>,
+) -> Result<Json<Value>, ApiError> {
+    let days = Days::parse(&query.days)?;
+    let store = state.task_store;
+    tokio::task::spawn_blocking(move || {
+        let now = Utc::now().timestamp_millis();
+        days::calendar(&store, query.bot_id.as_deref(), &days, now)
+    })
+    .await
+    .map_err(internal)?
+    .map(Json)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HistoryQuery {
+    days: String,
+}
+
+async fn schedule_history(
     State(state): State<TaskState>,
     Path(id): Path<String>,
-    Query(page): Query<CursorPage>,
+    Query(query): Query<HistoryQuery>,
 ) -> Result<Json<Value>, ApiError> {
+    let days = Days::parse(&query.days)?;
     let store = state.task_store;
-    tokio::task::spawn_blocking(move || schedules::history(&store, &id, page.cursor.as_deref()))
+    tokio::task::spawn_blocking(move || days::history(&store, &id, &days))
         .await
         .map_err(internal)?
         .map(Json)
@@ -433,6 +468,26 @@ async fn schedule_detail(
     .await
     .map_err(internal)?
     .map(Json)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RunsQuery {
+    days: String,
+    limit: usize,
+}
+
+async fn schedule_runs(
+    State(state): State<TaskState>,
+    Path((bot, id)): Path<(String, String)>,
+    Query(query): Query<RunsQuery>,
+) -> Result<Json<Value>, ApiError> {
+    let days = Days::parse(&query.days)?;
+    let store = state.task_store;
+    tokio::task::spawn_blocking(move || days::runs(&store, &bot, &id, &days, query.limit))
+        .await
+        .map_err(internal)?
+        .map(Json)
 }
 
 async fn issue_detail(
@@ -464,6 +519,12 @@ async fn delete_issue(
     .map_err(internal)?
     .map_err(board_error)
     .map(Json)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CursorPage {
+    cursor: Option<String>,
 }
 
 async fn closed_issues(
@@ -1041,17 +1102,19 @@ mod tests {
         assert!(result.is_err());
         let issue = state.task_store.read(|t| t.issue("issue")).unwrap();
         assert_eq!(issue.unwrap().bot_id.as_ref(), Some(&bot_id));
-        let page = schedule_runs(
+        let runs = schedule_runs(
             State(state.clone()),
-            Path(bot_id.clone()),
-            Query(CursorPage { cursor: None }),
+            Path((bot_id.clone(), "s".into())),
+            Query(RunsQuery {
+                days: "1970-01-01T00:00:00Z,1970-01-02T00:00:00Z".into(),
+                limit: 1,
+            }),
         )
         .await
         .unwrap()
         .0;
-        assert!(page["runs"][0]["schedule"].get("prompt").is_none());
         assert_eq!(
-            page["runs"][0]["reason"],
+            runs["runs"][0]["reason"],
             "The bot's managed directory is unavailable."
         );
 
@@ -1162,6 +1225,101 @@ mod tests {
 
         assert_eq!(get(bot_id, "missing").await.status(), StatusCode::NOT_FOUND);
         assert_eq!(get("missing", "s").await.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn schedule_routes_read_the_days_they_are_asked_for() {
+        use axum::{
+            body::to_bytes,
+            http::{Request, StatusCode},
+        };
+        use tower::ServiceExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let state = task_state_with_codex_client(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+        )
+        .await;
+        state
+            .task_store
+            .transaction(|t| {
+                t.insert_managed_task(&ManagedTask::new("pm", RunBy::Codex, None, None, None))?;
+                t.insert_bot("bot", "pm")?;
+                t.insert_schedule(&BotSchedule {
+                    schedule_id: "s".into(),
+                    bot_id: "bot".into(),
+                    name: "Daily".into(),
+                    prompt: "Check it".into(),
+                    dtstart: "20991201T090000Z".into(),
+                    rrule: Some("FREQ=DAILY;COUNT=2".into()),
+                    next_run_at: Some(4_099_802_400_000),
+                    issue_id: None,
+                    previous_schedule_id: None,
+                })
+            })
+            .unwrap();
+
+        let app = routes().with_state(state);
+        let get = async |path: &str| {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::get(format!("/api/{path}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = response.status();
+            let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            (
+                status,
+                serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+            )
+        };
+
+        let days = "days=2099-12-01T00:00:00Z,2099-12-02T00:00:00Z,2099-12-03T00:00:00Z";
+        for path in [
+            format!("schedule-calendar?{days}"),
+            format!("schedule-calendar?{days}&botId=bot"),
+        ] {
+            let (status, view) = get(&path).await;
+            assert_eq!(status, StatusCode::OK, "{path}");
+            assert_eq!(view["schedules"][0]["name"], "Daily");
+            assert_eq!(view["days"][1]["reservations"][0]["count"], 1);
+            assert_eq!(view["botIds"], json!(["bot"]));
+        }
+
+        let (status, view) = get(&format!("bots/bot/schedule-runs?{days}")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(view["days"], json!([{"runs":[]}, {"runs":[]}]));
+
+        let (status, view) = get(&format!("bots/bot/schedules/s/runs?{days}&limit=10")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(view, json!({"runs":[],"more":false}));
+
+        for (path, status) in [
+            (
+                format!("schedule-calendar?{days}&botId=missing"),
+                StatusCode::NOT_FOUND,
+            ),
+            (
+                format!("bots/missing/schedule-runs?{days}"),
+                StatusCode::NOT_FOUND,
+            ),
+            (
+                format!("bots/bot/schedules/missing/runs?{days}&limit=10"),
+                StatusCode::NOT_FOUND,
+            ),
+            (
+                "schedule-calendar?days=today".into(),
+                StatusCode::BAD_REQUEST,
+            ),
+            ("schedule-calendar".into(), StatusCode::BAD_REQUEST),
+        ] {
+            assert_eq!(get(&path).await.0, status, "{path}");
+        }
     }
 
     #[tokio::test]

@@ -6,6 +6,7 @@ export interface ParsedRoute {
   taskId?: string;
   botId?: string;
   workspaceId?: string;
+  calendar?: boolean;
   board?: boolean;
   issue?: string;
   box?: string;
@@ -457,9 +458,20 @@ const ROUTE_DEFINITIONS = [
     matchesRoute: (route) =>
       route?.kind === "bots" &&
       !route.new &&
+      !route.calendar &&
       !route.botId &&
       !route.workspaceId,
     parent: () => null,
+  }),
+  routeDefinition({
+    id: "bots-calendar",
+    kind: "bots",
+    pattern: "/bots/calendar",
+    surface: "task-workspace",
+    target: "calendar",
+    toRoute: () => ({ kind: "bots", calendar: true }),
+    matchesRoute: (route) => route?.kind === "bots" && Boolean(route.calendar),
+    parent: () => ({ kind: "bots" }),
   }),
   routeDefinition({
     id: "bots-new",

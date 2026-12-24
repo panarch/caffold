@@ -127,6 +127,7 @@ struct SubscriptionSnapshot {
     bot_task_list: Option<BotDetailSubscription>,
     workspace_board: Option<WorkspaceSubscription>,
     workspace_schedule_list: Option<WorkspaceSubscription>,
+    schedule_calendar: Option<ChannelSubscription>,
     task_detail: Option<TaskDetailSubscription>,
     #[serde(default)]
     watches: Vec<WatchSubscription>,
@@ -155,6 +156,10 @@ impl SubscriptionSnapshot {
                 .is_some_and(|subscription| subscription.generation == 0)
             || self
                 .workspace_schedule_list
+                .as_ref()
+                .is_some_and(|subscription| subscription.generation == 0)
+            || self
+                .schedule_calendar
                 .as_ref()
                 .is_some_and(|subscription| subscription.generation == 0)
             || self
@@ -282,6 +287,7 @@ struct LiveSession {
     desired_bot_task_list: Option<BotDetailSubscription>,
     desired_workspace_board: Option<WorkspaceSubscription>,
     desired_workspace_schedule_list: Option<WorkspaceSubscription>,
+    desired_schedule_calendar: Option<ChannelSubscription>,
     desired_task_detail: Option<TaskDetailSubscription>,
     desired_watches: HashMap<String, WatchSubscription>,
     channel_outputs: futures_util::stream::SelectAll<ChannelStream>,
@@ -290,6 +296,7 @@ struct LiveSession {
     bot_task_list: Option<ChannelTask>,
     workspace_board: Option<ChannelTask>,
     workspace_schedule_list: Option<ChannelTask>,
+    schedule_calendar: Option<ChannelTask>,
     task_detail: Option<ChannelTask>,
     watches: HashMap<String, ChannelTask>,
 }
@@ -324,6 +331,7 @@ impl LiveSession {
             desired_bot_task_list: None,
             desired_workspace_board: None,
             desired_workspace_schedule_list: None,
+            desired_schedule_calendar: None,
             desired_task_detail: None,
             desired_watches: HashMap::new(),
             channel_outputs: futures_util::stream::SelectAll::new(),
@@ -332,6 +340,7 @@ impl LiveSession {
             bot_task_list: None,
             workspace_board: None,
             workspace_schedule_list: None,
+            schedule_calendar: None,
             task_detail: None,
             watches: HashMap::new(),
         }
@@ -434,6 +443,19 @@ impl LiveSession {
                         ))
                     });
             self.desired_workspace_schedule_list = subscriptions.workspace_schedule_list;
+        }
+
+        if subscriptions.schedule_calendar != self.desired_schedule_calendar {
+            self.schedule_calendar = subscriptions
+                .schedule_calendar
+                .as_ref()
+                .map(|subscription| {
+                    self.spawn(spawn_schedule_calendar(
+                        self.task_source.clone(),
+                        subscription.generation,
+                    ))
+                });
+            self.desired_schedule_calendar = subscriptions.schedule_calendar;
         }
 
         if subscriptions.task_detail != self.desired_task_detail {
@@ -582,6 +604,27 @@ fn spawn_workspace_schedule_list(
             generation,
             "workspace-schedule-list",
             "Bot schedule list updates stopped.",
+            events,
+        )
+        .await
+    })
+}
+
+fn spawn_schedule_calendar(source: TaskLiveSource, generation: u64) -> SpawnedChannel {
+    spawn_channel(move |messages| async move {
+        // The browser reads its span once the channel opens, so a change from here on is either
+        // in that read or announced.
+        let events = Box::pin(source.schedule_calendar());
+        send_frame(
+            &messages,
+            channel_open_frame("schedule-calendar", None, generation),
+        )
+        .await?;
+        forward_list(
+            &messages,
+            generation,
+            "schedule-calendar",
+            "Calendar updates stopped.",
             events,
         )
         .await
@@ -1156,6 +1199,7 @@ mod tests {
                             "botList": {"generation": 3},
                             "botTaskList": {"generation": 4, "botId": Uuid::now_v7()},
                             "workspaceScheduleList":{"generation":5,"workspaceId":Uuid::now_v7()},
+                            "scheduleCalendar": {"generation": 6},
                             "taskDetail": null,
                             "watches": [
                                 {
@@ -1208,8 +1252,13 @@ mod tests {
         let mut received_bots = false;
         let mut missing_bot = false;
         let mut missing_schedule_bot = false;
+        let mut calendar_open = false;
         tokio::time::timeout(Duration::from_secs(5), async {
-            while open_watches.len() < 2 || !received_bots || !missing_bot || !missing_schedule_bot
+            while open_watches.len() < 2
+                || !received_bots
+                || !missing_bot
+                || !missing_schedule_bot
+                || !calendar_open
             {
                 let frame = body.next().await.expect("gateway remains open").unwrap();
                 let frame = std::str::from_utf8(&frame).unwrap();
@@ -1231,6 +1280,11 @@ mod tests {
                 if payload["channel"] == "bot-task-list" && payload["type"] == "channel-error" {
                     assert_eq!(payload["generation"], 4);
                     missing_bot = true;
+                }
+                if payload["channel"] == "schedule-calendar" {
+                    assert_eq!(payload["type"], "channel-open");
+                    assert_eq!(payload["generation"], 6);
+                    calendar_open = true;
                 }
                 if payload["channel"] == "workspace-schedule-list"
                     && payload["type"] == "channel-error"
@@ -1361,6 +1415,7 @@ mod tests {
                 generation: 6,
                 workspace_id: Uuid::now_v7().to_string(),
             }),
+            schedule_calendar: Some(ChannelSubscription { generation: 8 }),
             bot_task_list: Some(BotDetailSubscription {
                 generation: 5,
                 bot_id: Uuid::now_v7().to_string(),
@@ -1403,6 +1458,10 @@ mod tests {
         assert!(invalid.validate().is_err());
 
         invalid = valid.clone();
+        invalid.schedule_calendar.as_mut().unwrap().generation = 0;
+        assert!(invalid.validate().is_err());
+
+        invalid = valid.clone();
         invalid.workspace_board.as_mut().unwrap().workspace_id = "bad-id".into();
         assert!(invalid.validate().is_err());
 
@@ -1439,6 +1498,7 @@ mod tests {
             bot_task_list: None,
             workspace_board: None,
             workspace_schedule_list: None,
+            schedule_calendar: None,
             task_detail: None,
             watches: vec![
                 WatchSubscription {
@@ -1461,6 +1521,7 @@ mod tests {
             bot_list: None,
             workspace_board: None,
             workspace_schedule_list: None,
+            schedule_calendar: None,
             bot_task_list: Some(BotDetailSubscription {
                 generation: 5,
                 bot_id: Uuid::now_v7().to_string(),
@@ -1488,6 +1549,7 @@ mod tests {
             bot_task_list: None,
             workspace_board: None,
             workspace_schedule_list: None,
+            schedule_calendar: None,
             task_detail: None,
             watches: (0..=MAX_WATCH_SUBSCRIPTIONS)
                 .map(|index| WatchSubscription {

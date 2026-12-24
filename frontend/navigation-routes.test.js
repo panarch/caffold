@@ -459,6 +459,16 @@ test("compares Task-scoped routes by canonical URL", () => {
   );
 });
 
+test("the shared calendar is a page of its own under the Bot list", () => {
+  const route = parseRoute("/bots/calendar");
+  assert.equal(routeTarget(route), "calendar");
+  assert.equal(route.botId, undefined);
+  assert.equal(routeUrl(route), "/bots/calendar");
+  assert.equal(routeUrl(parentRoute(route)), "/bots");
+  assert.equal(routeTab(route), "bots");
+  assert.equal(routeEquals(route, parseRoute("/bots")), false);
+});
+
 test("a workspace's New bot tab survives a reload independently of the navigator menu", () => {
   const path = "/workspaces/a/new";
   const route = parseRoute(path);

@@ -2638,20 +2638,182 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/bots/(detail)/board/routing.js"
         )))),
-        "pages/(task-workspace)/bots/(detail)/schedule-conditions.js" => {
+        "pages/(task-workspace)/bots/components/(schedule)/run-outcome.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/bots/(detail)/schedule-conditions.js"
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/run-outcome.js"
             ))))
         }
-        "pages/(task-workspace)/bots/(detail)/schedule-read.js" => Some(js(include_str!(concat!(
-            env!("OUT_DIR"),
-            "/frontend/pages/(task-workspace)/bots/(detail)/schedule-read.js"
-        )))),
-        "pages/(task-workspace)/bots/(detail)/schedule-conditions.locale.js" => {
+        "pages/(task-workspace)/bots/components/(schedule)/run-outcome.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/bots/(detail)/schedule-conditions.locale.js"
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/run-outcome.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/components/(schedule)/run-outcome.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/run-outcome.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-details.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-details.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-details.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-details.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-details.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-details.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-dialog.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-dialog.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-dialog.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-dialog.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-dialog.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-calendar.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-calendar.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-calendar.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-calendar.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-calendar.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-calendar.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-calendar/components/day.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-calendar/components/day.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-calendar/components/day.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-calendar/components/day.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-calendar/components/day.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-calendar/components/day.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/calendar/page.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/bots/calendar/page.js"
+        )))),
+        "pages/(task-workspace)/bots/calendar/page.css.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/bots/calendar/page.css.js"
+        )))),
+        "pages/(task-workspace)/bots/calendar/page.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/bots/calendar/page.locale.js"
+        )))),
+        "pages/(task-workspace)/bots/calendar/components/bot-filter.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/calendar/components/bot-filter.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/calendar/components/bot-filter.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/calendar/components/bot-filter.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/calendar/components/bot-filter.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/calendar/components/bot-filter.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-calendar/month.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-calendar/month.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-calendar/month-read.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-calendar/month-read.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/calendar/bot-choice.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/bots/calendar/bot-choice.js"
+        )))),
+        "pages/(task-workspace)/bots/schedule-conditions.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/bots/schedule-conditions.js"
+        )))),
+        "pages/(task-workspace)/bots/schedule-read.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/bots/schedule-read.js"
+        )))),
+        "pages/(task-workspace)/bots/schedule-days.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/bots/schedule-days.js"
+        )))),
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-items.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-items.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-items.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-items.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-items.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-items.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/components/(schedule)/schedule-items/open-item.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/components/(schedule)/schedule-items/open-item.js"
+            ))))
+        }
+        "pages/(task-workspace)/bots/schedule-conditions.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/bots/schedule-conditions.locale.js"
             ))))
         }
         "pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation/history.js" => {
@@ -6414,6 +6576,40 @@ mod tests {
             "schedule-conditions.js",
             "schedule-read.js",
             "schedule-conditions.locale.js",
+            "components/(schedule)/run-outcome.js",
+            "components/(schedule)/run-outcome.css.js",
+            "components/(schedule)/run-outcome.locale.js",
+            "components/(schedule)/schedule-details.js",
+            "components/(schedule)/schedule-details.css.js",
+            "components/(schedule)/schedule-details.locale.js",
+            "components/(schedule)/schedule-dialog.js",
+            "components/(schedule)/schedule-dialog.css.js",
+            "components/(schedule)/schedule-dialog.locale.js",
+            "components/(schedule)/schedule-calendar.js",
+            "components/(schedule)/schedule-calendar.css.js",
+            "components/(schedule)/schedule-calendar.locale.js",
+            "components/(schedule)/schedule-calendar/components/day.js",
+            "components/(schedule)/schedule-calendar/components/day.css.js",
+            "components/(schedule)/schedule-calendar/components/day.locale.js",
+            "calendar/page.js",
+            "calendar/page.css.js",
+            "calendar/page.locale.js",
+            "calendar/components/bot-filter.js",
+            "calendar/components/bot-filter.css.js",
+            "calendar/components/bot-filter.locale.js",
+            "components/(schedule)/schedule-calendar/month.js",
+            "components/(schedule)/schedule-calendar/month-read.js",
+            "calendar/bot-choice.js",
+            "schedule-days.js",
+            "components/(schedule)/schedule-items.js",
+            "components/(schedule)/schedule-items.css.js",
+            "components/(schedule)/schedule-items.locale.js",
+            "components/(schedule)/schedule-items/open-item.js",
+        ] {
+            let path = format!("pages/(task-workspace)/bots/{asset}");
+            assert!(get(&path).is_some(), "{path}");
+        }
+        for asset in [
             "board/component-styles/labels.css.js",
             "board/component-styles/list-item-button.css.js",
             "board/components/graph.css.js",

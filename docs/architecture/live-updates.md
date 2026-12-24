@@ -22,6 +22,7 @@ the complete desired logical subscription snapshot to
   "botList": { "generation": 2 },
   "workspaceBoard": { "generation": 1, "workspaceId": "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d90" },
   "workspaceScheduleList": { "generation": 1, "workspaceId": "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d90" },
+  "scheduleCalendar": { "generation": 1 },
   "botTaskList": { "generation": 1, "botId": "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d91" },
   "taskDetail": { "generation": 3, "taskId": "task-id" },
   "watches": [
@@ -149,16 +150,59 @@ It sends only changed snapshots. A reconnect starts with a fresh snapshot.
 [Prompt submission](agent-runtimes.md#bot-schedules) continues when all
 browsers disconnect.
 
-Bot history uses `GET /api/bots/{id}/schedule-runs` on demand. Each page contains
-up to 20 attempts ordered by descending attempt time and run ID. Passing
-`nextCursor` as `cursor` reads strictly older keys in the same Bot. An open
-history has no live subscription or polling.
+Bot history uses `GET /api/bots/{id}/schedule-runs?days=...` on demand. `days`
+lists the UTC RFC 3339 instant at which each day starts in the browser's time
+zone, then the end of the last one, separated by commas. It covers up to 43
+days, which is six weeks with room for a clock change. A longer or unordered
+list returns 400. Each day has one entry for every schedule attempted in it,
+with the first and last attempt, their count and how many were rejected or
+unconfirmed. `earlierAt` is the latest attempt before these days, from which the
+client reads on without asking for days that have none. An open history has no
+live subscription or polling.
+
+`GET /api/bots/{id}/schedules/{scheduleId}/runs?days=...&limit=...` returns the
+attempts themselves, the rejected and unconfirmed ones first and then the rest,
+each from the latest. `more` tells whether the limit left any out. There is no
+cursor. The client raises the limit and reads from the start again, so an attempt
+recorded in between causes neither a gap nor a repeat.
 
 Both the live list and run history omit prompt text. On opening a schedule
 or expanding a run, the client reads `GET /api/bots/{id}/schedules/{scheduleId}`.
 It returns the same detail as [`read_schedule`](agent-runtimes.md#bot-schedules).
 Expired and replaced schedules remain readable. A missing schedule and one
 owned by another Bot both return 404.
+
+## Schedule calendar
+
+`GET /api/schedule-calendar?days=...` returns the runs and reservations of each
+day for every Bot, or for one with `botId`. `days` is the same list as for
+[Bot history](#current-schedules). An unknown Bot returns 404.
+
+- `runs` holds what each schedule did in the day, by `attemptedAt`, in the same
+  form as history.
+- `reservations` holds the first and last instant still ahead of each remaining
+  schedule in the day, and their count. An overdue schedule contributes its
+  stored next instant, then only occurrences after the current time, as
+  [submission](agent-runtimes.md#bot-schedules) does.
+- `schedules` names each schedule the days refer to, with its current owner.
+  Ended and replaced versions appear for their runs.
+- `botIds` lists the Bots with any schedule, ended versions included, whichever
+  days are asked for. A Bot whose schedules all moved to another is not in it.
+
+The answer grows with the number of schedules, never with how often they run.
+One read transaction supplies all of it, so an occurrence never appears as both
+a run and a reservation. Between the advance and the recorded outcome it can
+briefly be in neither. If a rule cannot be expanded, that schedule keeps its
+stored next instant and the server logs the failure. Prompt text and conditions
+come from the same schedule detail as above.
+
+A calendar on screen holds the `schedule-calendar` subscription, which carries
+no snapshot. The server subscribes to changes before `channel-open`, and the
+client reads its days then and after every reconnect. Each
+`schedule-calendar-invalidated` means a schedule, a recorded outcome or a Bot
+changed, and the client reads the days again. A change during a read leads to one
+more read after it. When the channel is refused, the client still reads its days
+once over HTTP.
 
 ## Workspace board
 

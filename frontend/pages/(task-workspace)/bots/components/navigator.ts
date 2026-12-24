@@ -392,6 +392,8 @@ export class CaffoldBotNavigator extends CaffoldElement {
           clipRoots: () => [this, this.list.value],
         })}
       >
+        ${this.calendarRow()}
+        <hr class="calendar-divider">
         ${this.error ? this.loadError() : nothing}
         ${this.failedMove === null ? nothing : this.moveError(this.failedMove)}
         ${rows?.length === 0 ? html`<p>${message(copy.empty)}</p>` : nothing}
@@ -403,6 +405,22 @@ export class CaffoldBotNavigator extends CaffoldElement {
         <span class="sr-only" aria-live="polite">${this.announcement}</span>
       </div>
     `;
+  }
+
+  // Every Bot's schedules, above the workspaces and outside their order.
+  private calendarRow() {
+    const label = message(copy.calendar);
+    return html`<button
+      ${this.hints.button({
+        id: "calendar",
+        label,
+        action: ACTION_HINT_ACTION.SECTION_OPEN,
+      })}
+      type="button" class="row calendar"
+      aria-current=${this.current?.calendar ? "page" : nothing}
+      ?disabled=${this.reorderMode !== "none"}
+      @click=${() => this.open({ kind: "bots", calendar: true })}
+    >${inlineIcon("CalendarDays", "", "group-icon")}<span class="title">${label}</span></button>`;
   }
 
   private loadError() {

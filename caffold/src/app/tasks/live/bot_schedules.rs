@@ -1,4 +1,5 @@
-//! Current schedules follow the workspace. Run history is read per Bot on demand.
+//! Current schedules follow the workspace. Run history is read per Bot on demand. A calendar is
+//! told of a change and reads its own span.
 use super::TaskLiveSource;
 use crate::app::tasks::schedules;
 use futures_util::{Stream, stream};
@@ -36,6 +37,22 @@ impl TaskLiveSource {
                         return Some((event, (store, id, changes, shutdown, Some(payload))));
                     }
                 }
+            },
+        )
+    }
+
+    pub(in crate::app) fn schedule_calendar(&self) -> impl Stream<Item = Value> + Send + use<> {
+        let changes = self.list.events.bot_schedules.subscribe();
+        let shutdown = self.list.shutdown.subscribe();
+        stream::unfold(
+            (changes, shutdown),
+            |(mut changes, mut shutdown)| async move {
+                tokio::select! {
+                    _ = shutdown.recv() => return None,
+                    change = changes.changed() => change.ok()?,
+                }
+                let event = json!({"type":"schedule-calendar-invalidated","payload":{}});
+                Some((event, (changes, shutdown)))
             },
         )
     }

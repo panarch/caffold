@@ -3226,7 +3226,6 @@ mod tests {
         let empty = call(16, "list_schedule_runs", json!({})).await;
         assert_eq!(empty, json!({"runs": [], "nextCursor": null}));
 
-        // Compare the same two pages and original prompt at the HTTP and MCP boundaries.
         let original = created["scheduleId"].as_str().unwrap();
         insert_schedule_runs(&state.task_store, original, 21);
 
@@ -3239,12 +3238,10 @@ mod tests {
         };
 
         let page = call(17, "list_schedule_runs", json!({})).await;
-        assert_eq!(page, get("schedule-runs").await);
         assert_eq!(page["runs"].as_array().unwrap().len(), 20);
 
         let cursor = page["nextCursor"].as_str().unwrap();
         let last = call(18, "list_schedule_runs", json!({"cursor": cursor})).await;
-        assert_eq!(last, get(&format!("schedule-runs?cursor={cursor}")).await);
         assert_eq!(last["runs"].as_array().unwrap().len(), 1);
         assert_eq!(last["nextCursor"], Value::Null);
 

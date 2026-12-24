@@ -87,7 +87,8 @@ boundaries.
   and files. A Bot keeps its conversation, schedules and subscriptions when
   it moves. The board and files stay in the original workspace.
 - one-time and recurring [Bot schedules](../architecture/agent-runtimes.md#bot-schedules)
-  with a read-only history of prompt submission attempts.
+  with a read-only history of prompt submission attempts and a monthly calendar
+  for one Bot or for every Bot.
 - per-browser Web Push for turn outcomes, pending approvals and messages an
   agent sends while working. Agents can mute successful completion when they
   delegate a turn.

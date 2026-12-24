@@ -1,0 +1,20 @@
+:host {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--interface-space-2);
+  color: var(--success);
+  font-size: var(--interface-meta-font-size);
+  overflow-wrap: anywhere;
+}
+
+:host([result="unconfirmed"]) {
+  color: var(--warning);
+}
+
+:host([result="rejected"]) {
+  color: var(--danger-strong);
+}
+
+.icon {
+  flex: none;
+}

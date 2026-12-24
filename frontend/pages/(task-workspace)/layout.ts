@@ -1380,6 +1380,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     this.backToLog = domain === "git" && target === "commit";
     this.showBack =
       target === "new" ||
+      target === "calendar" ||
       Boolean(
         (taskRoute?.taskId ||
           taskRoute?.botId ||
@@ -1397,7 +1398,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     this.presentation = {
       tasksView:
         this.mode === "bots"
-          ? this.route?.botId || this.route?.workspaceId
+          ? this.route?.botId || this.route?.workspaceId || this.route?.calendar
             ? "detail"
             : this.route?.new
               ? "new"

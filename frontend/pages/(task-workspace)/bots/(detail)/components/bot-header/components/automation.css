@@ -34,11 +34,7 @@
 }
 
 h3,
-h4,
-dl,
-dt,
-dd,
-p {
+h4 {
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -51,28 +47,27 @@ p {
 }
 
 .section,
-h4,
-.outcome {
+h4 {
   display: flex;
   align-items: center;
-  gap: var(--interface-space-3);
 }
 
 .section {
-  justify-content: space-between;
+  gap: var(--interface-compact-toolbar-gap);
   color: var(--muted);
   margin: var(--interface-space-4) var(--interface-space-5)
     var(--interface-space-1);
 }
 
 h4 {
+  gap: var(--interface-space-3);
+  margin-inline-end: auto;
   font-size: var(--task-group-font-size);
   font-weight: 600;
 }
 
-.history,
-.schedule,
-.run {
+.open,
+.schedule {
   padding: 0;
   border: 0;
   background: transparent;
@@ -81,15 +76,18 @@ h4 {
   color: var(--text);
 }
 
-.history {
+.open {
   display: grid;
   place-items: center;
   color: var(--control-fg);
   width: var(--interface-compact-hit-size);
   height: var(--interface-compact-hit-size);
   margin-block: calc(0rem - var(--interface-compact-hit-outset));
-  margin-inline-end: calc(0rem - var(--interface-compact-hit-outset));
   border-radius: 4px;
+}
+
+.open:last-child {
+  margin-inline-end: calc(0rem - var(--interface-compact-hit-outset));
 }
 
 .schedule {
@@ -120,21 +118,19 @@ h4 {
 }
 
 .condition > span,
-.day,
-.run time,
-dt {
+.day {
   color: var(--muted);
 }
 
 .schedule:focus-visible,
-.history:focus-visible {
+.open:focus-visible {
   background: var(--row-hover-bg);
   outline: none;
 }
 
 @media (hover: hover) {
   .schedule:hover,
-  .history:hover {
+  .open:hover {
     background: var(--row-hover-bg);
   }
 }
@@ -166,172 +162,13 @@ caffold-loading-text {
   line-height: var(--interface-line-height);
 }
 
-.details,
-.prompt,
-dl,
-dl > div {
-  display: grid;
-  min-width: 0;
-  gap: var(--interface-space-4);
-}
-
-.details {
-  gap: var(--interface-space-10);
-  user-select: text;
-  -webkit-user-select: text;
-}
-
-.details h3,
-.day {
-  font-size: var(--interface-meta-font-size);
-}
-
-dl > div {
-  grid-template-columns: 9rem minmax(0, 1fr);
-}
-
-.prompt-heading {
-  display: flex;
-  align-items: center;
-  gap: var(--interface-space-5);
-}
-
-.prompt caffold-markdown-preview {
-  --markdown-preview-max-width: 100%;
-  overflow: visible;
-  padding: 0;
-}
-
 .day {
   padding-block: var(--interface-space-10) var(--interface-space-4);
+  font-size: var(--interface-meta-font-size);
 }
 
 .day:first-child {
   padding-block-start: 0;
-}
-
-.run {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: var(--interface-space-5);
-  min-height: var(--interface-compact-hit-size);
-  padding-block: var(--interface-space-5);
-  border-top: 1px solid var(--border);
-  font-size: var(--task-list-font-size);
-}
-
-.run:focus-visible {
-  outline: none;
-}
-
-.run:focus-visible::before {
-  content: "";
-  position: absolute;
-  inset: 0 calc(0rem - var(--interface-space-4));
-  z-index: -1;
-  pointer-events: none;
-  border-radius: 4px;
-  background: var(--row-hover-bg);
-}
-
-.run .name {
-  flex: 1;
-}
-
-.run time {
-  font-variant-numeric: tabular-nums;
-}
-
-.body:focus {
-  outline: none;
-}
-
-.versions {
-  border-block: 1px solid var(--border-subtle);
-  padding-block: var(--interface-space-6);
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  text-align: start;
-  gap: var(--interface-space-4);
-  width: calc(100% + 2 * var(--interface-space-3));
-  margin-inline: calc(-1 * var(--interface-space-3));
-  background: transparent;
-  color: var(--text);
-  border: 0;
-  border-radius: 4px;
-  font: inherit;
-  padding: var(--interface-space-4) var(--interface-space-3);
-  cursor: pointer;
-}
-
-.row bdi {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  flex: 1;
-}
-
-.row:focus-visible {
-  background: var(--control-hover-bg);
-  outline: none;
-}
-
-@media (hover: hover) {
-  .row:hover:not(:disabled) {
-    background: var(--control-hover-bg);
-  }
-}
-
-:host(:dir(rtl)) .next {
-  scale: -1 1;
-}
-
-.row .icon,
-.indicator {
-  color: var(--muted);
-  flex: none;
-}
-
-.indicator {
-  display: grid;
-  place-items: center;
-  width: var(--interface-icon-size);
-  height: var(--interface-icon-size);
-}
-
-.run + .details {
-  padding-block: var(--interface-space-4) var(--interface-space-10);
-}
-
-.outcome {
-  display: inline-flex;
-  gap: var(--interface-space-2);
-  font-size: var(--interface-meta-font-size);
-  overflow-wrap: anywhere;
-}
-
-.run .outcome {
-  max-width: 32%;
-}
-
-.reason {
-  margin-block-start: var(--interface-space-2);
-  white-space: pre-wrap;
-}
-
-.accepted {
-  color: var(--success);
-}
-.unconfirmed {
-  color: var(--warning);
-}
-.rejected {
-  color: var(--danger-strong);
 }
 
 .end {
@@ -347,12 +184,10 @@ dl > div {
     );
   }
 
-  dl > div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--interface-space-1);
-  }
-
-  .run {
-    gap: var(--interface-space-3);
+  /* The sheet reaches the screen's bottom edge, the last week stays above
+     what covers it. */
+  caffold-schedule-calendar {
+    box-sizing: border-box;
+    padding-bottom: env(safe-area-inset-bottom);
   }
 }
