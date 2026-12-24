@@ -1708,11 +1708,11 @@ test("a folded group unfolds when its Task is selected from outside the list", {
   await expect(page).toHaveURL("/tasks/thread_fold_pinned");
   await expect(betaHeader).toHaveAttribute("aria-expanded", "false");
 
-  // Chosen from the Task switcher, the Task's group opens again.
+  // Chosen from the conversation switcher, the Task's group opens again.
   await page
-    .locator("caffold-task-navigator .task-list-primary-header .task-list-switcher")
+    .locator("caffold-task-navigator .task-list-primary-header .switcher-button")
     .click();
-  const switcher = page.locator("caffold-task-switcher-dialog > dialog");
+  const switcher = page.locator("caffold-conversation-switcher-dialog > dialog");
   await expect(switcher).toBeVisible();
   await switcher.getByRole("button", { name: "Open task: Beta unseen in beta" }).click();
   await expect(page).toHaveURL("/tasks/thread_fold_beta_unseen");
@@ -1859,8 +1859,8 @@ test("stands a phone's Task list on the edge line, with this host's meerkat wher
 
   const width = page.viewportSize().width;
 
-  // A Task's Back draws its icon on the edge line, Switch task ends its icon
-  // there, and the title starts on the line every screen's title shares.
+  // A Task's Back draws its icon on the edge line, Switch conversation ends its
+  // icon there, and the title starts on the line every screen's title shares.
   await page.goto(`/tasks/${tasks.alphaIdle.taskId}`);
   const back = page.locator(".task-workspace-back");
   await expect(back).toBeVisible();
@@ -3089,7 +3089,9 @@ test("archives and restores an idle Caffold task through the grouped Archived se
   // a step quieter than the Task title.
   const headerTypography = await navigator.locator(".task-list-title").evaluate(
     (listTitle, detailTitle) => {
-      const switcher = listTitle.getRootNode().querySelector(".task-list-switcher");
+      const switcher = listTitle.getRootNode()
+        .querySelector("caffold-conversation-switcher-button")
+        .shadowRoot.querySelector("button");
       return {
         rootFontSize: Number.parseFloat(
           getComputedStyle(document.documentElement).fontSize,
@@ -4059,13 +4061,15 @@ test("keeps the list title whole beside the corner toggle and header actions in 
   const header = page.locator(
     "caffold-task-navigator .task-list-primary-header",
   );
-  await expect(header.getByRole("button", { name: "Switch task" }))
+  await expect(header.getByRole("button", { name: "Switch conversation" }))
     .toBeVisible();
 
   const measure = () => header.evaluate((element) => {
     const title = element.querySelector(".task-list-title");
     const actions = [
-      ...element.querySelectorAll(".task-list-header-action"),
+      ...element.querySelectorAll(
+        "caffold-conversation-switcher-button, .task-list-header-action",
+      ),
     ].map((action) => action.getBoundingClientRect());
     return {
       paneWidth: element
@@ -4114,7 +4118,7 @@ test("keeps the list title whole beside the corner toggle and header actions in 
     );
   });
   await page.reload();
-  await expect(header.getByRole("button", { name: "Switch task" }))
+  await expect(header.getByRole("button", { name: "Switch conversation" }))
     .toBeVisible();
   expect(
     await page.evaluate(() => getComputedStyle(document.documentElement).fontSize),

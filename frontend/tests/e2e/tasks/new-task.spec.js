@@ -287,7 +287,7 @@ test("puts the compact Back to Tasks in the New Task header", { tag: "@phone" },
   const layout = await newTaskLayout();
   expectHeaderOnTop(layout);
   expect(layout.controlMiddles).toHaveLength(2);
-  // Back before the title, Switch task after it.
+  // Back before the title, Switch conversation after it.
   expect(layout.titleLeft).toBeGreaterThanOrEqual(layout.backRight);
   expect(layout.titleRight).toBeLessThanOrEqual(layout.switcherLeft);
   for (const middle of layout.controlMiddles) {

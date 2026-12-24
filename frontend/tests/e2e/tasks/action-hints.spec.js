@@ -296,7 +296,7 @@ test("opens global shortcut help from Normal and replaces Action Hints", { tag: 
   await expect(help.getByText("Scroll left or right", { exact: true }))
     .toBeVisible();
   await expect(help).toContainText("Select a scroll area");
-  await expect(help).toContainText("Switch to a recently active task");
+  await expect(help).toContainText("Switch conversation");
   await expect(help.locator("h3").last()).toHaveText("Key combinations");
   const terminal = help.locator("dl > div").filter({
     hasText: "Open the terminal, or return from it",
@@ -1737,8 +1737,8 @@ test("reconciles local owners and cancels on interaction, viewport, and route ch
   await expect(page.locator("caffold-active-task-row")).toHaveCount(8);
   const dialog = actionHintDialog(page);
   const workspace = page.locator("caffold-app-shell");
-  const switcher = page.locator("caffold-task-navigator .task-list-switcher");
-  const switcherBadge = dialog.getByRole("button", { name: / — Switch task$/ });
+  const switcher = page.locator("caffold-task-navigator .switcher-button");
+  const switcherBadge = dialog.getByRole("button", { name: / — Switch conversation$/ });
 
   await enterActionHints(page);
   await switcherBadge.evaluate((element) => {
@@ -2200,8 +2200,8 @@ async function captureActionHintVisualState(page) {
     ]);
 
     const automaticTargets = new Map();
-    for (const selector of [".task-list-switcher", ".task-list-actions"]) {
-      const control = navigator.shadowRoot.querySelector(selector);
+    for (const selector of [".switcher-button", ".task-list-actions"]) {
+      const [control] = deepAll(navigator.shadowRoot, selector);
       automaticTargets.set(
         control.getAttribute("aria-label"),
         target(control, [navigator]),

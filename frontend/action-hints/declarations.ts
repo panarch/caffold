@@ -63,6 +63,8 @@ export interface ActionHintPull {
   actionId?: string;
   actions?: Readonly<Record<string, string | undefined>>;
   clipRoots?: Element[];
+  // Whether Action Hints continue when an activation stays in this context.
+  continuesSession?: boolean;
   // The owner's modal or popover to read. Left out, the targets outside
   // them.
   contextRoot?: Element | null;
@@ -177,7 +179,7 @@ export function declaredActionHintScope(
       !isDisabled(target.control) &&
       hasActionHintLayoutBox(target.anchor)
     ) {
-      targets.push(target);
+      targets.push({ ...target, continuesSession: pull.continuesSession });
       for (const root of target.clipRoots) {
         scrollRoots.add(root);
       }

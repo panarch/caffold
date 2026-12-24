@@ -178,8 +178,8 @@ switch. Cache Storage keeps the last confirmed language for a cold
 offline window and the service worker's response when the shell cannot load.
 If that response has no saved language to read, it uses the first supported
 browser language, defaulting to English. Each component reads its
-adjacent message module when rendering. The Task switcher and the active and
-archived Task lists use the same three-character age notation in every
+adjacent message module when rendering. The conversation switcher and the
+active and archived Task lists use the same three-character age notation in every
 language, with localized descriptions for assistive technology. Interface text
 wraps at word boundaries by default. Japanese and Chinese use the browser's
 normal line break points with strict punctuation rules. An unbroken string wider
@@ -574,8 +574,9 @@ owns:
 - Task, Bot, Notes, and Settings navigators;
 - the user-resizable desktop navigation pane;
 - the side pane toggle in the top-left corner;
-- the compact top-level Back for a Task, Section, or New Task, and the Task
-  switcher opener beside it;
+- the compact top-level Back for a Bot, workspace, Task, Section, or creation
+  page, and Switch conversation beside it;
+- the conversation switcher and which of Bots and Tasks it starts on;
 - the one physical live-update connection for this browser tab;
 - public Action Hint, Scroll, editing-Escape, post-activation, and registered
   product-overlay context providers for the App Shell coordinator;
@@ -786,15 +787,15 @@ beside its detail and the compact Back is not using the corner, and keeps it in
 place but disabled while nothing is open, so the header beneath it keeps the
 same leading space. The terminal has no start pane, so Detail reports one that
 is closed and cannot open, and the toggle stays in place, disabled. While Tasks
-reports the Detail header hidden, the toggle, the compact Back, and the Task
-switcher opener leave with the header they stand on. At 560px and narrower
+reports the Detail header hidden, the toggle, the compact Back, and Switch
+conversation leave with the header they stand on. At 560px and narrower
 a file opened in Bot Files, Integrated Review or Git replaces that header
 and its controls with its own heading and Back. The workspace Back requests
 the open route's `parentRoute()`, including a Bot's Files tree,
-the Task or Bot list, and the Log for a Git commit. On a phone the
-Task switcher opener stands at the title row's end, and the workspace
+the Task or Bot list, and the Log for a Git commit. On a phone Switch
+conversation stands at the title row's end, and the workspace
 publishes the room both controls take as `--task-header-leading-space` and
-`--task-header-trailing-space` for the Tasks headers under them, and
+`--task-header-trailing-space` for the Tasks and Bots headers under them, and
 `--task-workspace-title-line`, where a title behind that Back starts. The
 Tasks, Bots, Notes, and Settings navigator headers show no Back on a phone; each
 lays out `caffold-server-mark` and its title in grid columns, the mark on the
@@ -838,14 +839,21 @@ The coordinator does not infer actions or scrollports from overlay descendants.
 The coordinator enters Action Hint mode from a non-editing `F` key, or from
 its key combination below, and pulls one-shot semantic descriptors from
 explicitly participating owners. A non-editing `T` key first asks Task
-Workspace to open the Task switcher and, in the next frame, once the switcher
-has drawn its rows, enters the same mode, so the session it collects is scoped
-to that modal.
-Task Workspace opens it only on its Tasks surface, because the Notes and
-Settings surfaces do not load the Task list the switcher shows; a refusal
-leaves the key unhandled. Its two pointer openers reach the same Task
-Workspace method without entering the mode. The Task navigator's header opener
-emits a navigator intent that Task Workspace answers, and the opener beside the
+Workspace to open the conversation switcher and, in the next frame, once the
+switcher has drawn its rows, enters the same mode, so the session it collects is
+scoped to that modal. A refusal leaves the key unhandled.
+
+Each navigator reads its list when its own tab first opens. Opening the switcher
+therefore activates the Bot and Task navigators first, which also retries a list
+that could not load. `caffold-conversation-switcher-dialog` holds only what an
+open window needs: the shown tab and each tab's order. Task Workspace hands it
+both navigators' `switcherList()` and the open conversation from the current
+route, because a navigator keeps its last selection while another tab is shown.
+It sends a new snapshot whenever either list changes or fails.
+
+The pointer openers reach the same Task Workspace method without entering the
+mode. `caffold-conversation-switcher-button` stands in all four navigator
+headers and emits `caffold:conversation-switcher-open`. The one beside the
 compact Back belongs to Task Workspace, which shows it exactly when it shows
 that Back.
 
@@ -882,8 +890,8 @@ Each participating component provides its retained native control, stable
 semantic identity, action meaning, accessible name, anchor, and clip
 dependencies. This includes Workspace and Settings navigation and page
 buttons; Notes tree entries, Back, Retry, the Note Info button, and the Task
-links in its popover; Task and Section selection; the Task switcher openers;
-the side pane toggle;
+links in its popover; Task and Section selection; the Switch conversation
+buttons; the side pane toggle;
 archived-list, recovery, and Codex
 readiness buttons; Composer Model, Permission, Prompt, attachment, voice,
 cancel, submit, interrupt, and context usage actions; Conversation retry,
@@ -1061,10 +1069,13 @@ The coordinator resolves the context in the next frame. If the owner supplies
 codes. The same opening must still own the keyboard when the promise resolves.
 The coordinator reports dismissal on the context root, and the owner hides its
 own surface. Every registered popover with actions is session-bound, as is the
-Task switcher, which receives the session its key starts and the session in
-which a Hint chooses one of its openers. Every other dialog does not, so the
+conversation switcher, which receives the session its key starts and the session
+in which a Hint chooses one of its openers. Every other dialog does not, so the
 user presses `F` again inside one or inside a popover opened by pointer, and
-such a session leaves that surface open.
+such a session leaves that surface open. An action that stays in its context
+ends the session unless its target declares `continuesSession`, whether or not
+that context is session-bound. The switcher's tabs declare it, so choosing one
+by Hint puts codes on the new tab's rows.
 
 Provider collection is hierarchical: each layout merges its own actions with
 only its active direct child scopes through `action-hint-scope.ts`. Ancestors
@@ -1074,7 +1085,7 @@ dependencies cannot invalidate the visible pane's session.
 
 The fourteen registered Task Workspace product dialogs follow the same
 owner-first contract: Codex restart, Codex update, Claude restart,
-archived-task deletion, Task switcher, image preview, Conversation fork,
+archived-task deletion, conversation switcher, image preview, Conversation fork,
 Task fork, command output, tool call details, code-block Markdown preview,
 code-block Mermaid preview, Current Plan document, and GitHub Task Start. Every currently
 visible and enabled button has
@@ -1098,10 +1109,10 @@ conversation (its round button) and folding it (its card header) retain `C`,
 but only while one of them is shown, and the two never are together: the
 button sits at the bottom inline end, after every other target in visual order,
 and a long file list would otherwise give it a long code that changes with
-the list. A Task switcher row is its
-own action in the automatic pool: apart from its Close button, every target
-that surface offers is that one action, so a prefix would cost a keystroke on
-every jump only to set the rows apart from one button. Task suffixes and
+the list. A conversation switcher row is its
+own action in the automatic pool: apart from its Close button and its other tab,
+every target that surface offers is that one action, so a prefix would cost a
+keystroke on every jump only to set the rows apart from two buttons. Task suffixes and
 actions in the automatic pool receive compact, balanced prefix-free codes in
 `ASDFGHJKLQWERTYUIOPZXCVBNM` order after visual sorting. Targets on the same
 row start on the right when the document direction is RTL. The allocator
@@ -1979,10 +1990,12 @@ the body out, lets the owner draw the new content, and resets the body's
 scroll position and focus before the entry motion. A newer request or
 closing the dialog cancels the transition. The original opener stays the same.
 
-The Task switcher keeps its own native dialog and borrows that frame's look: the
-same window and header, a sheet along the bottom edge at 620px and narrower, and
-the shared compact close button. It is at least half its tallest on a wide
-screen and at least half the screen tall as a sheet. Its close button stands by
+The conversation switcher keeps its own native dialog and borrows that frame's
+look: the same window and header, a sheet along the bottom edge at 620px and
+narrower, and the shared compact close button. It is at least half its tallest
+on a wide screen and at least half the screen tall as a sheet. Both tabs' lists
+are laid out in one grid cell with only the shown one visible, so the longer one
+sets the height and changing tabs moves nothing. Its close button stands by
 the X itself rather than the square around it, as far from the end as the title
 from the start, and its rows end there too. It opens and closes without the
 frame's motion, so the Action Hints `T` raises land on rows already in place.
@@ -3942,7 +3955,9 @@ the bundled faces come from and links to the upstream preset catalog.
 owner. It patches value-keyed buttons from a choices snapshot, owns pressed
 semantics and visual separators, and emits value intent. Every choice names a
 Lucide icon, drawn before its label; a button's accessible name is its label,
-and its tooltip is the choice's title or else the label. With its labels a bar
+and its tooltip is the choice's title or else the label. An owner can put a mark
+after a choice's label by placing an element in the slot named by its value; the
+mark becomes the button's accessible description. With its labels a bar
 is as wide as they are with its own padding; a placement sets neither its width
 nor, while the labels show, their padding. Task Detail and Integrated Review
 retain route state and choice availability, and the owner of the row it stands

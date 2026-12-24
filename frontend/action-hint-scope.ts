@@ -38,6 +38,8 @@ export interface ActionHintTarget {
   occlusionRoots?: Element[];
   badgeAt: ActionHintBadgePlacement;
   activationKey?: string;
+  // Whether Action Hints continue when its activation stays in this context.
+  continuesSession?: boolean;
   activate: () => void;
 }
 

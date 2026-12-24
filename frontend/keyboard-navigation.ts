@@ -168,7 +168,7 @@ export interface KeyboardNavigationControllerOptions {
   collectKeyboardNavigationContexts: () => KeyboardNavigationContext[];
   shortcutDialog?: CaffoldKeyboardShortcutDialog | null;
   afterActionHintActivation?: (target: ActionHintSessionTarget) => void;
-  openTaskSwitcher?: () => boolean;
+  openConversationSwitcher?: () => boolean;
   toggleTerminal?: () => boolean;
   toggleSidePane?: () => boolean;
   readSettings?: () => { actionHintsEnabled?: boolean };
@@ -185,7 +185,7 @@ export class KeyboardNavigationController {
   private readonly workspace: HTMLElement;
   private readonly collectKeyboardNavigationContexts: () => KeyboardNavigationContext[];
   private readonly shortcutDialog: CaffoldKeyboardShortcutDialog | null;
-  private readonly openTaskSwitcher: () => boolean;
+  private readonly openConversationSwitcher: () => boolean;
   private readonly keyCombinations: Record<string, () => boolean>;
   private readonly readSettings: () => { actionHintsEnabled?: boolean };
 
@@ -275,7 +275,7 @@ export class KeyboardNavigationController {
     collectKeyboardNavigationContexts,
     shortcutDialog = null,
     afterActionHintActivation = () => {},
-    openTaskSwitcher = () => false,
+    openConversationSwitcher = () => false,
     toggleTerminal = () => false,
     toggleSidePane = () => false,
     readSettings = () => ({ actionHintsEnabled: true }),
@@ -283,7 +283,7 @@ export class KeyboardNavigationController {
     this.workspace = workspace;
     this.collectKeyboardNavigationContexts = collectKeyboardNavigationContexts;
     this.shortcutDialog = shortcutDialog;
-    this.openTaskSwitcher = openTaskSwitcher;
+    this.openConversationSwitcher = openConversationSwitcher;
     this.keyCombinations = {
       [KEY_COMBINATION_ACTION.TERMINAL]: toggleTerminal,
       [KEY_COMBINATION_ACTION.SIDE_PANE]: toggleSidePane,
@@ -298,7 +298,9 @@ export class KeyboardNavigationController {
       afterActivation: (target, activation) => {
         afterActionHintActivation(target);
         // What the activation opened has drawn by the next frame.
-        requestAnimationFrame(() => this.continueActionHints(activation));
+        requestAnimationFrame(() =>
+          this.continueActionHints(activation, target.continuesSession),
+        );
       },
       hasOtherInteractionOwner: (binding) =>
         this.hasHintInteractionOwner(binding),
@@ -488,8 +490,8 @@ export class KeyboardNavigationController {
       return;
     }
     if (
-      key === KEYBOARD_NAVIGATION_KEY.TASK_SWITCHER &&
-      this.startTaskSwitcher()
+      key === KEYBOARD_NAVIGATION_KEY.CONVERSATION_SWITCHER &&
+      this.startConversationSwitcher()
     ) {
       event.preventDefault();
       event.stopPropagation();
@@ -760,21 +762,21 @@ export class KeyboardNavigationController {
   }
 
   /**
-   * Open the Task switcher and hand the Action Hint session to it.
+   * Open the conversation switcher and hand the Action Hint session to it.
    *
    * The switcher is an ordinary modal context rather than a mode of its own,
    * so this adds no control node: it opens the surface and, once its rows
    * have drawn in the next frame, enters Hint the same way the Action Hints
    * key does.
    */
-  private startTaskSwitcher() {
+  private startConversationSwitcher() {
     if (
       this.controlNode() !== KEYBOARD_NAVIGATION_NODE.NORMAL ||
       this.shortcutSession
     ) {
       return false;
     }
-    if (!this.openTaskSwitcher()) {
+    if (!this.openConversationSwitcher()) {
       return false;
     }
     requestAnimationFrame(() => {
@@ -785,19 +787,24 @@ export class KeyboardNavigationController {
     return true;
   }
 
-  private continueActionHints({
-    context: previous = null,
-  }: {
-    context?: ActionHintBinding["context"];
-  } = {}) {
+  // A context the activation opened decides for itself whether it takes the
+  // session on. Where the same context stays, the activated target decides.
+  private continueActionHints(
+    {
+      context: previous = null,
+    }: {
+      context?: ActionHintBinding["context"];
+    } = {},
+    continuesSession = false,
+  ) {
     if (this.controlNode() !== KEYBOARD_NAVIGATION_NODE.NORMAL) {
       return false;
     }
     const context = this.resolveInteractionContext();
-    if (!context?.sessionBound || sameContextOwner(context, previous)) {
-      return false;
-    }
-    return this.startActionHints();
+    const continues = sameContextOwner(context, previous)
+      ? continuesSession
+      : context?.sessionBound;
+    return continues ? this.startActionHints() : false;
   }
 
   private leaveEditing(editable: Element, target: HTMLElement) {

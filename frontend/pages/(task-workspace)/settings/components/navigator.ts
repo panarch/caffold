@@ -12,6 +12,8 @@ import {
   scrollBackToTop,
 } from "#app/scroll-scope.js";
 import { copy } from "./navigator.locale.js";
+import "../../components/conversation-switcher-button.js";
+import type { CaffoldConversationSwitcherButton } from "../../components/conversation-switcher-button.js";
 import "../../components/server-mark.js";
 import "./navigator/components/item.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -114,6 +116,9 @@ export class CaffoldSettingsNavigator extends CaffoldElement {
 
   private readonly hints = new ActionHints(this);
   private readonly surfaces = new ScrollSurfaces(this);
+  private readonly switcher = new DrawnRef<CaffoldConversationSwitcherButton>(
+    this,
+  );
   private readonly list = new DrawnRef<HTMLElement>(this);
   private readonly items = new DrawnRefs<CaffoldSettingsNavigatorItem>(this);
   private readonly updateItem = new DrawnRef<CaffoldSettingsNavigatorItem>(
@@ -152,6 +157,9 @@ export class CaffoldSettingsNavigator extends CaffoldElement {
       <header class="settings-navigator-header">
         <caffold-server-mark></caffold-server-mark>
         <h2 class="settings-navigator-title">${message(copy.settings)}</h2>
+        <caffold-conversation-switcher-button
+          ${drawn(this.switcher)}
+        ></caffold-conversation-switcher-button>
       </header>
       <nav
         ${drawn(this.list)}
@@ -187,6 +195,7 @@ export class CaffoldSettingsNavigator extends CaffoldElement {
     };
     return mergeActionHintScopes(
       own,
+      this.switcher.value?.actionHintScope({ ...pull, scopeId }),
       this.updateItem.value?.actionHintScope(entryPull),
       ...ENTRIES.map(({ section }) =>
         this.items.get(section)?.actionHintScope(entryPull),

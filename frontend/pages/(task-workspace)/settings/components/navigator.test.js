@@ -25,6 +25,9 @@ test("combines its Settings entries' Action Hints inside the section list", () =
   ]);
   const owner = Object.assign(Object.create(navigator), {
     hints: { scope: () => ({ targets: [], mutationRoots: [owner] }) },
+    switcher: {
+      value: { actionHintScope: () => ({ targets: [{ id: "switcher" }] }) },
+    },
     list: { value: list },
     items: { get: (section) => items.get(section) },
     updateItem: { value: undefined },
@@ -34,7 +37,7 @@ test("combines its Settings entries' Action Hints inside the section list", () =
   const scope = owner.actionHintScope({ clipRoots: [pane] });
   assert.deepEqual(
     scope.targets.map(({ id }) => id),
-    ["settings:section:keyboard", "settings:section:about"],
+    ["switcher", "settings:section:keyboard", "settings:section:about"],
   );
   assert.deepEqual(pulls, [
     { scopeId: "settings", clipRoots: [pane, list] },
@@ -46,7 +49,12 @@ test("combines its Settings entries' Action Hints inside the section list", () =
   pulls.length = 0;
   assert.deepEqual(
     owner.actionHintScope({ clipRoots: [pane] }).targets.map(({ id }) => id),
-    ["settings:update", "settings:section:keyboard", "settings:section:about"],
+    [
+      "switcher",
+      "settings:update",
+      "settings:section:keyboard",
+      "settings:section:about",
+    ],
   );
   assert.deepEqual(pulls[0], { scopeId: "settings", clipRoots: [pane, list] });
 });

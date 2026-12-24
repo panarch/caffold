@@ -455,12 +455,13 @@ test("reorders by keyboard, preserves row geometry, and persists across reloads"
   });
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await expect.poll(() => iconPaths(toggle)).toEqual(MENU_PATHS);
-  // Switch task and the menu are the header's only actions, the menu last.
+  // Switch conversation and the menu are the header's only actions, the menu last.
   const headerActionGap = await navigator.evaluate((element) => {
     const actions = element.shadowRoot.querySelectorAll(
-      ".task-list-primary-actions > .task-list-header-action",
+      ".task-list-primary-actions > :not([popover])",
     );
-    const [switcher, menu] = actions;
+    const [opener, menu] = actions;
+    const switcher = opener.shadowRoot.querySelector("button");
     const switcherBounds = switcher.getBoundingClientRect();
     const menuBounds = menu.getBoundingClientRect();
     const switcherStyle = getComputedStyle(switcher, "::before");
@@ -1470,7 +1471,7 @@ test("holds both reorder modes through the fresh read and leaves focus in the ch
   await enterReorderMode(page);
   const taskHandle = page.getByRole("button", { name: /Reorder One\./ });
   await expect(taskHandle).toBeDisabled();
-  const switcher = navigator.locator('[data-task-action="open-task-switcher"]');
+  const switcher = navigator.locator(".switcher-button");
   await switcher.focus();
   await expect(switcher).toBeFocused();
 

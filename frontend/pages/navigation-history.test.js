@@ -734,6 +734,15 @@ test("opens a switched Task over the Tasks list even from another Task's file", 
   assert.equal(switched.back(), null);
 });
 
+test("a recovery screen chosen in the switcher opens over the Tasks list from any screen", () => {
+  for (const from of ["/bots/pm", "/notes/draft", "/settings/about", "/?section=repo-1", "/"]) {
+    const visit = browser(from);
+    visit.go("/tasks/lost/recovery", "switch-task");
+    assert.equal(visit.back(), "/", from);
+    assert.equal(visit.forward(), "/tasks/lost/recovery", from);
+  }
+});
+
 test("choosing the same Conversation in the switcher keeps its entry", () => {
   const current = browser("/tasks/one");
   current.go("/tasks/one/review");

@@ -279,7 +279,7 @@ test("the view switch names each view beside its icon where the header has room 
   }
 });
 
-test("lays a phone's Task header out as the title between Back and Switch task over the view switch and the Task's buttons", { tag: "@phone" }, async ({
+test("lays a phone's Task header out as the title between Back and Switch conversation over the view switch and the Task's buttons", { tag: "@phone" }, async ({
   page,
 }) => {
   const taskId = "thread_summary_phone_rows";
@@ -311,7 +311,8 @@ test("lays a phone's Task header out as the title between Back and Switch task o
   const middle = (rect) => rect.y + rect.height / 2;
   const width = page.viewportSize().width;
 
-  // The title row: Back, the title clear of both, and Switch task at its end.
+  // The title row: Back, the title clear of both, and Switch conversation at
+  // its end.
   expect(Math.abs(middle(title) - middle(back))).toBeLessThan(1);
   expect(Math.abs(middle(switcher) - middle(back))).toBeLessThan(1);
   expect(title.x).toBeGreaterThan(back.x + back.width);

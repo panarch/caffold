@@ -227,18 +227,18 @@ test("route, setting, and disconnect cleanup close shortcut help", () => {
   }
 });
 
-test("the Task switcher key opens its surface and enters Hint once it has drawn", () => {
+test("the conversation switcher key opens its surface and enters Hint once it has drawn", () => {
   const restoreDom = installEventGlobals();
   try {
     const order = [];
     const controller = createController({
-      openTaskSwitcher: () => {
+      openConversationSwitcher: () => {
         order.push("open-switcher");
         return true;
       },
     });
     controller.actionHints.prepareSnapshot = () => ({
-      targets: [{ id: "task-switcher:one" }],
+      targets: [{ id: "conversation-switcher:one" }],
     });
     controller.actionHints.startSession = () => {
       order.push("start-hints");
@@ -261,10 +261,10 @@ test("the Task switcher key opens its surface and enters Hint once it has drawn"
   }
 });
 
-test("a refused Task switcher leaves the key to the page", () => {
+test("a refused conversation switcher leaves the key to the page", () => {
   const restoreDom = installEventGlobals();
   try {
-    const controller = createController({ openTaskSwitcher: () => false });
+    const controller = createController({ openConversationSwitcher: () => false });
     controller.actionHints.prepareSnapshot = () => {
       throw new Error("A refused switcher must not collect a Hint session.");
     };
@@ -279,12 +279,12 @@ test("a refused Task switcher leaves the key to the page", () => {
   }
 });
 
-test("the Task switcher key stays native in editing and ignores unsafe variants", () => {
+test("the conversation switcher key stays native in editing and ignores unsafe variants", () => {
   const restoreDom = installEventGlobals();
   try {
     let opened = 0;
     const controller = createController({
-      openTaskSwitcher: () => {
+      openConversationSwitcher: () => {
         opened += 1;
         return true;
       },
@@ -321,7 +321,7 @@ test("the Task switcher key stays native in editing and ignores unsafe variants"
   }
 });
 
-test("the Task switcher key belongs to whichever keyboard mode already owns input", () => {
+test("the conversation switcher key belongs to whichever keyboard mode already owns input", () => {
   const restoreDom = installEventGlobals();
   try {
     for (const node of [
@@ -331,7 +331,7 @@ test("the Task switcher key belongs to whichever keyboard mode already owns inpu
     ]) {
       let opened = 0;
       const controller = createController({
-        openTaskSwitcher: () => {
+        openConversationSwitcher: () => {
           opened += 1;
           return true;
         },
@@ -351,13 +351,13 @@ test("the Task switcher key belongs to whichever keyboard mode already owns inpu
   }
 });
 
-test("the Task switcher key waits while shortcut help is open", () => {
+test("the conversation switcher key waits while shortcut help is open", () => {
   const restoreDom = installEventGlobals();
   try {
     let opened = 0;
     const controller = createController({
       shortcutDialog: keyboardShortcutDialog(),
-      openTaskSwitcher: () => {
+      openConversationSwitcher: () => {
         opened += 1;
         return true;
       },
@@ -1208,6 +1208,69 @@ test("leaves Action Hints closed unless a different session-bound owner appears"
   }
 });
 
+test("where the same context stays, only the target decides whether hints continue", () => {
+  const restoreDom = installEventGlobals();
+  try {
+    for (const context of [
+      hintContext("workspace", "workspace"),
+      hintContext("dialog", "modal"),
+      hintContext("switcher", "modal", { sessionBound: true }),
+    ]) {
+      const { controller, order } = continuationController();
+      controller.collectKeyboardNavigationContexts = () => [context];
+      document.modal = context.kind === "modal" ? context.root : null;
+      const activate = (fields) => {
+        controller.actionHints.afterActivation(
+          { id: "target", actionId: "button.activate", code: "S", ...fields },
+          { context },
+        );
+        nextFrame();
+      };
+
+      activate({});
+      assert.deepEqual(order, [], context.id);
+
+      activate({ continuesSession: true });
+      assert.deepEqual(order, ["capture", "start"], context.id);
+      assert.equal(controller.storedNode, KEYBOARD_NAVIGATION_NODE.HINT);
+    }
+  } finally {
+    restoreDom();
+  }
+});
+
+test("where another context takes over, only that context decides whether hints continue", () => {
+  const restoreDom = installEventGlobals();
+  try {
+    const { controller, order } = continuationController();
+    const workspace = hintContext("workspace", "workspace");
+    const switcher = hintContext("switcher", "modal", { sessionBound: true });
+    controller.collectKeyboardNavigationContexts = () => [workspace, switcher];
+    const activate = (context, continuesSession) => {
+      controller.actionHints.afterActivation(
+        {
+          id: "target",
+          actionId: "button.activate",
+          code: "S",
+          continuesSession,
+        },
+        { context },
+      );
+      nextFrame();
+    };
+
+    document.modal = null;
+    activate(switcher, true);
+    assert.deepEqual(order, []);
+
+    document.modal = switcher.root;
+    activate(workspace, false);
+    assert.deepEqual(order, ["capture", "start"]);
+  } finally {
+    restoreDom();
+  }
+});
+
 test("a user dismissal inside a session-bound context is reported to its owner", () => {
   const restoreDom = installEventGlobals();
   try {
@@ -1443,7 +1506,7 @@ test("a detail can cover its own list without admitting competing dialogs", () =
 test("shortcut help owns the keyboard over the dialogs it covers", () => {
   const restoreDom = installEventGlobals();
   try {
-    const covered = context("task-switcher", "modal");
+    const covered = context("conversation-switcher", "modal");
     const help = context("app:keyboard-shortcuts", "modal");
     const dialog = keyboardShortcutDialog({
       onOpen: () => {
@@ -1950,7 +2013,7 @@ test("active revalidation keeps one binding and refreshes its retained presentat
 function createController({
   shortcutDialog = null,
   afterActionHintActivation = () => {},
-  openTaskSwitcher = () => false,
+  openConversationSwitcher = () => false,
   toggleTerminal = () => false,
   toggleSidePane = () => false,
   readSettings = () => ({ actionHintsEnabled: true }),
@@ -1964,7 +2027,7 @@ function createController({
     collectKeyboardNavigationContexts: () => [],
     shortcutDialog,
     afterActionHintActivation,
-    openTaskSwitcher,
+    openConversationSwitcher,
     toggleTerminal,
     toggleSidePane,
     readSettings,

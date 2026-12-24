@@ -291,10 +291,10 @@ function openRoute(
   if (list) {
     return openAboveList(state, route, list, from);
   }
-  if (switchedTask && from?.taskId && from.taskId !== route.taskId) {
+  if (switchedTask && from?.taskId !== route.taskId) {
     const list = parentRoute(route);
     if (list && isWorkspaceList(list)) {
-      return [workspaceList(state, list), step(route, list)];
+      return openAboveList(state, route, list, from);
     }
   }
   if (!from || routeSamePlace(from, route)) {

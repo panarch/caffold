@@ -217,7 +217,8 @@ export class CaffoldAppShell extends CaffoldElement {
       shortcutDialog: this.keyboardShortcutDialog.value,
       afterActionHintActivation: (target) =>
         this.taskWorkspace.afterActionHintActivation(target),
-      openTaskSwitcher: () => this.taskWorkspace.openTaskSwitcher(),
+      openConversationSwitcher: () =>
+        this.taskWorkspace.openConversationSwitcher(),
       toggleTerminal: () => this.taskWorkspace.toggleTerminal(),
       toggleSidePane: () => this.taskWorkspace.toggleSidePaneFromKeyboard(),
       readSettings: () => getSettings(),

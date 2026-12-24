@@ -207,9 +207,9 @@ The Task navigator provides:
 - a worktree mark on each active Task that runs in a worktree Caffold prepared
   for it;
 - exclusive Task and Section reorder modes for the persistent Active order;
-- Task Switcher, New Task, Archive, Restore, and eligible delete actions.
+- New Task, Archive, Restore, and eligible delete actions.
 
-The navigator header holds Switch task and Task list actions. Task list actions
+The navigator header holds Switch conversation and Task list actions. Task list actions
 opens a menu of New Task, Reorder Tasks, and Reorder Sections; while either
 reorder mode is on, the same button finishes it. With no active Task, the
 Active list shows "No active Tasks" and a New Task button in place of its rows,
@@ -231,7 +231,7 @@ own, and the heading of Tasks awaiting recovery, does not fold. A folded header
 shows the state of the Tasks it hides, in a row's own order: the most pressing
 of awaiting approval, awaiting input, failed, running, and background work, or
 else the unseen completion of any Task but the open one. Opening a Task
-of a folded group from elsewhere, such as the Task Switcher or a link, unfolds
+of a folded group from elsewhere, such as the conversation switcher or a link, unfolds
 that group; folding the open Task's group keeps it folded. Each browser keeps
 which groups are folded. Headers that show no rows, folded or of a Section
 whose Tasks are all pinned, sit close together, as in Section reorder mode.
@@ -270,44 +270,50 @@ Archived content are not reorderable.
 Selecting a Task opens its Conversation. Direct Task URLs load by `taskId`
 without requiring the Task to appear in the currently loaded navigator page.
 
-## Task Switcher
+## Conversation switcher
 
-The Task Switcher is a modal list of the active Tasks: the pinned ones first,
-then a divider and the rest. Each part starts with the Tasks that have not
-finished a turn yet, newest activity first, so a Task on its first turn stays
-above the Tasks that finish while it works. The other Tasks follow by
-when each last finished a turn, newest first; merely opening one does not carry
-it up the list. A row with nothing else to report shows the time it is ordered
-by. It is offered on the Tasks surface, which is where the active Task list is
-held.
+The conversation switcher is a modal window for going to another Bot or Task
+from any screen of the workspace. Its two tabs, **Bots** and **Tasks**, stay in
+that order. Each lists its conversations by when they last finished a turn,
+newest first; merely opening one does not carry it up the list. Conversations
+that have not finished a turn yet come before those, newest activity first, so
+one on its first turn stays above the ones that finish while it works. The
+Tasks tab puts pinned Tasks first in the same order, above a divider. A row
+with nothing else to report shows the time it is ordered by.
 
-`T` opens it from the keyboard, and a Switch task button opens it by pointer.
-That button stands with whatever holds the Task list's place: the Task
-navigator header while the list is on screen, and the compact Back when a
-Task, Section, New Task, or a Git commit has replaced the list, so no screen
-shows two. That Back goes up one level, to the Task list or to a commit's Log.
-On a phone it keeps the header's start and the Switch task button its end.
-Wide code surfaces show neither the navigator nor that Back, and compact file
-and GitHub screens show a deeper Back instead, so there the Task Switcher
-opens with `T` or from the Conversation. The X in its header closes it, as do
-Escape and a click or tap outside it. It opens with the focus on the list rather
-than on a row, so no Task looks chosen before one is. On a wide screen it is a
-window in the middle, never shorter than half its tallest; on a phone, 620px
-wide or narrower, it is a sheet along the bottom edge at least half the screen
-tall.
+It opens on the tab for whichever of Bots and Tasks was on screen last, or on
+Bots when neither has been since the page loaded. Looking at the other tab in
+the switcher does not count.
 
-It takes that order from the first loaded Task list and keeps it until it
-closes, so a Task that finishes while the list is open does not move the row
-being aimed at. Rows keep showing current title, the Section the Task sits in,
-availability, and unseen-completion state as the navigator shows it, and a Task
-that leaves the active list leaves the list. The navigator shows that Section
-as a heading its rows sit under; a flat list has to say it per row. Choosing a
-row opens that Task.
+`T` opens it from the keyboard, and a Switch conversation button opens it by
+pointer. That button stands in the header of the Bots, Tasks, Notes, and
+Settings lists, and beside the compact Back when a Bot, its Board or Files, a
+workspace, a Task, a Section, a creation page, or a Git commit has replaced the
+list, so no screen shows two. That Back goes up one level, to the list or to a
+commit's Log. On a phone it keeps the header's start and the button its end.
+Where neither is on screen, as on a Note or a Settings page that has replaced
+its list, a wide code or Board surface, and a compact file or GitHub screen,
+`T` opens the switcher.
 
-Its order is independent of the Task navigator's persistent Active order and
-does not change it. Archived Tasks are not listed. An empty active list is
-stated rather than left blank, and a list that has not loaded is reported as
-unloaded rather than as empty.
+The X in its header closes it, as do Escape and a click or tap outside it. It
+opens with the focus on the list rather than on a row, so no conversation looks
+chosen before one is. On a wide screen it is a window in the middle, never
+shorter than half its tallest; on a phone, 620px wide or narrower, it is a sheet
+along the bottom edge at least half the screen tall. The longer of the two lists
+sets its height, so changing tabs moves neither the window nor its tabs.
+
+Each tab takes its order from the first loaded list and keeps it until the
+switcher closes, so a conversation that finishes while it is open does not move
+the row being aimed at. Rows keep showing the current title, the workspace a Bot
+belongs to or the Section a Task sits in, and the state as the navigator shows
+it, and a conversation that leaves its list leaves the tab. Beside each tab's
+name stands what a folded group's header would say of the tab's rows. Choosing a
+row opens that Bot or Task, with its own list as the browser Back destination.
+
+Its order is independent of the navigators' persistent orders and does not
+change them. Archived Tasks are not listed. Each tab says apart whether its list
+is loading, could not load, or is empty, and opening the switcher again asks for
+a list that could not load.
 
 ## Keyboard navigation
 
@@ -329,7 +335,9 @@ current context:
 - `G` puts codes on the names in code that can go to their definition, in a
   Review file whose repository has language servers on. The code around them
   dims. Typing a code opens that name's menu with Go to definition chosen.
-- `T` opens the [Task Switcher](#task-switcher) on the Tasks surface.
+- `T` opens the [conversation switcher](#conversation-switcher) with codes on
+  its rows and its other tab. Choosing that tab by its code puts codes on the
+  rows it shows.
 - `?` opens the keyboard shortcut help, which lists these keys, and closes it
   again. `F` and `S` work inside it too.
 - `Escape` in an editor leaves it where its surface supports that, so the keys
@@ -459,7 +467,7 @@ and only the icons in a narrow window, such as a phone, a foldable, or a small
 desktop window; it keeps the same look on every view. The header names the
 subject: a Task by its title, a Section by its directory's name, with the full
 path on hover. On a phone the header takes two rows: the title between Back
-and Switch task, then the view switch at the start and the Git logo button,
+and Switch conversation, then the view switch at the start and the Git logo button,
 the terminal button, and Task details at the end. For a Task or Section in a
 Git repository, the Git logo button opens one menu: Compare and Log, then,
 past a divider, Pull Requests and Issues. Switching Task or Section context

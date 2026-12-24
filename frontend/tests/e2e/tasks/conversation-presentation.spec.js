@@ -1887,7 +1887,7 @@ test("presents a completed canonical turn without duplicate or unsafe content", 
           .querySelector(".task-list-primary-header")
           .getBoundingClientRect();
         const firstAction = navigator
-          .querySelector(".task-list-primary-header .task-list-header-action")
+          .querySelector(".task-list-primary-header caffold-conversation-switcher-button")
           .getBoundingClientRect();
         const summary = summaryElement.getBoundingClientRect();
         return {

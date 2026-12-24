@@ -30,6 +30,10 @@ interface SegmentedSnapshot {
   actionVerb: string;
 }
 
+/**
+ * One choice out of a few, drawn side by side. A child whose `slot` is a
+ * choice's value is drawn after that choice's label and describes it.
+ */
 @customElement("caffold-segmented-control")
 export class CaffoldSegmentedControl extends CaffoldElement {
   static override styles = styles;
@@ -70,6 +74,7 @@ export class CaffoldSegmentedControl extends CaffoldElement {
           type="button"
           data-segmented-value=${choice.value}
           aria-label=${choice.label}
+          aria-describedby=${`mark-${encodeURIComponent(choice.value)}`}
           aria-pressed=${choice.value === selected ? "true" : "false"}
           title=${choice.title || choice.label}
           @click=${() => this.choose(choice.value)}
@@ -77,7 +82,10 @@ export class CaffoldSegmentedControl extends CaffoldElement {
           choice.icon,
           "",
           "segmented-choice-svg",
-        )}</span><span class="segmented-choice-label">${choice.label}</span></span></button>`,
+        )}</span><span class="segmented-choice-label">${choice.label}</span><span
+          id=${`mark-${encodeURIComponent(choice.value)}`}
+          class="segmented-choice-mark"
+        ><slot name=${choice.value}></slot></span></span></button>`,
     );
   }
 

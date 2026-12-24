@@ -1,0 +1,21 @@
+:host {
+  display: block;
+  flex: none;
+}
+
+:host([hidden]) {
+  display: none;
+}
+
+.switcher-button {
+  isolation: isolate;
+  color: var(--control-fg);
+}
+
+.switcher-button::before {
+  z-index: -1;
+}
+
+.icon {
+  stroke-width: 1.9;
+}

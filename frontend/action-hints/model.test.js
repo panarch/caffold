@@ -260,15 +260,16 @@ test("allocates Current Plan document and status openers through the automatic p
   );
 });
 
-test("allocates the Task switcher, its rows, and its Close through the automatic pool", () => {
+test("allocates the conversation switcher, its rows, its other tab, and its Close through the automatic pool", () => {
   const workspace = allocateActionHintCodes([
-    target("opener", ACTION_HINT_ACTION.TASK_SWITCHER_OPEN),
+    target("opener", ACTION_HINT_ACTION.CONVERSATION_SWITCHER_OPEN),
     target("task", ACTION_HINT_ACTION.TASK_OPEN),
   ]);
   const switcher = allocateActionHintCodes([
     target("close", ACTION_HINT_ACTION.DIALOG_BUTTON),
-    target("newest", ACTION_HINT_ACTION.TASK_SWITCH),
-    target("older", ACTION_HINT_ACTION.TASK_SWITCH),
+    target("tasks", ACTION_HINT_ACTION.BUTTON_ACTIVATE),
+    target("newest", ACTION_HINT_ACTION.CONVERSATION_SWITCH),
+    target("older", ACTION_HINT_ACTION.CONVERSATION_SWITCH),
   ]);
 
   assert.deepEqual(
@@ -277,7 +278,7 @@ test("allocates the Task switcher, its rows, and its Close through the automatic
   );
   assert.deepEqual(
     switcher.map(({ id, code }) => [id, code]),
-    [["close", "A"], ["newest", "S"], ["older", "D"]],
+    [["close", "A"], ["tasks", "S"], ["newest", "D"], ["older", "F"]],
   );
 });
 

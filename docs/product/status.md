@@ -52,8 +52,8 @@ boundaries.
 - agent-owned model and permission semantics rather than Caffold-defined
   provider profiles;
 - keyboard navigation outside editing fields — action codes, scroll-area
-  selection, codes on names in code, the Task Switcher, and shortcut help —
-  which each browser can turn off;
+  selection, codes on names in code, the conversation switcher, and shortcut
+  help — which each browser can turn off;
 - one shell terminal per Task and per Section in the Detail body, kept running
   by the backend so a browser can leave it and return to the same shell and
   screen from any device, with `⌘J` or `` Ctrl+` `` to enter and leave it and,
@@ -65,7 +65,9 @@ boundaries.
 - managed Sections with fixed-directory Task creation, which fold in the Task
   list like the Pinned group;
 - pinned Tasks, kept above every Section in the Task list and first in the
-  Task Switcher;
+  conversation switcher's Tasks tab;
+- a conversation switcher, opened from any workspace screen, that lists Bots and
+  active Tasks in two tabs by when each last finished a turn;
 - shared integrated Working Tree/Branch, file/source, Git Compare/Log, and
   GitHub review surfaces for repository-backed Tasks and Sections;
 - Go to definition and Find references in Review's Source and Diff for Rust and

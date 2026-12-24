@@ -123,12 +123,21 @@ test("adds the tree's Notes and folders to its own controls", () => {
   };
   const owner = Object.assign(Object.create(navigator), {
     hints: { scope: (pull) => ({ targets: [{ id: `${pull.scopeId}:retry` }] }) },
+    switcher: {
+      value: {
+        actionHintScope: ({ scopeId, clipRoots }) => {
+          assert.deepEqual(clipRoots, [owner, "pane"]);
+          return { targets: [{ id: `${scopeId}:switcher` }] };
+        },
+      },
+    },
     tree: { value: fileTree },
   });
 
   const scope = owner.actionHintScope({ clipRoots: ["pane"] });
   assert.deepEqual(scope.targets.map(({ id }) => id), [
     "notes:retry",
+    "notes:switcher",
     "notes:tree:file:storage",
   ]);
   assert.deepEqual(treePull, {

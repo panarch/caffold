@@ -649,8 +649,8 @@ test("Hide header gives the terminal the header's height, and the browser keeps 
   await expectLive(page);
   await expectPrompt(page);
   const header = page.locator("caffold-detail-layout .detail-layout-summary");
-  // The side pane toggle, or the compact Back and Task switcher, over the
-  // header's corner.
+  // The side pane toggle, or the compact Back and Switch conversation, over
+  // the header's corner.
   const corner = page.locator(".task-workspace-route-controls");
   const screenRows = page.locator("caffold-terminal-page .xterm-rows > div");
   const rowCount = () => screenRows.count();
