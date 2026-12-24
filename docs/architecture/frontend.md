@@ -1466,9 +1466,8 @@ Archive, or an archived or missing Task clears that fallback identity.
 events, handles Task mutations, and mounts the conversation pane. It publishes
 a subject snapshot upward and marks its Task seen (`PUT /api/tasks/{id}/seen`)
 only while the window is visible and the conversation shows, on the
-Conversation screen or in the open floating card. A turn that finishes
-while the card is folded or the terminal is open stays unseen until the
-conversation shows.
+Conversation screen or in the open floating card. While the card is folded or
+the terminal is open, an unseen Task stays unseen until the conversation shows.
 
 Tasks hands Detail the presentation of each route. Browser view and the
 file screens (Working Tree, Branch, a Git commit, Git Compare and GitHub

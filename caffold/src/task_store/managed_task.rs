@@ -900,10 +900,12 @@ where
     get(glue, task_id)
 }
 
+/// An acknowledged turn left nothing to read, so a seen Task stays seen.
 pub(super) fn record_completed_turn<S>(
     glue: &mut Glue<S>,
     task_id: &str,
     completed_at_ms: u64,
+    acknowledged: bool,
 ) -> Result<Option<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
@@ -911,6 +913,7 @@ where
     let Some(mut task) = get(glue, task_id)? else {
         return Ok(None);
     };
+    let unseen = task.unseen();
     task.last_completed_at_ms = Some(
         task.last_completed_at_ms
             .unwrap_or_default()
@@ -921,6 +924,10 @@ where
             .unwrap_or_default()
             .max(completed_at_ms),
     );
+    if acknowledged && !unseen {
+        task.last_seen_activity_ms =
+            max_optional(task.last_seen_activity_ms, task.last_completed_at_ms);
+    }
     update_all(glue, &task)?;
     Ok(Some(task))
 }
@@ -2198,6 +2205,28 @@ mod tests {
         assert_eq!(seen.last_opened_at_ms, Some(150));
         assert_eq!(seen.last_seen_activity_ms, Some(45));
         assert!(!seen.unseen());
+    }
+
+    #[test]
+    fn an_acknowledged_turn_keeps_the_task_seen_or_unseen() {
+        let mut glue = memory();
+        claim(&mut glue, task("task", Some(20)), 100).unwrap();
+
+        for (completed_at_ms, acknowledged, expect_unseen) in
+            [(40, true, false), (50, false, true), (60, true, true)]
+        {
+            let recorded = record_completed_turn(&mut glue, "task", completed_at_ms, acknowledged)
+                .unwrap()
+                .unwrap();
+            assert_eq!(recorded.last_completed_at_ms, Some(completed_at_ms));
+            assert_eq!(recorded.unseen(), expect_unseen, "at {completed_at_ms}");
+        }
+
+        mark_seen(&mut glue, "task", 60, Some(60), 150).unwrap();
+        let read = record_completed_turn(&mut glue, "task", 70, true)
+            .unwrap()
+            .unwrap();
+        assert!(!read.unseen());
     }
 
     #[test]

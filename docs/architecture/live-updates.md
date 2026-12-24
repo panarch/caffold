@@ -243,6 +243,12 @@ without events. The conversation's start, a turn's start or end, and every
 reread of canonical history reach them as a full `task-sync`, and conversation
 items as `task-event` deltas. Task List takes its row from either publication.
 
+A Task or Bot is unseen while its latest completion is later than the latest
+one seen. Every turn that ends moves the latest completion, and marking the Task
+seen moves the latest one seen up to it. A turn that ends in an
+acknowledgement, as [Web Push](web-push-notifications.md#delivery-path)
+recognizes one, moves both when the Task was not already unseen.
+
 Marking a Task seen moves its session's revision on before that `task-state`
 goes out, so no state published earlier brings the Task back unseen. A session
 that does not hold the conversation yet publishes nothing; its first snapshot

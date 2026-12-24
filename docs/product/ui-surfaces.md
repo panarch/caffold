@@ -478,10 +478,9 @@ return to New Task and an open Review stays on its files.
 In Browser view and on file screens (Working Tree, Branch, a Git commit, Git
 Compare and GitHub Pull Files), a round button with the Conversation icon
 sits in the bottom corner. Its translucent fill shows the content beneath it.
-On file screens the header shows whether the Task is working. When a turn
-finishes out of view, the button carries a steady green dot and its name
-says the turn is unseen. Opening the conversation here or on another device
-clears the dot.
+On file screens the header shows whether the Task is working. While a finished
+turn is unseen, the button carries a steady green dot and its name says so.
+Opening the conversation here or on another device clears the dot.
 
 The button opens a card with the conversation, Current Plan and follow-up Composer.
 The card sits above the screen, including a foldable's list drawer, without
@@ -712,6 +711,10 @@ its message carries, **Task update from Caffold**, **Sent by an agent**, or
 space between them. Choosing a line opens the turn as it would otherwise read.
 A turn the person wrote in, a failed or interrupted turn, and any other answer
 stay as they are.
+
+A successful turn whose final answer is exactly `[ACK]`, whoever started it,
+leaves the unseen-completion dot of its Task or Bot as it was. A conversation
+already read stays read, and an earlier unread answer stays marked.
 
 Every agent response and every prompt carries a **Copy** action beside its
 time: the answer of a finished turn, a message shown inline while a turn is in
