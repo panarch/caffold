@@ -535,16 +535,19 @@ Task actions offer **Pin task**, or **Unpin task** for a pinned Task, once the
 Task list has placed the Task in a Section. The button shows its progress until
 the Task list has read the change back.
 
-Once the agent prepares a browser for this Task, **Browser view** stays in
-Task details even after the browser closes. The viewer fills the workspace
-with the selected tab and any password request, or tells the person there
-are no open tabs. Its own header shows the site address and a Copy button
-when the tab has an origin. Closing the viewer restores the Task layout.
-Opening the conversation keeps the stream connected. A pending password
-request adds a lock beside **Close** and leaves the conversation undisturbed.
-The button keeps a soft green background. Its icon swings twice in the
-first 0.6 seconds of each two-second cycle and stays still with reduced
-motion. Pressing the lock or following the agent's input link opens the form.
+Once the agent prepares a browser for this Task, **Browser view** stays in Task
+details even after the browser closes. The viewer fills the workspace with the
+tab the agent has selected and any password request, or tells the person there
+are no open tabs. It follows the agent as tabs open, change and close. While
+the page shows a native dialog, the last image stays and the dialog's message
+appears over its lower edge. The agent answers the dialog. Its own header shows
+the site address and a Copy button when the tab has an origin. Closing the
+viewer restores the Task layout. Opening the conversation keeps the stream
+connected. A pending password request adds a lock beside **Close** and leaves
+the conversation undisturbed. The button keeps a soft green background. Its
+icon swings twice in the first 0.6 seconds of each two-second cycle and stays
+still with reduced motion. Pressing the lock or following the agent's input
+link opens the form.
 
 When **Settings → Language Servers** has a language on and the Task's
 repository holds a project of it, Task actions offer a **Language servers**

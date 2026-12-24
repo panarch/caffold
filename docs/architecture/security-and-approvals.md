@@ -664,7 +664,8 @@ are not exposed.
 A person with access to the Caffold host can open an active Task's browser view.
 The WebSocket checks the caller's origin. Each frame carries the current
 request status. The stream continues during input, so a site can show key
-highlights to every viewer of that tab.
+highlights to every viewer of that tab. While a native dialog blocks the page,
+the stream sends the dialog's message instead of a frame.
 The host locates Chrome on loopback and verifies its launch marker and browser
 generation before attaching to a tab.
 

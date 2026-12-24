@@ -111,8 +111,10 @@ impl BrowserUse {
                     "instructions": "Run playwright-cli with -s=session.name from session.directory. \
                         For a temporary browser run open. For a saved login call get_browser_setup with profileId; \
                         Caffold connects this Task to its own tab in the running profile. Continue with goto and \
-                        other CLI commands in that session. Work in your own tabs. Use detach for a shared profile \
-                        or close for a temporary browser. Link browserViewPath to show the currently selected tab."
+                        other CLI commands in that session. Work in your own tabs. Link browserViewPath to show the \
+                        currently selected tab. When you no longer need the browser, close the tabs you opened and \
+                        detach from a shared profile, or close a temporary browser. Keep it open while the user \
+                        still needs the page or a password request is pending."
                 })
             }
 
@@ -479,7 +481,9 @@ mod tests {
             .await??;
 
             let mut viewer = site.watch(None).await?;
-            assert_eq!(next_frame(&mut viewer).await?["kind"], "empty");
+            for _ in 0..3 {
+                assert_eq!(next_frame(&mut viewer).await?["kind"], "empty");
+            }
             assert!(site.host.prepared(&site.task.id));
             assert!(inspector.pages().await?.is_empty());
 
@@ -492,6 +496,9 @@ mod tests {
                 .await?;
             assert_eq!(inspector.pages().await?.len(), 1);
             assert!(site.task.session.live().await?.is_some());
+
+            site.open(&site.task, "").await?;
+            while next_frame(&mut viewer).await?["kind"] != "frame" {}
             Ok(())
         })
         .await
@@ -598,7 +605,7 @@ mod tests {
         address: SocketAddr,
     }
 
-    type Watcher = WebSocketStream<MaybeTlsStream<TcpStream>>;
+    pub(super) type Watcher = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
     pub(super) async fn with_portal(test: impl AsyncFnOnce(&Portal) -> Result<()>) -> Result<()> {
         let data = tempfile::tempdir()?;

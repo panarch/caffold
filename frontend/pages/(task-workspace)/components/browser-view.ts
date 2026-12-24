@@ -34,21 +34,31 @@ type Frame =
       data: string;
       request: BrowserInputRequest | null;
     }
+  | { kind: "waiting"; dialog: string; request: null }
   | { kind: "empty" | "ended"; request: BrowserInputRequest | null };
 
 type StreamPhase =
   | "closed"
   | "connecting"
   | "watching"
+  | "waiting"
   | "empty"
   | "ended"
   | "disconnected";
 
 const streamEdges: Record<StreamPhase, readonly StreamPhase[]> = {
   closed: ["connecting"],
-  connecting: ["watching", "empty", "ended", "disconnected", "closed"],
-  watching: ["ended", "disconnected", "closed"],
-  empty: ["closed"],
+  connecting: [
+    "watching",
+    "waiting",
+    "empty",
+    "ended",
+    "disconnected",
+    "closed",
+  ],
+  watching: ["waiting", "empty", "ended", "disconnected", "closed"],
+  waiting: ["watching", "empty", "ended", "disconnected", "closed"],
+  empty: ["watching", "waiting", "disconnected", "closed"],
   ended: ["closed"],
   disconnected: ["closed"],
 };
@@ -67,6 +77,7 @@ export class CaffoldBrowserView extends CaffoldElement {
   @state() private accessor phase: StreamPhase = "closed";
   @state() private accessor frame = "";
   @state() private accessor origin = "";
+  @state() private accessor dialog = "";
   @state() private accessor request: BrowserInputRequest | null = null;
   @state() private accessor submitting = false;
   @state() private accessor submissionUnconfirmed = false;
@@ -207,6 +218,8 @@ export class CaffoldBrowserView extends CaffoldElement {
       status = message(result[request.status]);
     } else if (this.phase === "connecting") {
       status = message(copy.connecting);
+    } else if (this.phase === "waiting") {
+      status = message(copy.dialogOpen);
     } else if (this.phase === "empty") {
       status = message(copy.noOpenTab);
     } else if (this.phase === "ended" && this.requestId && !request) {
@@ -220,6 +233,7 @@ export class CaffoldBrowserView extends CaffoldElement {
     return html`
       <div class="status" role="status">
         ${status}
+        ${this.phase === "waiting" && this.dialog ? html`<div class="dialog" dir="auto">${this.dialog}</div>` : nothing}
         ${delivery === "unconfirmed" ? html`<div>${message(copy.unconfirmed)}</div>` : nothing}
         ${delivery === "rejected" ? html`<div>${message(copy.deliveryRejected)}</div>` : nothing}
         ${
@@ -311,7 +325,11 @@ export class CaffoldBrowserView extends CaffoldElement {
 
       const frame: Frame = JSON.parse(event.data);
       if (frame.kind !== "frame") {
-        this.frame = "";
+        if (frame.kind === "waiting") {
+          this.dialog = frame.dialog;
+        } else {
+          this.frame = "";
+        }
         this.enter(frame.kind);
         this.updateRequest(frame.request);
         this.passwordDialog.value?.close();
