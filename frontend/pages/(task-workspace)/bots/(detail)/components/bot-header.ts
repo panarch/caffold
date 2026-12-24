@@ -1,6 +1,6 @@
 import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { live } from "lit/directives/live.js";
+import { live as liveValue } from "lit/directives/live.js";
 import {
   ACTION_HINT_ACTION,
   type ActionHintPull,
@@ -26,6 +26,7 @@ import {
 } from "#app/keyboard-navigation.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { directionalValue, message } from "#app/localization.js";
+import type { WorkspaceLiveUpdates } from "#app/pages/(task-workspace)/live-updates.js";
 import { returnPopoverFocus } from "#app/popover-focus.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import "#components/copy-value.js";
@@ -80,6 +81,8 @@ export class CaffoldBotHeader extends CaffoldElement {
   @property({ attribute: false }) accessor schedules: BotScheduleList | null =
     null;
   @property({ attribute: false }) accessor schedulesFailed = false;
+  @property({ attribute: false }) accessor live: WorkspaceLiveUpdates | null =
+    null;
   @property({ attribute: false }) accessor tasksFailed = false;
   @property({ attribute: false }) accessor taskBlockedTitle: string | null =
     null;
@@ -207,6 +210,7 @@ export class CaffoldBotHeader extends CaffoldElement {
             .botId=${bot?.botId ?? ""}
             .list=${this.schedules}
             .failed=${this.schedulesFailed}
+            .live=${this.live}
           ></caffold-bot-automation>
           ${bot ? this.subscriptions(bot) : nothing}
           <button
@@ -505,7 +509,7 @@ export class CaffoldBotHeader extends CaffoldElement {
           ${this.hints.textbox({ id: "workspace:name", label, action: ACTION_HINT_ACTION.DIALOG_TEXTBOX_FOCUS })}
           id="workspace-name" type="text" dir="auto" autofocus
           autocomplete="off" spellcheck="false"
-          .value=${live(this.draft)} ?disabled=${this.pending}
+          .value=${liveValue(this.draft)} ?disabled=${this.pending}
           @input=${this.updateDraft}
         >
       </form>

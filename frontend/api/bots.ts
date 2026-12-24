@@ -184,22 +184,81 @@ export interface BotScheduleList {
 
 export interface ScheduleRun {
   runId: string;
-  schedule: BotSchedule;
   scheduledAt: string;
   attemptedAt: string;
   result: "accepted" | "rejected" | "unconfirmed";
   reason: string | null;
 }
 
-export function getScheduleRuns(
-  id: string,
-  cursor: string | null,
+// What one schedule still has ahead of it in one day.
+export interface DayReservations {
+  scheduleId: string;
+  firstAt: string;
+  lastAt: string;
+  count: number;
+}
+
+// What one schedule did in one day.
+export interface DayRuns extends DayReservations {
+  rejected: number;
+  unconfirmed: number;
+}
+
+// The same days as asked for, each with the schedules that have something.
+export interface ScheduleDays {
+  schedules: { scheduleId: string; botId: string; name: string }[];
+  days: { runs: DayRuns[]; reservations?: DayReservations[] }[];
+}
+
+// The Bots with any schedule come along, ended ones included, whichever days
+// are asked for.
+export interface ScheduleCalendar extends ScheduleDays {
+  botIds: string[];
+}
+
+// Where each day starts, then the end of the last one. Only this device knows
+// its time zone.
+function dayEdges(days: Date[]) {
+  return days.map((day) => day.toISOString()).join(",");
+}
+
+// Every Bot without a `botId`.
+export function getScheduleCalendar(
+  { days, botId }: { days: Date[]; botId?: string },
   signal: AbortSignal,
 ) {
-  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
-  return requestJson<{ runs: ScheduleRun[]; nextCursor: string | null }>(
-    `/api/bots/${encodeURIComponent(id)}/schedule-runs${query}`,
-    {},
+  return requestJson<ScheduleCalendar>(
+    "/api/schedule-calendar",
+    { days: dayEdges(days), botId },
+    { signal, timeoutMs: SLOW_LINK_TIMEOUT_MS },
+  );
+}
+
+export function getRunHistory(
+  botId: string,
+  days: Date[],
+  signal: AbortSignal,
+) {
+  return requestJson<ScheduleDays & { earlierAt: string | null }>(
+    `/api/bots/${encodeURIComponent(botId)}/schedule-runs`,
+    { days: dayEdges(days) },
+    { signal, timeoutMs: SLOW_LINK_TIMEOUT_MS },
+  );
+}
+
+// Those not accepted, then the rest, each from the latest.
+export function getScheduleRuns(
+  {
+    botId,
+    scheduleId,
+    days,
+    limit,
+  }: { botId: string; scheduleId: string; days: Date[]; limit: number },
+  signal: AbortSignal,
+) {
+  return requestJson<{ runs: ScheduleRun[]; more: boolean }>(
+    `/api/bots/${encodeURIComponent(botId)}/schedules/${encodeURIComponent(scheduleId)}/runs`,
+    { days: dayEdges(days), limit },
     { signal, timeoutMs: SLOW_LINK_TIMEOUT_MS },
   );
 }

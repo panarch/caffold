@@ -1,0 +1,31 @@
+:host {
+  display: contents;
+}
+
+.body {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--interface-space-2) var(--interface-space-10)
+    var(--interface-space-5);
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+}
+
+p {
+  margin: var(--interface-space-16) 0;
+  color: var(--muted);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 620px) {
+  .body {
+    padding-inline: var(--interface-space-8);
+    padding-bottom: calc(
+      var(--interface-space-5) +
+      env(safe-area-inset-bottom)
+    );
+  }
+}

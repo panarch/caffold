@@ -239,6 +239,8 @@ export function installTaskSseControllerInBrowser() {
       window.__botBoardSource = virtual;
     } else if (descriptor.channel === "workspace-schedule-list") {
       window.__botScheduleListSource = virtual;
+    } else if (descriptor.channel === "schedule-calendar") {
+      window.__scheduleCalendarSource = virtual;
     } else if (descriptor.channel === "task-detail") {
       window.__taskDetailSource = virtual;
     }
@@ -320,6 +322,19 @@ export function installTaskSseControllerInBrowser() {
         context: workspaceId,
         generation,
         url: `/api/workspaces/${encodeURIComponent(workspaceId)}/schedules/stream`,
+      });
+      if (physical.autoOpen || physical.readyState === 1) {
+        openSoon(virtual);
+      }
+    }
+
+    if (subscriptions.scheduleCalendar) {
+      desiredKeys.add("schedule-calendar");
+      const virtual = replaceVirtual(physical, "schedule-calendar", {
+        channel: "schedule-calendar",
+        context: "schedule-calendar",
+        generation: subscriptions.scheduleCalendar.generation,
+        url: "/api/schedule-calendar/stream",
       });
       if (physical.autoOpen || physical.readyState === 1) {
         openSoon(virtual);

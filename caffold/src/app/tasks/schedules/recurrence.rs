@@ -52,7 +52,7 @@ impl Timing {
         }
         let key = self.first.div_euclid(1000);
         if let Some(rule) = &self.rule
-            && self.in_range(rule, key, key + 1)? != Some(self.first)
+            && self.in_range(rule, key, key + 1, 1)? != [self.first]
         {
             return Err("dtstart must match the first occurrence of rrule. Check the selected dates, weekdays, times and end condition.".into());
         }
@@ -62,7 +62,22 @@ impl Timing {
     pub(super) fn after(&self, now: i64) -> Result<Option<i64>, String> {
         match &self.rule {
             None => Ok(None),
-            Some(rule) => self.in_range(rule, now.div_euclid(1000) + 1, max_instant() + 1),
+            Some(rule) => Ok(self
+                .in_range(rule, now.div_euclid(1000) + 1, max_instant() + 1, 1)?
+                .pop()),
+        }
+    }
+
+    /// Every occurrence later than `after` and before `to`.
+    pub(super) fn between(&self, after: i64, to: i64) -> Result<Vec<i64>, String> {
+        match &self.rule {
+            None => Ok(Vec::new()),
+            Some(rule) => self.in_range(
+                rule,
+                after.div_euclid(1000) + 1,
+                (to - 1).div_euclid(1000) + 1,
+                usize::MAX,
+            ),
         }
     }
 
@@ -146,7 +161,7 @@ impl Timing {
         json!({"startLocal":local,"timeZone":self.zone,"recurrence":recurrence})
     }
 
-    fn in_range(&self, rule: &Rule, from: i64, to: i64) -> Result<Option<i64>, String> {
+    fn in_range(&self, rule: &Rule, from: i64, to: i64, limit: usize) -> Result<Vec<i64>, String> {
         let options = Options::default()
             .with_compat(Compat::strict().with_dtstart(DtstartPolicy::OnlyIfMatching));
         RecurrenceSet::from_parts(
@@ -157,8 +172,8 @@ impl Timing {
             vec![],
             options,
         )
-        .and_then(|set| set.between_keys_limited(from, to, 1))
-        .map(|items| items.first().map(|item| item.key() * 1000))
+        .and_then(|set| set.between_keys_limited(from, to, limit))
+        .map(|items| items.iter().map(|item| item.key() * 1000).collect())
         .map_err(|e| format!("Cannot calculate rrule for dtstart: {e}"))
     }
 }
@@ -331,6 +346,55 @@ mod tests {
             t.after(ms("2026-12-16T17:30:00Z")).unwrap(),
             Some(ms("2026-12-28T09:00:00Z"))
         );
+    }
+
+    #[test]
+    fn a_span_lists_what_asking_for_the_next_one_repeatedly_would() {
+        let (from, to) = (ms("2026-10-25T00:00:00Z"), ms("2026-12-06T00:00:00Z"));
+        for (start, rule, expected) in [
+            ("20260101T090000Z", "FREQ=DAILY", 42),
+            ("20261101T090000Z", "FREQ=DAILY;COUNT=3", 3),
+            ("20260101T090000Z", "FREQ=DAILY;COUNT=3", 0),
+            ("20261020T090000Z", "FREQ=DAILY;UNTIL=20261030T090000Z", 6),
+            ("20260131T090000Z", "FREQ=MONTHLY;BYMONTHDAY=31", 1),
+            ("20260105T090000Z", "FREQ=WEEKLY;INTERVAL=2", 3),
+            (
+                "20260130T170000Z",
+                "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1",
+                2,
+            ),
+            ("TZID=America/New_York:20260301T013000", "FREQ=DAILY", 42),
+            (
+                "TZID=America/New_York:20260302T090000",
+                "FREQ=MINUTELY;INTERVAL=30;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9,10,11,12,13,14,15,16",
+                480,
+            ),
+        ] {
+            let t = timing(start, rule);
+            let mut one_by_one = Vec::new();
+            let mut at = from - 1;
+            while let Some(next) = t.after(at).unwrap().filter(|next| *next < to) {
+                one_by_one.push(next);
+                at = next;
+            }
+
+            assert_eq!(one_by_one.len(), expected, "{start} {rule}");
+            assert_eq!(t.between(from - 1, to).unwrap(), one_by_one);
+        }
+    }
+
+    #[test]
+    fn a_span_leaves_out_both_of_its_ends() {
+        let t = timing("20261215T090000Z", "FREQ=MINUTELY");
+        let at = |minute: i64| t.first + minute * 60_000;
+
+        assert_eq!(t.between(at(0), at(3)).unwrap(), [at(1), at(2)]);
+        assert_eq!(t.between(at(0), at(3) + 1).unwrap(), [at(1), at(2), at(3)]);
+        assert_eq!(t.between(at(0) - 1, at(1)).unwrap(), [at(0)]);
+        assert!(t.between(at(3), at(1)).unwrap().is_empty());
+
+        let once = Timing::parse("20261215T090000Z", None).unwrap();
+        assert!(once.between(0, i64::MAX).unwrap().is_empty());
     }
 
     #[test]

@@ -746,6 +746,17 @@ impl TaskStoreTables<'_> {
         }
     }
 
+    pub(crate) fn schedule_runs_between(
+        &mut self,
+        from: i64,
+        to: i64,
+    ) -> Result<Vec<BotScheduleRun>> {
+        match self {
+            Self::Memory(glue) => bot_schedule_run::between(glue, from, to),
+            Self::Redb(glue) => bot_schedule_run::between(glue, from, to),
+        }
+    }
+
     pub(crate) fn remove_schedule_runs(&mut self, ids: &[String]) -> Result<()> {
         match self {
             Self::Memory(glue) => bot_schedule_run::remove(glue, ids),

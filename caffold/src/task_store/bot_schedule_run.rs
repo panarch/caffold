@@ -74,6 +74,25 @@ pub(super) fn page<S: GStore + GStoreMut + Planner>(
         .rows_as::<BotScheduleRun>()?)
 }
 
+/// Attempts in `[from, to)`, oldest first.
+pub(super) fn between<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    from: i64,
+    to: i64,
+) -> Result<Vec<BotScheduleRun>> {
+    let time = col("attempted_at");
+    Ok(table(TABLE)
+        .select()
+        .filter(
+            time.clone()
+                .gte(value(Value::I64(from)))
+                .and(time.lt(value(Value::I64(to)))),
+        )
+        .order_by(vec![col("attempted_at").asc(), col("run_id").asc()])
+        .execute(glue)
+        .rows_as::<BotScheduleRun>()?)
+}
+
 pub(super) fn remove<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
     ids: &[String],

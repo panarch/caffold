@@ -375,6 +375,32 @@ test("board snapshots and detail invalidations belong to one visit without the T
   liveUpdates.disconnect();
 });
 
+test("the calendar hears of changes only while it is open", async () => {
+  const { liveUpdates, publications, sources } = harness();
+  const heard = [];
+  const calendar = liveUpdates.subscribeScheduleCalendar({
+    onOpen: () => heard.push("open"),
+    onEvent: (type) => heard.push(type),
+  });
+  liveUpdates.connect();
+  sources[0].emit("gateway-ready", { connectionId: "one" });
+  await settle();
+  assert.deepEqual(publications.at(-1).subscriptions.scheduleCalendar, {
+    generation: calendar.generation,
+  });
+  assert.equal(publications.at(-1).subscriptions.taskList, null);
+
+  const update = { channel: "schedule-calendar", generation: calendar.generation };
+  sources[0].emit("live-update", { ...update, type: "channel-open" });
+  sources[0].emit("live-update", { ...update, type: "schedule-calendar-invalidated", payload: {} });
+  assert.deepEqual(heard, ["open", "schedule-calendar-invalidated"]);
+
+  calendar.close();
+  await settle();
+  assert.equal(publications.at(-1).subscriptions.scheduleCalendar, undefined);
+  liveUpdates.disconnect();
+});
+
 test("a workspace's schedules only reach the current visit, independently of the main list", async () => {
   const { liveUpdates, publications, sources } = harness();
   const changes = [];

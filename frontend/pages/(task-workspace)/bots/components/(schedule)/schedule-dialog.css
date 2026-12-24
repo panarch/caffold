@@ -1,0 +1,25 @@
+:host {
+  display: contents;
+}
+
+.body {
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--interface-space-10);
+}
+
+.body:focus {
+  outline: none;
+}
+
+@media (max-width: 620px) {
+  .body {
+    padding: var(--interface-space-8);
+    padding-bottom: calc(
+      var(--interface-space-8) +
+      max(var(--interface-space-8), env(safe-area-inset-bottom))
+    );
+  }
+}

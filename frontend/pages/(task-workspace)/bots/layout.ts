@@ -24,6 +24,8 @@ import {
   taskStoreOperationsPresentation,
 } from "../task-store-status.js";
 import type { CaffoldBotNavigator } from "./components/navigator.js";
+import "./calendar/page.js";
+import type { CaffoldBotCalendar } from "./calendar/page.js";
 import "./new/page.js";
 import type { CaffoldBotNew } from "./new/page.js";
 import "./(detail)/layout.js";
@@ -33,12 +35,13 @@ import { copy } from "./layout.locale.js";
 import styles from "./layout.css.js";
 
 /** A workspace opens without a recipient. Only a selected bot can open
- * a conversation or receive a prompt. */
+ * a conversation or receive a prompt. The calendar is every Bot's. */
 @customElement("caffold-bots-page")
 export class CaffoldBotsPage extends CaffoldElement {
   static override styles = styles;
 
   private readonly fresh = new DrawnRef<CaffoldBotNew>(this);
+  private readonly calendar = new DrawnRef<CaffoldBotCalendar>(this);
   private readonly detail = new DrawnRef<CaffoldBotDetail>(this);
   private readonly preview = new DrawnRef<CaffoldImagePreviewDialog>(this);
 
@@ -110,18 +113,26 @@ export class CaffoldBotsPage extends CaffoldElement {
     this.selected = route;
     this.requestUpdate();
     this.performUpdate();
-    if (!route.botId && !route.workspaceId) {
+    if (!route.calendar) this.calendar.value?.deactivate();
+    if (route.botId || route.workspaceId) return;
+
+    this.detail.value?.deactivate();
+    if (route.calendar) this.fresh.value?.deactivate();
+    else
       this.fresh.value?.choose(
         this.navigator?.snapshot ?? null,
         this.navigator?.takeSelection(),
       );
-      this.detail.value?.deactivate();
-    }
   }
 
   openRoute(route: ParsedRoute) {
     if (!this.live || !this.navigator) return;
     this.navigator.activate(this.live);
+    if (route.calendar) {
+      this.calendar.value?.updateGroups(this.navigator.snapshot ?? []);
+      this.calendar.value?.activate(this.live);
+      return;
+    }
     if (!route.botId && !route.workspaceId) return;
 
     this.fresh.value?.deactivate();
@@ -132,6 +143,7 @@ export class CaffoldBotsPage extends CaffoldElement {
 
   listChanged(groups: Workspace[]) {
     this.fresh.value?.updateGroups(groups);
+    this.calendar.value?.updateGroups(groups);
     const detail = this.detail.value;
     if (detail) detail.groups = groups;
 
@@ -199,6 +211,7 @@ export class CaffoldBotsPage extends CaffoldElement {
     this.preview.value?.dismiss();
     this.detail.value?.deactivate();
     this.fresh.value?.deactivate();
+    this.calendar.value?.deactivate();
   }
 
   suspendForeground() {
@@ -210,29 +223,25 @@ export class CaffoldBotsPage extends CaffoldElement {
       await this.detail.value?.recover();
   }
 
+  private get page() {
+    const route = this.selected;
+    if (route?.botId || route?.workspaceId) return this.detail.value;
+    return route?.calendar ? this.calendar.value : this.fresh.value;
+  }
+
   actionHintScope() {
-    return mergeActionHintScopes(
-      this.selected?.botId || this.selected?.workspaceId
-        ? this.detail.value?.actionHintScope()
-        : this.fresh.value?.actionHintScope(),
-    );
+    return mergeActionHintScopes(this.page?.actionHintScope());
   }
 
   scrollSurfaceScope() {
-    return mergeScrollSurfaceScopes(
-      this.selected?.botId || this.selected?.workspaceId
-        ? this.detail.value?.scrollSurfaceScope()
-        : this.fresh.value?.scrollSurfaceScope(),
-    );
+    return mergeScrollSurfaceScopes(this.page?.scrollSurfaceScope());
   }
 
   keyboardNavigationContexts() {
     return mergeKeyboardNavigationContexts(
       this.navigator?.keyboardNavigationContexts() ?? [],
       this.preview.value?.keyboardNavigationContexts() ?? [],
-      this.selected?.botId || this.selected?.workspaceId
-        ? (this.detail.value?.keyboardNavigationContexts() ?? [])
-        : (this.fresh.value?.keyboardNavigationContexts() ?? []),
+      this.page?.keyboardNavigationContexts() ?? [],
     );
   }
 
@@ -250,11 +259,13 @@ export class CaffoldBotsPage extends CaffoldElement {
     const existing = Boolean(
       this.selected?.botId || this.selected?.workspaceId,
     );
+    const calendar = Boolean(this.selected?.calendar);
     const operations = taskStoreOperationsPresentation(this.store);
     return html`
-      <caffold-bot-new ${drawn(this.fresh)} ?hidden=${existing}
+      <caffold-bot-new ${drawn(this.fresh)} ?hidden=${existing || calendar}
         .disabled=${operations.blocked} .create=${this.create}
       ></caffold-bot-new>
+      <caffold-bot-calendar ${drawn(this.calendar)} ?hidden=${!calendar}></caffold-bot-calendar>
       <caffold-bot-detail ${drawn(this.detail)} ?hidden=${!existing}
         .taskBlockedTitle=${operations.blocked ? operations.title : null}
         .live=${this.live} .create=${this.create}

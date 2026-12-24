@@ -29,7 +29,8 @@ occupies most of a surface.
 
 Tasks, Bots, Notes and Settings remain sibling pages. The workspace groups
 conversation components shared by Tasks and Bots under
-`components/(conversation)/`. This optional single level groups files only.
+`components/(conversation)/`. Bots groups the schedule components shared by the
+calendar page and Bot detail under `components/(schedule)/`. This optional single level groups files only.
 A component still owns its same-stem directory. The browser viewer lives
 directly under the workspace's `components/` because it also works without
 an open conversation panel.
@@ -618,23 +619,69 @@ Bot and workspace detail share the
 Workspace Automation shows the owner's name for each schedule. A Bot filters
 that list to its own schedules and keeps its own run history.
 The header's `caffold-bot-automation` owns the read-only popover, the selected
-schedule and the run history dialog. Selecting a schedule, expanding a run or
-following a version link fetches the corresponding detail. Board links use
-the schedule owner's Bot ID. Live updates supply the next run and issue link.
-If an active schedule leaves the list, an open view reads it again to
-distinguish a replacement from an ending.
-The current request owns the result. Closing the view aborts it.
+schedule, the run history dialog and the dialog around one Bot's calendar.
+`caffold-schedule-details` draws an opened schedule for all of them and for the
+shared calendar, and `caffold-schedule-dialog` shows one version at a time.
+Selecting a schedule, expanding a row or following a version link fetches the
+corresponding detail. Board links use the schedule owner's Bot ID. Live updates
+supply the next run and issue link. If an active schedule leaves the list, an
+open view reads it again to distinguish a replacement from an ending. The
+current request owns the result. Closing the view aborts it.
 
-History keeps pages and expanded rows by run ID. A slow read replaces the
-row chevron with a spinner after 180 ms. The row expands once the prompt
-arrives. A version link opens a schedule dialog above history, preserving
-the original submission, scroll position and opener. Further links replace
-that dialog's body. Closing history releases its observer and row requests.
+`caffold-schedule-items` lists what schedules have in one day, for run history
+and for a date of the calendar. A schedule has at most two rows in a day, one for
+its runs and one for its reservations, however often it comes up. A slow read
+replaces the row chevron with a spinner after 180 ms, and the row expands once
+the prompt arrives. A row for one run opens on that run. A row for several opens
+on the runs themselves, and each "Show more" asks for twice as many. When the
+owner gives it new items, open rows read again and keep as many runs as were on
+screen. A reservation that became a run hands its open state and focus to the
+row of runs. A version link sends `caffold:schedule-open`, and the owner decides
+where the version goes.
+
+Run history reads two weeks at a time, from today and then from the day of the
+next earlier run, and keeps one list for each day with runs. A version link
+opens a schedule dialog above it, preserving the original row, scroll position
+and opener. Further links replace that dialog's body. Closing history releases
+its observer and row requests.
 
 Each view renders the saved prompt in the shared Markdown preview, keeps
 leading YAML in the body and passes the original text to `caffold-copy-value`.
 Rejection reasons remain plain text. Closing the outer dialog returns focus
 to Automation unless a link or a change of Bot takes the reader away.
+
+`caffold-schedule-calendar` draws a month for `/bots/calendar` and for the dialog
+in Automation. It owns the shown month, the
+[calendar channel](live-updates.md#schedule-calendar) and the list of a day. It
+asks for the days of its grid as they start in the browser's time zone, and the
+server counts by them. The week starts on the day the display language expects.
+Changing month drops the previous answer, while reading the same month again
+keeps it on screen, including after a failure. Dates open once their month is
+known.
+
+The grid is at most as wide as a conversation, 980px, in the middle of its page.
+Its weeks share the height that is left. The least height of a week fits a date,
+an item of two lines and the total, and only a window too low for that scrolls.
+
+The size of its text follows the interface's own condition for touch, a coarse
+pointer or a window of at most 520px, and never the width of the calendar.
+Names are 10px there and 12px elsewhere, times the interface scale. Under the
+same condition the grid keeps the space a conversation has beside it, and as
+much below: 0.625rem, or the workspace's edge line on a phone.
+
+Items wrap into a second column outside the cell when they do not fit, so none
+of them is cut in half and one comparison of widths tells whether the cell needs
+its total. The calendar repeats it after a change of size or font.
+
+The shared page opens another version of a schedule over the day's list.
+Automation closes the list and opens the version in that place, then returns the
+focus to the date, so at most two dialogs are open.
+
+`caffold-bot-calendar` keeps its month while another screen is open and drops its
+channel. Its filter offers the Bots with any schedule, which come with the
+calendar's answer, and stays disabled until the first one arrives. It holds
+either every Bot or a set of Bot IDs in this browser's storage and applies
+without another request. The filter never reaches a Bot's own calendar.
 
 `caffold-bot-board` owns the [board channel](live-updates.md#workspace-board)
 and one pending [issue, list or box link](navigation.md). The workspace
@@ -1971,11 +2018,12 @@ the image preview, and as tall as the screen allows. At 620px and narrower it
 is a sheet along the bottom edge whose top edge alone is drawn and rounded; it has no
 handle and does not follow a swipe. Agent Message sets `fit-content`: its window
 and sheet are as tall as what it shows, up to those heights, past which what it
-shows scrolls. The title and its line each stay on one line
-and end in an ellipsis, so the header has one height for a title alone and one
-for a title with its line. The close button is the shared compact icon button,
-and what it draws, its square or on a phone its icon alone, stands as far from
-the end as the title from the start. The window grows and fades in as it opens,
+shows scrolls. The list of a calendar day sets `short`: its window stays 32rem
+tall and its sheet 70% of the screen, however much it shows. The title and its
+line each stay on one line and end in an ellipsis, so the header has one height
+for a title alone and one for a title with its line. The close button is the
+shared compact icon button, and what it draws, its square or on a phone its icon
+alone, stands as far from the end as the title from the start. The window grows and fades in as it opens,
 and the sheet rises from below. Every close, by the close button, `Escape`, a
 press outside through `closedby="any"`, or the owner, plays the leaving motion
 before the native dialog closes; reduced motion skips both motions. The focus

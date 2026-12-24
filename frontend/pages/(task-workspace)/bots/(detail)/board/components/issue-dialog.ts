@@ -21,6 +21,12 @@ import {
 import { CaffoldElement } from "#app/caffold-element.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import { message } from "#app/localization.js";
+import {
+  conditions,
+  scheduleOwner,
+  versions,
+} from "#app/pages/(task-workspace)/bots/schedule-conditions.js";
+import { ScheduleRead } from "#app/pages/(task-workspace)/bots/schedule-read.js";
 import "#app/pages/(task-workspace)/components/(conversation)/content-dialog.js";
 import type { CaffoldContentDialog } from "#app/pages/(task-workspace)/components/(conversation)/content-dialog.js";
 import { scopedStyle } from "#app/scoped-style.js";
@@ -34,12 +40,6 @@ import { inlineIcon } from "#components/icons.js";
 import "#components/loading-text.js";
 import "#components/markdown-preview.js";
 import type { CaffoldMarkdownPreview } from "#components/markdown-preview.js";
-import {
-  conditions,
-  scheduleOwner,
-  versions,
-} from "../../schedule-conditions.js";
-import { ScheduleRead } from "../../schedule-read.js";
 import {
   botName,
   boxColor,

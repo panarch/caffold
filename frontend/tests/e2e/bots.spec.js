@@ -13,6 +13,7 @@ import { setPageDisplayLocale } from "./support/display-locale.js";
 import { formDialog, formDialogWindow } from "./support/form-dialog.js";
 import { installBrowserDefaults, mockTaskStoreStatus } from "./support/browser-defaults.js";
 import { pinnedBand } from "./support/pinned-band.js";
+import { mockRunHistory } from "./support/schedule-days-fixture.js";
 import {
   AGENT_MODELS_FIXTURE,
   captureReviewScreenshot,
@@ -348,7 +349,7 @@ test("a long bot name leaves room for controls and is readable in RTL", { tag: "
 
   await page.goto("/bots");
   const list = page.locator("caffold-bot-navigator");
-  const name = list.locator(".title");
+  const name = list.locator("section .title");
   await expect(name).toHaveText(title);
   expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
 
@@ -1940,6 +1941,8 @@ test(
   },
 );
 
+const HISTORY_NOW = new Date("2026-12-16T23:00:00+09:00");
+
 function schedules(zone = "Asia/Seoul") {
   const days = ["MO", "TU", "WE", "TH", "FR"].map((day) => ({ day }));
   const rows = [
@@ -2147,15 +2150,14 @@ test.describe("Bot schedules", () => {
       const runs = ["accepted", "rejected"].map((result, i) => ({
         runId: "run-" + i,
         schedule: b,
-        scheduledAt: nextRunAt,
-        attemptedAt: nextRunAt,
+        scheduledAt: i ? "2026-12-14T00:00:00Z" : nextRunAt,
+        attemptedAt: i ? "2026-12-14T00:00:00Z" : nextRunAt,
         result,
         reason: i ? "Offline" : null,
       }));
 
-      await page.route("**/api/bots/*/schedule-runs*", (route) =>
-        route.fulfill({ json: { runs: logRows(runs), nextCursor: null } }),
-      );
+      await page.clock.setFixedTime(HISTORY_NOW);
+      await mockRunHistory(page, botId, runs);
 
       await page.goto(`/bots/${botId}`);
       await emitTaskDetailBootstrap(page, detail);
@@ -2179,7 +2181,7 @@ test.describe("Bot schedules", () => {
       await owner.locator(".history").click();
 
       const log = owner.locator(".body").first();
-      const rows = log.locator(".run");
+      const rows = historyRows(log);
       await expect(rows).toHaveCount(2);
       expect(ids).toEqual([]);
 
@@ -2434,7 +2436,8 @@ test.describe("Bot schedules", () => {
         const slot = i % 4;
         const hour = 14 - slot * 2;
         const time = String(hour).padStart(2, "0") + ":00";
-        const at = Date.UTC(2026, 11, 15 - Math.floor(i / 4), hour - 9);
+        // The last one stands alone, weeks before the others.
+        const at = Date.UTC(2026, i < 20 ? 11 : 10, 15 - Math.floor(i / 4), hour - 9);
         return {
           runId: "run-" + i,
           schedule: {
@@ -2461,27 +2464,16 @@ test.describe("Bot schedules", () => {
         ...runs[0],
         runId: "next",
         scheduledAt: "2026-12-16T05:00:00Z",
-        attemptedAt: "2026-12-16T05:01:00Z",
+        attemptedAt: "2026-12-16T05:01:00.000Z",
       };
-      const requests = [];
-      await page.route("**/api/bots/*/schedule-runs*", (route) => {
-        const cursor = new URL(route.request().url()).searchParams.get(
-          "cursor",
-        );
-        requests.push(cursor);
-        if (cursor === "more" && requests.length === 2)
-          return route.fulfill({
-            status: 500,
-            json: { error: { message: "failed" } },
-          });
-        return route.fulfill({
-          json: cursor
-            ? { runs: logRows(runs.slice(20)), nextCursor: null }
-            : requests.length > 2
-              ? { runs: logRows([latest, ...runs.slice(0, 19)]), nextCursor: "older" }
-              : { runs: logRows(runs.slice(0, 20)), nextCursor: "more" },
-        });
+      await page.clock.setFixedTime(HISTORY_NOW);
+      const log = await mockRunHistory(page, botId, runs);
+      let refused = 0;
+      await page.route("**/api/bots/*/schedule-runs?*", (route) => {
+        if (log.requests.length !== 1 || refused++) return route.fallback();
+        return route.fulfill({ status: 500, json: { error: { message: "failed" } } });
       });
+      const lastDays = () => log.requests.map((edges) => koreanDay(edges.at(-1) - 1));
 
       await page.goto(`/bots/${botId}`);
       await emitTaskDetailBootstrap(page, detail);
@@ -2492,10 +2484,10 @@ test.describe("Bot schedules", () => {
       const history = header.locator(".history");
 
       await trigger.click();
-      expect(requests).toEqual([]);
+      expect(log.requests).toEqual([]);
       await history.click();
       const dialog = header.locator("caffold-content-dialog .body");
-      const run = dialog.locator(".run");
+      const run = historyRows(dialog);
       await expect(run).toHaveCount(20);
       await expect(run.first()).not.toContainText("수락");
       await expect(run.nth(2)).toContainText("미확인");
@@ -2527,17 +2519,77 @@ test.describe("Bot schedules", () => {
       await dialog.getByRole("button", { name: "다시 시도" }).click();
       await expect(run).toHaveCount(21);
       await expect(run.first()).toHaveAttribute("aria-expanded", "true");
-      expect(requests).toEqual([null, "more", "more"]);
+      // The days between without a run are not asked for.
+      expect(lastDays()).toEqual(["2026-12-16", "2026-11-10"]);
+      expect(refused).toBe(2);
 
       await page.keyboard.press("Escape");
       await expect(trigger).toBeFocused();
+      log.runs = [latest, ...runs];
       await trigger.click();
       await history.click();
       await expect(run.first().locator("time")).toHaveAttribute("datetime", latest.attemptedAt);
       await expect(dialog.locator(".details")).toHaveCount(0);
-      expect(requests).toEqual([null, "more", "more", null]);
+      expect(lastDays()).toEqual(["2026-12-16", "2026-11-10", "2026-12-16"]);
     },
   );
+
+  test("Run history gathers what a schedule did in one day into a row", {
+    tag: "@server-steady"
+  }, async ({ page }, info) => {
+    const [{ nextRunAt, ...schedule }, { nextRunAt: other, ...daily }] = schedules();
+    const run = (schedule, at, result = "accepted") => ({
+      runId: `${schedule.scheduleId}-${at}`,
+      schedule,
+      scheduledAt: at,
+      attemptedAt: at,
+      result,
+      reason: result === "accepted" ? null : "The bot's managed directory is unavailable.",
+    });
+    await mockScheduleDetails(page, [schedule, daily]);
+    await page.clock.setFixedTime(HISTORY_NOW);
+    await mockRunHistory(page, botId, [
+      ...Array.from({ length: 18 }, (_, i) =>
+        run(schedule, new Date(Date.UTC(2026, 11, 16, 0, 30 * i)).toISOString(), i === 4 ? "rejected" : "accepted")),
+      run(daily, "2026-12-16T00:00:00Z"),
+      run(schedule, "2026-12-15T00:00:00Z"),
+    ]);
+
+    await page.goto(`/bots/${botId}`);
+    await emitTaskDetailBootstrap(page, detail);
+    await setPageDisplayLocale(page, "ko");
+    await publishSchedules(page, []);
+    const owner = page.locator("caffold-bot-automation");
+    await owner.locator(".tool").click();
+    await owner.locator(".history").click();
+    const rows = historyRows(owner);
+    await expect(owner.locator(".day")).toHaveText([/12월 16일/, /12월 15일/]);
+    await expect(rows).toHaveText([
+      /09:00–\s*17:30\s*서비스 상태 점검 ×18\s*거절 1/,
+      /09:00\s*CLI 업데이트 점검/,
+      /09:00\s*서비스 상태 점검/,
+    ]);
+    await expect(rows.last().locator(".count")).toHaveCount(0);
+    const ends = await rows.locator(".indicator").evaluateAll((all) =>
+      all.map((element) => Math.round(element.getBoundingClientRect().right)));
+    expect(new Set(ends).size).toBe(1);
+    // Beside two lines of time, the rest stays on the first.
+    const middles = await rows.first().evaluate((row) =>
+      ["time", ".name", "caffold-run-outcome", ".indicator"].map((part) => {
+        const { top, bottom } = row.querySelector(part).getBoundingClientRect();
+        return (top + bottom) / 2;
+      }));
+    expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(1.5);
+
+    await rows.first().click();
+    const list = owner.locator("caffold-schedule-details li");
+    await expect(list).toHaveCount(10);
+    await expect(list.first()).toContainText(/11:00\s*거절/);
+    await waitForDialogMotion(owner.locator("dialog[open]"));
+    await captureReviewScreenshot(page, info, "history-runs");
+    await owner.getByRole("button", { name: "더 보기" }).click();
+    await expect(list).toHaveCount(18);
+  });
 
   test("each expanded run shows and copies its own saved Markdown", {
     tag: "@server-changes"
@@ -2563,9 +2615,8 @@ test.describe("Bot schedules", () => {
     };
     runs[1].schedule.previousScheduleId = earlier.scheduleId;
     await mockScheduleDetails(page, [...runs.map((run) => run.schedule), earlier]);
-    await page.route("**/api/bots/*/schedule-runs*", (route) =>
-      route.fulfill({ json: { runs: logRows(runs), nextCursor: null } }),
-    );
+    await page.clock.setFixedTime(HISTORY_NOW);
+    await mockRunHistory(page, botId, runs);
 
     await page.goto(`/bots/${botId}`);
     await emitTaskDetailBootstrap(page, detail);
@@ -2573,7 +2624,7 @@ test.describe("Bot schedules", () => {
     const owner = page.locator("caffold-bot-automation");
     await owner.locator(".tool").click();
     await owner.locator(".history").click();
-    const rows = owner.locator(".run");
+    const rows = historyRows(owner);
     await rows.last().click();
     await rows.first().click();
     const prompts = owner.locator(".prompt");
@@ -2622,9 +2673,8 @@ test.describe("Bot schedules", () => {
         reason: i ? null : "The bot's managed directory is unavailable.",
       }));
       await mockScheduleDetails(page, runs.map((run) => run.schedule));
-      await page.route("**/api/bots/*/schedule-runs*", (route) =>
-        route.fulfill({ json: { runs: logRows(runs), nextCursor: null } }),
-      );
+      await page.clock.setFixedTime(HISTORY_NOW);
+      await mockRunHistory(page, botId, runs);
 
       await page.goto(`/bots/${botId}`);
       await emitTaskDetailBootstrap(page, detail);
@@ -2633,11 +2683,13 @@ test.describe("Bot schedules", () => {
       const header = page.locator("caffold-bot-automation");
       await header.locator(".tool").click();
       await header.locator(".history").click();
-      const rows = header.locator(".run");
+      const rows = historyRows(header);
       await expect(rows).toHaveCount(2);
       await waitForDialogMotion(header.locator("dialog[open]"));
+      await page.mouse.move(0, 0);
 
       const first = rows.first();
+      const highlight = () => first.evaluate((row) => getComputedStyle(row, "::before").backgroundColor);
       const positions = () => first.evaluate((row) => {
         const left = row.parentElement.getBoundingClientRect().left;
         return [row, ...row.children].map((el) => {
@@ -2660,7 +2712,8 @@ test.describe("Bot schedules", () => {
           left: Number.parseFloat(style.left),
           right: Number.parseFloat(style.right),
           color: style.backgroundColor,
-          inset: row.getBoundingClientRect().left - row.parentElement.getBoundingClientRect().left,
+          inset: row.getBoundingClientRect().left
+            - row.getRootNode().host.closest(".body").getBoundingClientRect().left,
         };
       });
       expect(paint.left).toBeLessThan(0);
@@ -2673,7 +2726,7 @@ test.describe("Bot schedules", () => {
       await expect(first).toHaveAttribute("aria-expanded", "false");
       await page.keyboard.press(tab);
       await expect(rows.last()).toBeFocused();
-      expect(await first.evaluate((el) => getComputedStyle(el, "::before").content)).toBe("none");
+      expect(await highlight()).toBe("rgba(0, 0, 0, 0)");
       await rows.last().press("Space");
       await expect(header.locator(".details")).toContainText("미확인");
       await expect(header.locator(".reason")).toHaveCount(0);
@@ -2682,8 +2735,8 @@ test.describe("Bot schedules", () => {
       await first.click();
       await expect(first).toHaveAttribute("aria-expanded", "true");
       await expect(header.locator("caffold-markdown-preview")).toHaveAttribute("data-render-state", "markdown");
-      await expect(first).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-      expect(await first.evaluate((el) => getComputedStyle(el, "::before").content)).toBe("none");
+      await page.mouse.move(0, 0);
+      expect(await highlight()).toBe("rgba(0, 0, 0, 0)");
       expect(await positions()).toEqual(focused);
       await captureReviewScreenshot(page, info, "history-pointer");
 
@@ -2693,8 +2746,7 @@ test.describe("Bot schedules", () => {
         await expect(first).toHaveAttribute("aria-expanded", "false");
         await first.tap();
         await expect(first).toHaveAttribute("aria-expanded", "true");
-        await expect(first).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-        expect(await first.evaluate((el) => getComputedStyle(el, "::before").content)).toBe("none");
+        expect(await highlight()).toBe("rgba(0, 0, 0, 0)");
         expect(await positions()).toEqual(focused);
       }
     },
@@ -2719,9 +2771,8 @@ test.describe("Bot schedules", () => {
         reason,
       };
       await mockScheduleDetails(page, [schedule]);
-      await page.route("**/api/bots/*/schedule-runs*", (route) =>
-        route.fulfill({ json: { runs: logRows([run]), nextCursor: null } }),
-      );
+      await page.clock.setFixedTime(HISTORY_NOW);
+      await mockRunHistory(page, botId, [run]);
 
       await page.goto(`/bots/${botId}`);
       await emitTaskDetailBootstrap(page, detail);
@@ -2730,7 +2781,7 @@ test.describe("Bot schedules", () => {
       const header = page.locator("caffold-bot-automation");
       await header.locator(".tool").tap();
       await header.locator(".history").tap();
-      await header.locator(".run").press("Enter");
+      await historyRows(header).press("Enter");
       const error = header.locator(".reason");
       await expect(error).toBeVisible();
       expect(await error.textContent()).toBe(reason);
@@ -2780,28 +2831,21 @@ test.describe("Bot schedules", () => {
     },
   );
 
-  test("Automation reads short history pages until the list fills, and opens accepted runs in place", {
+  test("Automation reads earlier history until the list fills, and opens accepted runs in place", {
     tag: ["@server-changes", "@webkit"]
   }, async ({ page }) => {
     const [first] = schedules();
     const { nextRunAt, ...schedule } = first;
     await mockScheduleDetails(page, [schedule]);
-    const requests = [];
-    await page.route("**/api/bots/*/schedule-runs*", (route) => {
-      const cursor = new URL(route.request().url()).searchParams.get("cursor");
-      requests.push(cursor);
-      const run = {
-        runId: cursor ?? "newest",
-        schedule,
-        scheduledAt: nextRunAt,
-        attemptedAt: nextRunAt,
-        result: "accepted",
-        reason: null,
-      };
-      return route.fulfill({
-        json: { runs: logRows([run]), nextCursor: cursor ? null : "older" },
-      });
-    });
+    await page.clock.setFixedTime(HISTORY_NOW);
+    const log = await mockRunHistory(page, botId, [nextRunAt, "2026-09-01T00:00:00Z"].map((at) => ({
+      runId: at,
+      schedule,
+      scheduledAt: at,
+      attemptedAt: at,
+      result: "accepted",
+      reason: null,
+    })));
 
     await page.goto(`/bots/${botId}`);
     await emitTaskDetailBootstrap(page, detail);
@@ -2810,10 +2854,10 @@ test.describe("Bot schedules", () => {
     await header.locator('[popovertarget="automation"]').click();
     await header.getByRole("button", { name: "Run history" }).click();
     const dialog = header.locator("caffold-content-dialog .body");
-    const rows = dialog.locator(".run");
+    const rows = historyRows(dialog);
     await expect(rows).toHaveCount(2);
-    expect(requests).toEqual([null, "older"]);
-    await expect(rows.locator(".outcome")).toHaveCount(0);
+    expect(log.requests.map((edges) => koreanDay(edges.at(-1) - 1))).toEqual(["2026-12-16", "2026-09-01"]);
+    await expect(rows.locator("caffold-run-outcome")).toHaveCount(0);
 
     await rows.first().press("Space");
     await expect(dialog.locator(".details .outcome")).toContainText("Accepted");
@@ -2927,8 +2971,12 @@ async function mockScheduleDetails(page, rows) {
   });
 }
 
-function logRows(rows) {
-  return rows.map((run) => ({ ...run, schedule: summary(run.schedule) }));
+function historyRows(owner) {
+  return owner.locator("caffold-schedule-items .entry > .row");
+}
+
+function koreanDay(at) {
+  return new Date(at + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
 function runRowPosition(row) {
@@ -3060,18 +3108,17 @@ test("the Automation heading stays put as schedules scroll under it, clear of Ta
 test("Action Hints reach Automation even with no schedules", {
   tag: ["@server-changes", "@webkit"]
 }, async ({ page }) => {
-  await page.route("**/api/bots/*/schedule-runs*", (route) =>
-    route.fulfill({ json: { runs: [], nextCursor: null } }),
-  );
+  await mockRunHistory(page, botId);
   await page.goto(`/bots/${botId}`);
   await emitTaskDetailBootstrap(page, detail);
   await publishSchedules(page, []);
 
   await activateActionHintIntoPopover(page, "Automation");
-  const hint = popoverActionHintDialog(page)
+  const hints = popoverActionHintDialog(page)
     .locator("[data-action-hint-code]")
     .filter({ visible: true });
-  await expect(hint).toHaveCount(1);
+  await expect(hints).toHaveCount(2);
+  const hint = popoverActionHintDialog(page).getByLabel("Run history");
   await page.keyboard.type(
     (await hint.getAttribute("data-action-hint-code")).toLowerCase(),
   );
@@ -3165,7 +3212,7 @@ test(
       "workspace-list-actions",
     );
     expect(botMenu).toEqual(taskMenu);
-    const workspace = await glyph(nav.locator(".group-icon").first());
+    const workspace = await glyph(nav.locator("section .group-icon").first());
     expect(workspace.shape).not.toBe(folder.shape);
 
     await nav.getByRole("button", { name: "New bot in Office" }).click();

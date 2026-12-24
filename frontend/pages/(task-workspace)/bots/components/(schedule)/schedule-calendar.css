@@ -1,0 +1,403 @@
+:host {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.calendar {
+  --schedule-calendar-reservation-bg: color-mix(
+    in srgb,
+    var(--success-soft) 75%,
+    var(--surface)
+  );
+  --schedule-calendar-edge: var(--interface-space-10);
+
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The month is never wider than a conversation. What scrolls it is. */
+.calendar > * {
+  --schedule-calendar-inset: max(
+    var(--schedule-calendar-edge),
+    calc((100% - 980px) / 2)
+  );
+}
+
+.toolbar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--interface-space-2);
+  padding: var(--interface-space-6) var(--schedule-calendar-inset);
+}
+
+/* The arrow, not its hit area, starts on the line of the grid's edge. */
+.step {
+  flex: none;
+  color: var(--control-fg);
+}
+
+.step::before {
+  border-color: transparent;
+  background: transparent;
+}
+
+.step:first-child {
+  margin-inline-start: calc(
+    (var(--interface-icon-size) - var(--interface-compact-hit-size)) /
+    2
+  );
+}
+
+:host(:dir(rtl)) .step .icon {
+  scale: -1 1;
+}
+
+h3 {
+  min-width: 5.5rem;
+  margin: 0;
+  font-size: var(--interface-heading-font-size);
+  font-weight: 600;
+  line-height: var(--interface-line-height);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.today {
+  flex: none;
+  margin-inline-start: var(--interface-space-2);
+}
+
+/* Only a read that takes a while shows. */
+.spinner {
+  flex: none;
+  margin-inline-start: var(--interface-space-2);
+  transition: opacity 0s 180ms;
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: var(--interface-space-7);
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  white-space: nowrap;
+}
+
+.legend span {
+  display: flex;
+  align-items: center;
+  gap: var(--interface-space-3);
+}
+
+.legend span::before {
+  box-sizing: border-box;
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface-muted);
+  content: "";
+}
+
+.legend .reservations::before {
+  border-color: var(--success-border);
+  background: var(--schedule-calendar-reservation-bg);
+}
+
+.notice {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--interface-space-4);
+  padding: 0 var(--schedule-calendar-inset) var(--interface-space-6);
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  overflow-wrap: anywhere;
+}
+
+/* The whole month shows. Only one that cannot get lower scrolls. */
+.view {
+  display: grid;
+  grid-template-rows: minmax(min-content, 1fr);
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--schedule-calendar-inset) var(--schedule-calendar-edge);
+}
+
+.view:focus {
+  outline: none;
+}
+
+.month {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+.weekdays,
+.weeks {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.weekdays {
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  font-weight: 500;
+  line-height: 2rem;
+  text-align: center;
+}
+
+/* Weeks share the height. The least one can be still fits a date, an item of
+   two lines and the line for the rest. */
+.weeks {
+  grid-auto-rows: minmax(5.25rem, 1fr);
+}
+
+/* Its size comes from the month alone. What it holds never makes a week
+   taller than another. */
+.day {
+  contain: size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--interface-space-1) var(--interface-space-2);
+  border: 0;
+  border-block-start: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.day:not(:nth-child(7n + 1)) {
+  border-inline-start: 1px solid var(--border-subtle);
+}
+
+.day:disabled {
+  cursor: default;
+}
+
+.number {
+  display: grid;
+  flex: none;
+  align-self: center;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.weekdays [data-sunday],
+.day[data-sunday] .number {
+  color: var(--danger-strong);
+}
+
+.day[data-outside] {
+  background: var(--surface-subtle);
+}
+
+.day[data-outside] .number {
+  color: var(--muted);
+}
+
+.day[data-outside] .item {
+  opacity: 0.7;
+}
+
+.day[aria-current="date"] {
+  background: color-mix(
+    in srgb,
+    var(--schedule-calendar-reservation-bg) 30%,
+    var(--surface)
+  );
+}
+
+.day[aria-current="date"] .number {
+  background: var(--success);
+  color: var(--surface);
+}
+
+@media (hover: hover) {
+  .day:hover:enabled {
+    background: var(--row-hover-bg);
+  }
+
+  .day:hover:enabled .item[data-run] {
+    background: var(--border-subtle);
+  }
+}
+
+.day:focus-visible,
+.day[data-open] {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+/* Items stack from the top. One without room starts another column past the
+   cell's side, where none of it shows, and the first line without height
+   lets even the only item do so. */
+.items {
+  display: flex;
+  flex: 1;
+  flex-flow: column wrap;
+  gap: var(--interface-space-1);
+  min-height: 0;
+  overflow: hidden;
+  font-size: var(--interface-meta-font-size);
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+.items::before {
+  flex: none;
+  width: 100%;
+  content: "";
+}
+
+.item {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  width: 100%;
+  padding: var(--interface-space-1) var(--interface-space-2);
+  border-radius: 4px;
+  background: var(--schedule-calendar-reservation-bg);
+  color: var(--success-strong);
+}
+
+.item[data-run] {
+  background: var(--surface-muted);
+  color: var(--control-fg);
+}
+
+.lines {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  /* A cell without room for a letter beside the count would push the second
+     line below it. */
+  max-height: 2lh;
+}
+
+/* The space for the count is a float at the end of the last line: the line
+   box above it takes the height of every line but one. */
+.item[data-counted] .text {
+  display: block;
+  height: 100%;
+}
+
+.item[data-counted] .text::before {
+  float: inline-end;
+  height: calc(100% - 1lh);
+  content: "";
+}
+
+.count-space {
+  float: inline-end;
+  clear: inline-end;
+  height: 1lh;
+}
+
+.count {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  padding: inherit;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+.total {
+  display: none;
+  flex: none;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--interface-meta-font-size);
+  font-weight: 400;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.day[data-overflow] .total {
+  display: block;
+}
+
+/* The interface's own condition for touch, so that the width of the calendar
+   never changes a size. The month keeps the space a conversation has beside it.
+   Its text is smaller than any other, so that more names fit: a date opens to a
+   list of full size. */
+@media (pointer: coarse), (max-width: 520px) {
+  .calendar {
+    --schedule-calendar-edge: var(
+      --task-workspace-edge-line,
+      var(--interface-space-5)
+    );
+  }
+
+  .toolbar {
+    column-gap: 0;
+    padding-block: var(--interface-space-3);
+  }
+
+  .legend {
+    gap: var(--interface-space-4);
+    font-size: calc(11px * var(--interface-scale));
+  }
+
+  .weeks {
+    grid-auto-rows: minmax(4rem, 1fr);
+  }
+
+  .day {
+    padding-inline: var(--interface-space-1);
+  }
+
+  .number {
+    width: 1.125rem;
+    height: 1.125rem;
+    font-size: calc(12px * var(--interface-scale));
+  }
+
+  .items {
+    font-size: calc(10px * var(--interface-scale));
+  }
+
+  .item {
+    padding: 0.0625rem var(--interface-space-1);
+  }
+
+  .total {
+    font-size: calc(9px * var(--interface-scale));
+  }
+}

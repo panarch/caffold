@@ -633,6 +633,7 @@ mod tests {
         let source = TaskLiveSource::new(&state);
         let mut live = Box::pin(source.workspace_schedule_list(bot.clone()));
         let mut other = Box::pin(source.workspace_schedule_list(bot.clone()));
+        let mut calendar = Box::pin(source.schedule_calendar());
         let empty = live.next().await.unwrap();
         assert_eq!(empty["payload"]["schedules"], json!([]));
         assert_eq!(other.next().await.unwrap(), empty);
@@ -678,6 +679,8 @@ mod tests {
             list
         );
         assert_eq!(saved["nextRunAt"], "2099-12-16T00:00:00Z");
+        let invalidated = calendar.next().await.unwrap();
+        assert_eq!(invalidated["type"], "schedule-calendar-invalidated");
 
         let service = state.lifecycle.schedules();
         fn clock() -> i64 {
@@ -698,6 +701,8 @@ mod tests {
         assert!(service.due(clock()).unwrap().is_empty());
         assert_eq!(live.next().await.unwrap(), empty);
         assert_eq!(other.next().await.unwrap(), empty);
+
+        assert_eq!(calendar.next().await.unwrap(), invalidated);
 
         let requests = client.mock_requests().await;
         let calls = requests
@@ -728,9 +733,22 @@ mod tests {
         assert_eq!(receipt["attemptedAt"], header["attemptedAt"]);
         assert!(receipt["schedule"].get("prompt").is_none());
 
+        // A receipt can be saved well after its claim was announced.
+        let late = BotScheduleRun {
+            run_id: Uuid::now_v7().to_string(),
+            schedule_id: saved["scheduleId"].as_str().unwrap().into(),
+            scheduled_at: clock(),
+            attempted_at: clock(),
+            result: "accepted".into(),
+            reason: None,
+        };
+        service.record(&late).unwrap();
+        assert_eq!(calendar.next().await.unwrap(), invalidated);
+
         state.shutdown.send(()).unwrap();
         assert!(live.next().await.is_none());
         assert!(other.next().await.is_none());
+        assert!(calendar.next().await.is_none());
     }
 
     async fn wait_for_run(store: &TaskStore, row: &BotSchedule) -> BotScheduleRun {

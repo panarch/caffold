@@ -46,6 +46,7 @@ canonical query route; Task URLs use path routes:
 /tasks/:taskId/github/pulls/:number?page=...
 /tasks/:taskId/github/pulls/:number/files?page=...&file=...
 /bots
+/bots/calendar
 /bots/new
 /bots/:botId
 /bots/:botId/browser?request=<request-id>
@@ -89,6 +90,10 @@ The Bots menu opens `/bots/new` with a workspace picker. The add button beside
 a workspace opens `/workspaces/:workspaceId/new` with that workspace fixed.
 Folding the group leaves the address alone. The workspace header switches
 between New Bot, Board and Files without selecting a Bot.
+
+`/bots/calendar` shows every Bot's schedules without selecting a Bot. The month
+and the open date stay out of the address. The month lasts until the app loads
+again.
 
 Board and Files belong to the workspace in the path. The optional `bot`
 query selects a conversation for the floating card and Back. Opening a saved
@@ -308,7 +313,8 @@ not patch or reactivate a stale destination.
 - Issue detail -> Issues list;
 - PR file -> PR Files; PR Files -> PR detail; PR detail -> PR list;
 - Browser view -> the same Task or Bot's Conversation;
-- New Bot from the menu or from a workspace -> Bots list
+- New Bot from the menu or from a workspace -> Bots list;
+- Calendar -> Bots list;
 - workspace file -> Files tree;
 - Board or Files tree -> Bot Conversation -> Bots list with a Bot, or
   directly to the Bots list without one;

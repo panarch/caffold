@@ -688,6 +688,7 @@ export class CaffoldBotDetail extends CaffoldElement {
           .taskBlockedTitle=${this.taskBlockedTitle}
           .schedules=${this.schedules}
           .schedulesFailed=${this.schedulesFailed}
+          .live=${this.live}
           @caffold:retry-bot-schedules=${this.retrySchedules}
           .subscribed=${this.subscribed}
           .tasksFailed=${this.tasksFailed}

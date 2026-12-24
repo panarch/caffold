@@ -8,34 +8,41 @@ import {
   mergeActionHintScopes,
   withActionHintOcclusionRoots,
 } from "#app/action-hints.js";
-import type { BotScheduleList, ScheduleDetail, ScheduleRun } from "#app/api.js";
+import type { BotScheduleList } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import {
   KeyboardContexts,
   mergeKeyboardNavigationContexts,
 } from "#app/keyboard-navigation.js";
 import "#app/keyboard-navigation/components/presentation.js";
-import { displayLocale, message } from "#app/localization.js";
+import { forDisplayLocale, message } from "#app/localization.js";
+import "#app/pages/(task-workspace)/bots/components/(schedule)/schedule-calendar.js";
+import type { CaffoldScheduleCalendar } from "#app/pages/(task-workspace)/bots/components/(schedule)/schedule-calendar.js";
+import "#app/pages/(task-workspace)/bots/components/(schedule)/schedule-dialog.js";
+import type { CaffoldScheduleDialog } from "#app/pages/(task-workspace)/bots/components/(schedule)/schedule-dialog.js";
+import "#app/pages/(task-workspace)/bots/components/(schedule)/schedule-items.js";
+import type {
+  CaffoldScheduleItems,
+  ScheduleOpenDetail,
+} from "#app/pages/(task-workspace)/bots/components/(schedule)/schedule-items.js";
+import {
+  conditions,
+  scheduleOwner,
+} from "#app/pages/(task-workspace)/bots/schedule-conditions.js";
 import "#app/pages/(task-workspace)/components/(conversation)/content-dialog.js";
 import type { CaffoldContentDialog } from "#app/pages/(task-workspace)/components/(conversation)/content-dialog.js";
+import type { WorkspaceLiveUpdates } from "#app/pages/(task-workspace)/live-updates.js";
 import { returnPopoverFocus } from "#app/popover-focus.js";
 import { scopedStyle } from "#app/scoped-style.js";
-import { mergeScrollSurfaceScopes, ScrollSurfaces } from "#app/scroll-scope.js";
-import "#components/copy-value.js";
-import type { CaffoldCopyValue } from "#components/copy-value.js";
+import {
+  emptyScrollSurfaceScope,
+  mergeScrollSurfaceScopes,
+  type ScrollSurfacePull,
+  ScrollSurfaces,
+} from "#app/scroll-scope.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
 import "#components/loading-text.js";
-import "#components/markdown-preview.js";
-import {
-  type Condition,
-  conditions,
-  fullTime,
-  scheduleOwner,
-  versions,
-} from "#app/pages/(task-workspace)/bots/(detail)/schedule-conditions.js";
-import { ScheduleRead } from "#app/pages/(task-workspace)/bots/(detail)/schedule-read.js";
-import type { CaffoldMarkdownPreview } from "#components/markdown-preview.js";
 import { RunHistory } from "./automation/history.js";
 import { copy } from "./automation.locale.js";
 
@@ -43,9 +50,11 @@ import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import detailsPopover from "#app/component-styles/details-popover.css.js";
-import loadingRing from "#app/pages/(task-workspace)/components/(conversation)/turn-options/component-styles/loading-ring.css.js";
-import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./automation.css.js";
+
+const dayTitle = forDisplayLocale(
+  (locale) => new Intl.DateTimeFormat(locale, { dateStyle: "full" }),
+);
 
 @customElement("caffold-bot-automation")
 export class CaffoldBotAutomation extends CaffoldElement {
@@ -54,19 +63,16 @@ export class CaffoldBotAutomation extends CaffoldElement {
     scopedStyle(actionIcon, ".icon"),
     scopedStyle(detailsPopover, ".popover"),
     scopedStyle(buttonStyle, ".retry"),
-    scopedStyle(loadingRing, ".spinner"),
-    scopedStyle(busySpin, ".spinner"),
     styles,
   ];
 
   @property({ attribute: false }) accessor botId = "";
   @property({ attribute: false }) accessor list: BotScheduleList | null = null;
   @property({ attribute: false }) accessor failed = false;
+  @property({ attribute: false }) accessor live: WorkspaceLiveUpdates | null =
+    null;
   @state() private accessor open = false;
-
-  private readonly selected = new ScheduleRead(() => this.requestUpdate());
-  private readonly detailDialog = new DrawnRef<CaffoldContentDialog>(this);
-  private readonly detailBody = new DrawnRef<HTMLElement>(this);
+  @state() private accessor calendarOpen = false;
 
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
@@ -74,14 +80,14 @@ export class CaffoldBotAutomation extends CaffoldElement {
   private readonly trigger = new DrawnRef<HTMLButtonElement>(this);
   private readonly panel = new DrawnRef<HTMLElement>(this);
   private readonly heading = new DrawnRef<HTMLElement>(this);
+  private readonly schedule = new DrawnRef<CaffoldScheduleDialog>(this);
+  private readonly calendarDialog = new DrawnRef<CaffoldContentDialog>(this);
+  private readonly calendar = new DrawnRef<CaffoldScheduleCalendar>(this);
   private readonly dialog = new DrawnRef<CaffoldContentDialog>(this);
   private readonly body = new DrawnRef<HTMLDivElement>(this);
   private readonly end = new DrawnRef<HTMLElement>(this);
   private readonly history = new RunHistory(() => this.requestUpdate());
-  private runButtons = new DrawnRefs<HTMLButtonElement>(this);
-  private previews = new DrawnRefs<CaffoldMarkdownPreview>(this);
-  private copies = new DrawnRefs<CaffoldCopyValue>(this);
-  private readonly rendered = new WeakMap<CaffoldMarkdownPreview, string>();
+  private readonly dayRuns = new DrawnRefs<CaffoldScheduleItems>(this);
   private observer?: IntersectionObserver;
   private clock?: number;
 
@@ -95,24 +101,17 @@ export class CaffoldBotAutomation extends CaffoldElement {
     this.open = false;
     window.clearInterval(this.clock);
 
-    this.detailDialog.value?.close(undefined, { focusOpener: false });
-    this.resetDetail();
-
+    this.schedule.value?.dismiss();
+    this.calendarDialog.value?.close(undefined, { focusOpener: false });
+    this.calendarOpen = false;
     this.dialog.value?.close(undefined, { focusOpener: false });
     this.resetDialog();
-  }
-
-  private resetDetail() {
-    this.selected.close();
   }
 
   private resetDialog() {
     this.observer?.disconnect();
     this.observer = undefined;
     this.history.close();
-    this.runButtons = new DrawnRefs(this);
-    this.previews = new DrawnRefs(this);
-    this.copies = new DrawnRefs(this);
   }
 
   actionHintScope(pull: ActionHintPull) {
@@ -120,8 +119,7 @@ export class CaffoldBotAutomation extends CaffoldElement {
   }
 
   keyboardNavigationContexts(scopeId: string) {
-    const detail = this.selected.opened;
-    const dialog = detail ? this.detailDialog : this.dialog;
+    const schedule = this.schedule.value;
 
     return mergeKeyboardNavigationContexts(
       this.keyboard.contexts({
@@ -134,63 +132,77 @@ export class CaffoldBotAutomation extends CaffoldElement {
             ),
           ),
       }),
-      dialog.value?.keyboardNavigationContexts({
-        covers: detail ? this.dialog.value : undefined,
+      schedule?.opened
+        ? schedule.keyboardNavigationContexts(
+            this.calendarDialog.value ?? this.dialog.value,
+          )
+        : [...this.historyContexts(), ...this.calendarContexts()],
+    );
+  }
+
+  private calendarContexts() {
+    const calendar = this.calendar.value;
+    if (calendar?.dayDialog)
+      return calendar.keyboardNavigationContexts(this.calendarDialog.value);
+
+    return (
+      this.calendarDialog.value?.keyboardNavigationContexts({
+        actionHints: (pull) => calendar?.actionHintScope(pull),
+        scroll: (pull) =>
+          calendar?.scrollSurfaceScope(pull) ?? emptyScrollSurfaceScope(),
+      }) ?? []
+    );
+  }
+
+  private historyContexts() {
+    return (
+      this.dialog.value?.keyboardNavigationContexts({
         actionHints: (pull) =>
           mergeActionHintScopes(
             this.hints.scope(pull),
-            ...this.shownPrompts().flatMap(({ id, preview }) => [
-              this.copies.get(id)?.actionHintScope({
-                ...pull,
-                scopeId: `${pull.scopeId}:${id}:copy`,
-                clipRoots: this.promptClipRoots(pull.clipRoots),
-              }),
-              preview.actionHintScope({
-                ...pull,
-                scopeId: `${pull.scopeId}:${id}:prompt`,
-                actions: { link: ACTION_HINT_ACTION.LINK_OPEN },
-                clipRoots: this.promptClipRoots(pull.clipRoots),
-              }),
-            ]),
+            ...this.shownDays().map(([key, runs]) =>
+              runs.actionHintScope(this.within(key, pull)),
+            ),
           ),
         scroll: (pull) =>
           mergeScrollSurfaceScopes(
             this.surfaces.scope(pull),
-            ...this.shownPrompts().map(({ id, preview, schedule }) =>
-              preview.scrollSurfaceScope({
-                ...pull,
-                scopeId: `${pull.scopeId}:${id}:prompt`,
-                label: schedule.name,
-                clipRoots: this.promptClipRoots(pull.clipRoots),
-              }),
+            ...this.shownDays().map(([key, runs]) =>
+              runs.scrollSurfaceScope(this.within(key, pull)),
             ),
           ),
-      }) ?? [],
+      }) ?? []
     );
   }
 
-  private promptClipRoots(roots: Element[] = []) {
-    const body = this.selected.opened ? this.detailBody.value : this.body.value;
-    return body ? [body, ...roots] : roots;
+  private within<T extends ActionHintPull | ScrollSurfacePull>(
+    key: string,
+    pull: T,
+  ): T {
+    const body = this.body.value;
+    return {
+      ...pull,
+      scopeId: `${pull.scopeId}:${key}`,
+      clipRoots: body ? [body, ...(pull.clipRoots ?? [])] : pull.clipRoots,
+    };
+  }
+
+  private shownDays() {
+    return this.history.days.flatMap(({ day }) => {
+      const key = String(day.getTime());
+      const runs = this.dayRuns.get(key);
+      return runs ? [[key, runs] as const] : [];
+    });
+  }
+
+  private get botNames() {
+    return new Map(this.schedules?.map((row) => [row.botId, row.botName]));
   }
 
   private get schedules() {
     return this.botId
       ? this.list?.schedules.filter((s) => s.botId === this.botId)
       : this.list?.schedules;
-  }
-
-  private shownPrompts() {
-    const shown = (id: string, schedule?: ScheduleDetail | null) => {
-      const preview = this.previews.get(id);
-      return preview && schedule ? [{ id, schedule, preview }] : [];
-    };
-
-    if (this.selected.opened) return shown("detail", this.selected.detail);
-
-    return this.history.rows.flatMap(({ runId }) =>
-      shown(runId, this.history.expanded.get(runId)?.detail),
-    );
   }
 
   protected override update(changes: PropertyValues<this>) {
@@ -205,17 +217,11 @@ export class CaffoldBotAutomation extends CaffoldElement {
 
   protected override updated(changes: PropertyValues<this>) {
     if (changes.has("list") && this.schedules) {
-      this.selected.refresh(this.botId, this.schedules);
-      for (const read of this.history.expanded.values())
-        read.refresh(this.botId, this.schedules);
+      this.schedule.value?.refresh(this.schedules);
+      for (const [, runs] of this.shownDays())
+        runs.refresh(this.botId, this.schedules);
     }
-
-    // Paging or a new next-run time must leave a reader's selection intact.
-    for (const { preview, schedule } of this.shownPrompts()) {
-      if (this.rendered.get(preview) === schedule.prompt) continue;
-      preview.setMarkdown(schedule.prompt, { frontmatter: false });
-      this.rendered.set(preview, schedule.prompt);
-    }
+    this.dayRuns.prune();
 
     if (this.history.status !== "ready") {
       this.observer?.disconnect();
@@ -238,6 +244,7 @@ export class CaffoldBotAutomation extends CaffoldElement {
   override render() {
     const label = message(copy.automation);
     const history = message(copy.history);
+    const calendar = message(copy.calendar);
     return html`
       <button
         ${drawn(this.trigger)}
@@ -259,9 +266,14 @@ export class CaffoldBotAutomation extends CaffoldElement {
             this.botId
               ? html`
             <button
+              ${this.hints.button({ id: "calendar", label: calendar, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })}
+              type="button" class="open" aria-label=${calendar} title=${calendar} aria-haspopup="dialog"
+              @click=${this.showCalendar}
+            >${inlineIcon("CalendarDays", "", "icon")}</button>
+            <button
               ${this.hints.button({ id: "history", label: history, action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })}
-              type="button" class="history" aria-label=${history} title=${history} aria-haspopup="dialog"
-              @click=${() => this.show(null)}
+              type="button" class="open history" aria-label=${history} title=${history} aria-haspopup="dialog"
+              @click=${this.showHistory}
             >${inlineIcon("History", "", "icon")}</button>
           `
               : nothing
@@ -280,7 +292,12 @@ export class CaffoldBotAutomation extends CaffoldElement {
         <caffold-keyboard-navigation-presentation ${this.keyboard.presentation()}></caffold-keyboard-navigation-presentation>
       </div>
       ${this.historyDialog(history)}
-      ${this.scheduleDialog()}
+      ${this.calendarOpen ? this.scheduleCalendar(calendar) : nothing}
+      <caffold-schedule-dialog
+        ${drawn(this.schedule)}
+        .botNames=${this.botId ? null : this.botNames}
+        @caffold:schedule-follow-link=${this.close}
+      ></caffold-schedule-dialog>
     `;
   }
 
@@ -311,36 +328,24 @@ export class CaffoldBotAutomation extends CaffoldElement {
     `;
   }
 
-  private scheduleDialog() {
-    if (!this.selected.opened) return nothing;
-
-    const title = message(copy.schedule);
-    const { detail, pending, failed } = this.selected;
-
+  private scheduleCalendar(heading: string) {
     return html`
       <caffold-content-dialog
-        ${drawn(this.detailDialog)}
-        .fitContent=${true}
-        .heading=${title}
+        ${drawn(this.calendarDialog)}
+        .heading=${heading}
         .closeLabel=${message(copy.close)}
-        .keyboardId=${`${this.botId}:schedule`}
-        @close=${this.resetDetail}
+        .keyboardId=${`${this.botId}:calendar`}
+        @close=${() => {
+          this.calendarOpen = false;
+        }}
       >
-        <div
-          class="body"
-          tabindex="-1"
-          aria-busy=${String(pending)}
-          ${drawn(this.detailBody)}
-          ${this.surfaces.surface({
-            id: "body",
-            label: () => title,
-            clipRoots: () => [this.detailBody.value],
-          })}
-        >
-          ${failed ? this.readError(failed) : nothing}
-          ${pending && !detail ? this.loading() : nothing}
-          ${detail ? this.details(detail) : nothing}
-        </div>
+        <caffold-schedule-calendar
+          ${drawn(this.calendar)}
+          .live=${this.live}
+          .botId=${this.botId}
+          @caffold:schedule-open=${this.openCalendarVersion}
+          @caffold:schedule-follow-link=${this.close}
+        ></caffold-schedule-calendar>
       </caffold-content-dialog>
     `;
   }
@@ -358,36 +363,34 @@ export class CaffoldBotAutomation extends CaffoldElement {
       this.panel.value.hidePopover();
   }
 
-  private show(id: string | null, opener = this.trigger.value) {
+  private showHistory() {
     this.hidePanel();
-
-    if (!id) {
-      this.history.open(this.botId);
-      this.performUpdate();
-      this.dialog.value?.show({ opener });
-      return;
-    }
-
-    this.detailDialog.value?.cancelReplacement();
-    const moving = Boolean(this.selected.detail);
-    void this.selected.open(
-      this.botId ||
-        this.schedules?.find((s) => s.scheduleId === id)?.botId ||
-        this.selected.owner,
-      id,
-      moving ? (commit) => this.replace(commit) : undefined,
-    );
-
+    this.history.open(this.botId);
     this.performUpdate();
-    if (!this.detailDialog.value?.open)
-      this.detailDialog.value?.show({ opener });
+    this.dialog.value?.show({ opener: this.trigger.value });
   }
 
-  private async replace(commit: () => void) {
-    await this.detailDialog.value?.replaceBody(this.detailBody.value, () => {
-      commit();
-      this.performUpdate();
-    });
+  private showCalendar() {
+    this.hidePanel();
+    this.calendarOpen = true;
+    this.performUpdate();
+    this.calendarDialog.value?.show({ opener: this.trigger.value });
+  }
+
+  // In the place of the list of its day, so no third window opens. The focus
+  // goes back to the date.
+  private openCalendarVersion({ detail }: CustomEvent<ScheduleOpenDetail>) {
+    const date = this.calendar.value?.leaveDay();
+    this.showSchedule(detail.botId, detail.scheduleId, date);
+  }
+
+  private showSchedule(
+    botId: string,
+    id: string,
+    opener: Element | undefined = this.trigger.value,
+  ) {
+    this.hidePanel();
+    this.schedule.value?.show(botId, id, opener);
   }
 
   private scheduleList() {
@@ -407,7 +410,7 @@ export class CaffoldBotAutomation extends CaffoldElement {
             clipRoots: () => [this.panel.value],
           })}
           type="button" class="schedule" aria-haspopup="dialog"
-          @click=${() => this.show(row.scheduleId)}
+          @click=${() => this.showSchedule(row.botId, row.scheduleId)}
         >
           <bdi class="name">${row.name}</bdi>
           ${[
@@ -457,193 +460,30 @@ export class CaffoldBotAutomation extends CaffoldElement {
     );
   }
 
-  private readError(id: string, run?: ScheduleRun) {
-    return this.errorNotice(
-      `retry:${run?.runId ?? id}`,
-      message(copy.failed),
-      () => this.retryRead(id, run),
-    );
-  }
-
-  private retryRead(id: string, run?: ScheduleRun) {
-    if (run) {
-      this.runButtons.get(run.runId)?.focus({ preventScroll: true });
-      void this.history.expanded.get(run.runId)?.open(this.botId, id);
-      return;
-    }
-
-    this.detailBody.value?.focus({ preventScroll: true });
-    this.show(id);
-  }
-
-  private details(schedule: ScheduleDetail, run?: ScheduleRun) {
-    const id = run?.runId ?? "detail";
-    const label = message(copy.prompt);
-
-    const fields: Condition[] = [];
-    if (run) {
-      fields.push(
-        [
-          message(copy.scheduledAt),
-          fullTime(run.scheduledAt, schedule.timeZone),
-        ],
-        [
-          message(copy.attemptedAt),
-          fullTime(run.attemptedAt, schedule.timeZone, true),
-        ],
-      );
-    }
-    if (!this.botId) {
-      const owner = this.schedules?.find(
-        (row) => row.botId === this.selected.owner,
-      );
-      fields.push(...scheduleOwner(owner?.botName));
-    }
-    fields.push(...conditions(schedule, false));
-
-    return html`<section class="details">
-      ${run ? nothing : html`<h3><bdi>${schedule.name}</bdi></h3>`}
-      <dl>
-        ${run ? this.submissionDetails(run) : nothing}
-        ${fields.map(
-          ([label, value]) => html`
-            <div>
-              <dt>${label}</dt>
-              <dd><bdi>${value}</bdi></dd>
-            </div>`,
-        )}
-      </dl>
-      ${this.versionLinks(schedule, run)}
-      <div class="prompt">
-        <div class="prompt-heading">
-          <h3>${label}</h3>
-          <caffold-copy-value
-            ${drawn(this.copies.of(id))}
-            .value=${schedule.prompt}
-            .label=${label}
-          ></caffold-copy-value>
-        </div>
-        <caffold-markdown-preview
-          ${drawn(this.previews.of(id))}
-          @caffold:markdown-follow-link=${() => this.close()}
-        ></caffold-markdown-preview>
-      </div>
-    </section>`;
-  }
-
-  private versionLinks(schedule: ScheduleDetail, run?: ScheduleRun) {
-    const links = versions(schedule);
-    if (!links.length) return nothing;
-
-    const id = run?.runId ?? "detail";
-
-    return html`
-      <div class="versions">
-        ${links.map(
-          (link) => html`
-            <button
-              type="button"
-              class="row"
-              ${this.hints.button({
-                id: `version:${id}:${link.id}`,
-                label: link.label,
-                action: ACTION_HINT_ACTION.DIALOG_BUTTON,
-              })}
-              @click=${(event: Event) =>
-                this.show(link.id, event.currentTarget as HTMLButtonElement)}
-            >
-              ${inlineIcon(link.icon, "", "icon")}
-              <bdi>${link.label}</bdi>
-              <span class="indicator" aria-hidden="true">
-                ${
-                  !run && this.selected.spinningId === link.id
-                    ? html`<span class="spinner"></span>`
-                    : inlineIcon("ChevronRight", "", "icon next")
-                }
-              </span>
-            </button>`,
-        )}
-      </div>
-    `;
-  }
-
-  private submissionDetails(run: ScheduleRun) {
-    return html`<div>
-      <dt>${message(copy.result)}</dt>
-      <dd>
-        ${this.outcome(run)}
-        ${run.reason ? html`<p class="reason" dir="auto">${run.reason}</p>` : nothing}
-      </dd>
-    </div>`;
-  }
-
-  private outcome(run: ScheduleRun) {
-    const icon = {
-      rejected: "CircleAlert",
-      unconfirmed: "CircleDashed",
-      accepted: "CircleCheck",
-    }[run.result];
-    return html`<span class="outcome ${run.result}">${inlineIcon(icon, "", "icon")}${message(copy[run.result])}</span>`;
-  }
-
   private runList() {
-    const locale = displayLocale();
-    const date = new Intl.DateTimeFormat(locale, { dateStyle: "full" });
-    const time = new Intl.DateTimeFormat(locale, {
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    });
-    const { rows, status, expanded } = this.history;
+    const { days, status } = this.history;
 
     return html`
-      ${!rows.length && status === "end" ? html`<div role="status">${message(copy.emptyHistory)}</div>` : nothing}
+      ${!days.length && status === "end" ? html`<div role="status">${message(copy.emptyHistory)}</div>` : nothing}
       ${repeat(
-        rows,
-        (r) => r.runId,
-        (run, i) => {
-          const day = date.format(new Date(run.attemptedAt));
-          const start =
-            i === 0 || date.format(new Date(rows[i - 1].attemptedAt)) !== day;
-          const hour = time.format(new Date(run.attemptedAt));
-
-          const read = expanded.get(run.runId);
-          const open = Boolean(read?.detail);
-
-          return html`
-            ${start ? html`<h3 class="day">${day}</h3>` : nothing}
-            <button
-              type="button"
-              class="run"
-              ${drawn(this.runButtons.of(run.runId))}
-              ${this.hints.button({
-                id: `run:${run.runId}`,
-                label: run.schedule.name,
-                action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-                clipRoots: () => [this.body.value],
-              })}
-              aria-expanded=${String(open)}
-              aria-busy=${String(Boolean(read?.pending))}
-              @click=${() => this.history.toggle(this.botId, run)}
-            >
-              <time datetime=${run.attemptedAt}>${hour}</time>
-              <bdi class="name">${run.schedule.name}</bdi>
-              ${run.result === "accepted" ? nothing : this.outcome(run)}
-              <span class="indicator" aria-hidden="true">
-                ${
-                  read?.spinningId
-                    ? html`<span class="spinner"></span>`
-                    : inlineIcon(open ? "ChevronUp" : "ChevronDown", "", "icon")
-                }
-              </span>
-            </button>
-            ${read?.failed ? this.readError(read.failed, run) : nothing}
-            ${read?.detail ? this.details(read.detail, run) : nothing}
-          `;
-        },
+        days,
+        ({ day }) => day.getTime(),
+        ({ day, items }) => html`
+          <h3 class="day">${dayTitle().format(day)}</h3>
+          <caffold-schedule-items
+            ${drawn(this.dayRuns.of(String(day.getTime())))}
+            .items=${items}
+            .onlyRuns=${true}
+            @caffold:schedule-open=${this.openRunVersion}
+            @caffold:schedule-follow-link=${this.close}
+          ></caffold-schedule-items>`,
       )}
       ${this.historyFooter()}
     `;
+  }
+
+  private openRunVersion({ detail }: CustomEvent<ScheduleOpenDetail>) {
+    this.showSchedule(detail.botId, detail.scheduleId, detail.opener);
   }
 
   private historyFooter() {

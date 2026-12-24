@@ -321,6 +321,7 @@ test("structural shadows separate fixed regions from floating elevation", () => 
     [
       "pages/(task-workspace)/bots/(detail)/components/bot-header.css",
       "pages/(task-workspace)/bots/(detail)/layout.css",
+      "pages/(task-workspace)/bots/calendar/page.css",
       "pages/(task-workspace)/bots/components/navigator.css",
       "pages/(task-workspace)/bots/new/page.css",
       "pages/(task-workspace)/notes/components/document.css",
@@ -433,7 +434,9 @@ test("busy elements turn through one registered spin with reduced-motion fallbac
   assert.deepEqual(declarations.sort(), [
     "components/file-viewer/components/code-name-menu .code-name-menu-spinner",
     "pages/(task-workspace)/bots/(detail)/board/components/issue-dialog .spinner",
-    "pages/(task-workspace)/bots/(detail)/components/bot-header/components/automation .spinner",
+    "pages/(task-workspace)/bots/components/(schedule)/schedule-calendar .spinner",
+    "pages/(task-workspace)/bots/components/(schedule)/schedule-details .spinner",
+    "pages/(task-workspace)/bots/components/(schedule)/schedule-items .spinner",
     "pages/(task-workspace)/components/(conversation)/composer .task-primary-action-button.is-busy > .task-primary-action-icon",
     "pages/(task-workspace)/components/(conversation)/composer .task-voice-button.is-busy > .task-voice-icon",
     "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/run-group .task-run-group-spinner",

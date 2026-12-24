@@ -1,4 +1,5 @@
 //! Bots own schedules and runs. A workspace lists its members’ current schedules.
+pub(super) mod days;
 mod recurrence;
 
 use super::live::TaskListEvents;
@@ -266,7 +267,9 @@ impl Schedules {
                 t.insert_schedule_run(run)?;
             }
             Ok(())
-        })
+        })?;
+        self.events.refresh_bot_schedules();
+        Ok(())
     }
 }
 
@@ -418,11 +421,7 @@ pub(super) fn detail(store: &TaskStore, reader: Reader<'_>, id: &str) -> Result<
 
 const PAGE: usize = 20;
 
-pub(super) fn history(
-    store: &TaskStore,
-    id: &str,
-    before: Option<&str>,
-) -> Result<Value, ApiError> {
+fn history(store: &TaskStore, id: &str, before: Option<&str>) -> Result<Value, ApiError> {
     let key = before.map(|raw| cursor(id, raw)).transpose()?;
     let page = store
         .read(|t| {

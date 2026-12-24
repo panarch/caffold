@@ -97,7 +97,7 @@ fixed. Switch to **Board** or **Files** in the workspace header and back
 without losing the draft. The info menu lets you rename the workspace or
 delete it once empty.
 **Automation** lists upcoming schedules with the responsible Bots. In a Bot
-conversation it shows just that Bot's schedules and run history.
+conversation it shows just that Bot's schedules, calendar and run history.
 
 The Bot header switches between **Conversation**, **Board** and **Files**.
 Files opens the shared `files/` directory. A missing or empty folder at
@@ -159,15 +159,37 @@ version links to it, and **Ended** otherwise. **Previous version** and
 appear. You can follow them even before the first submission.
 
 In a Bot, **Run history** remains available even with no upcoming schedules.
-It groups attempts by day in the browser's time zone, newest first.
-Collapsed rows mark only rejected and unconfirmed attempts. Expand rows in
-place to compare the submission result, scheduled and attempted times, zone
-and original prompt.
-Opening another version from a run leaves the original attempt in place.
-Close the detail to return to that run. Scrolling loads older attempts.
-Reopening starts with the latest attempts.
+It groups attempts by day in the browser's time zone, newest first. A schedule
+takes one row in a day, with the first and last time and the count when it ran
+several times. Replacing a schedule starts a new row. Collapsed rows mark only
+rejected and unconfirmed attempts. Expand a row in place to compare the
+submission result, scheduled and attempted times, zone and original prompt. A row
+for several attempts lists them first, with the rejected and unconfirmed ones on
+top, and **Show more** goes on to the rest.
+Opening another version from a row leaves it in place. Close the detail to
+return to it. Scrolling loads older days. Reopening starts with the latest
+attempts.
 Both schedule details and expanded runs display the saved prompt as Markdown.
 Copy beside Prompt copies the full source, including its formatting.
+
+**Calendar**, above the workspaces in the Bot list, shows a month of every
+Bot's schedules at once. The button in the header chooses which Bots appear,
+and this browser remembers the choice. It lists only Bots that have ever had a
+schedule, in every month. **All bots** also takes in a Bot that gets its first
+schedule later. The calendar button in a Bot's Automation opens the same month
+for just that Bot, whatever the shared calendar shows.
+
+Gray items are runs, on the day they were requested in the browser's time
+zone. Green items are upcoming runs. A schedule that runs several times a day
+takes one item for its runs and one for what is left, each with its count. A
+date without room for every item says how many it has. Select a date to list
+them all by time, in the same rows as run history. An upcoming row opens on its
+conditions and prompt alone. A date with no items opens too.
+
+Past dates show recorded attempts alone. Occurrences skipped while Caffold was
+off leave no record, so an empty date does not prove that nothing was due. An
+occurrence waiting for a busy Bot stays upcoming past its time and becomes a run
+once requested. The calendar is read-only and changes as schedules do.
 
 **Subscribed Tasks** beside Bot details shows the Tasks this Bot follows,
 grouped by Section. Looking at the list keeps unread completions marked.

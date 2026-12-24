@@ -32,6 +32,7 @@ const LIVE_CHANNELS = Object.freeze([
   "bot-task-list",
   "workspace-schedule-list",
   "workspace-board",
+  "schedule-calendar",
   "task-detail",
   "watch",
 ] as const);
@@ -309,6 +310,11 @@ export class WorkspaceLiveUpdates {
     return this.bind("workspace-schedule-list", workspaceId, listener);
   }
 
+  // Hears only that something changed; its owner reads the month it shows.
+  subscribeScheduleCalendar(listener: LiveSubscriptionListener) {
+    return this.bind("schedule-calendar", "schedule-calendar", listener);
+  }
+
   subscribeTaskDetail(taskId: string, listener: LiveSubscriptionListener) {
     const context = `${taskId ?? ""}`.trim();
     if (!context) {
@@ -438,6 +444,7 @@ export class WorkspaceLiveUpdates {
     const botTaskList = this.bindings.get("bot-task-list");
     const workspaceBoard = this.bindings.get("workspace-board");
     const workspaceScheduleList = this.bindings.get("workspace-schedule-list");
+    const scheduleCalendar = this.bindings.get("schedule-calendar");
     const taskDetail = this.bindings.get("task-detail");
     return {
       controlRevision: this.controlRevision,
@@ -459,6 +466,9 @@ export class WorkspaceLiveUpdates {
           workspaceId: workspaceScheduleList.context,
           generation: workspaceScheduleList.generation,
         },
+      }),
+      ...(scheduleCalendar && {
+        scheduleCalendar: { generation: scheduleCalendar.generation },
       }),
       taskList: taskList ? { generation: taskList.generation } : null,
       taskDetail: taskDetail
