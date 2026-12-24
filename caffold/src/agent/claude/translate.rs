@@ -349,6 +349,15 @@ impl ToolCalls {
     /// would be an outcome attached to nothing.
     fn finish(&mut self, id: &str, content: &Value, is_error: bool) -> Option<ConversationItem> {
         let call = self.0.remove(id)?;
+        let mut kind = tool_kind(&call.name, &call.input, Some(content));
+        if let ItemKind::ToolCall(read) = &mut kind
+            && read.name == "Read"
+            && !is_error
+            && is_one_picture(&read.result)
+        {
+            read.image_path = string_field(&call.input, "file_path");
+        }
+
         Some(ConversationItem {
             id: id.to_string(),
             observed_at_ms: None,
@@ -357,7 +366,7 @@ impl ToolCalls {
             } else {
                 ActivityStatus::Completed
             },
-            kind: tool_kind(&call.name, &call.input, Some(content)),
+            kind,
         })
     }
 
@@ -446,6 +455,17 @@ fn tool_result_block(block: &Value) -> ToolResultPart {
         };
     }
     ToolResultPart::Json(block.clone())
+}
+
+/// Whether a result is a picture and nothing else, as reading an image file
+/// returns. A picture among other parts, such as a notebook's output, is not
+/// the file itself.
+fn is_one_picture(result: &[ToolResultPart]) -> bool {
+    matches!(
+        result,
+        [ToolResultPart::Binary { media_type: Some(media_type) }]
+            if media_type.starts_with("image/")
+    )
 }
 
 /// A todo list as the lines a person reads.
@@ -609,6 +629,71 @@ mod tests {
         );
 
         assert_eq!(finished[0].status, ActivityStatus::Failed);
+    }
+
+    #[test]
+    fn a_read_that_returned_a_picture_carries_the_file_it_read() {
+        let [reading, read] = image_paths(
+            "Read",
+            json!({ "file_path": "/shots/calendar.png" }),
+            json!({ "content": [picture()] }),
+        );
+
+        assert_eq!(reading, None);
+        assert_eq!(read.as_deref(), Some("/shots/calendar.png"));
+    }
+
+    #[test]
+    fn a_call_that_read_no_image_file_carries_no_image_path() {
+        let source = json!({ "content": "fn main() {}" });
+        let document = json!({ "content": [{
+            "type": "document",
+            "source": { "type": "base64", "media_type": "application/pdf", "data": "JVBER" },
+        }] });
+        let notebook = json!({ "content": [
+            { "type": "text", "text": r#"<cell id="plot">plt.show()</cell>"# },
+            picture(),
+        ] });
+        let failed = json!({ "content": [picture()], "is_error": true });
+        let shown = json!({ "content": [picture()] });
+
+        for (name, input, result) in [
+            ("Read", json!({ "file_path": "/src/main.rs" }), source),
+            ("Read", json!({ "file_path": "/spec.pdf" }), document),
+            ("Read", json!({ "file_path": "/plot.ipynb" }), notebook),
+            ("Read", json!({ "file_path": "/broken.png" }), failed),
+            ("Read", json!({}), shown.clone()),
+            ("mcp__shots__open", json!({ "file_path": "/a.png" }), shown),
+        ] {
+            assert_eq!(
+                image_paths(name, input.clone(), result),
+                [None, None],
+                "{name} {input}"
+            );
+        }
+    }
+
+    fn picture() -> Value {
+        json!({
+            "type": "image",
+            "source": { "type": "base64", "media_type": "image/png", "data": "iVBOR" },
+        })
+    }
+
+    /// The image path a call carries while it runs and once it has its result.
+    fn image_paths(name: &str, input: Value, mut result: Value) -> [Option<String>; 2] {
+        result["type"] = json!("tool_result");
+        result["tool_use_id"] = json!("toolu_1");
+        let call = json!({ "type": "tool_use", "id": "toolu_1", "name": name, "input": input });
+
+        let mut calls = ToolCalls::default();
+        [call, result].map(|block| {
+            let item = items(json!({ "content": [block] }), &mut calls).remove(0);
+            let ItemKind::ToolCall(call) = item.kind else {
+                panic!("{name} is a tool call");
+            };
+            call.image_path
+        })
     }
 
     #[test]

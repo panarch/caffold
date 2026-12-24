@@ -820,7 +820,9 @@ Items recorded before Codex kept those times carry none. A
 sleep without `durationMs`, like its other item kinds, is other work. No other
 driver produces a wait.
 Claude names an MCP tool after its server and reports no server apart
-from it. Grok reports an MCP call's server once the call ends, and a call's
+from it. Its `Read` of an image file returns the picture and nothing else, and
+once that succeeds the call carries the `file_path` it was given as the image
+it looked at. Grok reports an MCP call's server once the call ends, and a call's
 result arrives with its raw output; content sent before that describes the
 call. Antigravity reports a tool's `name` and `rawInput`. For `call_mcp_tool`,
 Caffold shows the nested server, tool name and arguments supplied by ACP or

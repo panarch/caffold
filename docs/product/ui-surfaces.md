@@ -677,10 +677,11 @@ with each piece of what came back, in order: text as text, other content as
 JSON, and binary content such as a picture as a note of its kind. The input
 and each text or JSON piece are code blocks named JSON or Plain text, with the
 JSON formatting, Wrap, and Copy of the code blocks in an agent's answer; Copy
-takes the text as shown. A call that looked at an image file adds a **Current
-image** section below Result: the file as it is when the dialog opens, which
+takes the text as shown. A call that looked at an image file ends with a
+**Current image** section: the file as it is when the dialog opens, which
 may no longer be what the agent saw, shown as a prompt's picture is, with the
-same preview. A call still
+same preview. It takes the place of Result when nothing came back or only a
+picture did. A call still
 running offers View details too; its Result says no result has arrived yet and
 fills in when one does. Consecutive tool calls share an **N tool calls**
 card from the second call onward, with the same progress and result counts

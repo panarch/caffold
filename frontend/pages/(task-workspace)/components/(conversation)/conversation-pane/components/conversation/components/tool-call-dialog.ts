@@ -1,12 +1,11 @@
-import { html, nothing } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { keyed } from "lit/directives/keyed.js";
 import { mergeActionHintScopes } from "#app/action-hints.js";
-import { type TaskEvent, taskImageUrl } from "#app/api.js";
+import type { TaskEvent } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { message } from "#app/localization.js";
 import { mergeScrollSurfaceScopes, ScrollSurfaces } from "#app/scroll-scope.js";
-import { fileNameFromPath } from "#components/dom.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { runStatus } from "../runs.js";
 import { copy } from "./tool-call-dialog.locale.js";
@@ -22,12 +21,20 @@ import {
   formatStatus,
   taskEventObservedMs,
 } from "#app/pages/(task-workspace)/task-format.js";
-import "./code-block.js";
-import type { CaffoldCodeBlock } from "./code-block.js";
-import "./message-attachments.js";
-import type { CaffoldMessageAttachments } from "./message-attachments.js";
+import "./tool-call-dialog/components/tool-call-piece.js";
+import type {
+  CaffoldToolCallPiece,
+  ToolCallPiece,
+} from "./tool-call-dialog/components/tool-call-piece.js";
 
 import styles from "./tool-call-dialog.css.js";
+
+interface ToolCallSection {
+  name: "input" | "result" | "image";
+  title: string;
+  // `label` is what the box's scroll surface goes by.
+  boxes: Array<{ key: string; label: string; piece: ToolCallPiece }>;
+}
 
 /**
  * A tool call a Task's agent made, with what it was given and what came back,
@@ -36,7 +43,8 @@ import styles from "./tool-call-dialog.css.js";
  * one Task and closes when another Task opens.
  *
  * A call that looked at an image file also shows the file as it is when the
- * dialog opens, which may no longer be what the agent saw.
+ * dialog opens, which may no longer be what the agent saw. It stands in for a
+ * result that is empty or only a picture.
  */
 @customElement("caffold-tool-call-dialog")
 export class CaffoldToolCallDialog extends CaffoldElement {
@@ -45,7 +53,7 @@ export class CaffoldToolCallDialog extends CaffoldElement {
   @state()
   private accessor toolCall: TaskEvent | null = null;
   // Counts the times a call was opened, so each opening, of the same call
-  // too, draws fresh code blocks while following the open call keeps them.
+  // too, draws fresh boxes while following the open call keeps them.
   @state()
   private accessor openings = 0;
 
@@ -54,8 +62,7 @@ export class CaffoldToolCallDialog extends CaffoldElement {
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly content = new DrawnRef<CaffoldContentDialog>(this);
   private readonly body = new DrawnRef<HTMLDivElement>(this);
-  private readonly codeBlocks = new DrawnRefs<CaffoldCodeBlock>(this);
-  private readonly image = new DrawnRef<CaffoldMessageAttachments>(this);
+  private readonly pieces = new DrawnRefs<CaffoldToolCallPiece>(this);
 
   openToolCall(event: TaskEvent, opener: HTMLButtonElement) {
     this.toolCall = event;
@@ -63,13 +70,11 @@ export class CaffoldToolCallDialog extends CaffoldElement {
     this.performUpdate();
     this.content.value?.show({ opener });
 
-    // A new call starts at its top and its first column.
+    // A new call starts at its top; its boxes are new ones.
     const body = this.body.value;
-    for (const scrollport of body
-      ? [body, ...body.querySelectorAll("pre")]
-      : []) {
-      scrollport.scrollTop = 0;
-      scrollport.scrollLeft = 0;
+    if (body) {
+      body.scrollTop = 0;
+      body.scrollLeft = 0;
     }
   }
 
@@ -96,219 +101,204 @@ export class CaffoldToolCallDialog extends CaffoldElement {
   }
 
   keyboardNavigationContexts() {
-    return (
-      this.content.value?.keyboardNavigationContexts({
-        actionHints: (pull) =>
-          mergeActionHintScopes(
-            ...this.shownCodeBlocks().map(({ key, block }) =>
-              block.actionHintScope({
-                ...pull,
-                scopeId: `${pull.scopeId}:${key}`,
-              }),
-            ),
-            this.image.value?.actionHintScope({
+    const content = this.content.value;
+    const body = this.body.value;
+    if (!content || !body) {
+      return [];
+    }
+
+    const boxes = () => this.sections().flatMap((section) => section.boxes);
+
+    return content.keyboardNavigationContexts({
+      actionHints: (pull) =>
+        mergeActionHintScopes(
+          ...boxes().map(({ key }) =>
+            this.pieces.get(key)?.actionHintScope({
               ...pull,
-              scopeId: `${pull.scopeId}:image`,
+              scopeId: `${pull.scopeId}:${key}`,
             }),
           ),
-        scroll: (pull) =>
-          mergeScrollSurfaceScopes(
-            this.surfaces.scope(pull),
-            ...this.shownCodeBlocks().map(({ key, label, block }) =>
-              block.scrollSurfaceScope({
-                ...pull,
-                scopeId: `${pull.scopeId}:${key}`,
-                label,
-                clipRoots: [
-                  ...(this.body.value ? [this.body.value] : []),
-                  ...(pull.clipRoots ?? []),
-                ],
-              }),
-            ),
+        ),
+
+      scroll: (pull) =>
+        mergeScrollSurfaceScopes(
+          this.surfaces.scope(pull),
+          ...boxes().map(({ key, label }) =>
+            this.pieces.get(key)?.scrollSurfaceScope({
+              ...pull,
+              scopeId: `${pull.scopeId}:${key}`,
+              label,
+              clipRoots: [body, ...(pull.clipRoots ?? [])],
+            }),
           ),
-      }) ?? []
-    );
+        ),
+    });
   }
 
   override render() {
-    const payload = this.toolCall?.payload ?? {};
-    const status = runStatus(this.toolCall);
+    const call = this.toolCall;
+    if (!call) {
+      return nothing;
+    }
+
+    const status = runStatus(call);
     const statusLabel = STATUS_LABELS[status] ?? formatStatus(status);
+
+    const payload = call.payload ?? {};
+    const name = `${payload.name ?? ""}`.trim() || message(copy.toolCall);
     const server = `${payload.server ?? ""}`.trim();
     const durationMs = payload.durationMs;
-    const observedMs = taskEventObservedMs(this.toolCall);
-    const result = payload.result ?? [];
-    const imagePath = payload.imagePath;
-    const clipRoots = () => [this.body.value];
+    const observedMs = taskEventObservedMs(call);
+
+    const details: Array<{ term: string; value: string | TemplateResult }> = [];
+
+    details.push({
+      term: message(copy.tool),
+      value: html`<code>${name}</code>`,
+    });
+
+    if (server) {
+      details.push({
+        term: message(copy.server),
+        value: html`<code>${server}</code>`,
+      });
+    }
+
+    details.push({ term: message(copy.status), value: statusLabel });
+
+    if (typeof durationMs === "number" && Number.isFinite(durationMs)) {
+      details.push({
+        term: message(copy.duration),
+        value: formatDuration(durationMs),
+      });
+    }
+
+    if (observedMs !== null) {
+      details.push({
+        term: message(copy.timelineTime),
+        value: html`<time>${formatDate(observedMs)}</time>`,
+      });
+    }
 
     return html`<caffold-content-dialog
       ${drawn(this.content)}
       .heading=${message(copy.toolCallDetails)}
-      .subheading=${this.toolCall ? statusLabel : ""}
+      .subheading=${statusLabel}
       .closeLabel=${message(copy.closeToolCallDetails)}
-      .keyboardId=${
-        this.taskId
-          ? `task-tool-call:${encodeURIComponent(this.taskId)}`
-          : "task-tool-call"
-      }
-      data-tool-call-status=${this.toolCall ? status : nothing}
+      .keyboardId=${`task-tool-call:${encodeURIComponent(this.taskId)}`}
+      data-tool-call-status=${status}
     >
-        <div
-          ${drawn(this.body)}
-          ${this.surfaces.surface({
-            id: "body",
-            label: () => message(copy.toolCallDetails),
-            clipRoots,
-          })}
-          class="task-tool-call-dialog-body"
-          data-tool-call-dialog-body
-        >${
-          this.toolCall
-            ? html`<dl class="task-tool-call-dialog-details">
-                  <div>
-                    <dt>${message(copy.tool)}</dt>
-                    <dd><code>${`${payload.name ?? ""}`.trim() || message(copy.toolCall)}</code></dd>
-                  </div>
-                  ${
-                    server
-                      ? html`<div>
-                        <dt>${message(copy.server)}</dt>
-                        <dd><code>${server}</code></dd>
-                      </div>`
-                      : nothing
-                  }
-                  <div><dt>${message(copy.status)}</dt><dd>${statusLabel}</dd></div>
-                  ${
-                    typeof durationMs === "number" &&
-                    Number.isFinite(durationMs)
-                      ? html`<div>
-                        <dt>${message(copy.duration)}</dt>
-                        <dd>${formatDuration(durationMs)}</dd>
-                      </div>`
-                      : nothing
-                  }
-                  ${
-                    observedMs !== null
-                      ? html`<div>
-                        <dt>${message(copy.timelineTime)}</dt>
-                        <dd><time>${formatDate(observedMs)}</time></dd>
-                      </div>`
-                      : nothing
-                  }
-                </dl>
-                ${keyed(
-                  this.openings,
-                  html`<section
-                  class="task-tool-call-dialog-section"
-                  data-tool-call-dialog-section="input"
-                  aria-labelledby="task-tool-call-input-title"
-                >
-                  <h3 id="task-tool-call-input-title">${message(copy.input)}</h3>
-                  ${
-                    payload.input === undefined || payload.input === null
-                      ? html`<pre
-                          ${this.surfaces.surface({
-                            id: "input",
-                            label: () => message(copy.toolCallInput),
-                            axes: ["horizontal"],
-                            clipRoots,
-                          })}
-                        >${message(copy.noInput)}</pre>`
-                      : html`<caffold-code-block
-                          ${drawn(this.codeBlocks.of("input"))}
-                          .label=${"JSON"}
-                          .text=${asJson(payload.input)}
-                          .complete=${status !== "inProgress"}
-                        ></caffold-code-block>`
-                  }
-                </section>
-                <section
-                  class="task-tool-call-dialog-section"
-                  data-tool-call-dialog-section="result"
-                  aria-labelledby="task-tool-call-result-title"
-                >
-                  <h3 id="task-tool-call-result-title">${message(copy.result)}</h3>
-                  ${
-                    result.length
-                      ? result.map((part, index) =>
-                          part.type === "binary"
-                            ? html`<pre
-                                ${this.surfaces.surface({
-                                  id: `result:${index}`,
-                                  label: () =>
-                                    message(copy.toolCallResultNumber, {
-                                      number: index + 1,
-                                    }),
-                                  axes: ["horizontal"],
-                                  clipRoots,
-                                })}
-                                data-tool-call-result-part="binary"
-                              >${
-                                part.mediaType
-                                  ? message(copy.mediaTypeNotShown, {
-                                      mediaType: part.mediaType,
-                                    })
-                                  : message(copy.binaryContentNotShown)
-                              }</pre>`
-                            : html`<caffold-code-block
-                                ${drawn(this.codeBlocks.of(`result:${index}`))}
-                                data-tool-call-result-part=${part.type}
-                                .label=${part.type === "json" ? "JSON" : message(copy.plainText)}
-                                .text=${
-                                  part.type === "json"
-                                    ? asJson(part.value)
-                                    : part.text
-                                }
-                                .complete=${status !== "inProgress"}
-                              ></caffold-code-block>`,
-                        )
-                      : html`<pre data-tool-call-result-part="none">${
-                          status === "inProgress"
-                            ? message(copy.noResultYet)
-                            : message(copy.noResult)
-                        }</pre>`
-                  }
-                </section>
-                ${
-                  imagePath
-                    ? html`<section
-                        class="task-tool-call-dialog-section"
-                        data-tool-call-dialog-section="image"
-                        aria-labelledby="task-tool-call-image-title"
-                      >
-                        <h3 id="task-tool-call-image-title">${message(copy.currentImage)}</h3>
-                        <caffold-message-attachments
-                          ${drawn(this.image)}
-                          .attachments=${[
-                            {
-                              src: taskImageUrl(imagePath),
-                              name: fileNameFromPath(imagePath),
-                            },
-                          ]}
-                        ></caffold-message-attachments>
-                      </section>`
-                    : nothing
-                }`,
-                )}`
-            : nothing
-        }</div>
+      <div
+        ${drawn(this.body)}
+        ${this.surfaces.surface({
+          id: "body",
+          label: () => message(copy.toolCallDetails),
+          clipRoots: () => [this.body.value],
+        })}
+        class="task-tool-call-dialog-body"
+        data-tool-call-dialog-body
+      >${keyed(
+        this.openings,
+        html`
+          <dl class="task-tool-call-dialog-details">
+            ${details.map(
+              ({ term, value }) =>
+                html`<div><dt>${term}</dt><dd>${value}</dd></div>`,
+            )}
+          </dl>
+
+          ${this.sections().map(
+            ({ name, title, boxes }) => html`
+              <section
+                class="task-tool-call-dialog-section"
+                data-tool-call-dialog-section=${name}
+                aria-labelledby=${`task-tool-call-${name}-title`}
+              >
+                <h3 id=${`task-tool-call-${name}-title`}>${title}</h3>
+                ${boxes.map(
+                  ({ key, piece }) => html`
+                    <caffold-tool-call-piece
+                      ${drawn(this.pieces.of(key))}
+                      .piece=${piece}
+                      .complete=${status !== "inProgress"}
+                    ></caffold-tool-call-piece>
+                  `,
+                )}
+              </section>
+            `,
+          )}
+        `,
+      )}</div>
     </caffold-content-dialog>`;
   }
 
-  // The code blocks the open call shows, each with the name its scroll
-  // surface goes by.
-  private shownCodeBlocks() {
-    const result = this.toolCall?.payload?.result ?? [];
-    return [
-      { key: "input", label: message(copy.toolCallInput) },
-      ...result.map((_, index) => ({
-        key: `result:${index}`,
-        label: message(copy.toolCallResultNumber, { number: index + 1 }),
-      })),
-    ].flatMap(({ key, label }) => {
-      const block = this.codeBlocks.get(key);
-      return block?.isConnected ? [{ key, label, block }] : [];
+  // The sections the open call has, in order, with the boxes each one holds.
+  private sections() {
+    const payload = this.toolCall?.payload ?? {};
+    const sections: ToolCallSection[] = [];
+
+    let input: ToolCallPiece;
+    if (payload.input === undefined || payload.input === null) {
+      input = { type: "none", note: message(copy.noInput) };
+    } else {
+      input = { type: "json", value: payload.input };
+    }
+
+    sections.push({
+      name: "input",
+      title: message(copy.input),
+      boxes: [
+        { key: "input", label: message(copy.toolCallInput), piece: input },
+      ],
     });
+
+    const imagePath = payload.imagePath;
+    const returned = payload.result ?? [];
+    const [first] = returned;
+    const onlyPicture =
+      returned.length === 1 &&
+      first.type === "binary" &&
+      first.mediaType?.startsWith("image/");
+
+    let result: ToolCallPiece[];
+    if (imagePath && (returned.length === 0 || onlyPicture)) {
+      result = [];
+    } else if (returned.length > 0) {
+      result = returned;
+    } else if (runStatus(this.toolCall) === "inProgress") {
+      result = [{ type: "none", note: message(copy.noResultYet) }];
+    } else {
+      result = [{ type: "none", note: message(copy.noResult) }];
+    }
+
+    if (result.length > 0) {
+      sections.push({
+        name: "result",
+        title: message(copy.result),
+        boxes: result.map((piece, index) => ({
+          key: `result:${index}`,
+          label: message(copy.toolCallResultNumber, { number: index + 1 }),
+          piece,
+        })),
+      });
+    }
+
+    if (imagePath) {
+      const title = message(copy.currentImage);
+      sections.push({
+        name: "image",
+        title,
+        boxes: [
+          {
+            key: "image",
+            label: title,
+            piece: { type: "image", path: imagePath },
+          },
+        ],
+      });
+    }
+
+    return sections;
   }
 }
 
@@ -326,10 +316,6 @@ const STATUS_LABELS: Record<string, string> = {
     return message(copy.inProgress);
   },
 };
-
-function asJson(value: unknown) {
-  return JSON.stringify(value, null, 2) ?? `${value}`;
-}
 
 declare global {
   interface HTMLElementTagNameMap {

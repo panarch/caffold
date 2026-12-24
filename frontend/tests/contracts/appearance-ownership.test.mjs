@@ -45,6 +45,7 @@ const codeOwners = new Set([
   "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/mermaid-preview-dialog/components/mermaid-diagram.css",
   "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/run-group.css",
   "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/tool-call-dialog.css",
+  "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/tool-call-dialog/components/tool-call-piece.css",
   "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/tool-call.css",
   "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/work-details.css",
   "pages/(task-workspace)/settings/appearance/page.css",
