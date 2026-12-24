@@ -207,6 +207,7 @@ test("a call that looked at an image shows the file as it is now, with a preview
   await row.getByRole("button", { name: "View details" }).click();
   await expect(dialog).toBeVisible();
   await expect(image.locator("h3")).toHaveText("Current image");
+  await expect(toolCallDialog.locator('[data-tool-call-dialog-section="result"]')).toHaveCount(0);
   await expect(image.locator(".task-message-attachment-name")).toHaveText("red.png");
   const preview = image.getByRole("button", { name: "Preview red.png" });
   await expect(preview.locator("img")).toHaveAttribute("src", /^blob:/);
@@ -426,14 +427,14 @@ test("the input and each piece with text in it are code blocks to copy and wrap"
   // Pictures and a missing input leave notes, not code blocks.
   await rows.nth(1).getByRole("button", { name: "View details" }).click();
   await expect(resultSection.locator("caffold-code-block")).toHaveCount(0);
-  await expect(resultSection.locator(':scope > pre[data-tool-call-result-part="binary"]')).toHaveText([
+  await expect(resultSection.locator("caffold-tool-call-piece > pre")).toHaveText([
     "(image/png not shown)",
     "(Binary content not shown)",
   ]);
   await page.keyboard.press("Escape");
   await rows.nth(2).getByRole("button", { name: "View details" }).click();
   await expect(inputBlock).toHaveCount(0);
-  await expect(inputSection.locator(":scope > pre")).toHaveText("(No input)");
+  await expect(inputSection.locator("caffold-tool-call-piece > pre")).toHaveText("(No input)");
   await page.keyboard.press("Escape");
 
   // Each opening starts over.

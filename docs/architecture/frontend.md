@@ -1314,11 +1314,11 @@ prompts it folds. Collapsed disclosures publish no inner surface.
 Seven registered product dialogs publish their exact parent surface:
 Conversation fork body, command-output body, tool-call-details body, code-block
 Markdown preview, code-block Mermaid diagram, Current Plan Markdown preview,
-and Task Start body. Command
-Output and Tool Call Details additionally merge the scope of each Code Block
-they show, under the names their output, input, and result pieces go by, and
-publish the `pre` of a note that stands where there is no output or input or
-a result piece is binary; the code-block
+and Task Start body. Command Output additionally merges the scope of the Code
+Block it shows, or publishes the `pre` of the note that stands where there is no
+output. Tool Call Details merges the scope of each box it shows, under the names
+its input and result pieces go by, and each box merges its own Code Block's or
+publishes the `pre` of its note; the code-block
 and Current Plan Markdown previews delegate the shared preview's code and table
 scopes; the Mermaid diagram adds the source it shows when Mermaid cannot draw
 it; and Pull Task Start merges its base/head relationship `dl`. A modal may
@@ -1988,7 +1988,10 @@ owns Format JSON, Wrap, Copy, and Preview. Markdown and the Command Output,
 Tool Call Details, and Agent Message dialogs share Conversation's Code Block.
 Markdown supplies each fence's code and language. The dialogs supply command
 output, tool input, each text or JSON result, and the block an agent's message
-opened with, labeled Plain text or JSON. Each owner also says
+opened with, labeled Plain text or JSON. Tool Call Details draws its input and
+each piece of its result through its private `caffold-tool-call-piece`, which
+draws a Code Block or, for content that is not shown or not there, a note; the
+dialog decides which sections there are and what each holds. Each owner also says
 whether the text is complete: Markdown's fence still open, and a command or
 call still in progress, are not. A complete text is checked with the browser's
 JSON parser, which only decides whether it is JSON; Code Block's private
@@ -2088,8 +2091,8 @@ intentionally remains outside code-block controls.
 User Message draws a prompt from a snapshot of its text, pictures, delivery
 state, time, uploading file lines, `sentByAgent`, Task ID, and file links, and
 mounts Message Attachments for the pictures; a generated picture's entry mounts
-the same list directly, and Tool Call Details mounts it for the image a call
-looked at, drawn anew at each opening so the picture is the file as it is
+the same list directly, and `caffold-tool-call-piece` mounts it for the image a
+call looked at, drawn anew at each opening so the picture is the file as it is
 then. A person's prompt shows the characters typed into the
 Composer. A prompt with `sentByAgent` is outlined. For a `task-turn-event`,
 User Message shows a localized outcome and links the title to the source Task.
@@ -3599,6 +3602,7 @@ frontend/
 |       |       |   |-- markdown.ts
 |       |       |   |-- command-dialog.ts
 |       |       |   |-- tool-call-dialog.ts
+|       |       |   |-- tool-call-dialog/components/tool-call-piece.ts
 |       |       |   |-- agent-message-dialog.ts
 |       |       |   |-- markdown-preview-dialog.ts
 |       |       |   |-- mermaid-preview-dialog.ts
