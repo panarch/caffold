@@ -42,6 +42,25 @@ test("a declaration becomes a target named inside the scope it is pulled into", 
   assert.equal(target.badgeAt, "top-end");
 });
 
+test("the parent says whether its targets continue the session", () => {
+  const owner = control();
+  const continues = (pull) =>
+    declaredActionHintScope(
+      owner,
+      [
+        declared(control(), "button", {
+          id: "tasks",
+          label: "Tasks",
+          action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+        }),
+      ],
+      pull,
+    ).targets.map((target) => Boolean(target.continuesSession));
+
+  assert.deepEqual(continues({ continuesSession: true }), [true]);
+  assert.deepEqual(continues({}), [false]);
+});
+
 test("the parent names the action of a declaration that leaves it out", () => {
   const owner = control();
   const page = control();

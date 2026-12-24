@@ -370,7 +370,7 @@ actions lead to the same URL.
 | Open a route | The same address keeps its tab. A presentation change keeps the current screen and its owner. Other destinations select their route's tab. | Keep an identical entry. Reuse the visit's first retained entry for a workspace list. Open a Conversation over the Tasks list. Replace a presentation change. Push an ordinary new screen above its source. |
 | Open a parent, including Visible Back | Open the parent in the current tab with its display options. | Back from a Task-owned Note rewinds one link in its return path. An address parent rewinds one entry when the entry underneath shows that parent, and otherwise replaces the current entry. A workspace list uses the visit's first retained entry. |
 | Close Browser view | Return to the previous screen of the same Task when available. | Rewind if the entry underneath is another screen of that Task. Otherwise open the parent. |
-| Choose a Task in the Task Switcher | Open the chosen Task's Conversation or recovery screen. | Apply the route rules for a Conversation. A recovery screen chosen from a different Task opens over the Tasks list. |
+| Choose a Bot or Task in the conversation switcher | Open the chosen Bot's or Task's Conversation, or the Task's recovery screen. | Apply the route rules for a Conversation. The recovery screen of a Task other than the open one opens over the Tasks list. |
 | Choose the Notes tab | Resume its own Note, including its companion, or its list. The owner is Notes even if the same URL was open in Tasks. | Open a remembered Note immediately above the Notes list. Back reaches the list and Forward restores the Note. |
 | Choose Tasks or Settings | Resume the tab's last screen or open its supplied default. If Tasks remembers a linked Note, select Tasks while displaying that Note. | Apply the route rules to the remembered screen. For a Task-owned Note, reopen the source Task and each followed Note in order. |
 | Reselect the current tab | From a Task-owned Note, return to the link's source under Tasks. From a compact detail occupying its own navigator, open its parent. | Retrace one link or apply the parent rule. A visible navigator scrolls to the top. A Notes pair shown side by side stays in place. |
@@ -449,5 +449,5 @@ where layout changes the visible controls.
 
 History changes additionally require pure coverage of each request and browser
 coverage of the actual Back and Forward destinations. Cover workspace lists,
-Task Switcher selections, ordinary detail links, parent navigation, direct
-entry and each tab's remembered route across reloads.
+conversation switcher selections, ordinary detail links, parent navigation,
+direct entry and each tab's remembered route across reloads.

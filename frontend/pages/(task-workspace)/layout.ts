@@ -49,6 +49,14 @@ import "./codex-status/components/runtime-restart-dialog.js";
 import type { CaffoldCodexRuntimeRestartDialog } from "./codex-status/components/runtime-restart-dialog.js";
 import "./codex-status/components/runtime-update-dialog.js";
 import type { CaffoldCodexRuntimeUpdateDialog } from "./codex-status/components/runtime-update-dialog.js";
+import { CONVERSATION_SWITCHER_OPEN_EVENT } from "./components/conversation-switcher-button.js";
+import "./components/conversation-switcher-dialog.js";
+import type {
+  CaffoldConversationSwitcherDialog,
+  ConversationSwitcherSelectDetail,
+  ConversationSwitcherSnapshot,
+  SwitcherTab,
+} from "./components/conversation-switcher-dialog.js";
 import "./components/language-server-install-dialog.js";
 import type { CaffoldLanguageServerInstallDialog } from "./components/language-server-install-dialog.js";
 import "./components/navigation.js";
@@ -81,8 +89,6 @@ import "./tasks/components/archived-delete-dialog.js";
 import type { CaffoldTaskArchivedDeleteDialog } from "./tasks/components/archived-delete-dialog.js";
 import "./tasks/components/navigator.js";
 import type { CaffoldTaskNavigator } from "./tasks/components/navigator.js";
-import "./tasks/components/task-switcher-dialog.js";
-import type { CaffoldTaskSwitcherDialog } from "./tasks/components/task-switcher-dialog.js";
 import "./tasks/layout.js";
 import "./bots/layout.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -119,6 +125,7 @@ const ROUTE_CONTROL_ICON = "task-workspace-route-control-icon";
 interface WorkspaceRoute {
   kind: string;
   taskId?: string;
+  botId?: string;
   sectionId?: string;
   [field: string]: unknown;
 }
@@ -238,7 +245,9 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   // Each part the workspace draws, by the name its getter reads it with.
   private readonly parts = new DrawnRefs<Element>(this);
   private detailOpen = false;
-  private switchedTaskToFocus = "";
+  private switchedConversationToFocus = "";
+  // Which of Bots and Tasks was on screen last, for the switcher to start on.
+  private lastConversationTab: SwitcherTab = "bots";
   private navigationPaneCollapsed = false;
   private sidePaneToggleState = {
     shown: false,
@@ -268,6 +277,11 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
             ?.composerSettings ?? null,
         opener: event.detail?.opener,
       });
+    });
+
+    this.addEventListener(CONVERSATION_SWITCHER_OPEN_EVENT, (event) => {
+      event.stopPropagation();
+      this.openConversationSwitcher();
     });
 
     this.addEventListener("caffold:language-server-install-intent", (event) => {
@@ -355,6 +369,10 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     return this.child<CaffoldBotsPage>("bots-page");
   }
 
+  private get botNavigator() {
+    return this.child<CaffoldBotNavigator>("bot-navigator");
+  }
+
   get tasksPage() {
     return this.child<CaffoldTasksPage>("tasks-page");
   }
@@ -375,6 +393,9 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     this.route = route;
     this.mode = routeTab(route);
     this.selectedTab = options.selectedTab ?? this.mode;
+    if (this.mode === "bots" || this.mode === "tasks") {
+      this.lastConversationTab = this.mode;
+    }
 
     if (previousMode === "tasks" && this.mode !== "tasks")
       this.tasksPage.deactivate();
@@ -402,12 +423,10 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     }
 
     this.updateChrome();
-    if (this.switchedTaskToFocus) {
-      const taskId = this.switchedTaskToFocus;
-      this.switchedTaskToFocus = "";
-      if (route.taskId === taskId) {
-        this.focusOpenedTask(taskId);
-      }
+    if (this.switchedConversationToFocus) {
+      const id = this.switchedConversationToFocus;
+      this.switchedConversationToFocus = "";
+      this.focusOpenedConversation(id);
     }
   }
 
@@ -575,10 +594,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
 
     const navigationClipRoots = [this, this.masterPane];
     const detailClipRoots = [this, this.detailPane];
-    const navigator =
-      this.mode === "bots"
-        ? this.child<CaffoldBotNavigator>("bot-navigator")
-        : null;
+    const navigator = this.mode === "bots" ? this.botNavigator : null;
     const modeScope =
       this.mode === "tasks" || this.mode === "bots"
         ? mergeActionHintScopes(
@@ -654,7 +670,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
       this.updateTaskDialog.keyboardNavigationContexts(),
       this.languageServerInstallDialog.keyboardNavigationContexts(),
       this.archivedDeleteDialog.keyboardNavigationContexts(),
-      this.taskSwitcherDialog.keyboardNavigationContexts(),
+      this.conversationSwitcherDialog.keyboardNavigationContexts(),
       childContexts,
     );
   }
@@ -664,10 +680,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
       return emptyScrollSurfaceScope();
     }
     if (this.mode === "tasks" || this.mode === "bots") {
-      const navigator =
-        this.mode === "bots"
-          ? this.child<CaffoldBotNavigator>("bot-navigator")
-          : null;
+      const navigator = this.mode === "bots" ? this.botNavigator : null;
       return mergeScrollSurfaceScopes(
         (this.mode === "bots"
           ? this.botsPage
@@ -740,18 +753,21 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   }
 
   /**
-   * Offer the Task switcher where the Task list it shows is actually held.
+   * Open the conversation switcher over whichever screen is shown.
    *
-   * Notes and Settings never load that list, so a switcher opened there could
-   * only report an emptiness it has not checked.
+   * Each list is otherwise read when its own tab first opens, so the switcher
+   * asks for both.
    */
-  openTaskSwitcher() {
+  openConversationSwitcher() {
     this.performUpdate();
-    if (this.hidden || this.mode !== "tasks") {
+    if (this.hidden) {
       return false;
     }
-    return this.taskSwitcherDialog.open(
-      this.taskNavigator.activeTaskSnapshot(),
+    void this.taskNavigator.activate();
+    this.botNavigator.activate(this.liveUpdates);
+    return this.conversationSwitcherDialog.open(
+      this.switcherSnapshot(),
+      this.lastConversationTab,
     );
   }
 
@@ -769,7 +785,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     const taskId = target.id.startsWith("task:")
       ? target.id.slice("task:".length)
       : "";
-    this.focusOpenedTask(taskId, target.control as HTMLElement | null);
+    this.focusOpenedConversation(taskId, target.control as HTMLElement | null);
   }
 
   /**
@@ -795,10 +811,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   // Each tab's screen is handed what it shares with the others once it
   // exists.
   protected override firstUpdated() {
-    this.botsPage.connect(
-      this.child<CaffoldBotNavigator>("bot-navigator"),
-      this.liveUpdates,
-    );
+    this.botsPage.connect(this.botNavigator, this.liveUpdates);
     this.taskNavigator.setLiveUpdates(this.liveUpdates);
     this.tasksPage.setLiveUpdates(this.liveUpdates);
     this.tasksPage.connectTaskNavigator(this.taskNavigator);
@@ -918,18 +931,18 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
         >${inlineIcon("ArrowLeft", backLabel, ROUTE_CONTROL_ICON)}</button>
         <button
           ${this.hints.button({
-            id: "task-switcher:open",
-            label: translate(copy.switchTask),
-            action: ACTION_HINT_ACTION.TASK_SWITCHER_OPEN,
+            id: "conversation-switcher:open",
+            label: translate(copy.switchConversation),
+            action: ACTION_HINT_ACTION.CONVERSATION_SWITCHER_OPEN,
             owner: () => this.parts.get("route-controls"),
           })}
           type="button"
           class="task-workspace-route-control task-workspace-switcher"
-          aria-label=${translate(copy.switchTask)}
-          title=${translate(copy.switchTask)}
-          ?hidden=${!this.showBack || mode === "bots"}
-          @click=${this.openTaskSwitcher}
-        >${inlineIcon("History", translate(copy.switchTask), ROUTE_CONTROL_ICON)}</button>
+          aria-label=${translate(copy.switchConversation)}
+          title=${translate(copy.switchConversation)}
+          ?hidden=${!this.showBack}
+          @click=${this.openConversationSwitcher}
+        >${inlineIcon("History", translate(copy.switchConversation), ROUTE_CONTROL_ICON)}</button>
       </div>
       <section
         ${drawn(this.parts.of("surface"))}
@@ -951,12 +964,13 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
               class="tasks-list-region"
               ?hidden=${mode !== "tasks"}
               @caffold:task-navigator-intent=${this.taskNavigatorIntent}
-              @caffold:active-task-list-state=${this.activeTasksChange}
+              @caffold:active-task-list-state=${this.updateSwitcher}
             ></caffold-task-navigator>
             <caffold-bot-navigator
               ${drawn(this.parts.of("bot-navigator"))}
               ?hidden=${mode !== "bots"}
               @caffold:bot-list-change=${this.botListChange}
+              @caffold:bot-list-error=${this.updateSwitcher}
               .route=${mode === "bots" ? this.route : null}
             ></caffold-bot-navigator>
             <caffold-notes-navigator
@@ -995,7 +1009,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
             <caffold-bots-page
               ${drawn(this.parts.of("bots-page"))}
               ?hidden=${mode !== "bots"}
-              @caffold:bot-task-select=${this.openSelectedTask}
+              @caffold:bot-task-select=${this.openBotTask}
               @caffold:bots-presentation-change=${this.presentationChange}
             ></caffold-bots-page>
             <caffold-notes-workspace
@@ -1019,10 +1033,10 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
         ${drawn(this.parts.of("archived-delete-dialog"))}
         @caffold:task-archived-delete-confirmed=${this.deleteArchivedTasks}
       ></caffold-task-archived-delete-dialog>
-      <caffold-task-switcher-dialog
-        ${drawn(this.parts.of("task-switcher-dialog"))}
-        @caffold:task-switcher-select=${this.openSelectedTask}
-      ></caffold-task-switcher-dialog>
+      <caffold-conversation-switcher-dialog
+        ${drawn(this.parts.of("conversation-switcher-dialog"))}
+        @caffold:conversation-switcher-select=${this.openSelectedConversation}
+      ></caffold-conversation-switcher-dialog>
       <caffold-codex-runtime-restart-dialog
         ${drawn(this.parts.of("codex-runtime-restart-dialog"))}
         @caffold:codex-runtime-restart-confirmed=${this.restartCodexRuntime}
@@ -1073,19 +1087,30 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     const intent = event.detail;
     if (intent?.type === "delete-archived-tasks") {
       this.archivedDeleteDialog.open(intent.target);
-    } else if (intent?.type === "open-task-switcher") {
-      this.openTaskSwitcher();
     }
   }
 
   private botListChange(event: CustomEvent<import("#app/api.js").Workspace[]>) {
     this.botsPage.listChanged(event.detail);
+    this.updateSwitcher();
   }
 
-  private activeTasksChange() {
-    this.taskSwitcherDialog.updateTasks(
-      this.taskNavigator.activeTaskSnapshot(),
-    );
+  private updateSwitcher() {
+    this.conversationSwitcherDialog.updateLists(this.switcherSnapshot());
+  }
+
+  private switcherSnapshot(): ConversationSwitcherSnapshot {
+    return {
+      bots: this.botNavigator.switcherList(),
+      tasks: this.taskNavigator.switcherList(),
+      openId: this.openConversationId,
+    };
+  }
+
+  // The Task or Bot on screen. A navigator keeps its last selection while
+  // another tab is shown, so only the route says what is open now.
+  private get openConversationId() {
+    return this.route.botId ?? this.route.taskId ?? "";
   }
 
   private chooseTab(event: CustomEvent<WorkspaceNavigationIntentDetail>) {
@@ -1112,7 +1137,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
         } else if (tab === "settings") {
           this.settingsNavigator.scrollToTop();
         } else if (tab === "bots") {
-          this.child<CaffoldBotNavigator>("bot-navigator").scrollToTop();
+          this.botNavigator.scrollToTop();
         } else if (tab === "tasks") {
           this.taskNavigator.scrollToTop();
         }
@@ -1155,13 +1180,28 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     void this.taskNavigator.deleteThreads(event.detail.taskIds);
   }
 
-  private openSelectedTask(
-    event: HTMLElementEventMap[
-      | "caffold:task-switcher-select"
-      | "caffold:bot-task-select"],
-  ) {
+  private openBotTask(event: HTMLElementEventMap["caffold:bot-task-select"]) {
     event.stopPropagation();
     this.openSwitchedTask(event.detail);
+  }
+
+  private openSelectedConversation(
+    event: CustomEvent<ConversationSwitcherSelectDetail>,
+  ) {
+    event.stopPropagation();
+    const { tab, id, recovery } = event.detail;
+    if (tab === "tasks") {
+      this.openSwitchedTask({ taskId: id, recovery });
+      return;
+    }
+    this.switchedConversationToFocus = id;
+    this.dispatchEvent(
+      new CustomEvent<RequestTasksRouteDetail>("caffold:request-tasks-route", {
+        bubbles: true,
+        composed: true,
+        detail: { route: { kind: "bots", botId: id } },
+      }),
+    );
   }
 
   private restartCodexRuntime(event: Event) {
@@ -1267,7 +1307,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     if (!taskId) {
       return;
     }
-    this.switchedTaskToFocus = taskId;
+    this.switchedConversationToFocus = taskId;
     this.dispatchEvent(
       new CustomEvent<RequestTasksRouteDetail>("caffold:request-tasks-route", {
         bubbles: true,
@@ -1285,23 +1325,18 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   }
 
   /**
-   * Put focus where the newly opened Task is once navigation settles.
+   * Put focus where the newly opened Task or Bot is once navigation settles.
    *
    * A control the person can still see keeps the focus it just had. Anything
    * else — a compact layout that replaced the list, or a row in a dialog that
-   * has since closed — hands focus to the Task itself.
+   * has since closed — hands focus to the conversation's screen.
    */
-  private focusOpenedTask(
-    taskId: string,
+  private focusOpenedConversation(
+    id: string,
     control: (HTMLElement & { disabled?: boolean }) | null = null,
   ) {
     const focusDestination = () => {
-      if (
-        !this.isConnected ||
-        this.mode !== "tasks" ||
-        !taskId ||
-        this.route?.taskId !== taskId
-      ) {
+      if (!this.isConnected || !id || this.openConversationId !== id) {
         return;
       }
       if (
@@ -1313,7 +1348,11 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
         }
         return;
       }
-      this.tasksPage.focusActionHintDestination();
+      if (this.mode === "tasks") {
+        this.tasksPage.focusActionHintDestination();
+      } else {
+        this.workspaceSurface.focus({ preventScroll: true });
+      }
     };
 
     const navigationFinished = window.navigation?.transition?.finished;
@@ -1585,8 +1624,10 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     );
   }
 
-  private get taskSwitcherDialog() {
-    return this.child<CaffoldTaskSwitcherDialog>("task-switcher-dialog");
+  private get conversationSwitcherDialog() {
+    return this.child<CaffoldConversationSwitcherDialog>(
+      "conversation-switcher-dialog",
+    );
   }
 
   private get codexRuntimeUpdateDialog() {

@@ -6,7 +6,7 @@ export const KEYBOARD_NAVIGATION_KEY = Object.freeze({
   ACTION_HINTS: "F",
   NAME_HINTS: "G",
   SCROLL_SELECT: "S",
-  TASK_SWITCHER: "T",
+  CONVERSATION_SWITCHER: "T",
   SHORTCUT_HELP: "?",
   SCROLL_DOWN: "J",
   SCROLL_UP: "K",
@@ -108,8 +108,8 @@ export const KEYBOARD_SHORTCUT_HELP_SECTIONS: readonly ShortcutSection[] =
             message(copy.selectScrollArea),
           ),
           shortcut(
-            [KEYBOARD_NAVIGATION_KEY.TASK_SWITCHER],
-            message(copy.switchRecentlyActiveTask),
+            [KEYBOARD_NAVIGATION_KEY.CONVERSATION_SWITCHER],
+            message(copy.switchConversation),
           ),
           shortcut(
             [KEYBOARD_NAVIGATION_KEY.SHORTCUT_HELP],

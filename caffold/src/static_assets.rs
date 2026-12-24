@@ -393,6 +393,18 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/codex-status/runtime-update-lifecycle.locale.js"
             ))))
         }
+        "pages/(task-workspace)/components/conversation-switcher-button.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/conversation-switcher-button.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/components/conversation-switcher-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/conversation-switcher-dialog.locale.js"
+            ))))
+        }
         "pages/(task-workspace)/components/language-server-install-dialog.locale.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -1239,12 +1251,6 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
                 "/frontend/pages/(task-workspace)/tasks/components/task-store-recovery.locale.js"
-            ))))
-        }
-        "pages/(task-workspace)/tasks/components/task-switcher-dialog.locale.js" => {
-            Some(js(include_str!(concat!(
-                env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/components/task-switcher-dialog.locale.js"
             ))))
         }
         "pages/(task-workspace)/components/(conversation)/turn-options.locale.js" => {
@@ -2696,6 +2702,30 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/components/update-task-dialog.js"
             ))))
         }
+        "pages/(task-workspace)/components/conversation-switcher-button.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/conversation-switcher-button.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/components/conversation-switcher-button.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/conversation-switcher-button.js"
+            ))))
+        }
+        "pages/(task-workspace)/components/conversation-switcher-dialog.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/conversation-switcher-dialog.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/components/conversation-switcher-dialog.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/conversation-switcher-dialog.js"
+            ))))
+        }
         "pages/(task-workspace)/components/language-server-install-dialog.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -3128,18 +3158,6 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
                 "/frontend/pages/(task-workspace)/tasks/components/archived-delete-dialog.js"
-            ))))
-        }
-        "pages/(task-workspace)/tasks/components/task-switcher-dialog.css.js" => {
-            Some(js(include_str!(concat!(
-                env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/components/task-switcher-dialog.css.js"
-            ))))
-        }
-        "pages/(task-workspace)/tasks/components/task-switcher-dialog.js" => {
-            Some(js(include_str!(concat!(
-                env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/tasks/components/task-switcher-dialog.js"
             ))))
         }
         "pages/(task-workspace)/components/(conversation)/content-dialog.css.js" => {
@@ -4985,6 +5003,8 @@ mod tests {
             "pages/(task-workspace)/components/navigation.css",
             "pages/(task-workspace)/components/server-mark.css",
             "pages/(task-workspace)/components/update-task-dialog.css",
+            "pages/(task-workspace)/components/conversation-switcher-button.css",
+            "pages/(task-workspace)/components/conversation-switcher-dialog.css",
             "pages/(task-workspace)/components/language-server-install-dialog.css",
             "pages/(task-workspace)/components/browser-view/components/password-dialog.css",
             "pages/(task-workspace)/components/(conversation)/conversation-pane/components/current-plan.css",
@@ -5073,7 +5093,6 @@ mod tests {
             "pages/(task-workspace)/tasks/components/directory-field.css",
             "pages/(task-workspace)/components/(conversation)/conversation-status-chip.css",
             "pages/(task-workspace)/tasks/components/task-store-recovery.css",
-            "pages/(task-workspace)/tasks/components/task-switcher-dialog.css",
             "pages/(task-workspace)/components/(conversation)/turn-options.css",
             "pages/(task-workspace)/components/(conversation)/turn-options/components/model-picker.css",
             "pages/(task-workspace)/components/(conversation)/turn-options/components/permission-picker.css",
@@ -5785,8 +5804,8 @@ mod tests {
                 b"caffold-task-archived-delete-dialog".as_slice(),
             ),
             (
-                "pages/(task-workspace)/tasks/components/task-switcher-dialog.js",
-                b"caffold-task-switcher-dialog".as_slice(),
+                "pages/(task-workspace)/components/conversation-switcher-dialog.js",
+                b"caffold-conversation-switcher-dialog".as_slice(),
             ),
             (
                 "pages/(task-workspace)/components/(conversation)/content-dialog.js",

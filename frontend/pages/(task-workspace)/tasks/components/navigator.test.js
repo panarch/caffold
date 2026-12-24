@@ -32,6 +32,7 @@ test("merges its header's actions with both lists', clipped by the navigator and
   const navigator = navigatorHost({
     scrollRoot,
     hints: { scope: scope("header") },
+    switcher: { value: { actionHintScope: scope("switcher") } },
     activeTaskList: { actionHintScope: scope("active") },
     archivedTaskList: { actionHintScope: scope("archived") },
   });
@@ -39,10 +40,11 @@ test("merges its header's actions with both lists', clipped by the navigator and
 
   assert.deepEqual(
     navigator.actionHintScope().targets.map(({ id }) => id),
-    ["header", "active", "archived"],
+    ["header", "switcher", "active", "archived"],
   );
   assert.deepEqual(pulls, [
     ["header", { clipRoots: [navigator] }],
+    ["switcher", { scopeId: "task-list", clipRoots: [navigator] }],
     ["active", { clipRoots }],
     ["archived", { scopeId: "task-list:archived", clipRoots }],
   ]);
@@ -64,31 +66,45 @@ test("keeps Scroll mode off the Task list while it reorders", () => {
   assert.equal(navigator.scrollSurfaceScope().blocked, true);
 });
 
-test("asks for the Task switcher without touching reorder mode or blocked Task operations", () => {
-  const intents = [];
+test("hands the switcher its Tasks beside their Sections and says whether they loaded", () => {
+  const task = { taskId: "thread-1", title: "Task" };
+  const recovery = { taskId: "thread-2", title: "Lost", recovery: {} };
+  const state = { loaded: false, error: "" };
   const navigator = navigatorHost({
-    reorderMode: "tasks",
-    taskOperations: { ...ready, key: "blocked", blocked: true },
-    dispatchIntent: (detail) => intents.push(detail),
-
-    setReorderMode() {
-      throw new Error("Opening the switcher must not change reorder mode.");
-    },
-
-    exitReorderMode() {
-      throw new Error("Opening the switcher must not end reorder mode.");
-    },
-  });
-  let stopped = false;
-
-  navigator.openSwitcher({
-    stopPropagation() {
-      stopped = true;
+    activeTaskList: {
+      listState: () => state,
+      tasksWithSections: () => [
+        { task, sectionName: "caffold", pinned: true },
+        { task: recovery, sectionName: "", pinned: false },
+      ],
     },
   });
 
-  assert.deepEqual(intents, [{ type: "open-task-switcher" }]);
-  assert.equal(stopped, true);
+  assert.equal(navigator.switcherList().state, "loading");
+  state.error = "Load failed";
+  assert.equal(navigator.switcherList().state, "failed");
+  state.loaded = true;
+  assert.deepEqual(navigator.switcherList(), {
+    state: "loaded",
+    conversations: [
+      {
+        id: "thread-1",
+        title: "Task",
+        place: "caffold",
+        pinned: true,
+        recovery: false,
+        thread: task,
+      },
+      {
+        id: "thread-2",
+        title: "Lost",
+        place: "",
+        pinned: false,
+        recovery: true,
+        thread: recovery,
+      },
+    ],
+  });
 });
 
 test("exits active reorder only for an unclaimed Escape key", () => {

@@ -23,9 +23,9 @@ export interface ArchivedTaskListIntent {
 }
 
 // What the navigator asks of its owner beside what its lists ask.
-export type TaskNavigatorIntent =
-  | { type: "open-task-switcher" }
-  | { type: "new-task" };
+export interface TaskNavigatorIntent {
+  type: "new-task";
+}
 
 export type TaskNavigatorIntentDetail =
   | ActiveTaskListIntent

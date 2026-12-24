@@ -131,7 +131,7 @@ test("declares navigation as an occluder of content without occluding its own ac
   assert.equal(contentTarget.occlusionRoots, undefined);
 });
 
-test("shows the compact Back and the Task switcher on Task, Section, and New Task roots and on a commit", (t) => {
+test("shows the compact Back and Switch conversation on Task, Section, and New Task roots and on a commit", (t) => {
   globalThis.window = { location: { origin: "http://caffold.test" } };
   t.after(() => {
     delete globalThis.window;
@@ -270,7 +270,7 @@ test("composes the keyboard contexts of the shown workspace mode", () => {
     updateTaskDialog: dialog,
     languageServerInstallDialog: dialog,
     archivedDeleteDialog: dialog,
-    taskSwitcherDialog: dialog,
+    conversationSwitcherDialog: dialog,
   };
 
   assert.deepEqual(workspace.keyboardNavigationContexts.call(owner), [notesContext]);
@@ -283,38 +283,51 @@ test("composes the keyboard contexts of the shown workspace mode", () => {
   assert.deepEqual(workspace.keyboardNavigationContexts.call(owner), []);
 });
 
-test("hands the Task switcher the navigator's own active Task snapshot", () => {
-  const snapshot = {
-    rows: [{ task: { taskId: "one" }, sectionName: "caffold" }],
-    loaded: true,
-  };
+test("opens the switcher over any screen on the side viewed last, asking for both lists", () => {
+  const bots = { state: "loaded", conversations: [] };
+  const tasks = { state: "loading", conversations: [] };
+  const asked = [];
   let opened = null;
-  const owner = {
+  const owner = Object.create(workspace, Object.getOwnPropertyDescriptors({
     hidden: false,
-    mode: "tasks",
     performUpdate() {},
-    taskNavigator: { activeTaskSnapshot: () => snapshot },
-    taskSwitcherDialog: {
-      open(given) {
+    liveUpdates: "live",
+    lastConversationTab: "tasks",
+    route: { kind: "bots", botId: "bot-1" },
+    botNavigator: {
+      activate: (live) => asked.push(["bots", live]),
+      switcherList: () => bots,
+    },
+    taskNavigator: {
+      activate: async () => asked.push(["tasks"]),
+      switcherList: () => tasks,
+    },
+    conversationSwitcherDialog: {
+      open(...given) {
         opened = given;
         return true;
       },
     },
-  };
+  }));
 
-  assert.equal(workspace.openTaskSwitcher.call(owner), true);
-  assert.equal(opened, snapshot);
+  assert.equal(owner.openConversationSwitcher(), true);
+  assert.deepEqual(asked, [["tasks"], ["bots", "live"]]);
+  assert.deepEqual(opened, [{ bots, tasks, openId: "bot-1" }, "tasks"]);
 
-  for (const refusal of [
-    { hidden: true },
-    { mode: "notes" },
-    { mode: "settings" },
+  for (const [route, openId] of [
+    [{ kind: "tasks", taskId: "thread-1" }, "thread-1"],
+    [{ kind: "notes", noteId: "note-1" }, ""],
+    [{ kind: "settings", section: "" }, ""],
   ]) {
-    Object.assign(owner, { hidden: false, mode: "tasks" }, refusal);
-    opened = null;
-    assert.equal(workspace.openTaskSwitcher.call(owner), false);
-    assert.equal(opened, null);
+    owner.route = route;
+    owner.openConversationSwitcher();
+    assert.equal(opened[0].openId, openId, route.kind);
   }
+
+  opened = null;
+  owner.hidden = true;
+  assert.equal(owner.openConversationSwitcher(), false);
+  assert.equal(opened, null);
 });
 
 test("offers the terminal toggle only where Tasks is shown", () => {
@@ -419,7 +432,7 @@ test("requests the switched Task and holds its focus target until the route open
   assert.deepEqual(requested[0].detail, {
     route: { kind: "tasks", taskId: "one" }, switchedTask: true,
   });
-  assert.equal(owner.switchedTaskToFocus, "one");
+  assert.equal(owner.switchedConversationToFocus, "one");
 
   workspace.openSwitchedTask.call(owner, {
     taskId: "two",
@@ -432,39 +445,60 @@ test("requests the switched Task and holds its focus target until the route open
   assert.deepEqual(requested[1].detail, {
     route: { kind: "tasks", taskId: "two", recovery: true }, switchedTask: true,
   });
-  assert.equal(owner.switchedTaskToFocus, "two");
+  assert.equal(owner.switchedConversationToFocus, "two");
 });
 
-test("sends focus to the Task itself when no visible control opened it", () => {
+test("requests the Bot chosen in the switcher and holds its focus target", () => {
+  const requested = [];
+  const owner = { dispatchEvent: (event) => requested.push(event) };
+  workspace.openSelectedConversation.call(owner, {
+    detail: { tab: "bots", id: "bot-1", recovery: false },
+    stopPropagation() {},
+  });
+
+  assert.deepEqual(requested[0].detail, {
+    route: { kind: "bots", botId: "bot-1" },
+  });
+  assert.equal(owner.switchedConversationToFocus, "bot-1");
+});
+
+test("sends focus to the conversation's screen when no visible control opened it", () => {
   const previousWindow = globalThis.window;
   globalThis.window = { matchMedia: () => ({ matches: true }) };
   try {
-    let destinations = 0;
-    const owner = {
+    const destinations = [];
+    const owner = Object.create(workspace, Object.getOwnPropertyDescriptors({
       isConnected: true,
       mode: "tasks",
       route: { kind: "tasks", taskId: "one" },
       tasksPage: {
         focusActionHintDestination() {
-          destinations += 1;
+          destinations.push("task");
         },
       },
-    };
+      workspaceSurface: {
+        focus: () => destinations.push("surface"),
+      },
+    }));
 
     const queued = [];
     const previousQueue = globalThis.queueMicrotask;
     globalThis.queueMicrotask = (callback) => queued.push(callback);
     try {
-      workspace.focusOpenedTask.call(owner, "one");
-      workspace.focusOpenedTask.call(owner, "other");
-      for (const callback of queued) {
+      owner.focusOpenedConversation("one");
+      owner.focusOpenedConversation("other");
+      for (const callback of queued.splice(0)) {
         callback();
       }
+      owner.mode = "bots";
+      owner.route = { kind: "bots", botId: "pm" };
+      owner.focusOpenedConversation("pm");
+      queued.pop()();
     } finally {
       globalThis.queueMicrotask = previousQueue;
     }
 
-    assert.equal(destinations, 1);
+    assert.deepEqual(destinations, ["task", "surface"]);
   } finally {
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;

@@ -285,7 +285,7 @@ test("registered dialog contexts stay owned and compose through public providers
   assert.match(workspace, /this\.settingsWorkspace\.keyboardNavigationContexts/);
   assert.match(workspace, /this\.archivedDeleteDialog\.keyboardNavigationContexts/);
   assert.match(workspace, /this\.languageServerInstallDialog\.keyboardNavigationContexts/);
-  assert.match(workspace, /this\.taskSwitcherDialog\.keyboardNavigationContexts/);
+  assert.match(workspace, /this\.conversationSwitcherDialog\.keyboardNavigationContexts/);
   assert.match(tasks, /this\.imagePreviewDialog\.value\?\.keyboardNavigationContexts/);
   assert.match(taskNew, /this\.create\.value\?\.keyboardNavigationContexts/);
   assert.match(section, /this\.conversationShortcuts\(\)\?\.keyboardNavigationContexts/);
@@ -301,7 +301,7 @@ test("registered product dialogs retain one context-local keyboard presentation"
   // The frames draw the native dialog, its modal context, and its presentation.
   const frames = [
     "components/form-dialog.ts",
-    "pages/(task-workspace)/tasks/components/task-switcher-dialog.ts",
+    "pages/(task-workspace)/components/conversation-switcher-dialog.ts",
     "pages/(task-workspace)/components/(conversation)/content-dialog.ts",
   ];
   for (const path of frames) {
@@ -344,7 +344,7 @@ test("registered product dialogs retain one context-local keyboard presentation"
 test("product dialog CSS does not style nested keyboard presentation dialogs", () => {
   const styles = [
     "components/form-dialog.css",
-    "pages/(task-workspace)/tasks/components/task-switcher-dialog.css",
+    "pages/(task-workspace)/components/conversation-switcher-dialog.css",
     "pages/(task-workspace)/components/(conversation)/content-dialog.css",
   ];
 
@@ -901,9 +901,9 @@ test("Task and Section reordering keep navigation, ordering, and row presentatio
   assert.match(api, /body: \{ beforeSectionId: beforeSectionId \?\? null \}/);
 
   const switcherControl = navigator.indexOf(
-    'data-task-action="open-task-switcher"',
+    "<caffold-conversation-switcher-button",
   );
-  // The header holds Switch task, then the Task list actions menu, whose
+  // The header holds Switch conversation, then the Task list actions menu, whose
   // popover offers New Task before the two reorder modes.
   const actionsControl = navigator.indexOf(
     'data-task-action="toggle-task-list-actions"',

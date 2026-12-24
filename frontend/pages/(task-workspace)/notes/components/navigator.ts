@@ -1,4 +1,4 @@
-import { html, type PropertyValues } from "lit";
+import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import {
   ACTION_HINT_ACTION,
@@ -23,6 +23,8 @@ import "#components/loading-text.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import type { FileTreeLoadChildrenDetail } from "#components/file-tree.js";
+import "../../components/conversation-switcher-button.js";
+import type { CaffoldConversationSwitcherButton } from "../../components/conversation-switcher-button.js";
 import "../../components/server-mark.js";
 import type { NotesPicker } from "../layout/selection.js";
 import { moveIntoPane } from "../move-into-pane.js";
@@ -95,6 +97,9 @@ export class CaffoldNotesNavigator extends CaffoldElement {
     clipRoots: () => [this],
   });
   private readonly surfaces = new ScrollSurfaces(this);
+  private readonly switcher = new DrawnRef<CaffoldConversationSwitcherButton>(
+    this,
+  );
   private readonly tree = new DrawnRef<CaffoldFileTree>(this);
 
   constructor() {
@@ -189,6 +194,13 @@ export class CaffoldNotesNavigator extends CaffoldElement {
           ?hidden=${picker !== "secondary" || companion}
           @click=${this.pickerAction}
         >${closeIcon}</button>
+        ${
+          picker
+            ? nothing
+            : html`<caffold-conversation-switcher-button
+                ${drawn(this.switcher)}
+              ></caffold-conversation-switcher-button>`
+        }
       </header>
       <div
         class="notes-navigator-status"
@@ -261,6 +273,10 @@ export class CaffoldNotesNavigator extends CaffoldElement {
     const own = this.hints.scope({ ...pull, scopeId });
     return mergeActionHintScopes(
       own,
+      this.switcher.value?.actionHintScope({
+        scopeId,
+        clipRoots: [this, ...(pull.clipRoots ?? [])],
+      }),
       this.fileTree.actionHintScope({
         scopeId: `${scopeId}:tree`,
         actions: {

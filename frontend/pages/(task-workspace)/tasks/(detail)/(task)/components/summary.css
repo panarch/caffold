@@ -32,8 +32,8 @@
   );
 }
 
-/* On a phone the title row ends where Switch task begins, and Task details
-   ends the second row. */
+/* On a phone the title row ends where Switch conversation begins, and Task
+   details ends the second row. */
 @media (max-width: 520px) {
   .task-detail-heading {
     grid-column: 1 / -1;

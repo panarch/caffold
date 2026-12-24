@@ -17,6 +17,9 @@ import "#app/keyboard-navigation/components/presentation.js";
 import { ScrollSurfaces, scrollBackToTop } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
+import "../../components/conversation-switcher-button.js";
+import type { CaffoldConversationSwitcherButton } from "../../components/conversation-switcher-button.js";
+import type { SwitcherList } from "../../components/conversation-switcher-dialog.js";
 import "../../components/server-mark.js";
 import type { WorkspaceLiveUpdates } from "../../live-updates.js";
 import type { TaskTransportState } from "../../runtime-state.js";
@@ -71,10 +74,10 @@ export interface TaskNavigatorListState {
 }
 
 /**
- * The Tasks tab's navigation pane: the workspace header with Switch task and
- * the Task list actions menu (New Task, Reorder Tasks, Reorder Sections), and
- * below it the Active list and the Archived list. While the list reorders, the
- * menu's button finishes reordering instead.
+ * The Tasks tab's navigation pane: the workspace header with Switch
+ * conversation and the Task list actions menu (New Task, Reorder Tasks,
+ * Reorder Sections), and below it the Active list and the Archived list. While
+ * the list reorders, the menu's button finishes reordering instead.
  *
  * The workspace and the Tasks layout reach both lists through it. It reveals
  * the Archived list once both have first answered, and hands the Archived list
@@ -101,6 +104,9 @@ export class CaffoldTaskNavigator extends CaffoldElement {
   private readonly listScroll = new DrawnRef<HTMLDivElement>(this);
   private readonly activeList = new DrawnRef<CaffoldActiveTaskList>(this);
   private readonly archivedList = new DrawnRef<CaffoldArchivedTaskList>(this);
+  private readonly switcher = new DrawnRef<CaffoldConversationSwitcherButton>(
+    this,
+  );
   private readonly actionsToggle = new DrawnRef<HTMLButtonElement>(this);
   private readonly actionsMenu = new DrawnRef<HTMLDivElement>(this);
 
@@ -216,13 +222,26 @@ export class CaffoldTaskNavigator extends CaffoldElement {
     return this.activeTaskList.taskFor(taskId);
   }
 
-  activeTaskSnapshot() {
+  // The active Tasks as the conversation switcher lists them.
+  switcherList(): SwitcherList {
     const activeList = this.activeTaskList;
-    const { loaded, selectedTaskId } = activeList.listState();
+    const { loaded, error } = activeList.listState();
+    let state: SwitcherList["state"] = error ? "failed" : "loading";
+    if (loaded) {
+      state = "loaded";
+    }
     return {
-      rows: activeList.tasksWithSections(),
-      loaded,
-      selectedTaskId,
+      state,
+      conversations: activeList
+        .tasksWithSections()
+        .map(({ task, sectionName, pinned }) => ({
+          id: taskIdOf(task),
+          title: task.title,
+          place: sectionName,
+          pinned,
+          recovery: "recovery" in task,
+          thread: task,
+        })),
     };
   }
 
@@ -316,6 +335,12 @@ export class CaffoldTaskNavigator extends CaffoldElement {
     const clipRoots = [this, this.scrollRoot];
     return mergeActionHintScopes(
       own,
+      reordering
+        ? null
+        : this.switcher.value?.actionHintScope({
+            scopeId: "task-list",
+            clipRoots: [this],
+          }),
       this.activeTaskList.actionHintScope({ clipRoots }),
       reordering
         ? null
@@ -349,7 +374,6 @@ export class CaffoldTaskNavigator extends CaffoldElement {
     );
     const actionsLabel = reordering ? finish : message(copy.taskListActions);
     const popoverId = this.actionsPopoverId;
-    const switchIcon = inlineIcon("History", message(copy.switchTask), ICON);
     // While reordering, the button shows the arrows its pressed look moves.
     const actionsIcon = reordering
       ? inlineIcon("ArrowDownUp", finish, ICON)
@@ -360,20 +384,9 @@ export class CaffoldTaskNavigator extends CaffoldElement {
         <caffold-server-mark></caffold-server-mark>
         <h2 class="task-list-title">${message(copy.tasks)}</h2>
         <span class="task-list-primary-actions">
-          <button
-            ${this.hints.button({
-              id: "task-list:switcher:open",
-              label: message(copy.switchTask),
-              action: ACTION_HINT_ACTION.TASK_SWITCHER_OPEN,
-              when: !reordering,
-            })}
-            type="button"
-            class="task-list-header-action task-list-switcher"
-            data-task-action="open-task-switcher"
-            aria-label=${message(copy.switchTask)}
-            title=${message(copy.switchTask)}
-            @click=${this.openSwitcher}
-          >${switchIcon}</button>
+          <caffold-conversation-switcher-button
+            ${drawn(this.switcher)}
+          ></caffold-conversation-switcher-button>
           <button
             ${drawn(this.actionsToggle)}
             ${this.hints.button({
@@ -511,11 +524,6 @@ export class CaffoldTaskNavigator extends CaffoldElement {
       event.preventDefault();
       this.setReorderMode("none");
     }
-  }
-
-  private openSwitcher(event: Event) {
-    event.stopPropagation();
-    this.dispatchIntent({ type: "open-task-switcher" });
   }
 
   private openNewTask(event: Event) {

@@ -73,6 +73,11 @@ button > span {
   display: var(--segmented-control-label-display, inline);
 }
 
+/* Without a mark this takes no part in the layout. */
+.segmented-choice-mark {
+  display: contents;
+}
+
 button[aria-pressed="true"] > span {
   background: var(--surface);
   color: var(--text);

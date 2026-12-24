@@ -5,6 +5,7 @@ import {
   ACTION_HINT_ACTION,
   type ActionHintPull,
   ActionHints,
+  mergeActionHintScopes,
 } from "#app/action-hints.js";
 import { type ActiveBot, getWorkspaces, type Workspace } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -34,6 +35,9 @@ import { taskStatusView } from "#app/pages/(task-workspace)/runtime-state.js";
 import { unseenCompleteMark } from "../../unseen-complete.js";
 import { BotListReorder, type BotMove } from "./navigator/reorder.js";
 import { copy } from "./navigator.locale.js";
+import "../../components/conversation-switcher-button.js";
+import type { CaffoldConversationSwitcherButton } from "../../components/conversation-switcher-button.js";
+import type { SwitcherList } from "../../components/conversation-switcher-dialog.js";
 import "../../components/server-mark.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
@@ -97,6 +101,9 @@ export class CaffoldBotNavigator extends CaffoldElement {
   private readonly surfaces = new ScrollSurfaces(this);
 
   private readonly keyboard = new KeyboardContexts(this);
+  private readonly switcher = new DrawnRef<CaffoldConversationSwitcherButton>(
+    this,
+  );
   private readonly actionsToggle = new DrawnRef<HTMLButtonElement>(this);
   private readonly actionsMenu = new DrawnRef<HTMLDivElement>(this);
 
@@ -129,7 +136,10 @@ export class CaffoldBotNavigator extends CaffoldElement {
 
   activate(live: WorkspaceLiveUpdates) {
     this.live = live;
-    if (this.subscription) return;
+    if (this.subscription) {
+      if (this.error) this.retry();
+      return;
+    }
     this.subscription = live.subscribeBotList({
       onEvent: (type, rows) => {
         if (type !== "bot-list-snapshot" || !Array.isArray(rows)) return;
@@ -137,8 +147,7 @@ export class CaffoldBotNavigator extends CaffoldElement {
         this.accept(rows);
       },
       onError: (error, options) => {
-        if (options?.closed || options?.exhausted)
-          this.error = (error as Error).message;
+        if (options?.closed || options?.exhausted) this.fail(error);
       },
       onResume: () => void this.refresh(),
     });
@@ -180,6 +189,27 @@ export class CaffoldBotNavigator extends CaffoldElement {
     return this.workspaces;
   }
 
+  // The Bots as the conversation switcher lists them.
+  switcherList(): SwitcherList {
+    let state: SwitcherList["state"] = this.error ? "failed" : "loading";
+    if (this.workspaces) {
+      state = "loaded";
+    }
+    return {
+      state,
+      conversations: (this.workspaces ?? []).flatMap(({ name, bots }) =>
+        bots.map((bot) => ({
+          id: bot.botId,
+          title: bot.title || message(copy.newBot),
+          place: name,
+          pinned: false,
+          recovery: false,
+          thread: bot,
+        })),
+      ),
+    };
+  }
+
   set route(route: ParsedRoute | null) {
     if (this.current === route) return;
     if (route?.botId !== this.current?.botId) {
@@ -202,7 +232,12 @@ export class CaffoldBotNavigator extends CaffoldElement {
   }
 
   actionHintScope(pull: ActionHintPull) {
-    return this.hints.scope(pull);
+    return mergeActionHintScopes(
+      this.hints.scope(pull),
+      this.reorderMode === "none"
+        ? this.switcher.value?.actionHintScope(pull)
+        : null,
+    );
   }
 
   keyboardNavigationContexts() {
@@ -229,7 +264,7 @@ export class CaffoldBotNavigator extends CaffoldElement {
       if (read !== this.read) return;
       this.accept(bots);
     } catch (error) {
-      if (read === this.read) this.error = (error as Error).message;
+      if (read === this.read) this.fail(error);
     }
   }
 
@@ -259,6 +294,9 @@ export class CaffoldBotNavigator extends CaffoldElement {
         <caffold-server-mark></caffold-server-mark>
         <h2>${message(copy.bots)}</h2>
         <span class="actions">
+          <caffold-conversation-switcher-button
+            ${drawn(this.switcher)}
+          ></caffold-conversation-switcher-button>
           <button
             ${drawn(this.actionsToggle)}
             ${this.hints.button({
@@ -596,6 +634,11 @@ export class CaffoldBotNavigator extends CaffoldElement {
     this.dispatchEvent(
       new CustomEvent("caffold:bot-list-change", { detail: rows }),
     );
+  }
+
+  private fail(error: unknown) {
+    this.error = (error as Error).message;
+    this.dispatchEvent(new Event("caffold:bot-list-error"));
   }
 
   private open(route: ParsedRoute) {

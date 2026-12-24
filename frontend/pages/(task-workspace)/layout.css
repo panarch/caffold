@@ -458,7 +458,7 @@
     );
   }
 
-  /* Back keeps the title row's start and Switch task takes its end. */
+  /* Back keeps the title row's start and Switch conversation takes its end. */
   :host([data-workspace-route-control-visible]) {
     --task-header-leading-space: calc(
       var(--interface-compact-hit-size) +
@@ -510,8 +510,4 @@
   .task-workspace-master-pane
   > caffold-notes-navigator[hidden] {
   display: none;
-}
-
-:host([data-workspace-mode="bots"][data-workspace-route-control-visible]) {
-  --task-header-trailing-space: 0rem;
 }

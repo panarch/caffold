@@ -57,8 +57,9 @@ h2 {
 }
 
 @media (max-width: 520px) {
-  /* Back and the title share the first row. The view switch and Bot
-     details stand at opposite ends of the second, as in Task detail. */
+  /* The title stands between Back and Switch conversation in the first row.
+     The view switch and Bot details stand at opposite ends of the second, as
+     in Task detail. */
   header {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: minmax(var(--interface-compact-visual-size), auto);
@@ -70,10 +71,7 @@ h2 {
   h2 {
     grid-row: 1;
     grid-column: 1 / -1;
-    margin-inline-end: calc(
-      var(--task-workspace-edge-line) -
-      var(--task-workspace-edge-padding)
-    );
+    margin-inline-end: var(--task-header-trailing-space, 0rem);
   }
 
   caffold-segmented-control {

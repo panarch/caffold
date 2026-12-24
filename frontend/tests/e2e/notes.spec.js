@@ -2193,7 +2193,7 @@ test("Notes action paint gaps and hit targets match the compact toolbar across I
 
     await page.setViewportSize({ width: 933, height: 440 });
     await navigation.getByRole("button", { name: "Tasks", exact: true }).click();
-    await expect(page.locator(".task-list-switcher")).toBeVisible();
+    await expect(page.locator("caffold-task-navigator .switcher-button")).toBeVisible();
     const toolbar = await actionGeometry(".task-list-primary-actions");
     expect(toolbar.paintGap).toBeGreaterThanOrEqual(expectedGap - 0.05);
 
