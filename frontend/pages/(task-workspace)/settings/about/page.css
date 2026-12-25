@@ -52,8 +52,6 @@
   height: 3.5rem;
 }
 
-/* Both sections take the shape of their Settings → Codex peers: Updates
-   of its Updates panel, This window of its Agent section. */
 .settings-content-section > section {
   margin-top: var(--settings-section-gap);
 }
@@ -64,104 +62,11 @@
   line-height: var(--interface-line-height);
 }
 
-.settings-about-updates {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--interface-space-8);
-  padding: var(--interface-space-8);
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  background: var(--surface-subtle);
-}
-
-.settings-about-updates .settings-button {
+/* A label wider than the card, as on a narrow phone, wraps inside it. */
+.settings-button[slot="action"] {
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
-}
-
-.settings-about-updates > div {
-  display: grid;
-  flex: auto;
-  gap: var(--interface-space-2);
-  min-width: 0;
-}
-
-.settings-about-updates h3,
-.settings-about-updates p,
-.settings-about-updates dl {
-  margin: 0;
-}
-
-.settings-about-updates h3 {
-  font-size: var(--settings-field-label-size);
-  line-height: var(--interface-line-height);
-}
-
-.settings-about-updates p {
-  color: var(--muted);
-  font-size: var(--settings-text-size);
-  line-height: var(--interface-line-height);
-  white-space: pre-line;
-}
-
-.settings-about-updates dl {
-  display: grid;
-}
-
-.settings-about-updates dl > div {
-  display: grid;
-  grid-template-columns: minmax(8rem, 0.55fr) minmax(0, 1fr);
-  gap: var(--interface-space-7);
-  padding: var(--interface-space-4) 0;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.settings-about-updates dl > div[hidden] {
-  display: none;
-}
-
-.settings-about-updates dt,
-.settings-about-updates dd {
-  font-size: var(--settings-text-size);
-  line-height: var(--interface-line-height);
-}
-
-.settings-about-updates dt {
-  color: var(--muted);
-}
-
-.settings-about-updates dd {
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.settings-about-updates dd[data-state="positive"] {
-  color: var(--success);
-}
-
-.settings-about-updates dd[data-state="negative"] {
-  color: var(--danger);
-}
-
-.settings-about-updates dd > a {
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-}
-
-.settings-about-updates dd > a:focus-visible {
-  outline: none;
-  text-decoration-thickness: 2px;
-}
-
-@media (hover: hover) {
-  .settings-about-updates dd > a:hover {
-    outline: none;
-    text-decoration-thickness: 2px;
-  }
 }
 
 .settings-about-actions {
@@ -176,21 +81,6 @@
 [data-about-copy-status] {
   color: var(--muted);
   font-size: var(--settings-text-size);
-}
-
-@container settings-about (max-width: 34rem) {
-  .settings-about-updates {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .settings-about-updates button {
-    align-self: start;
-  }
-
-  .settings-about-updates dl > div {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 :host([hidden]),

@@ -44,6 +44,7 @@ import {
   formatUsedPercent,
   resetCreditExpiry,
 } from "../../codex-status.js";
+import "../components/action-card.js";
 import "../components/alert.js";
 import "../components/detail-list.js";
 import type { SettingsDetailRow } from "../components/detail-list.js";
@@ -332,27 +333,26 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
             ></caffold-settings-detail-list>
           </section>
           <section
-            class="settings-runtime-control"
-            aria-labelledby="settings-codex-runtime-title"
+            aria-label=${translate(copy.runtime)}
             data-restart-emphasis=${restartRequired ? "attention" : "neutral"}
           >
-            <div>
-              <h3 id="settings-codex-runtime-title">${translate(copy.runtime)}</h3>
+            <caffold-settings-action-card .heading=${translate(copy.runtime)}>
               <p data-runtime-summary>${runtimeSummary}</p>
-            </div>
-            <button
-              ${this.hints.button({
-                id: "restart-runtime",
-                label: restartLabel,
-                action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-              })}
-              type="button"
-              class="settings-button"
-              data-emphasis=${restartRequired ? "primary" : nothing}
-              data-action="open-codex-restart"
-              ?disabled=${restartDisabled}
-              @click=${this.openRestart}
-            >${inlineIcon("RotateCw", "", "settings-button-icon")}${restartLabel}</button>
+              <button
+                ${this.hints.button({
+                  id: "restart-runtime",
+                  label: restartLabel,
+                  action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+                })}
+                slot="action"
+                type="button"
+                class="settings-button"
+                data-emphasis=${restartRequired ? "primary" : nothing}
+                data-action="open-codex-restart"
+                ?disabled=${restartDisabled}
+                @click=${this.openRestart}
+              >${inlineIcon("RotateCw", "", "settings-button-icon")}${restartLabel}</button>
+            </caffold-settings-action-card>
           </section>
           ${
             this.restartState === "failed"
@@ -655,24 +655,36 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
           ? translate(copy.updating)
           : translate(copy.updateCodex);
 
-    const summary = updatesText(this.updatesSummary(), checking);
-    const latest = updatesText(
-      report
-        ? (report.latestVersion ?? translate(copy.unavailable))
-        : unavailable
-          ? translate(copy.unavailable)
-          : translate(copy.checking2),
-      checking,
-    );
-    const automatic = updatesText(
-      report
-        ? (AUTOMATIC_UPDATES_LABEL[report.automaticUpdates ?? ""] ??
-            translate(copy.unknown))
-        : unavailable
-          ? translate(copy.unknown)
-          : translate(copy.checking2),
-      checking,
-    );
+    const summary = checking
+      ? html`<caffold-loading-text>${this.updatesSummary()}</caffold-loading-text>`
+      : this.updatesSummary();
+
+    let latestVersion = translate(copy.checking2);
+    let automaticUpdates = translate(copy.checking2);
+    if (report) {
+      latestVersion = report.latestVersion ?? translate(copy.unavailable);
+      automaticUpdates =
+        AUTOMATIC_UPDATES_LABEL[report.automaticUpdates ?? ""] ??
+        translate(copy.unknown);
+    } else if (unavailable) {
+      latestVersion = translate(copy.unavailable);
+      automaticUpdates = translate(copy.unknown);
+    }
+    const kind = checking ? "loading" : undefined;
+    const rows: SettingsDetailRow[] = [
+      {
+        key: "latest-version",
+        label: translate(copy.latestVersion),
+        value: latestVersion,
+        kind,
+      },
+      {
+        key: "automatic-updates",
+        label: translate(copy.automaticUpdates),
+        value: automaticUpdates,
+        kind,
+      },
+    ];
 
     const updateDisabled =
       runtimeBusy ||
@@ -681,36 +693,26 @@ export class CaffoldSettingsCodexPage extends CaffoldElement {
       !["available", "unknown"].includes(availability ?? "");
 
     return html`
-      <section
-        class="settings-codex-updates"
-        aria-labelledby="settings-codex-updates-title"
-      >
-        <div>
-          <h3 id="settings-codex-updates-title">${translate(copy.updates)}</h3>
+      <section aria-label=${translate(copy.updates)}>
+        <caffold-settings-action-card
+          .heading=${translate(copy.updates)}
+          .rows=${rows}
+        >
           <p data-updates-summary>${summary}</p>
-          <dl>
-            <div>
-              <dt>${translate(copy.latestVersion)}</dt>
-              <dd data-updates-latest>${latest}</dd>
-            </div>
-            <div>
-              <dt>${translate(copy.automaticUpdates)}</dt>
-              <dd data-updates-automatic>${automatic}</dd>
-            </div>
-          </dl>
-        </div>
-        <button
-          ${this.hints.button({
-            id: "update-runtime",
-            label,
-            action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-          })}
-          type="button"
-          class="settings-button"
-          data-action="open-codex-update"
-          ?disabled=${updateDisabled}
-          @click=${this.openUpdate}
-        >${inlineIcon("CircleArrowUp", "", "settings-button-icon")}${label}</button>
+          <button
+            ${this.hints.button({
+              id: "update-runtime",
+              label,
+              action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+            })}
+            slot="action"
+            type="button"
+            class="settings-button"
+            data-action="open-codex-update"
+            ?disabled=${updateDisabled}
+            @click=${this.openUpdate}
+          >${inlineIcon("CircleArrowUp", "", "settings-button-icon")}${label}</button>
+        </caffold-settings-action-card>
       </section>
     `;
   }
@@ -922,13 +924,6 @@ function settled(before: string, after: string) {
     ["restarting", "updating", "refreshing"].includes(before) &&
     ["succeeded", "failed"].includes(after)
   );
-}
-
-// Text still being checked is the shared loading phrase.
-function updatesText(text: string, checking: boolean) {
-  return checking
-    ? html`<caffold-loading-text>${text}</caffold-loading-text>`
-    : text;
 }
 
 function codexConnection(status: CodexStatus | null | undefined) {

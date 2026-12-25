@@ -21,6 +21,15 @@ dl > div {
   padding: var(--interface-space-6) 0;
 }
 
+:host([boxed]) dl {
+  border-top: 1px solid var(--border-subtle);
+}
+
+:host([boxed]) dl > div:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
 dt {
   color: var(--muted);
   font-size: var(--settings-detail-label-size);
@@ -49,6 +58,24 @@ dd[data-state="attention"] {
 
 dd[data-state="negative"] {
   color: var(--danger);
+}
+
+a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+a:focus-visible {
+  outline: none;
+  text-decoration-thickness: 2px;
+}
+
+@media (hover: hover) {
+  a:hover {
+    outline: none;
+    text-decoration-thickness: 2px;
+  }
 }
 
 /*

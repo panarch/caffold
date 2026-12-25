@@ -3382,9 +3382,17 @@ after the Action Hint coordinator hands off focus or click ownership.
 
 `caffold-settings-detail-list` renders the label and value rows that Codex,
 Claude, Grok, Voice Input, and About report. It owns row identity, the
-placeholder a row shows before its value is known, and the width at which a
-label and its value stack. Each page publishes a row snapshot and owns its
-wording.
+placeholder or loading phrase a row shows before its value is known, a linked
+value and its Action Hint, and the width at which a label and its value stack.
+Each page publishes a row snapshot and owns its wording.
+
+`caffold-settings-action-card` renders a heading and description beside the one
+action they explain, above such a list when it is given rows: Updates on About,
+Codex, and Claude, and Runtime on every agent page that can restart its runtime.
+It owns the box, where the action stands, and the width at which the action
+moves under the description. The page or runtime component that uses it writes
+the description, publishes the rows, and keeps the button with its state, Action
+Hint, and request.
 
 Every text action on a Settings page is the shared bordered button with an icon
 before its label, and every icon-only one the shared icon button; a page places

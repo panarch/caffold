@@ -596,6 +596,8 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/settings/components/navigator.js",
   "/assets/pages/(task-workspace)/settings/components/navigator/components/item.css.js",
   "/assets/pages/(task-workspace)/settings/components/navigator/components/item.js",
+  "/assets/pages/(task-workspace)/settings/components/action-card.css.js",
+  "/assets/pages/(task-workspace)/settings/components/action-card.js",
   "/assets/pages/(task-workspace)/settings/components/alert.css.js",
   "/assets/pages/(task-workspace)/settings/components/alert.js",
   "/assets/pages/(task-workspace)/settings/components/note.css.js",

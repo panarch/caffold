@@ -808,7 +808,7 @@ test("manually restarts a ready Codex runtime", { tag: "@all-viewports" }, async
 
   await page.goto("/settings/codex");
   const settings = page.locator("caffold-settings-codex-page");
-  const runtime = settings.locator(".settings-runtime-control");
+  const runtime = settings.getByRole("region", { name: "Runtime" });
   const summary = runtime.locator("[data-runtime-summary]");
   const managedVersion = settings.locator('[data-key="managed-version"] dd');
   const runtimeVersion = settings.locator('[data-key="runtime-version"] dd');
@@ -936,7 +936,7 @@ test("shows Codex versions and explicitly restarts an outdated runtime", { tag: 
   await expect(settings).toContainText("CLI version");
   await expect(settings).toContainText("0.146.1");
   await expect(settings).toContainText("Restart required");
-  await expect(settings.locator(".settings-runtime-control"))
+  await expect(settings.getByRole("region", { name: "Runtime" }))
     .toHaveAttribute("data-restart-emphasis", "attention");
   expect(statusRequests).toBe(1);
 
@@ -1034,7 +1034,7 @@ test("keeps Codex Settings actionable when runtime restart fails", { tag: "@serv
 
   await page.goto("/settings/codex");
   const settings = page.locator("caffold-settings-codex-page");
-  await expect(settings.locator(".settings-runtime-control"))
+  await expect(settings.getByRole("region", { name: "Runtime" }))
     .toHaveAttribute("data-restart-emphasis", "neutral");
   await settings.getByRole("button", { name: "Restart runtime" }).click();
   await formDialog(page, { name: "Restart Codex runtime?" })
@@ -1121,16 +1121,16 @@ test("shows the newest Codex and updates it through its own confirmation", { tag
 
   await page.goto("/settings/codex");
   const settings = page.locator("caffold-settings-codex-page");
-  const updates = settings.locator(".settings-codex-updates");
+  const updates = settings.getByRole("region", { name: "Updates" });
   const summary = updates.locator("[data-updates-summary]");
   const update = updates.getByRole("button", { name: "Update Codex", exact: true });
-  const restart = settings.locator(".settings-runtime-control")
+  const restart = settings.getByRole("region", { name: "Runtime" })
     .getByRole("button", { name: "Restart runtime", exact: true });
   await expect(summary).toHaveText(
     "App-server 0.156.0 is available. The runtime is on 0.155.1.",
   );
-  await expect(updates.locator("[data-updates-latest]")).toHaveText("0.156.0");
-  await expect(updates.locator("[data-updates-automatic]")).toHaveText("Off");
+  await expect(updates.locator('[data-key="latest-version"] dd')).toHaveText("0.156.0");
+  await expect(updates.locator('[data-key="automatic-updates"] dd')).toHaveText("Off");
   await expect(update).toBeEnabled();
   await updates.scrollIntoViewIfNeeded();
   await captureReviewScreenshot(page, testInfo, "settings-codex-update-available");
@@ -1197,10 +1197,10 @@ test("keeps Update off for a current Codex and on when the newest release is unk
 
   await page.goto("/settings/codex");
   const settings = page.locator("caffold-settings-codex-page");
-  const updates = settings.locator(".settings-codex-updates");
+  const updates = settings.getByRole("region", { name: "Updates" });
   const update = updates.getByRole("button", { name: "Update Codex", exact: true });
   await expect(updates.locator("[data-updates-summary]")).toHaveText("App-server is up to date.");
-  await expect(updates.locator("[data-updates-latest]")).toHaveText("0.155.1");
+  await expect(updates.locator('[data-key="latest-version"] dd')).toHaveText("0.155.1");
   await expect(update).toBeDisabled();
 
   channelAnswers = false;
@@ -1208,7 +1208,7 @@ test("keeps Update off for a current Codex and on when the newest release is unk
   await expect(updates.locator("[data-updates-summary]")).toHaveText(
     "Caffold could not check for a Codex update.\nThe Codex release channel answered HTTP 503 Service Unavailable.",
   );
-  await expect(updates.locator("[data-updates-latest]")).toHaveText("Unavailable");
+  await expect(updates.locator('[data-key="latest-version"] dd')).toHaveText("Unavailable");
   await expect(update).toBeEnabled();
 });
 
@@ -1305,66 +1305,6 @@ test("a Codex restart in flight holds the update back", { tag: "@server-changes"
   releaseRestart();
   await expect(settings).toContainText("Codex runtime restarted.");
   await expect(update).toBeEnabled();
-});
-
-test("lays out Codex Updates with the same box and action as Runtime", { tag: "@all-viewports" }, async ({
-  page,
-}) => {
-  await serveCodexStatus(page, () => codexStatusOn("0.155.1"));
-  await serveCodexUpdates(page, () => mockCodexUpdates({
-    installedVersion: "0.155.1",
-    runningVersion: "0.155.1",
-    latestVersion: "0.156.0",
-    update: "available",
-  }));
-
-  await page.goto("/settings/codex");
-  const settings = page.locator("caffold-settings-codex-page");
-  const runtime = settings.locator(".settings-runtime-control");
-  const updates = settings.locator(".settings-codex-updates");
-  const restart = runtime.getByRole("button", { name: "Restart runtime", exact: true });
-  const update = updates.getByRole("button", { name: "Update Codex", exact: true });
-  await expect(update).toBeEnabled();
-
-  const [runtimeBox, updatesBox, restartBox, updateBox] = await Promise.all([
-    runtime.boundingBox(),
-    updates.boundingBox(),
-    restart.boundingBox(),
-    update.boundingBox(),
-  ]);
-  expect(updatesBox.x).toBeCloseTo(runtimeBox.x, 0);
-  expect(updatesBox.width).toBeCloseTo(runtimeBox.width, 0);
-  expect(updateBox.height).toBeCloseTo(restartBox.height, 0);
-  // Wide boxes end their action at the right; narrow ones stack it under the text.
-  const stacked = await runtime.evaluate(
-    (element) => getComputedStyle(element).flexDirection === "column",
-  );
-  if (stacked) {
-    expect(updateBox.x - updatesBox.x).toBeCloseTo(restartBox.x - runtimeBox.x, 0);
-  } else {
-    expect(updatesBox.x + updatesBox.width - (updateBox.x + updateBox.width))
-      .toBeCloseTo(runtimeBox.x + runtimeBox.width - (restartBox.x + restartBox.width), 0);
-  }
-
-  const box = (element) => {
-    const style = getComputedStyle(element);
-    return {
-      padding: style.padding,
-      borderRadius: style.borderRadius,
-      borderColor: style.borderTopColor,
-      background: style.backgroundColor,
-      direction: style.flexDirection,
-    };
-  };
-  expect(await updates.evaluate(box)).toEqual(await runtime.evaluate(box));
-  const title = (element) => {
-    const style = getComputedStyle(element.querySelector("h3"));
-    return { size: style.fontSize, lineHeight: style.lineHeight };
-  };
-  expect(await updates.evaluate(title)).toEqual(await runtime.evaluate(title));
-  const overflow = await settings.locator(".settings-content-scroll")
-    .evaluate((element) => element.scrollWidth - element.clientWidth);
-  expect(overflow).toBe(0);
 });
 
 test("shows what the Claude installation is on its Settings page", { tag: "@server-steady" }, async ({
@@ -2296,7 +2236,7 @@ test("rewrites only the Claude row whose value changed", { tag: "@server-changes
     });
     // The runner's rows are drawn in its detail list's own shadow root.
     window.claudeRunnerObserver.observe(
-      element.shadowRoot.querySelector("caffold-settings-runtime").shadowRoot.querySelector("caffold-settings-detail-list").shadowRoot,
+      element.shadowRoot.querySelector("caffold-settings-runtime").shadowRoot.querySelector("caffold-settings-action-card").shadowRoot.querySelector("caffold-settings-detail-list").shadowRoot,
       { subtree: true, childList: true, attributes: true, characterData: true },
     );
   });
@@ -2518,15 +2458,15 @@ test("shows the newest Claude Code and updates it through its own confirmation",
 
   await page.goto("/settings/claude");
   const settings = page.locator("caffold-settings-claude-page");
-  const updates = settings.locator(".settings-claude-updates");
+  const updates = settings.getByRole("region", { name: "Updates" });
   const summary = updates.locator("[data-updates-summary]");
   const update = updates.getByRole("button", { name: "Update Claude Code", exact: true });
   const restart = settings.getByRole("button", { name: "Restart runtime", exact: true });
   await expect(summary).toHaveText(
     "Claude Code 2.1.353 is available. Claude Code 2.1.352 is installed.",
   );
-  await expect(updates.locator("[data-updates-latest]")).toHaveText("2.1.353");
-  await expect(updates.locator("[data-updates-channel]")).toHaveText("latest");
+  await expect(updates.locator('[data-key="latest-version"] dd')).toHaveText("2.1.353");
+  await expect(updates.locator('[data-key="channel"] dd')).toHaveText("latest");
   await expect(update).toBeEnabled();
   await updates.scrollIntoViewIfNeeded();
   await captureReviewScreenshot(page, testInfo, "settings-claude-update-available");
@@ -2600,7 +2540,7 @@ test("keeps Update off for a current Claude Code and for an installation Caffold
 
   await page.goto("/settings/claude");
   const settings = page.locator("caffold-settings-claude-page");
-  const updates = settings.locator(".settings-claude-updates");
+  const updates = settings.getByRole("region", { name: "Updates" });
   const summary = updates.locator("[data-updates-summary]");
   const update = updates.getByRole("button", { name: "Update Claude Code", exact: true });
   const refresh = settings.getByRole("button", { name: "Refresh", exact: true });
@@ -2623,7 +2563,7 @@ test("keeps Update off for a current Claude Code and for an installation Caffold
   await expect(summary).toHaveText(
     "Caffold could not check for a Claude Code update. The Claude Code release channel answered HTTP 503 Service Unavailable.",
   );
-  await expect(updates.locator("[data-updates-latest]")).toHaveText("Unavailable");
+  await expect(updates.locator('[data-key="latest-version"] dd')).toHaveText("Unavailable");
   await expect(update).toBeEnabled();
   expect(reads).toBe(4);
 });
@@ -2714,77 +2654,6 @@ test("a Claude restart in flight holds the update back, and an update the restar
   await expect(settings.locator("[data-update-message]"))
     .toHaveText("Claude Code is up to date (2.1.352)");
   await expect(restart).toBeEnabled();
-});
-
-test("lays out Claude Updates with the same box and action as Runtime", { tag: "@all-viewports" }, async ({
-  page,
-}) => {
-  await serveClaudeUpdates(page, () => CLAUDE_UPDATE_AVAILABLE);
-
-  await page.goto("/settings/claude");
-  const settings = page.locator("caffold-settings-claude-page");
-  const runtime = settings.locator(".settings-runtime-control");
-  const updates = settings.locator(".settings-claude-updates");
-  const restart = runtime.getByRole("button", { name: "Restart runtime", exact: true });
-  const update = updates.getByRole("button", { name: "Update Claude Code", exact: true });
-  await expect(update).toBeEnabled();
-  await expect(updates.locator("[data-updates-latest]")).toHaveText("2.1.353");
-
-  const order = await settings.evaluate((page) => {
-    const titles = [...page.shadowRoot.querySelectorAll("h3")].map((title) => title.id);
-    return titles.filter((id) => /agent|updates/.test(id));
-  });
-  expect(order).toEqual(["settings-claude-agent-title", "settings-claude-updates-title"]);
-  const runtimeBelow = await updates.evaluate((element) => {
-    const runtime = element.getRootNode().querySelector("caffold-settings-runtime");
-    return Boolean(element.compareDocumentPosition(runtime) & Node.DOCUMENT_POSITION_FOLLOWING);
-  });
-  expect(runtimeBelow).toBe(true);
-
-  const [runtimeBox, updatesBox, restartBox, updateBox] = await Promise.all([
-    runtime.boundingBox(),
-    updates.boundingBox(),
-    restart.boundingBox(),
-    update.boundingBox(),
-  ]);
-  expect(updatesBox.x).toBeCloseTo(runtimeBox.x, 0);
-  expect(updatesBox.width).toBeCloseTo(runtimeBox.width, 0);
-  expect(updateBox.height).toBeCloseTo(restartBox.height, 0);
-  // Wide boxes end their action at the right; narrow ones wrap it under the text.
-  const wrapped = (element) => {
-    const [text, action] = element.children;
-    return action.getBoundingClientRect().top >= text.getBoundingClientRect().bottom;
-  };
-  const restartWrapped = await runtime.evaluate(wrapped);
-  expect(await updates.evaluate(wrapped)).toBe(restartWrapped);
-  if (restartWrapped) {
-    expect(updateBox.x - updatesBox.x).toBeCloseTo(restartBox.x - runtimeBox.x, 0);
-  } else {
-    expect(updatesBox.x + updatesBox.width - (updateBox.x + updateBox.width))
-      .toBeCloseTo(runtimeBox.x + runtimeBox.width - (restartBox.x + restartBox.width), 0);
-  }
-
-  const box = (element) => {
-    const style = getComputedStyle(element);
-    return {
-      padding: style.padding,
-      borderRadius: style.borderRadius,
-      borderColor: style.borderTopColor,
-      background: style.backgroundColor,
-      direction: style.flexDirection,
-      wrap: style.flexWrap,
-      gap: style.gap,
-    };
-  };
-  expect(await updates.evaluate(box)).toEqual(await runtime.evaluate(box));
-  const title = (element) => {
-    const style = getComputedStyle(element.querySelector("h3"));
-    return { size: style.fontSize, lineHeight: style.lineHeight };
-  };
-  expect(await updates.evaluate(title)).toEqual(await runtime.evaluate(title));
-  const overflow = await settings.locator(".settings-content-scroll")
-    .evaluate((element) => element.scrollWidth - element.clientWidth);
-  expect(overflow).toBe(0);
 });
 
 test("shows the Grok brand mark and tints it with the theme", { tag: "@server-steady" }, async ({
@@ -3179,7 +3048,7 @@ test("puts Usage first on the Codex, Claude, and Grok Settings pages", { tag: "@
   for (const [name, headings] of pages) {
     await page.goto(`/settings/${name}`);
     const settings = page.locator(`caffold-settings-${name}-page`);
-    await expect(settings.getByRole("heading", { level: 3 })).toHaveText(headings);
+    await expect.poll(() => headingsDownThePage(settings)).toEqual(headings);
     await expect(settings.locator("dl[aria-busy]")).toHaveCount(0);
     await expect(
       settings.getByRole("heading", { level: 3, name: "Usage", exact: true }),
@@ -3295,7 +3164,7 @@ test("puts the Codex repair section above Usage while Codex needs action", { tag
 
   await page.goto("/settings/codex");
   const settings = page.locator("caffold-settings-codex-page");
-  await expect(settings.getByRole("heading", { level: 3 })).toHaveText([
+  await expect.poll(() => headingsDownThePage(settings)).toEqual([
     "Sign-in required",
     "Usage",
     "Agent",
@@ -3464,7 +3333,7 @@ test("reflows Settings from the detail pane width at maximum Interface scale", {
   await page.goto("/settings/about");
   const about = page.locator("caffold-settings-about-page");
   const aboutMetrics = await settingsSurfaceMetrics(about, {
-    row: about.locator("caffold-settings-detail-list").first().locator("dl > div").first(),
+    row: about.getByRole("region", { name: "This window" }).locator("dl > div").first(),
     leading: "dt",
     trailing: "dd",
     pageAction: '[data-action="copy-diagnostics"]',
@@ -4582,6 +4451,20 @@ async function pageActionShape(action) {
       ],
     };
   });
+}
+
+/** Section headings as a person meets them. A locator lists the ones inside
+    cards after the page's own. */
+function headingsDownThePage(settings) {
+  return settings.getByRole("heading", { level: 3 }).evaluateAll((headings) =>
+    headings
+      .map((heading) => ({
+        text: heading.textContent,
+        top: heading.getBoundingClientRect().top,
+      }))
+      .sort((one, other) => one.top - other.top)
+      .map(({ text }) => text),
+  );
 }
 
 /** The section right under the page header, and where each headed list sits. */

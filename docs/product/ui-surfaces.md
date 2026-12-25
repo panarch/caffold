@@ -1233,10 +1233,11 @@ Settings includes:
 - Muse Code with the signed-in account, usage windows when available,
   separate CLI and daemon versions, workspace trust diagnostics and the
   model catalog. **Refresh** queries the same shared daemon.
-- About Caffold in two sections. **Updates** has the shape of Codex Settings'
-  Updates panel: the version the server runs, the newest release linked to its
-  page, the last update's outcome, and one button as wide as its label. While
-  this window has a new build ready to load, the primary action offers
+- About Caffold in two sections. **Updates**, the same card as Updates and
+  Runtime on the agent pages, shows the version the server runs, the newest
+  release linked to its page, and the last update's outcome. Its one button, as
+  wide as its label, stands beside the description, or under it where the page is
+  narrow. While this window has a new build ready to load, the primary action offers
   **Reload to update** and shows the same progress as the update dialog.
   Otherwise the button reads **Update Caffold** when the server
   offers an update Task, and stays disabled while an update runs. Otherwise it

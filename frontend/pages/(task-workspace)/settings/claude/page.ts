@@ -26,6 +26,7 @@ import { copy } from "./page.locale.js";
 import "#components/loading-text.js";
 import "./components/update-dialog.js";
 import type { CaffoldSettingsClaudeUpdateDialog } from "./components/update-dialog.js";
+import "../components/action-card.js";
 import "../components/alert.js";
 import "../components/detail-list.js";
 import type { SettingsDetailRow } from "../components/detail-list.js";
@@ -251,6 +252,10 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
     const updates = this.updates;
     const updatesUnavailable = this.updatesState === "unavailable";
     const checking = !updates && !updatesUnavailable;
+    const updatesSummary = checking
+      ? html`<caffold-loading-text>${this.updatesSummary()}</caffold-loading-text>`
+      : this.updatesSummary();
+
     let latestVersion = translate(copy.checking);
     let channel = translate(copy.checking);
     if (updates) {
@@ -260,6 +265,16 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
       latestVersion = translate(copy.unavailable);
       channel = translate(copy.unknown);
     }
+    const kind = checking ? "loading" : undefined;
+    const updateRows: SettingsDetailRow[] = [
+      {
+        key: "latest-version",
+        label: translate(copy.latestVersion),
+        value: latestVersion,
+        kind,
+      },
+      { key: "channel", label: translate(copy.channel), value: channel, kind },
+    ];
 
     const updateLabel = updating
       ? translate(copy.updating)
@@ -406,36 +421,26 @@ export class CaffoldSettingsClaudePage extends CaffoldElement {
               .rows=${unanswered ?? this.agentRows()}
             ></caffold-settings-detail-list>
           </section>
-          <section
-            class="settings-claude-updates"
-            aria-labelledby="settings-claude-updates-title"
-          >
-            <div>
-              <h3 id="settings-claude-updates-title">${translate(copy.updates)}</h3>
-              <p data-updates-summary>${updatesText(this.updatesSummary(), checking)}</p>
-              <dl>
-                <div>
-                  <dt>${translate(copy.latestVersion)}</dt>
-                  <dd data-updates-latest>${updatesText(latestVersion, checking)}</dd>
-                </div>
-                <div>
-                  <dt>${translate(copy.channel)}</dt>
-                  <dd data-updates-channel>${updatesText(channel, checking)}</dd>
-                </div>
-              </dl>
-            </div>
-            <button
-              ${this.hints.button({
-                id: "update-runtime",
-                label: updateLabel,
-                action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-              })}
-              type="button"
-              class="settings-button"
-              data-action="open-claude-update"
-              ?disabled=${updateDisabled}
-              @click=${() => this.updateDialog.value?.open()}
-            >${inlineIcon("CircleArrowUp", "", "settings-button-icon")}${updateLabel}</button>
+          <section aria-label=${translate(copy.updates)}>
+            <caffold-settings-action-card
+              .heading=${translate(copy.updates)}
+              .rows=${updateRows}
+            >
+              <p data-updates-summary>${updatesSummary}</p>
+              <button
+                ${this.hints.button({
+                  id: "update-runtime",
+                  label: updateLabel,
+                  action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+                })}
+                slot="action"
+                type="button"
+                class="settings-button"
+                data-action="open-claude-update"
+                ?disabled=${updateDisabled}
+                @click=${() => this.updateDialog.value?.open()}
+              >${inlineIcon("CircleArrowUp", "", "settings-button-icon")}${updateLabel}</button>
+            </caffold-settings-action-card>
           </section>
           ${
             this.updateState === "failed"
@@ -784,13 +789,6 @@ function usageWindowKey(window: UsageWindow | null | undefined, index: number) {
   return window?.model
     ? `model:${window.model}`
     : `kind:${window?.kind ?? index}`;
-}
-
-// Text still being checked is the shared loading phrase.
-function updatesText(text: string, checking: boolean) {
-  return checking
-    ? html`<caffold-loading-text>${text}</caffold-loading-text>`
-    : text;
 }
 
 function unavailableValue(problem: string) {

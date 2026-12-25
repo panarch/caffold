@@ -96,8 +96,7 @@
 
 .settings-codex-repair h3,
 .settings-codex-repair p,
-.settings-codex-diagnostic dl,
-.settings-codex-updates dl {
+.settings-codex-diagnostic dl {
   margin: 0;
 }
 
@@ -150,13 +149,11 @@
   color: var(--text);
 }
 
-.settings-codex-diagnostic dl,
-.settings-codex-updates dl {
+.settings-codex-diagnostic dl {
   display: grid;
 }
 
-.settings-codex-diagnostic dl > div,
-.settings-codex-updates dl > div {
+.settings-codex-diagnostic dl > div {
   display: grid;
   grid-template-columns: minmax(8rem, 0.55fr) minmax(0, 1fr);
   gap: var(--interface-space-7);
@@ -165,69 +162,24 @@
 }
 
 .settings-codex-diagnostic dt,
-.settings-codex-diagnostic dd,
-.settings-codex-updates dt,
-.settings-codex-updates dd {
+.settings-codex-diagnostic dd {
   font-size: var(--settings-text-size);
   line-height: var(--interface-line-height);
 }
 
-.settings-codex-diagnostic dt,
-.settings-codex-updates dt {
+.settings-codex-diagnostic dt {
   color: var(--muted);
 }
 
-.settings-codex-diagnostic dd,
-.settings-codex-updates dd {
+.settings-codex-diagnostic dd {
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
 }
 
-.settings-runtime-control,
-.settings-codex-updates {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--interface-space-8);
-  padding: var(--interface-space-8);
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  background: var(--surface-subtle);
-}
-
-.settings-runtime-control > div,
-.settings-codex-updates > div {
-  display: grid;
-  flex: auto;
-  gap: var(--interface-space-2);
-  min-width: 0;
-}
-
-.settings-runtime-control h3,
-.settings-runtime-control p,
-.settings-codex-updates h3,
-.settings-codex-updates p,
-.settings-runtime-message {
-  margin: 0;
-}
-
-.settings-runtime-control h3,
-.settings-codex-updates h3 {
-  font-size: var(--settings-field-label-size);
-  line-height: var(--interface-line-height);
-}
-
-.settings-runtime-control p,
-.settings-codex-updates p {
-  color: var(--muted);
-  font-size: var(--settings-text-size);
-  line-height: var(--interface-line-height);
-  white-space: pre-line;
-}
-
 /* A request that failed shows as caffold-settings-alert in the same place. */
 .settings-runtime-message {
+  margin: 0;
   margin-top: var(--interface-space-5);
 }
 
@@ -317,20 +269,8 @@ p.settings-runtime-message {
     align-self: start;
   }
 
-  .settings-runtime-control,
-  .settings-codex-updates {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .settings-runtime-control button,
-  .settings-codex-updates button {
-    align-self: start;
-  }
-
   .settings-codex-command,
-  .settings-codex-diagnostic dl > div,
-  .settings-codex-updates dl > div {
+  .settings-codex-diagnostic dl > div {
     grid-template-columns: minmax(0, 1fr);
   }
 

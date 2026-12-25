@@ -77,7 +77,7 @@ test("tells each update state in one sentence", () => {
       summary: "Checking for updates…",
       checking: true,
       version: "0.18.2",
-      latest: { text: "Checking…", url: null },
+      latest: null,
       lastUpdate: null,
       action: "check-for-updates",
       actionEnabled: false,

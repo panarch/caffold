@@ -63,7 +63,11 @@ async function answerUpdates(page, status) {
 }
 
 function updatesSection(page) {
-  return page.locator("caffold-settings-about-page .settings-about-updates");
+  return page.locator("caffold-settings-about-page caffold-settings-action-card");
+}
+
+function updatesValue(page, key) {
+  return updatesSection(page).locator(`[data-key="${key}"] dd`);
 }
 
 test("About tells whether a newer Caffold exists and how the last update ended", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
@@ -79,8 +83,8 @@ test("About tells whether a newer Caffold exists and how the last update ended",
   await expect(updates.locator("[data-updates-summary]")).toHaveText(
     "Caffold 0.18.3 is available. The menu-bar app can also update it.",
   );
-  await expect(updates.locator("[data-updates-version]")).toHaveText("0.18.2");
-  const latest = updates.locator("[data-updates-latest] a");
+  await expect(updatesValue(page, "version")).toHaveText("0.18.2");
+  const latest = updatesValue(page, "latest-release").locator("a");
   await expect(latest).toHaveText("0.18.3");
   await expect(latest).toHaveAttribute("href", RELEASE_URL);
 
@@ -97,7 +101,7 @@ test("About tells whether a newer Caffold exists and how the last update ended",
   expect(focused).not.toEqual(resting);
   expect(hovered).toEqual(await pointerHovers(page) ? focused : resting);
 
-  const last = updates.locator("[data-updates-last]");
+  const last = updatesValue(page, "last-update");
   await expect(last).toContainText(
     "Rolled back to 0.18.2 — 0.18.3 could not start · ",
   );
@@ -116,8 +120,9 @@ test("About tells whether a newer Caffold exists and how the last update ended",
 
   const about = page.locator("caffold-settings-about-page");
   await expect(about.getByRole("heading", { name: "This window" })).toBeVisible();
-  await expect(about.locator("caffold-settings-detail-list")).not.toContainText("Version");
-  await expect(about.locator("caffold-settings-detail-list")).toContainText("UI build");
+  const thisWindow = about.getByRole("region", { name: "This window" });
+  await expect(thisWindow).not.toContainText("Version");
+  await expect(thisWindow).toContainText("UI build");
 
   await captureReviewScreenshot(page, testInfo, "about-updates-light");
   await page.emulateMedia({ colorScheme: "dark" });
@@ -178,7 +183,26 @@ test("About says each update state and offers the action that fits it", { tag: "
       await expect(button).toBeDisabled();
     }
   }
-  await expect(updates.locator("[data-updates-last-row]")).toBeHidden();
+  await expect(updatesValue(page, "last-update")).toHaveCount(0);
+});
+
+test("the latest version waits as a loading phrase until the first answer", { tag: "@server-changes" }, async ({ page }) => {
+  const answered = Promise.withResolvers();
+  await page.route(/\/api\/caffold\/update(?:\?|$)/, async (route) => {
+    await answered.promise;
+    await route.fulfill({ json: AVAILABLE });
+  });
+  await page.goto("/settings/about");
+  const latest = updatesValue(page, "latest-release");
+  const list = updatesSection(page).locator("dl");
+
+  await expect(latest.locator("caffold-loading-text")).toHaveText("Checking…");
+  await expect(list).toHaveAttribute("aria-busy", "true");
+
+  answered.resolve();
+  await expect(latest.locator("a")).toHaveText("0.18.3");
+  await expect(latest.locator("caffold-loading-text")).toHaveCount(0);
+  await expect(list).not.toHaveAttribute("aria-busy");
 });
 
 test("an Action Hint opens the latest release, and only while About links to one", { tag: "@server-changes" }, async ({
@@ -191,7 +215,7 @@ test("an Action Hint opens the latest release, and only while About links to one
   const answer = await answerUpdates(page, AVAILABLE);
   await page.goto("/settings/about");
   const about = page.locator("caffold-settings-about-page");
-  const latest = updatesSection(page).locator("[data-updates-latest]");
+  const latest = updatesValue(page, "latest-release");
   await expect(latest.locator("a")).toHaveText("0.18.3");
 
   const dialog = await enterActionHints(page);
@@ -227,7 +251,7 @@ test("About offers its update action and the Settings list names the entry with 
 }) => {
   await answerUpdates(page, AVAILABLE);
   await page.goto("/settings/about");
-  await expect(updatesSection(page).locator("[data-updates-latest] a")).toHaveText("0.18.3");
+  await expect(updatesValue(page, "latest-release").locator("a")).toHaveText("0.18.3");
 
   await expect.poll(() => workspaceTargets(page, "settings:about:")).toEqual([
     ["latest-release", "Open the 0.18.3 release in a new tab"],
@@ -347,8 +371,8 @@ test("Check for Updates asks GitHub now and offers the update it finds", { tag: 
   await expect(summary).toHaveText("Checking for updates…");
   await expect(button).toHaveText("Check for Updates");
   await expect(button).toBeDisabled();
-  await expect(updates.locator("[data-updates-latest]")).toHaveText("0.18.2");
-  await expect(updates.locator("[data-updates-last]")).toContainText("Updated to 0.18.2");
+  await expect(updatesValue(page, "latest-release")).toHaveText("0.18.2");
+  await expect(updatesValue(page, "last-update")).toContainText("Updated to 0.18.2");
 
   githubAnswered.resolve();
   await expect(summary).toHaveText(
@@ -357,7 +381,7 @@ test("Check for Updates asks GitHub now and offers the update it finds", { tag: 
   await expect(button).toHaveText("Update Caffold");
   await expect(button).toBeEnabled();
   expect(await unclipped()).toBe(true);
-  await expect(updates.locator("[data-updates-latest]")).toHaveText("0.18.3");
+  await expect(updatesValue(page, "latest-release")).toHaveText("0.18.3");
   await expect(settings).toHaveAttribute("data-update-available", "");
   expect(checks).toBe(1);
 });
