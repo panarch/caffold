@@ -59,6 +59,7 @@
 }
 
 h3 {
+  display: grid;
   min-width: 5.5rem;
   margin: 0;
   font-size: var(--interface-heading-font-size);
@@ -68,20 +69,28 @@ h3 {
   white-space: nowrap;
 }
 
+h3 > * {
+  grid-area: 1 / 1;
+}
+
+/* A month without an answer has the loading text over its title. The title
+   shows until that text comes in, also when both are drawn at once. */
+h3[data-loading] {
+  --loading-text-delay: 180ms;
+
+  > span {
+    opacity: 0;
+    transition: opacity 150ms var(--loading-text-delay);
+
+    @starting-style {
+      opacity: 1;
+    }
+  }
+}
+
 .today {
   flex: none;
   margin-inline-start: var(--interface-space-2);
-}
-
-/* Only a read that takes a while shows. */
-.spinner {
-  flex: none;
-  margin-inline-start: var(--interface-space-2);
-  transition: opacity 0s 180ms;
-
-  @starting-style {
-    opacity: 0;
-  }
 }
 
 .legend {

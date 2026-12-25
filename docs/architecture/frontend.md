@@ -657,7 +657,10 @@ asks for the days of its grid as they start in the browser's time zone, and the
 server counts by them. The week starts on the day the display language expects.
 Changing month drops the previous answer, while reading the same month again
 keeps it on screen, including after a failure. Dates open once their month is
-known.
+known. While a month waits for its first answer, `caffold-loading-text` stands
+over its title in the same words, so nothing in the toolbar moves. Reading a
+month that is on screen shows no loading state. After a failure, the icon of
+Retry turns during a read.
 
 The grid is at most as wide as a conversation, 980px, in the middle of its page.
 Its weeks share the height that is left. The least height of a week fits a date,
