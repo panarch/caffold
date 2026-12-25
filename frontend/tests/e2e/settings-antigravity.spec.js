@@ -345,7 +345,7 @@ test("AGY runtime matches Claude and confirms restart through the modal keyboard
     await card.scrollIntoViewIfNeeded();
     layouts.push(await card.evaluate(element => {
       const root = element.shadowRoot;
-      const box = root.querySelector(".settings-runtime-control");
+      const box = root.querySelector("caffold-settings-action-card");
       const button = root.querySelector("button");
       const style = getComputedStyle(box);
       const text = getComputedStyle(root.querySelector("p"));

@@ -200,7 +200,7 @@ test("tells a failed restore and leaves a successful update to the reload dialog
   });
   await page.goto("/settings/about");
   await expect(
-    page.locator("caffold-settings-about-page [data-updates-last]"),
+    page.locator("caffold-settings-about-page [data-key='last-update'] dd"),
   ).toContainText("Updated to 0.18.3");
   await expect(page.locator("caffold-update-result-dialog caffold-form-dialog")).toBeHidden();
 });
@@ -380,7 +380,7 @@ test("keeps a dismissed update available and only reports a settled mismatch", {
   await expect(about).toContainText("Ready");
 
   // Updates offers the reload; This window keeps only its facts.
-  const updates = about.locator(".settings-about-updates");
+  const updates = about.locator("caffold-settings-action-card");
   await expect(updates.locator("[data-updates-summary]")).toHaveText(
     "A new build of Caffold is ready. Reload to use it.",
   );
@@ -915,7 +915,7 @@ test("keeps update progress and retry visible across the dialog and About", { ta
   await expect(about.getByRole("button", { name: "업데이트 적용 중" })).toBeDisabled();
   await expect(about.locator("[data-updates-summary]")).toContainText("자동으로 새로고침");
   await expect(about.locator("button[aria-busy=true] svg")).toHaveCSS("animation-name", "caffold-busy-spin");
-  await expect(about.locator("caffold-settings-detail-list")).toContainText("업데이트 적용 중");
+  await expect(about.locator('[data-key="status"] dd')).toHaveText("업데이트 적용 중");
   await captureReviewScreenshot(page, testInfo, "pwa-applying-about");
 
   const scroll = about.locator(".settings-content-scroll");
@@ -940,7 +940,7 @@ test("keeps update progress and retry visible across the dialog and About", { ta
   });
   await expect(dialog.getByRole("button", { name: "إعادة تحميل للتحديث" })).toBeEnabled();
   await expect(dialog).toHaveCSS("direction", "rtl");
-  for (const controls of [dialog.locator("button"), about.locator(".settings-about-updates button")]) {
+  for (const controls of [dialog.locator("button"), about.locator("caffold-settings-action-card button")]) {
     expect(await controls.evaluateAll(buttons => buttons.every(button => {
       const bounds = button.getBoundingClientRect();
       // The touch target extends beyond the visual box. Measure its text.

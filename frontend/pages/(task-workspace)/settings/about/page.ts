@@ -5,6 +5,7 @@ import {
   ACTION_HINT_ACTION,
   type ActionHintPull,
   ActionHints,
+  mergeActionHintScopes,
 } from "#app/action-hints.js";
 import {
   type CaffoldUpdateAttempt,
@@ -20,12 +21,14 @@ import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./page.locale.js";
 import "#components/loading-text.js";
 import "../../components/server-mark.js";
+import "../components/action-card.js";
 import "../components/detail-list.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { pwaUpdateFeedback } from "#app/pages/pwa-update-feedback.js";
 import type { PwaUpdateProgress } from "#app/pages/pwa-update-lifecycle.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { inlineIcon } from "#components/icons.js";
+import type { CaffoldSettingsActionCard } from "../components/action-card.js";
 import type { SettingsDetailRow } from "../components/detail-list.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
@@ -81,8 +84,9 @@ const CHECKING_UPDATE: CaffoldUpdateSnapshot = {
 export interface CaffoldUpdatesView {
   summary: string;
   checking: boolean;
-  version: string;
-  latest: { text: string; url: string | null };
+  // Null until something has answered for it.
+  version: string | null;
+  latest: { text: string; url: string | null } | null;
   lastUpdate: { text: string; state: string } | null;
   action: "reload-update" | "update-caffold" | "check-for-updates";
   actionEnabled: boolean;
@@ -120,6 +124,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
   });
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly scrollport = new DrawnRef<HTMLDivElement>(this);
+  private readonly updatesCard = new DrawnRef<CaffoldSettingsActionCard>(this);
 
   override disconnectedCallback() {
     super.disconnectedCallback();
@@ -149,7 +154,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
     const built = buildDate();
     const status = buildStatus(this.health, updateStatus);
 
-    const rows: SettingsDetailRow[] = [
+    const windowRows: SettingsDetailRow[] = [
       {
         key: "ui-build",
         label: message(copy.uIBuild),
@@ -195,21 +200,6 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
         )
       : view.summary;
 
-    const latest = view.latest.url
-      ? html`<a
-          ${this.hints.link({
-            id: "latest-release",
-            label: message(copy.openTextReleaseInNewTab, {
-              text: view.latest.text,
-            }),
-            action: ACTION_HINT_ACTION.LINK_OPEN,
-          })}
-          href=${view.latest.url}
-          target="_blank"
-          rel="noreferrer"
-        >${view.latest.text}</a>`
-      : view.latest.text;
-
     const feedback =
       view.action === "reload-update"
         ? pwaUpdateFeedback(updateStatus.progress)
@@ -239,50 +229,34 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
             <caffold-server-mark></caffold-server-mark>
             <p>${message(copy.reviewFirstWorkspaceForAgentAssistedDevelopment)}</p>
           </header>
-          <section
-            class="settings-about-updates"
-            aria-labelledby="settings-about-updates-title"
-          >
-            <div>
-              <h3 id="settings-about-updates-title">${message(copy.updates)}</h3>
+          <section aria-label=${message(copy.updates)}>
+            <caffold-settings-action-card
+              ${drawn(this.updatesCard)}
+              .heading=${message(copy.updates)}
+              .rows=${updateRows(view)}
+            >
               <p data-updates-summary role="status">${feedback?.notice ?? summary}</p>
-              <dl>
-                <div>
-                  <dt>${message(copy.version)}</dt>
-                  <dd data-updates-version>${view.version}</dd>
-                </div>
-                <div>
-                  <dt>${message(copy.latestVersion)}</dt>
-                  <dd data-updates-latest>${latest}</dd>
-                </div>
-                <div data-updates-last-row ?hidden=${!view.lastUpdate}>
-                  <dt>${message(copy.lastUpdate)}</dt>
-                  <dd
-                    data-updates-last
-                    data-state=${view.lastUpdate?.state || nothing}
-                  >${view.lastUpdate?.text ?? ""}</dd>
-                </div>
-              </dl>
-            </div>
-            <button
-              ${this.hints.button({
-                id: view.action,
-                label: actionLabel,
-                action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
-              })}
-              type="button"
-              class="settings-button ${feedback?.busy ? "is-busy" : ""}"
-              data-emphasis=${view.action === "reload-update" ? "primary" : nothing}
-              data-action=${view.action}
-              aria-busy=${feedback?.busy ?? nothing}
-              ?disabled=${!view.actionEnabled || feedback?.busy}
-              @click=${this.updateAction}
-            >${inlineIcon(icon, "", "settings-button-icon")}${actionLabel}</button>
+              <button
+                ${this.hints.button({
+                  id: view.action,
+                  label: actionLabel,
+                  action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+                })}
+                slot="action"
+                type="button"
+                class="settings-button ${feedback?.busy ? "is-busy" : ""}"
+                data-emphasis=${view.action === "reload-update" ? "primary" : nothing}
+                data-action=${view.action}
+                aria-busy=${feedback?.busy ?? nothing}
+                ?disabled=${!view.actionEnabled || feedback?.busy}
+                @click=${this.updateAction}
+              >${inlineIcon(icon, "", "settings-button-icon")}${actionLabel}</button>
+            </caffold-settings-action-card>
           </section>
           <section aria-labelledby="settings-about-window-title">
             <h3 id="settings-about-window-title">${message(copy.window)}</h3>
             <caffold-settings-detail-list
-              .rows=${rows}
+              .rows=${windowRows}
             ></caffold-settings-detail-list>
           </section>
           <footer class="settings-about-actions">
@@ -398,7 +372,18 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
     scopeId = "settings:about",
     ...pull
   }: ActionHintPull = {}) {
-    return this.hints.scope({ ...pull, scopeId });
+    return mergeActionHintScopes(
+      this.updatesCard.value?.actionHintScope({
+        ...pull,
+        scopeId,
+        clipRoots: [
+          this,
+          this.scrollport.value as HTMLDivElement,
+          ...(pull.clipRoots ?? []),
+        ],
+      }),
+      this.hints.scope({ ...pull, scopeId }),
+    );
   }
 
   scrollSurfaceScope({
@@ -480,8 +465,8 @@ function releaseUpdatesView(
     return {
       summary: message(copy.checkingForUpdates),
       checking: true,
-      version: health?.version ?? message(copy.checking),
-      latest: { text: message(copy.checking), url: null as string | null },
+      version: health?.version ?? null,
+      latest: null as { text: string; url: string | null } | null,
       lastUpdate: null as { text: string; state: string } | null,
       action: "check-for-updates",
       actionEnabled: false,
@@ -568,6 +553,44 @@ function releaseUpdatesView(
     }),
     action: "update-caffold",
   };
+}
+
+// The Updates section's rows. The last update has one once an update ended.
+function updateRows(view: CaffoldUpdatesView): SettingsDetailRow[] {
+  const checking = { value: message(copy.checking), kind: "loading" } as const;
+
+  let latest: Omit<SettingsDetailRow, "key"> = checking;
+  if (view.latest?.url) {
+    latest = {
+      value: view.latest.text,
+      kind: "link",
+      href: view.latest.url,
+      linkLabel: message(copy.openTextReleaseInNewTab, {
+        text: view.latest.text,
+      }),
+    };
+  } else if (view.latest) {
+    latest = { value: view.latest.text };
+  }
+
+  return [
+    {
+      key: "version",
+      label: message(copy.version),
+      ...(view.version === null ? checking : { value: view.version }),
+    },
+    { key: "latest-release", label: message(copy.latestVersion), ...latest },
+    ...(view.lastUpdate
+      ? [
+          {
+            key: "last-update",
+            label: message(copy.lastUpdate),
+            value: view.lastUpdate.text,
+            state: view.lastUpdate.state,
+          },
+        ]
+      : []),
+  ];
 }
 
 /** How the newest finished update ended, with when. */

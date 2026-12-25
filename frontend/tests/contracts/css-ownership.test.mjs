@@ -98,6 +98,7 @@ const shadowRootStyles = new Map([
   ["pages/(task-workspace)/settings/claude/page.css", "caffold-settings-claude-page"],
   ["pages/(task-workspace)/settings/claude/components/update-dialog.css", "caffold-settings-claude-update-dialog"],
   ["pages/(task-workspace)/settings/codex/page.css", "caffold-settings-codex-page"],
+  ["pages/(task-workspace)/settings/components/action-card.css", "caffold-settings-action-card"],
   ["pages/(task-workspace)/settings/components/alert.css", "caffold-settings-alert"],
   ["pages/(task-workspace)/settings/components/note.css", "caffold-settings-note"],
   ["pages/(task-workspace)/settings/components/detail-list.css", "caffold-settings-detail-list"],

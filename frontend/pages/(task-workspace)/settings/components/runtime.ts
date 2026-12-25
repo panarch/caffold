@@ -14,8 +14,8 @@ import { inlineIcon } from "#components/icons.js";
 import { copy } from "./runtime.locale.js";
 import "./runtime/components/runtime-restart-dialog.js";
 import type { CaffoldSettingsRuntimeRestartDialog } from "./runtime/components/runtime-restart-dialog.js";
+import "./action-card.js";
 import "./alert.js";
-import "./detail-list.js";
 import type { SettingsDetailRow } from "./detail-list.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
@@ -45,15 +45,15 @@ export class CaffoldSettingsRuntime extends CaffoldElement {
 
   override render() {
     return html`
-      <div class="settings-runtime-control">
-        <div><h3>${translate(copy.runtime)}</h3><p data-runtime-summary>${this.description}</p></div>
+      <caffold-settings-action-card .heading=${translate(copy.runtime)} .rows=${this.rows}>
+        <p data-runtime-summary>${this.description}</p>
         <button
+          slot="action"
           ${this.hints.button({ id: "restart-runtime", label: translate(copy.restartRuntime), action: ACTION_HINT_ACTION.BUTTON_ACTIVATE })}
           type="button" class="settings-button" data-emphasis="primary" ?disabled=${this.disabled || this.restarting}
           @click=${() => this.dialog.value?.open()}
         >${inlineIcon("RotateCw", "", "settings-button-icon")}${this.restarting ? translate(copy.restarting) : translate(copy.restartRuntime)}</button>
-      </div>
-      <caffold-settings-detail-list .rows=${this.rows}></caffold-settings-detail-list>
+      </caffold-settings-action-card>
       ${
         this.failed
           ? html`<caffold-settings-alert class="settings-runtime-message" ?hidden=${!this.message}>${this.message}</caffold-settings-alert>`

@@ -3,38 +3,6 @@
   min-width: 0;
 }
 
-.settings-runtime-control {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--interface-space-8);
-  padding: var(--interface-space-8);
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  background: var(--surface-subtle);
-}
-
-.settings-runtime-control > div {
-  flex: 1 1 15rem;
-  min-width: 0;
-  display: grid;
-  gap: var(--interface-space-2);
-}
-
-.settings-runtime-control h3 {
-  margin: 0;
-  font-size: var(--settings-field-label-size);
-  line-height: var(--interface-line-height);
-}
-
-.settings-runtime-control p {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--settings-text-size);
-  line-height: var(--interface-line-height);
-}
-
 /* A restart that failed shows as caffold-settings-alert in the same place. */
 .settings-runtime-message {
   margin: 0;
