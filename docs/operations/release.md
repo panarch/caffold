@@ -98,10 +98,13 @@ the new stable tag afterwards.
   level two. The workflow supplies the final Full changelog link.
 - Add one inline link labeled `Next release` with the target `releases/next.md`
   to `docs/README.md`. Keep older version links in the index.
-- Use absolute HTTPS links. For an optional screenshot, commit a small WebP
-  from a fixture under `docs/releases/assets/` and give it a unique path.
-  Use a standalone Markdown image with descriptive alt text and a path such as
-  `assets/board.webp` relative to the draft. Keep the image with the notes.
+- Use absolute HTTPS URLs for non-image links.
+- If the draft includes screenshots, capture them from fixtures and commit
+  small WebP files under `docs/releases/assets/vX.Y.Z/` with `next.md`.
+  Match the folder to the target version in the heading. Put each Markdown
+  image on its own line with descriptive alt text and a path relative to
+  `next.md`, such as `assets/v0.38.0/shared-board.webp`.
+  The release workflow leaves the images in place.
 - To preview a committed, versioned draft, run
   `node scripts/prepare-release-notes.mjs preview` from the repository root.
   This checks the draft and prints the publication Markdown without editing the
