@@ -139,7 +139,7 @@ test("the month stays whole at the largest interface size", { tag: ["@all-viewpo
 
   // Each part keeps its words whole and its own place.
   const toolbar = await shared.locator(".toolbar").evaluate((element) => {
-    const parts = [...element.querySelectorAll("h3, .today, .legend span")];
+    const parts = [...element.querySelectorAll("h3 > span, .today, .legend span")];
     const boxes = parts.map((part) => part.getBoundingClientRect());
     const apart = (a, b) => a.right <= b.left + 0.5 || a.bottom <= b.top + 0.5;
     return {
@@ -560,6 +560,69 @@ test("a run requested after midnight stands on that day with its planned time in
   await expect(field(details, "Attempted at")).toContainText("Dec 22, 2026, 10:03:00");
 });
 
+test("only a month without an answer looks like it is loading", { tag: "@server-changes" }, async ({ page }) => {
+  await mockScheduleCalendar(page);
+  const held = [];
+  await page.route(/\/api\/schedule-calendar\?/, async (route) => {
+    await new Promise((resolve) => held.push(resolve));
+    return route.fallback();
+  });
+  await page.goto("/bots/calendar");
+  const shared = calendar(page);
+  const month = shared.locator(".month");
+  const title = shared.locator("h3");
+  const words = title.locator("span");
+  const loading = title.locator("caffold-loading-text");
+  await expect.poll(() => held.length).toBe(1);
+  await expect(loading).toHaveText("December 2026");
+  await expect(loading).toHaveCSS("opacity", "1");
+  await expect(words).toHaveCSS("opacity", "0");
+  await expect(title).toHaveAccessibleName("December 2026");
+
+  held.shift()();
+  const today = date(shared, "Thursday, December 24");
+  await expect(today).toBeEnabled();
+  await expect(loading).toHaveCount(0);
+  await expect(words).toHaveCSS("opacity", "1");
+
+  // A change is read behind the month on screen.
+  await scheduleCalendarChanged(page);
+  await expect.poll(() => held.length).toBe(1);
+  await expect(month).toHaveAttribute("aria-busy", "true");
+  await expect(loading).toHaveCount(0);
+  await expect(today).toHaveAccessibleName(/Runs: 5/);
+  held.shift()();
+  await expect(month).toHaveAttribute("aria-busy", "false");
+
+  await shared.getByRole("button", { name: "Next month" }).click();
+  await expect.poll(() => held.length).toBe(1);
+  await expect(date(shared, "Monday, January 4")).toBeDisabled();
+  await expect(loading).toHaveText("January 2027");
+  await expect(loading).toHaveCSS("opacity", "1");
+  const place = () => shared.evaluate(({ shadowRoot }) =>
+    ["h3", ".today", ".legend"].map((part) => {
+      const { left, top, width, height } = shadowRoot.querySelector(part).getBoundingClientRect();
+      return [left, top, width, height];
+    }));
+  const whileLoading = await place();
+  held.shift()();
+  await expect(date(shared, "Monday, January 4")).toHaveAccessibleName(/Upcoming: 3/);
+  await expect(loading).toHaveCount(0);
+  expect(await place()).toEqual(whileLoading);
+
+  // A title drawn for the first time shows before the loading text comes in.
+  const firstDrawn = await page.evaluate(async () => {
+    const calendar = document.createElement("caffold-schedule-calendar");
+    document.body.append(calendar);
+    await calendar.updateComplete;
+    const parts = [...calendar.shadowRoot.querySelectorAll("h3 > *")]
+      .map((part) => [part.localName, getComputedStyle(part).opacity]);
+    calendar.remove();
+    return parts;
+  });
+  expect(firstDrawn).toEqual([["span", "1"], ["caffold-loading-text", "0"]]);
+});
+
 test("a month that cannot be read says so and never looks empty", { tag: "@server-changes" }, async ({ page }) => {
   await mockScheduleCalendar(page);
   let answer = "fail";
@@ -573,11 +636,18 @@ test("a month that cannot be read says so and never looks empty", { tag: "@serve
   await page.goto("/bots/calendar");
   const shared = calendar(page);
   const today = date(shared, "Thursday, December 24");
+  const retry = shared.getByRole("button", { name: "Retry" });
   await expect(shared.getByRole("alert")).toHaveText("Couldn’t load schedules.");
+  await expect(shared.locator("caffold-loading-text")).toHaveCount(0);
+  await expect(retry.locator(".icon")).toHaveCSS("animation-name", "none");
   await expect(today).toBeDisabled();
 
+  answer = "hold";
+  await retry.click();
+  await expect.poll(() => Boolean(release)).toBe(true);
+  await expect(retry.locator(".icon")).toHaveCSS("animation-name", "caffold-busy-spin");
   answer = "pass";
-  await shared.getByRole("button", { name: "Retry" }).click();
+  release();
   await expect(shared.getByRole("alert")).toHaveCount(0);
   await expect(today).toHaveAccessibleName(/Runs: 5/);
 
@@ -585,15 +655,6 @@ test("a month that cannot be read says so and never looks empty", { tag: "@serve
   await scheduleCalendarChanged(page);
   await expect(shared.getByRole("alert")).toBeVisible();
   await expect(today).toHaveAccessibleName(/Runs: 5/);
-
-  answer = "hold";
-  await shared.getByRole("button", { name: "Next month" }).click();
-  await expect.poll(() => Boolean(release)).toBe(true);
-  await expect(date(shared, "Monday, January 4")).toBeDisabled();
-  await expect(shared.locator(".spinner")).toBeVisible();
-  release();
-  await expect(date(shared, "Monday, January 4")).toHaveAccessibleName(/Upcoming: 3/);
-  await expect(shared.locator(".spinner")).toHaveCount(0);
 });
 
 test("another version opens over the list of its day and gives the place back", { tag: ["@server-steady", "@webkit"] }, async ({ page }) => {

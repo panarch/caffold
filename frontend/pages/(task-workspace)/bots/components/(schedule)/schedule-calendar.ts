@@ -22,6 +22,7 @@ import { scopedStyle } from "#app/scoped-style.js";
 import { type ScrollSurfacePull, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
+import "#components/loading-text.js";
 import { itemsByDay, type ScheduleItem } from "../../schedule-days.js";
 import { copy } from "./schedule-calendar.locale.js";
 import "./schedule-calendar/components/day.js";
@@ -39,7 +40,6 @@ import { MonthRead } from "./schedule-calendar/month-read.js";
 import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
-import loadingRing from "#app/pages/(task-workspace)/components/(conversation)/turn-options/component-styles/loading-ring.css.js";
 import busySpin from "#app/pages/component-styles/busy-spin.css.js";
 import styles from "./schedule-calendar.css.js";
 
@@ -78,8 +78,7 @@ export class CaffoldScheduleCalendar extends CaffoldElement {
     scopedStyle(actionIcon, ".icon"),
     scopedStyle(buttonStyle, ".today"),
     scopedStyle(buttonStyle, ".retry"),
-    scopedStyle(loadingRing, ".spinner"),
-    scopedStyle(busySpin, ".spinner"),
+    scopedStyle(busySpin, ".retry.is-busy > .icon"),
     styles,
   ];
 
@@ -197,7 +196,8 @@ export class CaffoldScheduleCalendar extends CaffoldElement {
   override render() {
     const today = dayKey(new Date());
     const { days, open } = this;
-    const waiting = this.read.pending || !(this.answer || this.read.failed);
+    const loading = !(this.answer || this.read.failed);
+    const title = monthTitle().format(this.month);
     const previous = message(copy.previousMonth);
     const next = message(copy.nextMonth);
     const thisMonth = message(copy.today);
@@ -217,7 +217,10 @@ export class CaffoldScheduleCalendar extends CaffoldElement {
             })}
             @click=${() => this.turnTo(monthAfter(this.month, -1))}
           >${inlineIcon("ChevronLeft", "", "icon")}</button>
-          <h3 aria-live="polite">${monthTitle().format(this.month)}</h3>
+          <h3 aria-live="polite" ?data-loading=${loading}>
+            <span>${title}</span>
+            ${loading ? html`<caffold-loading-text aria-hidden="true">${title}</caffold-loading-text>` : nothing}
+          </h3>
           <button
             type="button"
             class="step"
@@ -240,7 +243,6 @@ export class CaffoldScheduleCalendar extends CaffoldElement {
             })}
             @click=${this.showToday}
           >${thisMonth}</button>
-          ${waiting ? html`<span class="spinner" aria-hidden="true"></span>` : nothing}
           <div class="legend">
             <span class="runs">${message(copy.runs)}</span>
             <span class="reservations">${message(copy.reservations)}</span>
@@ -257,7 +259,7 @@ export class CaffoldScheduleCalendar extends CaffoldElement {
             clipRoots: () => [this.view.value],
           })}
         >
-          <div class="month" aria-busy=${String(waiting)}>
+          <div class="month" aria-busy=${String(this.read.pending || loading)}>
             <div class="weekdays" aria-hidden="true">
               ${days
                 .slice(0, 7)
@@ -292,7 +294,7 @@ export class CaffoldScheduleCalendar extends CaffoldElement {
         <span role="alert">${message(copy.failed)}</span>
         <button
           type="button"
-          class="retry"
+          class=${this.read.pending ? "retry is-busy" : "retry"}
           ${this.hints.button({
             id: "retry",
             label,

@@ -435,7 +435,7 @@ test("busy elements turn through one registered spin with reduced-motion fallbac
   assert.deepEqual(declarations.sort(), [
     "components/file-viewer/components/code-name-menu .code-name-menu-spinner",
     "pages/(task-workspace)/bots/(detail)/board/components/issue-dialog .spinner",
-    "pages/(task-workspace)/bots/components/(schedule)/schedule-calendar .spinner",
+    "pages/(task-workspace)/bots/components/(schedule)/schedule-calendar .retry.is-busy > .icon",
     "pages/(task-workspace)/bots/components/(schedule)/schedule-details .spinner",
     "pages/(task-workspace)/bots/components/(schedule)/schedule-items .spinner",
     "pages/(task-workspace)/components/(conversation)/composer .task-primary-action-button.is-busy > .task-primary-action-icon",
