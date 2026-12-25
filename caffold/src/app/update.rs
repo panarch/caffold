@@ -90,7 +90,7 @@ impl UpdateRoutes {
     pub(super) fn check_release_in_background(&self) {
         let service = self.service.clone();
         tokio::spawn(async move {
-            let _ = service.latest_release().await;
+            let _ = service.latest_release("startup").await;
         });
     }
 
@@ -104,7 +104,7 @@ impl UpdateRoutes {
 }
 
 async fn update_status(State(service): State<UpdateService>) -> Json<UpdateStatusResponse> {
-    let release = service.latest_release().await;
+    let release = service.latest_release("status").await;
     Json(service.status(release).await)
 }
 
@@ -170,14 +170,15 @@ impl UpdateService {
 
     /// The newest release, asking GitHub again once the last answer is old.
     /// Requests that arrive during a check wait for that check.
-    async fn latest_release(&self) -> Result<LatestRelease, String> {
+    async fn latest_release(&self, trigger: &'static str) -> Result<LatestRelease, String> {
         let mut check = self.release.lock().await;
         if let Some(check) = check.as_ref()
             && check.checked_at.elapsed() < RELEASE_CHECK_INTERVAL
         {
             return check.result.clone();
         }
-        self.ask_github(&mut check).await
+        let trigger = if check.is_some() { "expired" } else { trigger };
+        self.ask_github(&mut check, trigger).await
     }
 
     /// The newest release as GitHub tells it after this request arrived. A
@@ -191,11 +192,15 @@ impl UpdateService {
         {
             return check.result.clone();
         }
-        self.ask_github(&mut check).await
+        self.ask_github(&mut check, "manual").await
     }
 
-    async fn ask_github(&self, check: &mut Option<ReleaseCheck>) -> Result<LatestRelease, String> {
-        let result = self.sources.latest_release().await;
+    async fn ask_github(
+        &self,
+        check: &mut Option<ReleaseCheck>,
+        trigger: &'static str,
+    ) -> Result<LatestRelease, String> {
+        let result = self.sources.latest_release(trigger).await;
         *check = Some(ReleaseCheck {
             checked_at: Instant::now(),
             result: result.clone(),
@@ -378,7 +383,7 @@ type SourceFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
 /// What the status reads outside this server.
 trait UpdateSources: Send + Sync {
-    fn latest_release(&self) -> SourceFuture<Result<LatestRelease, String>>;
+    fn latest_release(&self, trigger: &'static str) -> SourceFuture<Result<LatestRelease, String>>;
     #[cfg(target_os = "macos")]
     fn homebrew_record(&self) -> SourceFuture<HomebrewRecord>;
     fn alive(&self, pid: u32) -> bool;
@@ -387,8 +392,8 @@ trait UpdateSources: Send + Sync {
 struct SystemSources;
 
 impl UpdateSources for SystemSources {
-    fn latest_release(&self) -> SourceFuture<Result<LatestRelease, String>> {
-        Box::pin(fetch_latest_release())
+    fn latest_release(&self, trigger: &'static str) -> SourceFuture<Result<LatestRelease, String>> {
+        Box::pin(fetch_latest_release(Some(trigger)))
     }
 
     #[cfg(target_os = "macos")]
@@ -403,10 +408,7 @@ impl UpdateSources for SystemSources {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{
-        RwLock,
-        atomic::{AtomicUsize, Ordering},
-    };
+    use std::sync::RwLock;
 
     use axum::{
         body::Body,
@@ -428,7 +430,7 @@ mod tests {
         #[cfg(target_os = "macos")]
         homebrew: HomebrewRecord,
         alive: bool,
-        release_requests: AtomicUsize,
+        release_requests: RwLock<Vec<&'static str>>,
     }
 
     impl FakeSources {
@@ -438,7 +440,7 @@ mod tests {
                 #[cfg(target_os = "macos")]
                 homebrew: HomebrewRecord::Installed(None),
                 alive: true,
-                release_requests: AtomicUsize::new(0),
+                release_requests: RwLock::new(Vec::new()),
             }
         }
     }
@@ -451,8 +453,11 @@ mod tests {
     }
 
     impl UpdateSources for FakeSources {
-        fn latest_release(&self) -> SourceFuture<Result<LatestRelease, String>> {
-            self.release_requests.fetch_add(1, Ordering::SeqCst);
+        fn latest_release(
+            &self,
+            trigger: &'static str,
+        ) -> SourceFuture<Result<LatestRelease, String>> {
+            self.release_requests.write().unwrap().push(trigger);
             let release = self.release.read().unwrap().clone();
             Box::pin(async move { release })
         }
@@ -633,7 +638,7 @@ mod tests {
 
         status(&server).await;
         status(&server).await;
-        assert_eq!(server.sources.release_requests.load(Ordering::SeqCst), 1);
+        assert_eq!(*server.sources.release_requests.read().unwrap(), ["status"]);
 
         server
             .routes
@@ -645,7 +650,10 @@ mod tests {
             .unwrap()
             .checked_at = Instant::now() - RELEASE_CHECK_INTERVAL;
         status(&server).await;
-        assert_eq!(server.sources.release_requests.load(Ordering::SeqCst), 2);
+        assert_eq!(
+            *server.sources.release_requests.read().unwrap(),
+            ["status", "expired"]
+        );
     }
 
     #[tokio::test]
@@ -707,10 +715,13 @@ mod tests {
         let newer = newer();
         *server.sources.release.write().unwrap() = Ok(published(&newer));
         assert_eq!(status(&server).await["updateAvailable"], false);
-        assert_eq!(server.sources.release_requests.load(Ordering::SeqCst), 1);
+        assert_eq!(*server.sources.release_requests.read().unwrap(), ["status"]);
 
         let checked = check(&server).await;
-        assert_eq!(server.sources.release_requests.load(Ordering::SeqCst), 2);
+        assert_eq!(
+            *server.sources.release_requests.read().unwrap(),
+            ["status", "manual"]
+        );
         assert_eq!(checked["version"], current);
         assert_eq!(checked["latestRelease"]["version"], newer);
         assert_eq!(checked["updateAvailable"], true);
@@ -718,14 +729,17 @@ mod tests {
 
         // The check is the server's newest answer now.
         assert_eq!(status(&server).await, checked);
-        assert_eq!(server.sources.release_requests.load(Ordering::SeqCst), 2);
+        assert_eq!(
+            *server.sources.release_requests.read().unwrap(),
+            ["status", "manual"]
+        );
     }
 
     #[tokio::test]
     async fn a_check_takes_an_answer_that_ended_after_it_arrived() {
         let server = server(FakeSources::new(Ok(&newer())), Some(INSTALLATION));
         check(&server).await;
-        assert_eq!(server.sources.release_requests.load(Ordering::SeqCst), 1);
+        assert_eq!(*server.sources.release_requests.read().unwrap(), ["manual"]);
 
         // As if a check this request waited for ended after it arrived.
         server
@@ -738,7 +752,7 @@ mod tests {
             .unwrap()
             .checked_at = Instant::now() + Duration::from_secs(1);
         check(&server).await;
-        assert_eq!(server.sources.release_requests.load(Ordering::SeqCst), 1);
+        assert_eq!(*server.sources.release_requests.read().unwrap(), ["manual"]);
     }
 
     #[test]

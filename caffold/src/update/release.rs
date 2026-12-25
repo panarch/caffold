@@ -1,8 +1,11 @@
 use std::{env, time::Duration};
 
-use reqwest::Client;
+use chrono::{DateTime, Utc};
+use reqwest::{Client, Response};
 use semver::Version;
 use serde::Deserialize;
+use tokio::time::timeout;
+use tracing::warn;
 
 /// GitHub answers with the newest release that is neither a draft nor a
 /// pre-release; the menu-bar app reads the same endpoint.
@@ -11,6 +14,9 @@ const LATEST_RELEASE: &str = "https://api.github.com/repos/panarch/caffold/relea
 /// GitHub has published.
 const LATEST_RELEASE_OVERRIDE: &str = "CAFFOLD_LATEST_RELEASE_URL";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(8);
+const ERROR_MESSAGE_BYTES: usize = 1024;
+// Allow room for JSON escapes and fields around the message.
+const ERROR_BODY_BYTES: usize = 8 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct LatestRelease {
@@ -19,12 +25,21 @@ pub(crate) struct LatestRelease {
 }
 
 /// The newest stable Caffold release, or why Caffold could not learn it.
-pub(crate) async fn fetch_latest_release() -> Result<LatestRelease, String> {
+/// Only server checks carry a trigger. Keep response details out of the
+/// Linux update worker's log, which is printed to the caller.
+pub(crate) async fn fetch_latest_release(
+    server_trigger: Option<&'static str>,
+) -> Result<LatestRelease, String> {
     let url = env::var(LATEST_RELEASE_OVERRIDE).unwrap_or_else(|_| LATEST_RELEASE.to_string());
-    fetch_from(&Client::new(), &url).await
+    fetch_from(&Client::new(), &url, server_trigger).await
 }
 
-async fn fetch_from(client: &Client, url: &str) -> Result<LatestRelease, String> {
+async fn fetch_from(
+    client: &Client,
+    url: &str,
+    server_trigger: Option<&str>,
+) -> Result<LatestRelease, String> {
+    let requested_at = Utc::now();
     let response = client
         .get(url)
         .timeout(REQUEST_TIMEOUT)
@@ -36,6 +51,9 @@ async fn fetch_from(client: &Client, url: &str) -> Result<LatestRelease, String>
         .map_err(|error| format!("Caffold could not reach GitHub: {error}"))?;
     let status = response.status();
     if !status.is_success() {
+        if let Some(trigger) = server_trigger {
+            log_http_error(response, trigger, requested_at).await;
+        }
         return Err(format!("GitHub answered HTTP {status}."));
     }
 
@@ -59,6 +77,57 @@ async fn fetch_from(client: &Client, url: &str) -> Result<LatestRelease, String>
     })
 }
 
+async fn log_http_error(mut response: Response, trigger: &str, requested_at: DateTime<Utc>) {
+    // A slow error page should not hold up everyone waiting for the check.
+    let message = timeout(Duration::from_secs(1), error_message(&mut response))
+        .await
+        .unwrap_or_else(|_| "[timed out]".to_string());
+    let header = |name: &str| response.headers().get(name)?.to_str().ok();
+    warn!(
+        ?requested_at,
+        trigger,
+        status = response.status().as_u16(),
+        "x-ratelimit-limit" = header("x-ratelimit-limit"),
+        "x-ratelimit-remaining" = header("x-ratelimit-remaining"),
+        "x-ratelimit-used" = header("x-ratelimit-used"),
+        "x-ratelimit-reset" = header("x-ratelimit-reset"),
+        "x-ratelimit-resource" = header("x-ratelimit-resource"),
+        "retry-after" = header("retry-after"),
+        github_message = ?message,
+        "Caffold release check failed"
+    );
+}
+
+async fn error_message(response: &mut Response) -> String {
+    let mut body = Vec::new();
+    while body.len() < ERROR_BODY_BYTES {
+        match response.chunk().await {
+            Ok(Some(chunk)) => {
+                let take = chunk.len().min(ERROR_BODY_BYTES - body.len());
+                body.extend_from_slice(&chunk[..take]);
+            }
+            Ok(None) => break,
+            Err(_) => return "[unreadable]".to_string(),
+        }
+    }
+
+    // A proxy may return plain text or HTML instead of GitHub's JSON.
+    let mut message = match serde_json::from_slice::<GitHubError>(&body) {
+        Ok(error) => error.message,
+        Err(_) => String::from_utf8_lossy(&body).into_owned(),
+    };
+    if message.len() > ERROR_MESSAGE_BYTES {
+        message.truncate(message.floor_char_boundary(ERROR_MESSAGE_BYTES));
+        message.push_str(" [truncated]");
+    }
+    message
+}
+
+#[derive(Deserialize)]
+struct GitHubError {
+    message: String,
+}
+
 #[derive(Deserialize)]
 struct GitHubRelease {
     tag_name: String,
@@ -75,7 +144,17 @@ fn release_version(tag: &str) -> Result<Version, String> {
 
 #[cfg(test)]
 mod tests {
-    use axum::{Router, http::HeaderMap, http::StatusCode, routing::get};
+    use std::{fs, io};
+
+    use axum::{
+        Router,
+        http::{self, HeaderMap, StatusCode},
+        routing::get,
+    };
+    use futures_util::stream;
+    use reqwest::Body;
+    use tempfile::NamedTempFile;
+    use tracing::subscriber::{DefaultGuard, set_default};
 
     use super::*;
 
@@ -104,7 +183,7 @@ mod tests {
         let url = github(StatusCode::OK, LATEST).await;
 
         assert_eq!(
-            fetch_from(&Client::new(), &url).await,
+            fetch_from(&Client::new(), &url, Some("startup")).await,
             Ok(LatestRelease {
                 version: Version::new(0, 18, 2),
                 url: "https://github.com/panarch/caffold/releases/tag/v0.18.2".to_string(),
@@ -141,7 +220,11 @@ mod tests {
         }));
         let url = serve(app).await;
 
-        assert!(fetch_from(&Client::new(), &url).await.is_ok());
+        assert!(
+            fetch_from(&Client::new(), &url, Some("startup"))
+                .await
+                .is_ok()
+        );
     }
 
     #[tokio::test]
@@ -175,7 +258,9 @@ mod tests {
         ] {
             let url = github(status, body).await;
 
-            let problem = fetch_from(&Client::new(), &url).await.unwrap_err();
+            let problem = fetch_from(&Client::new(), &url, Some("manual"))
+                .await
+                .unwrap_err();
 
             assert!(problem.starts_with(expected), "{problem}");
         }
@@ -187,11 +272,134 @@ mod tests {
         let url = format!("http://{}/", listener.local_addr().unwrap());
         drop(listener);
 
-        let problem = fetch_from(&Client::new(), &url).await.unwrap_err();
+        let problem = fetch_from(&Client::new(), &url, Some("startup"))
+            .await
+            .unwrap_err();
 
         assert!(
             problem.starts_with("Caffold could not reach GitHub"),
             "{problem}"
+        );
+    }
+
+    #[tokio::test]
+    async fn keeps_github_details_in_the_server_log_only() {
+        let app = Router::new().fallback(get(|| async {
+            (
+                StatusCode::FORBIDDEN,
+                [
+                    ("x-ratelimit-limit", "60"),
+                    ("x-ratelimit-remaining", "0"),
+                    ("x-ratelimit-used", "60"),
+                    ("x-ratelimit-reset", "1798129000"),
+                    ("x-ratelimit-resource", "core"),
+                    ("retry-after", "45"),
+                    ("set-cookie", "unrelated-cookie"),
+                ],
+                r#"{"message":"Unrecognized reason\nsecond line","extra":"unrelated-field"}"#,
+            )
+        }));
+        let url = serve(app).await;
+        let (log, _guard) = capture_log();
+
+        let problem = fetch_from(&Client::new(), &url, Some("manual"))
+            .await
+            .unwrap_err();
+        assert_eq!(problem, "GitHub answered HTTP 403 Forbidden.");
+
+        let logged = fs::read_to_string(log.path()).unwrap();
+        assert_eq!(logged.lines().count(), 1);
+        for field in [
+            "requested_at=",
+            r#"trigger="manual""#,
+            "status=403",
+            r#"x-ratelimit-limit="60""#,
+            r#"x-ratelimit-remaining="0""#,
+            r#"x-ratelimit-used="60""#,
+            r#"x-ratelimit-reset="1798129000""#,
+            r#"x-ratelimit-resource="core""#,
+            r#"retry-after="45""#,
+            r#"github_message="Unrecognized reason\nsecond line""#,
+        ] {
+            assert!(logged.contains(field), "{field} missing in {logged}");
+        }
+        assert!(!logged.contains("unrelated"));
+    }
+
+    #[tokio::test]
+    async fn keeps_the_linux_update_worker_output_free_of_server_diagnostics() {
+        let url = github(StatusCode::FORBIDDEN, r#"{"message":"not for the caller"}"#).await;
+        let (log, _guard) = capture_log();
+
+        let problem = fetch_from(&Client::new(), &url, None).await.unwrap_err();
+        assert_eq!(problem, "GitHub answered HTTP 403 Forbidden.");
+        assert!(fs::read(log.path()).unwrap().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn logs_the_status_when_the_error_body_stalls() {
+        let response = http::Response::builder()
+            .status(StatusCode::TOO_MANY_REQUESTS)
+            .body(Body::wrap_stream(stream::pending::<io::Result<Vec<u8>>>()))
+            .unwrap();
+        let (log, _guard) = capture_log();
+
+        log_http_error(response.into(), "startup", Utc::now()).await;
+
+        let logged = fs::read_to_string(log.path()).unwrap();
+        assert!(logged.contains("status=429"));
+        assert!(logged.contains("[timed out]"));
+    }
+
+    fn capture_log() -> (NamedTempFile, DefaultGuard) {
+        let log = NamedTempFile::new().unwrap();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::WARN)
+            .with_ansi(false)
+            .with_writer(log.reopen().unwrap())
+            .finish();
+        (log, set_default(subscriber))
+    }
+
+    #[tokio::test]
+    async fn handles_an_interrupted_error_body() {
+        let broken = stream::iter([Err::<Vec<u8>, _>(io::Error::other("interrupted"))]);
+        let mut response = http::Response::new(Body::wrap_stream(broken)).into();
+        assert_eq!(error_message(&mut response).await, "[unreadable]");
+    }
+
+    #[tokio::test]
+    async fn keeps_a_message_of_exactly_one_kibibyte() {
+        let text = "a".repeat(1024);
+        let json = serde_json::json!({"message": text}).to_string();
+        let mut response = http::Response::new(json).into();
+        assert_eq!(error_message(&mut response).await, text);
+    }
+
+    #[tokio::test]
+    async fn truncates_before_a_multibyte_character_across_chunks() {
+        let prefix = "a".repeat(1023);
+        let json = serde_json::json!({"message": format!("{prefix}끝")}).to_string();
+        let (start, end) = json.as_bytes().split_at(json.find('끝').unwrap() + 1);
+        let chunks = stream::iter([Ok::<_, io::Error>(start.to_vec()), Ok(end.to_vec())]);
+        let mut response = http::Response::new(Body::wrap_stream(chunks)).into();
+        assert_eq!(
+            error_message(&mut response).await,
+            format!("{prefix} [truncated]")
+        );
+    }
+
+    #[tokio::test]
+    async fn stops_reading_a_large_proxy_error_page() {
+        let page = "<html>".repeat(ERROR_BODY_BYTES);
+        let chunks = stream::iter([
+            Ok(page.clone()),
+            Err(io::Error::other("should not read past the limit")),
+        ]);
+        let mut response = http::Response::new(Body::wrap_stream(chunks)).into();
+        assert_eq!(
+            error_message(&mut response).await,
+            format!("{} [truncated]", &page[..1024])
         );
     }
 }
