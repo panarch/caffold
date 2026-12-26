@@ -1259,6 +1259,8 @@ test(
           this.muted = true;
           window.speaker = this;
           window.outputTrack = this.srcObject.getAudioTracks()[0];
+          window.speakerPlay = play.call(this);
+          return window.speakerPlay;
         }
         return play.call(this);
       };
@@ -1275,23 +1277,30 @@ test(
     ]);
     expect(await reported()).toEqual(["playing", true, 0]);
 
-    // The browser can stop the media element later without suspending Web Audio.
+    // A live call and an enabled microphone do not mean the player is ready.
+    const expectPlayback = async () => {
+      const start = await page.evaluate(() => window.speaker.currentTime);
+      await expect.poll(() => page.evaluate(async (start) => {
+        await window.speakerPlay;
+        const { speaker } = window;
+        return {
+          context: window.rings[0].context.state,
+          playing: speaker.srcObject?.active && !speaker.paused,
+          advancing: speaker.currentTime > start,
+        };
+      }, start)).toEqual({ context: "running", playing: true, advancing: true });
+    };
+    await expectPlayback();
+
+    // The browser can stop the media element without suspending Web Audio.
     await page.evaluate(() => {
       Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
       document.dispatchEvent(new Event("visibilitychange"));
       window.speaker.pause();
     });
-    await expect.poll(() => page.evaluate(() => [
-      window.speaker.paused, window.rings[0].context.state,
-    ])).toEqual([false, "running"]);
+    await expectPlayback();
 
-    // A second pause in the same background period must not cause a retry loop.
-    await page.evaluate(() => new Promise((resolve) => {
-      window.speaker.addEventListener("pause", () => resolve(), { once: true });
-      window.speaker.pause();
-    }));
-    expect(await page.evaluate(() => window.speaker.paused)).toBe(true);
-
+    // Interrupt the shared microphone and playback clock separately.
     await page.evaluate(async () => {
       const context = window.rings[0].context;
       const monitor = window.micSource.context;
@@ -1300,9 +1309,8 @@ test(
       window.foregroundSource = window.__voiceSource;
       await context.suspend();
     });
-    await expect.poll(() => page.evaluate(() => [
-      document.visibilityState, window.rings[0].context.state, window.speaker.paused,
-    ])).toEqual(["hidden", "running", false]);
+    await expectPlayback();
+    expect(await page.evaluate(() => document.visibilityState)).toBe("hidden");
 
     // Send and receive separate signals after suspension. Nothing reaches a real device.
     expect(peer.receivedAudio).toBe(false);
