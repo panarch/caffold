@@ -287,7 +287,7 @@ impl Runner {
         while Instant::now() < deadline {
             if self
                 .session(id)
-                .is_some_and(|session| session["attached"] == true)
+                .is_some_and(|session| session["attached"] == true || session["state"] == "exited")
             {
                 return;
             }
@@ -510,14 +510,8 @@ impl Attached {
             if !line.contains(r#""t":"frame""#) {
                 continue;
             }
-            let Some(start) = line.find(r#""f":"#) else {
-                continue;
-            };
-            // The frame is the envelope's last field, so exactly one closing
-            // brace belongs to the envelope. Trimming every trailing brace
-            // would eat the frame's own.
-            let body = &line[start + 4..];
-            return body.strip_suffix('}').unwrap_or(body).to_string();
+            let event: caffold_runner::protocol::WireEvent = serde_json::from_str(&line).unwrap();
+            return event.frame.expect("frame").get().to_string();
         }
     }
 

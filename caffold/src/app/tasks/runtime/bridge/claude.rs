@@ -159,16 +159,10 @@ impl TaskRuntime {
 
     /// Take up the conversations that outlived this process.
     ///
-    /// The Claude half of what Codex does with its loaded threads, and the same
-    /// two steps. The runner answers which conversations still have a process
-    /// behind them — one request, and it starts nothing, because everything it
-    /// names is already running. Each of those is then opened, which attaches
-    /// rather than spawns, and greeted, which is where the agent says whether a
-    /// prompt is still outstanding and hands back anything it is held up by.
-    ///
-    /// A runner that has just started answers with nothing, and rightly: it
-    /// ended whatever the last one left, so there is nothing to take up. Every
-    /// other Task waits to be opened by somebody.
+    /// Ask the runner for the sessions it retained. Opening one replays its
+    /// outstanding output, including the last frames of an exited child.
+    /// A surviving child also reports its activity and unanswered requests
+    /// when greeted. All other Tasks wait until somebody opens them.
     fn take_up_live_conversations(&self) {
         let runtime = self.clone();
         tokio::spawn(async move {

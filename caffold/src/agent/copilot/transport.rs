@@ -84,6 +84,7 @@ impl Connection {
                             break error;
                         }
                     }
+                    Some(RecoveryEvent::Diagnostic(_)) => continue,
                     Some(RecoveryEvent::ProtocolFailure(error)) => break AgentError::Failed(error),
                     None => {
                         break AgentError::Unreachable(

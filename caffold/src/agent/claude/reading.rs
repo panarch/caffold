@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use serde_json::{Value, json};
+use tokio::sync::oneshot;
 
 use crate::agent::{AgentCommand, CAFFOLD_CLARIFICATION_FEEDBACK, ContextUsage, MessagePhase};
 
@@ -17,41 +18,56 @@ use super::commands;
 use super::protocol::{
     BlockDelta, ContentBlock, MessageContent, StartedBlock, StreamEvent, StreamEventFrame,
 };
+use super::runner::SessionEvents;
 use super::translate::{answers_tool_calls, block_so_far, message_items};
 use super::{
     ActivityStatus, Answers, ApprovalDecision, ApprovalDetail, ApprovalRequest, ClaudeClient,
-    ClaudeRuntimeEvent, ControlRequestFrame, ConversationItem, Introduction, ItemKind,
-    MINIMUM_SUPPORTED_CLAUDE_CLI_VERSION, MessageFrame, PendingApproval, ReplyText, ResultFrame,
-    Session, SessionActivity, SessionEventKind, StreamFrame, SystemFrame, ThreadStatus, TokenCount,
-    TokenUsage, TurnStatus, UnownedTurn, UnownedTurnEvent, compaction_item, end_active_turn,
-    move_unowned_turn, now_ms, parse_timestamp_ms, place_item, protocol, status_of, take_up_turn,
-    transcript, turn_status_of,
+    ClaudeRuntimeEvent, ControlRequestFrame, ConversationItem, Input, Introduction, ItemKind,
+    MINIMUM_SUPPORTED_CLAUDE_CLI_VERSION, MessageFrame, PendingApproval, Reading, ReplyText,
+    ResultFrame, Session, SessionActivity, SessionEventKind, StreamFrame, SystemFrame,
+    ThreadStatus, TokenCount, TokenUsage, TurnStatus, UnownedTurn, UnownedTurnEvent,
+    compaction_item, end_active_turn, move_unowned_turn, now_ms, parse_timestamp_ms, place_item,
+    protocol, status_of, take_up_turn, transcript, turn_status_of,
 };
 use crate::agent::http_mcp::redact_mcp_capabilities;
-use crate::agent::runner::{RunnerEvent, SessionEvents};
 
 impl ClaudeClient {
     /// Read one session for as long as it says anything.
-    pub(super) fn spawn_reader(&self, session: Arc<Session>, mut events: SessionEvents) {
+    pub(super) fn spawn_reader(
+        &self,
+        session: Arc<Session>,
+        mut events: SessionEvents,
+        unanswered: Vec<ControlRequestFrame>,
+    ) -> oneshot::Receiver<()> {
+        let (ready, waiting) = oneshot::channel();
         let client = self.clone();
         tokio::spawn(async move {
+            for question in unanswered {
+                client.handle_control_request(&session, question).await;
+            }
+            let _ = ready.send(());
             let mut said_goodbye = false;
             while let Some(event) = events.next().await {
-                match event {
-                    RunnerEvent::Frame(line) => client.handle_line(&session, &line).await,
-                    RunnerEvent::Stderr(line) => {
-                        // Diagnostics can quote credentials from an MCP configuration.
-                        client.publish(ClaudeRuntimeEvent::Diagnostic {
-                            message: format!(
-                                "claude {}: {}",
-                                session.id,
-                                redact_mcp_capabilities(&line)
-                            ),
-                        });
-                    }
-                    RunnerEvent::Exit(code) => {
-                        client.handle_exit(&session, code).await;
+                match client.receive(&session, event).await {
+                    Ok(false) => {}
+                    Ok(true) => {
                         said_goodbye = true;
+                        if let Err(error) = client.retire_exited(&session).await {
+                            client.publish(ClaudeRuntimeEvent::Diagnostic {
+                                message: error.to_string(),
+                            });
+                        }
+                        break;
+                    }
+                    Err(error) => {
+                        client.publish(ClaudeRuntimeEvent::Diagnostic {
+                            message: redact_mcp_capabilities(&error.to_string()),
+                        });
+                        if !session.closing.load(Ordering::Relaxed)
+                            && let Some(delivery) = session.frames.lock().await.delivery()
+                        {
+                            delivery.writer.abandon();
+                        }
                         break;
                     }
                 }
@@ -95,13 +111,13 @@ impl ClaudeClient {
                 ours
             };
 
-            if said_goodbye {
+            if said_goodbye || session.closing.load(Ordering::Relaxed) {
                 if was_held {
                     client.publish(ClaudeRuntimeEvent::Closed {
                         conversation_id: session.id.clone(),
                     });
                 }
-            } else {
+            } else if was_held {
                 // Nothing said it was ending, so the runner went away under it.
                 // Said out loud rather than dropped: everything Caffold last
                 // heard would otherwise stand as the current state of a
@@ -114,8 +130,10 @@ impl ClaudeClient {
                 });
             }
         });
+        waiting
     }
 
+    #[cfg(test)]
     pub(super) async fn handle_line(&self, session: &Arc<Session>, line: &str) {
         let frame = match serde_json::from_str::<StreamFrame>(line) {
             Ok(frame) => frame,
@@ -130,13 +148,22 @@ impl ClaudeClient {
                 return;
             }
         };
+        self.apply_frame(session, frame).await;
+    }
+
+    pub(super) async fn apply_frame(&self, session: &Arc<Session>, frame: StreamFrame) {
         match frame {
             StreamFrame::System(system) => self.handle_system(session, system).await,
             StreamFrame::Assistant(message) => self.handle_message(session, message, false).await,
             StreamFrame::User(message) => self.handle_message(session, message, true).await,
             StreamFrame::Result(result) => self.handle_result(session, result).await,
             StreamFrame::ControlRequest(request) => {
-                self.handle_control_request(session, request).await;
+                if self.reading == Reading::Live
+                    || (self.reading == Reading::Greeting
+                        && request.request.subtype.as_deref() != Some("can_use_tool"))
+                {
+                    self.handle_control_request(session, request).await;
+                }
             }
             StreamFrame::ControlResponse(response) => {
                 let body = response.response;
@@ -392,6 +419,9 @@ impl ClaudeClient {
         };
         {
             let mut state = session.state.lock().await;
+            if activity != SessionActivity::Idle {
+                state.result_observed = false;
+            }
             state.activity = Some(activity);
             state.activity_stream_observed = true;
             // Idle is the agent done with what it was asked, every report and
@@ -762,7 +792,14 @@ impl ClaudeClient {
         // Whatever turn this was, it changed what the context holds.
         self.ask_how_full_the_context_is(session);
 
-        if let Some(waiting) = session.state.lock().await.quiet_turn.take() {
+        let quiet = {
+            let mut state = session.state.lock().await;
+            if state.quiet_turn.is_some() {
+                state.result_observed = true;
+            }
+            state.quiet_turn.take()
+        };
+        if let Some(waiting) = quiet {
             // Something Caffold asked for on its own account, answered.
             let answer = if status == TurnStatus::Completed {
                 Ok(())
@@ -840,6 +877,9 @@ impl ClaudeClient {
     /// waiting for it here would wait forever. An agent that cannot answer
     /// leaves the last report standing.
     pub(super) fn ask_how_full_the_context_is(&self, session: &Arc<Session>) {
+        if self.reading != Reading::Live {
+            return;
+        }
         let ask = session.context_asks.fetch_add(1, Ordering::Relaxed) + 1;
         let client = self.clone();
         let session = session.clone();
@@ -925,15 +965,37 @@ impl ClaudeClient {
         }
     }
 
-    async fn handle_control_request(&self, session: &Arc<Session>, frame: ControlRequestFrame) {
+    pub(super) async fn handle_control_request(
+        &self,
+        session: &Arc<Session>,
+        frame: ControlRequestFrame,
+    ) {
+        // The same pending control can arrive through hello and live output.
+        let answered = session
+            .frames
+            .lock()
+            .await
+            .delivery()
+            .is_some_and(|d| d.answered(&frame.request_id));
+        if answered
+            || session
+                .state
+                .lock()
+                .await
+                .pending_approvals
+                .contains_key(&frame.request_id)
+        {
+            return;
+        }
         match frame.request.subtype.as_deref() {
             Some("can_use_tool")
                 if frame.request.tool_name.as_deref() == Some("AskUserQuestion") =>
             {
-                let response = protocol::control_response(
-                    &frame.request_id,
-                    json!({ "behavior": "deny", "message": CAFFOLD_CLARIFICATION_FEEDBACK }),
-                );
+                let response = Input::Answer {
+                    id: &frame.request_id,
+                    body: json!({ "behavior": "deny", "message": CAFFOLD_CLARIFICATION_FEEDBACK }),
+                    declined: None,
+                };
                 if let Err(error) = session.send(response).await {
                     self.publish(ClaudeRuntimeEvent::Diagnostic {
                         message: format!(
@@ -950,7 +1012,11 @@ impl ClaudeClient {
                 // none, so anything unrecognized is answered empty rather than
                 // left to block the turn forever.
                 let _ = session
-                    .send(protocol::control_response(&frame.request_id, json!({})))
+                    .send(Input::Answer {
+                        id: &frame.request_id,
+                        body: json!({}),
+                        declined: None,
+                    })
                     .await;
                 return;
             }
@@ -975,7 +1041,7 @@ impl ClaudeClient {
         self.report_status(session).await;
     }
 
-    async fn handle_exit(&self, session: &Arc<Session>, code: Option<i32>) {
+    pub(super) async fn handle_exit(&self, session: &Arc<Session>, code: Option<i32>) {
         let exited_at_ms = now_ms();
         let (ended, had_background_work) = {
             let mut state = session.state.lock().await;

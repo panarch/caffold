@@ -13,9 +13,9 @@ use tokio::sync::oneshot;
 
 use super::protocol::{BASE_ARGUMENTS, StreamFrame};
 use super::{
-    ANSWER_TIMEOUT, AgentCommand, ClaudeClient, ClaudeError, ClaudeTurnOptions, Introduction,
-    ModelOption, PermissionModeOption, PermissionModes, Session, SessionEventKind, SessionState,
-    claude_speeds, config_dir, protocol,
+    ANSWER_TIMEOUT, AgentCommand, ClaudeClient, ClaudeError, ClaudeTurnOptions, Input,
+    Introduction, ModelOption, PermissionModeOption, PermissionModes, Session, SessionEventKind,
+    SessionState, claude_speeds, config_dir, protocol,
 };
 
 /// The mode that stops for every call the agent is not sure about.
@@ -106,12 +106,15 @@ impl ClaudeClient {
         text: &str,
     ) -> Result<(), ClaudeError> {
         let (sender, receiver) = oneshot::channel();
-        session.state.lock().await.quiet_turn = Some(sender);
         let (_, frame) = protocol::user_message(text, &[]);
-        if let Err(error) = session.send(frame).await {
-            // Left standing, it would swallow the answer to the next turn.
-            session.state.lock().await.quiet_turn = None;
-            return Err(error);
+        {
+            let _transition = session.transition.lock().await;
+            let mut state = session.state.lock().await;
+            if state.quiet_turn.is_some() || state.active_turn.is_some() {
+                return Err(ClaudeError::TurnRunning("Claude is still answering".into()));
+            }
+            session.send(Input::Settings(frame)).await?;
+            state.quiet_turn = Some(sender);
         }
 
         match tokio::time::timeout(ANSWER_TIMEOUT, receiver).await {
@@ -120,7 +123,7 @@ impl ClaudeClient {
                 "Claude exited before answering the local command".into(),
             )),
             Err(_) => {
-                session.state.lock().await.quiet_turn = None;
+                // Its late result still belongs to this local command.
                 Err(ClaudeError::Protocol(format!(
                     "claude did not answer {text} within {} seconds",
                     ANSWER_TIMEOUT.as_secs()

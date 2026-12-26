@@ -39,11 +39,16 @@ enum Node {
     Replaying {
         subscriber: Subscriber,
         fence: u64,
-        fence_offered: bool,
-        fence_written: bool,
+        delivery: FenceDelivery,
     },
     Live(Subscriber),
     Closed,
+}
+
+enum FenceDelivery {
+    Pending,
+    Writing,
+    Written,
 }
 
 struct Subscriber {
@@ -66,12 +71,20 @@ enum Delivery {
 }
 
 impl Recovery {
-    pub(super) fn new(session: &str, limits: RecoveryLimits) -> Result<Arc<Self>, SessionError> {
+    pub(super) fn new(
+        session: &str,
+        limits: RecoveryLimits,
+        initial_state: String,
+    ) -> Result<Arc<Self>, SessionError> {
         if !(1024..=MAX_JOURNAL_BYTES).contains(&limits.journal_bytes)
             || !(1..=MAX_CHECKPOINT_BYTES).contains(&limits.checkpoint_bytes)
         {
             return Err(SessionError::InvalidLimits);
         }
+        if initial_state.len() > limits.checkpoint_bytes {
+            return Err(invalid("initial state exceeds the checkpoint byte limit"));
+        }
+
         Ok(Arc::new(Self {
             session: session.to_string(),
             incarnation: Uuid::new_v4().to_string(),
@@ -82,7 +95,7 @@ impl Recovery {
                 bytes: 0,
                 produced: 0,
                 acknowledged: 0,
-                checkpoint: String::new(),
+                checkpoint: initial_state,
             }),
             changed: Notify::new(),
         }))
@@ -131,8 +144,7 @@ impl Recovery {
                 in_flight: None,
             },
             fence,
-            fence_offered: false,
-            fence_written: false,
+            delivery: FenceDelivery::Pending,
         };
 
         info.attached = true;
@@ -208,13 +220,12 @@ impl Recovery {
                 match &state.node {
                     Node::Replaying {
                         fence,
-                        fence_written: true,
+                        delivery: FenceDelivery::Written,
                         ..
                     } if checkpoint.through == *fence => {}
                     Node::Replaying {
                         fence,
-                        fence_offered: true,
-                        fence_written: false,
+                        delivery: FenceDelivery::Writing,
                         ..
                     } if checkpoint.through == *fence => {
                         drop(state);
@@ -279,7 +290,7 @@ impl Recovery {
             Node::Detached | Node::Replaying { .. } | Node::Closed => None,
         };
         if let Some(lane) = lane {
-            let _ = lane.send(Outbound::Relay(event)).await;
+            let _ = lane.send(Outbound::Diagnostic(event)).await;
         }
     }
 
@@ -379,26 +390,26 @@ impl Recovery {
                 };
                 let entry = next
                     .filter(|next| *next <= limit)
-                    .and_then(|next| state.journal.iter().find(|entry| entry.seq == next))
+                    // The journal is contiguous from acknowledged + 1. A
+                    // reader can be far ahead of its checkpoint during replay.
+                    .and_then(|next| {
+                        let offset = next.checked_sub(state.journal.front()?.seq)?;
+                        state.journal.get(usize::try_from(offset).ok()?)
+                    })
                     .map(|entry| (entry.seq, Arc::clone(&entry.encoded)));
                 if let Some((seq, encoded)) = entry {
                     state.node.subscriber_mut().expect("held").in_flight = Some(seq);
                     Some((lane, Delivery::Entry { seq, encoded }))
                 } else if let Node::Replaying {
-                    fence,
-                    fence_offered,
-                    ..
+                    fence, delivery, ..
                 } = &mut state.node
+                    && matches!(delivery, FenceDelivery::Pending)
                 {
-                    if !*fence_offered {
-                        let event = self.control(EventKind::ReplayFence, None, Some(*fence));
-                        let mut bytes = serde_json::to_vec(&event).expect("transport envelope");
-                        bytes.push(b'\n');
-                        *fence_offered = true;
-                        Some((lane, Delivery::Fence(Arc::new(bytes))))
-                    } else {
-                        None
-                    }
+                    let event = self.control(EventKind::ReplayFence, None, Some(*fence));
+                    let mut bytes = serde_json::to_vec(&event).expect("transport envelope");
+                    bytes.push(b'\n');
+                    *delivery = FenceDelivery::Writing;
+                    Some((lane, Delivery::Fence(Arc::new(bytes))))
                 } else {
                     None
                 }
@@ -445,8 +456,8 @@ impl Recovery {
                     held.in_flight = None;
                 }
                 Delivery::Fence(_) => {
-                    if let Node::Replaying { fence_written, .. } = &mut state.node {
-                        *fence_written = true;
+                    if let Node::Replaying { delivery, .. } = &mut state.node {
+                        *delivery = FenceDelivery::Written;
                     }
                 }
             }
@@ -556,7 +567,7 @@ mod tests {
 
     #[tokio::test]
     async fn snapshot_replay_fence_and_live_form_one_explicit_graph() {
-        let recovery = Recovery::new("s", RecoveryLimits::default()).unwrap();
+        let recovery = Recovery::new("s", RecoveryLimits::default(), String::new()).unwrap();
         recovery.append(frame("before attach")).await.unwrap();
         let (tx, mut rx) = mpsc::channel(1);
         let snapshot = recovery
@@ -619,7 +630,7 @@ mod tests {
 
     #[tokio::test]
     async fn connected_unacknowledged_output_and_interrupted_replay_are_retained() {
-        let recovery = Recovery::new("s", RecoveryLimits::default()).unwrap();
+        let recovery = Recovery::new("s", RecoveryLimits::default(), String::new()).unwrap();
         for text in ["one", "two", "three"] {
             recovery.append(frame(text)).await.unwrap();
         }
@@ -682,6 +693,7 @@ mod tests {
                 journal_bytes: 1024,
                 checkpoint_bytes: 8,
             },
+            String::new(),
         )
         .unwrap();
 
@@ -767,6 +779,7 @@ mod tests {
                 journal_bytes: 1024,
                 checkpoint_bytes: 64,
             },
+            String::new(),
         )
         .unwrap();
 
@@ -804,7 +817,7 @@ mod tests {
 
     #[tokio::test]
     async fn stdin_capacity_and_checkpoint_are_accepted_together() {
-        let recovery = Recovery::new("s", RecoveryLimits::default()).unwrap();
+        let recovery = Recovery::new("s", RecoveryLimits::default(), String::new()).unwrap();
         let (lane, mut events) = mpsc::channel(1);
         let snapshot = recovery
             .attach(1, lane, recovery.incarnation(), info())
@@ -861,6 +874,19 @@ mod tests {
     }
 
     #[test]
+    fn the_initial_checkpoint_obeys_the_same_limit_as_later_updates() {
+        let limits = RecoveryLimits {
+            journal_bytes: 4096,
+            checkpoint_bytes: 4,
+        };
+        assert!(Recovery::new("s", limits, "four".into()).is_ok());
+        assert!(matches!(
+            Recovery::new("s", limits, "extra".into()),
+            Err(SessionError::InvalidCheckpoint(_))
+        ));
+    }
+
+    #[test]
     fn limits_cannot_expand_the_runner_memory_contract() {
         for limits in [
             RecoveryLimits {
@@ -881,7 +907,7 @@ mod tests {
             },
         ] {
             assert!(matches!(
-                Recovery::new("s", limits),
+                Recovery::new("s", limits, String::new()),
                 Err(SessionError::InvalidLimits)
             ));
         }
@@ -889,7 +915,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_second_attach_and_a_wrong_fence_cannot_change_the_subscriber() {
-        let recovery = Recovery::new("s", RecoveryLimits::default()).unwrap();
+        let recovery = Recovery::new("s", RecoveryLimits::default(), String::new()).unwrap();
         let (first, mut first_rx) = mpsc::channel(1);
         let snapshot = recovery
             .attach(1, first.clone(), recovery.incarnation(), info())
@@ -933,7 +959,7 @@ mod tests {
 
     #[tokio::test]
     async fn diagnostics_do_not_precede_the_snapshot_and_stay_outside_the_journal() {
-        let recovery = Recovery::new("s", RecoveryLimits::default()).unwrap();
+        let recovery = Recovery::new("s", RecoveryLimits::default(), String::new()).unwrap();
         let (lane, mut rx) = mpsc::channel(1);
         let snapshot = recovery
             .attach(1, lane, recovery.incarnation(), info())
@@ -960,7 +986,7 @@ mod tests {
                 line: "diagnostic".to_string(),
             })
             .await;
-        let Outbound::Relay(Event::Stderr { line, .. }) = rx.recv().await.unwrap() else {
+        let Outbound::Diagnostic(Event::Stderr { line, .. }) = rx.recv().await.unwrap() else {
             panic!("a nonjournaled diagnostic")
         };
         assert_eq!(line, "diagnostic");
@@ -976,6 +1002,7 @@ mod tests {
                 journal_bytes: 1024,
                 checkpoint_bytes: 64,
             },
+            String::new(),
         )
         .unwrap();
 
@@ -1012,7 +1039,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_failed_socket_delivery_detaches_without_acknowledging_the_frame() {
-        let recovery = Recovery::new("s", RecoveryLimits::default()).unwrap();
+        let recovery = Recovery::new("s", RecoveryLimits::default(), String::new()).unwrap();
         recovery.append(frame("unwritten")).await.unwrap();
         let (lane, mut events) = mpsc::channel(1);
         let snapshot = recovery

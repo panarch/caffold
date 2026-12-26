@@ -17,20 +17,20 @@ Codex gives Caffold a persistent app-server daemon, so a Codex turn survives a
 backend restart. Claude Code has no equivalent: its programmatic interface is a
 child process the host owns over stdio, and a turn ends when that host does.
 
-The runner supplies the missing layer, and what it buys is that restarting
-Caffold does not end work already under way. Update the application, or
-recover it after a crash, and a Claude turn keeps running: an approval waiting
-to be answered stays waiting, and the backend that comes back reattaches to
-both. The cost of a restart is a reconnect rather than the work in flight.
+The runner keeps the same child across backend replacements. A client
+can reconnect, consume output produced in its absence, and reconcile pending
+work with the agent. Replacing the runner itself ends its children. See the
+[Claude lifecycle](../../docs/architecture/agent-runtimes.md#claude-lifecycle)
+for the automatic upgrade boundary.
 
 ## Shape
 
 ```text
-backend or CLI  — knows the Claude protocol
+driver or CLI   — owns its input and checkpoint
    |  unix socket, newline-delimited JSON
-runner          — process supervision, relay or bounded recovery journal
+runner          — process supervision and bounded output journal
    |  stdio
-claude
+agent child
 ```
 
 One child per session and one subscribed client per runner. The default
@@ -39,8 +39,7 @@ application, a development server, and a test run each get their own. A caller
 can select a separate instance with `--socket <directory>/runner.sock`; that
 directory also owns its child records. Instances need separate directories as
 well as distinct socket names. The subscription is a single connection: every
-attached session
-delivers its output down it, each event naming its session, and a second client
+attached session delivers its output down it, each event naming its session, and a second client
 asking to subscribe is refused while the first still reads. That one connection
 is what "the backend" means to the runner, which is what its lifecycle rules
 are stated against.
@@ -57,8 +56,7 @@ The runner ends itself after ten minutes with no subscriber (`daemon run
 purpose, so a backend that dies without ceremony cannot say so — going
 unsubscribed that long is the signal, and the runner leaves by the same door a
 deliberate stop uses: children closed, the book of children emptied, the
-socket removed. A backend restart reattaches within seconds and never starts
-the clock. The backend's `/api/claude/restart` and `/api/antigravity/restart`
+socket removed. A backend that reattaches before expiry resets the timer. The backend's `/api/claude/restart` and `/api/antigravity/restart`
 stop their respective instance and start a fresh one on the installed binary.
 
 A runner that starts owns nothing from before. Shutting down ends the children
@@ -72,31 +70,39 @@ EOF cleanup window, then rechecks their process birth identities before
 forcing exit. This lets native writers finish without interpreting their
 protocol or tracking a process tree.
 
-Frames pass through verbatim. The envelope adds only the session they belong to,
-and the frame itself is carried raw so that what the child wrote is what the
-client reads.
+The payload retains its original JSON. Each journal entry also carries the
+session ID, child incarnation and output sequence.
 
 ## Using it
 
-The command line drives relay sessions. Recoverable sessions use the socket
-methods described below:
+Choose a directory for this instance. The following commands use the current
+directory for the child and a separate temporary directory for its runner.
 
 ```sh
-caffold-runner daemon start --data-dir ~/.caffold
-caffold-runner attach --session my-session --cwd /path/to/repo -- \
-  claude -p --input-format stream-json --output-format stream-json --verbose
+dir=$(mktemp -d)
+caffold-runner daemon start --data-dir "$dir"
+caffold-runner session create --data-dir "$dir" --session example --cwd "$PWD" -- /bin/cat
+caffold-runner attach --data-dir "$dir" --session example
 ```
 
-`attach` given a command creates the session and attaches in one request, so
-an agent that speaks as soon as it starts is heard; without one it joins a
-session that already exists. Its stdin is forwarded to the child and
-everything the child produces is written to its stdout, which makes a session
-drivable from a shell and reproducible by hand.
+Type a line of JSON, such as `{"hello":1}`, to see it in a frame event.
+Interrupt `attach` to disconnect. Use `session list`, `session close --session
+example`, and `daemon stop` with the same `--data-dir "$dir"` to inspect and
+clean up the instance.
 
-`session list` shows what is running, `session close` ends one, and
-`daemon status`, `daemon stop`, and `daemon restart` cover the runner itself.
-Starting is idempotent at both levels: asking for a runner or a session that
-already exists returns the existing one.
+`session create` starts journaling without claiming the subscription. With a
+command after `--`, `attach` reserves the subscription before spawning. Without
+a command it joins an existing session. A second subscriber is refused.
+Creation reuses a session of the same name. After a child exits, consume its
+remaining output and explicitly close it before reusing the name.
+
+The CLI prints event envelopes, including live stderr diagnostics and the
+child's exit code. It acknowledges output after flushing stdout. Disconnecting
+between those steps can print the same incarnation and sequence again. A
+terminal can attach only to sessions with the CLI's checkpoint format.
+This check prevents accidental mixing of drivers on one socket. It does
+not authenticate the local user. Stopping a shared daemon ends all its
+children.
 
 The backend locates `caffold-runner` beside its own executable. Set
 `CAFFOLD_RUNNER` to use a different executable during development. A dedicated
@@ -104,47 +110,30 @@ instance can be addressed with `caffold-runner daemon status --socket
 /path/to/instance/runner.sock`; it uses its own child-record directory and
 does not replace the default Claude instance.
 
-## Relay recovery
+## Output recovery
 
-Claude sessions use relay mode. It keeps no history and nothing about the
-conversations it carries. When a client reattaches it receives frames from that moment on, and
-recovering what it missed is the client's job — which the agent gives it three
-ways, none of them here:
-
-- `initialize`, re-sent, answers `session_state` — whether a prompt is still
-  outstanding — and hands back every unanswered permission and dialog request
-  under the identifiers it first gave them.
-- The session transcript supplies the conversation.
-- The frames that follow supply everything after.
-
-All three are Claude's own, so keeping any of it here would be a second copy to
-hold in step with the first.
-
-A child that exits stays listed as `exited` rather than being restarted or
-dropped. The conversation is on disk, so the backend recovers by asking for the
-session again with arguments that resume it.
-
-## Optional output recovery
-
-The socket also offers recoverable sessions. This is an explicit creation
-choice; relay creation and Claude's reinitialization path retain their existing
-wire contract. `daemon status` advertises `recovery_version: 1` alongside
-`protocol_version: 1`, so a client can require the optional methods without
-replacing an already running relay daemon.
+The CLI and application drivers use a common socket protocol. Direct socket
+clients should check `daemon_status` for `protocol_version: 2` and
+`recovery_version: 1`. Rust clients use `Client::request` and
+`Client::next_event` on the same connection. Events received while waiting
+for an answer are delivered first. A mismatched CLI and daemon must be
+updated together before creating or attaching sessions.
 
 A recoverable child has one incarnation and a bounded journal of encoded
 stdout frames, each with a monotonically increasing sequence. Unacknowledged
 frames remain there while connected as well as while disconnected. The driver
-supplies an opaque checkpoint string and the output prefix it applied; the
+supplies an opaque checkpoint string and the output prefix it applied. The
 runner replaces them atomically and releases only that prefix. It never parses
 the checkpoint or stores a transcript on disk. Stderr stays diagnostic and is
 not journaled.
 
-`session_create_recoverable` creates and attaches; `session_attach_recovery`
-requires the incarnation listed by the existing session. Both first return a
+`session_create_recoverable` accepts an opaque `initial_state` only for a
+new child. With `attach: false` it returns session information without
+subscribing. Otherwise it creates and attaches. `session_attach_recovery`
+requires the incarnation listed by the existing session. Both attached forms return a
 snapshot with the checkpoint, acknowledged sequence, fixed replay fence, and a
 new subscriber lease. Replay begins after that reply. A `replay_fence` event
-ends the fixed prefix; `session_replay_live` accepts the checkpoint through
+ends the fixed prefix. `session_replay_live` accepts the checkpoint through
 that exact fence before later output and new input may flow. Repeated
 disconnects resume from the last accepted checkpoint. Old connection/lease,
 different incarnation, regressing acknowledgement, and output not delivered
@@ -152,10 +141,10 @@ cannot mutate the state.
 
 `session_send_recovery` reserves stdin capacity, replaces the checkpoint and
 enqueues one raw frame in a single acceptance boundary. Its success means
-enqueue, not native execution. A full queue refuses both the frame and the
-checkpoint; a later pipe-write failure is a journaled `transport_error`. A
-client whose send receipt was lost must restore the checkpoint rather than
-automatically resend the frame.
+enqueue only. A full queue refuses both the frame and the
+checkpoint. A later pipe-write failure is a journaled `transport_error`. A
+client whose send receipt was lost must recover from the checkpoint.
+Do not automatically resend the frame.
 
 The default journal limit is 64 MiB of encoded bytes per child and the maximum
 checkpoint is 16 MiB. A caller may lower those limits when creating the child.
@@ -166,12 +155,12 @@ produces an explicit transport error. Natural exit drains stdout before adding
 closed. It is not replaced by a create request. Closing, stopping, the existing
 no-subscriber timeout, or replacing the runner discards this memory.
 An explicit close retains the session and child record if it cannot confirm
-completion, so the caller can retry rather than lose its cleanup reference.
+completion, so the caller can retry with the same cleanup reference.
 
 ## Tests
 
 `cargo test -p caffold-runner` runs everything the runner is responsible
-for against a stand-in agent: relay, survival across a client disconnect,
+for against a stand-in agent, including survival across a client disconnect,
 reattachment, exit reporting, the refusals, and a runner killed outright leaving
 nothing behind. It also checks recoverable snapshot/replay/live boundaries,
 lost receipts, repeated disconnects, tiny byte budgets, pipe-write failure,

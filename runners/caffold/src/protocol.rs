@@ -15,14 +15,14 @@
 
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
 
 /// Bumped when a client and runner built from different commits could otherwise
 /// misread each other. The runner reports it on request; a client that does not
 /// recognize it should refuse rather than guess.
-pub const PROTOCOL_VERSION: u32 = 1;
-/// Optional recovery methods. Legacy relay clients continue using wire v1.
+pub const PROTOCOL_VERSION: u32 = 2;
+/// Version of the journal, checkpoint and replay contract.
 pub const RECOVERY_VERSION: u32 = 1;
 pub const MAX_JOURNAL_BYTES: usize = 64 * 1024 * 1024;
 pub const MAX_CHECKPOINT_BYTES: usize = 16 * 1024 * 1024;
@@ -32,41 +32,20 @@ pub const MAX_CHECKPOINT_BYTES: usize = 16 * 1024 * 1024;
 pub enum Request {
     DaemonStatus,
     DaemonStop,
-    /// Ensure a session exists. Idempotent: an existing live session is
-    /// returned as-is and `spawn` is ignored, so a client that cannot tell
-    /// whether a session survived its own restart may simply ask again.
-    SessionCreate {
-        session: String,
-        spawn: SpawnRequest,
-        /// Attach this connection as part of creating, closing the gap between
-        /// a child starting and a client being ready to hear from it. An agent
-        /// that speaks before it is spoken to would otherwise be talking to
-        /// nobody.
-        attach: bool,
-    },
     SessionList,
-    /// End a session and the process behind it. Idempotent, for the same reason
-    /// [`Request::SessionCreate`] is: a caller asks for a session not to be
-    /// running, and one that was never started is not running.
+    /// Omit the incarnation only when deliberately closing by name.
     SessionClose {
         session: String,
+        incarnation: Option<String>,
     },
-    /// Begin receiving this session's output on this connection. One client at
-    /// a time; a second attach is refused rather than silently splitting the
-    /// stream.
-    SessionAttach {
-        session: String,
-    },
-    /// Write one frame to the child's stdin. Valid only on a connection that
-    /// has attached to that session.
-    SessionSend {
-        session: String,
-        frame: Box<RawValue>,
-    },
+    /// Reuse an existing child without changing its checkpoint. A detached
+    /// creation reserves no subscription and journals from the first byte.
     SessionCreateRecoverable {
         session: String,
         spawn: SpawnRequest,
         limits: RecoveryLimits,
+        attach: bool,
+        initial_state: String,
     },
     SessionAttachRecovery {
         session: String,
@@ -158,7 +137,17 @@ pub enum ReplyBody {
     Daemon(DaemonStatus),
     Session(SessionInfo),
     Sessions { sessions: Vec<SessionInfo> },
-    Empty {},
+    Empty(EmptyReply),
+}
+
+/// Only an actual empty object confirms a write. An unrecognized snapshot
+/// must never fall through the untagged response variants as success.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct EmptyReply {}
+
+impl ReplyBody {
+    pub const EMPTY: Self = Self::Empty(EmptyReply {});
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -176,8 +165,6 @@ pub enum ErrorCode {
     UnknownSession,
     /// Another connection is already attached to that session.
     AlreadyAttached,
-    /// The operation requires an attached connection.
-    NotAttached,
     /// The child could not be started.
     SpawnFailed,
     /// The child is no longer running.
@@ -190,7 +177,7 @@ pub enum ErrorCode {
     StaleSubscriber,
     /// A checkpoint regresses, skips output not delivered, or misses the fence.
     InvalidCheckpoint,
-    /// This operation requires a completed replay, or the other session mode.
+    /// The current delivery phase does not allow this operation.
     RecoveryState,
     /// Stdin has no capacity. The frame and checkpoint were not accepted.
     Backpressure,
@@ -277,11 +264,8 @@ pub enum Event {
 pub enum Method {
     DaemonStatus,
     DaemonStop,
-    SessionCreate,
     SessionList,
     SessionClose,
-    SessionAttach,
-    SessionSend,
     SessionCreateRecoverable,
     SessionAttachRecovery,
     SessionCheckpoint,
@@ -301,9 +285,16 @@ pub struct WireRequest {
     pub cwd: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub env: BTreeMap<String, String>,
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub attach: bool,
-    #[serde(default, rename = "f", skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attach: Option<bool>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub initial_state: String,
+    #[serde(
+        default,
+        rename = "f",
+        deserialize_with = "present_frame",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub frame: Option<Box<RawValue>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limits: Option<RecoveryLimits>,
@@ -336,7 +327,12 @@ pub enum EventKind {
 pub struct WireEvent {
     pub t: EventKind,
     pub s: String,
-    #[serde(default, rename = "f", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "f",
+        deserialize_with = "present_frame",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub frame: Option<Box<RawValue>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<String>,
@@ -348,8 +344,11 @@ pub struct WireEvent {
     pub seq: Option<u64>,
 }
 
-fn is_false(value: &bool) -> bool {
-    !*value
+// JSON null is still a frame. Only an absent field means no frame.
+fn present_frame<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Box<RawValue>>, D::Error> {
+    Box::<RawValue>::deserialize(deserializer).map(Some)
 }
 
 impl Request {
@@ -366,22 +365,7 @@ impl Request {
             Method::SessionList => Self::SessionList,
             Method::SessionClose => Self::SessionClose {
                 session: session()?,
-            },
-            Method::SessionAttach => Self::SessionAttach {
-                session: session()?,
-            },
-            Method::SessionSend => Self::SessionSend {
-                session: session()?,
-                frame: wire.frame.ok_or("f is required")?,
-            },
-            Method::SessionCreate => Self::SessionCreate {
-                session: session()?,
-                spawn: SpawnRequest {
-                    argv: wire.argv.ok_or("argv is required")?,
-                    cwd: wire.cwd.ok_or("cwd is required")?,
-                    env: wire.env,
-                },
-                attach: wire.attach,
+                incarnation: wire.incarnation,
             },
             Method::SessionCreateRecoverable => Self::SessionCreateRecoverable {
                 session: session()?,
@@ -391,6 +375,8 @@ impl Request {
                     env: wire.env,
                 },
                 limits: wire.limits.ok_or("limits is required")?,
+                attach: wire.attach.unwrap_or(true),
+                initial_state: wire.initial_state,
             },
             Method::SessionAttachRecovery => Self::SessionAttachRecovery {
                 session: session()?,
@@ -420,7 +406,8 @@ impl Request {
             argv: None,
             cwd: None,
             env: BTreeMap::new(),
-            attach: false,
+            attach: None,
+            initial_state: String::new(),
             frame: None,
             limits: None,
             incarnation: None,
@@ -431,36 +418,23 @@ impl Request {
             Self::DaemonStatus => blank(Method::DaemonStatus),
             Self::DaemonStop => blank(Method::DaemonStop),
             Self::SessionList => blank(Method::SessionList),
-            Self::SessionClose { session } => WireRequest {
-                session: Some(session),
-                ..blank(Method::SessionClose)
-            },
-            Self::SessionAttach { session } => WireRequest {
-                session: Some(session),
-                ..blank(Method::SessionAttach)
-            },
-            Self::SessionSend { session, frame } => WireRequest {
-                session: Some(session),
-                frame: Some(frame),
-                ..blank(Method::SessionSend)
-            },
-            Self::SessionCreate {
+            Self::SessionClose {
                 session,
-                spawn,
-                attach,
+                incarnation,
             } => WireRequest {
                 session: Some(session),
-                argv: Some(spawn.argv),
-                cwd: Some(spawn.cwd),
-                env: spawn.env,
-                attach,
-                ..blank(Method::SessionCreate)
+                incarnation,
+                ..blank(Method::SessionClose)
             },
             Self::SessionCreateRecoverable {
                 session,
                 spawn,
                 limits,
+                attach,
+                initial_state,
             } => WireRequest {
+                attach: Some(attach),
+                initial_state,
                 session: Some(session),
                 argv: Some(spawn.argv),
                 cwd: Some(spawn.cwd),
@@ -570,16 +544,16 @@ pub fn carries_event(line: &str) -> Result<bool, serde_json::Error> {
 }
 
 impl Response {
-    pub fn from_wire(wire: WireResponse) -> Self {
+    pub fn from_wire(wire: WireResponse) -> Option<Self> {
         let outcome = match (wire.ok, wire.err) {
-            (_, Some(error)) => Outcome::Err(error),
+            (None, Some(error)) => Outcome::Err(error),
             (Some(body), None) => Outcome::Ok(body),
-            (None, None) => Outcome::Ok(ReplyBody::Empty {}),
+            _ => return None,
         };
-        Self {
+        Some(Self {
             id: wire.id,
             outcome,
-        }
+        })
     }
 }
 
@@ -591,26 +565,6 @@ mod tests {
     /// shows up: unusual spacing, a trailing zero, and a key order no
     /// serializer would choose.
     const AWKWARD_FRAME: &str = r#"{"type":"assistant","n":1.50,"z":"","a":{"b":[1,2]}}"#;
-
-    #[test]
-    fn a_frame_survives_being_sent_and_read_back() {
-        // Both directions matter, and they fail differently: serde rewrites a
-        // frame on the way out if the type is tagged, and refuses to read one
-        // on the way back in.
-        let sent = Request::SessionSend {
-            session: "s1".to_string(),
-            frame: RawValue::from_string(AWKWARD_FRAME.to_string()).expect("frame"),
-        };
-
-        let encoded = serde_json::to_string(&sent.into_wire(1)).expect("encode");
-        let decoded = Request::from_wire(serde_json::from_str(&encoded).expect("decode"))
-            .expect("a valid request");
-
-        let Request::SessionSend { frame, .. } = decoded else {
-            panic!("wrong request");
-        };
-        assert_eq!(frame.get(), AWKWARD_FRAME);
-    }
 
     #[test]
     fn an_event_carries_a_frame_out_and_back_unchanged() {
@@ -631,7 +585,7 @@ mod tests {
         let reply = serde_json::to_string(
             &Response {
                 id: 4,
-                outcome: Outcome::Ok(ReplyBody::Empty {}),
+                outcome: Outcome::Ok(ReplyBody::EMPTY),
             }
             .into_wire(),
         )
@@ -650,6 +604,36 @@ mod tests {
     }
 
     #[test]
+    fn a_null_payload_is_distinct_from_a_missing_frame() {
+        let event: WireEvent =
+            serde_json::from_str(r#"{"t":"frame","s":"test","f":null}"#).unwrap();
+        assert_eq!(event.frame.unwrap().get(), "null");
+        let event: WireEvent = serde_json::from_str(r#"{"t":"frame","s":"test"}"#).unwrap();
+        assert!(event.frame.is_none());
+    }
+
+    #[test]
+    fn a_write_requires_one_unambiguous_response() {
+        for line in [
+            r#"{"id":1}"#,
+            r#"{"id":1,"ok":{},"err":{"code":"unknown_session","message":"gone"}}"#,
+            r#"{"id":1,"ok":{"recovery":{"incomplete":true}}}"#,
+        ] {
+            assert!(
+                serde_json::from_str(line)
+                    .ok()
+                    .and_then(Response::from_wire)
+                    .is_none()
+            );
+        }
+        let reply = serde_json::from_str(r#"{"id":1,"ok":{},"extension":true}"#).unwrap();
+        assert!(matches!(
+            Response::from_wire(reply).unwrap().outcome,
+            Outcome::Ok(ReplyBody::Empty(_))
+        ));
+    }
+
+    #[test]
     fn an_error_reply_reads_back_as_a_failure() {
         let encoded = serde_json::to_string(
             &Response {
@@ -664,7 +648,7 @@ mod tests {
         .expect("encode");
 
         let wire: WireResponse = serde_json::from_str(&encoded).expect("decode");
-        let Response { outcome, .. } = Response::from_wire(wire);
+        let Response { outcome, .. } = Response::from_wire(wire).unwrap();
         assert!(matches!(
             outcome,
             Outcome::Err(ErrorBody {
@@ -676,7 +660,7 @@ mod tests {
 
     #[test]
     fn spawn_arguments_survive_a_round_trip_unread() {
-        let request = Request::SessionCreate {
+        let request = Request::SessionCreateRecoverable {
             session: "s1".to_string(),
             spawn: SpawnRequest {
                 argv: vec![
@@ -687,18 +671,27 @@ mod tests {
                 cwd: "/tmp".to_string(),
                 env: BTreeMap::new(),
             },
-            attach: true,
+            limits: RecoveryLimits::default(),
+            initial_state: "cli".into(),
+            attach: false,
         };
 
         let encoded = serde_json::to_string(&request.into_wire(2)).expect("encode");
         let decoded = Request::from_wire(serde_json::from_str(&encoded).expect("decode"))
             .expect("a valid request");
 
-        let Request::SessionCreate { spawn, attach, .. } = decoded else {
+        let Request::SessionCreateRecoverable {
+            spawn,
+            attach,
+            initial_state,
+            ..
+        } = decoded
+        else {
             panic!("wrong request");
         };
         assert_eq!(spawn.argv, ["claude", "--resume", "abc"]);
-        assert!(attach);
+        assert!(!attach);
+        assert_eq!(initial_state, "cli");
     }
 
     #[test]
@@ -706,7 +699,7 @@ mod tests {
         // The wire form can express combinations the protocol does not, so the
         // conversion has to be the place that refuses them.
         let wire: WireRequest =
-            serde_json::from_str(r#"{"id":1,"m":"session_send","session":"s1"}"#).expect("decode");
+            serde_json::from_str(r#"{"id":1,"m":"session_send_recovery","session":"s1","checkpoint":{"incarnation":"c","lease":"l","through":0,"state":""}}"#).expect("decode");
 
         let rejected = Request::from_wire(wire).expect_err("a frame is required");
 

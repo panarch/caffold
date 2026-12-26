@@ -117,7 +117,7 @@ and rationale for that boundary belongs to
 A Task is bound to Codex, Claude, Grok, Antigravity, GitHub Copilot, or Muse Code. Codex app-server owns Codex thread,
 turn, approval, cwd, and event behavior. Claude Code owns its transcript,
 stream-json/control behavior, tools, and permission model. Caffold's Claude
-runner supplies process survival and frame relay without parsing the agent
+runner supplies process survival and output recovery without parsing the agent
 protocol. Claude calls Caffold tools through the shared HTTP MCP handler.
 Grok's leader owns Grok sessions, turns, approvals, and the session
 record; Caffold's Grok driver keeps only the Task's native-session binding.
@@ -311,8 +311,8 @@ the proxy, not the daemon.
 
 Claude uses one Caffold runner per data directory and one `claude` child per
 live session. The runner normally outlives backend replacement so active work
-and pending approvals can be recovered. The switch to HTTP MCP restarts a
-running Claude runner older than 0.7.3 once. The runner also stops after its
+and pending approvals can be recovered. The [Claude startup check](agent-runtimes.md#claude-lifecycle)
+replaces incompatible runners once. The runner also stops after its
 bounded no-subscriber interval or an explicit restart. Claude's transcript
 holds the history.
 

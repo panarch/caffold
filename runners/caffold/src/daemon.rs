@@ -17,7 +17,7 @@ use tokio::sync::{Mutex, mpsc, watch};
 use crate::protocol::{
     Checkpoint, DaemonStatus, ErrorBody, ErrorCode, MAX_CHECKPOINT_BYTES, Outcome,
     PROTOCOL_VERSION, RECOVERY_VERSION, RecoveryLimits, RecoverySnapshot, ReplyBody, Request,
-    Response, SessionInfo, SpawnRequest, WireRequest,
+    Response, SpawnRequest, WireRequest,
 };
 use crate::session::{EVENT_QUEUE, MAX_LINE_BYTES, Outbound, Session, SessionError};
 
@@ -278,8 +278,8 @@ impl Runner {
     /// The subscription is what "a backend is connected" means, so its absence
     /// is the whole test — sessions, running or not, do not hold the runner
     /// open, or a backend that died mid-turn would leave a zombie exactly as
-    /// long as its agent kept working. The conversation is on disk; ending the
-    /// agent loses nothing a resume cannot pick back up.
+    /// long as its agent kept working. Timeout ends the child and discards
+    /// its journal. Only the driver's native history can survive that.
     async fn unsubscribed_past_the_timeout(&self) -> bool {
         let Some(timeout) = self.idle_timeout else {
             return false;
@@ -299,15 +299,6 @@ impl Runner {
             .get_or_insert_with(tokio::time::Instant::now)
             .elapsed()
             >= timeout
-    }
-
-    /// Whether this connection holds the subscription.
-    async fn is_subscriber(&self, connection: &Connection) -> bool {
-        self.subscription
-            .lock()
-            .await
-            .as_ref()
-            .is_some_and(|held| held.connection == connection.id)
     }
 
     /// Answer one line. A line that does not parse still gets a reply, because
@@ -333,7 +324,7 @@ impl Runner {
             Request::DaemonStatus => Outcome::Ok(ReplyBody::Daemon(self.status().await)),
             Request::DaemonStop => {
                 connection.stop_when_answered = true;
-                Outcome::Ok(ReplyBody::Empty {})
+                Outcome::Ok(ReplyBody::EMPTY)
             }
             Request::SessionList => {
                 let mut sessions = Vec::new();
@@ -342,21 +333,22 @@ impl Runner {
                 }
                 Outcome::Ok(ReplyBody::Sessions { sessions })
             }
-            Request::SessionCreate {
+            Request::SessionClose {
                 session,
-                spawn,
-                attach,
-            } => match self.ensure(&session, spawn, attach, connection).await {
-                Ok(info) => Outcome::Ok(ReplyBody::Session(info)),
-                Err(error) => Outcome::Err(error),
-            },
-            Request::SessionClose { session } => {
+                incarnation,
+            } => {
                 // Idempotent: what was asked for is that this session not be
                 // running, and one the runner does not have is not running.
                 // A client cannot know whether a session it never opened was
                 // started by an earlier one of itself.
                 let held = self.sessions.lock().await.get(&session).cloned();
                 if let Some(held) = held {
+                    if incarnation
+                        .as_deref()
+                        .is_some_and(|expected| expected != held.incarnation())
+                    {
+                        return Outcome::Err(session_error(SessionError::WrongIncarnation));
+                    }
                     if let Err(error) = self.close_and_forget(&held).await {
                         return Outcome::Err(session_error(error));
                     }
@@ -368,41 +360,21 @@ impl Runner {
                         sessions.remove(&session);
                     }
                 }
-                Outcome::Ok(ReplyBody::Empty {})
-            }
-            Request::SessionAttach { session } => match self.attach(&session, connection).await {
-                Ok(info) => Outcome::Ok(ReplyBody::Session(info)),
-                Err(error) => Outcome::Err(error),
-            },
-            Request::SessionSend { session, frame } => {
-                if !self.is_subscriber(connection).await {
-                    return Outcome::Err(ErrorBody {
-                        code: ErrorCode::NotAttached,
-                        message: "subscribe before sending".to_string(),
-                    });
-                }
-                let held = self.sessions.lock().await.get(&session).cloned();
-                match held {
-                    None => Outcome::Err(unknown_session(&session)),
-                    Some(held) => match held.send(&frame).await {
-                        Ok(()) => Outcome::Ok(ReplyBody::Empty {}),
-                        Err(error) => Outcome::Err(session_error(error)),
-                    },
-                }
+                Outcome::Ok(ReplyBody::EMPTY)
             }
             Request::SessionCreateRecoverable {
                 session,
                 spawn,
                 limits,
-            } => {
-                match self
-                    .ensure_recovery(&session, spawn, limits, connection)
-                    .await
-                {
-                    Ok(recovery) => Outcome::Ok(ReplyBody::Recovery { recovery }),
-                    Err(error) => Outcome::Err(error),
-                }
-            }
+                attach,
+                initial_state,
+            } => match self
+                .ensure_recovery(&session, spawn, limits, attach, initial_state, connection)
+                .await
+            {
+                Ok(body) => Outcome::Ok(body),
+                Err(error) => Outcome::Err(error),
+            },
             Request::SessionAttachRecovery {
                 session,
                 incarnation,
@@ -441,7 +413,7 @@ impl Runner {
                     None => Outcome::Err(unknown_session(&session)),
                     Some(held) => match held.send_recovery(connection.id, checkpoint, &frame).await
                     {
-                        Ok(()) => Outcome::Ok(ReplyBody::Empty {}),
+                        Ok(()) => Outcome::Ok(ReplyBody::EMPTY),
                         Err(error) => Outcome::Err(session_error(error)),
                     },
                 }
@@ -466,79 +438,15 @@ impl Runner {
         }
     }
 
-    /// Idempotent: a live session is returned untouched. A client that cannot
-    /// tell whether its session survived its own restart simply asks again,
-    /// which is the same shape as asking the runner to start.
-    ///
-    /// Attaching happens before the child is started, not after it exists, so
-    /// an agent that speaks immediately is still heard.
-    async fn ensure(
-        self: &Arc<Self>,
-        id: &str,
-        spawn: SpawnRequest,
-        attach: bool,
-        connection: &mut Connection,
-    ) -> Result<SessionInfo, ErrorBody> {
-        let mut sessions = self.sessions.lock().await;
-        if *self.stopping.borrow() {
-            return Err(ErrorBody {
-                code: ErrorCode::BadRequest,
-                message: "the runner is stopping".to_string(),
-            });
-        }
-        if sessions
-            .get(id)
-            .is_some_and(|held| held.incarnation().is_some())
-        {
-            return Err(session_error(SessionError::RecoveryState(
-                "close the recoverable session explicitly before replacing it".to_string(),
-            )));
-        }
-
-        if let Some(existing) = sessions.get(id)
-            && existing.is_running().await
-        {
-            let existing = Arc::clone(existing);
-            drop(sessions);
-            if attach {
-                let lane = self.lane_for(connection).await?;
-                existing.attach(lane).await.map_err(session_error)?;
-            }
-            return Ok(existing.info().await);
-        }
-
-        let lane = if attach {
-            Some(self.lane_for(connection).await?)
-        } else {
-            None
-        };
-        // An exited session is replaced rather than reported: the caller asked
-        // for a session, and the arguments it supplied say how to get one back.
-        let session = Arc::new(
-            Session::spawn(id, &spawn, lane)
-                .await
-                .map_err(session_error)?,
-        );
-
-        let mut info = session.info().await;
-        // This answer is the one that started the child, and the only one
-        // that may say so: the caller spaces genuine starts apart, and a
-        // hand-back mislabelled as a start would be spaced for nothing.
-        info.spawned = true;
-        // Written down before the session is handed out, so a runner that dies
-        // in the next instant still leaves a child its successor knows to end.
-        self.leftovers.remember(session.child_pid()).await;
-        sessions.insert(id.to_string(), Arc::clone(&session));
-        Ok(info)
-    }
-
     async fn ensure_recovery(
         self: &Arc<Self>,
         id: &str,
         spawn: SpawnRequest,
         limits: RecoveryLimits,
+        attach: bool,
+        initial_state: String,
         connection: &mut Connection,
-    ) -> Result<RecoverySnapshot, ErrorBody> {
+    ) -> Result<ReplyBody, ErrorBody> {
         let mut sessions = self.sessions.lock().await;
         if *self.stopping.borrow() {
             return Err(ErrorBody {
@@ -548,17 +456,14 @@ impl Runner {
         }
 
         let (session, spawned) = match sessions.get(id) {
-            Some(held) if held.incarnation().is_some() => (Arc::clone(held), false),
-            Some(_) => {
-                return Err(session_error(SessionError::RecoveryState(
-                    "this session uses relay transport".to_string(),
-                )));
-            }
+            Some(held) => (Arc::clone(held), false),
             None => {
-                // Reserve the global subscription before creating a process.
-                self.lane_for(connection).await?;
+                // A failed subscription must not leave a process behind.
+                if attach {
+                    self.lane_for(connection).await?;
+                }
                 let held = Arc::new(
-                    Session::spawn_recoverable(id, &spawn, limits)
+                    Session::spawn(id, &spawn, limits, initial_state)
                         .await
                         .map_err(session_error)?,
                 );
@@ -569,15 +474,18 @@ impl Runner {
         };
         drop(sessions);
 
-        let incarnation = session
-            .incarnation()
-            .expect("recoverable above")
-            .to_string();
-        let mut snapshot = self
+        if !attach {
+            let mut info = session.info().await;
+            info.spawned = spawned;
+            return Ok(ReplyBody::Session(info));
+        }
+
+        let incarnation = session.incarnation().to_owned();
+        let mut recovery = self
             .attach_recovery(session, &incarnation, connection)
             .await?;
-        snapshot.session.spawned = spawned;
-        Ok(snapshot)
+        recovery.session.spawned = spawned;
+        Ok(ReplyBody::Recovery { recovery })
     }
 
     async fn attach_recovery(
@@ -586,16 +494,9 @@ impl Runner {
         incarnation: &str,
         connection: &mut Connection,
     ) -> Result<RecoverySnapshot, ErrorBody> {
-        match session.incarnation() {
-            Some(actual) if actual == incarnation => {}
-            Some(_) => return Err(session_error(SessionError::WrongIncarnation)),
-            None => {
-                return Err(session_error(SessionError::RecoveryState(
-                    "this session uses relay transport".to_string(),
-                )));
-            }
+        if session.incarnation() != incarnation {
+            return Err(session_error(SessionError::WrongIncarnation));
         }
-
         let lane = self.lane_for(connection).await?;
         let snapshot = session
             .attach_recovery(connection.id, lane, incarnation)
@@ -619,7 +520,7 @@ impl Runner {
                 .checkpoint(connection.id, checkpoint, finish_replay)
                 .await
             {
-                Ok(()) => Outcome::Ok(ReplyBody::Empty {}),
+                Ok(()) => Outcome::Ok(ReplyBody::EMPTY),
                 Err(error) => Outcome::Err(session_error(error)),
             },
         }
@@ -635,29 +536,12 @@ impl Runner {
         self.leftovers.forget(pid).await;
         Ok(())
     }
-
-    async fn attach(
-        self: &Arc<Self>,
-        id: &str,
-        connection: &mut Connection,
-    ) -> Result<SessionInfo, ErrorBody> {
-        let session = self
-            .sessions
-            .lock()
-            .await
-            .get(id)
-            .cloned()
-            .ok_or_else(|| unknown_session(id))?;
-        let lane = self.lane_for(connection).await?;
-        session.attach(lane).await.map_err(session_error)?;
-        Ok(session.info().await)
-    }
 }
 
 async fn pump_events(mut events: mpsc::Receiver<Outbound>, writer: Arc<Mutex<OwnedWriteHalf>>) {
     while let Some(event) = events.recv().await {
         match event {
-            Outbound::Relay(event) => {
+            Outbound::Diagnostic(event) => {
                 if write_line(&writer, &event.into_wire()).await.is_err() {
                     return;
                 }
