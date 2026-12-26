@@ -393,18 +393,11 @@ export class CaffoldIssueGraph extends CaffoldElement {
       this.layers,
       this.data.edges,
     );
-    const { frames } = layout;
+    const { frames, edges } = layout;
     // A title under a list stays an obstacle: the list already holds wires
     // off it, and any part showing past the list is still avoided.
     const titles = boxTitles(frames, titleSizes, this.rtl, this.unit);
     const endpoints = new Map([...layout.boxes, ...layout.lists, ...frames]);
-    const edges = this.data.edges.filter(
-      ({ sourceNodeId: from, targetNodeId: to }) => {
-        if (!endpoints.has(from) || !endpoints.has(to)) return false;
-        const run = layout.listRuns.get(from);
-        return !run || run !== layout.listRuns.get(to);
-      },
-    );
     const signature = JSON.stringify([
       Array.from(layout.boxes).sort(),
       layout.listObstacles,
