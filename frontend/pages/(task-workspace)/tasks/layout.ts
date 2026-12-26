@@ -1069,7 +1069,7 @@ export class CaffoldTasksPage extends CaffoldElement {
     const listState = navigator?.listState();
     const detailActive = this.view === "detail";
     const listTransport =
-      listState && listState.activeCount > 0 && listState.activeError
+      listState && !listState.activeEmpty && listState.activeError
         ? TASK_TRANSPORT_STATE.UNAVAILABLE
         : (navigator?.streamState ?? TASK_TRANSPORT_STATE.IDLE);
     const targets: TaskTransportStatusDetail["targets"] = {

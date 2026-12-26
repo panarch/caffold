@@ -14,6 +14,7 @@ use gluesql::{
     prelude::{Glue, SelectResultExt},
 };
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 pub(super) const TABLE_NAME: &str = "managed_tasks";
 
@@ -180,18 +181,19 @@ impl RunBy {
     }
 }
 
-/// Where an active Task is listed: at its place in its Section, or at its place
-/// among the pinned Tasks above every Section.
+/// The Section a Task belongs to and, while the Task is active, its place in
+/// the list: in its Section, or among the pinned Tasks above every Section.
 ///
 /// The table keeps a Section and two places as three nullable columns. Above
-/// the row conversion a placed Task has its Section and exactly one place. A
+/// the row conversion an active Task has its Section and exactly one place. A
 /// pinned Task keeps its Section, which the list names it by and unpinning
-/// returns it to. Archived Tasks, and Tasks still waiting for a Section, have
-/// no placement.
+/// returns it to. An archived Task keeps its Section, which stays listed for
+/// it, and has no place. Tasks still waiting for a Section, and archived Tasks
+/// whose Section is unknown, have no placement.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Placement {
     pub section_id: String,
-    pub position: Position,
+    pub position: Option<Position>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -202,11 +204,11 @@ pub(crate) enum Position {
 
 impl Placement {
     fn pinned(&self) -> bool {
-        matches!(self.position, Position::Pinned(_))
+        matches!(self.position, Some(Position::Pinned(_)))
     }
 
-    /// Read the three columns the table keeps, refusing any combination that
-    /// does not name exactly one place.
+    /// Read the three columns the table keeps, refusing an active Task without
+    /// exactly one place and an archived Task with one.
     fn from_row(
         section_id: Option<String>,
         position_in_section: Option<i64>,
@@ -222,7 +224,7 @@ impl Placement {
         };
         match (section_id, position) {
             (None, None) => Ok(None),
-            (Some(section_id), Some(position)) if !archived => Ok(Some(Self {
+            (Some(section_id), position) if position.is_none() == archived => Ok(Some(Self {
                 section_id,
                 position,
             })),
@@ -238,13 +240,14 @@ impl Placement {
         let Some(placement) = placement else {
             return Ok((None, None, None));
         };
-        if archived || placement.section_id.trim().is_empty() {
+        if placement.position.is_none() != archived || placement.section_id.trim().is_empty() {
             return Err(TaskStoreError::InvalidRow("section_placement"));
         }
         let section_id = Some(placement.section_id.clone());
         Ok(match placement.position {
-            Position::InSection(position) => (section_id, Some(position), None),
-            Position::Pinned(position) => (section_id, None, Some(position)),
+            Some(Position::InSection(position)) => (section_id, Some(position), None),
+            Some(Position::Pinned(position)) => (section_id, None, Some(position)),
+            None => (section_id, None, None),
         })
     }
 }
@@ -267,17 +270,17 @@ enum Order {
 }
 
 impl Order {
-    fn of(placement: &Placement) -> Self {
-        match placement.position {
+    fn of(placement: &Placement) -> Option<Self> {
+        Some(match placement.position? {
             Position::InSection(_) => Self::Section(placement.section_id.clone()),
             Position::Pinned(_) => Self::Pinned,
-        }
+        })
     }
 
     /// Where a Task stands in this run, if it is in it.
     fn position_of(&self, task: &ManagedTask) -> Option<i64> {
         let placement = task.placement.as_ref()?;
-        match (self, placement.position) {
+        match (self, placement.position?) {
             (Self::Section(section_id), Position::InSection(position))
                 if placement.section_id == *section_id =>
             {
@@ -367,7 +370,7 @@ impl ManagedTask {
         }
     }
 
-    /// The Section the Task is listed in or, while pinned, named by.
+    /// The Section the Task belongs to, archived or not.
     pub(crate) fn section_id(&self) -> Option<&str> {
         self.placement
             .as_ref()
@@ -380,7 +383,7 @@ impl ManagedTask {
 
     /// The Task's place among its Section's own Tasks; none while pinned.
     pub(crate) fn position_in_section(&self) -> Option<i64> {
-        match self.placement.as_ref()?.position {
+        match self.placement.as_ref()?.position? {
             Position::InSection(position) => Some(position),
             Position::Pinned(_) => None,
         }
@@ -388,7 +391,7 @@ impl ManagedTask {
 
     /// The Task's place among the pinned Tasks; none unless pinned.
     pub(crate) fn pin_position(&self) -> Option<i64> {
-        match self.placement.as_ref()?.position {
+        match self.placement.as_ref()?.position? {
             Position::Pinned(position) => Some(position),
             Position::InSection(_) => None,
         }
@@ -704,6 +707,27 @@ where
         .collect()
 }
 
+/// The Sections that hold a Task, active or archived.
+pub(super) fn section_ids<S>(glue: &mut Glue<S>) -> Result<HashSet<String>>
+where
+    S: GStore + GStoreMut + Planner,
+{
+    Ok(table(TABLE_NAME)
+        .select()
+        .filter(col("section_id").is_not_null())
+        .project(vec![col("section_id")])
+        .execute(glue)
+        .rows_as::<SectionIdRow>()?
+        .into_iter()
+        .map(|row| row.section_id)
+        .collect())
+}
+
+#[derive(FromGlueRow)]
+struct SectionIdRow {
+    section_id: String,
+}
+
 pub(super) fn claim_at_top<S>(
     glue: &mut Glue<S>,
     mut task: ManagedTask,
@@ -824,7 +848,6 @@ where
             "archived_at",
             timestamp_expr(archived_at_ms, "archived_at_ms")?,
         )
-        .set("section_id", null())
         .set("position_in_section", null())
         .set("pin_position", null())
         .execute(glue)?;
@@ -832,6 +855,7 @@ where
     get_archived(glue, task_id)
 }
 
+/// Return a Task to the active Tasks, waiting for a Section again.
 pub(super) fn restore<S>(glue: &mut Glue<S>, task_id: &str) -> Result<Option<ManagedTask>>
 where
     S: GStore + GStoreMut + Planner,
@@ -844,6 +868,7 @@ where
         .filter(col("task_id").eq(text(task_id.to_owned())))
         .filter(Membership::Archived.filter())
         .set("archived_at", null())
+        .set("section_id", null())
         .execute(glue)?;
     expect_single_update(payload)?;
     get(glue, task_id)
@@ -1343,7 +1368,7 @@ where
     };
     target.placement = Some(Placement {
         section_id: section_id.to_string(),
-        position: Position::InSection(position.unwrap_or_default()),
+        position: Some(Position::InSection(position.unwrap_or_default())),
     });
     if position.is_some() {
         update_all(glue, &target)?;
@@ -1386,7 +1411,7 @@ where
     };
     target.placement = Some(Placement {
         section_id,
-        position: Position::Pinned(position.unwrap_or_default()),
+        position: Some(Position::Pinned(position.unwrap_or_default())),
     });
     if position.is_some() {
         update_all(glue, &target)?;
@@ -1438,7 +1463,7 @@ where
             "moved Task is not managed and active",
         ));
     };
-    let Some(order) = target.placement.as_ref().map(Order::of) else {
+    let Some(order) = target.placement.as_ref().and_then(Order::of) else {
         return Err(TaskStoreError::TaskReorderUnavailable(
             "moved Task has no canonical Section placement",
         ));
@@ -1507,7 +1532,7 @@ where
         final_order[moved_index].placement.as_mut(),
     ) {
         (Some(position), Some(placement)) => {
-            placement.position = placement.position.at(position);
+            placement.position = placement.position.map(|current| current.at(position));
             update_all(glue, &final_order[moved_index])?;
         }
         _ => rebalance(glue, &mut final_order)?,
@@ -1596,7 +1621,7 @@ where
             .ok()
             .and_then(|index| index.checked_mul(POSITION_STEP))
             .ok_or(TaskStoreError::InvalidRow("section_placement"))?;
-        placement.position = placement.position.at(position);
+        placement.position = placement.position.map(|current| current.at(position));
         update_all(glue, task)?;
     }
     Ok(())
@@ -1677,7 +1702,7 @@ mod tests {
         let mut managed = claim(glue, task(id, Some(1)), 1).unwrap();
         managed.placement = Some(Placement {
             section_id: section_id.to_string(),
-            position: Position::InSection(position),
+            position: Some(Position::InSection(position)),
         });
         update_all(glue, &managed).unwrap();
     }
@@ -2394,7 +2419,8 @@ mod tests {
 
         let archived = archive(&mut glue, "b", 2).unwrap().unwrap();
         assert_eq!(archived.display_name, "Task B");
-        assert_eq!(archived.placement, None);
+        assert_eq!(archived.section_id(), Some("one"));
+        assert_eq!(archived.position_in_section(), None);
         assert_eq!(
             section_order(&mut glue, "one"),
             [("c".to_string(), -2048), ("a".to_string(), 0)]
@@ -2565,20 +2591,19 @@ mod tests {
     }
 
     #[test]
-    fn placement_columns_name_exactly_one_place() {
-        let in_section = Placement {
+    fn placement_columns_name_one_place_while_active_and_none_once_archived() {
+        let placement = |position| Placement {
             section_id: "one".to_string(),
-            position: Position::InSection(-1024),
+            position,
         };
-        let pinned = Placement {
-            section_id: "one".to_string(),
-            position: Position::Pinned(0),
-        };
-        for placement in [&in_section, &pinned] {
+        let in_section = placement(Some(Position::InSection(-1024)));
+        let pinned = placement(Some(Position::Pinned(0)));
+        let unplaced = placement(None);
+        for (placement, archived) in [(&in_section, false), (&pinned, false), (&unplaced, true)] {
             let (section_id, position_in_section, pin_position) =
-                Placement::to_row(Some(placement), false).unwrap();
+                Placement::to_row(Some(placement), archived).unwrap();
             assert_eq!(
-                Placement::from_row(section_id, position_in_section, pin_position, false)
+                Placement::from_row(section_id, position_in_section, pin_position, archived)
                     .unwrap()
                     .as_ref(),
                 Some(placement)
@@ -2608,10 +2633,12 @@ mod tests {
                 Err(TaskStoreError::InvalidRow("section_placement"))
             ));
         }
-        assert!(matches!(
-            Placement::to_row(Some(&pinned), true),
-            Err(TaskStoreError::InvalidRow("section_placement"))
-        ));
+        for (placement, archived) in [(&pinned, true), (&unplaced, false)] {
+            assert!(matches!(
+                Placement::to_row(Some(placement), archived),
+                Err(TaskStoreError::InvalidRow("section_placement"))
+            ));
+        }
     }
 
     #[test]
@@ -2713,7 +2740,7 @@ mod tests {
         let mut first = get(&mut glue, "a").unwrap().unwrap();
         first.placement = Some(Placement {
             section_id: "one".to_string(),
-            position: Position::Pinned(i64::MIN),
+            position: Some(Position::Pinned(i64::MIN)),
         });
         update_all(&mut glue, &first).unwrap();
 
@@ -2770,7 +2797,8 @@ mod tests {
         pin(&mut glue, "a").unwrap();
 
         let archived = archive(&mut glue, "a", 2).unwrap().unwrap();
-        assert_eq!(archived.placement, None);
+        assert_eq!(archived.section_id(), Some("one"));
+        assert!(!archived.pinned());
         assert!(pinned_order(&mut glue).is_empty());
 
         let restored = restore_at_top(&mut glue, "a", "one").unwrap().unwrap();
@@ -2779,6 +2807,31 @@ mod tests {
             section_order(&mut glue, "one"),
             [("a".to_string(), -2048), ("b".to_string(), -1024)]
         );
+    }
+
+    #[test]
+    fn a_section_holds_its_archived_tasks_until_they_leave_it() {
+        let mut glue = memory();
+        claim(&mut glue, task("unplaced", Some(1)), 1).unwrap();
+        for (id, section_id) in [("a", "one"), ("b", "two"), ("c", "three")] {
+            claim_at_top(&mut glue, task(id, Some(1)), id, section_id, 1).unwrap();
+        }
+        pin(&mut glue, "a").unwrap();
+        for id in ["unplaced", "b", "c"] {
+            archive(&mut glue, id, 2).unwrap();
+        }
+        let holding = |glue: &mut Glue<MemoryStorage>| {
+            let mut ids = section_ids(glue).unwrap().into_iter().collect::<Vec<_>>();
+            ids.sort();
+            ids
+        };
+        assert_eq!(holding(&mut glue), ["one", "three", "two"]);
+
+        delete_archived(&mut glue, "b").unwrap();
+        assert_eq!(holding(&mut glue), ["one", "three"]);
+
+        restore_at_top(&mut glue, "c", "one").unwrap();
+        assert_eq!(holding(&mut glue), ["one"]);
     }
 
     #[test]

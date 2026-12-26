@@ -117,30 +117,28 @@ test("names the Section of a pinned Task and draws the pinned Tasks first", () =
   );
 });
 
-test("keeps a Section listed while a pinned Task still names it", () => {
-  const list = listHost({
-    pinnedGroup: pinnedGroup([["thread-pinned", "app"]]),
-  });
-  const sections = [
-    { id: "app", name: "app", repository: false, tasks: [{ taskId: "a" }] },
-    { id: "docs", name: "docs", repository: false, tasks: [{ taskId: "b" }] },
-  ];
+test("keeps a Section without rows until a read leaves it out", async () => {
+  await withListReads(async (reads) => {
+    const list = readingHost({
+      sections: [appSection([{ taskId: "thread-a" }])],
+    });
 
-  assert.deepEqual(
-    list.withoutTask(sections, "a").map(({ id, tasks }) => [id, tasks.length]),
-    [
-      ["app", 0],
-      ["docs", 1],
-    ],
-  );
-  assert.deepEqual(
-    list.withoutTask(sections, "b").map(({ id }) => id),
-    ["app"],
-  );
-  assert.deepEqual(
-    list.withoutTask(sections, "b", "docs").map(({ id }) => id),
-    ["app", "docs"],
-  );
+    list.handleStreamEvent("task-removed", {
+      data: JSON.stringify({ taskId: "thread-a", reason: "deleted" }),
+    });
+    assert.deepEqual(
+      list.sections.map(({ id, tasks }) => [id, tasks.length]),
+      [["app", 0]],
+    );
+    assert.equal(list.listState().empty, false);
+    assert.match(html(list), /<ol class="task-repository-groups"/);
+
+    list.handleStreamEvent("task-list-refresh", { data: "null" });
+    assert.match(html(list), /<ol class="task-repository-groups"/);
+    reads[0].answer({ sections: [], unsectioned: [] });
+    await until(() => list.sections.length === 0);
+    assert.equal(list.listState().empty, true);
+  });
 });
 
 test("reads again for a second reconcile and gives it the answer when the first caller no longer wants it", async () => {
@@ -385,7 +383,7 @@ test("frames its Sections with the load's state and the outcome of a move", () =
   }));
   assert.match(failed, /<div class="task-section-message task-section-load-error" role="alert"><p>Ledger unavailable.<\/p><button type="button" class="task-secondary-button" data-task-action="retry-task-list"/);
 
-  // With no active Task, a guide to New Task stands in for the list, and is
+  // With nothing listed, a guide to New Task stands in for the list, and is
   // as unavailable as New Task while the Task store is.
   const empty = html(guideHost({ key: "ready", blocked: false, title: "" }));
   assert.match(empty, /<div class="task-list-content"><div class="task-list-empty-guide"><p class="task-list-empty-guide-title">No active Tasks<\/p><button type="button" class="task-secondary-button" data-task-action="open-new-from-empty-list" title="" \?disabled="false" @click=""><span class="sr-only"><\/span><span>New Task<\/span><\/button><\/div><\/div>/);
@@ -407,7 +405,7 @@ test("frames its Sections with the load's state and the outcome of a move", () =
   assert.match(listed, /<p class="sr-only task-reorder-announcement" aria-live="polite" aria-atomic="true"><\/p>$/);
 });
 
-// A list that has answered with no Task, under the given Task store state.
+// A list that has answered with nothing, under the given Task store state.
 function guideHost(taskOperations) {
   const list = listHost({ settled: true, taskOperations });
   list.hints = new ActionHints(list);

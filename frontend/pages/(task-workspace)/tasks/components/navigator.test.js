@@ -149,6 +149,7 @@ test("reveals the Archived list once both lists have first answered", () => {
     initialRequestSettled: false,
     listState: () => ({
       count: 2,
+      empty: false,
       loaded: true,
       loading: false,
       error: "",
@@ -178,7 +179,7 @@ test("reveals the Archived list once both lists have first answered", () => {
   assert.deepEqual(published, [
     {
       count: 3,
-      activeCount: 2,
+      activeEmpty: false,
       activeError: "",
       archivedCount: 1,
       loaded: true,

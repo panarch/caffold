@@ -233,9 +233,9 @@ The Task navigator provides:
 
 The navigator header holds Switch conversation and Task list actions. Task list actions
 opens a menu of New Task, Reorder Tasks, and Reorder Sections; while either
-reorder mode is on, the same button finishes it. With no active Task, the
-Active list shows "No active Tasks" and a New Task button in place of its rows,
-above the Archived section.
+reorder mode is on, the same button finishes it. With neither an active Task nor
+a Section to list, the Active list shows "No active Tasks" and a New Task button
+in place of its rows, above the Archived section.
 
 The Archived section is left out while no Task is archived; an Archived list
 that could not be read keeps the section to show its error.
@@ -256,7 +256,8 @@ else the unseen completion of any Task but the open one. Opening a Task
 of a folded group from elsewhere, such as the conversation switcher or a link, unfolds
 that group; folding the open Task's group keeps it folded. Each browser keeps
 which groups are folded. Headers that show no rows, folded or of a Section
-whose Tasks are all pinned, sit close together, as in Section reorder mode.
+whose Tasks are all pinned or archived, sit close together, as in Section
+reorder mode.
 
 Each managed Section header ends with New Task (+), which opens Section Detail;
 the open Section's New Task shows as pressed, and its header stays a fold
@@ -276,10 +277,13 @@ Section Detail; an unsuccessful Restore reports its own error when requested.
 
 Pinning a Task takes its row out of its Section and puts it first in the Pinned
 group, where it is drawn like any other Task row. Unpinning returns the Task
-to the top of its Section, and archiving unpins it. A Section stays listed
-while it holds an active Task, pinned or not, so a Section whose Tasks are all
-pinned keeps its header with no rows under it. Pins are kept on the Mac, so
+to the top of its Section, and archiving unpins it. Pins are kept on the Mac, so
 every screen shows the same Pinned group.
+
+A Section stays listed while it holds a Task, active or archived, so a Section
+whose Tasks are all pinned or archived keeps its header with no rows under it.
+Archived Tasks have their rows only in the Archived section. Deleting the last
+Task of a Section takes the Section off the list.
 
 Task reorder mode moves Tasks within their current Section, and pinned Tasks
 among themselves; a folded group still unfolds from its header there, and the

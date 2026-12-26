@@ -110,24 +110,17 @@ pub(in crate::app::tasks) struct ActiveTaskRuntimeProjection {
     pub(in crate::app::tasks) observed_threads: Vec<CodexThread>,
 }
 
-impl ActiveTaskProjection {
-    fn empty() -> Self {
-        Self {
-            pinned: Vec::new(),
-            sections: Vec::new(),
-            unsectioned: Vec::new(),
-        }
-    }
-}
-
 pub(in crate::app::tasks) async fn load_cached(
     fs: Arc<RootedFs>,
     store: TaskStore,
 ) -> Result<ActiveTaskProjection, ApiError> {
-    let (stored_sections, active_threads, worktrees) = tokio::task::spawn_blocking(move || {
+    let (listed_sections, active_threads, worktrees) = tokio::task::spawn_blocking(move || {
         store.read(|tables| {
+            let with_tasks = tables.sections_with_tasks()?;
+            let mut sections = tables.managed_sections()?;
+            sections.retain(|section| with_tasks.contains(&section.section_id));
             Ok((
-                tables.managed_sections()?,
+                sections,
                 bots::regular_tasks(tables)?,
                 tables.managed_worktrees()?,
             ))
@@ -136,18 +129,15 @@ pub(in crate::app::tasks) async fn load_cached(
     .await
     .map_err(|error| ApiError::Internal(format!("task store worker failed: {error}")))?
     .map_err(|error| ApiError::Internal(error.to_string()))?;
-    if active_threads.is_empty() {
-        return Ok(ActiveTaskProjection::empty());
-    }
 
-    let sections = stored_sections
+    let sections = listed_sections
         .iter()
         .cloned()
         .map(|section| (section.section_id.clone(), section))
         .collect::<BTreeMap<_, _>>();
     let repository_sections = repository_sections(fs.clone(), &sections).await;
     let section_fs = fs.clone();
-    let directory_paths = stored_sections
+    let directory_paths = listed_sections
         .iter()
         .map(|section| (section.section_id.clone(), section.logical_path.clone()))
         .collect::<Vec<_>>();
@@ -182,13 +172,12 @@ pub(in crate::app::tasks) async fn load_cached(
         }
     }
 
-    // A Section stays listed while it holds an active Task, pinned or not.
     let mut pinned = Vec::new();
-    let projected_sections = stored_sections
+    let projected_sections = listed_sections
         .into_iter()
-        .filter_map(|section| {
+        .map(|section| {
             let mut threads = Vec::new();
-            for managed in grouped.remove(&section.section_id)? {
+            for managed in grouped.remove(&section.section_id).unwrap_or_default() {
                 if managed.pinned() {
                     pinned.push((section.section_id.clone(), managed));
                 } else {
@@ -200,11 +189,11 @@ pub(in crate::app::tasks) async fn load_cached(
                     .cmp(&right.position_in_section())
                     .then_with(|| left.task_id.cmp(&right.task_id))
             });
-            Some(ActiveTaskSection {
+            ActiveTaskSection {
                 id: section.section_id.clone(),
                 directory: directories
                     .remove(&section.section_id)
-                    .expect("every stored Section was observed"),
+                    .expect("every listed Section was observed"),
                 name: section.logical_path,
                 repository: repository_sections.contains(&section.section_id),
                 composer_settings: section
@@ -212,7 +201,7 @@ pub(in crate::app::tasks) async fn load_cached(
                     .as_ref()
                     .map(ActiveTaskComposerSettings::from),
                 tasks: threads.iter().map(&stored_task).collect(),
-            })
+            }
         })
         .collect::<Vec<_>>();
 
@@ -1084,6 +1073,33 @@ mod tests {
             [("section-a", vec!["a-2"]), ("section-b", vec![])],
             "a Section whose Tasks are all pinned stays listed"
         );
+        assert!(projection.unsectioned.is_empty());
+    }
+
+    #[tokio::test]
+    async fn cached_projection_lists_a_section_while_an_archived_task_belongs_to_it() {
+        let (_root, fs, store) = fixture();
+        claim_at_top(&store, "a-1", "a-1", 100, "section-a", "Workspace/a", 0);
+        claim_at_top(&store, "b-1", "b-1", 200, "section-b", "Workspace/b", 1024);
+        for thread_id in ["a-1", "b-1"] {
+            store.archive(thread_id, 300).unwrap();
+        }
+        store
+            .transaction(|tables| tables.delete_archived_managed_task("b-1"))
+            .unwrap();
+
+        let projection = load_cached(fs, store).await.unwrap();
+
+        assert_eq!(
+            projection
+                .sections
+                .iter()
+                .map(|section| (section.id.as_str(), section.tasks.len()))
+                .collect::<Vec<_>>(),
+            [("section-a", 0)],
+            "the Section lists no archived row, and one without Tasks is not listed"
+        );
+        assert!(projection.pinned.is_empty());
         assert!(projection.unsectioned.is_empty());
     }
 

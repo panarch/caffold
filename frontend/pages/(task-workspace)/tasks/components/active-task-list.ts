@@ -108,6 +108,8 @@ export interface SectionSummary {
 // What the list says about itself with `ACTIVE_TASK_LIST_STATE_EVENT`.
 export interface ActiveTaskListState {
   count: number;
+  // Neither a Task nor a Section is listed.
+  empty: boolean;
   loaded: boolean;
   loading: boolean;
   error: string;
@@ -190,11 +192,14 @@ interface SectionDrag {
  *
  * It loads the list, keeps it current from the workspace's Task list stream,
  * and saves the person's reordering. Its template is the frame: the reorder
- * error, the loading and failed states, the guide to New Task when no Task is
- * active, and the spoken result of a move. The guide asks the navigator to
+ * error, the loading and failed states, the guide to New Task when nothing is
+ * listed, and the spoken result of a move. The guide asks the navigator to
  * open New Task, as the header's menu does. The Sections are kept outside the
  * template and moved with `moveBefore()`, so a Section, its rows, and a
  * gesture in progress survive any reordering.
+ *
+ * The server alone decides which Sections are listed: a Section whose rows are
+ * gone can still hold archived Tasks, so it stays until a read leaves it out.
  */
 @customElement("caffold-active-task-list")
 export class CaffoldActiveTaskList extends CaffoldElement {
@@ -422,7 +427,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
 
     const previousCount = this.allTasks().length;
     this.pinnedGroup = withoutPinned(this.pinnedGroup, taskId);
-    this.sections = this.withoutTask(this.sections, taskId);
+    this.sections = withoutTask(this.sections, taskId);
     this.unsectioned = this.unsectioned.filter(
       (candidate) => taskIdOf(candidate) !== taskId,
     );
@@ -436,7 +441,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       return;
     }
     // Focus goes to the handle that took the removed row's place, or back to
-    // the reorder toggle once the Section is gone.
+    // the reorder toggle once the Section has no rows.
     const section = this.taskGroups().find(
       (candidate) => candidate.id === context.section.id,
     );
@@ -628,6 +633,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     const recovery = this.recoveryFor(this.selectedTaskId);
     return {
       count: this.allTasks().length,
+      empty: this.isEmpty(),
       loaded: this.taskListLoaded,
       loading: this.taskListLoading() || !this.settled,
       error: this.taskListError?.message ?? "",
@@ -645,7 +651,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
   }
 
   override render() {
-    const empty = this.allTasks().length === 0;
+    const empty = this.isEmpty();
     const error = this.taskListError;
     let content: TemplateResult;
     if (empty && (this.taskListLoading() || !this.settled)) {
@@ -1202,10 +1208,10 @@ export class CaffoldActiveTaskList extends CaffoldElement {
         });
         this.taskListError = null;
         this.requestTaskList();
-        if (this.allTasks().length) {
-          this.publishState();
-        } else {
+        if (this.isEmpty()) {
           this.draw();
+        } else {
+          this.publishState();
         }
         return;
       case LIST_READ_EFFECT.RESTART:
@@ -1281,11 +1287,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
       listed(response.pinned),
       runtimeByThread,
     );
-    this.sections = heldSections(
-      listed(response.sections),
-      runtimeByThread,
-      new Set(this.pinnedGroup.sectionIds.values()),
-    );
+    this.sections = heldSections(listed(response.sections), runtimeByThread);
     this.unsectioned = listed(response.unsectioned).map((task) =>
       withRuntime(task, runtimeByThread.get(taskIdOf(task))),
     );
@@ -1347,7 +1349,7 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     const taskId = taskIdOf(task);
     const targetId = placement.section.id;
     this.pinnedGroup = withoutPinned(this.pinnedGroup, taskId);
-    const remaining = this.withoutTask(this.sections, taskId, targetId);
+    const remaining = withoutTask(this.sections, taskId);
 
     const target: HeldSection = remaining.find(
       (section) => section.id === targetId,
@@ -1578,32 +1580,13 @@ export class CaffoldActiveTaskList extends CaffoldElement {
     ];
   }
 
+  private isEmpty() {
+    return this.sections.length === 0 && this.allTasks().length === 0;
+  }
+
   // The groups a Task can be moved within: the pinned Tasks and each Section.
   private taskGroups(): ListedSection[] {
     return [this.pinnedGroup, ...this.sections];
-  }
-
-  // The Sections with one Task taken out. A Section left without rows stays
-  // while a pinned Task belongs to it, or when it is `keepId`.
-  private withoutTask(
-    sections: HeldSection[],
-    taskId: string,
-    keepId = "",
-  ): HeldSection[] {
-    const named = new Set(this.pinnedGroup.sectionIds.values());
-    return sections
-      .map((section) => ({
-        ...section,
-        tasks: section.tasks.filter(
-          (candidate) => taskIdOf(candidate) !== taskId,
-        ),
-      }))
-      .filter(
-        (section) =>
-          section.id === keepId ||
-          section.tasks.length ||
-          named.has(section.id),
-      );
   }
 
   private pinnedSectionName(taskId: string) {
@@ -1729,28 +1712,28 @@ function withoutPinned(
   };
 }
 
-// A Section whose Tasks are all pinned arrives with none of its own and stays.
 function heldSections(
   sections: ActiveTaskSection[],
   runtimeByThread: Map<string, ListedTask>,
-  pinnedSectionIds: Set<string>,
 ): HeldSection[] {
-  return sections
-    .map((section) => ({
-      id: section.id,
-      name: section.name,
-      repository: section.repository,
-      directory: section.directory,
-      composerSettings: composerSettings(section.composerSettings),
-      tasks: listed(section.tasks).map((task) =>
-        withRuntime(task, runtimeByThread.get(taskIdOf(task))),
-      ),
-    }))
-    .filter(
-      (section) =>
-        section.id &&
-        (section.tasks.length || pinnedSectionIds.has(section.id)),
-    );
+  return sections.map((section) => ({
+    id: section.id,
+    name: section.name,
+    repository: section.repository,
+    directory: section.directory,
+    composerSettings: composerSettings(section.composerSettings),
+    tasks: listed(section.tasks).map((task) =>
+      withRuntime(task, runtimeByThread.get(taskIdOf(task))),
+    ),
+  }));
+}
+
+// The Sections with one Task taken out.
+function withoutTask(sections: HeldSection[], taskId: string): HeldSection[] {
+  return sections.map((section) => ({
+    ...section,
+    tasks: section.tasks.filter((candidate) => taskIdOf(candidate) !== taskId),
+  }));
 }
 
 // A list the answer left out reads as empty.

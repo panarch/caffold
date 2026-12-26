@@ -63,7 +63,7 @@ let taskNavigatorInstanceId = 0;
 // Both lists together, as `caffold:task-navigator-list-state` says them.
 export interface TaskNavigatorListState {
   count: number;
-  activeCount: number;
+  activeEmpty: boolean;
   activeError: string;
   archivedCount: number;
   loaded: boolean;
@@ -316,7 +316,7 @@ export class CaffoldTaskNavigator extends CaffoldElement {
     const archived = this.archivedTaskList.listState();
     return {
       count: active.count + archived.count,
-      activeCount: active.count,
+      activeEmpty: active.empty,
       activeError: active.error,
       archivedCount: archived.count,
       loaded: active.loaded && archived.loaded,

@@ -657,10 +657,10 @@ store read and returns the last committed Section order, Section membership,
 dense within-Section order, the pinned Tasks in their own order with the
 Section each belongs to, and each Task's list row without an agent RPC or
 persistent write. A pinned Task has no place in its Section's rows but keeps
-its membership, so a Section is listed while it holds any active Task. A
-Section with a recorded composer selection also includes
-the agent that ran it and that model, reasoning effort, speed, and permission
-mode. Section
+its membership, and so does an archived Task, which the response leaves out. A
+Section is listed while any Task belongs to it. A Section with a recorded
+composer selection also includes the agent that ran it and that model,
+reasoning effort, speed, and permission mode. Section
 Task Create and Section-owned GitHub Task Start apply that selection, including
 one recorded while they are open, to the model until a person picks the model
 or one of its settings, and to the permission mode until a person picks a mode;
@@ -716,8 +716,11 @@ membership commit if that provider call fails. Its browser removal event is
 still published only after the local commit. Fork claims only a returned child
 and leaves its source outside that commit. Normal runtime lifecycle commands do
 not create agent-owned Sections or move conversations between local Sections.
-New and restored Tasks are placed at local position zero, while archive clears
-their placement, including a pin, and compacts the remaining positions.
+New and restored Tasks are placed at local position zero. Archive clears a
+Task's position, including a pin, and keeps its Section; restore chooses the
+Section again from the Task's directory. A restore or a permanent delete can
+leave a Section without Tasks, so each also requests a fresh Task-list
+projection.
 Creating a managed Section inserts it at the top of the durable Section order.
 Task reorder moves a Task within its Section or among the pinned Tasks, and
 Section reorder moves a Section. Pin puts a Task first among the pinned Tasks;
@@ -883,6 +886,15 @@ no matching in-memory call reads as failed. Reads leave the original times
 and outcome intact. [Voice Chat](agent-runtimes.md#bot-voice-calls) owns the
 transcript file.
 
+Schema v34 changes no table. Stores up to v33 cleared an archived Task's
+`section_id`, and v34 keeps it. The upgrade fills it in for an archived Task
+whose recorded directory ends with a Section's logical path, taking the longest
+path that matches. The directory is the repository of the Task's
+`managed_worktrees` row or, without one, the Task's `cwd`. A Task with no
+recorded directory, such as a Codex Task that ran in the project folder, stays
+without a Section, and so does a Task of the Section at the root Caffold serves,
+whose logical path is empty.
+
 While the store is being prepared, the HTTP server answers `GET /api/task-store/status`
 and the migration retry, and refuses every other request the Tasks app serves,
 agent status included, with 503 `task_store_migration_pending`, or
@@ -901,13 +913,14 @@ Archive escape hatch may still complete from the managed row after local
 worktree safety checks, without claiming that Codex was idle or successfully
 archived the thread.
 
-Archived Tasks remain Caffold-owned and independent of Sections. Archived
-Codex Tasks continue to read 30 managed IDs at a time from the archived Redb
-membership, resolve their conversations with `thread/read`, sort the page by
-canonical activity, and expose the opaque recency-and-conversation-ID cursor.
-If provider acquisition or `thread/read` fails for one ID, that Task uses its
-unavailable archived-row projection and the rest of the page remains visible;
-the mixed page sorts by each canonical or local fallback activity value.
+Archived Tasks remain Caffold-owned, and their list is not grouped by the
+Section each one keeps. Archived Codex Tasks continue to read 30 managed IDs at
+a time from the archived Redb membership, resolve their conversations with
+`thread/read`, sort the page by canonical activity, and expose the opaque
+recency-and-conversation-ID cursor. If provider acquisition or `thread/read`
+fails for one ID, that Task uses its unavailable archived-row projection and the
+rest of the page remains visible; the mixed page sorts by each canonical or
+local fallback activity value.
 Archived GET projection neither persists the observed read payload nor updates
 runtime sessions. Listing and Archive completion responses use the same
 Archived record: identity, title, conversation availability, time, and

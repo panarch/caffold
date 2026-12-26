@@ -914,6 +914,14 @@ impl TaskStoreTables<'_> {
         }
     }
 
+    /// The Sections that hold a Task, active or archived.
+    pub(crate) fn sections_with_tasks(&mut self) -> Result<HashSet<String>> {
+        match self {
+            Self::Memory(glue) => managed_task::section_ids(glue),
+            Self::Redb(glue) => managed_task::section_ids(glue),
+        }
+    }
+
     pub(crate) fn managed_tasks_for_provider(
         &mut self,
         provider: TaskProvider,
