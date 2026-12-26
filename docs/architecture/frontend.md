@@ -812,28 +812,29 @@ read. A newer selection, closing the full list or leaving the board discards
 a pending read. A missing issue shows the board's notice instead, and a
 failed read opens the dialog with Retry.
 
-`caffold-issue-graph` measures cards and box titles in unscaled CSS
-pixels. It uses the board's cell positions and the tallest card in each row.
-Each list reserves one column and at least 120 CSS
-pixels per row. The initial grid reserves at least 40 pixels between facing
-outlines. The largest frame margins needed at each row or column boundary
-apply across the grid. Empty ranges use the default pitch. The 16-pixel
-dot grid stays anchored to the origin through pan and zoom.
+`caffold-issue-graph` measures cards and titles in unscaled CSS pixels.
+The board and each visible box lay out their immediate children on a
+grid. Working from the inside out, a box reports its outer size and the
+distance from its top to its first content line. Children starting in
+the same row align the tops of cards, list bodies and nested content.
+Later rows inside neighboring boxes can differ. The graph then translates
+each child's local position into board coordinates.
 
-Before drawing frames and routing connections, the graph lays out each
-box independently if its only direct members are two or more canvas cards.
-The cards keep their relative rows and columns, including empty cells.
-The box keeps the initial grid if it skips an entire row or column or if
-a card outside the box or any part of a list occupies a cell inside that
-range.
+Each row reserves space separately above and below the content line.
+A list needs at least 120 pixels of body per row, plus one title and
+one bottom inset. A box spanning several rows contributes only the
+remaining height at the end of its span. Columns reserve room on both
+sides of wider frames. The 16-pixel dot grid stays anchored to the
+origin through pan and zoom.
 
-Within an independent grid, cards align at the top of each row. The
-tallest card in that row of the box determines the row height. Rows and
-columns have 12 CSS pixels between them. Both gaps increase to 40
-throughout the box if two of its cards are connected or if a connection
-enters or leaves a card with immediate neighbors above, below, left and
-right. The graph centers the grid on the original bounds of the measured
-cards. Stored cells and the positions of neighboring elements stay fixed.
+The board leaves 40 pixels between tracks. Inside a box the gap on both
+axes is 12 pixels. It grows to 40 when a visible connection crosses
+between direct children or needs to reach a child enclosed on all four
+sides. An edge inside a nested box counts only where its ends diverge.
+A skipped row or column also keeps the wider gap. If a card or list from
+outside the box occupies a hole, its members share the surrounding grid
+so the occupied cells stay separate. Stored positions and membership
+never change during layout.
 
 The graph divides a [joined run](agent-runtimes.md#bot-issue-boards)
 equally between its outer edges. Each list keeps its own hit area, fit

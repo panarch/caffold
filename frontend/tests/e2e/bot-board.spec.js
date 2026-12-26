@@ -5196,3 +5196,57 @@ test(
     await captureReviewScreenshot(page, info, "nested-empty-list");
   },
 );
+
+test(
+  "a highlighted card shares the first content line with a list but keeps its own following rows",
+  { tag: "@server-changes" },
+  async ({ page }, info) => {
+    const data = {
+      ...graph,
+      boxes: [
+        { ...boxes[0], name: "Outreach" },
+        { ...boxes[1], name: "Priority", parentBoxId: "build" },
+      ],
+      lists: [
+        { ...reviewList, listId: "queue", path: `${url}?list=queue`, name: "Backlog", column: -1, rowSpan: 3 },
+      ],
+      issues: [
+        titleCard("intro", "Introduction", 0, 0, "build"),
+        titleCard("show", "Show GN", 0, 1, "review"),
+        titleCard("blog", "Devlog", 0, 2, "build"),
+        titleCard("next", "Community", 1, 1, "build"),
+        titleCard("last", "Newsletter", 2, 1, "build"),
+      ],
+      edges: [],
+    };
+    const board = await visit(page, data);
+    const graphView = board.locator(".world");
+    await expect(graphView.locator('[data-box="review"]')).toBeVisible();
+    await fitFlow(page, board);
+
+    const placement = () => graphView.evaluate((world) => {
+      const rect = (selector) => world.querySelector(selector).getBoundingClientRect();
+      const card = (id) => rect(`[data-issue="${id}"]`);
+      const highlight = rect('.frame:has(> [data-box="review"])');
+      const top = card("show").top;
+      const zoom = card("show").width / world.querySelector('[data-issue="show"]').offsetWidth;
+      const offsets = [card("intro").top, card("blog").top, rect(".list-body").top];
+      return {
+        aligned: offsets.every((y) => Math.abs(y - top) < 1),
+        middle: Math.round((card("next").top - highlight.bottom) / zoom),
+        bottom: Math.round((card("last").top - card("next").bottom) / zoom),
+      };
+    });
+    const tight = { aligned: true, middle: 12, bottom: 12 };
+    await expect.poll(placement).toEqual(tight);
+    await captureReviewScreenshot(page, info, "board-grid");
+
+    await publish(page, { ...data, edges: [titleEdge(["show", "next"])] });
+    await expect.poll(placement).toEqual({ aligned: true, middle: 40, bottom: 40 });
+    const wire = board.locator(".wire");
+    await expect.poll(() => wire.evaluate(hitsBorder, ['[data-issue="show"]', false])).toBe(true);
+    await expect.poll(() => wire.evaluate(hitsBorder, ['[data-issue="next"]', true])).toBe(true);
+    await publish(page, data);
+    await expect.poll(placement).toEqual(tight);
+  },
+);

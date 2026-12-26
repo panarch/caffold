@@ -176,19 +176,19 @@ test("lists reserve one column with a minimum row height even without any cards"
 
   const empty = place([], [list]);
   assert.deepEqual(empty.lists.get("l"), {
-    x: 484, y: -360, width: 232, height: 332, joinedLeft: false, joinedRight: false,
+    x: 496, y: -372, width: 232, height: 332, joinedLeft: false, joinedRight: false,
   });
-  assert.deepEqual(empty.listObstacles, [{ x: 484, y: -360, width: 232, height: 332 }]);
+  assert.deepEqual(empty.listObstacles, [{ x: 496, y: -372, width: 232, height: 332 }]);
 
   const mixed = place([card("a", -2, 0, 156), card("b", -1, 0, 50)], [list]);
   assert.deepEqual(mixed.lists.get("l"), {
-    x: 484, y: -396, width: 232, height: 368, joinedLeft: false, joinedRight: false,
+    x: 496, y: -408, width: 232, height: 368, joinedLeft: false, joinedRight: false,
   });
-  assert.equal(mixed.boxes.get("b").y, -160);
+  assert.equal(mixed.boxes.get("b").y, -172);
 
   const distant = place([], [{ ...list, row: -100000000, rowSpan: 100000001 }], 20);
   assert.deepEqual(distant.lists.get("l"), {
-    x: 481, y: -16000000050, width: 238, height: 16000000185, joinedLeft: false, joinedRight: false,
+    x: 496, y: -16000000050, width: 238, height: 16000000185, joinedLeft: false, joinedRight: false,
   });
 });
 
@@ -232,7 +232,7 @@ test("a missing or mismatched neighbor breaks just that boundary until a replace
   assert.equal(gap.lists.get("c").joinedRight, true);
 
   const occupied = place([card("card", -4, 1, 120)], [a, c, d]);
-  assert.equal(occupied.lists.get("c").x - gap.lists.get("c").x, 24);
+  assert.equal(occupied.lists.get("c").x, gap.lists.get("c").x);
 
   const b = { ...a, listId: "replacement", column: 1, joinLeft: false };
   const shifted = place([], [a, { ...b, row: -3 }, c, d]);
@@ -253,7 +253,7 @@ test("long runs divide the original extent without accumulating rounding error",
   }));
   const layout = place([], items);
   const span = 36 * 272 + 232;
-  assert.deepEqual(layout.listObstacles, [{ x: -12, y: 120, width: span, height: 332 }]);
+  assert.deepEqual(layout.listObstacles, [{ x: -12, y: 160, width: span, height: 332 }]);
 
   let edge = -12;
   for (const frame of layout.lists.values()) {
@@ -278,16 +278,17 @@ test("facing outlines reserve space before routing and keep whole rows and colum
   const { boxes, frames } = place(items, [], 16, layers, [
     { sourceNodeId: "a", targetNodeId: "b" },
   ]);
-  assert.equal(boxes.get("start").x, -260);
-  assert.equal(boxes.get("b").x, 248);
-  assert.equal(boxes.get("c").x, 520);
-  assert.deepEqual(boxes.get("end"), {x: 520, y: 212, width: 208, height: 120});
+  assert.equal(frames.get("web").x - boxes.get("start").x - 208, 40);
+  assert.equal(boxes.get("b").x - boxes.get("a").x, 248);
+  assert.equal(boxes.get("c").x, boxes.get("end").x);
+  assert.equal(boxes.get("end").y, 212);
   const web = frames.get("web");
-  assert.equal(frames.get("release").x - web.x - web.width, 40);
+  assert.equal(frames.get("release").x - frames.get("qa").x - frames.get("qa").width, 40);
+  assert.ok(frames.get("release").x - web.x - web.width >= 40);
   assert.equal(frames.get("qa").y - web.y - web.height, 40);
 });
 
-test("independent checks share their original center without changing other rows or their parent grid", () => {
+test("external wires to seven checks open only the parent grid", () => {
   const layers = [{ boxId: "weekly" }, { boxId: "checks", parentBoxId: "weekly" }];
   const checks = Array.from({ length: 7 }, (_, i) => ({
     ...card(String(i), -1, i - 3, 80 + i),
@@ -310,17 +311,19 @@ test("independent checks share their original center without changing other rows
     { sourceNodeId: "6", targetNodeId: "0" },
   ]);
 
-  for (const id of ["request", "report", "neighbor"])
-    assert.deepEqual(open.boxes.get(id), linked.boxes.get(id));
-  assert.equal(linked.boxes.get("0").x, linked.boxes.get("neighbor").x);
   assert.deepEqual(open.origin, linked.origin);
+  for (const layout of [open, linked]) {
+    const group = layout.frames.get("checks");
+    const request = layout.boxes.get("request");
+    assert.equal(group.y - request.y - request.height, 40);
+    assert.equal(layout.boxes.get("report").y - group.y - group.height, 40);
 
-  for (const { issueId, column } of checks) {
-    assert.deepEqual(open.boxes.get(issueId), {
-      ...linked.boxes.get(issueId),
-      x: column * (208 + 12),
-    });
-    assert.equal(linked.boxes.get(issueId).x, column * (208 + 40));
+    const gap = layout === open ? 12 : 40;
+    for (const { issueId, column } of checks) {
+      const item = layout.boxes.get(issueId);
+      assert.equal(item.x - layout.boxes.get("3").x, column * (208 + gap));
+      assert.equal(item.y, group.y + 50);
+    }
   }
 
   const inner = open.frames.get("checks");
@@ -328,7 +331,7 @@ test("independent checks share their original center without changing other rows
   assert.equal(open.frames.get("weekly").width, inner.width + 2 * 15);
 });
 
-test("a column centers measured borders even when the next column stretches a row", () => {
+test("a column aligns its first card and keeps its own row heights", () => {
   const cards = [
     { ...card("bottom", 1, 0, 86), boxId: "resume" },
     { ...card("top", 0, 0, 133), boxId: "resume" },
@@ -340,13 +343,13 @@ test("a column centers measured borders even when the next column stretches a ro
   const bottom = boxes.get("bottom");
 
   assert.equal(boxes.get("below").y, 240);
-  assert.equal(top.y + bottom.y + bottom.height, 240 + 86);
+  assert.equal(top.y, boxes.get("side").y);
   assert.equal(bottom.y - top.y - top.height, 12);
   assert.equal(frames.get("resume").y, top.y - 40);
   assert.equal(frames.get("resume").height, 40 + 133 + 12 + 86 + 12);
 });
 
-test("a linked column ignores a tall neighbor but keeps its original center", () => {
+test("a linked column starts at the shared content line beside a tall neighbor", () => {
   const cards = [
     { ...card("a", 0, 0, 60), boxId: "release" },
     { ...card("b", 1, 0, 80), boxId: "release" },
@@ -357,8 +360,8 @@ test("a linked column ignores a tall neighbor but keeps its original center", ()
     { sourceNodeId: "a", targetNodeId: "b" },
   ]);
 
-  assert.equal(boxes.get("a").y, 60);
-  assert.equal(boxes.get("b").y, 160);
+  assert.equal(boxes.get("a").y, 0);
+  assert.equal(boxes.get("b").y, 100);
   assert.equal(boxes.get("side").y, 0);
   assert.equal(boxes.get("below").y, 220);
   assert.deepEqual(origin, { x: 0, y: 0, width: 208, height: 60 });
@@ -382,8 +385,8 @@ test("each row takes its own tallest card and both axes share one gap", () => {
     assert.equal(b.x - a.x - a.width, gap);
     assert.equal(d.y - b.y - b.height, gap);
     assert.equal(c.y - a.y - a.height, gap + 40);
-    assert.equal(a.x + b.x + b.width, 456);
-    assert.equal(a.y + c.y + c.height, 310);
+    assert.equal(a.x + b.x + b.width, 208 + 208 + 40);
+    assert.equal(a.y, boxes.get("side").y);
   }
 });
 
@@ -453,7 +456,7 @@ test("only the four immediate neighbors make an external connection need room", 
     assert.deepEqual(gaps([incoming], missing), [12, 12]);
 });
 
-test("a missing row or column, empty list or hidden child keeps the whole box on the grid", () => {
+test("only a skipped row or column prevents tightening around visible children", () => {
   const pair = ["a", "b"].map((id, i) => ({ ...card(id, 0, i, 70), boxId: "group" }));
   const group = { boxId: "group" };
   const child = { boxId: "empty", parentBoxId: "group" };
@@ -462,18 +465,20 @@ test("a missing row or column, empty list or hidden child keeps the whole box on
   const single = place(pair.slice(0, 1), [], 16, [group]);
   assert.equal(single.boxes.get("a").x, 0);
 
+  const hidden = place(pair, [], 16, [group, child], [{ sourceNodeId: "empty", targetNodeId: "a" }]);
+  assert.deepEqual(hidden, place(pair, [], 16, [group]));
+  assert.equal(hidden.boxes.get("b").x - hidden.boxes.get("a").x, 220);
+
   const corner = place([...pair, { ...pair[1], issueId: "c", row: 1 }], [], 16, [group]);
-  assert.equal(corner.boxes.get("a").x, 14);
+  assert.equal(corner.boxes.get("b").x - corner.boxes.get("a").x, 220);
   assert.equal(corner.boxes.get("c").x, corner.boxes.get("b").x);
 
   for (const layout of [
     place([...pair, { ...pair[1], issueId: "c", column: 3 }], [], 16, [group]),
     place([...pair, { ...pair[1], issueId: "c", row: 100000 }], [], 16, [group]),
     place(pair, [list], 16, [group]),
-    place(pair, [], 16, [group, child]),
   ]) {
-    assert.equal(layout.boxes.get("a").x, 0);
-    assert.equal(layout.boxes.get("b").x, 248);
+    assert.equal(layout.boxes.get("b").x - layout.boxes.get("a").x, 248);
   }
 });
 
@@ -500,7 +505,7 @@ test("visible boxes count issues through lists without counting the list itself"
 
   const layout = place([], lists, 16, order);
   assert.equal(layout.frames.size, 2);
-  assert.deepEqual(layout.frames.get("parent"), { x: -36, y: -120, width: 280, height: 436 });
+  assert.deepEqual(layout.frames.get("parent"), { x: -36, y: -120, width: 280, height: 408 });
 
   assert.equal(boxLayers({ boxes, lists: [], issues: [] }).counts.size, 0);
 });
@@ -514,27 +519,27 @@ test("joined runs keep their seams and share one gap with a nested sibling", () 
 
   const layout = place(cards, lists, 16, layers);
   const a = layout.frames.get("a"), b = layout.frames.get("b"), root = layout.frames.get("root");
-  assert.equal(b.x - a.x - a.width, 40);
+  assert.equal(b.x - a.x - a.width, 12);
   assert.equal(root.x, a.x - 12);
   assert.equal(layout.boxes.get("outside").x - root.x - root.width, 40);
   assert.equal(layout.listObstacles.length, 1);
   assert.equal(layout.lists.get("0").x + layout.lists.get("0").width, a.x + a.width - 12);
 });
 
-test("deep titles use the available empty row before pushing the next boundary", () => {
+test("a skipped row stays empty even above deep titles", () => {
   const layers = Array.from({ length: 9 }, (_, i) => ({ boxId: String(i), parentBoxId: i ? String(i - 1) : null }));
   const above = card("above", -2, 0, 57);
   const below = { ...card("below", 0, 0, 128), boxId: "8" };
   const far = card("far", 0, 100000, 196);
 
   const { frames, boxes } = place([above, below, far], [], 16, layers);
-  assert.equal(frames.get("0").y - boxes.get("above").y - 57, 40);
-  assert.equal(boxes.get("far").x, 24800000);
+  assert.equal(frames.get("0").y - boxes.get("above").y - 57, 40 + 120 + 40);
+  assert.equal(boxes.get("far").x, 24800000 + 9 * 12);
   assert.equal(frames.get("8").y, -40);
   assert.equal(frames.get("0").y, -360);
 });
 
-test("a deeper branch can set its parent's top edge from a later row", () => {
+test("a deeper branch reserves title space only where it starts", () => {
   const layers = Array.from({ length: 9 }, (_, i) => ({
     boxId: String(i), parentBoxId: i ? String(i - 1) : null,
   }));
@@ -546,7 +551,147 @@ test("a deeper branch can set its parent's top edge from a later row", () => {
 
   const { frames, boxes } = place(cards, [], 16, layers);
   assert.equal(frames.get("0").y - boxes.get("above").y - 90, 40);
-  assert.equal(boxes.get("deep").y - boxes.get("first").y, 160);
+  assert.equal(boxes.get("deep").y - boxes.get("first").y, 120 + 12 + 8 * 40);
   const first = boxes.get("first");
-  assert.equal(frames.get("1").x - first.x - first.width, 40);
+  assert.equal(frames.get("1").x - first.x - first.width, 12);
+});
+
+test("the board and a box align the same content, including nested titles and an empty list", () => {
+  for (const unit of [16, 20]) {
+    const layers = [
+      { boxId: "one" }, { boxId: "two" }, { boxId: "inside", parentBoxId: "two" },
+    ];
+    const cards = [
+      card("plain", 0, 0, 190),
+      { ...card("a", 0, 2, 74), boxId: "one" },
+      { ...card("b", 0, 3, 74), boxId: "inside" },
+    ];
+    const list = { listId: "q", column: 1, row: 0, rowSpan: 2 };
+    const edge = { sourceNodeId: "plain", targetNodeId: "b" };
+    const board = place(cards, [list], unit, layers);
+    const wrapped = place(
+      [{ ...cards[0], boxId: "all" }, ...cards.slice(1)],
+      [{ ...list, parentBoxId: "all" }],
+      unit,
+      [{ boxId: "all" }, ...layers.map((b) => ({ parentBoxId: "all", ...b }))],
+      [edge],
+    );
+
+    for (const layout of [board, wrapped]) {
+      const y = layout.boxes.get("plain").y;
+      const header = 2.5 * unit;
+      assert.equal(layout.boxes.get("a").y, y);
+      assert.equal(layout.boxes.get("b").y, y);
+      assert.equal(layout.lists.get("q").y, y - header);
+      assert.equal(layout.frames.get("one").y, y - header);
+      assert.equal(layout.frames.get("two").y, y - 2 * header);
+      assert.equal(layout.frames.get("one").x - layout.lists.get("q").x - layout.lists.get("q").width, 40);
+    }
+  }
+});
+
+test("a highlighted first card moves only the next row in its own box", () => {
+  const cards = ["left", "right"].flatMap((boxId, column) => [
+    { ...card(boxId, 0, column, 74), boxId: column ? "highlight" : boxId },
+    { ...card(boxId + "Next", 1, column, 60), boxId },
+  ]);
+  const layers = [{ boxId: "left" }, { boxId: "right" }, { boxId: "highlight", parentBoxId: "right" }];
+  const { boxes } = place(cards, [], 16, layers);
+  assert.equal(boxes.get("left").y, boxes.get("right").y);
+  assert.equal(boxes.get("rightNext").y - boxes.get("leftNext").y, 12);
+
+  const sample = place([
+    card("long", 0, 0, 190), { ...card("short", 0, 1, 74), boxId: "left" }, card("next", 1, 1, 60),
+  ], [], 16, layers);
+  assert.equal(sample.boxes.get("next").y - sample.frames.get("left").y, 230 + 40);
+});
+
+test("only the grid where a visible connection splits opens both gaps", () => {
+  const cards = ["a", "b", "c"].map((id, i) => ({
+    ...card(id, 0, i, 60), boxId: i < 2 ? "inner" : "outer",
+  }));
+  const layers = [{ boxId: "outer" }, { boxId: "inner", parentBoxId: "outer" }];
+  const inside = { sourceNodeId: "a", targetNodeId: "b" };
+  const across = { sourceNodeId: "b", targetNodeId: "c" };
+
+  const gaps = (edges) => {
+    const { boxes, frames } = place(cards, [], 20, layers, edges);
+    const inner = frames.get("inner");
+    return [boxes.get("b").x - boxes.get("a").x - 208, boxes.get("c").x - inner.x - inner.width];
+  };
+  assert.deepEqual(gaps([inside]), [40, 12]);
+  assert.deepEqual(gaps([inside, across]), [40, 40]);
+  assert.deepEqual(gaps([across]), [12, 40]);
+  assert.deepEqual(gaps([{ ...across, sourceNodeId: "closed" }]), [12, 12]);
+});
+
+test("joined lists share the local gap and count a tall middle row exactly once", () => {
+  const lists = [0, 1, 2].map((column) => ({
+    listId: String(column), column, row: 0, rowSpan: 3, joinLeft: true, parentBoxId: "group",
+  }));
+  const seam = { sourceNodeId: "0", targetNodeId: "2" };
+  const outside = card("outside", 1, 4, 350);
+  for (const gap of [12, 40]) {
+    for (const height of [80, 190]) {
+      const cards = [{ ...card("same", 1, 3, height), boxId: "group" }, outside];
+      const wire = { sourceNodeId: "1", targetNodeId: "same" };
+      const edges = gap === 12 ? [seam] : [seam, wire];
+      const layout = place(cards, lists, 16, [{ boxId: "group" }], edges);
+      const [row] = layout.listObstacles;
+      assert.deepEqual(layout.edges, gap === 12 ? [] : [wire]);
+      assert.equal(row.height, 52 + 240 + Math.max(120, height) + gap * 2);
+      assert.equal(row.width, 3 * 232 + gap * 2);
+      assert.equal(layout.lists.get("1").x + layout.lists.get("1").width, layout.lists.get("2").x);
+    }
+  }
+});
+
+test("an external wire needs a corridor only when the full sides of its target are occupied", () => {
+  const cards = [
+    { ...card("above", -1, 1, 60), boxId: "group" },
+    { ...card("below", 3, 1, 60), boxId: "group" },
+    card("outside", 0, 3, 80),
+  ];
+  const lists = [0, 1, 2].map((column) => ({
+    listId: String(column), column, row: 0, rowSpan: 3, joinLeft: true, parentBoxId: "group",
+  }));
+
+  function gap(right) {
+    const layout = place(cards, [lists[0], lists[1], right], 16, [{ boxId: "group" }],
+      [{ sourceNodeId: "1", targetNodeId: "outside" }]);
+    const above = layout.boxes.get("above");
+    return layout.lists.get("1").y - above.y - above.height;
+  }
+  assert.equal(gap(lists[2]), 40);
+  assert.equal(gap({ ...lists[2], rowSpan: 2, joinLeft: false }), 12);
+});
+
+test("overlapping row spans consume only the shortfall in the last row, in either order", () => {
+  const cards = [
+    { ...card("a", 0, 0, 70), boxId: "first" }, { ...card("b", 1, 0, 230), boxId: "first" },
+    { ...card("c", 1, 1, 60), boxId: "second" }, { ...card("d", 2, 1, 70), boxId: "second" },
+    card("start", 0, 2, 100), card("end", 3, 2, 50),
+  ];
+  const layers = [{ boxId: "first" }, { boxId: "second" }];
+  const layout = place(cards, [], 16, layers);
+  assert.deepEqual(place(cards.toReversed(), [], 16, layers.toReversed()), layout);
+  const first = layout.frames.get("first");
+  const second = layout.frames.get("second");
+  assert.equal(second.y - layout.boxes.get("start").y, 140);
+  assert.equal(layout.boxes.get("end").y, first.y + first.height + 80);
+  assert.ok(layout.boxes.get("end").y - second.y - second.height >= 40);
+});
+
+test("a tall card clears a second diagonal box that shares only an empty corner", () => {
+  const cards = [
+    { ...card("tall", 0, 1, 300), boxId: "upper" },
+    { ...card("left", 1, 0, 60), boxId: "upper" },
+    { ...card("right", 1, 2, 60), boxId: "lower" },
+    { ...card("last", 2, 1, 60), boxId: "lower" },
+  ];
+  const layers = [{ boxId: "upper" }, { boxId: "lower" }];
+  const { boxes, frames } = place(cards, [], 16, layers);
+  assert.equal(frames.get("lower").y - boxes.get("tall").y - 300, 40);
+  assert.equal(boxes.get("left").y - boxes.get("tall").y, 312);
+  assert.equal(boxes.get("last").y - boxes.get("right").y, 72);
 });
