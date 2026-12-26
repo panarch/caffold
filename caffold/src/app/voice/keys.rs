@@ -9,7 +9,7 @@ use std::{
 #[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use thiserror::Error;
 
 use super::CloudProvider;
@@ -88,7 +88,7 @@ impl fmt::Debug for ApiKey {
 }
 
 #[derive(Debug, Error)]
-pub(super) enum KeyStoreError {
+pub(in crate::app) enum KeyStoreError {
     #[error("the stored API keys could not be read: {0}")]
     Unreadable(String),
     #[error("{0}")]
@@ -125,7 +125,7 @@ impl StoredKeys {
     }
 }
 
-fn validate_key(key: &str) -> Result<String, KeyStoreError> {
+pub(in crate::app) fn validate_key(key: &str) -> Result<String, KeyStoreError> {
     let key = key.trim();
     if key.is_empty() {
         return Err(KeyStoreError::InvalidKey("Enter an API key."));
@@ -141,18 +141,20 @@ fn validate_key(key: &str) -> Result<String, KeyStoreError> {
     Ok(key.to_string())
 }
 
-fn read_keys(directory: &Path) -> Result<StoredKeys, String> {
+pub(in crate::app) fn read_keys<T: DeserializeOwned + Default>(
+    directory: &Path,
+) -> Result<T, String> {
     match fs::symlink_metadata(directory) {
         Ok(metadata) if metadata.file_type().is_dir() => {}
         Ok(_) => return Err(format!("{} is not a directory", directory.display())),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(StoredKeys::default()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(T::default()),
         Err(error) => return Err(error.to_string()),
     }
     let path = directory.join(KEYS_FILE_NAME);
     match fs::symlink_metadata(&path) {
         Ok(metadata) if metadata.file_type().is_file() => {}
         Ok(_) => return Err(format!("{} is not a regular file", path.display())),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(StoredKeys::default()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(T::default()),
         Err(error) => return Err(error.to_string()),
     }
 
@@ -176,7 +178,7 @@ fn read_keys(directory: &Path) -> Result<StoredKeys, String> {
     })
 }
 
-fn write_keys(directory: &Path, keys: &StoredKeys) -> io::Result<()> {
+pub(in crate::app) fn write_keys(directory: &Path, keys: &impl Serialize) -> io::Result<()> {
     secure_directory(directory)?;
     let path = directory.join(KEYS_FILE_NAME);
     if fs::symlink_metadata(&path).is_ok_and(|metadata| !metadata.file_type().is_file()) {
@@ -208,7 +210,7 @@ fn write_keys(directory: &Path, keys: &StoredKeys) -> io::Result<()> {
     Ok(())
 }
 
-fn secure_directory(directory: &Path) -> io::Result<()> {
+pub(in crate::app) fn secure_directory(directory: &Path) -> io::Result<()> {
     fs::create_dir_all(directory)?;
     if !fs::symlink_metadata(directory)?.file_type().is_dir() {
         return Err(io::Error::other(format!(

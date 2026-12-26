@@ -60,6 +60,7 @@ const EDGES: Record<Phase, Partial<Record<Event, Phase>>> = {
 const DEFAULT_MAX_RECORDING_SECONDS = 5 * 60;
 
 interface VoiceInputHost {
+  capturing(until: AbortSignal): void;
   changed(): void;
   elapsedChanged(): void;
   levelChanged(level: number): void;
@@ -67,6 +68,7 @@ interface VoiceInputHost {
 
 interface Recording {
   recorder: VoiceRecorder;
+  capture: AbortController;
   transcription: AbortController;
   insertTranscript(text: string): void;
 }
@@ -134,6 +136,7 @@ export class VoiceInput {
 
     const recording = {
       recorder,
+      capture: new AbortController(),
       transcription: new AbortController(),
       insertTranscript,
     };
@@ -141,10 +144,12 @@ export class VoiceInput {
     this.host.changed();
     if (this.recording !== recording) return;
     try {
+      this.host.capturing(recording.capture.signal);
       await recorder.start();
     } catch (error) {
       if (this.recording !== recording) return;
       this.recording = null;
+      recording.capture.abort();
       this.move("failed", { failure: captureError(error) });
       this.host.changed();
       return;
@@ -161,7 +166,9 @@ export class VoiceInput {
 
     let text: string;
     try {
-      const wav = await recording.recorder.stop();
+      const wav = await recording.recorder
+        .stop()
+        .finally(() => recording.capture.abort());
       if (this.recording !== recording) return;
       const response = await transcribeVoice(
         wav,
@@ -208,6 +215,7 @@ export class VoiceInput {
     const recording = this.recording;
     if (!recording) return false;
     this.recording = null;
+    recording.capture.abort();
     recording.transcription.abort();
     // Once finishing, stop() already owns releasing the microphone.
     if (this.state.phase !== "transcribing") void recording.recorder.cancel();

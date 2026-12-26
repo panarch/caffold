@@ -30,7 +30,7 @@ async function openContentDialog(
       dialog.subheading = subheading;
       dialog.closeLabel = "Close output";
       dialog.keyboardId = "content-dialog-probe";
-      dialog.fitContent = fitContent;
+      if (fitContent) dialog.height = "fit-content";
       dialog.innerHTML = content;
       opener.addEventListener("click", () => dialog.show({ opener }));
       holder.append(opener, dialog);

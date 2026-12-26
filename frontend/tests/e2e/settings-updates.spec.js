@@ -264,6 +264,7 @@ test("About offers its update action and the Settings list names the entry with 
     ["fonts", "Open Fonts settings"],
     ["keyboard", "Open Keyboard settings"],
     ["voice", "Open Voice Input settings"],
+    ["voice-chat", "Open Voice Chat settings"],
     ["files", "Open Files settings"],
     ["language-servers", "Open Language Servers settings"],
     ["name-and-icon", "Open Name & Icon settings"],

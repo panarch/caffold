@@ -1,0 +1,430 @@
+:host {
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  color: var(--text);
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+}
+
+.bar,
+.info,
+.controls,
+footer {
+  display: flex;
+  align-items: center;
+  gap: var(--interface-space-4);
+}
+
+.bar {
+  justify-content: center;
+  container-type: inline-size;
+  gap: var(--interface-space-6);
+  padding-block: var(--interface-space-1);
+  padding-inline: var(--task-workspace-edge-inset);
+  background: var(--surface-muted);
+  border-bottom: 1px solid var(--border);
+}
+
+.bar[data-state="live"] {
+  background: var(--success-soft);
+}
+
+.bar[data-state="reconnecting"] {
+  background: var(--warning-chip-bg);
+}
+
+.bar[data-state="failed"] {
+  background: var(--danger-subtle);
+}
+
+.info {
+  min-width: 0;
+  padding: 0;
+  min-height: var(--interface-compact-hit-size);
+  font: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--text);
+  text-align: start;
+}
+
+.name {
+  display: block;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.info .name {
+  max-width: 15rem;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--interface-space-2);
+  color: var(--control-fg);
+  overflow-wrap: anywhere;
+}
+
+.info .status {
+  flex: none;
+  max-width: 60vw;
+}
+
+.elapsed {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.label {
+  display: grid;
+  min-width: 0;
+}
+
+.label > span {
+  grid-area: 1 / 1;
+}
+
+.label [aria-hidden] {
+  visibility: hidden;
+}
+
+.info .label {
+  text-align: end;
+}
+
+caffold-voice-level-meter {
+  color: var(--success);
+}
+
+.bar:not([data-state="live"]) caffold-voice-level-meter {
+  color: var(--control-fg);
+}
+
+.tool {
+  color: var(--control-fg);
+  flex: none;
+}
+
+.bar .controls {
+  flex: none;
+  gap: var(--interface-compact-toolbar-gap);
+  min-height: var(--interface-compact-hit-size);
+}
+
+.bar .controls::before {
+  content: "";
+  height: var(--interface-icon-slot-size);
+  border-inline-start: 1px solid var(--border-strong);
+  margin-inline-end: var(--interface-space-2);
+}
+
+.bar .tool::before {
+  background: transparent;
+  border-color: transparent;
+}
+
+.bar .tool:is(:hover, :focus-visible, [aria-pressed="true"])::before {
+  background: var(--control-hover-bg);
+  border-color: var(--border-strong);
+}
+
+.bar[data-state="live"] .mic[aria-pressed="false"] {
+  color: color-mix(
+    in srgb,
+    var(--success) var(--input-level, 0%),
+    var(--control-fg)
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mic {
+    transition: color 90ms linear;
+  }
+}
+
+.tool.end {
+  color: var(--danger);
+}
+
+/* Both lines fit beside the existing touch targets. Only the name gives
+   way to long text. Keep the meter on the controls' center line. */
+@media (max-width: 620px) {
+  .bar {
+    gap: var(--interface-space-4);
+    padding-inline: var(--task-workspace-edge-line, var(--interface-space-6))
+      var(--task-workspace-edge-padding);
+  }
+
+  .info {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    line-height: 1.35;
+    row-gap: 0;
+  }
+
+  .info .name,
+  .info .status {
+    grid-column: 1;
+    max-width: none;
+  }
+
+  .info .label {
+    text-align: start;
+  }
+
+  .info .label [aria-hidden] {
+    display: none;
+  }
+
+  .info caffold-voice-level-meter {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+}
+
+@container (width < 19rem) {
+  .info {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .info caffold-voice-level-meter {
+    display: none;
+  }
+}
+
+.viewer {
+  --transcript-inset: var(--interface-space-6);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+/* Keep WebKit's inline source in the page behind the opaque transcript.
+   It shares the scrollport's grid cell without affecting its size. */
+.inline-video {
+  grid-area: 2 / 1;
+  contain: size;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.inline-video video {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.scroll {
+  grid-area: 2 / 1;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  padding: var(--transcript-inset) var(--interface-space-10);
+}
+
+/* Keep the fade on the scrollport when the call ends. At either end
+   it covers only padding so the summary and last line stay clear. */
+.viewer::after {
+  content: "";
+  grid-area: 2 / 1;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    var(--surface),
+    transparent var(--transcript-inset),
+    transparent calc(100% - var(--transcript-inset)),
+    var(--surface)
+  );
+}
+
+.scroll > * {
+  flex: none;
+}
+
+.call-info {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--interface-space-4);
+  padding: var(--interface-space-6) var(--interface-space-10) 0;
+  color: var(--muted);
+}
+
+.call-info > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.call-info .device {
+  min-inline-size: 0;
+  max-inline-size: 50%;
+}
+
+@container (width < 29rem) {
+  .call-info:has(.device + .button) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .call-info:has(.device + .button) > div {
+    grid-column: 1 / -1;
+  }
+
+  .call-info .device:has(+ .button) {
+    max-inline-size: 100%;
+  }
+}
+
+.call-info .button[aria-pressed="true"] {
+  color: var(--success);
+  background: var(--success-soft);
+  border-color: var(--success-border);
+}
+
+.call-info select {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.call-info .name {
+  color: var(--text);
+  font-size: var(--workspace-header-title-size);
+  font-weight: 600;
+}
+
+.call-info .status {
+  color: var(--muted);
+}
+
+.call-info .label [aria-hidden] {
+  display: none;
+}
+
+.meta {
+  padding-bottom: var(--interface-space-6);
+  overflow-wrap: anywhere;
+}
+
+.meta bdi {
+  color: var(--muted);
+}
+
+.meta p {
+  white-space: pre-wrap;
+  margin: var(--interface-space-4) 0 0;
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--interface-space-5);
+  direction: ltr;
+}
+
+/* Same measure and padding as chat. Speaker placement stays fixed even
+   when the text or the surrounding interface reads right to left. */
+.lines p {
+  margin: 0;
+  max-width: min(76%, 700px);
+  padding: var(--interface-space-5) var(--interface-space-7);
+  border-radius: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: var(--conversation-line-height);
+  font-size: var(--conversation-font-size);
+  text-align: left;
+}
+
+.bot {
+  align-self: flex-start;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.user {
+  align-self: flex-end;
+  background: var(--surface-muted);
+  box-shadow: inset 0 0 0 1px rgb(var(--shadow-rgb) / 8%);
+}
+
+footer {
+  border-top: 1px solid var(--border);
+  justify-content: center;
+  padding: var(--interface-space-4);
+}
+
+footer,
+footer .controls,
+footer .button {
+  min-width: 0;
+}
+
+footer .button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+footer .button[aria-pressed="true"] {
+  background: var(--control-hover-bg);
+  border-color: var(--border-strong);
+}
+
+.scroll .waiting {
+  display: grid;
+  flex: 1;
+  place-items: center;
+}
+
+@container (width < 21rem) {
+  footer .controls:has(.label) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+    width: 100%;
+  }
+
+  footer .controls:has(.label) .button {
+    grid-auto-flow: row;
+    align-content: start;
+    justify-items: center;
+    gap: var(--interface-space-1);
+    padding-inline: var(--interface-space-2);
+  }
+}
+
+@media (max-width: 620px) {
+  .call-info,
+  .scroll {
+    padding-inline: var(--interface-space-8);
+  }
+
+  .scroll:last-child {
+    padding-bottom: calc(
+      var(--interface-space-5) +
+      env(safe-area-inset-bottom)
+    );
+  }
+
+  footer {
+    padding-bottom: calc(
+      var(--interface-space-4) +
+      env(safe-area-inset-bottom)
+    );
+  }
+}

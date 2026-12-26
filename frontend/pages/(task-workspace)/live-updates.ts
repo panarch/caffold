@@ -33,6 +33,7 @@ const LIVE_CHANNELS = Object.freeze([
   "workspace-schedule-list",
   "workspace-board",
   "schedule-calendar",
+  "voice-chat",
   "task-detail",
   "watch",
 ] as const);
@@ -315,6 +316,10 @@ export class WorkspaceLiveUpdates {
     return this.bind("schedule-calendar", "schedule-calendar", listener);
   }
 
+  subscribeVoiceChat(callId: string, listener: LiveSubscriptionListener) {
+    return this.bind("voice-chat", callId, listener);
+  }
+
   subscribeTaskDetail(taskId: string, listener: LiveSubscriptionListener) {
     const context = `${taskId ?? ""}`.trim();
     if (!context) {
@@ -444,6 +449,7 @@ export class WorkspaceLiveUpdates {
     const botTaskList = this.bindings.get("bot-task-list");
     const workspaceBoard = this.bindings.get("workspace-board");
     const workspaceScheduleList = this.bindings.get("workspace-schedule-list");
+    const voiceChat = this.bindings.get("voice-chat");
     const scheduleCalendar = this.bindings.get("schedule-calendar");
     const taskDetail = this.bindings.get("task-detail");
     return {
@@ -465,6 +471,12 @@ export class WorkspaceLiveUpdates {
         workspaceScheduleList: {
           workspaceId: workspaceScheduleList.context,
           generation: workspaceScheduleList.generation,
+        },
+      }),
+      ...(voiceChat && {
+        voiceChat: {
+          generation: voiceChat.generation,
+          callId: voiceChat.context || null,
         },
       }),
       ...(scheduleCalendar && {

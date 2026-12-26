@@ -59,6 +59,7 @@ pub(crate) mod translate;
 
 use super::history::RecordedPage;
 use crate::agent::BackgroundWork;
+use crate::agent::approval::ApprovalSource;
 use crate::agent::role::{BotSessions, ConversationRole};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -1534,11 +1535,28 @@ impl ClaudeClient {
     // -----------------------------------------------------------------------
 
     /// Answer a question the agent is blocked on.
+    #[cfg(test)]
     pub(crate) async fn resolve_approval(
         &self,
         conversation_id: &str,
         approval_id: &str,
         decision: ApprovalDecision,
+    ) -> Result<(), ClaudeError> {
+        self.resolve_approval_from(
+            conversation_id,
+            approval_id,
+            decision,
+            ApprovalSource::Human,
+        )
+        .await
+    }
+
+    async fn resolve_approval_from(
+        &self,
+        conversation_id: &str,
+        approval_id: &str,
+        decision: ApprovalDecision,
+        source: ApprovalSource,
     ) -> Result<(), ClaudeError> {
         let session = self.require_session(conversation_id).await?;
         // Marked declined before the answer goes out: the agent's report of
@@ -1549,7 +1567,10 @@ impl ClaudeClient {
                 .pending_approvals
                 .get(approval_id)
                 .ok_or_else(|| ClaudeError::NoSuchApproval(approval_id.to_string()))?;
-            let answer = approval_answer(decision, &pending.suggestions)?;
+            let mut answer = approval_answer(decision, &pending.suggestions)?;
+            if source == ApprovalSource::CallPolicy {
+                answer["message"] = json!("Caffold denied extra permission during a voice call.");
+            }
             let pending = state
                 .pending_approvals
                 .remove(approval_id)

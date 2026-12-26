@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use futures_util::{Stream, StreamExt, stream};
 use serde::Serialize;
+use serde_json::Value;
 use tokio::sync::{broadcast, watch};
 
 use super::{
@@ -60,6 +61,13 @@ impl TaskLiveSource {
             },
             detail: state.detail.clone(),
         }
+    }
+
+    pub(in crate::app) async fn voice_chat(
+        &self,
+        id: Option<String>,
+    ) -> impl Stream<Item = Value> + Send + use<> {
+        self.list.runtime.calls.subscribe(id).await
     }
 
     pub(in crate::app) async fn task_list(&self) -> Result<TaskListLiveStream, ApiError> {

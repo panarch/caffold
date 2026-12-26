@@ -11,6 +11,12 @@
   color: var(--control-fg);
 }
 
+:host([compact]) {
+  flex-basis: 1.75rem;
+  width: 1.75rem;
+  margin-inline-end: 0;
+}
+
 .task-voice-level-segment {
   width: 0.125rem;
   height: 0.75rem;

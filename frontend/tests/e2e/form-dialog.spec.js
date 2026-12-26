@@ -184,6 +184,35 @@ test("draws no focus ring around itself when no control it holds is marked autof
   await expect(nativeDialog(page)).toHaveCSS("outline-style", "none");
 });
 
+test("keeps one inset above the first field when there is no description", { tag: ["@server-steady", "@webkit"] }, async ({
+  page,
+}) => {
+  await installBrowserDefaults(page);
+  const host = await openFormDialog(page, {
+    divided: true,
+    description: [],
+    body: '<input aria-label="Name">',
+  });
+  const bounds = await host.locator(".form-dialog-body").boundingBox();
+  const field = await host.getByRole("textbox").boundingBox();
+  const above = field.y - bounds.y;
+  const below = bounds.y + bounds.height - field.y - field.height;
+  expect(above).toBeGreaterThan(0);
+  expect(Math.abs(above - below)).toBeLessThan(1);
+
+  await host.evaluate((dialog) => {
+    const text = document.createElement("p");
+    text.slot = "description";
+    text.textContent = "Enter a name.";
+    dialog.prepend(text);
+  });
+  const description = host.locator('[slot="description"]');
+  await expect(description).toBeVisible();
+  await expect(nativeDialog(page)).toHaveAccessibleDescription("Enter a name.");
+  await description.evaluate((line) => line.remove());
+  await expect(host.locator(".form-dialog-description")).toBeHidden();
+});
+
 test("is described by what its description slot holds, and scrolls only its body when the window is short", { tag: "@server-steady" }, async ({
   page,
 }) => {

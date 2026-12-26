@@ -523,6 +523,13 @@ export async function installExternalModuleDefaults(page) {
         export const Maximize2 = [["path", { d: "M15 3h6v6" }], ["path", { d: "m21 3-7 7" }], ["path", { d: "m3 21 7-7" }], ["path", { d: "M9 21H3v-6" }]];
         export const Minimize2 = [["path", { d: "m14 10 7-7" }], ["path", { d: "M20 10h-6V4" }], ["path", { d: "m3 21 7-7" }], ["path", { d: "M4 14h6v6" }]];
         export const Minus = [["path", { d: "M5 12h14" }]];
+        export const AudioLines = [["path", {d:"M2 10v4m4-8v12m4-15v18m4-13v8m4-11v14m4-9v4"}]];
+        export const Phone = [["path", { d:"M5 3h3l2 5-2 2a16 16 0 0 0 6 6l2-2 5 2v3a2 2 0 0 1-2 2A18 18 0 0 1 3 5a2 2 0 0 1 2-2Z" }]];
+        export const PhoneCall = [...Phone,["path",{d:"M15 3a6 6 0 0 1 6 6m-6-2a2 2 0 0 1 2 2"}]];
+        export const PhoneOff = [...Phone,["path",{d:"M3 3l18 18"}]];
+        export const Pause = [["path",{d:"M7 5v14M17 5v14", "stroke-width":4}]];
+        export const Play = [["path",{d:"M6 4v16l14-8Z"}]];
+        export const MicOff = [["path",{d:"M3 3l18 18M12 19v3M5 10v2a7 7 0 0 0 10 6M9 9v3a3 3 0 0 0 5 2M15 9V5a3 3 0 0 0-6-1"}]];
         export const Mic = [["path", { d: "M12 19v3" }], ["path", { d: "M19 10v2a7 7 0 0 1-14 0v-2" }], ["rect", { x: "9", y: "2", width: "6", height: "13", rx: "3" }]];
         export const Menu = [["path", { d: "M4 5h16" }], ["path", { d: "M4 12h16" }], ["path", { d: "M4 19h16" }]];
         export const MessageCircleQuestion = [["path", { d: "M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" }], ["path", { d: "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" }], ["path", { d: "M12 17h.01" }]];

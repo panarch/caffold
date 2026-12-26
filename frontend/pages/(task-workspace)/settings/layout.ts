@@ -47,6 +47,7 @@ import "./name-and-icon/page.js";
 import "./notifications/page.js";
 import "./remote-access/page.js";
 import "./voice/page.js";
+import "./voice-chat/page.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import type { ParsedRoute } from "#app/navigation-routes.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
@@ -74,6 +75,7 @@ const ACTIVE_PAGES = [
   "name-and-icon",
   "remote-access",
   "voice",
+  "voice-chat",
   "decision-model",
   "browser-use",
   "language-servers",
@@ -238,6 +240,10 @@ export class CaffoldSettingsWorkspace extends CaffoldElement {
             ${drawn(this.pages.of("voice"))}
             ?hidden=${presented !== "voice"}
           ></caffold-settings-voice-page>
+          <caffold-settings-voice-chat-page
+            ${drawn(this.pages.of("voice-chat"))}
+            ?hidden=${presented !== "voice-chat"}
+          ></caffold-settings-voice-chat-page>
           <caffold-settings-browser-use-page
             ${drawn(this.pages.of("browser-use"))}
             ?hidden=${presented !== "browser-use"}

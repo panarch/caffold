@@ -21,6 +21,7 @@ const conversationOwners = new Set([
   "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/thinking.css",
   "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/user-message.css",
   "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/work-details.css",
+  "pages/(task-workspace)/components/voice-chat.css",
   "pages/(task-workspace)/settings/appearance/page.css",
   "pages/(task-workspace)/tasks/(detail)/(github)/(issues)/detail/page.css",
   "pages/(task-workspace)/tasks/(detail)/(github)/(pulls)/detail/page.css",
@@ -325,6 +326,7 @@ test("structural shadows separate fixed regions from floating elevation", () => 
       "pages/(task-workspace)/bots/calendar/page.css",
       "pages/(task-workspace)/bots/components/navigator.css",
       "pages/(task-workspace)/bots/new/page.css",
+      "pages/(task-workspace)/bots/voice-chat/page.css",
       "pages/(task-workspace)/notes/components/document.css",
       "pages/(task-workspace)/notes/components/navigator.css",
       "pages/(task-workspace)/settings/components/navigator.css",
@@ -444,6 +446,7 @@ test("busy elements turn through one registered spin with reduced-motion fallbac
     "pages/(task-workspace)/components/(conversation)/conversation-status-chip .task-status-spinner",
     "pages/(task-workspace)/components/(conversation)/turn-options/components/model-picker .task-picker-spinner",
     "pages/(task-workspace)/components/(conversation)/turn-options/components/permission-picker .task-picker-spinner",
+    "pages/(task-workspace)/components/voice-chat/components/dial .spinner",
     "pages/(task-workspace)/settings/about/page .settings-button.is-busy > .settings-button-icon",
     "pages/(task-workspace)/settings/components/refresh-button button.is-refreshing > span > .settings-button-icon",
     "pages/(task-workspace)/tasks/(detail)/(git)/(log)/list/page .log-fetch-button.is-fetching > .log-fetch-icon",
@@ -666,6 +669,7 @@ test("Settings roles share inherited constraints without sharing leaf selectors"
     ["pages/(task-workspace)/settings/copilot/page.css", "settings-copilot"],
     ["pages/(task-workspace)/settings/muse/page.css", "settings-muse"],
     ["pages/(task-workspace)/settings/voice/page.css", "settings-voice"],
+    ["pages/(task-workspace)/settings/voice-chat/page.css", "settings-voice-chat"],
   ];
   for (const [path, container] of pages) {
     const source = readFrontend(path);

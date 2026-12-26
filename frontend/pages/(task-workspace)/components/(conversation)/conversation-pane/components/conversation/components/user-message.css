@@ -146,3 +146,14 @@ caffold-message-attachments {
     max-width: min(92%, 760px);
   }
 }
+
+.call-link {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}

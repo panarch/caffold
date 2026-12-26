@@ -197,6 +197,7 @@ function acknowledgedPrompt(
   const sender = prompt.sentByAgent;
   const sentWithoutPerson =
     sender.type === "task-prompt" ||
+    sender.type === "voice-call" ||
     sender.type === "schedule-prompt" ||
     (sender.type === "task-turn-event" && sender.kind === "completed");
   const onlyPrompt =

@@ -24,6 +24,7 @@
 pub(crate) mod antigravity;
 pub(crate) mod approval;
 pub(crate) mod browser_tools;
+pub(crate) mod call_tools;
 pub(crate) mod claude;
 pub(crate) mod codex;
 pub(crate) mod conversation;

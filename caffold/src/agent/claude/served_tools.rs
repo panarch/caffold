@@ -14,6 +14,7 @@ use super::{
     ClaudeClient, ClaudeError, ClaudeRuntimeEvent, ControlRequestFrame, Session, protocol,
 };
 use crate::agent::browser_tools::{self, BrowserCall};
+use crate::agent::call_tools;
 use crate::agent::history::{
     BotHistoryArguments, HistoryArguments, READ_BOT_HISTORY_TOOL_NAME, READ_TASK_HISTORY_TOOL_NAME,
 };
@@ -43,6 +44,7 @@ pub(crate) enum AskedTool {
     RenameTask { name: String },
     IsolateTask(IsolateCurrentTaskArguments),
     ReadTaskName,
+    VoiceCall(String, Value),
     ReadTaskAgentSettings,
     ReadTaskHistory(HistoryArguments),
     ReadBotHistory(BotHistoryArguments),
@@ -197,6 +199,13 @@ fn tool_ask_for(
     }
 
     let asked = match tool {
+        name if call_tools::contains(name) => AskedTool::VoiceCall(
+            name.into(),
+            params
+                .get("arguments")
+                .cloned()
+                .unwrap_or_else(|| json!({})),
+        ),
         READ_BOT_HISTORY_TOOL_NAME => AskedTool::ReadBotHistory(BotHistoryArguments::parse(
             params.get("arguments").cloned().unwrap_or(Value::Null),
         )?),
@@ -387,6 +396,21 @@ mod tests {
         let message =
             json!({"params": {"name": "rename_current_task", "arguments":{"name":"ignored"}}});
         assert!(tool_ask_for(ConversationRole::Bot, &message, "agent-4", &json!(4)).is_err());
+    }
+
+    #[test]
+    fn voice_calls_require_the_bot_role_even_for_direct_calls() {
+        for tool in call_tools::definitions() {
+            let args = json!({"callId":"call"});
+            let request = json!({"params":{"name":tool["name"],"arguments":args}});
+            assert!(tool_ask_for(ConversationRole::Task, &request, "task", &json!(1)).is_err());
+            let ask = tool_ask_for(ConversationRole::Bot, &request, "bot", &json!(1)).unwrap();
+            let AskedTool::VoiceCall(name, received) = ask.asked else {
+                panic!("expected a voice tool");
+            };
+            assert_eq!(name, tool["name"]);
+            assert_eq!(received, args);
+        }
     }
 
     #[test]

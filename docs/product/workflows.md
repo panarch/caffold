@@ -68,6 +68,21 @@ implemented outer lifecycle.
 10. Approvals, completion, interruption, and failures remain visible in the
    agent-owned conversation projected into Caffold.
 
+### Call a Bot
+
+Start a call from **Bots → Voice Chat** or **Bot details**. Choose the voice
+model and voice, then start when the Bot is idle. Caffold shares recent
+chat and call excerpts with the chosen voice service, even if you used
+a different service last time. You can start talking while the same Bot
+adds background. Its chat stays available for pasting a log or asking
+for an answer in writing.
+
+You can ask the Bot to delegate two checks and keep discussing another
+topic. Hang up when you want. The other Bots can still reply in chat.
+On the next call, ask which requests received replies. The Bot checks
+the original messages and replies to establish what happened. The
+[call history](ui-surfaces.md#voice-chat) helps it find the conversation.
+
 ### Fork a conversation
 
 Both entry points use the same native conversation-fork lifecycle:

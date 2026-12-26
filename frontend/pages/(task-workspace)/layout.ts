@@ -97,11 +97,13 @@ import type { PaneResizeDetail } from "../../components/pane-resizer.js";
 import type { CaffoldBotNavigator } from "./bots/components/navigator.js";
 import type { CaffoldBotsPage } from "./bots/layout.js";
 import "./bots/components/navigator.js";
+import "./components/voice-chat.js";
 import type { ParsedRoute } from "../../navigation-routes.js";
 import type { RequestTasksRouteDetail } from "../layout.js";
 import type { NoteBackTarget, WorkspaceTab } from "../navigation-history.js";
 import type { CodexResetCreditConfirmedDetail } from "./codex-status/components/reset-credit-dialog.js";
 import type { WorkspaceNavigationIntentDetail } from "./components/navigation.js";
+import type { CaffoldVoiceChat } from "./components/voice-chat.js";
 import type { LiveConnectionReport } from "./live-updates.js";
 import type { TaskStartIntent } from "./task-create-intent-event.js";
 import type { TaskArchivedDeleteConfirmedDetail } from "./tasks/components/archived-delete-dialog.js";
@@ -342,6 +344,10 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
       });
     });
 
+    this.addEventListener("caffold:dictation-start", (event) => {
+      this.voiceChat.duringDictation(event.detail);
+    });
+
     this.addEventListener(CLAUDE_RUNTIME_RESTART_REQUEST_EVENT, (event) => {
       event.stopPropagation();
       void this.restartClaudeRunner(event);
@@ -353,6 +359,8 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     this.performUpdate();
     this.sidePaneResizeObserver.observe(this);
     this.liveUpdates.connect();
+    this.voiceChat.connect(this.liveUpdates);
+    this.addEventListener("caffold:voice-request", this.voiceChat.intent);
     this.taskStoreStatusLifecycle.connect();
     this.codexStatusLifecycle.connect();
   }
@@ -360,9 +368,14 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
   override disconnectedCallback() {
     super.disconnectedCallback();
     this.sidePaneResizeObserver.disconnect();
+    this.removeEventListener("caffold:voice-request", this.voiceChat.intent);
     this.liveUpdates.disconnect();
     this.taskStoreStatusLifecycle.disconnect();
     this.codexStatusLifecycle.disconnect();
+  }
+
+  private get voiceChat() {
+    return this.child<CaffoldVoiceChat>("voice-chat");
   }
 
   get botsPage() {
@@ -647,6 +660,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
             clipRoots: [this, this.masterDetail],
           })
         : null,
+      this.voiceChat.actionHintScope(),
       resizerScope,
       withActionHintOcclusionRoots(modeScope, [this.navigation]),
     );
@@ -664,6 +678,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
           ? this.notesWorkspace.keyboardNavigationContexts()
           : this.settingsWorkspace.keyboardNavigationContexts();
     return mergeKeyboardNavigationContexts(
+      this.voiceChat.keyboardNavigationContexts(),
       this.codexRuntimeRestartDialog.keyboardNavigationContexts(),
       this.codexRuntimeUpdateDialog.keyboardNavigationContexts(),
       this.codexResetCreditDialog.keyboardNavigationContexts(),
@@ -891,6 +906,10 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
           : copy.backTasks,
     );
     return html`
+      <caffold-voice-chat
+        ${drawn(this.parts.of("voice-chat"))}
+        @caffold:history-changed=${() => this.botsPage.historyChanged()}
+      ></caffold-voice-chat>
       <div
         ${drawn(this.parts.of("route-controls"))}
         class="task-workspace-route-controls"
@@ -1092,6 +1111,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
 
   private botListChange(event: CustomEvent<import("#app/api.js").Workspace[]>) {
     this.botsPage.listChanged(event.detail);
+    this.voiceChat.groups = event.detail;
     this.updateSwitcher();
   }
 
@@ -1381,6 +1401,7 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     this.showBack =
       target === "new" ||
       target === "calendar" ||
+      target === "voice-chat" ||
       Boolean(
         (taskRoute?.taskId ||
           taskRoute?.botId ||
@@ -1398,7 +1419,10 @@ export class CaffoldTaskWorkspace extends CaffoldElement {
     this.presentation = {
       tasksView:
         this.mode === "bots"
-          ? this.route?.botId || this.route?.workspaceId || this.route?.calendar
+          ? this.route?.botId ||
+            this.route?.workspaceId ||
+            this.route?.calendar ||
+            this.route?.voiceChat
             ? "detail"
             : this.route?.new
               ? "new"

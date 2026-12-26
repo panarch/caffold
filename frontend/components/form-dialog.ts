@@ -1,5 +1,5 @@
 import { html } from "lit";
-import { customElement, property } from "lit/decorators.js";
+import { customElement, property, state } from "lit/decorators.js";
 import type { ActionHintScope } from "#app/action-hint-scope.js";
 import type { ActionHintPull } from "#app/action-hints.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -59,6 +59,10 @@ export class CaffoldFormDialog extends CaffoldElement {
   @property({ attribute: false })
   accessor keyboardId = "";
 
+  // A field-only form leaves no empty row between its title and first field.
+  @state()
+  private accessor described = false;
+
   private opener: HTMLElement | null = null;
   private readonly keyboard = new KeyboardContexts(this);
   private readonly surfaces = new ScrollSurfaces(this);
@@ -75,8 +79,15 @@ export class CaffoldFormDialog extends CaffoldElement {
 
   // Opens it, or keeps it open. `opener`, else what had the focus, takes the
   // focus back when it closes; showing it again keeps the first opener unless
-  // another is given.
-  show({ opener }: { opener?: Element | null } = {}) {
+  // another is given. Use focusDialog to let the person read the dialog
+  // before choosing a field.
+  show({
+    opener,
+    focusDialog = false,
+  }: {
+    opener?: Element | null;
+    focusDialog?: boolean;
+  } = {}) {
     this.performUpdate();
     const dialog = this.dialog.value;
     if (!dialog) {
@@ -90,7 +101,8 @@ export class CaffoldFormDialog extends CaffoldElement {
       dialog.returnValue = "";
       dialog.showModal();
       // WebKit does not look through the slots for what to focus first.
-      this.querySelector<HTMLElement>("[autofocus]")?.focus();
+      if (focusDialog) dialog.focus();
+      else this.querySelector<HTMLElement>("[autofocus]")?.focus();
     }
   }
 
@@ -143,8 +155,8 @@ export class CaffoldFormDialog extends CaffoldElement {
         ${drawn(this.body)}
         ${this.surfaces.surface({ id: "body", label: () => this.heading })}
       >
-        <div id="form-dialog-description" class="form-dialog-description">
-          <slot name="description"></slot>
+        <div id="form-dialog-description" class="form-dialog-description" ?hidden=${!this.described}>
+          <slot name="description" @slotchange=${this.descriptionChanged}></slot>
         </div>
         <slot></slot>
       </div>
@@ -153,6 +165,11 @@ export class CaffoldFormDialog extends CaffoldElement {
         ${this.keyboard.presentation()}
       ></caffold-keyboard-navigation-presentation>
     </dialog>`;
+  }
+
+  private descriptionChanged(event: Event) {
+    const slot = event.currentTarget as HTMLSlotElement;
+    this.described = slot.assignedElements().length > 0;
   }
 
   // A target the body holds is clipped to it; the buttons below are not.

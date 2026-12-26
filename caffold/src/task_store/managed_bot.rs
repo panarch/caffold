@@ -19,6 +19,9 @@ pub(crate) struct ManagedBot {
     pub task_id: String,
     pub workspace_id: String,
     pub position: i64,
+    pub last_voice_provider: Option<String>,
+    pub last_voice_model: Option<String>,
+    pub last_voice_name: Option<String>,
 }
 
 pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) -> Result<()> {
@@ -28,6 +31,9 @@ pub(super) fn create_table<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) 
         .add_column("task_id TEXT NOT NULL UNIQUE")
         .add_column("workspace_id TEXT NOT NULL")
         .add_column("position INTEGER NOT NULL")
+        .add_column("last_voice_provider TEXT NULL")
+        .add_column("last_voice_model TEXT NULL")
+        .add_column("last_voice_name TEXT NULL")
         .execute(glue)?;
     Ok(())
 }
@@ -81,7 +87,27 @@ pub(super) fn insert_at_top<S: GStore + GStoreMut + Planner>(
             text(task_id.to_owned()),
             text(workspace.to_owned()),
             value(Value::I64(pos)),
+            value(Value::Null),
+            value(Value::Null),
+            value(Value::Null),
         ]])
+        .execute(glue)?;
+    Ok(())
+}
+
+pub(super) fn remember_voice<S: GStore + GStoreMut + Planner>(
+    glue: &mut Glue<S>,
+    id: &str,
+    provider: &str,
+    model: &str,
+    name: &str,
+) -> Result<()> {
+    table(TABLE)
+        .update()
+        .filter(col("bot_id").eq(text(id.to_owned())))
+        .set("last_voice_provider", text(provider.to_owned()))
+        .set("last_voice_model", text(model.to_owned()))
+        .set("last_voice_name", text(name.to_owned()))
         .execute(glue)?;
     Ok(())
 }

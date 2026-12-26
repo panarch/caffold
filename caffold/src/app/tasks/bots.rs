@@ -186,7 +186,7 @@ pub(super) fn stage_workspace_removal(path: &Path) -> io::Result<bool> {
     Ok(true)
 }
 
-fn rename_without_replacing(from: &Path, to: &Path) -> io::Result<()> {
+pub(super) fn rename_without_replacing(from: &Path, to: &Path) -> io::Result<()> {
     match to.symlink_metadata() {
         Err(err) if err.kind() == ErrorKind::NotFound => fs::rename(from, to),
         Err(err) => Err(err),
@@ -291,7 +291,7 @@ pub(super) fn move_legacy_directories(store: &TaskStore, data: &Path) -> anyhow:
     Ok(())
 }
 
-fn check_id(id: &str) -> Result<(), ApiError> {
+pub(super) fn check_id(id: &str) -> Result<(), ApiError> {
     let uuid = Uuid::parse_str(id).map_err(|_| unavailable())?;
     if uuid.get_version_num() != 7 || uuid.to_string() != id {
         return Err(unavailable());
@@ -300,7 +300,7 @@ fn check_id(id: &str) -> Result<(), ApiError> {
     Ok(())
 }
 
-fn directory_exists(path: &Path) -> anyhow::Result<bool> {
+pub(super) fn directory_exists(path: &Path) -> anyhow::Result<bool> {
     match path.symlink_metadata() {
         Ok(meta) if meta.is_dir() => Ok(true),
         Ok(_) => anyhow::bail!("Invalid directory: {}", path.display()),

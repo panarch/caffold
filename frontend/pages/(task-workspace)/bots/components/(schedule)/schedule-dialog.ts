@@ -98,7 +98,7 @@ export class CaffoldScheduleDialog extends CaffoldElement {
     return html`
       <caffold-content-dialog
         ${drawn(this.dialog)}
-        .fitContent=${true}
+        height="fit-content"
         .heading=${title}
         .closeLabel=${message(copy.close)}
         .keyboardId=${"schedule"}

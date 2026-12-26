@@ -1,5 +1,7 @@
 //! A conversation's role is assigned by the host, never by an MCP argument or a path.
-use super::{CAFFOLD_SESSION_INSTRUCTIONS, history, notes_tools, task_management_tools};
+use super::{
+    CAFFOLD_SESSION_INSTRUCTIONS, call_tools, history, notes_tools, task_management_tools,
+};
 use serde_json::{Value, json};
 use std::{
     collections::HashSet,
@@ -69,6 +71,10 @@ const BOT_GUIDE: &str = concat!(
     "Place issues in a list with listId instead of coordinates or a box. listPosition is the final zero-based slot. ",
     "Use update_board to move and edit together. Closing clears placement. Reopen with a new cell or list. ",
     "Linking a Task never subscribes you to it. ",
+    "Voice calls start with recent direct chat and call excerpts when available. Choose ",
+    "additional background and updates to share while the call proceeds. Use list_calls ",
+    "to find past discussions and read the original requests ",
+    "and replies before repeating work. If a call input needs no chat response, finish with [ACK]. ",
     "Use list_schedules before creating a requested schedule or repeating an interrupted call. ",
     "Use read_schedule with a scheduleId for the full prompt and previous or next version. ",
     "Honor the requested time zone and confirm the first run. A Caffold schedule-prompt contains ",
@@ -116,7 +122,9 @@ impl ConversationRole {
         if self == Self::Task && name == history::READ_BOT_HISTORY_TOOL_NAME {
             return Err("Only bots can read bot history.".into());
         }
-        if self == Self::Task && task_management_tools::bot_only(name) {
+        if self == Self::Task
+            && (task_management_tools::bot_only(name) || call_tools::contains(name))
+        {
             return Err(format!("Only bots can call {name}."));
         }
         if self == Self::Bot && name == "isolate_current_task" {
@@ -177,6 +185,7 @@ pub(crate) fn bot_tools(tools: &[Value]) -> Vec<Value> {
 
     catalog.push(history::bot_tool_definition());
     catalog.extend(management);
+    catalog.extend(call_tools::definitions());
     catalog
 }
 
@@ -277,7 +286,7 @@ mod tests {
     fn a_bot_only_discovers_its_own_self_tools_alongside_the_shared_ones() {
         let tasks = caffold_mcp_tools();
         let bots = bot_tools(&tasks);
-        assert_eq!(tasks.len() + 27, bots.len());
+        assert_eq!(tasks.len() + 33, bots.len());
 
         for name in ["get_board", "get_issues"] {
             assert_eq!(ConversationRole::Task.resolve(name).unwrap(), name);
@@ -293,6 +302,12 @@ mod tests {
         }
 
         for name in [
+            "list_calls",
+            "submit_call_context",
+            "send_call_message",
+            "save_call_summary",
+            "list_pending_approvals",
+            "respond_to_approval",
             "create_bot",
             "rename_workspace",
             "transfer_schedules",

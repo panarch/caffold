@@ -3,6 +3,8 @@ use std::{
     sync::Arc,
 };
 
+use serde_json::{Value, json};
+
 use super::{ApprovalResolveError, TaskAgent, TaskRuntime};
 use crate::agent;
 use crate::agent::approval::ApprovalSource;
@@ -19,6 +21,21 @@ use crate::app::tasks::events::{
     TaskEventPosition, TaskEventRecord, approval_requested_event, approval_resolved_event, now_ms,
 };
 use crate::task_store::{RecentPrompt, TaskStoreError};
+
+enum StagedAnswer<'a> {
+    Allow(&'a Judgement),
+    Call(&'a str),
+}
+
+fn call_refusal(request: &ApprovalRequest) -> Option<ApprovalDecision> {
+    use ApprovalDecision::{Cancel, Deny, DenyAndStop};
+    if request.requires_human {
+        return None;
+    }
+    [Deny, Cancel, DenyAndStop]
+        .into_iter()
+        .find(|d| request.decisions.contains(d))
+}
 
 /// An approval waiting for an answer.
 ///
@@ -394,12 +411,44 @@ impl TaskRuntime {
         instance
     }
 
-    /// Either the reviewer answers the question, or a person is shown it.
+    pub(super) async fn pending_for_call(&self, task: &str) -> Vec<Value> {
+        self.approvals
+            .lock()
+            .await
+            .values()
+            .filter(|p| p.thread_id != task && p.phase == ApprovalPhase::Pending)
+            .filter_map(|p| {
+                approval_requested_event(
+                    &p.thread_id,
+                    &p.request,
+                    p.position.anchor_ms,
+                    p.reviewed.as_ref(),
+                )
+                .payload
+            })
+            .collect()
+    }
+
+    /// Apply the reviewer first, then the calling Bot's policy before showing a card.
     async fn settle_approval(&self, approval_id: &str, staged: &Arc<()>) {
         let judgement = self.review_staged_approval(approval_id, staged).await;
-        if let Some(allowance) = judgement.clone().filter(|judgement| judgement.allows)
+        if let Some(allowance) = judgement.as_ref().filter(|judgement| judgement.allows)
             && self
-                .answer_staged_approval(approval_id, staged, allowance)
+                .answer_staged(approval_id, staged, StagedAnswer::Allow(allowance))
+                .await
+        {
+            return;
+        }
+        let task = self
+            .approvals
+            .lock()
+            .await
+            .get(approval_id)
+            .map(|p| p.thread_id.clone());
+        if let Some(task) = task
+            && let Some(id) = self.calls.call_id_for(&task).await
+            && self
+                .answer_staged(approval_id, staged, StagedAnswer::Call(&id))
                 .await
         {
             return;
@@ -495,18 +544,15 @@ impl TaskRuntime {
             .await
     }
 
-    /// Answer a staged question with the reviewer's allowance.
-    ///
-    /// The conversation gets the question and its answer together, so a reader
-    /// sees what was asked and what became of it without a card appearing and
-    /// vanishing in between. `false` means it is still nobody's answer.
-    async fn answer_staged_approval(
+    /// Record a policy decision and its request together. A withdrawn request
+    /// is settled too, but it has no decision to announce.
+    async fn answer_staged(
         &self,
         approval_id: &str,
         staged: &Arc<()>,
-        judgement: Judgement,
+        answer: StagedAnswer<'_>,
     ) -> bool {
-        let pending = {
+        let (pending, decision, source, judgement) = {
             let mut approvals = self.approvals.lock().await;
             let Some(pending) = approvals.get_mut(approval_id) else {
                 return false;
@@ -514,20 +560,32 @@ impl TaskRuntime {
             if !Arc::ptr_eq(&pending.instance, staged) || pending.phase != ApprovalPhase::Judging {
                 return false;
             }
+            let (decision, source, judgement) = match answer {
+                StagedAnswer::Allow(judgement) => {
+                    if pending.request.requires_human
+                        || !pending.request.decisions.contains(&ApprovalDecision::Allow)
+                    {
+                        return false;
+                    }
+                    (
+                        ApprovalDecision::Allow,
+                        ApprovalSource::HostPolicy,
+                        Some(judgement),
+                    )
+                }
+                StagedAnswer::Call(_) => {
+                    let Some(decision) = call_refusal(&pending.request) else {
+                        return false;
+                    };
+                    (decision, ApprovalSource::CallPolicy, None)
+                }
+            };
             pending.phase = ApprovalPhase::Replying;
-            pending.clone()
+            (pending.clone(), decision, source, judgement)
         };
 
         let result = match self.task_agent(&pending.thread_id).await {
-            Ok(agent) => {
-                self.send_decision(
-                    &agent,
-                    &pending,
-                    ApprovalDecision::Allow,
-                    ApprovalSource::HostPolicy,
-                )
-                .await
-            }
+            Ok(agent) => self.send_decision(&agent, &pending, decision, source).await,
             Err(error) => Err(ApprovalResolveError::Agent(error)),
         };
 
@@ -554,15 +612,28 @@ impl TaskRuntime {
             &pending.thread_id,
             &pending.request,
             pending.position.anchor_ms,
-            Some(&judgement),
+            judgement,
         ));
         self.events.broadcast(requested);
-        self.events.publish_local(approval_resolved_event(
+        let mut answered = approval_resolved_event(
             &pending.thread_id,
             &pending.request,
-            ApprovalOutcome::Decided(ApprovalDecision::Allow),
-            Some(&judgement),
-        ));
+            ApprovalOutcome::Decided(decision),
+            judgement,
+        );
+        if source == ApprovalSource::CallPolicy {
+            answered.summary = "Denied by Caffold during a voice call".into();
+            if let Some(payload) = &mut answered.payload {
+                payload["source"] = json!(source);
+            }
+        }
+        self.events.publish_local(answered);
+        drop(approvals);
+        if let StagedAnswer::Call(id) = answer
+            && decision == ApprovalDecision::DenyAndStop
+        {
+            self.calls.notify_turn_stopped(id).await;
+        }
         true
     }
 
@@ -593,6 +664,10 @@ impl TaskRuntime {
         pending.position = event.event.position;
         let thread_id = pending.thread_id.clone();
         self.events.broadcast(event);
+        drop(approvals);
+        if !self.calls.in_call(&thread_id).await {
+            self.check_call_approvals().await;
+        }
 
         if let Some(push) = &self.push {
             let queued = push.notify_action_required(&thread_id, approval_id);
@@ -1139,10 +1214,18 @@ mod tests {
     /// A stand-in for TypeSafe that answers every question with one value and
     /// counts what it was asked.
     async fn jev_answering(noul: f64) -> (String, Arc<StdMutex<Vec<JsonValue>>>) {
+        jev_response(noul, None).await
+    }
+
+    async fn jev_response(
+        noul: f64,
+        gate: Option<Arc<tokio::sync::Notify>>,
+    ) -> (String, Arc<StdMutex<Vec<JsonValue>>>) {
         let asked = Arc::new(StdMutex::new(Vec::new()));
         let seen = asked.clone();
         let app = axum::Router::new().fallback(move |body: axum::body::Bytes| {
             let seen = seen.clone();
+            let gate = gate.clone();
             async move {
                 let request: JsonValue = serde_json::from_slice(&body).unwrap();
                 let answers = request["questions"]
@@ -1152,6 +1235,9 @@ mod tests {
                     .map(|name| (name.clone(), json!({ "noul": noul })))
                     .collect::<serde_json::Map<_, _>>();
                 seen.lock().unwrap().push(request);
+                if let Some(gate) = gate {
+                    gate.notified().await;
+                }
                 (
                     [("content-type", "application/json")],
                     serde_json::to_string(&json!({
@@ -1268,6 +1354,62 @@ mod tests {
             },
             decisions: vec![ApprovalDecision::Allow, ApprovalDecision::Deny],
         }
+    }
+
+    #[test]
+    fn the_call_uses_the_least_disruptive_offered_refusal() {
+        use ApprovalDecision::{Allow, Cancel, Deny, DenyAndStop};
+        let mut request = command_request("123");
+        for (choices, expected) in [
+            (vec![Allow, DenyAndStop, Cancel, Deny], Some(Deny)),
+            (vec![DenyAndStop, Cancel], Some(Cancel)),
+            (vec![Allow, DenyAndStop], Some(DenyAndStop)),
+            (vec![Allow], None),
+            (vec![], None),
+        ] {
+            request.decisions = choices;
+            assert_eq!(call_refusal(&request), expected);
+            request.requires_human = true;
+            assert_eq!(call_refusal(&request), None);
+            request.requires_human = false;
+        }
+    }
+
+    #[tokio::test]
+    async fn a_call_can_only_list_another_tasks_request_after_judging() {
+        let root = tempfile::tempdir().unwrap();
+        let gate = Arc::new(tokio::sync::Notify::new());
+        let (base, asked) = jev_response(0.9, Some(gate.clone())).await;
+        let store = TaskStore::memory().unwrap();
+        let mut task = ManagedTask::new("thread_1", RunBy::Codex, None, None, None);
+        task.permission_mode = Some(REVIEWED_PERMISSION_MODE.into());
+        store.claim(task, now_ms()).unwrap();
+        let runtime = test_runtime(store).with_permission_reviewer(decision_model::test_reviewer(
+            root.path(),
+            base,
+            "ts-test-key",
+            "Run tests.",
+        ));
+        let client = CodexThreadClient::mock(Vec::new());
+        runtime.install_test_client(1, client.clone()).await;
+        runtime
+            .handle_codex_request(&client, 1, command_approval_request(42))
+            .await;
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while asked.lock().unwrap().is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert!(runtime.pending_for_call("pm").await.is_empty());
+        assert!(runtime.events.for_thread("thread_1").is_empty());
+        gate.notify_one();
+        settled(&runtime).await;
+        let list = runtime.pending_for_call("pm").await;
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0]["reviewed"]["allows"], false);
+        assert!(runtime.pending_for_call("thread_1").await.is_empty());
     }
 
     #[tokio::test]
@@ -2028,7 +2170,7 @@ mod tests {
 
         assert!(
             runtime
-                .answer_staged_approval("87", &staged, allowance)
+                .answer_staged("87", &staged, StagedAnswer::Allow(&allowance))
                 .await
         );
         assert!(old.mock_server_responses().await.is_empty());

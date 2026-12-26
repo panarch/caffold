@@ -129,6 +129,12 @@ offers Whisper on the host (a one-time download of about 1.5 GB) or OpenAI,
 Gemini, and Grok with your own API key. With a cloud provider, the host
 forwards audio to that provider. Caffold does not store recordings.
 
+Use **Bots → Voice Chat** to call an idle Bot and continue the conversation
+in chat. Configure a separate call key in **Settings → Voice Chat**. The
+selected service receives call audio, excerpts of recent chat and calls,
+and background the Bot supplies. Caffold keeps text transcripts and summaries.
+See [calling a Bot](docs/product/workflows.md#call-a-bot).
+
 [Keyboard and voice guide](https://caffold.dev/en/docs/input/)
 
 ## Current limits

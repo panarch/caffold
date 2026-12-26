@@ -596,6 +596,51 @@ address and returns a fixed SVG image; it cannot change Serve state or encode an
 arbitrary payload. Funnel, arbitrary targets, ACLs, and account administration
 are not exposed.
 
+## Voice Chat
+
+The server stores call credentials separately in `voice-chat/keys.json`.
+Saving a key makes no request to the provider. Loading Google's voice
+catalogue requests its preset list.
+
+Each preview request requires a registered key. The server reuses generated
+samples across devices in `voice-chat/previews/<sha256>.pcm` under the
+data directory. The file name depends on the provider, model, voice ID,
+language and exact sample instructions and sentence. It excludes credentials.
+On a miss the provider receives the fixed sample request without microphone
+audio or Bot context. GPT-Live also receives synthetic silence to advance the
+audio stream. Only a completed stream produces a file. Samples remain until
+removed, even after a prompt or key changes. Removing a sample allows the
+next request to generate it again.
+
+Starting a call automatically shares a short excerpt of recent direct
+chat and retained call transcripts with the selected voice service, even
+if earlier calls used another provider. It excludes agent-delivered
+prompts, tool events, progress reports and attachments. The service also
+receives microphone audio, background the Bot provides and its updates.
+Caffold keeps [text transcripts](agent-runtimes.md#bot-voice-calls)
+and discards call audio. Provider charges and retention are separate.
+The calling window authenticates its audio socket with a per-call secret.
+Other windows can view text and end the call. Connection failures can
+include an HTTP status, a WebSocket close code or a service error code.
+The driver discards provider error bodies and credentials from these reports.
+
+While a call is reserved, the Bot's own approval requests go through
+the existing permission mode and reviewer. If a request still needs a
+decision, Caffold selects the first option the driver offers in this order:
+deny, cancel, then deny and stop. The last option can end the Bot's turn.
+When that answer succeeds, Caffold tells the voice model about the stop
+on the same call. Human-only requests, requests without any of these
+options and failed deliveries stay available for human review.
+After the call, ordinary review applies to the Bot's wrap-up too.
+
+During live conversation, `list_pending_approvals` returns other Bots' and
+Tasks' pending cards across workspaces once review has finished and a
+person can answer. The Bot chooses how to describe them.
+`respond_to_approval` uses the caller's decision, original Task and approval
+IDs, and the choices offered on that card. An answer claims the same pending
+request as a screen action. Pausing disables both tools. Resuming asks the
+Bot to check again.
+
 ## Voice Input
 
 - The browser sends microphone audio only to its same-origin Caffold host.

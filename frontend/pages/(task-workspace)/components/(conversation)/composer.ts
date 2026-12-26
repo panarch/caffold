@@ -39,10 +39,10 @@ import type {
 } from "./composer/components/command-menu.js";
 import "./composer/components/context-usage.js";
 import type { CaffoldContextUsage } from "./composer/components/context-usage.js";
-import "./composer/components/voice-level-meter.js";
+import "../voice-level-meter.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { scopedStyle } from "#app/scoped-style.js";
-import type { CaffoldVoiceLevelMeter } from "./composer/components/voice-level-meter.js";
+import type { CaffoldVoiceLevelMeter } from "../voice-level-meter.js";
 import { VoiceInput, type VoiceInputSnapshot } from "./composer/voice-input.js";
 import { formatRecordingDuration } from "./composer/voice-recorder.js";
 import type {
@@ -220,6 +220,14 @@ export class CaffoldComposer extends CaffoldElement {
   private readonly voiceInput = new VoiceInput({
     changed: () => this.draw(),
     elapsedChanged: () => this.requestUpdate(),
+    capturing: (until) =>
+      this.dispatchEvent(
+        new CustomEvent("caffold:dictation-start", {
+          bubbles: true,
+          composed: true,
+          detail: until,
+        }),
+      ),
     levelChanged: (level) => this.levelMeter.value?.setLevel(level),
   });
 
@@ -1657,6 +1665,7 @@ declare global {
   }
 
   interface HTMLElementEventMap {
+    "caffold:dictation-start": CustomEvent<AbortSignal>;
     "caffold:composer-intent": CustomEvent<ComposerIntentDetail>;
     "caffold:composer-submit": CustomEvent<ComposerSubmitDetail>;
   }

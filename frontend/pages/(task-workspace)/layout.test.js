@@ -103,6 +103,7 @@ test("composes the navigation pane resizer through its public scope", () => {
     masterDetail: {},
     masterPane: null,
     navigation: null,
+    voiceChat: { actionHintScope: () => null },
     tasksPage: { actionHintScope: () => null },
   };
 
@@ -121,6 +122,7 @@ test("declares navigation as an occluder of content without occluding its own ac
   const owner = {
     hidden: false, mode: "tasks", masterPane: {}, navigation,
     hints: { scope: () => ({ targets: [] }) },
+    voiceChat: { actionHintScope: () => null },
     tasksPage: { actionHintScope: () => ({ targets: [contentTarget] }) },
   };
 
@@ -261,6 +263,7 @@ test("composes the keyboard contexts of the shown workspace mode", () => {
     hidden: false,
     mode: "notes",
     performUpdate() {},
+    voiceChat: dialog,
     tasksPage: { keyboardNavigationContexts: () => [tasksContext] },
     notesWorkspace: { keyboardNavigationContexts: () => [notesContext] },
     settingsWorkspace: { keyboardNavigationContexts: () => [settingsContext] },

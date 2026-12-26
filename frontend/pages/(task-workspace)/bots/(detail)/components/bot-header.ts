@@ -24,6 +24,11 @@ import {
   KeyboardContexts,
   mergeKeyboardNavigationContexts,
 } from "#app/keyboard-navigation.js";
+import {
+  event as callAction,
+  dialLabel,
+  VoiceEntry,
+} from "#app/pages/(task-workspace)/voice-chat/model.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { directionalValue, message } from "#app/localization.js";
 import type { WorkspaceLiveUpdates } from "#app/pages/(task-workspace)/live-updates.js";
@@ -69,6 +74,8 @@ export class CaffoldBotHeader extends CaffoldElement {
     scopedStyle(buttonStyle, ".dialog-button"),
     styles,
   ];
+
+  private readonly voiceEntry = new VoiceEntry(this);
 
   @property({ attribute: false }) accessor workspace: Workspace | null = null;
   @property({ attribute: false }) accessor groups: Workspace[] = [];
@@ -284,6 +291,7 @@ export class CaffoldBotHeader extends CaffoldElement {
         </div>
       </div>
       <hr>
+      ${this.voiceEntry.visible ? this.callAction(bot.botId) : nothing}
       ${this.action(
         "move",
         message(copy.workspaceMove),
@@ -365,6 +373,32 @@ export class CaffoldBotHeader extends CaffoldElement {
         <span class="action-icon" ${drawn(this.actionIcons.of(id))}>${inlineIcon(icon, "", "svg")}</span>
         <span class="label" id=${labelId}>${label}</span>
         <span class="description" id=${descriptionId}>${description}</span>
+      </button>
+    `;
+  }
+
+  private callAction(botId: string) {
+    const id = `${botId}:call`;
+    const label = dialLabel();
+    return html`
+      <button
+        ${this.hints.button({
+          id,
+          label,
+          action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+          anchor: () => this.actionIcons.get(id),
+          badgeAt: "center",
+        })}
+        type="button" class="action"
+        aria-labelledby="call-label" aria-describedby="call-description"
+        @click=${() => {
+          this.hideInfo();
+          callAction(this, "dial", botId, this.trigger.value);
+        }}
+      >
+        <span class="action-icon" ${drawn(this.actionIcons.of(id))}>${inlineIcon("Phone", "", "svg")}</span>
+        <span class="label" id="call-label">${label}</span>
+        <span class="description" id="call-description">${message(copy.callDescription)}</span>
       </button>
     `;
   }

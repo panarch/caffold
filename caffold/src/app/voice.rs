@@ -20,7 +20,7 @@ use whisper::Whisper;
 
 mod gemini;
 mod grok;
-mod keys;
+pub(super) mod keys;
 mod keywords;
 mod openai;
 mod settings;

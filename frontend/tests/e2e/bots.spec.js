@@ -913,6 +913,110 @@ test("Action Hints reach subscribed Tasks and open recovery", { tag: ["@server-c
   await expect(page.locator(".task-recovery-thread code")).toHaveText(worker.taskId);
 });
 
+test("voice call inputs lead back to their transcript and the original message", { tag: ["@all-viewports", "@webkit"] }, async ({
+  page,
+}, info) => {
+  const callId = "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d88";
+  const call = {
+    botId,
+    callId,
+    voiceProvider: "google",
+    voiceModel: "gemini-live-1",
+    voiceName: "Puck",
+    createdAt: now,
+    connectedAt: now + 1000,
+    endedAt: now + 54000,
+    result: "completed",
+    summary: "사용량 표시 수정은 기존 작업의 회신을 기다리기로 했습니다.",
+  };
+  const lines = [
+    { speaker: "user", text: "어제 맡긴 수정은 어떻게 됐어?" },
+    { speaker: "bot", text: "기존 작업에서 확인 중이에요. 회신이 오면 채팅에 남길게요." },
+  ];
+  await page.route(`**/api/calls/${callId}`, (route) =>
+    route.fulfill({ json: { call, lines } }),
+  );
+  await page.goto(`/bots/${botId}`);
+
+  const events = [...detail.events];
+  for (const [index, kind] of ["prepare", "delegate", "approvals", "end"].entries()) {
+    const turnId = "voice-" + kind;
+    const at = 4000 + index * 3000;
+    const header = 'type = "voice-call"\ncallId = "' + callId + '"\nkind = "' + kind + '"';
+    events.push(event(turnId, "user_message", at, {
+      turnId,
+      text: "Continue the original conversation.",
+      sentByAgent: { type: "voice-call", callId, kind, header },
+    }));
+    if (kind === "delegate") {
+      events.push(event(turnId + "-result", "assistant_message", at + 1000, {
+        turnId,
+        phase: "final",
+        text: "사용량 표시 수정은 이미 맡겼어요. 새 작업을 만들지 않고 기존 회신을 기다릴게요.",
+      }));
+    }
+    events.push(event(turnId + "-end", "turn_completed", at + 2000, { turnId, status: "completed" }));
+  }
+  await emitTaskDetailBootstrap(page, { ...detail, events });
+  await setPageDisplayLocale(page, "ko");
+
+  const links = page.locator("caffold-user-message .call-link");
+  await expect(links).toHaveCount(2);
+  await expect(page.locator("caffold-user-message").filter({ hasText: "음성 대화 중 위임" })).toBeVisible();
+  await captureReviewScreenshot(page, info, "voice-chat");
+
+  await links.last().click();
+  const panel = page.locator("caffold-voice-chat caffold-content-dialog");
+  await expect(panel.locator(".lines p")).toHaveCount(2);
+  await captureReviewScreenshot(page, info, "voice-from-chat");
+  await page.keyboard.press("Escape");
+
+  const sources = page.locator("caffold-user-message").getByRole("button", { name: "음성 대화", exact: true });
+  await sources.last().click();
+  await expect(page.locator("caffold-agent-message-dialog pre")).toContainText(callId);
+  await page.keyboard.press("Escape");
+
+  await page.route(`**/api/calls/${callId}`, (route) => route.fulfill({ status: 404, json: {} }));
+  await links.first().click();
+  await expect(page.getByText("통화 기록을 찾을 수 없습니다.")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  const header = page.locator("caffold-bot-header");
+  await header.getByRole("button", { name: "봇 정보" }).click();
+  const dial = header.getByRole("button", { name: "통화 걸기" });
+  await expect(dial).toBeVisible();
+  await expect(dial).toHaveAccessibleDescription("이 봇과 나누던 대화를 음성으로 이어갑니다.");
+  await captureReviewScreenshot(page, info, "voice-bot-menu");
+});
+
+test("voice call inputs show cancellation in the same preparation turn", { tag: ["@server-changes", "@webkit"] }, async ({ page }) => {
+  const callId = "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d88";
+  const turnId = "prepare-call";
+  const events = [...detail.events];
+  for (const [i, kind] of ["prepare", "cancel"].entries()) {
+    const header = `type = "voice-call"\ncallId = "${callId}"\nkind = "${kind}"`;
+    events.push(event(kind, "user_message", 4000 + i * 1000, {
+      turnId,
+      text: i ? "The user canceled this call." : "Prepare context.",
+      sentByAgent: { type: "voice-call", callId, kind, header },
+    }));
+  }
+  events.push(event("done", "turn_completed", 6000, { turnId, status: "completed" }));
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, { ...detail, events });
+  await setPageDisplayLocale(page, "ko");
+  await page.locator("caffold-work-details > details > summary").click();
+  const message = page.locator("caffold-work-details caffold-user-message");
+  await expect(message.locator(".call-link")).toHaveText("발신을 취소했습니다");
+  await message.getByRole("button", { name: "음성 대화", exact: true }).click();
+  const dialog = page.locator("caffold-agent-message-dialog");
+  await expect(dialog.locator("pre")).toContainText('kind = "cancel"');
+  await setPageDisplayLocale(page, "en");
+  await expect(dialog).toContainText("Voice call canceled");
+  await page.keyboard.press("Escape");
+  await expect(message.locator(".call-link")).toHaveText("Voice call canceled");
+});
+
 test("Caffold turn updates and a direct report remain separate in the bot conversation", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, info) => {
   await page.goto(`/bots/${botId}`);
   const events = [...detail.events];

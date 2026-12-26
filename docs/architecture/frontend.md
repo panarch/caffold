@@ -650,6 +650,103 @@ leading YAML in the body and passes the original text to `caffold-copy-value`.
 Rejection reasons remain plain text. Closing the outer dialog returns focus
 to Automation unless a link or a change of Bot takes the reader away.
 
+`caffold-voice-chat` stays mounted on the Task workspace across tab changes.
+It owns the call bar, dialer, active audio stream and detail dialog.
+The `voice-chat` live channel carries server state to every window. Opening
+detail supplies a call ID for an initial transcript snapshot and subsequent
+indexed replacements. Closing detail drops the transcript subscription
+while audio and the bar keep running. The calling window can mute or pause.
+Other windows can read and end the call. The Bot navigator and Bot details
+use the same visibility setting. See [Bot voice calls](agent-runtimes.md#bot-voice-calls).
+
+The Recent calls page groups records by local start date. It observes the
+end of the list and requests 50 more calls at a time. For a partial day it
+checks the full set of finished calls between local midnights. Confirming a
+day's deletion sends the IDs counted when the confirmation opened.
+
+The caller's audio context loops a locally synthesized five-note tone
+every three seconds until connection, cancellation or failure. It goes
+directly to playback while the microphone is muted. Once connected, the
+calling window lists available microphone inputs in call details. Choosing
+one replaces the input on the existing worklet, keeping the audio socket,
+mute and pause state. Device names and IDs stay in the browser.
+
+Dialing releases the preview player and opens the microphone before
+creating the call output. This lets a phone select its communication
+route before assigning a volume control to playback.
+The microphone and remote voice share an audio context. Each has a
+separate path. Only microphone frames enter the socket. The remote voice
+feeds the call meter and the speaker.
+
+When Voice Input starts recording, the Composer passes an abort signal
+through the workspace to the local `CallAudio`. It gates the microphone
+track and outgoing frames, and lowers the gain ahead of both playback
+paths. Recording completion, cancellation or failure releases the gate
+before transcription. The server's mute and pause states remain in effect.
+
+`CallAudio` requests a screen wake lock once each time the calling document
+is visible and the call is live. Muting and closing the dialog keep that
+request. Hiding the page, pausing, reconnecting or ending the call releases
+it, even if the browser grants it later. A denial or system release leaves
+the call running without a retry until the next visible, live interval.
+
+The calling window opens video Picture-in-Picture on user request.
+Where WebKit exposes a per-video capability check, call details play the
+muted video inline behind the transcript before offering the button.
+The click requests the same video directly. Closing details releases an
+unused video and keeps an open floating window. Other browsers that
+support Picture-in-Picture prepare the video on demand.
+`CallAudio` owns a muted, video-only 16:9 canvas stream. The canvas centers
+the Bot's name above the call state and elapsed time, with both audio
+indicators below. Names that exceed the line width end with an ellipsis
+after a complete grapheme cluster. The call bar and the canvas share one
+sampling interval. Both show the Bot's playback as eight bars and use
+microphone color for the peak of frames sent to the socket. The canvas
+never draws transcript text or opens another capture device. Leaving the window
+releases the video track while the call bar continues to update. Ending the
+call also releases a pending video and dismisses a late grant for that video.
+
+On Android with WebCodecs and WebM Opus playback through Media Source
+Extensions, a separate worklet sends the rendered remote voice to a local
+Opus encoder in 20 ms frames. A single audio element plays the WebM stream
+with an open duration. The player trims old audio and returns seeks to the
+live edge. An interruption drops queued speech and opens a fresh stream.
+Pausing and hanging up release the encoder, player and object URL.
+The browser keeps no audio file.
+
+Other browsers and calls where the live player fails use an audio element
+fed by a media stream. If that element rejects playback, the context
+routes speech directly to its output. The caller reports playback state to
+the Media Session API and requests `play-and-record` where supported.
+The microphone track and the socket send path both follow the live and
+mute states. Calling `setMicrophoneActive` as well can leave the page muted
+when WebKit rejects reactivation outside a user gesture.
+Visibility changes, audio interruptions and input recovery can
+resume the same context during an active call. If only the media element
+pauses after the page becomes hidden, the calling window tries to resume
+it once during that hidden period. A paused call stays paused. Hangup
+releases both streams and restores the audio session type. A browser or
+operating system can still suspend the page or withhold microphone input
+in the background.
+
+The dialer plays each voice preview as PCM arrives over HTTP. It requests
+`playback` for the preview where supported, leaving an active
+`play-and-record` session alone. Stopping, finishing or dismissing a
+preview restores the previous type. Only the current preview can enqueue
+sound. A superseded request can finish filling the dialer's in-memory cache.
+
+Opening the dialer fetches a prompt hash for each language in
+`previewHashes`. The dialer combines that hash with the model, provider,
+voice and language to reuse samples across openings. Other tabs and
+devices can reuse the [server's samples](security-and-approvals.md#voice-chat).
+On a miss the server waits for the first audible samples before sending a
+successful response.
+
+The Composer and the call bar both use `caffold-voice-level-meter`. The
+Composer supplies microphone levels. In the calling window, the bar gets
+levels from the audio output as the Bot speaks. Playback stops sampling
+when the call audio closes. The meter only draws the supplied readings.
+
 `caffold-schedule-calendar` draws a month for `/bots/calendar` and for the dialog
 in Automation. It owns the shown month, the
 [calendar channel](live-updates.md#schedule-calendar) and the list of a day. It
@@ -2024,8 +2121,9 @@ the image preview, and as tall as the screen allows. At 620px and narrower it
 is a sheet along the bottom edge whose top edge alone is drawn and rounded; it has no
 handle and does not follow a swipe. Agent Message sets `fit-content`: its window
 and sheet are as tall as what it shows, up to those heights, past which what it
-shows scrolls. The list of a calendar day sets `short`: its window stays 32rem
-tall and its sheet 70% of the screen, however much it shows. The title and its
+shows scrolls. The list of a calendar day and the voice call detail set
+`short`. Their windows are up to 32rem tall and their sheets occupy 80% of
+the dynamic viewport height, however much they show. The title and its
 line each stay on one line and end in an ellipsis, so the header has one height
 for a title alone and one for a title with its line. The close button is the
 shared compact icon button, and what it draws, its square or on a phone its icon
@@ -2127,16 +2225,15 @@ entry, approval card, or child owner while unaffected sibling, App Shell, and
 Composer codes remain frozen, without introducing a descendant-DOM scan.
 
 A finished turn becomes one acknowledged-turn entry when its only prompt
-carries a `task-prompt`, a `schedule-prompt`, or a completed `task-turn-event`
+carries a `task-prompt`, a `schedule-prompt`, a `voice-call`, or a completed `task-turn-event`
 `sentByAgent`, it completed, its final answer is exactly `[ACK]` once trimmed
 and is not a progress message, and it holds no pending approval, generated
 picture, or failure. Live events and reloaded history carry each of these, so
 both fold the same turns. The entry keeps the entries the turn would otherwise
 show. Conversation draws it as one row, a toggle holding a chevron, a title cut
-short to fit, and the prompt's time. The title is the label the prompt's
-message header carries, Task update from Caffold, Caffold scheduled prompt, or
-Sent by an agent, without the sender's name or the message; the opened turn
-shows them as an unfolded one does. The toggle's name reads that title and the
+short to fit, and the prompt's time. The title names the call event for a
+voice input and uses the message header label for other prompts. Opening the
+turn shows the sender and message. The toggle's name reads that title and the
 time, and its Hint label carries the title. A row that follows another such
 row drops the entry gap, so folded rows stack by their own height. Opening the
 row draws the turn's entries after it as siblings, and Conversation remembers
@@ -3875,10 +3972,13 @@ which an owner at work refuses. `danger` draws the frame red for a dialog that
 deletes or discards, and `busy` marks its owner at work. The frame publishes
 the dialog's modal keyboard context with the owner's Action Hints and scroll
 surfaces; what the body holds is clipped to it, and the body itself, named by
-the title, is a Scroll surface when it overflows. WebKit does not look through
-slots for the first focus, so the frame focuses the `autofocus` control it
-holds as it opens; when it holds none, WebKit focuses the dialog itself, which
-draws no focus ring, as it is not a control.
+the title, is a Scroll surface when it overflows.
+
+The Call dialog opens with `show({ focusDialog: true })` so focus starts on
+the dialog itself. Tab then reaches the model picker. By default the frame
+focuses a slotted `autofocus` control on open because WebKit does not look
+through slots. Without one, WebKit focuses the dialog. The dialog frame
+draws no focus ring.
 
 The document's own stylesheet, `styles.css`, holds the theme tokens, the fonts,
 and the rules for the page itself; it imports no component's stylesheet.

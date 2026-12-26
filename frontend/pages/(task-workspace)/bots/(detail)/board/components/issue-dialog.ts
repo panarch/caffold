@@ -498,7 +498,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
       ${this.fullList()}
       <caffold-content-dialog
         ${drawn(this.dialog)}
-        .fitContent=${true}
+        height="fit-content"
         .heading=${this.heading}
         .closeLabel=${message(copy.close)}
         .keyboardId=${`${this.workspaceId}:issue`}
@@ -533,7 +533,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
         class="list-reader"
         ${drawn(this.listDialog)}
         narrow
-        .fitContent=${true}
+        height="fit-content"
         .heading=${this.list?.name ?? ""}
         .subheading=${openIssueCount(rows.length)}
         .closeLabel=${message(copy.close)}

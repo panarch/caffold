@@ -320,6 +320,7 @@ async fn remove(
     tokio::spawn(async move {
         let id = bots::task_id(&state.task_store, &bot_id).await?;
         let _guard = state.task_sessions.reserve_mutation(&id).await;
+        state.task_runtime.calls.guard_removal(&id).await?;
         let agent = idle(&state, &id).await?;
         let driver = agent.driver();
         // An open bot can still have viewers at deletion time. Release the
@@ -329,21 +330,29 @@ async fn remove(
         driver.delete_conversation_contents(&id).await?;
         let store = state.task_store.clone();
         let target = id.clone();
+        let calls = state.task_runtime.calls.clone();
         tokio::task::spawn_blocking(move || {
-            store.transaction(|t| {
-                let ids = t.schedule_ids(&bot_id)?;
-                t.remove_schedule_runs(&ids)?;
-                t.remove_bot_schedules(&bot_id)?;
-                t.clear_issue_bot(&bot_id)?;
-                if !t.delete_bot(&bot_id)? || !t.delete_active_managed_task(&target)? {
-                    return Err(TaskStoreError::InvalidRow("managed_bots.task_id"));
-                }
-                t.remove_bot_subscriptions(&bot_id)
-            })
+            let files = calls.stage_bot_files(&store, &bot_id)?;
+            store
+                .transaction(|t| {
+                    for row in t.calls(Some(&bot_id), None, i64::MAX)? {
+                        t.delete_call(&row.call_id)?;
+                    }
+                    let ids = t.schedule_ids(&bot_id)?;
+                    t.remove_schedule_runs(&ids)?;
+                    t.remove_bot_schedules(&bot_id)?;
+                    t.clear_issue_bot(&bot_id)?;
+                    if !t.delete_bot(&bot_id)? || !t.delete_active_managed_task(&target)? {
+                        return Err(TaskStoreError::InvalidRow("managed_bots.task_id"));
+                    }
+                    t.remove_bot_subscriptions(&bot_id)
+                })
+                .map_err(task_store_api_error)?;
+            calls.history_changed();
+            files.remove()
         })
         .await
-        .map_err(internal)?
-        .map_err(task_store_api_error)?;
+        .map_err(internal)??;
 
         driver.forget_role(&id);
         if let Err(error) = driver.forget_deleted_conversation(&id).await {

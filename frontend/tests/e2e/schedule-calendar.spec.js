@@ -68,6 +68,11 @@ test("a month opens from the Bot list and a date opens the list of its day", { t
   await today.click();
   const day = dayDialog(page);
   await expect(day).toHaveAccessibleName("Thursday, December 24");
+  await waitForDialogMotion(day);
+  const { height } = page.viewportSize();
+  const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+  const expected = testInfo.project.name === "phone" ? 0.8 * height : Math.min(32 * rem, height - 2 * rem);
+  expect((await day.boundingBox()).height).toBeCloseTo(expected, 0);
   await expect(day.locator("header p")).toHaveText("Total: 9 · Runs: 5 · Upcoming: 4");
   await expect(rows(page).locator("time")).toHaveText(
     ["08:00", "09:07", "10:00", "10:30", "11:30", "14:00", "15:30", "16:00", "17:30"]);
@@ -75,6 +80,7 @@ test("a month opens from the Bot list and a date opens the list of its day", { t
   await expect(rows(page).nth(1).locator(".bot")).toHaveText("🤖 Caffold PM");
   await expect(rows(page).nth(1).locator(".standing")).toHaveText("Run");
   await expect(rows(page).nth(5).locator(".standing")).toHaveText("Upcoming");
+  await captureReviewScreenshot(page, testInfo, "day-height");
 
   await rows(page).nth(1).click();
   const details = page.locator("caffold-schedule-details");

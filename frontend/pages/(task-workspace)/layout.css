@@ -45,7 +45,7 @@
 
   position: relative;
   display: grid;
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
   min-width: 0;
   min-height: 0;
@@ -192,6 +192,7 @@
 }
 
 .task-workspace-route-controls {
+  grid-row: 2;
   position: absolute;
   top: calc(var(--interface-space-4) - var(--interface-compact-hit-outset));
   inset-inline-start: calc(

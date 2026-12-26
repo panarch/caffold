@@ -1,5 +1,19 @@
 import type { Messages } from "#app/localization.js";
 export const copy = {
+  callDescription: {
+    en: "Continue your conversation with this bot by voice.",
+    ko: "이 봇과 나누던 대화를 음성으로 이어갑니다.",
+    ja: "このボットとの会話を音声で続けます。",
+    es: "Continúa por voz tu conversación con este bot.",
+    "zh-Hans": "通过语音继续与此机器人的对话。",
+    "zh-Hant": "透過語音繼續與此機器人的對話。",
+    pt: "Continue por voz sua conversa com este bot.",
+    fr: "Poursuivez votre conversation avec ce bot à l’oral.",
+    de: "Setze das Gespräch mit diesem Bot per Sprachchat fort.",
+    it: "Continua a voce la conversazione con questo bot.",
+    ru: "Продолжите разговор с этим ботом голосом.",
+    ar: "تابع محادثتك مع هذا البوت صوتيًا.",
+  },
   workspaceBlocked: {
     en: "Move or delete all bots first.",
     ko: "먼저 봇을 옮기거나 삭제하세요.",

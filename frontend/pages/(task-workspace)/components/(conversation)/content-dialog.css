@@ -23,6 +23,12 @@ dialog {
     scale 150ms ease-out;
 }
 
+/* WebKit may focus the dialog itself when it opens. Keep the focus
+   indicator on the controls inside it. */
+dialog:focus-visible {
+  outline: none;
+}
+
 :host([wide]) dialog {
   width: min(72rem, calc(100vw - 2rem));
 }
@@ -32,14 +38,18 @@ dialog {
 }
 
 /* As tall as what it shows, up to the height it has otherwise. */
-:host([fit-content]) dialog {
+:host([height="fit-content"]) dialog {
   height: fit-content;
   max-height: calc(100dvh - 2rem);
 }
 
 /* One lower height however much it shows. */
-:host([short]) dialog {
+:host([height="short"]) dialog {
   height: min(32rem, calc(100dvh - 2rem));
+}
+
+:host([height="medium"]) dialog {
+  height: min(46rem, 80dvh);
 }
 
 /* The backdrop fades through its opacity: Chrome on Android, ending a fade
@@ -170,7 +180,7 @@ h2 {
 
   /* Fitted to what it shows, it rises from the bottom edge only as far as
      that needs, up to the same top gap. */
-  :host([fit-content]) dialog {
+  :host([height="fit-content"]) dialog {
     top: auto;
     max-height: calc(
       100dvh -
@@ -179,9 +189,10 @@ h2 {
     );
   }
 
-  :host([short]) dialog {
+  :host([height="medium"]) dialog,
+  :host([height="short"]) dialog {
     top: auto;
-    height: 70dvh;
+    height: 80dvh;
   }
 
   @starting-style {
