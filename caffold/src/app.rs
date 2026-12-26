@@ -92,11 +92,7 @@ pub fn router(fs: RootedFs) -> anyhow::Result<Router> {
 
     let origin = mcp_origin(SocketAddr::from((Ipv4Addr::LOCALHOST, 5_178)));
     let mcp_signer = McpSessionSigner::memory();
-    let codex_mcp = tasks::HttpMcpHost::codex(&origin, mcp_signer.clone());
-    let grok_mcp = tasks::HttpMcpHost::grok(&origin, mcp_signer.clone());
-    let antigravity_mcp = tasks::HttpMcpHost::antigravity(&origin, mcp_signer.clone());
-    let copilot_mcp = tasks::HttpMcpHost::copilot(&origin, mcp_signer.clone());
-    let muse_mcp = tasks::HttpMcpHost::muse(&origin, mcp_signer);
+    let mcp = tasks::HttpMcpHosts::new(&origin, mcp_signer);
 
     let worktree_root = fs.root().join(".caffold-test/worktrees");
     let tasks = tasks::TasksApp::memory(
@@ -104,11 +100,7 @@ pub fn router(fs: RootedFs) -> anyhow::Result<Router> {
         String::new(),
         shutdown,
         worktree_root,
-        codex_mcp.clone(),
-        grok_mcp.clone(),
-        antigravity_mcp.clone(),
-        copilot_mcp.clone(),
-        muse_mcp.clone(),
+        mcp.clone(),
         watch_hub,
         locale,
         permission_reviewer,
@@ -124,12 +116,7 @@ pub fn router(fs: RootedFs) -> anyhow::Result<Router> {
         decision_model_router,
         tailscale_router,
         update_router,
-        codex_mcp
-            .router()
-            .merge(grok_mcp.router())
-            .merge(antigravity_mcp.router())
-            .merge(copilot_mcp.router())
-            .merge(muse_mcp.router()),
+        mcp.router(),
         language_servers::router(language_servers),
     ))
 }
@@ -185,11 +172,7 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
 
     // Running sessions keep using this installation key across backend replacement.
     let mcp_signer = McpSessionSigner::persistent(data_dir.join("codex-mcp"));
-    let codex_mcp = tasks::HttpMcpHost::codex(&origin, mcp_signer.clone());
-    let grok_mcp = tasks::HttpMcpHost::grok(&origin, mcp_signer.clone());
-    let antigravity_mcp = tasks::HttpMcpHost::antigravity(&origin, mcp_signer.clone());
-    let copilot_mcp = tasks::HttpMcpHost::copilot(&origin, mcp_signer.clone());
-    let muse_mcp = tasks::HttpMcpHost::muse(&origin, mcp_signer);
+    let mcp = tasks::HttpMcpHosts::new(&origin, mcp_signer);
 
     let tailscale_router = tailscale::router(addr.port());
     let updates = update::UpdateRoutes::new(
@@ -215,11 +198,7 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
         shutdown.clone(),
         data_dir.join("caffold.redb"),
         worktree_root.clone(),
-        codex_mcp.clone(),
-        grok_mcp.clone(),
-        antigravity_mcp.clone(),
-        copilot_mcp.clone(),
-        muse_mcp.clone(),
+        mcp.clone(),
         watch_hub,
         locale,
         permission_reviewer,
@@ -236,12 +215,7 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
         decision_model_router,
         tailscale_router,
         updates.router(),
-        codex_mcp
-            .router()
-            .merge(grok_mcp.router())
-            .merge(antigravity_mcp.router())
-            .merge(copilot_mcp.router())
-            .merge(muse_mcp.router()),
+        mcp.router(),
         language_servers::router(language_servers.clone()),
     ));
     let stall_monitor =

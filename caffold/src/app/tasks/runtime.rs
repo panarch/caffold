@@ -72,9 +72,6 @@ pub(in crate::app::tasks) struct TaskRuntime {
     /// Who answers a permission request before a person is asked to.
     permission_reviewer: Option<PermissionReviewer>,
     approvals: Arc<Mutex<HashMap<String, PendingApproval>>>,
-    /// Claude sessions waiting to move into their worktree the moment the
-    /// turn that asked for the isolation ends: thread id to worktree path.
-    pending_claude_moves: Arc<Mutex<HashMap<String, String>>>,
     continuations: Arc<StdMutex<worktree_continuation::WorktreeContinuations>>,
     usage: Arc<StdMutex<BTreeMap<String, ThreadUsageDiagnostics>>>,
     signals: broadcast::Sender<TaskRuntimeSignal>,
@@ -354,7 +351,6 @@ impl TaskRuntime {
             push: None,
             completion_push_mutes: CompletionPushMutes::default(),
             approvals: Arc::new(Mutex::new(HashMap::new())),
-            pending_claude_moves: Arc::new(Mutex::new(HashMap::new())),
             continuations: Arc::default(),
             usage: Arc::new(StdMutex::new(BTreeMap::new())),
             calls: calls::Calls::default(),

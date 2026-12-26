@@ -32,7 +32,7 @@
 //! This file is the client's surface — its types, its turns, its approvals —
 //! and each larger concern lives with its own module: [`session`] opens and
 //! takes back up, [`starting`] paces every authenticating start, [`reading`]
-//! interprets everything the agent says, [`served_tools`] answers for the
+//! interprets everything the agent says, [`mcp`] connects the
 //! tools Caffold serves it, [`settings`] carries what a person chose to a
 //! running session, [`config_dir`] says which directory Claude keeps a
 //! Task's sign-in and conversation in, and [`update`] keeps the installation
@@ -42,10 +42,11 @@ mod commands;
 mod config_dir;
 mod driver;
 mod fork;
+mod mcp;
 pub(crate) mod protocol;
 mod reading;
 pub(crate) mod runner;
-mod served_tools;
+pub(crate) use mcp::configure_mcp_tools;
 mod session;
 mod settings;
 mod starting;
@@ -89,7 +90,6 @@ use crate::agent::{
 };
 
 pub(crate) use self::config_dir::{ConfigDirRefusal, ConfigDirSaveError};
-pub(crate) use self::served_tools::{AskedTool, ToolAsk};
 pub(crate) use self::session::WorkingDirectoryMove;
 pub(crate) use self::update::{ClaudeUpdateError, ClaudeUpdateOutcome, ClaudeUpdateReport};
 
@@ -149,6 +149,7 @@ pub(crate) enum ClaudeError {
 #[derive(Clone)]
 pub(crate) struct ClaudeClient {
     pub(crate) bots: BotSessions,
+    mcp: Option<Arc<mcp::McpServer>>,
     inner: Arc<ClaudeClientInner>,
 }
 
@@ -202,13 +203,6 @@ pub(crate) enum ClaudeRuntimeEvent {
         conversation_id: String,
         request: Box<ApprovalRequest>,
     },
-    /// The agent called a tool Caffold serves, and is blocked until the
-    /// application does the thing and answers through
-    /// [`ClaudeClient::answer_tool_ask`].
-    ToolAsked {
-        conversation_id: String,
-        ask: ToolAsk,
-    },
     /// The agent exited without Caffold letting go of its session: it ended
     /// on its own, or with the runtime a person restarted.
     ///
@@ -254,7 +248,8 @@ struct Session {
     unowned_turn_settled: Notify,
     /// Control requests Caffold has sent and is waiting on.
     pending: AsyncMutex<HashMap<String, oneshot::Sender<Result<protocol::ControlAnswer, String>>>>,
-    next_control_id: AtomicU64,
+    mcp: AsyncMutex<Option<mcp::Binding>>,
+    pending_worktree: AsyncMutex<Option<String>>,
     /// How many times this session has been asked how full its context is,
     /// and which of those asks was last reported. Answers can come back out
     /// of order, and an older one must not stand over a newer one.
@@ -283,6 +278,9 @@ struct SessionState {
     /// Until a frame proves the stream exists, lifecycle reports retain the
     /// established turn-based fallback.
     activity_stream_observed: bool,
+    /// A result delivered during reattachment supersedes the running-turn
+    /// snapshot in the hello, even while we are reading its transcript.
+    result_observed: bool,
     /// Whether the set of background tasks Claude last sent holds any.
     ///
     /// Claude sends the whole set whenever it changes and again right after
@@ -375,10 +373,6 @@ struct SessionState {
     /// its ordinary speed. What was asked is kept so the same request is not
     /// made again every turn.
     fast_mode_requested: bool,
-    /// The agent was already running when this client took it up, so the
-    /// Caffold tools it listed may be an earlier Caffold's. A repeated hello
-    /// does not make it list them again.
-    caffold_tools_stale: bool,
     /// Waiting on a turn Caffold asked for but is not showing.
     ///
     /// A command the agent answers — changing the depth is one — runs as a turn
@@ -614,6 +608,7 @@ impl ClaudeClient {
         };
         Self {
             bots: Default::default(),
+            mcp: None,
             inner: Arc::new(ClaudeClientInner {
                 runner,
                 starts,
@@ -1150,21 +1145,18 @@ impl ClaudeClient {
     // Turns
     // -----------------------------------------------------------------------
 
-    /// Tell an agent taken up from an earlier client that the Caffold tools
-    /// changed, which makes it list them again from this client.
-    pub(crate) async fn refresh_stale_caffold_tools(
+    /// Retitle the agent's own session, so the name Caffold keeps is also the
+    /// name the agent's own surfaces show.
+    pub(crate) async fn rename_conversation(
         &self,
         conversation_id: &str,
+        title: &str,
     ) -> Result<(), ClaudeError> {
         let session = self.require_session(conversation_id).await?;
-        if !session.state.lock().await.caffold_tools_stale {
-            return Ok(());
-        }
         session
-            .control(protocol::caffold_tools_changed_request())
-            .await?;
-        session.state.lock().await.caffold_tools_stale = false;
-        Ok(())
+            .control(protocol::rename_session_request(title))
+            .await
+            .map(|_| ())
     }
 
     /// Begin a turn, and report it as begun.
@@ -1183,6 +1175,7 @@ impl ClaudeClient {
     ) -> Result<Turn, ClaudeError> {
         let session = self.require_session(conversation_id).await?;
         self.wait_for_no_running_turn(&session).await?;
+        self.ensure_mcp(&session).await?;
         self.apply_settings(&session, options).await?;
 
         let (name, frame) = protocol::user_message(prompt, images);
@@ -1606,14 +1599,21 @@ impl Session {
 
     /// Ask the agent something over the control protocol, and wait.
     async fn control(&self, body: Value) -> Result<protocol::ControlAnswer, ClaudeError> {
-        let request_id = format!(
-            "caffold-{}",
-            self.next_control_id.fetch_add(1, Ordering::Relaxed)
-        );
+        // A surviving child can still answer the previous backend's request.
+        let request_id = format!("caffold-{}", uuid::Uuid::new_v4());
         let (sender, receiver) = oneshot::channel();
-        self.pending.lock().await.insert(request_id.clone(), sender);
-        self.send(protocol::control_request(&request_id, body))
-            .await?;
+        {
+            let mut pending = self.pending.lock().await;
+            pending.retain(|_, waiter| !waiter.is_closed());
+            pending.insert(request_id.clone(), sender);
+        }
+        if let Err(error) = self
+            .send(protocol::control_request(&request_id, body))
+            .await
+        {
+            self.pending.lock().await.remove(&request_id);
+            return Err(error);
+        }
         match tokio::time::timeout(ANSWER_TIMEOUT, receiver).await {
             Ok(Ok(Ok(value))) => Ok(value),
             Ok(Ok(Err(message))) => Err(ClaudeError::Agent(message)),
@@ -2804,83 +2804,6 @@ mod tests {
         assert!(resumed.turns.is_empty());
         assert!(runner.prompts(&conversation.id).await.is_empty());
         assert!(second.live_conversations().await.contains(&conversation.id));
-    }
-
-    /// How often the session was told its Caffold tools changed.
-    async fn caffold_tools_notices(runner: &MockRunnerHandle, session: &str) -> usize {
-        runner
-            .heard(session)
-            .await
-            .iter()
-            .filter(|frame| {
-                frame["type"] == "control_request"
-                    && frame["request"] == protocol::caffold_tools_changed_request()
-            })
-            .count()
-    }
-
-    #[tokio::test]
-    async fn a_session_taken_up_alive_is_told_once_that_its_caffold_tools_changed() {
-        // A session the Caffold before this one started listed that Caffold's
-        // tools, and greeting it again does not make it list them again.
-        let (first, runner) = ClaudeClient::mock();
-        let conversation = first
-            .start_conversation(CWD, None, &ClaudeTurnOptions::default())
-            .await
-            .expect("the conversation starts");
-        first
-            .refresh_stale_caffold_tools(&conversation.id)
-            .await
-            .expect("a refresh of current tools succeeds");
-        assert_eq!(
-            caffold_tools_notices(&runner, &conversation.id).await,
-            0,
-            "a session this client started listed the tools served now"
-        );
-
-        let second = first.mock_successor();
-        second
-            .open_conversation(&conversation.id, CWD, None, &ClaudeTurnOptions::default())
-            .await
-            .expect("the next client takes the live session up");
-        for _ in 0..2 {
-            second
-                .refresh_stale_caffold_tools(&conversation.id)
-                .await
-                .expect("the agent hears the notice");
-        }
-        assert_eq!(caffold_tools_notices(&runner, &conversation.id).await, 1);
-    }
-
-    #[tokio::test]
-    async fn a_caffold_tools_notice_the_agent_never_heard_is_sent_at_the_next_refresh() {
-        let (first, runner) = ClaudeClient::mock();
-        let conversation = first
-            .start_conversation(CWD, None, &ClaudeTurnOptions::default())
-            .await
-            .expect("the conversation starts");
-        let second = first.mock_successor();
-        second
-            .open_conversation(&conversation.id, CWD, None, &ClaudeTurnOptions::default())
-            .await
-            .expect("the next client takes the live session up");
-
-        runner
-            .reject_next_send(&conversation.id, "the runner refused the frame")
-            .await;
-        assert!(
-            second
-                .refresh_stale_caffold_tools(&conversation.id)
-                .await
-                .is_err()
-        );
-        assert_eq!(caffold_tools_notices(&runner, &conversation.id).await, 0);
-
-        second
-            .refresh_stale_caffold_tools(&conversation.id)
-            .await
-            .expect("the agent hears the notice this time");
-        assert_eq!(caffold_tools_notices(&runner, &conversation.id).await, 1);
     }
 
     #[tokio::test]

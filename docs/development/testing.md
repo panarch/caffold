@@ -454,6 +454,24 @@ account and exercise process-start ordering. Re-run it when changing the
 minimum Claude version, protocol reader, runner lifecycle, approval mapping, or
 served tools.
 
+For HTTP MCP changes run `cargo test -p caffold --lib claude` and
+`cargo test -p caffold --lib http_mcp` first. Exercise
+[Claude startup and recovery](../architecture/agent-runtimes.md#claude-lifecycle)
+with a disposable home, data directory, repository, runner and loopback port.
+Use a local scripted model for fault injection. Check the tool schemas in the
+first model request with tool search enabled. Record unexpected approvals
+before any test helper can answer them. Verify that a pre-0.7.3 runner changes
+PID once, a second backend replacement preserves it, and a Task created
+without a first prompt keeps its ID.
+
+Separate an absent listener, a lost response after acceptance and a stalled
+response. Record each HTTP request and compare the tool result in the next
+model request with the receiving test Bot's history. Send a distinct message
+in the same session after recovery. Require one receipt for the accepted
+message and one for the new message. Exclude private control frames and
+authentication headers from diagnostics. A scripted model exercises the
+transport only. Use the live suite for the model's own first-turn decisions.
+
 ## Grok checks
 
 The Grok driver keeps its deterministic suite inline, beside the code it

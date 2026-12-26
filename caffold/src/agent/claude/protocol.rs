@@ -21,10 +21,6 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::agent::CAFFOLD_SESSION_INSTRUCTIONS;
-use crate::agent::http_mcp::{isolate_current_task_tool, read_current_task_agent_settings_tool};
-use crate::agent::notes_tools::notes_tool_specs;
-use crate::agent::task_management_tools;
-use crate::agent::{browser_tools, history};
 
 /// The oldest CLI Caffold drives.
 ///
@@ -47,9 +43,7 @@ pub(crate) const MINIMUM_SUPPORTED_CLAUDE_CLI_VERSION: &str = "2.1.259";
 /// it the agent refuses the switch for every session not started in that
 /// mode, including one resumed after its runner restarted.
 ///
-/// `--allowedTools` grants the tools Caffold itself serves: the agent calling
-/// one is already the user asking, so they take no approval — exactly as
-/// Codex's Caffold-served tools answer without one.
+/// The session adds explicit grants for its role after these arguments.
 pub(crate) const BASE_ARGUMENTS: &[&str] = &[
     "-p",
     "--input-format",
@@ -61,72 +55,6 @@ pub(crate) const BASE_ARGUMENTS: &[&str] = &[
     "--permission-prompt-tool",
     "stdio",
     "--allow-dangerously-skip-permissions",
-    "--allowedTools",
-    RENAME_CURRENT_TASK_QUALIFIED_NAME,
-    "--allowedTools",
-    ISOLATE_CURRENT_TASK_QUALIFIED_NAME,
-    "--allowedTools",
-    READ_CURRENT_TASK_NAME_QUALIFIED_NAME,
-    "--allowedTools",
-    READ_CURRENT_TASK_AGENT_SETTINGS_QUALIFIED_NAME,
-    "--allowedTools",
-    "mcp__caffold__list_notes",
-    "--allowedTools",
-    "mcp__caffold__read_note",
-    "--allowedTools",
-    "mcp__caffold__list_note_versions",
-    "--allowedTools",
-    "mcp__caffold__read_note_version",
-    "--allowedTools",
-    "mcp__caffold__create_note",
-    "--allowedTools",
-    "mcp__caffold__update_note_content",
-    "--allowedTools",
-    "mcp__caffold__rename_note",
-    "--allowedTools",
-    "mcp__caffold__move_note",
-    "--allowedTools",
-    "mcp__caffold__delete_note",
-    "--allowedTools",
-    "mcp__caffold__create_note_directory",
-    "--allowedTools",
-    "mcp__caffold__rename_note_directory",
-    "--allowedTools",
-    "mcp__caffold__move_note_directory",
-    "--allowedTools",
-    "mcp__caffold__delete_note_directory",
-    "--allowedTools",
-    "mcp__caffold__list_sections",
-    "--allowedTools",
-    "mcp__caffold__list_tasks",
-    "--allowedTools",
-    "mcp__caffold__list_workspaces",
-    "--allowedTools",
-    "mcp__caffold__list_bots",
-    "--allowedTools",
-    "mcp__caffold__get_task",
-    "--allowedTools",
-    "mcp__caffold__list_agent_options",
-    "--allowedTools",
-    "mcp__caffold__create_task",
-    "--allowedTools",
-    "mcp__caffold__send_task_prompt",
-    "--allowedTools",
-    "mcp__caffold__send_bot_prompt",
-    "--allowedTools",
-    "mcp__caffold__notify_user",
-    "--allowedTools",
-    "mcp__caffold__get_board",
-    "--allowedTools",
-    "mcp__caffold__get_issues",
-    "--allowedTools",
-    "mcp__caffold__get_browser_setup",
-    "--allowedTools",
-    "mcp__caffold__save_browser_profile",
-    "--allowedTools",
-    "mcp__caffold__request_browser_secret",
-    "--allowedTools",
-    "mcp__caffold__read_task_history",
 ];
 
 /// What every session is started with beyond its arguments.
@@ -476,12 +404,6 @@ pub(crate) struct ControlRequestBody {
     /// is its own callback surface, not this protocol's.
     #[serde(default)]
     pub(crate) tool_use_id: Option<String>,
-    /// Which SDK-hosted MCP server an `mcp_message` request is for.
-    #[serde(default)]
-    pub(crate) server_name: Option<String>,
-    /// The MCP JSON-RPC message an `mcp_message` request carries.
-    #[serde(default)]
-    pub(crate) message: Value,
 }
 
 /// The agent's answer to something the host asked.
@@ -621,18 +543,11 @@ pub(crate) fn control_response(request_id: &str, payload: Value) -> Value {
     })
 }
 
-/// The hello, which is also where Caffold says what it serves and how an
-/// optional current plan is represented.
-///
-/// `sdkMcpServers` is processed on every initialize, first or repeated, so a
-/// fresh session and a re-attached one declare the same way. A repeated one
-/// leaves the tools the agent already listed as they were; see
-/// [`caffold_tools_changed_request`]. The answer carries the session's past; a
-/// caller that has no use for one may send this without listening.
+/// Send session instructions once. The HTTP server is configured separately
+/// on the private control channel before the first user prompt.
 pub(crate) fn initialize_request() -> Value {
     serde_json::json!({
         "subtype": "initialize",
-        "sdkMcpServers": [MCP_SERVER_NAME],
         "appendSystemPrompt": CAFFOLD_SESSION_INSTRUCTIONS,
     })
 }
@@ -650,7 +565,6 @@ pub(crate) const NEW_TASK_HELLO_ID: &str = "caffold-hello";
 pub(crate) fn initialize_request_for_a_new_task() -> Value {
     serde_json::json!({
         "subtype": "initialize",
-        "sdkMcpServers": [MCP_SERVER_NAME],
         "appendSystemPrompt": format!(
             "{CAFFOLD_SESSION_INSTRUCTIONS}\n\n{CAFFOLD_FIRST_TURN_NAMING_INSTRUCTIONS}"
         ),
@@ -661,8 +575,7 @@ pub(crate) fn initialize_request_for_a_new_task() -> Value {
 ///
 /// The Claude wording of the instructions Codex receives as
 /// `developer_instructions` at thread start, naming the tool as the model
-/// sees it. The isolate caveat Codex carries has no counterpart yet, because
-/// Caffold serves Claude no isolate tool yet.
+/// sees it.
 pub(crate) const CAFFOLD_FIRST_TURN_NAMING_INSTRUCTIONS: &str = concat!(
     "This session is a newly created Caffold task. ",
     "On its first user turn, after you understand the user's underlying goal and immediately ",
@@ -736,199 +649,11 @@ pub(crate) fn set_cwd_trusted_request(path: &str, trusted_directory: &str) -> Va
 }
 
 // ---------------------------------------------------------------------------
-// The MCP server Caffold hosts
-// ---------------------------------------------------------------------------
-
-/// The in-process MCP server every session is told about.
-///
-/// The name is half of every tool's identity: a tool `t` served here reaches
-/// the model as `mcp__caffold__t`.
-pub(crate) const MCP_SERVER_NAME: &str = "caffold";
-
-/// Set the user-facing name of the current Task.
-pub(crate) const RENAME_CURRENT_TASK_TOOL_NAME: &str = "rename_current_task";
-
-/// The rename tool under the name the model calls it by, for granting it up
-/// front in [`BASE_ARGUMENTS`].
-pub(crate) const RENAME_CURRENT_TASK_QUALIFIED_NAME: &str = "mcp__caffold__rename_current_task";
-
-/// Move the current Task into a Caffold-managed worktree.
-pub(crate) const ISOLATE_CURRENT_TASK_TOOL_NAME: &str = "isolate_current_task";
-
-/// The isolate tool under the name the model calls it by.
-pub(crate) const ISOLATE_CURRENT_TASK_QUALIFIED_NAME: &str = "mcp__caffold__isolate_current_task";
-
-/// Read the user-facing name of the current Task.
-pub(crate) const READ_CURRENT_TASK_NAME_TOOL_NAME: &str = "read_current_task_name";
-
-/// The read-name tool under the name the model calls it by.
-pub(crate) const READ_CURRENT_TASK_NAME_QUALIFIED_NAME: &str =
-    "mcp__caffold__read_current_task_name";
-
-/// The read-agent-settings tool under the name the model calls it by. Its base
-/// name and description are the shared catalog's.
-pub(crate) const READ_CURRENT_TASK_AGENT_SETTINGS_QUALIFIED_NAME: &str =
-    "mcp__caffold__read_current_task_agent_settings";
-
-/// MCP's own notice that a server's tools changed, sent from Caffold's side of
-/// the in-process server. The agent answers it by listing the tools again.
-pub(crate) fn caffold_tools_changed_request() -> Value {
-    serde_json::json!({
-        "subtype": "mcp_message",
-        "server_name": MCP_SERVER_NAME,
-        "message": { "jsonrpc": "2.0", "method": "notifications/tools/list_changed" },
-    })
-}
-
-/// Answer one MCP request with its result.
-pub(crate) fn mcp_result(request_id: &str, mcp_id: &Value, result: Value) -> Value {
-    control_response(
-        request_id,
-        serde_json::json!({
-            "mcp_response": { "jsonrpc": "2.0", "id": mcp_id, "result": result },
-        }),
-    )
-}
-
-/// Acknowledge an MCP notification, which asks for nothing back.
-///
-/// The placeholder identity is the reference client's own: a notification has
-/// no id to echo, and the acknowledgement is discarded.
-pub(crate) fn mcp_notification_ack(request_id: &str) -> Value {
-    control_response(
-        request_id,
-        serde_json::json!({
-            "mcp_response": { "jsonrpc": "2.0", "id": 0, "result": {} },
-        }),
-    )
-}
-
-/// Refuse an MCP method Caffold does not serve, in MCP's own words for it.
-pub(crate) fn mcp_method_refused(request_id: &str, mcp_id: &Value, method: &str) -> Value {
-    control_response(
-        request_id,
-        serde_json::json!({
-            "mcp_response": {
-                "jsonrpc": "2.0",
-                "id": mcp_id,
-                "error": {
-                    "code": -32601,
-                    "message": format!("Caffold does not serve `{method}`."),
-                },
-            },
-        }),
-    )
-}
-
-/// What the handshake says: tools, which can change, and nothing else.
-pub(crate) fn mcp_initialize_result(message: &Value) -> Value {
-    let requested = message
-        .get("params")
-        .and_then(|params| params.get("protocolVersion"))
-        .and_then(Value::as_str)
-        .unwrap_or("2025-06-18");
-    serde_json::json!({
-        "protocolVersion": requested,
-        "capabilities": { "tools": { "listChanged": true } },
-        "serverInfo": { "name": MCP_SERVER_NAME, "version": env!("CARGO_PKG_VERSION") },
-    })
-}
-
-/// Caffold's Task, Notes, browser and history tools as described to Claude.
-///
-/// `anthropic/alwaysLoad` keeps a tool's schema in the model's context. The
-/// CLI otherwise defers MCP tools to its search pool, where a tool is only a
-/// name until the model chooses to load it — and a model instructed to call
-/// this one sometimes would not bother, measured as the first-turn rename
-/// landing on some runs and not others. Notes and browser tools answer user
-/// requests, so they stay in the pool until the model looks for them. The CLI
-/// also defers the tools that read the Task's name and agent settings.
-pub(crate) fn mcp_tool_listing() -> Value {
-    let isolate = isolate_current_task_tool();
-    let mut listing = serde_json::json!({
-        "tools": [
-            {
-                "name": RENAME_CURRENT_TASK_TOOL_NAME,
-                "description": "Set the user-facing name of the current Caffold task.",
-                "inputSchema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                        "name": {
-                            "type": "string",
-                            "minLength": 1,
-                            "description": "The new user-facing name for the current Caffold task.",
-                        },
-                    },
-                    "required": ["name"],
-                },
-                "_meta": { "anthropic/alwaysLoad": true },
-            },
-            {
-                "name": isolate.name,
-                "description": isolate.description,
-                "inputSchema": isolate.input_schema,
-                "_meta": { "anthropic/alwaysLoad": true },
-            },
-            {
-                "name": READ_CURRENT_TASK_NAME_TOOL_NAME,
-                "description": "Read the user-facing name of the current Caffold task, as Caffold shows it. The result is the name alone, as plain text.",
-                "inputSchema": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {},
-                },
-            },
-        ],
-    });
-
-    let tools = listing["tools"]
-        .as_array_mut()
-        .expect("the listing starts as an array of the Task tools");
-    let agent_settings = read_current_task_agent_settings_tool();
-    tools.push(serde_json::json!({
-        "name": agent_settings.name,
-        "description": agent_settings.description,
-        "inputSchema": agent_settings.input_schema,
-    }));
-    tools.extend(notes_tool_specs().into_iter().map(|tool| {
-        serde_json::json!({
-            "name": tool.name,
-            "description": tool.description,
-            "inputSchema": tool.input_schema,
-        })
-    }));
-    tools.extend(task_management_tools::tool_definitions());
-    tools.extend(browser_tools::definitions());
-    tools.push(history::tool_definition());
-    listing
-}
-
-/// A tool call's outcome, spoken as MCP speaks it: text, flagged when it is a
-/// failure rather than an answer.
-pub(crate) fn mcp_tool_outcome(
-    request_id: &str,
-    mcp_id: &Value,
-    outcome: &Result<String, String>,
-) -> Value {
-    let text = match outcome {
-        Ok(text) | Err(text) => text,
-    };
-    let mut result = serde_json::json!({
-        "content": [ { "type": "text", "text": text } ],
-    });
-    if outcome.is_err() {
-        result["isError"] = Value::Bool(true);
-    }
-    mcp_result(request_id, mcp_id, result)
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::agent::http_mcp::READ_CURRENT_TASK_AGENT_SETTINGS_TOOL_NAME;
 
     fn frame(value: Value) -> StreamFrame {
         serde_json::from_value(value).expect("a frame Caffold can read")
@@ -1253,45 +978,10 @@ mod tests {
     }
 
     #[test]
-    fn every_session_grants_the_tools_caffold_serves_under_the_names_the_model_calls_them_by() {
-        let granted: Vec<&str> = BASE_ARGUMENTS
-            .windows(2)
-            .filter(|pair| pair[0] == "--allowedTools")
-            .map(|pair| pair[1])
-            .collect();
-        let served: Vec<String> = mcp_tool_listing()["tools"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|tool| format!("mcp__{MCP_SERVER_NAME}__{}", tool["name"].as_str().unwrap()))
-            .collect();
-        assert_eq!(granted, served);
-
-        // The qualified names are derived by the CLI, not chosen by Caffold,
-        // so a grant only holds while the three names actually compose.
-        assert_eq!(
-            RENAME_CURRENT_TASK_QUALIFIED_NAME,
-            format!("mcp__{MCP_SERVER_NAME}__{RENAME_CURRENT_TASK_TOOL_NAME}")
-        );
-        assert_eq!(
-            ISOLATE_CURRENT_TASK_QUALIFIED_NAME,
-            format!("mcp__{MCP_SERVER_NAME}__{ISOLATE_CURRENT_TASK_TOOL_NAME}")
-        );
-        assert_eq!(
-            READ_CURRENT_TASK_NAME_QUALIFIED_NAME,
-            format!("mcp__{MCP_SERVER_NAME}__{READ_CURRENT_TASK_NAME_TOOL_NAME}")
-        );
-        assert_eq!(
-            READ_CURRENT_TASK_AGENT_SETTINGS_QUALIFIED_NAME,
-            format!("mcp__{MCP_SERVER_NAME}__{READ_CURRENT_TASK_AGENT_SETTINGS_TOOL_NAME}")
-        );
-    }
-
-    #[test]
-    fn saying_hello_is_also_declaring_the_server_caffold_hosts() {
+    fn the_hello_carries_instructions_without_an_sdk_server() {
         let hello = initialize_request();
         assert_eq!(hello["subtype"], "initialize");
-        assert_eq!(hello["sdkMcpServers"], json!(["caffold"]));
+        assert!(hello.get("sdkMcpServers").is_none());
         let setup = hello["appendSystemPrompt"]
             .as_str()
             .expect("a resumed session receives the session instructions");
@@ -1304,14 +994,14 @@ mod tests {
     #[test]
     fn a_new_tasks_hello_combines_the_session_instructions_with_once_only_naming() {
         let hello = initialize_request_for_a_new_task();
-        assert_eq!(hello["sdkMcpServers"], json!(["caffold"]));
+        assert!(hello.get("sdkMcpServers").is_none());
         let setup = hello["appendSystemPrompt"]
             .as_str()
             .expect("the once-only session setup rides the first hello");
         // The instructions name the tools the way the model calls them, or
         // the model is told to call something it cannot find.
-        assert!(setup.contains(RENAME_CURRENT_TASK_QUALIFIED_NAME));
-        assert!(setup.contains(ISOLATE_CURRENT_TASK_QUALIFIED_NAME));
+        assert!(setup.contains("mcp__caffold__rename_current_task"));
+        assert!(setup.contains("mcp__caffold__isolate_current_task"));
         assert!(setup.contains("first user turn"));
         assert!(setup.starts_with(CAFFOLD_SESSION_INSTRUCTIONS));
         // A resumed conversation keeps the session instructions but must not
@@ -1322,120 +1012,6 @@ mod tests {
                 .unwrap()
                 .contains("newly created Caffold task")
         );
-    }
-
-    #[test]
-    fn a_message_for_the_hosted_server_is_read_with_its_address() {
-        let frame = frame(json!({
-            "type": "control_request",
-            "request_id": "req-7",
-            "request": {
-                "subtype": "mcp_message",
-                "server_name": "caffold",
-                "message": { "jsonrpc": "2.0", "id": 3, "method": "tools/list" },
-            },
-        }));
-        let StreamFrame::ControlRequest(request) = frame else {
-            panic!("an mcp_message is a control request");
-        };
-        assert_eq!(request.request.subtype.as_deref(), Some("mcp_message"));
-        assert_eq!(request.request.server_name.as_deref(), Some("caffold"));
-        assert_eq!(request.request.message["method"], "tools/list");
-    }
-
-    #[test]
-    fn the_handshake_answers_in_the_version_the_agent_asked_in() {
-        let result = mcp_initialize_result(&json!({
-            "method": "initialize",
-            "params": { "protocolVersion": "2031-01-01" },
-        }));
-        assert_eq!(result["protocolVersion"], "2031-01-01");
-        assert_eq!(result["serverInfo"]["name"], "caffold");
-        // Under MCP, a server that sends tool change notices declares it.
-        assert_eq!(result["capabilities"]["tools"]["listChanged"], true);
-    }
-
-    #[test]
-    fn the_listing_serves_the_rename_tool_and_requires_its_name() {
-        let listing = mcp_tool_listing();
-        let tool = &listing["tools"][0];
-        assert_eq!(tool["name"], RENAME_CURRENT_TASK_TOOL_NAME);
-        assert_eq!(tool["inputSchema"]["required"], json!(["name"]));
-        // Without this marker the CLI defers the tool to its search pool and
-        // the instructed first-turn rename becomes a coin toss.
-        assert_eq!(tool["_meta"]["anthropic/alwaysLoad"], true);
-    }
-
-    #[test]
-    fn the_listing_serves_the_isolate_tool_with_every_argument_optional() {
-        let listing = mcp_tool_listing();
-        let tool = &listing["tools"][1];
-        assert_eq!(tool["name"], ISOLATE_CURRENT_TASK_TOOL_NAME);
-        let schema = &tool["inputSchema"];
-        assert!(schema["properties"]["branchName"].is_object());
-        assert!(schema["properties"]["baseRef"].is_object());
-        assert!(schema["properties"]["includeChanges"].is_object());
-        assert!(
-            schema.get("required").is_none(),
-            "a bare call isolates with the defaults"
-        );
-        assert_eq!(tool["_meta"]["anthropic/alwaysLoad"], true);
-    }
-
-    #[test]
-    fn the_listing_serves_the_read_name_tool_taking_nothing_and_not_loaded_up_front() {
-        let listing = mcp_tool_listing();
-        let tool = &listing["tools"][2];
-        assert_eq!(tool["name"], READ_CURRENT_TASK_NAME_TOOL_NAME);
-        assert_eq!(tool["inputSchema"]["properties"], json!({}));
-        assert_eq!(tool["inputSchema"]["additionalProperties"], false);
-        // No instruction tells the model to call it, so it waits in the
-        // search pool like a Notes tool.
-        assert!(tool.get("_meta").is_none());
-    }
-
-    #[test]
-    fn the_listing_serves_the_shared_read_agent_settings_tool_not_loaded_up_front() {
-        let listing = mcp_tool_listing();
-        let tool = &listing["tools"][3];
-        let spec = read_current_task_agent_settings_tool();
-        assert_eq!(tool["name"], READ_CURRENT_TASK_AGENT_SETTINGS_TOOL_NAME);
-        assert_eq!(tool["description"], spec.description);
-        assert_eq!(tool["inputSchema"], spec.input_schema);
-        assert_eq!(tool["inputSchema"]["properties"], json!({}));
-        assert!(tool.get("_meta").is_none());
-    }
-
-    #[test]
-    fn the_listing_serves_every_notes_tool_after_the_task_tools_without_loading_them_up_front() {
-        let listing = mcp_tool_listing();
-        let tools = listing["tools"].as_array().unwrap();
-        let specs = notes_tool_specs();
-        let notes = &tools[4..4 + specs.len()];
-        assert_eq!(notes.len(), specs.len());
-        for (tool, spec) in notes.iter().zip(specs) {
-            assert_eq!(tool["name"], spec.name);
-            assert_eq!(tool["description"], spec.description);
-            assert_eq!(tool["inputSchema"], spec.input_schema);
-            assert!(tool.get("_meta").is_none());
-        }
-        assert_eq!(tools.last().unwrap()["name"], "read_task_history");
-        assert_eq!(tools.last().unwrap()["annotations"]["readOnlyHint"], true);
-    }
-
-    #[test]
-    fn browser_tools_match_the_shared_contract_and_stay_deferred() {
-        let listing = mcp_tool_listing();
-        let tools = listing["tools"].as_array().unwrap();
-
-        for expected in browser_tools::definitions() {
-            let tool = tools
-                .iter()
-                .find(|tool| tool["name"] == expected["name"])
-                .unwrap();
-            assert_eq!(tool, &expected);
-            assert!(tool.get("_meta").is_none());
-        }
     }
 
     #[test]
@@ -1453,32 +1029,5 @@ mod tests {
                 "trusted_directory": "/work/tree",
             })
         );
-    }
-
-    #[test]
-    fn a_tool_outcome_is_text_and_only_a_failure_is_flagged() {
-        let done = mcp_tool_outcome("req-1", &json!(4), &Ok("Renamed.".to_string()));
-        let result = &done["response"]["response"]["mcp_response"]["result"];
-        assert_eq!(result["content"][0]["text"], "Renamed.");
-        assert!(result.get("isError").is_none());
-        assert_eq!(done["response"]["response"]["mcp_response"]["id"], 4);
-
-        let refused = mcp_tool_outcome("req-2", &json!(5), &Err("No.".to_string()));
-        let result = &refused["response"]["response"]["mcp_response"]["result"];
-        assert_eq!(result["isError"], true);
-    }
-
-    #[test]
-    fn a_notification_is_acknowledged_and_an_unknown_method_is_refused_in_mcp_words() {
-        let ack = mcp_notification_ack("req-3");
-        assert_eq!(
-            ack["response"]["response"]["mcp_response"]["result"],
-            json!({})
-        );
-
-        let refused = mcp_method_refused("req-4", &json!(9), "resources/list");
-        let error = &refused["response"]["response"]["mcp_response"]["error"];
-        assert_eq!(error["code"], -32601);
-        assert_eq!(error["message"], "Caffold does not serve `resources/list`.");
     }
 }

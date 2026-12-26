@@ -1,8 +1,7 @@
 //! What Caffold's HTTP MCP server keeps the same at every agent's address.
 //!
 //! Each HTTP address has its own bindings. The Task server uses their session
-//! decision and advertised resources to serve the same MCP protocol. Claude
-//! serves its tools in-process.
+//! decision and advertised resources to serve the same MCP protocol.
 
 mod task_binding;
 pub(crate) use task_binding::{TaskMcpBindings, valid_binding};
@@ -28,10 +27,7 @@ pub(crate) use served_tools::{
     READ_CURRENT_TASK_AGENT_SETTINGS_TOOL_NAME, READ_CURRENT_TASK_NAME_TOOL_NAME,
     RENAME_CURRENT_TASK_TOOL_NAME, caffold_mcp_tools,
 };
-pub(in crate::agent) use served_tools::{
-    isolate_current_task_tool, read_current_task_agent_settings_tool,
-};
-pub(in crate::agent) use signer::looks_like_thread_session;
+use signer::looks_like_thread_session;
 use signer::{CapabilitySigner, CapabilitySignerError};
 
 /// Fingerprint the exact catalog served to this MCP client, including tool metadata.
@@ -128,9 +124,8 @@ pub(crate) enum McpRequest {
 
 /// The installation key that signs a session to the Task its binding names.
 ///
-/// Caffold can run as a Claude-only service without HTTP MCP, so configuring
-/// the key touches no files. It is opened the first time a session is issued
-/// or a well-formed one is checked. A failure affects that authentication.
+/// Configuring the key touches no files. The signer opens it when issuing
+/// a session or checking a well-formed one. A failure affects that request.
 #[derive(Clone)]
 pub(crate) struct McpSessionSigner {
     backend: SignerBackend,
@@ -248,6 +243,66 @@ where
 
 pub(crate) fn new_binding_value() -> String {
     format!("p1.{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
+}
+
+/// Remove Caffold MCP transport identities from provider diagnostics before
+/// they can reach ordinary logs or Task-facing error state.
+pub(super) fn redact_mcp_capabilities(message: &str) -> String {
+    if message
+        .as_bytes()
+        .windows(CAFFOLD_MCP_BINDING_HEADER.len())
+        .any(|candidate| candidate.eq_ignore_ascii_case(CAFFOLD_MCP_BINDING_HEADER.as_bytes()))
+    {
+        return "[REDACTED CAFFOLD MCP HEADER DIAGNOSTIC]".to_string();
+    }
+
+    let mut redacted = message.to_string();
+    for prefix in ["p1.", "b1.", "s1."] {
+        redacted = redact_transport_values(&redacted, prefix);
+    }
+    redacted
+}
+
+fn redact_transport_values(message: &str, prefix: &str) -> String {
+    let mut redacted = String::with_capacity(message.len());
+    let mut cursor = 0;
+    while let Some(offset) = message[cursor..].find(prefix) {
+        let start = cursor + offset;
+        redacted.push_str(&message[cursor..start]);
+        let scanned_length = message[start..]
+            .bytes()
+            .take_while(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
+            .count();
+        let recognized_length = (prefix.len()..=scanned_length).rev().find(|length| {
+            let candidate = &message[start..start + length];
+            match prefix {
+                "p1." => valid_binding(candidate) || stamped_binding_digest(candidate).is_some(),
+                "b1." => {
+                    candidate.len() == 67
+                        && candidate[3..].bytes().all(|byte| byte.is_ascii_hexdigit())
+                }
+                "s1." => looks_like_thread_session(candidate),
+                _ => false,
+            }
+        });
+        if let Some(length) = recognized_length {
+            redacted.push_str("[REDACTED CAFFOLD MCP CAPABILITY]");
+            cursor = start + length;
+        } else {
+            redacted.push_str(prefix);
+            cursor = start + prefix.len();
+        }
+    }
+    redacted.push_str(&message[cursor..]);
+    redacted
+}
+
+pub(super) fn stamped_binding_digest(binding: &str) -> Option<&str> {
+    // The original p1. binding has 64 hex digits, followed here by .<sha256>.
+    let (secret, stamp) = binding.split_at_checked(67)?;
+    let digest = stamp.strip_prefix('.')?;
+    (valid_binding(secret) && digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()))
+        .then_some(digest)
 }
 
 pub(crate) fn decode_mcp_request(body: &[u8]) -> Result<McpRequest, Value> {

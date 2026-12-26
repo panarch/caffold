@@ -50,7 +50,9 @@ use crate::{
 use detail::TaskDetailSync;
 use detail::{DetailContext, TaskDetailPublication};
 use events::TaskEvents;
-pub(in crate::app) use http_mcp::HttpMcpHost;
+#[cfg(test)]
+use http_mcp::HttpMcpHost;
+pub(in crate::app) use http_mcp::HttpMcpHosts;
 use lifecycle::TaskLifecycle;
 use live::TaskListEvents;
 pub(in crate::app::tasks) use projection::TaskRecord;
@@ -252,11 +254,7 @@ impl TasksApp {
         antigravity: AntigravityClient,
         copilot: CopilotClient,
         muse: MuseClient,
-        codex_mcp: HttpMcpHost<CodexMcpBindings>,
-        grok_mcp: HttpMcpHost,
-        antigravity_mcp: HttpMcpHost,
-        copilot_mcp: HttpMcpHost,
-        muse_mcp: HttpMcpHost,
+        mcp: HttpMcpHosts,
         watch_hub: WatchHub,
         locale: DisplayLocaleReceiver,
         permission_reviewer: PermissionReviewer,
@@ -264,6 +262,16 @@ impl TasksApp {
     ) -> anyhow::Result<Self> {
         let push = PushRuntime::new(task_store.clone(), locale.clone())?;
         let notes_router = notes::router(task_store.clone());
+
+        let HttpMcpHosts {
+            codex: codex_mcp,
+            claude: claude_mcp,
+            grok: grok_mcp,
+            antigravity: antigravity_mcp,
+            copilot: copilot_mcp,
+            muse: muse_mcp,
+        } = mcp;
+        let claude = claude.with_mcp(claude_mcp.bindings(), claude_mcp.endpoint());
 
         // Restore the discovery role before any surviving native session reconnects.
         task_store.read(|tables| {
@@ -322,6 +330,7 @@ impl TasksApp {
             state.lifecycle.managed_root().to_path_buf(),
         );
 
+        claude_mcp.attach_runtime(runtime.clone());
         codex_mcp.attach_runtime(runtime.clone());
         grok_mcp.attach_runtime(runtime.clone());
         antigravity_mcp.attach_runtime(runtime.clone());
@@ -346,17 +355,13 @@ impl TasksApp {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(in crate::app::tasks) fn persistent(
+    pub(in crate::app::tasks) async fn persistent(
         fs: Arc<RootedFs>,
         default_cwd_path: String,
         shutdown: broadcast::Sender<()>,
         database_path: PathBuf,
         worktree_root: PathBuf,
-        codex_mcp: HttpMcpHost<CodexMcpBindings>,
-        grok_mcp: HttpMcpHost,
-        antigravity_mcp: HttpMcpHost,
-        copilot_mcp: HttpMcpHost,
-        muse_mcp: HttpMcpHost,
+        mcp: HttpMcpHosts,
         watch_hub: WatchHub,
         locale: DisplayLocaleReceiver,
         permission_reviewer: PermissionReviewer,
@@ -376,6 +381,8 @@ impl TasksApp {
             tracing::warn!(%error, "Could not finish recovering call transcripts");
         }
         bots::move_legacy_directories(&store, &data_dir)?;
+        let claude = ClaudeClient::in_data_dir(&data_dir);
+        let previous = claude.upgrade_runner().await;
         let app = Self::new(
             fs,
             default_cwd_path,
@@ -384,22 +391,19 @@ impl TasksApp {
             data_dir.join("workspaces"),
             worktree_root,
             BrowserUse::new(&data_dir)?,
-            ClaudeClient::in_data_dir(&data_dir),
+            claude,
             GrokClient::in_data_dir(&data_dir),
             AntigravityClient::in_data_dir(&data_dir),
             CopilotClient::in_data_dir(&data_dir),
             MuseClient::in_data_dir(&data_dir),
-            codex_mcp,
-            grok_mcp,
-            antigravity_mcp,
-            copilot_mcp,
-            muse_mcp,
+            mcp,
             watch_hub,
             locale,
             permission_reviewer,
             terminals,
         )?;
 
+        app.runtime.reopen_empty_claude_sessions(previous).await;
         app.runtime.startup();
         app.detail.start_runtime_signal_driver();
         Ok(app)
@@ -411,11 +415,7 @@ impl TasksApp {
         default_cwd_path: String,
         shutdown: broadcast::Sender<()>,
         worktree_root: PathBuf,
-        codex_mcp: HttpMcpHost<CodexMcpBindings>,
-        grok_mcp: HttpMcpHost,
-        antigravity_mcp: HttpMcpHost,
-        copilot_mcp: HttpMcpHost,
-        muse_mcp: HttpMcpHost,
+        mcp: HttpMcpHosts,
         watch_hub: WatchHub,
         locale: DisplayLocaleReceiver,
         permission_reviewer: PermissionReviewer,
@@ -435,11 +435,7 @@ impl TasksApp {
             AntigravityClient::in_data_dir(&data_dir),
             CopilotClient::in_data_dir(&data_dir),
             MuseClient::in_data_dir(&data_dir),
-            codex_mcp,
-            grok_mcp,
-            antigravity_mcp,
-            copilot_mcp,
-            muse_mcp,
+            mcp,
             watch_hub,
             locale,
             permission_reviewer,

@@ -19,9 +19,8 @@ use serde_json::{Value, json};
 use super::TaskRuntime;
 use crate::{
     agent::{
-        antigravity,
+        antigravity, claude,
         codex::CodexMcpBindings,
-        copilot::accepts_mcp_discovery,
         http_mcp::{
             CAFFOLD_MCP_BINDING_HEADER, MCP_SESSION_ID_HEADER, McpBindings, McpRequest,
             McpSessionAuthorization, McpSessionSigner, TaskMcpBindings, caffold_mcp_tools,
@@ -35,6 +34,41 @@ use crate::{
 const MAX_MCP_REQUEST_BYTES: usize = 256 * 1024;
 const CODEX_MCP_PATH: &str = "/api/codex/mcp";
 const GROK_MCP_PATH: &str = "/api/grok/mcp";
+
+/// The routers are served while the Task store is opening. Their clones
+/// share bindings and pick up the runtime once the store is ready.
+#[derive(Clone)]
+pub(in crate::app) struct HttpMcpHosts {
+    pub(super) codex: HttpMcpHost<CodexMcpBindings>,
+    pub(super) claude: HttpMcpHost,
+    pub(super) grok: HttpMcpHost,
+    pub(super) antigravity: HttpMcpHost,
+    pub(super) copilot: HttpMcpHost,
+    pub(super) muse: HttpMcpHost,
+}
+
+impl HttpMcpHosts {
+    pub(in crate::app) fn router(&self) -> Router {
+        self.codex
+            .router()
+            .merge(self.claude.router())
+            .merge(self.grok.router())
+            .merge(self.antigravity.router())
+            .merge(self.copilot.router())
+            .merge(self.muse.router())
+    }
+
+    pub(in crate::app) fn new(origin: &str, signer: McpSessionSigner) -> Self {
+        Self {
+            codex: HttpMcpHost::codex(origin, signer.clone()),
+            claude: HttpMcpHost::claude(origin, signer.clone()),
+            grok: HttpMcpHost::grok(origin, signer.clone()),
+            antigravity: HttpMcpHost::antigravity(origin, signer.clone()),
+            copilot: HttpMcpHost::copilot(origin, signer.clone()),
+            muse: HttpMcpHost::muse(origin, signer),
+        }
+    }
+}
 
 type DiscoveryProbe<Bindings> = fn(&Bindings, &str, &str) -> bool;
 
@@ -113,6 +147,13 @@ impl HttpMcpHost<CodexMcpBindings> {
 }
 
 impl HttpMcpHost<TaskMcpBindings> {
+    fn claude(origin: &str, signer: McpSessionSigner) -> Self {
+        let mut host = Self::task(origin, "/api/claude/mcp", signer, TaskProvider::Claude);
+        host.discovery_probe = Some(TaskMcpBindings::accepts_discovery);
+        claude::configure_mcp_tools(Arc::make_mut(&mut host.tools).as_mut_slice());
+        host
+    }
+
     pub(in crate::app) fn grok(origin: &str, signer: McpSessionSigner) -> Self {
         Self::task(origin, GROK_MCP_PATH, signer, TaskProvider::Grok)
     }
@@ -135,7 +176,7 @@ impl HttpMcpHost<TaskMcpBindings> {
 
     pub(in crate::app) fn copilot(origin: &str, signer: McpSessionSigner) -> Self {
         Self {
-            discovery_probe: Some(accepts_mcp_discovery),
+            discovery_probe: Some(TaskMcpBindings::accepts_discovery),
             ..Self::task(origin, "/api/copilot/mcp", signer, TaskProvider::Copilot)
         }
     }
@@ -208,6 +249,16 @@ async fn serve_mcp<Bindings: McpBindings>(
         McpRequest::Initialize { .. } => unreachable!("initialize returned above"),
         McpRequest::Ping { id } => mcp_result(id, json!({})),
         McpRequest::ListTools { id } => {
+            // A signed session can survive the server. Wait for the Bot
+            // registry to be restored before describing its tools.
+            if host.required_provider == Some(TaskProvider::Claude) && host.runtime().is_none() {
+                return Json(mcp_error(
+                    id,
+                    -32000,
+                    "Caffold's Task runtime is not ready yet.",
+                ))
+                .into_response();
+            }
             let role = host
                 .bindings
                 .conversation_role(binding, task.as_deref().ok());
@@ -260,7 +311,13 @@ impl<Bindings: McpBindings> HttpMcpHost<Bindings> {
             return StatusCode::UNAUTHORIZED.into_response();
         };
         let mut result = mcp_initialize_result(protocol_version, Bindings::RESOURCES);
-        if self.bindings.conversation_role(binding, None) == ConversationRole::Bot {
+        if self.required_provider == Some(TaskProvider::Claude) {
+            // Claude receives the session and role instructions in its hello.
+            result
+                .as_object_mut()
+                .expect("initialize result")
+                .remove("instructions");
+        } else if self.bindings.conversation_role(binding, None) == ConversationRole::Bot {
             result["instructions"] = json!(bot_instructions(false));
         }
         let mut response = Json(mcp_result(id, result)).into_response();
@@ -494,10 +551,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_claude_only_task_does_not_open_the_signing_key() {
+    async fn routing_a_claude_task_opens_the_key_only_on_authenticated_initialization() {
         let root = tempfile::tempdir().unwrap();
         let state_dir = root.path().join("codex-mcp");
-        let host = persistent_host("http://127.0.0.1:5177".to_string(), state_dir.clone());
+        let hosts = HttpMcpHosts::new(
+            "http://127.0.0.1:5177",
+            McpSessionSigner::persistent(state_dir.clone()),
+        );
         let store = TaskStore::memory().unwrap();
         let thread_id = "claude-only-thread";
         store
@@ -522,17 +582,185 @@ mod tests {
             store,
             shutdown,
         )
-        .with_codex_mcp(host.bindings());
+        .with_codex_mcp(hosts.codex.bindings());
 
         runtime
             .task_agent(thread_id)
             .await
             .expect("a Claude Task resolves without Codex readiness or MCP state");
 
-        assert!(
-            !state_dir.exists(),
-            "using Caffold only through Claude must not open the installation signing key"
+        let host = hosts.claude;
+        let binding = host.bindings.bind(thread_id);
+        let discover = json!({"jsonrpc":"2.0","id":1,"method":"server/discover"});
+        assert_eq!(
+            request(&host, Some("unknown"), None, discover.clone())
+                .await
+                .status(),
+            StatusCode::UNAUTHORIZED
         );
+        let answer = response_json(request(&host, Some(&binding), None, discover).await).await;
+        assert_eq!(answer["error"]["code"], -32601);
+        assert!(!state_dir.exists());
+        let response = request(&host, Some(&binding), None, initialize("2025-06-18")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(state_dir.join("signing.key").exists());
+    }
+
+    #[test]
+    fn claude_adapts_only_the_two_top_level_notes_choices_for_older_clients() {
+        let hosts = HttpMcpHosts::new("http://localhost", McpSessionSigner::memory());
+        for name in ["create_note", "update_note_content"] {
+            let claude = hosts
+                .claude
+                .tools()
+                .iter()
+                .find(|t| t["name"] == name)
+                .unwrap();
+            let other = hosts
+                .grok
+                .tools()
+                .iter()
+                .find(|t| t["name"] == name)
+                .unwrap();
+            assert!(other["inputSchema"]["oneOf"].is_array());
+            assert!(claude["inputSchema"].get("oneOf").is_none());
+            assert_eq!(
+                claude["inputSchema"]["properties"],
+                other["inputSchema"]["properties"]
+            );
+            assert!(
+                claude["description"]
+                    .as_str()
+                    .unwrap()
+                    .contains("exactly one")
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn claude_pins_only_first_turn_tools_and_delivers_role_instructions_in_the_hello() {
+        let hosts = HttpMcpHosts::new("http://127.0.0.1:5177", McpSessionSigner::memory());
+        let host = hosts.claude;
+        assert_eq!(host.endpoint(), "http://127.0.0.1:5177/api/claude/mcp");
+        assert!(
+            hosts
+                .grok
+                .tools()
+                .iter()
+                .all(|tool| tool["_meta"]["anthropic/alwaysLoad"].is_null())
+        );
+        let root = tempfile::tempdir().unwrap();
+        let state = task_state_with_codex_client(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(Vec::new()),
+        )
+        .await;
+        host.bindings.bots.register("bot");
+        host.attach_runtime(state.task_runtime);
+        for (id, expected) in [
+            ("task", vec!["rename_current_task", "isolate_current_task"]),
+            ("bot", vec!["rename_current_bot"]),
+        ] {
+            let binding = host.bindings.bind(id);
+            let init = request(&host, Some(&binding), None, initialize("2025-06-18")).await;
+            let session = session_header(&init);
+            assert!(
+                response_json(init).await["result"]
+                    .get("instructions")
+                    .is_none()
+            );
+            let list = json!({"jsonrpc":"2.0","id":2,"method":"tools/list"});
+            let reply =
+                response_json(request(&host, Some(&binding), Some(&session), list).await).await;
+            let tools = reply["result"]["tools"].as_array().unwrap();
+            let pinned: Vec<_> = tools
+                .iter()
+                .filter(|t| t["_meta"]["anthropic/alwaysLoad"] == true)
+                .map(|t| t["name"].as_str().unwrap())
+                .collect();
+            assert_eq!(pinned, expected);
+            assert_eq!(
+                tools.iter().any(|t| t["name"] == "archive_task"),
+                id == "bot"
+            );
+            assert_eq!(
+                tools.iter().any(|t| t["name"] == "isolate_current_task"),
+                id == "task"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn claude_calls_check_the_active_owner_even_for_a_signed_pair_from_a_previous_backend() {
+        let root = tempfile::tempdir().unwrap();
+        let signer = McpSessionSigner::memory();
+        let old = HttpMcpHost::claude("http://localhost", signer.clone());
+        let hosts = HttpMcpHosts::new("http://localhost", signer);
+        let host = hosts.claude;
+        let store = TaskStore::memory().unwrap();
+        let id = "claude-task";
+        let mut row = ManagedTask::new(
+            id,
+            RunBy::Claude {
+                cwd: root.path().display().to_string(),
+                config_dir: None,
+            },
+            None,
+            None,
+            None,
+        );
+        row.display_name = "Bound Claude".into();
+        store.claim(row, 1).unwrap();
+        let (shutdown, _) = broadcast::channel(1);
+        let runtime = TaskRuntime::for_tests(
+            ClaudeClient::mock().0,
+            GrokClient::unreachable(),
+            AntigravityClient::uninstalled(),
+            TaskSessions::default(),
+            TaskEvents::default(),
+            store.clone(),
+            shutdown,
+        );
+        let binding = old.bindings.bind(id);
+        let session =
+            session_header(&request(&old, Some(&binding), None, initialize("2025-06-18")).await);
+        let read = json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_current_task_name","arguments":{}}});
+        let call = |body| request(&host, Some(&binding), Some(&session), body);
+        let list = json!({"jsonrpc":"2.0","id":1,"method":"tools/list"});
+        assert_eq!(
+            response_json(call(list).await).await["error"]["code"],
+            -32000
+        );
+        assert_eq!(
+            response_json(call(read.clone()).await).await["result"]["isError"],
+            true
+        );
+        host.attach_runtime(runtime.clone());
+        hosts.codex.attach_runtime(runtime);
+        let answer = response_json(call(read.clone()).await).await;
+        assert_eq!(answer["result"]["content"][0]["text"], "Bound Claude");
+        let cross = request(&hosts.codex, Some(&binding), Some(&session), read.clone()).await;
+        assert_eq!(response_json(cross).await["result"]["isError"], true);
+        let other = host.bindings.bind("other");
+        assert_eq!(
+            request(&host, Some(&other), Some(&session), read.clone())
+                .await
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        for name in ["read_bot_history", "archive_task", "rename_current_bot"] {
+            let mut forbidden = read.clone();
+            forbidden["params"]["name"] = json!(name);
+            assert_eq!(
+                response_json(call(forbidden).await).await["result"]["isError"],
+                true
+            );
+        }
+        store.archive(id, 2).unwrap().unwrap();
+        let denied = call(read).await;
+        // Claude can replay a tools/call on 404. Return a terminal MCP error.
+        assert_eq!(denied.status(), StatusCode::OK);
+        assert_eq!(response_json(denied).await["result"]["isError"], true);
     }
 
     #[tokio::test]

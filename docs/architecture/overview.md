@@ -52,6 +52,7 @@ flowchart TD
     PushService -->|"Push API delivery"| PWA
     AppServer -->|"events / approvals / thread data"| Proxy
     ClaudeSession -->|"stream-json / control requests"| Runner
+    ClaudeSession -->|"HTTP MCP"| Backend
 ```
 
 ## Components
@@ -117,7 +118,8 @@ A Task is bound to Codex, Claude, Grok, Antigravity, GitHub Copilot, or Muse Cod
 turn, approval, cwd, and event behavior. Claude Code owns its transcript,
 stream-json/control behavior, tools, and permission model. Caffold's Claude
 runner supplies process survival and frame relay without parsing the agent
-protocol. Grok's leader owns Grok sessions, turns, approvals, and the session
+protocol. Claude calls Caffold tools through the shared HTTP MCP handler.
+Grok's leader owns Grok sessions, turns, approvals, and the session
 record; Caffold's Grok driver keeps only the Task's native-session binding.
 Antigravity's ACP process owns requests and permissions, and its native SQLite
 trajectory owns history.
@@ -233,7 +235,7 @@ caffold/src/app/tasks/runtime.rs       per-Task driver routing and orchestration
 caffold/src/app/tasks/runtime/
   bridge.rs                            applies session events from all six agents to Tasks
   bridge/codex.rs                      app-server events, connection changes, and managed-session recovery
-  bridge/claude.rs                     Claude reports, approvals, and served-tool routing
+  bridge/claude.rs                     Claude reports, approval recovery and turn-end moves
   bridge/grok.rs                       Grok session reports and approvals
   bridge/antigravity.rs                ACP controls and native record invalidation
   bridge/copilot.rs                    Copilot session reports, approvals, and recovery
@@ -308,10 +310,11 @@ available and connects through a disposable proxy child. Caffold owns and stops
 the proxy, not the daemon.
 
 Claude uses one Caffold runner per data directory and one `claude` child per
-live session. The runner outlives a backend replacement so active work and
-pending approvals can be recovered. It shuts down after its bounded
-no-subscriber interval or an explicit restart. The runner keeps no history;
-Claude's transcript does.
+live session. The runner normally outlives backend replacement so active work
+and pending approvals can be recovered. The switch to HTTP MCP restarts a
+running Claude runner older than 0.7.3 once. The runner also stops after its
+bounded no-subscriber interval or an explicit restart. Claude's transcript
+holds the history.
 
 Grok retains sessions in its leader. Antigravity has a separate Caffold runner
 whose bounded memory journal retains unacknowledged output and the driver's

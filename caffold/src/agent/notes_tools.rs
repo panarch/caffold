@@ -1,9 +1,7 @@
 //! The Notes tools Caffold serves every agent.
 //!
-//! Notes are Caffold's own durable records, shared by every Task. Codex and
-//! Grok reach these tools at Caffold's HTTP MCP addresses and Claude through
-//! its in-process server; all three list them from this one catalog, and a
-//! call's arguments are checked here once, whichever agent made it.
+//! All six agents discover these tools through the shared HTTP MCP handler.
+//! The same argument checks apply to every caller.
 
 use std::path::Path;
 

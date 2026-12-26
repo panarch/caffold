@@ -6,7 +6,7 @@
 //! with a past is greeted, which is where the agent says what it was doing
 //! and hands over every question it is still held up by.
 
-use crate::agent::role::{ConversationRole, bot_instructions, bot_tools};
+use crate::agent::role::{ConversationRole, bot_instructions};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::Arc;
@@ -49,7 +49,7 @@ pub(super) enum SessionStart<'a> {
 
 impl ClaudeClient {
     fn session_hello(&self, id: &str, first: bool) -> Value {
-        if self.bots.role(id) == ConversationRole::Bot {
+        let mut hello = if self.bots.role(id) == ConversationRole::Bot {
             let mut hello = protocol::initialize_request();
             hello["appendSystemPrompt"] = serde_json::json!(bot_instructions(first));
             hello
@@ -57,7 +57,39 @@ impl ClaudeClient {
             protocol::initialize_request_for_a_new_task()
         } else {
             protocol::initialize_request()
+        };
+        if let Some(instructions) = hello["appendSystemPrompt"].as_str() {
+            hello["appendSystemPrompt"] = Value::String(format!(
+                "{instructions}\n\nIf a Caffold tool times out or disconnects, the action may have succeeded. Check the outcome before retrying. Do not automatically resend a message or repeat a change."
+            ));
         }
+        hello
+    }
+
+    /// A fresh Claude child has no transcript until its first prompt. Only
+    /// the runner's live list immediately before the cutover can establish
+    /// that an unwritten conversation was actually open.
+    pub(crate) async fn reopen_unwritten(
+        &self,
+        id: &str,
+        cwd: &str,
+        config_dir: Option<&str>,
+    ) -> Result<(), ClaudeError> {
+        if self.projects(config_dir).is_some()
+            && !self
+                .recorded_conversation_exists(cwd, config_dir, id)
+                .await?
+        {
+            self.open_session(
+                id,
+                cwd,
+                config_dir,
+                SessionStart::Fresh,
+                &ClaudeTurnOptions::default(),
+            )
+            .await?;
+        }
+        Ok(())
     }
 
     pub(super) async fn open_session(
@@ -149,12 +181,12 @@ impl ClaudeClient {
                 // only a request a running session answers. The first turn
                 // asks, if speed is wanted.
                 fast_mode_requested: false,
-                caffold_tools_stale: !info.spawned,
                 ..SessionState::default()
             }),
             unowned_turn_settled: Notify::new(),
             pending: AsyncMutex::new(HashMap::new()),
-            next_control_id: AtomicU64::new(1),
+            mcp: AsyncMutex::new(None),
+            pending_worktree: AsyncMutex::new(None),
             context_asks: AtomicU64::new(0),
             context_reported: AsyncMutex::new(0),
             closing: AtomicBool::new(false),
@@ -168,8 +200,7 @@ impl ClaudeClient {
 
         match start {
             SessionStart::Fresh => {
-                // Declaring what Caffold serves — and the once-only session
-                // setup asking the agent to name the new Task — must land
+                // The once-only setup asking the agent to name the Task must land
                 // before the first prompt, and the prompt does not wait on the
                 // answer: that would put the agent's cold start in front of
                 // every Task somebody creates. The reader takes the answer
@@ -294,6 +325,61 @@ impl ClaudeClient {
         Ok(self.conversation_of(&session).await)
     }
 
+    /// Claude only relocates between turns. Serialize the first attempt
+    /// with the turn-end handler so an end racing the answer cannot be lost.
+    pub(in crate::agent) async fn finish_isolation(
+        &self,
+        id: &str,
+        destination: Option<&str>,
+    ) -> Result<(), String> {
+        let Some(path) = destination else {
+            return Ok(());
+        };
+        let session = self.require_session(id).await.map_err(|e| e.to_string())?;
+        let mut pending = session.pending_worktree.lock().await;
+        match Self::move_session(&session, path).await {
+            Ok(WorkingDirectoryMove::Moved) => *pending = None,
+            Ok(WorkingDirectoryMove::TurnRunning) => *pending = Some(path.to_owned()),
+            Err(error) => {
+                return Err(format!(
+                    "Caffold prepared the worktree at `{path}` but could not move the running session there: {error} Reopen the Task to continue in the worktree."
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn finish_pending_move(&self, id: &str) {
+        let client = self.clone();
+        let id = id.to_owned();
+        tokio::spawn(async move {
+            let Some(session) = client.session(&id).await else {
+                return;
+            };
+            let mut pending = session.pending_worktree.lock().await;
+            let Some(path) = pending.as_deref() else {
+                return;
+            };
+            // The result can arrive just before Claude will accept a move.
+            // If another turn has started, leave it queued for that turn's end.
+            for _ in 0..10 {
+                match Self::move_session(&session, path).await {
+                    Ok(WorkingDirectoryMove::Moved) => {
+                        *pending = None;
+                        return;
+                    }
+                    Ok(WorkingDirectoryMove::TurnRunning) => {
+                        tokio::time::sleep(std::time::Duration::from_millis(50)).await
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, "Could not move Claude into its worktree");
+                        return;
+                    }
+                }
+            }
+        });
+    }
+
     /// Confirm the live directory before delivering a new prompt. A worktree
     /// move requested by the previous turn can still be settling.
     pub(crate) async fn ensure_prompt_directory(
@@ -331,6 +417,13 @@ impl ClaudeClient {
         path: &str,
     ) -> Result<WorkingDirectoryMove, ClaudeError> {
         let session = self.require_session(conversation_id).await?;
+        Self::move_session(&session, path).await
+    }
+
+    async fn move_session(
+        session: &Session,
+        path: &str,
+    ) -> Result<WorkingDirectoryMove, ClaudeError> {
         let _moving = session.relocation.write().await;
         if *session.cwd.lock().await == path {
             return Ok(WorkingDirectoryMove::Moved);
@@ -437,7 +530,10 @@ impl ClaudeClient {
             .and_then(Value::as_str)
             .and_then(SessionActivity::read);
         if let Some(activity) = activity {
-            session.state.lock().await.activity = Some(activity);
+            let mut state = session.state.lock().await;
+            if !state.activity_stream_observed && !state.result_observed {
+                state.activity = Some(activity);
+            }
         }
 
         // The agent answers *that* a prompt is outstanding — working on it, or
@@ -458,6 +554,11 @@ impl ClaudeClient {
                 .newest_filed_turn(&cwd, session.config_dir.as_deref(), &session.id)
                 .await;
             let mut state = session.state.lock().await;
+            // The reader may already have seen the result of the MCP call
+            // and the end of the turn while the file was being read.
+            if state.result_observed || state.ended {
+                return;
+            }
             if let Some(turn) = filed {
                 take_up_turn(&mut state, turn);
             }
@@ -481,23 +582,10 @@ fn session_argv(
     options: &ClaudeTurnOptions,
 ) -> Vec<String> {
     let mut argv = vec!["claude".to_string()];
-    if role == ConversationRole::Bot {
-        argv.extend(
-            BASE_ARGUMENTS
-                .iter()
-                .take_while(|arg| **arg != "--allowedTools")
-                .map(|arg| arg.to_string()),
-        );
-        let listing = protocol::mcp_tool_listing();
-        for tool in bot_tools(listing["tools"].as_array().expect("Claude tool catalog")) {
-            argv.push("--allowedTools".to_string());
-            argv.push(format!(
-                "mcp__caffold__{}",
-                tool["name"].as_str().expect("Caffold tool name")
-            ));
-        }
-    } else {
-        argv.extend(BASE_ARGUMENTS.iter().map(|argument| argument.to_string()));
+    argv.extend(BASE_ARGUMENTS.iter().map(|argument| argument.to_string()));
+    for name in super::mcp::tool_names(role) {
+        argv.push("--allowedTools".to_string());
+        argv.push(format!("mcp__caffold__{name}"));
     }
 
     match start {
@@ -696,6 +784,56 @@ mod tests {
             ThreadStatus::Idle,
             "without a live activity frame, turn lifecycle remains the fallback"
         );
+    }
+
+    #[tokio::test]
+    async fn a_result_racing_reattachment_keeps_the_next_prompt_available() {
+        let projects = written_conversation();
+        let (client, runner) = ClaudeClient::mock_writing_to(projects.path().to_path_buf());
+        runner
+            .greet_next_session_as(json!({"response":{"session_state":"running"}}))
+            .await;
+        runner
+            .greet_next_session_with(vec![
+                result_frame(Some("end_turn")),
+                session_state_frame("idle"),
+            ])
+            .await;
+        let options = options("opus");
+        let conversation = client
+            .open_conversation(SESSION, CWD, None, &options)
+            .await
+            .unwrap();
+        assert_eq!(conversation.status, ThreadStatus::Idle);
+        client
+            .start_turn(SESSION, "next", &[], &options)
+            .await
+            .unwrap();
+        assert_eq!(runner.prompts(SESSION).await.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn the_runner_cutover_reopens_only_unwritten_conversations_without_an_input() {
+        let projects = written_conversation();
+        let (client, runner) = ClaudeClient::mock_writing_to(projects.path().to_path_buf());
+        client.reopen_unwritten(SESSION, CWD, None).await.unwrap();
+        assert!(runner.spawned(SESSION).await.is_none());
+        let id = "0705bae4-7774-4261-87e9-f1dfc874d17d";
+        client.reopen_unwritten(id, CWD, None).await.unwrap();
+        let spawn = runner.spawned(id).await.unwrap();
+        assert!(
+            spawn
+                .argv
+                .windows(2)
+                .any(|p| p[0] == "--session-id" && p[1] == id)
+        );
+        assert!(!spawn.argv.iter().any(|arg| arg == "--resume"));
+        assert!(runner.prompts(id).await.is_empty());
+        client
+            .start_turn(id, "first", &[], &ClaudeTurnOptions::default())
+            .await
+            .unwrap();
+        assert_eq!(runner.prompts(id).await.len(), 1);
     }
 
     #[tokio::test]
@@ -936,7 +1074,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_fresh_session_declares_what_caffold_serves_before_anything_else() {
+    async fn a_fresh_session_starts_with_naming_instructions() {
         let (client, runner) = ClaudeClient::mock();
         let conversation = client
             .start_conversation(CWD, None, &options("opus"))
@@ -947,28 +1085,26 @@ mod tests {
         let hello = heard.first().expect("the declaration is the first word");
         assert_eq!(hello["type"], "control_request");
         assert_eq!(hello["request"]["subtype"], "initialize");
-        assert_eq!(hello["request"]["sdkMcpServers"], json!(["caffold"]));
+        assert!(hello["request"].get("sdkMcpServers").is_none());
         // A fresh session is a newly created Task, so its hello also carries
         // the once-only setup asking the agent to name it on the first turn.
         assert!(hello["request"]["appendSystemPrompt"].is_string());
     }
 
     #[tokio::test]
-    async fn a_session_taken_back_up_declares_the_same_way_it_greets() {
-        // `sdkMcpServers` is processed on every initialize, so the greeting a
-        // re-attached session already sends is also its declaration.
+    async fn a_resumed_session_receives_instructions_without_first_turn_naming() {
         let (_client, runner, _events) = watching().await;
 
         let heard = runner.heard(SESSION).await;
         let hello = heard.first().expect("the greeting is the first word");
         assert_eq!(hello["request"]["subtype"], "initialize");
-        assert_eq!(hello["request"]["sdkMcpServers"], json!(["caffold"]));
+        assert!(hello["request"].get("sdkMcpServers").is_none());
         // The session instructions are refreshed, but the new-Task naming
         // setup is not: this conversation's first turn has long since happened.
         let setup = hello["request"]["appendSystemPrompt"]
             .as_str()
             .expect("reattachment refreshes the session instructions");
-        assert_eq!(setup, CAFFOLD_SESSION_INSTRUCTIONS);
+        assert!(setup.starts_with(CAFFOLD_SESSION_INSTRUCTIONS));
         assert!(!setup.contains("newly created Caffold task"));
     }
 

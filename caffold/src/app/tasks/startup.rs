@@ -14,9 +14,8 @@ use serde::Serialize;
 use tokio::sync::{Notify, RwLock, broadcast};
 use tower::ServiceExt;
 
-use super::{HttpMcpHost, TasksApp};
+use super::{HttpMcpHosts, TasksApp};
 use crate::{
-    agent::codex::CodexMcpBindings,
     app::{decision_model::PermissionReviewer, terminal::TaskTerminals},
     fs::RootedFs,
     server_settings::DisplayLocaleReceiver,
@@ -121,11 +120,7 @@ pub(in crate::app) struct PersistentTasksGateway {
     shutdown: broadcast::Sender<()>,
     database_path: PathBuf,
     worktree_root: PathBuf,
-    codex_mcp: HttpMcpHost<CodexMcpBindings>,
-    grok_mcp: HttpMcpHost,
-    antigravity_mcp: HttpMcpHost,
-    copilot_mcp: HttpMcpHost,
-    muse_mcp: HttpMcpHost,
+    mcp: HttpMcpHosts,
     watch_hub: WatchHub,
     locale: DisplayLocaleReceiver,
     permission_reviewer: PermissionReviewer,
@@ -144,11 +139,7 @@ impl PersistentTasksGateway {
         shutdown: broadcast::Sender<()>,
         database_path: PathBuf,
         worktree_root: PathBuf,
-        codex_mcp: HttpMcpHost<CodexMcpBindings>,
-        grok_mcp: HttpMcpHost,
-        antigravity_mcp: HttpMcpHost,
-        copilot_mcp: HttpMcpHost,
-        muse_mcp: HttpMcpHost,
+        mcp: HttpMcpHosts,
         watch_hub: WatchHub,
         locale: DisplayLocaleReceiver,
         permission_reviewer: PermissionReviewer,
@@ -182,11 +173,7 @@ impl PersistentTasksGateway {
             shutdown,
             database_path,
             worktree_root,
-            codex_mcp,
-            grok_mcp,
-            antigravity_mcp,
-            copilot_mcp,
-            muse_mcp,
+            mcp,
             watch_hub,
             locale,
             permission_reviewer,
@@ -205,16 +192,14 @@ impl PersistentTasksGateway {
                     self.shutdown.clone(),
                     self.database_path.clone(),
                     self.worktree_root.clone(),
-                    self.codex_mcp.clone(),
-                    self.grok_mcp.clone(),
-                    self.antigravity_mcp.clone(),
-                    self.copilot_mcp.clone(),
-                    self.muse_mcp.clone(),
+                    self.mcp.clone(),
                     self.watch_hub.clone(),
                     self.locale.clone(),
                     self.permission_reviewer.clone(),
                     self.terminals.clone(),
-                ) {
+                )
+                .await
+                {
                     Ok(tasks) => {
                         self.gateway
                             .replace(with_ready_task_store(tasks.router()))

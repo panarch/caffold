@@ -10,7 +10,7 @@ use caffold_runner::{SOCKET_NAME, protocol};
 use serde_json::Value;
 use serde_json::value::RawValue;
 
-use super::{ClaudeError, config_dir};
+use super::{ClaudeClient, ClaudeError, config_dir};
 use crate::agent::runner::{
     RunnerClient as TransportClient, RunnerError, SessionEvents, SessionFrames as TransportFrames,
 };
@@ -32,6 +32,51 @@ pub(crate) enum SessionFrames {
     Socket(TransportFrames),
     #[cfg(test)]
     Mock(mock::Frames),
+}
+
+impl ClaudeClient {
+    /// Called before subscriptions and scheduled prompts. A failed inspection
+    /// must neither kill a runner nor fail the Task store's startup.
+    pub(crate) async fn upgrade_runner(&self) -> Vec<String> {
+        match self.replace_sdk_runner().await {
+            Ok(previous) => previous,
+            Err(error) => {
+                tracing::warn!(%error, "Could not prepare Claude runner for HTTP MCP");
+                Vec::new()
+            }
+        }
+    }
+
+    async fn replace_sdk_runner(&self) -> Result<Vec<String>, ClaudeError> {
+        let status = match &self.inner.runner {
+            RunnerClient::Socket(client) => client.inspect().await?,
+            #[cfg(test)]
+            RunnerClient::Mock(mock) => Some(mock.status().await),
+        };
+        if let Some(status) = status
+            && needs_http_restart(&status.runner_version)?
+        {
+            let live = self.inner.runner.checked_live_sessions().await?;
+            let replacement = self.restart_runtime().await?;
+            if needs_http_restart(&replacement.runner_version)? {
+                return Err(ClaudeError::Runner(
+                    "The installed Claude runner needs updating".into(),
+                ));
+            }
+            return Ok(live);
+        }
+        Ok(Vec::new())
+    }
+}
+
+// Fixed at the release which replaced SDK-hosted tools. Subsequent runner
+// upgrades must leave HTTP sessions running.
+fn needs_http_restart(version: &str) -> Result<bool, ClaudeError> {
+    let version = semver::Version::parse(version)
+        .map_err(|_| ClaudeError::Runner("unknown Claude runner version".into()))?;
+    Ok(version
+        .cmp_precedence(&semver::Version::new(0, 7, 3))
+        .is_lt())
 }
 
 impl RunnerClient {
@@ -181,6 +226,7 @@ mod mock {
 
     #[derive(Default)]
     struct MockRunnerState {
+        previous_version: Option<String>,
         sessions: HashMap<String, MockSession>,
         /// What the next session created will say the moment it is attached.
         greeting: Vec<Value>,
@@ -195,6 +241,8 @@ mod mock {
     }
 
     struct MockSession {
+        mcp_servers: Vec<Value>,
+        mcp_error: Option<String>,
         spawn: SpawnRequest,
         /// What this session answers when it is greeted.
         hello: Value,
@@ -250,6 +298,10 @@ mod mock {
             self.0.status().await
         }
 
+        pub(super) async fn report_previous_version(&self, version: &str) {
+            self.0.state.lock().await.previous_version = Some(version.to_owned());
+        }
+
         pub(super) async fn live_sessions(&self) -> Vec<String> {
             self.0.state.lock().await.sessions.keys().cloned().collect()
         }
@@ -283,9 +335,17 @@ mod mock {
                 Some(held) => held.exited,
                 None => true,
             };
+            let mcp_servers = state
+                .sessions
+                .get(session)
+                .filter(|_| !spawned)
+                .map(|previous| previous.mcp_servers.clone())
+                .unwrap_or_default();
             state.sessions.insert(
                 session.to_string(),
                 MockSession {
+                    mcp_servers,
+                    mcp_error: None,
                     spawn,
                     hello,
                     agent: sender,
@@ -380,6 +440,25 @@ mod mock {
             {
                 let mut body = if frame["request"]["subtype"] == "initialize" {
                     existing.hello.clone()
+                } else if frame["request"]["subtype"] == "mcp_status" {
+                    serde_json::json!({"response":{"mcpServers":existing.mcp_servers}})
+                } else if frame["request"]["subtype"] == "mcp_set_servers" {
+                    if let Some(error) = existing.mcp_error.take() {
+                        serde_json::json!({"response":{"errors":{"caffold":error}}})
+                    } else {
+                        let tools: Vec<_> = argv
+                            .windows(2)
+                            .filter(|p| p[0] == "--allowedTools")
+                            .filter_map(|p| p[1].strip_prefix("mcp__caffold__"))
+                            .map(|name| serde_json::json!({"name":name}))
+                            .collect();
+                        existing.mcp_servers.retain(|s| s["scope"] != "dynamic");
+                        existing.mcp_servers.push(serde_json::json!({
+                            "name":"caffold","scope":"dynamic","status":"connected",
+                            "config":frame["request"]["servers"]["caffold"],"tools":tools
+                        }));
+                        serde_json::json!({"response":{"added":["caffold"],"removed":[],"errors":{}}})
+                    }
                 } else if frame["request"]["subtype"] == "set_cwd" {
                     // The real agent moves only between turns and demands trust
                     // for a directory it has not seen; a stand-in that always
@@ -463,6 +542,7 @@ mod mock {
         /// replacement holds nothing.
         async fn restart(&self) -> protocol::DaemonStatus {
             let mut state = self.state.lock().await;
+            state.previous_version = None;
             for (_, session) in state.sessions.drain() {
                 let _ = session.agent.send(RunnerEvent::Exit(Some(0)));
             }
@@ -472,12 +552,13 @@ mod mock {
 
         /// Answer as the real runner answers, holding whatever the test opened.
         async fn status(&self) -> protocol::DaemonStatus {
+            let state = self.state.lock().await;
             protocol::DaemonStatus {
                 protocol_version: protocol::PROTOCOL_VERSION,
-                runner_version: "stand-in".to_string(),
+                runner_version: state.previous_version.as_deref().unwrap_or("0.7.3").into(),
                 pid: 4242,
                 socket: "stand-in".to_string(),
-                sessions: self.state.lock().await.sessions.len(),
+                sessions: state.sessions.len(),
                 recovery_version: Some(protocol::RECOVERY_VERSION),
                 idle_timeout_secs: Some(600),
                 unsubscribed_for_secs: None,
@@ -615,6 +696,28 @@ mod mock {
             }
         }
 
+        pub(crate) async fn set_mcp_status(&self, id: &str, servers: Vec<Value>) {
+            self.0
+                .state
+                .lock()
+                .await
+                .sessions
+                .get_mut(id)
+                .unwrap()
+                .mcp_servers = servers;
+        }
+
+        pub(crate) async fn fail_next_mcp_connection(&self, id: &str, message: &str) {
+            self.0
+                .state
+                .lock()
+                .await
+                .sessions
+                .get_mut(id)
+                .unwrap()
+                .mcp_error = Some(message.to_string());
+        }
+
         /// Everything the driver wrote to that session.
         pub(crate) async fn heard(&self, session: &str) -> Vec<Value> {
             let state = self.0.state.lock().await;
@@ -648,6 +751,44 @@ mod mock {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn startup_replaces_the_sdk_runner_once_and_leaves_an_unknown_version_alone() {
+        let (client, runner) = ClaudeClient::mock();
+        let options = Default::default();
+        let old = client
+            .start_conversation("/project", None, &options)
+            .await
+            .unwrap();
+        let next = client.mock_successor();
+
+        runner.report_previous_version("unknown").await;
+        assert!(next.upgrade_runner().await.is_empty());
+        assert!(runner.spawned(&old.id).await.is_some());
+
+        runner.report_previous_version("0.7.2").await;
+        assert_eq!(next.upgrade_runner().await, std::slice::from_ref(&old.id));
+        assert!(runner.spawned(&old.id).await.is_none());
+
+        let new = next
+            .start_conversation("/project", None, &options)
+            .await
+            .unwrap();
+        assert!(next.mock_successor().upgrade_runner().await.is_empty());
+        assert!(runner.spawned(&new.id).await.is_some());
+        assert!(runner.prompts(&new.id).await.is_empty());
+    }
+
+    #[test]
+    fn only_runners_before_the_http_cutover_need_replacement() {
+        for version in ["0.6.9", "0.7.2", "0.7.3-rc.1"] {
+            assert!(needs_http_restart(version).unwrap());
+        }
+        for version in ["0.7.3", "0.7.3+build", "0.7.10", "0.8.0"] {
+            assert!(!needs_http_restart(version).unwrap());
+        }
+        assert!(needs_http_restart("unknown").is_err());
+    }
 
     #[test]
     fn a_mock_has_no_socket_problem() {

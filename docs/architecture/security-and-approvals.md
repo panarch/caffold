@@ -98,18 +98,29 @@ the Notes tools. An unknown tool or an unmanaged conversation is refused.
 Restoring an earlier Note body goes through the same version-checked write.
 Deleting a Note permanently removes its stored versions.
 
-Codex, Grok, Antigravity, GitHub Copilot, and Muse Code reach Caffold at
-`/api/codex/mcp`, `/api/grok/mcp`, `/api/antigravity/mcp`,
-`/api/copilot/mcp`, and `/api/muse/mcp`. Codex's request-scoped app-server configuration and the
-other agents' session declarations supply a private binding header. Each
-address issues sessions only for bindings registered with that address.
+Each agent reaches its own HTTP MCP address. Codex uses `/api/codex/mcp`,
+Claude uses `/api/claude/mcp`, Grok uses `/api/grok/mcp`, Antigravity uses
+`/api/antigravity/mcp`, GitHub Copilot uses `/api/copilot/mcp` and Muse Code
+uses `/api/muse/mcp`. Each address issues sessions only for bindings
+registered with that address.
+
+The Claude driver supplies an exact `--allowedTools` entry for each Caffold
+tool available to the Task or Bot when the process starts. Claude keeps its
+user and project MCP configuration. Caffold sends the Task-bound header over
+the private control channel. It writes no MCP configuration file and puts no
+credential in the arguments or environment. Status replies can contain all
+servers' headers and must stay private. A conflicting `caffold` definition or
+another dynamic server that would be displaced blocks setup before submission.
+Claude and Copilot can probe `server/discover` with a registered binding before
+initialization. The method-not-found reply grants no tool access.
 
 A Task tool call requires the binding header and its signed MCP session.
 The session authenticates the provider thread ID and a digest of the header
 with the installation's HMAC key. The shared handler verifies the pair with
 the same key at every address. The signed identity determines the Task, and
-its recorded agent determines which driver carries out the operation. Grok,
-Antigravity, Copilot, and Muse also require the recorded agent to match the address.
+its recorded agent determines which driver carries out the operation. Claude,
+Grok, Antigravity, Copilot and Muse require the recorded agent to match the
+address. The Codex endpoint also refuses calls from Claude Tasks.
 Codex's bootstrap and reinitialization sequence is described in
 [Codex app-server integration](codex-app-server.md#thread-subscription-lifecycle).
 A Grok Task's identifier is known before its session exists, so its binding is
@@ -145,8 +156,7 @@ This capability protects one Caffold integration inside the trusted-host
 deployment boundary; it is not browser authentication or authorization for
 public-internet exposure, nor is it a boundary against code that can already
 read Caffold's private data directory or inspect its process as the same host
-user. Because these routes share the main Caffold server, they can be reachable
-even when that installation is used only with Claude. The signing key is opened
+user. All routes share the main Caffold server. The signing key is opened
 lazily only for a signed-session operation, route reachability does not start
 an agent or select a Task, and an unavailable key or a request without an
 install-issued capability fails closed without preventing a Caffold service
@@ -422,8 +432,8 @@ Current rules:
 - the approval modes offered are named by the Claude driver rather than asked
   for, because the agent publishes no list and what each mode gives up is
   knowledge about the agent;
-- a control request Caffold did not register for — a hook callback, an
-  in-process tool — is answered rather than left to block the turn.
+- Caffold acknowledges unknown control requests such as unregistered hook
+  callbacks so they cannot block the turn.
 
 ## Grok Execution Approvals
 

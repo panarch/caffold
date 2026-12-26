@@ -2,7 +2,7 @@
 //!
 //! One reader per session pumps every frame the agent writes: the
 //! conversation stream opens and closes turns, control requests surface as
-//! approvals or served-tool calls, and the stream ending is the difference
+//! approvals, and the stream ending is the difference
 //! between an agent that exited and a runner that went away mid-sentence.
 
 use crate::agent::BackgroundWork;
@@ -27,6 +27,7 @@ use super::{
     move_unowned_turn, now_ms, parse_timestamp_ms, place_item, protocol, status_of, take_up_turn,
     transcript, turn_status_of,
 };
+use crate::agent::http_mcp::redact_mcp_capabilities;
 use crate::agent::runner::{RunnerEvent, SessionEvents};
 
 impl ClaudeClient {
@@ -39,8 +40,13 @@ impl ClaudeClient {
                 match event {
                     RunnerEvent::Frame(line) => client.handle_line(&session, &line).await,
                     RunnerEvent::Stderr(line) => {
+                        // Diagnostics can quote credentials from an MCP configuration.
                         client.publish(ClaudeRuntimeEvent::Diagnostic {
-                            message: format!("claude {}: {line}", session.id),
+                            message: format!(
+                                "claude {}: {}",
+                                session.id,
+                                redact_mcp_capabilities(&line)
+                            ),
                         });
                     }
                     RunnerEvent::Exit(code) => {
@@ -74,6 +80,8 @@ impl ClaudeClient {
                 }
             }
 
+            session.pending.lock().await.clear();
+            session.mcp.lock().await.take();
             let was_held = {
                 // By identity, not by name: a conversation closed and opened
                 // again in the meantime is a session this reader never read.
@@ -113,7 +121,11 @@ impl ClaudeClient {
             Ok(frame) => frame,
             Err(error) => {
                 self.publish(ClaudeRuntimeEvent::Diagnostic {
-                    message: format!("unreadable Claude frame on {}: {error}", session.id),
+                    message: format!(
+                        "unreadable Claude frame on {} at column {}",
+                        session.id,
+                        error.column()
+                    ),
                 });
                 return;
             }
@@ -130,7 +142,10 @@ impl ClaudeClient {
                 let body = response.response;
                 let request_id = body.request_id.clone();
                 if let Some(waiting) = session.pending.lock().await.remove(&request_id) {
-                    let _ = waiting.send(body.into_result());
+                    let _ = waiting.send(
+                        body.into_result()
+                            .map_err(|message| redact_mcp_capabilities(&message)),
+                    );
                 } else if request_id == protocol::NEW_TASK_HELLO_ID {
                     // Nothing waits on a new Task's hello. Its answer can come
                     // before the Task is registered, which then reads the
@@ -763,6 +778,7 @@ impl ClaudeClient {
         self.take_up_the_turn_the_file_names(session).await;
         let completed = {
             let mut state = session.state.lock().await;
+            state.result_observed = true;
             // The agent answers one thing at a time, so a turn it began on its
             // own and never named ends here too.
             move_unowned_turn(&mut state, UnownedTurnEvent::Ended);
@@ -929,10 +945,6 @@ impl ClaudeClient {
                 return;
             }
             Some("can_use_tool") => {}
-            Some("mcp_message") => {
-                self.handle_mcp_message(session, frame).await;
-                return;
-            }
             _ => {
                 // Hooks are asked for over this channel too. Caffold registers
                 // none, so anything unrecognized is answered empty rather than
@@ -4229,8 +4241,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_request_caffold_did_not_register_for_is_answered_rather_than_left_to_block() {
-        // Hooks and in-process tools ask on the same channel. Caffold registers
-        // neither, and silence would hang the turn forever.
+        // A hook callback still needs a response even though Caffold registers no hooks.
         let (client, runner, _events) = watching().await;
         client
             .start_turn(SESSION, "run it", &[], &options("opus"))
