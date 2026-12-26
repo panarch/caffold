@@ -45,6 +45,7 @@ impl ClaudeConversation {
             .await
             .map_err(|e| match e {
                 ClaudeError::NoSuchApproval(_) => ApprovalResolveError::NotFound,
+                ClaudeError::Busy => ApprovalResolveError::Unconfirmed(e.into()),
                 error => ApprovalResolveError::Agent(error.into()),
             })
     }

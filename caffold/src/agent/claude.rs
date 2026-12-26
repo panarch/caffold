@@ -45,6 +45,7 @@ mod fork;
 mod mcp;
 pub(crate) mod protocol;
 mod reading;
+mod recovery;
 pub(crate) mod runner;
 pub(crate) use mcp::configure_mcp_tools;
 mod session;
@@ -63,9 +64,10 @@ use crate::agent::BackgroundWork;
 use crate::agent::approval::ApprovalSource;
 use crate::agent::role::{BotSessions, ConversationRole};
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Weak};
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{Mutex as AsyncMutex, Notify, RwLock, broadcast, oneshot};
 
@@ -73,6 +75,7 @@ use self::protocol::{
     ContentBlock, ControlRequestFrame, InterruptReceipt, MINIMUM_SUPPORTED_CLAUDE_CLI_VERSION,
     MessageFrame, ResultFrame, StreamFrame, SystemFrame,
 };
+use self::recovery::Input;
 use self::runner::{RunnerClient, SessionFrames};
 use self::session::SessionStart;
 use self::settings::ASK_EACH_TIME_MODE;
@@ -114,6 +117,10 @@ pub(crate) enum ClaudeError {
     /// The runner could not be started, reached, or asked.
     #[error("The Claude runner is unavailable: {0}")]
     Runner(String),
+    #[error("Claude input outcome unknown: {0}. Check the conversation before sending again.")]
+    OutcomeUnknown(String),
+    #[error("The Claude runner input queue is full. The request was not accepted.")]
+    Busy,
     /// The agent said something this release cannot read.
     #[error("Claude protocol error: {0}")]
     Protocol(String),
@@ -151,6 +158,14 @@ pub(crate) struct ClaudeClient {
     pub(crate) bots: BotSessions,
     mcp: Option<Arc<mcp::McpServer>>,
     inner: Arc<ClaudeClientInner>,
+    reading: Reading,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    Replay,
+    Greeting,
+    Live,
 }
 
 struct ClaudeClientInner {
@@ -167,6 +182,7 @@ struct ClaudeClientInner {
     /// The config directory new Tasks run under.
     config_dir: config_dir::ConfigDirSetting,
     sessions: AsyncMutex<HashMap<String, Arc<Session>>>,
+    opening: AsyncMutex<HashMap<String, Weak<AsyncMutex<()>>>>,
     events: broadcast::Sender<ClaudeRuntimeEvent>,
     /// The model list, once asked for. Asking costs a process start; a runtime
     /// restart, which is how another installed binary is taken up, and saving
@@ -241,6 +257,10 @@ struct Session {
     /// through the reader.
     relocation: RwLock<()>,
 
+    // An input that opens or changes a turn cannot slip between applying
+    // its preceding output and checkpointing it. Never wait for a native
+    // answer under this lock. Only the runner's acceptance is synchronous.
+    transition: AsyncMutex<()>,
     frames: AsyncMutex<SessionFrames>,
     state: AsyncMutex<SessionState>,
     /// Recheck a pending prompt or directory move when a local turn settles
@@ -395,7 +415,7 @@ struct SessionState {
 ///
 /// `requires_action` does not say what Claude is waiting for. Caffold names a
 /// wait only when it holds the corresponding control request itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 enum SessionActivity {
     Idle,
     Running,
@@ -414,7 +434,7 @@ impl SessionActivity {
 }
 
 /// A message Caffold added to a running turn.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct Steered {
     /// The uuid it went out under.
     message: String,
@@ -428,7 +448,7 @@ struct Steered {
 /// late steering can name it by message uuid. For a Monitor event, the live
 /// reply's own transcript row names the prompt it answers. The turn moves only
 /// through [`move_unowned_turn`].
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 enum UnownedTurn {
     /// A background task or an added message is pending, and the turn may yet
     /// be found filed under it.
@@ -609,12 +629,14 @@ impl ClaudeClient {
         Self {
             bots: Default::default(),
             mcp: None,
+            reading: Reading::Live,
             inner: Arc::new(ClaudeClientInner {
                 runner,
                 starts,
                 projects,
                 config_dir,
                 sessions: AsyncMutex::new(HashMap::new()),
+                opening: AsyncMutex::new(HashMap::new()),
                 events,
                 models: AsyncMutex::new(None),
                 runtime_change: AsyncMutex::new(()),
@@ -792,12 +814,9 @@ impl ClaudeClient {
         restarted
     }
 
-    /// The conversations that still have a process behind them.
-    ///
-    /// Asked of the runner rather than of any agent, because it is the one
-    /// thing that outlives this process and so the only thing that knows what
-    /// survived it. Nothing is started to answer it: everything it names is
-    /// already running, and a runner that has just started names nothing.
+    /// The runner retains both live conversations and a final output stream
+    /// that still needs draining. Listing these starts no process. Writer
+    /// checks use only the running children below.
     pub(crate) async fn live_conversations(&self) -> Vec<String> {
         self.inner.runner.live_sessions().await
     }
@@ -833,11 +852,18 @@ impl ClaudeClient {
         &self,
         conversation_id: &str,
     ) -> Result<(), ClaudeError> {
-        let let_go = self.inner.sessions.lock().await.remove(conversation_id);
-        if let Some(session) = let_go {
+        let _opening = self.opening(conversation_id).await?;
+        let held = self.session(conversation_id).await;
+        if let Some(session) = &held {
             session.closing.store(true, Ordering::Relaxed);
         }
-        self.inner.runner.close(conversation_id).await
+        let result = self.inner.runner.close(conversation_id).await;
+        if result.is_ok() {
+            self.inner.sessions.lock().await.remove(conversation_id);
+        } else if let Some(session) = held {
+            session.closing.store(false, Ordering::Relaxed);
+        }
+        result
     }
 
     /// A conversation as it stands, if anyone is watching it.
@@ -1076,7 +1102,9 @@ impl ClaudeClient {
     }
 
     fn publish(&self, event: ClaudeRuntimeEvent) {
-        let _ = self.inner.events.send(event);
+        if self.reading != Reading::Replay {
+            let _ = self.inner.events.send(event);
+        }
     }
 
     fn report(&self, conversation_id: &str, kind: SessionEventKind) {
@@ -1184,8 +1212,9 @@ impl ClaudeClient {
         // the prompt being on its way and the turn existing to receive what
         // follows — and a prompt the runner refuses leaves nothing behind.
         // The hold spans the runner answering, one local round trip; a runner
-        // that does not answer is one every path is stuck on.
+        // that does not answer invalidates its connection on timeout.
         let turn = {
+            let _transition = session.transition.lock().await;
             let mut state = session.state.lock().await;
             // A turn already running would be lost: its items would go on
             // arriving under an identifier nothing reads any more, and it would
@@ -1199,7 +1228,13 @@ impl ClaudeClient {
                     "Claude conversation {conversation_id} has ended"
                 )));
             }
-            session.send(frame).await?;
+            session
+                .send(Input::Prompt {
+                    id: &name,
+                    frame,
+                    state: &state,
+                })
+                .await?;
             // An idle the agent last reported was said before this prompt and
             // says nothing about it; until the agent speaks of this turn, the
             // turn being open is what the conversation is doing. A report of
@@ -1276,13 +1311,20 @@ impl ClaudeClient {
         let session = self.require_session(conversation_id).await?;
         let (name, frame) = protocol::user_message(prompt, images);
         let (item, said_at_ms) = {
+            let _transition = session.transition.lock().await;
             let mut state = session.state.lock().await;
             if state.active_turn.as_deref() != Some(turn_id) {
                 return Err(ClaudeError::TurnGone(format!(
                     "turn {turn_id} is not running on conversation {conversation_id}"
                 )));
             }
-            session.send(frame).await?;
+            session
+                .send(Input::Prompt {
+                    id: &name,
+                    frame,
+                    state: &state,
+                })
+                .await?;
             let said_at_ms = now_ms();
             let item = translate::steer_item(
                 &name,
@@ -1552,9 +1594,10 @@ impl ClaudeClient {
         source: ApprovalSource,
     ) -> Result<(), ClaudeError> {
         let session = self.require_session(conversation_id).await?;
-        // Marked declined before the answer goes out: the agent's report of
-        // the refused call races this future once the answer is on the wire.
-        let answer = {
+        // Keep the request answerable on definite refusal. The state lock
+        // also keeps a racing tool result behind the accepted decision.
+        {
+            let _transition = session.transition.lock().await;
             let mut state = session.state.lock().await;
             let pending = state
                 .pending_approvals
@@ -1564,23 +1607,22 @@ impl ClaudeClient {
             if source == ApprovalSource::CallPolicy {
                 answer["message"] = json!("Caffold denied extra permission during a voice call.");
             }
-            let pending = state
-                .pending_approvals
-                .remove(approval_id)
-                .expect("checked pending approval");
-            if matches!(
-                decision,
-                ApprovalDecision::Deny | ApprovalDecision::DenyAndStop
-            ) && let Some(item_id) = pending.item_id
-            {
+            let declined = match decision {
+                ApprovalDecision::Deny | ApprovalDecision::DenyAndStop => pending.item_id.clone(),
+                _ => None,
+            };
+            session
+                .send(Input::Answer {
+                    id: approval_id,
+                    body: answer,
+                    declined: declined.as_deref(),
+                })
+                .await?;
+            state.pending_approvals.remove(approval_id);
+            if let Some(item_id) = declined {
                 state.declined.insert(item_id);
             }
-            answer
-        };
-
-        session
-            .send(protocol::control_response(approval_id, answer))
-            .await?;
+        }
         self.report_status(&session).await;
         if matches!(decision, ApprovalDecision::DenyAndStop) {
             // A plain stop, which leaves what the agent queued to follow the
@@ -1593,8 +1635,11 @@ impl ClaudeClient {
 }
 
 impl Session {
-    async fn send(&self, frame: Value) -> Result<(), ClaudeError> {
-        self.frames.lock().await.send(frame).await
+    async fn send(&self, input: Input<'_>) -> Result<(), ClaudeError> {
+        if self.closing.load(Ordering::Relaxed) {
+            return Err(ClaudeError::NotWatching(self.id.clone()));
+        }
+        self.frames.lock().await.send(input).await
     }
 
     /// Ask the agent something over the control protocol, and wait.
@@ -1607,10 +1652,7 @@ impl Session {
             pending.retain(|_, waiter| !waiter.is_closed());
             pending.insert(request_id.clone(), sender);
         }
-        if let Err(error) = self
-            .send(protocol::control_request(&request_id, body))
-            .await
-        {
+        if let Err(error) = self.send(Input::Request(&request_id, body)).await {
             self.pending.lock().await.remove(&request_id);
             return Err(error);
         }
@@ -1762,7 +1804,9 @@ impl From<ClaudeError> for AgentError {
             ClaudeError::TurnRunning(_) => AgentError::TurnRunning(error.to_string()),
             ClaudeError::TurnGone(_) => AgentError::TurnGone(error.to_string()),
             ClaudeError::RuntimeBusy => AgentError::Held(error.to_string()),
-            ClaudeError::Protocol(_)
+            ClaudeError::OutcomeUnknown(_)
+            | ClaudeError::Busy
+            | ClaudeError::Protocol(_)
             | ClaudeError::Agent(_)
             | ClaudeError::History(_)
             | ClaudeError::NoSuchApproval(_)
@@ -1809,6 +1853,7 @@ fn open_turn(state: &mut SessionState, turn_id: &str, said: Vec<MessageContent>)
 fn take_up_turn(state: &mut SessionState, mut turn: Turn) {
     turn.status = TurnStatus::InProgress;
     turn.completed_at_ms = None;
+    state.result_observed = false;
     state.active_turn = Some(turn.id.clone());
     state.moved_at_ms = now_ms();
     state.turns.push(turn);
@@ -1886,6 +1931,11 @@ fn move_unowned_turn(state: &mut SessionState, event: UnownedTurnEvent<'_>) -> b
 
 /// The turn in the way of a new one, as the refusal that says so.
 fn turn_in_the_way(state: &SessionState, conversation_id: &str) -> Option<ClaudeError> {
+    if state.quiet_turn.is_some() {
+        return Some(ClaudeError::Agent(
+            "Claude is finishing a settings change".into(),
+        ));
+    }
     if let Some(running) = state.active_turn.as_deref() {
         return Some(ClaudeError::TurnRunning(format!(
             "turn {running} is still running on conversation {conversation_id}"
@@ -1953,6 +2003,7 @@ struct EndedTurn {
     retold: bool,
 }
 
+#[derive(Clone, Serialize, Deserialize)]
 struct ReplyText {
     turn_id: String,
     message_id: String,

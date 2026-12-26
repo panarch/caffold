@@ -22,6 +22,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::protocol::{ContentBlock, ImageSource, Message, MessageContent, image_source};
@@ -34,7 +35,7 @@ use crate::agent::{
 ///
 /// The result names only the call it answers, so what the call *was* has to be
 /// remembered to draw the finished item as the same item that started.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct StartedToolCall {
     name: String,
     input: Value,
@@ -45,7 +46,7 @@ struct StartedToolCall {
 /// Both readers keep one of these for as long as they are reading: a live
 /// session for as long as it runs, a transcript read for the length of the
 /// file.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub(crate) struct ToolCalls(HashMap<String, StartedToolCall>);
 
 /// Where each message's blocks are numbered from, as a reader goes along.
@@ -55,7 +56,7 @@ pub(crate) struct ToolCalls(HashMap<String, StartedToolCall>);
 /// blocks of each message's frames as they come, so a finished block gets the
 /// number its pieces had. Like [`ToolCalls`], a live session keeps one while it
 /// runs and a transcript read for the length of the file.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub(crate) struct BlockNumbers(HashMap<String, usize>);
 
 impl BlockNumbers {

@@ -1,27 +1,26 @@
 //! Command line for the Caffold runner.
 //!
-//! The runner's first client is this command line rather than the Caffold
-//! backend. Everything the backend will eventually do — start the runner, ask
-//! for a session, attach, exchange frames — is reachable from a shell, so the
-//! whole surface can be exercised, and a later failure can be reproduced,
-//! without a backend in the picture.
+//! The shell interface uses one subscription per attach command. It prints
+//! journal entries before acknowledging them and reads input only once live.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand};
 use serde_json::value::RawValue;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::AsyncWriteExt;
+use tokio::sync::mpsc;
 
-use caffold_runner::client::{self, Client};
+use caffold_runner::client::Client;
 use caffold_runner::{SOCKET_NAME, daemon, protocol};
-use protocol::{Request, SpawnRequest};
+use protocol::{Checkpoint, EventKind, ReplyBody, Request, SessionState, SpawnRequest, WireEvent};
 
 #[derive(Debug, Parser)]
 #[command(
     name = "caffold-runner",
-    about = "Supervises agent sessions for Caffold and relays their frames"
+    about = "Supervises agent sessions for Caffold and recovers unacknowledged output"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -122,9 +121,8 @@ struct AttachArgs {
     #[command(flatten)]
     data: DataDirArgs,
     /// A command to start the session with, after `--`. Given one, the session
-    /// is created and attached in a single request, so an agent that speaks as
-    /// soon as it starts is not talking to nobody. Without one, the session
-    /// must already exist.
+    /// is created and attached in a single request. Without one, the
+    /// session must already exist.
     #[arg(last = true)]
     argv: Vec<String>,
 }
@@ -134,8 +132,7 @@ async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     match cli.command {
         Command::Daemon(DaemonCommand::Run(args)) => {
-            let timeout =
-                (args.idle_timeout > 0).then(|| std::time::Duration::from_secs(args.idle_timeout));
+            let timeout = (args.idle_timeout > 0).then(|| Duration::from_secs(args.idle_timeout));
             run_foreground(socket_path(&args.data)?, timeout).await
         }
         Command::Daemon(DaemonCommand::Start(args)) => start(socket_path(&args)?).await,
@@ -171,10 +168,7 @@ fn default_data_dir() -> anyhow::Result<PathBuf> {
     Ok(home.join(".caffold"))
 }
 
-async fn run_foreground(
-    socket: PathBuf,
-    idle_timeout: Option<std::time::Duration>,
-) -> anyhow::Result<()> {
+async fn run_foreground(socket: PathBuf, idle_timeout: Option<Duration>) -> anyhow::Result<()> {
     let listener = daemon::bind(&socket).await?;
     let runner = daemon::Runner::new(socket, idle_timeout);
     runner.serve(listener).await
@@ -214,14 +208,14 @@ async fn start(socket: PathBuf) -> anyhow::Result<()> {
             println!("started {}", socket.display());
             return Ok(());
         }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
     anyhow::bail!("the runner did not start listening on {}", socket.display())
 }
 
 async fn stop(socket: PathBuf) -> anyhow::Result<()> {
     let mut client = Client::connect(&socket).await?;
-    client.request(Request::DaemonStop).await?;
+    commit(&mut client, Request::DaemonStop).await?;
     println!("stopped");
     Ok(())
 }
@@ -242,18 +236,13 @@ async fn create(args: CreateArgs) -> anyhow::Result<()> {
         env.insert(key.to_string(), value.to_string());
     }
 
-    let mut client = Client::connect(&socket).await?;
-    let reply = client
-        .request(Request::SessionCreate {
-            session: args.session,
-            spawn: SpawnRequest {
-                argv: args.argv,
-                cwd: args.cwd.display().to_string(),
-                env,
-            },
-            attach: false,
-        })
-        .await?;
+    let mut client = session_client(&socket).await?;
+    let spawn = SpawnRequest {
+        argv: args.argv,
+        cwd: args.cwd.display().to_string(),
+        env,
+    };
+    let reply = client.request(creation(args.session, spawn, false)).await?;
     print_json(&reply)
 }
 
@@ -266,50 +255,209 @@ async fn list(socket: PathBuf) -> anyhow::Result<()> {
 async fn close(args: SessionArgs) -> anyhow::Result<()> {
     let socket = socket_path(&args.data)?;
     let mut client = Client::connect(&socket).await?;
-    client
-        .request(Request::SessionClose {
+    commit(
+        &mut client,
+        Request::SessionClose {
+            incarnation: None,
             session: args.session,
-        })
-        .await?;
+        },
+    )
+    .await?;
     println!("closed");
     Ok(())
 }
 
-/// Attach is the shape the backend will use: one connection carrying frames out
-/// and frames in at the same time.
+// Only this CLI owns the meaning of this checkpoint. A shared socket may
+// also contain sessions whose output belongs to an application driver.
+const CLI_STATE: &str = "caffold-runner-cli/1";
+const CLI_EXITED: &str = "caffold-runner-cli/1/exited";
+
+enum Attachment {
+    Replaying(u64),
+    Interactive(mpsc::Receiver<Box<RawValue>>),
+    Draining,
+}
+
 async fn attach(args: AttachArgs) -> anyhow::Result<()> {
     let socket = socket_path(&args.data)?;
-    let client = Client::connect(&socket).await?;
-    // The handshake is awaited before streaming begins, so a refused attach
-    // fails the command instead of leaving it waiting on a session it never
-    // got.
-    let (_info, streaming) = if args.argv.is_empty() {
-        client.attach(&args.session).await?
+    let mut client = session_client(&socket).await?;
+    let session = args.session;
+    let request = if args.argv.is_empty() {
+        let ReplyBody::Sessions { sessions } = client.request(Request::SessionList).await? else {
+            anyhow::bail!("unexpected session list");
+        };
+        let Some(incarnation) = sessions
+            .into_iter()
+            .find(|s| s.session == session)
+            .and_then(|s| s.incarnation)
+        else {
+            anyhow::bail!("unknown_session: no session with that identifier");
+        };
+        Request::SessionAttachRecovery {
+            session: session.clone(),
+            incarnation,
+        }
     } else {
         let cwd = match args.cwd {
             Some(cwd) => cwd,
             None => std::env::current_dir()?,
         };
-        client
-            .create_attached(
-                &args.session,
-                SpawnRequest {
-                    argv: args.argv,
-                    cwd: cwd.display().to_string(),
-                    env: BTreeMap::new(),
+        creation(
+            session.clone(),
+            SpawnRequest {
+                argv: args.argv,
+                cwd: cwd.display().to_string(),
+                env: BTreeMap::new(),
+            },
+            true,
+        )
+    };
+    let ReplyBody::Recovery { recovery } = client.request(request).await? else {
+        anyhow::bail!("unexpected subscription response");
+    };
+    if recovery.session.session != session
+        || recovery.incarnation.is_empty()
+        || recovery.lease.is_empty()
+        || recovery.session.incarnation.as_ref() != Some(&recovery.incarnation)
+        || !matches!(recovery.checkpoint.as_str(), CLI_STATE | CLI_EXITED)
+        || recovery.acknowledged > recovery.fence
+    {
+        anyhow::bail!("this session does not have a valid CLI checkpoint");
+    }
+
+    let mut checkpoint = Checkpoint {
+        incarnation: recovery.incarnation,
+        lease: recovery.lease,
+        through: recovery.acknowledged,
+        state: recovery.checkpoint,
+    };
+    let mut phase = Attachment::Replaying(recovery.fence);
+    let mut stdout = tokio::io::stdout();
+    loop {
+        let line = match &mut phase {
+            Attachment::Interactive(input) => tokio::select! {
+                result = client.next_event() => result?,
+                frame = input.recv() => {
+                    if let Some(frame) = frame {
+                        commit(&mut client, Request::SessionSendRecovery {
+                            session: session.clone(), checkpoint: checkpoint.clone(), frame,
+                        }).await?;
+                    } else {
+                        phase = Attachment::Draining;
+                    }
+                    continue;
+                }
+            },
+            Attachment::Replaying(_) | Attachment::Draining => client.next_event().await?,
+        };
+
+        let event: WireEvent = serde_json::from_str(&line)?;
+        if (event.t == EventKind::Frame && event.frame.is_none())
+            || (matches!(event.t, EventKind::TransportError | EventKind::Stderr)
+                && event.line.is_none())
+        {
+            anyhow::bail!("incomplete runner output");
+        }
+        if event.s != session {
+            anyhow::bail!("unexpected session in output");
+        }
+        if event.t != EventKind::Stderr
+            && event.incarnation.as_ref() != Some(&checkpoint.incarnation)
+        {
+            anyhow::bail!("unexpected child in output");
+        }
+
+        if event.t == EventKind::ReplayFence {
+            if !matches!(phase, Attachment::Replaying(end) if event.seq == Some(end) && checkpoint.through == end)
+            {
+                anyhow::bail!("invalid replay fence");
+            }
+            commit(
+                &mut client,
+                Request::SessionReplayLive {
+                    session: session.clone(),
+                    checkpoint: checkpoint.clone(),
                 },
             )
-            .await?
-    };
-    let client::Streaming {
-        held,
-        mut reader,
-        mut frames,
-    } = streaming;
+            .await?;
+            phase = if checkpoint.state == CLI_STATE
+                && recovery.session.state == SessionState::Running
+            {
+                Attachment::Interactive(read_input())
+            } else {
+                Attachment::Draining
+            };
+        } else {
+            if event.t != EventKind::Stderr
+                && (checkpoint.state == CLI_EXITED
+                    || event.seq != checkpoint.through.checked_add(1)
+                    || matches!(phase, Attachment::Replaying(end) if event.seq > Some(end)))
+            {
+                anyhow::bail!("non-contiguous session output");
+            }
+            stdout.write_all(line.as_bytes()).await?;
+            stdout.write_all(b"\n").await?;
+            stdout.flush().await?;
+            if event.t == EventKind::Stderr {
+                continue;
+            }
+            checkpoint.through += 1;
+            if event.t == EventKind::Exit {
+                checkpoint.state = CLI_EXITED.to_owned();
+            }
+            commit(
+                &mut client,
+                Request::SessionCheckpoint {
+                    session: session.clone(),
+                    checkpoint: checkpoint.clone(),
+                },
+            )
+            .await?;
+            if event.t == EventKind::TransportError {
+                anyhow::bail!("child transport failed");
+            }
+        }
+        if checkpoint.state == CLI_EXITED && !matches!(phase, Attachment::Replaying(_)) {
+            return Ok(());
+        }
+    }
+}
 
-    let forward = tokio::spawn(async move {
-        let mut stdin = BufReader::new(tokio::io::stdin()).lines();
-        while let Ok(Some(line)) = stdin.next_line().await {
+async fn session_client(socket: &Path) -> anyhow::Result<Client> {
+    let mut client = Client::connect(socket).await?;
+    let ReplyBody::Daemon(status) = client.request(Request::DaemonStatus).await? else {
+        anyhow::bail!("unexpected daemon status");
+    };
+    if status.protocol_version != protocol::PROTOCOL_VERSION
+        || status.recovery_version != Some(protocol::RECOVERY_VERSION)
+    {
+        anyhow::bail!("incompatible runner protocol; update and restart the selected daemon");
+    }
+    Ok(client)
+}
+
+fn creation(session: String, spawn: SpawnRequest, attach: bool) -> Request {
+    Request::SessionCreateRecoverable {
+        session,
+        spawn,
+        attach,
+        limits: Default::default(),
+        initial_state: CLI_STATE.to_string(),
+    }
+}
+
+async fn commit(client: &mut Client, request: Request) -> anyhow::Result<()> {
+    match client.request(request).await? {
+        ReplyBody::Empty(_) => Ok(()),
+        _ => anyhow::bail!("unexpected write response, outcome unknown"),
+    }
+}
+
+// A terminal read can outlive the child. It must not block runtime shutdown.
+fn read_input() -> mpsc::Receiver<Box<RawValue>> {
+    let (tx, rx) = mpsc::channel(1);
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lines().map_while(Result::ok) {
             if line.trim().is_empty() {
                 continue;
             }
@@ -317,31 +465,12 @@ async fn attach(args: AttachArgs) -> anyhow::Result<()> {
                 eprintln!("skipping a line that is not JSON");
                 continue;
             };
-            if frames.send(frame).await.is_err() {
-                return;
+            if tx.blocking_send(frame).is_err() {
+                break;
             }
         }
     });
-
-    let mut stdout = tokio::io::stdout();
-    // What arrived before streaming began comes first, or the front of the
-    // conversation would be missing from the bridge.
-    for line in held {
-        stdout.write_all(line.as_bytes()).await?;
-        stdout.write_all(b"\n").await?;
-        stdout.flush().await?;
-    }
-    let mut line = String::new();
-    loop {
-        line.clear();
-        if reader.read_line(&mut line).await? == 0 {
-            break;
-        }
-        stdout.write_all(line.as_bytes()).await?;
-        stdout.flush().await?;
-    }
-    forward.abort();
-    Ok(())
+    rx
 }
 
 fn print_json<T: serde::Serialize>(value: &T) -> anyhow::Result<()> {

@@ -7,13 +7,16 @@ use std::path::Path;
 
 use caffold_runner::protocol::{SessionInfo, SpawnRequest};
 use caffold_runner::{SOCKET_NAME, protocol};
-use serde_json::Value;
-use serde_json::value::RawValue;
 
+use super::recovery::{Delivery, Input};
 use super::{ClaudeClient, ClaudeError, config_dir};
+#[cfg(test)]
+use crate::agent::runner::RecoveryOutput;
 use crate::agent::runner::{
-    RunnerClient as TransportClient, RunnerError, SessionEvents, SessionFrames as TransportFrames,
+    RecoveryEvent, RecoveryEvents, RunnerClient as TransportClient, RunnerError,
 };
+#[cfg(test)]
+use tokio::sync::mpsc::UnboundedReceiver;
 
 #[derive(Clone)]
 pub(crate) enum RunnerClient {
@@ -22,43 +25,63 @@ pub(crate) enum RunnerClient {
     Mock(MockRunnerHandle),
 }
 
-pub(crate) struct RunnerSession {
-    pub(crate) info: SessionInfo,
-    pub(crate) frames: SessionFrames,
-    pub(crate) events: SessionEvents,
+pub(super) struct RunnerSession {
+    pub(super) info: SessionInfo,
+    pub(super) frames: SessionFrames,
+    pub(super) events: SessionEvents,
 }
 
-pub(crate) enum SessionFrames {
-    Socket(TransportFrames),
+pub(super) enum SessionFrames {
+    Socket(Box<Delivery>),
     #[cfg(test)]
     Mock(mock::Frames),
+}
+
+pub(super) enum SessionEvents {
+    Socket(RecoveryEvents),
+    #[cfg(test)]
+    Mock(UnboundedReceiver<RecoveryOutput>),
+}
+
+impl SessionEvents {
+    pub(super) async fn next(&mut self) -> Option<RecoveryEvent> {
+        match self {
+            Self::Socket(events) => events.next().await,
+            #[cfg(test)]
+            Self::Mock(events) => events.recv().await.map(|body| RecoveryEvent::Output {
+                incarnation: "mock".into(),
+                seq: 0,
+                body,
+            }),
+        }
+    }
 }
 
 impl ClaudeClient {
     /// Called before subscriptions and scheduled prompts. A failed inspection
     /// must neither kill a runner nor fail the Task store's startup.
     pub(crate) async fn upgrade_runner(&self) -> Vec<String> {
-        match self.replace_sdk_runner().await {
+        match self.replace_old_runner().await {
             Ok(previous) => previous,
             Err(error) => {
-                tracing::warn!(%error, "Could not prepare Claude runner for HTTP MCP");
+                tracing::warn!(%error, "Could not prepare Claude runner for output recovery");
                 Vec::new()
             }
         }
     }
 
-    async fn replace_sdk_runner(&self) -> Result<Vec<String>, ClaudeError> {
+    async fn replace_old_runner(&self) -> Result<Vec<String>, ClaudeError> {
         let status = match &self.inner.runner {
             RunnerClient::Socket(client) => client.inspect().await?,
             #[cfg(test)]
             RunnerClient::Mock(mock) => Some(mock.status().await),
         };
         if let Some(status) = status
-            && needs_http_restart(&status.runner_version)?
+            && needs_recovery_restart(&status.runner_version)?
         {
             let live = self.inner.runner.checked_live_sessions().await?;
             let replacement = self.restart_runtime().await?;
-            if needs_http_restart(&replacement.runner_version)? {
+            if needs_recovery_restart(&replacement.runner_version)? {
                 return Err(ClaudeError::Runner(
                     "The installed Claude runner needs updating".into(),
                 ));
@@ -69,13 +92,12 @@ impl ClaudeClient {
     }
 }
 
-// Fixed at the release which replaced SDK-hosted tools. Subsequent runner
-// upgrades must leave HTTP sessions running.
-fn needs_http_restart(version: &str) -> Result<bool, ClaudeError> {
+// The first Claude runner with journaled output. Keep this cutoff fixed.
+fn needs_recovery_restart(version: &str) -> Result<bool, ClaudeError> {
     let version = semver::Version::parse(version)
         .map_err(|_| ClaudeError::Runner("unknown Claude runner version".into()))?;
     Ok(version
-        .cmp_precedence(&semver::Version::new(0, 7, 3))
+        .cmp_precedence(&semver::Version::new(0, 8, 0))
         .is_lt())
 }
 
@@ -89,18 +111,23 @@ impl RunnerClient {
         )
     }
 
-    pub(crate) async fn open(
+    pub(super) async fn open(
         &self,
         session: &str,
         spawn: SpawnRequest,
     ) -> Result<RunnerSession, ClaudeError> {
         match self {
             Self::Socket(client) => {
-                let opened = client.open(session, spawn).await?;
+                let opened = client.open_current(session, spawn).await?;
+                let info = opened.snapshot.session.clone();
+                let delivery =
+                    Delivery::new(opened.snapshot, opened.frames.clone()).inspect_err(|_| {
+                        opened.frames.abandon();
+                    })?;
                 Ok(RunnerSession {
-                    info: opened.info,
-                    frames: SessionFrames::Socket(opened.frames),
-                    events: opened.events,
+                    info,
+                    frames: SessionFrames::Socket(Box::new(delivery)),
+                    events: SessionEvents::Socket(opened.events),
                 })
             }
             #[cfg(test)]
@@ -126,7 +153,7 @@ impl RunnerClient {
 
     pub(crate) async fn live_sessions(&self) -> Vec<String> {
         match self {
-            Self::Socket(client) => client.live_sessions().await,
+            Self::Socket(client) => client.retained_sessions().await,
             #[cfg(test)]
             Self::Mock(mock) => mock.live_sessions().await,
         }
@@ -148,9 +175,27 @@ impl RunnerClient {
         }
     }
 
+    pub(super) async fn retire(
+        &self,
+        session: &str,
+        incarnation: String,
+    ) -> Result<(), ClaudeError> {
+        match self {
+            Self::Socket(client) => client
+                .close_if_present(session, Some(incarnation))
+                .await
+                .map_err(Into::into),
+            #[cfg(test)]
+            Self::Mock(_) => Ok(()),
+        }
+    }
+
     pub(crate) async fn close(&self, session: &str) -> Result<(), ClaudeError> {
         match self {
-            Self::Socket(client) => client.close(session).await.map_err(Into::into),
+            Self::Socket(client) => client
+                .close_if_present(session, None)
+                .await
+                .map_err(Into::into),
             #[cfg(test)]
             Self::Mock(mock) => {
                 mock.close(session).await;
@@ -172,24 +217,33 @@ impl RunnerClient {
 }
 
 impl SessionFrames {
-    pub(crate) async fn send(&mut self, frame: Value) -> Result<(), ClaudeError> {
+    pub(super) async fn send(&mut self, input: Input<'_>) -> Result<(), ClaudeError> {
         match self {
-            Self::Socket(frames) => {
-                let encoded = serde_json::to_string(&frame)
-                    .map_err(|error| ClaudeError::Protocol(error.to_string()))?;
-                let raw = RawValue::from_string(encoded)
-                    .map_err(|error| ClaudeError::Protocol(error.to_string()))?;
-                frames.send(raw).await.map_err(Into::into)
-            }
+            Self::Socket(delivery) => delivery.send(input).await,
             #[cfg(test)]
-            Self::Mock(frames) => frames.send(frame).await,
+            Self::Mock(frames) => frames.send(input.into_frame()).await,
+        }
+    }
+
+    pub(super) fn delivery(&mut self) -> Option<&mut Delivery> {
+        match self {
+            Self::Socket(delivery) => Some(delivery),
+            #[cfg(test)]
+            Self::Mock(_) => None,
         }
     }
 }
 
 impl From<RunnerError> for ClaudeError {
     fn from(error: RunnerError) -> Self {
-        Self::Runner(error.to_string())
+        match error {
+            RunnerError::OutcomeUnknown(message) => Self::OutcomeUnknown(message),
+            RunnerError::Rejected {
+                code: protocol::ErrorCode::Backpressure,
+                ..
+            } => Self::Busy,
+            _ => Self::Runner(error.to_string()),
+        }
     }
 }
 
@@ -198,8 +252,9 @@ pub(crate) use mock::MockRunnerHandle;
 
 #[cfg(test)]
 mod mock {
+    use super::SessionEvents;
     use super::{ClaudeError, RunnerSession, SessionFrames};
-    use crate::agent::runner::{RunnerEvent, SessionEvents};
+    use crate::agent::runner::RecoveryOutput;
     use caffold_runner::{
         protocol,
         protocol::{SessionInfo, SpawnRequest},
@@ -246,16 +301,16 @@ mod mock {
         spawn: SpawnRequest,
         /// What this session answers when it is greeted.
         hello: Value,
-        agent: mpsc::UnboundedSender<RunnerEvent>,
+        agent: mpsc::UnboundedSender<RecoveryOutput>,
         heard: Vec<Value>,
-        /// Whether the agent behind it has exited. The daemon keeps an exited
-        /// session listed, and asking for it again spawns a replacement.
+        /// Keep the mock's frames available to assertions after the reader
+        /// observes exit. The socket tests cover draining and retiring a child.
         exited: bool,
         /// Hand every prompt back marked as a replay, the way a session an
         /// earlier Caffold started with `--replay-user-messages` still does.
         hands_prompts_back: bool,
         /// Refuse the next frame before it reaches the agent, the way the daemon
-        /// refuses a `SessionSend` it cannot accept.
+        /// refuses a `SessionSendRecovery` it cannot accept.
         reject_next_send: Option<String>,
         distrusts_moves: bool,
         refuses_moves: u32,
@@ -324,13 +379,12 @@ mod mock {
             let mut state = runner.state.lock().await;
             let (sender, receiver) = mpsc::unbounded_channel();
             for frame in state.greeting.drain(..).collect::<Vec<_>>() {
-                let _ = sender.send(RunnerEvent::Frame(frame.to_string()));
+                let _ = sender.send(RecoveryOutput::Frame(frame.to_string()));
             }
 
             let hello = std::mem::replace(&mut state.hello, default_hello());
-            // The way the daemon answers it: only the open that brought the
-            // session into being says it started something, and an exited one is
-            // replaced, which is a beginning again.
+            // An exited mock represents an already retired child. Opening
+            // that name again counts toward the driver's start spacing.
             let spawned = match state.sessions.get(session) {
                 Some(held) => held.exited,
                 None => true,
@@ -376,7 +430,7 @@ mod mock {
                     session: session.to_string(),
                     runner: runner.clone(),
                 }),
-                events: SessionEvents::from_channel(receiver),
+                events: SessionEvents::Mock(receiver),
             })
         }
 
@@ -426,7 +480,9 @@ mod mock {
                     "error": "Cannot set permission mode to bypassPermissions because the session was not launched with --dangerously-skip-permissions",
                     "error_code": "bypass_not_launched",
                 } });
-                let _ = existing.agent.send(RunnerEvent::Frame(refusal.to_string()));
+                let _ = existing
+                    .agent
+                    .send(RecoveryOutput::Frame(refusal.to_string()));
                 existing.heard.push(frame);
                 return Ok(());
             }
@@ -512,7 +568,9 @@ mod mock {
                 if moved && std::mem::take(&mut existing.holds_next_move) {
                     existing.held_move_answer = Some(answer);
                 } else {
-                    let _ = existing.agent.send(RunnerEvent::Frame(answer.to_string()));
+                    let _ = existing
+                        .agent
+                        .send(RecoveryOutput::Frame(answer.to_string()));
                 }
             }
 
@@ -522,7 +580,9 @@ mod mock {
             if frame["type"] == "user" && existing.hands_prompts_back {
                 let mut replay = frame.clone();
                 replay["isReplay"] = serde_json::json!(true);
-                let _ = existing.agent.send(RunnerEvent::Frame(replay.to_string()));
+                let _ = existing
+                    .agent
+                    .send(RecoveryOutput::Frame(replay.to_string()));
             }
 
             existing.heard.push(frame);
@@ -534,7 +594,7 @@ mod mock {
         async fn close(&self, session: &str) {
             let mut state = self.state.lock().await;
             if let Some(held) = state.sessions.remove(session) {
-                let _ = held.agent.send(RunnerEvent::Exit(None));
+                let _ = held.agent.send(RecoveryOutput::Exit(None));
             }
         }
 
@@ -544,7 +604,7 @@ mod mock {
             let mut state = self.state.lock().await;
             state.previous_version = None;
             for (_, session) in state.sessions.drain() {
-                let _ = session.agent.send(RunnerEvent::Exit(Some(0)));
+                let _ = session.agent.send(RecoveryOutput::Exit(Some(0)));
             }
             drop(state);
             self.status().await
@@ -555,7 +615,7 @@ mod mock {
             let state = self.state.lock().await;
             protocol::DaemonStatus {
                 protocol_version: protocol::PROTOCOL_VERSION,
-                runner_version: state.previous_version.as_deref().unwrap_or("0.7.3").into(),
+                runner_version: state.previous_version.as_deref().unwrap_or("0.8.0").into(),
                 pid: 4242,
                 socket: "stand-in".to_string(),
                 sessions: state.sessions.len(),
@@ -589,7 +649,7 @@ mod mock {
         pub(crate) async fn say(&self, session: &str, frame: Value) {
             let state = self.0.state.lock().await;
             if let Some(held) = state.sessions.get(session) {
-                let _ = held.agent.send(RunnerEvent::Frame(frame.to_string()));
+                let _ = held.agent.send(RecoveryOutput::Frame(frame.to_string()));
             }
         }
 
@@ -647,7 +707,7 @@ mod mock {
             if let Some(held) = state.sessions.get_mut(session)
                 && let Some(answer) = held.held_move_answer.take()
             {
-                let _ = held.agent.send(RunnerEvent::Frame(answer.to_string()));
+                let _ = held.agent.send(RecoveryOutput::Frame(answer.to_string()));
             }
         }
 
@@ -675,7 +735,7 @@ mod mock {
                     "request_id": request_id,
                     "response": receipt,
                 } });
-                let _ = held.agent.send(RunnerEvent::Frame(answer.to_string()));
+                let _ = held.agent.send(RecoveryOutput::Frame(answer.to_string()));
             }
         }
 
@@ -692,7 +752,7 @@ mod mock {
             let mut state = self.0.state.lock().await;
             if let Some(held) = state.sessions.get_mut(session) {
                 held.exited = true;
-                let _ = held.agent.send(RunnerEvent::Exit(code));
+                let _ = held.agent.send(RecoveryOutput::Exit(code));
             }
         }
 
@@ -753,41 +813,50 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn startup_replaces_the_sdk_runner_once_and_leaves_an_unknown_version_alone() {
-        let (client, runner) = ClaudeClient::mock();
-        let options = Default::default();
-        let old = client
-            .start_conversation("/project", None, &options)
-            .await
-            .unwrap();
-        let next = client.mock_successor();
+    async fn startup_replaces_the_old_runner_once_and_leaves_an_unknown_version_alone() {
+        for version in ["0.7.2", "0.7.3", "0.8.0-rc.1"] {
+            let (client, runner) = ClaudeClient::mock();
+            let options = Default::default();
+            let old = client
+                .start_conversation("/project", None, &options)
+                .await
+                .unwrap();
+            let next = client.mock_successor();
 
-        runner.report_previous_version("unknown").await;
-        assert!(next.upgrade_runner().await.is_empty());
-        assert!(runner.spawned(&old.id).await.is_some());
+            runner.report_previous_version("unknown").await;
+            assert!(next.upgrade_runner().await.is_empty());
+            assert!(runner.spawned(&old.id).await.is_some());
 
-        runner.report_previous_version("0.7.2").await;
-        assert_eq!(next.upgrade_runner().await, std::slice::from_ref(&old.id));
-        assert!(runner.spawned(&old.id).await.is_none());
+            runner.report_previous_version(version).await;
+            assert_eq!(next.upgrade_runner().await, std::slice::from_ref(&old.id));
+            assert!(runner.spawned(&old.id).await.is_none());
 
-        let new = next
-            .start_conversation("/project", None, &options)
-            .await
-            .unwrap();
-        assert!(next.mock_successor().upgrade_runner().await.is_empty());
-        assert!(runner.spawned(&new.id).await.is_some());
-        assert!(runner.prompts(&new.id).await.is_empty());
+            let new = next
+                .start_conversation("/project", None, &options)
+                .await
+                .unwrap();
+            assert!(next.mock_successor().upgrade_runner().await.is_empty());
+            assert!(runner.spawned(&new.id).await.is_some());
+            assert!(runner.prompts(&new.id).await.is_empty());
+        }
     }
 
     #[test]
-    fn only_runners_before_the_http_cutover_need_replacement() {
-        for version in ["0.6.9", "0.7.2", "0.7.3-rc.1"] {
-            assert!(needs_http_restart(version).unwrap());
+    fn only_runners_before_the_recovery_cutover_need_replacement() {
+        for version in [
+            "0.6.9",
+            "0.7.2",
+            "0.7.3",
+            "0.7.3+build",
+            "0.7.10",
+            "0.8.0-rc.1",
+        ] {
+            assert!(needs_recovery_restart(version).unwrap());
         }
-        for version in ["0.7.3", "0.7.3+build", "0.7.10", "0.8.0"] {
-            assert!(!needs_http_restart(version).unwrap());
+        for version in ["0.8.0", "0.8.0+build", "0.8.1", "0.9.0"] {
+            assert!(!needs_recovery_restart(version).unwrap());
         }
-        assert!(needs_http_restart("unknown").is_err());
+        assert!(needs_recovery_restart("unknown").is_err());
     }
 
     #[test]

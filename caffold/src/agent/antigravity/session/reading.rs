@@ -6,6 +6,7 @@ impl Session {
     pub(super) async fn read(self: Arc<Self>, mut events: RecoveryEvents) {
         while let Some(event) = events.next().await {
             let result = match event {
+                RecoveryEvent::Diagnostic(_) => continue,
                 RecoveryEvent::ProtocolFailure(message) => Err(AntigravityError::Protocol(message)),
                 RecoveryEvent::Output {
                     incarnation,

@@ -460,9 +460,7 @@ For HTTP MCP changes run `cargo test -p caffold --lib claude` and
 with a disposable home, data directory, repository, runner and loopback port.
 Use a local scripted model for fault injection. Check the tool schemas in the
 first model request with tool search enabled. Record unexpected approvals
-before any test helper can answer them. Verify that a pre-0.7.3 runner changes
-PID once, a second backend replacement preserves it, and a Task created
-without a first prompt keeps its ID.
+before any test helper can answer them.
 
 Separate an absent listener, a lost response after acceptance and a stalled
 response. Record each HTTP request and compare the tool result in the next

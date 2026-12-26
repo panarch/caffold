@@ -6,24 +6,28 @@
 //! with a past is greeted, which is where the agent says what it was doing
 //! and hands over every question it is still held up by.
 
-use crate::agent::role::{ConversationRole, bot_instructions};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64};
 
+use serde_json::Value;
+use tokio::sync::{Mutex as AsyncMutex, Notify, OwnedMutexGuard, RwLock, oneshot};
+use tokio::time::{Instant, timeout_at};
+use uuid::Uuid;
+
+use caffold_runner::protocol::{SessionInfo, SessionState as RunnerSessionState, SpawnRequest};
+
+use crate::agent::role::{ConversationRole, bot_instructions};
+use crate::agent::runner::RecoveryFrames;
 use crate::agent::{Conversation, ThreadStatus};
 
-use serde_json::Value;
-use tokio::sync::{Mutex as AsyncMutex, Notify, RwLock};
-
-use caffold_runner::protocol::SessionState as RunnerSessionState;
-
 use super::protocol::{BASE_ARGUMENTS, SESSION_ENVIRONMENT};
-use super::runner::RunnerSession;
+use super::runner::{RunnerSession, SessionEvents};
 use super::{
-    ANSWER_TIMEOUT, ClaudeClient, ClaudeError, ClaudeRuntimeEvent, ClaudeTurnOptions, Session,
-    SessionActivity, SessionState, config_dir, now_ms, protocol, take_up_turn,
+    ANSWER_TIMEOUT, ClaudeClient, ClaudeError, ClaudeRuntimeEvent, ClaudeTurnOptions,
+    ControlRequestFrame, Input, Reading, Session, SessionActivity, SessionState, config_dir,
+    now_ms, protocol, take_up_turn,
 };
 
 /// What asking a session to move came to.
@@ -117,7 +121,11 @@ impl ClaudeClient {
         start: SessionStart<'_>,
         options: &ClaudeTurnOptions,
     ) -> Result<(Arc<Session>, bool), ClaudeError> {
-        let spawn = caffold_runner::protocol::SpawnRequest {
+        let _opening = self.opening(id).await?;
+        if let Some(session) = self.session(id).await {
+            return Ok((session, false));
+        }
+        let spawn = SpawnRequest {
             argv: session_argv(id, self.bots.role(id), start, options),
             cwd: spawn_cwd.to_string(),
             env: session_environment(config_dir),
@@ -140,11 +148,17 @@ impl ClaudeClient {
                     )));
                 }
             };
-        let opened = self.inner.runner.open(id, spawn).await;
+        // Connection setup, replay and the new greeting share one budget.
+        let deadline = Instant::now() + ANSWER_TIMEOUT;
+        let opened = timeout_at(deadline, self.inner.runner.open(id, spawn))
+            .await
+            .map_err(|_| {
+                ClaudeError::OutcomeUnknown("opening the Claude runner timed out".into())
+            })?;
         let RunnerSession {
             info,
             frames,
-            events,
+            mut events,
         } = match opened {
             Ok(session) => {
                 if session.info.spawned {
@@ -156,20 +170,12 @@ impl ClaudeClient {
             }
             Err(error) => return Err(error),
         };
-        if matches!(info.state, RunnerSessionState::Exited) {
-            // The runner keeps an exited session listed so a client that
-            // reconnects can see that it happened. Watching one would be
-            // watching a process that is already gone.
-            return Err(ClaudeError::Runner(format!(
-                "the Claude session for {id} has already exited"
-            )));
-        }
-
         let session = Arc::new(Session {
             id: id.to_string(),
             cwd: AsyncMutex::new(cwd.to_string()),
             config_dir: config_dir.map(str::to_string),
             relocation: RwLock::new(()),
+            transition: AsyncMutex::new(()),
             frames: AsyncMutex::new(frames),
             state: AsyncMutex::new(SessionState {
                 opened_at_ms: now_ms(),
@@ -191,51 +197,153 @@ impl ClaudeClient {
             context_reported: AsyncMutex::new(0),
             closing: AtomicBool::new(false),
         });
+        // Do not publish a half-initialized session. The only reader until
+        // handoff is the one driving replay and the matching hello below.
+        let mut guard = Opening(
+            session
+                .frames
+                .lock()
+                .await
+                .delivery()
+                .map(|d| d.writer.clone()),
+        );
+        let prepare = self.prepare(&session, &mut events, start, &info);
+        let unanswered = timeout_at(deadline, prepare)
+            .await
+            .map_err(|_| ClaudeError::Runner("Claude recovery timed out".into()))??;
+        if session.state.lock().await.ended {
+            self.retire_exited(&session).await?;
+            guard.0 = None;
+            self.publish(ClaudeRuntimeEvent::TranscriptChanged {
+                conversation_id: id.to_owned(),
+            });
+            self.publish(ClaudeRuntimeEvent::Closed {
+                conversation_id: id.to_owned(),
+            });
+            return Err(ClaudeError::Runner(format!(
+                "the Claude session for {id} has exited"
+            )));
+        }
         self.inner
             .sessions
             .lock()
             .await
-            .insert(id.to_string(), session.clone());
-        self.spawn_reader(session.clone(), events);
-
-        match start {
-            SessionStart::Fresh => {
-                // The once-only setup asking the agent to name the Task must land
-                // before the first prompt, and the prompt does not wait on the
-                // answer: that would put the agent's cold start in front of
-                // every Task somebody creates. The reader takes the answer
-                // when it comes, for the commands the session offers.
-                if let Err(error) = session
-                    .send(protocol::control_request(
-                        protocol::NEW_TASK_HELLO_ID,
-                        self.session_hello(&session.id, true),
-                    ))
-                    .await
-                {
-                    // A conversation whose open failed is not one this client
-                    // holds; leaving it in would answer for a session nobody
-                    // was ever handed.
-                    self.inner.sessions.lock().await.remove(id);
-                    return Err(error);
-                }
-            }
-            SessionStart::Resume => {
-                self.take_up_what_was_already_happening(&session).await;
-                // A conversation with a past already fills some of its
-                // context. A fresh one is first counted at its first response.
-                self.ask_how_full_the_context_is(&session);
-            }
-            SessionStart::Fork(_) => {
-                // A fork has inherited history but no turn to take over.
-                // Wait for initialization before asking the local rename that
-                // commits Claude's pending fork to its own transcript.
-                let hello = session
-                    .control(self.session_hello(&session.id, false))
-                    .await?;
-                self.remember_commands(&session, &hello.payload).await;
-            }
+            .insert(id.to_owned(), session.clone());
+        guard.0 = None;
+        // A cancelled opener must not strand this subscription without a
+        // reader. Restore outstanding questions before returning the snapshot.
+        self.spawn_reader(session.clone(), events, unanswered)
+            .await
+            .map_err(|_| ClaudeError::Runner("Claude reader stopped during recovery".into()))?;
+        if matches!(start, SessionStart::Resume) {
+            self.ask_how_full_the_context_is(&session);
         }
         Ok((session, info.spawned))
+    }
+
+    pub(super) async fn opening(&self, id: &str) -> Result<OwnedMutexGuard<()>, ClaudeError> {
+        let gate = {
+            let mut pending = self.inner.opening.lock().await;
+            pending.retain(|_, gate| gate.strong_count() > 0);
+            let slot = pending.entry(id.to_string()).or_default();
+            slot.upgrade().unwrap_or_else(|| {
+                let gate = Arc::new(AsyncMutex::new(()));
+                *slot = Arc::downgrade(&gate);
+                gate
+            })
+        };
+        tokio::time::timeout(ANSWER_TIMEOUT, gate.lock_owned())
+            .await
+            .map_err(|_| ClaudeError::Runner("Claude session is still opening".into()))
+    }
+
+    async fn prepare(
+        &self,
+        session: &Arc<Session>,
+        events: &mut SessionEvents,
+        start: SessionStart<'_>,
+        info: &SessionInfo,
+    ) -> Result<Vec<ControlRequestFrame>, ClaudeError> {
+        let mut reader = self.clone();
+        reader.reading = Reading::Replay;
+        reader
+            .replay(session, events, info.state == RunnerSessionState::Exited)
+            .await?;
+        // Output after the accepted fence is live, even while initialize
+        // is pending. In particular, publish its settings and activity.
+        reader.reading = Reading::Greeting;
+        // Only results arriving during this greeting supersede its snapshot.
+        // Completed work from the frozen prefix can precede a new request.
+        {
+            let mut state = session.state.lock().await;
+            state.result_observed = false;
+            state.activity_stream_observed = false;
+        }
+        if session.state.lock().await.ended {
+            return Ok(vec![]);
+        }
+        if matches!(start, SessionStart::Fresh) && info.spawned {
+            // A new Task's naming instructions precede its first user input.
+            // The cold start does not have to finish before returning the Task.
+            session
+                .send(Input::Request(
+                    protocol::NEW_TASK_HELLO_ID,
+                    self.session_hello(&session.id, true),
+                ))
+                .await?;
+            return Ok(vec![]);
+        }
+
+        let id = format!("caffold-{}", Uuid::new_v4());
+        let (sender, mut response) = oneshot::channel();
+        session.pending.lock().await.insert(id.clone(), sender);
+        session
+            .send(Input::Request(&id, self.session_hello(&session.id, false)))
+            .await?;
+        let hello = loop {
+            let event = events.next().await.ok_or_else(|| {
+                ClaudeError::Runner("Claude disconnected during initialization".into())
+            })?;
+            if reader.receive(session, event).await? {
+                return Ok(vec![]);
+            }
+            if let Ok(answer) = response.try_recv() {
+                break answer.map_err(ClaudeError::Agent)?;
+            }
+        };
+        self.remember_commands(session, &hello.payload).await;
+        if matches!(start, SessionStart::Resume) {
+            reader
+                .take_up_what_was_already_happening(session, &hello)
+                .await;
+        }
+        if session.state.lock().await.result_observed {
+            return Ok(vec![]);
+        }
+        let mut questions = Vec::new();
+        let mut frames = session.frames.lock().await;
+        for value in hello.unanswered {
+            let request: ControlRequestFrame = serde_json::from_value(value)
+                .map_err(|_| ClaudeError::Protocol("invalid pending Claude question".into()))?;
+            if let Some(delivery) = frames.delivery() {
+                delivery.observe(&request)?;
+            }
+            questions.push(request);
+        }
+        Ok(questions)
+    }
+
+    pub(super) async fn retire_exited(&self, session: &Session) -> Result<(), ClaudeError> {
+        let identity = session
+            .frames
+            .lock()
+            .await
+            .delivery()
+            .map(|d| d.incarnation().to_owned());
+        if let Some(child) = identity {
+            self.inner.runner.retire(&session.id, child).await?;
+        }
+        Ok(())
     }
 
     pub(crate) async fn prepare_directory_reconnection(
@@ -448,7 +556,7 @@ impl ClaudeClient {
 
                 // Claude can acknowledge set_cwd before the local turn's
                 // result or its separate idle report. Either can arrive first.
-                let deadline = tokio::time::Instant::now() + ANSWER_TIMEOUT;
+                let deadline = Instant::now() + ANSWER_TIMEOUT;
                 loop {
                     let settled = session.unowned_turn_settled.notified();
                     {
@@ -509,21 +617,11 @@ impl ClaudeClient {
     /// Only for a conversation that had a past. A session started here and now
     /// has nothing outstanding by construction, and asking anyway would put the
     /// wait for an agent to come up in front of every Task somebody creates.
-    async fn take_up_what_was_already_happening(&self, session: &Arc<Session>) {
-        let hello = match session
-            .control(self.session_hello(&session.id, false))
-            .await
-        {
-            Ok(hello) => hello,
-            Err(error) => {
-                self.publish(ClaudeRuntimeEvent::Diagnostic {
-                    message: format!("claude {} did not say hello: {error}", session.id),
-                });
-                return;
-            }
-        };
-
-        self.remember_commands(session, &hello.payload).await;
+    async fn take_up_what_was_already_happening(
+        &self,
+        session: &Arc<Session>,
+        hello: &protocol::ControlAnswer,
+    ) {
         let activity = hello
             .payload
             .get("session_state")
@@ -533,6 +631,16 @@ impl ClaudeClient {
             let mut state = session.state.lock().await;
             if !state.activity_stream_observed && !state.result_observed {
                 state.activity = Some(activity);
+            }
+            // Background work or a settings command can explain a running
+            // hello. Neither makes the last filed turn current again. A turn
+            // started by Claude has its own identity rules in the reader.
+            if state.quiet_turn.is_some()
+                || state.result_observed
+                || state.unowned_turn.is_some()
+                || state.background_work
+            {
+                return;
             }
         }
 
@@ -559,17 +667,25 @@ impl ClaudeClient {
             if state.result_observed || state.ended {
                 return;
             }
+            if state.active_turn.is_some() {
+                return;
+            }
             if let Some(turn) = filed {
                 take_up_turn(&mut state, turn);
             }
             state.turn_read_at_hello = true;
         }
+    }
+}
 
-        // Asked again exactly as they were first asked, so a question the agent
-        // is held up by reaches the reader by the path every other question
-        // takes. Nothing here decides what any of them means.
-        for question in hello.unanswered {
-            self.handle_line(session, &question.to_string()).await;
+// Canceling a half-open observation must release the daemon's subscription.
+// No child is closed. All sessions on a broken connection can reattach.
+struct Opening(Option<RecoveryFrames>);
+
+impl Drop for Opening {
+    fn drop(&mut self) {
+        if let Some(writer) = self.0.take() {
+            writer.abandon();
         }
     }
 }
@@ -784,6 +900,37 @@ mod tests {
             ThreadStatus::Idle,
             "without a live activity frame, turn lifecycle remains the fallback"
         );
+    }
+
+    #[tokio::test]
+    async fn background_work_at_reattachment_does_not_reopen_the_last_filed_turn() {
+        let projects = written_conversation();
+        let (client, runner) = ClaudeClient::mock_writing_to(projects.path().to_path_buf());
+        runner
+            .greet_next_session_as(json!({"response":{"session_state":"running"}}))
+            .await;
+        runner
+            .greet_next_session_with(vec![json!({
+                "type":"system", "subtype":"background_tasks_changed",
+                "tasks":[{"id":"background"}], "session_id":SESSION
+            })])
+            .await;
+        let options = options("opus");
+        client
+            .open_conversation(SESSION, CWD, None, &options)
+            .await
+            .unwrap();
+        let session = client.require_session(SESSION).await.unwrap();
+        {
+            let state = session.state.lock().await;
+            assert!(state.background_work);
+            assert!(state.active_turn.is_none());
+        }
+        client
+            .start_turn(SESSION, "next", &[], &options)
+            .await
+            .unwrap();
+        assert_eq!(runner.prompts(SESSION).await.len(), 1);
     }
 
     #[tokio::test]

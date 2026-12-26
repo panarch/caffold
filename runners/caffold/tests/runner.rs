@@ -214,7 +214,7 @@ fn recovery_backpressure_preserves_every_final_frame_before_exit() {
         json!({"m":"session_create","session":"s","argv":["/bin/cat"],"cwd":runner.data_dir()}),
     );
     assert_eq!(
-        legacy_replace["err"]["code"], "recovery_state",
+        legacy_replace["err"]["code"], "bad_request",
         "unacknowledged Exit may not be replaced"
     );
 
@@ -277,12 +277,17 @@ fn a_socket_read_error_releases_a_quiet_subscription() {
     let mut runner = Runner::start();
     let original = runner.create("quiet", &["/bin/cat".to_string()]);
     let mut first = Wire::connect(&runner);
-    assert!(
-        first
-            .request(json!({"m":"session_attach","session":"quiet"}))
-            .get("err")
-            .is_none()
+    let attach = json!({
+        "m": "session_attach_recovery",
+        "session": "quiet",
+        "incarnation": original["incarnation"],
+    });
+    let first_reply = first.request(attach.clone());
+    assert_eq!(
+        first_reply["ok"]["recovery"]["session"]["pid"],
+        original["pid"]
     );
+    assert_eq!(first.next_event()["t"], "replay_fence");
 
     first.write_raw(&[0xff, b'\n']);
     assert_eq!(
@@ -293,13 +298,25 @@ fn a_socket_read_error_releases_a_quiet_subscription() {
 
     wait_until_detached(&runner, "quiet");
     let mut next = Wire::connect(&runner);
-    let attached = next.request(json!({"m":"session_attach","session":"quiet"}));
-    assert_eq!(attached["ok"]["pid"], original["pid"]);
-    assert!(
-        next.request(json!({"m":"session_send","session":"quiet","f":{"still":"alive"}}))
-            .get("err")
-            .is_none()
-    );
+    let attached = next.request(attach);
+    let snapshot = &attached["ok"]["recovery"];
+    assert_eq!(snapshot["session"]["pid"], original["pid"]);
+    assert_eq!(next.next_event()["t"], "replay_fence");
+    let checkpoint = recovery_checkpoint(snapshot, 0, "ready");
+    let live = next.request(json!({
+        "m": "session_replay_live",
+        "session": "quiet",
+        "checkpoint": checkpoint,
+    }));
+    assert_eq!(live["ok"], json!({}));
+
+    let sent = next.request(json!({
+        "m": "session_send_recovery",
+        "session": "quiet",
+        "checkpoint": checkpoint,
+        "f": {"still": "alive"},
+    }));
+    assert_eq!(sent["ok"], json!({}));
     assert_eq!(next.next_event()["f"], json!({"still":"alive"}));
 
     runner.stop();
@@ -445,7 +462,7 @@ fn the_runner_reports_itself_before_any_session_exists() {
 
     let status = runner.run(&["daemon", "status"]);
 
-    assert_eq!(status["protocol_version"], 1);
+    assert_eq!(status["protocol_version"], 2);
     assert_eq!(status["sessions"], 0);
     assert!(
         status["pid"].as_u64().is_some_and(|pid| pid > 0),
@@ -498,7 +515,7 @@ fn dedicated_instances_keep_their_sessions_and_child_records_separate() {
     let mut attached = original.attach("same-session");
     attached.send(r#"{"type":"user","text":"still alive"}"#);
     assert_eq!(
-        attached.next_frame()["received"],
+        attached.next_frame_where(|f| f["type"] == "echo")["received"],
         1,
         "the original child still executes requests"
     );
@@ -575,21 +592,29 @@ fn one_subscriber_carries_every_sessions_stream() {
     // runner with no one thing that is "the backend" for lifecycle to speak
     // about.
     let runner = Runner::start();
-    runner.create("s1", &fake_agent(&[]));
-    runner.create("s2", &fake_agent(&[]));
-
     let mut wire = Wire::connect(&runner);
-    wire.request(json!({ "m": "session_attach", "session": "s1" }));
-    wire.request(json!({ "m": "session_attach", "session": "s2" }));
+    let mut checkpoints = Vec::new();
+    for id in ["s1", "s2"] {
+        let child = runner.create(id, &fake_agent(&["--no-ready"]));
+        let reply = wire.request(
+            json!({"m":"session_attach_recovery","session":id,"incarnation":child["incarnation"]}),
+        );
+        let snapshot = &reply["ok"]["recovery"];
+        assert_eq!(wire.next_event()["t"], "replay_fence");
+        let checkpoint = recovery_checkpoint(snapshot, 0, "ready");
+        assert_eq!(
+            wire.request(json!({"m":"session_replay_live","session":id,"checkpoint":checkpoint}))["ok"],
+            json!({})
+        );
+        checkpoints.push((id, checkpoint));
+    }
 
-    wire.request(json!({
-        "m": "session_send", "session": "s1",
-        "f": { "type": "user", "text": "to the first" },
-    }));
-    wire.request(json!({
-        "m": "session_send", "session": "s2",
-        "f": { "type": "user", "text": "to the second" },
-    }));
+    for (id, checkpoint) in checkpoints {
+        let result = wire.request(
+            json!({"m":"session_send_recovery","session":id,"checkpoint":checkpoint,"f":{"to":id}}),
+        );
+        assert_eq!(result["ok"], json!({}));
+    }
 
     // Both sessions answer down the one connection, each event naming its
     // session. (The ready frames may arrive first; what matters is that both
@@ -614,13 +639,28 @@ fn a_subscription_held_by_one_connection_refuses_another() {
     // refused — per client now, not per session: the subscription is the
     // relationship lifecycle rules speak about.
     let runner = Runner::start();
-    runner.create("s1", &fake_agent(&[]));
-    runner.create("s2", &fake_agent(&[]));
+    let child = runner.create("s1", &fake_agent(&[]));
     let mut first = Wire::connect(&runner);
-    first.request(json!({ "m": "session_attach", "session": "s1" }));
+    let reply = first.request(
+        json!({"m":"session_attach_recovery","session":"s1","incarnation":child["incarnation"]}),
+    );
+    assert!(reply.get("err").is_none());
 
+    let other = runner.create("s2", &fake_agent(&[]));
+    assert_eq!(other["attached"], false);
     let mut second = Wire::connect(&runner);
-    let refused = second.request(json!({ "m": "session_attach", "session": "s2" }));
+    let refused = second.request(
+        json!({"m":"session_attach_recovery","session":"s2","incarnation":other["incarnation"]}),
+    );
+    let combined = second.request(json!({
+        "m": "session_create_recoverable",
+        "session": "s3",
+        "argv": ["/bin/cat"],
+        "cwd": runner.data_dir(),
+        "limits": {"journal_bytes": 4096, "checkpoint_bytes": 1024},
+    }));
+    assert_eq!(combined["err"]["code"], "already_attached");
+    assert!(runner.session("s3").is_none());
 
     assert_eq!(
         refused["err"]["code"], "already_attached",
@@ -649,11 +689,14 @@ fn a_client_that_leaves_frees_the_session_for_the_next_one() {
     let mut first = runner.create_attached("s1", &fake_agent(&[]));
     assert_eq!(first.next_frame()["type"], "ready");
     first.disconnect();
-
+    wait_until_detached(&runner, "s1");
     let mut second = runner.attach("s1");
     second.send(r#"{"type":"user","text":"still here?"}"#);
 
-    assert_eq!(second.next_frame()["received"], 1);
+    assert_eq!(
+        second.next_frame_where(|f| f["type"] == "echo")["received"],
+        1
+    );
 }
 
 #[test]
@@ -672,22 +715,46 @@ fn the_child_survives_the_client_that_started_it() {
 }
 
 #[test]
-fn output_produced_while_nobody_is_attached_is_not_kept() {
-    // Stated as a promise rather than a gap: the runner holds no history, so a
-    // client that missed output recovers it from the agent. A test that
-    // expected replay here would be encoding a feature that was deliberately
-    // left out.
+fn a_late_cli_reads_output_and_exit_before_explicit_close() {
     let runner = Runner::start();
-    let mut first = runner.create_attached("s1", &fake_agent(&[]));
-    assert_eq!(first.next_frame()["type"], "ready");
-    first.disconnect();
+    let child = runner.create("s1", &fake_agent(&["--exit-code", "3"]));
+    runner.wait_for_exit("s1");
+    let mut attached = runner.attach("s1");
+    let frame = attached.next_event_of_type("frame");
+    assert_eq!(frame["seq"], 1);
+    assert_eq!(frame["incarnation"], child["incarnation"]);
+    assert_eq!(frame["f"]["type"], "ready");
+    let exit = attached.next_event_of_type("exit");
+    assert_eq!(exit["code"], 3);
+    assert_eq!(exit["seq"], 2);
+    wait_until_detached(&runner, "s1");
+    assert!(runner.run_raw(&["attach", "--session", "s1"]).is_empty());
+}
 
-    let mut second = runner.attach("s1");
-    second.send(r#"{"type":"user","text":"anything"}"#);
-
-    // The first frame after reattaching is the new reply, not a replay of the
-    // ready frame the earlier client already consumed.
-    assert_eq!(second.next_frame()["received"], 1);
+#[test]
+fn a_cli_cannot_consume_an_app_checkpoint() {
+    let runner = Runner::start();
+    let mut wire = Wire::connect(&runner);
+    let reply = wire.request(json!({
+        "m": "session_create_recoverable",
+        "session": "s",
+        "argv": ["/bin/cat"],
+        "cwd": runner.data_dir(),
+        "attach": false,
+        "initial_state": "private",
+        "limits": {"journal_bytes": 4096, "checkpoint_bytes": 1024},
+    }));
+    let id = &reply["ok"]["incarnation"];
+    assert!(id.is_string());
+    let error = runner.attach_failing("s");
+    assert!(error.contains("CLI checkpoint"));
+    assert!(!error.contains("private"));
+    wait_until_detached(&runner, "s");
+    let stale = wire.request(json!({"m":"session_close","session":"s","incarnation":"wrong"}));
+    assert_eq!(stale["err"]["code"], "wrong_incarnation");
+    let response =
+        wire.request(json!({"m":"session_attach_recovery","session":"s","incarnation":id}));
+    assert_eq!(response["ok"]["recovery"]["checkpoint"], "private");
 }
 
 #[test]
@@ -715,13 +782,14 @@ fn an_attached_client_is_told_when_the_child_exits() {
 }
 
 #[test]
-fn asking_for_an_exited_session_starts_a_replacement() {
-    // Recovery is the client asking again with arguments that resume the
-    // conversation. The runner does not restart children on its own, because
-    // whether resuming is wanted is not something it can know.
+fn an_exited_session_requires_explicit_close_before_replacement() {
     let runner = Runner::start();
-    runner.create("s1", &fake_agent(&["--exit-code", "1"]));
+    let old = runner.create("s1", &fake_agent(&["--exit-code", "1"]));
     runner.wait_for_exit("s1");
+    let same = runner.create("s1", &fake_agent(&[]));
+    assert_eq!(old["incarnation"], same["incarnation"]);
+    assert_eq!(same["spawned"], false);
+    runner.run_raw(&["session", "close", "--session", "s1"]);
 
     let replacement = runner.create("s1", &fake_agent(&[]));
 
@@ -736,7 +804,15 @@ fn asking_for_an_exited_session_starts_a_replacement() {
 #[test]
 fn what_the_child_writes_to_stderr_reaches_the_client_as_diagnostic_output() {
     let runner = Runner::start();
-    let mut attached = runner.create_attached("s1", &fake_agent(&["--stderr", "a warning"]));
+    let mut attached = runner.create_attached(
+        "s1",
+        &[
+            "/bin/sh".into(),
+            "-c".into(),
+            "read -r value; echo 'a warning' >&2; cat".into(),
+        ],
+    );
+    attached.send("{}");
 
     let diagnostic = attached.next_event_of_type("stderr");
 
@@ -766,7 +842,7 @@ fn closing_a_session_that_was_never_started_is_what_was_asked_for() {
 }
 
 #[test]
-fn sending_without_attaching_is_refused() {
+fn removed_send_cannot_bypass_the_checkpoint() {
     // Sending is only meaningful from the client that is reading the replies.
     let runner = Runner::start();
     runner.create("s1", &fake_agent(&[]));
@@ -774,7 +850,7 @@ fn sending_without_attaching_is_refused() {
     let refused =
         runner.send_line(r#"{"id":1,"m":"session_send","session":"s1","f":{"type":"user"}}"#);
 
-    assert!(refused.contains("not_attached"), "{refused}");
+    assert!(refused.contains("bad_request"), "{refused}");
 }
 
 #[test]

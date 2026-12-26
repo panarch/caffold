@@ -206,7 +206,7 @@ retains the binding for retry. None of these paths deletes a Git branch.
 | --- | --- | --- | --- | --- | --- | --- |
 | Native surface | Experimental v2 app-server protocol | CLI stream-json plus bidirectional control protocol | Leader socket with stdio agent bridges speaking JSON-RPC in ACP's shape plus `_x.ai` extensions | Installed Antigravity CLI 1.5.23 or newer, through ACP | Official Rust SDK with the installed CLI | MSP over the installed CLI |
 | Long-lived process | User-global app-server daemon | One Caffold runner per data directory, with one `claude` child per live session | One `grok agent leader` Caffold starts on its own socket and leaves running | Dedicated Caffold runner, one ACP child per Task | One Caffold runner per server, one adapter and CLI per active Task | Shared Muse session daemon |
-| Caffold transport | Disposable proxy child and JSON-RPC/WebSocket connection | Unix-socket runner connection carrying raw newline-delimited frames to child stdio | One `grok agent … stdio` bridge child per backend, multiplexing every Grok session | Opaque recoverable stdio over Unix socket | Private versioned frames over the recovery protocol | One join process per backend |
+| Caffold transport | Disposable proxy child and JSON-RPC/WebSocket connection | Recoverable stdio with a Claude driver checkpoint | One `grok agent … stdio` bridge child per backend, multiplexing every Grok session | Opaque recoverable stdio over Unix socket | Private versioned frames over the recovery protocol | One join process per backend |
 | Conversation history | App-server thread and paged turns | Claude-owned JSONL transcript read tolerantly by Caffold | Leader-owned session record, read in turn windows | Read-only native SQLite trajectory | Native persisted events, read through the SDK | Native session log via MSP |
 | Active-turn survival across backend replacement | The daemon owns the turn; a new proxy reconnects | The runner owns the child; a new backend reattaches and asks the session for current state | The leader owns the turn; a new bridge loads the session and reads the record for the turn's end | Same child and exact checkpoint/replay fence | Same adapter and CLI across the runner replay fence | Daemon retains the turn |
 | Working directory | Reported and owned by the Codex thread | Persisted with the Caffold Task and supplied whenever the Claude session starts or resumes | Persisted with the Task; the driver's binding names the native session that runs there, and a worktree move forks the session | Same native UUID loaded at the destination between requests | CLI metadata and confirmed worktree moves | Verified roots on new turns |
@@ -245,7 +245,7 @@ subscription, readiness, and reconciliation contract.
 Claude Code's programmatic surface is a CLI child over stdio rather than a
 durable app-server daemon. Caffold supplies only the missing process-lifetime
 layer: the bundled `caffold-runner` supervises child processes and
-relays their frames unchanged over a Unix socket.
+carries their frames unchanged over a Unix socket.
 
 The backend's socket transport lives in `agent/runner.rs`. The Claude adapter
 keeps its protocol-aware test double and maps transport failures to Claude
@@ -258,19 +258,20 @@ conversation history. Those responsibilities stay in the Claude driver and the C
 Its narrow contract lets the runner outlive a backend replacement without
 having to evolve with every Claude message type.
 
-The transport has an optional, bounded in-memory output journal and opaque
-driver checkpoints. Claude does not enable it; its relay recovery continues
-to use the native reinitialization and transcript described below. The
-[runner contract](../../runners/caffold/README.md#optional-output-recovery)
-owns that optional transport behavior.
+One subscription carries events for every Claude session. Each child has a
+bounded [output journal](../../runners/caffold/README.md#output-recovery).
+The driver checkpoints the active input identity, unfinished blocks and tool
+calls, background work, and accepted replies with the contiguous output it has
+applied. Checkpoints remain in the runner's memory. They contain neither a
+second conversation history nor the HTTP MCP configuration.
 
-One backend subscription carries events for every attached Claude session.
-When the backend reconnects, it asks the runner which sessions remain and asks
-each Claude process to initialize again. Claude reports whether a prompt is
-active and redelivers pending permission requests with their original
-identities. Caffold reads the agent-owned transcript for the conversation and
-lays the live session state over it; it never persists a normalized transcript
-of its own.
+When the backend reconnects, the driver attaches to the listed incarnation
+and applies the journal through its fixed replay fence before sending input.
+Replaying a frame cannot run a tool, answer an approval or publish a second
+turn completion. A fresh `initialize` response supplies current activity and
+outstanding permissions and dialogs. The driver reconciles them with accepted
+request IDs before enabling new work. A lost input receipt leaves the outcome
+unknown. Caffold does not automatically resend that frame.
 
 Caffold names each prompt and steering message it sends to Claude; the name
 is the stdin frame's `uuid`. Claude files a prompt under that name as the
@@ -400,8 +401,8 @@ same immediately and then starts a fresh runner. Ended conversations remain
 resumable from Claude's transcript when their Tasks are opened.
 
 At startup, before scheduled work or reattachment, the Claude driver inspects
-this installation's runner. It replaces a running version below `0.7.3` once
-to close children that still depend on the old SDK tool transport. The cutoff
+this installation's runner. It replaces a running version below `0.8.0` once
+to start Claude sessions with recoverable output. The cutoff
 is fixed. An absent runner stays stopped and newer runners keep their children.
 This automatic restart interrupts active Claude turns, pending approvals and
 background work. Finish that work before updating to avoid interruption.
@@ -467,12 +468,13 @@ conversations resume from their files. Without either proof of a live session
 or a transcript, Claude history remains unavailable. This includes a manual
 restart before the first prompt.
 
-A replacement that greets a session working or requiring action
-takes up the newest transcript turn before it asks the redelivered questions
-again, so they come back in that turn. On Claude's next message or result frame
-it reads the transcript once more; if the newest turn differs, it ends the turn
-it took up as completed and takes up the newer one. A result received during
-that initial history read takes precedence over the earlier running snapshot.
+An accepted prompt's UUID anchors its unfinished turn even while the
+transcript is being written. For work begun by Claude without a known input,
+the driver uses Claude's activity and the transcript to take up the turn.
+It checks the file again on Claude's next message or result. A result seen
+during recovery closes the corresponding turn before inputs resume.
+A listed exited child can still have unread output. Its final journal entry
+confirms the end before the driver releases that incarnation.
 
 New authenticating Claude starts pass through one backend-owned gate. Direct
 measurement showed that two young CLI processes can refresh the same account
@@ -481,7 +483,7 @@ therefore serializes and spaces new session and one-off authenticated starts.
 Reattaching to an already running child is not counted as another start. The
 runner remains transport-only and does not implement this account policy.
 
-The runner's lower-level process, relay, stale-child, and test contract is
+The runner's lower-level process, recovery, stale-child, and test contract is
 documented in [caffold-runner](../../runners/caffold/README.md).
 
 ## Grok lifecycle
@@ -1674,7 +1676,7 @@ contract belongs to [Managed Worktree Lifecycle](worktree-lifecycle.md).
 | --- | --- |
 | Codex conversation, cwd, turns, and runtime status | Codex app-server |
 | Claude conversation history | Claude's transcript file |
-| Live Claude process and pending control requests | Claude process, held and relayed by the Caffold runner |
+| Live Claude process and pending control requests | Claude process, supervised by the Caffold runner |
 | Grok sessions, turns, approvals, and the session record | Grok leader |
 | Antigravity turns, items and history | Native SQLite trajectory |
 | Antigravity pending input, approvals, settings and context | Live official ACP child; private control and observation checkpoint in the runner |

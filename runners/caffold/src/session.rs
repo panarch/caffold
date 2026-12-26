@@ -25,7 +25,7 @@ use recovery::Recovery;
 /// ceiling has to clear several megabytes of image. It exists to bound the
 /// damage from a peer that never sends a newline, not to police normal traffic:
 /// a real prompt hits the model's context limit long before it reaches this.
-pub const MAX_LINE_BYTES: usize = 64 * 1024 * 1024;
+pub(crate) const MAX_LINE_BYTES: usize = 64 * 1024 * 1024;
 
 /// How many events may queue for an attached client before the reader stops
 /// pulling from the child.
@@ -33,7 +33,7 @@ pub const MAX_LINE_BYTES: usize = 64 * 1024 * 1024;
 /// Stalling is the intended outcome. The alternative — an unbounded queue —
 /// turns a client that stops reading into unbounded memory growth in the one
 /// process that is supposed to outlive everything else.
-pub const EVENT_QUEUE: usize = 256;
+pub(crate) const EVENT_QUEUE: usize = 256;
 
 /// How long closing waits for a child to be gone before giving up and letting
 /// shutdown continue.
@@ -45,11 +45,11 @@ enum State {
     Exited { code: Option<i32> },
 }
 
-pub struct Session {
+pub(crate) struct Session {
     id: String,
     child_pid: u32,
     state: Arc<Mutex<State>>,
-    output: Output,
+    output: Arc<Recovery>,
     stdin: mpsc::Sender<Vec<u8>>,
     finished: watch::Receiver<bool>,
     /// Raised to end the child. The supervising task owns the process itself,
@@ -62,17 +62,11 @@ pub struct Session {
 /// Already encoded journal entries are shared with the writer, not copied
 /// into an additional event queue. Completion means the socket write finished.
 pub(crate) enum Outbound {
-    Relay(Event),
+    Diagnostic(Event),
     Buffered {
         encoded: Arc<Vec<u8>>,
         written: oneshot::Sender<()>,
     },
-}
-
-#[derive(Clone)]
-enum Output {
-    Relay(Arc<Mutex<Option<mpsc::Sender<Outbound>>>>),
-    Recoverable(Arc<Recovery>),
 }
 
 struct PipeTasks {
@@ -82,7 +76,7 @@ struct PipeTasks {
 }
 
 #[derive(Debug, thiserror::Error)]
-pub enum SessionError {
+pub(crate) enum SessionError {
     #[error("failed to start the session process: {0}")]
     Spawn(String),
     #[error("the session process has exited")]
@@ -108,31 +102,14 @@ pub enum SessionError {
 impl Session {
     /// Start a child from arguments the caller has already assembled.
     ///
-    /// A subscriber given here is installed before the child exists, so an
-    /// agent that speaks as soon as it starts is heard. Attaching afterwards
-    /// would leave a gap, and the runner keeps no history to fill it.
+    /// The journal exists before the first pipe reader starts.
     pub(crate) async fn spawn(
         id: &str,
         request: &SpawnRequest,
-        subscriber: Option<mpsc::Sender<Outbound>>,
-    ) -> Result<Self, SessionError> {
-        Self::spawn_with_output(id, request, Output::Relay(Arc::new(Mutex::new(subscriber)))).await
-    }
-
-    pub(crate) async fn spawn_recoverable(
-        id: &str,
-        request: &SpawnRequest,
         limits: RecoveryLimits,
+        initial_state: String,
     ) -> Result<Self, SessionError> {
-        let recovery = Recovery::new(id, limits)?;
-        Self::spawn_with_output(id, request, Output::Recoverable(recovery)).await
-    }
-
-    async fn spawn_with_output(
-        id: &str,
-        request: &SpawnRequest,
-        output: Output,
-    ) -> Result<Self, SessionError> {
+        let output = Recovery::new(id, limits, initial_state)?;
         let (program, arguments) = request
             .argv
             .split_first()
@@ -149,9 +126,7 @@ impl Session {
         for (key, value) in &request.env {
             command.env(key, value);
         }
-        if matches!(output, Output::Recoverable(_)) {
-            command.process_group(0);
-        }
+        command.process_group(0);
 
         let mut child = command
             .spawn()
@@ -172,12 +147,7 @@ impl Session {
             .ok_or_else(|| SessionError::Spawn("no stderr pipe".to_string()))?;
 
         let state = Arc::new(Mutex::new(State::Running { pid }));
-        let capacity = if matches!(output, Output::Recoverable(_)) {
-            1
-        } else {
-            EVENT_QUEUE
-        };
-        let (stdin_tx, stdin_rx) = mpsc::channel::<Vec<u8>>(capacity);
+        let (stdin_tx, stdin_rx) = mpsc::channel::<Vec<u8>>(1);
         let kill = Arc::new(Notify::new());
         let (finished_tx, finished) = watch::channel(false);
 
@@ -209,7 +179,7 @@ impl Session {
         })
     }
 
-    pub async fn is_running(&self) -> bool {
+    async fn is_running(&self) -> bool {
         matches!(*self.state.lock().await, State::Running { .. })
     }
 
@@ -220,13 +190,10 @@ impl Session {
     /// This session described as it stands. Describing starts nothing, so
     /// `spawned` is false here; the create path that actually started the
     /// child says so on the answer it returns.
-    pub async fn info(&self) -> SessionInfo {
+    pub(crate) async fn info(&self) -> SessionInfo {
         let state = *self.state.lock().await;
-        let attached = match &self.output {
-            Output::Relay(subscriber) => subscriber.lock().await.is_some(),
-            Output::Recoverable(recovery) => recovery.attached().await,
-        };
-        let incarnation = self.incarnation().map(str::to_string);
+        let attached = self.output.attached().await;
+        let incarnation = Some(self.incarnation().to_string());
         match state {
             State::Running { pid } => SessionInfo {
                 session: self.id.clone(),
@@ -249,45 +216,12 @@ impl Session {
         }
     }
 
-    /// Deliver this session's output into the subscriber's lane.
-    ///
-    /// The lane is shared: every attached session writes into it and each event
-    /// names its session. One delivery per session — attaching one that is
-    /// already delivering somewhere live is refused rather than splitting its
-    /// stream, though a lane whose reader has gone counts as nowhere.
-    pub(crate) async fn attach(&self, lane: mpsc::Sender<Outbound>) -> Result<(), SessionError> {
-        let Output::Relay(subscriber) = &self.output else {
-            return Err(SessionError::RecoveryState(
-                "use a recovery attach for this session".to_string(),
-            ));
-        };
-        let mut subscriber = subscriber.lock().await;
-        if subscriber.as_ref().is_some_and(|tx| !tx.is_closed()) {
-            return Err(SessionError::AlreadyAttached);
-        }
-        *subscriber = Some(lane);
-        Ok(())
-    }
-
-    /// Release only the lane being closed. A later connection may have taken
-    /// the global subscription while the old connection was cleaning up.
     pub(crate) async fn detach_lane(&self, lane: &mpsc::Sender<Outbound>) {
-        match &self.output {
-            Output::Relay(subscriber) => {
-                let mut held = subscriber.lock().await;
-                if held.as_ref().is_some_and(|held| held.same_channel(lane)) {
-                    *held = None;
-                }
-            }
-            Output::Recoverable(recovery) => recovery.detach_lane(lane).await,
-        }
+        self.output.detach_lane(lane).await;
     }
 
-    pub(crate) fn incarnation(&self) -> Option<&str> {
-        match &self.output {
-            Output::Recoverable(recovery) => Some(recovery.incarnation()),
-            Output::Relay(_) => None,
-        }
+    pub(crate) fn incarnation(&self) -> &str {
+        self.output.incarnation()
     }
 
     pub(crate) async fn attach_recovery(
@@ -296,15 +230,13 @@ impl Session {
         lane: mpsc::Sender<Outbound>,
         incarnation: &str,
     ) -> Result<RecoverySnapshot, SessionError> {
-        self.recovery()?
+        self.output
             .attach(connection, lane, incarnation, self.info().await)
             .await
     }
 
     pub(crate) async fn start_replay(&self, lease: &str) {
-        if let Output::Recoverable(recovery) = &self.output {
-            recovery.start(lease).await;
-        }
+        self.output.start(lease).await;
     }
 
     pub(crate) async fn checkpoint(
@@ -313,7 +245,7 @@ impl Session {
         checkpoint: Checkpoint,
         finish_replay: bool,
     ) -> Result<(), SessionError> {
-        self.recovery()?
+        self.output
             .commit(connection, checkpoint, finish_replay, None)
             .await
     }
@@ -328,36 +260,9 @@ impl Session {
             return Err(SessionError::Exited);
         }
         let line = input_line(frame)?;
-        self.recovery()?
+        self.output
             .commit(connection, checkpoint, false, Some((line, &self.stdin)))
             .await
-    }
-
-    fn recovery(&self) -> Result<&Arc<Recovery>, SessionError> {
-        match &self.output {
-            Output::Recoverable(recovery) => Ok(recovery),
-            Output::Relay(_) => Err(SessionError::RecoveryState(
-                "this session uses relay transport".to_string(),
-            )),
-        }
-    }
-
-    /// Forward one frame to the child, adding the newline the child's reader
-    /// expects.
-    pub async fn send(&self, frame: &RawValue) -> Result<(), SessionError> {
-        if matches!(self.output, Output::Recoverable(_)) {
-            return Err(SessionError::RecoveryState(
-                "use an atomic recovery send for this session".to_string(),
-            ));
-        }
-        if !self.is_running().await {
-            return Err(SessionError::Exited);
-        }
-        let line = input_line(frame)?;
-        self.stdin
-            .send(line)
-            .await
-            .map_err(|_| SessionError::Exited)
     }
 
     /// End the child and wait for it to be gone.
@@ -365,44 +270,34 @@ impl Session {
     /// Waiting matters on shutdown: the runner stops sessions and then exits,
     /// and a request that only asked would let the process leave children
     /// behind it.
-    pub async fn close(&self) -> Result<(), SessionError> {
-        if let Output::Recoverable(recovery) = &self.output {
-            recovery.close().await;
-        }
+    pub(crate) async fn close(&self) -> Result<(), SessionError> {
+        self.output.close().await;
         self.kill.notify_one();
 
-        if matches!(self.output, Output::Recoverable(_)) {
-            let mut finished = self.finished.clone();
-            return match tokio::time::timeout(KILL_TIMEOUT, finished.wait_for(|done| *done)).await {
-                Ok(Ok(_)) => Ok(()),
-                _ => Err(SessionError::CloseFailed),
-            };
+        let mut finished = self.finished.clone();
+        match tokio::time::timeout(KILL_TIMEOUT, finished.wait_for(|done| *done)).await {
+            Ok(Ok(_)) => Ok(()),
+            _ => Err(SessionError::CloseFailed),
         }
-        let deadline = tokio::time::Instant::now() + KILL_TIMEOUT;
-        while tokio::time::Instant::now() < deadline {
-            if !self.is_running().await {
-                return Ok(());
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-        }
-        Err(SessionError::CloseFailed)
     }
 }
 
-async fn write_stdin(mut stdin: ChildStdin, mut lines: mpsc::Receiver<Vec<u8>>, output: Output) {
+async fn write_stdin(
+    mut stdin: ChildStdin,
+    mut lines: mpsc::Receiver<Vec<u8>>,
+    output: Arc<Recovery>,
+) {
     while let Some(line) = lines.recv().await {
         if stdin.write_all(&line).await.is_err() || stdin.flush().await.is_err() {
-            if let Output::Recoverable(recovery) = &output {
-                recovery
-                    .failure("stdin write failed after transport acceptance".to_string())
-                    .await;
-            }
+            output
+                .failure("stdin write failed after transport acceptance".to_string())
+                .await;
             return;
         }
     }
 }
 
-async fn read_stdout<R>(id: String, stdout: R, output: Output)
+async fn read_stdout<R>(id: String, stdout: R, output: Arc<Recovery>)
 where
     R: AsyncRead + Unpin,
 {
@@ -411,50 +306,31 @@ where
         match read_capped_line(&mut reader).await {
             Ok(Some(line)) => {
                 let Ok(frame) = RawValue::from_string(line) else {
-                    if let Output::Recoverable(recovery) = &output {
-                        recovery
-                            .failure("child stdout was not a JSON value".to_string())
-                            .await;
-                        return;
-                    }
-                    // Not JSON. The runner does not validate frames, but it
-                    // cannot embed a non-value either, so this is reported as
-                    // diagnostic output rather than silently dropped.
-                    continue;
+                    output
+                        .failure("child stdout was not a JSON value".to_string())
+                        .await;
+                    return;
                 };
 
                 let event = Event::Frame {
                     session: id.clone(),
                     frame,
                 };
-                if !output.publish(event).await {
-                    if matches!(output, Output::Recoverable(_)) {
-                        return;
-                    }
-                    // Nobody is attached. The frame is dropped on purpose: the
-                    // runner keeps no history, and a client that missed output
-                    // recovers it from the agent rather than from here.
-                    continue;
+                if let Err(error) = output.append(event).await {
+                    output.failure(error.to_string()).await;
+                    return;
                 }
             }
             Ok(None) => return,
             Err(error) => {
-                if let Output::Recoverable(recovery) = &output {
-                    recovery.failure(error.to_string()).await;
-                    return;
-                }
-                let event = Event::Stderr {
-                    session: id.clone(),
-                    line: format!("runner: {error}"),
-                };
-                output.diagnostic(event).await;
+                output.failure(error.to_string()).await;
                 return;
             }
         }
     }
 }
 
-async fn read_stderr<R>(id: String, stderr: R, output: Output)
+async fn read_stderr<R>(id: String, stderr: R, output: Arc<Recovery>)
 where
     R: AsyncRead + Unpin,
 {
@@ -481,7 +357,7 @@ async fn supervise(
     mut child: Child,
     kill: Arc<Notify>,
     state: Arc<Mutex<State>>,
-    output: Output,
+    output: Arc<Recovery>,
     pipes: PipeTasks,
     finished: watch::Sender<bool>,
 ) {
@@ -492,14 +368,15 @@ async fn supervise(
             // with the select, and the signal is sent after it.
             () = kill.notified() => {}
         }
-        if matches!(output, Output::Recoverable(_)) {
-            // EOF gives the official harness a chance to stop its own writers.
-            pipes.stdin.abort();
-            if let Ok(status) =
-                tokio::time::timeout(std::time::Duration::from_secs(2), child.wait()).await
-            {
-                break status;
-            }
+        // EOF gives the official harness a chance to stop its own writers.
+        pipes.stdin.abort();
+        // Explicit close discarded the journal. A descendant may still hold
+        // the output pipe even after the supervised process exits.
+        pipes.stdout.abort();
+        if let Ok(status) =
+            tokio::time::timeout(std::time::Duration::from_secs(2), child.wait()).await
+        {
+            break status;
         }
         let _ = child.start_kill();
     };
@@ -507,51 +384,22 @@ async fn supervise(
     let code = status.ok().and_then(|status| status.code());
     *state.lock().await = State::Exited { code };
 
-    if matches!(output, Output::Recoverable(_)) {
-        pipes.stdin.abort();
-        pipes.stderr.abort();
-        let _ = pipes.stdin.await;
-        let _ = pipes.stderr.await;
-        // The child can exit before the reader drains its last pipe bytes.
-        // Keep those bytes before Exit, including while backpressured.
-        let _ = pipes.stdout.await;
+    pipes.stdin.abort();
+    pipes.stderr.abort();
+    let _ = pipes.stdin.await;
+    let _ = pipes.stderr.await;
+    // The child can exit before the reader drains its last pipe bytes.
+    // Keep those bytes before Exit, including while backpressured.
+    let mut stdout = pipes.stdout;
+    tokio::select! {
+        _ = &mut stdout => {}
+        () = kill.notified() => {
+            stdout.abort();
+            let _ = stdout.await;
+        }
     }
-    output.publish(Event::Exit { session: id, code }).await;
+    let _ = output.append(Event::Exit { session: id, code }).await;
     finished.send_replace(true);
-}
-
-/// Deliver to the attached client if there is one. Returns whether it was
-/// delivered.
-async fn publish(subscriber: &Arc<Mutex<Option<mpsc::Sender<Outbound>>>>, event: Event) -> bool {
-    let sender = { subscriber.lock().await.clone() };
-    match sender {
-        Some(sender) => sender.send(Outbound::Relay(event)).await.is_ok(),
-        None => false,
-    }
-}
-
-impl Output {
-    async fn publish(&self, event: Event) -> bool {
-        match self {
-            Self::Relay(subscriber) => publish(subscriber, event).await,
-            Self::Recoverable(recovery) => match recovery.append(event).await {
-                Ok(()) => true,
-                Err(error) => {
-                    recovery.failure(error.to_string()).await;
-                    false
-                }
-            },
-        }
-    }
-
-    async fn diagnostic(&self, event: Event) {
-        match self {
-            Self::Relay(subscriber) => {
-                publish(subscriber, event).await;
-            }
-            Self::Recoverable(recovery) => recovery.diagnostic(event).await,
-        }
-    }
 }
 
 fn input_line(frame: &RawValue) -> Result<Vec<u8>, SessionError> {
@@ -649,14 +497,14 @@ mod tests {
 
     #[tokio::test]
     async fn a_lost_supervisor_does_not_claim_a_successful_recovery_close() {
-        let recovery = Recovery::new("s", RecoveryLimits::default()).unwrap();
+        let recovery = Recovery::new("s", RecoveryLimits::default(), String::new()).unwrap();
         let (finished_tx, finished) = watch::channel(false);
         drop(finished_tx);
         let session = Session {
             id: "s".to_string(),
             child_pid: 123,
             state: Arc::new(Mutex::new(State::Exited { code: None })),
-            output: Output::Recoverable(recovery),
+            output: recovery,
             stdin: mpsc::channel(1).0,
             finished,
             kill: Arc::new(Notify::new()),
@@ -675,8 +523,8 @@ mod tests {
 
     #[tokio::test]
     async fn invalid_native_stdout_is_a_recovery_failure_instead_of_a_silent_gap() {
-        let recovery = Recovery::new("s", RecoveryLimits::default()).unwrap();
-        let output = Output::Recoverable(Arc::clone(&recovery));
+        let recovery = Recovery::new("s", RecoveryLimits::default(), String::new()).unwrap();
+        let output = Arc::clone(&recovery);
         read_stdout(
             "s".to_string(),
             std::io::Cursor::new(b"not-json\n".to_vec()),
