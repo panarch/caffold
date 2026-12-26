@@ -250,7 +250,7 @@ export const copy = {
     "zh-Hant": "速度",
     pt: "Velocidade",
     fr: "Vitesse",
-    de: "Drehzahl",
+    de: "Geschwindigkeit",
     it: "Velocità",
     ru: "Скорость",
     ar: "السرعة",
@@ -266,7 +266,7 @@ export const copy = {
     fr: "Normal",
     de: "Normal",
     it: "Normale",
-    ru: "Нормальная норма",
+    ru: "Обычная",
     ar: "المعدل العادي",
   },
   loadingModels2: {

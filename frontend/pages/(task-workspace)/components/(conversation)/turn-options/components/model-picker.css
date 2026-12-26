@@ -103,6 +103,7 @@
    not fit together. It and the list are positioned so the hidden "Selected"
    text of their options scrolls and clips with them. */
 .task-provider-models {
+  container: task-provider-models / inline-size;
   position: relative;
   display: grid;
   align-content: start;
@@ -192,9 +193,38 @@
   );
 }
 
+/* The reasoning levels and the speeds share these columns. Another column
+   joins only once 6rem columns leave width to spare, which `auto` gives first
+   to the column whose name needs it. */
+.task-model-settings {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container task-provider-models (min-width: 12.625rem) {
+  .task-model-settings {
+    grid-template-columns: repeat(2, minmax(6rem, auto));
+  }
+}
+
+@container task-provider-models (min-width: 19rem) {
+  .task-model-settings {
+    grid-template-columns: repeat(3, minmax(6rem, auto));
+  }
+}
+
+.task-model-settings > *,
+.task-model-settings p,
+.task-model-setting-options {
+  grid-column: 1 / -1;
+}
+
+.task-model-settings section,
+.task-model-setting-options {
+  grid-template-columns: subgrid;
+}
+
 .task-model-setting-options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
   gap: 0.125rem;
 }
 

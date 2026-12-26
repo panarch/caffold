@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { importPageModule } from "../support/page-modules.js";
 import { installTaskApiFixture, taskDetailFixture } from "../support/task-api-fixture.js";
 import { captureReviewScreenshot, emitTaskDetailBootstrap, isScrolledToBottom } from "../support/task-fixtures.js";
 import {
@@ -189,6 +190,70 @@ test("retains two readable columns and model-specific controls at each viewport"
   });
   expect(shortDividerLayout).toEqual({ alignedTop: true, dividerReachesBottom: true });
   await captureReviewScreenshot(page, testInfo, "model-picker-short");
+});
+
+test("keeps reasoning level names on one line at every Interface size", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
+  await installCatalog(page, catalogWithEfforts(["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]));
+  await page.goto("/tasks/new?cwd=src");
+  const menu = page.locator(".task-new-form .task-model-popover");
+  await page.locator(".task-new-form .task-model-button").click();
+  await expect(menu).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  const settings = await importPageModule(page, "/assets/settings.js");
+  const setInterfaceScale = (percent) =>
+    settings.evaluate((module, value) => {
+      module.setAppearanceRangeSetting("interfaceScalePercent", value);
+    }, percent);
+  const viewport = page.viewportSize();
+  const widths = testInfo.project.name === "phone" ? [320, 350, 360, viewport.width] : [viewport.width];
+  const broken = [];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: viewport.height });
+    for (const scale of [90, 95, 100, 105, 110, 115, 120]) {
+      await setInterfaceScale(scale);
+      const { wrapped } = await reasoningNames(menu);
+      broken.push(...wrapped.map((name) => `${name} at ${width}px, ${scale}%`));
+    }
+  }
+  expect(broken).toEqual([]);
+
+  await setInterfaceScale(100);
+  await captureReviewScreenshot(page, testInfo, "model-picker-reasoning-names");
+});
+
+test("keeps speeds in line with reasoning levels when a long name widens a column", { tag: ["@desktop", "@phone"] }, async ({ page }) => {
+  await installCatalog(page, catalogWithEfforts(["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]));
+  await page.goto("/tasks/new?cwd=src");
+  const menu = page.locator(".task-new-form .task-model-popover");
+  await page.locator(".task-new-form .task-model-button").click();
+  await expect(menu).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  const { efforts, speeds } = await menu.evaluate((element) => {
+    const boxes = (selector) => [...element.querySelectorAll(selector)].map((option) => {
+      const { x, width } = option.getBoundingClientRect();
+      return { x, width };
+    });
+    return { efforts: boxes("[data-effort]"), speeds: boxes("[data-speed]") };
+  });
+  expect(efforts[0].width).toBeGreaterThan(efforts[1].width + 1);
+  expect(speeds).toEqual(efforts.slice(0, 2));
+});
+
+test("wraps a reasoning level name longer than its column inside the menu", { tag: ["@desktop", "@phone"] }, async ({ page }, testInfo) => {
+  await installCatalog(page, catalogWithEfforts(["low", "extraordinarily-persistent", "uninterruptedthinkingmode", "max"]));
+  await page.goto("/tasks/new?cwd=src");
+  const menu = page.locator(".task-new-form .task-model-popover");
+  await page.locator(".task-new-form .task-model-button").click();
+  await expect(menu).toBeVisible();
+
+  expect(await reasoningNames(menu)).toEqual({
+    wrapped: ["extraordinarily-persistent", "uninterruptedthinkingmode"],
+    clipped: [],
+    overflow: false,
+  });
+  await captureReviewScreenshot(page, testInfo, "model-picker-long-reasoning-names");
 });
 
 test("keeps an agent that could not be read, its reason, and the way to its Settings readable at each viewport", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
@@ -591,6 +656,30 @@ function visualCatalog() {
     "GPT-5.6-Sol", "GPT-5.6-Terra", "GPT-5.6-Luna", "GPT-5.5", "GPT-5.3-Codex-Spark",
   ].map((displayName) => ({ ...models[0], model: displayName, displayName, isDefault: false })));
   return models;
+}
+
+function catalogWithEfforts(efforts) {
+  const [chosen, ...others] = catalog();
+  return [{ ...chosen, defaultEffort: efforts[0], efforts }, ...others];
+}
+
+// Which reasoning level names take more than one line or lose part of
+// themselves, and whether the model column scrolls sideways.
+function reasoningNames(menu) {
+  return menu.evaluate((element) => {
+    const names = [...element.querySelectorAll("[data-effort] strong")];
+    const lineCount = (name) => {
+      const text = document.createRange();
+      text.selectNodeContents(name);
+      return new Set([...text.getClientRects()].map(({ top }) => Math.round(top))).size;
+    };
+    const column = element.querySelector(".task-provider-models");
+    return {
+      wrapped: names.filter((name) => lineCount(name) > 1).map((name) => name.textContent),
+      clipped: names.filter((name) => name.scrollWidth > name.clientWidth + 1).map((name) => name.textContent),
+      overflow: column.scrollWidth > column.clientWidth,
+    };
+  });
 }
 
 // Where an open menu sits in the viewport and how its edges are drawn. Lengths
