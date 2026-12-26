@@ -1,20 +1,41 @@
 use tokio::sync::broadcast;
-use uuid::Uuid;
 
 use futures_util::{StreamExt, stream};
 
 use crate::agent;
 use crate::agent::SessionEventKind;
-use crate::agent::claude::{AskedTool, ClaudeRuntimeEvent, ToolAsk, WorkingDirectoryMove};
-use crate::agent::http_mcp::IsolateCurrentTaskArguments;
+use crate::agent::claude::ClaudeRuntimeEvent;
 use crate::app::tasks::events::now_ms;
 use crate::app::tasks::runtime::{
     CLAUDE_GENERATION, TaskRuntime, TaskRuntimeSignal, server_requests::AskedBy,
-    task_tools::isolated_answer,
 };
 use crate::task_store::RunBy;
 
 impl TaskRuntime {
+    /// Restore only active, never-completed Claude sessions that were live
+    /// before the one-time runner replacement. Written sessions resume as usual.
+    pub(in crate::app::tasks) async fn reopen_empty_claude_sessions(&self, previous: Vec<String>) {
+        for id in previous {
+            let row = match self.managed_task(&id).await {
+                Ok(Some(row)) => row,
+                Ok(None) => continue,
+                Err(error) => {
+                    tracing::warn!(%error, %id, "Could not look up Claude session during runner upgrade");
+                    continue;
+                }
+            };
+            if row.last_completed_at_ms.is_none()
+                && let RunBy::Claude { cwd, config_dir } = row.run_by
+                && let Err(error) = self
+                    .claude
+                    .reopen_unwritten(&id, &cwd, config_dir.as_deref())
+                    .await
+            {
+                tracing::warn!(%error, %id, "Could not restore unprompted Claude session");
+            }
+        }
+    }
+
     /// Subscribe at startup so the first report from a Claude session is observed.
     pub(in crate::app::tasks) fn watch_claude(&self) {
         self.spawn_claude_bridge(self.shutdown.subscribe());
@@ -22,8 +43,7 @@ impl TaskRuntime {
     }
 
     /// Start any deferred worktree move when a turn ends, then pass the session
-    /// report to the common handler. Track Claude's transcript, approvals, and
-    /// tool calls on the same subscription.
+    /// report to the common handler. Track Claude's transcript and approvals on the same subscription.
     pub(in crate::app::tasks::runtime) fn spawn_claude_bridge(
         &self,
         mut shutdown: broadcast::Receiver<()>,
@@ -39,7 +59,7 @@ impl TaskRuntime {
                 match event {
                     Ok(ClaudeRuntimeEvent::Session(reported)) => {
                         if matches!(&reported.kind, SessionEventKind::TurnEnded { .. }) {
-                            runtime.finish_pending_claude_move(&reported.thread_id);
+                            runtime.claude.finish_pending_move(&reported.thread_id);
                         }
                         runtime
                             .handle_session_event(CLAUDE_GENERATION, *reported)
@@ -74,26 +94,6 @@ impl TaskRuntime {
                         runtime
                             .record_claude_approval(&conversation_id, *request)
                             .await;
-                    }
-                    Ok(ClaudeRuntimeEvent::ToolAsked {
-                        conversation_id,
-                        ask,
-                    }) => {
-                        // Off this loop, which carries every session: the ask
-                        // waits on the store and on the agent answering a
-                        // control request, and one slow answer must not hold
-                        // every other conversation's reports behind it.
-                        let origin = if matches!(&ask.asked, AskedTool::IsolateTask(_)) {
-                            runtime.continuation_origin(&conversation_id)
-                        } else {
-                            None
-                        };
-                        let runtime = runtime.clone();
-                        tokio::spawn(async move {
-                            runtime
-                                .answer_claude_tool_ask(&conversation_id, ask, origin)
-                                .await;
-                        });
                     }
                     Ok(ClaudeRuntimeEvent::Closed { conversation_id }) => {
                         runtime.worktree_session_closed(&conversation_id, CLAUDE_GENERATION);
@@ -271,220 +271,6 @@ impl TaskRuntime {
         });
     }
 
-    /// Send the tool result or error back to the Claude session waiting for it.
-    async fn answer_claude_tool_ask(&self, thread_id: &str, ask: ToolAsk, origin: Option<Uuid>) {
-        let outcome = match &ask.asked {
-            AskedTool::RenameTask { name } => self.rename_claude_task(thread_id, name).await,
-            AskedTool::IsolateTask(arguments) => {
-                self.isolate_claude_task(thread_id, arguments.clone(), origin)
-                    .await
-            }
-            AskedTool::VoiceCall(name, args) => self.call_tool(thread_id, name, args.clone()).await,
-            AskedTool::ReadTaskName => self.current_task_name(thread_id).await,
-            AskedTool::ReadTaskAgentSettings => self.current_task_agent_settings(thread_id).await,
-            AskedTool::ReadBotHistory(arguments) => {
-                self.read_bot_history(thread_id, arguments).await
-            }
-            AskedTool::ReadTaskHistory(arguments) => {
-                self.read_task_history(thread_id, arguments).await
-            }
-            AskedTool::ManageTask(call) => {
-                self.execute_task_management(thread_id, call.as_ref().clone())
-                    .await
-            }
-            AskedTool::Browser(call) => self.execute_browser_tool(thread_id, call.clone()).await,
-            AskedTool::Notes(call) => self.execute_notes_tool(thread_id, call.clone()).await,
-        };
-        if let Err(error) = self.claude.answer_tool_ask(thread_id, &ask, &outcome).await {
-            eprintln!("failed to answer the agent's tool call on {thread_id}: {error}");
-        }
-    }
-
-    /// Prepare the shared Git worktree and move Claude's live session into it.
-    async fn isolate_claude_task(
-        &self,
-        thread_id: &str,
-        mut arguments: IsolateCurrentTaskArguments,
-        origin: Option<Uuid>,
-    ) -> Result<String, String> {
-        arguments.branch_name = match arguments.branch_name.as_deref().map(str::trim) {
-            Some("") => {
-                return Err("`branchName` must be a non-empty string when provided.".to_string());
-            }
-            other => other.map(str::to_string),
-        };
-        arguments.base_ref = match arguments.base_ref.as_deref().map(str::trim) {
-            Some("") => {
-                return Err("`baseRef` must be a non-empty string when provided.".to_string());
-            }
-            other => other.map(str::to_string),
-        };
-        if arguments.base_ref.is_some() && arguments.include_changes {
-            return Err("`baseRef` cannot be combined with `includeChanges: true`.".to_string());
-        }
-
-        let managed = {
-            let store = self.task_store.clone();
-            let thread_id = thread_id.to_string();
-            tokio::task::spawn_blocking(move || store.get(&thread_id))
-                .await
-                .map_err(|error| format!("Task-store worker failed: {error}"))?
-                .map_err(|error| error.to_string())?
-        };
-        let Some(managed) = managed else {
-            return Err("Caffold can only isolate a task that it manages.".to_string());
-        };
-        let RunBy::Claude { cwd, .. } = &managed.run_by else {
-            return Err("Caffold can only isolate a task that it manages.".to_string());
-        };
-
-        let task_name = {
-            let name = managed.display_name.trim();
-            if name.is_empty() { "task" } else { name }.to_string()
-        };
-        let lifecycle = self
-            .lifecycle
-            .as_ref()
-            .ok_or_else(|| "Caffold task lifecycle is unavailable.".to_string())?;
-        let include_changes = arguments.include_changes;
-        let isolation = self
-            .reserve_worktree_isolation(thread_id, origin, arguments.continue_with.take())
-            .await?;
-        let isolated = isolation
-            .prepare_worktree(lifecycle, cwd.into(), task_name, arguments)
-            .await
-            .map_err(|error| format!("Caffold could not isolate the current task: {error}"))?;
-        let worktree = isolated.worktree();
-
-        // Claude only moves between turns, so an active turn defers the move.
-        // A session may still need to move into a worktree that already stood.
-        match self
-            .claude
-            .move_working_directory(thread_id, &worktree.worktree_path)
-            .await
-        {
-            Ok(WorkingDirectoryMove::Moved) => {}
-            Ok(WorkingDirectoryMove::TurnRunning) => {
-                self.pending_claude_moves
-                    .lock()
-                    .await
-                    .insert(thread_id.to_string(), worktree.worktree_path.clone());
-            }
-            Err(error) => {
-                return Err(format!(
-                    "Caffold prepared the worktree at `{}` but could not move the running \
-                     session there: {error} Reopen the Task to continue in the worktree.",
-                    worktree.worktree_path
-                ));
-            }
-        }
-        let registered = isolation.prepared(&isolated);
-        Ok(isolated_answer(isolated, include_changes, registered))
-    }
-
-    /// Rename the Task whose conversation asked, everywhere a name lives.
-    ///
-    /// Caffold's row is the name a Task goes by, so it is what must change;
-    /// the agent's own session title is renamed first so a failure there
-    /// leaves both names as they were, exactly as the Codex rename orders it.
-    async fn rename_claude_task(&self, thread_id: &str, name: &str) -> Result<String, String> {
-        let name = name.trim().to_string();
-        if name.is_empty() {
-            return Err("The new task name must be a non-empty string.".to_string());
-        }
-        let managed = {
-            let store = self.task_store.clone();
-            let thread_id = thread_id.to_string();
-            tokio::task::spawn_blocking(move || store.get(&thread_id))
-                .await
-                .map_err(|error| format!("Task-store worker failed: {error}"))?
-                .map_err(|error| error.to_string())?
-        };
-        let Some(managed) = managed else {
-            return Err("Caffold can only rename tasks that it manages.".to_string());
-        };
-
-        self.claude
-            .rename_conversation(thread_id, &name)
-            .await
-            .map_err(|error| format!("Caffold could not rename the current task: {error}"))?;
-
-        let persisted = {
-            let store = self.task_store.clone();
-            let thread_id = thread_id.to_string();
-            let name = name.clone();
-            tokio::task::spawn_blocking(move || store.update_display_name(&thread_id, &name))
-                .await
-                .map_err(|error| format!("Task-store worker failed: {error}"))
-                .and_then(|result| result.map_err(|error| error.to_string()))
-                .and_then(|thread| {
-                    thread.ok_or_else(|| "renamed Task is no longer managed".to_string())
-                })
-        };
-        if let Err(error) = persisted {
-            if let Err(rollback_error) = self
-                .claude
-                .rename_conversation(thread_id, &managed.display_name)
-                .await
-            {
-                eprintln!(
-                    "failed to roll back Claude session rename after local projection failure: {rollback_error}"
-                );
-            }
-            return Err(format!(
-                "Caffold renamed the agent's session but could not persist the Task name: {error}"
-            ));
-        }
-
-        if let Some(lifecycle) = &self.lifecycle {
-            lifecycle.refresh_conversation_list(thread_id);
-        }
-        Ok(format!("Renamed the current Caffold task to `{name}`."))
-    }
-
-    /// Carry out a move that was waiting for this conversation's turn to end.
-    ///
-    /// Runs on every turn end and does nothing for the many conversations
-    /// with no move pending. The agent has just gone idle, so the ask lands
-    /// at once; the brief retry is for a beat of lag, and a session that
-    /// stays busy has started another turn — the move waits for that one's
-    /// end instead. A session that ends or is lost meanwhile is fine as it
-    /// is: the next opening of the Task spawns in the worktree.
-    fn finish_pending_claude_move(&self, thread_id: &str) {
-        let runtime = self.clone();
-        let thread_id = thread_id.to_string();
-        tokio::spawn(async move {
-            let Some(path) = runtime.pending_claude_moves.lock().await.remove(&thread_id) else {
-                return;
-            };
-            for attempt in 0..10u32 {
-                if attempt > 0 {
-                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-                }
-                match runtime
-                    .claude
-                    .move_working_directory(&thread_id, &path)
-                    .await
-                {
-                    Ok(WorkingDirectoryMove::Moved) => return,
-                    Ok(WorkingDirectoryMove::TurnRunning) => continue,
-                    Err(error) => {
-                        eprintln!(
-                            "could not move {thread_id} into its worktree: {error}; the Task \
-                             moves when it is next opened"
-                        );
-                        return;
-                    }
-                }
-            }
-            runtime
-                .pending_claude_moves
-                .lock()
-                .await
-                .insert(thread_id, path);
-        });
-    }
-
     async fn record_claude_approval(&self, thread_id: &str, request: agent::ApprovalRequest) {
         self.record_pending_approval(thread_id, request, now_ms(), AskedBy::Claude)
             .await;
@@ -497,14 +283,14 @@ mod tests {
     use crate::app::tasks::runtime::{CLAUDE_GENERATION, TaskRuntimeSignal};
     use std::time::Duration;
 
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     use crate::agent::claude::{ClaudeTurnOptions, MockRunnerHandle};
     use crate::app::tasks::events::task_event_record;
     use crate::app::tasks::test_support::task_state_with_agents;
     use crate::app::tasks::{TaskDetailPublication, TaskState};
     use crate::fs::RootedFs;
-    use crate::task_store::{ComposerSettings, ManagedTask, RunBy};
+    use crate::task_store::{ManagedTask, RunBy, TaskProvider};
 
     const SESSION: &str = "claude-thread-1";
     const WAIT: Duration = Duration::from_secs(2);
@@ -761,26 +547,6 @@ mod tests {
         ));
     }
 
-    fn isolate_call(id: u64, arguments: Value) -> Value {
-        json!({
-            "type": "control_request",
-            "request_id": format!("agent-{id}"),
-            "request": {
-                "subtype": "mcp_message",
-                "server_name": "caffold",
-                "message": {
-                    "jsonrpc": "2.0",
-                    "id": id,
-                    "method": "tools/call",
-                    "params": {
-                        "name": "isolate_current_task",
-                        "arguments": arguments,
-                    },
-                },
-            },
-        })
-    }
-
     fn git(path: &std::path::Path, args: &[&str]) {
         let output = std::process::Command::new("git")
             .args(args)
@@ -800,45 +566,6 @@ mod tests {
             .output()
             .map(|output| output.status.success())
             .unwrap_or(false)
-    }
-
-    fn rename_call(id: u64, name: &str) -> Value {
-        json!({
-            "type": "control_request",
-            "request_id": format!("agent-{id}"),
-            "request": {
-                "subtype": "mcp_message",
-                "server_name": "caffold",
-                "message": {
-                    "jsonrpc": "2.0",
-                    "id": id,
-                    "method": "tools/call",
-                    "params": {
-                        "name": "rename_current_task",
-                        "arguments": { "name": name },
-                    },
-                },
-            },
-        })
-    }
-
-    /// The answer the agent eventually hears for one call, or the wait fails.
-    async fn call_answered(runner: &MockRunnerHandle, id: u64) -> Value {
-        tokio::time::timeout(WAIT, async {
-            loop {
-                if let Some(frame) = runner
-                    .heard(SESSION)
-                    .await
-                    .iter()
-                    .find(|frame| frame["response"]["response"]["mcp_response"]["id"] == id)
-                {
-                    return frame["response"]["response"]["mcp_response"]["result"].clone();
-                }
-                tokio::time::sleep(POLL).await;
-            }
-        })
-        .await
-        .expect("the tool call is answered")
     }
 
     /// A question Claude asks joins the list Codex's questions join.
@@ -896,16 +623,20 @@ mod tests {
             .claim(managed_claude_row(root.path()), 1)
             .unwrap();
 
-        runner
-            .say(SESSION, rename_call(1, "  A better name  "))
-            .await;
-
-        let answered = call_answered(&runner, 1).await;
+        let answered = state
+            .task_runtime
+            .execute_http_mcp_tool(
+                Some(TaskProvider::Claude),
+                SESSION,
+                "rename_current_task",
+                json!({"name": "  A better name  "}),
+            )
+            .await
+            .unwrap();
         assert_eq!(
-            answered["content"][0]["text"],
+            answered,
             "Renamed the current Caffold task to `A better name`."
         );
-        assert!(answered.get("isError").is_none());
         // The row is the name a Task goes by, trimmed the way it was promised.
         let renamed = state.task_store.get(SESSION).unwrap().unwrap();
         assert_eq!(renamed.display_name, "A better name");
@@ -917,238 +648,6 @@ mod tests {
             .find(|frame| frame["request"]["subtype"] == "rename_session")
             .expect("the agent's own title is renamed too");
         assert_eq!(asked["request"]["title"], "A better name");
-    }
-
-    fn notes_call(id: u64, tool: &str, arguments: Value) -> Value {
-        json!({
-            "type": "control_request",
-            "request_id": format!("agent-{id}"),
-            "request": {
-                "subtype": "mcp_message",
-                "server_name": "caffold",
-                "message": {
-                    "jsonrpc": "2.0",
-                    "id": id,
-                    "method": "tools/call",
-                    "params": { "name": tool, "arguments": arguments },
-                },
-            },
-        })
-    }
-
-    #[tokio::test]
-    async fn the_agent_keeps_a_note_that_records_its_task() {
-        use std::fs;
-
-        let root = tempfile::tempdir().unwrap();
-        fs::write(root.path().join("findings.md"), "# Findings\n").unwrap();
-        let (state, runner) = watched(root.path()).await;
-        state
-            .task_store
-            .claim(managed_claude_row(root.path()), 1)
-            .unwrap();
-
-        runner
-            .say(
-                SESSION,
-                notes_call(
-                    5,
-                    "create_note",
-                    json!({ "name": "Findings", "contentPath": "findings.md" }),
-                ),
-            )
-            .await;
-
-        let answered = call_answered(&runner, 5).await;
-        assert!(answered.get("isError").is_none(), "{answered}");
-        let created: Value =
-            serde_json::from_str(answered["content"][0]["text"].as_str().unwrap()).unwrap();
-        let note_id = created["noteId"].as_str().unwrap();
-        let note = state
-            .task_store
-            .read(|tables| tables.note(note_id))
-            .unwrap()
-            .expect("the Note is stored");
-        assert_eq!(note.name, "Findings");
-        assert_eq!(note.content, "# Findings\n");
-        assert_eq!(note.created_by_task_id, SESSION);
-    }
-
-    #[tokio::test]
-    async fn a_notes_call_from_a_task_caffold_does_not_manage_is_refused() {
-        let root = tempfile::tempdir().unwrap();
-        let (state, runner) = watched(root.path()).await;
-
-        runner
-            .say(SESSION, notes_call(6, "list_notes", json!({})))
-            .await;
-
-        let answered = call_answered(&runner, 6).await;
-        assert_eq!(answered["isError"], true);
-        assert_eq!(
-            answered["content"][0]["text"],
-            "Caffold only serves Notes to a task that it manages."
-        );
-        assert!(
-            state
-                .task_store
-                .read(|tables| tables.note_summaries())
-                .unwrap()
-                .is_empty()
-        );
-    }
-
-    #[tokio::test]
-    async fn a_rename_for_a_task_caffold_does_not_manage_is_refused() {
-        let root = tempfile::tempdir().unwrap();
-        let (_state, runner) = watched(root.path()).await;
-
-        runner.say(SESSION, rename_call(2, "A better name")).await;
-
-        let answered = call_answered(&runner, 2).await;
-        assert_eq!(answered["isError"], true);
-        assert_eq!(
-            answered["content"][0]["text"],
-            "Caffold can only rename tasks that it manages."
-        );
-    }
-
-    #[tokio::test]
-    async fn a_rename_to_nothing_is_refused_and_the_row_keeps_its_name() {
-        let root = tempfile::tempdir().unwrap();
-        let (state, runner) = watched(root.path()).await;
-        state
-            .task_store
-            .claim(managed_claude_row(root.path()), 1)
-            .unwrap();
-
-        runner.say(SESSION, rename_call(3, "   ")).await;
-
-        let answered = call_answered(&runner, 3).await;
-        assert_eq!(answered["isError"], true);
-        assert_eq!(
-            answered["content"][0]["text"],
-            "The new task name must be a non-empty string."
-        );
-        let kept = state.task_store.get(SESSION).unwrap().unwrap();
-        assert_eq!(kept.display_name, "The name before");
-    }
-
-    fn read_name_call(id: u64) -> Value {
-        json!({
-            "type": "control_request",
-            "request_id": format!("agent-{id}"),
-            "request": {
-                "subtype": "mcp_message",
-                "server_name": "caffold",
-                "message": {
-                    "jsonrpc": "2.0",
-                    "id": id,
-                    "method": "tools/call",
-                    "params": { "name": "read_current_task_name", "arguments": {} },
-                },
-            },
-        })
-    }
-
-    #[tokio::test]
-    async fn the_agent_reads_the_name_its_task_goes_by_now() {
-        let root = tempfile::tempdir().unwrap();
-        let (state, runner) = watched(root.path()).await;
-        state
-            .task_store
-            .claim(managed_claude_row(root.path()), 1)
-            .unwrap();
-
-        runner.say(SESSION, read_name_call(11)).await;
-        let answered = call_answered(&runner, 11).await;
-        assert_eq!(answered["content"][0]["text"], "The name before");
-        assert!(answered.get("isError").is_none());
-
-        runner.say(SESSION, rename_call(12, "A better name")).await;
-        call_answered(&runner, 12).await;
-        runner.say(SESSION, read_name_call(13)).await;
-        let answered = call_answered(&runner, 13).await;
-        assert_eq!(answered["content"][0]["text"], "A better name");
-    }
-
-    fn read_agent_settings_call(id: u64) -> Value {
-        json!({
-            "type": "control_request",
-            "request_id": format!("agent-{id}"),
-            "request": {
-                "subtype": "mcp_message",
-                "server_name": "caffold",
-                "message": {
-                    "jsonrpc": "2.0",
-                    "id": id,
-                    "method": "tools/call",
-                    "params": { "name": "read_current_task_agent_settings", "arguments": {} },
-                },
-            },
-        })
-    }
-
-    #[tokio::test]
-    async fn the_agent_reads_the_settings_its_task_last_started_a_turn_with() {
-        let root = tempfile::tempdir().unwrap();
-        let (state, runner) = watched(root.path()).await;
-        state
-            .task_store
-            .claim(
-                ManagedTask {
-                    model: Some("opus[1m]".to_string()),
-                    reasoning_effort: Some("xhigh".to_string()),
-                    permission_mode: Some("auto".to_string()),
-                    ..managed_claude_row(root.path())
-                },
-                1,
-            )
-            .unwrap();
-
-        runner.say(SESSION, read_agent_settings_call(21)).await;
-        let answered = call_answered(&runner, 21).await;
-        assert!(answered.get("isError").is_none(), "{answered}");
-        assert_eq!(
-            answered["content"][0]["text"],
-            r#"{"agent":"claude","model":"opus[1m]","reasoningEffort":"xhigh","speed":"default","permissionMode":"auto"}"#
-        );
-
-        state
-            .task_store
-            .transaction(|tables| {
-                tables.update_managed_task_composer_settings(
-                    SESSION,
-                    &ComposerSettings {
-                        model: Some("sonnet".to_string()),
-                        reasoning_effort: None,
-                        speed: "fast".to_string(),
-                        permission_mode: Some("caffold:decides".to_string()),
-                    },
-                )
-            })
-            .unwrap();
-        runner.say(SESSION, read_agent_settings_call(22)).await;
-        let answered = call_answered(&runner, 22).await;
-        assert_eq!(
-            answered["content"][0]["text"],
-            r#"{"agent":"claude","model":"sonnet","reasoningEffort":null,"speed":"fast","permissionMode":"caffold:decides"}"#
-        );
-    }
-
-    #[tokio::test]
-    async fn a_name_read_for_a_task_caffold_does_not_manage_is_refused() {
-        let root = tempfile::tempdir().unwrap();
-        let (_state, runner) = watched(root.path()).await;
-
-        runner.say(SESSION, read_name_call(14)).await;
-
-        let answered = call_answered(&runner, 14).await;
-        assert_eq!(answered["isError"], true);
-        assert_eq!(
-            answered["content"][0]["text"],
-            "Caffold can only read the name of a task that it manages."
-        );
     }
 
     #[tokio::test]
@@ -1181,13 +680,16 @@ mod tests {
             .claim(managed_claude_row(&source), 1)
             .unwrap();
 
-        runner
-            .say(SESSION, isolate_call(8, json!({ "branchName": "fix/one" })))
-            .await;
-
-        let answered = call_answered(&runner, 8).await;
-        assert!(answered.get("isError").is_none(), "{answered}");
-        let text = answered["content"][0]["text"].as_str().unwrap();
+        let text = state
+            .task_runtime
+            .execute_http_mcp_tool(
+                Some(TaskProvider::Claude),
+                SESSION,
+                "isolate_current_task",
+                json!({ "branchName": "fix/one" }),
+            )
+            .await
+            .unwrap();
         assert!(
             text.starts_with("Prepared the current Caffold task on branch `fix/one` at `"),
             "{text}"
@@ -1252,11 +754,16 @@ mod tests {
             .unwrap();
         runner.refuse_moves_while_busy(SESSION, 2).await;
 
-        runner.say(SESSION, isolate_call(11, json!({}))).await;
-
-        // The call is answered as done — the move is the turn ending's job.
-        let answered = call_answered(&runner, 11).await;
-        assert!(answered.get("isError").is_none(), "{answered}");
+        state
+            .task_runtime
+            .execute_http_mcp_tool(
+                Some(TaskProvider::Claude),
+                SESSION,
+                "isolate_current_task",
+                json!({}),
+            )
+            .await
+            .unwrap();
 
         // The turn ends, and the waiting move is carried out.
         runner
@@ -1291,28 +798,23 @@ mod tests {
     #[tokio::test]
     async fn an_isolate_ask_mixing_base_ref_and_changes_is_refused() {
         let root = tempfile::tempdir().unwrap();
-        let (state, runner) = watched(root.path()).await;
+        let (state, _runner) = watched(root.path()).await;
         state
             .task_store
             .claim(managed_claude_row(root.path()), 1)
             .unwrap();
 
-        runner
-            .say(
+        let error = state
+            .task_runtime
+            .execute_http_mcp_tool(
+                Some(TaskProvider::Claude),
                 SESSION,
-                isolate_call(
-                    9,
-                    json!({ "baseRef": "origin/main", "includeChanges": true }),
-                ),
+                "isolate_current_task",
+                json!({ "baseRef": "origin/main", "includeChanges": true }),
             )
-            .await;
-
-        let answered = call_answered(&runner, 9).await;
-        assert_eq!(answered["isError"], true);
-        assert_eq!(
-            answered["content"][0]["text"],
-            "`baseRef` cannot be combined with `includeChanges: true`."
-        );
+            .await
+            .unwrap_err();
+        assert!(error.contains("baseRef") && error.contains("includeChanges"));
         assert!(
             state
                 .task_store
@@ -1320,21 +822,6 @@ mod tests {
                 .unwrap()
                 .is_none(),
             "nothing was prepared for a refused ask"
-        );
-    }
-
-    #[tokio::test]
-    async fn an_isolate_ask_for_a_task_caffold_does_not_manage_is_refused() {
-        let root = tempfile::tempdir().unwrap();
-        let (_state, runner) = watched(root.path()).await;
-
-        runner.say(SESSION, isolate_call(10, json!({}))).await;
-
-        let answered = call_answered(&runner, 10).await;
-        assert_eq!(answered["isError"], true);
-        assert_eq!(
-            answered["content"][0]["text"],
-            "Caffold can only isolate a task that it manages."
         );
     }
 }

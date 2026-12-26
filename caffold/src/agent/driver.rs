@@ -713,12 +713,9 @@ impl Driver {
     ) -> Result<ToolRefresh, AgentError> {
         match self {
             Self::Codex(client) => return Ok(client.tool_refresh(conversation_id).await?),
-            Self::Claude(claude) => {
-                claude
-                    .client
-                    .refresh_stale_caffold_tools(conversation_id)
-                    .await?;
-            }
+            // Claude verifies its HTTP server at turn submission. A failure must
+            // reach the sender before a prompt can leave Caffold.
+            Self::Claude(_) => {}
             Self::Copilot(client) => client.refresh_stale_caffold_tools(conversation_id).await?,
             Self::Muse(client) => client.refresh_stale_caffold_tools(conversation_id).await?,
             Self::Antigravity(client) => {
@@ -996,7 +993,11 @@ impl Driver {
             Self::Muse(client) => client.rename(task, name).await.map_err(|e| e.to_string()),
             // ACP keeps the display name in Caffold.
             Self::Antigravity(_) => Ok(()),
-            Self::Claude(_) => Err("Claude handles renames in its own session".into()),
+            Self::Claude(claude) => claude
+                .client
+                .rename_conversation(task, name)
+                .await
+                .map_err(|e| format!("Caffold could not rename the current task: {e}")),
         }
     }
 
@@ -1004,7 +1005,15 @@ impl Driver {
         match self {
             Self::Codex(client) => client.rename_failed(task, previous, error).await,
             Self::Grok(client) => client.rename_failed(task, previous, error).await,
-            Self::Copilot(_) | Self::Muse(_) | Self::Antigravity(_) | Self::Claude(_) => error,
+            Self::Claude(claude) => {
+                if let Err(rollback) = claude.client.rename_conversation(task, previous).await {
+                    tracing::warn!(%rollback, "Could not restore Claude session title");
+                }
+                format!(
+                    "Caffold renamed the agent's session but could not persist the Task name: {error}"
+                )
+            }
+            Self::Copilot(_) | Self::Muse(_) | Self::Antigravity(_) => error,
         }
     }
 
@@ -1045,7 +1054,7 @@ impl Driver {
                     .map_err(|e| e.to_string())?,
                 title,
             )),
-            Self::Claude(_) => Err("Claude handles isolation in its own session".into()),
+            Self::Claude(claude) => Ok((claude.cwd.clone(), title)),
         }
     }
 
@@ -1060,7 +1069,8 @@ impl Driver {
                 .finish_isolation(task, destination.map(str::to_owned))
                 .await
                 .map_err(|e| e.to_string()),
-            Self::Codex(_) | Self::Muse(_) | Self::Antigravity(_) | Self::Claude(_) => Ok(()),
+            Self::Claude(claude) => claude.client.finish_isolation(task, destination).await,
+            Self::Codex(_) | Self::Muse(_) | Self::Antigravity(_) => Ok(()),
         }
     }
 

@@ -19,9 +19,11 @@ use uuid::Uuid;
 
 use crate::agent::http_mcp::{
     CAFFOLD_MCP_BINDING_HEADER, CAFFOLD_MCP_SERVER_NAME, McpBindings, McpResource,
-    McpSessionAuthorization, McpSessionSigner, caffold_tools_digest, looks_like_thread_session,
-    new_binding_value, valid_binding,
+    McpSessionAuthorization, McpSessionSigner, caffold_tools_digest, new_binding_value,
+    stamped_binding_digest,
 };
+
+pub(super) use crate::agent::http_mcp::redact_mcp_capabilities;
 
 pub(super) const SESSION_READY: McpResource = McpResource {
     uri: "caffold://session/ready",
@@ -347,66 +349,6 @@ impl McpBindings for CodexMcpBindings {
             None => McpSessionAuthorization::Unauthorized,
         }
     }
-}
-
-/// Remove Caffold MCP transport identities from provider diagnostics before
-/// they can reach ordinary logs or Task-facing error state.
-pub(super) fn redact_mcp_capabilities(message: &str) -> String {
-    if message
-        .as_bytes()
-        .windows(CAFFOLD_MCP_BINDING_HEADER.len())
-        .any(|candidate| candidate.eq_ignore_ascii_case(CAFFOLD_MCP_BINDING_HEADER.as_bytes()))
-    {
-        return "[REDACTED CAFFOLD MCP HEADER DIAGNOSTIC]".to_string();
-    }
-
-    let mut redacted = message.to_string();
-    for prefix in ["p1.", "b1.", "s1."] {
-        redacted = redact_transport_values(&redacted, prefix);
-    }
-    redacted
-}
-
-fn redact_transport_values(message: &str, prefix: &str) -> String {
-    let mut redacted = String::with_capacity(message.len());
-    let mut cursor = 0;
-    while let Some(offset) = message[cursor..].find(prefix) {
-        let start = cursor + offset;
-        redacted.push_str(&message[cursor..start]);
-        let scanned_length = message[start..]
-            .bytes()
-            .take_while(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
-            .count();
-        let recognized_length = (prefix.len()..=scanned_length).rev().find(|length| {
-            let candidate = &message[start..start + length];
-            match prefix {
-                "p1." => valid_binding(candidate) || stamped_binding_digest(candidate).is_some(),
-                "b1." => {
-                    candidate.len() == 67
-                        && candidate[3..].bytes().all(|byte| byte.is_ascii_hexdigit())
-                }
-                "s1." => looks_like_thread_session(candidate),
-                _ => false,
-            }
-        });
-        if let Some(length) = recognized_length {
-            redacted.push_str("[REDACTED CAFFOLD MCP CAPABILITY]");
-            cursor = start + length;
-        } else {
-            redacted.push_str(prefix);
-            cursor = start + prefix.len();
-        }
-    }
-    redacted.push_str(&message[cursor..]);
-    redacted
-}
-
-fn stamped_binding_digest(binding: &str) -> Option<&str> {
-    // The original p1. binding has 64 hex digits, followed here by .<sha256>.
-    let (secret, stamp) = binding.split_at_checked(67)?;
-    let digest = stamp.strip_prefix('.')?;
-    (valid_binding(secret) && digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()))
-        .then_some(digest)
 }
 
 #[cfg(test)]

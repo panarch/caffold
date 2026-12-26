@@ -1,4 +1,4 @@
-//! Task-bound HTTP MCP sessions, shared by Grok, Antigravity, Copilot and Muse.
+//! Task-bound HTTP MCP sessions, shared by Claude, Grok, Antigravity, Copilot and Muse.
 //!
 //! Each endpoint owns a separate binding map. Signed sessions retain the
 //! installation-local key contract across backend replacement.
@@ -35,6 +35,11 @@ impl TaskMcpBindings {
                 signer,
             }),
         }
+    }
+
+    /// Claude and Copilot probe a registered server before initialize.
+    pub(crate) fn accepts_discovery(&self, binding: &str, method: &str) -> bool {
+        method == "server/discover" && self.is_bound(binding)
     }
 
     pub(in crate::agent) fn is_bound(&self, binding: &str) -> bool {

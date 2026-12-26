@@ -24,7 +24,7 @@ use crate::agent::task_management_tools::task_management_call;
 use crate::app::notes;
 use crate::app::tasks::bots;
 use crate::app::tasks::worktrees::{IsolateOutcome, inspect_ready_worktree};
-use crate::task_store::{ManagedTask, ManagedWorktreeState, RunBy, TaskProvider};
+use crate::task_store::{ManagedTask, ManagedWorktreeState, TaskProvider};
 
 impl TaskRuntime {
     pub(in crate::app::tasks) async fn execute_http_mcp_tool(
@@ -50,28 +50,41 @@ impl TaskRuntime {
             None
         };
 
-        if let Some(provider) = required_provider {
-            let managed = self
-                .managed_task(task)
-                .await?
-                .ok_or_else(|| "Caffold does not manage this Task".to_string())?;
-            if managed.run_by.provider() != provider {
-                return Err("This MCP endpoint belongs to another agent".into());
-            }
+        // Signed sessions share an installation key. Check the owning
+        // provider before dispatching *any* operation, including Notes and
+        // management calls. Codex also has provisional, unclaimed sessions.
+        let provider = self
+            .managed_task(task)
+            .await?
+            .map(|row| row.run_by.provider());
+        if required_provider.is_some() && provider.is_none() {
+            return Err("Caffold does not manage this Task".into());
+        }
+        if (required_provider.is_some() || provider == Some(TaskProvider::Claude))
+            && provider != required_provider
+        {
+            return Err("This MCP endpoint belongs to another agent".into());
         }
 
-        if tool == ISOLATE_CURRENT_TASK_TOOL_NAME
-            && arguments
-                .get("continueWith")
-                .and_then(JsonValue::as_str)
-                .is_some_and(|prompt| !prompt.trim().is_empty())
+        let claude_change = provider == Some(TaskProvider::Claude)
+            && matches!(
+                tool,
+                RENAME_CURRENT_TASK_TOOL_NAME | ISOLATE_CURRENT_TASK_TOOL_NAME
+            );
+        if claude_change
+            || tool == ISOLATE_CURRENT_TASK_TOOL_NAME
+                && arguments
+                    .get("continueWith")
+                    .and_then(JsonValue::as_str)
+                    .is_some_and(|prompt| !prompt.trim().is_empty())
         {
-            // Finish the registered isolation if the MCP transport disconnects.
+            // Keep native and stored state together if the HTTP caller disconnects.
+            let tool = tool.to_owned();
             let runtime = self.clone();
             let task = task.to_owned();
             return tokio::spawn(async move {
                 runtime
-                    .execute_task_tool(&task, ISOLATE_CURRENT_TASK_TOOL_NAME, arguments, origin)
+                    .execute_task_tool(&task, &tool, arguments, origin)
                     .await
             })
             .await
@@ -87,7 +100,14 @@ impl TaskRuntime {
         tool: &str,
         arguments: JsonValue,
     ) -> Result<String, String> {
-        self.execute_http_mcp_tool(None, task_id, tool, arguments)
+        // Provider-neutral fixtures enter through the caller's own address.
+        // Cross-address checks pass the endpoint explicitly.
+        let provider = self
+            .managed_task(task_id)
+            .await?
+            .map(|row| row.run_by.provider())
+            .filter(|provider| *provider != TaskProvider::Codex);
+        self.execute_http_mcp_tool(provider, task_id, tool, arguments)
             .await
     }
 
@@ -135,12 +155,6 @@ impl TaskRuntime {
         let Some(managed) = self.managed_task(task_id).await? else {
             return Err(unmanaged_task_error(tool));
         };
-        if matches!(managed.run_by, RunBy::Claude { .. }) {
-            return Err(
-                "Claude Tasks reach Caffold's tools through their own session, not this endpoint."
-                    .into(),
-            );
-        }
         let driver = self
             .agent_for(&managed)
             .await
@@ -397,7 +411,7 @@ impl TaskRuntime {
         .map_err(notes_cwd_unavailable)?
     }
 
-    async fn managed_task(&self, task_id: &str) -> Result<Option<ManagedTask>, String> {
+    pub(super) async fn managed_task(&self, task_id: &str) -> Result<Option<ManagedTask>, String> {
         let store = self.task_store.clone();
         let task_id = task_id.to_string();
         tokio::task::spawn_blocking(move || store.get(&task_id))
@@ -541,6 +555,7 @@ mod tests {
     };
     use crate::app::terminal::TaskTerminals;
     use crate::fs::RootedFs;
+    use crate::task_store::RunBy;
     use crate::task_store::{CheckoutAnchor, ManagedWorktree, TaskStore};
 
     #[tokio::test]
@@ -587,7 +602,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_http_isolation_tool_keeps_claude_on_its_own_mcp_transport() {
+    async fn the_codex_address_refuses_claude_sessions() {
         let store = TaskStore::memory().unwrap();
         store
             .claim(
@@ -607,7 +622,8 @@ mod tests {
         let runtime = test_runtime(store);
 
         let error = runtime
-            .execute_mcp_tool(
+            .execute_http_mcp_tool(
+                None,
                 "claude_task",
                 ISOLATE_CURRENT_TASK_TOOL_NAME,
                 json!({"continueWith": "Write the plan."}),
@@ -615,10 +631,7 @@ mod tests {
             .await
             .unwrap_err();
 
-        assert_eq!(
-            error,
-            "Claude Tasks reach Caffold's tools through their own session, not this endpoint."
-        );
+        assert_eq!(error, "This MCP endpoint belongs to another agent");
     }
 
     #[tokio::test]

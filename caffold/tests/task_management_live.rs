@@ -190,6 +190,12 @@ async fn allow_test_tool(host: &Backend, task: &str, detail: &Value) {
         ) {
             continue;
         }
+        // Claude starts with exact grants for these Caffold tools. Answering
+        // here would hide a regression in the driver's launch arguments.
+        assert!(
+            detail["provider"] != "claude",
+            "Unexpected Claude approval for {name:?}"
+        );
         if request["decisions"]
             .as_array()
             .is_some_and(|choices| choices.iter().any(|c| c == "allow"))

@@ -60,7 +60,7 @@ directories, where there is no persistent handoff idempotency record.
 The `isolate_current_task` tool is available only inside a Task already managed
 by Caffold. Codex receives Caffold's HTTP MCP server on thread start and resume.
 Claude receives the `mcp__caffold__isolate_current_task` tool
-from its in-process MCP server. Grok receives `caffold__isolate_current_task`
+through `/api/claude/mcp`. Grok receives `caffold__isolate_current_task`
 from Caffold's HTTP MCP server, declared with a Task-bound header whenever its
 session is started or loaded.
 Antigravity receives the same base operation through its Task-bound HTTP MCP
@@ -155,9 +155,10 @@ artifacts remain in the source checkout. Caffold rejects unresolved Git
 operations and dirty submodule or nested-repository state because Git stash
 cannot safely represent those cases.
 
-Claude declares Caffold's MCP server on every hello, so a Claude Task serves
-the tool on resumed and re-attached sessions as well. Grok declares it on every
-session load, under a fresh Task-bound header.
+Claude registers its HTTP server before the first prompt in a resumed
+session and refreshes it at the next idle prompt after reattachment. The
+driver confirms the worktree directory before submitting a continuation.
+Grok declares its server on every session load under a fresh Task-bound header.
 
 ## Dirty-State Transfer And Recovery
 

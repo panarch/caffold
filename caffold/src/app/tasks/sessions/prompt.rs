@@ -310,9 +310,7 @@ impl TaskSessions {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent::claude::{
-        ClaudeClient, ClaudeTurnOptions, MockRunnerHandle, protocol::caffold_tools_changed_request,
-    };
+    use crate::agent::claude::{ClaudeClient, ClaudeTurnOptions, MockRunnerHandle};
     use crate::agent::codex::{CodexMcpBindings, decode_server_request};
     use crate::agent::{ApprovalDecision, ThreadActiveFlag};
     use crate::app::tasks::sessions::test_support::*;
@@ -1200,13 +1198,13 @@ mod tests {
 
     const CLAUDE_CWD: &str = "/Users/example/project";
 
-    /// How often the agent was told its Caffold tools changed.
-    async fn caffold_tools_notices(runner: &MockRunnerHandle, session: &str) -> usize {
+    /// Preparation leaves registration to the driver at actual submission.
+    async fn mcp_registrations(runner: &MockRunnerHandle, session: &str) -> usize {
         runner
             .heard(session)
             .await
             .iter()
-            .filter(|frame| frame["request"] == caffold_tools_changed_request())
+            .filter(|frame| frame["request"]["subtype"] == "mcp_set_servers")
             .count()
     }
 
@@ -1227,55 +1225,7 @@ mod tests {
             .await
             .expect("prepare a prompt");
         assert!(matches!(target, PromptTarget::Start { .. }));
-        assert_eq!(caffold_tools_notices(&runner, &id).await, 0);
-    }
-
-    #[tokio::test]
-    async fn an_idle_prompt_refreshes_tools_an_earlier_caffold_left_once() {
-        let (driver, runner, id, _projects) =
-            claude_left_running(json!({ "response": { "session_state": "idle" } })).await;
-        let sessions = TaskSessions::default();
-        let _viewer = sessions
-            .acquire_viewer(&driver, 1, &id)
-            .await
-            .expect("viewer");
-        assert_eq!(caffold_tools_notices(&runner, &id).await, 0);
-
-        for _ in 0..2 {
-            let target = sessions
-                .prepare_prompt(&driver, 1, &id)
-                .await
-                .expect("prepare a prompt");
-            assert!(matches!(target, PromptTarget::Start { .. }));
-        }
-        assert_eq!(caffold_tools_notices(&runner, &id).await, 1);
-    }
-
-    #[tokio::test]
-    async fn a_failed_tool_refresh_starts_the_turn_and_is_tried_at_the_next_prompt() {
-        let (driver, runner, id, _projects) =
-            claude_left_running(json!({ "response": { "session_state": "idle" } })).await;
-        let sessions = TaskSessions::default();
-        let _viewer = sessions
-            .acquire_viewer(&driver, 1, &id)
-            .await
-            .expect("viewer");
-
-        runner
-            .reject_next_send(&id, "the runner refused the frame")
-            .await;
-        let target = sessions
-            .prepare_prompt(&driver, 1, &id)
-            .await
-            .expect("a failed refresh does not fail the prompt");
-        assert!(matches!(target, PromptTarget::Start { .. }));
-        assert_eq!(caffold_tools_notices(&runner, &id).await, 0);
-
-        sessions
-            .prepare_prompt(&driver, 1, &id)
-            .await
-            .expect("prepare the next prompt");
-        assert_eq!(caffold_tools_notices(&runner, &id).await, 1);
+        assert_eq!(mcp_registrations(&runner, &id).await, 0);
     }
 
     #[tokio::test]
@@ -1304,6 +1254,6 @@ mod tests {
             .await
             .expect("prepare a recovery prompt");
         assert!(matches!(target, PromptTarget::Start { .. }));
-        assert_eq!(caffold_tools_notices(&runner, &id).await, 0);
+        assert_eq!(mcp_registrations(&runner, &id).await, 0);
     }
 }

@@ -52,7 +52,7 @@ fn caffold_mcp_tool_specs() -> [McpToolSpec; 4] {
     ]
 }
 
-pub(in crate::agent) fn isolate_current_task_tool() -> McpToolSpec {
+fn isolate_current_task_tool() -> McpToolSpec {
     McpToolSpec {
         name: ISOLATE_CURRENT_TASK_TOOL_NAME,
         description: "Prepare the current Caffold task in a Caffold-managed Git worktree only when the user explicitly asks to isolate the current task or prepare a worktree. By default, leave staged, unstaged, and untracked source checkout changes in place. An optional baseRef creates a new branch from that ref without handing off the current branch and cannot be combined with includeChanges. Set includeChanges to true only when the user explicitly asks to move current or uncommitted changes too. Call this as the final file-affecting action of the current turn. After it succeeds, do not call command or file tools; end the turn. Caffold will submit continueWith in the managed worktree after this turn completes. Omit it for setup-only requests.",
@@ -182,7 +182,7 @@ fn read_current_task_name_tool() -> McpToolSpec {
 }
 
 /// Claude lists this one from here too, so its description has one home.
-pub(in crate::agent) fn read_current_task_agent_settings_tool() -> McpToolSpec {
+fn read_current_task_agent_settings_tool() -> McpToolSpec {
     McpToolSpec {
         name: READ_CURRENT_TASK_AGENT_SETTINGS_TOOL_NAME,
         description: "Read which agent runs the current Caffold task and the settings Caffold started the task's latest turn with: the model, the reasoning effort, the speed, and the permission mode. Each value is the choice exactly as Caffold recorded it, under the agent's own name for it except Caffold's own `caffold:decides` permission mode and `default` speed, so a model can be an alias such as `opus` rather than an exact version and a faster speed reads as the agent names it, such as Codex's `priority` or `ultrafast`. A null value means Caffold has no record of that setting, so the agent's own default applied. Caffold does not ask the agent, and a setting changed after the turn started is not reflected. The result is JSON.",

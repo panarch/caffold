@@ -210,7 +210,7 @@ retains the binding for retry. None of these paths deletes a Git branch.
 | Conversation history | App-server thread and paged turns | Claude-owned JSONL transcript read tolerantly by Caffold | Leader-owned session record, read in turn windows | Read-only native SQLite trajectory | Native persisted events, read through the SDK | Native session log via MSP |
 | Active-turn survival across backend replacement | The daemon owns the turn; a new proxy reconnects | The runner owns the child; a new backend reattaches and asks the session for current state | The leader owns the turn; a new bridge loads the session and reads the record for the turn's end | Same child and exact checkpoint/replay fence | Same adapter and CLI across the runner replay fence | Daemon retains the turn |
 | Working directory | Reported and owned by the Codex thread | Persisted with the Caffold Task and supplied whenever the Claude session starts or resumes | Persisted with the Task; the driver's binding names the native session that runs there, and a worktree move forks the session | Same native UUID loaded at the destination between requests | CLI metadata and confirmed worktree moves | Verified roots on new turns |
-| Caffold-served tools | Caffold-owned HTTP MCP config on thread start and resume | In-process MCP server declared whenever the session is initialized | Caffold-owned HTTP MCP server declared on session start and load, bound to the Task before its session exists | Task-bound HTTP MCP at `/api/antigravity/mcp` | Task-bound HTTP MCP at `/api/copilot/mcp` | Session-scoped HTTP MCP |
+| Caffold-served tools | Caffold-owned HTTP MCP config on thread start and resume | Task-bound HTTP MCP at `/api/claude/mcp` configured through stream-json | Caffold-owned HTTP MCP server declared on session start and load, bound to the Task before its session exists | Task-bound HTTP MCP at `/api/antigravity/mcp` | Task-bound HTTP MCP at `/api/copilot/mcp` | Session-scoped HTTP MCP |
 | Session instruction carrier | Caffold MCP `initialize` result `instructions` | Initialize `appendSystemPrompt` on fresh and resumed sessions | `_meta.rules` on a new session and the MCP `initialize` instructions on every load | Native system prompt append on new/load | Native system message append | Session developer prompt |
 | Prompt pictures | A `localImage` input naming the uploaded file, which Codex opens | A base64 image block the driver reads from the uploaded file | An ACP image block the driver reads from the uploaded file | ACP image bytes from validated upload | File attachments using validated local paths | Inline image bytes, metadata on replay |
 | Context usage | `thread/tokenUsage/updated`: the last model request's `totalTokens` against `modelContextWindow`, on every request and again when a thread is resumed | `get_context_usage` after every assistant message the agent streams outside a subagent, after every result, and when an existing conversation's session is opened: the last response's input, cached or not, against `maxTokens`, as Claude's own status line counts it | `_x.ai/session/info`: `context.used` against `context.total`, or the model list's window, on every load and after every turn | Native `usage_update`: `used` against `size`, including load and replay; last report restored for the same ACP child | `session.usage_info` occupancy and window, separately from model-call spending | `session/contextUsage` reports `usedTokens` and `windowTokens` independently of model spending |
@@ -399,6 +399,16 @@ children and removing its socket. An explicit Claude runtime restart does the
 same immediately and then starts a fresh runner. Ended conversations remain
 resumable from Claude's transcript when their Tasks are opened.
 
+At startup, before scheduled work or reattachment, the Claude driver inspects
+this installation's runner. It replaces a running version below `0.7.3` once
+to close children that still depend on the old SDK tool transport. The cutoff
+is fixed. An absent runner stays stopped and newer runners keep their children.
+This automatic restart interrupts active Claude turns, pending approvals and
+background work. Finish that work before updating to avoid interruption.
+No manual restart is required. Caffold checks the replacement version and logs
+a failure without retrying the restart during the same startup or blocking
+other providers.
+
 The backend asks a one-off `claude` process for the model list the first time a
 request needs it and keeps that answer. A successful explicit restart forgets
 it, so the next request asks the binary installed now, under the account
@@ -449,17 +459,20 @@ than queued. Caffold never passes `--force`, runs
 
 A newly created Claude Task legitimately has no transcript until its first
 ordinary prompt materializes provider history. A backend replacement reattaches
-to the runner's exact live session when that session survived. If both the live
-session and transcript are absent, the adapter does not infer that the Task is
-fresh or recreate the conversation from its empty content; it reports the
-provider conversation unavailable. The durable Task remains an honest
-zero-turn record, but a runner restart before its first prompt is therefore an
-accepted no-transcript recovery limit rather than a hidden state or inferred
-replay rule. A replacement that greets a session working or requiring action
+to the runner's exact live session when that session survived. During the
+automatic transport upgrade the driver keeps the old runner's live IDs in
+memory. It reopens an active Claude Task with the same ID and no prompt only
+if it was live, has no completed turn and still has no transcript. Written
+conversations resume from their files. Without either proof of a live session
+or a transcript, Claude history remains unavailable. This includes a manual
+restart before the first prompt.
+
+A replacement that greets a session working or requiring action
 takes up the newest transcript turn before it asks the redelivered questions
 again, so they come back in that turn. On Claude's next message or result frame
 it reads the transcript once more; if the newest turn differs, it ends the turn
-it took up as completed and takes up the newer one.
+it took up as completed and takes up the newer one. A result received during
+that initial history read takes precedence over the earlier running snapshot.
 
 New authenticating Claude starts pass through one backend-owned gate. Direct
 measurement showed that two young CLI processes can refresh the same account
@@ -1052,9 +1065,10 @@ Each driver carries that same text through its native initialization
 boundary. Codex returns it as the Caffold MCP server's `instructions` on MCP
 initialization for thread start and resume. This leaves the project's Codex
 `developer_instructions` and Caffold's separately recorded first-turn naming policy
-unchanged. Claude supplies it through `appendSystemPrompt` on every session
-initialize; only a fresh Task appends the one-time naming instructions, while
-a resumed or reattached session receives the session instructions alone. Grok
+unchanged. Claude receives `appendSystemPrompt` at initialization. The driver
+adds first-turn naming instructions only for a fresh conversation and includes
+guidance on uncertain tool outcomes. Claude's HTTP initialization omits the
+instructions to avoid sending them twice. Grok
 receives it as `_meta.rules` when a session is created, with the one-time
 naming instructions appended for a new Task, and as the Caffold MCP server's
 `instructions` on every load. Antigravity carries it on native new/load as
@@ -1080,11 +1094,14 @@ each agent's native extension point.
   [Codex subscription lifecycle](codex-app-server.md#thread-subscription-lifecycle)
   describes how Caffold detects that client's catalog and renews a stale
   subscription before an idle prompt.
-- Claude receives an in-process MCP server on every initialization, including
-  resumed and reattached sessions. A repeated `initialize` does not make a
-  running session list the tools again; MCP's
-  `notifications/tools/list_changed`, sent from Caffold's side of the server,
-  does.
+- Claude receives `/api/claude/mcp` through `mcp_set_servers` on the private
+  stream-json channel. Before starting a turn the driver reads `mcp_status`.
+  A fresh, resumed or reattached child needs a new Task binding at its first
+  idle prompt. A disconnected server also needs a fresh binding. Caffold
+  checks both per-server errors and the connected endpoint, binding and
+  role-specific tool names. If preparation fails or exceeds 30 seconds, the
+  prompt stays unsent. An active turn can still be steered without replacing
+  its MCP client.
 - Grok receives Caffold's authenticated HTTP MCP server at `/api/grok/mcp`,
   declared on session start and load with a header bound to the Task before
   the session exists; the binding stays bound while the session is open. The
@@ -1122,11 +1139,19 @@ usable, Caffold sends the prompt with those tools and retries the refresh
 at the next idle prompt. If Muse releases the session but cannot resume it,
 Caffold reports a failed submission and leaves retrying to the caller.
 
-The five HTTP addresses share a request handler, base tool definitions, and
+The six HTTP addresses share a request handler, base tool definitions, and
 installation-local signing key. Each address uses its own bindings. Codex
 bindings also support a temporary session while the native thread starts or
-reattaches. Caffold opens the key when issuing or checking a signed session,
-so a Claude-only service can start without it.
+reattaches. Caffold opens the key on first use for a signed session.
+
+Claude has a 60-second tool timeout on this server. A timeout or disconnect
+can arrive after a change or a message has already been accepted. Caffold
+leaves the decision to check the outcome to the caller. It never resubmits
+a tool call on reconnect. Application errors use an HTTP 200 MCP error result.
+Claude can repeat a call after HTTP 404. Its session uses no provisional
+404 response. Reconnecting refreshes the CLI catalog, but Claude can retain
+an earlier schema in a conversation's system prompt snapshot. A running
+child's explicit tool grants also remain the ones it started with.
 
 For Tasks, all six agent tool catalogs use the base names `rename_current_task`,
 `isolate_current_task`, `read_current_task_name`, `read_current_task_agent_settings`, and
@@ -1169,8 +1194,9 @@ On its own HTTP endpoint, the Antigravity driver sets
 `isolate_current_task`. Their schemas are available for first-turn naming and
 requested worktree isolation. Antigravity CLI 1.5.26 and newer load the other
 Caffold tools on demand through `call_mcp_tool`. Versions 1.5.23 through
-1.5.25 use their default eager loading. Claude's in-process catalog selects
-the same two tools with `anthropic/alwaysLoad`.
+1.5.25 use their default eager loading. Claude's HTTP catalog selects the
+same two tools with `_meta["anthropic/alwaysLoad"]`. Bot discovery preserves
+that hint on `rename_current_bot` and removes the isolation tool.
 
 `read_current_task_name` takes no arguments and answers with the Task's display
 name from Caffold Redb, the name the Task list shows. The answer is the same
@@ -1191,7 +1217,7 @@ not reflected and an unreachable agent does not change the answer.
 
 A Bot uses the same agent and turn submission path as a Task. Its role is
 known before the first tool discovery and restored from `managed_bots` on
-startup. HTTP MCP and Claude expose `rename_current_bot`, `read_current_bot_name`
+startup. All HTTP MCP endpoints expose `rename_current_bot`, `read_current_bot_name`
 and `read_current_bot_agent_settings` for the caller. The settings include
 `botId`. The role check also applies to direct calls. A Bot cannot isolate its
 working directory. Shared tools keep their existing names and loading hints.
@@ -1497,7 +1523,7 @@ notification of a turn they start.
 
 ### Bot schedules
 
-A Bot manages its own schedules through HTTP MCP or Claude. The server resolves
+A Bot manages its own schedules through HTTP MCP. The server resolves
 the Bot from the bound conversation. A name can occur more than once. Check
 `list_schedules` before registering a request or repeating an interrupted call.
 
@@ -1601,11 +1627,11 @@ The same catalogs serve the Notes tools: `list_notes`, `read_note`,
 `create_note`, `update_note_content`, `rename_note`, `move_note`, `delete_note`,
 `create_note_directory`, `rename_note_directory`, `move_note_directory`, and
 `delete_note_directory`. One definition in `agent/notes_tools.rs` supplies their
-names, descriptions, input schemas, and argument checks to the HTTP MCP
-addresses and to Claude's in-process server. A Notes call does the same thing
-whichever agent makes it: it runs only for a Task Caffold manages, reads or
-changes Caffold-owned Notes through the application, and records that Task on
-a Note it creates or changes.
+names, descriptions, input schemas and argument checks. Claude Code 2.1.259
+omits tools with a top-level `oneOf`. Its endpoint leaves that keyword out of
+the two content-writing tools and retains the choice in their descriptions.
+The shared parser checks that choice on every call. Only managed Tasks
+can use Notes tools. Caffold records the Task that creates or changes a Note.
 
 `create_note` and `update_note_content` accept exactly one of `content` or
 `contentPath`. Existing files use `contentPath` so the agent need not send their
@@ -1702,7 +1728,7 @@ caffold/src/agent/history.rs            recorded-history tool, item projection, 
 caffold/src/agent/codex.rs              Codex entry point
 caffold/src/agent/codex/                app-server transport, protocol, readiness, contract, MCP bindings
 caffold/src/agent/claude.rs             Claude entry point and live session state
-caffold/src/agent/claude/               protocol, transcript, settings, config directory, tools, instruction carrier, runner client
+caffold/src/agent/claude/               protocol, transcript, settings, config directory, HTTP MCP registration, instruction carrier, runner client
 caffold/src/agent/grok.rs               Grok entry point, sessions, MCP carrier, and the Settings report
 caffold/src/agent/grok/                 leader transport, protocol, binding, history, translation, worktree switch
 caffold/src/agent/antigravity.rs        CLI ACP client, native history and account observations
@@ -1756,8 +1782,8 @@ lookup. The snapshot fingerprints the source contents. A child starts with
 `--resume <transcript> --fork-session --session-id <child>` at the target cwd;
 initialization alone does not persist the fork. The native local `/rename`
 command both names the child and commits its inherited transcript without a
-model turn. Only a verified persisted child is claimed. The runner and SDK MCP
-handler are bound to the new session ID.
+model turn. Only a verified persisted child is claimed. The runner uses the child
+ID. The first prompt gets a new HTTP MCP binding for that same ID.
 
 Grok resolves Task IDs through its current binding and external native IDs
 through read-only session/info or session/list. Native update revisions detect
