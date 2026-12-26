@@ -21,6 +21,7 @@ mod agent;
 mod antigravity;
 mod bots;
 mod browser;
+mod calls;
 mod claude;
 mod codex;
 mod commands;
@@ -75,6 +76,7 @@ pub(super) fn router(state: TaskState) -> Router {
         .merge(push::router())
         .merge(browser::routes())
         .merge(bots::routes())
+        .merge(calls::routes())
         .merge(fork::routes())
         .merge(codex::router())
         .merge(claude::router())

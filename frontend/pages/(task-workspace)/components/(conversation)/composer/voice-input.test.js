@@ -71,6 +71,36 @@ test("a settings change supersedes the status read already in flight", async (t)
   assert.equal(input.snapshot.maxRecordingSeconds, 12);
 });
 
+test("capture ends before transcription, including cancellation and permission failure", async (t) => {
+  const captures = [];
+  const input = voiceInput(t, {capturing: (signal) => captures.push(signal)});
+  const read = t.mock.method(globalThis, "fetch", () => Response.json({ ready: true }));
+  await input.connect();
+  const start = t.mock.method(VoiceRecorder.prototype, "start", async () => {
+    assert.equal(captures.at(-1).aborted, false);
+  });
+  t.mock.method(VoiceRecorder.prototype, "stop", async () => new Blob(["sample"]));
+  const reply = Promise.withResolvers();
+  read.mock.mockImplementationOnce(() => {
+    assert.equal(captures[0].aborted, true);
+    return reply.promise;
+  });
+  await input.start(() => {});
+  const finishing = input.finish();
+  reply.resolve(Response.json({text:"ok"}));
+  await finishing;
+  assert.equal(captures[0].aborted, true);
+  await input.start(assert.fail);
+  input.cancel();
+  assert.equal(captures[1].aborted,true);
+  start.mock.mockImplementationOnce(async () => { throw new Error("refused"); });
+  await input.start(assert.fail);
+  assert.equal(captures[2].aborted,true);
+  await input.start(assert.fail);
+  input.disconnect();
+  assert.equal(captures[3].aborted,true);
+});
+
 test("late permission and level notifications belong only to the recorder that requested them", async (t) => {
   const levels = [];
   const input = voiceInput(t, { levelChanged: (level) => levels.push(level) });
@@ -181,5 +211,5 @@ function voiceInput(t, host = {}) {
     if (previous === undefined) delete globalThis.window;
     else globalThis.window = previous;
   });
-  return new VoiceInput({ changed() {}, elapsedChanged() {}, levelChanged() {}, ...host });
+  return new VoiceInput({ capturing() {}, changed() {}, elapsedChanged() {}, levelChanged() {}, ...host });
 }

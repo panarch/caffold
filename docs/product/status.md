@@ -21,6 +21,8 @@ boundaries.
 - **Settings → Voice Input** choice of host-local Whisper, OpenAI, Gemini, or
   Grok for voice transcription, with Whisper model download and deletion,
   write-only API keys, and keywords the cloud providers listen for;
+- [Voice Chat](workflows.md#call-a-bot) with an existing Bot, a shared call
+  bar across windows, live text transcripts and recent calls;
 - **Settings → Approval Model** choice of Jev or OpenAI as the approval model,
   a write-only API key for each, and optional extra rules, and a
   **Caffold decides** approval mode in every agent's composer that has the

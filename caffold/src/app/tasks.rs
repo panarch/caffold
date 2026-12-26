@@ -163,6 +163,7 @@ impl TaskState {
             managed_worktrees.clone(),
             terminals.clone(),
         );
+        let call_root = workspace_root.with_file_name("call-transcripts");
         let lifecycle = TaskLifecycle::new(
             fs.clone(),
             task_sessions.clone(),
@@ -173,13 +174,14 @@ impl TaskState {
             terminals.clone(),
         );
 
-        let task_runtime = TaskRuntime::new(
+        let mut task_runtime = TaskRuntime::new(
             agents,
             task_sessions.clone(),
             task_events.clone(),
             task_store.clone(),
             shutdown.clone(),
         );
+        task_runtime.calls = runtime::calls::Calls::new(call_root);
         let task_runtime = task_runtime
             .with_filesystem(fs.clone())
             .with_push_service(push.clone())
@@ -368,6 +370,11 @@ impl TasksApp {
             .ok_or_else(|| anyhow::anyhow!("the Task database has no directory"))?;
         let store = TaskStore::redb(database_path)?;
         bots::recover_workspace_removals(&store, &data_dir.join("workspaces"))?;
+        if let Err(error) =
+            runtime::calls::Calls::recover_removals(&store, &data_dir.join("call-transcripts"))
+        {
+            tracing::warn!(%error, "Could not finish recovering call transcripts");
+        }
         bots::move_legacy_directories(&store, &data_dir)?;
         let app = Self::new(
             fs,

@@ -33,6 +33,7 @@ use crate::{
 
 mod agent_options;
 mod bridge;
+pub(super) mod calls;
 mod completion_push;
 mod prompt;
 mod schedules;
@@ -66,6 +67,7 @@ pub(in crate::app::tasks) struct TaskRuntime {
     lifecycle: Option<TaskLifecycle>,
     push: Option<PushService>,
     completion_push_mutes: CompletionPushMutes,
+    pub(super) calls: calls::Calls,
     pub(super) browser: Option<BrowserUse>,
     /// Who answers a permission request before a person is asked to.
     permission_reviewer: Option<PermissionReviewer>,
@@ -355,6 +357,7 @@ impl TaskRuntime {
             pending_claude_moves: Arc::new(Mutex::new(HashMap::new())),
             continuations: Arc::default(),
             usage: Arc::new(StdMutex::new(BTreeMap::new())),
+            calls: calls::Calls::default(),
             signals,
             shutdown,
         }

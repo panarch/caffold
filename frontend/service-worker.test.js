@@ -557,8 +557,8 @@ test("reports the number of startup scripts on the requesting port", async () =>
     ports: [{ postMessage: (count) => replies.push(count) }],
   });
 
-  // Only the voice worklet waits for the user to start a feature.
-  assert.deepEqual(replies, [scripts.length - 1]);
+  // Voice Input and Voice Chat each load one worklet after startup.
+  assert.deepEqual(replies, [scripts.length - 2]);
   assert.deepEqual(harness.openedCaches, []);
 });
 

@@ -128,6 +128,7 @@ struct SubscriptionSnapshot {
     workspace_board: Option<WorkspaceSubscription>,
     workspace_schedule_list: Option<WorkspaceSubscription>,
     schedule_calendar: Option<ChannelSubscription>,
+    voice_chat: Option<VoiceSubscription>,
     task_detail: Option<TaskDetailSubscription>,
     #[serde(default)]
     watches: Vec<WatchSubscription>,
@@ -158,6 +159,7 @@ impl SubscriptionSnapshot {
                 .workspace_schedule_list
                 .as_ref()
                 .is_some_and(|subscription| subscription.generation == 0)
+            || self.voice_chat.as_ref().is_some_and(|v| v.generation == 0)
             || self
                 .schedule_calendar
                 .as_ref()
@@ -244,6 +246,13 @@ struct ChannelSubscription {
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct VoiceSubscription {
+    generation: u64,
+    call_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct BotDetailSubscription {
     generation: u64,
     bot_id: String,
@@ -288,6 +297,7 @@ struct LiveSession {
     desired_workspace_board: Option<WorkspaceSubscription>,
     desired_workspace_schedule_list: Option<WorkspaceSubscription>,
     desired_schedule_calendar: Option<ChannelSubscription>,
+    desired_voice_chat: Option<VoiceSubscription>,
     desired_task_detail: Option<TaskDetailSubscription>,
     desired_watches: HashMap<String, WatchSubscription>,
     channel_outputs: futures_util::stream::SelectAll<ChannelStream>,
@@ -297,6 +307,7 @@ struct LiveSession {
     workspace_board: Option<ChannelTask>,
     workspace_schedule_list: Option<ChannelTask>,
     schedule_calendar: Option<ChannelTask>,
+    voice_chat: Option<ChannelTask>,
     task_detail: Option<ChannelTask>,
     watches: HashMap<String, ChannelTask>,
 }
@@ -332,6 +343,7 @@ impl LiveSession {
             desired_workspace_board: None,
             desired_workspace_schedule_list: None,
             desired_schedule_calendar: None,
+            desired_voice_chat: None,
             desired_task_detail: None,
             desired_watches: HashMap::new(),
             channel_outputs: futures_util::stream::SelectAll::new(),
@@ -341,6 +353,7 @@ impl LiveSession {
             workspace_board: None,
             workspace_schedule_list: None,
             schedule_calendar: None,
+            voice_chat: None,
             task_detail: None,
             watches: HashMap::new(),
         }
@@ -445,6 +458,13 @@ impl LiveSession {
             self.desired_workspace_schedule_list = subscriptions.workspace_schedule_list;
         }
 
+        if subscriptions.voice_chat != self.desired_voice_chat {
+            self.voice_chat = subscriptions
+                .voice_chat
+                .as_ref()
+                .map(|sub| self.spawn(spawn_voice_chat(self.task_source.clone(), sub.clone())));
+            self.desired_voice_chat = subscriptions.voice_chat;
+        }
         if subscriptions.schedule_calendar != self.desired_schedule_calendar {
             self.schedule_calendar = subscriptions
                 .schedule_calendar
@@ -604,6 +624,26 @@ fn spawn_workspace_schedule_list(
             generation,
             "workspace-schedule-list",
             "Bot schedule list updates stopped.",
+            events,
+        )
+        .await
+    })
+}
+
+fn spawn_voice_chat(source: TaskLiveSource, sub: VoiceSubscription) -> SpawnedChannel {
+    spawn_channel(move |messages| async move {
+        let stream = source.voice_chat(sub.call_id).await;
+        let events = Box::pin(stream.map(|event| json!({"type":"voice-chat","payload":event})));
+        send_frame(
+            &messages,
+            channel_open_frame("voice-chat", None, sub.generation),
+        )
+        .await?;
+        forward_list(
+            &messages,
+            sub.generation,
+            "voice-chat",
+            "Call updates stopped.",
             events,
         )
         .await
@@ -1416,6 +1456,7 @@ mod tests {
                 workspace_id: Uuid::now_v7().to_string(),
             }),
             schedule_calendar: Some(ChannelSubscription { generation: 8 }),
+            voice_chat: None,
             bot_task_list: Some(BotDetailSubscription {
                 generation: 5,
                 bot_id: Uuid::now_v7().to_string(),
@@ -1499,6 +1540,7 @@ mod tests {
             workspace_board: None,
             workspace_schedule_list: None,
             schedule_calendar: None,
+            voice_chat: None,
             task_detail: None,
             watches: vec![
                 WatchSubscription {
@@ -1522,6 +1564,7 @@ mod tests {
             workspace_board: None,
             workspace_schedule_list: None,
             schedule_calendar: None,
+            voice_chat: None,
             bot_task_list: Some(BotDetailSubscription {
                 generation: 5,
                 bot_id: Uuid::now_v7().to_string(),
@@ -1550,6 +1593,7 @@ mod tests {
             workspace_board: None,
             workspace_schedule_list: None,
             schedule_calendar: None,
+            voice_chat: None,
             task_detail: None,
             watches: (0..=MAX_WATCH_SUBSCRIPTIONS)
                 .map(|index| WatchSubscription {

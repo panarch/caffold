@@ -9,6 +9,7 @@ import {
 import { getTaskReference, type TaskReference } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { directionalValue, displayLocale, message } from "#app/localization.js";
+import { callInput } from "#app/pages/(task-workspace)/voice-chat/model.js";
 import { mergeScrollSurfaceScopes, ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import { copy } from "./agent-message-dialog.locale.js";
@@ -171,6 +172,8 @@ export class CaffoldAgentMessageDialog extends CaffoldElement {
             </div>`
             : nothing
         }`;
+    } else if (sentByAgent?.type === "voice-call") {
+      heading = callInput(sentByAgent.kind);
     } else if (sentByAgent?.type === "schedule-prompt") {
       heading = message(copy.scheduledRequest);
       const { name, scheduledAt, attemptedAt, timeZone } = sentByAgent;
@@ -244,7 +247,7 @@ export class CaffoldAgentMessageDialog extends CaffoldElement {
 
     return html`<caffold-content-dialog
       ${drawn(this.content)}
-      fit-content
+      height="fit-content"
       .heading=${heading}
       .subheading=${subheading}
       .closeLabel=${message(showOriginal ? copy.close : copy.closeAgentMessage)}

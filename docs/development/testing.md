@@ -498,7 +498,70 @@ not establish these installed CLI, account or native runtime boundaries.
 
 ## Voice provider checks
 
-The voice suite keeps its deterministic tests inline and answers OpenAI,
+For Voice Chat, run `cargo test -p caffold --lib '::calls::'` at the root
+and `npm run test:e2e -- voice-chat.spec.js bots.spec.js --workers=1` in
+`frontend/`. The call tests use a loopback speech service, a simulated Bot,
+synthetic PCM and browser fixtures. Hold the Bot's preparation response and
+verify that the greeting and audio in both directions arrive first. Check
+the opening excerpt against direct chat and retained speech for the selected
+Bot. Check that a late supplement adds background once without requesting
+speech. A live check still needs to confirm how a provider uses that context.
+
+Exercise Google setup and audio with binary JSON as well as text. Keep
+an approval under review and check when it becomes visible to a call.
+Offer only a stop decision and check that the same call hears one notice.
+In Recent calls, split one day across the 50-call boundary. Retry a failed
+page and add a record during deletion confirmation. Verify that it remains.
+Start and cancel dictation during a call and check both the microphone
+and playback gain after changing mute manually.
+
+Check microphone denial and audio setup
+failure before dialing. A hidden-page test pauses the player independently
+of the audio context and checks both directions on the same socket.
+Chromium tests select the Android path with a test user agent. They
+check decoded Opus output, microphone isolation, live seeking, interruption,
+release and fallback when the media buffer fails.
+Wake lock tests control when the browser grants or denies a request.
+Picture-in-Picture tests use a real canvas stream and control the browser's
+entry and exit events, including a grant after hangup. Check that the
+16:9 video centers the Bot's full name when it fits and shortens longer
+names without splitting an emoji. Compare the incoming voice bars and
+outgoing microphone color separately and together. Check that the call
+continues after closing the window or a failed entry.
+
+Exercise preview caching with a temporary data directory and a loopback
+provider. Request the same sample after recreating the server state and
+after deleting the file. Expect one generation, one reuse and a second
+generation. Interrupt a stream and verify that it leaves no partial sample.
+Reopen the dialer with a changed prompt hash for one language and verify
+that other languages still reuse their samples.
+
+On iPad, compare a Safari tab and the installed Home Screen app. With
+silent mode both on and off, play and stop a preview, then start a call.
+Verify microphone input before opening Picture-in-Picture, after unmuting
+and after resuming. When WebKit reports that the playing video is
+unsupported, check that the button and its hint are absent. When supported,
+check that one tap opens the window. Close details before and after entry
+and verify which video tracks remain live. Check incoming speech and microphone transmission
+separately before leaving the app, on the home screen and after returning.
+Check the initial dialog outline and tab focus with a keyboard.
+
+On a phone, leave the calling page visible past the screen timeout, then
+pause or end the call and check that the screen can sleep again.
+Open Picture-in-Picture from call details and return to the home screen.
+Compare the system window with the 16:9 video. Check for stretched text
+and icons, including with a long Bot name. After 30 seconds, ask a fresh
+question. Check that the elapsed time advances, the microphone changes
+color and the Bot answers the new question.
+Close the floating window and check that the call continues.
+Check that the volume keys change the loudness of the Bot on
+the earpiece and speakerphone. Check both directions separately after
+switching to the home screen and locking the screen, including during a long
+reply. Check the media controls, interrupt the Bot and confirm that
+buffered speech stops. The fixtures cannot verify OS background execution, physical
+audio devices, provider billing or an installed agent's transcript access.
+
+The voice input suite keeps its deterministic tests inline and answers OpenAI,
 Gemini, and Grok requests from local stand-in servers, so it needs no model
 file, API key, or internet access. Its ignored live checks verify what a
 stand-in cannot. The transcription checks use a 16 kHz mono 16-bit PCM WAV

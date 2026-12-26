@@ -10,6 +10,10 @@ import {
 import { type ActiveBot, getWorkspaces, type Workspace } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { KeyboardContexts } from "#app/keyboard-navigation.js";
+import {
+  callTitle,
+  VoiceEntry,
+} from "#app/pages/(task-workspace)/voice-chat/model.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import { directionalValue, isolateText, message } from "#app/localization.js";
 import type { ParsedRoute } from "#app/navigation-routes.js";
@@ -69,6 +73,8 @@ export class CaffoldBotNavigator extends CaffoldElement {
     scopedStyle(unseenComplete, ".task-unseen-complete"),
     styles,
   ];
+
+  private readonly voiceEntry = new VoiceEntry(this);
 
   @property({ attribute: false }) accessor taskBlockedTitle: string | null =
     null;
@@ -392,7 +398,8 @@ export class CaffoldBotNavigator extends CaffoldElement {
           clipRoots: () => [this, this.list.value],
         })}
       >
-        ${this.calendarRow()}
+        ${this.pageRow("calendar", message(copy.calendar), "CalendarDays")}
+        ${this.voiceEntry.visible ? this.pageRow("voiceChat", callTitle(), "AudioLines") : nothing}
         <hr class="calendar-divider">
         ${this.error ? this.loadError() : nothing}
         ${this.failedMove === null ? nothing : this.moveError(this.failedMove)}
@@ -407,20 +414,19 @@ export class CaffoldBotNavigator extends CaffoldElement {
     `;
   }
 
-  // Every Bot's schedules, above the workspaces and outside their order.
-  private calendarRow() {
-    const label = message(copy.calendar);
+  // Both pages sit above the workspaces and outside their order.
+  private pageRow(page: "calendar" | "voiceChat", label: string, icon: string) {
     return html`<button
       ${this.hints.button({
-        id: "calendar",
+        id: page,
         label,
         action: ACTION_HINT_ACTION.SECTION_OPEN,
       })}
-      type="button" class="row calendar"
-      aria-current=${this.current?.calendar ? "page" : nothing}
+      type="button" class=${page === "calendar" ? "row page calendar" : "row page voice-chat"}
+      aria-current=${this.current?.[page] ? "page" : nothing}
       ?disabled=${this.reorderMode !== "none"}
-      @click=${() => this.open({ kind: "bots", calendar: true })}
-    >${inlineIcon("CalendarDays", "", "group-icon")}<span class="title">${label}</span></button>`;
+      @click=${() => this.open({ kind: "bots", [page]: true })}
+    >${inlineIcon(icon, "", "group-icon")}<span class="title">${label}</span></button>`;
   }
 
   private loadError() {

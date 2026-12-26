@@ -42,6 +42,8 @@ pub(in crate::app::tasks) enum TaskTurnKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub(in crate::app::tasks) enum SentByAgent {
+    #[serde(rename_all = "camelCase")]
+    VoiceCall { call_id: String, kind: String },
     /// A Task or bot prompt is a reply when it names the request it
     /// answers.
     #[serde(rename_all = "camelCase")]
@@ -115,6 +117,9 @@ impl SentByAgent {
 
     fn fields(&self) -> Vec<(&'static str, &str)> {
         match self {
+            Self::VoiceCall { call_id, kind } => {
+                vec![("type", "voice-call"), ("callId", call_id), ("kind", kind)]
+            }
             Self::TaskPrompt {
                 sender,
                 request_id,
@@ -177,6 +182,15 @@ impl SentByAgent {
     /// Keys a later version adds are ignored.
     fn from_fields(fields: &mut HashMap<&str, String>) -> Option<Self> {
         match fields.remove("type")?.as_str() {
+            "voice-call" => Some(Self::VoiceCall {
+                call_id: fields.remove("callId")?,
+                kind: fields.remove("kind").filter(|kind| {
+                    matches!(
+                        kind.as_str(),
+                        "prepare" | "cancel" | "delegate" | "approvals" | "end"
+                    )
+                })?,
+            }),
             "task-prompt" => Some(Self::TaskPrompt {
                 sender: match (fields.remove("fromTaskId"), fields.remove("fromBotId")) {
                     (Some(id), None) => Sender::Task(id),

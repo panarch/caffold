@@ -2149,6 +2149,94 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/settings/voice/page.css.js"
         )))),
+        "pages/(task-workspace)/bots/voice-chat/page.css.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/bots/voice-chat/page.css.js"
+        )))),
+        "pages/(task-workspace)/bots/voice-chat/page.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/bots/voice-chat/page.locale.js"
+        )))),
+        "pages/(task-workspace)/bots/voice-chat/page.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/bots/voice-chat/page.js"
+        )))),
+        "pages/(task-workspace)/components/voice-chat/components/dial.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/voice-chat/components/dial.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/components/voice-chat/components/dial.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/voice-chat/components/dial.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/components/voice-chat/components/dial.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/voice-chat/components/dial.js"
+            ))))
+        }
+        "pages/(task-workspace)/components/voice-chat.css.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/components/voice-chat.css.js"
+        )))),
+        "pages/(task-workspace)/components/voice-chat.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/voice-chat.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/components/voice-chat.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/components/voice-chat.js"
+        )))),
+        "pages/(task-workspace)/settings/voice-chat/page.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/voice-chat/page.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/voice-chat/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/voice-chat/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/voice-chat/page.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/voice-chat/page.js"
+        )))),
+        "pages/(task-workspace)/voice-chat/audio.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/voice-chat/audio.js"
+        )))),
+        "pages/(task-workspace)/voice-chat/audio/live-speaker.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/voice-chat/audio/live-speaker.js"
+            ))))
+        }
+        "pages/(task-workspace)/voice-chat/audio/voice-worklet.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/voice-chat/audio/voice-worklet.js"
+            ))))
+        }
+        "pages/(task-workspace)/voice-chat/audio/picture.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/voice-chat/audio/picture.js"
+        )))),
+        "pages/(task-workspace)/voice-chat/model.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/voice-chat/model.locale.js"
+        )))),
+        "pages/(task-workspace)/voice-chat/model.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/voice-chat/model.js"
+        )))),
         "pages/(task-workspace)/settings/voice/page.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/settings/voice/page.js"
@@ -3364,16 +3452,16 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/components/(conversation)/image-preview-dialog.js"
             ))))
         }
-        "pages/(task-workspace)/components/(conversation)/composer/components/voice-level-meter.css.js" => {
+        "pages/(task-workspace)/components/voice-level-meter.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/components/(conversation)/composer/components/voice-level-meter.css.js"
+                "/frontend/pages/(task-workspace)/components/voice-level-meter.css.js"
             ))))
         }
-        "pages/(task-workspace)/components/(conversation)/composer/components/voice-level-meter.js" => {
+        "pages/(task-workspace)/components/voice-level-meter.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
-                "/frontend/pages/(task-workspace)/components/(conversation)/composer/components/voice-level-meter.js"
+                "/frontend/pages/(task-workspace)/components/voice-level-meter.js"
             ))))
         }
         "pages/(task-workspace)/components/(conversation)/composer/voice-input.js" => {
@@ -5278,7 +5366,7 @@ mod tests {
             "pages/(task-workspace)/components/(conversation)/composer/components/command-hint.css",
             "pages/(task-workspace)/components/(conversation)/composer/components/command-menu.css",
             "pages/(task-workspace)/components/(conversation)/composer/components/context-usage.css",
-            "pages/(task-workspace)/components/(conversation)/composer/components/voice-level-meter.css",
+            "pages/(task-workspace)/components/voice-level-meter.css",
             "pages/(task-workspace)/components/(conversation)/content-dialog.css",
             "pages/(task-workspace)/components/(conversation)/image-preview-dialog.css",
             "pages/(task-workspace)/tasks/components/navigator.css",
@@ -6259,7 +6347,7 @@ mod tests {
 
         for (path, marker) in [
             (
-                "pages/(task-workspace)/components/(conversation)/composer/components/voice-level-meter.js",
+                "pages/(task-workspace)/components/voice-level-meter.js",
                 b"caffold-voice-level-meter".as_slice(),
             ),
             (
@@ -6339,8 +6427,8 @@ mod tests {
             "/assets/pages/(task-workspace)/task-store-status.js",
             "/assets/pages/(task-workspace)/task-store-status/model.js",
             "/assets/pages/(task-workspace)/task-store-status/lifecycle.js",
-            "/assets/pages/(task-workspace)/components/(conversation)/composer/components/voice-level-meter.css",
-            "/assets/pages/(task-workspace)/components/(conversation)/composer/components/voice-level-meter.js",
+            "/assets/pages/(task-workspace)/components/voice-level-meter.css",
+            "/assets/pages/(task-workspace)/components/voice-level-meter.js",
             "/assets/pages/(task-workspace)/components/(conversation)/composer/voice-input.js",
             "/assets/pages/(task-workspace)/components/(conversation)/turn-options/picker-popover.js",
             "/assets/pages/(task-workspace)/components/(conversation)/turn-options/components/model-picker.css.js",

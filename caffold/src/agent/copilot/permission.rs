@@ -11,7 +11,7 @@ use crate::agent::{
 };
 use async_trait::async_trait;
 use copilot_sdk::{
-    PermissionRequestData, RequestId, SessionId,
+    PermissionDecisionOutcome, PermissionRequestData, RequestId, SessionId,
     handler::{PermissionHandler, PermissionResult},
     session::Session,
 };
@@ -282,6 +282,9 @@ fn decision_context(source: ApprovalSource) -> Value {
             "outcome": "prompted_user",
             "responseCapability": "interactive",
         }),
+        ApprovalSource::CallPolicy => {
+            json!({"source":"host_policy","surface":"sdk","outcome":PermissionDecisionOutcome::AutopilotDenied})
+        }
         ApprovalSource::HostPolicy => json!({
             "source": "host_policy",
             "surface": "sdk",
@@ -307,8 +310,10 @@ pub(super) async fn decide(
     };
 
     let request = serde_json::to_value(pending.request)?;
-    if source == ApprovalSource::HostPolicy
-        && (requires_human(&request)? || decision != ApprovalDecision::Allow)
+    if source != ApprovalSource::Human
+        && (requires_human(&request)?
+            || (source == ApprovalSource::HostPolicy && decision != ApprovalDecision::Allow)
+            || (source == ApprovalSource::CallPolicy && decision != ApprovalDecision::Deny))
     {
         return Err(Failure::Held(
             "This Copilot request requires a person's decision.".into(),
@@ -319,7 +324,11 @@ pub(super) async fn decide(
         ApprovalDecision::Allow => json!({ "kind": "approve-once" }),
         ApprovalDecision::Deny => json!({
             "kind": "reject",
-            "feedback": "The user declined this tool request.",
+            "feedback": if source == ApprovalSource::CallPolicy {
+                "Caffold denied extra permission during a voice call."
+            } else {
+                "The user declined this tool request."
+            },
         }),
         ApprovalDecision::DenyAndStop => json!({ "kind": "reject" }),
         ApprovalDecision::AllowAlways if domain_grant(&request).is_some() => {
@@ -422,6 +431,12 @@ mod tests {
 
     #[test]
     fn the_permission_receipt_identifies_the_actual_decision_maker() {
+        assert_eq!(
+            decision_context(ApprovalSource::CallPolicy),
+            json!({
+                "source": "host_policy", "surface":"sdk", "outcome":"autopilot_denied",
+            })
+        );
         assert_eq!(
             decision_context(ApprovalSource::Human),
             json!({

@@ -875,6 +875,14 @@ Schema v32 adds the nullable `board_issues.bot_id`, which names the
 [assigned Bot](agent-runtimes.md#bot-issue-boards). All pre-upgrade issues
 start unassigned.
 
+Schema v33 adds `bot_calls` and three nullable fields on `managed_bots` for
+the last connected provider, model and voice. One row per accepted call
+records its Bot, selection, creation, connection and end times in epoch
+milliseconds, outcome, failure reason and summary. A missing outcome with
+no matching in-memory call reads as failed. Reads leave the original times
+and outcome intact. [Voice Chat](agent-runtimes.md#bot-voice-calls) owns the
+transcript file.
+
 While the store is being prepared, the HTTP server answers `GET /api/task-store/status`
 and the migration retry, and refuses every other request the Tasks app serves,
 agent status included, with 503 `task_store_migration_pending`, or

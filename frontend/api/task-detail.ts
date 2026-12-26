@@ -240,6 +240,12 @@ export interface TaskEventPayload {
 // message said, and the block as the receiving agent read it.
 export type SentByAgent =
   | {
+      type: "voice-call";
+      kind: "prepare" | "cancel" | "end" | "delegate" | "approvals";
+      callId: string;
+      header: string;
+    }
+  | {
       type: "schedule-prompt";
       scheduleId: string;
       name: string;

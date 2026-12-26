@@ -72,14 +72,9 @@ export class CaffoldContentDialog extends CaffoldElement {
   @property({ type: Boolean, reflect: true })
   accessor narrow = false;
 
-  // As tall as what it shows, up to the height it has otherwise.
-  @property({ type: Boolean, reflect: true, attribute: "fit-content" })
-  accessor fitContent = false;
-
-  // A list a person opens again and again, which keeps one lower height
-  // however long it is.
-  @property({ type: Boolean, reflect: true })
-  accessor short = false;
+  // Omitted fills the available height. Width is independent.
+  @property({ reflect: true })
+  accessor height: "short" | "medium" | "fit-content" | null = null;
 
   @property({ attribute: false })
   accessor keyboardId = "";

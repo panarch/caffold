@@ -4,6 +4,7 @@ use super::{
     ClaudeClient, ClaudeError, ClaudeTurnOptions, WorkingDirectoryMove, claude_runs_fast,
     claude_speed, claude_turn_options,
 };
+use crate::agent::approval::ApprovalSource;
 use crate::agent::role::ConversationRole;
 use crate::agent::{
     AgentError, ApprovalDecision, Conversation, ConversationItem, ItemKind, OpenedConversation,
@@ -37,9 +38,10 @@ impl ClaudeConversation {
         task: &str,
         id: &str,
         decision: ApprovalDecision,
+        source: ApprovalSource,
     ) -> Result<(), ApprovalResolveError> {
         self.client
-            .resolve_approval(task, id, decision)
+            .resolve_approval_from(task, id, decision, source)
             .await
             .map_err(|e| match e {
                 ClaudeError::NoSuchApproval(_) => ApprovalResolveError::NotFound,

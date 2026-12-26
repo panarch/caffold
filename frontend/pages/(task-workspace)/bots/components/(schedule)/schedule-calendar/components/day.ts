@@ -75,7 +75,7 @@ export class CaffoldScheduleDay extends CaffoldElement {
       <caffold-content-dialog
         ${drawn(this.dialogRef)}
         .narrow=${true}
-        .short=${true}
+        height="short"
         .heading=${heading}
         .subheading=${this.summary(items)}
         .closeLabel=${message(copy.close)}

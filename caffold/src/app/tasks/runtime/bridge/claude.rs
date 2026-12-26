@@ -279,6 +279,7 @@ impl TaskRuntime {
                 self.isolate_claude_task(thread_id, arguments.clone(), origin)
                     .await
             }
+            AskedTool::VoiceCall(name, args) => self.call_tool(thread_id, name, args.clone()).await,
             AskedTool::ReadTaskName => self.current_task_name(thread_id).await,
             AskedTool::ReadTaskAgentSettings => self.current_task_agent_settings(thread_id).await,
             AskedTool::ReadBotHistory(arguments) => {

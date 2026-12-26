@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use super::TaskRuntime;
 use crate::agent::browser_tools;
+use crate::agent::call_tools;
 use crate::agent::history::{
     BotHistoryArguments, HistoryArguments, HistoryPage, READ_BOT_HISTORY_TOOL_NAME,
     READ_TASK_HISTORY_TOOL_NAME,
@@ -99,6 +100,9 @@ impl TaskRuntime {
         arguments: JsonValue,
         origin: Option<Uuid>,
     ) -> Result<String, String> {
+        if call_tools::contains(tool) {
+            return self.call_tool(task_id, tool, arguments).await;
+        }
         if let Some(call) = browser_tools::parse(tool, &arguments) {
             return self.execute_browser_tool(task_id, call?).await;
         }

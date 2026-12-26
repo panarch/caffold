@@ -61,7 +61,7 @@ h2 {
 
 /* What to read first: muted text, its lines apart. A line its owner marks,
    such as the name of what the dialog acts on, takes its own look. */
-.form-dialog-description {
+.form-dialog-description:not([hidden]) {
   display: grid;
   gap: var(--interface-space-5);
 }
@@ -88,6 +88,7 @@ footer {
    stands as tall as the content dialog's, whose close button sets it: one
    compact control and its padding. */
 :host([divided]) dialog {
+  height: var(--form-dialog-height, fit-content);
   width: min(34rem, calc(100vw - 2rem));
 }
 
@@ -103,8 +104,13 @@ footer {
 }
 
 :host([divided]) .form-dialog-body {
+  flex: auto;
   gap: var(--interface-space-8);
   padding: var(--interface-space-8) var(--interface-space-10);
+}
+
+:host([divided]) .form-dialog-body:has(.form-dialog-description:not([hidden])) {
+  grid-template-rows: auto 1fr;
 }
 
 :host([divided]) footer {

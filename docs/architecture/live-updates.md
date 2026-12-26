@@ -23,6 +23,7 @@ the complete desired logical subscription snapshot to
   "workspaceBoard": { "generation": 1, "workspaceId": "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d90" },
   "workspaceScheduleList": { "generation": 1, "workspaceId": "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d90" },
   "scheduleCalendar": { "generation": 1 },
+  "voiceChat": { "generation": 1, "callId": null },
   "botTaskList": { "generation": 1, "botId": "019b0c2e-7d41-7a3e-9f20-5c8e1b6a4d91" },
   "taskDetail": { "generation": 3, "taskId": "task-id" },
   "watches": [
@@ -171,6 +172,21 @@ or expanding a run, the client reads `GET /api/bots/{id}/schedules/{scheduleId}`
 It returns the same detail as [`read_schedule`](agent-runtimes.md#bot-schedules).
 Expired and replaced schedules remain readable. A missing schedule and one
 owned by another Bot both return 404.
+
+## Voice Chat
+
+Every workspace window subscribes to `voice-chat`. The first frame after
+opening carries a snapshot of the active call or an empty state. A window
+viewing the active transcript supplies its `callId` and receives current
+lines from the transcript before subsequent indexed edits. Other windows
+receive state and history or settings changes. Audio travels on the calling
+window's own [WebSocket](security-and-approvals.md#voice-chat).
+
+The active call carries `status` for controls and `progress` for the detail
+view. Progress goes from `preparing` to `connecting` when the Bot supplies
+context, then to `waiting` when the voice session opens. The first audible
+output or nonblank Bot transcript clears it for the rest of the call.
+While paused or reconnecting, progress is null. It lives only in memory.
 
 ## Schedule calendar
 

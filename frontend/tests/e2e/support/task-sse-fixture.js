@@ -239,6 +239,8 @@ export function installTaskSseControllerInBrowser() {
       window.__botBoardSource = virtual;
     } else if (descriptor.channel === "workspace-schedule-list") {
       window.__botScheduleListSource = virtual;
+    } else if (descriptor.channel === "voice-chat") {
+      window.__voiceSource = virtual;
     } else if (descriptor.channel === "schedule-calendar") {
       window.__scheduleCalendarSource = virtual;
     } else if (descriptor.channel === "task-detail") {
@@ -326,6 +328,17 @@ export function installTaskSseControllerInBrowser() {
       if (physical.autoOpen || physical.readyState === 1) {
         openSoon(virtual);
       }
+    }
+
+    if (subscriptions.voiceChat) {
+      desiredKeys.add("voice-chat");
+      const virtual = replaceVirtual(physical, "voice-chat", {
+        channel: "voice-chat",
+        context: subscriptions.voiceChat.callId ?? "",
+        generation: subscriptions.voiceChat.generation,
+        url: "/api/calls/stream",
+      });
+      if (physical.autoOpen || physical.readyState === 1) openSoon(virtual);
     }
 
     if (subscriptions.scheduleCalendar) {

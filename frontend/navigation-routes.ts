@@ -7,6 +7,7 @@ export interface ParsedRoute {
   botId?: string;
   workspaceId?: string;
   calendar?: boolean;
+  voiceChat?: boolean;
   board?: boolean;
   issue?: string;
   box?: string;
@@ -336,6 +337,17 @@ const ROUTE_DEFINITIONS = [
     parent: () => settingsRoute(),
   }),
   routeDefinition({
+    id: "settings-voice-chat",
+    kind: "settings",
+    pattern: "/settings/voice-chat",
+    surface: "task-workspace",
+    target: "voice-chat",
+    toRoute: () => settingsRoute("voice-chat"),
+    matchesRoute: (route) =>
+      route?.kind === "settings" && route.section === "voice-chat",
+    parent: () => settingsRoute(),
+  }),
+  routeDefinition({
     id: "settings-decision-model",
     kind: "settings",
     pattern: "/settings/decision-model",
@@ -459,6 +471,7 @@ const ROUTE_DEFINITIONS = [
       route?.kind === "bots" &&
       !route.new &&
       !route.calendar &&
+      !route.voiceChat &&
       !route.botId &&
       !route.workspaceId,
     parent: () => null,
@@ -471,6 +484,16 @@ const ROUTE_DEFINITIONS = [
     target: "calendar",
     toRoute: () => ({ kind: "bots", calendar: true }),
     matchesRoute: (route) => route?.kind === "bots" && Boolean(route.calendar),
+    parent: () => ({ kind: "bots" }),
+  }),
+  routeDefinition({
+    id: "bots-voice-chat",
+    kind: "bots",
+    pattern: "/bots/voice-chat",
+    surface: "task-workspace",
+    target: "voice-chat",
+    toRoute: () => ({ kind: "bots", voiceChat: true }),
+    matchesRoute: (route) => route?.kind === "bots" && Boolean(route.voiceChat),
     parent: () => ({ kind: "bots" }),
   }),
   routeDefinition({
@@ -1409,6 +1432,7 @@ function settingsRoute(section = ""): ParsedRoute {
       "name-and-icon",
       "remote-access",
       "voice",
+      "voice-chat",
       "decision-model",
       "browser-use",
       "codex",

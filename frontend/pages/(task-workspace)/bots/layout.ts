@@ -25,7 +25,9 @@ import {
 } from "../task-store-status.js";
 import type { CaffoldBotNavigator } from "./components/navigator.js";
 import "./calendar/page.js";
+import "./voice-chat/page.js";
 import type { CaffoldBotCalendar } from "./calendar/page.js";
+import type { CaffoldCallList } from "./voice-chat/page.js";
 import "./new/page.js";
 import type { CaffoldBotNew } from "./new/page.js";
 import "./(detail)/layout.js";
@@ -41,6 +43,7 @@ export class CaffoldBotsPage extends CaffoldElement {
   static override styles = styles;
 
   private readonly fresh = new DrawnRef<CaffoldBotNew>(this);
+  private readonly calls = new DrawnRef<CaffoldCallList>(this);
   private readonly calendar = new DrawnRef<CaffoldBotCalendar>(this);
   private readonly detail = new DrawnRef<CaffoldBotDetail>(this);
   private readonly preview = new DrawnRef<CaffoldImagePreviewDialog>(this);
@@ -113,11 +116,12 @@ export class CaffoldBotsPage extends CaffoldElement {
     this.selected = route;
     this.requestUpdate();
     this.performUpdate();
+    if (!route.voiceChat) this.calls.value?.deactivate();
     if (!route.calendar) this.calendar.value?.deactivate();
     if (route.botId || route.workspaceId) return;
 
     this.detail.value?.deactivate();
-    if (route.calendar) this.fresh.value?.deactivate();
+    if (route.calendar || route.voiceChat) this.fresh.value?.deactivate();
     else
       this.fresh.value?.choose(
         this.navigator?.snapshot ?? null,
@@ -128,6 +132,10 @@ export class CaffoldBotsPage extends CaffoldElement {
   openRoute(route: ParsedRoute) {
     if (!this.live || !this.navigator) return;
     this.navigator.activate(this.live);
+    if (route.voiceChat) {
+      this.calls.value?.activate(this.navigator.snapshot ?? []);
+      return;
+    }
     if (route.calendar) {
       this.calendar.value?.updateGroups(this.navigator.snapshot ?? []);
       this.calendar.value?.activate(this.live);
@@ -141,9 +149,14 @@ export class CaffoldBotsPage extends CaffoldElement {
     if (rows) this.listChanged(rows);
   }
 
+  historyChanged() {
+    void this.calls.value?.refresh();
+  }
+
   listChanged(groups: Workspace[]) {
     this.fresh.value?.updateGroups(groups);
     this.calendar.value?.updateGroups(groups);
+    if (this.calls.value) this.calls.value.groups = groups;
     const detail = this.detail.value;
     if (detail) detail.groups = groups;
 
@@ -212,6 +225,7 @@ export class CaffoldBotsPage extends CaffoldElement {
     this.detail.value?.deactivate();
     this.fresh.value?.deactivate();
     this.calendar.value?.deactivate();
+    this.calls.value?.deactivate();
   }
 
   suspendForeground() {
@@ -226,6 +240,7 @@ export class CaffoldBotsPage extends CaffoldElement {
   private get page() {
     const route = this.selected;
     if (route?.botId || route?.workspaceId) return this.detail.value;
+    if (route?.voiceChat) return this.calls.value;
     return route?.calendar ? this.calendar.value : this.fresh.value;
   }
 
@@ -262,9 +277,10 @@ export class CaffoldBotsPage extends CaffoldElement {
     const calendar = Boolean(this.selected?.calendar);
     const operations = taskStoreOperationsPresentation(this.store);
     return html`
-      <caffold-bot-new ${drawn(this.fresh)} ?hidden=${existing || calendar}
+      <caffold-bot-new ${drawn(this.fresh)} ?hidden=${existing || calendar || this.selected?.voiceChat}
         .disabled=${operations.blocked} .create=${this.create}
       ></caffold-bot-new>
+      <caffold-call-list ${drawn(this.calls)} ?hidden=${!this.selected?.voiceChat}></caffold-call-list>
       <caffold-bot-calendar ${drawn(this.calendar)} ?hidden=${!calendar}></caffold-bot-calendar>
       <caffold-bot-detail ${drawn(this.detail)} ?hidden=${!existing}
         .taskBlockedTitle=${operations.blocked ? operations.title : null}

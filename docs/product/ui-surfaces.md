@@ -727,10 +727,10 @@ shows the block the agent read above the message, as plain text with Wrap and
 Copy.
 
 Caffold asks an agent to answer only `[ACK]` when another Task's notice of a
-finished turn, a message from an agent, or a schedule needed nothing from the
-person. A turn that ends that way folds into one line in its place: the label
-its message carries, **Task update from Caffold**, **Sent by an agent**, or
-**Caffold scheduled prompt**, then its time. Folded lines in a row sit with no
+finished turn, a message from an agent, a voice call event or a schedule
+needed nothing from the person. A turn with just that input and an
+acknowledgment folds into one line with the message label or call event
+and its time. Folded lines in a row sit with no
 space between them. Choosing a line opens the turn as it would otherwise read.
 A turn the person wrote in, a failed or interrupted turn, and any other answer
 stay as they are.
@@ -1120,10 +1120,70 @@ The Notes surface only reads them.
   again, and choosing a Note reads that Note again. Nothing updates on its own
   while Notes stays open.
 
+## Voice Chat
+
+**Voice Chat** below Calendar puts **Recent calls** and **Contacts** in the
+page header. Recent calls groups attempts by local start date, including
+canceled and failed calls. The date stays visible as you scroll and older
+calls load automatically. Open a call to read its summary and transcript.
+For a finished call, **Delete** sits beside the Bot's name. The trash icon
+beside a date lets you delete that day's finished calls across all Bots.
+Check the date and count before confirming. The count includes older calls
+that have yet to load. **Redial** opens the same choices as selecting
+someone in **Contacts** or using **Call** in Bot details. With no history,
+the first screen is Contacts when a service has a key and Voice Chat
+settings otherwise. Removing a key leaves call history available.
+
+The **Call** dialog shows the model, preview language and selected voice
+above a scrollable list. Each voice shows its full description when available.
+Generating a voice sample in a language you choose can incur provider
+charges. Caffold saves completed samples on the server so you can replay
+them on another device without generating them again.
+The preview button becomes a stop button during playback. Listening to a
+sample leaves the selected voice unchanged. A failed preview shows the
+error next to the voice.
+
+Call details show when Caffold is gathering recent messages, when the
+voice service is connecting and when the first reply is pending. A short
+tone repeats in the calling window until the call connects or ends. You can
+speak as soon as the call connects. A failed call shows the reason in its
+details. A successful connection remembers that Bot's voice settings.
+Canceling while the Bot prepares the conversation tells the Bot it can
+stop preparing. The cancellation appears in that turn's work details if
+the Bot received it. Selecting the message opens the canceled attempt.
+
+If more than one microphone is available, **Call device** appears beside
+the Bot's name in the calling window during a call. On phones that pair
+the microphone and speaker, this can switch between the earpiece and
+speakerphone. The choices depend on the browser and device.
+
+On supported browsers, **Picture-in-Picture** in call details opens a
+small window with the Bot's name, call status and elapsed time. A browser
+tab may offer this even when a home screen app on the same device cannot.
+The bars in the small window and the call bar move with the Bot's voice.
+The microphone turns greener as the audio sent by this device gets louder.
+Closing the small window keeps the call going. Whether the microphone
+continues to pick up your voice on the home screen depends on your device
+and browser.
+
+While the calling window is visible during a live call, Caffold asks the
+browser to keep the screen awake. You can still lock the screen yourself.
+The device may decline the request to save power.
+
+The call bar stays above the workspace when you close the
+dialog. Select the Bot's name or call status to reopen it. On narrow
+screens the bars give way to the controls. Mute and pause work
+independently. When you dictate a message in the calling window, Caffold
+stops sending microphone audio to the call and lowers the Bot's volume.
+It restores the volume when recording ends and respects any mute or pause
+changes you made. Other windows can read along and hang up. Ending the call leaves an open
+transcript in place. Deleting a call removes its summary and transcript.
+The messages in chat remain.
+
 ## Settings
 
 The Settings list groups its pages under Interface (Appearance, Display Language, Fonts,
-Keyboard, Voice Input), Code (Files, Language Servers), Server (Name & Icon,
+Keyboard, Voice Input, Voice Chat), Code (Files, Language Servers), Server (Name & Icon,
 Remote Access, Notifications), Agent Tools (Approval Model, Browser Use), and Agents (Codex, Claude,
 Grok, Antigravity, GitHub Copilot, Muse Code). About Caffold comes last, outside them.
 While an update waits, an update entry with the green dot comes first, above
@@ -1176,6 +1236,9 @@ Settings includes:
   Grok receive with each recording. While Whisper is chosen, Keywords says that
   Whisper does not use them and stays editable. A list the server refuses shows
   the reason between the field and **Save keywords**;
+- [Voice Chat](#voice-chat), with a switch for the menu and Bot details
+  action, available models, OpenAI key permissions, and separate keys for calls. Turning off
+  those entry points keeps an active call on screen;
 - Browser Use shows whether the host can run Playwright CLI and its browser,
   saved login profiles, and extra rules. The agent manages profile names and
   purposes in conversation. A person can delete a profile here.

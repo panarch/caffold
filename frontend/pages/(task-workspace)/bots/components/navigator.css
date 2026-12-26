@@ -313,13 +313,13 @@ caffold-server-mark {
 }
 
 /* Its icon and name stand on the lines a workspace's do. */
-.row.calendar {
+.row.page {
   grid-template-columns: var(--task-list-icon-size) minmax(0, 1fr);
   gap: 0.4375rem;
   padding-inline-start: var(--interface-space-6);
 }
 
-.row.calendar:disabled {
+.row.page:disabled {
   color: var(--disabled-text);
   cursor: default;
 }
@@ -332,7 +332,7 @@ caffold-server-mark {
 }
 
 @media (max-width: 520px) {
-  .row.calendar {
+  .row.page {
     padding-inline-start: var(--task-workspace-edge-line);
   }
 

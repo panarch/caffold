@@ -122,6 +122,7 @@ pub(crate) enum ApprovalDecision {
 pub(crate) enum ApprovalSource {
     Human,
     HostPolicy,
+    CallPolicy,
 }
 
 /// How an approval stopped being pending.

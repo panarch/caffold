@@ -78,6 +78,8 @@ restore the notice. A [prompt tool](agent-runtimes.md#working-with-other-tasks-o
 can also mute a new turn. A [Task update](agent-runtimes.md#bot-subscriptions-to-tasks)
 or [scheduled prompt](agent-runtimes.md#bot-schedules) that starts or queues
 a Bot turn mutes its successful completion by default.
+[Voice call inputs](agent-runtimes.md#bot-voice-calls) use the same rule for
+preparation, delegation, permission checks and wrap-up.
 The runtime takes the exact ID from the driver's start or queue receipt under
 the recipient's mutation lock. An accepted Composer message steering the
 same turn clears its mute regardless of how the turn began. Agent steering

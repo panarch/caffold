@@ -47,6 +47,7 @@ canonical query route; Task URLs use path routes:
 /tasks/:taskId/github/pulls/:number/files?page=...&file=...
 /bots
 /bots/calendar
+/bots/voice-chat
 /bots/new
 /bots/:botId
 /bots/:botId/browser?request=<request-id>
@@ -70,6 +71,7 @@ canonical query route; Task URLs use path routes:
 /settings/notifications
 /settings/remote-access
 /settings/voice
+/settings/voice-chat
 /settings/browser-use
 /settings/codex
 /settings/claude
@@ -90,6 +92,10 @@ The Bots menu opens `/bots/new` with a workspace picker. The add button beside
 a workspace opens `/workspaces/:workspaceId/new` with that workspace fixed.
 Folding the group leaves the address alone. The workspace header switches
 between New Bot, Board and Files without selecting a Bot.
+
+`/bots/voice-chat` opens recent calls across workspaces. With no history it
+opens Contacts when a voice service has a key, or `/settings/voice-chat`
+otherwise. Opening a call from chat keeps the underlying route.
 
 `/bots/calendar` shows every Bot's schedules without selecting a Bot. The month
 and the open date stay out of the address. The month lasts until the app loads

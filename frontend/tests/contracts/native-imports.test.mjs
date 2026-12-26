@@ -18,6 +18,7 @@ const nodeImports = JSON.parse(
 const workerEntrypoints = new Set([
   "service-worker.ts",
   "pages/(task-workspace)/components/(conversation)/composer/voice-worklet.ts",
+  "pages/(task-workspace)/voice-chat/audio/voice-worklet.ts",
 ]);
 
 test("native browser aliases precede app loading and match Node namespace roots", () => {

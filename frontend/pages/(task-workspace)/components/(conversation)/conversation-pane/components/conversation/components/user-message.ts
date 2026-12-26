@@ -12,6 +12,11 @@ import type {
   TaskUploadLine,
 } from "#app/api.js";
 import { message } from "#app/localization.js";
+import {
+  callInput,
+  callTitle,
+  event as openCall,
+} from "#app/pages/(task-workspace)/voice-chat/model.js";
 import type { ScrollSurfacePull } from "#app/scroll-scope.js";
 import "#components/copy-value.js";
 import {
@@ -161,6 +166,28 @@ export class CaffoldUserMessage extends CaffoldElement {
     }
 
     switch (sender.type) {
+      case "voice-call": {
+        const label = callInput(sender.kind);
+        const linked =
+          sender.kind === "prepare" ||
+          sender.kind === "cancel" ||
+          sender.kind === "end";
+        const body = linked
+          ? html`
+              <button
+                class="call-link"
+                type="button"
+                ${this.hints.button({
+                  id: "call",
+                  label,
+                  action: ACTION_HINT_ACTION.DIALOG_BUTTON,
+                })}
+                @click=${(e: Event) => openCall(this, "detail", sender.callId, e.currentTarget)}
+              >${label}</button>
+            `
+          : html`${label}`;
+        return { fromLabel: callTitle(), body };
+      }
       case "schedule-prompt":
         return {
           fromLabel: message(copy.scheduledRequest),
@@ -264,6 +291,7 @@ export class CaffoldUserMessage extends CaffoldElement {
             type: "agent-message-details",
             sentByAgent,
             ...(sentByAgent.type === "browser-secret-result" ||
+            sentByAgent.type === "voice-call" ||
             sentByAgent.type === "schedule-prompt" ||
             sentByAgent.type === "task-turn-event"
               ? { body: this.text }

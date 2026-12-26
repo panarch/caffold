@@ -425,6 +425,24 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/settings/remote-access/page.js",
   "/assets/pages/(task-workspace)/settings/remote-access/tailscale.js",
   "/assets/pages/(task-workspace)/settings/voice/page.css.js",
+  "/assets/pages/(task-workspace)/bots/voice-chat/page.css.js",
+  "/assets/pages/(task-workspace)/bots/voice-chat/page.locale.js",
+  "/assets/pages/(task-workspace)/bots/voice-chat/page.js",
+  "/assets/pages/(task-workspace)/components/voice-chat/components/dial.css.js",
+  "/assets/pages/(task-workspace)/components/voice-chat/components/dial.locale.js",
+  "/assets/pages/(task-workspace)/components/voice-chat/components/dial.js",
+  "/assets/pages/(task-workspace)/components/voice-chat.css.js",
+  "/assets/pages/(task-workspace)/components/voice-chat.locale.js",
+  "/assets/pages/(task-workspace)/components/voice-chat.js",
+  "/assets/pages/(task-workspace)/settings/voice-chat/page.css.js",
+  "/assets/pages/(task-workspace)/settings/voice-chat/page.locale.js",
+  "/assets/pages/(task-workspace)/settings/voice-chat/page.js",
+  "/assets/pages/(task-workspace)/voice-chat/audio.js",
+  "/assets/pages/(task-workspace)/voice-chat/audio/live-speaker.js",
+  "/assets/pages/(task-workspace)/voice-chat/audio/voice-worklet.js",
+  "/assets/pages/(task-workspace)/voice-chat/audio/picture.js",
+  "/assets/pages/(task-workspace)/voice-chat/model.locale.js",
+  "/assets/pages/(task-workspace)/voice-chat/model.js",
   "/assets/pages/(task-workspace)/settings/voice/page.js",
   "/assets/pages/(task-workspace)/settings/voice/lifecycle.js",
   "/assets/pages/(task-workspace)/settings/decision-model/page.css.js",
@@ -697,8 +715,8 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/components/(conversation)/content-dialog.js",
   "/assets/pages/(task-workspace)/components/(conversation)/image-preview-dialog.css.js",
   "/assets/pages/(task-workspace)/components/(conversation)/image-preview-dialog.js",
-  "/assets/pages/(task-workspace)/components/(conversation)/composer/components/voice-level-meter.css.js",
-  "/assets/pages/(task-workspace)/components/(conversation)/composer/components/voice-level-meter.js",
+  "/assets/pages/(task-workspace)/components/voice-level-meter.css.js",
+  "/assets/pages/(task-workspace)/components/voice-level-meter.js",
   "/assets/pages/(task-workspace)/components/(conversation)/composer/voice-input.js",
   "/assets/pages/(task-workspace)/components/(conversation)/composer/voice-recorder.js",
   "/assets/pages/(task-workspace)/components/(conversation)/composer/voice-worklet.js",
@@ -1020,8 +1038,7 @@ worker.addEventListener("message", (event) => {
     return;
   }
   if (event.data?.type === GET_STARTUP_MODULE_COUNT_MESSAGE) {
-    // The voice worklet loads when recording starts. The other cached scripts
-    // are reached by the page's startup imports.
+    // Voice Input and Voice Chat load their worklets on demand.
     event.ports[0]?.postMessage(
       APP_SHELL_ASSETS.filter(
         (path) => /\.m?js$/.test(path) && !path.endsWith("/voice-worklet.js"),

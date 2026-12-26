@@ -20,6 +20,7 @@ mod board_label_section;
 mod board_list;
 mod board_node;
 mod board_node_edge;
+mod bot_call;
 mod bot_schedule;
 mod bot_schedule_run;
 mod bot_task_subscription;
@@ -46,6 +47,7 @@ pub(crate) use board_label_section::BoardLabelSection;
 pub(crate) use board_list::{BoardList, ListBounds};
 pub(crate) use board_node::BoardNode;
 pub(crate) use board_node_edge::BoardNodeEdge;
+pub(crate) use bot_call::BotCall;
 pub(crate) use bot_schedule::BotSchedule;
 pub(crate) use bot_schedule_run::BotScheduleRun;
 pub(crate) use managed_bot::ManagedBot;
@@ -169,6 +171,86 @@ pub(crate) enum TaskStoreTables<'a> {
 }
 
 impl TaskStoreTables<'_> {
+    pub(crate) fn remember_voice(
+        &mut self,
+        id: &str,
+        provider: &str,
+        model: &str,
+        name: &str,
+    ) -> Result<()> {
+        match self {
+            Self::Memory(g) => managed_bot::remember_voice(g, id, provider, model, name),
+            Self::Redb(g) => managed_bot::remember_voice(g, id, provider, model, name),
+        }
+    }
+
+    pub(crate) fn insert_call(&mut self, row: &BotCall) -> Result<()> {
+        match self {
+            Self::Memory(g) => bot_call::insert(g, row),
+            Self::Redb(g) => bot_call::insert(g, row),
+        }
+    }
+
+    pub(crate) fn call(&mut self, id: &str) -> Result<Option<BotCall>> {
+        match self {
+            Self::Memory(g) => bot_call::by_id(g, id),
+            Self::Redb(g) => bot_call::by_id(g, id),
+        }
+    }
+
+    pub(crate) fn calls(
+        &mut self,
+        bot: Option<&str>,
+        before: Option<(i64, &str)>,
+        limit: i64,
+    ) -> Result<Vec<BotCall>> {
+        match self {
+            Self::Memory(g) => bot_call::page(g, bot, before, limit),
+            Self::Redb(g) => bot_call::page(g, bot, before, limit),
+        }
+    }
+
+    pub(crate) fn calls_between(&mut self, from: i64, to: i64) -> Result<Vec<BotCall>> {
+        match self {
+            Self::Memory(g) => bot_call::between(g, from, to),
+            Self::Redb(g) => bot_call::between(g, from, to),
+        }
+    }
+
+    pub(crate) fn connect_call(&mut self, id: &str, at: i64) -> Result<()> {
+        match self {
+            Self::Memory(g) => bot_call::connect(g, id, at),
+            Self::Redb(g) => bot_call::connect(g, id, at),
+        }
+    }
+
+    pub(crate) fn finish_call(
+        &mut self,
+        id: &str,
+        at: i64,
+        result: &str,
+        reason: Option<&str>,
+    ) -> Result<()> {
+        match self {
+            Self::Memory(g) => bot_call::finish(g, id, at, result, reason),
+            Self::Redb(g) => bot_call::finish(g, id, at, result, reason),
+        }
+    }
+
+    pub(crate) fn summarize_call(&mut self, id: &str, summary: &str) -> Result<()> {
+        match self {
+            Self::Memory(g) => bot_call::summarize(g, id, summary),
+            Self::Redb(g) => bot_call::summarize(g, id, summary),
+        }
+    }
+
+    pub(crate) fn delete_call(&mut self, id: &str) -> Result<()> {
+        match self {
+            Self::Memory(g) => bot_call::remove(g, id),
+            Self::Redb(g) => bot_call::remove(g, id),
+        }
+    }
+
     pub(crate) fn managed_bots(&mut self) -> Result<Vec<ManagedBot>> {
         match self {
             Self::Memory(glue) => managed_bot::list(glue),

@@ -459,7 +459,7 @@ test("groups Settings sections under names lettered like the Task list's Archive
     clipped: false,
   });
   expect(groups).toEqual([
-    named("Interface", ["appearance", "display-language", "fonts", "keyboard", "voice"]),
+    named("Interface", ["appearance", "display-language", "fonts", "keyboard", "voice", "voice-chat"]),
     named("Code", ["files", "language-servers"]),
     named("Server", ["name-and-icon", "remote-access", "notifications"]),
     named("Agent Tools", ["decision-model", "browser-use"]),
@@ -2989,6 +2989,7 @@ for (const [path, title, pageSelector] of [
   ["/settings/name-and-icon", "Name & Icon", "caffold-settings-name-and-icon-page"],
   ["/settings/remote-access", "Remote Access", "caffold-settings-remote-access-page"],
   ["/settings/voice", "Voice Input", "caffold-settings-voice-page"],
+  ["/settings/voice-chat", "Voice Chat", "caffold-settings-voice-chat-page"],
   ["/settings/codex", "Codex", "caffold-settings-codex-page"],
   ["/settings/about", "About Caffold", "caffold-settings-about-page"],
 ]) {

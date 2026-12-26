@@ -6,7 +6,7 @@ use crate::agent::{
 };
 use crate::app::error::ApiError;
 use crate::app::tasks::{
-    bots,
+    bots, now_ms,
     presence::active_record,
     sessions::{PromptTarget, RequestLease, SessionSnapshot},
     worktrees::managed_prompt_cwd,
@@ -70,7 +70,7 @@ impl TaskRuntime {
         selection: &TaskTurnSelection,
         mute_completion_push: bool,
     ) -> Result<AcceptedPrompt, SubmissionError> {
-        let observed_ms = crate::app::tasks::now_ms();
+        let observed_ms = now_ms();
         let recipient = self.reserve_prompt(task_id).await?;
         self.submit_reserved_agent_prompt(
             recipient,
@@ -120,6 +120,45 @@ impl TaskRuntime {
         Ok(self
             .record_submitted_prompt(&recipient, agent.generation(), submitted, observed_ms)
             .await)
+    }
+
+    /// This input is meaningful only to the turn that accepted the original prompt.
+    pub(in crate::app::tasks::runtime) async fn steer_agent_prompt(
+        &self,
+        task: &str,
+        turn_id: String,
+        text: &str,
+    ) -> Result<(), SubmissionError> {
+        let observed_ms = now_ms();
+        let recipient = self.reserve_prompt(task).await?;
+        let agent = self.agent_for(&recipient.managed).await?;
+        let current = self
+            .sessions
+            .with_current_turn(task, |generation, turn| {
+                generation == agent.generation() && turn == turn_id
+            })
+            .await;
+        if current != Some(true) {
+            return Ok(());
+        }
+
+        match steer_prompt(&agent, task, turn_id, text, &[]).await {
+            Ok(submitted) => {
+                self.record_submitted_prompt(
+                    &recipient,
+                    agent.generation(),
+                    submitted,
+                    observed_ms,
+                )
+                .await;
+                Ok(())
+            }
+            Err(AgentError::TurnGone(_)) => Ok(()),
+            Err(error) => {
+                self.recover_connection_error_for(&agent, &error).await;
+                Err(error.into())
+            }
+        }
     }
 
     pub(in crate::app::tasks) async fn reserve_prompt(
@@ -277,14 +316,9 @@ impl TaskRuntime {
         loop {
             let steering = matches!(target, PromptTarget::Steer { .. });
             let result = match target {
-                PromptTarget::Steer { turn_id } => agent
-                    .driver()
-                    .steer_turn(task, &turn_id, input.text, input.images)
-                    .await
-                    .map(|message| SubmittedPrompt::Steered {
-                        turn_id,
-                        user_message: Box::new(message),
-                    }),
+                PromptTarget::Steer { turn_id } => {
+                    steer_prompt(agent, task, turn_id, input.text, input.images).await
+                }
                 PromptTarget::Start { cwd } => {
                     let (options, setup_only) = match &input.source {
                         PromptSource::Composer {
@@ -429,6 +463,23 @@ impl TaskRuntime {
     }
 }
 
+async fn steer_prompt(
+    agent: &TaskAgent,
+    task: &str,
+    turn_id: String,
+    text: &str,
+    images: &[PromptImage],
+) -> Result<SubmittedPrompt, AgentError> {
+    let message = agent
+        .driver()
+        .steer_turn(task, &turn_id, text, images)
+        .await?;
+    Ok(SubmittedPrompt::Steered {
+        turn_id,
+        user_message: Box::new(message),
+    })
+}
+
 impl ReservedPrompt {
     fn workspace_target(
         &self,
@@ -470,5 +521,58 @@ fn same_directory(left: &str, right: &str) -> bool {
     ) {
         (Some(left), Some(right)) => left == right,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::agent::codex::{CodexThreadClient, CodexThreadError, MockCodexResponse};
+    use crate::app::tasks::test_support::{resumed_task, task_state_with_codex_client};
+    use crate::fs::RootedFs;
+    use crate::task_store::{ManagedTask, RunBy};
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn a_turn_scoped_prompt_never_follows_a_different_or_finished_turn() {
+        let root = tempfile::tempdir().unwrap();
+        let client = CodexThreadClient::mock(vec![
+            MockCodexResponse::ok("thread/resume", resumed_task("bot", root.path())),
+            MockCodexResponse::ok(
+                "turn/start",
+                json!({"turn":{"id":"current","status":"inProgress","items":[]}}),
+            ),
+            MockCodexResponse::error(
+                "turn/steer",
+                CodexThreadError::TurnUnavailable("Turn completed.".into()),
+            ),
+        ]);
+        let state =
+            task_state_with_codex_client(RootedFs::new(root.path()).unwrap(), client.clone()).await;
+        state
+            .task_store
+            .claim(ManagedTask::new("bot", RunBy::Codex, None, None, None), 1)
+            .unwrap();
+        let runtime = &state.task_runtime;
+        let accepted = runtime
+            .submit_agent_prompt("bot", "Prepare", &Default::default(), true)
+            .await
+            .unwrap();
+
+        runtime
+            .steer_agent_prompt("bot", "previous".into(), "Old update")
+            .await
+            .unwrap();
+        runtime
+            .steer_agent_prompt("bot", accepted.turn_id, "Current update")
+            .await
+            .unwrap();
+
+        let requests = client.mock_requests().await;
+        assert_eq!(
+            requests.iter().map(|(m, _)| m.as_str()).collect::<Vec<_>>(),
+            ["thread/resume", "turn/start", "turn/steer"]
+        );
+        assert_eq!(requests[2].1["expectedTurnId"], "current");
+        assert_eq!(requests[2].1["input"][0]["text"], "Current update");
     }
 }

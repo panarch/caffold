@@ -44,6 +44,7 @@ const GROUPS: readonly SettingsNavigatorGroup[] = [
       { section: "fonts", icon: "Type" },
       { section: "keyboard", icon: "Keyboard" },
       { section: "voice", icon: "Mic" },
+      { section: "voice-chat", icon: "AudioLines" },
     ],
   },
   {

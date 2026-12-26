@@ -919,7 +919,7 @@ impl Driver {
     ) -> Result<(), ApprovalResolveError> {
         match self {
             Self::Codex(client) => client.answer_approval(id, decision).await,
-            Self::Claude(claude) => claude.answer_approval(task, id, decision).await,
+            Self::Claude(claude) => claude.answer_approval(task, id, decision, source).await,
             Self::Grok(client) => client.answer_approval(task, id, decision).await,
             Self::Antigravity(client) => client
                 .resolve_approval(task, id, decision)

@@ -1441,6 +1441,60 @@ in the same `update_board` call. Reopening
 an issue checks its new placement against retained connections. Deleting
 an object removes its incoming and outgoing edges.
 
+### Bot voice calls
+
+A call uses the selected Bot's current conversation and composer settings.
+The server reserves that conversation for admission and checks its main
+thread is idle. Once the server records the attempt, it starts the voice
+connection and requests background from the Bot in parallel.
+
+The server reads recent direct messages from the Bot's conversation and
+utterances from its retained call transcripts. It orders chat by turn start
+and item order, and speech by connection time plus utterance offset.
+It takes the newest 6,144 UTF-8 bytes including source and speaker labels,
+then supplies them in conversation order. Slow or missing history can leave
+a partial or empty excerpt. Changing voice services preserves continuity.
+
+The Bot can call `submit_call_context` once during connection or conversation
+with up to 6,144 additional UTF-8 bytes. The driver sends background without
+requesting speech. The first greeting waits for the caller's audio socket
+and the voice service. A missing supplement leaves the call running.
+Canceling before the Bot submits context releases the call
+immediately. Caffold sends one cancellation notice to the preparation turn
+if it is still running, even when its ID arrives after cancellation. The
+notice cannot interrupt the Bot, start a turn or join another turn. Once
+the Bot submits context, canceling the connection sends no notice.
+
+The server streams mono PCM between the service and the calling window.
+The driver translates
+provider speech, interruption and delegation events. A delegation delivers
+the call ID, delegation ID, absolute transcript path and any supplied
+arguments to the Bot. The Bot can answer outstanding delegations in any
+order with `send_call_message`, or omit the delegation ID for an independent
+update. Work delegated to another Bot uses the existing prompt request and
+reply IDs. Those messages establish whether work ran and what came back.
+
+Each connected call owns one `call-transcripts/<callId>.jsonl` under the
+data directory. The first line identifies the call and the Bot at connection.
+Each following line stores a speaker, first observed offset in milliseconds
+and current text. An identified utterance can be revised after another
+speaker has started. Without an ID, consecutive fragments from the same
+speaker share a line. On hangup the Bot receives the path and instructions
+to record decisions as usual. It can replace the call summary with
+`save_call_summary`. Deleting a day checks the confirmed IDs against the date
+range and the active call. The server stages the transcripts and removes
+the matching rows in one transaction. Single-call and day deletion retain
+chat and the Bot's memory. Deleting a Bot removes its calls as well.
+If deletion stops midway, startup restores a staged transcript when its
+call row still exists and removes it when the deletion was committed.
+
+Only Bots receive the six call tools. `list_calls` defaults to the calling Bot
+and accepts a different Bot ID, a cursor and a limit of up to 100. The other
+five tools check the Bot associated with the call. See [call permissions and
+external services](security-and-approvals.md#voice-chat) for the approval
+tools. Preparation, delegation, approval checks and wrap-up mute the success
+notification of a turn they start.
+
 ### Bot schedules
 
 A Bot manages its own schedules through HTTP MCP or Claude. The server resolves

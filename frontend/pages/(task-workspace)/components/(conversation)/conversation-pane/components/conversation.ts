@@ -20,6 +20,7 @@ import {
   dedupeCanonicalEvents,
   eventIdentityKey,
 } from "#app/pages/(task-workspace)/task-events.js";
+import { callInput } from "#app/pages/(task-workspace)/voice-chat/model.js";
 import {
   emptyScrollSurfaceScope,
   mergeScrollSurfaceScopes,
@@ -1389,6 +1390,8 @@ function acknowledgedTurnTitle({
   switch (sentByAgent.type) {
     case "task-turn-event":
       return message(copy.taskEvent);
+    case "voice-call":
+      return callInput(sentByAgent.kind);
     case "schedule-prompt":
       return message(copy.scheduledRequest);
     default:

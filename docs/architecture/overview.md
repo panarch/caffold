@@ -164,6 +164,14 @@ worktree context live and presents review surfaces from Git and file contents.
 It may create and later remove only worktrees recorded under its managed
 ownership contract.
 
+### Voice Chat
+
+[Bot voice calls](agent-runtimes.md#bot-voice-calls) use the existing Bot
+session for decisions and a separate connection for real-time speech.
+The server owns one active call and its [live status](live-updates.md#voice-chat).
+Call records and last selections live in the Task store. Transcript files
+and call credentials live under the data directory.
+
 ### Voice input
 
 The shared Task composer captures a bounded 16 kHz mono 16-bit PCM WAV and sends
