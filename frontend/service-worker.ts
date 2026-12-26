@@ -439,7 +439,7 @@ const APP_SHELL_ASSETS = [
   "/assets/pages/(task-workspace)/settings/voice-chat/page.js",
   "/assets/pages/(task-workspace)/voice-chat/audio.js",
   "/assets/pages/(task-workspace)/voice-chat/audio/live-speaker.js",
-  "/assets/pages/(task-workspace)/voice-chat/audio/pcm.js",
+  "/assets/pages/(task-workspace)/voice-chat/audio/voice-worklet.js",
   "/assets/pages/(task-workspace)/voice-chat/audio/picture.js",
   "/assets/pages/(task-workspace)/voice-chat/model.locale.js",
   "/assets/pages/(task-workspace)/voice-chat/model.js",
@@ -1038,8 +1038,7 @@ worker.addEventListener("message", (event) => {
     return;
   }
   if (event.data?.type === GET_STARTUP_MODULE_COUNT_MESSAGE) {
-    // The voice worklet loads when recording starts. The other cached scripts
-    // are reached by the page's startup imports.
+    // Voice Input and Voice Chat load their worklets on demand.
     event.ports[0]?.postMessage(
       APP_SHELL_ASSETS.filter(
         (path) => /\.m?js$/.test(path) && !path.endsWith("/voice-worklet.js"),

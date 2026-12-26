@@ -466,7 +466,11 @@ test(
     const confirm = list.locator("caffold-form-dialog[danger]");
     await expect(first.locator("article")).toHaveCount(50);
     await expect(heading).toContainText("52건");
-    await expect(first.locator(".time").first()).toContainText("오후 1:22");
+    const time = await page.evaluate((ms) =>
+      new Intl.DateTimeFormat("ko", { hour: "numeric", minute: "2-digit", hour12: true }).format(ms),
+      now,
+    );
+    await expect(first.locator(".time").first()).toContainText(time);
     const phone = await first.locator("article .tool").first().boundingBox();
     const button = await trash.boundingBox();
     expect(button.x + button.width / 2).toBeCloseTo(phone.x + phone.width / 2, 0);

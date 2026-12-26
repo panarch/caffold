@@ -459,11 +459,11 @@ diagnostic and appears only when UI and server builds differ after the
 lifecycle is `settled`.
 
 The new document shows the startup mark and progress bar before evaluating the
-app modules. The controlling service worker reports the count of cached scripts
-used for startup, excluding the worklet used when recording starts. The document
-counts completed reads of those scripts with Resource Timing and keeps the bar
-filled when the count is reached. A document without the worker's count or
-Resource Timing shows an indeterminate bar.
+app modules. The controlling service worker counts cached startup scripts.
+It excludes the audio worklets that Voice Input and Voice Chat load on demand.
+The document uses Resource Timing to count completed reads of startup scripts
+and keeps the bar filled once it reaches the total. A document without the
+worker's count or Resource Timing shows an indeterminate bar.
 
 The status uses the existing app-shell locale module. It appears with the file
 count, when available, once the chosen interface face is ready. The document can

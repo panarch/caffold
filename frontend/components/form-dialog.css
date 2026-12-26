@@ -88,7 +88,7 @@ footer {
    stands as tall as the content dialog's, whose close button sets it: one
    compact control and its padding. */
 :host([divided]) dialog {
-  height: var(--form-dialog-height, auto);
+  height: var(--form-dialog-height, fit-content);
   width: min(34rem, calc(100vw - 2rem));
 }
 

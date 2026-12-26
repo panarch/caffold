@@ -2219,10 +2219,12 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/voice-chat/audio/live-speaker.js"
             ))))
         }
-        "pages/(task-workspace)/voice-chat/audio/pcm.js" => Some(js(include_str!(concat!(
-            env!("OUT_DIR"),
-            "/frontend/pages/(task-workspace)/voice-chat/audio/pcm.js"
-        )))),
+        "pages/(task-workspace)/voice-chat/audio/voice-worklet.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/voice-chat/audio/voice-worklet.js"
+            ))))
+        }
         "pages/(task-workspace)/voice-chat/audio/picture.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/voice-chat/audio/picture.js"

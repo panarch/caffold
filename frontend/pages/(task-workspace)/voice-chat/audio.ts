@@ -252,7 +252,7 @@ export class CallAudio {
     this.restoreSession = useAudioSession("play-and-record");
     await this.output.resume();
     await context.audioWorklet.addModule(
-      "/assets/pages/(task-workspace)/voice-chat/audio/pcm.js",
+      "/assets/pages/(task-workspace)/voice-chat/audio/voice-worklet.js",
     );
     this.mic = new AudioWorkletNode(context, "call-pcm", {
       numberOfOutputs: 0,

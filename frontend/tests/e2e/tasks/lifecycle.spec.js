@@ -19,6 +19,8 @@ import {
   scrollTop,
 } from "../support/task-fixtures.js";
 
+const taskPageChannels = ["task-detail", "task-list", "voice-chat", "watch"];
+
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
 });
@@ -227,7 +229,7 @@ test("background Task tabs release list and detail streams", { tag: "@server-cha
   );
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
-    .toEqual(["task-detail", "task-list", "watch"]);
+    .toEqual(taskPageChannels);
 
   await page.evaluate(() => {
     window.__caffoldVisibilityState = "hidden";
@@ -250,7 +252,7 @@ test("background Task tabs release list and detail streams", { tag: "@server-cha
   await expect.poll(() => listReads).toBeGreaterThan(1);
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
-    .toEqual(["task-detail", "task-list", "watch"]);
+    .toEqual(taskPageChannels);
   await emitTaskDetailBootstrap(page, detail);
   expect(detailReads).toBe(0);
 });
@@ -367,7 +369,7 @@ test("foreground recovery refreshes status and reconciles the Task ledger and tr
   await composer.fill("Keep this foreground recovery draft");
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
-    .toEqual(["task-detail", "task-list", "watch"]);
+    .toEqual(taskPageChannels);
 
   const readsBeforeHide = { storeReads, listReads, detailReads };
   foregroundState = true;
@@ -410,7 +412,7 @@ test("foreground recovery refreshes status and reconciles the Task ledger and tr
   await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}(?:\\?|$)`));
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
-    .toEqual(["task-detail", "task-list", "watch"]);
+    .toEqual(taskPageChannels);
 
   await page.evaluate((row) => {
     const listSource = [...window.__foregroundRecoverySources]
@@ -600,7 +602,7 @@ test("a return whose live connection stays silent reopens a fresh one and record
   await page.goto(`/tasks/${taskId}`);
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
-    .toEqual(["task-detail", "task-list", "watch"]);
+    .toEqual(taskPageChannels);
   await expect.poll(() => foregroundRecoverySettled(page)).toBe(true);
 
   await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
@@ -627,7 +629,7 @@ test("a return whose live connection stays silent reopens a fresh one and record
   await expect.poll(physicalConnections).toBe(beforeReturn + 2);
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
-    .toEqual(["task-detail", "task-list", "watch"]);
+    .toEqual(taskPageChannels);
   await expect(notice).toBeHidden();
 
   await expect.poll(() => records.length).toBe(1);
@@ -831,7 +833,7 @@ test("notification activation recovers and opens its Task above the Tasks list",
   );
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
-    .toEqual(["task-detail", "task-list", "watch"]);
+    .toEqual(taskPageChannels);
   expect(await page.evaluate(() => window.__notificationDocument)).toBe("kept");
 
   await page.goBack();
@@ -993,7 +995,7 @@ test("fresh origin reachability recovers a foreground offline pause without an o
     .poll(() =>
       activeLiveUpdateChannels(page, { registryKey }),
     )
-    .toEqual(["task-detail", "task-list", "watch"]);
+    .toEqual(taskPageChannels);
 
   // Task details reads its repository's language servers ahead of opening.
   // Any answer that arrives while offline shows the origin is reachable, so
@@ -1433,7 +1435,7 @@ test("failed server recovery keeps useful Task UI behind one bounded global fall
     .poll(() =>
       activeLiveUpdateChannels(page, { registryKey }),
     )
-    .toEqual(["task-detail", "task-list", "watch"]);
+    .toEqual(taskPageChannels);
   await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
 
   const readsBeforeRecovery = storeReads;
@@ -1726,7 +1728,7 @@ test("replaces terminal Task streams and reconciles list and detail", { tag: "@s
   await expect(restoreButton).toBeEnabled();
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
-    .toEqual(["task-detail", "task-list", "watch"]);
+    .toEqual(taskPageChannels);
 
   await page.evaluate(() => {
     window.__taskRecoveryServerAvailable = false;
@@ -1789,7 +1791,7 @@ test("replaces terminal Task streams and reconciles list and detail", { tag: "@s
   await expect(restoreButton).toBeEnabled();
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
-    .toEqual(["task-detail", "task-list", "watch"]);
+    .toEqual(taskPageChannels);
 
   await page.evaluate(
     ({ taskId, staleTask, staleRow }) => {
@@ -1873,7 +1875,7 @@ test("replaces a connection that stopped delivering instead of leaving the Task 
   await page.goto(`/tasks/${taskId}`);
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
-    .toEqual(["task-detail", "task-list", "watch"]);
+    .toEqual(taskPageChannels);
   await expect.poll(() => foregroundRecoverySettled(page)).toBe(true);
   await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
   const connectionsBefore = await physicalConnections();
@@ -1931,7 +1933,7 @@ test("gives up on a Task list reading that never answers and reads again", { tag
   await page.goto(`/tasks/${taskId}`);
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
-    .toEqual(["task-detail", "task-list", "watch"]);
+    .toEqual(taskPageChannels);
   await expect.poll(() => foregroundRecoverySettled(page)).toBe(true);
   await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
 
@@ -1978,7 +1980,7 @@ test("backs off instead of waiting or pausing offline when a return's Task-store
   await page.goto(`/tasks/${taskId}`);
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
-    .toEqual(["task-detail", "task-list", "watch"]);
+    .toEqual(taskPageChannels);
   await expect.poll(() => foregroundRecoverySettled(page)).toBe(true);
   await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
 
@@ -2044,7 +2046,7 @@ test("a return subscribes the Task list and Detail once each", { tag: "@server-c
   await page.goto(`/tasks/${taskId}`);
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
-    .toEqual(["task-detail", "task-list", "watch"]);
+    .toEqual(taskPageChannels);
   await expect.poll(() => foregroundRecoverySettled(page)).toBe(true);
   const before = {
     list: await subscriptions("task-list"),
@@ -2072,7 +2074,7 @@ test("a return subscribes the Task list and Detail once each", { tag: "@server-c
 
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
-    .toEqual(["task-detail", "task-list", "watch"]);
+    .toEqual(taskPageChannels);
   await expect.poll(() => foregroundRecoverySettled(page)).toBe(true);
   expect(await subscriptions("task-list")).toBe(before.list + 1);
   expect(await subscriptions("task-detail")).toBe(before.detail + 1);
@@ -2175,7 +2177,7 @@ test("a return outside Tasks resumes the Task list for when Tasks shows again", 
   await page.goto(`/tasks/${taskId}`);
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
-    .toEqual(["task-detail", "task-list", "watch"]);
+    .toEqual(taskPageChannels);
   await expect.poll(() => foregroundRecoverySettled(page)).toBe(true);
   await followLink(page, "/notes");
   await expect(page).toHaveURL(/\/notes$/);
@@ -2372,7 +2374,7 @@ test("routes the single viewport Retry through app-shell foreground recovery", {
   await page.goto(`/tasks/${taskId}`);
   await expect
     .poll(() => activeLiveUpdateChannels(page, { registryKey }))
-    .toEqual(["task-detail", "task-list", "watch"]);
+    .toEqual(taskPageChannels);
   await expect.poll(() => foregroundRecoverySettled(page)).toBe(true);
 
   const sourceCounts = () =>
