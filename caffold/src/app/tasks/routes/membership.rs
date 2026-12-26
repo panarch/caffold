@@ -161,6 +161,8 @@ async fn finish_deletion(state: &TaskState, task_id: &str, retained: Option<&Dri
         .lifecycle
         .notify_task_removed(&state.task_runtime, task_id, "deleted")
         .await;
+    // Its Section is no longer listed if this was the last Task there.
+    state.task_list_events.refresh();
 }
 
 pub(super) async fn task_archive(
@@ -2490,6 +2492,52 @@ mod tests {
         assert!(
             task_store_get(&state, thread_id).await.unwrap().is_some(),
             "and the row comes back to the active list"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_section_stays_listed_until_its_last_task_is_deleted() {
+        let root = tempfile::tempdir().unwrap();
+        let id = "claude-last-task";
+        let state = task_state_with_codex_client(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(Vec::new()),
+        )
+        .await;
+        manage_claude_task(&state, id, root.path()).await;
+        seed_section(&state, "section-root", "");
+        state
+            .task_store
+            .transaction(|tables| tables.place_managed_task_at_top(id, "section-root"))
+            .unwrap();
+        let listed = async || {
+            let list = list_managed_tasks(State(state.clone()), Query(TasksQuery { cursor: None }))
+                .await
+                .expect("the active list is read")
+                .0;
+            list.sections
+                .into_iter()
+                .map(|section| (section.id, section.tasks.len()))
+                .collect::<Vec<_>>()
+        };
+        let path = || AxumPath(id.to_string());
+
+        let _ = task_archive(State(state.clone()), path()).await.unwrap();
+        assert_eq!(listed().await, [("section-root".to_string(), 0)]);
+
+        let _ = task_restore(State(state.clone()), path()).await.unwrap();
+        assert_eq!(listed().await, [("section-root".to_string(), 1)]);
+        assert_eq!(state.task_list_events.refresh_count(), 1);
+
+        let _ = task_archive(State(state.clone()), path()).await.unwrap();
+        let _ = task_delete(State(state.clone()), path(), None)
+            .await
+            .unwrap();
+        assert!(listed().await.is_empty());
+        assert_eq!(
+            state.task_list_events.refresh_count(),
+            2,
+            "every open list learns that the Section is gone"
         );
     }
 

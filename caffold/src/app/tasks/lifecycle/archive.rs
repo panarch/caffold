@@ -199,6 +199,8 @@ impl TaskLifecycle {
         };
         let task = ActiveTask::of(&task, isolated);
         self.list_events.place(task.clone(), placement.clone());
+        // Restoring picks the Section again, so the one it was in may be empty.
+        self.list_events.refresh();
         Ok((task, placement))
     }
 

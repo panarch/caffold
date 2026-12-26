@@ -908,11 +908,7 @@ impl TaskLifecycle {
                     return Ok(None);
                 };
 
-                let active_section_ids = tables
-                    .active_managed_tasks()?
-                    .into_iter()
-                    .filter_map(|thread| thread.section_id().map(str::to_string))
-                    .collect::<std::collections::HashSet<_>>();
+                let listed_section_ids = tables.sections_with_tasks()?;
                 let ordered_sections = tables.managed_sections()?;
                 let section_index = ordered_sections
                     .iter()
@@ -921,7 +917,7 @@ impl TaskLifecycle {
                 let before_section_id = ordered_sections
                     .into_iter()
                     .skip(section_index + 1)
-                    .find(|candidate| active_section_ids.contains(&candidate.section_id))
+                    .find(|candidate| listed_section_ids.contains(&candidate.section_id))
                     .map(|candidate| candidate.section_id);
                 Ok(Some(ActiveTaskTopPlacement {
                     section: ActiveTaskSectionIdentity {
@@ -1332,6 +1328,59 @@ mod tests {
                 first_placement.section.id.as_str(),
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn a_new_section_goes_before_the_next_one_that_holds_a_task() {
+        let (root, lifecycle) = fixture();
+        for (name, position) in [("empty", 0), ("archived", 1024), ("active", 2048)] {
+            lifecycle
+                .store
+                .transaction(|tables| {
+                    tables.upsert_managed_section(&ManagedSection {
+                        section_id: name.to_string(),
+                        logical_path: name.to_string(),
+                        position,
+                        last_composer_settings: None,
+                    })
+                })
+                .unwrap();
+        }
+        for name in ["archived", "active"] {
+            lifecycle
+                .store
+                .transaction(|tables| {
+                    tables.claim_managed_task_at_top(
+                        ManagedTask::new(name, RunBy::Codex, Some(1), None, None),
+                        name,
+                        name,
+                        1,
+                    )
+                })
+                .unwrap();
+        }
+        lifecycle.store.archive("archived", 2).unwrap();
+        let directory = root.path().join("new");
+        std::fs::create_dir_all(&directory).unwrap();
+        let created = task(&lifecycle, "thread-new", &directory);
+
+        let placement = lifecycle
+            .claim_at_top(
+                managed_task_from_task_record(
+                    &created,
+                    RunBy::Codex,
+                    None,
+                    None,
+                    NORMAL_SPEED.to_string(),
+                    None,
+                ),
+                &created.title,
+                &created,
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(placement.before_section_id.as_deref(), Some("archived"));
     }
 
     #[test]

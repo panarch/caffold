@@ -3850,8 +3850,11 @@ the move to incoming lists.
 After the save answers, the list accepts the server's order and waits for a
 fresh read to settle before accepting another move. A refused save first
 restores the original order of the items still present.
-When no Task is active, the list draws a guide to New Task
-in place of its Sections and raises the request to the navigator, which opens
+The server decides which Sections are listed. When the last row of a Section
+goes, the list keeps the header until a read leaves the Section out, because it
+cannot tell whether archived Tasks remain there.
+When the list holds neither a Task nor a Section, it draws a guide to New Task
+in their place and raises the request to the navigator, which opens
 New Task the way the menu does, finishing a reorder first. Its private read
 graph (`active-task-list/list-read.ts`) is idle, reading, or superseded: a list
 change that arrives while a read is in flight supersedes that read, whose

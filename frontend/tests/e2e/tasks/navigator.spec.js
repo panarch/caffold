@@ -1377,6 +1377,93 @@ test("keeps a Section whose Tasks are all pinned and draws pinned rows as Sectio
   await expect(pinnedHeader.locator(".task-repository-label")).toHaveText("Pinned");
 });
 
+test("keeps a Section whose Tasks are all archived until the last one is deleted", { tag: "@server-changes" }, async ({
+  page,
+}) => {
+  await installEventSourceMock(page, {
+    sourceKey: "__taskListEventSource",
+    autoOpen: true,
+  });
+  await mockAgentModels(page);
+  const task = initialNavigatorTask("thread_last", "Last Task");
+  const section = {
+    id: "section-project",
+    name: "workspace/project",
+    repository: false,
+    tasks: [activeListTask(task)],
+  };
+  let sections = [section];
+  let archived = [];
+  let reads = 0;
+  await page.route(/\/api\/tasks(?:\?|$)/, (route) => {
+    reads += 1;
+    return route.fulfill({ json: { sections, unsectioned: [] } });
+  });
+  await page.route(/\/api\/tasks\/archived(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: { tasks: archived.map(archivedListTask), nextCursor: null },
+    }),
+  );
+  const streamOpen = () =>
+    expect
+      .poll(() => page.evaluate(() => Boolean(window.__taskListEventSource)))
+      .toBe(true);
+  const removed = (reason) =>
+    page.evaluate(
+      ([taskId, why]) => {
+        window.__taskListEventSource.emit("task-removed", {
+          taskId,
+          reason: why,
+        });
+      },
+      [task.taskId, reason],
+    );
+
+  await page.goto("/tasks");
+  const list = page.locator("caffold-active-task-list");
+  const group = list.locator(
+    '.task-repository-group[data-task-repository-key="section-project"]',
+  );
+  const guide = list.locator(".task-list-empty-guide");
+  const expectOnlyItsHeader = async () => {
+    await expect(group).toBeVisible();
+    await expect(group.locator(".task-row")).toHaveCount(0);
+    await expect(group.locator("caffold-active-task-section")).toHaveAttribute(
+      "data-header-only",
+      "",
+    );
+    await expect(guide).toHaveCount(0);
+  };
+  await expect(group.locator(".task-row")).toHaveCount(1);
+  await streamOpen();
+
+  sections = [{ ...section, tasks: [] }];
+  archived = [task];
+  await removed("archived");
+  await expectOnlyItsHeader();
+
+  await page.reload();
+  await streamOpen();
+  await expectOnlyItsHeader();
+  await group.getByRole("button", { name: /New Task/ }).click();
+  await expect(page).toHaveURL(/[?&]section=section-project/);
+  await expectOnlyItsHeader();
+
+  sections = [];
+  archived = [];
+  await removed("deleted");
+  await expectOnlyItsHeader();
+  const readsBefore = reads;
+  await page.evaluate(() => {
+    window.__taskListEventSource.emit("task-list-refresh", {});
+  });
+  await expect.poll(() => reads).toBeGreaterThan(readsBefore);
+  await expect(group).toHaveCount(0);
+  await expect(guide).toBeVisible();
+  // Its open page has nothing left to show.
+  await expect(page).not.toHaveURL(/[?&]section=/);
+});
+
 const FOLDED_GROUPS_KEY = "caffold:task-list-folded-groups";
 const CHEVRON_DOWN_PATH = "m6 9 6 6 6-6";
 const CHEVRON_RIGHT_PATH = "m9 18 6-6-6-6";
@@ -5284,8 +5371,7 @@ test("groups Tasks by repository without worktree accordions", { tag: "@all-view
   await expect(
     tasksPage.locator('.task-row[data-task-id="thread_notes"]'),
   ).toHaveCount(0);
-  await expect(groups).toHaveCount(2);
-  await expect(
-    tasksPage.locator('.task-repository-group[data-task-repository-key="directory:notes"]'),
-  ).toHaveCount(0);
+  await expect(groups).toHaveCount(3);
+  await expect(groups.nth(2).locator(".task-repository-header")).toContainText("notes");
+  await expect(groups.nth(2).locator(".task-row")).toHaveCount(0);
 });
