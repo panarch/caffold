@@ -8,6 +8,7 @@
 | Conversation | 대화 | 会話 | Conversación | 对话 | 對話 | Conversa | Conversation | Unterhaltung | Conversazione | Беседа | محادثة | The messages and actions exchanged in a Task or with a Bot. |
 | Turn | 턴 | ターン | Turno | 轮次 | 回合 | Turno | Tour | Durchlauf | Turno | Ход | جولة | One exchange in a conversation. |
 | Section | 섹션 | セクション | Sección | 分组 | 群組 | Seção | Section | Abschnitt | Sezione | Раздел | قسم | A group of Tasks. |
+| Calendar | 캘린더 | カレンダー | Calendario | 日历 | 行事曆 | Calendário | Calendrier | Kalender | Calendario | Календарь | تقويم | A month of Bot schedules with their past and upcoming runs. |
 | Note | 노트 | ノート | Nota | 笔记 | 筆記 | Nota | Note | Notiz | Nota | Заметка | ملاحظة | A Markdown document kept in Caffold. |
 | Diff | Diff | Diff | Diff | Diff | Diff | Diff | Diff | Diff | Diff | Diff | Diff | A view of changes to a file or commit. |
 | Language Servers | 언어 서버 | 言語サーバー | Servidores de lenguaje | 语言服务器 | 語言伺服器 | Servidores de linguagem | Serveurs de langage | Sprachserver | Server di linguaggio | Языковые серверы | خوادم اللغة | Services that answer code navigation queries. |

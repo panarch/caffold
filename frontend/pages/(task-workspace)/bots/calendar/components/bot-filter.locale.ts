@@ -3,7 +3,7 @@ import type { Messages } from "#app/localization.js";
 export const copy = {
   label: {
     en: "Bots in the calendar",
-    ko: "달력에 표시할 봇",
+    ko: "캘린더에 표시할 봇",
     ja: "カレンダーに表示するボット",
     es: "Bots del calendario",
     "zh-Hans": "日历中显示的机器人",
