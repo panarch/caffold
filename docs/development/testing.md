@@ -279,10 +279,15 @@ worker object's `statechange`. The gate records every boundary so the
 waiting-to-active edge does not infer progress from scheduling latency or
 registration-slot polling.
 
-The delayed-handoff test leaves production activation enabled, holds a cache
-lookup in the outgoing worker, and checks the copied diagnostics after the
-browser activates the replacement and reloads the tab. Report unit, complete-shell
-inventory, deterministic browser, and real-browser evidence separately.
+For a stalled cache lookup or a pending notification click, keep production
+activation enabled. Once the wait ends, verify that the prepared worker
+controls the tab, the tab reloads once and **Copy diagnostics** includes the
+delay. The notification test simulates the click and `openWindow()`.
+Use the [Web Push smoke test](mobile-pwa-testing.md#web-push-smoke-test)
+to verify that tapping a system notification opens the intended Task.
+
+Report unit, complete-shell inventory, deterministic browser, and real-browser
+evidence separately.
 
 ### Browser Use
 

@@ -40,6 +40,7 @@ function createHarness(options = {}) {
       match: options.match ?? (async (path) => entries.get(path)),
       async put(path, response) {
         puts.push({ cache: key, path, response });
+        await options.onPut?.();
         entries.set(path, response);
       },
     };
@@ -52,6 +53,8 @@ function createHarness(options = {}) {
     Promise,
     performance: options.performance ?? performance,
     Response,
+    setTimeout,
+    clearTimeout,
     Set,
     URL,
     caches: {
@@ -120,10 +123,11 @@ function createHarness(options = {}) {
       await completion;
     },
 
-    dispatchFetch(request) {
+    dispatchFetch(request, resultingClientId = "") {
       let response;
       listeners.get("fetch")({
         request,
+        resultingClientId,
         respondWith(value) {
           response = Promise.resolve(value);
         },
@@ -1103,6 +1107,201 @@ async function sampleWork(harness) {
   });
   return replies;
 }
+
+const taskUrl = "https://caffold.test/tasks/private-task";
+
+function navigateToNotification(harness, resultingClientId, url = taskUrl) {
+  return harness.dispatchFetch({ method: "GET", mode: "navigate", destination: "document", url }, resultingClientId);
+}
+
+function announceStartup(harness, id, url = taskUrl, frameType = "top-level") {
+  return harness.dispatchExtendable("message", {
+    data: { type: "caffold:startup-ready" },
+    source: { id, url, type: "window", frameType },
+  });
+}
+
+test("a matching startup releases the click once and a late result only updates its report", async () => {
+  let now = 0;
+  const opening = deferred();
+  const called = deferred();
+  const saved = deferred();
+  const harness = createHarness({
+    performance: { now: () => now },
+    get openWindowResult() { called.resolve(); return opening.promise; },
+    onPut: () => { if (harness.puts.length === 2) saved.resolve(); },
+  });
+  const click = clickNotification(harness);
+  await called.promise;
+  now = 182;
+  await navigateToNotification(harness, "private-client");
+  now = 391;
+  await announceStartup(harness, "private-client");
+  await click;
+  assert.equal((await sampleWork(harness))[0].work, "none observed");
+  assert.equal(harness.puts.length, 1);
+  const first = await harness.puts[0].response.text();
+  assert.match(first, /candidates=0, openWindow \+0ms, navigation \+182ms, wait: document startup \+391ms, API: unobserved/);
+  assert.doesNotMatch(first, /private|tasks|https/);
+  now = 500;
+  opening.resolve({ id: "private-client" });
+  await saved.promise;
+  assert.equal(await harness.puts[1].response.text(), first.replace("unobserved", "ok +500ms"));
+  assert.deepEqual(harness.openedWindows, ["/tasks/private-task"]);
+});
+
+test("only the matching top-level navigation and its own startup release the wait", async () => {
+  const opening = deferred();
+  const called = deferred();
+  const harness = createHarness({
+    get openWindowResult() { called.resolve(); return opening.promise; },
+  });
+  const click = clickNotification(harness);
+  await called.promise;
+  await announceStartup(harness, "other");
+  await navigateToNotification(harness, "other", taskUrl + "?secret");
+  await announceStartup(harness, "other");
+  await harness.dispatchFetch({ method: "GET", url: taskUrl, mode: "cors" }, "other");
+  await announceStartup(harness, "other");
+  await navigateToNotification(harness, "destination");
+  await navigateToNotification(harness, "other");
+  await announceStartup(harness, "other");
+  await harness.dispatchExtendable("message", {
+    data: { type: "caffold:get-startup-module-count" },
+    source: { id: "destination", url: taskUrl, type: "window", frameType: "top-level" },
+    ports: [{ postMessage() {} }],
+  });
+  await announceStartup(harness, "destination", taskUrl, "nested");
+  await announceStartup(harness, "destination", taskUrl + "/other");
+  assert.equal(harness.puts.length, 0);
+  const [sample] = await sampleWork(harness);
+  assert.match(sample.work, /openWindow pending/);
+  await announceStartup(harness, "destination");
+  await click;
+  assert.match(await harness.puts.at(-1).response.text(), /delayed handoff .*wait: document startup/);
+  assert.equal(harness.openedWindows.length, 1);
+});
+
+test("API settlement ends a Bot navigation before startup without recording a normal click", async () => {
+  const opening = deferred();
+  const called = deferred();
+  const harness = createHarness({
+    get openWindowResult() { called.resolve(); return opening.promise; },
+  });
+  const route = "/bots/test-bot";
+  const url = "https://caffold.test" + route;
+  const click = harness.dispatchExtendable("notificationclick", {
+    notification: { data: { route }, close() {} },
+  });
+  await called.promise;
+  await navigateToNotification(harness, "destination", url);
+  opening.resolve({});
+  await click;
+  await announceStartup(harness, "destination", url);
+  assert.deepEqual(harness.openedWindows, [route]);
+  assert.equal(harness.puts.length, 0);
+  assert.equal((await sampleWork(harness))[0].work, "none observed");
+});
+
+test("a late API result cannot overwrite a later click's report", async () => {
+  const opening = deferred();
+  const called = deferred();
+  const harness = createHarness({
+    get openWindowResult() {
+      called.resolve();
+      return harness.openedWindows.length === 1 ? opening.promise : null;
+    },
+  });
+  const click = clickNotification(harness);
+  await called.promise;
+  await navigateToNotification(harness, "destination");
+  await announceStartup(harness, "destination");
+  await click;
+  await clickNotification(harness);
+  opening.resolve({});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(harness.puts.length, 2);
+  assert.match(await harness.puts.at(-1).response.text(), /API: null/);
+});
+
+test("an ambiguous navigation cannot complete two clicks or let the older outcome replace the newer one", async () => {
+  const first = deferred();
+  const second = Promise.withResolvers();
+  const both = deferred();
+  const queue = [first, second];
+  const harness = createHarness({
+    get openWindowResult() {
+      const next = queue.shift();
+      if (!queue.length) both.resolve();
+      return next.promise;
+    },
+  });
+  const one = clickNotification(harness);
+  const two = clickNotification(harness);
+  await both.promise;
+  await navigateToNotification(harness, "destination");
+  await announceStartup(harness, "destination");
+  const [sample] = await sampleWork(harness);
+  assert.equal(sample.work.match(/openWindow pending/g).length, 2);
+  second.reject(new DOMException("sensitive details", "InvalidAccessError"));
+  await two;
+  first.resolve(null);
+  await one;
+  const report = await harness.puts.at(-1).response.text();
+  assert.match(report, /API: failed InvalidAccessError/);
+  assert.doesNotMatch(report, /sensitive|destination|private|navigation/);
+});
+
+test("one exceptional slot survives normal clicks and is replaced by the next exception", async () => {
+  const responses = [{}, null, {}, {}];
+  const harness = createHarness({
+    get openWindowResult() {
+      if (!responses.length) throw new Error("private contents");
+      return responses.shift();
+    },
+  });
+  await clickNotification(harness);
+  assert.equal(harness.puts.length, 0);
+  await clickNotification(harness);
+  assert.match(await harness.puts[0].response.text(), /wait: API, API: null/);
+  await clickNotification(harness);
+  await clickNotification(harness);
+  assert.equal(harness.puts.length, 1);
+  await clickNotification(harness);
+  assert.equal(harness.puts.length, 2);
+  assert.equal(harness.puts[1].path, harness.puts[0].path);
+  assert.equal(harness.puts[1].cache, harness.puts[0].cache);
+  const stored = await harness.puts[1].response.text();
+  assert.match(stored, /API: failed \+\d+ms/);
+  assert.doesNotMatch(stored, /private|contents|tasks|https/);
+});
+
+test("a delay sample survives even when the API later succeeds", async () => {
+  const opening = deferred();
+  const called = deferred();
+  const saved = deferred();
+  const harness = createHarness({
+    get openWindowResult() { called.resolve(); return opening.promise; },
+    onPut: saved.resolve,
+  });
+  const click = clickNotification(harness);
+  await called.promise;
+  await sampleWork(harness);
+  await saved.promise;
+  assert.match(await harness.puts[0].response.text(), /delayed handoff .*wait: pending, API: unobserved/);
+  opening.resolve({});
+  await click;
+  assert.match(await harness.puts.at(-1).response.text(), /delayed handoff .*wait: API, API: ok/);
+});
+
+test("failed or stalled diagnostic storage cannot indefinitely extend a click", async () => {
+  for (const onPut of [() => { throw new Error("no storage"); }, () => new Promise(() => {})]) {
+    const harness = createHarness({ onPut, openWindowResult: null });
+    await clickNotification(harness);
+    assert.equal((await sampleWork(harness))[0].work, "none observed");
+    assert.equal(harness.openedWindows.length, 1);
+  }
+});
 
 test("a sampled click reports each wait and its late outcome without opening a second window", async () => {
   let now = 100;

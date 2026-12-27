@@ -1054,6 +1054,108 @@ test("copies a delayed worker handoff after the replacement document opens", { t
   }
 });
 
+test("startup of the notification destination releases the update while openWindow is pending", { tag: "@server-changes" }, async ({
+  page, context,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  const fixture = await startBuildLifecycleServer(testInfo.project.use.baseURL, { gateActivation: false });
+  try {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: fixture.origin });
+    await page.goto(fixture.origin);
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.reload();
+    await expect.poll(() => serviceWorkerDiagnostics(page)).toMatchObject({ controllerBuildId: "browser-build-a" });
+    await openAboutWithoutReload(page);
+
+    // A real message extends the worker lifetime for the synthetic click.
+    // Supply only the missing window and the never-settling API result.
+    const outgoing = await serviceWorkerTargetForBuild(page, "browser-build-a");
+    await outgoing.evaluate(() => {
+      self.addEventListener("message", function inject(event) {
+        if (event.data !== "test-notification") return;
+        self.removeEventListener("message", inject);
+        const original = self.clients.matchAll;
+        self.clients.matchAll = async () => {
+          self.clients.matchAll = original;
+          return [];
+        };
+        self.clients.openWindow = route => {
+          event.ports[0].postMessage(route);
+          return new Promise(() => {});
+        };
+        const click = new Event("notificationclick");
+        self.dispatchEvent(Object.assign(click, {
+          notification: { data: { route: "/tasks/test-destination" }, close() {} },
+          waitUntil: work => event.waitUntil(work),
+        }));
+      });
+    });
+    const route = await page.evaluate(() => new Promise(resolve => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = ({ data }) => resolve(data);
+      navigator.serviceWorker.controller.postMessage("test-notification", [channel.port2]);
+    }));
+    expect(route).toBe("/tasks/test-destination");
+
+    // Start the destination under A. Gate just its confirmation so that
+    // unrelated resource fetches cannot determine when A becomes idle.
+    const destination = await context.newPage();
+    await installBrowserDefaults(destination);
+    await destination.addInitScript(() => {
+      const send = ServiceWorker.prototype.postMessage;
+      ServiceWorker.prototype.postMessage = function (message, ...args) {
+        if (message?.type !== "caffold:startup-ready") return send.call(this, message, ...args);
+        ServiceWorker.prototype.postMessage = send;
+        window.startupState = document.readyState;
+        window.sendStartup = () => send.call(this, message, ...args);
+      };
+    });
+    await destination.goto(fixture.origin + route);
+    expect(await destination.evaluate(() => window.startupState)).toBe("complete");
+    await page.bringToFront();
+    fixture.setBuild("browser-build-b", 2);
+    await page.locator("caffold-app-shell").evaluate(shell => shell.pwaUpdateLifecycle.checkForUpdate());
+    await formDialog(page, { name: "Caffold update ready" }).getByRole("button", { name: "Reload" }).click();
+    const delayed = formDialog(page, { name: "Update delayed" });
+    await delayed.getByRole("button", { name: "Try again" }).click();
+    const about = page.locator("caffold-settings-about-page");
+    await expect.poll(() => about.evaluate(el => el.diagnosticsText())).toContain("skipWaiting #2 called");
+    await expect.poll(() => about.evaluate(el => el.diagnosticsText())).toContain("openWindow pending");
+    expect(await serviceWorkerDiagnostics(page)).toMatchObject({
+      controllerBuildId: "browser-build-a",
+      readyBuildId: "browser-build-b",
+      readyIsWaiting: true,
+      waitingState: "installed",
+      navigationAttemptCount: 0,
+    });
+
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: "domcontentloaded" }),
+      destination.evaluate(() => window.sendStartup()),
+    ]);
+    await expect(about).toContainText("browser-build-b");
+    await expect.poll(() => serviceWorkerDiagnostics(page)).toMatchObject({
+      controllerBuildId: "browser-build-b",
+      activeState: "activated",
+      activeIsController: true,
+    });
+    await about.getByRole("button", { name: "Copy diagnostics" }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("wait: document startup");
+    const report = await page.evaluate(() => navigator.clipboard.readText());
+    expect(report).toMatch(/candidates=0, openWindow \+\d+ms, navigation \+\d+ms, delayed handoff \+\d+ms, wait: document startup \+\d+ms, API: unobserved/);
+    expect(report).not.toContain("test-destination");
+    expect(report.match(/reload document/g)).toHaveLength(1);
+    expect(report).toContain("target controls document");
+    expect(await page.evaluate(async () => {
+      const cache = await caches.open("caffold-notification-diagnostics");
+      return (await cache.keys()).length;
+    })).toBe(1);
+    await destination.close();
+  } finally {
+    await fixture.close();
+  }
+});
+
 test("records a silent older controller once and distinguishes resume and online activation requests", { tag: "@server-changes" }, async ({
   page,
 }) => {

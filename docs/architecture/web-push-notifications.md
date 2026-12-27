@@ -189,7 +189,19 @@ The service worker requires exactly one destination ID. Click handling accepts
 only the canonical path `/tasks/<taskId>` or `/bots/<botId>` without a query
 or fragment. It focuses one open Caffold window, preferring a window already
 showing that conversation, and posts the path for that window to apply. It
-opens a new window only when no open window can be focused.
+calls `clients.openWindow()` once if no client accepts the focus and message.
+
+The worker waits for the API to settle or for the destination to confirm
+startup. A top-level navigation must match the exact URL of a single pending
+`openWindow()` call. Once the app shell is ready and the document has loaded,
+the window sends `caffold:startup-ready`. The worker accepts the signal only
+from the window with that URL and the navigation's `resultingClientId`.
+Without a match it keeps waiting for the API. It never repeats the call or
+adds an identifier to the link.
+
+Startup shows that a matching document exists. It cannot establish which
+action opened it, whether the user saw it, or whether the API completed.
+An API result received after startup can update diagnostics only.
 
 ## Accepted reliability limits
 
