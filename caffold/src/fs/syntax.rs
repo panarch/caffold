@@ -41,23 +41,48 @@ pub(super) fn file_syntax(path: &Path, text: &str) -> FileSyntax {
     }
 }
 
-/// Spans for each line of `diff`, a file's diff as the viewer shows it, read
-/// from `whole_file_diff`, the same diff with both files whole as its
-/// context. Removed lines are colored within the old file; added and context
-/// lines within the new one. A line that is not a removed, added, or context
-/// line gets `None`.
+#[derive(Default)]
+pub(super) struct DiffSyntax {
+    pub language: Option<String>,
+    pub spans: Option<Vec<Option<LineSpans>>>,
+}
+
+/// Use the new side's first line just as Source does, even when a long
+/// line keeps the diff uncolored. A binary diff has no text to name.
+pub(super) fn diff_syntax(path: &Path, diff: &str, whole_file_diff: &str) -> DiffSyntax {
+    let Some(whole_file) = WholeFileDiff::parse(whole_file_diff) else {
+        return DiffSyntax::default();
+    };
+    let colorer = colorer();
+    let syntax = colorer
+        .syntax_for(path, whole_file.first_new_line())
+        .unwrap_or_else(|| colorer.syntaxes.find_syntax_plain_text());
+    DiffSyntax {
+        language: Some(syntax.name.clone()),
+        spans: color_diff(diff, &whole_file, syntax),
+    }
+}
+
 pub(super) fn diff_syntax_spans(
     path: &Path,
     diff: &str,
     whole_file_diff: &str,
 ) -> Option<Vec<Option<LineSpans>>> {
+    diff_syntax(path, diff, whole_file_diff).spans
+}
+
+/// Color removed lines within the old file and added and context lines
+/// within the new one. A line outside the hunks gets `None`.
+fn color_diff(
+    diff: &str,
+    whole_file: &WholeFileDiff<'_>,
+    syntax: &SyntaxReference,
+) -> Option<Vec<Option<LineSpans>>> {
     let shown = ShownLines::from_diff(diff);
     if shown.is_empty() {
         return None;
     }
-    let whole_file = WholeFileDiff::parse(whole_file_diff)?;
     let colorer = colorer();
-    let syntax = colorer.syntax_for(path, whole_file.first_new_line())?;
     if !colorer.colors(syntax) || whole_file.lines.iter().any(|line| is_long_line(&line[1..])) {
         return None;
     }
@@ -677,15 +702,29 @@ mod tests {
     }
 
     #[test]
+    fn names_the_language_of_the_new_text_even_without_colors() {
+        let whole = "@@ -1 +1 @@\n-#!/bin/bash\n+#!/usr/bin/env python3\n";
+        let path = Path::new("tool");
+        let syntax = diff_syntax(path, whole, whole);
+        let source = file_syntax(path, "#!/usr/bin/env python3\n");
+        assert_eq!(syntax.language, Some(source.language));
+
+        let text = "@@ -0,0 +1 @@\n+notes\n";
+        let plain = diff_syntax(path, text, text);
+        assert_eq!(plain.language.as_deref(), Some("Plain Text"));
+        assert_eq!(plain.spans, None);
+        assert_eq!(diff_syntax(path, "", "").language, None);
+    }
+
+    #[test]
     fn leaves_diffs_without_hunks_or_with_long_lines_uncolored() {
         let long = format!("const a = \"{}\";\n", "x".repeat(LONG_LINE_CHARS));
         let diff = git_diff("const a = 1;\n", &long, "--unified=3");
         let whole_file = git_diff("const a = 1;\n", &long, "--unified=2147483647");
 
-        assert_eq!(
-            diff_syntax_spans(Path::new("a.js"), &diff, &whole_file),
-            None
-        );
+        let syntax = diff_syntax(Path::new("a.js"), &diff, &whole_file);
+        assert_eq!(syntax.language.as_deref(), Some("JavaScript (Babel)"));
+        assert_eq!(syntax.spans, None);
         assert_eq!(diff_syntax_spans(Path::new("a.js"), "", ""), None);
         assert_eq!(
             diff_syntax_spans(Path::new("a.bin"), "Binary files a and b differ", ""),

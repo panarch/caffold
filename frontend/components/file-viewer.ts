@@ -226,7 +226,7 @@ const DOCUMENT_VIEWERS: Record<
 // Each image or document opens fitted to the width.
 const FIT_WIDTH: ViewerZoom = Object.freeze({ fit: "width" });
 
-interface PreviewImage {
+interface PreviewImage extends ViewerSource {
   path: string;
   name: string;
   imageType: string;
@@ -477,8 +477,8 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
       presentation = state.presentation;
     }
     // While shown content waits for the next file, the header names that
-    // file; its buttons stay those of the content until the file arrives, and
-    // the line counts leave with the content they count.
+    // file. File details follows that name. The line counts leave with
+    // the content they count.
     const waiting = this.retainedContent?.waiting ? this.retainedContent : null;
     const named = waiting ? waiting.presentation : presentation;
     // A header without a file, or over an untitled notice, holds only the
@@ -491,7 +491,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     const subtitle = named?.subtitle ?? "";
     const lineStats = waiting ? null : (presentation?.lineStats ?? null);
     const lineCounts = formatLineStats(lineStats);
-    const details = presentation?.details ?? null;
+    const details = named?.details ?? null;
     const closeLabel = translate(this.closeLabel);
     const closeIcon = this.closeMode === "back" ? "ArrowLeft" : "X";
 
@@ -607,7 +607,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
                 ? html`<caffold-file-details
                     ${drawn(this.details)}
                     .details=${details}
-                    .fetchedSize=${formatBytes(this.previewFiles.size)}
+                    .fetchedSize=${waiting ? "" : formatBytes(this.previewFiles.size)}
                   ></caffold-file-details>`
                 : nothing
             }
@@ -877,6 +877,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
     if (this.retainedContent) {
       this.retainedContent.presentation = presentation;
       if (this.retainedContent.waiting) {
+        this.details.value?.deactivate();
         this.requestUpdate();
       }
       return;
@@ -1312,6 +1313,7 @@ export class CaffoldReviewFileViewer extends CaffoldElement {
       return;
     }
     if (showsFileContent(this.state)) {
+      this.details.value?.deactivate();
       retained.waiting = true;
       this.requestUpdate();
       return;

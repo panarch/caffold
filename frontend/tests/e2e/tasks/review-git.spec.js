@@ -91,6 +91,11 @@ test("names what each scope's diff compares with", { tag: "@server-steady" }, as
   await expect(subtitle).toHaveText("Modified · vs HEAD");
   await viewer.locator(".file-details-button").click();
   await expect(comparedWith).toHaveText("vs HEAD");
+  const details = viewer.locator(".file-details-popover");
+  const facts = details.locator("dd");
+  await expect(facts).toHaveText(["Rust", /\d+ (B|KB)/, /\d{4}/, "vs HEAD"]);
+  await expect(details.locator("a[download]")).toHaveAttribute("download", "planner.rs");
+  const current = (await facts.allTextContents()).slice(0, 3);
   await page.keyboard.press("Escape");
 
   // origin/main is named in full, as the comparison base list names it.
@@ -99,6 +104,12 @@ test("names what each scope's diff compares with", { tag: "@server-steady" }, as
   await expect(subtitle).toHaveText("Modified · vs origin/main");
   await viewer.locator(".file-details-button").click();
   await expect(comparedWith).toHaveText("vs origin/main");
+  await expect(facts).toHaveText([...current, "vs origin/main"]);
+  await page.keyboard.press("Escape");
+  await viewer.getByRole("button", { name: "Source", exact: true }).click();
+  await expect(viewer.locator("caffold-code-viewer")).toContainText("planner source");
+  await viewer.locator(".file-details-button").click();
+  await expect(facts).toHaveText([...current, "vs origin/main"]);
 });
 
 test("normalizes and compacts shared file-tree statuses", { tag: "@all-viewports" }, async ({

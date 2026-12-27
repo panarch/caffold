@@ -2204,6 +2204,9 @@ test("keeps the open file shown while the next one loads and fades it under the 
     await expect(title).toHaveText("planner.rs");
     await expect(viewer.locator(".viewer-line-stats")).toHaveCount(0);
     await expect(viewer.locator(".viewer-wrap-button")).toHaveCount(1);
+    await expect(viewer.locator(".file-details-name")).toHaveText("planner.rs");
+    await expect(viewer.locator(".file-details-popover a[download]")).toHaveCount(0);
+    await expect(viewer.locator('[data-file-details-fact="size"]')).toHaveCount(0);
     // The file shown stays, takes no input, and fades deep, slowly at first;
     // the phrase appears over it as the fade ends.
     await expect(panel).toHaveAttribute("data-waiting", "");

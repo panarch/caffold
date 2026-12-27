@@ -130,8 +130,29 @@ test("shows an image's change as Visual, asking again on a background load", asy
   assert.equal(shown[0].position, null, "a first look opens where nothing was kept");
   assert.equal("position" in shown[1], false, "a background load keeps the place being read");
   assert.equal(shown[0].presentation.title, "logo.png");
-  assert.equal(shown[0].presentation.details.downloadPath, "", "a change offers no Download");
+  assert.equal(shown[0].presentation.details.downloadPath, "repo/logo.png");
   assert.equal(owner.shownStateKey, "working:logo.png:visual");
+});
+
+test("only the current side of a Review change offers the file on disk", () => {
+  const view = visualView("logo.svg", null);
+  const change = view.changes.change;
+  const details = (change, diff) => selectedFile.diffPresentation.call(
+    { worktreeRootPath: "repo" }, view, change, diff,
+  ).details;
+  for (const result of [
+    details(change, undefined),
+    details(null, {}),
+    details(change, { after: null }),
+    details(change, { after: { source: "blob", oid: "a".repeat(40) } }),
+    details({ ...change, deleted: true }, { diff: "removed" }),
+  ]) {
+    assert.equal(result.downloadPath, "");
+    assert.deepEqual(result.facts.map(({ field }) => field), ["diff"]);
+  }
+  const current = details(change, { after: { source: "workingTree" } });
+  assert.deepEqual(current, details(change, { diff: "added", language: "XML" }));
+  assert.equal(current.facts[0].value, "SVG image");
 });
 
 test("reads Source against the scope's base and a Markdown preview without one", async (t) => {
