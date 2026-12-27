@@ -13,7 +13,7 @@
   overscroll-behavior: contain;
   touch-action: pan-x pan-y;
   overflow-anchor: none;
-  background-color: var(--surface-subtle);
+  background-color: var(--surface);
 }
 
 @media (pointer: coarse) {
@@ -36,21 +36,21 @@
     repeating-linear-gradient(
       to right,
       transparent var(--grid-x),
-      var(--surface-subtle) calc(var(--grid-x) + var(--dot-radius))
+      var(--surface) calc(var(--grid-x) + var(--dot-radius))
         calc(var(--grid-x) + var(--grid-step) - var(--dot-radius)),
       transparent calc(var(--grid-x) + var(--grid-step))
     ),
     repeating-linear-gradient(
       to bottom,
       transparent var(--grid-y),
-      var(--surface-subtle) calc(var(--grid-y) + var(--dot-radius))
+      var(--surface) calc(var(--grid-y) + var(--dot-radius))
         calc(var(--grid-y) + var(--grid-step) - var(--dot-radius)),
       transparent calc(var(--grid-y) + var(--grid-step))
     );
   background-color: color-mix(
     in srgb,
     var(--border) min(100%, var(--board-zoom) * 125%),
-    var(--surface-subtle)
+    var(--surface)
   );
 }
 
@@ -104,7 +104,7 @@
   background: color-mix(
     in srgb,
     var(--box-color) var(--board-box-tab),
-    var(--surface)
+    var(--raised-surface)
   );
   color: var(--box-color);
   font: inherit;
@@ -158,10 +158,10 @@
   flex-direction: column;
   gap: 0.625rem;
   align-items: stretch;
-  border: 1px solid var(--border);
+  border: 1px solid var(--raised-border);
   border-radius: 10px;
-  background: var(--surface);
-  box-shadow: 0 2px 4px rgb(var(--shadow-rgb) / 4%);
+  background: var(--raised-surface);
+  box-shadow: var(--raised-shadow);
   color: var(--text);
   cursor: pointer;
   text-align: start;
@@ -173,7 +173,6 @@
 @media (hover: hover) {
   .card:hover {
     border-color: var(--border-strong);
-    box-shadow: 0 2px 8px rgb(var(--shadow-rgb) / 10%);
   }
 }
 
@@ -260,7 +259,7 @@
 
 .error {
   pointer-events: auto;
-  background: var(--surface);
+  background: var(--raised-surface);
   color: var(--danger-strong);
   padding: var(--interface-space-4);
   font-size: var(--interface-meta-font-size);
@@ -297,9 +296,10 @@
 .list-body {
   position: absolute;
   inset: calc(2.5rem - 1px) calc(0.75rem - 1px) calc(0.75rem - 1px);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--raised-surface);
+  border: 1px solid var(--raised-border);
   border-radius: 10px;
+  box-shadow: var(--raised-shadow);
   display: grid;
   grid-template-rows: minmax(0, 1fr) 2.75rem;
   overflow: clip;
@@ -340,7 +340,7 @@
   position: absolute;
   inset: auto 0 0;
   height: 1.5rem;
-  background: linear-gradient(to bottom, transparent, var(--surface));
+  background: linear-gradient(to bottom, transparent, var(--raised-surface));
   pointer-events: none;
 }
 

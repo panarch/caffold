@@ -12,14 +12,14 @@ export function buttonLook(button) {
   });
 }
 
-// The same values for the shared bordered button in component-styles/button.css.
+// The same values for the shared button in component-styles/button.css.
 export function sharedButtonLook(page) {
   return page.evaluate(() => {
     const probe = document.createElement("div");
     probe.style.cssText = [
-      "border-top: 1px solid var(--border)",
+      "border-top: 1px solid var(--layer-line)",
       "border-radius: 5px",
-      "background-color: var(--surface)",
+      "background-color: var(--layer-tint)",
       "font-size: var(--interface-meta-font-size)",
       "min-height: var(--interface-control-visual-size)",
     ].join(";");

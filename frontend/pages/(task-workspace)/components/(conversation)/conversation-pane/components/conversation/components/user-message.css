@@ -90,7 +90,8 @@ caffold-message-attachments {
   border: 0;
   border-radius: 18px;
   background: var(--surface-muted);
-  box-shadow: inset 0 0 0 1px rgb(var(--shadow-rgb) / 8%);
+  outline: 1px solid var(--layer-line);
+  outline-offset: -1px;
   font-size: var(--conversation-font-size);
   line-height: var(--conversation-line-height);
   overflow-wrap: anywhere;
@@ -132,7 +133,7 @@ caffold-message-attachments {
   display: block;
   width: calc(var(--upload-progress, 0) * 100%);
   height: 100%;
-  background: var(--focus-ring);
+  background: var(--control-fg);
   content: "";
 }
 

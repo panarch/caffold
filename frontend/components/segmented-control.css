@@ -6,7 +6,7 @@
   box-sizing: border-box;
   height: var(--interface-compact-visual-size);
   padding: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--layer-line);
   border-radius: 5px;
   background: var(--surface-muted);
   font-size: var(--interface-meta-font-size);
@@ -79,9 +79,10 @@ button > span {
 }
 
 button[aria-pressed="true"] > span {
-  background: var(--surface);
+  background: var(--layer-face);
   color: var(--text);
-  box-shadow: 0 0 0 1px var(--border);
+  box-shadow: var(--layer-face-shadow);
+  outline: 1px solid transparent;
 }
 
 button:focus-visible {
@@ -106,8 +107,9 @@ button:not([aria-pressed="true"]):focus-visible > span {
   }
 }
 
-button[aria-pressed="true"]:focus-visible > span {
-  box-shadow: 0 0 0 1px var(--border-strong);
+button:focus-visible > span {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
 }
 
 @media (hover: hover) {
@@ -130,7 +132,9 @@ button + button::before {
 }
 
 button[aria-pressed="true"] + button::before,
-button + button[aria-pressed="true"]::before {
+button + button[aria-pressed="true"]::before,
+button:focus-visible + button::before,
+button + button:focus-visible::before {
   opacity: 0;
 }
 

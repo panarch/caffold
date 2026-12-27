@@ -2,7 +2,7 @@
   display: block;
   pointer-events: auto;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: 10px;
   border: 1px solid var(--board-minimap-border);
   background: rgb(var(--board-minimap-bg-rgb) / 36%);
   box-shadow: 0 2px 6px var(--board-minimap-shadow);

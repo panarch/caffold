@@ -188,22 +188,21 @@ test("a compact icon button draws its icon alone on a phone and its square again
   const square = () =>
     button.evaluate((element) => {
       const surface = getComputedStyle(element, "::before");
-      return { border: surface.borderTopColor, background: surface.backgroundColor };
+      return { border: surface.borderTopColor, background: surface.backgroundColor, outline: surface.outlineStyle };
     });
-  const transparent = { border: "rgba(0, 0, 0, 0)", background: "rgba(0, 0, 0, 0)" };
+  const transparent = { border: "rgba(0, 0, 0, 0)", background: "rgba(0, 0, 0, 0)", outline: "none" };
 
   await expect.poll(square).toEqual(transparent);
 
   await button.focus();
   await page.keyboard.press("Shift");
   const focused = await square();
-  expect(focused.border).not.toBe(transparent.border);
+  expect(focused.outline).toBe("solid");
   expect(focused.background).not.toBe(transparent.background);
 
   await button.blur();
   await page.setViewportSize({ width: 600, height: 844 });
   const wide = await square();
-  expect(wide.border).not.toBe(transparent.border);
   expect(wide.background).not.toBe(transparent.background);
 });
 
@@ -493,7 +492,7 @@ test("segmented control offers the choices other than the current one as Action 
   });
 });
 
-test("segmented control shows keyboard focus on a choice the way it shows hover", { tag: "@server-steady" }, async ({ page }) => {
+test("segmented control rings a choice on keyboard focus, which hover does not", { tag: "@server-steady" }, async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("caffold-task-workspace")).toBeVisible();
   await page.evaluate(() => customElements.whenDefined("caffold-segmented-control"));
@@ -526,8 +525,14 @@ test("segmented control shows keyboard focus on a choice the way it shows hover"
     await choice.evaluate((element) => element.focus());
     expect(await choice.evaluate((element) => element.matches(":focus-visible"))).toBe(true);
     const focused = await focusLook(choice, "span");
-    expect(focused).not.toEqual(resting);
-    expect(hovered).toEqual(await pointerHovers(page) ? focused : resting);
+    expect(focused.face.outlineStyle).toBe("solid");
+    expect(focused.face.outlineColor).not.toBe(resting.face.outlineColor);
+    expect(focused).not.toEqual(hovered);
+    if (await pointerHovers(page)) {
+      expect(hovered).not.toEqual(resting);
+    } else {
+      expect(hovered).toEqual(resting);
+    }
   }
 });
 

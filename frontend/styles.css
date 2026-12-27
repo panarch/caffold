@@ -226,19 +226,50 @@
   --surface-muted: #f1f1f1;
   --surface-subtle: #f8f8f8;
   --border: #d4d4d4;
-  --border-subtle: #e5e5e5;
+  --border-subtle: rgb(var(--shadow-rgb) / 11%);
   --border-strong: #a3a3a3;
   --text: #1f1f1f;
   --muted: #666666;
-  --muted-subtle: #808080;
+  --muted-subtle: #707070;
   --disabled-text: #999999;
   --text-inverse: #ffffff;
+
+  /* Workspace depth. The body is the base; its header, the list, and what a
+     hand reaches for stand above it, each lighter than what it lies on.
+     Color and shadow part one layer from another. Buttons are tints of the
+     layer they are set in. */
+  --workspace-base: #fdfdfd;
+  --workspace-base-subtle: #f6f6f6;
+  --workspace-header: #fefefe;
+  --workspace-panel: #ffffff;
+  --raised-surface: #ffffff;
+  --menu-surface: #ffffff;
+  --raised-border: transparent;
+  --layer-tint: rgb(var(--shadow-rgb) / 5%);
+  --layer-tint-hover: rgb(var(--shadow-rgb) / 10%);
+  --layer-row-hover: rgb(var(--shadow-rgb) / 4%);
+  --layer-selection: rgb(var(--shadow-rgb) / 10%);
+  --layer-face: #ffffff;
+  --layer-face-shadow:
+    0 0 0 1px rgb(var(--shadow-rgb) / 7%),
+    0 1px 3px rgb(var(--shadow-rgb) / 16%);
+  --workspace-panel-shadow:
+    0 0 3px rgb(var(--shadow-rgb) / 15%), 0 0 20px rgb(var(--shadow-rgb) / 11%);
+  --workspace-header-shadow:
+    0 1px 2px rgb(var(--shadow-rgb) / 7%),
+    0 4px 14px rgb(var(--shadow-rgb) / 6%);
+  --workspace-panel-header-shadow:
+    0 1px 3px rgb(var(--shadow-rgb) / 14%),
+    0 5px 18px rgb(var(--shadow-rgb) / 13%);
+  --raised-edge-shadow: 0 0 0.1875rem rgb(var(--shadow-rgb) / 14%);
+  --raised-shadow:
+    var(--raised-edge-shadow), 0 0.375rem 1.25rem rgb(var(--shadow-rgb) / 11%);
 
   /* Interaction and selection */
   --control-fg: #4a4a4a;
   --control-selected-fg: #1f1f1f;
   --tap-highlight-color: rgb(31 31 31 / 8%);
-  --focus-ring: #525252;
+  --focus-ring: #808080;
   --row-hover-bg: #f5f5f5;
   --control-hover-bg: #e5e5e5;
   --control-subtle-hover-bg: #f5f5f5;
@@ -293,13 +324,6 @@
     0 0.375rem 1.25rem rgb(var(--shadow-rgb) / 14%);
   --structural-shadow-block-end: 0 3px 10px rgb(var(--shadow-rgb) / 3%);
   --structural-shadow-block-start: 0 -6px 20px rgb(var(--shadow-rgb) / 8%);
-  --structural-shadow-inline-end: linear-gradient(
-    to right,
-    rgb(var(--shadow-rgb) / 2.5%) 0%,
-    rgb(var(--shadow-rgb) / 1.25%) 35%,
-    rgb(var(--shadow-rgb) / 0.5%) 70%,
-    transparent 100%
-  );
   --overlay-rgb: 31 31 31;
   --scrim-rgb: 0 0 0;
   --overlay-border: rgb(255 255 255 / 70%);
@@ -393,20 +417,49 @@
   --surface: #1b1b1b;
   --surface-muted: #242424;
   --surface-subtle: #202020;
-  --border: #3c3c3c;
-  --border-subtle: #303030;
+  /* Tints, so a line shows alike on every layer, up to the lightest menu. */
+  --border: rgb(255 255 255 / 16%);
+  --border-subtle: rgb(255 255 255 / 12%);
   --border-strong: #666666;
   --text: #ededed;
   --muted: #adadad;
-  --muted-subtle: #929292;
+  --muted-subtle: #9b9b9b;
   --disabled-text: #737373;
   --text-inverse: #171717;
+
+  /* The same layers. Shadows barely show on dark, so the steps in lightness
+     are wider. */
+  --workspace-base: #161616;
+  --workspace-base-subtle: #202020;
+  --workspace-header: #1e1e1e;
+  --workspace-panel: #242424;
+  --raised-surface: #323232;
+  --menu-surface: #3a3a3a;
+  --raised-border: transparent;
+  --layer-tint: rgb(255 255 255 / 7%);
+  --layer-tint-hover: rgb(255 255 255 / 13%);
+  --layer-row-hover: rgb(255 255 255 / 5%);
+  --layer-selection: rgb(255 255 255 / 11%);
+  --layer-face: #474747;
+  --layer-face-shadow:
+    0 0 0 1px rgb(255 255 255 / 8%), 0 1px 3px rgb(var(--shadow-rgb) / 40%);
+  --workspace-panel-shadow:
+    0 0 4px rgb(var(--shadow-rgb) / 32%), 0 0 24px rgb(var(--shadow-rgb) / 45%);
+  --workspace-header-shadow:
+    0 1px 2px rgb(var(--shadow-rgb) / 38%),
+    0 4px 14px rgb(var(--shadow-rgb) / 40%);
+  --workspace-panel-header-shadow:
+    0 1px 3px rgb(var(--shadow-rgb) / 60%),
+    0 5px 18px rgb(var(--shadow-rgb) / 65%);
+  --raised-edge-shadow: 0 0.0625rem 0.1875rem rgb(var(--shadow-rgb) / 30%);
+  --raised-shadow:
+    var(--raised-edge-shadow), 0 0.5rem 1.5rem rgb(var(--shadow-rgb) / 38%);
 
   /* Interaction and selection */
   --control-fg: #c7c7c7;
   --control-selected-fg: #f5f5f5;
   --tap-highlight-color: rgb(237 237 237 / 10%);
-  --focus-ring: #c2c2c2;
+  --focus-ring: #8a8a8a;
   --row-hover-bg: #242424;
   --control-hover-bg: #303030;
   --control-subtle-hover-bg: #272727;
@@ -461,13 +514,6 @@
     0 0.375rem 1.25rem rgb(var(--shadow-rgb) / 36%);
   --structural-shadow-block-end: 0 3px 10px rgb(var(--shadow-rgb) / 20%);
   --structural-shadow-block-start: 0 -6px 20px rgb(var(--shadow-rgb) / 32%);
-  --structural-shadow-inline-end: linear-gradient(
-    to right,
-    rgb(var(--shadow-rgb) / 10%) 0%,
-    rgb(var(--shadow-rgb) / 18%) 35%,
-    rgb(var(--shadow-rgb) / 4%) 70%,
-    transparent 100%
-  );
   --overlay-rgb: 10 10 10;
   --scrim-rgb: 0 0 0;
   --overlay-border: rgb(255 255 255 / 18%);
@@ -498,6 +544,20 @@
   --brand-git-image: url("/assets/brand/git-logomark-dark.svg");
   --brand-github-image: url("/assets/brand/github-invertocat-dark.svg");
   --brand-monochrome-filter: invert(1);
+}
+
+/* Lines between layers stay in the layout, unpainted: forced colors paint
+   them, and a person who asks for more contrast gets them back. */
+:root {
+  --layer-line: transparent;
+}
+
+@media (prefers-contrast: more) {
+  :root:root:root {
+    --layer-line: var(--muted-subtle);
+    --raised-border: var(--muted-subtle);
+    --focus-ring: var(--control-fg);
+  }
 }
 
 html {

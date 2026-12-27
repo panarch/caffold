@@ -14,8 +14,9 @@
   padding: 0.75rem;
   overflow: auto;
   overscroll-behavior: contain;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  border: 1px solid var(--raised-border);
+  border-radius: 10px;
+  --surface: var(--menu-surface);
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 14px 34px rgb(var(--shadow-rgb) / 18%);

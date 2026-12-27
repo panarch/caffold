@@ -370,6 +370,10 @@ current context:
   work again. In a [terminal](#terminal) `Escape` goes to the program running
   there.
 
+With no menu, dialog, or mode left for it to close, `Escape` on a button or
+another control leaves that control, so its focus ring goes away. This works
+with keyboard navigation off too.
+
 A key held with Ctrl, Alt, or Meta, a repeated key, and a key typed during
 input composition are left to the browser, except the key combinations below.
 They work even while typing, in the terminal, and with keyboard navigation off:
@@ -758,7 +762,7 @@ have no Copy action.
 
 A message whose agent offered requests to send next shows each one as a button
 of its own below the message: an arrow and the name the agent gave it, in the
-bordered style of the conversation's other buttons. Choosing one puts its
+filled style of the conversation's other buttons. Choosing one puts its
 request in the Composer after anything already written there, ready to read and
 send; nothing is sent until the person sends it. The buttons are unavailable
 while the Task cannot be reached, as the Composer is, and choosing one adds

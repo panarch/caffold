@@ -43,11 +43,11 @@
   width: var(--task-detail-floating-button-size);
   height: var(--task-detail-floating-button-size);
   padding: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--raised-border);
   border-radius: 50%;
   /* Only the fill lets the content behind it show. */
-  background: color-mix(in srgb, var(--surface) 85%, transparent);
-  box-shadow: var(--floating-shadow-panel);
+  background: color-mix(in srgb, var(--raised-surface) 85%, transparent);
+  box-shadow: var(--raised-shadow);
   color: var(--control-fg);
   cursor: pointer;
   pointer-events: auto;
@@ -129,7 +129,7 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 1px solid var(--raised-border);
   border-radius: var(--floating-conversation-radius);
   background: var(--surface);
   box-shadow: var(--floating-shadow-panel);

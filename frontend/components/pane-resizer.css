@@ -52,3 +52,10 @@
 :host(:focus-visible) {
   outline: none;
 }
+
+/* Forced colors drop the fill, which would leave a gap in the panes' edge. */
+@media (forced-colors: active) {
+  .pane-resizer-handle {
+    background: CanvasText;
+  }
+}

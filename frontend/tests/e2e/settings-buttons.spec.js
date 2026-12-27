@@ -112,8 +112,8 @@ test("colors a recommended action like the primary action and an unavailable one
   );
   expect(await colors(update)).toEqual(
     await tokens([
-      ["border-top-color", "--border"],
-      ["background-color", "--surface"],
+      ["border-top-color", "--layer-line"],
+      ["background-color", "--layer-tint"],
       ["color", "--disabled-text"],
     ]),
   );

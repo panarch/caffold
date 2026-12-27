@@ -9,8 +9,9 @@ dialog {
   margin: auto;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 1px solid var(--raised-border);
   border-radius: 10px;
+  --surface: var(--menu-surface);
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 18px 48px rgb(var(--shadow-rgb) / 24%);
@@ -70,9 +71,9 @@ dialog::backdrop {
 .keyboard-shortcut-close::before {
   position: absolute;
   inset: var(--interface-control-hit-outset);
-  border: 1px solid var(--border);
+  border: 1px solid var(--layer-line);
   border-radius: 0.25rem;
-  background: var(--surface);
+  background: var(--layer-tint);
   content: "";
 }
 
@@ -87,14 +88,14 @@ dialog::backdrop {
 }
 
 .keyboard-shortcut-close:focus-visible::before {
-  border-color: var(--border-strong);
-  background: var(--control-hover-bg);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
+  background: var(--layer-tint-hover);
 }
 
 @media (hover: hover) {
   .keyboard-shortcut-close:hover::before {
-    border-color: var(--border-strong);
-    background: var(--control-hover-bg);
+    background: var(--layer-tint-hover);
   }
 }
 

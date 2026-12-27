@@ -15,6 +15,7 @@
   min-height: 0;
   overflow: auto;
   padding-block: var(--settings-content-padding-block);
+  scroll-padding-bottom: var(--settings-content-scroll-clearance);
   padding-inline: var(--settings-content-padding-inline);
 }
 
@@ -117,9 +118,9 @@
   height: var(--interface-control-size);
   min-width: 0;
   margin: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--layer-line);
   border-radius: 0.3125rem;
-  padding: var(--interface-space-1);
+  padding: 0;
   background: var(--surface-muted);
 }
 
@@ -149,7 +150,6 @@
   height: 100%;
   min-width: 0;
   place-items: center;
-  border: 1px solid transparent;
   border-radius: 0.25rem;
   color: var(--muted);
   padding: 0 var(--interface-space-4);
@@ -158,21 +158,24 @@
 }
 
 .settings-theme-control label:has(input:checked) > span {
-  border-color: var(--border);
-  background: var(--selection-bg);
+  background: var(--layer-face);
   color: var(--text);
-  box-shadow: 0 1px 2px rgb(var(--shadow-rgb) / 10%);
+  box-shadow: var(--layer-face-shadow);
+  outline: 1px solid transparent;
 }
 
 .settings-theme-control label:has(input:focus-visible) > span {
-  border-color: var(--focus-ring);
   outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: -1px;
 }
 
 @media (hover: hover) {
   .settings-theme-control label:hover > span {
     color: var(--text);
+  }
+
+  .settings-theme-control label:not(:has(input:checked)):hover > span {
+    background: var(--control-hover-bg);
   }
 }
 

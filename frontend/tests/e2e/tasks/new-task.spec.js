@@ -811,7 +811,7 @@ test("creates a task with responsive composer controls and canonical approval st
     expect(approvalButton).toEqual(
       expect.objectContaining({
         alignItems: "center",
-        backgroundColor: "rgb(255, 255, 255)",
+        backgroundColor: "rgba(0, 0, 0, 0.05)",
         borderRadius: "5px",
         borderWidth: "1px",
         color: "rgb(74, 74, 74)",
@@ -831,7 +831,7 @@ test("creates a task with responsive composer controls and canonical approval st
     );
     expect(userMessage).toEqual(
       expect.objectContaining({
-        backgroundColor: "rgb(241, 241, 241)",
+        backgroundColor: "rgba(0, 0, 0, 0.05)",
         borderRadius: "18px",
         fontSize: "14px",
         lineHeight: "20.58px",

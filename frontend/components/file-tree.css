@@ -24,6 +24,7 @@
   overflow: auto;
   overscroll-behavior: contain;
   scroll-padding-bottom: var(--file-tree-scroll-end-clearance, 0rem);
+  scroll-timeline: var(--file-tree-scroll-timeline, none) block;
 }
 
 .file-tree-rows {
@@ -137,13 +138,13 @@
 
 .file-tree-entry:focus-visible {
   background: var(--row-hover-bg);
-  outline: none;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 @media (hover: hover) {
   .file-tree-entry:hover {
     background: var(--row-hover-bg);
-    outline: none;
   }
 }
 
@@ -155,6 +156,13 @@
 .file-tree-entry[aria-current="true"],
 .file-tree-entry[aria-selected="true"] {
   background: var(--selection-bg);
+}
+
+.file-tree-entry:is([aria-current="true"], [aria-selected="true"]):not(
+  :focus-visible
+) {
+  outline: 1px solid transparent;
+  outline-offset: -2px;
 }
 
 .file-tree-status-code {

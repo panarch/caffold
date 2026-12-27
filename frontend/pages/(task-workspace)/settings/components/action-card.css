@@ -2,9 +2,10 @@
   display: block;
   min-width: 0;
   padding: var(--interface-space-8);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--raised-border);
   border-radius: 8px;
-  background: var(--surface-subtle);
+  background: var(--workspace-panel);
+  box-shadow: var(--raised-edge-shadow);
 }
 
 /* The button keeps its label's width and moves under the description where

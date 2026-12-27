@@ -1,7 +1,16 @@
 :host {
   --settings-content-max-width: 48rem;
+  /* On a phone the workspace tabs float over a page's end. */
+  --settings-content-scroll-clearance: var(
+    --task-workspace-navigation-clearance,
+    0rem
+  );
   --settings-content-padding-block: var(--interface-space-14)
-    calc(var(--interface-space-12) + var(--interface-space-12));
+    calc(
+      var(--interface-space-12) +
+      var(--interface-space-12) +
+      var(--settings-content-scroll-clearance)
+    );
   --settings-content-padding-inline: var(--interface-space-12);
   /* Between a page's header and its first section, and between sections. */
   --settings-section-gap: var(--interface-space-16);
@@ -49,7 +58,10 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   min-height: var(--task-workspace-header-size);
-  border-bottom: 1px solid var(--border);
+  position: relative;
+  z-index: 2;
+  border-bottom: 1px solid var(--layer-line);
+  background: var(--workspace-header);
   padding: var(--interface-space-5) var(--interface-space-7);
   padding-inline-start: calc(
     var(--interface-space-7) +
@@ -93,9 +105,9 @@
   .settings-workspace-detail-header button::before {
     position: absolute;
     inset: var(--interface-control-hit-outset);
-    border: 1px solid var(--border);
+    border: 1px solid var(--layer-line);
     border-radius: 0.25rem;
-    background: var(--surface);
+    background: var(--layer-tint);
     content: "";
   }
 
@@ -110,14 +122,14 @@
   }
 
   .settings-workspace-detail-header button:focus-visible::before {
-    border-color: var(--border-strong);
-    background: var(--control-hover-bg);
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -1px;
+    background: var(--layer-tint-hover);
   }
 
   @media (hover: hover) {
     .settings-workspace-detail-header button:hover::before {
-      border-color: var(--border-strong);
-      background: var(--control-hover-bg);
+      background: var(--layer-tint-hover);
     }
   }
 
@@ -133,7 +145,11 @@
 @media (max-width: 700px) {
   :host {
     --settings-content-padding-block: var(--interface-space-10)
-      calc(var(--interface-space-14) + var(--interface-space-4));
+      calc(
+        var(--interface-space-14) +
+        var(--interface-space-4) +
+        var(--settings-content-scroll-clearance)
+      );
     --settings-content-padding-inline: var(--interface-space-8);
   }
 }

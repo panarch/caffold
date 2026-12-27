@@ -23,10 +23,12 @@
   min-width: 0;
   margin: 0 0 var(--interface-space-2);
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--raised-border);
   border-radius: 14px;
-  background: var(--surface-subtle);
-  box-shadow: var(--structural-shadow-panel);
+  --surface: var(--raised-surface);
+  background: var(--surface);
+  /* The full raised shadow would fall on the Composer just below. */
+  box-shadow: var(--raised-edge-shadow);
   color: var(--text);
   anchor-name: --task-current-plan-strip;
 }
@@ -81,8 +83,19 @@
 .task-current-plan-checklist-action,
 .task-current-plan-strip[data-presentation="ready"]
   .task-current-plan-status-action {
+  position: relative;
   flex: 0 0 auto;
+}
+
+/* Opening the plan and opening its progress are two actions. */
+.task-current-plan-checklist-action::before,
+.task-current-plan-strip[data-presentation="ready"]
+  .task-current-plan-status-action::before {
+  position: absolute;
+  inset-block: 28%;
+  inset-inline-start: 0;
   border-inline-start: 1px solid var(--border-subtle);
+  content: "";
 }
 
 .task-current-plan-segment-icon {
@@ -141,8 +154,9 @@
   padding: 0.75rem;
   overflow: auto;
   overscroll-behavior: contain;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  border: 1px solid var(--raised-border);
+  border-radius: 10px;
+  --surface: var(--menu-surface);
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 14px 34px rgb(var(--shadow-rgb) / 18%);
@@ -197,19 +211,28 @@
 .task-current-plan-refresh .task-secondary-button::before {
   position: absolute;
   inset: var(--interface-compact-hit-outset) 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--layer-line);
   border-radius: 5px;
-  background: var(--surface);
+  background: var(--layer-tint);
   content: "";
 }
 
+.task-current-plan-refresh .task-secondary-button:focus-visible {
+  outline: none;
+}
+
 .task-current-plan-refresh .task-secondary-button:focus-visible::before {
-  border-color: var(--border-strong);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
 }
 
 @media (hover: hover) {
+  .task-current-plan-refresh .task-secondary-button:hover {
+    background: transparent;
+  }
+
   .task-current-plan-refresh .task-secondary-button:hover::before {
-    border-color: var(--border-strong);
+    background: var(--layer-tint-hover);
   }
 }
 

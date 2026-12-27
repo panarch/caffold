@@ -26,9 +26,9 @@
   max-width: 100%;
   min-height: var(--interface-compact-visual-size);
   padding: 0.3125rem var(--interface-space-5);
-  border: 1px solid var(--border);
+  border: 1px solid var(--layer-line);
   border-radius: 5px;
-  background: var(--surface);
+  background: var(--layer-tint);
   color: var(--control-fg);
   font: inherit;
   font-size: var(--interface-meta-font-size);
@@ -44,19 +44,18 @@
 }
 
 .task-suggested-prompt:focus-visible {
-  border-color: var(--border-strong);
-  outline: none;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
 }
 
 @media (hover: hover) {
   .task-suggested-prompt:hover {
-    border-color: var(--border-strong);
-    outline: none;
+    background: var(--layer-tint-hover);
   }
 }
 
 .task-suggested-prompt:disabled {
-  border-color: var(--border);
+  background: var(--layer-tint);
   cursor: default;
   opacity: 0.55;
 }

@@ -27,12 +27,12 @@ function inset(locator) {
   });
 }
 
-function tokenValue(page, property, token) {
-  return page.evaluate(
-    ([name, variable]) => {
+function tokenValue(note, property, token) {
+  return note.evaluate(
+    (element, [name, variable]) => {
       const probe = document.createElement("div");
       probe.style.setProperty(name, `var(${variable})`);
-      document.body.append(probe);
+      element.after(probe);
       const value = getComputedStyle(probe).getPropertyValue(name);
       probe.remove();
       return value;
@@ -41,7 +41,7 @@ function tokenValue(page, property, token) {
   );
 }
 
-test("explains a font the host lacks in a gray box whose text starts where field text starts", { tag: ["@desktop", "@phone"] }, async ({
+test("explains a font the host lacks in a box whose text starts where field text starts", { tag: ["@desktop", "@phone"] }, async ({
   page,
 }) => {
   await page.addInitScript(() =>
@@ -69,9 +69,9 @@ test("explains a font the host lacks in a gray box whose text starts where field
     };
   });
   expect(look).toEqual({
-    background: await tokenValue(page, "background-color", "--surface-subtle"),
-    color: await tokenValue(page, "color", "--muted"),
-    edge: await tokenValue(page, "border-left-color", "--border-subtle"),
+    background: await tokenValue(note, "background-color", "--workspace-panel"),
+    color: await tokenValue(note, "color", "--muted"),
+    edge: await tokenValue(note, "border-left-color", "--raised-border"),
     edges: ["1px", "1px", "1px", "1px"],
     radius: "5px",
   });
@@ -86,7 +86,7 @@ test("explains a font the host lacks in a gray box whose text starts where field
   expect(download.y + download.height).toBeLessThanOrEqual(box.y + box.height);
 });
 
-test("explains Remote Access being read-only in the same gray box", { tag: "@server-steady" }, async ({ page }) => {
+test("explains Remote Access being read-only in the same box", { tag: "@server-steady" }, async ({ page }) => {
   await page.route(/\/api\/tailscale\/status(?:\?|$)/, (route) =>
     route.fulfill({
       json: {

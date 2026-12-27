@@ -249,7 +249,6 @@ test("color roles keep neutral chrome, interactions, and semantic feedback separ
   const selectedOwners = [
     "components/file-tree.css",
     "pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.css",
-    "pages/(task-workspace)/settings/appearance/page.css",
   ];
   for (const path of selectedOwners) {
     assert.match(
@@ -297,23 +296,23 @@ test("structural shadows separate fixed regions from floating elevation", () => 
     root,
     /--structural-shadow-block-start: 0 -6px 20px rgb\(var\(--shadow-rgb\) \/ 8%\)/,
   );
-  assert.match(
-    root,
-    /--structural-shadow-inline-end: linear-gradient\([\s\S]*to right,[\s\S]*rgb\(var\(--shadow-rgb\) \/ 2\.5%\) 0%,[\s\S]*rgb\(var\(--shadow-rgb\) \/ 1\.25%\) 35%,[\s\S]*rgb\(var\(--shadow-rgb\) \/ 0\.5%\) 70%,[\s\S]*transparent 100%[\s\S]*\)/,
-  );
 
   assert.deepEqual(
     tokenConsumers(sources, /var\(--structural-shadow-panel\)/),
     [
-      "pages/(task-workspace)/components/(conversation)/composer.css",
-      "pages/(task-workspace)/components/(conversation)/conversation-pane/components/current-plan.css",
       "pages/(task-workspace)/components/(conversation)/conversation-pane/components/current-plan/components/document-dialog.css",
       "pages/layout.css",
     ],
   );
   assert.deepEqual(
     tokenConsumers(sources, /var\(--floating-shadow-panel\)/),
+    ["pages/(task-workspace)/components/(conversation)/floating-conversation.css"],
+  );
+  assert.deepEqual(
+    tokenConsumers(sources, /var\(--raised-shadow\)/),
     [
+      "pages/(task-workspace)/bots/(detail)/board/components/graph.css",
+      "pages/(task-workspace)/components/(conversation)/composer.css",
       "pages/(task-workspace)/components/(conversation)/floating-conversation.css",
       "pages/(task-workspace)/components/navigation.css",
     ],
@@ -342,12 +341,6 @@ test("structural shadows separate fixed regions from floating elevation", () => 
     tokenConsumers(sources, /var\(--structural-shadow-block-start\)/),
     ["pages/(task-workspace)/components/(conversation)/composer.css"],
   );
-  assert.deepEqual(
-    tokenConsumers(sources, /var\(--structural-shadow-inline-end\)/),
-    [
-      "pages/(task-workspace)/layout.css",
-    ],
-  );
 
   const taskWorkspace = readFrontend("pages/(task-workspace)/layout.css");
   cssBlockMatching(taskWorkspace, ".task-workspace-master-detail", [
@@ -357,17 +350,12 @@ test("structural shadows separate fixed regions from floating elevation", () => 
   ]);
   cssBlockMatching(taskWorkspace, ".task-workspace-master-pane", [
     /overflow: visible/,
-    /border-inline-end: var\(--task-workspace-master-pane-border-width\) solid\s+var\(--border\)/,
+    /box-shadow: var\(--workspace-panel-shadow\)/,
   ]);
-  assert.doesNotMatch(
-    cssBlock(taskWorkspace, ".task-workspace-master-pane"),
-    /box-shadow/,
-  );
   cssBlockMatching(taskWorkspace, ".task-workspace-master-pane::after", [
     /inset-block: 0/,
-    /inset-inline-end: -1\.125rem/,
-    /width: 1\.125rem/,
-    /background: var\(--structural-shadow-inline-end\)/,
+    /inset-inline-end: 0/,
+    /border-inline-end: 1px solid var\(--layer-line\)/,
     /pointer-events: none/,
   ]);
   cssBlockMatching(
@@ -379,11 +367,11 @@ test("structural shadows separate fixed regions from floating elevation", () => 
 
   const composer = readFrontend("pages/(task-workspace)/components/(conversation)/composer.css");
   cssBlockMatching(composer, ".task-composer-panel", [
-    /--task-composer-panel-shadow: var\(--structural-shadow-panel\)/,
+    /--task-composer-panel-shadow: var\(--raised-shadow\)/,
     /box-shadow: var\(--task-composer-panel-shadow\)/,
   ]);
   cssBlockMatching(composer, ".task-follow-up-form .task-composer-panel", [
-    /--task-composer-panel-shadow:\s+var\(--structural-shadow-block-start\),\s+var\(--structural-shadow-panel\)/,
+    /--task-composer-panel-shadow:\s+var\(--structural-shadow-block-start\),\s+var\(--raised-shadow\)/,
   ]);
   assert.doesNotMatch(
     cssBlock(composer, ".task-composer.task-follow-up-form"),
@@ -593,7 +581,7 @@ test("App Shell foreground recovery notice owns viewport-wide connection chrome"
     /overflow: auto/,
   ]);
   cssBlockMatching(navigator, ".task-list-primary-header", [
-    /border-bottom: 1px solid var\(--border\)/,
+    /border-bottom: 1px solid var\(--layer-line\)/,
     /box-shadow: var\(--structural-shadow-block-end\)/,
   ]);
   cssBlockMatching(readFrontend("pages/(task-workspace)/components/(conversation)/conversation-pane.css"), ".task-conversation-pane", [
@@ -905,18 +893,15 @@ test("icon-only controls use square slots from their semantic control tier", () 
     ".settings-workspace-detail-header button::before",
     [
       /inset: var\(--interface-control-hit-outset\)/,
-      /border: 1px solid var\(--border\)/,
+      /border: 1px solid var\(--layer-line\)/,
       /border-radius: 0\.25rem/,
-      /background: var\(--surface\)/,
+      /background: var\(--layer-tint\)/,
     ],
   );
   cssBlockMatching(
     settingsLayout,
     ".settings-workspace-detail-header button:hover::before",
-    [
-      /border-color: var\(--border-strong\)/,
-      /background: var\(--control-hover-bg\)/,
-    ],
+    [/background: var\(--layer-tint-hover\)/],
   );
 });
 
@@ -1011,7 +996,7 @@ test("Task Info actions visibly distinguish their disabled state", () => {
   cssBlockMatching(
     actions,
     ".task-detail-follow-up:not\(:disabled\):hover::before",
-    [/border-color: var\(--border-strong\)/],
+    [/background: var\(--layer-tint-hover\)/],
   );
   cssBlockMatching(
     actions,
@@ -1020,14 +1005,6 @@ test("Task Info actions visibly distinguish their disabled state", () => {
       /color: var\(--disabled-text\)/,
       /cursor: not-allowed/,
       /opacity: 0\.58/,
-    ],
-  );
-  cssBlockMatching(
-    actions,
-    ".task-detail-follow-up:disabled::before",
-    [
-      /border-color: var\(--border\)/,
-      /background: var\(--surface-muted\)/,
     ],
   );
 });

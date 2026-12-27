@@ -1965,17 +1965,15 @@ test("stands a phone's Task list on the edge line, with this host's meerkat wher
   await expect(mark.locator("img")).toHaveAttribute("src", "/icons/default/caffold.png");
   const headerBox = await box(header);
   const markBox = await box(mark);
-  const { border, room } = await header.evaluate((element) => ({
-    border: Number.parseFloat(getComputedStyle(element).borderBottomWidth),
-    room:
-      Number.parseFloat(
-        getComputedStyle(document.documentElement).getPropertyValue("--interface-space-3"),
-      ) * Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
-  }));
-  // The meerkat stands on the header's bottom border where Back stands, with
+  const room = await page.evaluate(() =>
+    Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue("--interface-space-3"),
+    ) * Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+  );
+  // The meerkat stands on the header's bottom edge where Back stands, with
   // room above its head, and the title starts where the Task's did.
   expect(markBox.left).toBeCloseTo(line, 1);
-  expect(markBox.bottom).toBeCloseTo(headerBox.bottom - border, 1);
+  expect(markBox.bottom).toBeCloseTo(headerBox.bottom, 1);
   expect(markBox.top - headerBox.top).toBeCloseTo(room, 1);
   expect(await textLeft(header.locator(".task-list-title"))).toBeCloseTo(titleLine, 1);
   expect(width - (await box(navigator.locator(".task-list-actions svg"))).right).toBeCloseTo(end, 1);
@@ -2331,10 +2329,10 @@ test("gives New Task a box of its own on hover and focus, and shows the open Sec
   await expect(newTask).toBeVisible();
 
   const token = (name) =>
-    page.evaluate((value) => {
+    header.evaluate((element, value) => {
       const probe = document.createElement("span");
       probe.style.color = `var(${value})`;
-      document.body.append(probe);
+      element.append(probe);
       const color = getComputedStyle(probe).color;
       probe.remove();
       return color;
@@ -3958,7 +3956,9 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
     expect(initialLayout.detailOffsetFromList).toBe(0);
     expect(initialLayout.hasHorizontalOverflow).toBe(false);
     expect(Math.round(initialLayout.listWidth)).toBe(380);
-    expect(initialLayout.separatorCenterOffsetFromList).toBe(0);
+    // Just past the list's edge, clear of the touch target that ends its header.
+    expect(initialLayout.separatorCenterOffsetFromList).toBeGreaterThan(0);
+    expect(initialLayout.separatorCenterOffsetFromList).toBeLessThan(1.5);
     expect(Math.round(initialLayout.separatorWidth)).toBe(6);
     const homeHeaderHeight = await managedHeader.evaluate(
       (element) => element.getBoundingClientRect().height,
@@ -3973,7 +3973,7 @@ test("uses a global grouped Tasks master-detail list", { tag: "@all-viewports" }
       separatorBox.y + separatorBox.height / 2,
     );
     await page.mouse.down();
-    await page.mouse.move(separatorBox.x + separatorBox.width / 2 + 40, separatorBox.y + 20);
+    await page.mouse.move(420, separatorBox.y + 20);
     await page.mouse.up();
     const maximumListWidth = Number(
       await resizer.getAttribute("aria-valuemax"),

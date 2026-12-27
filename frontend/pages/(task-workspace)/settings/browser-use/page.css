@@ -19,6 +19,7 @@
   min-height: 0;
   overflow: auto;
   padding-block: var(--settings-content-padding-block);
+  scroll-padding-bottom: var(--settings-content-scroll-clearance);
   padding-inline: var(--settings-content-padding-inline);
 }
 

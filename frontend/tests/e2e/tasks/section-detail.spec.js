@@ -137,7 +137,7 @@ test("selects a Section and opens fixed-directory Task creation", { tag: "@all-v
     const token = (name) => {
       const probe = document.createElement("span");
       probe.style.background = `var(${name})`;
-      document.body.append(probe);
+      element.parentElement.append(probe);
       const color = getComputedStyle(probe).backgroundColor;
       probe.remove();
       return color;

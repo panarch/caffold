@@ -24,7 +24,10 @@ header {
     var(--task-header-leading-space, 0rem)
   );
   padding-inline-end: var(--task-workspace-edge-padding);
-  border-bottom: 1px solid var(--border);
+  position: relative;
+  z-index: 2;
+  border-bottom: 1px solid var(--layer-line);
+  background: var(--workspace-header);
   box-shadow: var(--structural-shadow-block-end);
 }
 
@@ -145,13 +148,25 @@ h3 {
 
 .group {
   overflow: hidden;
-  box-shadow: 0 0 0 1px var(--border);
+  /* Outside the box, so a row's call button stays under its day's button. */
+  outline: 1px solid var(--raised-border);
   border-radius: 8px;
+  background: var(--workspace-panel);
+  box-shadow: var(--raised-edge-shadow);
 }
 
 .group > .contact + .contact,
 .group > article + article {
+  position: relative;
+}
+
+.group > .contact + .contact::before,
+.group > article + article::before {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: var(--interface-space-6);
   border-top: 1px solid var(--border-subtle);
+  content: "";
 }
 
 .list p {

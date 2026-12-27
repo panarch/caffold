@@ -122,7 +122,7 @@ test("keeps bootstrap Retry keyboard-accessible outside the hidden workspace", {
   await expect(workspace).toBeVisible();
 });
 
-test("draws bootstrap Retry as the shared bordered button", { tag: "@server-steady" }, async ({ page }) => {
+test("draws bootstrap Retry as the shared button", { tag: "@server-steady" }, async ({ page }) => {
   await page.goto("/");
   await waitForAppShellBootstrap(page);
   const shell = page.locator("caffold-app-shell");
@@ -832,6 +832,21 @@ test("does not serve obsolete standalone application routes", { tag: "@server-st
   ]) {
     expect((await request.get(route, { maxRedirects: 0 })).status(), route).toBe(404);
   }
+});
+
+test("Escape closes the open menu, then leaves the button that opened it", { tag: "@server-steady" }, async ({ page }) => {
+  await page.goto("/");
+  const toggle = page.getByRole("button", { name: "Task list actions" });
+  const menu = page.locator(".task-list-actions-popover");
+  await toggle.click();
+  await expect(menu).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(toggle).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(toggle).not.toBeFocused();
 });
 
 test("keeps exceptional build mismatch outside application layout", { tag: "@all-viewports" }, async ({

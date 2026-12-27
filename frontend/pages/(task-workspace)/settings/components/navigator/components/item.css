@@ -21,18 +21,23 @@ button {
 
 button:focus-visible {
   background: var(--row-hover-bg);
-  outline: none;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 @media (hover: hover) {
   button:hover {
     background: var(--row-hover-bg);
-    outline: none;
   }
 }
 
 button[aria-current] {
   background: var(--selection-bg);
+}
+
+button[aria-current]:not(:focus-visible) {
+  outline: 1px solid transparent;
+  outline-offset: -2px;
 }
 
 .settings-navigator-item-icon-slot {

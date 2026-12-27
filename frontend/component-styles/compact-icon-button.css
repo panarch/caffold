@@ -1,4 +1,4 @@
-/* An icon button whose bordered surface, drawn by `::before`, sits inside a
+/* An icon button whose filled surface, drawn by `::before`, sits inside a
    larger hit area. */
 :scope {
   position: relative;
@@ -16,9 +16,9 @@
 :scope::before {
   position: absolute;
   inset: var(--interface-compact-hit-outset);
-  border: 1px solid var(--border);
+  border: 1px solid var(--layer-line);
   border-radius: 4px;
-  background: var(--surface);
+  background: var(--layer-tint);
   content: "";
 }
 
@@ -33,14 +33,15 @@
 }
 
 :scope:focus-visible::before {
-  border-color: var(--border-strong);
-  background: var(--surface-muted);
+  background: var(--layer-tint-hover);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
 }
 
 @media (hover: hover) {
   :scope:hover::before {
-    border-color: var(--border-strong);
-    background: var(--surface-muted);
+    border-color: var(--layer-line);
+    background: var(--layer-tint-hover);
   }
 }
 

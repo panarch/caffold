@@ -54,7 +54,7 @@ header {
     ) /
     2
   );
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--layer-line);
   box-shadow: var(--structural-shadow-block-end);
   color: var(--muted);
 }
@@ -132,11 +132,8 @@ caffold-server-mark {
   caffold-server-mark {
     display: block;
     align-self: end;
-    height: calc(
-      var(--task-workspace-header-size) -
-      1px -
-      var(--interface-space-3)
-    );
+    height: calc(var(--task-workspace-header-size) - var(--interface-space-3));
+    margin-block-end: -1px;
   }
 }
 
@@ -154,8 +151,9 @@ caffold-server-mark {
   width: max-content;
   margin: var(--interface-space-3) var(--interface-space-5);
   padding: 0.25rem;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  border: 1px solid var(--raised-border);
+  border-radius: 10px;
+  --surface: var(--menu-surface);
   background: var(--surface);
   box-shadow: 0 12px 30px rgb(var(--shadow-rgb) / 16%);
 }
@@ -179,7 +177,7 @@ caffold-server-mark {
   padding-inline: var(--interface-space-5)
     calc(var(--interface-space-5) + var(--keyboard-choice-slot-size));
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: transparent;
   color: var(--text);
   font-size: var(--interface-meta-font-size);
@@ -594,19 +592,23 @@ button.row {
 .row:focus-visible,
 .row:has(.handle:focus-visible) {
   background: var(--row-hover-bg);
-  outline: none;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 @media (hover: hover) {
   .row:hover {
     background: var(--row-hover-bg);
-    outline: none;
   }
 }
 
 .row[aria-current="page"] {
   background: var(--selection-bg);
-  outline: none;
+}
+
+.row[aria-current="page"]:not(:focus-visible) {
+  outline: 1px solid transparent;
+  outline-offset: -2px;
 }
 
 .title {
@@ -778,5 +780,38 @@ time {
   .indicators:not(.reorder-slot),
   .reorder-slot .handle-icon {
     transition: none;
+  }
+}
+
+/* The header lies on the same surface as its rows, so it draws a shadow only
+   once rows pass under it. On a phone the shadow stays, for the meerkat to
+   stand on, and it stays without scroll timelines. */
+header {
+  position: relative;
+  z-index: 1;
+}
+
+@media (min-width: 521px) {
+  @supports (animation-timeline: scroll()) {
+    :host {
+      timeline-scope: --navigator-rows;
+    }
+
+    .list {
+      scroll-timeline: --navigator-rows block;
+    }
+
+    header {
+      box-shadow: none;
+      animation: navigator-header-lift linear both;
+      animation-timeline: --navigator-rows;
+      animation-range: 0 0.75rem;
+    }
+  }
+}
+
+@keyframes navigator-header-lift {
+  to {
+    box-shadow: var(--workspace-panel-header-shadow);
   }
 }

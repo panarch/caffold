@@ -28,7 +28,10 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   min-height: var(--task-workspace-header-size);
-  border-bottom: 1px solid var(--border);
+  position: relative;
+  z-index: 2;
+  border-bottom: 1px solid var(--layer-line);
+  background: var(--workspace-header);
   /* Note details stands where Task details does. */
   padding: var(--interface-space-5) var(--task-workspace-edge-padding);
   padding-inline-start: calc(
@@ -194,9 +197,9 @@
   .note-document-back::before {
     position: absolute;
     inset: var(--interface-control-hit-outset);
-    border: 1px solid var(--border);
+    border: 1px solid var(--layer-line);
     border-radius: 0.25rem;
-    background: var(--surface);
+    background: var(--layer-tint);
     content: "";
   }
 
@@ -211,14 +214,14 @@
   }
 
   .note-document-back:focus-visible::before {
-    border-color: var(--border-strong);
-    background: var(--control-hover-bg);
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -1px;
+    background: var(--layer-tint-hover);
   }
 
   @media (hover: hover) {
     .note-document-back:hover::before {
-      border-color: var(--border-strong);
-      background: var(--control-hover-bg);
+      background: var(--layer-tint-hover);
     }
   }
 

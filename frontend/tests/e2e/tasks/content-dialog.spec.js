@@ -160,7 +160,7 @@ test("draws its close button as far from the end as its title from the start", {
     // The square the button draws, or its icon where it draws none.
     const surface = getComputedStyle(button, "::before");
     const drawnRight =
-      surface.borderTopColor === "rgba(0, 0, 0, 0)"
+      surface.backgroundColor === "rgba(0, 0, 0, 0)"
         ? button.querySelector("svg").getBoundingClientRect().right
         : buttonBox.right - parseFloat(surface.right);
     return {

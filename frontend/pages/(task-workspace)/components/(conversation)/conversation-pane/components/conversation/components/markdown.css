@@ -72,9 +72,9 @@
 
   & .markdown-inline-code {
     padding: 0.0625rem 0.25rem;
-    border: 1px solid var(--border);
+    border: 1px solid var(--layer-line);
     border-radius: 4px;
-    background: var(--code-gutter);
+    background: var(--surface-muted);
     color: var(--code-text);
     font-family: var(--font-code);
     font-size: var(--code-font-size);

@@ -541,30 +541,40 @@ response.
 ## Task Workspace
 
 Workspace navigation belongs to the workspace, not to either pane: it is a child
-of the master-detail grid after the master and detail panes. Up to 640px of
-available workspace width it takes a separate bottom row of that grid under
-whichever pane is shown, and it is hidden while a Task or Bot detail is open.
-Above that boundary, the layout places it as a bounded floating panel at the
-bottom inline start of the master pane's column and gives content the full pane
-height. As an absolutely positioned grid child, the panel takes that column as
-its containing block, and it is hidden whenever the master pane is.
-The panel uses intrinsic `max-content` width and four equal Grid tracks. Each
-button stacks its icon over its label, as in the bottom row, and is at least
-`3.5rem` wide. The selected font and widest label determine all four button
-widths; the column only limits the panel to its available width after insets
-and the master pane's end border, whose width
-`--task-workspace-master-pane-border-width` gives both. Window resizing does
-not stretch the panel. Its inset is the follow-up Composer's bottom padding, so
-the panel and a Composer beside it end on the same line. Its height,
+of the master-detail grid after the master and detail panes. The layout places
+it as a floating panel at the bottom of the master pane's column and gives
+content the full pane height. As an absolutely positioned grid child, the panel
+takes that column as its containing block. Each button stacks its icon over its
+label and is at least `3.5rem` wide.
+
+Up to 640px of available workspace width there is one column, and the panel
+spans it between equal insets, over whichever pane is shown. It is hidden while
+a Task or Bot detail is open. A long label takes the room it needs from the
+other tabs.
+
+Above that boundary the panel stands at the column's inline start and is hidden
+whenever the master pane is. It uses intrinsic `max-content` width and four
+equal Grid tracks: the selected font and widest label determine all four button
+widths, and the column only limits the panel to its available width after
+insets. Window resizing does not stretch the panel.
+
+The panel's inset is the floating follow-up Composer's bottom padding, so the
+panel and a Composer beside it end on the same line. Its height,
 `--task-workspace-navigation-height`, counts the label's line at
 `--interface-line-height`, so it stays the same in every font and the overlay
 clearance is derived from it.
-The layout owns the overlay clearance; each master-pane scroll owner consumes
-it as end padding and scroll padding. Notes passes it to shared File Tree and
-Markdown Preview through their optional `--file-tree-scroll-end-clearance` and
-`--markdown-preview-scroll-end-clearance` tokens, which default to zero. The
-detail pane does not inherit this clearance. Navigation owns the panel chrome
-and preserves the same buttons, input paths, and semantic selection.
+The layout owns the overlay clearance, `--task-workspace-navigation-clearance`;
+each scroll owner under the panel consumes it as end padding and scroll padding.
+Notes passes it to shared File Tree and Markdown Preview through their optional
+`--file-tree-scroll-end-clearance` and `--markdown-preview-scroll-end-clearance`
+tokens, which default to zero. The Settings layout adds it to the padding its
+pages share. Above 640px the detail pane has no panel over it, and its clearance
+is zero.
+Navigation owns the panel chrome and preserves the same buttons, input paths,
+and semantic selection.
+Above a phone's width, a navigator's header draws its shadow only once rows
+scroll under it. Notes hands File Tree the name of its scroll timeline through
+the optional `--file-tree-scroll-timeline` token.
 
 `frontend/pages/(task-workspace)/layout.ts` is the only routed workspace. It
 owns:
@@ -947,7 +957,7 @@ publishes the room both controls take as `--task-header-leading-space` and
 `--task-workspace-title-line`, where a title behind that Back starts. The
 Tasks, Bots, Notes, and Settings navigator headers show no Back on a phone; each
 lays out `caffold-server-mark` and its title in grid columns, the mark on the
-[edge line](#git) and standing on the header's bottom border, the title on the
+[edge line](#git) and standing on the header's bottom edge, the title on the
 title line or half a rem past a wider mark. A Note's and a Settings page's
 header stand their own Back's icon on the edge line, start the title on the
 title line, and take the navigator header's height. The navigators' rows,
@@ -1372,6 +1382,12 @@ password dialog in [Browser view](#browser-view) moves focus to Later.
 Missing, stale, hidden, disabled, outside-root, composing, or unregistered
 destinations do not cause the coordinator to infer a fallback or consume
 the key.
+
+Outside Editing, the coordinator also hears `Escape` last, as it bubbles to the
+document. One no owner prevented, with no popover or modal dialog open, blurs
+the focused control. A surface that uses `Escape` therefore calls
+`preventDefault()`. An element outside the Tab order, such as an Editing escape
+destination, keeps its focus.
 
 Scroll mode enters from a non-editing `S` key and uses only surfaces
 explicitly published through `scroll-scope.ts`; it does not discover generic
@@ -3492,7 +3508,7 @@ moves under the description. The page or runtime component that uses it writes
 the description, publishes the rows, and keeps the button with its state, Action
 Hint, and request.
 
-Every text action on a Settings page is the shared bordered button with an icon
+Every text action on a Settings page is the shared filled button with an icon
 before its label, and every icon-only one the shared icon button; a page places
 its actions and never redraws them. Settings text is 0.8125rem, a step above the
 12px Interface text, and follows the Interface size; the buttons keep the shared
@@ -3987,6 +4003,16 @@ draws no focus ring.
 The document's own stylesheet, `styles.css`, holds the theme tokens, the fonts,
 and the rules for the page itself; it imports no component's stylesheet.
 
+Workspace layers part by color and shadow, each lighter than what it lies on in
+both themes: the body, its header, the navigation pane, then what floats. A
+menu or dialog is lightest of all. Controls are translucent tints, so they suit
+any layer. The lines between layers, `--layer-line` and `--raised-border`, stay
+in the layout unpainted; forced colors and `prefers-contrast: more` show them.
+Inputs, selectable cards, and the board's minimap, which cards of its own color
+pass under, keep a visible border. The follow-up Composer, the current plan, the
+workspace tabs, and the floating conversation's card have 14px corners; board
+cards, the minimap, menus, and dialogs have 10px ones.
+
 `caffold-element/base.css` holds the shared component defaults: box
 sizing, form control and code fonts, `.surface-message`, and
 `.sr-only`. `styles.css` imports it, and the default `CaffoldElement` style
@@ -4006,7 +4032,7 @@ stay mounted while hidden; the existing owner controls their lifetime.
 A shared style is a stylesheet directly under a `component-styles/` directory
 at the nearest common owner of the components that use it.
 `frontend/component-styles/` holds `compact-icon-button.css`, `button.css`,
-the bordered button, whose label stays on one line, which turns gray while
+the filled button, whose label stays on one line, which turns gray while
 disabled and takes the primary action's colors under `data-emphasis="primary"`
 and the danger colors under `data-emphasis="danger"`,
 `action-icon.css`, the icon in an action, drawn above the action's surface,
@@ -4025,7 +4051,7 @@ path to its element in its root; every instance shares the one sheet for that
 target, and no component requests the stylesheet itself. Shared defaults use
 the `component-styles` layer; unlayered owner rules retain local overrides.
 
-`button.css` draws every bordered text action, each with an icon before its
+`button.css` draws every filled text action, each with an icon before its
 label: Settings, the Task screen's notices, lists, and recovery screens, the
 buttons at the foot of every dialog, and the GitHub and Git Log actions. A
 dialog's confirming action is `primary`, and one that deletes or discards is

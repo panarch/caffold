@@ -27,19 +27,23 @@ button.task-row {
 .task-row:focus-visible,
 .task-row:has(.task-reorder-handle:focus-visible) {
   background: var(--row-hover-bg);
-  outline: none;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 @media (hover: hover) {
   .task-row:hover {
     background: var(--row-hover-bg);
-    outline: none;
   }
 }
 
 .task-row[aria-current="true"] {
   background: var(--selection-bg);
-  outline: none;
+}
+
+.task-row[aria-current="true"]:not(:focus-visible) {
+  outline: 1px solid transparent;
+  outline-offset: -2px;
 }
 
 .task-row-title {

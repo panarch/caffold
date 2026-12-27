@@ -1,4 +1,5 @@
-/* A bordered button: its label on one line, after an icon when it has one.
+/* A filled button: its label on one line, after an icon when it has one. Its
+   edge shows only where the reader asks for more contrast.
    `data-emphasis="primary"` marks the action a page or dialog recommends, and
    `data-emphasis="danger"` one that deletes or discards something. */
 :scope {
@@ -11,9 +12,9 @@
   gap: var(--interface-control-gap);
   min-height: var(--interface-control-visual-size);
   padding: var(--interface-space-2) var(--interface-control-padding-inline);
-  border: 1px solid var(--border);
+  border: 1px solid var(--layer-line);
   border-radius: 5px;
-  background: var(--surface);
+  background: var(--layer-tint);
   color: var(--control-fg);
   cursor: pointer;
   font-size: var(--interface-meta-font-size);
@@ -29,6 +30,12 @@
   content: "";
 }
 
+@media (hover: hover) {
+  :scope:hover {
+    background: var(--layer-tint-hover);
+  }
+}
+
 :scope[data-emphasis="primary"] {
   border-color: var(--primary-action-border);
   background: var(--primary-action-bg);
@@ -42,14 +49,13 @@
 }
 
 :scope:focus-visible {
-  border-color: var(--border-strong);
-  outline: none;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
 }
 
 @media (hover: hover) {
-  :scope:hover {
+  :scope[data-emphasis]:hover {
     border-color: var(--border-strong);
-    outline: none;
   }
 }
 
@@ -61,12 +67,13 @@
 }
 
 :scope[data-emphasis]:disabled {
-  border-color: var(--border);
-  background: var(--surface);
+  border-color: var(--layer-line);
+  background: var(--layer-tint);
 }
 
 @media (hover: hover) {
   :scope:disabled:hover {
-    border-color: var(--border);
+    border-color: var(--layer-line);
+    background: var(--layer-tint);
   }
 }

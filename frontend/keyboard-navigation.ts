@@ -202,6 +202,9 @@ export class KeyboardNavigationController {
   private readonly boundKeydown = (event: KeyboardEvent) =>
     this.handleKeydown(event);
 
+  private readonly boundReleaseFocus = (event: KeyboardEvent) =>
+    this.releaseFocus(event);
+
   private readonly boundCompositionStart = (event: Event) => {
     this.compositionActive = true;
     this.compositionOwner = originalTarget(event);
@@ -316,6 +319,7 @@ export class KeyboardNavigationController {
     this.connected = true;
     this.actionHints.connect();
     document.addEventListener("keydown", this.boundKeydown, true);
+    document.addEventListener("keydown", this.boundReleaseFocus);
     this.workspace.addEventListener(
       "compositionstart",
       this.boundCompositionStart,
@@ -354,6 +358,7 @@ export class KeyboardNavigationController {
     this.connected = false;
     this.clearComposition();
     document.removeEventListener("keydown", this.boundKeydown, true);
+    document.removeEventListener("keydown", this.boundReleaseFocus);
     this.workspace.removeEventListener(
       "compositionstart",
       this.boundCompositionStart,
@@ -495,6 +500,36 @@ export class KeyboardNavigationController {
     ) {
       event.preventDefault();
       event.stopPropagation();
+    }
+  }
+
+  // An Escape no one used, with no menu or dialog open for it to close, leaves
+  // the control it was pressed on. It bubbles here after every owner has seen
+  // it. An editable has its own Escape, and an element outside the Tab order is
+  // where focus was sent to rest.
+  private releaseFocus(event: KeyboardEvent) {
+    if (
+      event.key !== "Escape" ||
+      event.defaultPrevented ||
+      event.repeat ||
+      event.isComposing ||
+      this.compositionActive ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      keyboardPopovers(this.workspace).length > 0 ||
+      openModalDialogs().length > 0
+    ) {
+      return;
+    }
+    const focused = focusedElement();
+    if (
+      (focused instanceof HTMLElement || focused instanceof SVGElement) &&
+      focused.tabIndex >= 0 &&
+      !editableOwner(focused)
+    ) {
+      focused.blur();
     }
   }
 
