@@ -142,7 +142,23 @@ test("is 30rem without fields and 34rem with them, every edge one inset", { tag:
   }
 });
 
-test("ends with a button's value, gives the focus back, and lets a press outside close it only without fields", { tag: "@server-steady" }, async ({
+test("ignores presses outside both plain and divided dialogs", { tag: ["@desktop", "@foldable", "@webkit"] }, async ({
+  page,
+  hasTouch,
+}) => {
+  await installBrowserDefaults(page);
+  for (const divided of [false, true]) {
+    const host = await openFormDialog(page, { divided });
+    if (hasTouch) await page.touchscreen.tap(4, 4);
+    else await page.mouse.click(4, 4);
+    await expect(nativeDialog(page)).toHaveAttribute("open", "");
+
+    await host.getByRole("button", { name: "Cancel" }).click();
+    await expect(host).toHaveJSProperty("closedWith", ["cancel"]);
+  }
+});
+
+test("returns the button's value, restores focus and lets the owner refuse Escape", { tag: "@server-steady" }, async ({
   page,
 }) => {
   await installBrowserDefaults(page);
@@ -161,14 +177,6 @@ test("ends with a button's value, gives the focus back, and lets a press outside
   await expect(nativeDialog(page)).not.toHaveAttribute("open");
   await expect.poll(() => closedWith(host)).toEqual([""]);
   await expect(opener).toBeFocused();
-
-  host = await openFormDialog(page);
-  await page.mouse.click(4, 4);
-  await expect(nativeDialog(page)).not.toHaveAttribute("open");
-
-  host = await openFormDialog(page, { divided: true });
-  await page.mouse.click(4, 4);
-  await expect(nativeDialog(page)).toHaveAttribute("open", "");
 
   host = await openFormDialog(page, { divided: true, holdOpen: true });
   await page.keyboard.press("Escape");

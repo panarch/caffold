@@ -295,6 +295,40 @@ test("rechecks the worker and server diagnostics when About opens", { tag: "@ser
   await expect(page.locator("caffold-build-mismatch-alert")).toBeHidden();
 });
 
+test("ignores presses outside the ready dialog but accepts Escape as Later", { tag: ["@desktop", "@foldable", "@webkit"] }, async ({
+  page,
+  hasTouch,
+}) => {
+  await installServiceWorkerFixture(page, { controlled: true });
+  await page.goto("/");
+  await waitForServiceWorkerRegistration(page);
+  await openAboutWithoutReload(page);
+  const opener = page.getByRole("button", { name: "Copy diagnostics" });
+  await opener.focus();
+  await expect(opener).toBeFocused();
+
+  await prepareWaitingServiceWorker(page, "replacement-build");
+  const dialog = formDialog(page, { name: "Caffold update ready" });
+  await expect(dialog.getByRole("button", { name: "Later" })).toBeFocused();
+  const decisions = await page.locator("caffold-update-dialog").evaluateHandle((host) => {
+    const events = [];
+    for (const type of ["caffold:update-later", "caffold:update-reload"]) {
+      host.addEventListener(type, () => events.push(type));
+    }
+    return events;
+  });
+
+  if (hasTouch) await page.touchscreen.tap(4, 4);
+  else await page.mouse.click(4, 4);
+  await expect(dialog).toBeVisible();
+  expect(await decisions.jsonValue()).toEqual([]);
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+  await expect.poll(() => decisions.jsonValue()).toEqual(["caffold:update-later"]);
+});
+
 test("keeps a dismissed update available and only reports a settled mismatch", { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
