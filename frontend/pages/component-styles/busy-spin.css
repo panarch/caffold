@@ -1,6 +1,10 @@
 /* Turns a busy element. An element that stays while idle names its busy state
    class in the target path. */
 @keyframes caffold-busy-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
   to {
     transform: rotate(360deg);
   }
