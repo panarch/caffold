@@ -305,13 +305,11 @@ test("the notice is laid out like Task Recovery and keeps a long title inside it
   page,
 }) => {
   await installEventSourceMock(page, { autoOpen: true });
-  const task = taskRecord(
-    "thread_layout_archived",
-    "Refactor the Task Detail session into an explicit graph that ends at absent for archived and missing Tasks",
-  );
+  const longTitle = "Refactor the Task Detail session into an explicit graph that ends at absent for archived and missing Tasks";
+  const task = taskRecord("thread_layout_archived", longTitle);
   const detail = taskDetail(task, "Conversation before the archive.");
   const recovery = {
-    ...taskRecord("thread_layout_recovery", "Recovery reference"),
+    ...taskRecord("thread_layout_recovery", longTitle),
     recovery: {
       reason: "codexArchived",
       actions: ["restoreToActive", "moveToArchived", "recheck"],
@@ -382,7 +380,7 @@ test("the notice is laid out like Task Recovery and keeps a long title inside it
   // past its pane or under the corner controls a narrow workspace shows.
   const fit = await notice.evaluate((element, paneElement) => {
     const pane = paneElement.getBoundingClientRect();
-    const title = element.shadowRoot.querySelector(".task-absence-header h2");
+    const title = element.shadowRoot.querySelector(".task-absence-title");
     const header = element.shadowRoot.querySelector(".task-absence-header").getBoundingClientRect();
     const parts = [
       title,

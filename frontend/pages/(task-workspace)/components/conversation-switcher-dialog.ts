@@ -31,6 +31,7 @@ import { copy } from "./conversation-switcher-dialog.locale.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
+import clippedName from "../component-styles/clipped-name.css.js";
 import unseenComplete from "../component-styles/unseen-complete.css.js";
 import styles from "./conversation-switcher-dialog.css.js";
 
@@ -108,6 +109,7 @@ export class CaffoldConversationSwitcherDialog extends CaffoldElement {
     scopedStyle(compactIconButton, ".switcher-close"),
     scopedStyle(actionIcon, ".switcher-close-icon"),
     scopedStyle(unseenComplete, ".task-unseen-complete"),
+    scopedStyle(clippedName, ".switcher-row-title"),
     styles,
   ];
 
@@ -331,7 +333,7 @@ export class CaffoldConversationSwitcherDialog extends CaffoldElement {
         aria-describedby=${indicatorsId}
         @click=${() => this.select({ tab, id, recovery })}
       >
-        <span class="switcher-row-title"><bdi>${title}</bdi></span>
+        <bdi class="switcher-row-title">${title}</bdi>
         <span class="switcher-row-place" dir="auto" title=${place}>${place}</span>
         <span id=${indicatorsId} class="switcher-row-indicators"
           >${rowMeta(thread, id === this.openId)}</span

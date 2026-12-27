@@ -1,0 +1,11 @@
+/* A name on one line that gives way at its own end. The element is a `<bdi>`,
+   so it clips in the name's direction: a box that reads the other way would
+   cut the beginning. The name still starts from the interface's side. */
+:scope {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-align: var(--interface-start-side, left);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

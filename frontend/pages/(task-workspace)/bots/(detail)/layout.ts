@@ -65,6 +65,7 @@ import { copy } from "./layout.locale.js";
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
+import clippedName from "#app/pages/(task-workspace)/component-styles/clipped-name.css.js";
 import styles from "./layout.css.js";
 
 const NO_BOTS: ActiveBot[] = [];
@@ -76,6 +77,7 @@ export class CaffoldBotDetail extends CaffoldElement {
   static override styles = [
     scopedStyle(buttonStyle, ".retry"),
     scopedStyle(actionIcon, ".icon"),
+    scopedStyle(clippedName, ".absence-title"),
     styles,
   ];
 
@@ -665,7 +667,7 @@ export class CaffoldBotDetail extends CaffoldElement {
         : bot?.title.trim() || message(copy.unavailableBot);
       const record = workspaceMissing ? copy.noWorkspaceRecord : copy.noRecord;
 
-      header = html`<header class="absence-header"><h2 title=${title}><bdi>${title}</bdi></h2></header>`;
+      header = html`<header class="absence-header"><h2 title=${title}><bdi class="absence-title">${title}</bdi></h2></header>`;
       notice = html`<section class="absence">
         <div class="absence-content">
           <div class="absence-heading" role="status">

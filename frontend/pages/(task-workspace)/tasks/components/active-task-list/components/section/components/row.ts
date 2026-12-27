@@ -26,6 +26,7 @@ import { unseenCompleteMark } from "#app/pages/(task-workspace)/unseen-complete.
 import { scopedStyle } from "#app/scoped-style.js";
 import type { ListedTask } from "#tasks/task-list-model.js";
 
+import clippedName from "#app/pages/(task-workspace)/component-styles/clipped-name.css.js";
 import unseenComplete from "#app/pages/(task-workspace)/component-styles/unseen-complete.css.js";
 import styles from "./row.css.js";
 
@@ -75,6 +76,7 @@ interface PointerGesture {
 export class CaffoldActiveTaskRow extends CaffoldElement {
   static override styles = [
     scopedStyle(unseenComplete, ".task-unseen-complete"),
+    scopedStyle(clippedName, ".task-row-title"),
     styles,
   ];
 
@@ -163,7 +165,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
         aria-current=${selected}
         aria-busy=${busy}
       >
-        <span class="task-row-title"><bdi>${task.title}</bdi></span>
+        <bdi class="task-row-title">${task.title}</bdi>
         <span class="task-row-indicators task-row-reorder-slot"><button
           ${drawn(this.handle)}
           ${this.hints.reorderHandle({
@@ -224,7 +226,7 @@ export class CaffoldActiveTaskRow extends CaffoldElement {
       ?disabled=${blocked}
       @click=${this.handleOpen}
     >
-      <span class="task-row-title"><bdi>${task.title}</bdi></span>
+      <bdi class="task-row-title">${task.title}</bdi>
       <span class="task-row-indicators">${
         task.worktree === true
           ? html`<span class="task-row-worktree">${inlineIcon(

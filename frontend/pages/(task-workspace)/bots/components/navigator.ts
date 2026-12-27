@@ -47,6 +47,7 @@ import "../../components/server-mark.js";
 import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
+import clippedName from "../../component-styles/clipped-name.css.js";
 import unseenComplete from "../../component-styles/unseen-complete.css.js";
 import styles from "./navigator.css.js";
 
@@ -71,6 +72,7 @@ export class CaffoldBotNavigator extends CaffoldElement {
     scopedStyle(buttonStyle, ".retry"),
     scopedStyle(actionIcon, ".icon"),
     scopedStyle(unseenComplete, ".task-unseen-complete"),
+    scopedStyle(clippedName, ".title"),
     styles,
   ];
 
@@ -566,7 +568,7 @@ export class CaffoldBotNavigator extends CaffoldElement {
       aria-current=${id === this.current?.botId ? "page" : nothing}
       title=${title} @click=${() => this.open({ kind: "bots", botId: id })}
     >
-      <span class="title"><bdi>${title}</bdi></span>
+      <bdi class="title">${title}</bdi>
       <span class="indicators">${this.activity(bot)}</span>
     </button>`;
   }
@@ -590,7 +592,7 @@ export class CaffoldBotNavigator extends CaffoldElement {
     >
       ${
         member
-          ? html`<span class="title"><bdi>${title}</bdi></span>
+          ? html`<bdi class="title">${title}</bdi>
             <span class="indicators reorder-slot">${handle}</span>`
           : html`<div class="group-start">
             ${inlineIcon("PanelsTopLeft", "", "group-icon")}

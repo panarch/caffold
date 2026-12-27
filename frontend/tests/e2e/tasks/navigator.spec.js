@@ -5,6 +5,7 @@ import {
   workspaceTargets,
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { clippedName } from "../support/clipped-name.js";
 import { setPageDisplayLocale } from "../support/display-locale.js";
 import { TASK_PERMISSION_FIXTURE } from "../support/task-api-fixture.js";
 import {
@@ -2018,7 +2019,7 @@ test("keeps Task titles inside the Arabic section's start edge", { tag: ["@deskt
   await page.goto("/tasks");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   const section = foldGroup(page, "section-alpha");
-  const title = section.locator(".task-row-title").getByText(alphaIdle.title, { exact: true });
+  const title = section.locator(".task-row-title").filter({ hasText: alphaIdle.title });
   await expect(title).toBeVisible();
 
   const header = await section.locator(".task-repository-header").boundingBox();
@@ -2033,6 +2034,24 @@ test("keeps Task titles inside the Arabic section's start edge", { tag: ["@deskt
   if (testInfo.project.name === "phone") {
     const icon = await section.locator(".task-repository-icon").boundingBox();
     expect(titleEnd).toBeCloseTo(icon.x + icon.width, 0);
+  }
+});
+
+test("keeps a long Task title's beginning in the list and header, whichever way it reads", { tag: "@server-steady" }, async ({ page }) => {
+  const { alphaIdle } = await installFoldFixture(page);
+  for (const [locale, title] of [
+    ["ar", "릴리스 준비와 화면 검토 ".repeat(12).trim()],
+    ["en", "مراجعة الإصدار القادم ".repeat(12).trim()],
+  ]) {
+    alphaIdle.title = title;
+    await page.goto(`/tasks/${alphaIdle.taskId}`);
+    await setPageDisplayLocale(page, locale);
+    const row = page.locator(`.task-row[data-task-id="${alphaIdle.taskId}"] .task-row-title`);
+    const heading = page.locator(".task-detail-heading > h2 > bdi");
+    for (const name of [row, heading]) {
+      await expect(name).toHaveText(title);
+      expect(await clippedName(name), locale).toEqual({ cut: true, startsInView: true });
+    }
   }
 });
 

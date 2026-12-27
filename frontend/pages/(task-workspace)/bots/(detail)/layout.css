@@ -4,6 +4,7 @@
   display: grid;
   min-height: 0;
   height: 100%;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
 }
@@ -133,11 +134,8 @@ caffold-loading-text {
 .absence-header h2 {
   min-width: 0;
   margin: 0;
-  overflow: hidden;
   font-size: var(--workspace-header-title-size);
   line-height: var(--interface-line-height);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .absence {

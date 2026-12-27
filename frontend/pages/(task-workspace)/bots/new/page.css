@@ -266,14 +266,6 @@ section.chooser > span {
   outline: none;
 }
 
-.path {
-  display: block;
-  overflow: hidden;
-  text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .input {
   min-width: 0;
   padding: 0;

@@ -17,7 +17,7 @@ after(() => registry.restore());
 test("draws only the actions the server offers, all held while one runs", () => {
   const { view } = recoveryView(recoveryTask());
   const idle = drawn(view);
-  assert.match(idle, /<h2 id="task-recovery-task-title">Recovery Task<\/h2>/);
+  assert.match(idle, /<h2 id="task-recovery-task-title"><bdi[^>]*>Recovery Task<\/bdi><\/h2>/);
   assert.match(idle, /<h3>Thread unavailable<\/h3>/);
   assert.match(
     idle,

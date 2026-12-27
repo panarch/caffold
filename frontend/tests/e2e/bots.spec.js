@@ -9,6 +9,7 @@ import {
 } from "./support/action-hints.js";
 import { AGENT_MODELS_ROUTE, fulfillAgentModels } from "./support/agent-catalog-fixture.js";
 import { waitForDialogMotion } from "./support/dialog-frame.js";
+import { clippedName } from "./support/clipped-name.js";
 import { setPageDisplayLocale } from "./support/display-locale.js";
 import { formDialog, formDialogWindow } from "./support/form-dialog.js";
 import { installBrowserDefaults, mockTaskStoreStatus } from "./support/browser-defaults.js";
@@ -1725,6 +1726,25 @@ test("a removed bot is shown as a missing Task is, below a header that leaves Ba
     const back = await page.locator(".task-workspace-back").boundingBox();
     expect(back.y + back.height).toBeLessThanOrEqual(header.y + header.height);
     expect(title.x).toBeGreaterThanOrEqual(back.x + back.width);
+  }
+});
+
+test("a long Bot name keeps its beginning in the list and header, whichever way it reads", { tag: "@server-steady" }, async ({ page }) => {
+  for (const [locale, title] of [
+    ["ar", "릴리스 준비와 화면 검토 ".repeat(12).trim()],
+    ["en", "مراجعة الإصدار القادم ".repeat(12).trim()],
+  ]) {
+    await page.route(/\/api\/workspaces(?:\?|$)/, (route) =>
+      route.fulfill({ json: grouped([{ ...activeListTask({ ...task, title }), botId }]) }),
+    );
+    await page.goto(`/bots/${botId}`);
+    await setPageDisplayLocale(page, locale);
+    const row = page.locator("caffold-bot-navigator .row").filter({ hasText: title }).locator(".title");
+    const heading = page.locator("caffold-bot-header header > h2 > bdi");
+    for (const name of [row, heading]) {
+      await expect(name).toHaveText(title);
+      expect(await clippedName(name), locale).toEqual({ cut: true, startsInView: true });
+    }
   }
 });
 
