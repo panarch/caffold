@@ -16,7 +16,10 @@ header {
     var(--task-header-leading-space, 0rem)
   );
   padding-inline-end: var(--task-workspace-edge-padding);
-  border-bottom: 1px solid var(--border);
+  position: relative;
+  z-index: 2;
+  border-bottom: 1px solid var(--layer-line);
+  background: var(--workspace-header);
   box-shadow: var(--structural-shadow-block-end);
 }
 

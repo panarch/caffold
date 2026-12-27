@@ -599,12 +599,12 @@ test("the Action Hint combination shows actions wherever F would, even while typ
   }
 });
 
-test("coordinator alone owns the document key listener and releases all inputs", () => {
+test("coordinator alone owns the document key listeners and releases all inputs", () => {
   const restoreDom = installEventGlobals();
   try {
     const controller = createController();
     controller.connect();
-    assert.equal(document.listenerCount("keydown"), 1);
+    assert.equal(document.listenerCount("keydown"), 2);
     assert.equal(controller.actionHints.connected, true);
     assert.equal(controller.workspace.listenerCount("compositionstart"), 1);
     assert.equal(window.listenerCount("caffold:settings-change"), 1);

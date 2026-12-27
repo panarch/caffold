@@ -32,10 +32,6 @@ export async function expectDomainBackChrome(header, label, { square = true } = 
     const visualCenter = (start, end) => start + (end - start) / 2;
 
     return {
-      visualBorder:
-        visualStyle.borderStyle !== "none" &&
-        Number.parseFloat(visualStyle.borderWidth) > 0 &&
-        visualStyle.borderTopColor !== "rgba(0, 0, 0, 0)",
       visualBackground: visualStyle.backgroundColor !== "rgba(0, 0, 0, 0)",
       visualSquare:
         Math.abs(
@@ -76,7 +72,6 @@ export async function expectDomainBackChrome(header, label, { square = true } = 
   }, label);
 
   expect(geometry).toEqual({
-    visualBorder: square,
     visualBackground: square,
     visualSquare: true,
     visualInsideHitArea: true,

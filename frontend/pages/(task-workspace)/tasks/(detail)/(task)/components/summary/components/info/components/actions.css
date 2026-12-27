@@ -131,7 +131,7 @@
   color: var(--danger);
 }
 
-/* A follow-up action, a small bordered button under what it answers. */
+/* A follow-up action, a small button under what it answers. */
 .task-detail-follow-up {
   position: relative;
   /* Nearer than the shared button's gap, so the icon reads with its label. */
@@ -151,19 +151,24 @@
 .task-detail-follow-up::before {
   position: absolute;
   inset: var(--interface-compact-hit-outset) 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--layer-line);
   border-radius: 5px;
-  background: var(--surface);
+  background: var(--layer-tint);
   content: "";
 }
 
+.task-detail-follow-up:focus-visible {
+  outline: none;
+}
+
 .task-detail-follow-up:focus-visible::before {
-  border-color: var(--border-strong);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
 }
 
 @media (hover: hover) {
   .task-detail-follow-up:not(:disabled):hover::before {
-    border-color: var(--border-strong);
+    background: var(--layer-tint-hover);
   }
 }
 
@@ -171,11 +176,6 @@
   color: var(--disabled-text);
   cursor: not-allowed;
   opacity: 0.58;
-}
-
-.task-detail-follow-up:disabled::before {
-  border-color: var(--border);
-  background: var(--surface-muted);
 }
 
 .task-detail-action-icon {

@@ -473,9 +473,9 @@ function commandSurface(name, commands, selectors) {
 }
 
 async function resolvedThemeColors(page) {
-  return page.evaluate(() => {
+  return page.locator("caffold-tasks-page").evaluate((owner) => {
     const probe = document.createElement("span");
-    document.body.append(probe);
+    owner.shadowRoot.append(probe);
     const color = (token) => {
       probe.style.color = `var(${token})`;
       return getComputedStyle(probe).color;

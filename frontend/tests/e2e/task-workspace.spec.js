@@ -120,10 +120,10 @@ test("navigates Settings as responsive master-detail pages with browser history"
   ]);
   expect(rootGeometry).toEqual({
     besideThePanes: true,
-    position: testInfo.project.name === "phone" ? "static" : "absolute",
-    contentEndsAboveNavigation: testInfo.project.name === "phone",
-    navigationEndsWithWorkspace: testInfo.project.name === "phone",
-    listEndsAtNavigation: testInfo.project.name === "phone",
+    position: "absolute",
+    contentEndsAboveNavigation: false,
+    navigationEndsWithWorkspace: false,
+    listEndsAtNavigation: false,
     detailFillsWorkspace: true,
     settingsHeadersAlign: true,
   });
@@ -156,12 +156,13 @@ test("navigates Settings as responsive master-detail pages with browser history"
   await expect(workspace.locator("caffold-settings-appearance-page")).toBeVisible();
   if (testInfo.project.name === "phone") {
     await expect(listPane).toBeHidden();
-    // The phone tabs stay where the list had them, below the page.
+    // The phone tabs stay where the list had them, over the page.
     await expect(navigation).toBeVisible();
     const pageNavigationBox = await navigationHost.boundingBox();
     expect(pageNavigationBox).toEqual(listNavigationBox);
     const detailBox = await detailPane.boundingBox();
-    expect(detailBox.y + detailBox.height).toBeCloseTo(pageNavigationBox.y, 1);
+    expect(detailBox.y + detailBox.height)
+      .toBeGreaterThan(pageNavigationBox.y + pageNavigationBox.height);
     const backToSettings = workspace.getByRole("button", {
       name: "Back to settings",
     });
@@ -343,7 +344,7 @@ test("shares navigation pane resizing across Tasks and Settings", { tag: "@all-v
   );
   await page.mouse.down();
   await page.mouse.move(
-    tasksSeparatorBox.x + tasksSeparatorBox.width / 2 + 64,
+    344,
     tasksSeparatorBox.y + tasksSeparatorBox.height / 2,
     { steps: 4 },
   );
@@ -382,7 +383,7 @@ test("shares navigation pane resizing across Tasks and Settings", { tag: "@all-v
   );
   await page.mouse.down();
   await page.mouse.move(
-    settingsSeparatorBox.x + settingsSeparatorBox.width / 2 + 32,
+    376,
     settingsSeparatorBox.y + settingsSeparatorBox.height / 2,
     { steps: 4 },
   );
@@ -442,7 +443,9 @@ test("shares navigation pane resizing across Tasks and Settings", { tag: "@all-v
     expect(geometry.hasHorizontalOverflow).toBe(false);
     expect(geometry.navigationWidth).toBe(sharedWidth);
     expect(geometry.detailWidth).toBeGreaterThanOrEqual(520);
-    expect(Math.abs(geometry.separatorCenterOffset)).toBeLessThanOrEqual(0.5);
+    // Just past the list's edge, clear of the touch target that ends its header.
+    expect(geometry.separatorCenterOffset).toBeGreaterThan(0);
+    expect(geometry.separatorCenterOffset).toBeLessThan(1.5);
   }
   await captureReviewScreenshot(
     page,
@@ -559,7 +562,7 @@ test("remembers the shared navigation pane width across reloads", { tag: "@deskt
   );
   await page.mouse.down();
   await page.mouse.move(
-    separatorBox.x + separatorBox.width / 2 + 64,
+    444,
     separatorBox.y + separatorBox.height / 2,
     { steps: 4 },
   );
@@ -1062,59 +1065,6 @@ test("keeps bottom navigation responsive in Conversation and hides it throughout
   }
 });
 
-test("draws a light divider only between two unselected mobile workspace tabs", { tag: "@phone" }, async ({
-  page,
-}, testInfo) => {
-  await installEventSourceMock(page);
-  await installTaskRoutes(page, workspaceTask());
-  await page.goto("/");
-
-  const navigation = page.locator("caffold-task-workspace-navigation");
-  const tabs = navigation.getByRole("button");
-  const current = navigation.locator("button[aria-current]");
-  await expect(tabs).toHaveText(["Bots", "Tasks", "Notes", "Settings"]);
-
-  const hidden = { opacity: 0, width: 1, heightRem: 0.875 };
-  const visible = { opacity: 0.72, width: 1, heightRem: 0.875 };
-
-  await expect(current).toHaveText(["Tasks"]);
-  expect(await dividers()).toEqual([null, hidden, hidden, visible]);
-  await captureReviewScreenshot(page, testInfo, "workspace-tabs-tasks");
-
-  await navigation.getByRole("button", { name: "Bots" }).click();
-  await expect(current).toHaveText(["Bots"]);
-  expect(await dividers()).toEqual([null, hidden, visible, visible]);
-  await captureReviewScreenshot(page, testInfo, "workspace-tabs-bots");
-
-  await navigation.getByRole("button", { name: "Notes" }).click();
-  await expect(current).toHaveText(["Notes"]);
-  expect(await dividers()).toEqual([null, visible, hidden, hidden]);
-
-  await navigation.getByRole("button", { name: "Settings" }).click();
-  await expect(current).toHaveText(["Settings"]);
-  expect(await dividers()).toEqual([null, visible, visible, hidden]);
-  await captureReviewScreenshot(page, testInfo, "workspace-tabs-settings");
-
-  function dividers() {
-    return tabs.evaluateAll((buttons) => {
-      const rootFontSize = Number.parseFloat(
-        getComputedStyle(document.documentElement).fontSize,
-      );
-      return buttons.map((button) => {
-        const divider = getComputedStyle(button, "::before");
-        if (divider.content === "none") {
-          return null;
-        }
-        return {
-          opacity: Number(divider.opacity),
-          width: Number.parseFloat(divider.width),
-          heightRem: Number.parseFloat(divider.height) / rootFontSize,
-        };
-      });
-    });
-  }
-});
-
 test("Tab follows workspace order and Enter keeps focus", { tag: ["@server-steady", "@webkit"] }, async ({
   page,
   browserName,
@@ -1209,7 +1159,7 @@ test("floats the same workspace tabs at the bottom left while resizing the pane"
   await captureReviewScreenshot(page, testInfo, "workspace-floating-settings");
 });
 
-test("keeps the full-width mobile tabs and floats them beyond the available-width boundary", { tag: "@phone" }, async ({ page }, testInfo) => {
+test("floats the tabs across a phone's width and only as wide as their names beyond the available-width boundary", { tag: "@phone" }, async ({ page }, testInfo) => {
   await page.goto("/notes");
   const footer = page.locator("caffold-task-workspace-navigation");
   await page.evaluate(() => document.fonts.ready);
@@ -1222,19 +1172,17 @@ test("keeps the full-width mobile tabs and floats them beyond the available-widt
     expect(geometry.labelsUnderIcons).toBe(true);
     expect(geometry.iconSizesRem).toEqual([1.25, 1.25, 1.25, 1.25]);
     expect(Math.max(...geometry.buttonWidths) - Math.min(...geometry.buttonWidths)).toBeLessThan(0.02);
+    expect(geometry.position).toBe("absolute");
+    expect(geometry.roundedSelection).toBe(true);
+    expect(geometry.contentBottom).toBeCloseTo(geometry.paneBottom, 1);
+    expect(geometry.paneBottom - geometry.footerBottom).toBeCloseTo(geometry.inset, 1);
     if (width <= 640) {
-      expect(geometry.position).toBe("static");
-      expect(geometry.footerWidth).toBe(width);
-      expect(geometry.groupWidth).toBe(width);
-      expect(geometry.contentBottom).toBeCloseTo(geometry.footerTop, 1);
-      expect(geometry.roundedSelection).toBe(false);
+      expect(geometry.footerWidth).toBeCloseTo(width - 2 * geometry.inset, 1);
     } else {
       naturalWidth ??= geometry.footerWidth;
-      expect(geometry.position).toBe("absolute");
       expect(geometry.footerWidth).toBeCloseTo(Math.min(naturalWidth, width - 2 * geometry.inset), 1);
-      expect(geometry.contentBottom).toBeCloseTo(geometry.paneBottom, 1);
     }
-    if (width === 430) await captureReviewScreenshot(page, testInfo, "workspace-tabs-phone-filled");
+    if (width === 430) await captureReviewScreenshot(page, testInfo, "workspace-floating-phone");
     if (width === 736) await captureReviewScreenshot(page, testInfo, "workspace-floating-compact");
   }
 });
@@ -1286,7 +1234,7 @@ test("the floating workspace tabs leave with the navigation pane, while the phon
   await expect(navigation).toBeVisible();
 });
 
-test("the last Task stays above the floating tabs and can be opened", { tag: ["@desktop", "@foldable"] }, async ({ page }) => {
+test("the last Task stays above the floating tabs and can be opened", { tag: "@all-viewports" }, async ({ page }) => {
   await installEventSourceMock(page);
   const tasks = Array.from({ length: 40 }, (_, index) => ({
     ...workspaceTask(), id: `floating_task_${index}`, taskId: `floating_task_${index}`,
@@ -1319,6 +1267,19 @@ test("the last Settings entry stays above the floating tabs at short heights", {
   const section = await last.getAttribute("data-settings-section");
   await last.click();
   await expect(page).toHaveURL(`/settings/${section}`);
+});
+
+test("a phone's Settings page ends above the tabs that float over it", { tag: "@phone" }, async ({ page }) => {
+  await page.goto("/settings/keyboard");
+  const scroll = page.locator("caffold-settings-keyboard-page .settings-keyboard-scroll");
+  const last = scroll.locator("> :last-child");
+  await expect(last).toBeVisible();
+  await scroll.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  const lastBox = await last.boundingBox();
+  const panel = await page.locator("caffold-task-workspace-navigation").boundingBox();
+  expect(lastBox.y + lastBox.height).toBeLessThan(panel.y);
+  expect(await scroll.evaluate((element) => Number.parseFloat(getComputedStyle(element).scrollPaddingBottom)))
+    .toBeGreaterThan(panel.height);
 });
 
 test("choosing the Tasks tab again brings the Task list back to the top", { tag: ["@desktop", "@phone"] }, async ({

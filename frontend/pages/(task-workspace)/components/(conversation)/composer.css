@@ -20,7 +20,7 @@
 
 .task-follow-up-form .task-composer-panel {
   --task-composer-panel-shadow:
-    var(--structural-shadow-block-start), var(--structural-shadow-panel);
+    var(--structural-shadow-block-start), var(--raised-shadow);
   width: min(100%, var(--task-follow-up-composer-max-width));
   margin: 0 auto;
   padding-inline: var(--task-follow-up-composer-panel-padding-inline);
@@ -28,13 +28,14 @@
 }
 
 .task-composer-panel {
-  --task-composer-panel-shadow: var(--structural-shadow-panel);
+  --task-composer-panel-shadow: var(--raised-shadow);
+  --surface: var(--raised-surface);
   anchor-name: --task-composer-panel;
   display: grid;
   grid-template-rows: auto auto;
   position: relative;
   overflow: visible;
-  border: 1px solid var(--border);
+  border: 1px solid var(--raised-border);
   border-radius: 14px;
   background: var(--surface);
   box-shadow: var(--task-composer-panel-shadow);
@@ -263,7 +264,8 @@ caffold-command-menu {
 .task-voice-cancel-button:focus-visible {
   background: var(--control-active-bg);
   color: var(--text);
-  outline: none;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 @media (hover: hover) {
@@ -272,7 +274,6 @@ caffold-command-menu {
   .task-voice-cancel-button:hover {
     background: var(--control-active-bg);
     color: var(--text);
-    outline: none;
   }
 }
 
@@ -344,6 +345,8 @@ caffold-command-menu {
 
 .task-primary-action-button:focus-visible::before {
   background: var(--primary-control-hover-bg);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 @media (hover: hover) {
@@ -359,7 +362,7 @@ caffold-command-menu {
 }
 
 .task-primary-action-button:disabled::before {
-  border: 1px solid var(--border);
+  border: 1px solid var(--layer-line);
   background: var(--surface-muted);
 }
 

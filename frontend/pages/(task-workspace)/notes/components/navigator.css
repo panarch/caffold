@@ -15,7 +15,7 @@
   gap: var(--interface-space-3);
   align-items: center;
   height: var(--task-workspace-header-size);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--layer-line);
   padding: 0 var(--interface-space-6);
   padding-inline-start: calc(
     var(--interface-space-6) +
@@ -108,11 +108,8 @@ caffold-server-mark {
   caffold-server-mark {
     display: block;
     align-self: end;
-    height: calc(
-      var(--task-workspace-header-size) -
-      1px -
-      var(--interface-space-3)
-    );
+    height: calc(var(--task-workspace-header-size) - var(--interface-space-3));
+    margin-block-end: -1px;
   }
 }
 
@@ -154,4 +151,37 @@ caffold-file-tree {
 
 .notes-navigator-retry[hidden] {
   display: none;
+}
+
+/* The header lies on the same surface as its rows, so it draws a shadow only
+   once rows pass under it. On a phone the shadow stays, for the meerkat to
+   stand on, and it stays without scroll timelines. */
+.notes-navigator-header {
+  position: relative;
+  z-index: 1;
+}
+
+@media (min-width: 521px) {
+  @supports (animation-timeline: scroll()) {
+    :host {
+      timeline-scope: --navigator-rows;
+    }
+
+    caffold-file-tree {
+      --file-tree-scroll-timeline: --navigator-rows;
+    }
+
+    .notes-navigator-header {
+      box-shadow: none;
+      animation: navigator-header-lift linear both;
+      animation-timeline: --navigator-rows;
+      animation-range: 0 0.75rem;
+    }
+  }
+}
+
+@keyframes navigator-header-lift {
+  to {
+    box-shadow: var(--workspace-panel-header-shadow);
+  }
 }

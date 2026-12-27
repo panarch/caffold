@@ -50,7 +50,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--surface);
+  background: var(--workspace-base);
 }
 
 .task-workspace-surface,
@@ -78,19 +78,37 @@
 }
 
 .task-workspace-master-detail {
-  --task-workspace-master-pane-border-width: var(
-    --task-workspace-divider-width
-  );
-
   position: relative;
   display: grid;
   grid-template-columns:
     var(--task-workspace-master-width, 380px)
     minmax(520px, 1fr);
   overflow: hidden;
+
+  /* What a list or a page leaves at its end to scroll clear of the tabs. */
+  --task-workspace-navigation-clearance: calc(
+    var(--task-workspace-navigation-height) +
+    var(--task-workspace-navigation-inset) +
+    env(safe-area-inset-bottom) +
+    var(--interface-space-4)
+  );
+}
+
+/* What the panes share: controls are tints of the layer they are set in. */
+.task-workspace-master-pane,
+.task-workspace-detail-pane,
+.task-workspace-route-controls,
+.task-workspace-master-detail > caffold-task-workspace-navigation {
+  --surface-muted: var(--layer-tint);
+  --row-hover-bg: var(--layer-row-hover);
+  --control-hover-bg: var(--layer-tint-hover);
+  --control-active-bg: var(--layer-selection);
+  --selection-bg: var(--layer-selection);
 }
 
 .task-workspace-master-pane {
+  --surface: var(--workspace-panel);
+  --structural-shadow-block-end: var(--workspace-header-shadow);
   --task-navigator-top-header-size: var(--task-workspace-header-size);
   --task-navigator-scroll-padding-top: var(--interface-space-3);
 
@@ -100,9 +118,19 @@
   display: grid;
   grid-template-rows: minmax(0, 1fr);
   overflow: visible;
-  border-inline-end: var(--task-workspace-master-pane-border-width) solid
-    var(--border);
   background: var(--surface);
+  box-shadow: var(--workspace-panel-shadow);
+}
+
+/* The list's edge, for forced colors and more contrast. */
+.task-workspace-master-pane::after {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  inset-inline-end: 0;
+  border-inline-end: 1px solid var(--layer-line);
+  content: "";
+  pointer-events: none;
 }
 
 .task-workspace-master-pane > caffold-task-navigator,
@@ -122,22 +150,24 @@
   overflow: hidden;
 }
 
-.task-workspace-master-pane::after {
+/* It floats over the end of the navigation pane, and on a phone over whichever
+   pane is shown. */
+.task-workspace-master-detail > caffold-task-workspace-navigation {
+  --surface: var(--raised-surface);
   position: absolute;
-  inset-block: 0;
-  inset-inline-end: -1.125rem;
-  width: 1.125rem;
-  background: var(--structural-shadow-inline-end);
-  content: "";
-  pointer-events: none;
-}
-
-:host(:dir(rtl)) .task-workspace-master-pane::after {
-  scale: -1 1;
+  z-index: 4;
+  grid-column: 1 / 2;
+  inset-inline: var(--task-workspace-navigation-inset);
+  bottom: calc(
+    var(--task-workspace-navigation-inset) +
+    env(safe-area-inset-bottom)
+  );
 }
 
 .task-workspace-master-detail > caffold-pane-resizer {
   inset-inline-start: var(--task-workspace-master-width, 380px);
+  /* Clear of the touch target that ends the list's header. */
+  margin-inline-start: -0.125rem;
 }
 
 :host(.is-resizing-navigation-pane) {
@@ -178,7 +208,21 @@
 }
 
 .task-workspace-detail-pane {
+  --surface: var(--workspace-base);
+  --surface-subtle: var(--workspace-base-subtle);
+  --structural-shadow-block-end: var(--workspace-header-shadow);
+
+  /* Its header stays under the list and the shadow the list casts. */
+  isolation: isolate;
   overflow: hidden;
+}
+
+:host([data-side-pane-toggle="navigation"]) .task-workspace-route-controls {
+  --surface: var(--workspace-panel);
+}
+
+:host([data-side-pane-toggle="detail"]) .task-workspace-route-controls {
+  --surface: var(--workspace-base);
 }
 
 :host([data-workspace-route-control-visible]) {
@@ -215,16 +259,6 @@
   font: inherit;
 }
 
-.task-workspace-route-control:focus-visible::before {
-  background: var(--surface);
-}
-
-@media (hover: hover) {
-  .task-workspace-route-control:hover::before {
-    background: var(--surface);
-  }
-}
-
 .task-workspace-route-control:disabled {
   color: var(--disabled-text);
   cursor: default;
@@ -232,12 +266,12 @@
 }
 
 .task-workspace-route-control:disabled::before {
-  border-color: var(--border);
+  border-color: var(--layer-line);
 }
 
 @media (hover: hover) {
   .task-workspace-route-control:disabled:hover::before {
-    border-color: var(--border);
+    border-color: var(--layer-line);
   }
 }
 
@@ -250,33 +284,14 @@
 }
 
 @container task-workspace (min-width: 641px) {
-  .task-workspace-master-pane {
-    --task-workspace-navigation-clearance: calc(
-      var(--task-workspace-navigation-height) +
-      var(--task-workspace-navigation-inset) +
-      env(safe-area-inset-bottom) +
-      var(--interface-space-4)
-    );
+  .task-workspace-detail-pane {
+    --task-workspace-navigation-clearance: 0rem;
   }
 
-  /* It floats in the navigation pane's column. That column also holds the
-     pane's divider, which the panel keeps clear of. */
   .task-workspace-master-detail > caffold-task-workspace-navigation {
-    position: absolute;
-    z-index: 4;
-    grid-column: 1 / 2;
-    inset-inline-start: var(--task-workspace-navigation-inset);
-    bottom: calc(
-      var(--task-workspace-navigation-inset) +
-      env(safe-area-inset-bottom)
-    );
+    inset-inline-end: auto;
     width: max-content;
-    max-width: calc(
-      100% -
-      2 *
-      var(--task-workspace-navigation-inset) -
-      var(--task-workspace-master-pane-border-width)
-    );
+    max-width: calc(100% - 2 * var(--task-workspace-navigation-inset));
   }
 
   /* It stands in the navigation pane's corner, so it leaves with the pane. */
@@ -300,16 +315,18 @@
 
   :host([data-workspace-mode="notes"][data-notes-view="split"])
     .task-workspace-master-detail {
-    --task-workspace-master-pane-border-width: 0px;
-
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--task-workspace-divider-width);
     background: var(--border);
   }
 
+  /* Two notes side by side are peers, so neither lies on the other. */
   :host([data-workspace-mode="notes"][data-notes-view="split"])
     .task-workspace-master-pane {
+    --surface: var(--workspace-base);
+    --surface-subtle: var(--workspace-base-subtle);
     display: grid;
+    box-shadow: none;
   }
 
   :host([data-workspace-mode="notes"][data-notes-view="split"])
@@ -351,19 +368,6 @@
 }
 
 @container task-workspace (max-width: 640px) {
-  .task-workspace-master-detail {
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-
-  .task-workspace-master-pane,
-  .task-workspace-detail-pane {
-    grid-row: 1;
-  }
-
-  .task-workspace-master-detail > caffold-task-workspace-navigation {
-    grid-row: 2;
-  }
-
   /* A Task screen keeps the bottom edge for its own controls. */
   :host([data-workspace-mode="bots"][data-workspace-detail-open])
     .task-workspace-master-detail
@@ -403,8 +407,6 @@
 
 @media (max-width: 899px) {
   .task-workspace-master-detail {
-    --task-workspace-master-pane-border-width: 0px;
-
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -412,8 +414,8 @@
     display: none;
   }
 
-  .task-workspace-master-pane::after {
-    display: none;
+  .task-workspace-master-pane {
+    box-shadow: none;
   }
 
   :host(:not([data-workspace-detail-open])) .task-workspace-detail-pane,

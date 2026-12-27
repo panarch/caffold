@@ -52,7 +52,7 @@ test("excludes covered Settings items and preserves navigation Hint activation",
 
   const initial = await workspaceOcclusionTargets(page.locator("caffold-settings-navigator"));
   expect(initial.clear.length).toBeGreaterThan(0);
-  expect(initial.covered.length > 0).toBe(testInfo.project.name !== "phone");
+  expect(initial.covered.length).toBeGreaterThan(0);
   const dialog = await enterActionHints(page);
   for (const label of initial.covered) await expect(dialog.getByLabel(new RegExp(` — ${label}$`))).toHaveCount(0);
   for (const label of initial.clear) await expect(dialog.getByLabel(new RegExp(` — ${label}$`))).toBeVisible();
@@ -171,14 +171,14 @@ test("a phone draws a Settings page's Back as its icon alone and its square on f
   const square = () =>
     back.evaluate((button) => {
       const surface = getComputedStyle(button, "::before");
-      return [surface.borderTopColor, surface.backgroundColor];
+      return [surface.outlineStyle, surface.backgroundColor];
     });
-  expect(await square()).toEqual(["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"]);
+  expect(await square()).toEqual(["none", "rgba(0, 0, 0, 0)"]);
 
   await back.focus();
   await page.keyboard.press("Shift");
   const focused = await square();
-  expect(focused[0]).not.toBe("rgba(0, 0, 0, 0)");
+  expect(focused[0]).toBe("solid");
   expect(focused[1]).not.toBe("rgba(0, 0, 0, 0)");
 });
 
@@ -201,13 +201,11 @@ test("stands a phone's Settings on the edge line, with this host's meerkat over 
   await expect(mark).toBeVisible();
   const headerBox = await box(header);
   const markBox = await box(mark);
-  const border = await header.evaluate((element) =>
-    Number.parseFloat(getComputedStyle(element).borderBottomWidth));
   const line = markBox.left;
   const titleLine = await textLeft(header.locator(".settings-navigator-title"));
-  // The meerkat stands on the header's bottom border, and the group names and
+  // The meerkat stands on the header's bottom edge, and the group names and
   // page icons start on its line.
-  expect(markBox.bottom).toBeCloseTo(headerBox.bottom - border, 1);
+  expect(markBox.bottom).toBeCloseTo(headerBox.bottom, 1);
   for (const label of await navigator.locator(".settings-navigator-group-label").all()) {
     expect(await textLeft(label)).toBeCloseTo(line, 1);
   }

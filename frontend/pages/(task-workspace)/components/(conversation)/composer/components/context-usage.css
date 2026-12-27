@@ -33,7 +33,8 @@
 .task-context-usage-button:focus-visible {
   background: var(--control-active-bg);
   color: var(--text);
-  outline: none;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 @media (hover: hover) {
@@ -77,8 +78,9 @@
   padding: 0.75rem;
   overflow: auto;
   overscroll-behavior: contain;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  border: 1px solid var(--raised-border);
+  border-radius: 10px;
+  --surface: var(--menu-surface);
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 14px 34px rgb(var(--shadow-rgb) / 18%);

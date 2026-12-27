@@ -3,8 +3,9 @@
   width: max-content;
   max-width: min(28rem, calc(100vw - 1.5rem));
   padding: 0.25rem;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  border: 1px solid var(--raised-border);
+  border-radius: 10px;
+  --surface: var(--menu-surface);
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 12px 30px rgb(var(--shadow-rgb) / 16%);
@@ -23,7 +24,7 @@ button {
   padding-inline: var(--interface-space-5)
     calc(var(--interface-space-5) + var(--keyboard-choice-slot-size));
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: transparent;
   color: var(--text);
   font: inherit;

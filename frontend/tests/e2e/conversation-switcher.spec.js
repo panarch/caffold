@@ -1499,7 +1499,7 @@ async function dialogHeaderGeometry(dialog, selectors) {
     // The square the button draws, or its icon where it draws none.
     const surface = getComputedStyle(closeButton, "::before");
     const closeDrawnBox =
-      surface.borderTopColor === "rgba(0, 0, 0, 0)"
+      surface.backgroundColor === "rgba(0, 0, 0, 0)"
         ? closeButton.querySelector("svg").getBoundingClientRect()
         : {
             left: closeBox.left + parseFloat(surface.left),

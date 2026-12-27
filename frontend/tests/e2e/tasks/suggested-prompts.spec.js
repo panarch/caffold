@@ -51,9 +51,9 @@ test("offers each suggested request as a button of its own under the answer", { 
     const reference = document.createElement("span");
     reference.style.cssText = [
       "position: absolute",
-      "border: 1px solid var(--border)",
+      "border: 1px solid var(--layer-line)",
       "border-radius: 5px",
-      "background: var(--surface)",
+      "background: var(--layer-tint)",
       "color: var(--control-fg)",
       "font-size: var(--interface-meta-font-size)",
       "min-height: var(--interface-compact-visual-size)",

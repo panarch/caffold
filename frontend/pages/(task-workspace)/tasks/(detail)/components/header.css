@@ -27,7 +27,8 @@
     var(--task-detail-header-padding-inline) +
     var(--task-header-leading-space, 0rem)
   );
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--layer-line);
+  background: var(--workspace-header);
   box-shadow: var(--structural-shadow-block-end);
   /* Its own layer: painted over the body's top edge, the header would join
      whichever layer the screen under it raises, and Chrome on Android flashes

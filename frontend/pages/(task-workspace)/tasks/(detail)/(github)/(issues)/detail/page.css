@@ -157,13 +157,13 @@ h2 {
 
   .github-issue-start-button::before {
     inset: var(--interface-compact-hit-outset);
-    border: 1px solid var(--border);
+    border: 1px solid var(--layer-line);
     border-radius: 4px;
-    background: var(--surface);
+    background: var(--layer-tint);
   }
 
   .github-issue-start-button:focus-visible {
-    background: transparent;
+    outline: none;
   }
 
   @media (hover: hover) {
@@ -173,14 +173,13 @@ h2 {
   }
 
   .github-issue-start-button:focus-visible::before {
-    border-color: var(--control-emphasis-border);
-    background: var(--control-subtle-hover-bg);
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -1px;
   }
 
   @media (hover: hover) {
     .github-issue-start-button:hover::before {
-      border-color: var(--control-emphasis-border);
-      background: var(--control-subtle-hover-bg);
+      background: var(--layer-tint-hover);
     }
   }
 

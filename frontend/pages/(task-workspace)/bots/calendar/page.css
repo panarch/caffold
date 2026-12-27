@@ -29,7 +29,10 @@ header {
     var(--bot-calendar-header-inset) +
     var(--task-header-trailing-space, 0rem)
   );
-  border-bottom: 1px solid var(--border);
+  position: relative;
+  z-index: 2;
+  border-bottom: 1px solid var(--layer-line);
+  background: var(--workspace-header);
   box-shadow: var(--structural-shadow-block-end);
 }
 

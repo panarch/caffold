@@ -24,13 +24,13 @@
 
 :scope:focus-visible {
   background: var(--control-active-bg);
-  outline: none;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 @media (hover: hover) {
   :scope:hover {
     background: var(--control-active-bg);
-    outline: none;
   }
 }
 

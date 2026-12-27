@@ -10,8 +10,11 @@
     var(--interface-compact-hit-outset)
   );
   padding-inline-end: var(--task-workspace-edge-padding);
+  position: relative;
+  z-index: 1;
   background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--layer-line);
+  box-shadow: var(--workspace-header-shadow);
   font-size: var(--interface-meta-font-size);
   color: var(--muted);
 }

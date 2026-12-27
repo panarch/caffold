@@ -136,16 +136,15 @@ for (const managed of [true, false]) {
     await expect(dialog.locator(".task-model-button")).toContainText("5.6 Sol");
 
     const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
-    const restingBorder = await start.evaluate(element => getComputedStyle(element).borderTopColor);
-    await start.focus();
-    const focusedBorder = await start.evaluate(element => getComputedStyle(element).borderTopColor);
-    expect(focusedBorder).not.toBe(restingBorder);
     await expect(start).toHaveCSS("outline-style", "none");
+    await start.focus();
+    await expect(start).toHaveCSS("outline-style", "solid");
+    const restingBorder = await start.evaluate(element => getComputedStyle(element).borderTopColor);
     await cancel.focus();
-    await expect(cancel).toHaveCSS("border-top-color", focusedBorder);
+    await expect(cancel).toHaveCSS("outline-style", "solid");
     if (!info.project.use.hasTouch) {
       await start.hover();
-      await expect(start).toHaveCSS("border-top-color", focusedBorder);
+      await expect(start).not.toHaveCSS("border-top-color", restingBorder);
       await page.mouse.move(0, 0);
     }
     expect(await formDialogWindow(dialog).evaluate(element => getComputedStyle(element).boxShadow)).not.toBe("none");

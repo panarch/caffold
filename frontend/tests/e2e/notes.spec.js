@@ -924,7 +924,7 @@ test("stands a phone's Notes on the edge line, with this host's meerkat over the
   const noteHeader = await box(note.locator(".notes-workspace-detail-header"));
 
   // The tree's header is as tall, its meerkat stands where Back does on the
-  // header's bottom border, and the title starts where the Note's did. The
+  // header's bottom edge, and the title starts where the Note's did. The
   // tree's top-level icons start on the line.
   await back.click();
   const header = notesNavigator(page).locator(".notes-navigator-header");
@@ -932,11 +932,9 @@ test("stands a phone's Notes on the edge line, with this host's meerkat over the
   await expect(mark).toBeVisible();
   const headerBox = await box(header);
   const markBox = await box(mark);
-  const border = await header.evaluate((element) =>
-    Number.parseFloat(getComputedStyle(element).borderBottomWidth));
   expect(headerBox.height).toBeCloseTo(noteHeader.height, 1);
   expect(markBox.left).toBeCloseTo(line, 1);
-  expect(markBox.bottom).toBeCloseTo(headerBox.bottom - border, 1);
+  expect(markBox.bottom).toBeCloseTo(headerBox.bottom, 1);
   expect(await textLeft(header.locator(".notes-navigator-title"))).toBeCloseTo(titleLine, 1);
   for (const name of ["Projects", "Inbox"]) {
     expect((await box(treeEntry(page, name).locator("svg").first())).left).toBeCloseTo(line, 1);
@@ -965,7 +963,12 @@ test("a phone shows the tree, then one Note, and Back returns to the tree", { ta
   const noteNavigationBox = await navigation.boundingBox();
   expect(noteNavigationBox).toEqual(treeNavigationBox);
   const detailBox = await detailPane.boundingBox();
-  expect(detailBox.y + detailBox.height).toBeCloseTo(noteNavigationBox.y, 1);
+  expect(detailBox.y + detailBox.height)
+    .toBeGreaterThan(noteNavigationBox.y + noteNavigationBox.height);
+  // The Note scrolls clear of the tabs that float over it.
+  expect(await primaryDocument(page).locator("caffold-markdown-preview")
+    .evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingBottom)))
+    .toBeGreaterThan(detailBox.y + detailBox.height - noteNavigationBox.y);
 
   // Back draws its icon alone, as Note details does.
   const squares = await Promise.all(
@@ -2223,7 +2226,7 @@ test("Notes action paint gaps and hit targets match the compact toolbar across I
   }
 });
 
-test("floating navigation shadows scale with the interface and theme and disappear in narrow layouts", { tag: ["@desktop", "@foldable"] }, async ({ page }, testInfo) => {
+test("floating navigation shadows scale with the interface and theme, and are the same on a phone", { tag: ["@desktop", "@foldable"] }, async ({ page }, testInfo) => {
   await stubNotes(page);
   await page.setViewportSize({ width: 736, height: 440 });
   await page.goto("/notes");
@@ -2232,29 +2235,28 @@ test("floating navigation shadows scale with the interface and theme and disappe
   await expect(navigation).toBeVisible();
   const settingsModule = await importPageModule(page, "/assets/settings.js");
 
-  for (const [scale, theme] of [[90, "light"], [100, "light"], [120, "dark"]]) {
+  const shadow = () => navigation.evaluate((element) => {
+    const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const value = getComputedStyle(element).boxShadow;
+    return {
+      lengths: [...value.matchAll(/(-?[\d.]+)px/g)].map((match) => Math.round(Number(match[1]) / root * 16)),
+      colors: value.match(/rgba?\([^)]*\)/g),
+    };
+  });
+  const drawn = {};
+  for (const [scale, theme] of [[90, "light"], [120, "light"], [120, "dark"]]) {
     await settingsModule.evaluate((settings, { scale, theme }) => {
       settings.setAppearanceRangeSetting("interfaceScalePercent", scale);
       settings.setThemeMode(theme);
     }, { scale, theme });
-    const { root, shadows } = await navigation.evaluate((element) => {
-      const shadow = getComputedStyle(element).boxShadow;
-      return {
-        root: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
-        shadows: [...shadow.matchAll(/rgba?\([^)]*\)\s+0px\s+([\d.]+)px\s+([\d.]+)px/g)].map((match) => ({ color: match[0].split(")")[0] + ")", y: Number(match[1]), blur: Number(match[2]) })),
-      };
-    });
-    expect(shadows).toHaveLength(2);
-    expect(shadows[0].y).toBeCloseTo(root * 0.125, 2);
-    expect(shadows[0].blur).toBeCloseTo(root * 0.375, 2);
-    expect(shadows[1].y).toBeCloseTo(root * 0.375, 2);
-    expect(shadows[1].blur).toBeCloseTo(root * 1.25, 2);
-    expect(shadows[0].color).toContain(theme === "dark" ? "0.24" : "0.12");
-    expect(shadows[1].color).toContain(theme === "dark" ? "0.36" : "0.14");
-    if ([100, 120].includes(scale)) await captureReviewScreenshot(page, testInfo, `floating-shadow-${theme}`);
+    drawn[`${theme} ${scale}`] = await shadow();
+    if (scale === 120) await captureReviewScreenshot(page, testInfo, `floating-shadow-${theme}`);
   }
+  expect(Math.max(...drawn["light 90"].lengths)).toBeGreaterThan(0);
+  expect(drawn["light 120"]).toEqual(drawn["light 90"]);
+  expect(drawn["dark 120"].colors).not.toEqual(drawn["light 120"].colors);
 
   await page.setViewportSize({ width: 390, height: 440 });
   await expect(navigation).toBeVisible();
-  await expect(navigation).toHaveCSS("box-shadow", "none");
+  expect(await shadow()).toEqual(drawn["dark 120"]);
 });

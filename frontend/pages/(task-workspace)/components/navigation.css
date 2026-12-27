@@ -1,36 +1,39 @@
 :host {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  width: 100%;
   min-width: 0;
-  min-height: max(
-    3rem,
-    calc(var(--interface-compact-hit-size) + var(--interface-space-4))
-  );
-  border-top: 1px solid var(--border);
+  height: var(--task-workspace-navigation-height);
+  padding: var(--interface-space-2);
+  border: 1px solid var(--raised-border);
+  border-radius: 14px;
+  box-shadow: var(--raised-shadow);
   background: var(--surface);
-  padding-bottom: env(safe-area-inset-bottom);
   overflow: hidden;
 }
 
+/* The tabs stand apart by the panel's own padding. A phone gives a long name
+   the room it needs from its neighbors. */
 .task-workspace-navigation {
   position: relative;
   display: grid;
   grid-template-columns: repeat(4, minmax(max-content, 1fr));
+  gap: var(--interface-space-2);
   width: 100%;
 }
 
+/* A tab is a little wider than it is tall even under a short name. */
 button {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   place-content: center;
   justify-items: center;
-  padding: var(--interface-space-3) var(--interface-space-2);
   gap: var(--interface-space-1);
-  min-width: 0;
+  min-inline-size: 3.5rem;
   min-height: var(--interface-compact-hit-size);
+  padding: var(--interface-space-2) 0;
   border: 0;
+  border-radius: 10px;
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -48,14 +51,26 @@ button {
 button:focus-visible {
   background: var(--row-hover-bg);
   color: var(--text);
-  outline: none;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 @media (hover: hover) {
   button:hover {
     background: var(--row-hover-bg);
     color: var(--text);
-    outline: none;
+  }
+}
+
+/* Chrome flashes a tapped button in a nearly square box, so a tab draws its
+   own press. iOS follows the tab's corners and has no :active to draw with. */
+@supports not (-webkit-touch-callout: none) {
+  button {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:active {
+    background: var(--row-hover-bg);
   }
 }
 
@@ -64,26 +79,9 @@ button[aria-current] {
   color: var(--text);
 }
 
-button + button::before {
-  position: absolute;
-  top: 50%;
-  width: 1px;
-  height: 0.875rem;
-  background: var(--border);
-  content: "";
-  opacity: 0.72;
-  pointer-events: none;
-  transform: translateY(-50%);
-}
-
-button + button::before {
-  inset-inline-start: 0;
-  transform: translate(calc(-0.5px * var(--interface-direction-sign, 1)), -50%);
-}
-
-button[aria-current] + button::before,
-button + button[aria-current]::before {
-  opacity: 0;
+button[aria-current]:not(:focus-visible) {
+  outline: 1px solid transparent;
+  outline-offset: -2px;
 }
 
 [data-workspace-navigation-icon] {
@@ -115,29 +113,7 @@ button[data-update-available] [data-workspace-navigation-icon]::after {
 }
 
 @container task-workspace (min-width: 641px) {
-  :host {
-    height: var(--task-workspace-navigation-height);
-    min-height: var(--task-workspace-navigation-height);
-    padding: var(--interface-space-2);
-    border: 1px solid var(--border);
-    border-radius: var(--interface-space-6);
-    box-shadow: var(--floating-shadow-panel);
-  }
-
-  /* The tabs stand apart by the panel's own padding. A tab is a little wider
-     than it is tall even under a short name. */
   .task-workspace-navigation {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--interface-space-2);
-  }
-
-  button {
-    min-inline-size: 3.5rem;
-    padding: var(--interface-space-2) 0;
-    border-radius: var(--interface-space-4);
-  }
-
-  button + button::before {
-    content: none;
   }
 }

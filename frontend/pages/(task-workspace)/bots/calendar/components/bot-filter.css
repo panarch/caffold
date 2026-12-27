@@ -9,13 +9,14 @@
 
 .trigger:has(~ .panel:popover-open) {
   border-color: var(--border-strong);
-  background: var(--surface-muted);
+  background: var(--layer-tint-hover);
 }
 
 /* A phone draws the header's controls without a frame. */
 @media (max-width: 520px) {
   .trigger:not(:has(~ .panel:popover-open)) {
     border-color: transparent;
+    background: transparent;
   }
 }
 
@@ -29,8 +30,9 @@
   margin: var(--interface-space-2) 0 0;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  border: 1px solid var(--raised-border);
+  border-radius: 10px;
+  --surface: var(--menu-surface);
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 12px 30px rgb(var(--shadow-rgb) / 16%);
@@ -43,7 +45,7 @@
 
 .panel button {
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: transparent;
   color: var(--text);
   font-size: var(--task-list-font-size);
