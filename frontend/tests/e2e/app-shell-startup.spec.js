@@ -148,6 +148,12 @@ test("keeps the full progress bar and file count visible until the app shell is 
 test("shows a recovery message if the browser cannot load the app module", {
   tag: "@server-changes"
 }, async ({ page }) => {
+  await page.addInitScript(() => {
+    window.workerMessages = [];
+    Object.defineProperty(navigator.serviceWorker, "controller", {
+      value: { postMessage: message => window.workerMessages.push(message.type) },
+    });
+  });
   await page.route("**/assets/app.js", (route) => route.abort());
   await page.goto("/");
 
@@ -155,6 +161,7 @@ test("shows a recovery message if the browser cannot load the app module", {
   await expect(startup).toHaveAttribute("data-phase", "failed");
   await expect(startup.getByRole("alert")).toContainText("Reload to try again");
   await expect(startup.locator("progress")).toBeHidden();
+  expect(await page.evaluate(() => window.workerMessages)).not.toContain("caffold:startup-ready");
 });
 
 test("keeps the reload instruction when the startup locale module fails", {

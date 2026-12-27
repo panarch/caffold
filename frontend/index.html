@@ -319,6 +319,18 @@
           entry.removeEventListener("error", showFailure);
           loader.inert = true;
           loader.dataset.phase = "ready";
+          // Let the document finish loading its resources before the worker
+          // releases a pending notification click for this window.
+          if (document.readyState === "complete") announceStartup();
+          else window.addEventListener("load", announceStartup, { once: true });
+        }
+
+        function announceStartup() {
+          try {
+            navigator.serviceWorker?.controller?.postMessage({ type: "caffold:startup-ready" });
+          } catch {
+            // The controller may have changed during startup.
+          }
         }
 
         async function showFailure() {

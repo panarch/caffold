@@ -507,13 +507,21 @@ does not restart that clock. The report distinguishes missing replies, observed
 worker state changes and controller takeover.
 
 For a notification click in that sample, the worker reports the current API,
-elapsed times, candidate count and focus attempts. It sends the outcome over
-the same port when the click settles, without extending either event. A page
-or worker can disappear before the outcome arrives. The tab records whether
-it received the outcome. These entries omit routes, client IDs, notification
-content and error messages.
+elapsed times, candidate count and focus attempts. It reports the end of the
+click's wait over the same port. A page or worker can disappear before this
+reply arrives. The tab records whether it received the reply.
 
-Copy diagnostics also requests the existing Codex proxy's on-demand MCP
+**Copy diagnostics** reads at most one notification record from the origin's
+Cache Storage. A click qualifies when `openWindow()` fails, returns null or
+remains pending at the handoff sample or at
+[destination startup](web-push-notifications.md#notification-privacy-and-navigation).
+The worker keeps the most recent qualifying click, which can predate the
+current handoff. Times are relative to that click. The report distinguishes
+what ended the wait from any API result the worker observed. Storage is
+best-effort. Both reports omit routes, client IDs, notification content and
+error messages.
+
+**Copy diagnostics** also requests the Codex proxy's on-demand MCP
 snapshot and appends its runtime generation, app-server version, and per-thread
 server runtime/authentication states. Opening About does not make that request,
 and an unavailable MCP snapshot is recorded without preventing the build and

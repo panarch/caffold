@@ -1038,6 +1038,10 @@ worker.addEventListener("message", (event) => {
     event.source?.postMessage(updateReadyMessage());
     return;
   }
+  if (event.data?.type === "caffold:startup-ready") {
+    observeNotificationStartup(event.source);
+    return;
+  }
   if (event.data?.type === GET_STARTUP_MODULE_COUNT_MESSAGE) {
     // Voice Input and Voice Chat load their worklets on demand.
     event.ports[0]?.postMessage(
@@ -1109,6 +1113,13 @@ worker.addEventListener("fetch", (event) => {
     url.pathname === "/tasks" ||
     url.pathname.startsWith("/tasks/")
   ) {
+    if (
+      request.mode === "navigate" &&
+      request.destination === "document" &&
+      event.resultingClientId
+    ) {
+      observeNotificationNavigation(request.url, event.resultingClientId);
+    }
     event.respondWith(activeShellFirst(request, "/"));
     return;
   }
@@ -1226,8 +1237,9 @@ function reportPendingWork(port: MessagePort) {
     const label = `${name} (${Math.round(now - started)} ms)`;
     if (!notification) return label;
 
-    // Only sampled clicks send an outcome. Observing their existing promises
-    // adds no waitUntil work to either event.
+    // The port reports when the click stops waiting, even if the browser
+    // has yet to return a WindowClient.
+    notification.opening?.sample();
     const index = ++remaining;
     const finished = () => {
       const end = performance.now();
@@ -1614,18 +1626,220 @@ async function openNotificationRoute(
   }
 
   trace.begin("openWindow");
-  try {
-    const opened = await worker.clients.openWindow(safeRoute);
-    trace.finish(opened ? "ok" : "null");
-  } catch (error) {
-    // Notification navigation is best-effort.
-    trace.failed(error);
+  const report = new NotificationWindowReport(trace.click, targets.length);
+  const outcome = await new Promise<string>((release) => {
+    const wait = new NotificationWindowWait(safeRoute, report, release);
+    trace.opening = wait;
+    void openWindowOnce(safeRoute).then((result) =>
+      wait.receive({ type: "settled", result }),
+    );
+  });
+  trace.finish(outcome);
+  await report.save();
+}
+
+type WindowWaitState =
+  | { phase: "opening"; url: string }
+  | { phase: "navigating"; url: string; clientId: string }
+  | { phase: "released" };
+
+type WindowObservation =
+  | { type: "navigation"; clientId: string }
+  | { type: "startup"; url: string; clientId: string }
+  | { type: "settled"; result: string };
+
+// opening → navigating on one unambiguous navigation
+// navigating → released on startup of that same top-level document
+// opening or navigating → released on API settlement
+// A late API result only refines the report. No edge opens a second window.
+class NotificationWindowWait {
+  private state: WindowWaitState;
+
+  constructor(
+    route: string,
+    private readonly report: NotificationWindowReport,
+    private readonly release: (outcome: string) => void,
+  ) {
+    this.state = {
+      phase: "opening",
+      url: new URL(route, worker.location.origin).href,
+    };
+  }
+
+  matches(url: string) {
+    return this.state.phase !== "released" && this.state.url === url;
+  }
+
+  receive(event: WindowObservation) {
+    const state = this.state;
+    const at = this.report.elapsed();
+    switch (event.type) {
+      case "navigation":
+        if (state.phase !== "opening") return;
+        this.state = {
+          phase: "navigating",
+          url: state.url,
+          clientId: event.clientId,
+        };
+        this.report.navigation = at;
+        void this.report.save();
+        return;
+      case "startup":
+        if (
+          state.phase !== "navigating" ||
+          state.clientId !== event.clientId ||
+          state.url !== event.url
+        ) {
+          return;
+        }
+        this.state = { phase: "released" };
+        this.report.startup = at;
+        this.release("outcome unobserved, document started");
+        return;
+      case "settled":
+        this.report.api = { result: event.result, at };
+        if (state.phase === "released") {
+          void this.report.save();
+          return;
+        }
+        this.state = { phase: "released" };
+        this.release(event.result);
+    }
+  }
+
+  sample() {
+    if (this.state.phase === "released" || this.report.sampled !== undefined) {
+      return;
+    }
+    this.report.sampled = this.report.elapsed();
+    void this.report.save();
   }
 }
 
-// Keep API outcomes only for the life of this click. No routes, client IDs,
-// notification content or exception messages go into the tab's report.
+async function openWindowOnce(route: string) {
+  try {
+    return (await worker.clients.openWindow(route)) ? "ok" : "null";
+  } catch (error) {
+    return notificationFailure(error);
+  }
+}
+
+function observeNotificationNavigation(url: string, clientId: string) {
+  const matches = Array.from(
+    pendingUpdateWork,
+    (work) => work.notification?.opening,
+  ).filter((wait) => wait?.matches(url));
+  if (matches.length === 1) {
+    matches[0]?.receive({ type: "navigation", clientId });
+  }
+}
+
+function observeNotificationStartup(source: ExtendableMessageEvent["source"]) {
+  if (
+    !source ||
+    !("type" in source) ||
+    source.type !== "window" ||
+    source.frameType !== "top-level"
+  ) {
+    return;
+  }
+  for (const { notification } of pendingUpdateWork) {
+    notification?.opening?.receive({
+      type: "startup",
+      url: source.url,
+      clientId: source.id,
+    });
+  }
+}
+
+// Relative times belong to one click. Neither the URL nor a client ID is
+// part of the persisted record.
+class NotificationWindowReport {
+  private readonly called: number;
+  navigation?: number;
+  startup?: number;
+  sampled?: number;
+  api?: { result: string; at: number };
+
+  constructor(
+    private readonly click: NotificationOpenTrace["click"],
+    private readonly candidates: number,
+  ) {
+    this.called = this.elapsed();
+  }
+
+  elapsed() {
+    return Math.round(performance.now() - this.click.started);
+  }
+
+  save() {
+    const { navigation, startup, sampled, api } = this;
+    if (
+      startup === undefined &&
+      sampled === undefined &&
+      (!api || api.result === "ok")
+    ) {
+      return;
+    }
+
+    const wait =
+      startup !== undefined
+        ? `document startup +${startup}ms`
+        : api
+          ? "API"
+          : "pending";
+    const detail = [
+      this.click.time,
+      `candidates=${this.candidates}`,
+      `openWindow +${this.called}ms`,
+      navigation !== undefined && `navigation +${navigation}ms`,
+      sampled !== undefined && `delayed handoff +${sampled}ms`,
+      `wait: ${wait}`,
+      api ? `API: ${api.result} +${api.at}ms` : "API: unobserved",
+    ]
+      .filter(Boolean)
+      .join(", ");
+    return saveNotificationReport(this.click.sequence, detail);
+  }
+}
+
+// One slot survives a worker replacement, even for a click without a window.
+// Serialize updates so an earlier sample cannot overwrite its final outcome.
+let clickSequence = 0;
+let latestReportedClick = 0;
+let reportWrite = Promise.resolve();
+
+function saveNotificationReport(sequence: number, detail: string) {
+  if (sequence < latestReportedClick) return;
+  latestReportedClick = sequence;
+  reportWrite = reportWrite
+    .then(async () => {
+      if (sequence !== latestReportedClick) return;
+      const cache = await caches.open("caffold-notification-diagnostics");
+      await cache.put("/.caffold/notification-open", new Response(detail));
+    })
+    .catch(() => {
+      // Diagnostic storage can be unavailable.
+    });
+
+  // Give the last observation a chance to survive immediate takeover.
+  // Stalled storage must not hold up the update itself.
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, 250);
+    void reportWrite.then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
 class NotificationOpenTrace {
+  readonly click = {
+    sequence: ++clickSequence,
+    time: new Date().toISOString(),
+    started: performance.now(),
+  };
+  opening?: NotificationWindowWait;
   private readonly steps: string[] = [];
   private stage = "";
   private since = 0;
@@ -1641,21 +1855,7 @@ class NotificationOpenTrace {
   }
 
   failed(error: unknown) {
-    const name = (error as { name?: unknown } | null)?.name;
-    switch (name) {
-      case "NotFoundError":
-      case "NetworkError":
-      case "InvalidAccessError":
-      case "InvalidStateError":
-      case "SecurityError":
-      case "AbortError":
-      case "NotAllowedError":
-      case "TypeError":
-        this.finish(`failed ${name}`);
-        return;
-      default:
-        this.finish("failed");
-    }
+    this.finish(notificationFailure(error));
   }
 
   report(now: number) {
@@ -1666,6 +1866,24 @@ class NotificationOpenTrace {
 
   private describe(result: string, now: number) {
     return `${this.stage} ${result} (${Math.round(now - this.since)} ms)`;
+  }
+}
+
+// Only known exception names may enter diagnostics.
+function notificationFailure(error: unknown) {
+  const name = (error as { name?: unknown } | null)?.name;
+  switch (name) {
+    case "NotFoundError":
+    case "NetworkError":
+    case "InvalidAccessError":
+    case "InvalidStateError":
+    case "SecurityError":
+    case "AbortError":
+    case "NotAllowedError":
+    case "TypeError":
+      return `failed ${name}`;
+    default:
+      return "failed";
   }
 }
 

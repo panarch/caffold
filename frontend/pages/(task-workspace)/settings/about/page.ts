@@ -290,6 +290,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
 
     this.copyingDiagnostics = true;
     this.copyStatus = "collecting";
+    const notification = readNotificationReport();
     let codexMcpDiagnostics: CodexMcpDiagnostics;
     try {
       codexMcpDiagnostics = await getCodexMcpDiagnostics();
@@ -306,7 +307,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
 
     try {
       await navigator.clipboard.writeText(
-        this.diagnosticsText(codexMcpDiagnostics),
+        this.diagnosticsText(codexMcpDiagnostics, await notification),
       );
       this.copyStatus = "copied";
     } catch {
@@ -316,7 +317,10 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
     }
   }
 
-  diagnosticsText(codexMcpDiagnostics: CodexMcpDiagnostics | null = null) {
+  diagnosticsText(
+    codexMcpDiagnostics: CodexMcpDiagnostics | null = null,
+    notification = "",
+  ) {
     const updateStatus = normalizeUpdateStatus(this.updateStatus);
     const diagnostics = updateStatus.diagnostics;
     const none = message(copy.diagnosticNone);
@@ -364,6 +368,7 @@ export class CaffoldSettingsAboutPage extends CaffoldElement {
       ...(diagnostics.handoffReport
         ? [message(copy.updateHistory), diagnostics.handoffReport]
         : []),
+      ...(notification ? [message(copy.notificationReport), notification] : []),
       ...codexMcpDiagnosticLines(codexMcpDiagnostics),
     ].join("\n");
   }
@@ -758,6 +763,27 @@ function normalizeUpdateDiagnostics(
 
 function diagnosticValue(value: unknown) {
   return typeof value === "string" && value ? value : null;
+}
+
+// Read the worker's single exceptional click only on explicit copy.
+async function readNotificationReport() {
+  let timer: number | undefined;
+  try {
+    return await Promise.race([
+      globalThis.caches
+        .match("/.caffold/notification-open", {
+          cacheName: "caffold-notification-diagnostics",
+        })
+        .then((response) => response?.text() ?? ""),
+      new Promise<string>((resolve) => {
+        timer = window.setTimeout(() => resolve(""), 500);
+      }),
+    ]);
+  } catch {
+    return "";
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 function codexMcpDiagnosticLines(diagnostics: CodexMcpDiagnostics | null) {
