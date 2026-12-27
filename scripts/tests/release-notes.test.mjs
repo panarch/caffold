@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
+import { parseEnv } from "node:util";
 
 const root = resolve(import.meta.dirname, "../..");
 const draft = "docs/releases/next.md";
@@ -168,13 +169,15 @@ test("an unpublished tag must point to the selected commit", (t) => {
 });
 
 test("resume builds the original version commit after main advances, with or without the tag", (t) => {
-  const { run, env, git, write, snapshot } = fixture(t);
+  const { run, env, git, read, write, snapshot } = fixture(t);
+  write(".gitignore", "/target\n");
+  snapshot();
   run(bump);
   run(finalize);
   run(commit);
   const release = git("rev-parse", "HEAD");
   git("branch", "-M", "main");
-  write("later", "main continued");
+  write(".github/actions/prepare-website/action.yml", "dispatch action");
   snapshot();
   env.RELEASE_ACTION = "resume";
   env.REQUESTED_SHA = git("rev-parse", "HEAD");
@@ -182,6 +185,8 @@ test("resume builds the original version commit after main advances, with or wit
 
   run(prepare);
   assert.equal(git("rev-parse", "HEAD"), release);
+  assert.equal(read("target/prepare-website/action.yml"), "dispatch action");
+  assert.equal(git("status", "--porcelain"), "");
   git("checkout", "-B", "main", env.REQUESTED_SHA);
   git("tag", "v0.36.0", release);
   run(prepare);
@@ -189,6 +194,58 @@ test("resume builds the original version commit after main advances, with or wit
   git("checkout", "-B", "main", env.REQUESTED_SHA);
   git("tag", "-f", "v0.36.0", env.REQUESTED_SHA);
   run(prepare, /tag does not match/);
+});
+
+test("Website Release assembles the published tag's installer even after a newer version reaches main", (t) => {
+  const { run, env, git, read, write, snapshot } = fixture(t);
+  env.GITHUB_REF = "refs/heads/main";
+  env.GITHUB_OUTPUT = join(env.RUNNER_TEMP, "source");
+  const installer = "distribution/linux/install.sh";
+  write(installer, "echo stable\n");
+  write("distribution/site/_headers", "/*\n  Cache-Control: no-cache\n");
+  snapshot();
+  const stable = git("rev-parse", "HEAD");
+  git("tag", "-a", env.LATEST, "-m", "Published");
+
+  run(bump);
+  write(installer, "echo next\n");
+  snapshot();
+  run(step("website-release.yml", "Resolve the latest stable release tag"));
+  const source = parseEnv(read("../source"));
+  assert.equal(source.version, "0.35.0");
+  assert.equal(source.release_sha, stable);
+
+  env.RELEASE_SHA = source.release_sha;
+  write("distribution/site/public/index.html", "updated manual");
+  run("node distribution/site/release.mjs assemble");
+  assert.equal(read("distribution/site/public/install.sh"), "echo stable\n");
+  assert.equal(read(installer), "echo next\n");
+});
+
+test("Website Release requires main and a resolvable stable release tag", (t) => {
+  const { run, env, read } = fixture(t);
+  const select = step("website-release.yml", "Resolve the latest stable release tag");
+  env.GITHUB_OUTPUT = join(env.RUNNER_TEMP, "source");
+  env.GITHUB_REF = "refs/heads/preview";
+  run(select, /dispatched from main/);
+
+  env.GITHUB_REF = "refs/heads/main";
+  run(select, /Missing tag/);
+  for (const tag of ["", "0.35.0", "v0.36.0-rc.1"]) {
+    env.LATEST = tag;
+    run(select, /Expected a stable release tag/);
+  }
+  assert.throws(() => read("../source"), { code: "ENOENT" });
+});
+
+test("site publication stops before checkout if the selected job outputs are missing", (t) => {
+  const { run, env } = fixture(t);
+  const requireInputs = step("website-release.yml", "Require the selected publication inputs");
+  run(requireInputs, /Missing website artifact ID/);
+  env.WEBSITE_ARTIFACT = "20";
+  run(requireInputs);
+  env.RELEASE_SHA = "";
+  run(requireInputs, /Missing release commit/);
 });
 
 test("a published legacy release needs its tag and assets but no Markdown", (t) => {
@@ -272,7 +329,8 @@ gh() {
         cat "$RUNNER_TEMP/releases.json"
       fi ;;
     "api repos/panarch/caffold/releases/latest") echo "$LATEST" ;;
-    "api repos/panarch/caffold/commits/"*) git rev-parse "refs/tags/\${2##*/}^{commit}" ;;
+    "api repos/panarch/caffold/commits/refs/tags/"*)
+      git rev-parse --verify --quiet "refs/tags/\${2##*/}^{commit}" || { echo "Missing tag" >&2; return 1; } ;;
     "release create")
       printf '%s\\n' "$@" >>"$RUNNER_TEMP/create"
       while (( $# )); do

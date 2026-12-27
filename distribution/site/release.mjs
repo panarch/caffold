@@ -1,4 +1,4 @@
-// Stable releases and resumes use one Website build per dispatch.
+// Use one Website build per dispatch.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, constants, copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -47,7 +47,7 @@ export function websiteBuild(tag, api = github) {
   const [zip] = files.artifacts;
   if (files.total_count !== 1 || !zip?.id || zip.expired || !(Date.parse(zip.expires_at) > Date.now()) ||
       !zip.digest || (run.run_attempt > 1 && Date.parse(zip.created_at) < Date.parse(run.run_started_at))) {
-    throw new Error("Missing or expired website-dist. Build a fresh website main and dispatch Release again.");
+    throw new Error("Missing or expired website-dist. Build a fresh website main and retry the workflow.");
   }
   console.log(`Website ${sha} for ${tag}, run ${run.id}, website-dist ${zip.id}, ${zip.digest}`);
   return { run: run.id, artifact: zip.id };

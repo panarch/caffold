@@ -157,7 +157,7 @@ test("release checks the source before versioning and packaging on macOS", () =>
   const macosCall = workflowJob(source, "macos");
   const releaseJob = workflowJob(source, "publish_release");
   const homebrewJob = workflowJob(source, "publish_homebrew");
-  const siteJob = workflowJob(source, "publish_site");
+  const siteCall = workflowJob(source, "publish_site");
   const common = Object.values(sharedWorkflows).map(readWorkflow).join("\n");
   const macos = readWorkflow("macos-release.yml");
   const checks = readWorkflow("checks.yml");
@@ -243,8 +243,7 @@ test("release checks the source before versioning and packaging on macOS", () =>
     ["Bump the release version locally", stableOrCandidate],
     ["Require an unused release version", stableOrCandidate],
     ["Finalize the reviewed release notes", "startsWith(inputs.action, 'release-')"],
-    ["Pin and verify the website for the requested version", "startsWith(inputs.action, 'release-') || inputs.action == 'resume'"],
-    ["Preserve the selected website for publication", "startsWith(inputs.action, 'release-') || inputs.action == 'resume'"],
+    ["Prepare the website", "startsWith(inputs.action, 'release-') || inputs.action == 'resume'"],
     ["Commit the release version locally", stableOrCandidate],
     ["Push the verified release commit", "startsWith(inputs.action, 'release-')"],
     ["Push the verified release candidate tag", "startsWith(inputs.action, 'rc-')"],
@@ -259,8 +258,7 @@ test("release checks the source before versioning and packaging on macOS", () =>
     'git add -- "${files[@]}"', "git diff --cached --no-renames --name-only",
     "git diff --cached --check", "node --test docs/tests/*.test.mjs",
     'git commit -m "Release v${RELEASE_VERSION}"',
-    "desktop/macos/package-app metadata", "distribution/site/release.mjs prepare",
-    "Download the selected website-dist", "name: website-${{ steps.website.outputs.artifact }}",
+    "desktop/macos/package-app metadata", "uses: ./target/prepare-website",
     "desktop/macos/test-contracts", "desktop/macos/test-runtime",
     "cargo test --locked", "cargo clippy --locked --all-targets -- -D warnings",
     "desktop/macos/release --dry-run", "Upload the verified macOS artifact",
@@ -351,19 +349,61 @@ test("release checks the source before versioning and packaging on macOS", () =>
   assert.match(homebrewJob, /git push origin HEAD:main/);
   assert.doesNotMatch(homebrewJob, /gh release create/);
 
-  assert.match(siteJob, /^    if: startsWith\(inputs\.action, 'release-'\) \|\| inputs\.action == 'resume'$/m);
-  assert.match(siteJob, /^\s+contents: read$/m);
-  assert.match(siteJob, /environment: website-production/);
-  assert.match(siteJob, /RELEASE_SHA: \$\{\{ needs\.macos\.outputs\.release_sha \}\}/);
-  assert.match(siteJob, /name: website-\$\{\{ needs\.macos\.outputs\.website_artifact \}\}/);
-  assert.match(siteJob, /WEBSITE_ARTIFACT: \$\{\{ needs\.macos\.outputs\.website_artifact \}\}/);
-  assert.match(macos, /artifact-ids: \$\{\{ steps\.website\.outputs\.artifact \}\}/);
-  assert.match(macos, /digest-mismatch: error/);
-  assert.doesNotMatch(siteJob, /WEBSITE_READ_TOKEN|release\.mjs prepare/);
-  assert.ok(siteJob.indexOf("distribution/site/release.mjs assemble") > siteJob.indexOf("download-artifact"));
-  assert.ok(siteJob.indexOf("distribution/site/release.mjs publish") > siteJob.indexOf("distribution/site/release.mjs assemble"));
-  assert.doesNotMatch(siteJob, /HOMEBREW_TAP_TOKEN|git push|gh release create|contents: write|npm run build/);
+  assert.ok(siteCall.includes("uses: ./.github/workflows/website-release.yml"));
+  assert.ok(siteCall.includes("release_sha: ${{ needs.macos.outputs.release_sha }}"));
+  assert.ok(siteCall.includes("website_artifact: ${{ needs.macos.outputs.website_artifact }}"));
+  assert.doesNotMatch(siteCall, /secrets:|environment:|steps:/);
+  assert.ok(workflowStep(macos, "Prepare the website").includes("version: ${{ steps.metadata.outputs.version }}"));
   assert.doesNotMatch(source + macos, /refs\/heads\/site/);
+});
+
+test("Website Release selects a build only on direct dispatch and publishes through one protected job", () => {
+  const website = readFileSync(resolve(repoRoot, ".github/workflows/website-release.yml"), "utf8");
+  const triggers = website.split("\npermissions:")[0];
+  assert.deepEqual([...triggers.matchAll(/^  (\w+):/gm)].map(([, event]) => event), ["workflow_call", "workflow_dispatch"]);
+  assert.match(triggers, /from_release:\n        type: boolean\n        default: true/);
+  assert.match(triggers, /workflow_dispatch:\s*$/);
+  const jobs = website.split("\njobs:\n")[1];
+  assert.deepEqual([...jobs.matchAll(/^  (\w+):/gm)].map(([, job]) => job), ["prepare", "publish_site"]);
+  assert.match(website, /^permissions:\n  contents: read$/m);
+  assert.ok(website.includes("group: ${{ inputs.from_release && github.run_id || format('release-{0}', github.ref) }}"));
+  assert.match(website, /cancel-in-progress: false/);
+  assert.doesNotMatch(website, /contents: write|HOMEBREW|git push|gh release|cargo |bump-release-version|npm run build/);
+
+  const standalone = workflowJob(website, "prepare");
+  assert.ok(standalone.includes("if: ${{ !inputs.from_release }}"));
+  assert.doesNotMatch(standalone, /CLOUDFLARE|environment:/);
+  assert.ok(standalone.includes("release_sha: ${{ steps.source.outputs.release_sha }}"));
+  assert.ok(standalone.includes("website_artifact: ${{ steps.website.outputs.artifact }}"));
+  assert.ok(standalone.includes("uses: ./.github/actions/prepare-website"));
+  assert.ok(standalone.includes("version: ${{ steps.source.outputs.version }}"));
+  assert.ok(standalone.includes("token: ${{ secrets.WEBSITE_READ_TOKEN }}"));
+
+  const prepare = readFileSync(resolve(repoRoot, ".github/actions/prepare-website/action.yml"), "utf8");
+  assert.ok(prepare.includes("RELEASE_VERSION: ${{ inputs.version }}"));
+  assert.ok(prepare.includes("run: node distribution/site/release.mjs prepare"));
+  assert.ok(prepare.includes("run-id: ${{ steps.website.outputs.run }}"));
+  assert.ok(prepare.includes("artifact-ids: ${{ steps.website.outputs.artifact }}"));
+  assert.ok(prepare.includes("digest-mismatch: error"));
+  assert.ok(prepare.includes("name: website-${{ steps.website.outputs.artifact }}"));
+  assert.ok(prepare.includes("path: ${{ runner.temp }}/website/dist"));
+  assert.ok(prepare.includes("if-no-files-found: error"));
+
+  const siteJob = workflowJob(website, "publish_site");
+  assert.match(siteJob, /^    needs: prepare$/m);
+  assert.ok(siteJob.includes("if: ${{ !cancelled() && (inputs.from_release || needs.prepare.result == 'success') }}"));
+  assert.match(siteJob, /environment: website-production/);
+  assert.ok(siteJob.includes("RELEASE_SHA: ${{ inputs.release_sha || needs.prepare.outputs.release_sha }}"));
+  assert.ok(siteJob.includes("WEBSITE_ARTIFACT: ${{ inputs.website_artifact || needs.prepare.outputs.website_artifact }}"));
+  assert.ok(siteJob.includes("ref: ${{ env.RELEASE_SHA }}"));
+  assert.ok(siteJob.includes("name: website-${{ env.WEBSITE_ARTIFACT }}"));
+  assert.match(siteJob, /digest-mismatch: error/);
+  assert.doesNotMatch(siteJob, /WEBSITE_READ_TOKEN|release\.mjs prepare/);
+  const publication = [
+    "Require the selected publication inputs", "actions/checkout", "actions/download-artifact",
+    "distribution/site/release.mjs assemble", "distribution/site/release.mjs publish",
+  ].map((step) => siteJob.indexOf(step));
+  assert.ok(publication.every((index, i) => index >= 0 && (i === 0 || index > publication[i - 1])));
 });
 
 test("a release candidate is a pre-release whose notes start from the candidate before it", () => {

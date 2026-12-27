@@ -20,7 +20,8 @@ function website({ sha = "a", readyFor = tag, run = {}, zip = {} } = {}) {
     [`contents/caffold.lock.json?ref=${sha}`, { content: Buffer.from(JSON.stringify(lock)).toString("base64") }],
     [`actions/workflows/website.yml/runs?branch=main&head_sha=${sha}&per_page=1`,
       { workflow_runs: [{ ...latest, ...run }, latest] }],
-    [`actions/runs/${run.id ?? latest.id}/artifacts?name=website-dist`, { total_count: 1, artifacts: [artifact] }],
+    [`actions/runs/${run.id ?? latest.id}/artifacts?name=website-dist`,
+      zip === null ? { total_count: 0, artifacts: [] } : { total_count: 1, artifacts: [artifact] }],
   ]);
   return path => {
     const response = responses.get(path);
@@ -33,19 +34,25 @@ test("only the exact readyFor and latest successful main run qualify", () => {
   for (const readyFor of [null, "1.2.3", tag + " ", "v2.0.0"]) {
     assert.throws(() => websiteBuild(tag, website({ readyFor })), /readyFor/);
   }
-  for (const run of [{ conclusion: "failure" }, { head_sha: "older" }, { event: "pull_request" }]) {
+  for (const run of [{ conclusion: "failure" }, { status: "in_progress" }, { head_sha: "older" }, { event: "pull_request" }]) {
     assert.throws(() => websiteBuild(tag, website({ run })), /Website CI/);
   }
 });
 
 test("each dispatch pins its artifact and a later one can accept a new build for the same tag", () => {
   const first = websiteBuild(tag, website());
-  for (const zip of [{ expired: true }, { expires_at: "2000-01-01" }, { id: null }, { digest: null }]) {
+  for (const zip of [null, { expired: true }, { expires_at: "2000-01-01" }, { id: null }, { digest: null }]) {
     assert.throws(() => websiteBuild(tag, website({ zip })), /website-dist/);
   }
   const next = websiteBuild(tag, website({ sha: "b", run: { id: 11 }, zip: { id: 21, digest: "sha256:def" } }));
   assert.deepEqual(first, { run: 10, artifact: 20 });
   assert.deepEqual(next, { run: 11, artifact: 21 });
+});
+
+test("a successful rerun cannot reuse an artifact from an earlier attempt", () => {
+  const run = { run_attempt: 2, run_started_at: "2026-01-02" };
+  const zip = { created_at: "2026-01-01" };
+  assert.throws(() => websiteBuild(tag, website({ run, zip })), /website-dist/);
 });
 
 test("assembly preserves dist and adds only the product installer and headers", t => {
