@@ -33,6 +33,7 @@ import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import detailsPopover from "#app/component-styles/details-popover.css.js";
+import clippedName from "#app/pages/(task-workspace)/component-styles/clipped-name.css.js";
 import styles from "./subscribed-tasks.css.js";
 
 // Bot detail keeps the subscription live even while this popover is closed.
@@ -43,6 +44,7 @@ export class CaffoldBotSubscribedTasks extends CaffoldElement {
     scopedStyle(actionIcon, ".icon"),
     scopedStyle(detailsPopover, ".popover"),
     scopedStyle(buttonStyle, ".retry"),
+    scopedStyle(clippedName, ".task-title"),
     styles,
   ];
 
@@ -187,7 +189,7 @@ export class CaffoldBotSubscribedTasks extends CaffoldElement {
       ?disabled=${this.blockedTitle !== null}
       @click=${() => this.selectTask(task.taskId, recovery)}
     >
-      <span class="task-title"><bdi>${task.title}</bdi></span>
+      <bdi class="task-title">${task.title}</bdi>
       <span class="task-indicators">
         ${task.worktree ? inlineIcon("GitBranch", message(copy.linkedWorktree), "task-worktree") : nothing}
         <span class="task-meta">${this.taskMeta(task, recovery)}</span>

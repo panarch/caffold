@@ -10,6 +10,7 @@ import {
 import type { BotDestination, Workspace } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { message, messageParts } from "#app/localization.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import { ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, DrawnRefs, drawn } from "#components/drawn-refs.js";
 import { inlineIcon } from "#components/icons.js";
@@ -21,11 +22,12 @@ import type {
 import "../../components/(conversation)/composer.js";
 import { copy } from "./page.locale.js";
 
+import clippedName from "../../component-styles/clipped-name.css.js";
 import styles from "./page.css.js";
 
 @customElement("caffold-bot-new")
 export class CaffoldBotNew extends CaffoldElement {
-  static override styles = styles;
+  static override styles = [scopedStyle(clippedName, ".path"), styles];
 
   private readonly surfaces = new ScrollSurfaces(this);
   private readonly hints = new ActionHints(this);
@@ -167,7 +169,7 @@ export class CaffoldBotNew extends CaffoldElement {
       const { name } = this.workspace;
       return html`<p class="chooser choice fixed">
         ${inlineIcon("PanelsTopLeft", "", "glyph")}
-        <span class="path" title=${name}><bdi>${name}</bdi></span>
+        <bdi class="path" title=${name}>${name}</bdi>
       </p>`;
     }
 
@@ -215,7 +217,7 @@ export class CaffoldBotNew extends CaffoldElement {
           aria-expanded=${browse ? String(expanded) : nothing}
           aria-describedby="workspace-name"
           ?disabled=${locked || !browse} ?hidden=${editing}
-        ><span id="workspace-name" class="path"><bdi>${name}</bdi></span></button>
+        ><bdi id="workspace-name" class="path">${name}</bdi></button>
         <input
           ${drawn(this.nameInput)}
           class="input" type="text" dir="auto" autocomplete="off"

@@ -805,7 +805,7 @@ test("the title and file controls share narrow and wide headers in both directio
   for (const width of widths[info.project.name]) {
     await page.setViewportSize({ width, height: 810 });
     await expect(header.locator('[popovertarget="info"]')).toBeInViewport({ ratio: 0.95 });
-    const title = header.getByRole("heading");
+    const title = header.getByRole("heading").locator("bdi");
     expect(await title.evaluate(el => el.clientWidth > 0 && el.scrollWidth > el.clientWidth)).toBe(true);
     await expect(pane.locator(".entry-count")).toBeInViewport({ ratio: 0.95 });
     await expect(header.locator("caffold-segmented-control")).toBeInViewport({ ratio: 0.95 });

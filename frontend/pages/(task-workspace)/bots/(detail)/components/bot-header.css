@@ -39,9 +39,6 @@ h2 {
     var(--interface-compact-toolbar-gap)
   );
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   font-size: var(--task-detail-header-title-size);
   line-height: var(--interface-line-height);
 }

@@ -1295,7 +1295,7 @@ test("ends a long Bot name before its button, on the line a Task's stands on", {
   expect(bot.opener).toEqual(task.opener);
   expect(bot.title.x + bot.title.width).toBeLessThanOrEqual(bot.opener.x);
   expect(bot.title.x).toBeCloseTo(task.title.x, 0);
-  expect(await page.locator("caffold-bot-header header > h2[title]").evaluate(
+  expect(await page.locator("caffold-bot-header header > h2[title] > bdi").evaluate(
     (element) => element.scrollWidth > element.clientWidth,
   )).toBe(true);
   await captureReviewScreenshot(page, testInfo, "conversation-switcher-bot-title");

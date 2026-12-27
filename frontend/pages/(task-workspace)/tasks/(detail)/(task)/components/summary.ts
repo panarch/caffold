@@ -7,6 +7,7 @@ import {
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
 import "./summary/components/info.js";
 import { CaffoldElement } from "#app/caffold-element.js";
+import { scopedStyle } from "#app/scoped-style.js";
 import {
   type CaffoldTaskDetailInfo,
   type TaskInfoIntent,
@@ -14,6 +15,7 @@ import {
   taskInfoSnapshot,
 } from "./summary/components/info.js";
 
+import clippedName from "#app/pages/(task-workspace)/component-styles/clipped-name.css.js";
 import styles from "./summary.css.js";
 
 export type { TaskInfoSnapshot };
@@ -29,7 +31,10 @@ export class CaffoldTaskDetailSummary extends CaffoldElement {
   @state()
   private accessor snapshot: TaskInfoSnapshot = taskInfoSnapshot();
 
-  static override styles = styles;
+  static override styles = [
+    scopedStyle(clippedName, ".task-detail-title"),
+    styles,
+  ];
 
   private readonly info = new DrawnRef<CaffoldTaskDetailInfo>(this);
 
@@ -61,7 +66,7 @@ export class CaffoldTaskDetailSummary extends CaffoldElement {
     }
     return html`
       <div class="task-detail-heading">
-        <h2 title=${task.title}>${task.title}</h2>
+        <h2 title=${task.title}><bdi class="task-detail-title">${task.title}</bdi></h2>
       </div>
       <div class="task-detail-right">
         <caffold-task-detail-info

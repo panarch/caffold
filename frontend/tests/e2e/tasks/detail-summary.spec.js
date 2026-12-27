@@ -186,7 +186,7 @@ test("keeps long Task titles clipped in the header and readable in Info", { tag:
   await expect(heading).toHaveText(title);
   await expect
     .poll(() =>
-      heading.evaluate((element) => element.scrollWidth > element.clientWidth),
+      heading.locator("bdi").evaluate((element) => element.scrollWidth > element.clientWidth),
     )
     .toBe(true);
 

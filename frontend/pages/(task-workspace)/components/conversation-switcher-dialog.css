@@ -177,10 +177,7 @@ dialog::backdrop {
 }
 
 .switcher-row-title {
-  overflow: hidden;
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .switcher-row-place {

@@ -52,6 +52,7 @@ import { TASK_NAVIGATOR_INTENT_EVENT } from "../task-navigator-intent-event.js";
 import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import busySpin from "#app/pages/component-styles/busy-spin.css.js";
+import clippedName from "../../component-styles/clipped-name.css.js";
 import styles from "./archived-task-list.css.js";
 
 export const ARCHIVED_TASK_LIST_INITIAL_SETTLED_EVENT =
@@ -91,6 +92,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
       ".task-archived-action-button.is-loading > .task-archived-action-icon",
     ),
     scopedStyle(buttonStyle, ".task-secondary-button"),
+    scopedStyle(clippedName, ".task-row-title"),
     styles,
   ];
 
@@ -519,7 +521,7 @@ export class CaffoldArchivedTaskList extends CaffoldElement {
       data-task-list-key=${repositoryKey}
     >
       <div class="task-archived-copy" title=${task.title}>
-        <span class="task-row-title">${task.title}</span>
+        <bdi class="task-row-title">${task.title}</bdi>
         <span class="task-row-indicators">${
           task.worktree?.linked
             ? html`<span

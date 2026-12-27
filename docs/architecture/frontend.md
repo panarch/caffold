@@ -4015,7 +4015,8 @@ panel Task, File, and Note details open below their buttons, and
 `markdown-image-reserved.css`, the space held for a loading picture.
 `pages/component-styles/` holds `busy-spin.css`.
 `pages/(task-workspace)/component-styles/` holds `unseen-complete.css` for
-the mark on a Task or Bot row and on a folded group. A shared style's rules start at
+the mark on a Task or Bot row and on a folded group, and `clipped-name.css` for
+a Bot, Task or workspace name on one line. A shared style's rules start at
 `:scope`, name no consumer, and may define their own keyframes; its head
 comment says what it draws. `frontend/scoped-style.ts` applies any of them and
 names none. A component imports the stylesheet's module and puts
@@ -4052,6 +4053,13 @@ that stay while idle add the busy state class to the path: the Git and
 Settings refresh arrows, archived Task restore and delete, and the microphone.
 An owner may add its own animation properties; the Task list gives each
 running row's ring its own start delay so neighboring rows do not turn in step.
+
+`clipped-name.css` keeps a name on one line and cuts it at its own end. It
+goes on the name's `<bdi>`, because a box that follows the interface direction
+cuts the beginning of a name that reads the other way. The name still starts
+from the interface's side, which `styles.css` sets as
+`--interface-start-side`. Bot and Task names in the lists, their headers and
+the conversation switcher use it, and so does the workspace name on New Bot.
 
 Busy controls and waiting content use two presentations. A busy control or icon
 slot turns its ring or icon in place through `busy-spin.css`. A place where

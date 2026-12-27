@@ -60,6 +60,7 @@ import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
 import compactIconButton from "#app/component-styles/compact-icon-button.css.js";
 import detailsPopover from "#app/component-styles/details-popover.css.js";
+import clippedName from "#app/pages/(task-workspace)/component-styles/clipped-name.css.js";
 import styles from "./bot-header.css.js";
 
 type WorkspaceAction = "rename" | "remove" | "move";
@@ -72,6 +73,7 @@ export class CaffoldBotHeader extends CaffoldElement {
     scopedStyle(actionIcon, ".icon"),
     scopedStyle(detailsPopover, ".info"),
     scopedStyle(buttonStyle, ".dialog-button"),
+    scopedStyle(clippedName, ".heading"),
     styles,
   ];
 
@@ -209,7 +211,7 @@ export class CaffoldBotHeader extends CaffoldElement {
 
     return html`
       <header>
-        <h2 title=${title}><bdi>${title}</bdi></h2>
+        <h2 title=${title}><bdi class="heading">${title}</bdi></h2>
         <caffold-segmented-control ${drawn(this.views)}></caffold-segmented-control>
         <div class="tools">
           <caffold-bot-automation

@@ -515,6 +515,7 @@ html {
 
 html:dir(rtl) {
   --interface-direction-sign: -1;
+  --interface-start-side: right;
 }
 
 html:lang(ja),

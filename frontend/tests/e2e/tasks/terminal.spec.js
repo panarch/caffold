@@ -889,7 +889,7 @@ test("the terminal button sits beside Task details and matches its size", { tag:
     ".task-detail-info-button",
     ".task-detail-heading",
     ".detail-layout-actions",
-    ".task-detail-heading > h2",
+    ".task-detail-title",
   ]));
   expect(geometry.terminal.width).toBeCloseTo(geometry.info.width, 1);
   expect(geometry.terminal.height).toBeCloseTo(geometry.info.height, 1);

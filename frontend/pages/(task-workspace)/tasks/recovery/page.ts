@@ -36,6 +36,7 @@ import type {
 
 import actionIcon from "#app/component-styles/action-icon.css.js";
 import buttonStyle from "#app/component-styles/button.css.js";
+import clippedName from "../../component-styles/clipped-name.css.js";
 import styles from "./page.css.js";
 
 const REMOVAL_WARNING = localeCopy.codexThreadCouldNotBeFoundCaffoldWillRemove;
@@ -86,6 +87,7 @@ export class CaffoldTaskRecovery extends CaffoldElement {
   static override styles = [
     scopedStyle(buttonStyle, ".task-secondary-button"),
     scopedStyle(actionIcon, ".task-action-icon"),
+    scopedStyle(clippedName, ".task-recovery-title"),
     styles,
   ];
 
@@ -318,9 +320,9 @@ export class CaffoldTaskRecovery extends CaffoldElement {
         aria-labelledby="task-recovery-task-title"
       >
         <header class="task-recovery-header">
-          <h2 id="task-recovery-task-title">${
+          <h2 id="task-recovery-task-title"><bdi class="task-recovery-title">${
             recovery.title ?? translate(localeCopy.unavailableTask)
-          }</h2>
+          }</bdi></h2>
         </header>
         <div
           ${drawn(this.body)}

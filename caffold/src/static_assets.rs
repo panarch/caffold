@@ -4350,6 +4350,12 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.js"
             ))))
         }
+        "pages/(task-workspace)/component-styles/clipped-name.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/component-styles/clipped-name.css.js"
+            ))))
+        }
         "pages/(task-workspace)/component-styles/unseen-complete.css.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -5094,6 +5100,7 @@ mod tests {
             "pages/(task-workspace)/component-styles/file-list-heading.css.js",
             "pages/(task-workspace)/component-styles/file-header.css.js",
             "component-styles/action-icon.css.js",
+            "pages/(task-workspace)/component-styles/clipped-name.css.js",
             "pages/(task-workspace)/component-styles/unseen-complete.css.js",
         ] {
             let asset = get(path).expect("shared style asset");
@@ -6404,6 +6411,7 @@ mod tests {
             "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section.js",
             "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.css",
             "/assets/pages/(task-workspace)/tasks/components/active-task-list/components/section/components/row.js",
+            "/assets/pages/(task-workspace)/component-styles/clipped-name.css",
             "/assets/pages/(task-workspace)/component-styles/unseen-complete.css",
             "/assets/pages/(task-workspace)/unseen-complete.js",
             "/assets/pages/(task-workspace)/tasks/components/archived-task-list.css",
