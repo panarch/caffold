@@ -240,6 +240,15 @@ bdi {
   flex: 1;
 }
 
+/* A name in the other direction still starts at the row's start. Chromium
+   resolves `match-parent` against the name's own direction. */
+.contact:dir(ltr) bdi {
+  text-align: left;
+}
+.contact:dir(rtl) bdi {
+  text-align: right;
+}
+
 .time,
 .summary {
   color: var(--muted);

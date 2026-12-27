@@ -5,7 +5,7 @@ import { requestJson } from "#app/api/request.js";
 import { getWorkspaces, type Workspace } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
-import { message } from "#app/localization.js";
+import { isolateText, message } from "#app/localization.js";
 import { scopedStyle } from "#app/scoped-style.js";
 import { ScrollSurfaces } from "#app/scroll-scope.js";
 import { DrawnRef, drawn } from "#components/drawn-refs.js";
@@ -694,7 +694,7 @@ export class CaffoldVoiceChat extends CaffoldElement {
     frame.direction = rtl ? "rtl" : "ltr";
     frame.fillStyle = style.color;
     frame.font = `600 ${13 * scale}px ${style.fontFamily}`;
-    frame.fillText(pictureTitle(frame, name, 280), 160, 58);
+    frame.fillText(isolateText(pictureTitle(frame, name, 280)), 160, 58);
     frame.font = `${11 * scale}px ${style.fontFamily}`;
     frame.fillStyle = token("--control-fg");
     frame.fillText(
