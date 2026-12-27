@@ -58,6 +58,15 @@ footer {
   text-overflow: ellipsis;
 }
 
+/* A name in the other direction still starts on the interface's side.
+   Chromium resolves `match-parent` against the name's own direction. */
+:host(:dir(ltr)) .name {
+  text-align: left;
+}
+:host(:dir(rtl)) .name {
+  text-align: right;
+}
+
 .info .name {
   max-width: 15rem;
 }

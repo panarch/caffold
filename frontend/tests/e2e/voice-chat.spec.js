@@ -860,6 +860,32 @@ for (const [label, title, expected] of [
   );
 }
 
+for (const [locale, length, title, drawn] of [
+  ["ar", "short", "☕ 일상 대화", /^\u2068☕ 일상 대화\u2069$/u],
+  ["ar", "long", "☕ 일상 대화와 주말 계획 ".repeat(8), /^\u2068☕ 일상 대화와 .+…\u2069$/u],
+  ["en", "short", "☕ محادثة يومية", /^\u2068☕ محادثة يومية\u2069$/u],
+]) {
+  test(
+    `Voice Chat draws a ${length} name in its own reading order in Picture-in-Picture for the ${locale} interface`,
+    { tag: "@server-changes" },
+    async ({ page }) => {
+      const server = await setup(page, { history: false, title });
+      await silentCall(page);
+      await controlPictures(page, true);
+      await page.goto("/bots/voice-chat");
+      await page.locator("caffold-call-list .contact").first().click();
+      await page.locator("caffold-call-dial").getByRole("button", { name: "통화 시작" }).click();
+      await expect.poll(() => page.evaluate(() => window.__voiceSource?.context)).toBe(current);
+      await server.connect();
+      await setPageDisplayLocale(page, locale);
+
+      await page.locator("caffold-voice-chat .call-info .button").click();
+      await expect.poll(() => page.evaluate(() => window.pictures.length)).toBe(1);
+      expect(await page.evaluate(() => window.pictureLines[0].text)).toMatch(drawn);
+    },
+  );
+}
+
 test(
   "Voice Chat separates incoming speech and outgoing mic level in the call bar and Picture-in-Picture",
   { tag: "@server-changes" },
@@ -2237,6 +2263,70 @@ test(
     await expect(bar).toContainText("다른 창");
   },
 );
+
+for (const [locale, length, title] of [
+  ["ar", "short", "☕ 일상 대화"],
+  ["ar", "long", "☕ 일상 대화와 주말 계획 ".repeat(8)],
+  ["en", "short", "☕ محادثة يومية"],
+  ["en", "long", "☕ محادثة يومية وخطط نهاية الأسبوع ".repeat(8)],
+]) {
+  test(
+    `Voice Chat starts a ${length} Bot name in the other direction where the ${locale} interface starts`,
+    { tag: ["@desktop", "@phone"] },
+    async ({ page }) => {
+      const server = await setup(page, { history: false, title });
+      await page.goto("/bots/voice-chat");
+      await setPageDisplayLocale(page, locale);
+      const contact = page.locator("caffold-call-list .contact bdi").first();
+      const placements = { contact: await contact.evaluate(namePlacement) };
+
+      await server.observe();
+      const host = page.locator("caffold-voice-chat");
+      placements.bar = await host.locator(".bar .name").evaluate(namePlacement);
+
+      await host.locator(".bar .info").click();
+      const detail = host.locator(".call-info .name");
+      await expect(detail).toHaveText(title);
+      await waitForDialogMotion(host.locator("caffold-content-dialog dialog").first());
+      placements.detail = await detail.evaluate(namePlacement);
+
+      const expected = {
+        direction: locale === "ar" ? "ltr" : "rtl",
+        offset: 0,
+        clipped: length === "long",
+        beginsInView: true,
+      };
+      expect(placements).toEqual({ contact: expected, bar: expected, detail: expected });
+    },
+  );
+}
+
+// How far the visible part of a name sits from the edge where the interface
+// starts its line, and whether the name's first character is in view.
+function namePlacement(name) {
+  const text = document.createTreeWalker(name, NodeFilter.SHOW_TEXT).nextNode();
+  const range = document.createRange();
+  range.selectNodeContents(name);
+  const drawn = range.getBoundingClientRect();
+  range.setStart(text, 0);
+  range.setEnd(text, 1);
+  const first = range.getBoundingClientRect();
+
+  const box = name.getBoundingClientRect();
+  const line = name.parentElement.getBoundingClientRect();
+  const inset = parseFloat(getComputedStyle(name.parentElement).paddingInlineStart);
+  const offset = document.documentElement.dir === "rtl"
+    ? line.right - inset - Math.min(drawn.right, box.right)
+    : Math.max(drawn.left, box.left) - line.left - inset;
+
+  return {
+    direction: getComputedStyle(name).direction,
+    // Rounding can give -0, which toEqual tells apart from 0.
+    offset: Math.round(offset) + 0,
+    clipped: name.scrollWidth > name.clientWidth,
+    beginsInView: first.left >= box.left - 0.5 && first.right <= box.right + 0.5,
+  };
+}
 
 test(
   "Voice Chat offers contacts and settings in Action Hints",
