@@ -1,0 +1,43 @@
+name: Prepare the website
+description: Pin a verified Website CI build and save its dist directory for publication.
+inputs:
+  version:
+    description: Stable product version without the v prefix
+    required: true
+  token:
+    description: Read access to the website repository and its Actions artifacts
+    required: true
+outputs:
+  artifact:
+    description: Original website-dist artifact ID
+    value: ${{ steps.website.outputs.artifact }}
+runs:
+  using: composite
+  steps:
+    - name: Pin and verify the website for the requested version
+      id: website
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        RELEASE_VERSION: ${{ inputs.version }}
+      shell: bash
+      run: node distribution/site/release.mjs prepare
+
+    - name: Download the selected website-dist
+      uses: actions/download-artifact@v8
+      with:
+        repository: panarch/caffold-website
+        github-token: ${{ inputs.token }}
+        run-id: ${{ steps.website.outputs.run }}
+        artifact-ids: ${{ steps.website.outputs.artifact }}
+        digest-mismatch: error
+        path: ${{ runner.temp }}/website
+
+    - name: Preserve the selected website for publication
+      uses: actions/upload-artifact@v7
+      with:
+        name: website-${{ steps.website.outputs.artifact }}
+        path: ${{ runner.temp }}/website/dist
+        include-hidden-files: true
+        compression-level: 0
+        retention-days: 7
+        if-no-files-found: error

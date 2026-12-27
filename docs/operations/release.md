@@ -181,18 +181,22 @@ to `panarch/homebrew-tap`. These two jobs work through the following steps.
 
 ### Website publication
 
-Each stable run, including `resume`, reads [website main](https://github.com/panarch/caffold-website)
-once. At that SHA, `caffold.lock.json` must declare the target `vX.Y.Z` in
-`readyFor`. The capture commit is independent. Website CI builds and checks
-the site before the product tag or GitHub Release exists.
+To update the site between releases, set `readyFor` to the latest stable GitHub
+Release tag, wait for Website CI and run [Website Release](../../.github/workflows/website-release.yml)
+from `main`. The installer comes from that tag.
 
-Before the version push or publication, macOS selects the latest Website run
-on that SHA. It must have succeeded and produced an unexpired `website-dist`.
+After Homebrew, `release-*` and `resume` call the same workflow with the
+commit and website build already verified by macOS.
+
+Both paths read [website main](https://github.com/panarch/caffold-website) once.
+At that SHA, `caffold.lock.json` must declare the target `vX.Y.Z` in `readyFor`.
+The capture commit is independent. The latest Website CI run on that SHA must
+have succeeded and produced an unexpired `website-dist`.
 Actions downloads that artifact by ID, checks its digest and saves the
 contents of `dist/` for this run. If it expired, commit the reviewed website
-with the same `readyFor` on website main, wait for CI and dispatch Release again.
+with the same `readyFor` on website main, wait for CI and retry.
 
-After GitHub and Homebrew succeed, [the site release script](../../distribution/site/release.mjs)
+[The site release script](../../distribution/site/release.mjs)
 adds only `_headers` and the release commit's `distribution/linux/install.sh`.
 It checks installer bytes and shell syntax, uploads a version of the existing
 `caffold` Worker and switches traffic once if the active deployment is unchanged.
@@ -223,7 +227,7 @@ verified website build for the same version.
 | The version commit is still local to the runner | Fix the failure and repeat the same `release-*` action. The draft is still on `main`. |
 | The version commit reached `main` | Run `resume`. It rebuilds the committed version and uses its finalized notes. An existing unpublished tag must point to the selected commit. |
 | GitHub published the release, even if the runner lost the response | Run `resume`. It checks the tag and published assets, then continues to Homebrew and the site. Later edits to the release text or the next draft do not block recovery. |
-| Website publication failed | Inspect Worker traffic and the deployment message (`caffold/<release SHA>/<website artifact ID>`). Retry the site job while the run’s files remain available. An already live deployment is skipped. Stop for review if another deployment intervened or traffic is split. A separate `resume` selects website main again. No automatic rollback runs. |
+| Website publication failed | Inspect Worker traffic and the deployment message (`caffold/<release SHA>/<website artifact ID>`). Retry the site job while the run’s files remain available. An already live deployment is skipped. Stop for review if another deployment intervened or traffic is split. Run `Website Release` to select website main again for the latest stable release. No automatic rollback runs. |
 
 If GitHub still shows a draft after an interrupted upload, inspect it and
 resolve the incomplete upload before running `resume`. A failed lookup or a

@@ -1,0 +1,127 @@
+name: Website Release
+
+on:
+  workflow_call:
+    inputs:
+      # Direct dispatch has no inputs. A call must never reselect a missing build.
+      from_release:
+        type: boolean
+        default: true
+      release_sha:
+        type: string
+        required: true
+      website_artifact:
+        type: string
+        required: true
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Release already holds the per-ref lock when it calls this workflow.
+concurrency:
+  group: ${{ inputs.from_release && github.run_id || format('release-{0}', github.ref) }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare the website for the latest stable release
+    if: ${{ !inputs.from_release }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    outputs:
+      release_sha: ${{ steps.source.outputs.release_sha }}
+      website_artifact: ${{ steps.website.outputs.artifact }}
+
+    steps:
+      - name: Resolve the latest stable release tag
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "${GITHUB_REF}" != refs/heads/main ]]; then
+            echo "Website publication must be dispatched from main." >&2
+            exit 1
+          fi
+
+          tag="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
+          if [[ ! "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Expected a stable release tag, found ${tag}." >&2
+            exit 1
+          fi
+
+          sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/refs/tags/${tag}" --jq .sha)"
+          if [[ ! "${sha}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Cannot resolve the commit for ${tag}." >&2
+            exit 1
+          fi
+
+          echo "Using ${tag} at ${sha}"
+          echo "version=${tag#v}" >>"${GITHUB_OUTPUT}"
+          echo "release_sha=${sha}" >>"${GITHUB_OUTPUT}"
+
+      - name: Check out the dispatch source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - id: website
+        uses: ./.github/actions/prepare-website
+        with:
+          version: ${{ steps.source.outputs.version }}
+          token: ${{ secrets.WEBSITE_READ_TOKEN }}
+
+  publish_site:
+    name: Publish the website
+    needs: prepare
+    if: ${{ !cancelled() && (inputs.from_release || needs.prepare.result == 'success') }}
+    environment: website-production
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      RELEASE_SHA: ${{ inputs.release_sha || needs.prepare.outputs.release_sha }}
+      WEBSITE_ARTIFACT: ${{ inputs.website_artifact || needs.prepare.outputs.website_artifact }}
+
+    steps:
+      # An empty checkout ref would select the dispatch commit.
+      - name: Require the selected publication inputs
+        run: |
+          : "${RELEASE_SHA:?Missing release commit}"
+          : "${WEBSITE_ARTIFACT:?Missing website artifact ID}"
+
+      - name: Check out the selected release commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+
+      - name: Download the verified website for this run
+        uses: actions/download-artifact@v8
+        with:
+          name: website-${{ env.WEBSITE_ARTIFACT }}
+          path: distribution/site/public
+          digest-mismatch: error
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - name: Add the release installer and headers
+        run: node distribution/site/release.mjs assemble
+
+      - name: Install the locked Worker uploader
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: distribution/site
+
+      - name: Publish the website
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node distribution/site/release.mjs publish
