@@ -3985,10 +3985,9 @@ button there with a `value` closes the dialog with it, as a dialog form's
 submit button does, and the owner reads `returnValue` when `close` arrives; a
 button that starts work leaves closing to its owner. A dialog of fields is
 `divided`: lines part its header, as tall as the content dialog's, and its
-buttons from a body that scrolls between them, and a press outside leaves it
-open, so what was chosen is not lost; without fields a press outside closes it
-as Cancel does. `Escape` asks the owner first through a cancelable `cancel`,
-which an owner at work refuses. `danger` draws the frame red for a dialog that
+buttons from a body that scrolls between them. With or without fields, a press
+outside leaves the dialog open. `Escape` sends a cancelable `cancel` event
+that a busy owner can refuse. `danger` draws the frame red for a dialog that
 deletes or discards, and `busy` marks its owner at work. The frame publishes
 the dialog's modal keyboard context with the owner's Action Hints and scroll
 surfaces; what the body holds is clipped to it, and the body itself, named by

@@ -33,10 +33,8 @@ export interface FormDialogKeyboard {
  * the buttons that end it. A button there with a `value` closes the dialog
  * with that value; one without leaves closing to its owner.
  *
- * A dialog of fields is `divided`: lines part its header and buttons from a
- * body that scrolls between them, it is wider, and a press outside leaves it
- * open, since what was chosen would be lost. Without fields, a press outside
- * closes it as Cancel does.
+ * A press outside leaves the dialog open. A dialog with fields uses
+ * `divided` for a wider frame with lines above and below the scrolling body.
  */
 @customElement("caffold-form-dialog")
 export class CaffoldFormDialog extends CaffoldElement {
@@ -142,7 +140,7 @@ export class CaffoldFormDialog extends CaffoldElement {
     return html`<dialog
       ${drawn(this.dialog)}
       ${this.keyboard.modal({ id: this.keyboardId || "form-dialog" })}
-      closedby=${this.divided ? "closerequest" : "any"}
+      closedby="closerequest"
       aria-labelledby="form-dialog-heading"
       aria-describedby="form-dialog-description"
       aria-busy=${this.busy ? "true" : "false"}
@@ -196,8 +194,7 @@ export class CaffoldFormDialog extends CaffoldElement {
       : pull;
   }
 
-  // Escape, and a press outside where the browser has `closedby`, ask its
-  // owner first: one busy with what it started keeps it open.
+  // The owner can refuse Escape while a request is in progress.
   private cancel(event: Event) {
     event.preventDefault();
     const request = new Event("cancel", { cancelable: true });
