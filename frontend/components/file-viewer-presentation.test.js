@@ -104,6 +104,39 @@ test("a source without a path offers no details", () => {
   assert.equal(sourceViewerPresentation({ name: "loading" }).details, null);
 });
 
+test("a changed file has the same details in each view, with one current size", (t) => {
+  const initial = displayLocale();
+  t.after(() => applyDisplayLocale(initial));
+  const path = "repo/ko-dark.webp";
+  const change = { path, repository: { rootPath: "repo" }, kind: "vs HEAD", status: "A" };
+  const visual = diffViewerPresentation(change, place, { path }).details;
+  const preview = sourceViewerPresentation({ path, change }, place).details;
+  assert.deepEqual(visual, preview);
+  assert.equal(visual.downloadPath, path);
+  assert.equal(visual.kind, "Added");
+  assert.deepEqual(visual.facts, [
+    { field: "format", label: "Format", value: "WebP image" },
+    { field: "size", label: "Size", value: "" },
+    { field: "modified", label: "Modified", value: "" },
+    { field: "diff", label: "Diff", value: "vs HEAD" },
+  ]);
+  applyDisplayLocale("ko");
+  assert.equal(visual.facts[0].label, "형식");
+  assert.equal(visual.facts[0].value, "WebP 이미지");
+  assert.equal(visual.facts[3].value, "HEAD 대비");
+});
+
+test("a text change reuses the file language and any facts Source already read", () => {
+  const path = "repo/app.rs";
+  const change = { path, kind: "vs origin/main", status: "M" };
+  const file = { path, language: "Rust" };
+  const diff = diffViewerPresentation(change, place, file).details;
+  const source = sourceViewerPresentation({ ...file, change, size: 0, modifiedMs: null }, place).details;
+  assert.equal(diff.facts[0].value, "Rust");
+  assert.deepEqual(source.facts.map(({ value }) => value), ["Rust", "0 B", "Unknown", "vs origin/main"]);
+  assert.equal(sourceViewerPresentation({ path: "report.pdf" }).details.kind, "PDF");
+});
+
 test("diff presentation derives one title and subtitle before content arrives", () => {
   const presentation = diffViewerPresentation({
     repository: { rootPath: "src" },

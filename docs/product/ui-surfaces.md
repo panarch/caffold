@@ -906,13 +906,17 @@ view's where Review is narrow, whether or not a file is open.
 This is also the product path for general file/source inspection through the
 reusable file navigator, source viewer, text viewer, supported image viewer, PDF
 viewer, Word document viewer, PowerPoint viewer, Excel viewer, Hangul document
-viewer, audio player, and video player. The file's details read as Task details
-does: the file's name with its language, image type, or change status, then
-the folder it sits in, which unfolds its full path, and Repository for a diff
-or Visual, each with Copy, then its size and when it changed, or what a diff
-compares with. In Source and Preview they offer Download, which saves the file
-itself, including a large or binary file that no viewer can show. The details
-of a diff or Visual offer no Download.
+viewer, audio player, and video player. File details shows the file's name,
+folder, format, size and when it changed. The folder unfolds the full path
+and, for a change, Repository, each with Copy. Download saves the current
+file, including a large or binary file that no viewer can show.
+
+In Working Tree and Branch, a changed file keeps these details and Download
+across Diff, Visual, Source and Preview. The status sits beside the file name
+and Diff names the comparison base. Size always describes the current file.
+For a deletion or a comparison of past versions, File details shows the
+change alone and offers no Download.
+
 A Markdown file's Preview leaves out a leading YAML frontmatter block, which
 Source shows.
 In Diff and Source, Wrap in the file's header fits long lines to the viewer's

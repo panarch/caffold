@@ -228,11 +228,17 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
     }
 
     const saved = this.positions.get(stateKey);
+    const source = {
+      path: logicalPath,
+      change: view.changes.change
+        ? reviewDiff(view, view.changes.change, this.worktreeRootPath)
+        : undefined,
+    };
     if (content.kind === "document") {
       viewer.setDocument(
         {
           kind: content.documentKind,
-          path: logicalPath,
+          ...source,
           name: fileNameFromPath(logicalPath),
         },
         { recheck: background, position: saved?.reading ?? null },
@@ -243,7 +249,7 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
     if (content.kind === "image") {
       viewer.setImage(
         {
-          path: logicalPath,
+          ...source,
           name: fileNameFromPath(logicalPath),
           get imageType() {
             return imageTypeLabel(logicalPath);
@@ -269,7 +275,7 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
     const presentation =
       content.kind === "diff"
         ? this.diffPresentation(view, content.change)
-        : sourceViewerPresentation({ path: logicalPath }, this.place);
+        : sourceViewerPresentation(source, this.place);
     if (!background) {
       viewer.setLoading(presentation);
     }
@@ -295,7 +301,10 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
           content.kind === "file" && view.changes.base
             ? view.changes.base
             : undefined;
-        const file = await readFile(logicalPath, { base });
+        const file = {
+          ...(await readFile(logicalPath, { base })),
+          change: source.change,
+        };
         if (!this.acceptsLoad(generation, logicalPath)) {
           return;
         }
@@ -358,19 +367,22 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
   private diffPresentation(
     view: ReviewView,
     change: ReviewChange | null,
-    diff: GitDiff | GitDiffVersions = {},
+    diff?: GitDiff | GitDiffVersions,
   ) {
+    const currentFile =
+      diff &&
+      change &&
+      !change.deleted &&
+      (!("after" in diff) || diff.after?.source === "workingTree")
+        ? {
+            path: view.logicalPath,
+            language: "language" in diff ? diff.language : undefined,
+          }
+        : undefined;
     return diffViewerPresentation(
-      {
-        ...diff,
-        repository: diff.repository ?? { rootPath: this.worktreeRootPath },
-        path: diff.path ?? view.logicalPath,
-        repoRelativePath: diff.repoRelativePath ?? view.path,
-        // The scope names what its diffs compare with, such as "vs HEAD".
-        kind: view.changes.diffKind,
-        status: change ? fileStatusPresentation(change.file.status).code : "",
-      },
+      reviewDiff(view, change, this.worktreeRootPath, diff),
       this.place,
+      currentFile,
     );
   }
 
@@ -440,6 +452,25 @@ export class CaffoldReviewSelectedFile extends CaffoldElement {
     this.performUpdate();
     return this.viewerElement.value as CaffoldReviewFileViewer;
   }
+}
+
+// The change belongs to the selected file in this scope, whichever way
+// Review shows it.
+function reviewDiff(
+  view: ReviewView,
+  change: ReviewChange | null,
+  rootPath: string,
+  diff: GitDiff | GitDiffVersions = {},
+) {
+  return {
+    ...diff,
+    repository: diff.repository ?? { rootPath },
+    path: view.logicalPath,
+    repoRelativePath:
+      diff.repoRelativePath ?? change?.file.repoRelativePath ?? view.path,
+    kind: view.changes.diffKind,
+    status: change ? fileStatusPresentation(change.file.status).code : "",
+  };
 }
 
 declare global {

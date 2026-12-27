@@ -15,6 +15,57 @@ test.beforeEach(async ({ page }) => {
 
 const CARD_BLOB = "1".repeat(40);
 
+test("File details follows the current picture across views and leaves a deletion alone", { tag: "@server-steady" }, async ({ page }) => {
+  const reads = [];
+  await page.route(/\/api\/download\?/, (route) => {
+    const path = new URL(route.request().url()).searchParams.get("path");
+    reads.push([route.request().method(), path]);
+    const picture = VISUAL_PICTURES.workingTree[path];
+    if (!picture) return route.fulfill({ status: 404 });
+    return route.fulfill({
+      headers: {
+        "Content-Length": String(picture.bytes.length),
+        "Last-Modified": "Fri, 14 Nov 2025 09:30:05 GMT",
+      },
+    });
+  });
+  const { taskReview, requests } = await openVisualReview(page, { file: "release-card.png" });
+  const viewer = taskReview.locator("caffold-review-file-viewer");
+  const popover = viewer.locator(".file-details-popover");
+  const badge = viewer.locator('figure[data-side="after"] figcaption');
+  const open = (path) => taskReview.locator(`button[data-file-tree-path="src/${path}"]`).click();
+  const check = async (name, status) => {
+    await viewer.locator(".file-details-button").click();
+    await expect(popover.locator(".file-details-kind")).toHaveText(status);
+    const size = VISUAL_PICTURES.workingTree[`src/${name}`].bytes.length;
+    await expect(popover.locator("dd")).toHaveText(["PNG image", `${size} B`, /2025/, "vs HEAD"]);
+    await expect(popover.locator("a[download]")).toHaveAttribute("download", name);
+    await page.keyboard.press("Escape");
+  };
+
+  await expectDrawn(viewer.locator('figure[data-side="after"] img'));
+  expect(reads).toEqual([]);
+  await check("release-card.png", "Modified");
+  expect(requests.images).toEqual(["src/release-card.png"]);
+  await open("beta-badge.png");
+  await expect(badge).toContainText("After 48 × 20");
+  await check("beta-badge.png", "Added");
+  await viewer.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(viewer.locator("figure")).toHaveCount(0);
+  await check("beta-badge.png", "Added");
+
+  await viewer.getByRole("button", { name: "Visual", exact: true }).click();
+  await expect(badge).toContainText("After 48 × 20");
+  await open("spring-banner.png");
+  await expect(viewer.locator('figure[data-side="before"] figcaption')).toContainText("Before 80 × 20");
+  await viewer.locator(".file-details-button").click();
+  await expect(popover.locator("dd")).toHaveText(["vs HEAD"]);
+  await expect(popover.locator("a[download]")).toHaveCount(0);
+  expect(reads).toEqual([
+    ["HEAD", "src/release-card.png"], ["HEAD", "src/beta-badge.png"], ["HEAD", "src/beta-badge.png"],
+  ]);
+});
+
 test("compares an image's change side by side and paints what changed in Difference", { tag: ["@desktop", "@phone"] }, async ({
   page,
 }, testInfo) => {

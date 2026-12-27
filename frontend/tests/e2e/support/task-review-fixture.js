@@ -219,6 +219,7 @@ export async function installTaskReviewFixture(page) {
           path: file,
           repoRelativePath: relativePath,
           kind: base,
+          language: file.endsWith(".rs") ? "Rust" : undefined,
           additions: 4,
           deletions: 2,
           diff: [
@@ -242,6 +243,7 @@ export async function installTaskReviewFixture(page) {
         path: file,
         repoRelativePath: relativePath,
         kind: base,
+        language: file.endsWith(".rs") ? "Rust" : undefined,
         additions: 2,
         deletions: 1,
         diff: [

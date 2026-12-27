@@ -2639,29 +2639,32 @@ another screen of the same Task or Bot. The App Shell handles navigation.
 
 `file-viewer/components/details.ts` defines `caffold-file-details`, the file
 viewer's Info button and File details, laid out as Task details is: the file's
-name with its language, image type, or change status at the line's end; a line
-naming the folder the file sits in, which unfolds the full paths (Path, and
-Repository first for a change), each with the shared `caffold-copy-value`; the
-file's facts with their names in one column (Size and Modified, or what a diff
-compares with); and Download as an action row. The viewer's owner builds what it
+name with its format or change status at the line's end, the folder that
+unfolds the full paths (Path, and Repository first for a change), each with
+the shared `caffold-copy-value`, the file's facts with their names in one
+column, and Download as an action row. The viewer's owner builds what it
 shows with `file-viewer-presentation.ts` from a `FilePlace` that Detail makes
 and hands to Review, Git, and GitHub with their other context: the root the
 folder is read from (the repository, or the Task folder outside Git), the name
 that root goes by, as Task details names where the Task works, and how a path
 reads on the server, through `directoryPathDisplay`. A file directly in the root
 names the root. Every new viewer state closes the popover, which folds its
-paths and drops a size request.
-Source and Preview show the file on disk. File details takes Size and
-Modified from the text response. For any other file, an image, a document,
-or one no viewer can read, opening the popover asks HEAD of its Download link,
-`/api/download`, which answers the file's Content-Length and Last-Modified;
-until then Size shows the fetched preview Blob's size, or the size a video's
+paths and cancels any pending request for file facts.
+
+In Review, `selected-file.ts` names the current file for a Working Tree or
+Branch change. Its status heads File details and its Format, Size, Modified
+and Diff appear in that order in every available view. In Visual, the
+working tree side identifies the current file. Deletions, commits, Compare
+and pull requests show the change alone, without a disk lookup or Download.
+
+File details takes Size and Modified from the text file response. When the
+read lacks those facts, opening the popover asks HEAD of its Download link,
+`/api/download`, which answers the file's Content-Length and Last-Modified.
+Until then Size shows the fetched preview Blob's size, or the size a video's
 first byte named, when there is one.
 Modified reads "Unknown" only when the server does not say. `/api/download`
 streams the file's bytes as an attachment without the viewers' size limits or
-text checks, so a file no viewer can show can still be saved. A diff or Visual
-shows a change rather than a file on disk and offers neither Size, Modified,
-nor Download.
+text checks, so a file no viewer can show can still be saved.
 
 Visual reads the two sides of the change from `/api/git/diff-versions`,
 `/api/git/commit-diff-versions`, or `/api/git/compare-diff-versions`, which run
@@ -2844,9 +2847,9 @@ it, and the keys it then answers are the browser's.
 A load request leaves the file viewer's shown content, header included, in
 place until the next state arrives. Once the wait passes 180 ms over file
 content (source, a diff, a preview, an image, a document, or Visual), the
-header takes the requested file's name and subtitle and drops the line counts
-but keeps its buttons, and the content stays without taking input, fading over
-800 ms, slowly at first, until it barely shows. As the fade ends, "Loading
+header takes the requested file's name, subtitle and File details, closing
+the previous popover and dropping the line counts. The content takes no input
+and fades over 800 ms, slowly at first, until it barely shows. As the fade ends, "Loading
 file..." appears over it where the loading state shows it; with reduced motion
 the content takes its faded look at that moment, without moving. Over a notice
 or an error the wait turns into the loading state instead, and a viewer with
@@ -3343,8 +3346,10 @@ same diff made with both files whole as its context, so a removed line is
 colored within the old file and an added or context line within the new one.
 Text stays uncolored when no syntax matches, when a line is longer than 5,000
 characters, when that whole-file diff exceeds 1 MiB, and in GitHub Pull Request
-diffs. `/api/file` also names the syntax in `language`, which File details shows
-at the end of its head line, "Plain Text" when none matches. The file viewer's
+diffs. `/api/file` and the working tree's `/api/git/diff` name the syntax in
+`language`, "Plain Text" when no syntax matches the text. File details uses
+the image type for pictures, including SVG, and the language for text. Where
+neither is available it uses the file extension if known. The file viewer's
 `syntax-spans.ts` turns a line and its spans into markup for both viewers, and
 each viewer's stylesheet gives the six classes their `--syntax-*` colors.
 

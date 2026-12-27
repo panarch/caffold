@@ -182,7 +182,7 @@ export class CaffoldFileDetails extends CaffoldElement {
                     }
                     return html`<div data-file-details-fact=${field}>
                       <dt>${label}</dt>
-                      <dd>${shown}</dd>
+                      <dd><bdi>${shown}</bdi></dd>
                     </div>`;
                   })}
                 </dl>`

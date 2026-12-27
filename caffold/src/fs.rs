@@ -219,6 +219,9 @@ pub struct GitDiffResponse {
     pub additions: Option<u64>,
     pub deletions: Option<u64>,
     pub diff: String,
+    /// The language of the current file in a working tree text diff.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     /// Colored spans for each line of `diff`; see `syntax::diff_syntax_spans`.
     pub syntax_spans: Option<Vec<Option<syntax::LineSpans>>>,
 }
@@ -761,6 +764,7 @@ impl RootedFs {
             additions,
             deletions,
             diff,
+            language: None,
             syntax_spans,
         })
     }
@@ -875,6 +879,7 @@ impl RootedFs {
             additions,
             deletions,
             diff,
+            language: None,
             syntax_spans,
         })
     }
@@ -952,16 +957,22 @@ impl RootedFs {
         let stats = git::diff_stats(repository, &base, repo_relative_path, untracked)
             .ok_or_else(|| failed("read diff stats"))?;
         let (additions, deletions) = optional_diff_stats(stats);
-        let syntax_spans = git::whole_file_diff(
+        let path = Path::new(repo_relative_path);
+        let syntax = git::whole_file_diff(
             repository,
             &base,
             repo_relative_path,
             untracked,
             MAX_FILE_BYTES,
         )
-        .and_then(|whole_file| {
-            syntax::diff_syntax_spans(Path::new(repo_relative_path), &diff, &whole_file)
-        });
+        .map(|whole_file| syntax::diff_syntax(path, &diff, &whole_file))
+        .unwrap_or_default();
+        // An empty added file has line counts but no hunk. Source can
+        // still name its language from the path alone.
+        let language = match (additions, deletions) {
+            (Some(0), Some(0)) => Some(syntax::file_syntax(path, "").language),
+            _ => syntax.language,
+        };
 
         Ok(GitDiffResponse {
             repository: file.info,
@@ -971,7 +982,8 @@ impl RootedFs {
             additions,
             deletions,
             diff,
-            syntax_spans,
+            language,
+            syntax_spans: syntax.spans,
         })
     }
 
@@ -1725,6 +1737,24 @@ mod tests {
     }
 
     #[test]
+    fn names_the_language_of_an_empty_text_change_but_not_a_binary_change() {
+        if !git_is_available() {
+            return;
+        }
+        let temp = tempfile::tempdir().unwrap();
+        git(temp.path(), &["init", "-b", "main"]);
+        fs::write(temp.path().join("empty.rs"), "").unwrap();
+        fs::write(temp.path().join("binary.bin"), [0, 1, 2]).unwrap();
+        let rooted = RootedFs::new(temp.path()).unwrap();
+
+        let empty = rooted.git_diff("", "empty.rs", "HEAD").unwrap();
+        assert_eq!(empty.language.as_deref(), Some("Rust"));
+        assert_eq!(empty.syntax_spans, None);
+        let binary = rooted.git_diff("", "binary.bin", "HEAD").unwrap();
+        assert_eq!(binary.language, None);
+    }
+
+    #[test]
     fn colors_each_diff_up_to_the_viewer_limit() {
         if !git_is_available() {
             return;
@@ -1768,6 +1798,10 @@ mod tests {
         ];
         let big_diff = rooted.git_diff("repo", "repo/big.rs", "HEAD").unwrap();
 
+        assert_eq!(diffs[0].language.as_deref(), Some("Rust"));
+        assert_eq!(diffs[1].language, None);
+        assert_eq!(diffs[2].language, None);
+        assert_eq!(big_diff.language, None);
         let keyword = 1;
         for response in &diffs {
             let lines: Vec<&str> = response.diff.split('\n').collect();

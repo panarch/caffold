@@ -66,6 +66,7 @@ export interface GitDiff {
   repository?: GitRepository | null;
   kind?: string;
   diff?: string;
+  language?: string;
   syntaxSpans?: Array<SyntaxSpan[] | null> | null;
   additions?: number;
   deletions?: number;

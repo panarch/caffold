@@ -1,6 +1,12 @@
 import { directionalValue, message } from "#app/localization.js";
 import { fileStatusPresentation } from "../file-status.js";
-import { fileNameFromPath, formatBytes, formatModified } from "./dom.js";
+import {
+  fileNameFromPath,
+  formatBytes,
+  formatModified,
+  imageTypeLabel,
+  isPreviewableImagePath,
+} from "./dom.js";
 import { copy } from "./file-viewer-presentation.locale.js";
 
 export interface ViewerLineStats {
@@ -37,7 +43,7 @@ export interface FileDetailsPath {
 // An empty Size or Modified is one the read did not supply; File details looks
 // it up.
 export interface FileDetailsFact {
-  field: "size" | "modified" | "diff";
+  field: "format" | "size" | "modified" | "diff";
   label: string;
   value: string;
 }
@@ -59,6 +65,7 @@ export interface ViewerSource {
   modifiedMs?: number | null;
   language?: string;
   imageType?: string;
+  change?: ViewerDiff;
 }
 
 export interface ViewerDiff {
@@ -81,9 +88,127 @@ export function sourceViewerPresentation(
   source: ViewerSource = {},
   place: FilePlace = NO_PLACE,
 ): ViewerPresentation {
-  const path = `${source.path ?? ""}`;
+  const path = source.path ?? "";
   const title = source.name || fileNameFromPath(path);
-  const facts: FileDetailsFact[] = [
+
+  return {
+    get title() {
+      return title || message(copy.file);
+    },
+    subtitle: "",
+    details: path ? fileDetails(title, place, source, source.change) : null,
+  };
+}
+
+export function diffViewerPresentation(
+  diff: ViewerDiff = {},
+  place: FilePlace = NO_PLACE,
+  currentFile?: ViewerSource,
+): ViewerPresentation {
+  const title =
+    diff.repoRelativePath ||
+    relativePath(diff.path ?? "", diff.repository?.rootPath ?? "");
+  return {
+    get title() {
+      return title || message(copy.file);
+    },
+    get subtitle() {
+      return diffSubtitle(diff);
+    },
+    lineStats: diffLineStats(diff),
+    details: fileDetails(fileNameFromPath(title), place, currentFile, diff),
+  };
+}
+
+// Review supplies the current file and its change together in every view.
+// A commit or comparison can name the same path without a file on disk.
+function fileDetails(
+  name: string,
+  place: FilePlace,
+  source?: ViewerSource,
+  change?: ViewerDiff,
+): FileDetails | null {
+  const path = source?.path ?? change?.path ?? "";
+  const repositoryPath = change?.repository?.rootPath ?? "";
+  const relative =
+    change?.repoRelativePath ||
+    relativePath(path, repositoryPath || place.rootPath);
+  const paths: FileDetailsPath[] = [];
+  if (repositoryPath) {
+    paths.push({
+      name: "repository",
+      get label() {
+        return message(copy.repository);
+      },
+      path: place.showPath(repositoryPath),
+    });
+  }
+  if (path) {
+    paths.push({
+      name: "path",
+      get label() {
+        return message(copy.path);
+      },
+      path: place.showPath(path),
+    });
+  }
+
+  if (!paths.length) return null;
+
+  const facts = source ? fileFacts(source) : [];
+  if (source && change) {
+    facts.unshift({
+      field: "format",
+      get label() {
+        return message(copy.format);
+      },
+      get value() {
+        return fileFormat(source);
+      },
+    });
+  }
+  if (change?.kind) {
+    facts.push({
+      field: "diff",
+      get label() {
+        return message(copy.diff);
+      },
+      get value() {
+        return diffKindLabel(change.kind, true);
+      },
+    });
+  }
+
+  return {
+    name,
+    get kind() {
+      return source && !change
+        ? fileFormat(source)
+        : diffStatusLabel(change?.status);
+    },
+    folder: placeFolder(relative, place),
+    paths,
+    facts,
+    downloadPath: source?.path ?? "",
+  };
+}
+
+function fileFormat(source: ViewerSource) {
+  const path = source.path ?? "";
+  if (source.imageType) return source.imageType;
+  if (isPreviewableImagePath(path)) return imageTypeLabel(path);
+  if (source.language === "Plain Text") return message(copy.plainText);
+  return (
+    source.language ||
+    fileNameFromPath(path)
+      .match(/\.(\w+)$/)?.[1]
+      ?.toUpperCase() ||
+    message(copy.unknown)
+  );
+}
+
+function fileFacts(source: ViewerSource): FileDetailsFact[] {
+  return [
     {
       field: "size",
       get label() {
@@ -105,108 +230,6 @@ export function sourceViewerPresentation(
       },
     },
   ];
-  const language = Object.hasOwn(source, "language")
-    ? `${source.language}`
-    : "";
-
-  // Source and Preview show the file on disk, so the same file can be saved.
-  return {
-    get title() {
-      return title || message(copy.file);
-    },
-    subtitle: "",
-    details: path
-      ? {
-          get name() {
-            return title || message(copy.file);
-          },
-          get kind() {
-            return (
-              source.imageType ||
-              (language === "Plain Text" ? message(copy.plainText) : language)
-            );
-          },
-          folder: placeFolder(relativePath(path, place.rootPath), place),
-          paths: [
-            {
-              name: "path",
-              get label() {
-                return message(copy.path);
-              },
-              path: place.showPath(path),
-            },
-          ],
-          facts,
-          downloadPath: path,
-        }
-      : null,
-  };
-}
-
-export function diffViewerPresentation(
-  diff: ViewerDiff = {},
-  place: FilePlace = NO_PLACE,
-): ViewerPresentation {
-  const path = `${diff.path ?? ""}`;
-  const repositoryPath = `${diff.repository?.rootPath ?? ""}`;
-  const repoRelativePath =
-    `${diff.repoRelativePath ?? ""}` || relativePath(path, repositoryPath);
-  const title = repoRelativePath || fileNameFromPath(path);
-
-  const paths: FileDetailsPath[] = [];
-  if (repositoryPath) {
-    paths.push({
-      name: "repository",
-      get label() {
-        return message(copy.repository);
-      },
-      path: place.showPath(repositoryPath),
-    });
-  }
-  if (path) {
-    paths.push({
-      name: "path",
-      get label() {
-        return message(copy.path);
-      },
-      path: place.showPath(path),
-    });
-  }
-
-  return {
-    get title() {
-      return title || message(copy.file);
-    },
-    get subtitle() {
-      return diffSubtitle(diff);
-    },
-    lineStats: diffLineStats(diff),
-    details:
-      paths.length > 0
-        ? {
-            name: fileNameFromPath(title) || title,
-            get kind() {
-              return diffStatusLabel(diff.status);
-            },
-            folder: placeFolder(repoRelativePath, place),
-            paths,
-            facts: diff.kind
-              ? [
-                  {
-                    field: "diff",
-                    get label() {
-                      return message(copy.diff);
-                    },
-                    get value() {
-                      return diffKindLabel(diff.kind, true);
-                    },
-                  },
-                ]
-              : [],
-            downloadPath: "",
-          }
-        : null,
-  };
 }
 
 // The folder a file sits in below the place's root, or the root's own name for
