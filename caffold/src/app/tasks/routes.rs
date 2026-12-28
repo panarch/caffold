@@ -33,6 +33,7 @@ mod handoff;
 mod list;
 mod membership;
 mod muse;
+mod previews;
 mod sections;
 mod store;
 mod uploads;
@@ -77,6 +78,7 @@ pub(super) fn router(state: TaskState) -> Router {
         .merge(browser::routes())
         .merge(bots::routes())
         .merge(calls::routes())
+        .merge(previews::routes())
         .merge(fork::routes())
         .merge(codex::router())
         .merge(claude::router())

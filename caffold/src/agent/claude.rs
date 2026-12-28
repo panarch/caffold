@@ -64,6 +64,7 @@ use crate::agent::BackgroundWork;
 use crate::agent::approval::ApprovalSource;
 use crate::agent::role::{BotSessions, ConversationRole};
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 
@@ -157,6 +158,7 @@ pub(crate) enum ClaudeError {
 pub(crate) struct ClaudeClient {
     pub(crate) bots: BotSessions,
     mcp: Option<Arc<mcp::McpServer>>,
+    preview_root: Option<PathBuf>,
     inner: Arc<ClaudeClientInner>,
     reading: Reading,
 }
@@ -178,7 +180,7 @@ struct ClaudeClientInner {
     /// config directory. Absent when this installation's environment names no
     /// home, in which case such a conversation can be neither read nor removed
     /// and neither is reported as done.
-    projects: Option<std::path::PathBuf>,
+    projects: Option<PathBuf>,
     /// The config directory new Tasks run under.
     config_dir: config_dir::ConfigDirSetting,
     sessions: AsyncMutex<HashMap<String, Arc<Session>>>,
@@ -537,12 +539,15 @@ impl ClaudeClient {
     }
 
     /// The agent as reached through the runner in this data directory.
-    pub(crate) fn in_data_dir(data_dir: &std::path::Path) -> Self {
-        Self::with_runner_and_projects(
+    pub(crate) fn in_data_dir(data_dir: &Path) -> Self {
+        let mut client = Self::with_runner_and_projects(
             RunnerClient::in_data_dir(data_dir),
             transcript::projects_root(None),
             config_dir::ConfigDirSetting::open(data_dir.join("claude")),
-        )
+        );
+        client.preview_root = Some(data_dir.join("previews"))
+            .filter(|p| p.symlink_metadata().is_ok_and(|m| m.is_dir()));
+        client
     }
 
     /// The agent as reached through a stand-in runner, for a test.
@@ -561,7 +566,7 @@ impl ClaudeClient {
 
     /// A client that keeps conversations somewhere a test owns.
     #[cfg(test)]
-    pub(crate) fn mock_writing_to(projects: std::path::PathBuf) -> (Self, MockRunnerHandle) {
+    pub(crate) fn mock_writing_to(projects: PathBuf) -> (Self, MockRunnerHandle) {
         let (runner, handle) = RunnerClient::mock();
         (
             Self::with_runner_and_projects(
@@ -613,7 +618,7 @@ impl ClaudeClient {
 
     fn with_runner_and_projects(
         runner: RunnerClient,
-        projects: Option<std::path::PathBuf>,
+        projects: Option<PathBuf>,
         config_dir: config_dir::ConfigDirSetting,
     ) -> Self {
         let (events, _) = broadcast::channel(256);
@@ -629,6 +634,7 @@ impl ClaudeClient {
         Self {
             bots: Default::default(),
             mcp: None,
+            preview_root: None,
             reading: Reading::Live,
             inner: Arc::new(ClaudeClientInner {
                 runner,
@@ -646,7 +652,7 @@ impl ClaudeClient {
 
     /// Where this client reads and removes the conversations kept under
     /// `config_dir`.
-    fn projects(&self, config_dir: Option<&str>) -> Option<std::path::PathBuf> {
+    fn projects(&self, config_dir: Option<&str>) -> Option<PathBuf> {
         match config_dir {
             Some(config_dir) => transcript::projects_root(Some(config_dir)),
             None => self.inner.projects.clone(),
@@ -2297,7 +2303,7 @@ mod test_support {
     /// A client taking up a conversation the agent says it is still working
     /// on, over whatever `projects` holds of it.
     pub(super) async fn taken_up_running(
-        projects: std::path::PathBuf,
+        projects: PathBuf,
     ) -> (ClaudeClient, MockRunnerHandle, Receiver<ClaudeRuntimeEvent>) {
         let (client, runner) = ClaudeClient::mock_writing_to(projects);
         let events = client.subscribe();
@@ -2334,7 +2340,7 @@ mod test_support {
     /// The same, for a client that reads the agent's transcripts from
     /// `projects`.
     pub(super) async fn watching_writing_to(
-        projects: std::path::PathBuf,
+        projects: PathBuf,
     ) -> (ClaudeClient, MockRunnerHandle, Receiver<ClaudeRuntimeEvent>) {
         let (client, runner) = ClaudeClient::mock_writing_to(projects);
         let mut events = client.subscribe();

@@ -111,7 +111,8 @@ impl Backend {
         ] {
             std::fs::write(root.join("notes").join(name), body).expect("a file to read");
         }
-        let port = 5301 + (std::process::id() as u16 % 200) + instance as u16;
+        // Each host also binds the following port for static previews.
+        let port = 5301 + (std::process::id() as u16 % 200) + 2 * instance as u16;
         let mut backend = Self {
             root,
             at: Http { port },

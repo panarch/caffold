@@ -56,6 +56,15 @@ impl Bindings {
         Self { directory }
     }
 
+    pub(super) fn workspace_roots(&self, root: PathBuf) -> Vec<PathBuf> {
+        let previews = self.directory.with_file_name("previews");
+        let mut roots = vec![root];
+        if previews.symlink_metadata().is_ok_and(|m| m.is_dir()) && roots[0] != previews {
+            roots.push(previews);
+        }
+        roots
+    }
+
     pub(super) fn resume_directory(
         &self,
         original: &Path,

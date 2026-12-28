@@ -217,6 +217,28 @@ Notes and delegated Tasks remain.
 the original conversation, summarizes it and waits. Existing requests still
 report to the original Bot.
 
+## Previews
+
+Open Bot details or Task details to find **Previews** when the conversation
+has at least one preview. The row shows a window icon, the count in parentheses
+and a short description. In Task details it follows Pin or Unpin when available.
+The row and its count stay in place until you close and reopen details.
+
+The list opens in a centered dialog on a wide screen and a bottom sheet on a
+phone. Deleting the last preview leaves the list open with an example request
+to send the agent. The next time you open details, the row is gone.
+
+A linked title has an external-link icon. Activating it requests a separate
+window so you can keep the conversation beside the preview. Your browser may
+open a tab instead. You can also drag the link or copy its address with the
+icon beside the title.
+
+**Delete** stays level with the title even when the description wraps. Deletion requires
+confirmation and includes the entry's files. The list uses the current address
+when opened. A localhost link works on the host. A confirmed remote connection
+provides a private Tailnet link. Unavailable links cannot be opened or copied.
+Changing Remote Access leaves links already sent or copied untouched.
+
 ## Task Navigator
 
 The Task navigator provides:
@@ -1357,8 +1379,10 @@ revokes that installation; opening Notifications there applies the revocation
 locally instead of silently subscribing again.
 
 Remote Access projects the backend-owned Tailscale state and Caffold Serve
-operation. Localhost may enable, disable, or retry only Caffold's HTTPS port 443
-mapping. Tailnet-origin browsers are read-only, still receive the same ready
+operation. Localhost can enable, disable or retry the main and preview
+mappings together. A preview connection failure leaves a working main URL
+visible. If only one connection is disabled, use Disable again to stop the
+remaining one. Tailnet-origin browsers are read-only, still receive the same ready
 address, and render the server-produced QR SVG for that exact canonical URL.
 Browser request progress and transport errors remain separate from that
 canonical status, so a failed refresh retains the last server-reported state

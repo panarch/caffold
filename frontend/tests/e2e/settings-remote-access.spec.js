@@ -414,3 +414,33 @@ async function revealActionTarget(page, target) {
     requestAnimationFrame(() => requestAnimationFrame(resolve))
   ));
 }
+
+test(
+  "a partial preview mapping keeps the main URL and allows disabling a leftover",
+  { tag: "@server-changes" },
+  async ({ page }) => {
+    let status = tailscaleStatus("ready", { preview: "off" });
+    await page.route("**/api/tailscale/status", (route) =>
+      route.fulfill({ json: status }),
+    );
+    await page.route("**/api/tailscale/serve", (route) => {
+      expect(route.request().postDataJSON()).toEqual({ enabled: false });
+      status =
+        status.state === "ready"
+          ? tailscaleStatus("serveOff", { preview: "ready" })
+          : tailscaleStatus("serveOff", { preview: "off" });
+      return route.fulfill({ json: status });
+    });
+    await page.goto("/settings/remote-access");
+    const remote = page.locator("caffold-settings-remote-access-page");
+    await expect(remote.getByText(/preview server and Tailscale Serve/)).toBeVisible();
+    await expect(remote.getByRole("link", { name: "Open link" })).toHaveAttribute(
+      "href",
+      TAILNET_URL,
+    );
+    await remote.getByRole("button", { name: "Disable" }).click();
+    await expect(remote.getByText(/Remote previews are still on/)).toBeVisible();
+    await remote.getByRole("button", { name: "Disable" }).click();
+    await expect(remote.locator("[data-preview-warning]")).toHaveCount(0);
+  },
+);

@@ -48,6 +48,13 @@ test("normalizes every canonical server state and preserves remote read-only acc
   }
 });
 
+test("accepts only the preview states the server reports", () => {
+  for (const preview of ["ready", "off", "conflict", "failed", "localUnavailable"]) {
+    assert.equal(normalizeTailscaleStatus(status("ready", { preview })).preview, preview);
+  }
+  assert.throws(() => normalizeTailscaleStatus(status("ready", { preview: "unknown" })));
+});
+
 test("keeps the server's failure detail as it is and reads its absence as none", () => {
   const detail =
     "/usr/bin/tailscale serve --bg exited with code 1: Access denied: serve config denied";
@@ -316,4 +323,22 @@ test("retries the failed Caffold Serve operation only when management is local",
   await remote.retry();
   assert.deepEqual(updates, [true]);
   remote.deactivate();
+});
+
+test("retry completes a failed disable even when the main URL still works", async () => {
+  const updates = [];
+  const lifecycle = new TailscaleLifecycle({
+    load: async () => status("ready", { reasonCode: "serveDisableFailed", preview: "off" }),
+    update: async (enabled) => {
+      updates.push(enabled);
+      return status("serveOff", { preview: "off" });
+    },
+    schedule: () => 1,
+    cancel: () => {},
+  });
+  lifecycle.activate();
+  await settle();
+  await lifecycle.retry();
+  assert.deepEqual(updates, [false]);
+  lifecycle.deactivate();
 });

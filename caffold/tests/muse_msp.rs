@@ -1919,14 +1919,16 @@ async fn a_busy_external_fork_retries_only_its_release_and_binds_only_the_child(
     assert_eq!(moved["tools"], true);
     assert_eq!(
         moved["workspaceRoots"],
-        json!([peer
-            .app
-            .data_dir()
-            .parent()
-            .unwrap()
-            .join("notes")
-            .canonicalize()
-            .unwrap()])
+        json!([
+            peer.app
+                .data_dir()
+                .parent()
+                .unwrap()
+                .join("notes")
+                .canonicalize()
+                .unwrap(),
+            peer.app.data_dir().join("previews").canonicalize().unwrap()
+        ])
     );
 
     assert!(

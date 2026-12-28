@@ -215,6 +215,12 @@ export {
   noteDownloadUrl,
 } from "./api/notes.js";
 export {
+  deletePreview,
+  listPreviews,
+  type Preview,
+  previewPath,
+} from "./api/previews.js";
+export {
   getPushConfig,
   getPushInstallations,
   type PushInstallation,

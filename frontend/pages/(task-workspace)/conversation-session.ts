@@ -140,6 +140,7 @@ export interface TaskSyncMessage {
 // The Task's state beside its conversation.
 export interface TaskStateMessage {
   browserPrepared?: boolean;
+  previewCount?: number;
   worktreeContinuation?: TaskDetail["worktreeContinuation"];
   workspaceAccess?: TaskDetail["workspaceAccess"];
   taskId: string;

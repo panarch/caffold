@@ -10,6 +10,7 @@ mod http_mcp;
 mod lifecycle;
 mod live;
 mod presence;
+mod previews;
 mod projection;
 mod push;
 mod recovery;
@@ -165,6 +166,7 @@ impl TaskState {
             managed_worktrees.clone(),
             terminals.clone(),
         );
+        let preview_root = workspace_root.with_file_name("previews");
         let call_root = workspace_root.with_file_name("call-transcripts");
         let lifecycle = TaskLifecycle::new(
             fs.clone(),
@@ -181,6 +183,7 @@ impl TaskState {
             task_sessions.clone(),
             task_events.clone(),
             task_store.clone(),
+            preview_root,
             shutdown.clone(),
         );
         task_runtime.calls = runtime::calls::Calls::new(call_root);
@@ -299,6 +302,11 @@ impl TasksApp {
         copilot.attach_mcp(copilot_mcp.bindings(), copilot_mcp.endpoint());
         muse.attach_mcp(muse_mcp.bindings(), muse_mcp.endpoint(), muse_mcp.tools());
 
+        let mut bindings = codex_mcp.bindings();
+        let previews = workspace_root.with_file_name("previews");
+        if previews.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+            bindings.preview_root = previews.to_str().map(Arc::from);
+        }
         let state = TaskState::new_with_push(
             fs,
             default_cwd_path,
@@ -313,7 +321,7 @@ impl TasksApp {
                 antigravity,
                 copilot,
                 muse,
-                codex_mcp: Some(codex_mcp.bindings()),
+                codex_mcp: Some(bindings),
             },
             Some(browser.clone()),
             Some(permission_reviewer),
@@ -374,6 +382,9 @@ impl TasksApp {
             .map(Path::to_path_buf)
             .ok_or_else(|| anyhow::anyhow!("the Task database has no directory"))?;
         let store = TaskStore::redb(database_path)?;
+        if let Err(error) = previews::ensure_root(&data_dir.join("previews")) {
+            tracing::warn!(%error, "Could not prepare the preview directory");
+        }
         bots::recover_workspace_removals(&store, &data_dir.join("workspaces"))?;
         if let Err(error) =
             runtime::calls::Calls::recover_removals(&store, &data_dir.join("call-transcripts"))

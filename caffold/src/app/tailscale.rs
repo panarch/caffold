@@ -31,7 +31,7 @@ use cli::{
     summarize_output,
 };
 use status::{
-    TailscaleNodeResponse, TailscaleReason, TailscaleState, TailscaleStatus,
+    PreviewState, TailscaleNodeResponse, TailscaleReason, TailscaleState, TailscaleStatus,
     canonical_tailnet_url_value, classify_serve_status, command_failed_status, describe_node,
 };
 
@@ -40,6 +40,63 @@ pub(super) fn router(port: u16) -> Router {
         format!("http://127.0.0.1:{port}"),
         Arc::new(ProcessTailscaleRunner),
     ))
+}
+
+pub(super) fn with_previews(
+    port: u16,
+    preview_port: u16,
+    available: bool,
+) -> (Router, PreviewLinks) {
+    let mut service = TailscaleService::new(
+        format!("http://127.0.0.1:{port}"),
+        Arc::new(ProcessTailscaleRunner),
+    );
+    service.preview = Some(PreviewTarget {
+        port: preview_port,
+        listening: available,
+    });
+    (router_with_service(service.clone()), PreviewLinks(service))
+}
+
+#[derive(Clone)]
+pub(super) struct PreviewLinks(TailscaleService);
+
+impl PreviewLinks {
+    pub(super) async fn origin(&self) -> Option<String> {
+        let PreviewTarget {
+            port,
+            listening: true,
+        } = self.0.preview?
+        else {
+            return None;
+        };
+        let _operation = self.0.operation.lock().await;
+        let status = self.0.inspect().await.status;
+        match status.state {
+            TailscaleState::Ready if status.preview == Some(PreviewState::Ready) => Some(format!(
+                "{}:{}",
+                status.tailnet_url?.trim_end_matches('/'),
+                status.preview_https_port?
+            )),
+            TailscaleState::ServeOff if status.preview != Some(PreviewState::Ready) => {
+                Some(format!("http://localhost:{port}"))
+            }
+            TailscaleState::NotInstalled | TailscaleState::Disconnected => {
+                Some(format!("http://localhost:{port}"))
+            }
+            _ => None,
+        }
+    }
+
+    // Upgrade only an already owned 443 mapping. A status GET never mutates Serve.
+    pub(super) async fn reconcile(&self) {
+        let _operation = self.0.operation.lock().await;
+        let observed = self.0.inspect().await;
+        if observed.status.state == TailscaleState::Ready {
+            let latest = self.0.configure_preview(true, observed).await;
+            self.0.publish(latest.status, latest.failure).await;
+        }
+    }
 }
 
 fn router_with_service(service: TailscaleService) -> Router {
@@ -140,8 +197,15 @@ struct TailscaleQrRequest {
     url: String,
 }
 
+#[derive(Clone, Copy)]
+struct PreviewTarget {
+    port: u16,
+    listening: bool,
+}
+
 #[derive(Clone)]
 struct TailscaleService {
+    preview: Option<PreviewTarget>,
     target: Arc<str>,
     runner: Arc<dyn TailscaleRunner>,
     operation: Arc<Mutex<()>>,
@@ -153,6 +217,7 @@ impl TailscaleService {
     fn new(target: String, runner: Arc<dyn TailscaleRunner>) -> Self {
         Self {
             target: target.into(),
+            preview: None,
             runner,
             operation: Arc::new(Mutex::new(())),
             status: Arc::new(RwLock::new(TailscaleStatus::new(
@@ -176,14 +241,39 @@ impl TailscaleService {
         let Ok(_operation) = self.operation.try_lock() else {
             return Err(TailscaleControlError::OperationInProgress);
         };
+
+        let main = self.set_main(enabled).await;
+        let latest =
+            if !enabled && self.preview.is_some() && main.status.state == TailscaleState::Failed {
+                self.finish_failed_disable(main).await
+            } else {
+                self.configure_preview(enabled, main).await
+            };
+        Ok(self.publish(latest.status, latest.failure).await)
+    }
+
+    // Even if removing 443 failed, remove our preview mapping. Report the failure
+    // alongside the main URL if the CLI confirms it still works.
+    async fn finish_failed_disable(&self, main: Inspection) -> Inspection {
+        let observed = self.inspect().await;
+        let mut latest = self.configure_preview(false, observed).await;
+        if latest.status.state == TailscaleState::Ready {
+            latest.status.reason_code = main.status.reason_code;
+            latest.status.diagnostic_message = main.status.diagnostic_message;
+            latest.failure = main.failure;
+        }
+        latest
+    }
+
+    async fn set_main(&self, enabled: bool) -> Inspection {
         let current = self.inspect().await;
         let should_run = if enabled {
             current.status.state == TailscaleState::ServeOff
         } else {
             current.status.state == TailscaleState::Ready
         };
-        let Some((cli, node_description)) = current.cli.filter(|_| should_run) else {
-            return Ok(self.publish(current.status, current.failure).await);
+        let Some((cli, node_description)) = current.cli.as_ref().filter(|_| should_run) else {
+            return current;
         };
 
         let transition = if enabled {
@@ -206,7 +296,7 @@ impl TailscaleService {
         } else {
             &["serve", "--yes", "--https=443", "off"]
         };
-        if let Err(error) = self.runner.run(&cli, arguments).await {
+        if let Err(error) = self.runner.run(cli, arguments).await {
             let failed = TailscaleStatus::new(
                 TailscaleState::Failed,
                 if enabled {
@@ -228,10 +318,14 @@ impl TailscaleService {
                 },
                 detail: format!(
                     "{} {error}; {node_description}",
-                    command_line(&cli, arguments)
+                    command_line(cli, arguments)
                 ),
             };
-            return Ok(self.publish(failed, Some(failure)).await);
+            return Inspection {
+                status: failed,
+                failure: Some(failure),
+                cli: None,
+            };
         }
 
         let inspected = self.inspect().await;
@@ -246,7 +340,7 @@ impl TailscaleService {
                 TailscaleState::Failed | TailscaleState::Unavailable
             )
         {
-            return Ok(self.publish(inspected.status, inspected.failure).await);
+            return inspected;
         }
 
         let incomplete = TailscaleStatus::new(
@@ -266,11 +360,47 @@ impl TailscaleService {
             event: "tailscale serve did not reach the requested state",
             detail: format!(
                 "{} succeeded, but Tailscale then reported: {}; {node_description}",
-                command_line(&cli, arguments),
+                command_line(cli, arguments),
                 inspected.status.diagnostic_message
             ),
         };
-        Ok(self.publish(incomplete, Some(failure)).await)
+        Inspection {
+            status: incomplete,
+            failure: Some(failure),
+            cli: None,
+        }
+    }
+
+    async fn configure_preview(&self, enabled: bool, observed: Inspection) -> Inspection {
+        let (Some(preview), Some((cli, _)), Some(port)) = (
+            self.preview,
+            &observed.cli,
+            observed.status.preview_https_port,
+        ) else {
+            return observed;
+        };
+        if enabled && observed.status.state != TailscaleState::Ready {
+            return observed;
+        }
+
+        let enable = enabled && preview.listening;
+        let https = format!("--https={port}");
+        let target = format!("http://127.0.0.1:{}", preview.port);
+        let args: &[&str] = match (enable, observed.status.preview) {
+            (true, Some(PreviewState::Off)) => &["serve", "--bg", "--yes", &https, &target],
+            (false, Some(PreviewState::Ready)) => &["serve", "--yes", &https, "off"],
+            _ => return observed,
+        };
+
+        if let Err(error) = self.runner.run(cli, args).await {
+            warn!(%error, "Could not change preview Serve mapping");
+        }
+
+        let mut latest = self.inspect().await;
+        if enable && latest.status.preview == Some(PreviewState::Off) {
+            latest.status.preview = Some(PreviewState::Failed);
+        }
+        latest
     }
 
     async fn inspect(&self) -> Inspection {
@@ -391,7 +521,7 @@ impl TailscaleService {
             }
         };
 
-        let status = classify_serve_status(&stdout, &self.target);
+        let status = classify_serve_status(&stdout, &self.target, self.preview);
         let failure = (status.state == TailscaleState::Failed).then(|| Failure {
             event: "tailscale serve status could not be read",
             detail: format!(
@@ -417,6 +547,13 @@ impl TailscaleService {
         mut status: TailscaleStatus,
         failure: Option<Failure>,
     ) -> TailscaleStatus {
+        // A leftover mapping is removable, but cannot serve our files when
+        // the local port belongs to another process.
+        if self.preview.is_some_and(|preview| !preview.listening)
+            && status.state == TailscaleState::Ready
+        {
+            status.preview = Some(PreviewState::LocalUnavailable);
+        }
         status.failure_detail = failure.as_ref().map(|failure| failure.detail.clone());
         let mut failure_log = self.failure_log.lock().await;
         if let Some(failure) = failure_log.record(failure) {
@@ -1128,6 +1265,261 @@ mod tests {
                      resolves to {APP_CLI}"
                 )
             ))
+        );
+    }
+
+    const BOTH: &str = r#"{
+        "TCP": {"443": {"HTTPS": true}, "8443": {"HTTPS": true}},
+        "Web": {
+            "studio.example.ts.net:443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:5178"}}},
+            "studio.example.ts.net:8443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:5179"}}}
+        }
+    }"#;
+
+    const PREVIEW_ONLY: &str = r#"{
+        "Web": {
+            "studio.example.ts.net:8443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:5179"}}}
+        }
+    }"#;
+
+    #[tokio::test]
+    async fn preview_upgrade_adds_only_the_missing_mapping_and_uses_the_current_origin() {
+        let runner = MockTailscaleRunner::with_responses([
+            response(true, node_status("Running")),
+            response(true, serve_status("http://127.0.0.1:5178")),
+            response(true, ""),
+            response(true, node_status("Running")),
+            response(true, BOTH),
+            response(true, node_status("Running")),
+            response(true, BOTH),
+            response(true, node_status("Running")),
+            response(true, "{}"),
+        ]);
+        let mut service = service(runner.clone());
+        service.preview = Some(PreviewTarget {
+            port: 5179,
+            listening: true,
+        });
+        let links = PreviewLinks(service);
+        links.reconcile().await;
+        assert_eq!(
+            runner.calls()[2],
+            [
+                "serve",
+                "--bg",
+                "--yes",
+                "--https=8443",
+                "http://127.0.0.1:5179"
+            ]
+        );
+        assert_eq!(
+            links.origin().await.as_deref(),
+            Some("https://studio.example.ts.net:8443")
+        );
+        assert_eq!(
+            links.origin().await.as_deref(),
+            Some("http://localhost:5179")
+        );
+    }
+
+    #[tokio::test]
+    async fn failed_preview_upgrade_leaves_the_main_mapping_ready_without_a_preview_link() {
+        let main = serve_status("http://127.0.0.1:5178");
+        let runner = MockTailscaleRunner::with_responses([
+            response(true, node_status("Running")),
+            response(true, &main),
+            response(false, "denied"),
+            response(true, node_status("Running")),
+            response(true, &main),
+            response(true, node_status("Running")),
+            response(true, &main),
+        ]);
+        let mut service = service(runner.clone());
+        service.preview = Some(PreviewTarget {
+            port: 5179,
+            listening: true,
+        });
+        let links = PreviewLinks(service);
+        links.reconcile().await;
+        let status = links.0.snapshot().await;
+        assert_eq!(status.state, TailscaleState::Ready);
+        assert_eq!(status.preview, Some(PreviewState::Failed));
+        assert!(links.origin().await.is_none());
+        assert_eq!(runner.calls().len(), 7);
+    }
+
+    #[tokio::test]
+    async fn preview_control_reports_a_failed_disable() {
+        let main = serve_status("http://127.0.0.1:5178");
+        let runner = MockTailscaleRunner::with_responses([
+            response(true, node_status("Running")),
+            response(true, "{}"),
+            response(true, ""),
+            response(true, node_status("Running")),
+            response(true, &main),
+            response(true, ""),
+            response(true, node_status("Running")),
+            response(true, BOTH),
+            response(true, node_status("Running")),
+            response(true, BOTH),
+            response(true, ""),
+            response(true, node_status("Running")),
+            response(true, PREVIEW_ONLY),
+            response(false, "denied"),
+            response(true, node_status("Running")),
+            response(true, PREVIEW_ONLY),
+            response(true, node_status("Running")),
+            response(true, PREVIEW_ONLY),
+        ]);
+        let mut control = service(runner.clone());
+        control.preview = Some(PreviewTarget {
+            port: 5179,
+            listening: true,
+        });
+        let ready = control.set_serve(true).await.unwrap();
+        assert_eq!(ready.state, TailscaleState::Ready);
+        assert_eq!(ready.preview, Some(PreviewState::Ready));
+        let off = control.set_serve(false).await.unwrap();
+        assert_eq!(off.state, TailscaleState::ServeOff);
+        assert_eq!(off.preview, Some(PreviewState::Ready));
+        assert!(PreviewLinks(control).origin().await.is_none());
+        assert_eq!(runner.calls()[10], ["serve", "--yes", "--https=443", "off"]);
+        assert_eq!(
+            runner.calls()[13],
+            ["serve", "--yes", "--https=8443", "off"]
+        );
+    }
+
+    #[tokio::test]
+    async fn preview_upgrade_removes_our_mapping_if_the_local_port_is_occupied() {
+        let main = serve_status("http://127.0.0.1:5178");
+        let runner = MockTailscaleRunner::with_responses([
+            response(true, node_status("Running")),
+            response(true, BOTH),
+            response(true, ""),
+            response(true, node_status("Running")),
+            response(true, &main),
+        ]);
+        let mut control = service(runner.clone());
+        control.preview = Some(PreviewTarget {
+            port: 5179,
+            listening: false,
+        });
+        let links = PreviewLinks(control);
+        links.reconcile().await;
+        assert_eq!(runner.calls()[2], ["serve", "--yes", "--https=8443", "off"]);
+        assert_eq!(
+            links.0.snapshot().await.preview,
+            Some(PreviewState::LocalUnavailable)
+        );
+        assert!(links.origin().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn preview_disable_keeps_the_main_url_and_failure_when_only_443_remains() {
+        let runner = MockTailscaleRunner::with_responses([
+            response(true, node_status("Running")),
+            response(true, BOTH),
+            response(false, "denied"),
+            response(true, node_status("Running")),
+            response(true, BOTH),
+            response(true, ""),
+            response(true, node_status("Running")),
+            response(true, serve_status("http://127.0.0.1:5178")),
+        ]);
+        let mut control = service(runner.clone());
+        control.preview = Some(PreviewTarget {
+            port: 5179,
+            listening: true,
+        });
+        let status = control.set_serve(false).await.unwrap();
+        assert_eq!(status, control.snapshot().await);
+        assert_eq!(status.state, TailscaleState::Ready);
+        assert_eq!(status.preview, Some(PreviewState::Off));
+        assert_eq!(status.reason_code, TailscaleReason::ServeDisableFailed);
+        assert_eq!(
+            status.tailnet_url.as_deref(),
+            Some("https://studio.example.ts.net/")
+        );
+        assert!(status.failure_detail.unwrap().contains("denied"));
+        assert_eq!(runner.calls()[5], ["serve", "--yes", "--https=8443", "off"]);
+    }
+
+    #[tokio::test]
+    async fn preview_disable_retries_only_an_owned_leftover() {
+        let runner = MockTailscaleRunner::with_responses([
+            response(true, node_status("Running")),
+            response(true, PREVIEW_ONLY),
+            response(true, ""),
+            response(true, node_status("Running")),
+            response(true, "{}"),
+        ]);
+        let mut service = service(runner.clone());
+        service.preview = Some(PreviewTarget {
+            port: 5179,
+            listening: true,
+        });
+        let status = service.set_serve(false).await.unwrap();
+        assert_eq!(runner.calls()[2], ["serve", "--yes", "--https=8443", "off"]);
+        assert_eq!(status.preview, Some(PreviewState::Off));
+    }
+
+    #[tokio::test]
+    async fn preview_skips_a_foreign_mapping_and_reuses_the_new_port_when_the_old_one_is_free() {
+        let busy = BOTH.replace("5179", "5176");
+        let mapped = BOTH.replace("8443", "8444");
+        let both = mapped.replace(
+            r#""Web": {"#,
+            r#""Web": {
+                "studio.example.ts.net:8443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:5176"}}},"#,
+        );
+        let runner = MockTailscaleRunner::with_responses([
+            response(true, node_status("Running")),
+            response(true, busy),
+            response(true, ""),
+            response(true, node_status("Running")),
+            response(true, both),
+            response(true, node_status("Running")),
+            response(true, &mapped),
+            response(true, node_status("Running")),
+            response(true, &mapped),
+            response(true, node_status("Running")),
+            response(true, PREVIEW_ONLY.replace("8443", "8444")),
+            response(true, ""),
+            response(true, node_status("Running")),
+            response(true, "{}"),
+        ]);
+        let mut control = service(runner.clone());
+        control.preview = Some(PreviewTarget {
+            port: 5179,
+            listening: true,
+        });
+        let links = PreviewLinks(control);
+        links.reconcile().await;
+        assert_eq!(
+            runner.calls()[2],
+            [
+                "serve",
+                "--bg",
+                "--yes",
+                "--https=8444",
+                "http://127.0.0.1:5179"
+            ]
+        );
+        assert_eq!(links.0.snapshot().await.preview, Some(PreviewState::Ready));
+
+        links.reconcile().await;
+        assert_eq!(runner.calls().len(), 7);
+        assert_eq!(
+            links.origin().await.as_deref(),
+            Some("https://studio.example.ts.net:8444")
+        );
+
+        let off = links.0.set_serve(false).await.unwrap();
+        assert_eq!(off.preview, Some(PreviewState::Off));
+        assert_eq!(
+            runner.calls()[11],
+            ["serve", "--yes", "--https=8444", "off"]
         );
     }
 

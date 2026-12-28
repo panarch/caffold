@@ -69,6 +69,7 @@ pub(in crate::app::tasks) struct DetailContext {
 #[serde(rename_all = "camelCase")]
 pub(in crate::app::tasks) struct TaskDetailResponse {
     browser_prepared: bool,
+    preview_count: usize,
     worktree_continuation: Option<WorktreeContinuationStatus>,
     pub(in crate::app::tasks) workspace_access: Option<WorkspaceAccess>,
     pub(in crate::app::tasks) task_id: String,
@@ -172,6 +173,7 @@ pub(in crate::app) struct TaskDetailSync {
 #[serde(rename_all = "camelCase")]
 pub(in crate::app) struct TaskDetailState {
     browser_prepared: bool,
+    preview_count: usize,
     worktree_continuation: Option<WorktreeContinuationStatus>,
     workspace_access: Option<WorkspaceAccess>,
     pub(in crate::app::tasks) task_id: String,
@@ -192,6 +194,7 @@ impl TaskDetailState {
     fn of(detail: TaskDetailResponse) -> Self {
         Self {
             browser_prepared: detail.browser_prepared,
+            preview_count: detail.preview_count,
             worktree_continuation: detail.worktree_continuation,
             workspace_access: detail.workspace_access,
             task_id: detail.task_id,
@@ -659,6 +662,7 @@ impl DetailContext {
             let permission_mode = permission_mode.or(current.permission_mode);
             return Ok(TaskDetailResponse {
                 browser_prepared: self.browser_prepared(&task_id),
+                preview_count: self.runtime.previews.count(&task_id).await?,
                 worktree_continuation: self.runtime.worktree_continuation_status(&task_id),
                 workspace_access: Some(self.inspect_workspace(&task_id, &conversation.cwd).await),
                 task_id,
@@ -791,19 +795,17 @@ impl DetailContext {
             })));
     }
 
-    /// Tell the Task's viewers it was seen, the way each reads the Task when it
-    /// attaches: a recorded Task's history again, or the state beside its
-    /// session's conversation at the revision being seen moved it to.
-    pub(in crate::app::tasks) async fn publish_seen(&self, task_id: &str) {
+    /// Recorded Tasks have no live session to announce a local change.
+    pub(in crate::app::tasks) async fn publish_local_change(
+        &self,
+        task_id: &str,
+        reason: &'static str,
+    ) {
         match self.recorded_access(task_id).await {
             Ok(Some(_)) => {
-                self.publish_recorded_detail(task_id, "task-seen").await;
+                self.publish_recorded_detail(task_id, reason).await;
             }
-            Ok(None) => {
-                if let Some(snapshot) = self.sessions.record_local_state_change(task_id).await {
-                    self.runtime.announce_task_state(task_id, snapshot);
-                }
-            }
+            Ok(None) => self.runtime.announce_local_change(task_id).await,
             Err(error) => {
                 self.broadcast_error(task_id, error.into_error_body()).await;
             }
@@ -910,6 +912,7 @@ pub(in crate::app::tasks) fn loading_detail(
 ) -> TaskDetailResponse {
     TaskDetailResponse {
         browser_prepared: false,
+        preview_count: 0,
         worktree_continuation: None,
         workspace_access: None,
         task_id: task_id.to_string(),
@@ -977,6 +980,7 @@ fn opening_messages(
 fn without_conversation(detail: &TaskDetailResponse) -> TaskDetailResponse {
     TaskDetailResponse {
         browser_prepared: detail.browser_prepared,
+        preview_count: detail.preview_count,
         worktree_continuation: detail.worktree_continuation.clone(),
         workspace_access: detail.workspace_access.clone(),
         task_id: detail.task_id.clone(),
@@ -2273,6 +2277,82 @@ mod request_tests {
             messages[0].payload.as_ref().unwrap()["liveDelivery"],
             "accepted"
         );
+    }
+
+    #[tokio::test]
+    async fn preview_count_follows_membership_in_state_and_on_reopen() {
+        let root = tempfile::tempdir().unwrap();
+        let task = "preview-count";
+        let state = task_state_with_codex_client(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(Vec::new()),
+        )
+        .await;
+        manage_test_thread(&state, task, root.path()).await;
+        let thread: CodexThread =
+            serde_json::from_value(task_thread_list(task, root.path())["data"][0].clone()).unwrap();
+        state
+            .task_sessions
+            .observe_thread_metadata(Conversation::from(&thread))
+            .await;
+        let (before, _) = state.detail.cached(task).await.unwrap();
+        assert_eq!(before.preview_count, 0);
+
+        let mut updates = state.task_sync.subscribe_updates();
+        let runtime = &state.task_runtime;
+        let created = runtime
+            .execute_mcp_tool(task, "create_preview", json!({"title": "Calendar"}))
+            .await
+            .unwrap();
+        let row: Value = serde_json::from_str(&created).unwrap();
+        let added = tokio::time::timeout(Duration::from_secs(2), updates.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let TaskDetailPublication::State(added) = added else {
+            panic!("creating a preview should publish state alone");
+        };
+        assert!(added.revision > before.revision);
+        let wire = json!(DetailLiveEvent::State(added.clone()));
+        assert_eq!(wire["payload"]["previewCount"], 1);
+        assert!(wire["payload"].get("events").is_none());
+
+        let (reopened, _) = state.detail.cached(task).await.unwrap();
+        assert_eq!(json!(without_conversation(&reopened))["previewCount"], 1);
+        assert_eq!(reopened.preview_count, 1);
+        let id = &row["previewId"];
+        runtime
+            .execute_mcp_tool(task, "list_previews", json!({}))
+            .await
+            .unwrap();
+        runtime
+            .execute_mcp_tool(
+                task,
+                "update_preview",
+                json!({"previewId":id, "title":"Week"}),
+            )
+            .await
+            .unwrap();
+        assert!(
+            runtime
+                .execute_mcp_tool(task, "delete_preview", json!({"previewId":"missing"}))
+                .await
+                .is_err()
+        );
+
+        runtime
+            .execute_mcp_tool(task, "delete_preview", json!({"previewId":id}))
+            .await
+            .unwrap();
+        let removed = tokio::time::timeout(Duration::from_secs(2), updates.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let TaskDetailPublication::State(removed) = removed else {
+            panic!("deleting a preview should publish state alone");
+        };
+        assert_eq!(removed.revision, added.revision + 1);
+        assert_eq!(removed.preview_count, 0);
     }
 
     #[tokio::test]
@@ -4653,6 +4733,7 @@ mod request_tests {
     fn readable_detail(thread_id: &str) -> TaskDetailResponse {
         TaskDetailResponse {
             browser_prepared: false,
+            preview_count: 0,
             worktree_continuation: None,
             workspace_access: None,
             provider: Some(TaskProvider::Codex),

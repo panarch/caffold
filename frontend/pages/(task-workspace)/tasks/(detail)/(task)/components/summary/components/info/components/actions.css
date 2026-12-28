@@ -78,6 +78,10 @@
   overflow-wrap: anywhere;
 }
 
+.task-detail-action:enabled .preview-count {
+  color: var(--muted);
+}
+
 .task-detail-action-description {
   grid-row: 2;
   grid-column: 2;

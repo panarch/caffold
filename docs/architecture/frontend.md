@@ -1677,6 +1677,25 @@ notice already stands there. The Composer uses the same reason for Send and its
 locked turn options. Task actions hold their language-server requests on the
 same archive snapshot.
 
+Bot and Task Info use `caffold-preview-dialog` next to their popovers.
+Each popover takes `previewCount` from the conversation detail when it opens.
+The preview row appears only for a positive count. Its visibility and count
+stay fixed until the popover closes. Opening Info sends no preview request.
+On a direct visit to a Bot's Board or Files, the count first arrives when
+[the conversation opens](live-updates.md#bot-list).
+
+The dialog reads `GET /api/bots/{id}/previews` or `GET /api/tasks/{id}/previews`
+when it opens and whenever the count changes while it is open. The result
+includes current links and omits local file paths. An empty list stays open.
+A failed read shows an error. The shared content dialog owns focus return.
+The narrow dialog fits its content. The minimum height applies
+inside the scrollable list so the list can shrink on short screens.
+The title link and the adjacent `caffold-copy-value` icon use the same URL.
+The copy button owns its feedback and Action Hint. Confirmation sends DELETE
+to the list path followed by `/{previewId}`. Its response settles the
+confirmation and reports any cleanup error. The detail count drives the
+list refresh even if it arrives before the DELETE response.
+
 Task Info mounts both archive confirmation and `task-fork-dialog` beside its
 popover. The same header opens them from Conversation or Review and restores
 focus to the Task details button after cancellation. The Fork task row opens
@@ -1774,14 +1793,15 @@ a readable bootstrap pass through the same check, so a snapshot cannot be
 followed by a stale intermediate render. A new stream bootstrap resets this
 process-local baseline for its connection generation.
 
-Detail's private `layout/task-metadata.ts` holds the current Task detail and the
-last accepted session `revision` for each Task. Full reads and streamed
+The conversation pane's `conversation-pane/task-metadata.ts` holds the current
+detail and the last accepted session `revision` for each Task. Full reads and streamed
 `task-state` updates use that revision to update the Task record, workspace
-access, Composer settings, context usage, and the agent's commands. A read with
-the same or a newer revision can replace the detail. An unversioned update keeps
-the last session revision. Older reads and history pages may fill an empty
-detail and leave the revision in place. A partial update needs a detail for the
-same Task and keeps its workspace access when the update omits it. A valid
+access, preview count, Composer settings, context usage, and the agent's
+commands. A read with the same or a newer revision can replace the detail.
+An unversioned update keeps the last session revision. Older reads and
+history pages may fill an empty detail and leave the revision in place.
+A partial update needs a detail for the same Task and keeps its workspace
+access when the update omits it. A valid
 loading bootstrap on reconnect retains the readable detail while its session
 revision starts again. The session buffers the newest `task-state` until the
 readable sync.
@@ -3590,7 +3610,10 @@ Tailnet URL. The page shows a failure's detail as the server wrote it. The
 browser retains the last canonical status while tracking its request phase,
 retry intent, and transport error separately. During a Serve mutation it starts the constrained PUT and polls
 status concurrently so only a server-published configuring or disabling state
-appears as domain progress.
+appears as domain progress. The optional `preview` status describes the separate
+preview mapping. The list uses the URL returned by the server, including its
+selected HTTPS port. A missing mapping leaves the main URL and QR code
+usable. A remaining mapping after a partial disable keeps Disable available.
 
 The lifecycle nodes and complete allowed edges are:
 
@@ -3722,8 +3745,12 @@ frontend/
 |       |-- codex-status/...
 |       |-- task-store-status.ts
 |       |-- task-store-status/...
+|       |-- conversation-session.ts
 |       |-- components/(conversation)/
+|       |   |-- content-dialog.ts
+|       |   |-- preview-dialog.ts
 |       |   |-- conversation-pane.ts
+|       |   |-- conversation-pane/task-metadata.ts
 |       |   |-- conversation-pane/conversation.ts
 |       |   |-- conversation-pane/conversation/projection.ts
 |       |   |-- conversation-pane/history.ts
@@ -3776,7 +3803,6 @@ frontend/
 |           |   |       `-- section/components/row.ts
 |           |   |-- task-create.ts
 |           |   |-- directory-field.ts
-|           |   |-- content-dialog.ts
 |           |   |-- task-turn-options.ts
 |           |   |-- task-turn-options/components/model-picker.ts
 |           |   |-- task-turn-options/components/permission-picker.ts
@@ -3797,9 +3823,7 @@ frontend/
 |               |   `-- components/special-keys.ts
 |               |-- (task)/
 |               |   |-- layout.ts
-|               |   |-- layout/task-metadata.ts
 |               |   |-- layout/turn-interrupt.ts
-|               |   |-- session.ts
 |               |   `-- components/
 |               |       |-- summary.ts
 |               |       |-- summary/components/info/components/task-fork-dialog.ts

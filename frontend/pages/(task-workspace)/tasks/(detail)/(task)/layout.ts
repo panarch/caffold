@@ -123,6 +123,7 @@ interface ActionState {
 export interface TaskSubjectSnapshot {
   taskId: string;
   browserPrepared: boolean;
+  previewCount: number;
   workspaceAccess?: TaskDetail["workspaceAccess"];
   task: Task | null;
   transportState: TaskTransportState;
@@ -379,6 +380,7 @@ export class CaffoldTaskDetail extends CaffoldElement {
       provider: `${this.metadata.current?.provider ?? ""}`.trim(),
       archiveState: this.archive.snapshot,
       browserPrepared: Boolean(this.metadata.current?.browserPrepared),
+      previewCount: this.metadata.current?.previewCount ?? 0,
       workspaceAccess: this.metadata.current?.workspaceAccess,
       pinState: this.pinStateValue,
     };

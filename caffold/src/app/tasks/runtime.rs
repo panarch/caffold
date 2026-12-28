@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeMap, HashMap},
+    path::PathBuf,
     sync::{Arc, Mutex as StdMutex},
 };
 #[cfg(test)]
@@ -11,7 +12,7 @@ use tokio::sync::{Mutex, broadcast};
 use tokio::sync::{MutexGuard, oneshot};
 
 use super::{
-    bots, events::TaskEvents, lifecycle::TaskLifecycle, push::PushService,
+    bots, events::TaskEvents, lifecycle::TaskLifecycle, previews::Previews, push::PushService,
     workspace_access::WorkspaceAccess,
 };
 use crate::agent::{AgentError, driver::CommandOutput};
@@ -67,6 +68,7 @@ pub(in crate::app::tasks) struct TaskRuntime {
     lifecycle: Option<TaskLifecycle>,
     push: Option<PushService>,
     completion_push_mutes: CompletionPushMutes,
+    pub(super) previews: Previews,
     pub(super) calls: calls::Calls,
     pub(super) browser: Option<BrowserUse>,
     /// Who answers a permission request before a person is asked to.
@@ -327,6 +329,7 @@ impl TaskRuntime {
         sessions: TaskSessions,
         events: TaskEvents,
         task_store: TaskStore,
+        preview_root: PathBuf,
         shutdown: broadcast::Sender<()>,
     ) -> Self {
         let (signals, _) = broadcast::channel(64);
@@ -345,6 +348,7 @@ impl TaskRuntime {
             muse: agents.muse,
             sessions,
             events,
+            previews: Previews::new(preview_root, task_store.clone()),
             task_store,
             fs: None,
             lifecycle: None,
@@ -381,6 +385,7 @@ impl TaskRuntime {
             sessions,
             events,
             task_store,
+            PathBuf::new(),
             shutdown,
         )
     }
@@ -667,6 +672,12 @@ impl TaskRuntime {
 
     pub(in crate::app::tasks) fn subscribe(&self) -> broadcast::Receiver<TaskRuntimeSignal> {
         self.signals.subscribe()
+    }
+
+    pub(super) async fn announce_local_change(&self, task_id: &str) {
+        if let Some(snapshot) = self.sessions.record_local_state_change(task_id).await {
+            self.announce_task_state(task_id, snapshot);
+        }
     }
 
     /// Tell viewers about a change beside the conversation that no agent

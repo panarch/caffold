@@ -813,6 +813,7 @@ export class CaffoldDetailLayout extends CaffoldElement {
         task,
         canonicalTaskAvailable: Boolean(canonicalTask),
         browserPrepared: Boolean(canonicalTask && snapshot?.browserPrepared),
+        previewCount: canonicalTask ? snapshot?.previewCount : 0,
         archiveBlockedByWork: taskWorkBlocksArchive(canonicalTask),
         transportState: (snapshot?.transportState ??
           this.streamState ??

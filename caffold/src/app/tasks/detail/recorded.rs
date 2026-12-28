@@ -142,6 +142,7 @@ impl DetailContext {
 
         let mut detail = loading_detail(task, baseline, Some(&managed));
         detail.browser_prepared = self.browser_prepared(task);
+        detail.preview_count = self.runtime.previews.count(task).await?;
         detail.workspace_access = Some(access);
         detail.task = Some(record);
         detail.sync_state = TaskSyncState::Ready;

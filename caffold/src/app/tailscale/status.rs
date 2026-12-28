@@ -1,10 +1,13 @@
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use url::Url;
 
-use super::cli::summarize_output;
+use super::{PreviewTarget, cli::summarize_output};
 
 const MAX_TAILNET_URL_BYTES: usize = 512;
+const FIRST_PREVIEW_PORT: u16 = 8443;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -50,6 +53,10 @@ pub(super) struct TailscaleStatus {
     /// The failure behind this status as the log records it: the command,
     /// what Tailscale printed, and what it reports about this host.
     pub(super) failure_detail: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) preview: Option<PreviewState>,
+    #[serde(skip)]
+    pub(super) preview_https_port: Option<u16>,
 }
 
 impl TailscaleStatus {
@@ -64,6 +71,8 @@ impl TailscaleStatus {
             diagnostic_message: diagnostic_message.into(),
             tailnet_url: None,
             failure_detail: None,
+            preview: None,
+            preview_https_port: None,
         }
     }
 
@@ -74,23 +83,116 @@ impl TailscaleStatus {
             diagnostic_message: "Caffold is available through Tailscale Serve.".to_string(),
             tailnet_url: Some(url),
             failure_detail: None,
+            preview: None,
+            preview_https_port: None,
         }
     }
 }
 
-pub(super) fn classify_serve_status(body: &str, target: &str) -> TailscaleStatus {
-    let Ok(payload) = serde_json::from_str::<Value>(body) else {
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum PreviewState {
+    Off,
+    Ready,
+    Conflict,
+    Failed,
+    LocalUnavailable,
+}
+
+pub(super) fn classify_serve_status(
+    body: &str,
+    target: &str,
+    preview: Option<PreviewTarget>,
+) -> TailscaleStatus {
+    let Ok(Value::Object(payload)) = serde_json::from_str(body) else {
         return command_failed_status(
             TailscaleReason::ServeStatusResponseInvalid,
             "Tailscale returned an invalid Serve status response.",
         );
     };
-    let Some(payload) = payload.as_object() else {
-        return command_failed_status(
-            TailscaleReason::ServeStatusResponseInvalid,
-            "Tailscale returned an invalid Serve status response.",
-        );
+
+    let mut main = classify_port(&payload, target, "443");
+    if let Some(preview) = preview {
+        let target = format!("http://127.0.0.1:{}", preview.port);
+        let (state, port) = preview_mapping(&payload, &target, &main, preview.listening);
+        main.preview = Some(state);
+        main.preview_https_port = port;
+    }
+    main
+}
+
+fn preview_mapping(
+    payload: &Map<String, Value>,
+    target: &str,
+    main: &TailscaleStatus,
+    listening: bool,
+) -> (PreviewState, Option<u16>) {
+    let mut occupied = BTreeSet::new();
+    let mut candidates = BTreeSet::new();
+    for key in ["TCP", "Web", "AllowFunnel"] {
+        let Some(entries) = payload.get(key) else {
+            continue;
+        };
+        let Some(entries) = entries.as_object() else {
+            return (PreviewState::Failed, None);
+        };
+        for (name, entry) in entries {
+            if key == "AllowFunnel" && entry == false {
+                continue;
+            }
+            let number = name
+                .rsplit_once(':')
+                .map_or(name.as_str(), |(_, port)| port);
+            let Ok(port) = number.parse::<u16>() else {
+                continue;
+            };
+            if port < FIRST_PREVIEW_PORT {
+                continue;
+            }
+            occupied.insert(port);
+            if key == "Web"
+                && entry.pointer("/Handlers/~1/Proxy").and_then(Value::as_str) == Some(target)
+            {
+                candidates.insert(port);
+            }
+        }
+    }
+    // Keep published links stable even when an earlier port becomes free.
+    for port in candidates {
+        let other = classify_port(payload, target, &port.to_string());
+        if other.state == TailscaleState::Ready
+            && (main.tailnet_url.is_none() || other.tailnet_url == main.tailnet_url)
+        {
+            return (PreviewState::Ready, Some(port));
+        }
+    }
+    if !listening {
+        return (PreviewState::LocalUnavailable, None);
+    }
+    match (FIRST_PREVIEW_PORT..=u16::MAX).find(|port| !occupied.contains(port)) {
+        Some(port) => (PreviewState::Off, Some(port)),
+        None => (PreviewState::Conflict, None),
+    }
+}
+
+fn classify_port(payload: &Map<String, Value>, target: &str, port: &str) -> TailscaleStatus {
+    let tcp = payload.get("TCP");
+    let reserved = tcp.is_some_and(|tcp| !tcp.is_object() || tcp.get(port).is_some());
+    let conflict = || {
+        TailscaleStatus::new(
+            TailscaleState::Unavailable,
+            TailscaleReason::ServeTargetConflict,
+            format!("Tailscale HTTPS port {port} is already assigned to a different Serve target."),
+        )
     };
+    if tcp.is_some_and(|tcp| {
+        !tcp.is_object()
+            || tcp
+                .get(port)
+                .is_some_and(|entry| entry.get("HTTPS") != Some(&Value::Bool(true)))
+    }) {
+        return conflict();
+    }
     let web = match payload.get("Web") {
         Some(Value::Object(web)) => web,
         Some(_) => {
@@ -99,6 +201,7 @@ pub(super) fn classify_serve_status(body: &str, target: &str) -> TailscaleStatus
                 "Tailscale returned an invalid Serve status response.",
             );
         }
+        None if reserved => return conflict(),
         None => {
             return TailscaleStatus::new(
                 TailscaleState::ServeOff,
@@ -110,8 +213,9 @@ pub(super) fn classify_serve_status(body: &str, target: &str) -> TailscaleStatus
 
     let mut caffold_url = None;
     let mut foreign_default_https_handler = false;
+    let suffix = format!(":{port}");
     for (host, value) in web {
-        if !host.ends_with(":443") {
+        if !host.ends_with(&suffix) {
             continue;
         }
         let Some(entry) = value.as_object() else {
@@ -126,6 +230,11 @@ pub(super) fn classify_serve_status(body: &str, target: &str) -> TailscaleStatus
                 "Tailscale returned an invalid Serve status response.",
             );
         };
+        if handlers.is_empty()
+            || payload.get("AllowFunnel").and_then(|v| v.get(host)) == Some(&Value::Bool(true))
+        {
+            return conflict();
+        }
         for (path, handler) in handlers {
             let matches_target = path == "/"
                 && handler
@@ -134,7 +243,7 @@ pub(super) fn classify_serve_status(body: &str, target: &str) -> TailscaleStatus
                     .and_then(Value::as_str)
                     == Some(target);
             if matches_target {
-                let Some(url) = canonical_tailnet_url(host) else {
+                let Some(url) = canonical_tailnet_url(host, &suffix) else {
                     return command_failed_status(
                         TailscaleReason::ServeStatusResponseInvalid,
                         "Tailscale returned an invalid Serve address.",
@@ -150,12 +259,8 @@ pub(super) fn classify_serve_status(body: &str, target: &str) -> TailscaleStatus
         }
     }
 
-    if foreign_default_https_handler {
-        TailscaleStatus::new(
-            TailscaleState::Unavailable,
-            TailscaleReason::ServeTargetConflict,
-            "Tailscale HTTPS port 443 is already assigned to a different Serve target.",
-        )
+    if foreign_default_https_handler || (reserved && caffold_url.is_none()) {
+        conflict()
     } else if let Some(url) = caffold_url {
         TailscaleStatus::ready(url)
     } else {
@@ -167,8 +272,8 @@ pub(super) fn classify_serve_status(body: &str, target: &str) -> TailscaleStatus
     }
 }
 
-fn canonical_tailnet_url(host: &str) -> Option<String> {
-    let host = host.strip_suffix(":443")?;
+fn canonical_tailnet_url(host: &str, suffix: &str) -> Option<String> {
+    let host = host.strip_suffix(suffix)?;
     canonical_tailnet_url_value(&format!("https://{host}/"))
 }
 
@@ -263,12 +368,56 @@ mod tests {
     const TARGET: &str = "http://127.0.0.1:5178";
 
     #[test]
+    fn preview_skips_tcp_web_and_funnel_reservations() {
+        let preview = PreviewTarget {
+            port: 5179,
+            listening: true,
+        };
+        let body = r#"{
+            "TCP": {"443":{"HTTPS":true}, "8443":{"TCPForward":"localhost:9000"}},
+            "Web": {
+                "studio.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:5178"}}},
+                "studio.example.ts.net:8444":{"Handlers":{"/x":{"Proxy":"http://127.0.0.1:5179"}}},
+                "other.example.ts.net:8445":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:5179"}}},
+                "studio.example.ts.net:8446":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:5179"}}}
+            },
+            "AllowFunnel": {"studio.example.ts.net:8446":true, "studio.example.ts.net:8447":false}
+        }"#;
+        let status = classify_serve_status(body, TARGET, Some(preview));
+        assert_eq!(status.preview, Some(PreviewState::Off));
+        assert_eq!(status.preview_https_port, Some(8447));
+        let response = serde_json::to_value(status).unwrap();
+        assert_eq!(response["preview"], "off");
+        assert!(response.get("previewHttpsPort").is_none());
+    }
+
+    #[test]
+    fn preview_does_not_select_a_port_from_an_invalid_or_full_config() {
+        let preview = PreviewTarget {
+            port: 5179,
+            listening: true,
+        };
+        let status = classify_serve_status(r#"{"TCP":[]}"#, TARGET, Some(preview));
+        assert_eq!(status.preview, Some(PreviewState::Failed));
+        assert_eq!(status.preview_https_port, None);
+
+        let tcp: Map<_, _> = (FIRST_PREVIEW_PORT..=u16::MAX)
+            .map(|port| (port.to_string(), Value::Null))
+            .collect();
+        let payload = Map::from_iter([("TCP".into(), Value::Object(tcp))]);
+        assert_eq!(
+            preview_mapping(&payload, TARGET, &status, true),
+            (PreviewState::Conflict, None)
+        );
+    }
+
+    #[test]
     fn classifies_disabled_and_owned_serve_mappings() {
-        let disabled = classify_serve_status(r#"{"Web":{}}"#, TARGET);
+        let disabled = classify_serve_status(r#"{"Web":{}}"#, TARGET, None);
         assert_eq!(disabled.state, TailscaleState::ServeOff);
         assert_eq!(disabled.reason_code, TailscaleReason::ServeDisabled);
 
-        let ready = classify_serve_status(&serve_status(TARGET), TARGET);
+        let ready = classify_serve_status(&serve_status(TARGET), TARGET, None);
         assert_eq!(ready.state, TailscaleState::Ready);
         assert_eq!(ready.reason_code, TailscaleReason::ServeReady);
         assert_eq!(
@@ -280,7 +429,7 @@ mod tests {
     #[test]
     fn rejects_malformed_or_foreign_serve_mappings() {
         for body in ["not json", r#"{"Web":[]}"#] {
-            let status = classify_serve_status(body, TARGET);
+            let status = classify_serve_status(body, TARGET, None);
             assert_eq!(status.state, TailscaleState::Failed);
             assert_eq!(
                 status.reason_code,
@@ -293,7 +442,7 @@ mod tests {
             r#"{"Web":{"studio.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:5178"},"/other":{"Proxy":"http://127.0.0.1:9999"}}}}}"#.to_string(),
             r#"{"Web":{"studio.example.ts.net:443":{"Handlers":{"/caffold":{"Proxy":"http://127.0.0.1:5178"}}}}}"#.to_string(),
         ] {
-            let status = classify_serve_status(&body, TARGET);
+            let status = classify_serve_status(&body, TARGET, None);
             assert_eq!(status.state, TailscaleState::Unavailable);
             assert_eq!(status.reason_code, TailscaleReason::ServeTargetConflict);
         }
@@ -301,6 +450,7 @@ mod tests {
         let invalid_host = classify_serve_status(
             r#"{"Web":{"example.com:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:5178"}}}}}"#,
             TARGET,
+            None,
         );
         assert_eq!(invalid_host.state, TailscaleState::Failed);
         assert_eq!(

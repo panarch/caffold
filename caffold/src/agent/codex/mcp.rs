@@ -84,6 +84,7 @@ struct CodexMcpBindingsInner {
 #[derive(Clone)]
 pub(crate) struct CodexMcpBindings {
     pub(crate) bots: BotSessions,
+    pub(crate) preview_root: Option<Arc<str>>,
     inner: Arc<CodexMcpBindingsInner>,
 }
 
@@ -92,6 +93,7 @@ impl CodexMcpBindings {
     pub(crate) fn new(endpoint: String, signer: McpSessionSigner, tools: &[Value]) -> Self {
         Self {
             bots: Default::default(),
+            preview_root: None,
             inner: Arc::new(CodexMcpBindingsInner {
                 bot_tools_digest: caffold_tools_digest(&bot_tools(tools)),
                 endpoint,

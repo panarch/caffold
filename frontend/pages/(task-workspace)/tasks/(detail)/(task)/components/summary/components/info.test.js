@@ -22,6 +22,7 @@ after(() => registry.restore());
 function owner(prototype, state) {
   return Object.create(prototype, Object.getOwnPropertyDescriptors({
     isConnected: true,
+    previews: {},
     performUpdate() {},
     ...state,
   }));
@@ -250,6 +251,7 @@ function drawnActions(snapshot, languageServers = {}) {
   const host = owner(actions, {
     snapshot: taskInfoSnapshot(snapshot),
     showBrowser: false,
+    shownPreviewCount: snapshot.previewCount ?? 0,
     languageServers: {
       repository: null,
       fresh: false,
@@ -451,6 +453,7 @@ test("lists the rows in the popover's order, with Archive set off by its own lin
       task: { taskId: "thread-a", threadStatus: IDLE },
       canonicalTaskAvailable: true,
       provider: "codex",
+      previewCount: 2,
       pinned: false,
     },
     {
@@ -458,10 +461,9 @@ test("lists the rows in the popover's order, with Archive set off by its own lin
       fresh: true,
     },
   ).markup;
-  assert.match(
-    markup,
-    /^ ?<hr class="task-detail-actions-divider">.*"pin".*"turn-on-language-servers".*"fork".*<hr class="task-detail-actions-divider">.*"archive"/,
-  );
+  const [, main, archive] = markup.split('<hr class="task-detail-actions-divider">');
+  assert.match(main, /"pin".*"previews".*"turn-on-language-servers".*"fork"/);
+  assert.match(archive, /"archive"/);
 });
 
 function server(language, state, fields = {}) {
@@ -870,6 +872,7 @@ test("reads the language servers of the open Task's worktree while the popover i
     }),
     isConnected: true,
     showBrowser: false,
+    shownPreviewCount: 0,
     languageServersLifecycle: {
       show: (path) => calls.push(["show", path]),
       hide: () => calls.push(["hide"]),

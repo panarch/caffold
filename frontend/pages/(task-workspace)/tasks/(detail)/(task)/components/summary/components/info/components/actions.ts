@@ -14,6 +14,7 @@ import {
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { directionalValue, message } from "#app/localization.js";
+import { previewLabel } from "#app/pages/(task-workspace)/components/(conversation)/preview-dialog.js";
 import type { LanguageServerInstall } from "#app/pages/(task-workspace)/components/language-server-install-dialog.js";
 import { languageServerMemory } from "#app/pages/(task-workspace)/language-servers.js";
 import {
@@ -64,6 +65,7 @@ export interface TaskInfoActionsSnapshot {
   pinState: TaskActionState;
   worktreePrepared: boolean;
   browserPrepared: boolean;
+  previewCount: number;
 }
 
 type TaskInfoAction =
@@ -72,6 +74,7 @@ type TaskInfoAction =
   | "fork"
   | "pin"
   | "unpin"
+  | "previews"
   | "view-browser";
 
 export interface TaskInfoActionIntent {
@@ -89,7 +92,7 @@ export interface LanguageServerInstallIntent {
 
 /**
  * What can be done with the Task from its details popover, as a list of rows:
- * pin or unpin it, watch its browser, turn its repository's language servers
+ * pin or unpin it, open previews, watch its browser, turn language servers
  * on or off, fork it, and archive it. Each row says what it does or why it
  * cannot run now. Server status, errors and follow-up actions sit below the
  * row they belong to. While the Task archives, every other action waits.
@@ -103,6 +106,8 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
   accessor snapshot: TaskInfoActionsSnapshot | null = null;
   @state()
   private accessor showBrowser = false;
+  @state()
+  private accessor shownPreviewCount = 0;
   @state()
   private accessor languageServers: LanguageServersSnapshot;
 
@@ -145,7 +150,8 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
    */
   setPopoverOpen(open: boolean, detailsButton: HTMLElement | null) {
     this.popoverOpen = open;
-    // A first setup during this opening must not move rows under the pointer.
+    // Keep the rows under the pointer stable until the next opening.
+    this.shownPreviewCount = open ? (this.snapshot?.previewCount ?? 0) : 0;
     this.showBrowser = open && this.snapshot?.browserPrepared === true;
     this.detailsButton = detailsButton;
     this.syncLanguageServers();
@@ -262,6 +268,7 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
                   : nothing
               }`
       }
+      ${this.previewRow(taskId, archiving)}
       ${this.showBrowser ? this.browserRow(taskId, archiving) : nothing}
       ${
         servers.length === 0
@@ -440,6 +447,32 @@ export class CaffoldTaskDetailInfoActions extends CaffoldElement {
             </div>`
           : nothing
       }
+    `;
+  }
+
+  private previewRow(taskId: string, archiving: boolean) {
+    if (!this.shownPreviewCount) return nothing;
+    const label = previewLabel(this.shownPreviewCount);
+    return html`
+      <button
+        ${this.hints.button({
+          id: `${taskId}:previews`,
+          label: label.text,
+          action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+          anchor: () => this.rowIcons.get("previews"),
+          badgeAt: "center",
+        })}
+        type="button"
+        class="task-detail-action"
+        data-task-info-action="previews"
+        ?disabled=${archiving}
+        @click=${this.requestAction}>
+        ${actionIcon("AppWindow", this.rowIcons.of("previews"))}
+        <span class="task-detail-action-label">${label.content}</span>
+        <span class="task-detail-action-description">
+          ${archiving ? message(ARCHIVING) : message(copy.previewDescription)}
+        </span>
+      </button>
     `;
   }
 

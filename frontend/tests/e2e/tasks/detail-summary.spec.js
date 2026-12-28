@@ -680,7 +680,7 @@ test("aligns the browser link with Pin and Archive in Task details", { tag: ["@a
   await installSummaryFixture(page, [task]);
 
   await page.goto(`/tasks/${task.taskId}`);
-  await emitTaskDetailBootstrap(page, { ...summaryDetail(task), browserPrepared: true });
+  await emitTaskDetailBootstrap(page, { ...summaryDetail(task), browserPrepared: true, previewCount: 3 });
   const summary = page.locator("caffold-task-detail-summary");
   await summary.getByRole("button", { name: /Task details/ }).click();
 
@@ -720,13 +720,20 @@ test("aligns the browser link with Pin and Archive in Task details", { tag: ["@a
   await expect(link).toHaveAccessibleDescription("Watch this Task's current browser tab.");
   await expect(link).toHaveAttribute("href", `/tasks/${task.taskId}/browser`);
   expect(await rowLayout(link)).toEqual(pinLayout);
-  await expect(actions.locator('[data-task-info-action="pin"] + a')).toHaveAttribute(
+  const previews = actions.locator('[data-task-info-action="pin"] + [data-task-info-action="previews"]');
+  await expect(previews.locator('svg path[d="M2 8h20"]')).toHaveCount(1);
+  await expect(link.locator('svg path[d="M2 12h20"]')).toHaveCount(1);
+  expect(await rowLayout(previews)).toEqual(pinLayout);
+  await expect(actions.locator('[data-task-info-action="previews"] + a')).toHaveAttribute(
     "data-task-info-action", "view-browser",
   );
 
-  await pin.focus();
   // macOS WebKit uses Option+Tab to include links in keyboard navigation.
-  await page.keyboard.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
+  const next = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  await pin.focus();
+  await page.keyboard.press(next);
+  await expect(previews).toBeFocused();
+  await page.keyboard.press(next);
   await expect(link).toBeFocused();
 });
 
@@ -737,22 +744,27 @@ test("puts each action's badge on the action's icon, clear of its label", { tag:
   await installSummaryFixture(page, [task]);
 
   await page.goto(`/tasks/${task.taskId}`);
-  await emitTaskDetailBootstrap(page, { ...summaryDetail(task), browserPrepared: true });
+  await emitTaskDetailBootstrap(page, { ...summaryDetail(task), browserPrepared: true, previewCount: 3 });
   const popover = page.locator("caffold-task-detail-summary .task-detail-popover");
   await page.getByRole("button", { name: /Task details, idle$/ }).press("Enter");
   await expect(popover.getByRole("link", { name: "Browser view" })).toBeVisible();
 
+  const previews = popover.locator('[data-task-info-action="previews"]');
+  await expect(previews).toContainText("Previews (3)");
   await popover.locator('[data-task-info-action="pin"]').focus();
   await page.keyboard.press("f");
   const hint = popoverActionHintDialog(page);
   for (const [action, name] of [
     ["pin", "Pin task"],
+    ["previews", "Previews (3)"],
     ["view-browser", "Browser view"],
     ["fork", "Fork task"],
     ["archive", "Archive task"],
   ]) {
     const row = popover.locator(`[data-task-info-action="${action}"]`);
-    const badge = hint.getByRole("button", { name: new RegExp(` — ${name}$`) });
+    const badge = hint.getByRole("button", {
+      name: new RegExp(` — ${RegExp.escape(name)}$`),
+    });
     await expect(badge).toBeVisible();
     await expect.poll(async () => {
       const [badgeBox, icon, label] = await Promise.all([
@@ -770,6 +782,7 @@ test("puts each action's badge on the action's icon, clear of its label", { tag:
   }
 
   await setPageDisplayLocale(page, "ko");
+  await expect(previews).toContainText("프리뷰 (3)");
   await expect(popover.locator('[data-task-info-action="pin"] .task-detail-action-svg')).toBeVisible();
   await expect(popover.locator('[data-task-info-action="view-browser"] .task-detail-action-svg')).toBeVisible();
   await expect(popover.locator('[data-task-info-action="fork"] .task-detail-action-svg')).toBeVisible();
@@ -1464,7 +1477,7 @@ test("holds the other Task actions while Archive runs, and frees them when Archi
   });
 
   await page.goto(`/tasks/${task.taskId}`);
-  await emitTaskDetailBootstrap(page, { ...summaryDetail(task), browserPrepared: true });
+  await emitTaskDetailBootstrap(page, { ...summaryDetail(task), browserPrepared: true, previewCount: 3 });
   const summary = page.locator("caffold-task-detail-summary");
   await summary.getByRole("button", { name: /Task details/ }).click();
   const popover = summary.locator(".task-detail-popover");
@@ -1481,7 +1494,7 @@ test("holds the other Task actions while Archive runs, and frees them when Archi
   await expect(row("archive").locator(".task-detail-action-label")).toHaveText(
     "Archiving...",
   );
-  for (const type of ["pin", "view-browser", "fork"]) {
+  for (const type of ["pin", "previews", "view-browser", "fork"]) {
     await expect(row(type)).toBeDisabled();
     await expect(description(type)).toHaveText(
       "Unavailable while the Task is archiving.",
@@ -2300,3 +2313,138 @@ test("draws the task info status chip without the pill border, like the Task lis
     }
   }
 });
+
+test(
+  "task previews keep the open popover stable and refresh the open list on count changes",
+  { tag: ["@server-changes", "@webkit"] },
+  async ({ page }) => {
+    const task = summaryTask("thread_summary_previews", "Calendar", "calendar", 100);
+    const { taskId } = task;
+    await installSummaryFixture(page, [task]);
+    let reads = 0;
+    await page.route(`**/api/tasks/${taskId}/previews`, (route) => {
+      reads++;
+      if (reads === 1) {
+        return route.fulfill({ status: 503, json: { error: { message: "offline" } } });
+      }
+      return route.fulfill({
+        json: [
+          { previewId: "week", title: "Week", description: "", url: null },
+          { previewId: "day", title: "Day", description: "", url: null },
+        ],
+      });
+    });
+    await page.goto(`/tasks/${taskId}`);
+    await emitTaskDetailBootstrap(page, { ...summaryDetail(task), previewCount: 0 });
+
+    const trigger = page.getByRole("button", { name: /Task details/ });
+    const actions = page.locator("caffold-task-detail-info-actions");
+    const action = actions.locator('[data-task-info-action="previews"]');
+    await trigger.click();
+    await expect(actions).toBeVisible();
+    await expect(action).toHaveCount(0);
+    const before = await actions.boundingBox();
+    await page.evaluate((state) => {
+      window.__caffoldTaskSse.source(state.taskId).emit("task-state", state);
+    }, { taskId, task, provider: "codex", revision: 2, previewCount: 1 });
+    await expect.poll(() => actions.evaluate((el) => el.snapshot.previewCount)).toBe(1);
+    await expect(action).toHaveCount(0);
+    expect(await actions.boundingBox()).toEqual(before);
+    await page.keyboard.press("Escape");
+
+    await trigger.click();
+    await expect(action).toContainText("Previews (1)");
+    const muted = await action
+      .locator(".task-detail-action-description")
+      .evaluate((el) => getComputedStyle(el).color);
+    await expect(action.getByText("(1)", { exact: true })).toHaveCSS("color", muted);
+    await expect(action.locator(".task-detail-action-label")).not.toHaveCSS("color", muted);
+    expect(reads).toBe(0);
+
+    await action.press("Enter");
+    const list = page.locator("caffold-preview-dialog");
+    await expect(list.getByRole("alert")).toHaveText("Could not load previews.");
+    await expect(list.getByText("No previews yet")).toHaveCount(0);
+    expect(reads).toBe(1);
+
+    const recover = (revision, previewCount) =>
+      emitSummarySync(
+        page,
+        taskId,
+        { ...summaryDetail(task, revision), previewCount },
+        "stream-recovery",
+      );
+    await recover(3, 1);
+    await expect(list.getByRole("alert")).toBeVisible();
+    await recover(4, 2);
+    await expect(list.getByRole("button", { name: /Delete.*(Week|Day)/ })).toHaveCount(2);
+    await expect(list.getByRole("alert")).toHaveCount(0);
+    expect(reads).toBe(2);
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await recover(5, 0);
+    await expect.poll(() => actions.evaluate((el) => el.snapshot.previewCount)).toBe(0);
+    await trigger.click();
+    await expect(actions).toBeVisible();
+    await expect(action).toHaveCount(0);
+    expect(reads).toBe(2);
+  },
+);
+
+test(
+  "task previews refresh once when state arrives before the last delete response",
+  { tag: ["@all-viewports", "@webkit"] },
+  async ({ page }, testInfo) => {
+    const task = summaryTask("thread_summary_delete", "Calendar", "calendar", 100);
+    const { taskId } = task;
+    await installSummaryFixture(page, [task]);
+    const path = `**/api/tasks/${taskId}/previews`;
+    const row = { previewId: "week", title: "Week", description: "", url: null };
+    const started = Promise.withResolvers();
+    const response = Promise.withResolvers();
+    let reads = 0;
+    let rows = [row];
+    await page.route(path, (route) => {
+      reads++;
+      return route.fulfill({ json: rows });
+    });
+    await page.route(`${path}/week`, async (route) => {
+      rows = [];
+      started.resolve();
+      await response.promise;
+      await route.fulfill({ json: { previewId: "week", filesRemoved: false } });
+    });
+    await page.goto(`/tasks/${taskId}`);
+    await emitTaskDetailBootstrap(page, { ...summaryDetail(task), previewCount: 1 });
+    const trigger = page.getByRole("button", { name: /Task details/ });
+    await trigger.click();
+    const action = page.locator('[data-task-info-action="previews"]');
+    await action.click();
+    const list = page.locator("caffold-preview-dialog");
+    await list.getByRole("button", { name: /Delete.*Week/ }).click();
+    const confirm = formDialog(page, { name: /Delete.*Week/ });
+    await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+    await started.promise;
+    try {
+      await page.evaluate((state) => {
+        window.__caffoldTaskSse.source(state.taskId).emit("task-state", state);
+      }, { taskId, task, provider: "codex", revision: 2, previewCount: 0 });
+      await expect(list.getByText("No previews yet")).toBeAttached();
+      await expect(confirm).toBeVisible();
+    } finally {
+      response.resolve();
+    }
+    await expect(confirm).toBeHidden();
+    await expect(list.getByRole("alert")).toContainText("Some files could not be deleted");
+    await expect(list.getByText("No previews yet")).toBeVisible();
+    await expect(list.getByText(/calendar loading/)).toBeVisible();
+    await expect(list.locator(".list")).toBeFocused();
+    expect(reads).toBe(2);
+    await captureReviewScreenshot(page, testInfo, "preview-empty");
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await expect(page.locator('[data-task-info-action="pin"]')).toBeVisible();
+    await expect(action).toHaveCount(0);
+  },
+);

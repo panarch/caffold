@@ -1,6 +1,21 @@
 import type { Messages } from "#app/localization.js";
 
 export const copy = {
+  previewDescription: {
+    en: "View and manage websites created in this task.",
+    ko: "이 작업에서 만든 웹 시안을 확인하고 관리합니다.",
+    ja: "このタスクで作成したウェブ案を確認・管理します。",
+    es: "Consulta y gestiona los diseños web de esta tarea.",
+    "zh-Hans": "查看和管理此任务创建的网页设计。",
+    "zh-Hant": "查看並管理此工作建立的網頁設計。",
+    pt: "Veja e gerencie os sites desta tarefa.",
+    fr: "Consultez et gérez les maquettes web de cette tâche.",
+    de: "Webentwürfe dieser Aufgabe ansehen und verwalten.",
+    it: "Visualizza e gestisci le bozze web di questa attività.",
+    ru: "Просмотр и управление веб-макетами задачи.",
+    ar: "اعرض نماذج الويب التي أُنشئت في هذه المهمة وأدِرها.",
+  },
+
   browserView: {
     en: "Browser view",
     ko: "브라우저 보기",

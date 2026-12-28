@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::agent::notes_tools::notes_tool_specs;
 use crate::agent::task_management_tools;
-use crate::agent::{browser_tools, history};
+use crate::agent::{browser_tools, history, preview_tools};
 
 pub(crate) const RENAME_CURRENT_TASK_TOOL_NAME: &str = "rename_current_task";
 pub(crate) const ISOLATE_CURRENT_TASK_TOOL_NAME: &str = "isolate_current_task";
@@ -30,6 +30,7 @@ pub(crate) fn caffold_mcp_tools() -> Vec<Value> {
     task_tools
         .chain(std::iter::once(history::tool_definition()))
         .chain(notes_tools)
+        .chain(preview_tools::definitions())
         .chain(task_management_tools::tool_definitions())
         .chain(browser_tools::definitions())
         .collect()

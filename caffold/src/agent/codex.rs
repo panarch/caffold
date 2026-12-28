@@ -985,18 +985,16 @@ impl CodexThreadClient {
             .zip(pending_binding.as_deref())
             .map(|(bindings, token)| bindings.thread_config(token));
 
-        let request = self
-            .request_typed(
-                THREAD_START,
-                thread_start_params_with_config(
-                    cwd,
-                    permission_mode,
-                    Some(service_tier),
-                    None,
-                    mcp_config,
-                ),
-            )
-            .await;
+        let mut params = thread_start_params_with_config(
+            cwd,
+            permission_mode,
+            Some(service_tier),
+            None,
+            mcp_config,
+        );
+        self.add_preview_root(&mut params.runtime_workspace_roots);
+
+        let request = self.request_typed(THREAD_START, params).await;
         let typed: ThreadStartResponse = match request {
             Ok(typed) => typed,
             Err(error) => {
@@ -1165,12 +1163,10 @@ impl CodexThreadClient {
             .zip(pending_binding.as_deref())
             .map(|(bindings, token)| bindings.thread_config(token));
 
-        let request = self
-            .request_typed(
-                THREAD_FORK,
-                thread_fork_params_with_config(source_thread_id, cwd, mcp_config),
-            )
-            .await;
+        let mut params = thread_fork_params_with_config(source_thread_id, cwd, mcp_config);
+        self.add_preview_root(&mut params.runtime_workspace_roots);
+
+        let request = self.request_typed(THREAD_FORK, params).await;
         let typed: ThreadForkResponse = match request {
             Ok(typed) => typed,
             Err(error) => {
@@ -1355,18 +1351,21 @@ impl CodexThreadClient {
             None => None,
         };
 
+        let mut params = thread_resume_params_with_config(
+            thread_id,
+            initial_turns_page,
+            Some(service_tier),
+            reattachment.as_ref().map(|(_, _, config)| config.clone()),
+        );
+        if let Some(cwd) = cwd {
+            let mut roots = vec![cwd];
+            self.add_preview_root(&mut roots);
+            params.cwd = Some(cwd);
+            params.runtime_workspace_roots = Some(roots);
+        }
+
         let request = self
-            .request_typed::<ThreadResumeResponse, _>(THREAD_RESUME, {
-                let mut params = thread_resume_params_with_config(
-                    thread_id,
-                    initial_turns_page,
-                    Some(service_tier),
-                    reattachment.as_ref().map(|(_, _, config)| config.clone()),
-                );
-                params.cwd = cwd;
-                params.runtime_workspace_roots = cwd.map(|cwd| vec![cwd]);
-                params
-            })
+            .request_typed::<ThreadResumeResponse, _>(THREAD_RESUME, params)
             .await
             .and_then(|response| {
                 if reattachment.is_some() && response.thread.id != thread_id {
@@ -1550,25 +1549,31 @@ impl CodexThreadClient {
         options: CodexTurnOptions,
     ) -> Result<CodexTurnStart, CodexThreadError> {
         let client_user_message_id = uuid::Uuid::new_v4().to_string();
-        let typed: TurnStartResponse = self
-            .request_typed(
-                TURN_START,
-                turn_start_params(
-                    thread_id,
-                    cwd,
-                    prompt,
-                    image_paths,
-                    &client_user_message_id,
-                    &options,
-                ),
-            )
-            .await?;
+        let mut params = turn_start_params(
+            thread_id,
+            cwd,
+            prompt,
+            image_paths,
+            &client_user_message_id,
+            &options,
+        );
+        self.add_preview_root(&mut params.runtime_workspace_roots);
+
+        let typed: TurnStartResponse = self.request_typed(TURN_START, params).await?;
         let turn_id = typed.turn.id.clone();
         Ok(CodexTurnStart {
             turn_id,
             turn: typed.turn,
             user_message_id: client_user_message_id,
         })
+    }
+
+    fn add_preview_root<'a>(&'a self, roots: &mut Vec<&'a str>) {
+        if let Some(root) = self.mcp.as_ref().and_then(|m| m.preview_root.as_deref())
+            && !roots.contains(&root)
+        {
+            roots.push(root);
+        }
     }
 
     pub(crate) async fn steer_turn(
@@ -2853,7 +2858,9 @@ mod tests {
 
     #[tokio::test]
     async fn starts_new_threads_with_caffold_mcp_only() {
-        let bindings = CodexMcpBindings::memory("http://127.0.0.1:5177/api/codex/mcp".to_string());
+        let mut bindings =
+            CodexMcpBindings::memory("http://127.0.0.1:5177/api/codex/mcp".to_string());
+        bindings.preview_root = Some("/data/previews".into());
         let client = CodexThreadClient::mock_with_mcp(
             vec![
                 MockCodexResponse::ok(
@@ -2903,6 +2910,10 @@ mod tests {
 
         let requests = client.mock_requests().await;
         let started = &requests[0].1;
+        assert_eq!(
+            started["runtimeWorkspaceRoots"],
+            json!(["/tmp/project", "/data/previews"])
+        );
         assert!(started.get("developerInstructions").is_none());
         assert_eq!(started.get("dynamicTools"), None);
         let server = &started["config"]["mcp_servers.caffold"];
@@ -2927,6 +2938,44 @@ mod tests {
             requests[4].1.get("config").is_none(),
             "initial history preserves the established MCP binding"
         );
+    }
+
+    #[tokio::test]
+    async fn preview_access_follows_the_project_on_fork_move_and_turn() {
+        let mut bindings =
+            CodexMcpBindings::memory("http://127.0.0.1:5177/api/codex/mcp".to_string());
+        bindings.preview_root = Some("/data/previews".into());
+
+        // Only the outbound requests matter here. Stop at each RPC boundary.
+        let responses = [THREAD_FORK, THREAD_RESUME, TURN_START, TURN_START]
+            .into_iter()
+            .map(|method| MockCodexResponse::error(method, CodexThreadError::ProcessUnavailable))
+            .collect();
+        let client = CodexThreadClient::mock_with_mcp(responses, bindings);
+
+        assert!(client.fork_thread("task", "/project").await.is_err());
+        assert!(
+            client
+                .move_working_directory("task", "/moved", "default")
+                .await
+                .is_err()
+        );
+        for cwd in ["/moved", "/data/previews"] {
+            let result = client
+                .start_turn("task", cwd, "Inspect", &[], CodexTurnOptions::default())
+                .await;
+            assert!(result.is_err());
+        }
+
+        let requests = client.mock_requests().await;
+        let roots: Vec<_> = requests
+            .iter()
+            .map(|(_, params)| &params["runtimeWorkspaceRoots"])
+            .collect();
+        assert_eq!(roots[0], &json!(["/project", "/data/previews"]));
+        assert_eq!(roots[1], &json!(["/moved", "/data/previews"]));
+        assert_eq!(roots[2], roots[1]);
+        assert_eq!(roots[3], &json!(["/data/previews"]));
     }
 
     #[tokio::test]

@@ -303,6 +303,13 @@ without events. The conversation's start, a turn's start or end, and every
 reread of canonical history reach them as a full `task-sync`, and conversation
 items as `task-event` deltas. Task List takes its row from either publication.
 
+The Task or Bot detail carries `previewCount` in both `task-sync` and
+`task-state`. Caffold counts the conversation's preview records when it
+builds the detail. Creating or deleting a preview publishes the updated
+state. Reading the list and editing a title or description leave the count
+unchanged. When viewers only have recorded history, a deletion refreshes
+that history through `task-sync` with reason `preview-deleted`.
+
 A Task or Bot is unseen while its latest completion is later than the latest
 one seen. Every turn that ends moves the latest completion, and marking the Task
 seen moves the latest one seen up to it. A turn that ends in an

@@ -381,6 +381,18 @@ removal keeps its ownership record and exposes its cleanup path;
 [Worktree Lifecycle](../architecture/worktree-lifecycle.md#archive-and-restore)
 owns the reconciliation and deletion safety contract.
 
+## Review a web preview
+
+Ask a Bot or Task to make a static mockup, for example to compare three
+calendar loading states. Open the link it sends, ask for a change and refresh
+the same tab. The agent edits the files in place. A refresh during an edit can
+show a mixture of versions. There is no publish or build step.
+
+Find the same work later in [Previews](ui-surfaces.md#previews) in that
+conversation. A link forwarded to another Bot still belongs to the conversation
+that made it. Archiving, restoring, removing a worktree, moving a Bot or
+restarting Caffold keeps previews. Deleting the conversation removes them.
+
 ## Product object boundary
 
 Use **work session** only as a planning term for one user job. No durable
@@ -392,6 +404,7 @@ independent objects:
 | Origin | Global New, managed Section, explicit GitHub Issue/PR Start Task, a native fork of an existing supported conversation, or continuation from another Task. |
 | Task | Caffold-owned membership, display identity, selected agent, and review entry point. |
 | Agent conversation | Codex app-server thread, Claude session/transcript, Grok leader-held session, Antigravity native trajectory, Copilot SDK session, or Muse Code session that owns prompts, turns, and agent activity. |
+| Preview | A conversation's entry in the preview list and a directory of static files. |
 | Note | Caffold-owned Markdown record shared by every Task, changed only through agents' Notes tools. |
 | Repository | Git repository in which the job is evaluated. |
 | Worktree | Git-owned execution and inspection environment. |

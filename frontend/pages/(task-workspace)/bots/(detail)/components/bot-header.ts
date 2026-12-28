@@ -16,6 +16,7 @@ import {
   type MovePreview,
   moveBot,
   previewBotMove,
+  previewPath,
   renameWorkspace,
   type Workspace,
 } from "#app/api.js";
@@ -24,6 +25,10 @@ import {
   KeyboardContexts,
   mergeKeyboardNavigationContexts,
 } from "#app/keyboard-navigation.js";
+import {
+  type CaffoldPreviewDialog,
+  previewLabel,
+} from "#app/pages/(task-workspace)/components/(conversation)/preview-dialog.js";
 import {
   event as callAction,
   dialLabel,
@@ -85,6 +90,7 @@ export class CaffoldBotHeader extends CaffoldElement {
   @property({ type: Boolean }) accessor board = false;
   @property({ type: Boolean }) accessor files = false;
   @property({ type: Boolean }) accessor browserPrepared = false;
+  @property({ attribute: false }) accessor previewCount = 0;
   @property({ attribute: false }) accessor subscribed: BotTaskList | null =
     null;
   @property({ attribute: false }) accessor schedules: BotScheduleList | null =
@@ -102,6 +108,8 @@ export class CaffoldBotHeader extends CaffoldElement {
   @state() private accessor pending = false;
   @state() private accessor error = "";
 
+  private readonly previews = new DrawnRef<CaffoldPreviewDialog>(this);
+  @state() private accessor shownPreviewCount = 0;
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly views = new DrawnRef<CaffoldSegmentedControl>(this);
@@ -130,6 +138,7 @@ export class CaffoldBotHeader extends CaffoldElement {
   }
 
   close() {
+    this.previews.value?.deactivate();
     this.request++;
     this.automation.value?.close();
     this.tasks.value?.close();
@@ -155,6 +164,7 @@ export class CaffoldBotHeader extends CaffoldElement {
 
   keyboardNavigationContexts(scopeId: string) {
     return mergeKeyboardNavigationContexts(
+      this.previews.value?.keyboardNavigationContexts() ?? [],
       this.automation.value?.keyboardNavigationContexts(scopeId) ?? [],
       this.tasks.value?.keyboardNavigationContexts(scopeId) ?? [],
       this.keyboard.contexts({
@@ -242,7 +252,11 @@ export class CaffoldBotHeader extends CaffoldElement {
         ${drawn(this.info)}
         ${this.keyboard.popover({ id: `${id}:details`, label: info, sessionBound: true })}
         class="info" id="info" popover="auto" aria-label=${info}
-        @beforetoggle=${returnPopoverFocus}
+        @beforetoggle=${(event: ToggleEvent) => {
+          returnPopoverFocus(event);
+          if (event.target === this.info.value && event.newState === "open")
+            this.shownPreviewCount = this.previewCount;
+        }}
         @caffold:keyboard-session-dismiss=${this.hideInfo}
       >
         <div class="name">
@@ -254,6 +268,15 @@ export class CaffoldBotHeader extends CaffoldElement {
           ${this.keyboard.presentation()}
         ></caffold-keyboard-navigation-presentation>
       </div>
+      ${
+        bot
+          ? html`<caffold-preview-dialog
+              ${drawn(this.previews)}
+              .path=${previewPath("bots", bot.botId)}
+              .previewCount=${this.previewCount}
+            ></caffold-preview-dialog>`
+          : nothing
+      }
       ${
         bot && this.form !== "move"
           ? this.deleteConfirmation(id, title, busy)
@@ -294,6 +317,7 @@ export class CaffoldBotHeader extends CaffoldElement {
       </div>
       <hr>
       ${this.voiceEntry.visible ? this.callAction(bot.botId) : nothing}
+      ${this.previewAction(bot.botId)}
       ${this.action(
         "move",
         message(copy.workspaceMove),
@@ -375,6 +399,35 @@ export class CaffoldBotHeader extends CaffoldElement {
         <span class="action-icon" ${drawn(this.actionIcons.of(id))}>${inlineIcon(icon, "", "svg")}</span>
         <span class="label" id=${labelId}>${label}</span>
         <span class="description" id=${descriptionId}>${description}</span>
+      </button>
+    `;
+  }
+
+  private previewAction(botId: string) {
+    if (!this.shownPreviewCount) return nothing;
+    const id = `${botId}:previews`;
+    const label = previewLabel(this.shownPreviewCount);
+    return html`
+      <button
+        ${this.hints.button({
+          id,
+          label: label.text,
+          action: ACTION_HINT_ACTION.BUTTON_ACTIVATE,
+          anchor: () => this.actionIcons.get(id),
+          badgeAt: "center",
+        })}
+        type="button" class="action"
+        aria-labelledby="preview-label" aria-describedby="preview-description"
+        @click=${() => {
+          this.hideInfo();
+          this.previews.value?.open(this.trigger.value);
+        }}
+      >
+        <span class="action-icon" ${drawn(this.actionIcons.of(id))}>
+          ${inlineIcon("AppWindow", "", "svg")}
+        </span>
+        <span class="label" id="preview-label">${label.content}</span>
+        <span class="description" id="preview-description">${message(copy.previewDescription)}</span>
       </button>
     `;
   }

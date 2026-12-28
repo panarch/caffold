@@ -174,8 +174,20 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
           };
 
     const canManage = statusFresh === true && status?.canManage === true;
+    const previewRemaining =
+      state === "serveOff" && status?.preview === "ready";
+    const previewProblem =
+      state === "ready" && !!status?.preview && status.preview !== "ready";
+    const previewWarning = previewRemaining
+      ? translate(localeCopy.previewRemaining)
+      : previewProblem
+        ? translate(localeCopy.previewProblem)
+        : "";
     const retryShown =
-      Boolean(retryIntent) || state === "failed" || state === "unavailable";
+      (previewProblem && canManage) ||
+      Boolean(retryIntent) ||
+      state === "failed" ||
+      state === "unavailable";
     const url = state === "ready" ? (status?.tailnetUrl ?? null) : null;
 
     const copyLabel =
@@ -234,6 +246,7 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
             >
               <h2 id="settings-remote-state-label">${copy.label}</h2>
               <p data-status-detail>${copy.detail}</p>
+              ${previewWarning ? html`<p data-preview-warning>${previewWarning}</p>` : nothing}
               <p
                 class="settings-remote-diagnostic"
                 data-status-diagnostic
@@ -269,7 +282,7 @@ export class CaffoldSettingsRemoteAccessPage extends CaffoldElement {
                 type="button"
                 class="settings-button"
                 data-action="disable"
-                ?hidden=${!(canManage && state === "ready")}
+                ?hidden=${!(canManage && (state === "ready" || previewRemaining))}
                 ?disabled=${busy}
                 @click=${this.disable}
               >${inlineIcon("PowerOff", "", "settings-button-icon")}${translate(localeCopy.disable)}</button>

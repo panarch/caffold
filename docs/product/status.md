@@ -14,7 +14,9 @@ boundaries.
   version restored when the new one does not start;
 - browser/PWA access on the trusted host and tailnet-only Tailscale Serve;
 - responsive **Settings → Remote Access** status, private URL/QR handoff, and
-  localhost-only control of Caffold's Tailscale Serve mapping;
+  localhost-only control of Caffold's Tailscale Serve mappings;
+- [web previews](workflows.md#review-a-web-preview) created by Bots and Tasks,
+  with links and a per-conversation list in details;
 - **Settings → Fonts** choice of this browser's Interface and Code fonts, with
   Geist built in, preset fonts the host downloads from their upstream projects, and
   uploaded TrueType and OpenType fonts;

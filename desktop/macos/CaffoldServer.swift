@@ -880,7 +880,7 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
             switch result {
             case let .success(status):
                 self.applyTailscaleStatus(status)
-                completion?(status.state == .serveOff)
+                completion?(status.state == .serveOff && !status.serveEnabled)
             case let .failure(error):
                 self.appendLog("Failed to disable Tailscale Serve: \(error.localizedDescription)")
                 self.refreshSystemStatus()
