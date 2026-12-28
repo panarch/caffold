@@ -1087,7 +1087,7 @@ application.
 ## Caffold-served tools and worktrees
 
 Caffold exposes Task naming, agent settings, managed-worktree isolation,
-cross-Task operations, user notifications, recorded history, and Notes through
+cross-Task operations, user notifications, recorded history, previews, and Notes through
 each agent's native extension point.
 
 - Codex receives Caffold's authenticated HTTP MCP server at `/api/codex/mcp`
@@ -1621,6 +1621,28 @@ Known unreadable Claude records and omitted inline image/binary content produce
 warnings. File-change records contain paths; the receiving agent inspects the
 current files and Git diff for their content. A native read failure is reported
 as an error rather than empty history. No second transcript is persisted.
+
+### Preview tools
+
+Bots and Tasks use the calling conversation's internal Task ID. The tools
+accept no owner or directory argument.
+
+| Tool | Input | Result |
+| --- | --- | --- |
+| `create_preview` | Nonblank `title`, optional `description` | One entry with an empty directory |
+| `list_previews` | None | The caller's entries, newest first |
+| `update_preview` | `previewId` and a title, description or both | The same entry with the supplied fields replaced. An empty description clears it. |
+| `delete_preview` | `previewId` | The ID and `filesRemoved` after serving stops |
+
+Each entry has `previewId`, `title`, `description`, an absolute `directoryPath`
+and the current `url`. A null URL carries an `unavailable` explanation.
+The agent writes `index.html` and relative assets directly under that path,
+then shares a descriptive link. An existing entry needs no further tool call
+when only the files change.
+
+The shared previews directory is an extra runtime workspace root for Codex
+and Muse. Claude receives it through `--add-dir` when its process starts.
+Each provider's native permission policy still applies.
 
 ### Notes tools
 

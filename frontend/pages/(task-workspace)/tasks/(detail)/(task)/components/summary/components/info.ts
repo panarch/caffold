@@ -1,3 +1,4 @@
+import "#app/pages/(task-workspace)/components/(conversation)/preview-dialog.js";
 import { html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import {
@@ -7,11 +8,13 @@ import {
   mergeActionHintScopes,
 } from "#app/action-hints.js";
 import type { Task, TaskWorktree } from "#app/api.js";
+import { previewPath } from "#app/api.js";
 import {
   KeyboardContexts,
   mergeKeyboardNavigationContexts,
 } from "#app/keyboard-navigation.js";
 import { message } from "#app/localization.js";
+import type { CaffoldPreviewDialog } from "#app/pages/(task-workspace)/components/(conversation)/preview-dialog.js";
 import { copy } from "./info.locale.js";
 import "#app/keyboard-navigation/components/presentation.js";
 import "#components/copy-value.js";
@@ -97,6 +100,7 @@ export function taskInfoSnapshot(
     },
     worktreePrepared: Boolean(snapshot.worktreePrepared),
     browserPrepared: Boolean(snapshot.browserPrepared),
+    previewCount: snapshot.previewCount ?? 0,
     serverPaths: snapshot.serverPaths ?? {},
   };
 }
@@ -130,6 +134,7 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
   private readonly popoverId = `task-detail-info-${++taskInfoInstanceId}`;
   private readonly pathsId = `${this.popoverId}-paths`;
 
+  private readonly previews = new DrawnRef<CaffoldPreviewDialog>(this);
   private readonly hints = new ActionHints(this);
   private readonly keyboard = new KeyboardContexts(this);
   private readonly infoButton = new DrawnRef<HTMLButtonElement>(this);
@@ -332,6 +337,11 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
           ${this.keyboard.presentation()}
         ></caffold-keyboard-navigation-presentation>
       </div>
+      <caffold-preview-dialog
+        ${drawn(this.previews)}
+        .path=${previewPath("tasks", taskId)}
+        .previewCount=${this.snapshot.previewCount}
+      ></caffold-preview-dialog>
       <caffold-task-fork-dialog
         ${drawn(this.forkDialog)}
         @caffold:task-fork-failed=${this.forkFailed}
@@ -344,6 +354,7 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
   }
 
   deactivate() {
+    this.previews.value?.deactivate();
     this.forkDialog.value?.deactivate();
     this.forceArchiveDialog.value?.reset();
     this.closePopover();
@@ -387,6 +398,7 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
     });
     return mergeKeyboardNavigationContexts(
       popover,
+      this.previews.value?.keyboardNavigationContexts() ?? [],
       this.forkDialog.value?.keyboardNavigationContexts() ?? [],
       this.forceArchiveDialog.value?.keyboardNavigationContexts() ?? [],
     );
@@ -423,7 +435,10 @@ export class CaffoldTaskDetailInfo extends CaffoldElement {
     const snapshot = this.snapshot;
     const task = snapshot.task;
     if (!task) return;
-    if (type === "view-browser") {
+    if (type === "previews") {
+      this.closePopover();
+      this.previews.value?.open(this.infoButton.value);
+    } else if (type === "view-browser") {
       this.closePopover();
     } else if (type === "fork") {
       const fork = taskForkAction(snapshot);

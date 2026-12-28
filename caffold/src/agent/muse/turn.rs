@@ -112,7 +112,7 @@ impl MuseClient {
             "sessionId": b.native_id,
             "commandId": command,
             "input": input(prompt, images).await?,
-            "workspaceRoots": [root],
+            "workspaceRoots": self.bindings()?.workspace_roots(root),
         });
 
         if let Some(effort) = &options.effort {

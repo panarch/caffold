@@ -1501,6 +1501,10 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/api/task-detail.js"
         )))),
+        "api/previews.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/previews.js"
+        )))),
         "api/bots.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/api/bots.js"
@@ -3432,6 +3436,24 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
                 "/frontend/pages/(task-workspace)/components/(conversation)/content-dialog.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/components/(conversation)/preview-dialog.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/(conversation)/preview-dialog.js"
+            ))))
+        }
+        "pages/(task-workspace)/components/(conversation)/preview-dialog.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/(conversation)/preview-dialog.css.js"
+            ))))
+        }
+        "pages/(task-workspace)/components/(conversation)/preview-dialog.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/components/(conversation)/preview-dialog.locale.js"
             ))))
         }
         "pages/(task-workspace)/components/(conversation)/content-dialog.js" => {

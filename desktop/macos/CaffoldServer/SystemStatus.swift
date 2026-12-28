@@ -333,6 +333,11 @@ struct TailscaleStatus: Decodable, Equatable {
     let diagnosticMessage: String
     let tailnetURL: URL?
     let canManage: Bool
+    var preview: Preview?
+
+    enum Preview: String, Decodable {
+        case off, ready, conflict, failed, localUnavailable
+    }
 
     enum CodingKeys: String, CodingKey {
         case state
@@ -340,6 +345,7 @@ struct TailscaleStatus: Decodable, Equatable {
         case diagnosticMessage
         case tailnetURL = "tailnetUrl"
         case canManage
+        case preview
     }
 
     var title: String {
@@ -349,13 +355,17 @@ struct TailscaleStatus: Decodable, Equatable {
         case .disconnected:
             "Tailscale · Disconnected"
         case .serveOff:
-            "Tailscale · Connected · Serve off"
+            preview == .ready
+                ? "Tailscale · Previews still on"
+                : "Tailscale · Connected · Serve off"
         case .configuring:
             "Tailscale · Configuring Serve..."
         case .disabling:
             "Tailscale · Turning Serve off..."
         case .ready:
-            "Tailscale · Connected · Serve on"
+            preview != nil && preview != .ready
+                ? "Tailscale · Serve on · Previews unavailable"
+                : "Tailscale · Connected · Serve on"
         case .unavailable:
             reasonCode == "serveTargetConflict"
                 ? "Tailscale · Connected · Serve port in use"
@@ -365,7 +375,7 @@ struct TailscaleStatus: Decodable, Equatable {
         }
     }
 
-    var serveEnabled: Bool { state == .ready }
+    var serveEnabled: Bool { state == .ready || preview == .ready }
 
     var canToggleServe: Bool {
         canManage && (state == .serveOff || state == .ready)
@@ -413,7 +423,7 @@ func updateTailscaleServe(
 ) {
     var request = URLRequest(url: url)
     request.httpMethod = "PUT"
-    request.timeoutInterval = 12
+    request.timeoutInterval = 60
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.httpBody = try? JSONEncoder().encode(["enabled": enabled])
     session.dataTask(with: request) { data, response, error in

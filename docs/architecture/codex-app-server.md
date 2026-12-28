@@ -886,6 +886,10 @@ no matching in-memory call reads as failed. Reads leave the original times
 and outcome intact. [Voice Chat](agent-runtimes.md#bot-voice-calls) owns the
 transcript file.
 
+Schema v35 adds the empty `previews` table. The primary key is the UUID
+`preview_id`. Each row holds `task_id`, `title`, `description` and `created_at`.
+The migration touches only the store.
+
 Schema v34 changes no table. Stores up to v33 cleared an archived Task's
 `section_id`, and v34 keeps it. The upgrade fills it in for an archived Task
 whose recorded directory ends with a Section's logical path, taking the longest

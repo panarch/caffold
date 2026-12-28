@@ -1,5 +1,20 @@
 import type { Messages } from "#app/localization.js";
 export const copy = {
+  previewDescription: {
+    en: "View and manage websites created by this bot.",
+    ko: "이 봇이 만든 웹 시안을 확인하고 관리합니다.",
+    ja: "このボットが作成したウェブ案を確認・管理します。",
+    es: "Consulta y gestiona los diseños web de este bot.",
+    "zh-Hans": "查看和管理此机器人创建的网页设计。",
+    "zh-Hant": "查看並管理此機器人建立的網頁設計。",
+    pt: "Veja e gerencie os sites deste bot.",
+    fr: "Consultez et gérez les maquettes web de ce bot.",
+    de: "Webentwürfe dieses Bots ansehen und verwalten.",
+    it: "Visualizza e gestisci le bozze web di questo bot.",
+    ru: "Просмотр и управление веб-макетами бота.",
+    ar: "اعرض نماذج الويب التي أنشأها هذا الروبوت وأدِرها.",
+  },
+
   callDescription: {
     en: "Continue your conversation with this bot by voice.",
     ko: "이 봇과 나누던 대화를 음성으로 이어갑니다.",

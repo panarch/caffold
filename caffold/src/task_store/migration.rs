@@ -24,6 +24,7 @@ mod v30_to_v31;
 mod v31_to_v32;
 mod v32_to_v33;
 mod v33_to_v34;
+mod v34_to_v35;
 mod v5_to_v6;
 mod v6_to_v7;
 mod v7_to_v8;
@@ -52,7 +53,7 @@ use super::{
     schema_migration,
 };
 
-const LATEST_SCHEMA_VERSION: i64 = 34;
+const LATEST_SCHEMA_VERSION: i64 = 35;
 const OLDEST_SUPPORTED_SCHEMA_VERSION: i64 = 5;
 const LEGACY_ARCHIVED_THREADS_TABLE: &str = "archived_threads";
 
@@ -96,6 +97,7 @@ enum DetectedSchemaVersion {
     V32,
     V33,
     V34,
+    V35,
     UnsupportedOlder(i64),
     UnsupportedNewer(i64),
 }
@@ -124,7 +126,7 @@ pub(crate) fn migrate_to_latest(path: &Path) -> Result<()> {
         result => result?,
     };
     match detected {
-        DetectedSchemaVersion::Fresh | DetectedSchemaVersion::V34 => Ok(()),
+        DetectedSchemaVersion::Fresh | DetectedSchemaVersion::V35 => Ok(()),
         DetectedSchemaVersion::V5
         | DetectedSchemaVersion::V6
         | DetectedSchemaVersion::V7
@@ -153,9 +155,10 @@ pub(crate) fn migrate_to_latest(path: &Path) -> Result<()> {
         | DetectedSchemaVersion::V30
         | DetectedSchemaVersion::V31
         | DetectedSchemaVersion::V32
-        | DetectedSchemaVersion::V33 => {
+        | DetectedSchemaVersion::V33
+        | DetectedSchemaVersion::V34 => {
             prepare_supported_with_validation(path, detected, |staged| {
-                if detect_redb_schema(staged)? != DetectedSchemaVersion::V34 {
+                if detect_redb_schema(staged)? != DetectedSchemaVersion::V35 {
                     return Err(TaskStoreError::IncompleteSchema);
                 }
                 Ok(())
@@ -192,10 +195,13 @@ where
 }
 
 fn migrate_staged_schema(staged: &StagedDatabase, detected: DetectedSchemaVersion) -> Result<()> {
-    if detected != DetectedSchemaVersion::V33 {
-        migrate_to_v33(staged, detected)?;
+    if detected != DetectedSchemaVersion::V34 {
+        if detected != DetectedSchemaVersion::V33 {
+            migrate_to_v33(staged, detected)?;
+        }
+        v33_to_v34::migrate(staged.path())?;
     }
-    v33_to_v34::migrate(staged.path())?;
+    v34_to_v35::migrate(staged.path())?;
     Ok(())
 }
 
@@ -440,7 +446,8 @@ pub(super) fn initialize_redb(glue: &mut Glue<RedbStorage>, path: &Path) -> Resu
     begin().execute(glue)?;
     let result = match detect_schema(glue) {
         Ok(DetectedSchemaVersion::Fresh) => create_latest_schema(glue, Utc::now().naive_utc()),
-        Ok(DetectedSchemaVersion::V34) => Ok(()),
+        Ok(DetectedSchemaVersion::V35) => Ok(()),
+        Ok(DetectedSchemaVersion::V34) => Err(TaskStoreError::MigrationRequired(34)),
         Ok(DetectedSchemaVersion::V33) => Err(TaskStoreError::MigrationRequired(33)),
         Ok(DetectedSchemaVersion::V32) => Err(TaskStoreError::MigrationRequired(32)),
         Ok(DetectedSchemaVersion::V31) => Err(TaskStoreError::MigrationRequired(31)),
@@ -505,6 +512,7 @@ where
     managed_workspace::create_table(glue)?;
     managed_bot::create_table(glue)?;
     super::bot_call::create_table(glue)?;
+    super::preview::create_table(glue)?;
     bot_task_subscription::create_table(glue)?;
 
     board_box::create_table(glue)?;
@@ -569,6 +577,7 @@ where
         schema::v19::NOTE_CONTENT_CHANGES_TABLE.to_string(),
         schema::v20::MANAGED_BOTS_TABLE.to_string(),
         schema::v33::CALLS_TABLE.to_string(),
+        schema::v35::PREVIEWS.to_string(),
         schema::v24::BOX_TABLE.to_string(),
         schema::v25::LIST_TABLE.to_string(),
         schema::v23::ISSUE_TABLE.to_string(),
@@ -610,6 +619,7 @@ where
 
     if !has_migrations {
         if has_tasks
+            || table_names.contains(schema::v35::PREVIEWS)
             || table_names.contains(schema::v33::CALLS_TABLE)
             || table_names.contains(schema::v31::WORKSPACES)
             || table_names.contains(schema::v31::BOX_TABLE)
@@ -779,9 +789,13 @@ where
             schema::v33::validate(glue)?;
             Ok(DetectedSchemaVersion::V33)
         }
-        LATEST_SCHEMA_VERSION => {
+        34 => {
             schema::v34::validate(glue)?;
             Ok(DetectedSchemaVersion::V34)
+        }
+        LATEST_SCHEMA_VERSION => {
+            schema::v35::validate(glue)?;
+            Ok(DetectedSchemaVersion::V35)
         }
         version => Ok(DetectedSchemaVersion::UnsupportedNewer(version)),
     }
@@ -949,13 +963,18 @@ mod tests {
         v32_to_v33::migrate(path).unwrap();
     }
 
+    pub(super) fn write_v34(path: &Path) {
+        write_v33(path);
+        v33_to_v34::migrate(path).unwrap();
+    }
+
     #[test]
-    fn fresh_stores_initialize_directly_as_v34() {
+    fn fresh_stores_initialize_directly_as_v35() {
         let mut memory = Glue::new(MemoryStorage::default());
         initialize_memory(&mut memory).unwrap();
         assert_eq!(
             detect_schema(&mut memory).unwrap(),
-            DetectedSchemaVersion::V34
+            DetectedSchemaVersion::V35
         );
 
         let temp = tempfile::tempdir().unwrap();
@@ -965,7 +984,7 @@ mod tests {
         drop(TaskStore::redb(&path).unwrap());
         assert_eq!(
             detect_redb_schema(&path).unwrap(),
-            DetectedSchemaVersion::V34
+            DetectedSchemaVersion::V35
         );
     }
 
@@ -1001,11 +1020,11 @@ mod tests {
     }
 
     #[test]
-    fn every_supported_schema_path_converges_on_v34() {
+    fn every_supported_schema_path_converges_on_v35() {
         type SchemaWriter = (&'static str, fn(&Path));
 
         let temp = tempfile::tempdir().unwrap();
-        let writers: [SchemaWriter; 29] = [
+        let writers: [SchemaWriter; 30] = [
             ("v5", write_v5),
             ("v6", write_v6),
             ("v7", write_v7),
@@ -1035,6 +1054,7 @@ mod tests {
             ("v31", write_v31),
             ("v32", write_v32),
             ("v33", write_v33),
+            ("v34", write_v34),
         ];
 
         for (name, write) in writers {
@@ -1043,7 +1063,7 @@ mod tests {
             migrate_to_latest(&path).unwrap();
             assert_eq!(
                 detect_redb_schema(&path).unwrap(),
-                DetectedSchemaVersion::V34
+                DetectedSchemaVersion::V35
             );
             migrate_to_latest(&path).unwrap();
         }
@@ -1114,7 +1134,7 @@ mod tests {
         type SchemaWriter = (i64, fn(&Path));
 
         let temp = tempfile::tempdir().unwrap();
-        let writers: [SchemaWriter; 29] = [
+        let writers: [SchemaWriter; 30] = [
             (5, write_v5),
             (6, write_v6),
             (7, write_v7),
@@ -1144,6 +1164,7 @@ mod tests {
             (31, write_v31),
             (32, write_v32),
             (33, write_v33),
+            (34, write_v34),
         ];
 
         for (version, write) in writers {
@@ -1220,7 +1241,7 @@ mod tests {
     #[test]
     fn supported_final_validation_failures_preserve_source_and_remove_staged_database() {
         type SupportedSchema = (&'static str, fn(&Path), DetectedSchemaVersion);
-        let schemas: [SupportedSchema; 29] = [
+        let schemas: [SupportedSchema; 30] = [
             ("v5", write_v5, DetectedSchemaVersion::V5),
             ("v6", write_v6, DetectedSchemaVersion::V6),
             ("v7", write_v7, DetectedSchemaVersion::V7),
@@ -1250,6 +1271,7 @@ mod tests {
             ("v31", write_v31, DetectedSchemaVersion::V31),
             ("v32", write_v32, DetectedSchemaVersion::V32),
             ("v33", write_v33, DetectedSchemaVersion::V33),
+            ("v34", write_v34, DetectedSchemaVersion::V34),
         ];
 
         for (name, write, detected) in schemas {
@@ -1262,7 +1284,7 @@ mod tests {
                 prepare_supported_with_validation(&path, detected, |staged_path| {
                     assert_eq!(
                         detect_redb_schema(staged_path).unwrap(),
-                        DetectedSchemaVersion::V34
+                        DetectedSchemaVersion::V35
                     );
                     Err(TaskStoreError::IncompleteSchema)
                 }),

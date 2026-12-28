@@ -679,6 +679,14 @@ mod tests {
                 .map(|t| t["name"].as_str().unwrap())
                 .collect();
             assert_eq!(pinned, expected);
+            for name in [
+                "create_preview",
+                "list_previews",
+                "update_preview",
+                "delete_preview",
+            ] {
+                assert_eq!(tools.iter().filter(|tool| tool["name"] == name).count(), 1);
+            }
             assert_eq!(
                 tools.iter().any(|t| t["name"] == "archive_task"),
                 id == "bot"

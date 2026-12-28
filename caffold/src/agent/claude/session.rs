@@ -125,8 +125,12 @@ impl ClaudeClient {
         if let Some(session) = self.session(id).await {
             return Ok((session, false));
         }
+        let mut argv = session_argv(id, self.bots.role(id), start, options);
+        if let Some(path) = &self.preview_root {
+            argv.extend(["--add-dir".to_owned(), path.to_string_lossy().into_owned()]);
+        }
         let spawn = SpawnRequest {
-            argv: session_argv(id, self.bots.role(id), start, options),
+            argv,
             cwd: spawn_cwd.to_string(),
             env: session_environment(config_dir),
         };

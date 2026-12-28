@@ -112,6 +112,15 @@ It does not own an agent's model harness or transcript. The architecture
 and rationale for that boundary belongs to
 [Agent Runtimes](agent-runtimes.md).
 
+### Preview listener
+
+One loopback HTTP listener serves all `<data>/previews/<UUID>/` directories
+registered in the open Task store. The installed default of 5178 uses 5179
+for previews. The development default of 5177 uses 5180. Other ports use
+the next port, except 65535 which uses 65534. A bind failure leaves the
+application running. The [preview boundary](security-and-approvals.md#static-previews)
+describes what the listener serves.
+
 ### Agent runtimes
 
 A Task is bound to Codex, Claude, Grok, Antigravity, GitHub Copilot, or Muse Code. Codex app-server owns Codex thread,

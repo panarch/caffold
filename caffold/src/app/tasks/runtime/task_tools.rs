@@ -8,7 +8,6 @@ use serde_json::Value as JsonValue;
 use uuid::Uuid;
 
 use super::TaskRuntime;
-use crate::agent::browser_tools;
 use crate::agent::call_tools;
 use crate::agent::history::{
     BotHistoryArguments, HistoryArguments, HistoryPage, READ_BOT_HISTORY_TOOL_NAME,
@@ -20,7 +19,9 @@ use crate::agent::http_mcp::{
     RENAME_CURRENT_TASK_TOOL_NAME,
 };
 use crate::agent::notes_tools::{NotesToolCall, notes_tool_call};
+use crate::agent::preview_tools::PreviewCall;
 use crate::agent::task_management_tools::task_management_call;
+use crate::agent::{browser_tools, preview_tools};
 use crate::app::notes;
 use crate::app::tasks::bots;
 use crate::app::tasks::worktrees::{IsolateOutcome, inspect_ready_worktree};
@@ -64,6 +65,26 @@ impl TaskRuntime {
             && provider != required_provider
         {
             return Err("This MCP endpoint belongs to another agent".into());
+        }
+
+        if let Some(call) = preview_tools::parse(tool, &arguments) {
+            if provider.is_none() {
+                return Err("Caffold does not manage this Task".into());
+            }
+            let call = call?;
+            let changes_count = matches!(
+                call,
+                PreviewCall::CreatePreview { .. } | PreviewCall::DeletePreview { .. }
+            );
+            let result = self
+                .previews
+                .execute(task, call)
+                .await
+                .map_err(|e| e.to_string())?;
+            if changes_count {
+                self.announce_local_change(task).await;
+            }
+            return Ok(result.to_string());
         }
 
         let claude_change = provider == Some(TaskProvider::Claude)

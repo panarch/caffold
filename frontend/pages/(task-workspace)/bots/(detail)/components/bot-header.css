@@ -232,6 +232,10 @@ hr:first-of-type {
   overflow-wrap: anywhere;
 }
 
+.preview-count {
+  color: var(--muted);
+}
+
 .description {
   grid-row: 2;
   grid-column: 2;

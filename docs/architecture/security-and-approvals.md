@@ -587,6 +587,21 @@ owns that operation. External or merely cwd-derived worktrees are never deleted
 by Caffold. Archive retains the managed branch and record so Restore can recreate
 the same owned path.
 
+## Static previews
+
+The main application and the preview listener use different ports. All
+previews on one listener share a browser origin and can affect each other's
+storage. A preview ID selects files. Anyone who can reach the listener and
+has the URL can read them. Caffold scopes catalog operations to a conversation
+and leaves direct agent file operations to the provider.
+
+The listener serves registered IDs with GET and HEAD. It rejects traversal
+and symlinks, has no application API or directory listing, and sends
+`Cache-Control: no-store`. The separate origin isolates localStorage and
+IndexedDB. It does not isolate cookies by port or prevent cross-origin form
+submissions. The application's preview deletion route checks Origin and Host,
+including the port.
+
 ## Tailscale Assumption
 
 Tailscale is a supported private-network transport, not a substitute for host
@@ -595,8 +610,14 @@ boundary. Supporting it requires application authentication, authorization,
 and audit controls and remains [planned product work](../product/roadmap.md).
 
 The backend is the only Tailscale integration owner. It derives status from the
-local CLI and accepts only fixed commands for Caffold's localhost target on
-private HTTPS port 443. It refuses a foreign mapping instead of replacing it.
+local CLI. Private HTTPS port 443 proxies to the local Caffold server.
+When enabling Serve or starting with its own active 443 mapping, Caffold
+reuses the preview listener's existing private HTTPS mapping on the same
+host. If none exists, it picks the first free Serve port starting at 8443.
+A restart keeps the existing port even if an earlier one becomes free.
+Each change checks the target and root handler for its port.
+Foreign targets and paths are left alone. Only a confirmed pair supplies a
+remote preview URL.
 Status and the private Tailnet URL are readable through the tailnet, but Serve
 mutations require a loopback Host and, for browsers, the matching Origin.
 Status carries a failure's detail as the log records it: the command,

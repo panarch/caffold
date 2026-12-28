@@ -12,6 +12,14 @@ export type TailscaleState =
   | "unavailable"
   | "failed";
 
+const PREVIEW_STATES = [
+  "off",
+  "ready",
+  "conflict",
+  "failed",
+  "localUnavailable",
+] as const;
+
 export interface TailscaleStatus {
   state: TailscaleState;
   reasonCode: string;
@@ -20,6 +28,7 @@ export interface TailscaleStatus {
   failureDetail: string;
   tailnetUrl: string | null;
   canManage: boolean;
+  preview?: (typeof PREVIEW_STATES)[number];
 }
 
 export interface TailscaleSnapshot {
@@ -157,8 +166,12 @@ export class TailscaleLifecycle {
     )
       return;
     const allowed = enabled
-      ? ["serveOff", "failed"].includes(current.state)
-      : ["ready", "failed"].includes(current.state);
+      ? ["serveOff", "failed"].includes(current.state) ||
+        (current.state === "ready" &&
+          !!current.preview &&
+          current.preview !== "ready")
+      : ["ready", "failed"].includes(current.state) ||
+        current.preview === "ready";
     if (!allowed) return;
 
     const operation = ++this.operation;
@@ -198,11 +211,18 @@ export class TailscaleLifecycle {
 
     const reason = this.status?.reasonCode ?? "";
     const canManage = this.statusFresh && this.status?.canManage === true;
-    if (canManage && reason.startsWith("serveEnable")) {
-      return this.setEnabled(true);
-    }
     if (canManage && reason.startsWith("serveDisable")) {
       return this.setEnabled(false);
+    }
+    if (
+      canManage &&
+      this.status?.state === "ready" &&
+      this.status.preview &&
+      this.status.preview !== "ready"
+    )
+      return this.setEnabled(true);
+    if (canManage && reason.startsWith("serveEnable")) {
+      return this.setEnabled(true);
     }
     return this.refresh();
   }
@@ -296,6 +316,11 @@ export function normalizeTailscaleStatus(payload: unknown): TailscaleStatus {
   if (!value || typeof value !== "object" || !STATES.has(`${value.state}`)) {
     throw localizedError(copy.caffoldReturnedInvalidTailscaleStatus);
   }
+  const preview = PREVIEW_STATES.find((state) => state === value.preview);
+  if (value.preview !== undefined && preview === undefined) {
+    throw localizedError(copy.caffoldReturnedInvalidTailscaleStatus);
+  }
+
   const tailnetUrl =
     value.tailnetUrl === null || value.tailnetUrl === undefined
       ? null
@@ -315,6 +340,7 @@ export function normalizeTailscaleStatus(payload: unknown): TailscaleStatus {
       typeof value.failureDetail === "string" ? value.failureDetail : "",
     tailnetUrl,
     canManage: value.canManage === true,
+    ...(preview && { preview }),
   };
 }
 

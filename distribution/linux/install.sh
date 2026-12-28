@@ -261,6 +261,10 @@ serve_on_tailnet() {
   url="$(json_string tailnetUrl "${answer}")"
   if [ -n "${url}" ] && printf '%s\n' "${answer}" | grep -q '"state":"ready"'; then
     say "Open Caffold from your other devices at ${url}."
+    case "$(json_string preview "${answer}")" in
+      ready|"") ;;
+      *) say "Remote previews are unavailable. Check the preview server and Tailscale Serve." ;;
+    esac
     return 0
   fi
   # A status names its reason, a refused request carries an error message, and

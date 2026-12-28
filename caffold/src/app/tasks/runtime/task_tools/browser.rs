@@ -53,11 +53,8 @@ impl TaskRuntime {
         }
 
         // The session can be prepared even if attaching its profile fails.
-        if first_setup
-            && browser.prepared(task)
-            && let Some(snapshot) = self.sessions.record_local_state_change(task).await
-        {
-            self.announce_task_state(task, snapshot);
+        if first_setup && browser.prepared(task) {
+            self.announce_local_change(task).await;
         }
 
         let (result, notice) = outcome.map_err(|e| e.to_string())?;

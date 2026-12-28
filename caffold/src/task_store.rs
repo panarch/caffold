@@ -33,6 +33,7 @@ mod migration;
 mod note;
 mod note_content_change;
 mod note_directory;
+mod preview;
 mod push_installation;
 mod push_vapid_key;
 mod schema_migration;
@@ -59,6 +60,7 @@ pub(crate) use migration::migrate_to_latest as migrate_task_store;
 pub(crate) use note::{Note, NoteContentUpdate, NoteSummary, NoteVersionOrigin};
 pub(crate) use note_content_change::{NoteChangeSummary, NoteContentChange};
 pub(crate) use note_directory::NoteDirectory;
+pub(crate) use preview::Preview;
 pub(crate) use push_installation::{
     PushInstallation, PushInstallationSummary, PushSubscriptionInput,
 };
@@ -85,6 +87,8 @@ impl Default for ComposerSettings {
 
 #[derive(Debug, Error)]
 pub(crate) enum TaskStoreError {
+    #[error("Preview not found for this conversation.")]
+    PreviewNotFound,
     #[error("Invalid history for Note {note_id} at v{version}: {reason}")]
     InvalidNoteHistory {
         note_id: String,
@@ -171,6 +175,48 @@ pub(crate) enum TaskStoreTables<'a> {
 }
 
 impl TaskStoreTables<'_> {
+    pub(crate) fn preview_count(&mut self, task: &str) -> Result<usize> {
+        match self {
+            Self::Memory(g) => preview::count(g, task),
+            Self::Redb(g) => preview::count(g, task),
+        }
+    }
+
+    pub(crate) fn previews(&mut self, task: &str) -> Result<Vec<Preview>> {
+        match self {
+            Self::Memory(g) => preview::list(g, task),
+            Self::Redb(g) => preview::list(g, task),
+        }
+    }
+
+    pub(crate) fn preview(&mut self, id: &str) -> Result<Option<Preview>> {
+        match self {
+            Self::Memory(g) => preview::by_id(g, id),
+            Self::Redb(g) => preview::by_id(g, id),
+        }
+    }
+
+    pub(crate) fn insert_preview(&mut self, row: &Preview) -> Result<()> {
+        match self {
+            Self::Memory(g) => preview::insert(g, row),
+            Self::Redb(g) => preview::insert(g, row),
+        }
+    }
+
+    pub(crate) fn update_preview(&mut self, row: &Preview) -> Result<()> {
+        match self {
+            Self::Memory(g) => preview::update(g, row),
+            Self::Redb(g) => preview::update(g, row),
+        }
+    }
+
+    pub(crate) fn delete_preview(&mut self, id: &str) -> Result<()> {
+        match self {
+            Self::Memory(g) => preview::delete(g, id),
+            Self::Redb(g) => preview::delete(g, id),
+        }
+    }
+
     pub(crate) fn remember_voice(
         &mut self,
         id: &str,

@@ -3971,3 +3971,277 @@ test("workspace deletion returns to the list even when the snapshot arrives firs
   expect(deleted).toBe(1);
   await expect(page.locator("caffold-bot-navigator .workspace")).toHaveText("Office");
 });
+
+test(
+  "preview titles request one separate window by click, Enter and Action Hint",
+  { tag: ["@server-steady", "@webkit"] },
+  async ({ page }) => {
+    const previewId = "6372ad50-48da-4ba3-a689-b0228e4a33ef";
+    const url = `https://studio.example.ts.net:8444/${previewId}/`;
+    await page.route(`**/api/bots/${botId}/previews`, (route) =>
+      route.fulfill({
+        json: [{ previewId, title: "Calendar", description: "", url }],
+      }),
+    );
+    await page.goto(`/bots/${botId}`);
+    await emitTaskDetailBootstrap(page, { ...detail, previewCount: 1 });
+    const header = page.locator("caffold-bot-header");
+    await header.locator('[popovertarget="info"]').click();
+    await header.getByRole("button", { name: "Previews (1)" }).click();
+    const link = header.getByRole("link", { name: "Calendar" });
+    await expect(link).toHaveAttribute("href", url);
+    await expect(link).toHaveAttribute("rel", "noreferrer");
+
+    await page.context().route(url, (route) =>
+      route.fulfill({ contentType: "text/html", body: "<title>Calendar</title>" }),
+    );
+    const clicked = page.waitForEvent("popup");
+    await link.click();
+    const preview = await clicked;
+    await expect(preview).toHaveTitle("Calendar");
+    await expect(preview).toHaveURL(url);
+    expect(await preview.evaluate(() => window.opener)).toBeNull();
+    expect(await preview.evaluate(() => document.referrer)).toBe("");
+    await preview.close();
+
+    const entered = page.waitForEvent("popup");
+    await link.press("Enter");
+    await (await entered).close();
+
+    await page.keyboard.press("f");
+    const hint = actionHintDialog(page).getByLabel(/ — Calendar$/);
+    await expect(hint).toBeVisible();
+    const hinted = page.waitForEvent("popup");
+    await page.keyboard.type(
+      (await hint.getAttribute("data-action-hint-code")).toLowerCase(),
+    );
+    await (await hinted).close();
+    await expect(actionHintDialog(page)).toBeHidden();
+    await expect(link).toBeVisible();
+  },
+);
+
+test(
+  "bot previews open a shared list, confirm deletion and restore focus",
+  { tag: ["@all-viewports", "@webkit"] },
+  async ({ page, browserName }, testInfo) => {
+    const path = `**/api/bots/${botId}/previews`;
+    const id = "6372ad50-48da-4ba3-a689-b0228e4a33ef";
+    const url = `https://studio.example.ts.net:8444/${id}/`;
+    let rows = [
+      {
+        previewId: id,
+        title: "Calendar",
+        description: "Loading options ".repeat(5),
+        url,
+      },
+    ];
+    let reads = 0;
+    await page.route(path, (route) => {
+      reads++;
+      return route.fulfill({ json: rows });
+    });
+    await page.route(`${path}/${id}`, (route) => {
+      expect(route.request().method()).toBe("DELETE");
+      rows = [];
+      return route.fulfill({ json: { previewId: id, filesRemoved: true } });
+    });
+
+    await page.goto(`/bots/${botId}`);
+    await emitTaskDetailBootstrap(page, { ...detail, previewCount: 1 });
+    const header = page.locator("caffold-bot-header");
+    const trigger = header.locator('[popovertarget="info"]');
+    await trigger.click();
+    const action = header.getByRole("button", { name: "Previews (1)" });
+    const count = action.getByText("(1)", { exact: true });
+    const muted = await action
+      .locator(".description")
+      .evaluate((el) => getComputedStyle(el).color);
+    await expect(count).toHaveCSS("color", muted);
+    await expect(action.locator(".label")).not.toHaveCSS("color", muted);
+    await expect(action.locator('svg path[d="M2 8h20"]')).toHaveCount(1);
+    await expect(action.locator("svg")).toBeVisible();
+    expect(reads).toBe(0);
+    await action.press("Enter");
+
+    const list = header.locator("caffold-preview-dialog");
+    const link = list.getByRole("link", { name: "Calendar" });
+    await expect(link).toHaveAttribute("href", url);
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link.locator("svg.external")).toBeVisible();
+
+    const copy = list.locator("caffold-copy-value");
+    const copyButton = copy.getByRole("button");
+    const remove = list.getByRole("button", { name: /Delete.*Calendar/ });
+    await expect(copy).toHaveJSProperty("value", url);
+    await expect(copyButton).toHaveAccessibleName(/Copy Link to .*Calendar/);
+    await expect(copyButton).toHaveText("");
+    await expect(remove).toHaveText("Delete");
+
+    // Measure in one frame while the sheet slides in. A wrapping description
+    // must leave Delete at the title, not halfway down the row.
+    const layout = await list.locator(".list article").evaluate((row) => {
+      const title = row.querySelector("a").getBoundingClientRect();
+      const icon = row
+        .querySelector("caffold-copy-value")
+        .getBoundingClientRect();
+      const button = row.querySelector("button");
+      const remove = button.getBoundingClientRect();
+      const center = (rect) => rect.top + rect.height / 2;
+      return {
+        inline: title.right < icon.left && icon.right < remove.left,
+        copyOffset: Math.abs(center(icon) - center(title)),
+        deleteOffset: Math.abs(center(remove) - center(title)),
+        fits:
+          row.scrollWidth <= row.clientWidth &&
+          button.scrollWidth <= button.clientWidth,
+      };
+    });
+    expect(layout.inline).toBe(true);
+    expect(layout.fits).toBe(true);
+    if (browserName === "chromium") {
+      expect(layout.copyOffset).toBeLessThan(1);
+      expect(layout.deleteOffset).toBeLessThan(1);
+    }
+
+    const port = list.locator(".list");
+    const singleHeight = await port.evaluate((node) => node.clientHeight);
+    expect(singleHeight).toBeGreaterThan(
+      await port.locator("article").evaluate((row) => row.offsetHeight),
+    );
+    await captureReviewScreenshot(page, testInfo, "preview-list");
+
+    if (testInfo.project.name === "desktop") {
+      await page
+        .context()
+        .grantPermissions(["clipboard-read", "clipboard-write"]);
+
+      await link.focus();
+      await page.keyboard.press("Tab");
+      await expect(copyButton).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(copyButton).toHaveAttribute("data-copy-state", "copied");
+      await expect
+        .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toBe(url);
+
+      await page.keyboard.press("Tab");
+      await expect(remove).toBeFocused();
+      await page.keyboard.press("f");
+      const hints = actionHintDialog(page);
+      await expect(hints.getByLabel(/Delete.*Calendar/)).toBeVisible();
+      await page.keyboard.press("Escape");
+    }
+
+    await remove.click();
+    const confirmation = formDialog(page, { name: /Delete.*Calendar/ });
+    await expect(confirmation.getByText(/All files/)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(remove).toBeFocused();
+    expect(rows.length).toBe(1);
+
+    await remove.click();
+    await confirmation
+      .getByRole("button", { name: "Delete", exact: true })
+      .click();
+    await expect(confirmation).toBeHidden();
+    await expect(port).toBeFocused();
+    expect(reads).toBe(1);
+    await page.evaluate((state) => {
+      window.__caffoldTaskSse.source(state.taskId).emit("task-state", state);
+    }, { taskId, task, revision: 2, previewCount: 0 });
+    await expect(list.getByText("No previews yet")).toBeVisible();
+    expect(reads).toBe(2);
+    expect(await port.evaluate((node) => node.clientHeight)).toBe(singleHeight);
+
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await expect(header.getByRole("button", { name: "Move bot" })).toBeVisible();
+    await expect(header.locator("#preview-label")).toHaveCount(0);
+    expect(reads).toBe(2);
+  },
+);
+
+test(
+  "bot previews keep long titles, failed deletes and unavailable links distinct",
+  { tag: ["@desktop", "@phone", "@webkit"] },
+  async ({ page, browserName }, testInfo) => {
+    if (testInfo.project.name === "phone") {
+      await page.addInitScript(() =>
+        localStorage.setItem(
+          "caffold:settings",
+          JSON.stringify({ interfaceScalePercent: 90 }),
+        ),
+      );
+    }
+
+    const path = `**/api/bots/${botId}/previews`;
+    const rows = Array.from({ length: 10 }, (_, i) => {
+      const previewId = `6372ad50-48da-4ba3-a689-b0228e4a33e${i}`;
+      return {
+        previewId,
+        title: i ? "LongTitle".repeat(14) + i : "First",
+        description: "Calendar comparison ".repeat(4),
+        url: i ? `http://localhost:5179/${previewId}/` : null,
+      };
+    });
+    await page.route(path, (route) => route.fulfill({ json: rows }));
+    await page.route(`${path}/${rows[0].previewId}`, (route) =>
+      route.fulfill({ status: 500, json: { error: { message: "busy" } } }),
+    );
+
+    await page.goto(`/bots/${botId}`);
+    await emitTaskDetailBootstrap(page, { ...detail, previewCount: rows.length });
+    const header = page.locator("caffold-bot-header");
+    await header.locator('[popovertarget="info"]').click();
+    await header.getByRole("button", { name: "Previews (10)" }).click();
+    const list = header.locator("caffold-preview-dialog");
+    await expect(list.getByRole("link")).toHaveCount(9);
+    await expect(list.locator("caffold-copy-value")).toHaveCount(9);
+
+    await list.getByRole("button", { name: /Delete.*First/ }).click();
+    await formDialog(page, { name: /Delete.*First/ })
+      .getByRole("button", { name: "Delete", exact: true })
+      .click();
+    await expect(list.getByRole("alert")).toBeVisible();
+    await expect(
+      list.getByRole("button", { name: /Delete.*First/ }),
+    ).toBeFocused();
+
+    await setPageDisplayLocale(page, "ar");
+    await expect(list.getByRole("heading")).toHaveText("المعاينات");
+    const arabicDelete = list.getByRole("button", { name: /حذف.*First/ });
+    await expect(arabicDelete).toHaveAttribute("title", /حذف.*First/);
+    await expect(arabicDelete).toHaveText("حذف");
+    const copy = list.locator("caffold-copy-value").first().getByRole("button");
+    await expect(copy).toHaveAccessibleName(/انسخ رابط .*LongTitle/);
+    await expect(copy).toHaveAttribute("title", /انسخ رابط .*LongTitle/);
+
+    // The inline icon's hit area extends beyond its visible bounds.
+    if (browserName === "chromium") {
+      const remove = list.getByRole("button", { name: /حذف.*LongTitle/ }).first();
+      const deleteBox = await remove.boundingBox();
+      const copyBox = await copy.boundingBox();
+      const linkBox = await list.getByRole("link").first().boundingBox();
+      expect(deleteBox.x + deleteBox.width).toBeLessThanOrEqual(copyBox.x);
+      expect(copyBox.x + copyBox.width).toBeLessThanOrEqual(linkBox.x);
+    }
+
+    const port = list.locator(".list");
+    expect(
+      await port.evaluate(
+        (node) =>
+          node.scrollWidth <= node.clientWidth &&
+          node.scrollHeight > node.clientHeight,
+      ),
+    ).toBe(true);
+    await list.getByRole("link").last().scrollIntoViewIfNeeded();
+    await expect(list.getByRole("link").last()).toBeInViewport();
+    await captureReviewScreenshot(page, testInfo, "preview-rtl");
+
+    await page.keyboard.press("Escape");
+    await header.locator('[popovertarget="info"]').click();
+    await expect(header.locator("#preview-description")).toContainText("هذا الروبوت");
+  },
+);

@@ -59,6 +59,7 @@ export async function getCurrentPlan(path = "", signal?: AbortSignal) {
 // publication revision they carry, and what its next turn runs under.
 export interface TaskDetail {
   browserPrepared?: boolean;
+  previewCount?: number;
   worktreeContinuation?:
     | { status: "pending" }
     | { status: "failed"; message: string }

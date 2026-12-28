@@ -95,7 +95,10 @@ pub(super) async fn mark_task_seen(
     } else {
         notify_task_updated(&state, ActiveTask::of(&task, worktree));
     }
-    state.detail.publish_seen(&task_id).await;
+    state
+        .detail
+        .publish_local_change(&task_id, "task-seen")
+        .await;
     Ok(Json(task))
 }
 

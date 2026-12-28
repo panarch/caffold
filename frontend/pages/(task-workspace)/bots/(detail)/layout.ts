@@ -698,6 +698,7 @@ export class CaffoldBotDetail extends CaffoldElement {
           ?data-file-open=${Boolean(this.fileRoute?.path)}
           @caffold:segmented-control-intent=${this.changeView}
           .bot=${detail?.task ? { ...bot, ...detail.task } : bot}
+          .previewCount=${detail?.previewCount ?? 0}
           .browserPrepared=${Boolean(detail?.browserPrepared)}></caffold-bot-header>`;
 
       if (!this.fileRoute && !this.boardRoute && this.error && !detail)

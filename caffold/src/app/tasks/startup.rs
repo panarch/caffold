@@ -11,12 +11,15 @@ use axum::{
     routing::{any, get, post},
 };
 use serde::Serialize;
-use tokio::sync::{Notify, RwLock, broadcast};
+use tokio::{
+    net::TcpListener,
+    sync::{Notify, RwLock, broadcast},
+};
 use tower::ServiceExt;
 
 use super::{HttpMcpHosts, TasksApp};
 use crate::{
-    app::{decision_model::PermissionReviewer, terminal::TaskTerminals},
+    app::{decision_model::PermissionReviewer, tailscale::PreviewLinks, terminal::TaskTerminals},
     fs::RootedFs,
     server_settings::DisplayLocaleReceiver,
     task_store::{TaskStoreError, migrate_task_store},
@@ -181,7 +184,12 @@ impl PersistentTasksGateway {
         }
     }
 
-    pub(in crate::app) async fn run_startup(&self) {
+    pub(in crate::app) async fn run_startup(
+        &self,
+        listener: Option<TcpListener>,
+        links: PreviewLinks,
+        installed: bool,
+    ) {
         let mut shutdown_receiver = self.shutdown.subscribe();
         loop {
             let result = migrate_existing_task_store(self.database_path.clone()).await;
@@ -201,6 +209,16 @@ impl PersistentTasksGateway {
                 .await
                 {
                     Ok(tasks) => {
+                        tasks.runtime.previews.start(
+                            listener,
+                            links.clone(),
+                            self.shutdown.subscribe(),
+                        );
+                        if installed {
+                            tokio::spawn(async move {
+                                links.reconcile().await;
+                            });
+                        }
                         self.gateway
                             .replace(with_ready_task_store(tasks.router()))
                             .await;

@@ -8,6 +8,7 @@ use crate::{
             bots::WorkspaceRow,
             lifecycle::BotWorkspace,
             presence::active_record,
+            previews::Previews,
             schedules::{
                 self,
                 days::{self, Days},
@@ -331,23 +332,27 @@ async fn remove(
         let store = state.task_store.clone();
         let target = id.clone();
         let calls = state.task_runtime.calls.clone();
+        let previews = state.task_runtime.previews.clone();
         tokio::task::spawn_blocking(move || {
             let files = calls.stage_bot_files(&store, &bot_id)?;
-            store
+            let preview_ids = store
                 .transaction(|t| {
                     for row in t.calls(Some(&bot_id), None, i64::MAX)? {
                         t.delete_call(&row.call_id)?;
                     }
-                    let ids = t.schedule_ids(&bot_id)?;
-                    t.remove_schedule_runs(&ids)?;
+                    let schedules = t.schedule_ids(&bot_id)?;
+                    t.remove_schedule_runs(&schedules)?;
                     t.remove_bot_schedules(&bot_id)?;
                     t.clear_issue_bot(&bot_id)?;
                     if !t.delete_bot(&bot_id)? || !t.delete_active_managed_task(&target)? {
                         return Err(TaskStoreError::InvalidRow("managed_bots.task_id"));
                     }
-                    t.remove_bot_subscriptions(&bot_id)
+                    t.remove_bot_subscriptions(&bot_id)?;
+                    Previews::remove_rows(t, &target)
                 })
                 .map_err(task_store_api_error)?;
+
+            previews.cleanup(&preview_ids);
             calls.history_changed();
             files.remove()
         })
@@ -1107,8 +1112,20 @@ mod tests {
             .unwrap();
         state.lifecycle.schedules().record(&receipt).unwrap();
 
+        let result = state
+            .task_runtime
+            .execute_mcp_tool("bot", "create_preview", json!({"title":"Site"}))
+            .await
+            .unwrap();
+        let site: Value = serde_json::from_str(&result).unwrap();
+        let path = FsPath::new(site["directoryPath"].as_str().unwrap());
         let result = remove(State(state.clone()), Path(bot_id.clone())).await;
         assert!(result.is_err());
+        assert!(path.is_dir());
+        assert_eq!(
+            state.task_store.read(|t| t.previews("bot")).unwrap().len(),
+            1
+        );
         let issue = state.task_store.read(|t| t.issue("issue")).unwrap();
         assert_eq!(issue.unwrap().bot_id.as_ref(), Some(&bot_id));
         let runs = schedule_runs(
@@ -1146,6 +1163,14 @@ mod tests {
             .await
             .unwrap();
 
+        assert!(!path.exists());
+        assert!(
+            state
+                .task_store
+                .read(|t| t.previews("bot"))
+                .unwrap()
+                .is_empty()
+        );
         receipt.run_id = Uuid::now_v7().to_string();
         state.lifecycle.schedules().record(&receipt).unwrap();
 

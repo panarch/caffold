@@ -530,7 +530,7 @@ enum ApprovalsReviewer {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ThreadStartParams<'a> {
     pub cwd: &'a str,
-    pub runtime_workspace_roots: [&'a str; 1],
+    pub runtime_workspace_roots: Vec<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub config: Option<HashMap<String, Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -550,7 +550,7 @@ pub(crate) struct ThreadStartParams<'a> {
 pub(crate) struct ThreadForkParams<'a> {
     pub thread_id: &'a str,
     pub cwd: &'a str,
-    pub runtime_workspace_roots: [&'a str; 1],
+    pub runtime_workspace_roots: Vec<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub config: Option<HashMap<String, Value>>,
     pub exclude_turns: bool,
@@ -583,7 +583,7 @@ pub(crate) struct TurnStartParams<'a> {
     pub input: Vec<UserInput<'a>>,
     pub client_user_message_id: &'a str,
     pub cwd: &'a str,
-    pub runtime_workspace_roots: [&'a str; 1],
+    pub runtime_workspace_roots: Vec<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     approval_policy: Option<ApprovalPolicy>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1295,7 +1295,7 @@ pub(crate) fn thread_start_params_with_config<'a>(
 ) -> ThreadStartParams<'a> {
     ThreadStartParams {
         cwd,
-        runtime_workspace_roots: [cwd],
+        runtime_workspace_roots: vec![cwd],
         config,
         developer_instructions,
         approval_policy: permission_mode.map(CodexPermissionMode::approval_policy),
@@ -1314,7 +1314,7 @@ pub(crate) fn thread_fork_params_with_config<'a>(
     ThreadForkParams {
         thread_id,
         cwd,
-        runtime_workspace_roots: [cwd],
+        runtime_workspace_roots: vec![cwd],
         config,
         exclude_turns: true,
         defer_goal_continuation: true,
@@ -1341,7 +1341,7 @@ pub(crate) fn turn_start_params<'a>(
         input: turn_input(prompt, image_paths),
         client_user_message_id,
         cwd,
-        runtime_workspace_roots: [cwd],
+        runtime_workspace_roots: vec![cwd],
         approval_policy: options
             .permission_mode
             .map(CodexPermissionMode::approval_policy),

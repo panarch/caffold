@@ -1,6 +1,6 @@
 use super::membership::task_store_join_error;
 use crate::app::error::ApiError;
-use crate::app::tasks::{TaskState, now_ms};
+use crate::app::tasks::{TaskState, now_ms, previews::Previews};
 #[cfg(test)]
 use crate::task_store::ComposerSettings;
 use crate::task_store::{ManagedTask, ManagedWorktree, RecentPrompt, TaskStoreError};
@@ -141,15 +141,17 @@ pub(super) async fn task_store_delete_task_rows(
     let store = state.task_store.clone();
     let task_id = task_id.to_string();
     let worktree_id = worktree_id.map(str::to_string);
+    let previews = state.task_runtime.previews.clone();
     tokio::task::spawn_blocking(move || {
-        store.transaction(|tables| {
+        let deleted_previews = store.transaction(|tables| {
             let deleted = match membership {
                 ManagedTaskMembership::Active => tables.delete_active_managed_task(&task_id)?,
                 ManagedTaskMembership::Archived => tables.delete_archived_managed_task(&task_id)?,
             };
             if !deleted {
-                return Ok(false);
+                return Ok(None);
             }
+
             tables.clear_issue_task(&task_id)?;
             if matches!(membership, ManagedTaskMembership::Active) {
                 tables.remove_task_subscriptions(&task_id)?;
@@ -159,8 +161,14 @@ pub(super) async fn task_store_delete_task_rows(
             {
                 return Err(TaskStoreError::UnexpectedPayload);
             }
-            Ok(true)
-        })
+            Previews::remove_rows(tables, &task_id).map(Some)
+        })?;
+
+        let Some(ids) = deleted_previews else {
+            return Ok(false);
+        };
+        previews.cleanup(&ids);
+        Ok(true)
     })
     .await
     .map_err(task_store_join_error)?
@@ -207,6 +215,8 @@ mod tests {
         fs::RootedFs,
         task_store::{BoardIssue, IssuePlacement, RunBy},
     };
+    use serde_json::{Value, json};
+    use std::{collections::HashMap, fs, path::PathBuf};
 
     #[tokio::test]
     async fn deleting_either_membership_clears_only_its_links_after_the_whole_transaction_succeeds()
@@ -245,6 +255,23 @@ mod tests {
                         )?;
                     }
                 }
+                Ok(())
+            })
+            .unwrap();
+        let mut paths = HashMap::new();
+        for task in ["active", "archived"] {
+            let result = state
+                .task_runtime
+                .execute_mcp_tool(task, "create_preview", json!({"title": "sample"}))
+                .await
+                .unwrap();
+            let row: Value = serde_json::from_str(&result).unwrap();
+            let index = PathBuf::from(row["directoryPath"].as_str().unwrap()).join("index.html");
+            fs::write(&index, "sample").unwrap();
+            paths.insert(task, index);
+        }
+        store
+            .transaction(|t| {
                 t.archive_managed_task("archived", 123)?;
                 Ok(())
             })
@@ -268,12 +295,16 @@ mod tests {
                     .is_err()
             );
             assert_eq!(link("a").as_deref(), Some(task));
+            assert!(paths[task].is_file());
+            assert_eq!(store.read(|t| t.previews(task)).unwrap().len(), 1);
 
             assert!(
                 task_store_delete_task_rows(&state, task, membership, None)
                     .await
                     .unwrap()
             );
+            assert!(!paths[task].exists());
+            assert!(store.read(|t| t.previews(task)).unwrap().is_empty());
             assert_eq!(link("a"), None);
             assert_eq!(link("b"), None);
         }

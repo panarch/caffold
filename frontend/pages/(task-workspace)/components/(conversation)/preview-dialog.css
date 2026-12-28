@@ -1,0 +1,101 @@
+:host {
+  display: contents;
+}
+
+.list {
+  min-width: 0;
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-inline: var(--interface-space-10);
+  color: var(--text);
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+  overflow-wrap: anywhere;
+}
+
+.contents {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 7lh;
+}
+
+article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(45%);
+  align-items: start;
+  gap: var(--interface-space-8);
+  padding-block: var(--interface-space-4) var(--interface-space-5);
+}
+
+article + article {
+  border-block-start: 1px solid var(--border);
+}
+
+/* Align the first title line with Delete, even with a long description. */
+.text {
+  padding-block-start: calc((var(--interface-compact-visual-size) - 1lh) / 2);
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--interface-space-8);
+}
+
+a {
+  display: inline-flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--interface-space-2);
+  color: var(--link-fg);
+  font-weight: 600;
+  text-underline-offset: 0.2em;
+}
+
+a bdi {
+  min-width: 0;
+}
+
+.external {
+  flex: none;
+  align-self: center;
+  width: var(--interface-icon-small-size);
+  height: var(--interface-icon-small-size);
+}
+
+p {
+  margin: 0;
+  color: var(--muted);
+}
+
+p[role] {
+  padding-block: var(--interface-space-6);
+}
+
+[role="alert"] {
+  color: var(--danger-strong);
+}
+
+.text p {
+  margin-block-start: var(--interface-space-2);
+}
+
+.empty {
+  margin-block: auto;
+  display: grid;
+  gap: var(--interface-space-4);
+  padding-block: var(--interface-space-8);
+}
+
+article > .button {
+  min-height: var(--interface-compact-visual-size);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 620px) {
+  .list {
+    padding-inline: var(--interface-space-6);
+  }
+}

@@ -18,6 +18,7 @@ mod language_servers;
 mod live_updates;
 mod notes;
 mod origin;
+mod regular_file;
 mod shell;
 mod stall;
 mod tailscale;
@@ -146,7 +147,16 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
             (fs, home_path.clone(), Some(home_path))
         }
     };
+    #[cfg(target_os = "macos")]
+    let installed = config.app_bundle.is_some();
+    #[cfg(target_os = "linux")]
+    let installed = config.install_root.is_some();
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let installed = false;
+    let installed = installed || config.data_dir.is_none();
     let data_dir = config.data_dir.unwrap_or(default_data_dir()?);
+    std::fs::create_dir_all(&data_dir)?;
+    let data_dir = data_dir.canonicalize()?;
     let worktree_root = config
         .worktree_root
         .unwrap_or_else(|| data_dir.join("worktrees"));
@@ -174,7 +184,20 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
     let mcp_signer = McpSessionSigner::persistent(data_dir.join("codex-mcp"));
     let mcp = tasks::HttpMcpHosts::new(&origin, mcp_signer);
 
-    let tailscale_router = tailscale::router(addr.port());
+    let preview_port = match addr.port() {
+        5178 => 5179,
+        5177 => 5180,
+        port => port.checked_add(1).unwrap_or(65534),
+    };
+    let preview_listener = match TcpListener::bind((Ipv4Addr::LOCALHOST, preview_port)).await {
+        Ok(listener) => Some(listener),
+        Err(error) => {
+            tracing::warn!(%error, preview_port, "Preview port unavailable");
+            None
+        }
+    };
+    let (tailscale_router, preview_links) =
+        tailscale::with_previews(addr.port(), preview_port, preview_listener.is_some());
     let updates = update::UpdateRoutes::new(
         fs.clone(),
         update::UpdateConfig {
@@ -244,7 +267,7 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
                 .await
         };
         tokio::pin!(server);
-        let startup = tasks.run_startup();
+        let startup = tasks.run_startup(preview_listener, preview_links, installed);
         tokio::pin!(startup);
         tokio::select! {
             result = &mut server => result,

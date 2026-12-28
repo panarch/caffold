@@ -479,7 +479,7 @@ impl MuseClient {
         let mut params = json!({
             "sessionId": b.native_id,
             "commandId": command_id(),
-            "workspaceRoots": [root],
+            "workspaceRoots": self.bindings()?.workspace_roots(root.into()),
             "config": self.tools()?.config(&b.task_id, &b.mcp_binding, false),
         });
         if let Some(profile) = permission {

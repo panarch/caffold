@@ -26,6 +26,7 @@ test("current detail and streamed settings follow the same Task revision", () =>
   const active = { ...task, title: "Running", activeTurn: { id: "turn" } };
   const state = {
     browserPrepared: true,
+    previewCount: 2,
     taskId: "a", revision: 5, task: active, provider: "codex", permissionMode: "alwaysAsk",
     model: "second", reasoningEffort: "high", speed: "fast", context: { usedTokens: 25, windowTokens: 100 },
     commands: [{ name: "compact", description: "Free up context", argumentHint: null }],
@@ -33,6 +34,7 @@ test("current detail and streamed settings follow the same Task revision", () =>
   assert.equal(metadata.applyState(state), true);
   assert.deepEqual(metadata.current, {
     browserPrepared: true,
+    previewCount: 2,
     task: active, revision: 5, workspaceAccess: access, historyLoading: true, provider: "codex",
     permissionMode: "alwaysAsk", model: "second", reasoningEffort: "high", speed: "fast",
     context: { usedTokens: 25, windowTokens: 100 },

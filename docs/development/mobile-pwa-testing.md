@@ -15,10 +15,14 @@ cargo run -- serve \
   --worktree-root "$PWD/.caffold-dev/worktrees"
 ```
 
-Then configure Tailscale Serve:
+On a dedicated test host, check `tailscale serve status` first. Use only
+free ports. Remote Access in local Settings selects a free preview port
+starting at 8443 and reuses an existing preview mapping. For manual testing,
+substitute the free preview port in both the setup and cleanup commands.
 
 ```sh
 tailscale serve --bg --yes --https=443 http://127.0.0.1:5177
+tailscale serve --bg --yes --https=8443 http://127.0.0.1:5180
 ```
 
 Open the HTTPS MagicDNS address from a device on the same tailnet:
@@ -27,10 +31,13 @@ Open the HTTPS MagicDNS address from a device on the same tailnet:
 https://<machine-name>.<tailnet-name>.ts.net/
 ```
 
-Use `tailscale serve status` to inspect the mapping and disable this development
-mapping when it is no longer needed:
+Open a Bot or Task preview on the phone. Its link uses the same host with
+the selected preview port. Edit an asset and refresh the preview. Check
+`tailscale serve status` again before removing only the mappings created
+for this test.
 
 ```sh
+tailscale serve --yes --https=8443 off
 tailscale serve --yes --https=443 off
 ```
 

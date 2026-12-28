@@ -55,6 +55,7 @@ export class TaskMetadataState {
       revision: message.revision,
       task: this.retainTask(message.task),
       browserPrepared: message.browserPrepared,
+      previewCount: message.previewCount,
       workspaceAccess: message.workspaceAccess ?? current.workspaceAccess,
       ...(message.worktreeContinuation !== undefined && {
         worktreeContinuation: message.worktreeContinuation,

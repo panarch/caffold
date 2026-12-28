@@ -528,6 +528,7 @@ dependencies = [
  "hound",
  "libc",
  "lzma-rust2",
+ "mime_guess",
  "notify",
  "occur",
  "percent-encoding",
