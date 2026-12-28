@@ -49,7 +49,6 @@ export class CaffoldCodexRuntimeUpdateDialog extends CaffoldElement {
           class="codex-update-dialog-button"
           type="button"
           value="cancel"
-          autofocus
         >${inlineIcon("X", "", "codex-update-dialog-button-icon")}${message(copy.cancel)}</button>
         <button
           ${this.hints.button({

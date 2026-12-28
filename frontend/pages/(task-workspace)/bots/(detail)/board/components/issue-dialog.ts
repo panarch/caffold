@@ -944,7 +944,7 @@ export class CaffoldIssueDialog extends CaffoldElement {
      <p slot="description"><strong><bdi>${this.issue?.title}</bdi></strong></p>
      <p slot="description">${message(copy.warning)}</p>
      ${this.deleteFailed ? html`<p role="alert">${message(copy.deleteFailed)}</p>` : nothing}
-     <button slot="actions" class="button" type="button" value="cancel" autofocus ?disabled=${this.deleting} ${this.hint("cancel", cancel)}>${inlineIcon("X", "", "icon")}${cancel}</button>
+     <button slot="actions" class="button" type="button" value="cancel" ?disabled=${this.deleting} ${this.hint("cancel", cancel)}>${inlineIcon("X", "", "icon")}${cancel}</button>
      <button slot="actions" class="button" type="button" data-emphasis="danger" ?disabled=${this.deleting} ${this.hint("confirm", remove)} @click=${this.confirmDelete}>${inlineIcon("Trash2", "", "icon")}${remove}</button>
     </caffold-form-dialog>`;
   }

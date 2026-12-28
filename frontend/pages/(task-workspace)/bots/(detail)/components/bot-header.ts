@@ -567,7 +567,7 @@ export class CaffoldBotHeader extends CaffoldElement {
         <button
           ${this.hints.button({ id: "workspace:cancel", label: message(copy.cancel), action: ACTION_HINT_ACTION.DIALOG_BUTTON })}
           slot="actions" class="dialog-button" type="button" value="cancel"
-          ?disabled=${this.pending} ?autofocus=${removing}
+          ?disabled=${this.pending}
         >${inlineIcon("X", "", "icon")}${message(copy.cancel)}</button>
         <button
           ${this.hints.button({ id: "workspace:save", label, action: ACTION_HINT_ACTION.DIALOG_BUTTON })}
@@ -628,7 +628,7 @@ export class CaffoldBotHeader extends CaffoldElement {
         <caffold-select ${drawn(this.destination)}>
           <select
             ${this.hints.select({ id: "workspace:target", label, action: ACTION_HINT_ACTION.CONTROL_SELECT_OPEN })}
-            id="move-to" autofocus ?disabled=${this.pending}
+            id="move-to" ?disabled=${this.pending}
             @change=${this.updateDraft}
           >
             ${target ? nothing : html`<option disabled selected value=""></option>`}
@@ -720,7 +720,7 @@ export class CaffoldBotHeader extends CaffoldElement {
       ${this.error ? html`<p role="alert">${this.error}</p>` : nothing}
       <button
         ${this.hints.button({ id: "dialog:cancel", label: message(copy.cancel), action: ACTION_HINT_ACTION.DIALOG_BUTTON })}
-        slot="actions" type="button" value="cancel" class="dialog-button" autofocus
+        slot="actions" type="button" value="cancel" class="dialog-button"
         ?disabled=${this.pending}
       >${inlineIcon("X", "", "icon")}${message(copy.cancel)}</button>
       <button

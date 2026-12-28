@@ -85,7 +85,6 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
   private readonly issue = new DrawnRef<CaffoldGithubIssueTaskSource>(this);
   private readonly pull = new DrawnRef<CaffoldGithubPullTaskSource>(this);
   private readonly options = new DrawnRef<CaffoldTurnOptions>(this);
-  private readonly cancelButton = new DrawnRef<HTMLButtonElement>(this);
 
   override render() {
     const setup = this.setup;
@@ -123,7 +122,6 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
           this.error ? html`<p role="alert">${this.error.message}</p>` : nothing
         }</div>
         <button
-          ${drawn(this.cancelButton)}
           ${this.hints.button({
             id: "cancel",
             label: message(copy.cancel),
@@ -252,17 +250,9 @@ export class CaffoldGithubTaskStartDialog extends CaffoldElement {
   }
 
   keyboardNavigationContexts() {
-    const editing = {
-      // Escape in the branch list cancels rather than closing the list.
-      escapeTarget: (editable: Element) =>
-        this.issueSource.isBaseRefSelect(editable)
-          ? (this.cancelButton.value ?? null)
-          : null,
-    };
     const contexts = this.dialog.keyboardNavigationContexts({
       actionHints: (pull) => this.actionHintScope(pull),
       scroll: (pull) => this.scrollSurfaceScope(pull),
-      editing,
     });
     return mergeKeyboardNavigationContexts(
       contexts,

@@ -33,6 +33,9 @@ export interface FormDialogKeyboard {
  * the buttons that end it. A button there with a `value` closes the dialog
  * with that value; one without leaves closing to its owner.
  *
+ * The dialog itself has the focus as it opens, and Tab enters its controls. A
+ * field to type in right away is marked `autofocus` and takes it instead.
+ *
  * A press outside leaves the dialog open. A dialog with fields uses
  * `divided` for a wider frame with lines above and below the scrolling body.
  */
@@ -77,15 +80,8 @@ export class CaffoldFormDialog extends CaffoldElement {
 
   // Opens it, or keeps it open. `opener`, else what had the focus, takes the
   // focus back when it closes; showing it again keeps the first opener unless
-  // another is given. Use focusDialog to let the person read the dialog
-  // before choosing a field.
-  show({
-    opener,
-    focusDialog = false,
-  }: {
-    opener?: Element | null;
-    focusDialog?: boolean;
-  } = {}) {
+  // another is given.
+  show({ opener }: { opener?: Element | null } = {}) {
     this.performUpdate();
     const dialog = this.dialog.value;
     if (!dialog) {
@@ -98,10 +94,15 @@ export class CaffoldFormDialog extends CaffoldElement {
     if (!dialog.open) {
       dialog.returnValue = "";
       dialog.showModal();
-      // WebKit does not look through the slots for what to focus first.
-      if (focusDialog) dialog.focus();
-      else this.querySelector<HTMLElement>("[autofocus]")?.focus();
+      // Left alone, Chromium starts on the first control and WebKit does not
+      // look through the slots.
+      (this.querySelector<HTMLElement>("[autofocus]") ?? dialog).focus();
     }
+  }
+
+  // Focuses the dialog itself: its host draws no box to take the focus.
+  override focus(options?: FocusOptions) {
+    this.dialog.value?.focus(options);
   }
 
   // Closes it with `returnValue` and gives the focus back to what opened it,
@@ -121,9 +122,15 @@ export class CaffoldFormDialog extends CaffoldElement {
 
   // Its keyboard context, with what the dialog shows added by its owner. What
   // the body scrolls out of view is clipped away, and the body itself, named
-  // by the title, is a Scroll surface when it scrolls.
+  // by the title, is a Scroll surface when it scrolls. Escape leaves a field
+  // for the dialog itself; an owner whose field uses Escape says so in
+  // `editing`.
   keyboardNavigationContexts(shown: FormDialogKeyboard = {}) {
-    const { actionHints, scroll, editing } = shown;
+    const {
+      actionHints,
+      scroll,
+      editing = { escapeTarget: () => this.dialog.value ?? null },
+    } = shown;
     return this.keyboard.contexts({
       actionHints:
         actionHints && ((pull) => this.clipTargetsToBody(actionHints(pull))),

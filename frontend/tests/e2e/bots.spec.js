@@ -177,7 +177,7 @@ test(
     await header.locator(".info").getByRole("button", { name: "봇 삭제" }).click();
     await expect(header.getByRole("dialog")).toBeVisible();
     await captureReviewScreenshot(page, testInfo, "bot-delete");
-    await expect(header.getByRole("button", { name: "취소" })).toBeFocused();
+    await expect(header.getByRole("dialog")).toBeFocused();
     await header.getByRole("button", { name: "취소" }).click();
     await expect(header.getByRole("button", { name: "봇 정보" })).toBeFocused();
     await expect(header.getByRole("dialog")).toBeHidden();
@@ -1382,7 +1382,7 @@ test("action hints follow the bot into its details and deletion confirmation", {
   await expect(formDialogWindow(dialog)).toBeVisible();
 
   const actions = actionHintDialog(page);
-  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(formDialogWindow(dialog)).toBeFocused();
   await page.keyboard.press("f");
   await expect(actions.getByLabel("Delete permanently")).toBeVisible();
   const cancel = await actions.getByLabel("Cancel").getAttribute("data-action-hint-code");
@@ -3736,6 +3736,9 @@ test(
     await expect(dialog.locator("input")).toBeFocused();
     await captureReviewScreenshot(page, info, "workspace-rename");
     await page.keyboard.press("Escape");
+    await expect(formDialogWindow(dialog)).toBeFocused();
+    await expect(dialog.locator("input")).toHaveValue("Empty room");
+    await page.keyboard.press("Escape");
     await expect(infoButton).toBeFocused();
     await infoButton.click();
     await rename.click();
@@ -3754,7 +3757,7 @@ test(
     await infoButton.click();
     await remove.click();
     await expect(dialog).toContainText("entire shared folder");
-    await expect(dialog.locator('button[value="cancel"]')).toBeFocused();
+    await expect(formDialogWindow(dialog)).toBeFocused();
     await expect(dialog).toHaveAttribute("danger", "");
     await page.keyboard.press("Escape");
     expect(edits).toHaveLength(1);
@@ -3823,7 +3826,7 @@ test(
     await move.click();
     const dialog = header.locator("caffold-form-dialog");
     await expect(dialog).toContainText("Release check");
-    await expect(dialog.locator("caffold-select select")).toBeFocused();
+    await expect(formDialogWindow(dialog)).toBeFocused();
     await expect(dialog.locator("dd")).toHaveText("Office");
     await expect(dialog.locator(".impact")).toContainText("board and files in Next");
     await captureReviewScreenshot(page, info, "workspace-move");
@@ -4136,6 +4139,7 @@ test(
     await remove.click();
     const confirmation = formDialog(page, { name: /Delete.*Calendar/ });
     await expect(confirmation.getByText(/All files/)).toBeVisible();
+    await expect(formDialogWindow(confirmation)).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(remove).toBeFocused();
     expect(rows.length).toBe(1);

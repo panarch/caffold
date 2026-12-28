@@ -36,7 +36,6 @@ export class CaffoldUpdateDialog extends CaffoldElement {
   accessor progress: PwaUpdateProgress = null;
 
   private ownerClosed = false;
-  private readonly dismiss = new DrawnRef<HTMLButtonElement>(this);
   private readonly hints = new ActionHints(this);
   private readonly dialog = new DrawnRef<CaffoldFormDialog>(this);
 
@@ -58,7 +57,6 @@ export class CaffoldUpdateDialog extends CaffoldElement {
           }
         </p>
         <button
-          ${drawn(this.dismiss)}
           ${this.hints.button({
             id: "later",
             label: dismiss,
@@ -68,7 +66,6 @@ export class CaffoldUpdateDialog extends CaffoldElement {
           class="update-dialog-button"
           type="button"
           value=${this.progress ? "close" : "later"}
-          autofocus
         >${inlineIcon(this.progress ? "X" : "Clock", "", "update-dialog-button-icon")}${dismiss}</button>
         <button
           ${this.hints.button({
@@ -114,7 +111,7 @@ export class CaffoldUpdateDialog extends CaffoldElement {
 
   private requestReload() {
     // The busy action leaves the tab order. Keep focus inside the dialog.
-    this.dismiss.value?.focus();
+    this.dialog.value?.focus();
     this.dispatchEvent(
       new CustomEvent(CAFFOLD_UPDATE_RELOAD_EVENT, {
         bubbles: true,

@@ -28,7 +28,7 @@ import {
   installEventSourceMock,
   mockAgentModels,
 } from "../support/task-fixtures.js";
-import { formDialog } from "../support/form-dialog.js";
+import { formDialog, formDialogWindow } from "../support/form-dialog.js";
 
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
@@ -651,10 +651,7 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
   await page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();
   await expect(threadIdInput).toHaveValue("f");
-  await expect(dialog.getByRole("button", {
-    name: "Cancel",
-    exact: true,
-  })).toBeFocused();
+  await expect(formDialogWindow(dialog)).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(openButton).toBeFocused();
@@ -688,10 +685,7 @@ test(`previews a ${provider} conversation ID and forks it into the selected Sect
     }));
   });
   await page.keyboard.press("Escape");
-  await expect(dialog.getByRole("button", {
-    name: "Cancel",
-    exact: true,
-  })).toBeFocused();
+  await expect(formDialogWindow(dialog)).toBeFocused();
 
   await page.keyboard.press("f");
   const initialHint = actionHintDialog(page);

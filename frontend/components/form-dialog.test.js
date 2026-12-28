@@ -40,15 +40,25 @@ test("opens once, clears its last answer, and keeps the first opener until anoth
   assert.equal(dialog.opener, second);
 });
 
-test("focuses what it holds with autofocus as it opens, not again while open", () => {
-  const cancel = control();
-  const dialog = formDialog(nativeDialog(), {
-    querySelector: (selector) => (selector === "[autofocus]" ? cancel : null),
-  });
+test("focuses itself as it opens, not again while open", () => {
+  const native = nativeDialog();
+  const dialog = formDialog(native);
 
   dialog.show();
   dialog.show();
-  assert.equal(cancel.focused, 1);
+  assert.equal(native.focused, 1);
+});
+
+test("focuses the field marked autofocus instead of itself", () => {
+  const field = control();
+  const native = nativeDialog();
+  const dialog = formDialog(native, {
+    querySelector: (selector) => (selector === "[autofocus]" ? field : null),
+  });
+
+  dialog.show();
+  assert.equal(field.focused, 1);
+  assert.equal(native.focused, 0);
 });
 
 test("takes what had the focus as the opener when none is given", () => {
@@ -81,6 +91,18 @@ test("leaves the focus where it is when the close is not the person's", () => {
   dialog.close(undefined, { focusOpener: false });
   assert.equal(native.open, false);
   assert.equal(opener.focused, 0);
+});
+
+test("Escape leaves a field for the dialog, unless the owner's field uses it", () => {
+  const native = nativeDialog({ open: true });
+  const dialog = formDialog(native, {
+    keyboard: { contexts: (capabilities) => capabilities },
+  });
+
+  assert.equal(dialog.keyboardNavigationContexts().editing.escapeTarget({}), native);
+
+  const editing = { escapeTarget: () => null };
+  assert.equal(dialog.keyboardNavigationContexts({ editing }).editing, editing);
 });
 
 test("a request to close asks its owner, who can keep it open", () => {
@@ -157,12 +179,17 @@ function nativeDialog({ open = false } = {}) {
   return {
     open,
     shown: 0,
+    focused: 0,
     returnValue: "",
     closedWith: [],
 
     showModal() {
       this.shown += 1;
       this.open = true;
+    },
+
+    focus() {
+      this.focused += 1;
     },
 
     close(value) {

@@ -49,25 +49,3 @@ test("merges its buttons with the turn options' and the source's, held while sta
   owner.pending = true;
   assert.equal(taskStart.actionHintScope.call(owner, pull).blocked, true);
 });
-
-test("sends Escape in the branch list to Cancel", () => {
-  const cancel = {};
-  const select = {};
-  let shown;
-  const owner = {
-    dialog: {
-      keyboardNavigationContexts: (options) => {
-        shown = options;
-        return [{ id: "github-task-start:issue:12" }];
-      },
-    },
-    issueSource: { isBaseRefSelect: (element) => element === select },
-    cancelButton: { value: cancel },
-    turnOptions: { keyboardNavigationContexts: () => [] },
-  };
-
-  const [context] = taskStart.keyboardNavigationContexts.call(owner);
-  assert.equal(context.id, "github-task-start:issue:12");
-  assert.equal(shown.editing.escapeTarget(select), cancel);
-  assert.equal(shown.editing.escapeTarget({}), null);
-});

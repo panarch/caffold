@@ -454,7 +454,6 @@ export class CaffoldVoiceChat extends CaffoldElement {
           class="button"
           slot="actions"
           value="cancel"
-          autofocus
           ${this.hint("cancel", message(copy.cancel))}
         >
           ${inlineIcon("X", "", "icon")}${message(copy.cancel)}

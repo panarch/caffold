@@ -48,7 +48,6 @@ export class CaffoldSettingsClaudeUpdateDialog extends CaffoldElement {
           class="claude-update-dialog-button"
           type="button"
           value="cancel"
-          autofocus
         >${inlineIcon("X", "", "claude-update-dialog-button-icon")}${message(copy.cancel)}</button>
         <button
           ${this.hints.button({

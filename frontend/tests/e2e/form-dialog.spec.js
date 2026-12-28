@@ -10,13 +10,12 @@ async function openFormDialog(page, {
   description = ["Wait for running Tasks and tests to finish."],
   body = "",
   holdOpen = false,
-  autofocus = true,
 } = {}) {
   await page.goto("/");
   await page.evaluate(() => customElements.whenDefined("caffold-form-dialog"));
 
   await page.evaluate(
-    ({ divided, heading, description, body, holdOpen, autofocus }) => {
+    ({ divided, heading, description, body, holdOpen }) => {
       document.querySelector("#form-dialog-probe")?.remove();
       const holder = document.createElement("div");
       holder.id = "form-dialog-probe";
@@ -31,7 +30,7 @@ async function openFormDialog(page, {
       dialog.innerHTML = [
         ...description.map((line) => `<p slot="description">${line}</p>`),
         body,
-        `<button slot="actions" value="cancel"${autofocus ? " autofocus" : ""}>Cancel</button>`,
+        '<button slot="actions" value="cancel">Cancel</button>',
         '<button slot="actions" value="restart">Restart</button>',
       ].join("");
       dialog.closedWith = [];
@@ -43,7 +42,7 @@ async function openFormDialog(page, {
       holder.append(opener, dialog);
       document.body.append(holder);
     },
-    { divided, heading, description, body, holdOpen, autofocus },
+    { divided, heading, description, body, holdOpen },
   );
 
   await page.locator("#form-dialog-probe > button").click();
@@ -166,7 +165,6 @@ test("returns the button's value, restores focus and lets the owner refuse Escap
   const closedWith = (host) => host.evaluate((element) => element.closedWith);
 
   let host = await openFormDialog(page);
-  await expect(host.getByRole("button", { name: "Cancel" })).toBeFocused();
   await host.getByRole("button", { name: "Restart" }).click();
   await expect(nativeDialog(page)).not.toHaveAttribute("open");
   await expect.poll(() => closedWith(host)).toEqual(["restart"]);
@@ -184,12 +182,39 @@ test("returns the button's value, restores focus and lets the owner refuse Escap
   expect(await closedWith(host)).toEqual([]);
 });
 
-test("draws no focus ring around itself when no control it holds is marked autofocus", { tag: ["@server-steady", "@webkit"] }, async ({
+test("starts on itself without a focus ring, and only Tab enters its buttons", { tag: ["@server-steady", "@webkit"] }, async ({
+  page,
+  browserName,
+}) => {
+  await installBrowserDefaults(page);
+  const host = await openFormDialog(page);
+  await expect(nativeDialog(page)).toBeFocused();
+  await expect(nativeDialog(page)).toHaveCSS("outline-style", "none");
+
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  await expect(nativeDialog(page)).toHaveAttribute("open", "");
+  await expect(host).toHaveJSProperty("closedWith", []);
+
+  // macOS WebKit uses Option+Tab to include buttons in native Tab navigation.
+  const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  const cancel = host.getByRole("button", { name: "Cancel" });
+  await page.keyboard.press(tab);
+  await expect(cancel).toBeFocused();
+  expect(await cancel.evaluate((button) => button.matches(":focus-visible"))).toBe(true);
+  await page.keyboard.press(tab);
+  await expect(host.getByRole("button", { name: "Restart" })).toBeFocused();
+});
+
+test("starts on the field marked autofocus, not on the controls before it", { tag: ["@server-steady", "@webkit"] }, async ({
   page,
 }) => {
   await installBrowserDefaults(page);
-  await openFormDialog(page, { divided: true, autofocus: false });
-  await expect(nativeDialog(page)).toHaveCSS("outline-style", "none");
+  const host = await openFormDialog(page, {
+    divided: true,
+    body: '<select aria-label="Agent"><option>Codex</option></select><input aria-label="Name" autofocus>',
+  });
+  await expect(host.getByRole("textbox", { name: "Name" })).toBeFocused();
 });
 
 test("keeps one inset above the first field when there is no description", { tag: ["@server-steady", "@webkit"] }, async ({

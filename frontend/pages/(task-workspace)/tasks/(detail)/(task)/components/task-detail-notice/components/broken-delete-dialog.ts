@@ -165,7 +165,6 @@ export class CaffoldBrokenTaskDeleteDialog extends CaffoldElement {
         type="button"
         class="broken-delete-button"
         value="cancel"
-        autofocus
         ?disabled=${deleting}
       >${inlineIcon("X", "", "broken-delete-button-icon")}${message(copy.cancel)}</button>
       <button

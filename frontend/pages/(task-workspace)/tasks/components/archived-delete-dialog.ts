@@ -85,7 +85,6 @@ export class CaffoldTaskArchivedDeleteDialog extends CaffoldElement {
           type="button"
           class="task-delete-dialog-button"
           value="cancel"
-          autofocus
         >${inlineIcon("X", "", "task-delete-dialog-button-icon")}${message(copy.cancel)}
         </button>
         <button

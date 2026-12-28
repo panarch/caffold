@@ -191,11 +191,6 @@ export class CaffoldGithubIssueTaskSource extends CaffoldElement {
     return this.hints.scope(pull);
   }
 
-  // Escape in the branch list belongs to the dialog's Cancel.
-  isBaseRefSelect(element: Element | null) {
-    return Boolean(element) && element === this.baseRefSelect.value;
-  }
-
   async prepareSetup(provider: string) {
     const issue = this.source();
     if (

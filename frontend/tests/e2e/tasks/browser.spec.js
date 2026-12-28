@@ -9,7 +9,7 @@ import {
 } from "../support/action-hints.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
 import { setPageDisplayLocale } from "../support/display-locale.js";
-import { formDialog } from "../support/form-dialog.js";
+import { formDialog, formDialogWindow } from "../support/form-dialog.js";
 import {
   activeTaskProjection,
   canonicalTaskState,
@@ -675,8 +675,7 @@ test(
     await expect(dialog.getByLabel("비밀번호", { exact: true })).toBeFocused();
     await captureReviewScreenshot(page, testInfo, "browser-conversation-password");
     await page.keyboard.press("Escape");
-    const later = dialog.getByRole("button", { name: "나중에" });
-    await expect(later).toBeFocused();
+    await expect(formDialogWindow(dialog)).toBeFocused();
 
     await page.keyboard.press("f");
     const hints = actionHintDialog(page);
@@ -1300,7 +1299,7 @@ test(
 
     await page.keyboard.type("fixture");
     await page.keyboard.press("Escape");
-    await expect(dialog.getByRole("button", { name: "Later" })).toBeFocused();
+    await expect(formDialogWindow(dialog)).toBeFocused();
     await expect(field).toHaveValue("fixture");
 
     await page.keyboard.press("f");
@@ -1357,7 +1356,7 @@ test(
     });
 
     await page.keyboard.press("Escape");
-    await expect(dialog.getByRole("button", { name: "Later" })).toBeFocused();
+    await expect(formDialogWindow(dialog)).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(page.getByRole("button", { name: "Enter password" })).toBeFocused();
@@ -1372,7 +1371,7 @@ test(
 
     await page.keyboard.type("fixture");
     await page.keyboard.press("Escape");
-    await expect(dialog.getByRole("button", { name: "Later" })).toBeFocused();
+    await expect(formDialogWindow(dialog)).toBeFocused();
     await page.keyboard.press("f");
     const submit = hints.getByRole("button", { name: / — Submit$/ });
     await expect(submit).toBeVisible();

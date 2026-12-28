@@ -436,7 +436,7 @@ test(
     await captureReviewScreenshot(page, info, "closed-detail");
 
     await remove.click();
-    await expect(board.getByRole("button", { name: "취소" })).toBeFocused();
+    await expect(board.getByRole("dialog", { name: "이 이슈를 영구 삭제할까요?" })).toBeFocused();
     await captureReviewScreenshot(page, info, "delete");
     await page.keyboard.press("Escape");
     await expect(board.getByRole("button", { name: "취소" })).toBeHidden();

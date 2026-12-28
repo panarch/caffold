@@ -414,7 +414,7 @@ export class CaffoldCallList extends CaffoldElement {
     >
       <p slot="description">${message(copy.deleteBody)}</p>
       ${current.phase === "failed" ? html`<p role="alert">${message(copy.deleteError)}</p>` : nothing}
-      <button slot="actions" class="button" value="cancel" autofocus ?disabled=${busy}
+      <button slot="actions" class="button" value="cancel" ?disabled=${busy}
         ${this.confirmHints.button({ id: "cancel", label: cancel, action: ACTION_HINT_ACTION.DIALOG_BUTTON })}
       >${inlineIcon("X", "", "icon")}${cancel}</button>
       <button slot="actions" class="button" data-emphasis="danger" ?disabled=${current.phase !== "ready"}

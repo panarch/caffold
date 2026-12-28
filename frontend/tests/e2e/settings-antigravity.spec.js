@@ -8,7 +8,7 @@ import {
   activateActionHint,
   actionHintDialog,
 } from "./support/action-hints.js";
-import { formDialog } from "./support/form-dialog.js";
+import { formDialog, formDialogWindow } from "./support/form-dialog.js";
 
 const base = () => ({
   runtime: { restarting: false, running: true, pid: 4301, version: "0.7.2", sessions: 2, idleTimeoutSecs: 600, error: null },
@@ -367,7 +367,7 @@ test("AGY runtime matches Claude and confirms restart through the modal keyboard
   await activateActionHint(page, /Restart runtime$/);
   const dialog = formDialog(page, { name: "Restart Antigravity runtime?" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(formDialogWindow(dialog)).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   expect(actions).toEqual(["/api/antigravity/refresh"]);

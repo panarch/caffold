@@ -1382,11 +1382,10 @@ their DOM.
 
 An editable inside a registered modal may publish one exact same-modal Editing
 escape destination. A non-composing `Escape` received by the coordinator ends
-Editing by focusing that retained control without changing the input value or
+Editing by focusing that retained element without changing the input value or
 closing the product dialog; a following `Escape` is left to the native dialog
 close path. An open browser-native picker may consume its own `Escape` before
-the document receives it. Fork and Task Start move focus to Cancel. The
-password dialog in [Browser view](#browser-view) moves focus to Later.
+the document receives it. A form dialog is the destination of its own fields.
 Missing, stale, hidden, disabled, outside-root, composing, or unregistered
 destinations do not cause the coordinator to infer a fallback or consume
 the key.
@@ -3201,12 +3200,12 @@ field reads paths through the server's `root` and `homePath` from health, which
 the app shell hands down the Tasks surfaces. It publishes its toggle, edit
 button, and folder rows as Action Hints and its list as a scroll surface
 through Task Create's scopes. Escape in its path input belongs to the field:
-the workspace gives that input no editing escape target, as it does for the
-terminal, and the field steps back to its list. An owner whose surface exists
-to choose the directory, such as the Task fork dialog, keeps the list open: the
-field then browses as soon as it has a context, draws no disclosure, keeps its
-list at a fixed height from before its first folders arrive, and closes only
-when deactivated or locked. Leaving it
+neither the workspace nor the Task fork dialog gives that input an editing
+escape target, and the field steps back to its list. An owner whose surface
+exists to choose the directory, such as the Task fork dialog, keeps the list
+open: the field then browses as soon as it has a context, draws no disclosure,
+keeps its list at a fixed height from before its first folders arrive, and
+closes only when deactivated or locked. Leaving it
 or Escape while typing ends only the typing, and Escape while browsing is left
 to the surrounding dialog.
 
@@ -4030,11 +4029,12 @@ the dialog's modal keyboard context with the owner's Action Hints and scroll
 surfaces; what the body holds is clipped to it, and the body itself, named by
 the title, is a Scroll surface when it overflows.
 
-The Call dialog opens with `show({ focusDialog: true })` so focus starts on
-the dialog itself. Tab then reaches the model picker. By default the frame
-focuses a slotted `autofocus` control on open because WebKit does not look
-through slots. Without one, WebKit focuses the dialog. The dialog frame
-draws no focus ring.
+Focus starts on the dialog itself, which draws no focus ring, so a press that
+opens it highlights no button, `Enter` and `Space` choose nothing, and `Tab`
+enters the controls. A field the person types in right away, such as the
+workspace name, carries `autofocus`, and the frame focuses it instead. The
+frame sets this focus itself because Chromium would start on the first control
+and WebKit does not look through slots.
 
 The document's own stylesheet, `styles.css`, holds the theme tokens, the fonts,
 and the rules for the page itself; it imports no component's stylesheet.
