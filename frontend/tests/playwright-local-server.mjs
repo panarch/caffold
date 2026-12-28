@@ -54,6 +54,7 @@ export async function createRegularPlaywrightServer(
         CAFFOLD_CODEX_BIN: fakeCodexBin,
         // The real Muse CLI can reach the user's shared daemon and keychain.
         // Browser cases supply their own catalog and settings fixtures.
+        CAFFOLD_GOOSE_BIN: fileURLToPath(new URL("./e2e/fixtures/no-goose-installed", import.meta.url)),
         CAFFOLD_MUSE_BIN: fileURLToPath(new URL("./e2e/fixtures/no-muse-installed", import.meta.url)),
         CODEX_HOME: fixtureCodexHome,
         // The suite never depends on what GitHub has published: the server's

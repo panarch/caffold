@@ -76,6 +76,7 @@ test("draws Send again once the turn options take the new context", () => {
   assert.deepEqual(drawnSend, [false, true]);
   assert.deepEqual(JSON.parse(taken), {
     cwd: ".",
+    taskId: "",
     provider: "",
     allowHandoff: false,
     initialSelection: { modelProvider: "", model: "", effort: "", speed: "default", permissionMode: "" },

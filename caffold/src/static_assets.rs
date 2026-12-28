@@ -461,6 +461,16 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/settings/antigravity/page.locale.js"
             ))))
         }
+        "pages/(task-workspace)/settings/goose/page.locale.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/goose/page.locale.js"
+        )))),
+        "pages/(task-workspace)/settings/goose/components/model-tree.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/goose/components/model-tree.locale.js"
+            ))))
+        }
         "pages/(task-workspace)/settings/appearance/page.locale.js" => {
             Some(js(include_str!(concat!(
                 env!("OUT_DIR"),
@@ -2277,6 +2287,16 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
                 "/frontend/pages/(task-workspace)/settings/antigravity/page.css.js"
             ))))
         }
+        "pages/(task-workspace)/settings/goose/page.css.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/goose/page.css.js"
+        )))),
+        "pages/(task-workspace)/settings/goose/components/model-tree.css.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/goose/components/model-tree.css.js"
+            ))))
+        }
         "pages/(task-workspace)/settings/copilot/page.css.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/settings/copilot/page.css.js"
@@ -2293,6 +2313,16 @@ pub(crate) fn get(path: &str) -> Option<StaticAsset> {
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/settings/antigravity/page.js"
         )))),
+        "pages/(task-workspace)/settings/goose/page.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/goose/page.js"
+        )))),
+        "pages/(task-workspace)/settings/goose/components/model-tree.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/goose/components/model-tree.js"
+            ))))
+        }
         "pages/(task-workspace)/settings/copilot/page.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/pages/(task-workspace)/settings/copilot/page.js"
@@ -5376,6 +5406,8 @@ mod tests {
             "pages/(task-workspace)/settings/language-servers/page.css",
             "pages/(task-workspace)/settings/grok/page.css",
             "pages/(task-workspace)/settings/antigravity/page.css",
+            "pages/(task-workspace)/settings/goose/page.css",
+            "pages/(task-workspace)/settings/goose/components/model-tree.css",
             "pages/(task-workspace)/settings/copilot/page.css",
             "pages/(task-workspace)/settings/muse/page.css",
             "pages/(task-workspace)/settings/decision-model/page.css",
@@ -5709,6 +5741,8 @@ mod tests {
             "pages/(task-workspace)/settings/components/runtime.js",
             "pages/(task-workspace)/settings/grok/page.js",
             "pages/(task-workspace)/settings/antigravity/page.js",
+            "pages/(task-workspace)/settings/goose/page.js",
+            "pages/(task-workspace)/settings/goose/components/model-tree.js",
             "pages/(task-workspace)/settings/copilot/page.js",
             "pages/(task-workspace)/settings/muse/page.js",
             "pages/(task-workspace)/settings/copilot/usage.js",

@@ -1005,6 +1005,7 @@ fn bad_push_request(message: &'static str) -> ApiError {
 mod tests {
     use crate::agent;
     use crate::agent::antigravity::AntigravityClient;
+    use crate::agent::goose::GooseClient;
     use crate::app::tasks::AgentRuntimeDependencies;
     use crate::app::terminal::TaskTerminals;
     use std::collections::HashMap;
@@ -1092,6 +1093,7 @@ mod tests {
                 copilot: crate::agent::copilot::CopilotClient::uninstalled(),
                 muse: crate::agent::muse::MuseClient::uninstalled(),
                 antigravity: AntigravityClient::uninstalled(),
+                goose: GooseClient::uninstalled(),
                 claude: agent::claude::ClaudeClient::mock().0,
                 grok: agent::grok::GrokClient::unreachable(),
                 codex_mcp: None,

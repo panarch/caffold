@@ -20,6 +20,8 @@ flowchart TD
     ClaudeSession["claude session process"]
     GrokBridge["Grok stdio bridge"]
     GrokLeader["Caffold-started Grok leader"]
+    GooseRunner["Caffold Goose runner"]
+    GooseSession["Goose ACP child per Task"]
     AgRunner["Caffold Antigravity runner"]
     AgSession["Official ACP child per Task"]
     Git["Git checkout / worktree"]
@@ -42,6 +44,9 @@ flowchart TD
     GrokBridge --> GrokLeader
     Backend -->|"opaque recovery transport"| AgRunner
     AgRunner -->|"stdio"| AgSession
+    Backend -->|"Unix socket"| GooseRunner
+    GooseRunner -->|"stdio"| GooseSession
+    GooseSession -->|"HTTP MCP"| Backend
     Backend --> Git
     Backend -->|"PTY"| Shell
     Backend -->|"stdio LSP"| LanguageServer
@@ -77,7 +82,7 @@ launch behavior remain wrapper-owned.
 On Linux, the systemd user unit `caffold.service`, which the install script
 writes, starts the backend with `--install-root`, and restarts it after a
 failure. Its `KillMode=process` stops only the backend when the service stops
-or restarts, so the Codex app-server daemon, the Claude and Antigravity
+or restarts, so the Codex app-server daemon, the Claude, Antigravity and Goose
 runners, the Grok leader, and an update worker outlive a backend replacement
 there as they do under the macOS wrapper. Linux has no host-side status surface
 or settings dialog: the browser is the only control surface, and the install
@@ -89,7 +94,7 @@ The backend owns:
 
 - host instance and HTTP/SSE lifecycle;
 - Task membership, routing, and per-Task agent selection;
-- the Codex proxy connection and separate Claude/Antigravity runner supervision;
+- the Codex proxy connection and separate Claude/Antigravity/Goose runner supervision;
 - translation from each agent into Caffold's conversation, event, approval,
   and failure vocabulary;
 - live file, Git, GitHub, and managed-worktree operations;
@@ -123,7 +128,7 @@ describes what the listener serves.
 
 ### Agent runtimes
 
-A Task is bound to Codex, Claude, Grok, Antigravity, GitHub Copilot, or Muse Code. Codex app-server owns Codex thread,
+A Task is bound to Codex, Claude, Grok, Antigravity, GitHub Copilot, Muse Code, or Goose. Codex app-server owns Codex thread,
 turn, approval, cwd, and event behavior. Claude Code owns its transcript,
 stream-json/control behavior, tools, and permission model. Caffold's Claude
 runner supplies process survival and output recovery without parsing the agent
@@ -131,7 +136,8 @@ protocol. Claude calls Caffold tools through the shared HTTP MCP handler.
 Grok's leader owns Grok sessions, turns, approvals, and the session
 record; Caffold's Grok driver keeps only the Task's native-session binding.
 Antigravity's ACP process owns requests and permissions, and its native SQLite
-trajectory owns history.
+trajectory owns history. Goose keeps its own sessions and runs one ACP
+child per live Task under its own runner.
 
 The shared Task application works only in Caffold's small product vocabulary.
 Provider wire methods and payloads stop in the driver. See
@@ -242,13 +248,14 @@ caffold/src/app/tasks/sessions.rs      ephemeral viewer, revision, and live-sess
 caffold/src/app/tasks/reference.rs     a named Task's current name and state, shared with Notes
 caffold/src/app/tasks/runtime.rs       per-Task driver routing and orchestration
 caffold/src/app/tasks/runtime/
-  bridge.rs                            applies session events from all six agents to Tasks
+  bridge.rs                            applies session events from all seven agents to Tasks
   bridge/codex.rs                      app-server events, connection changes, and managed-session recovery
   bridge/claude.rs                     Claude reports, approval recovery and turn-end moves
   bridge/grok.rs                       Grok session reports and approvals
   bridge/antigravity.rs                ACP controls and native record invalidation
   bridge/copilot.rs                    Copilot session reports, approvals, and recovery
   bridge/muse.rs                       Muse session reports, approvals, and reattachment
+  bridge/goose.rs                      Goose ACP events and approvals
   server_requests.rs                   Task approval lifecycle
   task_tools.rs                        Task-scoped tool execution
 caffold/src/app/tasks/sync.rs          revisioned Task Detail publication channel
@@ -263,6 +270,7 @@ caffold/src/agent/codex/client.rs      Codex connection, generation, readiness a
 caffold/src/agent/claude.rs            Claude CLI boundary
 caffold/src/agent/grok.rs              Grok leader boundary
 caffold/src/agent/antigravity.rs       Official ACP and native trajectory boundary
+caffold/src/agent/goose.rs             Goose ACP and native session bindings
 caffold/src/app/voice.rs               voice settings, WAV validation, and transcription provider routing
 caffold/src/app/voice/whisper.rs       local Whisper model installation, memory lifetime, and transcription
 caffold/src/app/fonts.rs               preset downloads, uploaded fonts, and font files for browsers
@@ -273,7 +281,7 @@ caffold/src/app/language_servers.rs    language server settings, status, and def
 caffold/src/language_servers.rs        language server finding, LSP connections, and lifetimes
 caffold/src/watch.rs                   reference-counted native filesystem watches
 caffold/src/task_store.rs              Caffold-owned durable Task, Notes, and recovery data
-runners/caffold/                         transport-only process supervisor for separate Claude, Antigravity, and Copilot instances
+runners/caffold/                         transport-only process supervisor for separate Claude, Antigravity, Copilot and Goose instances
 ```
 
 `caffold/src/app.rs` constructs completed feature applications; it does not own
@@ -292,6 +300,7 @@ writers for provider state.
 | Grok sessions, history and approvals | Grok leader |
 | Antigravity history and turns | Native SQLite trajectory |
 | Antigravity input and permissions | Official ACP child held by its separate runner |
+| Goose conversation and active requests | Tagged Goose session and runner-held ACP child |
 | Task membership, provider, stable navigator name, Section placement, composer state, Push subscriptions, and managed-worktree recovery | Caffold Redb |
 | Notes, their directories, and the Tasks that created and last changed them | Caffold Redb |
 | Current plan documents and checklist markers | Filesystem under the Task's effective working directory |
@@ -325,10 +334,10 @@ replaces incompatible runners once. The runner also stops after its
 bounded no-subscriber interval or an explicit restart. Claude's transcript
 holds the history.
 
-Grok retains sessions in its leader. Antigravity has a separate Caffold runner
-whose bounded memory journal retains unacknowledged output and the driver's
-opaque checkpoint across backend replacement. Its native store owns
-conversation history. [Agent Runtimes](agent-runtimes.md) owns their lifecycles.
+Grok retains sessions in its leader. Antigravity and Goose have separate
+Caffold runners. Each bounded memory journal retains unacknowledged output
+and the driver's opaque checkpoint across backend replacement. Each native
+store owns its conversation history. [Agent Runtimes](agent-runtimes.md) owns their lifecycles.
 
 The browser can disconnect without stopping these runtimes. Task viewer, request,
 and runtime leases determine which live subscriptions Caffold maintains, but

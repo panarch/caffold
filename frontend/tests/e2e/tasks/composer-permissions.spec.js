@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { actionHintDialog } from "../support/action-hints.js";
+import { setPageDisplayLocale } from "../support/display-locale.js";
 import {
   AGENT_MODELS_ROUTE,
   fulfillAgentModels,
@@ -252,6 +253,57 @@ test("composer exposes Codex approval modes and confirms full access", { tag: "@
   await form.getByRole("button", { name: /^Full access/ }).click();
   await expect(form.locator('input[name="permissionMode"]')).toHaveValue("fullAccess");
   await expect(picker).toContainText("Full access");
+});
+
+test("Goose permissions show readable choices before the first turn and submit the native key", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
+  await installTaskApiFixture(page, {
+    permissions: {
+      defaultMode: "approve",
+      options: [
+        { mode: "caffold:decides", label: "Caffold decides", description: "Asks about everything. OpenAI allows the routine ones.", allowed: true, dangerous: false },
+        { mode: "auto", label: "Allow all", description: "Automatically approve tool calls", allowed: true, dangerous: true },
+        { mode: "approve", label: "Ask each time", description: "Ask before every tool call", allowed: true, dangerous: false },
+        { mode: "smart_approve", label: "Smart approval", description: "Ask only for sensitive tool calls", allowed: true, dangerous: false },
+      ],
+    },
+  });
+  await page.unroute(AGENT_MODELS_ROUTE);
+  await page.route(AGENT_MODELS_ROUTE, (route) => fulfillAgentModels(route, { json: {
+    models: [{ provider: "goose", model: "test", displayName: "OpenRouter · Test", isDefault: true, efforts: [], speeds: [] }],
+    unavailable: [],
+  } }));
+  await page.goto("/tasks/new?cwd=src");
+  const form = page.locator(".task-new-form");
+  const trigger = form.locator(".task-permission-button");
+  await expect(trigger).toHaveAttribute("title", "Ask each time");
+  await trigger.click();
+  const menu = form.locator(".task-permission-popover");
+  const labels = menu.locator("[data-permission-mode] strong");
+  await expect(labels).toHaveText(["Caffold decides", "Allow all", "Ask each time", "Smart approval"]);
+  await setPageDisplayLocale(page, "ko");
+  await expect(labels).toHaveText(["Caffold가 결정", "모두 허용", "매번 묻기", "스마트 승인"]);
+  await expect(trigger).toHaveAttribute("title", "매번 묻기");
+  const auto = menu.locator('[data-permission-mode="auto"]');
+  await expect(auto).toHaveAccessibleName(/모두 허용.*도구 호출을 자동으로 승인합니다/);
+  await expect(menu.locator('[data-permission-mode="approve"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(menu.locator('[data-permission-mode="smart_approve"] small')).toHaveText("민감한 도구 호출에만 승인을 요청합니다.");
+  await expect.poll(() => menu.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  await captureReviewScreenshot(page, testInfo, "goose-permissions");
+
+  let confirmation;
+  page.once("dialog", async (dialog) => {
+    confirmation = dialog.message();
+    await dialog.dismiss();
+  });
+  await auto.click();
+  await expect(auto).toBeFocused();
+  expect(confirmation).toContain("Goose가 묻지 않고 도구 호출을 승인합니다.");
+  const mode = form.locator('input[name="permissionMode"]');
+  await expect(mode).toHaveValue("approve");
+  await menu.locator('[data-permission-mode="smart_approve"]').press("Enter");
+  await expect(mode).toHaveValue("smart_approve");
+  await expect(menu).toBeHidden();
+  await expect(trigger).toHaveAttribute("title", "스마트 승인");
 });
 
 test("offers a mode Caffold has no wording for, under the agent's own name", { tag: "@server-steady" }, async ({

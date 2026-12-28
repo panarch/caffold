@@ -24,7 +24,10 @@ use crate::{
     },
     agent::grok::GrokClient,
     agent::{Driver, TokenUsage},
-    agent::{antigravity::AntigravityClient, copilot::CopilotClient, muse::MuseClient},
+    agent::{
+        antigravity::AntigravityClient, copilot::CopilotClient, goose::GooseClient,
+        muse::MuseClient,
+    },
     app::browser_use::BrowserUse,
     app::decision_model::{PermissionReviewer, ReviewerOffer},
     app::tasks::sessions::{SessionSnapshot, TaskSessions},
@@ -59,6 +62,7 @@ pub(in crate::app::tasks) struct TaskRuntime {
     claude: ClaudeClient,
     grok: GrokClient,
     antigravity: AntigravityClient,
+    goose: GooseClient,
     copilot: CopilotClient,
     muse: MuseClient,
     sessions: TaskSessions,
@@ -105,6 +109,7 @@ pub(in crate::app::tasks) enum TaskAgent {
     Claude { driver: Driver },
     Grok { driver: Driver },
     Antigravity { driver: Driver },
+    Goose { driver: Driver },
     Copilot { driver: Driver },
     Muse { driver: Driver },
 }
@@ -124,6 +129,7 @@ const CLAUDE_GENERATION: u64 = 1;
 /// the application has nothing to count here either.
 const GROK_GENERATION: u64 = 1;
 const ANTIGRAVITY_GENERATION: u64 = 1;
+const GOOSE_GENERATION: u64 = 1;
 const COPILOT_GENERATION: u64 = 1;
 const MUSE_GENERATION: u64 = 1;
 
@@ -135,7 +141,8 @@ impl TaskAgent {
             | Self::Grok { driver }
             | Self::Copilot { driver }
             | Self::Muse { driver }
-            | Self::Antigravity { driver } => driver.clone(),
+            | Self::Antigravity { driver }
+            | Self::Goose { driver } => driver.clone(),
         }
     }
 
@@ -145,6 +152,7 @@ impl TaskAgent {
             Self::Claude { .. } => CLAUDE_GENERATION,
             Self::Grok { .. } => GROK_GENERATION,
             Self::Antigravity { .. } => ANTIGRAVITY_GENERATION,
+            Self::Goose { .. } => GOOSE_GENERATION,
             Self::Copilot { .. } => COPILOT_GENERATION,
             Self::Muse { .. } => MUSE_GENERATION,
         }
@@ -165,6 +173,7 @@ impl TaskAgent {
                 cwd: cwd.to_string(),
             },
             Self::Antigravity { .. } => RunBy::Antigravity { cwd: cwd.into() },
+            Self::Goose { .. } => RunBy::Goose { cwd: cwd.into() },
             Self::Copilot { .. } => RunBy::Copilot { cwd: cwd.into() },
             Self::Muse { .. } => RunBy::Muse { cwd: cwd.into() },
         }
@@ -182,7 +191,8 @@ impl TaskAgent {
             | Self::Grok { .. }
             | Self::Copilot { .. }
             | Self::Muse { .. }
-            | Self::Antigravity { .. } => None,
+            | Self::Antigravity { .. }
+            | Self::Goose { .. } => None,
         }
     }
 }
@@ -278,6 +288,7 @@ impl TaskRuntime {
             | RunBy::Claude { .. }
             | RunBy::Grok { .. }
             | RunBy::Antigravity { .. }
+            | RunBy::Goose { .. }
             | RunBy::Copilot { .. } => Ok(None),
         }
     }
@@ -344,6 +355,7 @@ impl TaskRuntime {
             claude: agents.claude,
             grok: agents.grok,
             antigravity: agents.antigravity,
+            goose: agents.goose,
             copilot: agents.copilot,
             muse: agents.muse,
             sessions,
@@ -379,6 +391,7 @@ impl TaskRuntime {
                 grok,
                 antigravity,
                 copilot: CopilotClient::uninstalled(),
+                goose: GooseClient::uninstalled(),
                 muse: MuseClient::uninstalled(),
                 codex_mcp: None,
             },
@@ -413,9 +426,11 @@ impl TaskRuntime {
         self.watch_claude();
         self.watch_grok();
         self.spawn_antigravity_bridge(self.shutdown.subscribe());
+        self.spawn_goose_bridge(self.shutdown.subscribe());
         self.spawn_copilot_bridge(self.shutdown.subscribe());
         self.spawn_muse_bridge(self.shutdown.subscribe());
         self.take_up_antigravity();
+        self.take_up_goose();
         self.take_up_copilot();
         self.take_up_muse();
         let runtime = self.clone();
@@ -519,6 +534,7 @@ impl TaskRuntime {
 
     pub(in crate::app::tasks) async fn shutdown(&self) {
         self.antigravity.stop().await;
+        self.goose.stop().await;
         self.copilot.stop().await;
         self.muse.stop().await;
         self.codex.shutdown().await;
@@ -707,6 +723,10 @@ impl TaskRuntime {
         &self.antigravity
     }
 
+    pub(in crate::app::tasks) fn goose(&self) -> &GooseClient {
+        &self.goose
+    }
+
     pub(in crate::app::tasks) fn copilot(&self) -> &CopilotClient {
         &self.copilot
     }
@@ -797,6 +817,9 @@ impl TaskRuntime {
             }),
             RunBy::Antigravity { .. } => Ok(TaskAgent::Antigravity {
                 driver: self.antigravity.driver(),
+            }),
+            RunBy::Goose { .. } => Ok(TaskAgent::Goose {
+                driver: self.goose.driver(),
             }),
             RunBy::Copilot { .. } => Ok(TaskAgent::Copilot {
                 driver: self.copilot.driver(),

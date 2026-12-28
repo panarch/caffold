@@ -6,7 +6,7 @@ import {
   AGENT_MODELS_FIXTURE, activeTaskProjection, canonicalTaskState, captureReviewScreenshot,
   createdTaskResponse, emitTaskDetailBootstrap, installEventSourceMock, mockAgentModels,
 } from "../support/task-fixtures.js";
-import { AGENT_MODELS_ROUTE, fulfillAgentModels } from "../support/agent-catalog-fixture.js";
+import { AGENTS, AGENT_MODELS_ROUTE, fulfillAgentModels } from "../support/agent-catalog-fixture.js";
 import { formDialog, formDialogWindow } from "../support/form-dialog.js";
 
 test.beforeEach(async ({ page }) => { await installBrowserDefaults(page); });
@@ -201,6 +201,51 @@ for (const managed of [true, false]) {
     } else {
       await expect(page.getByRole("textbox", { name: "Follow-up prompt" })).toBeEnabled();
     }
+  });
+}
+
+for (const [from, to, label] of [["codex", "goose", "Goose"], ["goose", "codex", "Codex"]]) {
+  test(`browsing from ${from} keeps Task context while the new ${to} conversation starts without it`, { tag: "@server-steady" }, async ({ page }) => {
+    await installEventSourceMock(page, { autoOpen: true });
+    const detail = taskDetailFixture({ model: "missing" });
+    detail.provider = from;
+    detail.workspaceAccess = { mode: "readWrite" };
+    detail.task.latestTurnStatus = "completed";
+    const models = [
+      { provider: "codex", model: "test", displayName: "Codex Test", isDefault: true, efforts: [], speeds: [] },
+      { provider: "goose", model: '["openrouter","org/test"]', displayName: "OpenRouter Test", isDefault: false, efforts: [], speeds: [] },
+    ];
+    const offered = (agent) => models.find((model) => model.provider === agent);
+    const asked = [];
+    const permissions = [];
+    page.on("request", (request) => {
+      const { pathname, searchParams } = new URL(request.url());
+      if (pathname === "/api/agent/models" && searchParams.get("taskId") === detail.taskId) {
+        asked.push(searchParams.get("provider"));
+      }
+      if (pathname === "/api/agent/permissions" && searchParams.get("cwd") === detail.task.cwdPath) {
+        permissions.push([searchParams.get("provider"), searchParams.get("model"), searchParams.get("taskId")]);
+      }
+    });
+    await page.route(AGENT_MODELS_ROUTE, (route) => fulfillAgentModels(route, { json: { models } }));
+    await page.route(/\/api\/tasks(?:\?|$)/, (route) => route.fulfill({ json: activeTaskProjection([detail.task]) }));
+    await page.route("**/api/tasks/thread-1", (route) => route.fulfill({ json: detail }));
+
+    await page.goto("/tasks/thread-1");
+    await emitTaskDetailBootstrap(page, detail);
+    const source = page.locator(".task-follow-up-form caffold-turn-options");
+    await expect(source.locator(".task-model-button")).toContainText(offered(from).displayName);
+    await expect.poll(() => [...asked].sort()).toEqual([...AGENTS].sort());
+    await expect.poll(() => permissions).toContainEqual([from, offered(from).model, detail.taskId]);
+    await source.locator(".task-model-button").click();
+    await source.getByRole("button", { name: label, exact: true }).click();
+    await source.getByRole("button", { name: `Continue with ${label}`, exact: true }).click();
+    const dialog = formDialog(page, { name: "Continue with another agent" });
+    await expect(dialog.getByRole("button", { name: "Continue with selected agent" })).toBeEnabled();
+    await expect(dialog.locator(".task-model-button")).toContainText(offered(to).displayName);
+    await expect.poll(() => permissions).toContainEqual([to, offered(to).model, null]);
+    const options = await dialog.locator("caffold-turn-options").evaluate((el) => el.submissionOptions());
+    expect(options).toMatchObject({ provider: to, model: offered(to).model });
   });
 }
 

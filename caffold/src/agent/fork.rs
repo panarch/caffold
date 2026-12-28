@@ -2,7 +2,7 @@
 //! for one request, never a second store of provider conversation history.
 
 use super::{AgentError, Conversation, Driver, TurnOptions, TurnPage};
-use super::{antigravity, claude, codex, copilot, grok, muse};
+use super::{antigravity, claude, codex, copilot, goose, grok, muse};
 
 /// A managed fork follows the Task's current session. A native fork keeps the supplied
 /// session ID, including one left behind by a worktree switch.
@@ -31,6 +31,7 @@ pub(crate) struct ForkSource {
 pub(super) enum ForkRevision {
     Codex(codex::Revision),
     Antigravity(antigravity::Revision),
+    Goose(goose::Revision),
     Copilot(copilot::Revision),
     Muse(muse::Revision),
     Claude(claude::Revision),
@@ -60,6 +61,7 @@ impl Driver {
         match self {
             Self::Claude(_) | Self::Codex(_) => Ok(task == native),
             Self::Grok(client) => Ok(client.owns_fork_source(task, native).await?),
+            Self::Goose(client) => Ok(client.owns_fork_source(task, native).await?),
             Self::Antigravity(client) => Ok(client.owns_fork_source(task, native).await?),
             Self::Copilot(client) => client.owns_fork_source(task, native).await,
             Self::Muse(client) => client.owns_fork_source(task, native).await,
@@ -83,6 +85,7 @@ impl Driver {
             Self::Copilot(client) => client.read_fork_source(source, with_turns).await,
             Self::Muse(client) => client.read_fork_source(source, with_turns).await,
             Self::Grok(client) => client.read_fork_source(source).await,
+            Self::Goose(client) => Ok(client.read_fork_source(source, with_turns).await?),
             Self::Antigravity(client) => Ok(client.read_fork_source(source, with_turns).await?),
         }
     }
@@ -107,13 +110,14 @@ impl Driver {
             Self::Copilot(client) => client.create_fork(source, cwd, title, options).await,
             Self::Muse(client) => client.create_fork(source, cwd, title, options).await,
             Self::Grok(client) => client.create_fork(source, cwd, title).await,
+            Self::Goose(client) => client.create_fork(source, cwd, title, options).await,
             Self::Antigravity(client) => {
                 Ok(client.create_fork(source, cwd, title, options).await?)
             }
         }
     }
 
-    /// Codex can leave history and naming until after the source recheck.
+    /// Codex defers history and naming, and Goose defers naming until the source recheck.
     /// Claude must name its child to persist it; Grok verifies its loaded child
     /// during creation. This never creates another native conversation.
     pub(crate) async fn finish_fork(
@@ -123,6 +127,7 @@ impl Driver {
     ) -> Result<(), AgentError> {
         match self {
             Self::Codex(client) => client.finish_fork(child, title).await,
+            Self::Goose(client) => Ok(client.rename(&child.conversation.id, title).await?),
             Self::Claude(_)
             | Self::Grok(_)
             | Self::Antigravity(_)

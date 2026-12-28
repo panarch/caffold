@@ -244,11 +244,7 @@ export class CaffoldPermissionPicker extends CaffoldElement {
     if (
       option.dangerous &&
       this.state.selected?.mode !== option.mode &&
-      !window.confirm(
-        translate(
-          copy.fullAccessRemovesSandboxRestrictionsAndApprovalPromptsFor,
-        ),
-      )
+      !window.confirm(translate(permissionText(option).confirmation))
     ) {
       this.restorePermissionOptionFocus(control, option.mode);
       return;
@@ -446,10 +442,33 @@ const driverModes = [
     label: copy.bypassPermissions,
     description: copy.bypassPermissionsDescription,
   },
+  {
+    mode: "auto",
+    label: copy.grokAllowAll,
+    description: copy.gooseAllowAllDescription,
+    confirmation: copy.gooseAllowAllConfirmation,
+  },
+  {
+    mode: "approve",
+    label: copy.askEachTime,
+    description: copy.gooseAskEachTimeDescription,
+  },
+  {
+    mode: "smart_approve",
+    label: copy.smartApproval,
+    description: copy.smartApprovalDescription,
+  },
+  {
+    mode: "goose-default",
+    label: copy.gooseDefault,
+    description: copy.gooseDefaultDescription,
+  },
 ];
 
 function permissionText(option: PermissionOption) {
   let { label, description, unavailableReason: reason } = option;
+  let confirmation =
+    copy.fullAccessRemovesSandboxRestrictionsAndApprovalPromptsFor;
   if (option.mode === "caffold:decides") {
     label = translate(copy.caffoldDecides);
     // The host embeds the selected reviewer's name in this version of its API.
@@ -470,6 +489,7 @@ function permissionText(option: PermissionOption) {
     );
     if (known) {
       label = translate(known.label);
+      if (known.confirmation) confirmation = known.confirmation;
       if (description === known.description.en)
         description = translate(known.description);
       if (known.reason && reason === known.reason.en)
@@ -479,6 +499,7 @@ function permissionText(option: PermissionOption) {
   return {
     label: label || option.mode,
     description,
+    confirmation,
     reason: reason || translate(copy.notAvailableHere),
   };
 }

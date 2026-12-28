@@ -25,6 +25,7 @@ use serde_json::Value;
 use super::antigravity::AntigravityClient;
 use super::claude::{ClaudeConversation, ClaudeTurnOptions};
 use super::codex::{CodexThreadClient, CodexTurnOptions, codex_models, service_tier_for_speed};
+use super::goose::{GooseClient, GooseTurnOptions};
 use super::grok::{GrokClient, GrokTurnOptions};
 use super::{
     ActivityStatus, AgentCommand, Conversation, ConversationItem, ItemKind, MessageContent,
@@ -93,6 +94,7 @@ pub(crate) enum Driver {
     /// the whole of the driver.
     Grok(GrokClient),
     Antigravity(AntigravityClient),
+    Goose(GooseClient),
     Copilot(super::copilot::CopilotClient),
     Muse(super::muse::MuseClient),
 }
@@ -325,6 +327,7 @@ pub(super) enum AgreedTurnOptions {
     Claude(ClaudeTurnOptions),
     Grok(GrokTurnOptions),
     Antigravity(TurnOptions),
+    Goose(GooseTurnOptions),
     Copilot(TurnOptions),
     Muse(TurnOptions),
 }
@@ -505,6 +508,7 @@ impl Driver {
             Self::Codex(_)
             | Self::Grok(_)
             | Self::Antigravity(_)
+            | Self::Goose(_)
             | Self::Copilot(_)
             | Self::Muse(_) => None,
         }
@@ -536,6 +540,13 @@ impl Driver {
                     agreed: AgreedTurnOptions::Antigravity(accepted),
                 })
             }
+            Self::Goose(client) => {
+                let accepted = client.accept_options(options).await?;
+                Ok(AcceptedTurnOptions {
+                    applied: accepted.applied(),
+                    agreed: AgreedTurnOptions::Goose(accepted),
+                })
+            }
             Self::Codex(client) => client.accept_options(options).await,
             Self::Claude(claude) => claude.accept_options(options).await,
             Self::Grok(client) => client.accept_options(options).await,
@@ -549,6 +560,7 @@ impl Driver {
         match self {
             // Their harnesses list no commands to a client.
             Self::Codex(_) | Self::Copilot(_) | Self::Muse(_) | Self::Antigravity(_) => Vec::new(),
+            Self::Goose(client) => client.commands_of(conversation_id).await,
             Self::Claude(claude) => claude.client.commands_of(conversation_id).await,
             Self::Grok(client) => client.commands_of(conversation_id).await,
         }
@@ -560,6 +572,7 @@ impl Driver {
             Self::Copilot(client) => client.models().await,
             Self::Muse(client) => client.models().await,
             Self::Antigravity(client) => Ok(client.models().await?),
+            Self::Goose(client) => Ok(client.models().await?),
             Self::Codex(client) => Ok(codex_models(client).await?),
             Self::Claude(claude) => Ok(claude.client.models().await?),
             Self::Grok(client) => Ok(client.models().await?),
@@ -603,6 +616,13 @@ impl Driver {
 
                 Ok(client.start_conversation_for(role, cwd, agreed).await?)
             }
+            Self::Goose(client) => {
+                let AgreedTurnOptions::Goose(agreed) = &options.agreed else {
+                    return Err(mismatched_agent());
+                };
+
+                Ok(client.start_conversation_for(role, cwd, agreed).await?)
+            }
             Self::Copilot(client) => {
                 let AgreedTurnOptions::Copilot(agreed) = &options.agreed else {
                     return Err(mismatched_agent());
@@ -633,6 +653,7 @@ impl Driver {
                     .await
             }
             Self::Copilot(client) => client.initialize_conversation(&conversation.id, name).await,
+            Self::Goose(client) => client.initialize_conversation(&conversation.id, name).await,
             // These agents keep their native naming behavior on the first turn.
             Self::Claude(_) | Self::Grok(_) | Self::Antigravity(_) | Self::Muse(_) => Ok(None),
         }
@@ -650,6 +671,7 @@ impl Driver {
                 .map_err(AgentError::from),
             Self::Grok(client) => client.erase(id).await.map_err(AgentError::from),
             Self::Antigravity(client) => client.erase(id).await.map_err(AgentError::from),
+            Self::Goose(client) => client.erase(id).await.map_err(AgentError::from),
             Self::Copilot(client) => client.erase(id).await,
             Self::Muse(client) => client.erase(id).await,
         };
@@ -669,6 +691,7 @@ impl Driver {
             Self::Claude(claude) => claude.handoff_source(task).await?,
             Self::Grok(client) => client.handoff_source(task).await?,
             Self::Antigravity(client) => client.handoff_source(task).await?,
+            Self::Goose(client) => client.handoff_source(task).await?,
             Self::Copilot(client) => client.handoff_source(task).await?,
             Self::Muse(client) => client.handoff_source(task).await?,
         };
@@ -697,6 +720,7 @@ impl Driver {
             Self::Claude(claude) => Ok(claude.client.close_conversation(task).await?),
             Self::Grok(client) => Ok(client.close_for_handoff(task).await?),
             Self::Antigravity(client) => client.release_for_handoff(task, cwd).await,
+            Self::Goose(client) => client.release_for_handoff(task, cwd).await,
             Self::Copilot(client) => client.release_for_handoff(task, cwd).await,
             Self::Muse(client) => client.close_conversation(task).await,
         }
@@ -721,6 +745,9 @@ impl Driver {
             Self::Antigravity(client) => {
                 client.refresh_stale_caffold_tools(conversation_id).await?;
             }
+            Self::Goose(client) => {
+                client.refresh_stale_caffold_tools(conversation_id).await?;
+            }
             // Grok lists the tools on the new bridge's session/load.
             Self::Grok(_) => {}
         }
@@ -729,7 +756,7 @@ impl Driver {
 
     /// Begin a turn on options the agent has already agreed to.
     ///
-    /// Codex opens an image file itself; Claude, Grok, and Antigravity receive the
+    /// Codex opens an image file itself; Claude, Grok, Antigravity and Goose receive the
     /// picture inside the prompt.
     pub(crate) async fn start_turn(
         &self,
@@ -793,6 +820,14 @@ impl Driver {
                     .start_turn(conversation_id, cwd, prompt, images, agreed)
                     .await?
             }
+            Self::Goose(client) => {
+                let AgreedTurnOptions::Goose(agreed) = &options.agreed else {
+                    return Err(mismatched_agent());
+                };
+                client
+                    .start_turn(conversation_id, cwd, prompt, images, agreed)
+                    .await?
+            }
             Self::Copilot(client) => {
                 let AgreedTurnOptions::Copilot(agreed) = &options.agreed else {
                     return Err(mismatched_agent());
@@ -836,6 +871,9 @@ impl Driver {
             Self::Antigravity(client) => Ok(client
                 .steer_turn(conversation_id, turn_id, prompt, images)
                 .await?),
+            Self::Goose(client) => Ok(client
+                .steer_turn(conversation_id, turn_id, prompt, images)
+                .await?),
             Self::Codex(client) => {
                 client
                     .steer_prompt(conversation_id, turn_id, prompt, images)
@@ -866,6 +904,10 @@ impl Driver {
             Self::Copilot(client) => client.interrupt(conversation_id).await,
             Self::Muse(client) => client.interrupt(conversation_id, turn_id).await,
             Self::Antigravity(client) => {
+                client.interrupt(conversation_id).await?;
+                Ok(Vec::new())
+            }
+            Self::Goose(client) => {
                 client.interrupt(conversation_id).await?;
                 Ok(Vec::new())
             }
@@ -901,6 +943,7 @@ impl Driver {
             | Self::Claude(_)
             | Self::Grok(_)
             | Self::Antigravity(_)
+            | Self::Goose(_)
             | Self::Copilot(_) => Err(AgentError::TurnGone(
                 "This Task has no such queued input.".into(),
             )),
@@ -922,6 +965,10 @@ impl Driver {
                 .resolve_approval(task, id, decision)
                 .await
                 .map_err(|e| ApprovalResolveError::Agent(e.into())),
+            Self::Goose(client) => client
+                .resolve_approval(task, id, decision)
+                .await
+                .map_err(|e| ApprovalResolveError::Agent(e.into())),
             Self::Copilot(client) => client.answer_approval(task, id, decision, source).await,
             Self::Muse(client) => client.answer_approval(task, id, decision).await,
         }
@@ -938,11 +985,13 @@ impl Driver {
         &self,
         cwd: &str,
         model: Option<&str>,
+        task: Option<&str>,
     ) -> Result<PermissionModes, AgentError> {
         match self {
             Self::Copilot(client) => client.permission_modes(cwd).await,
             Self::Muse(client) => client.permission_modes(cwd).await,
             Self::Antigravity(client) => Ok(client.permission_modes().await?),
+            Self::Goose(client) => Ok(client.modes_for(task).await?),
             Self::Codex(client) => client.workspace_modes(cwd).await,
             Self::Claude(claude) => Ok(claude.client.permission_modes(model).await),
             // Grok takes its mode when a session starts and names no list of
@@ -974,6 +1023,7 @@ impl Driver {
             Self::Codex(_)
             | Self::Grok(_)
             | Self::Antigravity(_)
+            | Self::Goose(_)
             | Self::Copilot(_)
             | Self::Muse(_) => self.describe(conversation_id).await,
         }
@@ -991,7 +1041,7 @@ impl Driver {
                 .map_err(|e| format!("Caffold could not rename the current task: {e}")),
             Self::Copilot(client) => client.rename(task, name).await.map_err(|e| e.to_string()),
             Self::Muse(client) => client.rename(task, name).await.map_err(|e| e.to_string()),
-            // ACP keeps the display name in Caffold.
+            Self::Goose(client) => client.rename(task, name).await.map_err(|e| e.to_string()),
             Self::Antigravity(_) => Ok(()),
             Self::Claude(claude) => claude
                 .client
@@ -1013,6 +1063,7 @@ impl Driver {
                     "Caffold renamed the agent's session but could not persist the Task name: {error}"
                 )
             }
+            Self::Goose(client) => client.rename_failed(task, previous, error).await,
             Self::Copilot(_) | Self::Muse(_) | Self::Antigravity(_) => error,
         }
     }
@@ -1024,6 +1075,7 @@ impl Driver {
             | Self::Claude(_)
             | Self::Grok(_)
             | Self::Antigravity(_)
+            | Self::Goose(_)
             | Self::Muse(_) => false,
         }
     }
@@ -1054,6 +1106,13 @@ impl Driver {
                     .map_err(|e| e.to_string())?,
                 title,
             )),
+            Self::Goose(client) => Ok((
+                client
+                    .working_directory(task)
+                    .await
+                    .map_err(|e| e.to_string())?,
+                title,
+            )),
             Self::Claude(claude) => Ok((claude.cwd.clone(), title)),
         }
     }
@@ -1070,7 +1129,7 @@ impl Driver {
                 .await
                 .map_err(|e| e.to_string()),
             Self::Claude(claude) => claude.client.finish_isolation(task, destination).await,
-            Self::Codex(_) | Self::Muse(_) | Self::Antigravity(_) => Ok(()),
+            Self::Codex(_) | Self::Muse(_) | Self::Antigravity(_) | Self::Goose(_) => Ok(()),
         }
     }
 
@@ -1082,6 +1141,7 @@ impl Driver {
             Self::Claude(claude) => return Ok(claude.client.working_directory(task).await),
             Self::Grok(client) => client.working_directory(task).await?,
             Self::Antigravity(client) => client.working_directory(task).await?,
+            Self::Goose(client) => client.working_directory(task).await?,
             Self::Copilot(client) => client.working_directory(task).await?,
             Self::Muse(client) => client.working_directory(task).await?,
         }))
@@ -1099,6 +1159,7 @@ impl Driver {
             Self::Antigravity(client) => {
                 Ok(client.move_directory(conversation_id, destination).await?)
             }
+            Self::Goose(client) => Ok(client.move_directory(conversation_id, destination).await?),
             Self::Codex(client) => Ok(client
                 .move_working_directory(conversation_id, destination, service_tier_for_speed(speed))
                 .await?),
@@ -1128,7 +1189,11 @@ impl Driver {
                     .reconnect_archived_directory(conversation_id, destination)
                     .await
             }
-            Self::Grok(_) | Self::Antigravity(_) | Self::Copilot(_) | Self::Muse(_) => {
+            Self::Grok(_)
+            | Self::Antigravity(_)
+            | Self::Goose(_)
+            | Self::Copilot(_)
+            | Self::Muse(_) => {
                 let conversation = self
                     .move_working_directory(conversation_id, destination, speed)
                     .await?;
@@ -1160,6 +1225,9 @@ impl Driver {
             Self::Antigravity(client) => Ok(client
                 .open_conversation(conversation_id, with_turns)
                 .await?),
+            Self::Goose(client) => Ok(client
+                .open_conversation(conversation_id, with_turns)
+                .await?),
             Self::Codex(client) => {
                 client
                     .open_for_task(conversation_id, with_turns, speed)
@@ -1187,6 +1255,7 @@ impl Driver {
             Self::Antigravity(client) => {
                 Ok(client.read_turns(conversation_id, cursor, limit).await?)
             }
+            Self::Goose(client) => Ok(client.read_turns(conversation_id, cursor, limit).await?),
             Self::Codex(client) => Ok(TurnPage::from(
                 &client
                     .list_thread_turns(conversation_id, cursor, limit)
@@ -1213,7 +1282,7 @@ impl Driver {
     /// Losing contact with these writers cannot count as releasing their workspace.
     pub(crate) fn requires_confirmed_archive(&self) -> bool {
         match self {
-            Self::Antigravity(_) | Self::Copilot(_) | Self::Muse(_) => true,
+            Self::Antigravity(_) | Self::Goose(_) | Self::Copilot(_) | Self::Muse(_) => true,
             Self::Codex(_) | Self::Claude(_) | Self::Grok(_) => false,
         }
     }
@@ -1229,6 +1298,7 @@ impl Driver {
             Self::Claude(_)
             | Self::Grok(_)
             | Self::Antigravity(_)
+            | Self::Goose(_)
             | Self::Copilot(_)
             | Self::Muse(_) => self.archive_conversation(conversation_id).await,
         }
@@ -1249,6 +1319,7 @@ impl Driver {
             Self::Copilot(client) => client.close_conversation(conversation_id).await,
             Self::Muse(client) => client.close_conversation(conversation_id).await,
             Self::Antigravity(client) => Ok(client.close_conversation(conversation_id).await?),
+            Self::Goose(client) => Ok(client.close_conversation(conversation_id).await?),
             Self::Codex(client) => Ok(client.archive_thread(conversation_id).await?),
             Self::Claude(claude) => Ok(claude.client.close_conversation(conversation_id).await?),
             // Grok closes a session and keeps its files, which is the same
@@ -1278,6 +1349,7 @@ impl Driver {
             | Self::Grok(_)
             | Self::Copilot(_)
             | Self::Antigravity(_)
+            | Self::Goose(_)
             | Self::Muse(_) => {
                 if self.conversation_exists(conversation_id).await? {
                     Ok((None, false))
@@ -1316,6 +1388,7 @@ impl Driver {
             }
             Self::Grok(client) => client.erase(id).await?,
             Self::Antigravity(client) => client.erase(id).await?,
+            Self::Goose(client) => client.erase(id).await?,
             Self::Copilot(client) => client.erase(id).await?,
             Self::Muse(client) => {
                 client.erase_contents(id).await?;
@@ -1336,6 +1409,7 @@ impl Driver {
             Self::Copilot(client) => client.erase_contents(conversation_id).await,
             Self::Muse(client) => client.erase_contents(conversation_id).await,
             Self::Antigravity(client) => Ok(client.erase_contents(conversation_id).await?),
+            Self::Goose(client) => Ok(client.erase_contents(conversation_id).await?),
             Self::Codex(client) => match client
                 .delete_thread(conversation_id)
                 .await
@@ -1357,6 +1431,7 @@ impl Driver {
             Self::Codex(client) => client.forget_role(id),
             Self::Copilot(client) => client.forget_role(id),
             Self::Antigravity(client) => client.forget_role(id),
+            Self::Goose(client) => client.forget_role(id),
             Self::Claude(client) => client.client.bots.forget(id),
             Self::Grok(client) => client.forget_role(id),
             Self::Muse(client) => client.forget_role(id),
@@ -1371,6 +1446,7 @@ impl Driver {
             Self::Copilot(client) => client.forget_erased_binding(conversation_id).await,
             Self::Muse(client) => client.forget_erased_binding(conversation_id).await,
             Self::Antigravity(client) => Ok(client.forget_erased_binding(conversation_id).await?),
+            Self::Goose(client) => Ok(client.forget_erased_binding(conversation_id).await?),
             Self::Codex(_) | Self::Claude(_) => Ok(()),
             Self::Grok(client) => Ok(client.forget_erased_binding(conversation_id).await?),
         }
@@ -1390,6 +1466,7 @@ impl Driver {
             Self::Copilot(client) => client.conversation_exists(conversation_id).await?,
             Self::Muse(client) => client.conversation_exists(conversation_id).await?,
             Self::Antigravity(client) => client.conversation_exists(conversation_id).await?,
+            Self::Goose(client) => client.conversation_exists(conversation_id).await?,
             Self::Codex(client) => client.read_thread(conversation_id).await.is_ok(),
             Self::Claude(claude) => {
                 claude
@@ -1423,6 +1500,7 @@ impl Driver {
             Self::Copilot(client) => client.describe(conversation_id).await,
             Self::Muse(client) => client.describe(conversation_id).await,
             Self::Antigravity(client) => Ok(client.describe(conversation_id).await?),
+            Self::Goose(client) => Ok(client.describe(conversation_id).await?),
             Self::Codex(client) => Ok(client
                 .read_thread(conversation_id)
                 .await
@@ -1435,7 +1513,7 @@ impl Driver {
     /// Stop watching a conversation. It carries on without an audience.
     pub(crate) async fn stop_watching(&self, conversation_id: &str) -> Result<(), AgentError> {
         match self {
-            Self::Antigravity(_) | Self::Copilot(_) | Self::Muse(_) => Ok(()),
+            Self::Antigravity(_) | Self::Goose(_) | Self::Copilot(_) | Self::Muse(_) => Ok(()),
             Self::Codex(client) => {
                 client.unsubscribe_thread(conversation_id).await?;
                 Ok(())

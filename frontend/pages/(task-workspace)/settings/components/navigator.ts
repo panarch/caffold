@@ -92,6 +92,7 @@ const GROUPS: readonly SettingsNavigatorGroup[] = [
       },
       { section: "copilot", brand: "copilot.svg" },
       { section: "muse", brand: "muse.svg" },
+      { section: "goose", icon: "Bird" },
     ],
   },
   { entries: [{ section: "about", icon: "Info" }] },

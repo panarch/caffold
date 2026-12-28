@@ -485,6 +485,27 @@ run `caffold serve` against a throwaway directory and open **Settings → Grok**
 and a Grok Task. This starts Caffold's Grok leader on
 `~/.grok/leader-caffold.sock` and leaves it running.
 
+## Goose ACP compatibility
+
+Build the test server and its sibling runner from the repository root.
+For a separate target directory, such as an instrumented build, set
+`CAFFOLD_RUNNER` to the absolute path of the built `caffold-runner`.
+The regular HTTP cases use a Python 3 fixture with disposable SQLite data.
+The ignored cases need Goose CLI 1.64.0 or later. Each uses a private profile,
+a loopback Ollama fixture and the actual Caffold MCP endpoint. They verify
+candidate effort choices before a prompt, saved effort after a restart,
+native session names, command reports, one-time approval across server
+replacement and a fork that reloads its history and renames only the child
+through MCP. Run them with an isolated CLI environment. They do not test a
+paid provider or real local inference.
+
+```sh
+cargo build -p caffold -p caffold-runner
+cargo test -p caffold --test goose_acp
+CAFFOLD_TEST_GOOSE="$(command -v goose)" cargo test -p caffold --test goose_acp goose_live -- --ignored
+(cd frontend && npm run test:e2e -- settings-goose.spec.js tasks/model-picker.spec.js tasks/composer-commands.spec.js)
+```
+
 ## Antigravity compatibility and live tests
 
 The deterministic suite covers native record fixtures, CLI discovery, ACP input

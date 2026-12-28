@@ -113,12 +113,16 @@ impl TaskRuntime {
             TaskProvider::Muse => Ok(TaskAgent::Muse {
                 driver: self.muse().driver(),
             }),
+            TaskProvider::Goose => Ok(TaskAgent::Goose {
+                driver: self.goose().driver(),
+            }),
         }
     }
 
-    pub(in crate::app::tasks) async fn agent_models(
+    pub(in crate::app::tasks) async fn agent_models_for(
         &self,
         provider: TaskProvider,
+        task: Option<&str>,
     ) -> AgentModelsPayload {
         let answer = match provider {
             TaskProvider::Codex => match self.connection().await {
@@ -154,6 +158,11 @@ impl TaskRuntime {
                 .models()
                 .await
                 .map_err(|error| error.to_string()),
+            TaskProvider::Goose => self
+                .goose()
+                .models_for(task)
+                .await
+                .map_err(|error| error.to_string()),
         };
 
         match answer {
@@ -176,26 +185,28 @@ impl TaskRuntime {
         }
     }
 
-    pub(in crate::app::tasks) async fn agent_permissions(
+    pub(in crate::app::tasks) async fn agent_permissions_for(
         &self,
         provider: TaskProvider,
         cwd: &str,
         model: Option<&str>,
+        task: Option<&str>,
     ) -> Result<PermissionModes, ApiError> {
         let agent = self.new_task_agent(provider, cwd).await?;
-        let mut modes = agent.driver().permission_modes(cwd, model).await?;
+        let mut modes = agent.driver().permission_modes(cwd, model, task).await?;
         offer_reviewed_mode(&mut modes, self.reviewer_offer());
         Ok(modes)
     }
 
     pub(in crate::app::tasks) async fn agent_installations(&self) -> AgentInstallationsPayload {
-        let (codex, claude, grok, antigravity, copilot, muse) = tokio::join!(
+        let (codex, claude, grok, antigravity, copilot, muse, goose) = tokio::join!(
             self.installation(TaskProvider::Codex),
             self.installation(TaskProvider::Claude),
             self.installation(TaskProvider::Grok),
             self.installation(TaskProvider::Antigravity),
             self.installation(TaskProvider::Copilot),
             self.installation(TaskProvider::Muse),
+            self.installation(TaskProvider::Goose),
         );
         let agents = [
             (TaskProvider::Codex, codex),
@@ -204,6 +215,7 @@ impl TaskRuntime {
             (TaskProvider::Antigravity, antigravity),
             (TaskProvider::Copilot, copilot),
             (TaskProvider::Muse, muse),
+            (TaskProvider::Goose, goose),
         ]
         .into_iter()
         .map(|(provider, installation)| AgentInstallationEntry {
@@ -225,6 +237,7 @@ impl TaskRuntime {
             TaskProvider::Antigravity => self.antigravity().installation().await,
             TaskProvider::Copilot => self.copilot().installation().await,
             TaskProvider::Muse => self.muse().installation().await,
+            TaskProvider::Goose => self.goose().installation().await,
         }
     }
 }
@@ -254,6 +267,7 @@ fn display_name(provider: TaskProvider) -> &'static str {
         TaskProvider::Antigravity => "Antigravity",
         TaskProvider::Copilot => "GitHub Copilot",
         TaskProvider::Muse => "Muse Code",
+        TaskProvider::Goose => "Goose",
     }
 }
 

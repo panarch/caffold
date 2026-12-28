@@ -28,6 +28,7 @@ mod commands;
 mod conversation;
 mod copilot;
 mod fork;
+mod goose;
 mod grok;
 mod handoff;
 mod list;
@@ -86,6 +87,7 @@ pub(super) fn router(state: TaskState) -> Router {
         .merge(copilot::router())
         .merge(muse::router())
         .merge(antigravity::router())
+        .merge(goose::router())
         .route("/api/tasks/{task_id}/handoff", post(handoff::create))
         .route("/api/agent/models", get(agent_models))
         .route("/api/agent/permissions", get(agent_permissions))

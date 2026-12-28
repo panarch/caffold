@@ -26,6 +26,10 @@ name = "antigravity_live"
 path = "tests/antigravity_live.rs"
 
 [[test]]
+name = "goose_acp"
+path = "tests/goose_acp.rs"
+
+[[test]]
 name = "copilot_live"
 path = "tests/copilot_live.rs"
 

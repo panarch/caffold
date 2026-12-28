@@ -94,6 +94,7 @@ pub(super) enum AskedBy {
     /// needed here either.
     Grok,
     Antigravity,
+    Goose,
     Copilot,
     Muse,
 }
@@ -107,6 +108,7 @@ impl From<&TaskAgent> for AskedBy {
             TaskAgent::Claude { .. } => Self::Claude,
             TaskAgent::Grok { .. } => Self::Grok,
             TaskAgent::Antigravity { .. } => Self::Antigravity,
+            TaskAgent::Goose { .. } => Self::Goose,
             TaskAgent::Copilot { .. } => Self::Copilot,
             TaskAgent::Muse { .. } => Self::Muse,
         }
@@ -505,6 +507,7 @@ impl TaskRuntime {
                 .reviewed_permissions(&thread_id)
                 .await
                 .ok()?,
+            AskedBy::Goose => self.goose.reviewed_permissions(&thread_id).await.ok()?,
             AskedBy::Codex { .. }
             | AskedBy::Claude
             | AskedBy::Grok

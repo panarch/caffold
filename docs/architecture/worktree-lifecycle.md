@@ -199,7 +199,7 @@ worktree.
   A dirty checkout blocks ordinary archive with `managed_worktree_dirty`.
 - For Codex, Claude, and Grok, Caffold can complete local archive even if it
   cannot connect to the agent, read the conversation, or close it.
-  Antigravity, GitHub Copilot, and Muse Code require confirmed writer closure
+  Antigravity, GitHub Copilot, Muse Code, and Goose require confirmed writer closure
   before Caffold removes the working directory or active membership.
 - After the checks pass, the Task's [terminal](terminal.md#lifetime) closes
   before worktree removal. A refusal leaves it running.
@@ -330,7 +330,7 @@ moves its session/transcript; Grok switches its durable native binding while
 keeping the Caffold Task identity; Antigravity reloads its same native UUID at
 the destination. Independently moved Task directories outside
 both source and target stay unchanged without opening their sessions.
-Caffold persists Claude/Grok/Antigravity's new cwd;
+Caffold persists Claude/Grok/Antigravity/Goose's new cwd;
 Codex remains the owner of its native cwd. Moved Task terminals close.
 
 Affected active Task mutations are reserved in stable order. Running or unknown

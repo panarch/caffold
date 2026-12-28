@@ -109,6 +109,7 @@ session behavior vary by agent.
 | Antigravity | `agy` 1.5.23 or later | Agent Client Protocol (ACP) |
 | GitHub Copilot | Signed-in `copilot` CLI | Official Copilot SDK |
 | Muse Code | `muse` 1.4.28 or later in the 1.x series | Shared session daemon |
+| Goose | `goose` 1.64.0 or later | Agent Client Protocol (ACP) |
 
 A Task keeps its agent for the life of the conversation.
 [Continue with another agent](docs/product/workflows.md#continue-with-another-agent)

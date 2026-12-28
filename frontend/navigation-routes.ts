@@ -436,6 +436,17 @@ const ROUTE_DEFINITIONS = [
     parent: () => settingsRoute(),
   }),
   routeDefinition({
+    id: "settings-goose",
+    kind: "settings",
+    pattern: "/settings/goose",
+    surface: "task-workspace",
+    target: "goose",
+    toRoute: () => settingsRoute("goose"),
+    matchesRoute: (route) =>
+      route?.kind === "settings" && route.section === "goose",
+    parent: () => settingsRoute(),
+  }),
+  routeDefinition({
     id: "settings-about",
     kind: "settings",
     pattern: "/settings/about",
@@ -1441,6 +1452,7 @@ function settingsRoute(section = ""): ParsedRoute {
       "antigravity",
       "copilot",
       "muse",
+      "goose",
       "about",
     ].includes(section)
       ? section

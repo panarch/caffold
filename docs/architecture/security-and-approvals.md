@@ -92,7 +92,7 @@ existing ownership; Caffold adds no clarification ledger or waiting-state overla
 Task naming, reading the Task's recorded agent settings, managed-worktree
 preparation, Notes, and Browser Use are Caffold-owned operations. Caffold declares that closed tool set
 through each agent's native extension point and allows those calls without
-adding another Caffold approval card. Antigravity, GitHub Copilot, and Muse Code can request native permission before an MCP call. Each tool still enforces its own checks, such as
+adding another Caffold approval card. Antigravity, GitHub Copilot, Muse Code, and Goose can request native permission before an MCP call. Each tool still enforces its own checks, such as
 the Task and Git lifecycle for the Task tools and a Note's content version for
 the Notes tools. An unknown tool or an unmanaged conversation is refused.
 Restoring an earlier Note body goes through the same version-checked write.
@@ -100,8 +100,8 @@ Deleting a Note permanently removes its stored versions.
 
 Each agent reaches its own HTTP MCP address. Codex uses `/api/codex/mcp`,
 Claude uses `/api/claude/mcp`, Grok uses `/api/grok/mcp`, Antigravity uses
-`/api/antigravity/mcp`, GitHub Copilot uses `/api/copilot/mcp` and Muse Code
-uses `/api/muse/mcp`. Each address issues sessions only for bindings
+`/api/antigravity/mcp`, GitHub Copilot uses `/api/copilot/mcp`, Muse Code uses
+`/api/muse/mcp` and Goose uses `/api/goose/mcp`. Each address issues sessions only for bindings
 registered with that address.
 
 The Claude driver supplies an exact `--allowedTools` entry for each Caffold
@@ -111,7 +111,7 @@ the private control channel. It writes no MCP configuration file and puts no
 credential in the arguments or environment. Status replies can contain all
 servers' headers and must stay private. A conflicting `caffold` definition or
 another dynamic server that would be displaced blocks setup before submission.
-Claude and Copilot can probe `server/discover` with a registered binding before
+Claude, Copilot and Goose can probe `server/discover` with a registered binding before
 initialization. The method-not-found reply grants no tool access.
 
 A Task tool call requires the binding header and its signed MCP session.
@@ -119,7 +119,7 @@ The session authenticates the provider thread ID and a digest of the header
 with the installation's HMAC key. The shared handler verifies the pair with
 the same key at every address. The signed identity determines the Task, and
 its recorded agent determines which driver carries out the operation. Claude,
-Grok, Antigravity, Copilot and Muse require the recorded agent to match the
+Grok, Antigravity, Copilot, Muse and Goose require the recorded agent to match the
 address. The Codex endpoint also refuses calls from Claude Tasks.
 Codex's bootstrap and reinitialization sequence is described in
 [Codex app-server integration](codex-app-server.md#thread-subscription-lifecycle).
@@ -162,7 +162,7 @@ an agent or select a Task, and an unavailable key or a request without an
 install-issued capability fails closed without preventing a Caffold service
 that lacks one of the agents from starting.
 
-All six supported agents expose the same Task and Notes tools. Claude
+All seven supported agents expose the same Task and Notes tools. Claude
 qualifies their names as `mcp__caffold__...` and Grok as `caffold__...`. Codex
 uses the base names directly. When a request addresses another Task, the
 authenticated session identifies the sender.
@@ -192,8 +192,12 @@ nobody can use is never a feature nobody can find. The stored mode identifier is
 
 The composer takes a mode only from the list answered for the current choice:
 the mode a person picked, then the one the Task or Section last ran under, then
-the list's default, passing over any mode that list withholds, such as one the
-chosen model cannot work under. What a Task records is the mode that was chosen,
+the list's default, passing over any mode that list withholds. Native choices
+belong to the agent that offered them. Only **Caffold decides** carries across
+agents. The same key can have different meanings, as with Claude and Goose
+`auto`.
+
+What a Task records is the mode that was chosen,
 not the agent's name for what it was run under: an agent reporting the posture
 it is in describes the same state at a lower level, and never replaces the mode
 a person picked. The composer asks for the list again when the chosen decision
@@ -507,6 +511,26 @@ unsupported-method error, not a user decision.
 
 Antigravity CLI discovery and shared Google credential ownership belong to
 [Agent Runtimes](agent-runtimes.md#antigravity-lifecycle).
+
+## Goose execution approvals
+
+Before a session opens, the Goose driver offers the three modes defined by
+Goose 1.64. **Allow all** (`auto`) automatically approves tool calls. **Ask
+each time** (`approve`) asks for each tool call and **Smart approval**
+(`smart_approve`) asks only for sensitive calls. Goose's own tool rules still
+apply. The picker uses the saved session mode or, for a new Task, the configured
+Goose mode. If no mode is reported, **Goose default** leaves the choice to
+Goose at startup.
+
+An open session supplies the actual list of modes and the current value. The
+driver checks the selected mode before sending input. Only **Caffold decides**
+pairs `approve` with the Caffold reviewer. Native `approve` asks the person.
+A response selects the exact one-time option offered for that RPC. Caffold
+does not offer to write a permanent Goose grant. Cancel and stop retire the
+pending request. A replacement child must ask again.
+
+See [Goose lifecycle](agent-runtimes.md#goose-lifecycle) for provider and
+session ownership.
 
 ## Git Mutations
 

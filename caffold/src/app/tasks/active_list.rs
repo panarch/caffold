@@ -338,7 +338,10 @@ pub(in crate::app::tasks) async fn watched_task_conversation(
         RunBy::Codex => None, // Codex lists its threads in one request.
         RunBy::Claude { .. } => claude.watched_conversation(&managed.task_id).await,
         RunBy::Grok { .. } => grok.watched_conversation(&managed.task_id).await,
-        RunBy::Antigravity { .. } | RunBy::Copilot { .. } | RunBy::Muse { .. } => sessions
+        RunBy::Antigravity { .. }
+        | RunBy::Goose { .. }
+        | RunBy::Copilot { .. }
+        | RunBy::Muse { .. } => sessions
             .snapshot(&managed.task_id)
             .await
             .filter(|snapshot| snapshot.lifecycle == SessionLifecycle::Subscribed)

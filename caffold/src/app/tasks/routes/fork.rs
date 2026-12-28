@@ -6,7 +6,7 @@
 
 use axum::extract::Path as AxumPath;
 
-use crate::agent::{ItemKind, ThreadStatus, TurnPage, antigravity, codex};
+use crate::agent::{ItemKind, ThreadStatus, TurnPage, antigravity, codex, goose};
 use crate::app::error::ApiError;
 use crate::app::tasks::TaskState;
 use crate::app::tasks::bots;
@@ -224,6 +224,7 @@ fn task_fork_source_id(
     let source_id = match provider {
         TaskProvider::Codex => codex::fork_source_id(id),
         TaskProvider::Antigravity => antigravity::fork_source_id(id),
+        TaskProvider::Goose => goose::fork_source_id(id),
         TaskProvider::Muse | TaskProvider::Copilot | TaskProvider::Grok | TaskProvider::Claude => {
             (id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
                 && uuid::Uuid::parse_str(id).is_ok())

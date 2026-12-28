@@ -279,7 +279,7 @@ impl TaskRuntime {
         }
 
         let provider = provider.map(parse_provider).transpose()?;
-        let (provider, saved_model, cwd) = match target {
+        let (provider, saved_model, cwd, task_id) = match target {
             Some(AgentOptionsTarget::Section(id)) => {
                 let section = self.management_section(id).await?;
                 let settings = section_agent_settings(Some(&section), caller, provider);
@@ -287,6 +287,7 @@ impl TaskRuntime {
                     settings.provider,
                     settings.settings.model,
                     self.section_directory(&section),
+                    None,
                 )
             }
             Some(AgentOptionsTarget::Task(id)) => {
@@ -300,7 +301,7 @@ impl TaskRuntime {
                     });
                 }
                 let cwd = self.task_permission_directory(&task).await;
-                (owner, task.model, cwd)
+                (owner, task.model, cwd, Some(id))
             }
             None => {
                 let owner = caller.run_by.provider();
@@ -314,11 +315,12 @@ impl TaskRuntime {
                     provider,
                     saved_model,
                     self.task_permission_directory(caller).await,
+                    (provider == owner).then(|| caller.task_id.clone()),
                 )
             }
         };
 
-        let offered = self.agent_models(provider).await;
+        let offered = self.agent_models_for(provider, task_id.as_deref()).await;
         let model = model.or(saved_model).or_else(|| {
             offered
                 .models
@@ -328,7 +330,7 @@ impl TaskRuntime {
         });
         let permissions = match cwd {
             Ok(cwd) => {
-                self.agent_permissions(provider, &cwd, model.as_deref())
+                self.agent_permissions_for(provider, &cwd, model.as_deref(), task_id.as_deref())
                     .await
             }
             Err(error) => Err(error),
@@ -722,9 +724,11 @@ mod tests {
             .unwrap();
         let agents: Value = serde_json::from_str(&agents).unwrap();
         let agents = agents["agents"].as_array().unwrap();
-        assert_eq!(agents.len(), 6);
+        assert_eq!(agents.len(), 7);
         assert_eq!(agents[5]["provider"], "muse");
         assert_eq!(agents[5]["installed"], false);
+        assert_eq!(agents[6]["provider"], "goose");
+        assert_eq!(agents[6]["installed"], false);
         assert_eq!(
             agents
                 .iter()

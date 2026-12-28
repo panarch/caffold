@@ -34,7 +34,7 @@ const CODEX_ULTRAFAST = {
 const CLAUDE_FAST = { id: "fast", name: "Fast", description: null };
 
 // Every agent is asked for its models on its own request, in this order.
-const AGENTS = ["codex", "claude", "grok", "antigravity", "copilot", "muse"];
+const AGENTS = ["codex", "claude", "grok", "antigravity", "copilot", "muse", "goose"];
 
 const CATALOG = {
   models: [
@@ -988,6 +988,61 @@ test("a mode is the person's, then the remembered one, then the list's default, 
   );
 });
 
+test("Claude's auto mode cannot grant Goose automatic tool approval", async (t) => {
+  const { element, server } = mount({
+    initialSelection: { modelProvider: "claude", model: "opus[1m]", permissionMode: "auto" },
+  });
+  t.after(() => server.restore());
+  const models = [
+    ...CATALOG.models,
+    { provider: "goose", model: "test", displayName: "Test", isDefault: true, efforts: [], speeds: [] },
+  ];
+  await answerModels(server, { models, unavailable: [] });
+  await answerModes(server);
+  assert.equal(element.snapshot().permissionMode, "auto");
+
+  for (const explicit of [false, true]) {
+    if (explicit) element.handlePermissionSelect({ detail: "auto" });
+    element.selectModel("test", "goose");
+    answer(server.permissions().at(-1), {
+      defaultMode: "approve",
+      options: [
+        { mode: "auto", label: "Allow all", description: "", allowed: true, dangerous: true },
+        { mode: "approve", label: "Ask each time", description: "", allowed: true, dangerous: false },
+      ],
+    });
+    await drain();
+    assert.equal(element.submissionOptions().permissionMode, "approve");
+    assert.equal(element.snapshot().permissionExplicit, false);
+    element.selectModel("opus[1m]", "claude");
+    await answerModes(server);
+    assert.equal(element.snapshot().permissionMode, "auto");
+  }
+});
+
+test("Caffold decides stays selected across agents that allow it", async (t) => {
+  const reviewed = {
+    mode: "caffold:decides", label: "Caffold decides", description: "", allowed: true, dangerous: false,
+  };
+  const { element, server } = mount({
+    initialSelection: { modelProvider: "codex", model: "gpt-6-astra", permissionMode: reviewed.mode },
+  });
+  t.after(() => server.restore());
+  await answerModels(server);
+  answer(server.permissions().at(-1), { ...CODEX_MODES, options: [...CODEX_MODES.options, reviewed] });
+  await drain();
+  element.selectModel("opus[1m]", "claude");
+  const claude = claudeModes("opus[1m]");
+  answer(server.permissions().at(-1), { ...claude, options: [...claude.options, reviewed] });
+  await drain();
+  assert.equal(element.submissionOptions().permissionMode, reviewed.mode);
+
+  element.handlePermissionSelect({ detail: reviewed.mode });
+  element.selectModel("gpt-6-astra", "codex");
+  await answerModes(server);
+  assert.equal(element.submissionOptions().permissionMode, CODEX_MODES.defaultMode);
+});
+
 test("an unreadable permission list reads as unavailable, holds the submission, and is not asked for again", async (t) => {
   const { element, server } = mount();
   t.after(() => server.restore());
@@ -1065,7 +1120,7 @@ test("each agent is asked on its own, and the ones that answered are offered whi
   t.after(() => server.restore());
   assert.deepEqual(server.agentsAsked(), AGENTS);
 
-  for (const agent of ["codex", "claude", "grok", "antigravity", "muse"]) {
+  for (const agent of ["codex", "claude", "grok", "antigravity", "muse", "goose"]) {
     answer(modelRequest(server, agent), agentShare(CATALOG, agent));
   }
   await drain();
@@ -1132,6 +1187,28 @@ test("without a remembered model the first agent's default waits for that agent 
   answer(modelRequest(server, "claude"), agentShare(CATALOG, "claude"));
   await drain();
   assert.equal(element.snapshot().model, "grok-4.6", "Claude offers no default");
+});
+
+test("a Goose default that answers first still waits for Muse Code", async (t) => {
+  const { element, server } = mount();
+  t.after(() => server.restore());
+  const catalog = {
+    models: ["goose", "muse"].map((provider) => ({
+      provider, model: provider + "-default", displayName: provider, isDefault: true, efforts: [], speeds: [],
+    })),
+    unavailable: [],
+  };
+  for (const agent of AGENTS) {
+    if (agent !== "muse") {
+      answer(modelRequest(server, agent), agentShare(catalog, agent));
+    }
+  }
+  await drain();
+  assert.equal(element.snapshot().model, "");
+
+  answer(modelRequest(server, "muse"), agentShare(catalog, "muse"));
+  await drain();
+  assert.equal(element.snapshot().model, "muse-default");
 });
 
 test("a person can pick an answered model while the model on show still waits", async (t) => {
@@ -1314,7 +1391,7 @@ test("asking the other agents again leaves an agent's list that is still on its 
   const { element, server } = mount();
   t.after(() => server.restore());
   const copilot = modelRequest(server, "copilot");
-  for (const agent of ["codex", "claude", "grok", "antigravity", "muse"]) {
+  for (const agent of ["codex", "claude", "grok", "antigravity", "muse", "goose"]) {
     answer(modelRequest(server, agent), agentShare(CATALOG, agent));
   }
   await drain();
@@ -1327,6 +1404,7 @@ test("asking the other agents again leaves an agent's list that is still on its 
     "grok",
     "antigravity",
     "muse",
+    "goose",
   ]);
 
   answer(copilot, {
@@ -1829,4 +1907,87 @@ test("a late prompt response clears only the options captured for that request",
   assert.equal(element.resetOverrides(submitted),false);
   assert.equal(element.choiceRevision(),latest);
   assert.equal(element.resetOverrides(latest),true);
+});
+
+test("every agent gets the viewing Task and old replies cannot cross a Task switch", async (t) => {
+  const current = { provider: "codex", taskId: "a", allowHandoff: true };
+  const { element, server } = mount(current);
+  t.after(() => server.restore());
+
+  const task = ({ url }) => url.searchParams.get("taskId");
+  assert.deepEqual(server.agentsAsked(), AGENTS);
+  assert.ok(server.models().every((r) => task(r) === "a"));
+  answer(modelRequest(server, "codex"), agentShare(CATALOG, "codex"));
+  await drain();
+  const oldModes = server.permissions().at(-1);
+  assert.equal(task(oldModes), "a");
+
+  element.reset({ ...current, taskId: "b" });
+  const fromB = server.models().slice(AGENTS.length);
+  assert.equal(fromB.length, AGENTS.length);
+  assert.ok(fromB.every((r) => task(r) === "b"));
+  const oldModels = modelRequest(server, "codex");
+  element.reset(current);
+  element.setContext(current);
+  assert.equal(server.models().length, AGENTS.length * 3);
+  assert.equal(element.readyForSubmission(), false);
+
+  const latest = server.models().findLast((r) => r.url.searchParams.get("provider") === "codex");
+  assert.equal(task(latest), "a");
+  answer(latest, agentShare(CATALOG, "codex"));
+  await drain();
+  assert.equal(server.permissions().length, 2);
+  await answerModes(server);
+  refuse(oldModels, "stale models");
+  refuse(oldModes, "stale permissions");
+  await drain();
+  assert.equal(element.submissionOptions().model, "gpt-6-astra");
+  assert.equal(element.readyForSubmission(), true);
+});
+
+test("a Task's active model change refreshes its choices, a new Task drops its ID", async (t) => {
+  const { element, server } = mount({ provider: "goose", taskId: "a", initialSelection: { model: "hidden" } });
+  t.after(() => server.restore());
+  const model = (name) => ({
+    provider: "goose", model: name, displayName: name, isDefault: false, efforts: [], speeds: [],
+  });
+  await answerModels(server, { models: [model("hidden"), model("shown")], unavailable: [] });
+  await answerModes(server);
+  assert.equal(element.snapshot().model, "hidden");
+  element.setContext({ initialSelection: { model: "shown" } });
+  assert.equal(element.readyForSubmission(), false);
+  assert.equal(server.pendingModels().length, AGENTS.length);
+  await answerModels(server, { models: [model("shown")], unavailable: [] });
+  assert.equal(server.permissions().at(-1).url.searchParams.get("taskId"), "a");
+  await answerModes(server);
+  assert.deepEqual(element.modelPicker.value.state.offered.map((m) => m.model), ["shown"]);
+
+  element.reset();
+  assert.ok(server.pendingModels().every((r) => !r.url.searchParams.has("taskId")));
+  await answerModels(server);
+  assert.equal(server.permissions().at(-1).url.searchParams.has("taskId"), false);
+});
+
+test("Goose uses the same remembered, default and first offered model order", async (t) => {
+  const { element, server } = mount({ provider: "goose", taskId: "a", initialSelection: { model: "gone" } });
+  t.after(() => server.restore());
+
+  const models = ["first", "default", "saved"].map((model) => ({
+    provider: "goose", model, displayName: model, isDefault: model === "default", efforts: [], speeds: [],
+  }));
+  await answerModels(server, { models, unavailable: [] });
+  await answerModes(server);
+  assert.equal(element.submissionOptions().model, "default");
+
+  element.setContext({ initialSelection: { model: "saved" } });
+  await answerModels(server, { models, unavailable: [] });
+  await answerModes(server);
+  assert.equal(element.submissionOptions().model, "saved");
+
+  element.reset();
+  await answerModels(server, { models: [models[0], models[2]], unavailable: [] });
+  await answerModes(server);
+  assert.equal(element.readyForSubmission(), true);
+  assert.equal(element.submissionOptions().model, "first");
+  assert.equal(element.snapshot().modelExplicit, false);
 });

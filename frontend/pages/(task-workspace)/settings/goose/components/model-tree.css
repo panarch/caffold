@@ -1,0 +1,255 @@
+:host {
+  display: block;
+  min-width: 0;
+  --center: calc(
+    var(--file-tree-padding-inline-start) +
+    var(--file-tree-icon-slot-size) /
+    2
+  );
+  --half-row: calc(var(--file-tree-row-height) / 2);
+  --half-icon: calc(var(--file-tree-icon-size) / 2);
+  --title-row: calc(
+    var(--interface-compact-hit-size) +
+    2 *
+    var(--interface-space-2)
+  );
+  --tools-height: calc(
+    var(--title-row) +
+    var(--settings-page-action-size) +
+    2 *
+    var(--interface-space-3)
+  );
+}
+
+.tools {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--surface);
+  display: grid;
+  gap: var(--interface-space-3);
+  padding-block-end: var(--interface-space-3);
+  container: goose-tools / inline-size;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--interface-space-4);
+  min-height: var(--title-row);
+}
+
+[slot="shown"] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Leave room for the heading and a three-digit count at large Interface sizes. */
+@container goose-tools (width < 16rem) {
+  caffold-segmented-control {
+    --segmented-control-label-display: none;
+    --segmented-control-label-padding-inline: var(--interface-space-1);
+    --segmented-control-icon-size: var(--interface-icon-small-size);
+  }
+}
+
+input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--settings-page-action-size);
+  padding: 0 var(--interface-control-padding-inline);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--settings-text-size);
+}
+
+input:focus-visible {
+  border-color: var(--border-strong);
+  outline: none;
+}
+
+button {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--file-tree-icon-slot-size) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--file-tree-column-gap);
+  width: 100%;
+  min-width: 0;
+  height: var(--file-tree-row-height);
+  padding-block: var(--file-tree-padding-y);
+  padding-inline: var(--file-tree-padding-inline-start)
+    var(--file-tree-padding-inline-end);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--file-tree-font-size);
+  text-align: start;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  scroll-margin-block-start: var(--tools-height);
+}
+
+button[aria-disabled="true"] {
+  cursor: default;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  button:not([aria-disabled="true"]):hover {
+    background: var(--row-hover-bg);
+  }
+}
+
+@media (max-height: 420px) {
+  .tools {
+    position: static;
+  }
+
+  button {
+    scroll-margin-block-start: 0;
+  }
+}
+
+.branch {
+  min-width: 0;
+  position: relative;
+}
+
+.children {
+  padding-inline-start: var(--file-tree-indent);
+}
+
+.children > .branch::before,
+.children > .branch::after,
+button[aria-expanded="true"]::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  background: var(--tree-indent-guide);
+  inset-inline-start: calc(var(--center) - var(--file-tree-indent));
+}
+
+.children > .branch::before {
+  inset-block: 0;
+  width: 1px;
+}
+
+.children > .branch:last-child::before {
+  inset-block-end: auto;
+  height: var(--half-row);
+}
+
+.children > .branch::after {
+  height: 1px;
+  inset-block-start: var(--half-row);
+  width: calc(var(--file-tree-indent) - var(--half-icon));
+}
+
+button[aria-expanded="true"]::before {
+  inset-inline-start: var(--center);
+  inset-block: calc(50% + var(--half-icon)) 0;
+  width: 1px;
+}
+
+.icon {
+  display: inline-grid;
+  place-items: center;
+  width: var(--file-tree-icon-slot-size);
+  height: var(--file-tree-icon-slot-size);
+}
+
+.inline-icon-svg {
+  width: var(--file-tree-icon-size);
+  height: var(--file-tree-icon-size);
+}
+
+.title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--file-tree-column-gap);
+  min-width: 0;
+}
+
+.title > * {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.name {
+  flex: none;
+  max-width: 100%;
+}
+
+.detail,
+.summary,
+.status,
+.count,
+.default,
+p {
+  color: var(--muted);
+}
+
+.summary,
+.status,
+.default,
+.count {
+  font-size: var(--interface-meta-font-size);
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--interface-space-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.count[data-shown] {
+  color: var(--text);
+}
+
+.count .inline-icon-svg {
+  width: var(--interface-meta-font-size);
+  height: var(--interface-meta-font-size);
+  stroke-width: 2.4;
+}
+
+.model[aria-pressed="false"] .icon {
+  color: var(--muted-subtle);
+}
+
+.model[aria-pressed="true"] .icon rect {
+  fill: currentColor;
+}
+
+.model[aria-pressed="true"] .icon path {
+  stroke: var(--surface);
+  stroke-width: 2.75;
+}
+
+/* The selection stays legible while the shared icon library loads. */
+.model .icon:not(:has(svg))::before {
+  content: "☐";
+}
+
+.model[aria-pressed="true"] .icon:not(:has(svg))::before {
+  content: "☑";
+}
+
+@media (forced-colors: active) {
+  .model[aria-pressed="true"] .icon rect {
+    fill: none;
+  }
+  .model[aria-pressed="true"] .icon path {
+    stroke: CanvasText;
+  }
+}
