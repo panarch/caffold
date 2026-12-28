@@ -1972,7 +1972,7 @@ test("owns Issue Task Start Hint, native select, Editing Escape, and Scroll cont
     delete element.showPicker;
   });
   await page.keyboard.press("Escape");
-  await expect(cancel).toBeFocused();
+  await expect(formDialogWindow(dialog)).toBeFocused();
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

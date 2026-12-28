@@ -105,7 +105,7 @@ export class CallDial extends CaffoldElement {
     const voice = last.provider === provider.provider ? last.voice : "";
 
     this.busy = false;
-    this.dialog.value?.show({ opener, focusDialog: true });
+    this.dialog.value?.show({ opener });
     void this.choose(model, voice);
   }
 

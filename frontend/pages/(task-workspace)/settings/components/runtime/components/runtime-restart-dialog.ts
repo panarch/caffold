@@ -51,7 +51,6 @@ export class CaffoldSettingsRuntimeRestartDialog extends CaffoldElement {
           class="runtime-dialog-button"
           type="button"
           value="cancel"
-          autofocus
         >${inlineIcon("X", "", "runtime-dialog-button-icon")}${message(copy.cancel)}</button>
         <button
           ${this.hints.button({

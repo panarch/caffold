@@ -9,7 +9,7 @@ import {
   installEventSourceMock,
   mockAgentModels,
 } from "../support/task-fixtures.js";
-import { formDialog } from "../support/form-dialog.js";
+import { formDialog, formDialogWindow } from "../support/form-dialog.js";
 
 test("a broken worktree can be explicitly discarded and archived from Task details", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
   await installBrowserDefaults(page);
@@ -98,7 +98,7 @@ test("a broken worktree can be explicitly discarded and archived from Task detai
   const dialog = formDialog(page, { name: "Discard changes and archive?", exact: true });
   const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
   await expect(dialog).toBeVisible();
-  await expect(cancel).toBeFocused();
+  await expect(formDialogWindow(dialog)).toBeFocused();
   await expect(dialog).toContainText(task.title);
   await expect(dialog).toContainText(`/managed/${worktreeId}`);
   await expect(dialog).toContainText("Discarded changes cannot be restored.");

@@ -34,7 +34,6 @@ export class CaffoldBrowserPasswordDialog extends CaffoldElement {
 
   private readonly dialog = new DrawnRef<CaffoldFormDialog>(this);
   private readonly field = new DrawnRef<HTMLInputElement>(this);
-  private readonly laterButton = new DrawnRef<HTMLButtonElement>(this);
   private readonly hints = new ActionHints(this);
 
   override render() {
@@ -95,7 +94,6 @@ export class CaffoldBrowserPasswordDialog extends CaffoldElement {
           slot="actions"
           class="action"
           value="later"
-          ${drawn(this.laterButton)}
           ${this.action("later", message(copy.later))}
         >${message(copy.later)}</button>
         <button
@@ -130,12 +128,6 @@ export class CaffoldBrowserPasswordDialog extends CaffoldElement {
     return (
       this.dialog.value?.keyboardNavigationContexts({
         actionHints: (pull) => this.hints.scope(pull),
-        editing: {
-          escapeTarget: (editable) =>
-            editable === this.field.value
-              ? (this.laterButton.value ?? null)
-              : null,
-        },
       }) ?? []
     );
   }

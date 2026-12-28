@@ -309,7 +309,7 @@ test("ignores presses outside the ready dialog but accepts Escape as Later", { t
 
   await prepareWaitingServiceWorker(page, "replacement-build");
   const dialog = formDialog(page, { name: "Caffold update ready" });
-  await expect(dialog.getByRole("button", { name: "Later" })).toBeFocused();
+  await expect(formDialogWindow(dialog)).toBeFocused();
   const decisions = await page.locator("caffold-update-dialog").evaluateHandle((host) => {
     const events = [];
     for (const type of ["caffold:update-later", "caffold:update-reload"]) {
@@ -906,11 +906,11 @@ test("keeps update progress and retry visible across the dialog and About", { ta
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 60_000));
   await prepareWaitingServiceWorker(page, "held-update");
   const dialog = page.locator("caffold-update-dialog caffold-form-dialog");
-  await expect(dialog.getByRole("button", { name: "Later" })).toBeFocused();
+  await expect(formDialogWindow(dialog)).toBeFocused();
 
   await dialog.getByRole("button", { name: "Reload to update" }).click();
   await expect(dialog.getByRole("button", { name: "Applying update" })).toBeDisabled();
-  await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
+  await expect(formDialogWindow(dialog)).toBeFocused();
   await expect(dialog.getByRole("status")).toContainText("reload automatically");
   const spinner = dialog.locator("button[aria-busy=true] svg");
   await expect(spinner).toHaveCSS("animation-name", "caffold-busy-spin");
@@ -932,7 +932,7 @@ test("keeps update progress and retry visible across the dialog and About", { ta
   await page.clock.runFor(1);
   await expect(retry).toBeEnabled();
   await expect(dialog.getByRole("status")).toContainText("평소보다 오래");
-  await expect(dialog.getByRole("button", { name: "닫기" })).toBeFocused();
+  await expect(formDialogWindow(dialog)).toBeFocused();
   await captureReviewScreenshot(page, testInfo, "pwa-delayed-dialog");
 
   await page.keyboard.press("f");

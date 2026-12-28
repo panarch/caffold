@@ -152,6 +152,8 @@ export class CaffoldTaskForkDialog extends CaffoldElement {
       this.dialog.value?.keyboardNavigationContexts({
         actionHints: (pull) => this.actionHintScope(pull),
         scroll: (pull) => this.scrollSurfaceScope(pull),
+        // Escape in the folder's path input steps back to its list.
+        editing: { escapeTarget: () => null },
       }) ?? []
     );
   }

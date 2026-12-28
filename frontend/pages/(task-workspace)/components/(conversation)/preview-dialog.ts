@@ -328,7 +328,7 @@ export class CaffoldPreviewDialog extends CaffoldElement {
       >
         <p slot="description">${message(copy.warning)}</p>
         <button
-          slot="actions" class="button" value="cancel" autofocus
+          slot="actions" class="button" value="cancel"
           ?disabled=${busy}
           ${this.confirmHints.button({
             id: "cancel",

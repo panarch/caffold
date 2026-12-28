@@ -56,7 +56,6 @@ export class CaffoldUpdateResultDialog extends CaffoldElement {
           data-emphasis="primary"
           type="button"
           value="ok"
-          autofocus
         >${inlineIcon("Check", "", "update-result-dialog-button-icon")}${message(copy.oK)}</button>
       </caffold-form-dialog>
     `;

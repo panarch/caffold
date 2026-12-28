@@ -17,7 +17,7 @@ import {
   mockAgentModels,
 } from "../support/task-fixtures.js";
 import { openCompletedTaskForReview } from "../support/task-review-test.js";
-import { formDialog } from "../support/form-dialog.js";
+import { formDialog, formDialogWindow } from "../support/form-dialog.js";
 
 // What the Lucide stub in browser-defaults draws for the icons Task details
 // actions show.
@@ -1335,6 +1335,29 @@ test("the fork dialog keeps its size from opening while folders are browsed and 
     "path not found: nowhere",
   );
   expect(await size()).toEqual(opened);
+});
+
+test("Escape in the fork dialog's path input steps back to its folder list before it closes the dialog", { tag: ["@server-steady", "@webkit"] }, async ({
+  page,
+}) => {
+  const rootPath = "repo-fork-escape";
+  const task = summaryTask("thread_fork_escape", "Fork from a folder", rootPath, 100);
+  await installSummaryFixture(page, [task]);
+  await installFolders(page, { [rootPath]: ["src"] });
+  await page.goto(`/tasks/${task.taskId}`);
+  await emitTaskDetailBootstrap(page, summaryDetail(task));
+
+  const dialog = await openForkDialog(page);
+  const field = dialog.locator("caffold-task-directory-field");
+  await expect(folderRow(dialog, "src")).toBeVisible();
+  await field.getByRole("button", { name: "Type a path" }).click();
+  await expect(field).toHaveAttribute("data-node", "editing");
+
+  await page.keyboard.press("Escape");
+  await expect(field).toHaveAttribute("data-node", "browsing");
+  await expect(formDialogWindow(dialog)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(formDialogWindow(dialog)).toBeHidden();
 });
 
 test("pins and unpins the open Task, holding the button until the list reads it back", { tag: "@server-changes" }, async ({

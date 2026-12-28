@@ -176,7 +176,6 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
   private readonly hints = new ActionHints(this);
   private readonly dialog = new DrawnRef<CaffoldFormDialog>(this);
   private readonly threadIdInput = new DrawnRef<HTMLInputElement>(this);
-  private readonly cancelButton = new DrawnRef<HTMLButtonElement>(this);
 
   override disconnectedCallback() {
     super.disconnectedCallback();
@@ -184,17 +183,9 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
   }
 
   keyboardNavigationContexts() {
-    const editing = {
-      // Escape in the Thread ID cancels rather than closing the dialog.
-      escapeTarget: (editable: Element) =>
-        editable === this.threadIdInput.value
-          ? (this.cancelButton.value ?? null)
-          : null,
-    };
     return (
       this.dialog.value?.keyboardNavigationContexts({
         actionHints: (pull) => this.hints.scope(pull),
-        editing,
       }) ?? []
     );
   }
@@ -406,7 +397,6 @@ export class CaffoldConversationForkDialog extends CaffoldElement {
             : nothing
         }</div>
         <button
-          ${drawn(this.cancelButton)}
           ${this.hints.button({
             id: "cancel",
             label: translate(copy.cancel),

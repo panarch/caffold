@@ -11,7 +11,7 @@ import {
   installEventSourceMock,
   mockAgentModels,
 } from "../support/task-fixtures.js";
-import { formDialog } from "../support/form-dialog.js";
+import { formDialog, formDialogWindow } from "../support/form-dialog.js";
 
 test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
@@ -106,8 +106,7 @@ test("confirms permanent deletion and removes the archived row only after succes
   await expect(dialog.locator(".task-delete-dialog-preserved")).toHaveText(
     "Your local Git branch will be kept.",
   );
-  const cancel = dialog.getByRole("button", { name: "Cancel" });
-  await expect(cancel).toBeFocused();
+  await expect(formDialogWindow(dialog)).toBeFocused();
 
   // Deleting is the shared button's danger emphasis.
   const confirm = dialog.getByRole("button", { name: "Delete permanently" });

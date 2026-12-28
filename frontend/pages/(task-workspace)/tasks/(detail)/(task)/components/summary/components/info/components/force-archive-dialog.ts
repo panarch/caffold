@@ -88,7 +88,6 @@ export class CaffoldTaskForceArchiveDialog extends CaffoldElement {
           class="force-archive-button"
           type="button"
           value="cancel"
-          autofocus
         >${inlineIcon("X", "", "force-archive-button-icon")}${message(copy.cancel)}</button>
         <button
           ${this.hints.button({

@@ -24,7 +24,7 @@ import {
   installEventSourceMock,
   mockAgentModels,
 } from "./support/task-fixtures.js";
-import { formDialog } from "./support/form-dialog.js";
+import { formDialog, formDialogWindow } from "./support/form-dialog.js";
 
 const SETTINGS_KEY = "caffold:settings";
 
@@ -2479,7 +2479,7 @@ test("shows the newest Claude Code and updates it through its own confirmation",
     /Caffold restarts the Claude runtime\. Running Claude turns stop right away/,
     "If work must not stop, update after it finishes.",
   ]);
-  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(formDialogWindow(dialog)).toBeFocused();
   await captureReviewScreenshot(page, testInfo, "settings-claude-update-dialog");
   await page.keyboard.press("f");
   const hint = actionHintDialog(page);

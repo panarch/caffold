@@ -637,7 +637,7 @@ prepared the Task's worktree. Task details offers **Discard changes and archive*
 under it after an eligible ordinary
 Archive refusal. The action opens a native confirmation dialog naming the Task
 and its worktree folder, explaining file loss and conversation/branch retention.
-Cancel has initial focus; only confirmation sends the destructive request.
+Only confirmation sends the destructive request.
 
 ### Conversation
 

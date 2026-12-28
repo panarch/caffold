@@ -76,7 +76,6 @@ export class CaffoldCodexResetCreditDialog extends CaffoldElement {
           class="codex-reset-credit-dialog-button"
           type="button"
           value="cancel"
-          autofocus
         >${inlineIcon("X", "", "codex-reset-credit-dialog-button-icon")}${message(copy.cancel)}</button>
         <button
           ${this.hints.button({

@@ -128,10 +128,13 @@ test("a broken worktree offers deletion with native focus, cancellation and one 
   await expect(dialog).toContainText("this conversation");
   await expect(dialog).toContainText("cannot be undone");
   await expect(dialog).toContainText("Local Git branches will be kept");
-  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(formDialogWindow(dialog)).toBeFocused();
 
   // macOS WebKit uses Option+Tab to include buttons in native Tab navigation.
-  await page.keyboard.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
+  const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  await page.keyboard.press(tab);
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press(tab);
   await expect(dialog.getByRole("button", { name: "Delete task", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
