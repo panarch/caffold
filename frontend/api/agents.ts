@@ -1,6 +1,7 @@
 import { requestJson } from "./request.js";
 
-// Caffold's agents, in display order for model selection and conversation forks.
+// Append new agents so existing model defaults keep their priority.
+// Model selection and conversation forks use this display order.
 const AGENT_NAMES = {
   codex: "Codex",
   claude: "Claude",
@@ -8,6 +9,7 @@ const AGENT_NAMES = {
   antigravity: "Antigravity",
   copilot: "GitHub Copilot",
   muse: "Muse Code",
+  goose: "Goose",
 } as const;
 
 export type AgentProvider = keyof typeof AGENT_NAMES;
@@ -21,8 +23,11 @@ export function agentDisplayName(provider: string) {
   return isAgentProvider(provider) ? AGENT_NAMES[provider] : provider;
 }
 
-export async function getAgentModels(provider: string) {
-  return requestJson<AgentModels>("/api/agent/models", { provider });
+export async function getAgentModels(provider: string, taskId = "") {
+  return requestJson<AgentModels>(
+    "/api/agent/models",
+    taskId ? { provider, taskId } : { provider },
+  );
 }
 
 // The models one agent offers, or why it could not be asked and whether its
@@ -50,8 +55,14 @@ export interface AgentSpeed {
   description: string | null;
 }
 
-export async function getAgentPermissions(cwd = "", provider = "", model = "") {
+export async function getAgentPermissions(
+  cwd = "",
+  provider = "",
+  model = "",
+  taskId = "",
+) {
   const query: Record<string, string> = {};
+  if (taskId) query.taskId = taskId;
   if (cwd) {
     query.cwd = cwd;
   }
@@ -542,4 +553,65 @@ export interface MuseStatus {
   } | null;
   models: Array<{ model: string; displayName: string }>;
   error: string | null;
+}
+
+export function getGooseStatus({ signal }: { signal?: AbortSignal } = {}) {
+  return requestJson<GooseStatus>("/api/goose/status", {}, { signal });
+}
+
+export function refreshGoose(force = true) {
+  return requestJson<GooseStatus>(
+    "/api/goose/refresh",
+    { force: String(force) },
+    { method: "POST", timeoutMs: 180_000 },
+  );
+}
+
+export function restartGooseRuntime() {
+  return requestJson<GooseStatus>(
+    "/api/goose/restart",
+    {},
+    { method: "POST", timeoutMs: 180_000 },
+  );
+}
+
+export interface GooseStatus {
+  runtime: RunnerStatus;
+  installation:
+    | { state: "ready"; version: string; executable: string }
+    | {
+        state: "updateRequired";
+        version: string;
+        executable: string;
+        minimumVersion: string;
+      }
+    | { state: "notInstalled"; minimumVersion: string }
+    | { state: "unavailable"; error: string };
+  providers: {
+    id: string;
+    name: string;
+    state:
+      | "ready"
+      | "stale"
+      | "skipped"
+      | "failed"
+      | "refreshing"
+      | "unrefreshed";
+    lastUpdatedAt: string | null;
+    models: {
+      key: string;
+      id: string;
+      name: string;
+      group: string | null;
+      visibility: "default" | "shown" | "hidden";
+    }[];
+  }[];
+}
+
+export function setGooseModelVisibility(key: string, visible: boolean) {
+  return requestJson<GooseStatus>(
+    "/api/goose/visibility",
+    {},
+    { method: "POST", body: { key, visible } },
+  );
 }

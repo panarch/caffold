@@ -492,14 +492,14 @@ test("offers GitHub work shortcuts from repository Task creation", { tag: "@all-
   await expect(detail.locator("caffold-github-issues-list-page")).toBeVisible();
 });
 
-for (const provider of ["codex", "claude", "grok", "antigravity", "copilot", "muse"]) {
+for (const provider of ["codex", "claude", "grok", "antigravity", "copilot", "muse", "goose"]) {
 test(`previews a ${provider} conversation ID and forks it into the selected Section`, { tag: "@all-viewports" }, async ({
   page,
 }, testInfo) => {
   await installEventSourceMock(page);
   await mockAgentModels(page);
   const rootPath = "frontend/tests/e2e/fixtures/home";
-  const sourceThreadId = "601d3a74-f141-4273-ac04-7d5661b2edcb";
+  const sourceThreadId = provider === "goose" ? "20261228_2" : "601d3a74-f141-4273-ac04-7d5661b2edcb";
   const childTaskId = "fb4c5cdb-762b-4142-be08-06c4475b4456";
   const sourceTask = {
     id: "section-fork-anchor",
@@ -1053,6 +1053,7 @@ test("the fork chooser remains available when Codex is missing", { tag: "@server
     "Antigravity",
     "GitHub Copilot",
     "Muse Code",
+    "Goose",
   ]);
   await chooser.getByLabel("Agent").selectOption("claude");
   await expect(chooser.getByLabel("Session ID")).toBeEnabled();

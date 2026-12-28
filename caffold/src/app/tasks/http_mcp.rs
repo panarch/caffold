@@ -43,6 +43,7 @@ pub(in crate::app) struct HttpMcpHosts {
     pub(super) claude: HttpMcpHost,
     pub(super) grok: HttpMcpHost,
     pub(super) antigravity: HttpMcpHost,
+    pub(super) goose: HttpMcpHost,
     pub(super) copilot: HttpMcpHost,
     pub(super) muse: HttpMcpHost,
 }
@@ -54,6 +55,7 @@ impl HttpMcpHosts {
             .merge(self.claude.router())
             .merge(self.grok.router())
             .merge(self.antigravity.router())
+            .merge(self.goose.router())
             .merge(self.copilot.router())
             .merge(self.muse.router())
     }
@@ -64,6 +66,7 @@ impl HttpMcpHosts {
             claude: HttpMcpHost::claude(origin, signer.clone()),
             grok: HttpMcpHost::grok(origin, signer.clone()),
             antigravity: HttpMcpHost::antigravity(origin, signer.clone()),
+            goose: HttpMcpHost::goose(origin, signer.clone()),
             copilot: HttpMcpHost::copilot(origin, signer.clone()),
             muse: HttpMcpHost::muse(origin, signer),
         }
@@ -178,6 +181,13 @@ impl HttpMcpHost<TaskMcpBindings> {
         Self {
             discovery_probe: Some(TaskMcpBindings::accepts_discovery),
             ..Self::task(origin, "/api/copilot/mcp", signer, TaskProvider::Copilot)
+        }
+    }
+
+    pub(in crate::app) fn goose(origin: &str, signer: McpSessionSigner) -> Self {
+        Self {
+            discovery_probe: Some(TaskMcpBindings::accepts_discovery),
+            ..Self::task(origin, "/api/goose/mcp", signer, TaskProvider::Goose)
         }
     }
 
@@ -1207,8 +1217,24 @@ mod tests {
 
     #[tokio::test]
     async fn copilot_discovery_precedes_initialize_only_for_its_own_registered_binding() {
-        let host = HttpMcpHost::copilot("http://localhost", McpSessionSigner::memory());
-        let binding = host.bindings.bind("copilot-task");
+        check_discovery(HttpMcpHost::copilot(
+            "http://localhost",
+            McpSessionSigner::memory(),
+        ))
+        .await;
+    }
+
+    #[tokio::test]
+    async fn goose_discovery_precedes_initialize_only_for_its_own_registered_binding() {
+        check_discovery(HttpMcpHost::goose(
+            "http://localhost",
+            McpSessionSigner::memory(),
+        ))
+        .await;
+    }
+
+    async fn check_discovery(host: HttpMcpHost) {
+        let binding = host.bindings.bind("registered-task");
         let discover = json!({"jsonrpc":"2.0","id":9,"method":"server/discover"});
         let send_discovery = |key: String, session: Option<String>| {
             let host = host.clone();

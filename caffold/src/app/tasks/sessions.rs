@@ -202,6 +202,7 @@ enum SessionAgent {
     Claude,
     Grok,
     Antigravity,
+    Goose,
     Copilot,
     Muse,
 }
@@ -213,6 +214,7 @@ impl From<&Driver> for SessionAgent {
             Driver::Claude(_) => Self::Claude,
             Driver::Grok(_) => Self::Grok,
             Driver::Antigravity(_) => Self::Antigravity,
+            Driver::Goose(_) => Self::Goose,
             Driver::Copilot(_) => Self::Copilot,
             Driver::Muse(_) => Self::Muse,
         }

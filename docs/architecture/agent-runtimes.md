@@ -2,7 +2,7 @@
 
 This document owns Caffold's implemented multi-agent boundary: why supported
 agents keep separate native integrations, what the Task application shares,
-and which state and lifecycle remain specific to Codex, Claude Code, Grok, Antigravity, GitHub Copilot, or Muse Code.
+and which state and lifecycle remain specific to Codex, Claude Code, Grok, Antigravity, GitHub Copilot, Muse Code, or Goose.
 
 It is a current architecture description, not a plugin API or a compatibility
 promise for agents Caffold does not drive.
@@ -19,11 +19,14 @@ The integration therefore follows four rules:
 1. **Use the agent's native programmatic surface.** Codex is reached through
    app-server. Claude is reached through the Claude Code CLI's stream-json and
    control protocols. Grok is reached through the Grok CLI's leader and its
-   stdio agent protocol. Antigravity uses the official ACP server. GitHub Copilot uses its official SDK with the installed CLI. Muse Code uses MSP through the shared session daemon.
+   stdio agent protocol. Antigravity and Goose each use their own ACP
+   server. GitHub Copilot uses its official SDK with the installed CLI. Muse
+   Code uses MSP through the shared session daemon.
 2. **Do not copy state the agent already owns.** Codex threads remain in
    app-server; Claude conversations remain in Claude's transcript files; Grok
    sessions remain in the leader and its session files; Antigravity records
-   remain in its native SQLite trajectory. Copilot reads its own durable session events through the SDK.
+   remain in its native SQLite trajectory. Goose owns its native session.
+   Copilot reads its own durable session events through the SDK.
 3. **Share only verified product semantics.** Conversation, turns, activity,
    approvals, and Task operations have a Caffold vocabulary. Wire methods,
    payloads, models, and permission modes remain agent-specific.
@@ -49,6 +52,7 @@ Caffold conversation, event, approval, and driver vocabulary
       +-- Antigravity driver -> runner -> ACP child
       +-- Copilot driver     -> runner -> SDK adapter -> Copilot CLI
       +-- Muse driver        -> muse serve --join -> Muse session daemon
+      +-- Goose driver       -> runner -> goose acp
 ```
 
 `caffold/src/agent/` is the boundary. Its top-level conversation and approval
@@ -104,9 +108,15 @@ that is not installed.
 ## A Task belongs to one agent
 
 The model list labels every model with the provider that offered it. Choosing a
-model for a New Task therefore chooses Codex, Claude, Grok, Antigravity, GitHub Copilot, or Muse Code without guessing
+model for a New Task therefore chooses Codex, Claude, Grok, Antigravity, GitHub Copilot, Muse Code, or Goose without guessing
 from the model name. The managed Task row persists that provider before the Task
 appears in the navigator.
+
+The composer includes the current `taskId` when asking any agent for
+`GET /api/agent/models` or `GET /api/agent/permissions`. The server looks up
+the Task and passes its ID only to the agent that owns it. Handoff candidates
+offer the same choices as for a new Task. An unknown Task ID or a failed
+lookup stops the request.
 
 An existing Task cannot change providers. Its conversation identifier,
 history, cwd ownership, permission semantics, and process lifecycle all belong
@@ -120,7 +130,7 @@ a concise situation summary, then waits for the next user request. The source
 agent generates no summary and receives no inference prompt. The managed checkout
 rules belong to [Worktree Lifecycle](worktree-lifecycle.md#continue-in-the-same-workspace).
 
-Codex, Claude, Grok, Antigravity, GitHub Copilot, and Muse Code models may expose different effort levels, speeds,
+Codex, Claude, Grok, Antigravity, GitHub Copilot, Muse Code, and Goose models may expose different effort levels, speeds,
 and permission modes. The composer shows what the selected agent offers. A choice
 travels back under the agent's own name, and the driver verifies it before a
 conversation or turn is created. Caffold never invents a common permission
@@ -131,7 +141,7 @@ agent's own name: Codex's service tiers such as `priority` and `ultrafast`, and
 `fast` for Claude's fast mode, which Claude Code turns on and off without naming.
 `default` is Caffold's name for the ordinary speed, and each driver decides what
 its agent runs at for it. A speed the chosen model does not offer runs at the
-ordinary one rather than refusing the turn. Grok and Antigravity offer no other
+ordinary one rather than refusing the turn. Grok, Antigravity and Goose offer no other
 speed. Shared code stores and returns a speed without reading it; only the
 drivers translate it.
 
@@ -154,7 +164,7 @@ Caffold asks the leader to close the session, which keeps its record, and the
 Task's binding stays. For those three agents Caffold logs failures to acquire,
 describe, or archive the conversation and continues with local safety checks.
 An active turn blocks archive for every agent. Muse also blocks archive while
-a background tool runs. Antigravity, Copilot, and Muse require confirmed closure
+a background tool runs. Antigravity, Copilot, Muse, and Goose require confirmed closure
 of their native writers before a worktree or local membership is removed.
 When no canonical conversation was read, the response
 uses the unavailable projection from Caffold's archived row rather than
@@ -202,21 +212,21 @@ retains the binding for retry. None of these paths deletes a Git branch.
 
 ## Runtime comparison
 
-| Boundary | Codex | Claude Code | Grok | Antigravity | GitHub Copilot | Muse Code |
-| --- | --- | --- | --- | --- | --- | --- |
-| Native surface | Experimental v2 app-server protocol | CLI stream-json plus bidirectional control protocol | Leader socket with stdio agent bridges speaking JSON-RPC in ACP's shape plus `_x.ai` extensions | Installed Antigravity CLI 1.5.23 or newer, through ACP | Official Rust SDK with the installed CLI | MSP over the installed CLI |
-| Long-lived process | User-global app-server daemon | One Caffold runner per data directory, with one `claude` child per live session | One `grok agent leader` Caffold starts on its own socket and leaves running | Dedicated Caffold runner, one ACP child per Task | One Caffold runner per server, one adapter and CLI per active Task | Shared Muse session daemon |
-| Caffold transport | Disposable proxy child and JSON-RPC/WebSocket connection | Recoverable stdio with a Claude driver checkpoint | One `grok agent … stdio` bridge child per backend, multiplexing every Grok session | Opaque recoverable stdio over Unix socket | Private versioned frames over the recovery protocol | One join process per backend |
-| Conversation history | App-server thread and paged turns | Claude-owned JSONL transcript read tolerantly by Caffold | Leader-owned session record, read in turn windows | Read-only native SQLite trajectory | Native persisted events, read through the SDK | Native session log via MSP |
-| Active-turn survival across backend replacement | The daemon owns the turn; a new proxy reconnects | The runner owns the child; a new backend reattaches and asks the session for current state | The leader owns the turn; a new bridge loads the session and reads the record for the turn's end | Same child and exact checkpoint/replay fence | Same adapter and CLI across the runner replay fence | Daemon retains the turn |
-| Working directory | Reported and owned by the Codex thread | Persisted with the Caffold Task and supplied whenever the Claude session starts or resumes | Persisted with the Task; the driver's binding names the native session that runs there, and a worktree move forks the session | Same native UUID loaded at the destination between requests | CLI metadata and confirmed worktree moves | Verified roots on new turns |
-| Caffold-served tools | Caffold-owned HTTP MCP config on thread start and resume | Task-bound HTTP MCP at `/api/claude/mcp` configured through stream-json | Caffold-owned HTTP MCP server declared on session start and load, bound to the Task before its session exists | Task-bound HTTP MCP at `/api/antigravity/mcp` | Task-bound HTTP MCP at `/api/copilot/mcp` | Session-scoped HTTP MCP |
-| Session instruction carrier | Caffold MCP `initialize` result `instructions` | Initialize `appendSystemPrompt` on fresh and resumed sessions | `_meta.rules` on a new session and the MCP `initialize` instructions on every load | Native system prompt append on new/load | Native system message append | Session developer prompt |
-| Prompt pictures | A `localImage` input naming the uploaded file, which Codex opens | A base64 image block the driver reads from the uploaded file | An ACP image block the driver reads from the uploaded file | ACP image bytes from validated upload | File attachments using validated local paths | Inline image bytes, metadata on replay |
-| Context usage | `thread/tokenUsage/updated`: the last model request's `totalTokens` against `modelContextWindow`, on every request and again when a thread is resumed | `get_context_usage` after every assistant message the agent streams outside a subagent, after every result, and when an existing conversation's session is opened: the last response's input, cached or not, against `maxTokens`, as Claude's own status line counts it | `_x.ai/session/info`: `context.used` against `context.total`, or the model list's window, on every load and after every turn | Native `usage_update`: `used` against `size`, including load and replay; last report restored for the same ACP child | `session.usage_info` occupancy and window, separately from model-call spending | `session/contextUsage` reports `usedTokens` and `windowTokens` independently of model spending |
-| Agent commands | None listed to a client; Codex's slash commands belong to its terminal | `commands` in the answer to each `initialize`, kept for the session | `_meta.availableCommands` in the bridge's `initialize` answer for every session, replaced by a session's `available_commands_update` | None listed | None listed | None listed |
-| Readiness | Typed, blocking installation and app-server readiness | Diagnostic status; an attempted operation reports its own failure | Diagnostic status; an attempted operation reports its own failure | Installed CLI readiness, account and catalog observations in Settings | Executable version, GitHub account, SDK protocol and models | CLI and daemon versions, trust, account, models |
-| Idle release | A thread subscription may be dropped when no viewer, request, or runtime lease remains | The session stays attached; detaching and immediately reattaching is not a free operation | The session stays loaded on the bridge; the leader is not asked to unload | Keeps the native child; observer can detach | Runner keeps the Task adapter when observers disconnect | Explicit session release |
+| Boundary | Codex | Claude Code | Grok | Antigravity | GitHub Copilot | Muse Code | Goose |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Native surface | Experimental v2 app-server protocol | CLI stream-json plus bidirectional control protocol | Leader socket with stdio agent bridges speaking JSON-RPC in ACP's shape plus `_x.ai` extensions | Installed Antigravity CLI 1.5.23 or newer, through ACP | Official Rust SDK with the installed CLI | MSP over the installed CLI | Official `goose acp` and Goose metadata extensions |
+| Long-lived process | User-global app-server daemon | One Caffold runner per data directory, with one `claude` child per live session | One `grok agent leader` Caffold starts on its own socket and leaves running | Dedicated Caffold runner, one ACP child per Task | One Caffold runner per server, one adapter and CLI per active Task | Shared Muse session daemon | One ACP child per Task under a dedicated runner |
+| Caffold transport | Disposable proxy child and JSON-RPC/WebSocket connection | Recoverable stdio with a Claude driver checkpoint | One `grok agent … stdio` bridge child per backend, multiplexing every Grok session | Opaque recoverable stdio over Unix socket | Private versioned frames over the recovery protocol | One join process per backend | Recoverable stdio with a Goose checkpoint |
+| Conversation history | App-server thread and paged turns | Claude-owned JSONL transcript read tolerantly by Caffold | Leader-owned session record, read in turn windows | Read-only native SQLite trajectory | Native persisted events, read through the SDK | Native session log via MSP | Read-only snapshot of the bound Goose session |
+| Active-turn survival across backend replacement | The daemon owns the turn; a new proxy reconnects | The runner owns the child; a new backend reattaches and asks the session for current state | The leader owns the turn; a new bridge loads the session and reads the record for the turn's end | Same child and exact checkpoint/replay fence | Same adapter and CLI across the runner replay fence | Daemon retains the turn | Reattach to the same child and replay after the last checkpoint |
+| Working directory | Reported and owned by the Codex thread | Persisted with the Caffold Task and supplied whenever the Claude session starts or resumes | Persisted with the Task; the driver's binding names the native session that runs there, and a worktree move forks the session | Same native UUID loaded at the destination between requests | CLI metadata and confirmed worktree moves | Verified roots on new turns | Task directory sent on new, fork and load |
+| Caffold-served tools | Caffold-owned HTTP MCP config on thread start and resume | Task-bound HTTP MCP at `/api/claude/mcp` configured through stream-json | Caffold-owned HTTP MCP server declared on session start and load, bound to the Task before its session exists | Task-bound HTTP MCP at `/api/antigravity/mcp` | Task-bound HTTP MCP at `/api/copilot/mcp` | Session-scoped HTTP MCP | Task-bound HTTP MCP at `/api/goose/mcp` |
+| Session instruction carrier | Caffold MCP `initialize` result `instructions` | Initialize `appendSystemPrompt` on fresh and resumed sessions | `_meta.rules` on a new session and the MCP `initialize` instructions on every load | Native system prompt append on new/load | Native system message append | Session developer prompt | MCP initialize instructions |
+| Prompt pictures | A `localImage` input naming the uploaded file, which Codex opens | A base64 image block the driver reads from the uploaded file | An ACP image block the driver reads from the uploaded file | ACP image bytes from validated upload | File attachments using validated local paths | Inline image bytes, metadata on replay | Base64 ACP image blocks |
+| Context usage | `thread/tokenUsage/updated`: the last model request's `totalTokens` against `modelContextWindow`, on every request and again when a thread is resumed | `get_context_usage` after every assistant message the agent streams outside a subagent, after every result, and when an existing conversation's session is opened: the last response's input, cached or not, against `maxTokens`, as Claude's own status line counts it | `_x.ai/session/info`: `context.used` against `context.total`, or the model list's window, on every load and after every turn | Native `usage_update`: `used` against `size`, including load and replay; last report restored for the same ACP child | `session.usage_info` occupancy and window, separately from model-call spending | `session/contextUsage` reports `usedTokens` and `windowTokens` independently of model spending | ACP `usage_update` |
+| Agent commands | None listed to a client; Codex's slash commands belong to its terminal | `commands` in the answer to each `initialize`, kept for the session | `_meta.availableCommands` in the bridge's `initialize` answer for every session, replaced by a session's `available_commands_update` | None listed | None listed | None listed | `available_commands_update` after session creation, load, or fork |
+| Readiness | Typed, blocking installation and app-server readiness | Diagnostic status; an attempted operation reports its own failure | Diagnostic status; an attempted operation reports its own failure | Installed CLI readiness, account and catalog observations in Settings | Executable version, GitHub account, SDK protocol and models | CLI and daemon versions, trust, account, models | CLI version plus configured native providers |
+| Idle release | A thread subscription may be dropped when no viewer, request, or runtime lease remains | The session stays attached; detaching and immediately reattaching is not a free operation | The session stays loaded on the bridge; the leader is not asked to unload | Keeps the native child; observer can detach | Runner keeps the Task adapter when observers disconnect | Explicit session release | Retained while the runner holds the session |
 
 The table describes ownership, not a feature score. Every driver supports the
 implemented Task loop, but they reach it through different guarantees.
@@ -772,6 +782,90 @@ report session not found before Caffold removes the Task. A failure to unlink
 the private binding after that commit is logged and removal still reaches
 the Task list. Muse maintains its shared index and retention policy independently.
 
+## Goose lifecycle
+
+Caffold runs the server user's `goose acp` through its own Caffold Runner.
+The CLI must be at least 1.64.0. Discovery checks `PATH` and the user's
+`.local/bin`. `CAFFOLD_GOOSE_BIN` selects an explicit executable. The server
+and its runner need the same Goose profile, provider access and local model
+endpoints. Configure credentials with Goose. Caffold neither imports them nor
+changes the CLI's global provider, model or tool rules.
+
+The first picker request reads defaults and the configured provider inventory
+on a short ACP connection. It starts no Task. Settings refreshes stale entries
+on entry. Manual refresh asks every eligible provider that supports refresh.
+Only nonempty target lists go to `_goose/unstable/providers/inventory/refresh`.
+An inventory entry says nothing about quota, entitlement or reachability.
+Providers running another ACP agent or a delegated CLI are excluded.
+`chatgpt_codex` runs through Goose and stays eligible.
+
+An opaque key identifies a provider and model together. The default, extra
+models selected on this server and the viewing Task's own model form the
+picker list. The driver applies provider, model, native thinking effort and
+permission mode in order between turns and checks the resulting options
+before sending input.
+
+For the active pair the Task's ACP session supplies the effort menu. For
+other picker entries the driver asks Goose for `thinking_effort` in a
+hidden, empty session per pair. Each runs in a temporary profile with an
+empty inherited environment, keyring disabled, no extensions, MCP servers
+or prompts, and the thinking preference read from Goose when available.
+The driver accepts only the requested pair and shares successful results
+until the inventory refreshes. Each menu request runs at most four probes
+at once and waits up to three seconds for the batch. A missing answer or
+an off-only model leaves the effort selector hidden. For a stopped Task
+the driver restores the saved `request_params.thinking_effort` when the
+model still offers it. This choice stays local to that Task. The Task's
+session validates any requested level before the prompt is sent.
+
+`Caffold decides` specifically selects `approve` and delegates the answer
+to the configured reviewer. A native choice of `approve` leaves it to the user.
+
+Goose stores the Caffold Task UUID in a tag on new sessions and in the
+[Caffold MCP address on forks](#independent-conversation-forks). Before loading,
+renaming, or deleting a session the driver checks the corresponding identifier in
+the profile's `sessions/sessions.db`.
+Goose can reuse IDs and omit empty sessions from the ACP list. A read-only
+transaction projects visible messages in row order, groups steers with their
+turn and matches tool results by call ID. It does not load the session.
+The driver restores reasoning from visible assistant `thinking` blocks.
+Successful `write` and `edit` calls from Goose's developer extension show
+the affected paths. A local `read_image` source opens the current file.
+The tool result keeps the image media type without copying image bytes.
+
+Goose 1.64 reports compaction through status messages on
+`_goose/unstable/session/update`. Caffold tracks progress and the notice
+that Goose archived earlier messages in the live turn. The native ledger
+omits these notifications, so reopening the history can show the command
+and reply without a compaction entry. Standard ACP usage updates continue
+to supply the context gauge.
+
+The reader depends on the 1.64 schema. A schema or ownership mismatch blocks
+access. When the current model leaves the catalog, the driver keeps it in
+the Task's list marked unavailable and rejects prompts using it. A prompt
+with a valid replacement can resume the conversation on that model.
+The driver checks the loaded pair before sending the prompt. If Goose cannot
+load that pair, the original provider may need to be restored.
+
+Caffold sends the initial Task name, the new fork's name, and later name
+changes made through MCP to `_goose/unstable/session/rename`. Goose records
+each as a user-provided name. Reopening a Task leaves the name alone.
+
+Goose reports the commands for the session's working directory through
+`available_commands_update`. Each list replaces the previous one, including
+when empty. The same child keeps its menu across a backend restart. A new
+child supplies its own list. The Composer omits `clear` because it clears the
+conversation history. Caffold passes a manually typed command through as written.
+
+The runner retains the child, outstanding prompt and permission RPCs across a
+backend restart. Each accepted frame checkpoints control state and the replay
+boundary. A live run ID authorizes steer. A new child gets an explicit load
+with the bound cwd, original model and signed HTTP MCP setup. Goose may resume
+work on load. Old approval IDs cannot answer the new child. Caffold does not
+reissue uncertain tool calls. Archive releases the writer and keeps the
+binding. Caffold manages archive and restore without changing Goose's archive
+flag. Permanent removal asks Goose to delete the verified session.
+
 ## Conversation and event ownership
 
 Caffold's normalized conversation is a projection, not a second transcript.
@@ -1127,11 +1221,13 @@ each agent's native extension point.
   requests `includeTools` in `mcpServer/readInventory` and checks the names
   against the served catalog before recording the session's server name
   and the digest of the full tool definitions.
+- Goose receives `/api/goose/mcp` on new, fork and load. The driver requires
+  a successful Caffold extension result.
 
 After a backend update, Grok lists tools again on reattachment. The other
 drivers check for stale tools at the next idle prompt. Codex checks the
 catalog of the loaded thread. Claude and Copilot refresh sessions that were
-already running at attachment. Antigravity and Muse compare their stored
+already running at attachment. Antigravity, Muse and Goose compare their stored
 digest with the current catalog. Antigravity reloads its native session in a
 fresh child process.
 
@@ -1141,7 +1237,7 @@ usable, Caffold sends the prompt with those tools and retries the refresh
 at the next idle prompt. If Muse releases the session but cannot resume it,
 Caffold reports a failed submission and leaves retrying to the caller.
 
-The six HTTP addresses share a request handler, base tool definitions, and
+The seven HTTP addresses share a request handler, base tool definitions, and
 installation-local signing key. Each address uses its own bindings. Codex
 bindings also support a temporary session while the native thread starts or
 reattaches. Caffold opens the key on first use for a signed session.
@@ -1155,13 +1251,13 @@ Claude can repeat a call after HTTP 404. Its session uses no provisional
 an earlier schema in a conversation's system prompt snapshot. A running
 child's explicit tool grants also remain the ones it started with.
 
-For Tasks, all six agent tool catalogs use the base names `rename_current_task`,
+For Tasks, all seven agent tool catalogs use the base names `rename_current_task`,
 `isolate_current_task`, `read_current_task_name`, `read_current_task_agent_settings`, and
 `read_task_history`. Claude qualifies them as `mcp__caffold__...`, Grok as
 `caffold__...` and Muse as `mcp__task_tools__...`. Codex presents the base
 names directly.
 
-All six catalogs also offer three browser tools. The transport supplies the
+All seven catalogs also offer three browser tools. The transport supplies the
 calling Task's identity.
 
 | Tool | Contract |
@@ -1706,6 +1802,8 @@ contract belongs to [Managed Worktree Lifecycle](worktree-lifecycle.md).
 | Which native session an Antigravity Task runs on, its cwd and MCP header | Antigravity driver's binding file |
 | Muse history, turns, queue, pending requests and approvals | Muse session daemon and native session log |
 | Muse Task to session identity, effective root and tool binding | Muse driver's private binding |
+| Goose conversation and provider configuration | Goose session store and CLI profile |
+| Goose picker additions and Task binding | Private files under `goose/` in the Caffold data directory |
 | Task membership, provider, display name, Section placement, composer state, and managed-worktree recovery | Caffold Redb |
 | Workspaces, Bot membership and order, Task subscriptions, boards, schedules and run history | Caffold Redb |
 | Notes, their directories, and the Tasks that created and last changed them | Caffold Redb |
@@ -1722,7 +1820,7 @@ copied transcript.
 
 ## Extending agent support
 
-Caffold currently compiles support for Codex, Claude, Grok, Antigravity, GitHub Copilot, and Muse Code. It does not
+Caffold currently compiles support for Codex, Claude, Grok, Antigravity, GitHub Copilot, Muse Code, and Goose. It does not
 discover drivers or load provider code at runtime. Its Antigravity ACP
 integration has a minimum CLI version and is reviewed with the native reader. This closed set is an
 intentional safety and review boundary: adding an agent requires source,
@@ -1759,12 +1857,14 @@ caffold/src/agent/antigravity.rs        CLI ACP client, native history and accou
 caffold/src/agent/antigravity/          private protocol, input/checkpoint, record reader, binding, settings and setup owners
 caffold/src/agent/muse.rs               shared MSP client and per-session subscriptions
 caffold/src/agent/muse/                native bindings, transport, events, approvals, history, and deletion
+caffold/src/agent/goose.rs              Goose CLI, ACP child and native binding
+caffold/src/agent/goose/                inventory, choices, checkpoint and native ledger
 caffold/src/agent/http_mcp.rs           HTTP MCP framing, tool catalog, and signing key shared by HTTP MCP agents
 caffold/src/agent/notes_tools.rs        Notes tool catalog and argument checks shared by every agent
 caffold/src/app/notes.rs                Notes operations and the answers to Notes tool calls
 caffold/src/app/tasks/runtime.rs         per-Task routing and cross-agent orchestration
 caffold/src/app/tasks/runtime/bridge.rs  shared handling of agent session events
-caffold/src/app/tasks/runtime/bridge/    Codex, Claude, Grok, Antigravity, Copilot and Muse runtime bridges
+caffold/src/app/tasks/runtime/bridge/    Codex, Claude, Grok, Antigravity, Copilot, Muse and Goose runtime bridges
 caffold/src/app/tasks/http_mcp.rs        shared handler for the agents' HTTP MCP addresses
 caffold/src/app/tasks/detail.rs          canonical Detail and history membership
 caffold/src/app/tasks/events.rs          observation reconciliation and publication
@@ -1828,6 +1928,16 @@ at the target cwd and binds it to a fresh Caffold Task and MCP header before
 sending `session/fork`. It checks the returned native ID against existing records and verifies
 the child record before persisting the binding. Child history is read from the
 new native SQLite record. Worktree relocation reloads the same native session.
+
+Goose checks the source session and its complete message history in read-only
+transactions before and after the fork. A separate Runner child sends
+`session/fork` with the target folder and a new Caffold MCP binding.
+Goose 1.64.0 handles this method without advertising it. It omits the working
+directory from the reply and does not save a Task tag on the copy. The driver
+checks the directory and the new Task UUID in the stored Caffold extension
+before accepting the child. The UUID is a URL fragment that stays local to
+Goose. Tool calls still require the binding header and its signed MCP session.
+A missing or mismatched identifier blocks reuse and deletion.
 
 Muse reads external session IDs directly through `session/read`. It checks
 the native ID, session directory, working directory, turn count, active turn

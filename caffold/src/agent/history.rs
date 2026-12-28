@@ -163,9 +163,11 @@ impl Driver {
         match self {
             Self::Claude(_) => "mcp__caffold__read_task_history",
             Self::Grok(_) => "caffold__read_task_history",
-            Self::Codex(_) | Self::Antigravity(_) | Self::Copilot(_) | Self::Muse(_) => {
-                "the Caffold MCP server's read_task_history tool"
-            }
+            Self::Codex(_)
+            | Self::Antigravity(_)
+            | Self::Goose(_)
+            | Self::Copilot(_)
+            | Self::Muse(_) => "the Caffold MCP server's read_task_history tool",
         }
     }
 
@@ -194,6 +196,7 @@ impl Driver {
             Self::Claude(_) => "claude",
             Self::Grok(_) => "grok",
             Self::Antigravity(_) => "antigravity",
+            Self::Goose(_) => "goose",
             Self::Copilot(_) => "copilot",
             Self::Muse(_) => "muse",
         };
@@ -280,6 +283,7 @@ impl Driver {
             Self::Copilot(client) => client.read_recorded_history(task, before).await,
             Self::Muse(client) => client.read_recorded_history(task, before).await,
             Self::Antigravity(client) => Ok(client.read_recorded_history(task, before).await?),
+            Self::Goose(client) => Ok(client.read_recorded_history(task, before).await?),
         }
     }
 }

@@ -1132,7 +1132,7 @@ test("background work can block Fork without blocking Archive", { tag: "@server-
   await expect(summary.locator('[data-task-info-action="archive"]')).toBeEnabled();
 });
 
-for (const provider of ["codex", "claude", "grok", "antigravity", "copilot", "muse"]) {
+for (const provider of ["codex", "claude", "grok", "antigravity", "copilot", "muse", "goose"]) {
 test(`forks an idle ${provider} Task into a chosen folder and opens the distinct child`, { tag: "@server-changes" }, async ({
   page,
 }) => {

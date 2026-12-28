@@ -32,6 +32,7 @@ pub(crate) enum TaskProvider {
     Claude,
     Grok,
     Antigravity,
+    Goose,
     Copilot,
     Muse,
 }
@@ -44,6 +45,7 @@ impl TaskProvider {
             "claude" => Some(Self::Claude),
             "grok" => Some(Self::Grok),
             "antigravity" => Some(Self::Antigravity),
+            "goose" => Some(Self::Goose),
             "copilot" => Some(Self::Copilot),
             "muse" => Some(Self::Muse),
             _ => None,
@@ -56,6 +58,7 @@ impl TaskProvider {
             Self::Claude => "claude",
             Self::Grok => "grok",
             Self::Antigravity => "antigravity",
+            Self::Goose => "goose",
             Self::Copilot => "copilot",
             Self::Muse => "muse",
         }
@@ -92,6 +95,9 @@ pub(crate) enum RunBy {
     Antigravity {
         cwd: String,
     },
+    Goose {
+        cwd: String,
+    },
     Copilot {
         cwd: String,
     },
@@ -107,6 +113,7 @@ impl RunBy {
             Self::Claude { .. } => TaskProvider::Claude,
             Self::Grok { .. } => TaskProvider::Grok,
             Self::Antigravity { .. } => TaskProvider::Antigravity,
+            Self::Goose { .. } => TaskProvider::Goose,
             Self::Copilot { .. } => TaskProvider::Copilot,
             Self::Muse { .. } => TaskProvider::Muse,
         }
@@ -119,6 +126,7 @@ impl RunBy {
             Self::Claude { cwd, .. }
             | Self::Grok { cwd }
             | Self::Antigravity { cwd }
+            | Self::Goose { cwd }
             | Self::Copilot { cwd }
             | Self::Muse { cwd } => Some(cwd),
         }
@@ -132,6 +140,7 @@ impl RunBy {
             Self::Codex
             | Self::Grok { .. }
             | Self::Antigravity { .. }
+            | Self::Goose { .. }
             | Self::Copilot { .. }
             | Self::Muse { .. } => None,
         }
@@ -170,6 +179,10 @@ impl RunBy {
             "antigravity" => cwd
                 .filter(|cwd| !cwd.trim().is_empty())
                 .map(|cwd| Self::Antigravity { cwd })
+                .ok_or(TaskStoreError::InvalidRow("cwd")),
+            "goose" => cwd
+                .filter(|cwd| !cwd.trim().is_empty())
+                .map(|cwd| Self::Goose { cwd })
                 .ok_or(TaskStoreError::InvalidRow("cwd")),
             // Not a guess to make. The migration wrote a provider into every
             // row that existed, so an unrecognized one is a Task written by a

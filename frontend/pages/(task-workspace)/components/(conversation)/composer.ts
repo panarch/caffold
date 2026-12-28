@@ -1010,6 +1010,7 @@ export class CaffoldComposer extends CaffoldElement {
       this.context.interrupting;
     return {
       cwd: this.context.cwd,
+      taskId: this.context.taskId,
       // A follow-up belongs to a Task that already has an agent; a new Task
       // does not, and every agent's models are on offer.
       provider: this.context.provider ?? "",

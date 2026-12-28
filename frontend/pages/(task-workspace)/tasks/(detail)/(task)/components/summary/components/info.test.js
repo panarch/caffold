@@ -375,7 +375,7 @@ test("offers Fork for each agent and explains when its Task cannot fork", () => 
     description: "Available once Task details load.",
     disabled: true,
   });
-  for (const provider of ["codex", "claude", "grok", "antigravity", "copilot", "muse"]) {
+  for (const provider of ["codex", "claude", "grok", "antigravity", "copilot", "muse", "goose"]) {
     assert.deepEqual(fork({ provider }), {
       label: "Fork task",
       description: "Copies the conversation, not the files, into a new Task.",

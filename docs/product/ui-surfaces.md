@@ -451,14 +451,14 @@ navigation, the Settings list, the Tasks home, and New Task show no Codex
 state, and Settings opens on its usual first page whatever that state is. A
 Codex Task stays readable and its composer usable; a Codex-run submit is
 refused by the server with the blocking cause, shown in the composer. Claude,
-Grok, and Antigravity Tasks, and their creation, never consult Codex readiness.
+Grok, Antigravity, and Goose Tasks, and their creation, never consult Codex readiness.
 
 Only the Task store — shared by every agent — takes the Tasks surface over
 while its migration blocks operations, with its own retry lifecycle.
 
 Each offered model identifies its agent. Task creation starts a conversation
 with that agent in the selected cwd and binds the Task to it; later turns can
-choose only models from the same agent. Codex, Claude, Antigravity, GitHub Copilot, and Muse Code follow-up composers
+choose only models from the same agent. Codex, Claude, Antigravity, GitHub Copilot, Muse Code, and Goose follow-up composers
 can still change permission mode between turns. Every agent's list also offers
 **Caffold decides**, which runs that agent under whichever of its own modes asks
 about the most and has the approval model chosen in Settings hold back only what
@@ -855,7 +855,7 @@ in a Composer 520px wide or narrower, as on a phone, **Attach files** hides with
 it, and so does the approval-mode control where it shows only a shield.
 New Task has no pie.
 
-In a Claude or Grok Task, typing `/` at the start of the follow-up Composer
+In a Claude, Grok, or Goose Task, typing `/` at the start of the follow-up Composer
 opens the agent's commands above it, narrowed by the name as it is typed:
 names that start with it first, then names that contain it, in the agent's
 order. Each row shows the name and up to two lines of the agent's description;
@@ -1219,7 +1219,7 @@ The messages in chat remain.
 The Settings list groups its pages under Interface (Appearance, Display Language, Fonts,
 Keyboard, Voice Input, Voice Chat), Code (Files, Language Servers), Server (Name & Icon,
 Remote Access, Notifications), Agent Tools (Approval Model, Browser Use), and Agents (Codex, Claude,
-Grok, Antigravity, GitHub Copilot, Muse Code). About Caffold comes last, outside them.
+Grok, Antigravity, GitHub Copilot, Muse Code, Goose). About Caffold comes last, outside them.
 While an update waits, an update entry with the green dot comes first, above
 the groups, and opens About Caffold. It reads **Caffold update ready** while
 this window has a new build to load, and otherwise **Caffold X available**
@@ -1330,6 +1330,15 @@ Settings includes:
 - Muse Code with the signed-in account, usage windows when available,
   separate CLI and daemon versions, workspace trust diagnostics and the
   model catalog. **Refresh** queries the same shared daemon.
+- Goose with CLI version and path, **Models**, and the dedicated runtime.
+  **All** groups models by provider and, within OpenRouter, by model ID prefix.
+  Collapsed groups summarize the checked models. **Shown** lists just those
+  models directly under each provider. Search works in either view. The count
+  beside **Shown** includes the Goose default and stays the same during search.
+  Checkboxes control the Task picker for everyone using this server. A supported
+  Goose default stays checked. Unchecking another model keeps it available to
+  Tasks already using it until they switch. Refresh updates the inventory
+  without sending a prompt.
 - About Caffold in two sections. **Updates**, the same card as Updates and
   Runtime on the agent pages, shows the version the server runs, the newest
   release linked to its page, and the last update's outcome. Its one button, as

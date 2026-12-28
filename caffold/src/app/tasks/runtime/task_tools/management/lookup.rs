@@ -186,7 +186,10 @@ impl TaskRuntime {
                         .map(|thread| Conversation::from(&thread)),
                     None => None,
                 },
-                RunBy::Muse { .. } | RunBy::Copilot { .. } | RunBy::Antigravity { .. } => None,
+                RunBy::Muse { .. }
+                | RunBy::Copilot { .. }
+                | RunBy::Antigravity { .. }
+                | RunBy::Goose { .. } => None,
             },
         };
 

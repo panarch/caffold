@@ -1,4 +1,5 @@
 use super::commands::task_cwd;
+use super::store::task_store_get;
 use crate::agent::PermissionModes;
 use crate::app::error::ApiError;
 use crate::app::tasks::TaskState;
@@ -13,6 +14,7 @@ use crate::task_store::TaskProvider;
 #[serde(rename_all = "camelCase")]
 pub(super) struct AgentModelsQuery {
     provider: Option<String>,
+    task_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -20,6 +22,7 @@ pub(super) struct AgentModelsQuery {
 pub(super) struct AgentPermissionsQuery {
     cwd: Option<String>,
     provider: Option<String>,
+    task_id: Option<String>,
     /// The model chosen, when one has been. One agent's modes depend on it.
     model: Option<String>,
 }
@@ -41,7 +44,13 @@ pub(super) async fn agent_models(
             code: "unsupported_provider",
             message: "Caffold does not drive that agent.".to_string(),
         })?;
-    Ok(Json(state.task_runtime.agent_models(provider).await))
+    let task = task_for_agent(&state, provider, query.task_id).await?;
+    Ok(Json(
+        state
+            .task_runtime
+            .agent_models_for(provider, task.as_deref())
+            .await,
+    ))
 }
 
 pub(super) async fn agent_permissions(
@@ -59,6 +68,7 @@ pub(super) async fn agent_permissions(
         code: "unsupported_provider",
         message: "Caffold does not drive that agent.".into(),
     })?;
+    let task = task_for_agent(&state, provider, query.task_id).await?;
     let model = query
         .model
         .as_deref()
@@ -67,7 +77,7 @@ pub(super) async fn agent_permissions(
     Ok(Json(
         state
             .task_runtime
-            .agent_permissions(provider, &cwd, model)
+            .agent_permissions_for(provider, &cwd, model, task.as_deref())
             .await?,
     ))
 }
@@ -80,6 +90,23 @@ pub(super) async fn agent_installations(
     State(state): State<TaskState>,
 ) -> Json<AgentInstallationsPayload> {
     Json(state.task_runtime.agent_installations().await)
+}
+
+// The picker asks every agent from the same Task. Handoff candidates
+// offer their ordinary choices without opening the source conversation.
+async fn task_for_agent(
+    state: &TaskState,
+    provider: TaskProvider,
+    task: Option<String>,
+) -> Result<Option<String>, ApiError> {
+    let Some(id) = task else { return Ok(None) };
+    let task = task_store_get(state, &id)
+        .await?
+        .ok_or_else(|| ApiError::BadRequest {
+            code: "invalid_agent_task",
+            message: "The Task does not exist.".into(),
+        })?;
+    Ok((task.run_by.provider() == provider).then_some(task.task_id))
 }
 
 #[cfg(test)]
@@ -111,6 +138,7 @@ mod tests {
             let answer = agent_models(
                 State(state.clone()),
                 Query(AgentModelsQuery {
+                    task_id: None,
                     provider: provider.map(str::to_string),
                 }),
             )
@@ -260,6 +288,7 @@ mod tests {
 
     fn asking(provider: &str) -> Query<AgentModelsQuery> {
         Query(AgentModelsQuery {
+            task_id: None,
             provider: Some(provider.to_string()),
         })
     }
@@ -304,6 +333,7 @@ mod tests {
         let Json(response) = agent_permissions(
             State(state),
             Query(AgentPermissionsQuery {
+                task_id: None,
                 cwd: None,
                 provider: None,
                 model: None,
@@ -355,6 +385,7 @@ mod tests {
         let error = agent_permissions(
             State(state),
             Query(AgentPermissionsQuery {
+                task_id: None,
                 cwd: None,
                 provider: Some("unknown".into()),
                 model: None,
@@ -370,6 +401,46 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[tokio::test]
+    async fn missing_tasks_do_not_fall_back_to_general_agent_choices() {
+        let root = tempfile::tempdir().unwrap();
+        let state = task_state_with_codex_client(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+        )
+        .await;
+        let model_error = agent_models(
+            State(state.clone()),
+            Query(AgentModelsQuery {
+                provider: Some("codex".into()),
+                task_id: Some("missing".into()),
+            }),
+        )
+        .await
+        .unwrap_err();
+        let mode_error = agent_permissions(
+            State(state),
+            Query(AgentPermissionsQuery {
+                provider: Some("codex".into()),
+                task_id: Some("missing".into()),
+                model: None,
+                cwd: None,
+            }),
+        )
+        .await
+        .unwrap_err();
+
+        for error in [model_error, mode_error] {
+            assert!(matches!(
+                error,
+                ApiError::BadRequest {
+                    code: "invalid_agent_task",
+                    ..
+                }
+            ));
+        }
     }
 
     #[tokio::test]
@@ -412,6 +483,7 @@ mod tests {
                 (Some("antigravity"), Some("Antigravity")),
                 (Some("copilot"), Some("GitHub Copilot")),
                 (Some("muse"), Some("Muse Code")),
+                (Some("goose"), Some("Goose")),
             ]
         );
         // Which agents this machine has installed is the machine's business;
@@ -423,5 +495,23 @@ mod tests {
                 "{agent}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn a_failed_task_lookup_does_not_offer_an_unscoped_list() {
+        let root = tempfile::tempdir().unwrap();
+        let state = task_state_with_codex_client(
+            RootedFs::new(root.path()).unwrap(),
+            CodexThreadClient::mock(vec![]),
+        )
+        .await;
+        let store = state.task_store.clone();
+        let failed = std::thread::spawn(move || {
+            store.read::<()>(|_| panic!("poison the in-memory store lock"))
+        });
+        assert!(failed.join().is_err());
+
+        let task = task_for_agent(&state, TaskProvider::Codex, Some("task".into())).await;
+        assert!(matches!(task, Err(ApiError::Internal(_))));
     }
 }

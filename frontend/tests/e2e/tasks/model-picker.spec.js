@@ -141,6 +141,51 @@ test(
   },
 );
 
+test("Goose offers a different model's reasoning levels before sending", { tag: "@server-steady" }, async ({ page }) => {
+  const opus = JSON.stringify(["openrouter", "anthropic/claude-opus-5.6"]);
+  const nano = JSON.stringify(["openrouter", "openai/gpt-4.1-nano"]);
+  await installCatalog(page, [
+    ...catalog(),
+    { provider: "goose", model: nano, displayName: "OpenRouter · Nano", isDefault: true, efforts: [], speeds: [] },
+    { provider: "goose", model: opus, displayName: "OpenRouter · Opus", isDefault: false,
+      efforts: ["off", "low", "medium", "high", "max"], defaultEffort: "medium", speeds: [] },
+  ]);
+  await page.goto("/tasks/new?cwd=src");
+  const picker = page.locator(".task-new-form caffold-turn-options");
+  await picker.locator(".task-model-button").click();
+  await picker.getByRole("button", { name: "Goose", exact: true }).click();
+  await picker.locator("[data-model]").filter({ hasText: "Nano" }).click();
+  await expect(picker.locator("[data-effort]")).toHaveCount(0);
+  await picker.locator("[data-model]").filter({ hasText: "Opus" }).click();
+  await expect(picker.locator("[data-effort]")).toHaveCount(5);
+  await expect(picker.locator('[data-effort="medium"]')).toHaveAttribute("aria-pressed", "true");
+  await picker.locator('[data-effort="high"]').click();
+  expect(await picker.evaluate((el) => el.submissionOptions())).toMatchObject({
+    provider: "goose", model: opus, effort: "high",
+  });
+});
+
+test("Goose keeps the opaque provider and model together through selection", { tag: "@server-steady" }, async ({ page }) => {
+  const model = JSON.stringify(["openrouter", "openai/gpt-4.1-nano"]);
+  const requests = await installCatalog(page, [
+    ...catalog(),
+    { provider: "goose", model, displayName: "OpenRouter · GPT-4.1 Nano", isDefault: false, efforts: [], speeds: [] },
+    { provider: "muse", model: "muse-test", displayName: "Muse Test", isDefault: false, efforts: [], speeds: [] },
+  ]);
+  await page.goto("/tasks/new?cwd=src");
+  const picker = page.locator(".task-new-form caffold-turn-options");
+  await picker.locator(".task-model-button").click();
+  await expect(picker.locator(".task-provider-option")).toHaveText([
+    "Codex", "Claude", "Grok", "Antigravity", "GitHub Copilot", "Muse Code", "Goose",
+  ]);
+  await picker.getByRole("button", { name: "Goose", exact: true }).click();
+  await picker.locator("[data-model]").filter({ hasText: "GPT-4.1 Nano" }).click();
+  await expect.poll(() => requests.at(-1)).toEqual({ provider: "goose", model });
+  const choice = await picker.evaluate((element) => element.submissionOptions());
+  expect(choice).toMatchObject({ provider: "goose", model });
+  expect(choice).not.toHaveProperty("effort");
+});
+
 test("retains two readable columns and model-specific controls at each viewport", { tag: "@all-viewports" }, async ({ page }, testInfo) => {
   await installCatalog(page, visualCatalog());
   await page.goto("/tasks/new?cwd=src");
@@ -634,10 +679,7 @@ test("keeps the Task's provider boundary when handoff is not available", { tag: 
   await expect(picker.locator('[data-model="shared"]')).toContainText("Codex Shared");
 });
 
-// Codex, Claude and Grok are the agents Caffold drives; the Grok rows are its
-// catalog as `grok 1.0.30` reports it. The other two providers are API
-// fixtures for shapes no driver offers today: adaptive efforts, and a model
-// with no settings at all.
+// Representative choices cover adaptive effort, ordinary effort and no settings.
 function catalog() {
   return [
     { provider: "codex", model: "shared", displayName: "Codex Shared", isDefault: true, defaultEffort: "xhigh", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"], speeds: [{ id: "priority", name: "Fast", description: null }] },

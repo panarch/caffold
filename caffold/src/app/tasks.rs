@@ -38,7 +38,7 @@ use tokio::sync::broadcast;
 use crate::{
     agent::{
         antigravity::AntigravityClient, claude::ClaudeClient, codex::CodexMcpBindings,
-        copilot::CopilotClient, grok::GrokClient, muse::MuseClient,
+        copilot::CopilotClient, goose::GooseClient, grok::GrokClient, muse::MuseClient,
     },
     app::{decision_model::PermissionReviewer, terminal::TaskTerminals},
     fs::RootedFs,
@@ -102,6 +102,7 @@ struct AgentRuntimeDependencies {
     claude: ClaudeClient,
     grok: GrokClient,
     antigravity: AntigravityClient,
+    goose: GooseClient,
     copilot: CopilotClient,
     muse: MuseClient,
     codex_mcp: Option<CodexMcpBindings>,
@@ -132,6 +133,7 @@ impl TaskState {
                 grok,
                 antigravity: AntigravityClient::uninstalled(),
                 copilot: CopilotClient::uninstalled(),
+                goose: GooseClient::uninstalled(),
                 muse: MuseClient::uninstalled(),
                 codex_mcp: None,
             },
@@ -255,6 +257,7 @@ impl TasksApp {
         claude: ClaudeClient,
         grok: GrokClient,
         antigravity: AntigravityClient,
+        goose: GooseClient,
         copilot: CopilotClient,
         muse: MuseClient,
         mcp: HttpMcpHosts,
@@ -271,6 +274,7 @@ impl TasksApp {
             claude: claude_mcp,
             grok: grok_mcp,
             antigravity: antigravity_mcp,
+            goose: goose_mcp,
             copilot: copilot_mcp,
             muse: muse_mcp,
         } = mcp;
@@ -286,6 +290,7 @@ impl TasksApp {
                     TaskProvider::Claude => claude.bots.register(id),
                     TaskProvider::Grok => grok_mcp.bindings().bots.register(id),
                     TaskProvider::Antigravity => antigravity_mcp.bindings().bots.register(id),
+                    TaskProvider::Goose => goose_mcp.bindings().bots.register(id),
                     TaskProvider::Copilot => copilot_mcp.bindings().bots.register(id),
                     TaskProvider::Muse => muse_mcp.bindings().bots.register(id),
                 }
@@ -298,6 +303,11 @@ impl TasksApp {
             antigravity_mcp.bindings(),
             antigravity_mcp.endpoint(),
             antigravity_mcp.tools(),
+        );
+        goose.attach_mcp(
+            goose_mcp.bindings(),
+            goose_mcp.endpoint(),
+            goose_mcp.tools(),
         );
         copilot.attach_mcp(copilot_mcp.bindings(), copilot_mcp.endpoint());
         muse.attach_mcp(muse_mcp.bindings(), muse_mcp.endpoint(), muse_mcp.tools());
@@ -319,6 +329,7 @@ impl TasksApp {
                 claude,
                 grok,
                 antigravity,
+                goose,
                 copilot,
                 muse,
                 codex_mcp: Some(bindings),
@@ -342,6 +353,7 @@ impl TasksApp {
         codex_mcp.attach_runtime(runtime.clone());
         grok_mcp.attach_runtime(runtime.clone());
         antigravity_mcp.attach_runtime(runtime.clone());
+        goose_mcp.attach_runtime(runtime.clone());
         copilot_mcp.attach_runtime(runtime.clone());
         muse_mcp.attach_runtime(runtime.clone());
 
@@ -405,6 +417,7 @@ impl TasksApp {
             claude,
             GrokClient::in_data_dir(&data_dir),
             AntigravityClient::in_data_dir(&data_dir),
+            GooseClient::in_data_dir(&data_dir),
             CopilotClient::in_data_dir(&data_dir),
             MuseClient::in_data_dir(&data_dir),
             mcp,
@@ -444,6 +457,7 @@ impl TasksApp {
             ClaudeClient::in_data_dir(&data_dir),
             GrokClient::in_data_dir(&data_dir),
             AntigravityClient::in_data_dir(&data_dir),
+            GooseClient::in_data_dir(&data_dir),
             CopilotClient::in_data_dir(&data_dir),
             MuseClient::in_data_dir(&data_dir),
             mcp,
@@ -490,6 +504,7 @@ pub(in crate::app::tasks) mod test_support {
             Conversation, SessionEvent,
             claude::ClaudeClient,
             codex::{self, CodexThread, CodexThreadClient, session_events},
+            goose::GooseClient,
             grok::{
                 GrokClient, MockLeader,
                 test_support::{LeaderMemory, scripted_leader},
@@ -596,6 +611,7 @@ pub(in crate::app::tasks) mod test_support {
                 claude,
                 grok: GrokClient::unreachable(),
                 copilot: CopilotClient::uninstalled(),
+                goose: GooseClient::uninstalled(),
                 muse: MuseClient::uninstalled(),
                 antigravity,
                 codex_mcp: None,
@@ -651,6 +667,7 @@ pub(in crate::app::tasks) mod test_support {
                 grok,
                 antigravity: AntigravityClient::uninstalled(),
                 copilot: CopilotClient::uninstalled(),
+                goose: GooseClient::uninstalled(),
                 muse: MuseClient::uninstalled(),
                 codex_mcp: None,
             },

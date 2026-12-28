@@ -383,6 +383,9 @@ impl Backend {
     }
 
     fn runner_binary(&self) -> PathBuf {
+        if let Some(executable) = std::env::var_os("CAFFOLD_RUNNER") {
+            return PathBuf::from(executable);
+        }
         PathBuf::from(BINARY)
             .parent()
             .expect("the binary lives somewhere")
@@ -434,14 +437,16 @@ impl Drop for Backend {
             .stderr(Stdio::null())
             .status()
             .ok();
-        let copilot = self.root.join("data/copilot/runner.sock");
-        if copilot.exists() {
-            let _ = Command::new(self.runner_binary())
-                .args(["daemon", "stop", "--socket"])
-                .arg(copilot)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
+        for agent in ["copilot", "goose"] {
+            let socket = self.root.join("data").join(agent).join("runner.sock");
+            if socket.exists() {
+                let _ = Command::new(self.runner_binary())
+                    .args(["daemon", "stop", "--socket"])
+                    .arg(socket)
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status();
+            }
         }
         let _ = std::fs::remove_dir_all(&self.root);
     }

@@ -55,6 +55,7 @@ export interface TurnOptionsSelection {
 // agent's models are on offer. Handoff lets an existing Task browse other
 // agents without making their models eligible for its next turn.
 export interface TurnOptionsContext {
+  taskId?: string;
   cwd?: string;
   initialSelection?: TurnOptionsSelection;
   locked?: boolean;
@@ -98,6 +99,7 @@ export interface TurnOptionsHandoffIntent {
 const LOADING_DELAY_MS = 180;
 
 interface ResolvedContext {
+  taskId: string;
   cwd: string;
   initialSelection: TurnOptionsSelection;
   locked: boolean;
@@ -122,7 +124,7 @@ interface Choice {
   model: ModelIdentity | null;
   effort: string | null;
   speed: string | null;
-  permissionMode: string | null;
+  permission: { provider: string; mode: string } | null;
 }
 
 // One agent's model list. Each agent is asked on its own, so one that is slow
@@ -147,8 +149,9 @@ interface AutomaticChoice {
   waitingFor: string;
 }
 
-// The directory, agent, and model a permission list is asked for.
+// The Task, directory, agent, and model a permission list is asked for.
 interface PermissionTarget extends ModelIdentity {
+  taskId: string;
   cwd: string;
   key: string;
 }
@@ -180,6 +183,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
   static override styles = styles;
 
   private context: ResolvedContext = {
+    taskId: "",
     cwd: ".",
     initialSelection: {},
     locked: false,
@@ -195,8 +199,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
   );
   private modelRequestCount = 0;
   private modelLoadingFeedback = createLoadingFeedback();
-  // The last permission list answered or refused, kept with the directory,
-  // agent, and model it was asked for; and the one on its way.
+  // The last permission list answered or refused for its target and the one on its way.
   private permissionList: PermissionList | null = null;
   private permissionRequest: PermissionTarget | null = null;
   private permissionRequestId = 0;
@@ -257,6 +260,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
     };
 
     const changed =
+      next.taskId !== this.context.taskId ||
       next.cwd !== this.context.cwd ||
       next.locked !== this.context.locked ||
       next.lockedReason !== this.context.lockedReason ||
@@ -266,7 +270,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
       next.allowHandoff !== this.context.allowHandoff ||
       !sameSelection(next.initialSelection, this.context.initialSelection);
 
-    this.context = next;
+    this.applyContext(next);
     if (next.locked) {
       this.hidePopovers();
     }
@@ -279,8 +283,8 @@ export class CaffoldTurnOptions extends CaffoldElement {
   reset(context: TurnOptionsContext = {}) {
     this.choiceVersion += 1;
     this.choice = createChoice();
-    this.context = {
-      ...this.context,
+    this.applyContext({
+      taskId: context.taskId ?? "",
       cwd: cleanLogicalPath(context.cwd ?? this.context.cwd),
       initialSelection: { ...context.initialSelection },
       locked: Boolean(context.locked),
@@ -289,9 +293,26 @@ export class CaffoldTurnOptions extends CaffoldElement {
       provider: (context.provider ?? "").trim(),
       allowHandoff: Boolean(context.allowHandoff),
       voiceInput: Boolean(context.voiceInput),
-    };
+    });
     this.hidePopovers();
     this.reconcile();
+  }
+
+  private applyContext(next: ResolvedContext) {
+    // An agent can offer different choices for each Task and its active model.
+    if (
+      next.taskId !== this.context.taskId ||
+      (next.taskId &&
+        next.initialSelection.model !== this.context.initialSelection.model)
+    ) {
+      for (const list of this.agentLists) {
+        list.requestId = 0;
+        list.answer = null;
+      }
+      this.permissionList = null;
+    }
+    this.context = next;
+    if (this.isConnected) this.askAgents({ again: false });
   }
 
   // What a turn started now would run under, which is what the control shows.
@@ -346,7 +367,10 @@ export class CaffoldTurnOptions extends CaffoldElement {
       this.choice.speed = options.speed ?? null;
     }
     if (options.permissionMode) {
-      this.choice.permissionMode = options.permissionMode;
+      this.choice.permission = {
+        provider: options.provider || this.selectedModel()?.provider || "",
+        mode: options.permissionMode,
+      };
     }
     this.reconcile();
   }
@@ -365,7 +389,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
       permissionMode: this.selectedPermission()?.mode ?? "",
       modelExplicit: this.choice.model !== null,
       speedExplicit: this.choice.speed !== null,
-      permissionExplicit: this.choice.permissionMode !== null,
+      permissionExplicit: Boolean(this.pickedPermission()),
     };
   }
 
@@ -520,15 +544,14 @@ export class CaffoldTurnOptions extends CaffoldElement {
       return;
     }
     const mode = event.detail;
+    const list = this.answeredPermissionList();
     if (
-      !this.answeredPermissionList()?.options.some(
-        (option) => option.mode === mode && option.allowed,
-      )
+      !list?.options.some((option) => option.mode === mode && option.allowed)
     ) {
       return;
     }
     this.choiceVersion += 1;
-    this.choice.permissionMode = mode;
+    this.choice.permission = { provider: list.target.provider, mode };
     this.reconcile();
   }
 
@@ -674,7 +697,9 @@ export class CaffoldTurnOptions extends CaffoldElement {
     list.requestId = requestId;
     let answer: AgentModelList["answer"];
     try {
-      answer = agentAnswer(await getAgentModels(list.provider));
+      answer = agentAnswer(
+        await getAgentModels(list.provider, this.context.taskId),
+      );
     } catch (error) {
       // An unreadable answer is not stood in for by the last list. It says
       // nothing about the installation, so the agent stays listed with why.
@@ -713,6 +738,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
         target.cwd,
         target.provider,
         target.model,
+        target.taskId,
       );
       list = { target, ...permissionModes(response), error: null };
     } catch (error) {
@@ -905,6 +931,21 @@ export class CaffoldTurnOptions extends CaffoldElement {
     return Boolean(model && this.rememberedModel().model === model);
   }
 
+  private pickedPermission() {
+    const choice = this.choice.permission;
+    return choice && this.permissionForAgent(choice.mode, choice.provider);
+  }
+
+  // Native mode IDs can mean different things to different agents.
+  // Only Caffold's own review mode is portable.
+  private permissionForAgent(mode?: string, provider?: string) {
+    return !provider ||
+      mode === "caffold:decides" ||
+      provider === this.selectedModel()?.provider
+      ? mode
+      : null;
+  }
+
   // The mode a turn would run under, from the list answered for the chosen
   // model: a person's pick, then what the Task or Section last ran under,
   // then the list's own default, passing over any mode the list withholds.
@@ -915,9 +956,15 @@ export class CaffoldTurnOptions extends CaffoldElement {
     }
     const allowed = (mode: string | null | undefined) =>
       list.options.find((option) => option.allowed && option.mode === mode);
+    const initial = this.context.initialSelection;
     return (
-      allowed(this.choice.permissionMode) ??
-      allowed(this.context.initialSelection.permissionMode) ??
+      allowed(this.pickedPermission()) ??
+      allowed(
+        this.permissionForAgent(
+          initial.permissionMode,
+          initial.modelProvider || initial.provider,
+        ),
+      ) ??
       allowed(list.defaultMode) ??
       list.options.find((option) => option.allowed) ??
       null
@@ -943,12 +990,13 @@ export class CaffoldTurnOptions extends CaffoldElement {
     if (!model) {
       return null;
     }
-    const cwd = cleanLogicalPath(this.context.cwd || ".");
+    const { taskId, cwd } = this.context;
     return {
+      taskId,
       cwd,
       provider: model.provider,
       model: model.model,
-      key: JSON.stringify([cwd, model.provider, model.model]),
+      key: JSON.stringify([taskId, cwd, model.provider, model.model]),
     };
   }
 
@@ -998,7 +1046,7 @@ function createChoice(): Choice {
     model: null,
     effort: null,
     speed: null,
-    permissionMode: null,
+    permission: null,
   };
 }
 

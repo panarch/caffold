@@ -31,6 +31,7 @@ pub(crate) mod conversation;
 pub(crate) mod copilot;
 pub(crate) mod driver;
 pub(crate) mod fork;
+pub(crate) mod goose;
 pub(crate) mod grok;
 pub(crate) mod history;
 pub(crate) mod http_mcp;

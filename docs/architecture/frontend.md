@@ -2029,26 +2029,29 @@ releases it on cancellation or disconnection. The recorder owns the microphone
 tracks and Web Audio resources. The Composer captures the draft selection,
 inserts the transcript there, and submits through its form if Send was chosen.
 
-The Composer and Task dialogs use `task-turn-options` to fetch the model
+The Composer and Task dialogs use `caffold-turn-options` to fetch the model
 and approval-mode lists, resolve the choices for a turn, and decide when
-they can submit. It asks each agent for its models on a request of its own
-(`/api/agent/models?provider=`), so an agent that is slow to answer holds back
-only its own list. Until a person picks a model, the model on show is the
-remembered one once its agent has answered; otherwise it is the first default
-in Codex, Claude, Grok, Antigravity, GitHub Copilot, and Muse Code order, chosen once
-every agent before it has answered or failed. An answer that arrives later
-never replaces a model already on show. Its model picker owns agent browsing,
-model settings, and the handoff button. It lists an agent still answering with
-a loading note in place of its models. From each agent's answer it leaves out
-one that offered no models and, unless it is the Task's own agent, one the
-server reports as not installed. A listed agent that could not be asked is in
+they can submit. It asks each agent for its models in a separate request to
+`/api/agent/models`, so an agent that is slow to answer holds back only
+its own list. A change of Task or its active model invalidates the previous
+lists and outstanding requests. The picker uses the remembered model when
+it matches a single option. Agents appear in the order Caffold added support
+for them. Without a match the picker takes the first default in Codex,
+Claude, Grok, Antigravity, GitHub Copilot, Muse Code, and Goose order once
+each eligible agent before it has answered or failed. If none offers a
+default, it takes the first model offered in that order. Once a model is
+shown, later replies to the initial requests leave it in place. The picker
+owns agent browsing, model settings, and the handoff button. It shows a
+loading note while an agent is answering. It omits agents that offered no
+models and, unless the agent owns the Task, agents the server reports as
+uninstalled. A listed agent that could not be asked is in
 red with the reason and a button that dispatches
 `caffold:open-settings` for that agent's page. The update Task and language
 server install dialogs, which stay over a route change, close on that event. Its
 permission picker owns the approval-mode menu and returns focus to the option
 when a person cancels full access. Each picker declares its own keyboard
 targets and applies shared button, option, and popover styles from
-`task-turn-options/component-styles/`.
+`turn-options/component-styles/`.
 
 What gets narrow reads the room it has, not the window, so the Conversation
 screen beside the Task list and the floating card read the same rules. The
@@ -3566,6 +3569,12 @@ read-only from another device. It owns the notice's look and its note role; the
 page writes its content, lays out anything beside the text, places it, and hides
 it.
 
+Settings Goose owns refresh and visibility requests and supplies the confirmed
+inventory to its model tree. The tree owns the search, disclosure state and
+the shared segmented control for **All** and **Shown**. It combines the
+control's Action Hints with its search field, group buttons and editable
+model rows. Filtering leaves the full tree's disclosure state intact.
+
 Settings Claude owns a route-scoped diagnostic request for the installed
 binary, account, usage windows, and runner. Each block can fail independently
 without turning the report into a readiness gate, and a **Refresh** action
@@ -3746,6 +3755,14 @@ frontend/
 |       |-- task-store-status/...
 |       |-- conversation-session.ts
 |       |-- components/(conversation)/
+|       |   |-- turn-options.ts
+|       |   |-- turn-options/components/model-picker.ts
+|       |   |-- turn-options/components/permission-picker.ts
+|       |   |-- composer.ts
+|       |   |-- composer/voice-input.ts
+|       |   |-- composer/voice-recorder.ts
+|       |   |-- composer/components/attachments.ts
+|       |   |-- composer/components/context-usage.ts
 |       |   |-- content-dialog.ts
 |       |   |-- preview-dialog.ts
 |       |   |-- conversation-pane.ts
@@ -3801,15 +3818,7 @@ frontend/
 |           |   |       |-- section.ts
 |           |   |       `-- section/components/row.ts
 |           |   |-- task-create.ts
-|           |   |-- directory-field.ts
-|           |   |-- task-turn-options.ts
-|           |   |-- task-turn-options/components/model-picker.ts
-|           |   |-- task-turn-options/components/permission-picker.ts
-|           |   |-- composer.ts
-|           |   |-- composer/voice-input.ts
-|           |   |-- composer/voice-recorder.ts
-|           |   |-- composer/components/attachments.ts
-|           |   `-- composer/components/context-usage.ts
+|           |   `-- directory-field.ts
 |           `-- (detail)/
 |               |-- layout.ts
 |               |-- components/

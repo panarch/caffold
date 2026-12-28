@@ -8,7 +8,7 @@ Caffold supports three entry paths into the same repeated development loop:
 
 ```text
 Global New
-        -> choose a cwd and a Codex, Claude, Grok, Antigravity, GitHub Copilot, or Muse Code model
+        -> choose a cwd and a Codex, Claude, Grok, Antigravity, GitHub Copilot, Muse Code, or Goose model
         -> start a Task with that agent
         -> optionally prepare the same Task in an isolated worktree
 
@@ -40,7 +40,7 @@ implemented outer lifecycle.
 2. For Global New, confirm or choose the cwd. Section New uses its managed
    logical path.
 3. Choose a model. Each offered model identifies its agent, so this choice also
-   binds the new Task to Codex, Claude, Grok, Antigravity, GitHub Copilot, or Muse Code. Choose the available effort, speed,
+   binds the new Task to Codex, Claude, Grok, Antigravity, GitHub Copilot, Muse Code, or Goose. Choose the available effort, speed,
    and permission mode, then send a prompt. For Grok, choose the Task's
    permission mode at creation.
 4. Caffold starts the chosen agent's empty conversation in that cwd, durably
@@ -62,7 +62,7 @@ implemented outer lifecycle.
    native MCP integration. This remains model-followed behavior rather than a
    completion gate.
 8. Repository and worktree context is derived from the Task's current cwd.
-9. Every prompt uses the same agent. All six agents support steering.
+9. Every prompt uses the same agent. All seven agents support steering.
    Antigravity requires a pending permission to be answered or the turn stopped first.
    The Task cannot switch agents in place.
 10. Approvals, completion, interruption, and failures remain visible in the
@@ -138,7 +138,8 @@ and [recorded history interface](../architecture/agent-runtimes.md#recorded-task
    reads its app-server thread; Claude reads its transcript and overlays any
    live runner-held session state; Grok loads the session its leader holds and
    reads the session record. Antigravity restores the retained ACP connection
-   and reads its native conversation store.
+   and reads its native conversation store. Goose reattaches to a surviving
+   ACP child or shows saved history until the next input loads the session.
 3. Reconnecting preserves an already readable Detail while Caffold recovers
    current data. If live updates remain unavailable, the Detail reports that
    state without discarding readable content.
@@ -222,7 +223,7 @@ ordinary files in Files.
    part of the message: the agent reads it, and the conversation shows it as
    written.
 4. A PNG, JPEG, GIF, WebP, or AVIF picture of up to 10 MB also reaches the agent
-   as an image. Codex opens the uploaded file itself; Claude, Grok, Antigravity, GitHub Copilot, and Muse Code receive its
+   as an image. Codex opens the uploaded file itself; Claude, Grok, Antigravity, GitHub Copilot, Muse Code, and Goose receive its
    bytes inside the prompt. Every other file, including a larger picture or one
    in another format, reaches the agent only through its path.
 5. Caffold deletes a send's folder only when the agent certainly did not
@@ -286,7 +287,7 @@ stops after worktree preparation.
 
 For an Issue:
 
-1. Choose a base ref and a Codex, Claude, Grok, Antigravity, GitHub Copilot, or Muse Code model.
+1. Choose a base ref and a Codex, Claude, Grok, Antigravity, GitHub Copilot, Muse Code, or Goose model.
 2. Caffold creates a Task at the repository root.
 3. The setup prompt treats the Issue body and URL as untrusted context, renames
    the Task, creates a concise branch from the selected base with
@@ -337,8 +338,8 @@ cwd movement, ownership, archive, and restore follow the
 
 - Ordinary Archive moves a Task's Caffold-owned membership out of the active
   navigator and retains its local metadata. Caffold also asks the recorded
-  agent to archive or close the conversation. Antigravity, GitHub Copilot,
-  and Muse Code require confirmed closure before the Task can leave Active.
+  agent to archive or close the conversation. Antigravity, GitHub Copilot, Muse Code,
+  and Goose require confirmed closure before the Task can leave Active.
   See [Archive and restore](../architecture/worktree-lifecycle.md#archive-and-restore)
   for how Caffold handles an unavailable agent.
 - A clean Caffold-managed worktree is removed during archive; its branch and
@@ -403,7 +404,7 @@ independent objects:
 | --- | --- |
 | Origin | Global New, managed Section, explicit GitHub Issue/PR Start Task, a native fork of an existing supported conversation, or continuation from another Task. |
 | Task | Caffold-owned membership, display identity, selected agent, and review entry point. |
-| Agent conversation | Codex app-server thread, Claude session/transcript, Grok leader-held session, Antigravity native trajectory, Copilot SDK session, or Muse Code session that owns prompts, turns, and agent activity. |
+| Agent conversation | Codex app-server thread, Claude session/transcript, Grok leader-held session, Antigravity native trajectory, Copilot SDK session, Muse Code session, or Goose session that owns prompts, turns, and agent activity. |
 | Preview | A conversation's entry in the preview list and a directory of static files. |
 | Note | Caffold-owned Markdown record shared by every Task, changed only through agents' Notes tools. |
 | Repository | Git repository in which the job is evaluated. |
@@ -420,7 +421,7 @@ All Tasks on one host share the Caffold backend, but they do not share one
 synthetic agent runtime. Codex Tasks use the user-global Codex app-server
 daemon. Claude Tasks use one Caffold runner per data directory and one `claude`
 process per live session. Grok Tasks use the one Grok leader Caffold starts for
-itself. Antigravity uses a separate Caffold runner with one official ACP
+itself. Antigravity and Goose each use a separate Caffold runner with one ACP
 child per Task. Preparing a worktree changes the Task's cwd; it does not create another
 agent service.
 

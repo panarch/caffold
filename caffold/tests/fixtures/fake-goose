@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""Local ACP peer for the HTTP tests. It never reads a user profile."""
+import json
+import os
+from pathlib import Path
+import sqlite3
+import sys
+
+if sys.argv[1:] == ["--version"]:
+    print("1.64.0")
+    sys.exit()
+assert sys.argv[1:] == ["acp"]
+root = Path(os.environ["GOOSE_PATH_ROOT"])
+data = root / "data/sessions"
+data.mkdir(exist_ok=True, parents=True)
+db = sqlite3.connect(data / "sessions.db")
+db.executescript("""
+CREATE TABLE IF NOT EXISTS sessions (
+ id TEXT PRIMARY KEY, name TEXT DEFAULT 'Goose session', working_dir TEXT,
+ extension_data TEXT DEFAULT '{}', created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT DEFAULT CURRENT_TIMESTAMP, provider_name TEXT,
+ model_config_json TEXT, goose_mode TEXT, accumulated_total_tokens INTEGER,
+ accumulated_input_tokens INTEGER, accumulated_output_tokens INTEGER
+);
+CREATE TABLE IF NOT EXISTS session_tags (session_id TEXT,key TEXT,value TEXT);
+CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY,session_id TEXT,role TEXT,
+ created_timestamp INTEGER,metadata_json TEXT,content_json TEXT,message_id TEXT);
+""")
+models = {"chatgpt_codex": ["test"], "openrouter": ["org/test", "org/slow"]}
+if (root / "remove-default").is_file():
+    del models["chatgpt_codex"]
+
+
+def choices():
+    efforts = ["off", "low", "high"] if model == "org/test" else ["off"]
+    def option(name, selected, options):
+        return dict(id=name, currentValue=selected, options=[dict(value=v, name=v) for v in options])
+    return [option("provider", provider, models), option("model", model, models[provider]),
+            option("mode", mode, ["approve", "auto", "smart_approve"]),
+            option("thinking_effort", effort, efforts)]
+
+
+def send(**fields):
+    print(json.dumps(dict(jsonrpc="2.0", **fields)), flush=True)
+
+
+def update(kind, **fields):
+    send(method="session/update", params=dict(sessionId=sid, update=dict(sessionUpdate=kind, **fields)))
+
+
+def save():
+    db.execute("UPDATE sessions SET provider_name=?, model_config_json=?, goose_mode=? WHERE id=?",
+               (provider, json.dumps(dict(model_name=model, request_params=dict(thinking_effort=effort))), mode, sid))
+    db.commit()
+
+
+def record(role, text, visible=True, steer=False):
+    db.execute("INSERT INTO messages VALUES(NULL,?,?,1,?,?,NULL)", (
+        sid, role, json.dumps(dict(userVisible=visible, steer=steer)),
+        json.dumps([dict(type="text", text=text)])))
+    db.commit()
+
+
+for line in sys.stdin:
+    frame = json.loads(line)
+    method = frame.get("method")
+    p = frame.get("params", {})
+    result = {}
+    if method is None:
+        assert frame["id"] == "authorize"
+        verdict = frame["result"]["outcome"]
+        assert verdict in (dict(outcome="selected", optionId="yes-once"),
+                           dict(outcome="selected", optionId="no-once"), dict(outcome="cancelled"))
+        (root / "decisions").open("a").write(verdict.get("optionId","cancelled") + "\n")
+        update("tool_call_update", toolCallId="ask", status="completed")
+        send(id=pending, result=dict(stopReason="end_turn"))
+        continue
+    if method == "initialize":
+        custom = p["clientCapabilities"]["_meta"]["goose"]["customNotifications"]
+        result = dict(protocolVersion=1, agentInfo=dict(name="goose", version="1.64.0"),
+                      agentCapabilities=dict(loadSession=True, mcpCapabilities=dict(http=True)))
+    elif method == "_goose/unstable/providers/list":
+        entries = []
+        for key in [*models, "codex-acp", "cursor-agent", "anonymous"]:
+            entries.append(dict(providerId=key, providerName=key, configured=key != "anonymous",
+                                available=True, acp=key == "codex-acp", supportsRefresh=True,
+                                refreshing=False, stale=True, models=[
+                                    dict(id=m, name=m) for m in models.get(key, ["excluded"])]))
+        result = dict(entries=entries)
+    elif method == "_goose/unstable/providers/inventory/refresh":
+        assert set(p["providerIds"]) == set(models)
+        result = dict(refreshed=["openrouter"], skipped=[dict(providerId="chatgpt_codex")])
+    elif method == "_goose/unstable/defaults/read":
+        if (root / "unlisted-default").is_file():
+            result = dict(providerId="openrouter", modelId="org/unlisted")
+        else:
+            result = dict(providerId="chatgpt_codex", modelId="test")
+    elif method == "_goose/unstable/config/read":
+        assert p == dict(key="GOOSE_MODE", isSecret=False)
+        result = dict(value="smart_approve")
+    elif method == "_goose/unstable/preferences/read":
+        assert p == dict(keys=["gooseThinkingEffort"])
+        preference = root / "effort"
+        value = preference.read_text() if preference.exists() else "low"
+        result = dict(values=[dict(key="gooseThinkingEffort", value=value)])
+    elif method == "session/new" and p.get("_meta", {}).get("hidden"):
+        assert p["_meta"]["enabledExtensions"] == [] and p["mcpServers"] == []
+        assert root == Path(p["cwd"]) == Path(os.environ["HOME"]) == Path.cwd()
+        assert os.environ["GOOSE_DISABLE_KEYRING"] == "1"
+        assert "OLLAMA_HOST" not in os.environ
+        provider, model = os.environ["GOOSE_PROVIDER"], os.environ["GOOSE_MODEL"]
+        if model not in models[provider]:
+            send(id=frame["id"], error=dict(code=-32602, message="Not available in this profile"))
+            continue
+        if model == "org/slow":
+            # A provider can silently fall back to a different model.
+            model = "org/test"
+        mode = "approve"
+        effort = os.getenv("GOOSE_THINKING_EFFORT", "off") if model == "org/test" else "off"
+        db.execute("INSERT INTO sessions (id) VALUES('isolated')")
+        db.commit()
+        result = dict(sessionId="isolated", configOptions=choices())
+    elif method in ("session/new", "session/load", "session/fork"):
+        server, = p["mcpServers"]
+        endpoint, _, fragment = server["url"].partition("#")
+        assert server["type"] == "http" and server["headers"] and endpoint.endswith("/api/goose/mcp")
+        provider, model = os.environ["GOOSE_PROVIDER"], os.environ["GOOSE_MODEL"]
+        assert model in models[provider]
+        cwd = p["cwd"]
+        result["_meta"] = dict(workingDir=cwd, extensionResults=[dict(name="caffold", success=True)])
+        if method != "session/load":
+            sid = "20261228_" + str(os.getpid())
+            result["sessionId"] = sid
+        else:
+            sid = p["sessionId"]
+        if method == "session/new":
+            assert not fragment
+            db.execute("INSERT INTO sessions (id) VALUES(?)", (sid,))
+            db.execute("INSERT INTO session_tags VALUES(?, 'caffold', ?)", (sid, p["_meta"]["tags"]["caffold"]))
+            mode, effort = "smart_approve", "off"
+        else:
+            source = p["sessionId"]
+            mode, config = db.execute("SELECT goose_mode,model_config_json FROM sessions WHERE id=?", (source,)).fetchone()
+            effort = json.loads(config)["request_params"]["thinking_effort"]
+        if method == "session/fork":
+            assert fragment
+            del result["_meta"]["workingDir"]
+            fault = root / "fork-fault"
+            fault = fault.read_text() if fault.is_file() else ""
+            if fault in ("parent", "other"):
+                result["sessionId"] = source if fault == "parent" else "foreign"
+                result["configOptions"] = choices()
+                send(id=frame["id"], result=result)
+                continue
+            db.execute("INSERT INTO sessions (id) VALUES(?)", (sid,))
+            db.execute("""INSERT INTO messages
+                SELECT NULL,?,role,created_timestamp,metadata_json,content_json,message_id
+                FROM messages WHERE session_id=? ORDER BY id""", (sid, source))
+            if fault == "changed":
+                db.execute("""UPDATE messages SET content_json='[]'
+                    WHERE session_id=? AND json_extract(metadata_json,'$.userVisible')=0""", (source,))
+            elif fault == "cwd":
+                cwd = "/wrong"
+            elif fault == "mcp":
+                result["_meta"]["extensionResults"][0]["success"] = False
+        extension = dict(name="caffold", type="streamable_http", uri=server["url"])
+        ext_data = json.dumps({"enabled_extensions.v0": {"extensions": [extension]}})
+        db.execute("UPDATE sessions SET working_dir=?,extension_data=? WHERE id=?", (cwd, ext_data, sid))
+        save()
+        result["configOptions"] = choices()
+        send(id=frame["id"], result=result)
+        update("available_commands_update", availableCommands=[
+            dict(name="status", description="Check status"),
+            dict(name=Path(cwd).name, description="Workspace skill", input=dict(hint="file")),
+            dict(name="clear", description="Clear the conversation history"),
+        ])
+        continue
+    elif method == "_goose/unstable/session/rename":
+        assert p == dict(sessionId=sid, title=p["title"])
+        if (root / "reject-rename").is_file():
+            send(id=frame["id"], error=dict(code=-1, message="private rename details"))
+            continue
+        db.execute("UPDATE sessions SET name=? WHERE id=?", (p["title"], sid))
+        db.commit()
+    elif method == "session/set_config_option":
+        key, value = p["configId"], p["value"]
+        if key == "provider":
+            provider, model, effort = value, models[value][0], "off"
+        elif key == "model":
+            if value == "org/slow":
+                send(id=frame["id"], error=dict(code=-1, message="private upstream details"))
+                continue
+            model = value
+        elif key == "thinking_effort":
+            effort = value
+        elif key == "mode":
+            mode = value
+        save()
+        update("config_option_update", configOptions=choices())
+        result = dict(configOptions=choices())
+    elif method == "session/prompt":
+        text = p["prompt"][0]["text"]
+        record("user", text)
+        record("user", "hidden context", False)
+        update("session_info_update", _meta=dict(goose=dict(activeRunId="running")))
+        if text == "ask":
+            pending = frame["id"]
+            tool = dict(toolCallId="ask", title="Example", rawInput=dict(value="test"))
+            update("tool_call", **tool)
+            send(method="session/request_permission",id="authorize",params=dict(
+                sessionId=sid, toolCall=tool, options=[
+                    dict(kind="allow_once",optionId="yes-once"),
+                    dict(kind="allow_always",optionId="yes"),
+                    dict(kind="reject_once",optionId="no-once")]))
+            continue
+        if text == "wait":
+            pending = frame["id"]
+            continue
+        if text == "/compact" and custom:
+            for kind, message in [("progress", "Compacting the conversation..."),
+                                  ("notice", "Context compacted — earlier messages archived")]:
+                send(method="_goose/unstable/session/update", params=dict(sessionId=sid, update=dict(
+                    sessionUpdate="status_message", status=dict(type=kind, message=message))))
+        if text == "/skills":
+            update("available_commands_update", availableCommands=[dict(name="review", description="Review")])
+        elif text == "/empty":
+            update("available_commands_update", availableCommands=[])
+        record("assistant", "fixture reply")
+        for chunk in ["fixture ", "reply"]:
+            update("agent_message_chunk", messageId="repeated", content=dict(type="text", text=chunk))
+        update("session_info_update", _meta=dict(goose=dict(activeRunId=None)))
+        result = dict(stopReason="end_turn")
+    elif method == "_goose/unstable/session/steer":
+        assert p["expectedRunId"] == "running"
+        record("user", p["prompt"][0]["text"], steer=True)
+        result = dict(runId="running", messageId="extra")
+    elif method == "session/cancel":
+        send(id=pending, result=dict(stopReason="cancelled"))
+        continue
+    elif method == "session/delete":
+        db.execute("DELETE FROM sessions WHERE id=?", (p["sessionId"],))
+        db.commit()
+    else:
+        assert method == "session/close"
+    send(id=frame["id"], result=result)
