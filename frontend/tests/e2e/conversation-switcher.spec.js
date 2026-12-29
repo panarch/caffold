@@ -6,6 +6,7 @@ import {
 import { installBrowserDefaults } from "./support/browser-defaults.js";
 import { dialogFrame, waitForDialogMotion } from "./support/dialog-frame.js";
 import { setPageDisplayLocale } from "./support/display-locale.js";
+import { waitForInitialRoute } from "./support/initial-route.js";
 import { TASK_PERMISSION_FIXTURE } from "./support/task-api-fixture.js";
 import {
   activeListTask,
@@ -30,6 +31,8 @@ test("opens the recent Task list from a Task and moves to the chosen one", { tag
   await installSwitcherFixture(page, tasks);
   await page.goto("/tasks/switcher_oldest");
   await expect(page.locator("caffold-task-detail")).toBeVisible();
+  await emitTaskDetailBootstrap(page, switcherTaskDetail(tasks[2]));
+  await waitForInitialRoute(page);
 
   const dialog = await openSwitcher(page);
   await expect(taskTab(dialog).locator(".switcher-row-title")).toHaveText([
@@ -69,6 +72,7 @@ test("keeps the order it opened with while Tasks keep moving", { tag: "@server-c
   const tasks = switcherTasks();
   await installSwitcherFixture(page, tasks);
   await page.goto("/tasks");
+  await waitForInitialRoute(page);
 
   const dialog = await openSwitcher(page);
   await expect(taskTab(dialog).locator(".switcher-row-title")).toHaveText([
@@ -106,6 +110,8 @@ test("draws no unviewed completion on the Task open now", { tag: "@server-steady
   await installSwitcherFixture(page, tasks);
   await page.goto("/tasks/switcher_oldest");
   await expect(page.locator("caffold-task-detail")).toBeVisible();
+  await emitTaskDetailBootstrap(page, switcherTaskDetail(tasks[2]));
+  await waitForInitialRoute(page);
 
   const dialog = await openSwitcher(page);
   await expect(
@@ -127,6 +133,8 @@ test("draws what a Task is doing before its unviewed completion", { tag: "@serve
   await installSwitcherFixture(page, tasks);
   await page.goto("/tasks/switcher_middle");
   await expect(page.locator("caffold-task-detail")).toBeVisible();
+  await emitTaskDetailBootstrap(page, switcherTaskDetail(tasks[1]));
+  await waitForInitialRoute(page);
 
   const dialog = await openSwitcher(page);
   const working = dialog.locator('[data-conversation-id="switcher_newest"]');
@@ -225,6 +233,7 @@ test("opens over a Settings page, which loads neither list itself", { tag: "@ser
     },
   });
   await page.goto("/settings/keyboard");
+  await waitForInitialRoute(page);
   await expect(page.locator("caffold-settings-workspace")).toBeVisible();
   expect(taskListRequests).toBe(0);
 
@@ -272,6 +281,7 @@ test("reopens at the newest Task after being scrolled and closed", { tag: "@serv
 }) => {
   await installSwitcherFixture(page, manySwitcherTasks(40));
   await page.goto("/tasks");
+  await waitForInitialRoute(page);
 
   const dialog = await openSwitcher(page);
   const scrollport = taskTab(dialog);
@@ -293,6 +303,7 @@ test("closes the whole surface on one Escape and returns focus", { tag: "@server
 }) => {
   await installSwitcherFixture(page, switcherTasks());
   await page.goto("/tasks");
+  await waitForInitialRoute(page);
 
   const dialog = await openSwitcher(page);
   await page.keyboard.press("Escape");
@@ -323,10 +334,13 @@ test("says an empty active list is empty instead of doing nothing", { tag: "@ser
 test("keeps every row on one line at the narrowest supported width", { tag: "@phone" }, async ({
   page,
 }, testInfo) => {
-  await installSwitcherFixture(page, switcherTasks());
+  const tasks = switcherTasks();
+  await installSwitcherFixture(page, tasks);
   await page.goto("/tasks/switcher_oldest");
   await expect(page.locator("caffold-task-detail")).toBeVisible();
   await expect(page.locator("caffold-task-navigator")).toBeHidden();
+  await emitTaskDetailBootstrap(page, switcherTaskDetail(tasks[2]));
+  await waitForInitialRoute(page);
 
   const dialog = await openSwitcher(page);
 
@@ -424,10 +438,13 @@ test("keeps compact ages on one line and announces them in the selected language
 test("jumps to another Task from the single visible pane", { tag: "@phone" }, async ({
   page,
 }) => {
-  await installSwitcherFixture(page, switcherTasks());
+  const tasks = switcherTasks();
+  await installSwitcherFixture(page, tasks);
   await page.goto("/tasks/switcher_oldest");
   await expect(page.locator("caffold-task-detail")).toBeVisible();
   await expect(page.locator("caffold-task-navigator")).toBeHidden();
+  await emitTaskDetailBootstrap(page, switcherTaskDetail(tasks[2]));
+  await waitForInitialRoute(page);
 
   const dialog = await openSwitcher(page);
   const code = await hintCode(page, "Open task: Working task, finished long ago in home");
@@ -443,6 +460,7 @@ test("hands a long list to Scroll mode and gives the rows it reveals new codes",
 }) => {
   await installSwitcherFixture(page, manySwitcherTasks(40));
   await page.goto("/tasks");
+  await waitForInitialRoute(page);
 
   const dialog = await openSwitcher(page);
   const firstLabels = await visibleHintLabels(page);
@@ -474,6 +492,7 @@ test("brings the chosen Task into view in the Task list", { tag: "@desktop" }, a
   // The Task list keeps its own order, so the newest Task sits at its bottom.
   await installSwitcherFixture(page, manySwitcherTasks(40));
   await page.goto("/tasks");
+  await waitForInitialRoute(page);
   const listScroll = page.locator("caffold-task-navigator .task-list-scroll");
   await expect(listScroll).toBeVisible();
   expect(await listScroll.evaluate((element) => element.scrollTop)).toBe(0);
@@ -506,6 +525,7 @@ test("shows each row the time the list is ordered by", { tag: "@server-steady" }
     }),
   ]);
   await page.goto("/tasks");
+  await waitForInitialRoute(page);
 
   const dialog = await openSwitcher(page);
   await expect(taskTab(dialog).locator(".switcher-row-title")).toHaveText([
@@ -562,6 +582,7 @@ test("lists pinned Tasks first, above a divider, each part by when it finished",
     });
   });
   await page.goto("/tasks");
+  await waitForInitialRoute(page);
 
   const dialog = await openSwitcher(page);
   await expect(taskTab(dialog).locator(".switcher-row-title")).toHaveText([
@@ -607,6 +628,7 @@ test("keeps Tasks on their first turn above the Tasks that finish meanwhile", { 
     }),
   ]);
   await page.goto("/tasks");
+  await waitForInitialRoute(page);
 
   const dialog = await openSwitcher(page);
   await expect(taskTab(dialog).locator(".switcher-row-title")).toHaveText([
@@ -775,10 +797,13 @@ test("opens beside Back by tap, closes with its X, and jumps to the chosen Task"
 test("returns from successive switched Tasks to the list and then leaves Caffold", { tag: "@server-steady" }, async ({
   page,
 }) => {
-  await installSwitcherFixture(page, switcherTasks());
+  const tasks = switcherTasks();
+  await installSwitcherFixture(page, tasks);
   await page.goto("data:text/html,<title>Before Caffold</title>");
   await page.goto("/tasks/switcher_oldest/review?file=planner.rs");
   await expect(page.locator("caffold-task-workspace")).toHaveAttribute("data-task-detail-presentation", "code");
+  await emitTaskDetailBootstrap(page, switcherTaskDetail(tasks[2]));
+  await waitForInitialRoute(page);
 
   await openSwitcher(page);
   const middleCode = await hintCode(page, "Open task: Middle task in a-deliberately-long-section-name-for-clipping");
@@ -965,6 +990,7 @@ test("shortcut help opened over the switcher takes Action Hints until it closes"
 }) => {
   await installSwitcherFixture(page, switcherTasks());
   await page.goto("/tasks");
+  await waitForInitialRoute(page);
   const dialog = await openSwitcher(page);
   const help = page.locator(
     "caffold-keyboard-shortcut-dialog > dialog:modal",
@@ -1091,6 +1117,7 @@ test("leaves its button out of a Note and a Settings page, where only T opens it
     ["/settings/keyboard", "Back to settings"],
   ]) {
     await page.goto(url);
+    await waitForInitialRoute(page);
     await expect(page.getByRole("button", { name: back }), url).toBeVisible();
     await expect(switcherOpeners(page), url).toHaveCount(0);
     await openSwitcher(page);
@@ -1125,6 +1152,8 @@ test("marks the Task a Bot took the screen from once it finishes", { tag: "@serv
   await installSwitcherFixture(page, tasks, { bots: [switcherBots()[1]] });
   await page.goto("/tasks/switcher_middle");
   await expect(page.locator("caffold-task-detail")).toBeVisible();
+  await emitTaskDetailBootstrap(page, switcherTaskDetail(tasks[1]));
+  await waitForInitialRoute(page);
 
   const dialog = await openSwitcher(page);
   await chooseByHint(page, / — Select Bots$/);
@@ -1218,6 +1247,7 @@ test("tells a list that is loading, could not load, or is empty apart in each ta
     ? route.fulfill({ status: 500, json: { error: { code: "internal", message: "down" } } })
     : route.fallback());
   await page.goto("/bots");
+  await waitForInitialRoute(page);
 
   const dialog = await openSwitcher(page, { hints: false });
   await expect(botTab(dialog).locator(".switcher-empty")).toHaveText("Could not load bots.");
