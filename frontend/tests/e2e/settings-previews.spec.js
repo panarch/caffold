@@ -202,6 +202,7 @@ test("a failed read stays distinct from an empty catalog and reentry reads again
     await expect(view.getByText("No previews yet")).toHaveCount(0);
     await expect(guidance).toHaveCount(0);
     await page.locator('button[data-settings-section="appearance"]').click();
+    await expect(view).toBeHidden();
     await page.locator('button[data-settings-section="previews"]').click();
     await expect(view.getByText("No previews yet")).toBeVisible();
     await expect(guidance).toBeVisible();
