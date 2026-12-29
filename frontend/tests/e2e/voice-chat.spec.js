@@ -2022,6 +2022,8 @@ test(
       route.fulfill({ status: 503, json: { error: errors.shift() } }),
     );
     await page.goto("/bots/voice-chat");
+    // The dial lists the voices of the language the page had when it opened.
+    await expect(page.locator("html")).toHaveAttribute("lang", "ko");
     await page.locator("caffold-call-list .contact").first().click();
     const dial = page.locator("caffold-call-dial");
     await expect(dial.locator(".pick").first()).toBeVisible();

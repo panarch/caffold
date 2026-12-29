@@ -7,6 +7,7 @@ import {
   popoverActionHintDialog,
 } from "../support/action-hints.js";
 import { installBrowserDefaults, mockCodexStatus } from "../support/browser-defaults.js";
+import { waitForInitialRoute } from "../support/initial-route.js";
 import {
   activeListTask,
   captureReviewScreenshot,
@@ -92,6 +93,7 @@ async function iconPaths(button) {
 }
 
 async function enterReorderMode(page, mode = "Tasks") {
+  await waitForInitialRoute(page);
   await page.locator("caffold-task-navigator .task-list-actions").click();
   await page.getByRole("button", { name: `Reorder ${mode}`, exact: true }).click();
 }
@@ -1725,6 +1727,7 @@ test("keeps local reordering available while Codex is unavailable and exits on n
   );
 
   await page.goto("/");
+  await waitForInitialRoute(page);
   const toggle = page.locator("caffold-task-navigator .task-list-actions");
   await expect(toggle).toBeEnabled();
   await page

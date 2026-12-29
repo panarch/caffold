@@ -352,6 +352,7 @@ test("⇧⌘F and Ctrl+Shift+F show actions from the prompt, even with keyboard 
   await page.goto("/settings/keyboard");
   await page.getByRole("switch", { name: "Keyboard navigation" }).uncheck();
   await page.goto("/tasks");
+  await waitForInitialRoute(page);
   await prompt.focus();
   await page.keyboard.press("Control+Shift+KeyF");
   await expect(hints).toBeVisible();
@@ -453,7 +454,6 @@ test("keeps Hint ownership across an unrelated disclosure change", { tag: "@serv
 }) => {
   await installActionHintFixture(page, actionHintTasks(2));
   await page.goto("/tasks");
-  await waitForInitialRoute(page);
   await enterActionHints(page);
   const hint = actionHintDialog(page);
 
@@ -548,7 +548,6 @@ test("allocates Settings navigation automatically and accepts F inside Hint mode
 }, testInfo) => {
   await installActionHintFixture(page, actionHintTasks(2));
   await page.goto("/settings");
-  await waitForInitialRoute(page);
 
   await enterActionHints(page);
   const dialog = actionHintDialog(page);
@@ -671,7 +670,6 @@ test("keeps keyboard navigation available after opening New Task", { tag: "@serv
 }) => {
   await installActionHintFixture(page, actionHintTasks(2));
   await page.goto("/tasks");
-  await waitForInitialRoute(page);
 
   const dialog = await enterActionHints(page);
   const menuCode = await dialog
@@ -1997,6 +1995,7 @@ async function expectBadgeBeforeName(badge, option) {
 }
 
 async function enterActionHints(page) {
+  await waitForInitialRoute(page);
   await page.locator(".task-workspace-surface").focus();
   await page.keyboard.press("f");
   const dialog = actionHintDialog(page);

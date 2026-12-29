@@ -288,7 +288,7 @@ test("says what draws instead of a font the host lacks, and downloads it there",
   expect(await token(page, "--font-code")).toBe(DEFAULT_CODE_STACK);
 
   await notice.getByRole("button", { name: "Download JetBrains Mono" }).click();
-  expect(requests).toEqual([["download", "jetbrains-mono"]]);
+  await expect.poll(() => requests).toEqual([["download", "jetbrains-mono"]]);
   await expect(notice.getByRole("button")).toHaveCount(0);
   await expect(fonts.locator('li[data-preset="jetbrains-mono"]')).toContainText("Downloading 0% of 187 KB");
 

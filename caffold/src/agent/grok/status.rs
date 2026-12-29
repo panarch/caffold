@@ -615,7 +615,7 @@ fn stand_in_status() -> GrokStatus {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::net::UnixListener;
+    use tokio::net::UnixSocket;
 
     use super::*;
 
@@ -871,9 +871,10 @@ mod tests {
         assert!(!absent.socket_stale);
         assert_eq!(absent.socket_path, socket.display().to_string());
 
-        // A socket file nobody listens on.
-        let listener = UnixListener::bind(&socket).unwrap();
-        drop(listener);
+        // A socket file nobody listens on. A listener closed here could live on
+        // in a child process another test started.
+        let unheard = UnixSocket::new_stream().unwrap();
+        unheard.bind(&socket).unwrap();
         let stale = leader_report(&dir.path().join("grok"), &socket)
             .await
             .unwrap();

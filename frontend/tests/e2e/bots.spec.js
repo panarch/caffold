@@ -12,6 +12,7 @@ import { waitForDialogMotion } from "./support/dialog-frame.js";
 import { clippedName } from "./support/clipped-name.js";
 import { setPageDisplayLocale } from "./support/display-locale.js";
 import { formDialog, formDialogWindow } from "./support/form-dialog.js";
+import { waitForInitialRoute } from "./support/initial-route.js";
 import { installBrowserDefaults, mockTaskStoreStatus } from "./support/browser-defaults.js";
 import { pinnedBand } from "./support/pinned-band.js";
 import { mockRunHistory } from "./support/schedule-days-fixture.js";
@@ -204,6 +205,7 @@ test(
     const examples = workspace.locator(".bot-examples");
 
     await page.goto("/bots");
+    await waitForInitialRoute(page);
     await list.getByRole("button", { name: "봇 목록 동작" }).click();
     await list.getByRole("button", { name: "새 봇", exact: true }).click();
     await expect(page).toHaveURL("/bots/new");
@@ -463,6 +465,7 @@ test("a saved invalid Review address leaves Tasks navigation available", { tag: 
 test("an empty Bots tab opens the composer and Back returns to the list", { tag: "@server-steady" }, async ({ page }) => {
   await page.route("**/api/workspaces", (route) => route.fulfill({ json: [] }));
   await page.goto("/bots");
+  await waitForInitialRoute(page);
   const list = page.locator("caffold-bot-navigator");
   await expect(list.locator(".open")).toHaveCount(0);
   await list.getByRole("button", { name: "Bot list actions" }).click();
@@ -478,6 +481,7 @@ test("a mouse drag changes only the bot order and survives reload", { tag: "@ser
   page,
 }) => {
   await page.goto("/bots");
+  await waitForInitialRoute(page);
   const list = page.locator("caffold-bot-navigator");
   await list.getByRole("button", { name: "Bot list actions" }).click();
   await list.getByRole("button", { name: "Reorder bots", exact: true }).click();
@@ -1396,6 +1400,7 @@ test("on touch screens only the right grip drags a bot", { tag: ["@phone", "@fol
   page,
 }) => {
   await page.goto("/bots");
+  await waitForInitialRoute(page);
   const list = page.locator("caffold-bot-navigator");
   await list.getByRole("button", { name: "Bot list actions" }).tap();
   await list.getByRole("button", { name: "Reorder bots", exact: true }).tap();
@@ -1996,7 +2001,9 @@ test("a bot browser removes just the accepted input request and stays with the b
   const request = { id, origin, status: "pending", delivery: { state: "pending" }, keypad: false };
   const path = `/bots/${botId}/browser`;
   const stream = `/api/tasks/${taskId}/browser`;
-  const data = (await page.screenshot({ type: "jpeg" })).toString("base64");
+  const data = await page.evaluate(() =>
+    document.createElement("canvas").toDataURL("image/jpeg").split(",")[1],
+  );
   const frame = { kind: "frame", origin, data };
   const urls = [];
   let connection;
@@ -3283,6 +3290,7 @@ test(
     }));
 
     const menuShape = async (button, name) => {
+      await waitForInitialRoute(page);
       await button.click();
       const items = page.locator(":popover-open > button");
       await expect(items).toHaveCount(3);
@@ -3904,6 +3912,7 @@ test("a refused bot reorder restores the saved rows and keeps the handle focused
     await route.fulfill({ status: 409, json: { error: { message: "fixture" } } });
   });
   await page.goto("/bots");
+  await waitForInitialRoute(page);
   const nav = page.locator("caffold-bot-navigator");
   await nav.getByRole("button", { name: "Bot list actions" }).click();
   await nav.getByRole("button", { name: "Reorder bots", exact: true }).click();

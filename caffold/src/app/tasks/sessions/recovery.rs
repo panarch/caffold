@@ -452,7 +452,7 @@ mod tests {
         assert_eq!(page.lifecycle, SessionLifecycle::Subscribed);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn connection_recovery_does_not_serialize_unrelated_thread_resumes() {
         let first_client = CodexThreadClient::mock(vec![
             MockCodexResponse::ok(

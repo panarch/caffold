@@ -7,6 +7,7 @@ import {
 import { installBrowserDefaults } from "../support/browser-defaults.js";
 import { clippedName } from "../support/clipped-name.js";
 import { setPageDisplayLocale } from "../support/display-locale.js";
+import { waitForInitialRoute } from "../support/initial-route.js";
 import { TASK_PERMISSION_FIXTURE } from "../support/task-api-fixture.js";
 import {
   activeListTask,
@@ -476,6 +477,7 @@ test("starts Arabic Task action menu rows beside the right edge", { tag: "@serve
   }));
 
   await page.goto("/tasks");
+  await waitForInitialRoute(page);
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await page.locator(".task-list-actions").click();
   const menu = page.locator(".task-list-actions-popover:popover-open");

@@ -609,9 +609,7 @@ mod tests {
 
     #[tokio::test]
     async fn finds_nothing_running_from_an_app_that_is_not_there() {
-        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = free.local_addr().unwrap().port();
-        drop(free);
+        let port = 9;
         let app = Path::new("/Applications/Not Caffold Server.app");
 
         assert!(MacHost.app_stopped(app, port).await);

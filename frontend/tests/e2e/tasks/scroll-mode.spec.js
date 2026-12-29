@@ -18,6 +18,7 @@ import {
   openTaskWithBootstrap,
 } from "../support/task-fixtures.js";
 import { AGENT_MODELS_ROUTE, fulfillAgentModels } from "../support/agent-catalog-fixture.js";
+import { waitForInitialRoute } from "../support/initial-route.js";
 import { importPageModule } from "../support/page-modules.js";
 
 const fixtureHome = fileURLToPath(new URL("../fixtures/home/", import.meta.url));
@@ -1452,6 +1453,7 @@ async function scrollSelectorBadgeGeometry(selector) {
 }
 
 async function openCurrentPlanDocumentWithHint(page, label) {
+  await waitForInitialRoute(page);
   const currentPlanButton = page.locator(
     "caffold-current-plan button:not([disabled])",
   ).first();
@@ -1729,6 +1731,7 @@ async function openScrollTask(page, detail) {
     `/tasks/${detail.taskId}?cwd=${encodeURIComponent(detail.task.cwd)}`,
   );
   await openTaskWithBootstrap(page.locator("caffold-tasks-page"), detail);
+  await waitForInitialRoute(page);
   await expect(page.locator("caffold-tasks-page")).toContainText(
     "Scrollable conversation block 20",
   );

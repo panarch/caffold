@@ -566,8 +566,13 @@ mod tests {
         ));
 
         release.send(()).unwrap();
-        let Ok(Report::Resumed { stalled_for }) = reports.recv_timeout(WAIT) else {
-            panic!("the end of the stall was not reported");
+        // The stall is reported again for as long as the release takes to land.
+        let stalled_for = loop {
+            match reports.recv_timeout(WAIT) {
+                Ok(Report::Stalled(_)) => {}
+                Ok(Report::Resumed { stalled_for }) => break stalled_for,
+                _ => panic!("the end of the stall was not reported"),
+            }
         };
         assert!(stalled_for >= again.silent);
 

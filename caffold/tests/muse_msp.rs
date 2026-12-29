@@ -992,6 +992,7 @@ async fn a_failed_resume_does_not_send_input_through_a_released_subscription() {
     assert!(!peer.requests().iter().any(|r| r["method"] == "turn/start"));
     assert_eq!(peer.binding(id)["toolsDigest"], "old");
 
+    fs::write(peer.home.path().join("muse/reopenable"), "").unwrap();
     task.wait_for(TurnState::Idle, Duration::from_secs(8)).await;
     task.say("Explicit retry").await;
     task.wait_for(TurnState::Idle, Duration::from_secs(8)).await;

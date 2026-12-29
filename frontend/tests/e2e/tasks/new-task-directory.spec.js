@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { actionHintDialog, enterActionHints } from "../support/action-hints.js";
 import { elementHandles } from "../support/element-handles.js";
 import { installBrowserDefaults } from "../support/browser-defaults.js";
+import { waitForInitialRoute } from "../support/initial-route.js";
 import { importPageModule } from "../support/page-modules.js";
 import { TASK_PERMISSION_FIXTURE } from "../support/task-api-fixture.js";
 import { installTaskLoopFixture } from "../support/task-loop-fixture.js";
@@ -85,6 +86,7 @@ async function openNewTask(page, cwd = "") {
   await installTaskLoopFixture(page);
   const requests = await installDirectories(page);
   await page.goto(cwd ? `/tasks/new?cwd=${encodeURIComponent(cwd)}` : "/tasks/new");
+  await waitForInitialRoute(page);
   const field = directoryField(page);
   await expect(field).toHaveAttribute("data-node", "closed");
   return { field, requests };
@@ -158,6 +160,7 @@ test("lines the directory up with the Composer card, joins its list below it, an
   // A short folder's list is as tall as its rows; a long one stops at its cap
   // and scrolls inside.
   await page.goto(`/tasks/new?cwd=${encodeURIComponent(`${HOME}/Workspace/rust`)}`);
+  await waitForInitialRoute(page);
   await field.getByRole("button", { name: "Show folders" }).click();
   await expect(folderRow(field, "codger")).toBeVisible();
   const joined = await page.evaluate(([box, list, card]) => {
@@ -561,6 +564,7 @@ test("an answer for a folder left behind does not land", { tag: "@server-changes
   });
 
   await page.goto("/tasks/new");
+  await waitForInitialRoute(page);
   const field = directoryField(page);
   await field.getByRole("button", { name: "Show folders" }).click();
   await folderRow(field, "Applications").click();

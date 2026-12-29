@@ -16,6 +16,7 @@ import {
   mockGrokStatus,
 } from "./support/browser-defaults.js";
 import { setPageDisplayLocale } from "./support/display-locale.js";
+import { waitForInitialRoute } from "./support/initial-route.js";
 import { importPageModule } from "./support/page-modules.js";
 import {
   activeTaskProjection,
@@ -75,6 +76,7 @@ test("uses active Settings page actions and only visible overflowing panes", { t
     })
   );
   await page.goto("/settings/about");
+  await waitForInitialRoute(page);
 
   const workspaceSurface = page.locator(".task-workspace-surface");
   const about = page.locator("caffold-settings-about-page");
