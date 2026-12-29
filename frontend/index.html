@@ -6,6 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
     />
+    <meta name="theme-color" media="(max-width: 640px)" content="#ffffff" />
     <meta name="theme-color" content="#ffffff" />
     <meta name="application-name" content="{{CAFFOLD_SERVER_NAME}}" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -67,8 +68,11 @@
           themeMode === "system" ? (prefersDark ? "dark" : "light") : themeMode;
         document.documentElement.dataset.theme = resolvedTheme;
         document.documentElement.style.colorScheme = resolvedTheme;
-        document.querySelector('meta[name="theme-color"]').content =
-          resolvedTheme === "dark" ? "#1b1b1b" : "#ffffff";
+        if (resolvedTheme === "dark") {
+          const [phone, wide] = document.querySelectorAll('meta[name="theme-color"]');
+          phone.content = "#242424";
+          wide.content = "#1b1b1b";
+        }
       })();
     </script>
 
@@ -84,6 +88,12 @@
         background: var(--surface);
         color: var(--text);
         font-family: var(--startup-font, system-ui, sans-serif);
+      }
+
+      /* An iOS home-screen app keeps the color this screen had at the page's
+         edge for its status bar, so on a phone it is the headers' color. */
+      @media (max-width: 640px) {
+        #app-startup { background: var(--workspace-panel); }
       }
 
       #app-startup[data-phase="ready"] {

@@ -18,6 +18,12 @@ header {
   border-bottom: 1px solid var(--border);
 }
 
+@container task-workspace (max-width: 640px) {
+  header {
+    background: var(--workspace-header);
+  }
+}
+
 /* Equal side tracks center the origin until the controls need the space. */
 header:has(.address) {
   grid-template-columns: 1fr minmax(0, 24rem) 1fr;

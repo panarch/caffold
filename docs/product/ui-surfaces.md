@@ -24,18 +24,19 @@ to load, Settings and its About Caffold entry
 carry a small static green dot on the icon's top corner, in the color of a
 Task's unseen-completion dot; their accessible names say which.
 
-Each workspace navigation button shows its label under its icon. At workspace
-widths up to 640px, the navigation fills a separate bar at the bottom of the
-workspace. The bar stays under an open Note or Settings page and is absent
-while Tasks or Bots shows a detail or creation page. At wider widths, the four
-buttons float at the bottom of the navigation pane and are hidden whenever the
-pane is. The floating panel's equal buttons use the width needed by the
-widest label with padding in the selected interface font, and stay a little
-wider than tall when every label is short. Widening the pane leaves that width
-unchanged. The content fills the pane's height, and its scroll area leaves
-enough space at the end to bring the last item above the floating panel. Action
-Hints omit items partly covered by the panel. Scrolling them clear and entering
-Action Hint mode again makes them available.
+Each workspace navigation button shows its label under its icon. The four
+buttons float in a panel at the bottom. At workspace widths up to 640px, the
+panel spans the workspace between equal insets. It stays over an open Note or
+Settings page and is absent while Tasks or Bots shows a detail or creation page.
+On an iPhone it has the rounded shape and insets of iOS's own tab bar, and what
+scrolls under it fades out. At wider widths, the panel stands at the bottom of
+the navigation pane and is hidden whenever the pane is. There its equal buttons
+use the width needed by the widest label with padding in the selected interface
+font, and stay a little wider than tall when every label is short. Widening the
+pane leaves that width unchanged. The content fills the pane's height, and its
+scroll area leaves enough space at the end to bring the last item above the
+floating panel. Action Hints omit items partly covered by the panel. Scrolling
+them clear and entering Action Hint mode again makes them available.
 
 Desktop reading surfaces may keep the Task navigator visible. Code surfaces
 use the available detail width. Foldable and phone layouts use the same

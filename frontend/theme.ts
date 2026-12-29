@@ -42,6 +42,12 @@ export const THEME_COLORS = Object.freeze({
   dark: "#1b1b1b",
 });
 
+/** On a phone the status bar continues the header under it. */
+const PHONE_THEME_COLORS = Object.freeze({
+  light: "#ffffff",
+  dark: "#242424",
+});
+
 let activeThemeMode: ThemeMode = DEFAULT_THEME_MODE;
 let activeResolvedTheme: ResolvedTheme = "light";
 let initialized = false;
@@ -87,11 +93,12 @@ function applyResolvedTheme(resolvedTheme: ResolvedTheme) {
     root.style.colorScheme = resolvedTheme;
   }
 
-  const themeColor = globalThis.document?.querySelector?.<HTMLMetaElement>(
+  const themeColors = globalThis.document?.querySelectorAll?.<HTMLMetaElement>(
     'meta[name="theme-color"]',
   );
-  if (themeColor) {
-    themeColor.content = THEME_COLORS[resolvedTheme];
+  for (const themeColor of themeColors ?? []) {
+    const colors = themeColor.media ? PHONE_THEME_COLORS : THEME_COLORS;
+    themeColor.content = colors[resolvedTheme];
   }
 
   if (initialized && previousTheme !== resolvedTheme) {

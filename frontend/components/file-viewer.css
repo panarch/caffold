@@ -356,6 +356,7 @@ caffold-visual-diff {
       var(--task-detail-header-padding-inline, 0.5rem) -
       var(--interface-compact-hit-outset)
     );
+    background: var(--workspace-header);
   }
 
   .viewer-title-row {

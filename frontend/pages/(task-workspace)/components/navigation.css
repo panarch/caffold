@@ -112,6 +112,30 @@ button[data-update-available] [data-workspace-navigation-icon]::after {
   height: var(--interface-icon-slot-size);
 }
 
+/* On an iPhone the panel and its tabs are rounded like iOS's own tab bar. The
+   selected tab reaches a little past its share of the width. */
+@supports (-webkit-touch-callout: none) {
+  @container task-workspace (max-width: 640px) {
+    :host {
+      padding: 0.1875rem;
+      border-radius: 999px;
+    }
+
+    .task-workspace-navigation {
+      --navigation-tab-reach: var(--interface-space-3);
+
+      gap: 0;
+      padding-inline: var(--navigation-tab-reach);
+    }
+
+    button {
+      margin-inline: calc(-1 * var(--navigation-tab-reach));
+      padding-inline: var(--navigation-tab-reach);
+      border-radius: 999px;
+    }
+  }
+}
+
 @container task-workspace (min-width: 641px) {
   .task-workspace-navigation {
     grid-template-columns: repeat(4, minmax(0, 1fr));

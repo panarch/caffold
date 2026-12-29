@@ -581,6 +581,14 @@ panel and a Composer beside it end on the same line. Its height,
 `--task-workspace-navigation-height`, counts the label's line at
 `--interface-line-height`, so it stays the same in every font and the overlay
 clearance is derived from it.
+
+On an iPhone the panel follows iOS's own tab bar, because the screen's rounded
+corners cut a panel that stands closer. Up to 640px it keeps 1.25rem from the
+sides and the bottom, it and its tabs have fully rounded ends, and the selected
+tab reaches a little into its neighbors. What scrolls under it fades into the
+color of the pane shown. The layout and navigation tell iOS as the
+[floating conversation](#floating-conversation) does.
+
 The layout owns the overlay clearance, `--task-workspace-navigation-clearance`;
 each scroll owner under the panel consumes it as end padding and scroll padding.
 Notes passes it to shared File Tree and Markdown Preview through their optional
@@ -4077,7 +4085,16 @@ in the layout unpainted; forced colors and `prefers-contrast: more` show them.
 Inputs, selectable cards, and the board's minimap, which cards of its own color
 pass under, keep a visible border. The follow-up Composer, the current plan, the
 workspace tabs, and the floating conversation's card have 14px corners; board
-cards, the minimap, menus, and dialogs have 10px ones.
+cards, the minimap, menus, and dialogs have 10px ones. The tabs on an iPhone
+are the exception, with fully rounded ends.
+
+Up to 640px every screen's header has the navigation pane's color, and the
+status bar continues it. `index.html` declares `theme-color` for that width and
+for wider ones, and `theme.ts` keeps both on the current theme. An iOS
+home-screen app ignores `theme-color`: its status bar keeps the color at the
+page's edge when the page loaded, which is the startup screen's, so the startup
+screen has the same color there. A theme change while the app is open reaches
+that status bar the next time the app opens.
 
 `caffold-element/base.css` holds the shared component defaults: box
 sizing, form control and code fonts, `.surface-message`, and
