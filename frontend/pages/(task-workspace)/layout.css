@@ -368,6 +368,11 @@
 }
 
 @container task-workspace (max-width: 640px) {
+  /* One header color on every screen, which the status bar above continues. */
+  .task-workspace-master-detail {
+    --workspace-header: var(--workspace-panel);
+  }
+
   /* A Task screen keeps the bottom edge for its own controls. */
   :host([data-workspace-mode="bots"][data-workspace-detail-open])
     .task-workspace-master-detail
@@ -402,6 +407,55 @@
     .task-workspace-master-pane
     > caffold-notes-navigator {
     display: none;
+  }
+}
+
+/* On an iPhone the tabs stand as far in as iOS's own tab bar, clear of the
+   screen's rounded corners, and what scrolls under them fades into its pane.
+   Only iOS's WebKit supports -webkit-touch-callout. */
+@supports (-webkit-touch-callout: none) {
+  @container task-workspace (max-width: 640px) {
+    .task-workspace-master-detail {
+      --task-workspace-navigation-inset: var(--interface-space-10);
+      --task-workspace-navigation-fade: var(--workspace-panel);
+    }
+
+    /* Of two Notes side by side, a phone shows the one in the list's pane. */
+    :host(
+        [data-workspace-mode="notes"][data-workspace-detail-open]:not(
+          [data-notes-view="split"]
+        )
+      )
+      .task-workspace-master-detail,
+    :host([data-workspace-mode="settings"][data-workspace-detail-open])
+      .task-workspace-master-detail {
+      --task-workspace-navigation-fade: var(--workspace-base);
+    }
+
+    .task-workspace-master-detail::after {
+      position: absolute;
+      z-index: 3;
+      inset-inline: 0;
+      bottom: 0;
+      height: calc(
+        var(--task-workspace-navigation-clearance) +
+        var(--interface-space-8)
+      );
+      background: linear-gradient(
+        to top,
+        var(--task-workspace-navigation-fade) 45%,
+        transparent
+      );
+      content: "";
+      pointer-events: none;
+    }
+
+    :host([data-workspace-mode="bots"][data-workspace-detail-open])
+      .task-workspace-master-detail::after,
+    :host([data-workspace-mode="tasks"][data-workspace-detail-open])
+      .task-workspace-master-detail::after {
+      display: none;
+    }
   }
 }
 

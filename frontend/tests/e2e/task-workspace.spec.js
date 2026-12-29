@@ -1212,6 +1212,28 @@ test("phone tabs fit every language's names under their icons", { tag: "@phone" 
   }
 });
 
+test("a phone's list, page header, and startup screen share the status bar's color", { tag: "@phone" }, async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/settings/appearance");
+  await expect(page.locator("caffold-settings-appearance-page")).toBeVisible();
+
+  await page.setViewportSize({ width: 640, height: 844 });
+  await expect.poll(() => topColors(page)).toEqual({
+    statusBar: "rgb(36, 36, 36)",
+    startup: "rgb(36, 36, 36)",
+    list: "rgb(36, 36, 36)",
+    header: "rgb(36, 36, 36)",
+  });
+
+  await page.setViewportSize({ width: 641, height: 844 });
+  await expect.poll(() => topColors(page)).toEqual({
+    statusBar: "rgb(27, 27, 27)",
+    startup: "rgb(27, 27, 27)",
+    list: "rgb(36, 36, 36)",
+    header: "rgb(30, 30, 30)",
+  });
+});
+
 test("the floating workspace tabs leave with the navigation pane, while the phone tabs ignore a kept collapse", { tag: "@desktop" }, async ({ page }) => {
   await page.goto("/settings/appearance");
   const settingsPage = page.locator("caffold-settings-appearance-page");
@@ -1387,6 +1409,22 @@ async function installTaskRoutes(page, task, listed = [task]) {
     }
     return route.continue();
   });
+}
+
+async function topColors(page) {
+  const statusBar = await page.evaluate(() => {
+    const meta = [...document.querySelectorAll('meta[name="theme-color"]')]
+      .find(({ media }) => matchMedia(media).matches);
+    const [red, green, blue] = meta.content.match(/[\da-f]{2}/gi).map((part) => Number.parseInt(part, 16));
+    return `rgb(${red}, ${green}, ${blue})`;
+  });
+  const background = (locator) => locator.evaluate((element) => getComputedStyle(element).backgroundColor);
+  return {
+    statusBar,
+    startup: await background(page.locator("#app-startup")),
+    list: await background(page.locator("caffold-task-workspace .task-workspace-master-pane")),
+    header: await background(page.locator("caffold-settings-workspace .settings-workspace-detail-header")),
+  };
 }
 
 async function workspaceNavigationGeometry(footer) {

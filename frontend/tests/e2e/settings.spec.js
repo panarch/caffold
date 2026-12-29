@@ -4635,11 +4635,16 @@ function expectComposerIconsCentered(metrics, names) {
 }
 
 async function expectThemeState(page, { mode, resolvedTheme }) {
-  const expectedColor = resolvedTheme === "dark" ? "#1b1b1b" : "#ffffff";
+  const [phoneColor, wideColor] =
+    resolvedTheme === "dark" ? ["#242424", "#1b1b1b"] : ["#ffffff", "#ffffff"];
   await expect(page.locator("html")).toHaveAttribute("data-theme", resolvedTheme);
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+  await expect(page.locator('meta[name="theme-color"][media]')).toHaveAttribute(
     "content",
-    expectedColor,
+    phoneColor,
+  );
+  await expect(page.locator('meta[name="theme-color"]:not([media])')).toHaveAttribute(
+    "content",
+    wideColor,
   );
   await expect
     .poll(() =>

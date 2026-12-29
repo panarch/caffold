@@ -24,7 +24,8 @@ test("active theme owns document state, browser chrome, and System changes", asy
     matches: true,
     addEventListener: (type, listener) => listeners.push([type, listener]),
   };
-  const themeColor = { content: "" };
+  const themeColor = { content: "", media: "" };
+  const phoneThemeColor = { content: "", media: "(max-width: 640px)" };
   const root = { dataset: {}, style: {} };
   const previous = {
     window: globalThis.window,
@@ -46,9 +47,9 @@ test("active theme owns document state, browser chrome, and System changes", asy
   };
   globalThis.document = {
     documentElement: root,
-    querySelector: (selector) => {
+    querySelectorAll: (selector) => {
       assert.equal(selector, 'meta[name="theme-color"]');
-      return themeColor;
+      return [phoneThemeColor, themeColor];
     },
   };
   globalThis.window = {
@@ -65,12 +66,14 @@ test("active theme owns document state, browser chrome, and System changes", asy
     assert.equal(root.dataset.theme, "dark");
     assert.equal(root.style.colorScheme, "dark");
     assert.equal(themeColor.content, "#1b1b1b");
+    assert.equal(phoneThemeColor.content, "#242424");
     assert.deepEqual(events, [], "initial application stays silent");
     assert.equal(listeners.length, 1);
 
     theme.applyThemeMode("light");
     assert.equal(root.dataset.theme, "light");
     assert.equal(themeColor.content, "#ffffff");
+    assert.equal(phoneThemeColor.content, "#ffffff");
     assert.equal(events.at(-1).type, "caffold:theme-change");
     assert.deepEqual(events.at(-1).detail, {
       themeMode: "light",
