@@ -137,6 +137,49 @@ function createHarness(options = {}) {
   };
 }
 
+test("an upgrade before registration caches only the entry and logo, then fills the registered shell", async () => {
+  const fetched = [];
+  let registered = false;
+
+  const harness = createHarness({
+    fetch: async (path, init) => {
+      fetched.push(path);
+
+      if (path === "/api/auth/session") {
+        assert.equal(init.method, "HEAD");
+        assert.equal(init.cache, "no-store");
+        return new Response(null, { status: registered ? 200 : 401 });
+      }
+
+      if (path === "/") assert.equal(init.credentials, "omit");
+      return new Response(path);
+    },
+  });
+
+  await harness.dispatchExtendable("install");
+  assert.deepEqual(fetched, ["/api/auth/session", "/", "/assets/icons/caffold.png"]);
+  assert.deepEqual(
+    harness.puts.map((item) => item.path),
+    fetched.slice(1),
+  );
+
+  registered = true;
+  await harness.dispatchExtendable("message", { data: { type: "caffold:startup-ready" } });
+  assert.ok(harness.puts.some((item) => item.path === "/assets/app.js"));
+  assert.ok(harness.puts.every((item) => !item.path.startsWith("/api/")));
+});
+
+test("registration notices open device settings and omit device details", async () => {
+  const harness = createHarness();
+  const json = () => ({ kind: "deviceRegistered", displayLocale: "en", tag: "a".repeat(32) });
+
+  await harness.dispatchExtendable("push", { data: { json } });
+
+  const [notice] = harness.notifications;
+  assert.equal(notice[0], "Caffold");
+  assert.equal(notice[1].data.route, "/settings/devices");
+});
+
 test("installs the complete shell without replacing the current worker", async () => {
   const gate = deferred();
   const fetched = [];
@@ -156,7 +199,10 @@ test("installs the complete shell without replacing the current worker", async (
 
   assert.equal(harness.skipWaitingCalls.length, 0);
   const installedAssets = harness.puts.map(({ path }) => path);
-  assert.deepEqual([...installedAssets].sort(), [...fetched].sort());
+  assert.deepEqual(
+    [...installedAssets].sort(),
+    fetched.filter((path) => path !== "/api/auth/session").sort(),
+  );
   assert.ok(
     harness.puts.every(({ cache }) => cache === "caffold-shell-test-build"),
   );
@@ -286,7 +332,13 @@ test("downloads a file without asking when no earlier copy carries a tag", async
 
   await harness.dispatchExtendable("install");
 
-  for (const path of ["/", "/assets/app.js", "/assets/styles.css"]) {
+  // Even an authenticated install must cache the public entry without a cookie.
+  const entries = requests.filter((request) => request.path === "/");
+  assert.equal(entries.length, 1);
+  assert.deepEqual({ ...entries[0].init }, { credentials: "omit", cache: "no-store" });
+  assert.equal(await installedResponse(harness, "/").text(), "network /");
+
+  for (const path of ["/assets/app.js", "/assets/styles.css"]) {
     assert.deepEqual(requests.filter((request) => request.path === path), [
       { path, init: undefined },
     ]);

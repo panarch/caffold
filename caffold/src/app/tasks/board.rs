@@ -1178,9 +1178,10 @@ mod tests {
 
     #[tokio::test]
     async fn board_gateway_follows_committed_issues_across_reconnects() {
-        use crate::app::live_updates;
+        use crate::app::{auth::VerifiedDevice, live_updates};
         use crate::watch::WatchHub;
         use axum::{
+            Extension,
             body::Body,
             http::{Request, StatusCode},
         };
@@ -1210,7 +1211,8 @@ mod tests {
             WatchHub::new(state.fs.clone(), state.shutdown.clone()),
             watch::channel(None).1,
             state.shutdown.clone(),
-        );
+        )
+        .layer(Extension(VerifiedDevice::fixture()));
 
         for generation in [1, 2] {
             let response = app

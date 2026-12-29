@@ -97,9 +97,9 @@ Then check, in the same machine:
 - `systemctl --user is-active caffold` is `active`, and
   `curl http://127.0.0.1:5178/api/health` names the version;
 - `systemctl --user show caffold -p KillMode` is `KillMode=process`;
-- an agent installed with its own installer, such as Claude Code in
-  `~/.local/bin`, appears in its status, for example
-  `curl http://127.0.0.1:5178/api/claude/status`;
+- run `~/.local/bin/caffold auth pair` as the service user, enter the
+  key in a browser, and check **Settings → Claude** for Claude Code or the
+  corresponding settings page for the agent you installed;
 - running the script again prints that the version is already installed and
   leaves `systemctl --user show caffold -p MainPID` unchanged; and
 - the [uninstall instructions](https://caffold.dev/en/docs/updates/#uninstall)

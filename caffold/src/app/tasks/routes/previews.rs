@@ -24,8 +24,16 @@ pub(super) fn routes() -> Router<TaskState> {
         .route("/api/tasks/{id}/previews/{preview}", delete(task_delete))
 }
 
-async fn catalog(State(state): State<TaskState>) -> Result<Json<Catalog>, ApiError> {
-    state.task_runtime.previews.catalog().await.map(Json)
+async fn catalog(
+    State(state): State<TaskState>,
+    headers: HeaderMap,
+) -> Result<Json<Catalog>, ApiError> {
+    state
+        .task_runtime
+        .previews
+        .catalog(host(&headers))
+        .await
+        .map(Json)
 }
 
 // Settings also manages previews left registered by archived Tasks.
@@ -39,11 +47,18 @@ async fn remove_registered(
 }
 
 async fn bot_list(
+    headers: HeaderMap,
     State(state): State<TaskState>,
     Path(id): Path<String>,
 ) -> Result<Json<Vec<Item>>, ApiError> {
     let task = bots::task_id(&state.task_store, &id).await?;
-    state.task_runtime.previews.list(&task).await.map(Json)
+
+    state
+        .task_runtime
+        .previews
+        .list(&task, Some(host(&headers)))
+        .await
+        .map(Json)
 }
 
 async fn bot_delete(
@@ -57,11 +72,18 @@ async fn bot_delete(
 }
 
 async fn task_list(
+    headers: HeaderMap,
     State(state): State<TaskState>,
     Path(id): Path<String>,
 ) -> Result<Json<Vec<Item>>, ApiError> {
     regular(&state.task_store, &id).await?;
-    state.task_runtime.previews.list(&id).await.map(Json)
+
+    state
+        .task_runtime
+        .previews
+        .list(&id, Some(host(&headers)))
+        .await
+        .map(Json)
 }
 
 async fn task_delete(
@@ -91,6 +113,13 @@ async fn regular(store: &TaskStore, id: &str) -> Result<(), ApiError> {
     bots::require_regular(store, id).await?;
     presence::active_record(store, id).await?;
     Ok(())
+}
+
+fn host(headers: &HeaderMap) -> &str {
+    headers
+        .get("host")
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or_default()
 }
 
 fn origin(headers: &HeaderMap) -> Result<(), ApiError> {

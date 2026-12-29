@@ -50,6 +50,7 @@ const codeOwners = new Set([
   "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/tool-call.css",
   "pages/(task-workspace)/components/(conversation)/conversation-pane/components/conversation/components/work-details.css",
   "pages/(task-workspace)/settings/appearance/page.css",
+  "pages/(task-workspace)/settings/devices/page.css",
   "pages/(task-workspace)/tasks/(detail)/(github)/components/markdown.css",
   "pages/(task-workspace)/tasks/(detail)/(github)/components/task-start-dialog/components/github-pull.css",
   "pages/(task-workspace)/tasks/(detail)/(review)/components/places.css",

@@ -108,6 +108,15 @@ export {
   storeDecisionModelKey,
 } from "./api/decision-model.js";
 export {
+  type DeviceHistory,
+  deviceHistory,
+  issuePairingKey,
+  type RegisteredDevice,
+  registeredDevices,
+  renameDevice,
+  revokeDevice,
+} from "./api/devices.js";
+export {
   type DirectoryEntry,
   type DirectoryListing,
   documentUrl,

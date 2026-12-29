@@ -14,7 +14,12 @@ const { baseURL, webServer } = await createLivePlaywrightServer({
 export default defineConfig({
   testDir: "./tests/upstream",
   outputDir: join(repositoryRoot, "target", "upstream-font-results"),
-  use: { baseURL, viewport: { width: 1280, height: 800 } },
+  globalSetup: "./tests/register-browser.mjs",
+  use: {
+    baseURL,
+    storageState: join(runtimeRoot, "data/auth/playwright.json"),
+    viewport: { width: 1280, height: 800 },
+  },
   webServer: { ...webServer, env: { ...webServer.env, CODEX_HOME: join(runtimeRoot, "codex") } },
   timeout: 240_000,
   workers: 1,

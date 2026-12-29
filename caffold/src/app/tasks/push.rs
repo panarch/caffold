@@ -249,6 +249,13 @@ impl PushService {
         &self.inner.public_key
     }
 
+    pub(super) fn notify_registration(&self) {
+        let tag = hashed_name(&["device", &Uuid::new_v4().to_string()]);
+        self.enqueue(tag.clone(), &serde_json::json!({
+            "kind": "deviceRegistered", "tag": tag, "displayLocale": *self.inner.locale.borrow(),
+        }));
+    }
+
     /// Tell every subscribed browser that a turn ended.
     pub(super) fn notify_terminal(
         &self,

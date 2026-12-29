@@ -59,11 +59,15 @@ so the server finds `claude`, `codex`, `grok`, `agy`, `git`, `gh`, and
 `tailscale` where their installers put them.
 
 The script also enables lingering for the user, so the service keeps running
-after the last session ends, and turns on Tailscale Serve through the server's
-local API when `tailscale` is installed. Tailscale must allow the user to change
-Serve, which `sudo tailscale set --operator=$USER` does. When either step does
-not succeed, the script prints what `loginctl` or Tailscale said; for Tailscale,
-that is the failure detail the server also logs.
+after the last session ends. When `tailscale` is installed, the script runs
+the installed binary's `configure-serve` command as the service user.
+Tailscale must allow that user to change Serve, which
+`sudo tailscale set --operator=$USER` does. Check the installer output for
+errors from `loginctl` or Tailscale. When installing an older binary without
+that command, the script uses that version's local Serve API.
+
+Run `~/.local/bin/caffold auth pair` as the service user to get a key for
+the browser. The command also works over SSH.
 
 Logs go to the systemd journal: `journalctl --user -u caffold`.
 

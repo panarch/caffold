@@ -13,13 +13,16 @@ use axum::{
 use serde::Serialize;
 use tokio::{
     net::TcpListener,
-    sync::{Notify, RwLock, broadcast},
+    sync::{Notify, RwLock, broadcast, mpsc},
 };
 use tower::ServiceExt;
 
 use super::{HttpMcpHosts, TasksApp};
 use crate::{
-    app::{decision_model::PermissionReviewer, tailscale::PreviewLinks, terminal::TaskTerminals},
+    app::{
+        auth::BrowserAuth, decision_model::PermissionReviewer, tailscale::PreviewLinks,
+        terminal::TaskTerminals,
+    },
     fs::RootedFs,
     server_settings::DisplayLocaleReceiver,
     task_store::{TaskStoreError, migrate_task_store},
@@ -189,6 +192,8 @@ impl PersistentTasksGateway {
         listener: Option<TcpListener>,
         links: PreviewLinks,
         installed: bool,
+        auth: BrowserAuth,
+        registrations: mpsc::Receiver<()>,
     ) {
         let mut shutdown_receiver = self.shutdown.subscribe();
         loop {
@@ -209,7 +214,9 @@ impl PersistentTasksGateway {
                 .await
                 {
                     Ok(tasks) => {
+                        tasks.notify_registrations(registrations);
                         tasks.runtime.previews.start(
+                            auth,
                             listener,
                             links.clone(),
                             self.shutdown.subscribe(),

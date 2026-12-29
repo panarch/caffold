@@ -1,3 +1,4 @@
+import { installAgentCatalog } from "./support/agent-catalog-fixture.js";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { expect, test } from "@playwright/test";
@@ -97,6 +98,7 @@ test("tells each browser once that an update of Caffold was rolled back", { tag:
 
   const other = await browser.newContext({
     baseURL: testInfo.project.use.baseURL,
+    storageState: testInfo.project.use.storageState,
     viewport: testInfo.project.use.viewport,
   });
   try {
@@ -247,7 +249,7 @@ test("rechecks the worker and server diagnostics when About opens", { tag: "@ser
 }) => {
   let healthBuildId = "server-build-a";
   let healthRequests = 0;
-  await page.route(/\/api\/health(?:\?|$)/, (route) => {
+  await page.route(/\/api\/server\/bootstrap(?:\?|$)/, (route) => {
     healthRequests += 1;
     return route.fulfill({
       contentType: "application/json",
@@ -899,6 +901,7 @@ test("keeps update progress and retry visible across the dialog and About", { ta
   await waitForServiceWorkerRegistration(page);
   await openAboutWithoutReload(page);
   const about = page.locator("caffold-settings-about-page");
+  await waitForInitialRoute(page);
   const opener = about.getByRole("button", { name: "Copy diagnostics" });
   await opener.focus();
   await expect(opener).toBeFocused();
@@ -1003,6 +1006,7 @@ test("copies a delayed worker handoff after the replacement document opens", { t
     await page.goto(fixture.origin);
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload();
+    await waitForInitialRoute(page);
     await expect.poll(() => serviceWorkerDiagnostics(page)).toMatchObject({ controllerBuildId: "browser-build-a" });
     await openAboutWithoutReload(page);
     fixture.setBuild("browser-build-b", 2);
@@ -1040,6 +1044,7 @@ test("copies a delayed worker handoff after the replacement document opens", { t
     const navigation = page.waitForNavigation({ waitUntil: "domcontentloaded" });
     await outgoing.evaluate(() => self.releaseCacheRead());
     await navigation;
+    await waitForInitialRoute(page);
     await expect(about).toContainText("browser-build-b");
 
     await about.getByRole("button", { name: "Copy diagnostics" }).click();
@@ -1066,6 +1071,7 @@ test("startup of the notification destination releases the update while openWind
     await page.goto(fixture.origin);
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload();
+    await waitForInitialRoute(page);
     await expect.poll(() => serviceWorkerDiagnostics(page)).toMatchObject({ controllerBuildId: "browser-build-a" });
     await openAboutWithoutReload(page);
 
@@ -1103,6 +1109,7 @@ test("startup of the notification destination releases the update while openWind
     // unrelated resource fetches cannot determine when A becomes idle.
     const destination = await context.newPage();
     await installBrowserDefaults(destination);
+    await installAgentCatalog(destination);
     await destination.addInitScript(() => {
       const send = ServiceWorker.prototype.postMessage;
       ServiceWorker.prototype.postMessage = function (message, ...args) {
@@ -1112,8 +1119,14 @@ test("startup of the notification destination releases the update while openWind
         window.sendStartup = () => send.call(this, message, ...args);
       };
     });
+
     await destination.goto(fixture.origin + route);
-    expect(await destination.evaluate(() => window.startupState)).toBe("complete");
+    await expect.poll(() => destination.evaluate(() => ({
+      ready: document.readyState,
+      state: window.startupState,
+      phase: document.querySelector("#app-startup")?.dataset.phase,
+    }))).toEqual({ ready: "complete", state: "complete", phase: "ready" });
+
     await page.bringToFront();
     fixture.setBuild("browser-build-b", 2);
     await page.locator("caffold-app-shell").evaluate(shell => shell.pwaUpdateLifecycle.checkForUpdate());
@@ -1141,6 +1154,15 @@ test("startup of the notification destination releases the update while openWind
       activeState: "activated",
       activeIsController: true,
     });
+    await waitForInitialRoute(page);
+
+    // Copy reads the outgoing worker's persisted report once. The new
+    // controller can be ready before that write has settled.
+    await expect.poll(() => page.evaluate(async () => {
+      const cache = await caches.open("caffold-notification-diagnostics");
+      return (await cache.match("/.caffold/notification-open"))?.text();
+    })).toContain("wait: document startup");
+
     await about.getByRole("button", { name: "Copy diagnostics" }).click();
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("wait: document startup");
     const report = await page.evaluate(() => navigator.clipboard.readText());
@@ -1202,8 +1224,18 @@ test("prepares and reloads the latest consecutive replacement through the real b
   try {
     await page.goto(fixture.origin);
     await page.evaluate(() => navigator.serviceWorker.ready);
+
+    const fallback = await page.evaluate(async () => {
+      const cache = await caches.open("caffold-shell-browser-build-a");
+      return (await cache.match("/")).text();
+    });
+    expect(fallback).toContain('id="key"');
+    expect(fallback).not.toContain("/assets/app.js");
+    expect(fallback).not.toContain("caffold-server-icon");
+
     await expect(formDialog(page, { name: "Caffold update ready" })).toBeHidden();
     await page.reload();
+    await waitForInitialRoute(page);
     await expect.poll(() => activeControllerState(page)).toBe("activated");
     await expect(page.locator('meta[name="caffold-test-build"]')).toHaveAttribute(
       "content",
@@ -1373,6 +1405,7 @@ test("fills a replacement from the current build's cache after the browser dropp
     await page.goto(fixture.origin);
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload();
+    await waitForInitialRoute(page);
     await expect.poll(() => activeControllerState(page)).toBe("activated");
 
     const cdp = await page.context().newCDPSession(page);
@@ -1403,8 +1436,8 @@ test("fills a replacement from the current build's cache after the browser dropp
       const cache = await caches.open("caffold-shell-browser-build-b");
       return (await (await cache.match(path)).arrayBuffer()).byteLength;
     }, font);
-    const served = await fetch(new URL(font, testInfo.project.use.baseURL));
-    expect(copiedBytes).toBe((await served.arrayBuffer()).byteLength);
+    const served = await page.request.get(new URL(font, testInfo.project.use.baseURL).href);
+    expect(copiedBytes).toBe((await served.body()).byteLength);
   } finally {
     await fixture.close();
   }
@@ -1419,6 +1452,7 @@ test("reloads through controllerchange without a custom acknowledgement or loop"
     await page.goto(fixture.origin);
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload();
+    await waitForInitialRoute(page);
     await expect.poll(() => activeControllerState(page)).toBe("activated");
     await expect(page.locator('meta[name="caffold-test-build"]')).toHaveAttribute(
       "content",
@@ -1504,6 +1538,7 @@ test("recovers when the first controlled-update navigation leaves the old docume
     await page.goto(fixture.origin);
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload();
+    await waitForInitialRoute(page);
     await expect.poll(() => activeControllerState(page)).toBe("activated");
     await expect(page.locator('meta[name="caffold-test-build"]')).toHaveAttribute(
       "content",
@@ -2039,6 +2074,7 @@ async function serviceWorkerMessageCount(page, type, name = null) {
 }
 
 async function openAboutWithoutReload(page) {
+  await page.evaluate(() => customElements.whenDefined("caffold-app-shell"));
   await page.locator("caffold-app-shell").evaluate((shell) => {
     shell.navigateToRoute({ kind: "settings", section: "about" });
   });
@@ -2575,7 +2611,7 @@ async function startBuildLifecycleServer(upstreamOrigin, { gateActivation = true
         response.end(buildInfoSource(currentBuild));
         return;
       }
-      if (url.pathname === "/api/health") {
+      if (url.pathname === "/api/health" || url.pathname === "/api/server/bootstrap") {
         response.writeHead(200, { "Content-Type": "application/json" });
         response.end(JSON.stringify({
           status: "ok",
@@ -2592,16 +2628,28 @@ async function startBuildLifecycleServer(upstreamOrigin, { gateActivation = true
       }
 
       const ifNoneMatch = request.headers["if-none-match"] ?? null;
-      const upstream = await fetch(new URL(request.url, upstreamOrigin), {
-        headers: ifNoneMatch ? { "If-None-Match": ifNoneMatch } : {},
+      const target = new URL(upstreamOrigin);
+      target.pathname = url.pathname;
+      target.search = url.search;
+
+      const upstream = await fetch(target, {
+        method: request.method,
+        redirect: "error",
+        headers: {
+          cookie: request.headers.cookie ?? "",
+          ...(ifNoneMatch ? { "If-None-Match": ifNoneMatch } : {}),
+          ...(request.method === "POST" ? { origin: upstreamOrigin, "x-caffold": "1" } : {}),
+        },
       });
       fileRequests.push({ path: url.pathname, ifNoneMatch, status: upstream.status });
+
       const headers = Object.fromEntries(upstream.headers);
       delete headers["content-encoding"];
       delete headers["content-length"];
       delete headers["transfer-encoding"];
+
       let body = Buffer.from(await upstream.arrayBuffer());
-      if (url.pathname === "/") {
+      if (headers["content-type"]?.startsWith("text/html")) {
         headers["x-caffold-test-build"] = currentBuild.id;
         body = Buffer.from(
           body.toString("utf8").replace(

@@ -507,7 +507,7 @@ test("says which check failed for each language and offers one install under the
 });
 
 test("opening an agent's Settings from the install dialog's model menu closes the dialog", { tag: "@server-steady" }, async ({ page }) => {
-  await page.route(/\/api\/health(?:\?|$)/, async (route) => {
+  await page.route(/\/api\/server\/bootstrap(?:\?|$)/, async (route) => {
     const response = await route.fetch();
     await route.fulfill({
       response,
@@ -542,7 +542,7 @@ test("opening an agent's Settings from the install dialog's model menu closes th
 });
 
 test("asks an agent to install every missing server on the host from the home folder, returning focus to Task details", { tag: ["@desktop", "@phone"] }, async ({ page }, testInfo) => {
-  await page.route(/\/api\/health(?:\?|$)/, async (route) => {
+  await page.route(/\/api\/server\/bootstrap(?:\?|$)/, async (route) => {
     const response = await route.fetch();
     await route.fulfill({
       response,

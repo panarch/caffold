@@ -100,6 +100,7 @@ function runtimeFrontendFiles(root) {
     const relative = path.relative(frontendRoot, fullPath).split(path.sep).join("/");
     if (
       relative === "service-worker.ts" ||
+      relative === "entry.locale.ts" || // inlined by the entry document
       relative === "assets/fonts/D2Coding-OFL.txt" ||
       /\.(?:test|d)\.[jt]s$/.test(relative) ||
       !/[.](?:css|html|js|png|svg|ts|webmanifest|woff2)$/.test(relative)
@@ -112,7 +113,7 @@ function runtimeFrontendFiles(root) {
 }
 
 function assetUrl(relative) {
-  if (relative === "index.html") {
+  if (relative === "index.html" || relative === "entry.html") {
     return "/";
   }
   // A TypeScript module is served as the JavaScript tsc writes for it.

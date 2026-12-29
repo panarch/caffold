@@ -11,7 +11,9 @@ WebSocket
 ## Gateway contract
 
 `GET /api/live` opens the tab's physical stream. Its first event is
-`gateway-ready` with a server-generated `connectionId`. The browser publishes
+`gateway-ready` with a server-generated `connectionId`. Only the device that
+opened it can change its subscriptions. [Device revocation or expiry](security-and-approvals.md#device-registration)
+ends the stream. The browser publishes
 the complete desired logical subscription snapshot to
 `PUT /api/live/{connectionId}/subscriptions`:
 

@@ -418,12 +418,19 @@ under `caffold:update-result-seen`. About's update request goes to the task
 workspace, which owns `caffold-update-task-dialog` and hands the Task it starts
 to the Tasks page's `startTaskCreation`, as Start Task does.
 
-The server owns its name and icon, and the document's head shows them: the
+For each browser or PWA navigation the server checks the device cookie
+before selecting a document. A registered browser receives the application
+at the requested URL. A browser without a valid session receives a generic
+entry document with inline registration instructions in the browser language.
+The entry checks `HEAD /api/auth/session` without caching. A 401 opens the
+form, a connection failure offers a retry and a 204 reloads the same URL.
+After pairing, that check confirms the browser accepted its cookie.
+
+The server owns its name and icon, and the authenticated document's head shows them: the
 title, the `application-name` and `apple-mobile-web-app-title` names, the
 `caffold-server-icon` meta, and the `icon` and `apple-touch-icon` links.
 `server-identity.js` reads and writes that head. The page the server renders
-already carries both, but the shell cache keeps the document a build first
-loaded, so every health answer the app shell reads and every answer of
+carries both. Every protected `/api/server/bootstrap` answer and every answer of
 Settings → Name & Icon is applied to the head. An answer equal to what the head
 shows changes nothing. A changed one dispatches
 `caffold:server-identity-change` on `window`, which `caffold-server-mark`
@@ -433,7 +440,7 @@ the Tasks, Bots, Notes, and Settings navigators place in their headers on a phon
 About Caffold beside its description, shows only the part of `caffold.png` the
 meerkat is drawn in, at the height its owner gives it. The meerkat faces right,
 and a right-to-left document mirrors it so it faces what follows it there too. Other
-windows show a change the next time they read health. The server draws each
+windows show a change the next time they read the server bootstrap. The server draws each
 icon file at
 `/icons/<icon>/<file>` from the gray meerkat: black stays black, white stays
 white, and a middle gray takes the icon's color, so the meerkat's body is that
@@ -443,9 +450,12 @@ least 3:1 contrast with white, the dark theme's surface, and Chrome's dark
 tab. `/icons/current/<file>` is the icon the server shows when it is asked, for
 the service worker's notifications, which no page draws.
 
-A replacement is `ready` only after its complete shell cache is available, and
-Reload to update requests that prepared generation. The shell cache
-holds the document and every `/assets/` file except the manifest, which
+For navigation the worker tries the network first. It caches only the
+generic entry document as a fallback, fetching `/` without credentials.
+When it installs without a session it fetches only the entry and the mark. Authenticated startup then
+fills the static cache. With a valid session an update prepares the full
+asset set, and Reload to update requests that prepared generation.
+The static cache excludes API responses and the manifest, which
 carries the host's name, icon, and localized description and is always read
 from the server. The
 server sends every `/assets/` file except the manifest with `Cache-Control:
@@ -528,9 +538,9 @@ and an unavailable MCP snapshot is recorded without preventing the build and
 update diagnostics from being copied.
 
 The service worker also validates Web Push payloads for finished turns,
-pending approvals and agent messages, presents system notifications in
-foreground and background states, and
-limits clicks to [same-origin Task and Bot routes](web-push-notifications.md#notification-privacy-and-navigation). It
+pending approvals, agent messages and device registrations. It presents
+notifications even with a window open and accepts only
+[Task, Bot and device settings paths](web-push-notifications.md#notification-privacy-and-navigation). It
 does not infer Task completion, a pending approval, or subscription state; those
 remain backend and Settings lifecycle responsibilities. The worker posts the
 validated route to the window it focuses, and that page applies it through the
@@ -2737,11 +2747,9 @@ wait in line on the shared connection ahead of the page's other requests, the
 live updates included, by no more than the cells in flight. The first cell
 comes from the address the viewer names. Every later cell comes from that
 address with `version` set to the first cell's `ETag` and `cell` set to its
-number; the server answers it with
-`Cache-Control: private, max-age=31536000, immutable`, and refuses it with 412
-once the file has changed, so the fetch starts again instead of joining two
-versions. The browser's HTTP cache keeps the cells, so a file fetched before
-costs one 304 for its first cell. Each cell has an address of its own because
+number. The authenticated response uses `Cache-Control: no-store`. A version
+mismatch returns 412, so the fetch starts again instead of joining two
+versions. Each cell has an address of its own because
 over HTTP/2 Chrome keeps only one of several requests for one address that are
 in flight together. One count of cells in flight is shared by
 every file being fetched, the most recently requested file first. It starts at

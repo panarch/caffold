@@ -18,9 +18,9 @@ mod snapshot;
 
 use std::{path::PathBuf, sync::Arc};
 
-use super::origin::same_origin_host;
+use super::{auth::VerifiedDevice, origin::same_origin_host};
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{
         DefaultBodyLimit, Query, State,
         ws::{Message, WebSocket, WebSocketUpgrade},
@@ -215,6 +215,7 @@ async fn kill_terminal(
 /// Upgrades to the WebSocket that carries one terminal's input and output.
 /// Browsers let any page open a WebSocket, so the handler checks the origin.
 async fn terminal_socket(
+    Extension(device): Extension<VerifiedDevice>,
     State(state): State<TerminalState>,
     headers: HeaderMap,
     Query(query): Query<SocketQuery>,
@@ -225,7 +226,13 @@ async fn terminal_socket(
     let size = TerminalSize::from_request(query.cols, query.rows)?;
     let tab = tab_from_request(query.tab)?;
     let mode = query.mode;
-    Ok(upgrade.on_upgrade(move |socket| relay(socket, state.registry, subject, mode, tab, size)))
+    Ok(upgrade.on_upgrade(move |socket| async move {
+        tokio::select! {
+            biased;
+            () = device.closed() => {},
+            () = relay(socket, state.registry, subject, mode, tab, size) => {},
+        }
+    }))
 }
 
 /// Attaches the socket's viewer, sends the screen, then relays output to the
@@ -821,7 +828,8 @@ mod tests {
             };
             let router = terminals
                 .router(Arc::new(RootedFs::new(root.path()).unwrap()))
-                .route("/ping", get(|| async { "pong" }));
+                .route("/ping", get(|| async { "pong" }))
+                .layer(Extension(VerifiedDevice::fixture()));
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
             let address = listener.local_addr().unwrap();
             let server = tokio::spawn(async move {

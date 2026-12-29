@@ -1,3 +1,4 @@
+import { confirmSession } from "#app/device-session.js";
 import { localizedError, message as translate } from "#app/localization.js";
 import { liveUpdatesUrl, updateLiveSubscriptions } from "../../api.js";
 import { reportOriginReachable } from "../../origin-reachability.js";
@@ -944,6 +945,7 @@ export class WorkspaceLiveUpdates {
     }
     this.releaseConnection();
     if (source) {
+      void confirmSession();
       this.onConnectionReport({ kind: "failed", id: generation });
     }
     this.dispatchConnection(LIVE_CONNECTION_EVENT.ERROR);

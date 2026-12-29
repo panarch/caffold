@@ -1,4 +1,5 @@
 use crate::app::{
+    auth::VerifiedDevice,
     error::ApiError,
     origin::same_origin_host,
     tasks::{
@@ -7,7 +8,7 @@ use crate::app::{
     },
 };
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     body::Body,
     extract::{Path, Query, State, WebSocketUpgrade},
     http::{HeaderMap, header},
@@ -198,6 +199,7 @@ async fn end(
 }
 
 async fn socket(
+    Extension(device): Extension<VerifiedDevice>,
     State(s): State<TaskState>,
     headers: HeaderMap,
     Path(id): Path<String>,
@@ -206,7 +208,7 @@ async fn socket(
     origin(&headers)?;
     Ok(ws
         .max_message_size(65536)
-        .on_upgrade(move |ws| async move { s.task_runtime.call_socket(id, ws).await }))
+        .on_upgrade(move |ws| async move { s.task_runtime.call_socket(id, ws, device).await }))
 }
 
 #[cfg(test)]

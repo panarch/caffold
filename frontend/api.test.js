@@ -296,7 +296,7 @@ test("serializes Section reorder intent at the API owner", async () => {
       url: "http://127.0.0.1/api/tasks/sections/section%2Fone/reorder",
       options: {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-caffold": "1" },
         body: JSON.stringify({ beforeSectionId: "section two" }),
       },
     },
@@ -304,7 +304,7 @@ test("serializes Section reorder intent at the API owner", async () => {
       url: "http://127.0.0.1/api/tasks/sections/section%2Fone/reorder",
       options: {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-caffold": "1" },
         body: JSON.stringify({ beforeSectionId: null }),
       },
     },
@@ -339,7 +339,7 @@ test("publishes one complete live subscription snapshot to its connection", asyn
       options: {
         method: "PUT",
         signal: undefined,
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-caffold": "1" },
         body: JSON.stringify(subscriptions),
       },
     },
@@ -362,7 +362,7 @@ test("forks the encoded managed Task id into the chosen directory", async () => 
       url: "http://127.0.0.1/api/tasks/source%2Fthread/fork",
       options: {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-caffold": "1" },
         body: JSON.stringify({ cwd: "Users/me/other" }),
       },
     },
@@ -393,7 +393,7 @@ test("keeps external fork preview and creation on their dedicated API boundary",
       options: {
         method: "POST",
         signal: controller.signal,
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-caffold": "1" },
         body: JSON.stringify({ provider: "codex", sourceId: "source" }),
       },
     },
@@ -401,7 +401,7 @@ test("keeps external fork preview and creation on their dedicated API boundary",
       url: "http://127.0.0.1/api/task-forks",
       options: {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-caffold": "1" },
         body: JSON.stringify({
           provider: "codex",
           sourceId: "source",

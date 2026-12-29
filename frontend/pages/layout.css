@@ -8,6 +8,11 @@
   overflow: hidden;
 }
 
+/* Keep the recovery notice and its Retry available during a session check. */
+:host([data-session-pending]) .app-main {
+  visibility: hidden;
+}
+
 .app-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

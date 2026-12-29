@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test as base } from "@playwright/test";
 import { execFile, execFileSync } from "node:child_process";
 import {
   existsSync,
@@ -21,6 +21,25 @@ import {
   liveReasoningEffort,
   mergeLiveUsageReports,
 } from "./codex-live-usage.mjs";
+
+const test = base.extend({
+  request: async ({ playwright, baseURL, storageState }, use) => {
+    const client = await playwright.request.newContext({
+      baseURL,
+      storageState,
+      extraHTTPHeaders: {
+        origin: new URL(baseURL).origin,
+        "x-caffold": "1",
+      },
+    });
+
+    try {
+      await use(client);
+    } finally {
+      await client.dispose();
+    }
+  },
+});
 
 const TASK_MODEL = LIVE_MODEL_POLICY.models.task;
 const NAMING_MODEL = LIVE_MODEL_POLICY.models.naming;

@@ -1158,7 +1158,13 @@ function notificationActivationRoute(value: unknown) {
   }
   const route = parseRoute(url.href);
   if (
-    !(route?.taskId || route?.botId || route?.workspaceId) ||
+    !route ||
+    !(
+      route.taskId ||
+      route.botId ||
+      route.workspaceId ||
+      url.pathname === "/settings/devices"
+    ) ||
     routeUrl(route) !== url.pathname + url.search
   ) {
     return null;

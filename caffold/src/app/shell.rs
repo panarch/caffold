@@ -3,8 +3,9 @@ use std::sync::Arc;
 use axum::{
     Json, Router,
     body::Body,
-    extract::{Path as AxumPath, State},
-    http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header},
+    extract::{Path as AxumPath, Request, State},
+    http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header},
+    middleware::{Next, from_fn_with_state},
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
@@ -13,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 use sha2::{Digest, Sha256};
 
-use super::{error::ApiError, etag};
+use super::{auth::BrowserAuth, error::ApiError, etag};
 use crate::{
     fs::{MAX_FILE_BYTES, RootedFs},
     server_settings::{
@@ -39,8 +40,11 @@ pub(super) fn router(
         home_path,
     };
     Router::new()
-        .route("/", get(index))
-        .route("/api/health", get(health))
+        .route(
+            "/api/auth/session",
+            get(|| async { StatusCode::NO_CONTENT }),
+        )
+        .route("/api/server/bootstrap", get(health))
         .route(
             "/api/diagnostics/foreground-recovery",
             post(foreground_recovery_diagnostics::record_diagnostics),
@@ -49,10 +53,44 @@ pub(super) fn router(
             "/api/server/settings",
             get(get_server_settings).patch(update_server_settings),
         )
-        .route("/service-worker.js", get(service_worker))
         .route("/assets/manifest.webmanifest", get(manifest))
         .route("/assets/{*path}", get(asset))
         .route("/icons/{icon}/{file}", get(server_icon_file))
+        .with_state(state)
+}
+
+pub(super) fn entry_router(
+    auth: &BrowserAuth,
+    settings: Arc<ServerSettingsStore>,
+    preview_available: bool,
+) -> Router {
+    // The browser parses one document. Only the known navigation paths
+    // can fall back to the generic registration screen on a missing session.
+    navigation(settings)
+        .route_layer(from_fn_with_state(auth.clone(), entry))
+        .route("/service-worker.js", get(service_worker))
+        .route(
+            "/assets/icons/caffold.png",
+            get(|headers: HeaderMap| async move {
+                asset(AxumPath("icons/caffold.png".into()), headers).await
+            }),
+        )
+        .route(
+            "/api/health",
+            get(move || async move {
+                Json(serde_json::json!({
+                    "status": "ok",
+                    "version": env!("CARGO_PKG_VERSION"),
+                    "buildId": env!("CAFFOLD_BUILD_ID"),
+                    "previewAvailable": preview_available,
+                }))
+            }),
+        )
+}
+
+fn navigation(settings: Arc<ServerSettingsStore>) -> Router {
+    Router::new()
+        .route("/", get(index))
         .route("/notes", get(index))
         .route("/notes/{*path}", get(index))
         .route("/settings", get(index))
@@ -62,7 +100,28 @@ pub(super) fn router(
         .route("/workspaces/{*path}", get(index))
         .route("/tasks", get(index))
         .route("/tasks/{*path}", get(index))
-        .with_state(state)
+        .with_state(settings)
+}
+
+async fn entry(State(auth): State<BrowserAuth>, request: Request, next: Next) -> Response {
+    if !matches!(*request.method(), Method::GET | Method::HEAD) {
+        return StatusCode::METHOD_NOT_ALLOWED.into_response();
+    }
+
+    if auth.check(request.method(), request.headers()).is_ok() {
+        return next.run(request).await;
+    }
+
+    Html(
+        include_str!("../../../frontend/entry.html").replace(
+            "{{ENTRY_COPY}}",
+            include_str!(concat!(env!("OUT_DIR"), "/frontend/entry.locale.js"))
+                .split("//# sourceMappingURL")
+                .next()
+                .unwrap(),
+        ),
+    )
+    .into_response()
 }
 
 const SERVICE_WORKER_CACHE_NAME_PLACEHOLDER: &str = "\"caffold-shell-__CAFFOLD_BUILD_ID__\"";
@@ -118,12 +177,12 @@ struct HealthResponse {
     max_file_bytes: u64,
 }
 
-async fn index(State(state): State<ShellState>) -> Response {
-    let body = render_index(&state.server_settings.get());
+async fn index(State(settings): State<Arc<ServerSettingsStore>>) -> Response {
+    let body = render_index(&settings.get());
     let mut response = Html(body).into_response();
     response
         .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
 }
 
@@ -414,8 +473,8 @@ mod tests {
         )
         .await;
 
-        let page = get_path(&router, "/settings/name-and-icon", None).await;
-        assert_eq!(page.headers()[header::CACHE_CONTROL], "no-cache");
+        let page = get_path(&router, "/", None).await;
+        assert_eq!(page.headers()[header::CACHE_CONTROL], "no-store");
         let page = String::from_utf8(body(page).await).unwrap();
         assert!(page.contains("<title>Caffold Linux</title>"));
         assert!(page.contains("href=\"/icons/purple/favicon-32.png\""));
@@ -525,7 +584,7 @@ mod tests {
             .await
             .1;
         assert_eq!(late["displayLocale"], "ko");
-        let page = get_path(&router, "/settings/display-language", None).await;
+        let page = get_path(&router, "/", None).await;
         let page = String::from_utf8(body(page).await).unwrap();
         assert!(page.contains(r#"<html lang="ko" dir="ltr">"#));
         assert!(page.contains(r#"href="/assets/manifest.webmanifest?lang=ko""#));
@@ -541,7 +600,7 @@ mod tests {
             settings_request(&router, "PATCH", Some(r#"{"displayLocale":"ja"}"#)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(changed["displayLocale"], "ja");
-        let page = get_path(&router, "/settings/display-language", None).await;
+        let page = get_path(&router, "/", None).await;
         let page = String::from_utf8(body(page).await).unwrap();
         assert!(page.contains(r#"<html lang="ja" dir="ltr">"#));
         assert!(page.contains(r#"href="/assets/manifest.webmanifest?lang=ja""#));
@@ -557,7 +616,7 @@ mod tests {
             settings_request(&router, "PATCH", Some(r#"{"displayLocale":"es"}"#)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(changed["displayLocale"], "es");
-        let page = get_path(&router, "/settings/display-language", None).await;
+        let page = get_path(&router, "/", None).await;
         let page = String::from_utf8(body(page).await).unwrap();
         assert!(page.contains(r#"<html lang="es" dir="ltr">"#));
         assert!(page.contains(r#"href="/assets/manifest.webmanifest?lang=es""#));
@@ -573,7 +632,7 @@ mod tests {
             settings_request(&router, "PATCH", Some(r#"{"displayLocale":"zh-Hans"}"#)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(changed["displayLocale"], "zh-Hans");
-        let page = get_path(&router, "/settings/display-language", None).await;
+        let page = get_path(&router, "/", None).await;
         let page = String::from_utf8(body(page).await).unwrap();
         assert!(page.contains(r#"<html lang="zh-Hans" dir="ltr">"#));
         assert!(page.contains(r#"href="/assets/manifest.webmanifest?lang=zh-Hans""#));
@@ -586,7 +645,7 @@ mod tests {
             settings_request(&router, "PATCH", Some(r#"{"displayLocale":"zh-Hant"}"#)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(changed["displayLocale"], "zh-Hant");
-        let page = get_path(&router, "/settings/display-language", None).await;
+        let page = get_path(&router, "/", None).await;
         let page = String::from_utf8(body(page).await).unwrap();
         assert!(page.contains(r#"<html lang="zh-Hant" dir="ltr">"#));
         assert!(page.contains(r#"href="/assets/manifest.webmanifest?lang=zh-Hant""#));
@@ -626,7 +685,7 @@ mod tests {
             let (status, saved) = settings_request(&router, "PATCH", Some(&update)).await;
             assert_eq!(status, StatusCode::OK);
             assert_eq!(saved["displayLocale"], locale);
-            let page = get_path(&router, "/settings/display-language", None).await;
+            let page = get_path(&router, "/", None).await;
             let page = String::from_utf8(body(page).await).unwrap();
             assert!(page.contains(&format!(r#"<html lang="{locale}" dir="ltr">"#)));
             assert!(page.contains(&format!(
@@ -646,7 +705,7 @@ mod tests {
             settings_request(&router, "PATCH", Some(r#"{"initialDisplayLocale":"ar"}"#)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(initialized["displayLocale"], "ar");
-        let page = get_path(&router, "/settings/display-language", None).await;
+        let page = get_path(&router, "/", None).await;
         let page = String::from_utf8(body(page).await).unwrap();
         assert!(page.contains(r#"<html lang="ar" dir="rtl">"#));
         assert!(page.contains(r#"href="/assets/manifest.webmanifest?lang=ar""#));
@@ -663,7 +722,7 @@ mod tests {
             settings_request(&router, "PATCH", Some(r#"{"displayLocale":"en"}"#)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(changed["displayLocale"], "en");
-        let page = get_path(&router, "/settings/display-language", None).await;
+        let page = get_path(&router, "/", None).await;
         let page = String::from_utf8(body(page).await).unwrap();
         assert!(page.contains(r#"<html lang="en" dir="ltr">"#));
         let manifest = get_path(&router, "/assets/manifest.webmanifest?lang=ar", None).await;
@@ -890,12 +949,14 @@ mod tests {
 
     fn shell_router() -> (tempfile::TempDir, Router) {
         let root = tempfile::tempdir().unwrap();
+        let settings = Arc::new(ServerSettingsStore::memory());
         let router = router(
             Arc::new(RootedFs::new(root.path().to_path_buf()).unwrap()),
-            Arc::new(ServerSettingsStore::memory()),
+            settings.clone(),
             String::new(),
             None,
-        );
+        )
+        .merge(navigation(settings));
         (root, router)
     }
 

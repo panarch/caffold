@@ -13,7 +13,7 @@
 
 #![allow(dead_code)]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
@@ -60,12 +60,11 @@ pub struct Reading {
     pub agent_begun: bool,
 }
 
-/// Where a backend answers. Copied rather than borrowed so that a Task can
-/// outlive the process it was created against, which is what every case here
-/// does.
-#[derive(Debug, Clone, Copy)]
+/// A Task keeps its address and browser session across backend replacements.
+#[derive(Clone)]
 pub struct Http {
     port: u16,
+    client: reqwest::Client,
 }
 
 /// One backend, its data, and the runner underneath it.
@@ -115,14 +114,25 @@ impl Backend {
         let port = 5301 + (std::process::id() as u16 % 200) + 2 * instance as u16;
         let mut backend = Self {
             root,
-            at: Http { port },
+            at: Http {
+                port,
+                client: reqwest::Client::new(),
+            },
             process: None,
             environment: environment
                 .iter()
                 .map(|(name, value)| (name.to_string(), value.to_string()))
                 .collect(),
         };
-        backend.spawn().await;
+
+        backend.launch();
+        let headers = browser_headers(port, &backend.data_dir()).await;
+        backend.at.client = reqwest::Client::builder()
+            .default_headers(headers)
+            .build()
+            .unwrap();
+
+        backend.wait_for_tasks().await;
         backend
     }
 
@@ -172,6 +182,11 @@ impl Backend {
     }
 
     pub async fn spawn(&mut self) {
+        self.launch();
+        self.wait_for_tasks().await;
+    }
+
+    fn launch(&mut self) {
         let process = Command::new(BINARY)
             .envs(self.environment.iter().map(|(name, value)| (name, value)))
             .args(["serve", "--host", "127.0.0.1", "--port"])
@@ -188,7 +203,9 @@ impl Backend {
             .spawn()
             .expect("start the backend");
         self.process = Some(process);
+    }
 
+    async fn wait_for_tasks(&self) {
         let deadline = Instant::now() + STARTUP;
         while Instant::now() < deadline {
             // The listener answers with a migration diagnostic before the
@@ -205,17 +222,21 @@ impl Backend {
         panic!("the backend never began answering on port {}", self.at.port);
     }
 
+    pub fn request(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
+        self.at.client.request(method, self.url(path))
+    }
+
     /// An existing Task addressed through this backend, including a fork.
     pub fn task(&self, thread_id: &str) -> Task {
         Task {
-            at: self.at,
+            at: self.at.clone(),
             thread_id: thread_id.to_string(),
         }
     }
 
     pub async fn delete(&self, path: &str) -> Option<Value> {
-        let response = reqwest::Client::new()
-            .delete(self.at.url(path))
+        let response = self
+            .request(reqwest::Method::DELETE, path)
             .timeout(Duration::from_secs(120))
             .send()
             .await
@@ -232,13 +253,60 @@ impl Backend {
     }
 }
 
+/// Register once on a fresh test server. A replacement must accept the same
+/// cookie, so a restart never runs this step again.
+pub async fn browser_headers(port: u16, data: &Path) -> reqwest::header::HeaderMap {
+    let origin = format!("http://127.0.0.1:{port}");
+    let client = reqwest::Client::new();
+    let health = format!("{origin}/api/health");
+    let deadline = Instant::now() + STARTUP;
+
+    while client.get(&health).send().await.is_err() {
+        assert!(Instant::now() < deadline, "no server at {origin}");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+
+    let host = std::fs::read_to_string(data.join("auth/host.key")).unwrap();
+    let mut lines = host.lines();
+    assert_eq!(lines.next().unwrap(), port.to_string());
+
+    let issued = client
+        .post(format!("{origin}/api/auth/pairing-keys"))
+        .header("x-caffold-host", lines.next().unwrap())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(issued.status(), 200);
+    let issued: Value = serde_json::from_slice(&issued.bytes().await.unwrap()).unwrap();
+
+    let mut headers = reqwest::header::HeaderMap::new();
+    headers.insert("origin", origin.parse().unwrap());
+    headers.insert("x-caffold", "1".parse().unwrap());
+
+    let paired = client
+        .post(format!("{origin}/api/auth/pair"))
+        .headers(headers.clone())
+        .header("content-type", "application/json")
+        .body(json!({ "key": issued["key"] }).to_string())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(paired.status(), 204);
+
+    let cookie = paired.headers()["set-cookie"].to_str().unwrap();
+    let (value, _) = cookie.split_once(';').unwrap();
+    headers.insert("cookie", value.parse().unwrap());
+    headers
+}
+
 impl Http {
     fn url(&self, path: &str) -> String {
         format!("http://127.0.0.1:{}{path}", self.port)
     }
 
     pub async fn get(&self, path: &str) -> Option<Value> {
-        let response = reqwest::Client::new()
+        let response = self
+            .client
             .get(self.url(path))
             .timeout(Duration::from_secs(20))
             .send()
@@ -248,7 +316,8 @@ impl Http {
     }
 
     pub async fn post(&self, path: &str, body: Value) -> Option<Value> {
-        let response = reqwest::Client::new()
+        let response = self
+            .client
             .post(self.url(path))
             .header("content-type", "application/json")
             .body(body.to_string())
@@ -303,7 +372,7 @@ impl Backend {
             .unwrap_or_else(|| panic!("a created Task is named: {created}"))
             .to_string();
         Task {
-            at: self.at,
+            at: self.at.clone(),
             thread_id,
         }
     }
@@ -701,11 +770,7 @@ impl Http {
     pub async fn list_rows(&self) -> Option<Vec<Value>> {
         use futures_util::StreamExt;
 
-        let response = reqwest::Client::new()
-            .get(self.url("/api/live"))
-            .send()
-            .await
-            .ok()?;
+        let response = self.client.get(self.url("/api/live")).send().await.ok()?;
         let mut stream = response.bytes_stream();
         let mut body = String::new();
         let deadline = Instant::now() + Duration::from_secs(30);
@@ -731,7 +796,7 @@ impl Http {
             break ready["connectionId"].as_str()?.to_string();
         };
 
-        reqwest::Client::new()
+        self.client
             .put(self.url(&format!("/api/live/{connection_id}/subscriptions")))
             .header("origin", self.url(""))
             .header("content-type", "application/json")

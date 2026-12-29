@@ -402,6 +402,11 @@ export async function installExternalModuleDefaults(page) {
         export const Archive = [["rect", { width: "20", height: "5", x: "2", y: "3", rx: "1" }], ["path", { d: "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" }], ["path", { d: "M10 12h4" }]];
         export const ArchiveX = [["rect", { width: "20", height: "5", x: "2", y: "3", rx: "1" }], ["path", { d: "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" }], ["path", { d: "m9.5 17 5-5" }], ["path", { d: "m9.5 12 5 5" }]];
         export const AlignHorizontalSpaceAround = [["rect", { width: "6", height: "10", x: "9", y: "7", rx: "2" }], ["path", { d: "M4 22V2" }], ["path", { d: "M20 22V2" }]];
+        export const Ellipsis = [4,12,20].map(cx => ["circle",{cx,cy:12,r:1}]);
+        export const Monitor = [["path",{d:"M2 3h20v14H2zM12 17v4M8 21h8"}]];
+        export const Smartphone = [["path",{d:"M6 2h12v20H6zM11 18h2"}]];
+        export const Tablet = [["path",{d:"M4 2h16v20H4zM11 18h2"}]];
+        export const MonitorSmartphone = [["path",{d:"M11 17H2V3h20v4M14 9h8v12h-8zM6 21h4"}]];
         export const Bell = [["path", { d: "M10.3 21a1.9 1.9 0 0 0 3.4 0" }], ["path", { d: "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" }]];
         export const BellOff = [["path", { d: "M10.268 21a2 2 0 0 0 3.464 0" }], ["path", { d: "M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742" }], ["path", { d: "m2 2 20 20" }], ["path", { d: "M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05" }]];
         export const Bird = [["path", { d: "M3 20l6-10a6 6 0 1 1 11 5c-3 4-7 5-17 5Z" }]];

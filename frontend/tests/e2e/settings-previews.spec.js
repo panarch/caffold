@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { activateActionHint, enterActionHints } from "./support/action-hints.js";
 import { installBrowserDefaults } from "./support/browser-defaults.js";
-import { setPageDisplayLocale } from "./support/display-locale.js";
 import { formDialog, formDialogWindow } from "./support/form-dialog.js";
+import { waitForInitialRoute } from "./support/initial-route.js";
+import { importPageModule } from "./support/page-modules.js";
 import { captureReviewScreenshot } from "./support/task-fixtures.js";
 
 test.beforeEach(async ({ page }) => {
@@ -49,11 +50,11 @@ test("Previews groups entries under their owners, with readable addresses and in
       items: [item(5, long, long), item(6, "More", long)],
     });
     await page.route("**/api/previews", (route) => route.fulfill({ json: data }));
-    await page.goto("/settings/previews");
+    const setLanguage = await openLocalizedPreviews(page);
     const view = page.locator(surface);
     await expect(view.getByText(remoteUrl)).toBeVisible();
     await expect(view.getByText(localUrl)).toBeVisible();
-    await setPageDisplayLocale(page, "ko");
+    await setLanguage("ko");
     await expect(view.getByRole("heading", { level: 2 })).toHaveText("등록된 프리뷰 (6)");
     await expect(view.getByText(/에이전트가 만든 웹 시안을 브라우저에서/)).toBeVisible();
     await expect(view.getByText(/프리뷰를 요청할 수 있습니다|캘린더 로딩/)).toHaveCount(0);
@@ -76,7 +77,7 @@ test("Previews groups entries under their owners, with readable addresses and in
     await page.emulateMedia({ colorScheme: "dark" });
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     for (const locale of ["ko", "ar"]) {
-      await setPageDisplayLocale(page, locale);
+      await setLanguage(locale);
       await expect(groups.first().locator("h3")).toContainText(locale === "ar" ? "روبوت" : "봇");
       await view.getByRole("link", { name: "More" }).scrollIntoViewIfNeeded();
       expect(await port.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
@@ -111,7 +112,7 @@ test("Settings previews share title, copy and delete actions and keep the final 
       removed.push([request.method(), previewId]);
       return route.fulfill({ json: { previewId, filesRemoved: true } });
     });
-    await page.goto("/settings/previews");
+    const setLanguage = await openLocalizedPreviews(page);
     const view = page.locator(surface);
     const link = view.getByRole("link", { name: "Week" });
     await expect(link).toHaveAttribute("href", row.url);
@@ -130,7 +131,7 @@ test("Settings previews share title, copy and delete actions and keep the final 
     await activateActionHint(page, /Delete.*Week/);
     const confirm = formDialog(page, { name: /Week/ });
     await expect(formDialogWindow(confirm)).toBeFocused();
-    await setPageDisplayLocale(page, "ko");
+    await setLanguage("ko");
     await expect(confirm.getByRole("button", { name: "삭제" })).toBeVisible();
     await page.keyboard.press("Escape");
     const translated = view.getByRole("button", { name: /Week.*삭제/ });
@@ -226,3 +227,24 @@ test("Previews keeps registered items when the listener is unavailable",
     await expect(view.locator("a, caffold-copy-value")).toHaveCount(0);
     await expect(view.getByRole("button", { name: /Delete/ })).toHaveCount(4);
   });
+
+async function openLocalizedPreviews(page) {
+  // The live connection can refresh the host language after the dialog opens.
+  // Give every read the selected language, including that late refresh.
+  let displayLocale = "en";
+  await page.route("**/api/server/settings", (route) =>
+    route.fulfill({ json: { name: "Caffold", icon: "default", icons: [], displayLocale } }),
+  );
+
+  await page.goto("/settings/previews");
+  await waitForInitialRoute(page);
+  const host = await importPageModule(page, "/assets/host-locale.js");
+
+  return async (locale) => {
+    displayLocale = locale;
+    await host.evaluate((module) => {
+      void module.refreshHostLocale();
+    });
+    await expect(page.locator("html")).toHaveAttribute("lang", locale);
+  };
+}

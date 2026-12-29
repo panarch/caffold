@@ -30,7 +30,7 @@ test.afterEach(async ({ request, baseURL }, testInfo) => {
     .filter(({ type }) => type === "terminal")
     .map(({ description }) => description)) {
     await request.delete(`/api/terminal?${subject}`, {
-      headers: { origin: baseURL },
+      headers: { origin: baseURL, "x-caffold": "1" },
     });
   }
 });

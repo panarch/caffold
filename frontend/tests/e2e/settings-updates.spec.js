@@ -269,6 +269,7 @@ test("About offers its update action and the Settings list names the entry with 
     ["language-servers", "Open Language Servers settings"],
     ["name-and-icon", "Open Name & Icon settings"],
     ["remote-access", "Open Remote Access settings"],
+    ["devices", "Open Devices settings"],
     ["notifications", "Open Notifications settings"],
     ["decision-model", "Open Approval Model settings"],
     ["browser-use", "Open Browser Use settings"],

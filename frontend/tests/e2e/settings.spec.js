@@ -461,7 +461,7 @@ test("groups Settings sections under names lettered like the Task list's Archive
   expect(groups).toEqual([
     named("Interface", ["appearance", "display-language", "fonts", "keyboard", "voice", "voice-chat"]),
     named("Code", ["files", "language-servers"]),
-    named("Server", ["name-and-icon", "remote-access", "notifications"]),
+    named("Server", ["name-and-icon", "remote-access", "devices", "notifications"]),
     named("Agent Tools", ["decision-model", "browser-use", "previews"]),
     named("Agents", ["codex", "claude", "grok", "antigravity", "copilot", "muse", "goose"]),
     { name: null, sections: ["about"], lettering: null, nameStartsAtMark: null, clipped: null },
@@ -472,6 +472,7 @@ test("draws no Settings page text larger than the page's description", { tag: ["
   page,
 }) => {
   await page.goto("/settings");
+  await expect(page.locator("caffold-settings-navigator-item button").first()).toBeVisible();
   const sections = await page
     .locator("caffold-settings-navigator-item button")
     .evaluateAll((buttons) => buttons.map((button) => button.dataset.settingsSection));
@@ -537,6 +538,7 @@ test("stands every Settings page's first section and each next one 2rem apart", 
     })
   );
   await page.goto("/settings");
+  await expect(page.locator("caffold-settings-navigator-item button").first()).toBeVisible();
   const sections = await page
     .locator("caffold-settings-navigator-item button")
     .evaluateAll((buttons) => buttons.map((button) => button.dataset.settingsSection));

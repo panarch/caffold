@@ -7,6 +7,28 @@ pub(crate) struct StaticAsset {
 
 pub(crate) fn get(path: &str) -> Option<StaticAsset> {
     match path {
+        "pages/(task-workspace)/settings/devices/page.locale.js" => {
+            Some(js(include_str!(concat!(
+                env!("OUT_DIR"),
+                "/frontend/pages/(task-workspace)/settings/devices/page.locale.js"
+            ))))
+        }
+        "pages/(task-workspace)/settings/devices/page.css.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/devices/page.css.js"
+        )))),
+        "pages/(task-workspace)/settings/devices/page.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/pages/(task-workspace)/settings/devices/page.js"
+        )))),
+        "api/devices.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/api/devices.js"
+        )))),
+        "device-session.js" => Some(js(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/frontend/device-session.js"
+        )))),
         "api/browser-use.js" => Some(js(include_str!(concat!(
             env!("OUT_DIR"),
             "/frontend/api/browser-use.js"

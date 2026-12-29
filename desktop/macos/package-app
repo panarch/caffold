@@ -9,6 +9,7 @@ BUNDLE_IDENTIFIER="io.panarch.caffold.server"
 MINIMUM_MACOS_VERSION="14.0"
 SWIFT_SOURCES=(
   "${SCRIPT_DIR}/CaffoldServer.swift"
+  "${SCRIPT_DIR}/CaffoldServer/Devices.swift"
   "${SCRIPT_DIR}/CaffoldServer/Runtime.swift"
   "${SCRIPT_DIR}/CaffoldServer/Runtime/Diagnostics.swift"
   "${SCRIPT_DIR}/CaffoldServer/Runtime/ServerListener.swift"

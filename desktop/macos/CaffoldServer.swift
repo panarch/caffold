@@ -18,6 +18,9 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusMenuItem: NSMenuItem?
     private var openMenuItem: NSMenuItem?
     private var settingsMenuItem: NSMenuItem?
+    private var addDeviceItem: NSMenuItem?
+    private lazy var menuDevice = MenuDevice(dataDirectory: dataDirectory)
+    private var needsRegistration = false
     private var stopMenuItem: NSMenuItem?
     private var restartMenuItem: NSMenuItem?
     private var tailscaleStatusMenuItem: NSMenuItem?
@@ -154,6 +157,8 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusMenuItem = status
 
         menu.addItem(submenuItem("Remote Access", menu: makeRemoteAccessMenu()))
+        menu.addItem(submenuItem("Devices", menu: makeDevicesMenu()))
+
         let settings = actionItem("Server Settings…", action: #selector(showServerSettings), key: ",")
         menu.addItem(settings)
         settingsMenuItem = settings
@@ -226,6 +231,35 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(voiceStatus)
         voiceStatusMenuItem = voiceStatus
         return menu
+    }
+
+    private func makeDevicesMenu() -> NSMenu {
+        let menu = NSMenu()
+
+        let add = actionItem("Add Device…", action: #selector(addDevice))
+        menu.addItem(add)
+        addDeviceItem = add
+
+        return menu
+    }
+
+    @objc private func addDevice() {
+        guard lifecycle.phase.canAccessServer else { return }
+
+        let generation = lifecycle.generation
+
+        Task { @MainActor in
+            do {
+                let key = try await menuDevice.issue(at: localURL)
+                guard generation == lifecycle.generation, lifecycle.phase.canAccessServer else { return }
+
+                showPairingKey(key) { [weak self] in
+                    self?.lifecycle.generation == generation && self?.lifecycle.phase.canAccessServer == true
+                }
+            } catch {
+                presentError("Could not add a device", detail: "Check the local Caffold server and try again.")
+            }
+        }
     }
 
     func menuWillOpen(_ menu: NSMenu) {
@@ -332,6 +366,7 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setStatus(presentation.status)
         openMenuItem?.isEnabled = lifecycle.phase.canAccessServer
         settingsMenuItem?.isEnabled = lifecycle.phase.canAccessServer
+        addDeviceItem?.isEnabled = lifecycle.phase.canAccessServer
         stopMenuItem?.isHidden = !lifecycle.phase.canStop
         restartMenuItem?.title = presentation.control
         restartMenuItem?.isEnabled = presentation.controlEnabled
@@ -375,10 +410,10 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
 
                 guard case .external = self.lifecycle.phase else { return }
-                if checking && self.preferences.autoStartTailscaleServe {
-                    self.configureTailscaleServe()
-                }
-                self.refreshIntegrations()
+                self.connectMenu(
+                    active: !checking,
+                    configure: checking && self.preferences.autoStartTailscaleServe
+                )
             }
         }
     }
@@ -391,7 +426,7 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let generation = lifecycle.generation
             checkHealth { [weak self] answered in
                 guard let self, self.apply(.healthAnswered(answered, generation: generation)) else { return }
-                if answered { self.refreshIntegrations() }
+                if answered { self.connectMenu(active: true) }
             }
         case .checking, .starting, .restarting, .stopping:
             break
@@ -410,22 +445,32 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
         tailscaleToggleMenuItem?.isEnabled = false
         tailnetURLMenuItem?.isEnabled = false
 
-        probeAgentStatus(url: agentStatusURL) { [weak self] answer in
-            guard let self, self.lifecycle.generation == generation, self.lifecycle.phase.canAccessServer else { return }
+        probeAgentStatus(url: agentStatusURL, session: menuDevice.session) { [weak self] answer in
+            guard let self, self.lifecycle.generation == generation,
+                  self.lifecycle.phase.canAccessServer else { return }
+
             self.showAgentSection(agentSection(after: answer, showing: self.shownAgentSection))
         }
+
         probeGitStatus { [weak self] status in
             self?.applyIntegrationStatus(status, to: self?.gitStatusMenuItem)
         }
+
         probeGithubStatus { [weak self] status in
             self?.applyIntegrationStatus(status, to: self?.githubStatusMenuItem)
         }
-        probeVoiceStatus(url: voiceStatusURL) { [weak self] status in
-            guard let self, self.lifecycle.generation == generation, self.lifecycle.phase.canAccessServer else { return }
+
+        probeVoiceStatus(url: voiceStatusURL, session: menuDevice.session) { [weak self] status in
+            guard let self, self.lifecycle.generation == generation,
+                  self.lifecycle.phase.canAccessServer else { return }
+
             self.applyIntegrationStatus(status, to: self.voiceStatusMenuItem)
         }
-        probeTailscaleStatus(url: tailscaleStatusURL) { [weak self] status in
-            guard let self, self.lifecycle.generation == generation, self.lifecycle.phase.canAccessServer else { return }
+
+        probeTailscaleStatus(url: tailscaleStatusURL, session: menuDevice.session) { [weak self] status in
+            guard let self, self.lifecycle.generation == generation,
+                  self.lifecycle.phase.canAccessServer else { return }
+
             self.applyTailscaleStatus(status)
         }
     }
@@ -636,11 +681,42 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func serverDidBecomeReady() {
         updater?.serverDidBecomeReady()
 
-        if preferences.autoStartTailscaleServe || configureTailscaleAfterRestart {
-            configureTailscaleAfterRestart = false
-            configureTailscaleServe()
-        } else {
-            refreshIntegrations()
+        connectMenu(
+            active: false,
+            configure: preferences.autoStartTailscaleServe || configureTailscaleAfterRestart
+        )
+        configureTailscaleAfterRestart = false
+    }
+
+    private func connectMenu(active: Bool, configure: Bool = false, register: Bool = false) {
+        let generation = lifecycle.generation
+
+        Task { @MainActor in
+            do {
+                let connected = try await menuDevice.connect(
+                    at: localURL,
+                    register: register,
+                    active: active
+                )
+                guard lifecycle.generation == generation, lifecycle.phase.canAccessServer else { return }
+
+                needsRegistration = !connected
+                guard connected else {
+                    setStatus("Menu disconnected · Open Server Settings to reconnect")
+                    tailscaleToggleMenuItem?.isEnabled = false
+                    return
+                }
+
+                refreshIntegrations()
+                if configure { configureTailscaleServe() }
+                if register { showServerSettings() }
+            } catch is CancellationError {
+                // A check started by the server becoming ready is already in progress.
+            } catch {
+                if lifecycle.generation == generation {
+                    setStatus("Could not connect to the local server")
+                }
+            }
         }
     }
 
@@ -663,7 +739,7 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
     ) {
         var request = URLRequest(url: settingsURL)
         request.timeoutInterval = 2
-        URLSession.shared.dataTask(with: request) { data, response, error in
+        menuDevice.session.dataTask(with: request) { data, response, error in
             let result = Result {
                 if let error {
                     throw error
@@ -699,7 +775,7 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
 
-        URLSession.shared.dataTask(with: request) { data, response, error in
+        menuDevice.session.dataTask(with: request) { data, response, error in
             let result = Result {
                 if let error {
                     throw error
@@ -866,9 +942,16 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func configureTailscaleServe() {
         tailscaleStatusMenuItem?.title = "Tailscale · Configuring Serve..."
         tailscaleToggleMenuItem?.isEnabled = false
+
         let generation = lifecycle.generation
-        updateTailscaleServe(url: tailscaleServeURL, enabled: true) { [weak self] result in
-            guard let self, self.lifecycle.generation == generation, self.lifecycle.phase.canAccessServer else { return }
+        updateTailscaleServe(
+            url: tailscaleServeURL,
+            enabled: true,
+            session: menuDevice.session
+        ) { [weak self] result in
+            guard let self, self.lifecycle.generation == generation,
+                  self.lifecycle.phase.canAccessServer else { return }
+
             switch result {
             case let .success(status):
                 self.applyTailscaleStatus(status)
@@ -882,9 +965,16 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func disableTailscaleServe(completion: ((Bool) -> Void)? = nil) {
         tailscaleStatusMenuItem?.title = "Tailscale · Turning Serve off..."
         tailscaleToggleMenuItem?.isEnabled = false
+
         let generation = lifecycle.generation
-        updateTailscaleServe(url: tailscaleServeURL, enabled: false) { [weak self] result in
-            guard let self, self.lifecycle.generation == generation, self.lifecycle.phase.canAccessServer else { return }
+        updateTailscaleServe(
+            url: tailscaleServeURL,
+            enabled: false,
+            session: menuDevice.session
+        ) { [weak self] result in
+            guard let self, self.lifecycle.generation == generation,
+                  self.lifecycle.phase.canAccessServer else { return }
+
             switch result {
             case let .success(status):
                 self.applyTailscaleStatus(status)
@@ -938,6 +1028,20 @@ final class CaffoldServer: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func showServerSettings() {
         guard lifecycle.phase.canAccessServer else { return }
+
+        if needsRegistration {
+            let alert = NSAlert()
+            alert.messageText = "Reconnect Caffold Server?"
+            alert.informativeText = "Register this menu bar app as a device to manage the server again."
+            alert.addButton(withTitle: "Reconnect")
+            alert.addButton(withTitle: "Cancel")
+
+            if alert.runModal() == .alertFirstButtonReturn {
+                connectMenu(active: true, register: true)
+            }
+            return
+        }
+
         let generation = lifecycle.generation
         setStatus("Loading server settings...")
         loadServerSettings { [weak self] result in
@@ -1129,7 +1233,7 @@ private final class ServerSettingsView: NSView {
     }
 }
 
-private enum ServerAPIError: LocalizedError {
+enum ServerAPIError: LocalizedError {
     case invalidResponse
     case requestFailed(String)
 

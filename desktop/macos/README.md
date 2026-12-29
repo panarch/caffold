@@ -95,6 +95,10 @@ setup fails.
   and the server controls at the top level.
 - `Remote Access` shows Tailscale status and lets you open the Tailnet URL and
   turn Serve on or off.
+- **Devices → Add Device…** shows a single-use key to connect a browser.
+  The menu bar app registers itself as a device to read status and settings.
+  If you revoke it in the browser, choose **Server Settings…** and confirm
+  **Reconnect** to register the app again. You can still issue a browser key.
 - `System Status` lists **Agents** and **Integrations** in one submenu. Each
   agent has a status icon and a submenu with installation details, a version
   when available, and a link to its settings. Integrations show details for
@@ -133,6 +137,7 @@ automatic Tailscale Serve startup. Use a distinct name before installing the
 PWA to distinguish multiple Caffold servers. Existing installations may need
 to be reinstalled after a name change. Local-only binding is the default.
 LAN binding is an explicit opt-in and is not required for Tailscale Serve.
+Use HTTPS for registration from another machine.
 
 The server supplies the agent list and installation states through
 `GET /api/agent/installations`. Swift refreshes the rows in place while the

@@ -2471,13 +2471,15 @@ async fn the_command_dialog_reads_only_its_tasks_full_output_in_short_byte_range
 
     let other = peer.create().await;
     let other_id = other["detail"]["taskId"].as_str().unwrap();
-    let absent = reqwest::get(
-        peer.app
-            .url(&format!("/api/tasks/{other_id}/commands/command/output")),
-    )
-    .await
-    .unwrap();
 
+    let command_output = |task: &str| {
+        peer.app.request(
+            reqwest::Method::GET,
+            &format!("/api/tasks/{task}/commands/command/output"),
+        )
+    };
+
+    let absent = command_output(other_id).send().await.unwrap();
     assert_eq!(absent.status(), 404);
     assert!(
         !peer
@@ -2486,13 +2488,7 @@ async fn the_command_dialog_reads_only_its_tasks_full_output_in_short_byte_range
             .any(|r| r["method"] == "item/readOutput")
     );
 
-    let response = reqwest::get(
-        peer.app
-            .url(&format!("/api/tasks/{id}/commands/command/output")),
-    )
-    .await
-    .unwrap();
-
+    let response = command_output(id).send().await.unwrap();
     assert_eq!(response.status(), 200);
     assert_eq!(response.headers()["cache-control"], "no-store");
     let expected = "1234한글 middle 🙂 tail";

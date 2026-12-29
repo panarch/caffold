@@ -50,7 +50,7 @@ async function installServerSettings(page, { refuse = null, hold = null, display
     Object.assign(state, changes);
     return route.fulfill({ json: settings() });
   });
-  await page.route(/\/api\/health(?:\?|$)/, async (route) => {
+  await page.route(/\/api\/server\/bootstrap(?:\?|$)/, async (route) => {
     const response = await route.fetch();
     const health = await response.json();
     return route.fulfill({

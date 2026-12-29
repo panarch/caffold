@@ -4,6 +4,7 @@ mod files;
 use crate::{
     agent::preview_tools::PreviewCall,
     app::{
+        auth::BrowserAuth,
         error::ApiError,
         tailscale::{PreviewLinks, PreviewServer},
     },
@@ -91,12 +92,19 @@ impl Previews {
 
     pub(super) fn start(
         &self,
+        auth: BrowserAuth,
         listener: Option<TcpListener>,
         links: PreviewLinks,
         shutdown: broadcast::Receiver<()>,
     ) {
         if let Some(listener) = listener {
-            files::serve(listener, self.root.clone(), self.store.clone(), shutdown);
+            files::serve(
+                auth,
+                listener,
+                self.root.clone(),
+                self.store.clone(),
+                shutdown,
+            );
             let _ = self.links.set(links);
         }
     }
@@ -104,7 +112,7 @@ impl Previews {
     pub(super) async fn execute(&self, task: &str, call: PreviewCall) -> Result<Value, ApiError> {
         let row = match call {
             PreviewCall::ListPreviews {} => {
-                let items = self.list(task).await?;
+                let items = self.list(task, None).await?;
                 let entries: Vec<_> = items.into_iter().map(|item| self.for_agent(item)).collect();
                 return Ok(json!(entries));
             }
@@ -184,7 +192,7 @@ impl Previews {
         .await
     }
 
-    pub(super) async fn list(&self, task: &str) -> Result<Vec<Item>, ApiError> {
+    pub(super) async fn list(&self, task: &str, host: Option<&str>) -> Result<Vec<Item>, ApiError> {
         let store = self.store.clone();
         let task = task.to_owned();
         let rows =
@@ -192,22 +200,35 @@ impl Previews {
         if rows.is_empty() {
             return Ok(vec![]);
         }
-        let origin = self.origin().await;
+
+        let origin = match (self.links.get(), host) {
+            (Some(links), Some(host)) => links
+                .server()
+                .await
+                .and_then(|server| server.for_browser(host)),
+            (_, None) => self.origin().await,
+            (None, _) => None,
+        };
+
         Ok(rows
             .into_iter()
             .map(|row| Item::new(row, origin.as_deref()))
             .collect())
     }
 
-    pub(super) async fn catalog(&self) -> Result<Catalog, ApiError> {
+    pub(super) async fn catalog(&self, host: &str) -> Result<Catalog, ApiError> {
         let server = match self.links.get() {
             Some(links) => links.server().await,
             None => None,
         };
+
         let store = self.store.clone();
+        let origin = server.as_ref().and_then(|server| server.for_browser(host));
+
         blocking(move || {
-            let origin = server.as_ref().and_then(PreviewServer::origin);
-            let groups = store.read(|t| groups(t, origin)).map_err(preview_error)?;
+            let groups = store
+                .read(|t| groups(t, origin.as_deref()))
+                .map_err(preview_error)?;
             Ok(Catalog { server, groups })
         })
         .await
@@ -528,7 +549,13 @@ mod tests {
             let items: Value = serde_json::from_str(&listing).unwrap();
             assert_eq!(items[0], updated);
 
-            let web = json!(runtime.previews.list(owner).await.unwrap());
+            let web = json!(
+                runtime
+                    .previews
+                    .list(owner, Some("localhost"))
+                    .await
+                    .unwrap()
+            );
             assert!(web[0].get("directoryPath").is_none());
 
             let unrelated = root.path().join("keep");
@@ -581,12 +608,12 @@ mod tests {
 
         let store = TaskStore::redb(&db).unwrap();
         let service = Previews::new(root.clone(), store.clone());
-        let catalog = service.catalog().await.unwrap();
+        let catalog = service.catalog("localhost").await.unwrap();
         assert_eq!(catalog.groups.len(), 1);
         assert_eq!(catalog.groups[0].id, task);
         assert_eq!(catalog.groups[0].items.len(), 2);
         assert_eq!(service.count(task).await.unwrap(), 2);
-        let rows = service.list(task).await.unwrap();
+        let rows = service.list(task, None).await.unwrap();
         assert_eq!(rows.len(), 2);
         assert!(rows.iter().any(|item| item.preview_id == first.preview_id));
 

@@ -45,6 +45,7 @@ import "./browser-use/page.js";
 import "./keyboard/page.js";
 import "./language-servers/page.js";
 import "./name-and-icon/page.js";
+import "./devices/page.js";
 import "./notifications/page.js";
 import "./remote-access/page.js";
 import "./previews/page.js";
@@ -74,6 +75,7 @@ const ACTIVE_PAGES = [
   "copilot",
   "muse",
   "goose",
+  "devices",
   "notifications",
   "name-and-icon",
   "remote-access",
@@ -228,6 +230,10 @@ export class CaffoldSettingsWorkspace extends CaffoldElement {
             ${drawn(this.pages.of("language-servers"))}
             ?hidden=${presented !== "language-servers"}
           ></caffold-settings-language-servers-page>
+          <caffold-settings-devices-page
+            ${drawn(this.pages.of("devices"))}
+            ?hidden=${presented !== "devices"}
+          ></caffold-settings-devices-page>
           <caffold-settings-notifications-page
             ${drawn(this.pages.of("notifications"))}
             ?hidden=${presented !== "notifications"}

@@ -1,0 +1,294 @@
+:host {
+  container: settings-devices / inline-size;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  font-size: var(--settings-text-size);
+  line-height: var(--interface-line-height);
+}
+
+.scroll {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  padding-block: var(--settings-content-padding-block);
+  scroll-padding-bottom: var(--settings-content-scroll-clearance);
+  padding-inline: var(--settings-content-padding-inline);
+}
+
+.content {
+  display: grid;
+  width: min(100%, var(--settings-content-max-width));
+  min-width: 0;
+  margin: 0 auto;
+}
+
+header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--interface-space-7);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: var(--interface-space-6);
+}
+
+.actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: var(--interface-space-4);
+}
+
+article {
+  display: grid;
+  grid-template-columns:
+    var(--interface-icon-size) minmax(0, 1fr)
+    var(--settings-context-action-size);
+  align-items: start;
+  gap: var(--interface-space-2) var(--interface-control-gap);
+  min-width: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: var(--interface-space-6) 0;
+}
+
+/* Keep the icon and the menu on the first line even when a name wraps. */
+article > .icon {
+  margin-block: calc(
+    (var(--interface-compact-visual-size) - var(--interface-icon-size)) /
+    2
+  );
+}
+
+.more {
+  grid-area: 1 / 3;
+  color: var(--control-fg);
+}
+
+/* Details below the title can use the space below the menu, too. */
+article p,
+dl {
+  grid-column: 2 / -1;
+}
+
+/* A long translated label wraps before it crowds out the device ID. */
+dl {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  gap: var(--interface-space-2) var(--interface-space-4);
+  min-width: 0;
+  margin: 0;
+}
+
+dt {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+article h4 {
+  grid-column: 2;
+  min-width: 0;
+  padding-block-start: calc((var(--interface-compact-visual-size) - 1lh) / 2);
+  font-size: var(--settings-detail-value-size);
+  font-weight: 600;
+}
+
+p,
+h4 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+p {
+  color: var(--muted);
+  font-size: var(--settings-text-size);
+}
+
+strong {
+  color: var(--success);
+}
+
+[role="alert"] {
+  color: var(--danger);
+}
+
+.devices {
+  margin-top: var(--settings-section-gap);
+  min-width: 0;
+}
+
+article code {
+  color: var(--text);
+  font-size: var(--settings-text-size);
+  direction: ltr;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+}
+
+/* The content dialog keeps its heading and close action above this body. */
+.history {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--interface-space-10);
+  background: var(--code-bg);
+}
+
+@media (max-width: 620px) {
+  .history {
+    padding: var(--interface-space-8);
+    padding-bottom: calc(
+      var(--interface-space-8) +
+      max(var(--interface-space-8), env(safe-area-inset-bottom))
+    );
+  }
+}
+
+.history:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+
+.history code {
+  display: block;
+  color: var(--code-text);
+  font-size: var(--code-font-size);
+  line-height: var(--code-line-height);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.history code + code {
+  margin-block-start: var(--interface-space-2);
+}
+
+.history .button {
+  max-width: 100%;
+  margin-block-start: var(--interface-space-6);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.key {
+  display: flex;
+  align-items: center;
+  gap: var(--interface-control-gap);
+  flex-wrap: wrap;
+}
+
+.key code {
+  user-select: all;
+  font-size: var(--interface-heading-font-size);
+}
+
+.field {
+  display: grid;
+  gap: var(--interface-space-3);
+}
+
+@container settings-devices (max-width: 34rem) {
+  header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .actions {
+    align-self: start;
+  }
+}
+
+:host([hidden]) {
+  display: none;
+}
+
+[popover] {
+  position: fixed;
+  z-index: 8;
+  inset: auto;
+  position-area: block-end span-inline-start;
+  justify-self: end;
+  position-try-fallbacks: flip-block;
+  width: max-content;
+  margin: var(--interface-space-3) var(--interface-space-5);
+  padding: 0.25rem;
+  border: 1px solid var(--raised-border);
+  border-radius: 10px;
+  --surface: var(--menu-surface);
+  background: var(--surface);
+  box-shadow: 0 12px 30px rgb(var(--shadow-rgb) / 16%);
+}
+
+[popover]:popover-open {
+  display: grid;
+  align-content: start;
+}
+
+/* As in the Tasks, Bots and Git menus, the badge sits after the label. */
+[popover] > button {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: var(--interface-icon-small-size) max-content;
+  align-items: center;
+  justify-content: start;
+  gap: var(--interface-control-gap);
+  height: var(--interface-compact-control-size);
+  min-height: var(--interface-compact-control-size);
+  padding-block: 0;
+  padding-inline: var(--interface-space-5)
+    calc(var(--interface-space-5) + var(--keyboard-choice-slot-size));
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--interface-meta-font-size);
+  line-height: var(--interface-line-height);
+  text-align: start;
+  cursor: pointer;
+}
+
+[popover] > button:focus-visible {
+  background: var(--control-hover-bg);
+  outline: none;
+}
+
+@media (hover: hover) {
+  [popover] > button:hover {
+    background: var(--control-hover-bg);
+    outline: none;
+  }
+}
+
+.menu-icon {
+  grid-area: 1 / 1;
+  width: var(--interface-icon-small-size);
+  height: var(--interface-icon-small-size);
+}
+
+.field input {
+  min-width: 0;
+  min-height: var(--interface-control-hit-size);
+  padding: var(--interface-space-2) var(--interface-space-5);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--interface-meta-font-size);
+}
+
+.field input:focus-visible {
+  border-color: var(--border-strong);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}

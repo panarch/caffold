@@ -1,6 +1,7 @@
 import { html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
+import { deviceFetch } from "#app/device-session.js";
 import { ScrollSurfaces } from "#app/scroll-scope.js";
 import "#components/loading-text.js";
 import { ACTION_HINT_ACTION, ActionHints } from "#app/action-hints.js";
@@ -177,9 +178,9 @@ export class CallDial extends CaffoldElement {
       }
 
       this.samples.set(key, sample);
-      const response = await fetch("/api/voice-chat/preview", {
+      const response = await deviceFetch("/api/voice-chat/preview", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "x-caffold": "1", "content-type": "application/json" },
         body: payload,
       });
       if (!response.ok) {

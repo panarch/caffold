@@ -293,6 +293,17 @@ const ROUTE_DEFINITIONS = [
     parent: () => settingsRoute(),
   }),
   routeDefinition({
+    id: "settings-devices",
+    kind: "settings",
+    pattern: "/settings/devices",
+    surface: "task-workspace",
+    target: "devices",
+    toRoute: () => settingsRoute("devices"),
+    matchesRoute: (route) =>
+      route?.kind === "settings" && route.section === "devices",
+    parent: () => settingsRoute(),
+  }),
+  routeDefinition({
     id: "settings-notifications",
     kind: "settings",
     pattern: "/settings/notifications",
@@ -1450,6 +1461,7 @@ function settingsRoute(section = ""): ParsedRoute {
       "keyboard",
       "files",
       "language-servers",
+      "devices",
       "notifications",
       "name-and-icon",
       "remote-access",

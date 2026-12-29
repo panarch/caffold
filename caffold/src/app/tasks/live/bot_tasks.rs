@@ -250,9 +250,10 @@ mod tests {
 
     #[tokio::test]
     async fn the_gateway_sends_a_full_snapshot_on_reconnect_without_the_task_list() {
-        use crate::app::live_updates;
+        use crate::app::{auth::VerifiedDevice, live_updates};
         use crate::watch::WatchHub;
         use axum::{
+            Extension,
             body::Body,
             http::{Request, StatusCode},
         };
@@ -281,7 +282,8 @@ mod tests {
             WatchHub::new(state.fs.clone(), state.shutdown.clone()),
             watch::channel(None).1,
             state.shutdown.clone(),
-        );
+        )
+        .layer(Extension(VerifiedDevice::fixture()));
 
         for generation in [1, 2] {
             let response = app

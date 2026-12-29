@@ -372,7 +372,7 @@ test("opens another tab's page from a request as one move", { tag: "@server-chan
 }) => {
   const healthRequested = Promise.withResolvers();
   const releaseHealth = Promise.withResolvers();
-  await page.route(/\/api\/health(?:\?|$)/, async (route) => {
+  await page.route(/\/api\/server\/bootstrap(?:\?|$)/, async (route) => {
     healthRequested.resolve();
     await releaseHealth.promise;
     await route.continue();
@@ -783,7 +783,7 @@ test("a page the service worker kept shows the name and icon the server gives no
     .toBe("activated");
 
   // Health answers as a server renamed after this build's page was kept.
-  await page.route(/\/api\/health(?:\?|$)/, async (route) => {
+  await page.route(/\/api\/server\/bootstrap(?:\?|$)/, async (route) => {
     const response = await route.fetch();
     return route.fulfill({
       response,

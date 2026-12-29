@@ -2,7 +2,7 @@ import type { DisplayLocale } from "../localization.js";
 import { requestJson, SLOW_LINK_TIMEOUT_MS } from "./request.js";
 
 export async function getHealth() {
-  return requestJson<Health>("/api/health");
+  return requestJson<Health>("/api/server/bootstrap");
 }
 
 // What the server says about itself: its name and icon, the directories it

@@ -41,7 +41,7 @@ test.beforeEach(async ({ page }) => {
 // A path in `hold` answers only once its promise settles.
 async function installDirectories(page, { hold = new Map() } = {}) {
   const requests = [];
-  await page.route(/\/api\/health(?:\?|$)/, async (route) => {
+  await page.route(/\/api\/server\/bootstrap(?:\?|$)/, async (route) => {
     const response = await route.fetch();
     const health = await response.json();
     await route.fulfill({
