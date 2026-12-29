@@ -91,7 +91,14 @@ setup fails.
 - When requested, the Rust server capability configures tailnet-only Tailscale Serve on HTTPS port 443 for its own localhost target.
 - Startup keeps the server in the menu bar without opening the default browser.
 - `Open Caffold` in the menu opens the browser; reopening the running app does the same.
-- The menu bar icon also configures the server, exposes logs, retries Tailscale Serve, and quits the server.
+- The main menu shows the server status and keeps `Server Settings…`, `Show Logs`,
+  and the server controls at the top level.
+- `Remote Access` shows Tailscale status and lets you open the Tailnet URL and
+  turn Serve on or off.
+- `System Status` lists **Agents** and **Integrations** in one submenu. Each
+  agent has a status icon and a submenu with installation details, a version
+  when available, and a link to its settings. Integrations show details for
+  Git, GitHub CLI, and Voice.
 - The About panel shows the version, source commit, and local package date and time.
 - The app checks the latest stable GitHub Release at launch and when its menu is reopened after six hours.
 - `Check for Updates…` runs an approved `caffold update`, which installs the release through Homebrew, restarts Caffold, and puts the previous app back if the new one does not start. The app that is running when the update ends shows its result.
@@ -121,16 +128,19 @@ setup fails.
   one. The leader holds Grok sessions and running turns across a backend
   replacement and stays running after Caffold stops.
 
-`Server Settings...` controls the installed PWA name, bind mode, port, and automatic Tailscale Serve startup. Use a distinct name before installing the PWA to distinguish multiple Caffold servers; existing installations may need to be reinstalled after a name change. Local-only binding is the default. LAN binding is an explicit opt-in and is not required for Tailscale Serve.
+`Server Settings…` controls the installed PWA name, bind mode, port, and
+automatic Tailscale Serve startup. Use a distinct name before installing the
+PWA to distinguish multiple Caffold servers. Existing installations may need
+to be reinstalled after a name change. Local-only binding is the default.
+LAN binding is an explicit opt-in and is not required for Tailscale Serve.
 
-The menu reports a row for each agent Caffold drives, saying only whether it
-is installed, and stable status rows for Git, GitHub CLI, voice readiness,
-Tailscale connectivity, and the Caffold Serve URL. The agent rows and Tailscale
-both use backend-owned status. The server lists the agents and checks each
-one's executable through `GET /api/agent/installations`; Swift keeps no list of
-agents and classifies no installation. Swift does not locate the Tailscale
-CLI, classify its output, derive the Tailnet URL, or issue Serve commands; it
-calls the same fixed server capability used by **Settings → Remote Access**.
+The server supplies the agent list and installation states through
+`GET /api/agent/installations`. Swift refreshes the rows in place while the
+provider IDs and their order stay the same.
+
+Swift does not locate the Tailscale CLI, classify its output, derive the
+Tailnet URL, or issue Serve commands. It calls the same server capability
+used by **Settings → Remote Access**.
 The native automatic-start preference and compact on/off and open actions
 remain wrapper presentation. Tailnet-origin browser controls are read-only,
 while the native client calls the local API. Missing integrations disable only
