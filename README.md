@@ -45,6 +45,15 @@ curl -fsSL https://caffold.dev/install.sh | sh
 The installer starts Caffold as a systemd user service at
 [http://127.0.0.1:5178](http://127.0.0.1:5178).
 
+### Connect a browser
+
+Run `caffold auth pair` on the host or choose **Devices → Add Device…** from
+the Caffold menu bar on macOS. Enter the pairing key in your browser within
+five minutes.
+
+To connect another browser, choose **Settings → Devices → Add device** in a
+registered browser.
+
 [Installation guide](https://caffold.dev/en/get-started/#install) · [Agent setup and sign-in](https://caffold.dev/en/docs/agents/)
 
 ## How it works
@@ -65,9 +74,6 @@ Caffold server on Mac or Linux
 The host must stay awake and reachable. Tailscale Serve can be configured
 on the host under **Settings → Remote Access**. Other devices on your
 tailnet can connect using the private HTTPS URL or QR code shown there.
-
-Caffold assumes one trusted user on a private network. It has no built-in
-authentication for public access or authorization between users.
 
 ## Working with Caffold
 

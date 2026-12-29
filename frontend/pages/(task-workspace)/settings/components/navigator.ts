@@ -66,6 +66,7 @@ const GROUPS: readonly SettingsNavigatorGroup[] = [
     entries: [
       { section: "name-and-icon", icon: "IdCard" },
       { section: "remote-access", icon: "Link" },
+      { section: "devices", icon: "MonitorSmartphone" },
       { section: "notifications", icon: "Bell" },
     ],
   },

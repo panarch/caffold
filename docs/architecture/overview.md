@@ -84,9 +84,10 @@ writes, starts the backend with `--install-root`, and restarts it after a
 failure. Its `KillMode=process` stops only the backend when the service stops
 or restarts, so the Codex app-server daemon, the Claude, Antigravity and Goose
 runners, the Grok leader, and an update worker outlive a backend replacement
-there as they do under the macOS wrapper. Linux has no host-side status surface
-or settings dialog: the browser is the only control surface, and the install
-script turns on Tailscale Serve through the backend's local API.
+there as they do under the macOS wrapper. The owner issues a browser key
+with `caffold auth pair`. The Linux installer invokes the installed binary's
+Serve setup under the service user's account. It shares the server's
+Tailscale CLI logic and needs no browser credentials.
 
 ### Rust backend
 

@@ -1,3 +1,17 @@
 #!/bin/sh
 # Stands in for a caffold binary that starts on this system.
+if [ -n "${FAKE_LEGACY_CAFFOLD:-}" ]; then
+  case "$1" in
+    auth | configure-serve) exit 2 ;;
+  esac
+fi
+
+if [ "$1" = configure-serve ] && [ "$2" != --help ]; then
+  echo "$*" >>"${FAKE_STATE}/tailscale.log"
+  if [ -n "${FAKE_TAILSCALE_REQUEST_ERROR:-}" ]; then
+    echo "${FAKE_TAILSCALE_REQUEST_ERROR}" >&2
+    exit 1
+  fi
+  printf '%s' "${FAKE_TAILSCALE_ANSWER:-}"
+fi
 exit 0

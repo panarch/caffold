@@ -401,12 +401,15 @@ other Codex activity on the same subscription during the run; use the thread
 token totals when the live suite itself must be isolated precisely.
 
 By default each invocation selects an available loopback port and starts an
-isolated server with runtime files below `target/`. It creates real Codex
-threads and archives the threads it records during teardown. It is serialized
+isolated server with runtime files below `target/`. The fixture registers a
+browser on that server through its host key and keeps the session in the
+temporary data directory. The test creates real Codex threads and archives the threads it records during teardown. It is serialized
 and separate from the deterministic browser suite. `CAFFOLD_LIVE_PORT` pins an
 available local port for diagnostics. `CAFFOLD_LIVE_URL` and `CAFFOLD_LIVE_CWD`
-are advanced overrides; do not point them at the installed application's data
-directory.
+are advanced overrides. When supplying a URL, set `CAFFOLD_LIVE_STORAGE_STATE`
+to a private Playwright storage state file for a device registered on that
+test server. Keep session files and traces private. Use a dedicated test
+installation and keep the installed application's data directory separate.
 
 Use `node scripts/dev/probe-codex-app-server.mjs THREAD_ID` for an explicit
 maintainer probe of resume/read/page latency and payload size. The probe does

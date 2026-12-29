@@ -12,7 +12,9 @@ boundaries.
   **Settings → About Caffold**, and the install script's Linux installation
   from **Settings → About Caffold**, through an agent Task, with the previous
   version restored when the new one does not start;
-- browser/PWA access on the trusted host and tailnet-only Tailscale Serve;
+- device registration for browser and PWA access on the trusted host and
+  over tailnet-only Tailscale Serve, with pairing from an existing browser,
+  the macOS menu bar, or `caffold auth pair`;
 - responsive **Settings → Remote Access** status, private URL/QR handoff, and
   localhost-only control of Caffold's Tailscale Serve mappings;
 - [web previews](workflows.md#review-a-web-preview) created by Bots and Tasks,

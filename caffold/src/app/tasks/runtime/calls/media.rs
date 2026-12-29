@@ -3,7 +3,7 @@ use super::{
     driver::{self, Event, Session},
     ended, internal, json, mpsc, now_ms, transcript, watch,
 };
-use crate::agent::Driver;
+use crate::{agent::Driver, app::auth::VerifiedDevice};
 use axum::extract::ws::{Message, WebSocket};
 use serde::Deserialize;
 use tokio::{
@@ -240,10 +240,20 @@ impl TaskRuntime {
         });
     }
 
-    pub(in crate::app::tasks) async fn call_socket(&self, id: String, mut socket: WebSocket) {
-        let Ok(Some(Ok(Message::Text(token)))) =
-            timeout(Duration::from_secs(5), socket.recv()).await
-        else {
+    pub(in crate::app::tasks) async fn call_socket(
+        &self,
+        id: String,
+        mut socket: WebSocket,
+        device: VerifiedDevice,
+    ) {
+        let closed = device.closed();
+        tokio::pin!(closed);
+
+        let Ok(Some(Ok(Message::Text(token)))) = (tokio::select! {
+            biased;
+            () = &mut closed => return,
+            token = timeout(Duration::from_secs(5), socket.recv()) => token,
+        }) else {
             return;
         };
         let Ok(owner) = Uuid::parse_str(&token) else {
@@ -261,6 +271,7 @@ impl TaskRuntime {
                 let _ = socket.send(Message::Close(None)).await;
                 return;
             };
+
             let resumed = call.reconnecting;
             call.browser = Some(browser);
             call.reconnecting = false;
@@ -268,53 +279,67 @@ impl TaskRuntime {
             (call.audio.subscribe(), call.stop.subscribe(), resumed)
         };
 
-        if resumed {
-            self.check_call_approvals().await
-        }
+        let relay = async {
+            if resumed {
+                self.check_call_approvals().await
+            }
 
-        loop {
-            tokio::select! {
-                _ = stop.changed() => break,
-                frame = audio.recv() => match frame {
-                    Ok(bytes) => {
-                        if socket.send(Message::Binary(bytes.into())).await.is_err() {
+            loop {
+                tokio::select! {
+                    _ = stop.changed() => break,
+
+                    frame = audio.recv() => match frame {
+                        Ok(bytes) => {
+                            if socket.send(Message::Binary(bytes.into())).await.is_err() {
+                                break;
+                            }
+                        }
+                        Err(RecvError::Closed) => break,
+                        Err(RecvError::Lagged(_)) => continue,
+                    },
+
+                    message = socket.recv() => {
+                        let mut slot = self.calls.active.lock().await;
+                        let Some(c) = slot.as_mut().filter(|c| c.browser == Some(browser)) else {
                             break;
-                        }
-                    }
-                    Err(RecvError::Closed) => break,
-                    Err(RecvError::Lagged(_)) => continue,
-                },
-                message = socket.recv() => {
-                    let mut slot = self.calls.active.lock().await;
-                    let Some(c) = slot.as_mut().filter(|c| c.browser == Some(browser)) else {
-                        break;
-                    };
-                    match message {
-                        Some(Ok(Message::Binary(data))) if c.status() == "live" && !c.muted => {
-                            let _ = c.tx.try_send(Input::Audio(data.to_vec()));
-                        }
+                        };
 
-                        Some(Ok(Message::Text(data))) if matches!(c.status(), "live" | "paused") => {
-                            let Ok(control) = serde_json::from_str::<Control>(&data) else {
-                                continue;
-                            };
-                            let paused = c.paused;
-                            match control {
-                                Control::Mute(mute) => c.muted = mute,
-                                Control::Pause(pause) => c.paused = pause,
+                        match message {
+                            Some(Ok(Message::Binary(data))) if c.status() == "live" && !c.muted => {
+                                let _ = c.tx.try_send(Input::Audio(data.to_vec()));
                             }
-                            let resumed = paused && !c.paused;
-                            self.calls.publish(Some(c));
-                            drop(slot);
-                            if resumed {
-                                self.check_call_approvals().await;
+
+                            Some(Ok(Message::Text(data))) if matches!(c.status(), "live" | "paused") => {
+                                let Ok(control) = serde_json::from_str::<Control>(&data) else {
+                                    continue;
+                                };
+
+                                let paused = c.paused;
+                                match control {
+                                    Control::Mute(mute) => c.muted = mute,
+                                    Control::Pause(pause) => c.paused = pause,
+                                }
+
+                                let resumed = paused && !c.paused;
+                                self.calls.publish(Some(c));
+                                drop(slot);
+
+                                if resumed {
+                                    self.check_call_approvals().await;
+                                }
                             }
+                            None | Some(Err(_) | Ok(Message::Close(_))) => break,
+                            _ => {}
                         }
-                        None | Some(Err(_) | Ok(Message::Close(_))) => break,
-                        _ => {}
                     }
                 }
             }
+        };
+
+        tokio::select! {
+            biased;
+            () = closed => {},
+            () = relay => {},
         }
 
         let mut slot = self.calls.active.lock().await;

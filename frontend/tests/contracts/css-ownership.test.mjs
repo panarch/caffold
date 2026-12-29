@@ -124,6 +124,7 @@ const shadowRootStyles = new Map([
   ["pages/(task-workspace)/settings/language-servers/page.css", "caffold-settings-language-servers-page"],
   ["pages/(task-workspace)/settings/layout.css", "caffold-settings-workspace"],
   ["pages/(task-workspace)/settings/name-and-icon/page.css", "caffold-settings-name-and-icon-page"],
+  ["pages/(task-workspace)/settings/devices/page.css", "caffold-settings-devices-page"],
   ["pages/(task-workspace)/settings/notifications/page.css", "caffold-settings-notifications-page"],
   ["pages/(task-workspace)/settings/remote-access/page.css", "caffold-settings-remote-access-page"],
   ["pages/(task-workspace)/settings/previews/page.css", "caffold-settings-previews-page"],

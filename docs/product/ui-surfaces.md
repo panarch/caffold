@@ -241,9 +241,9 @@ open a tab instead. You can also drag the link or copy its address with the
 icon beside the title.
 
 **Delete** stays level with the title even when the description wraps. Deletion requires
-confirmation and includes the entry's files. The list uses the current address
-when opened. A localhost link works on the host. A confirmed remote connection
-provides a private Tailnet link. Unavailable links cannot be opened or copied.
+confirmation and includes the entry's files. The list opens previews on the
+hostname where this browser registered, using the local preview port or the
+confirmed private Tailnet port. Unavailable links cannot be opened or copied.
 Changing Remote Access leaves links already sent or copied untouched.
 
 ## Task Navigator
@@ -1225,7 +1225,7 @@ The messages in chat remain.
 
 The Settings list groups its pages under Interface (Appearance, Display Language, Fonts,
 Keyboard, Voice Input, Voice Chat), Code (Files, Language Servers), Server (Name & Icon,
-Remote Access, Notifications), Agent Tools (Approval Model, Browser Use, Previews), and
+Remote Access, Devices, Notifications), Agent Tools (Approval Model, Browser Use, Previews), and
 Agents (Codex, Claude, Grok, Antigravity, GitHub Copilot, Muse Code, Goose).
 About Caffold comes last, outside them.
 While an update waits, an update entry with the green dot comes first, above
@@ -1265,12 +1265,20 @@ Settings includes:
   (**Default**) or that meerkat in one of eleven colors of the same lightness,
   shown as a grid of twelve. Browser tabs, the name and icon a browser installs
   Caffold with, notifications, and About show them, and a phone shows the icon
-  at the start of the Tasks, Bots, Notes, and Settings headers. Any browser that
-  reaches the host can change them: an icon is saved when it is picked and a
+  at the start of the Tasks, Bots, Notes, and Settings headers. A registered browser
+  can change them: an icon is saved when it is picked and a
   name with **Save**. An app installed earlier keeps the name and icon it was
   installed with;
 - Remote Access status and constrained Tailscale Serve controls, with the ready
   private Tailnet URL, copy/open actions, QR handoff, and same-tailnet guidance;
+- Devices, where a registered browser can issue a one-use key, edit a device
+  name, or revoke an individual registration. Each entry shows when the device
+  registered, its approximate last use, and who issued its key. The issuer is
+  **Host** or the issuing device's current name and ID. If that device is
+  no longer registered, only its ID appears.
+  **Auth log** opens a dialog with the latest 50 authentication events and a
+  button to read older events when available. Clearing a name restores the browser
+  and OS label. Revoking the current device returns it to registration.
 - [Previews](#previews) for inspecting the server and managing its web previews;
 - Voice provider choice among host-local Whisper, OpenAI, Gemini, and Grok, with
   the model each provider uses, Whisper's pinned revision, model download,

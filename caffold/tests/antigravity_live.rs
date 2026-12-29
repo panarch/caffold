@@ -2,6 +2,9 @@
 //! Uses the installed CLI and cached sign-in; never logs out or copies credentials.
 //! App/workspace/native files are isolated. Authenticated launchers keep the
 //! CLI's real HOME; the missing-auth case runs with an empty HOME.
+
+mod support;
+
 use caffold_runner::{
     client::Client,
     protocol::{ReplyBody, Request},
@@ -77,16 +80,22 @@ impl Backend {
             root,
             port,
             child: None,
-            http: reqwest::Client::builder()
-                .timeout(Duration::from_secs(180))
-                .build()
-                .unwrap(),
+            http: reqwest::Client::new(),
         };
-        owner.spawn().await;
+
+        owner.launch();
+        let headers = support::browser_headers(port, &owner.root.join("data")).await;
+        owner.http = reqwest::Client::builder()
+            .default_headers(headers)
+            .timeout(Duration::from_secs(180))
+            .build()
+            .unwrap();
+
+        owner.wait_for_tasks().await;
         owner
     }
 
-    async fn spawn(&mut self) {
+    fn launch(&mut self) {
         let log = fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -120,7 +129,9 @@ impl Backend {
                 .spawn()
                 .unwrap(),
         );
+    }
 
+    async fn wait_for_tasks(&self) {
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             if let Ok(response) = self
@@ -148,7 +159,8 @@ impl Backend {
         let mut child = self.child.take().unwrap();
         child.kill().unwrap();
         child.wait().unwrap();
-        self.spawn().await;
+        self.launch();
+        self.wait_for_tasks().await;
     }
 
     fn url(&self, path: &str) -> String {

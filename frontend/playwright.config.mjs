@@ -38,6 +38,7 @@ export default defineConfig({
   webServer: localServer.webServer,
   use: {
     baseURL: localServer.baseURL,
+    storageState: join(repositoryRoot, "frontend/tests/e2e/fixtures/.caffold-data/auth/playwright.json"),
     trace: "on-first-retry",
   },
   projects: [

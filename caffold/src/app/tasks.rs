@@ -33,7 +33,7 @@ use std::{
 };
 
 use axum::Router;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, mpsc};
 
 use crate::{
     agent::{
@@ -241,6 +241,15 @@ pub(in crate::app) struct TasksApp {
 }
 
 impl TasksApp {
+    pub(super) fn notify_registrations(&self, mut registrations: mpsc::Receiver<()>) {
+        let push = self.push.service();
+        tokio::spawn(async move {
+            while registrations.recv().await.is_some() {
+                push.notify_registration();
+            }
+        });
+    }
+
     pub(in crate::app) fn router(&self) -> Router {
         self.router.clone()
     }

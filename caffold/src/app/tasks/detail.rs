@@ -5109,10 +5109,10 @@ mod serialization_tests {
 
 #[cfg(test)]
 mod continuity_tests {
-    use crate::app::live_updates;
+    use crate::app::{auth::VerifiedDevice, live_updates};
     use std::time::Duration;
 
-    use axum::{body::Body, http::Request};
+    use axum::{Extension, body::Body, http::Request};
     use futures_util::StreamExt;
     use serde_json::json;
     use tower::ServiceExt;
@@ -5522,7 +5522,8 @@ mod continuity_tests {
             WatchHub::new(state.fs.clone(), gateway_shutdown.clone()),
             tokio::sync::watch::channel(None).1,
             gateway_shutdown.clone(),
-        );
+        )
+        .layer(Extension(VerifiedDevice::fixture()));
         let response = app
             .clone()
             .oneshot(

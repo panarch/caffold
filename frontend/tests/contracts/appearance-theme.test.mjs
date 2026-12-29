@@ -97,7 +97,7 @@ test("representative text, feedback, syntax, diff, and tree roles meet contrast 
 test("theme-sensitive component assets follow app theme roles, not OS media", () => {
   for (const path of frontendSourcePaths()) {
     const source = readFrontend(path);
-    if (path === "index.html" || path === "theme.ts") {
+    if (path === "index.html" || path === "entry.html" || path === "theme.ts") {
       continue;
     }
     assert.doesNotMatch(

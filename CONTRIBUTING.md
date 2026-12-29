@@ -54,11 +54,17 @@ cargo run -- serve \
   --worktree-root "$PWD/.caffold-dev/worktrees"
 ```
 
+In another terminal at the repository root, run
+`target/debug/caffold auth pair --data-dir "$PWD/.caffold-dev"`. Enter the
+key at [the development server](http://127.0.0.1:5177/) to register that
+browser. Use the same data directory as the server so the key belongs to
+this checkout.
+
 The installed application normally owns port 5178 and stores data under
 `~/Library/Application Support/Caffold/data`. Development servers, tests, and
-live probes must not open that database. The command above keeps development
-state under `.caffold-dev`; it may be removed when its local task history is no
-longer needed.
+live probes must not open that database. The development server keeps its
+state under `.caffold-dev`. Remove that directory only when you no longer need
+its task history or device registrations.
 
 For private phone or PWA testing, follow
 [Mobile and PWA testing](docs/development/mobile-pwa-testing.md). For a local

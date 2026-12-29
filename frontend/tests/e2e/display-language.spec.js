@@ -1,3 +1,5 @@
+import { installAgentCatalog } from "./support/agent-catalog-fixture.js";
+import { registerBrowser } from "../register-browser.mjs";
 import { expect, test } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -56,20 +58,23 @@ for (const { browserLocale, displayLocale, label } of [
   { browserLocale: "ar-EG", displayLocale: "ar", label: "العربية" },
 ]) {
   test(`a browser using ${browserLocale} initializes an unconfigured host`, { tag: "@server-changes" }, async ({ browser }, testInfo) => {
-    const { baseURL, startHost } = await isolatedLanguageHost(testInfo);
+    const { root, baseURL, startHost } = await isolatedLanguageHost(testInfo);
     const host = startHost();
     const context = await browser.newContext({ baseURL, locale: browserLocale, serviceWorkers: "block" });
     try {
-      await expect.poll(async () => (await fetch(baseURL + "/api/health").catch(() => null))?.ok).toBe(true);
+      await pairContext(context, baseURL, root);
+
       const page = await context.newPage();
       await installExternalModuleDefaults(page);
       await page.goto("/settings/display-language");
+
       await expect(page.getByRole("radio", { name: label })).toBeChecked();
       await expect(page.locator("html")).toHaveAttribute("lang", displayLocale);
       await expect(page.locator("html")).toHaveAttribute("dir", displayLocale === "ar" ? "rtl" : "ltr");
-      expect(await fetch(baseURL + "/api/server/settings").then((response) => response.json())).toMatchObject({
-        displayLocale,
-      });
+
+      const settings = await context.request.get(baseURL + "/api/server/settings");
+      expect(await settings.json()).toMatchObject({ displayLocale });
+
       if (displayLocale === "ar") {
         await captureReviewScreenshot(page, testInfo, "rtl-display-language");
       }
@@ -89,14 +94,27 @@ test("changing the host language updates an open Note in an independent browser"
   const writer = await browser.newContext({ baseURL, locale: "en-US", serviceWorkers: "block" });
   const reader = await browser.newContext({ baseURL, locale: "ko-KR", serviceWorkers: "block" });
   try {
+    await pairContext(writer, baseURL, root);
+    await pairContext(reader, baseURL, root);
+
     const settings = await writer.newPage();
     await installExternalModuleDefaults(settings);
-    await expect.poll(async () => (await fetch(baseURL + "/api/task-store/status").then((r) => r.json()).catch(() => null))?.state).toBe("ready");
+    await installAgentCatalog(settings);
+
+    await expect.poll(async () => {
+      const result = await writer.request.get(baseURL + "/api/task-store/status")
+        .then((response) => response.json())
+        .catch(() => null);
+      return result?.state;
+    }).toBe("ready");
+
     await settings.goto("/settings/display-language");
     await expect(settings.getByRole("radio", { name: "English" })).toBeChecked();
 
     const notes = await reader.newPage();
     await installExternalModuleDefaults(notes);
+    await installAgentCatalog(notes);
+
     const note = {
       id: "example", name: "Reading position", content: "# Original\n\n![Original diagram](diagram.png)\n\n![](empty.png)\n\n" + "Original paragraph.\n\n".repeat(150),
       location: [], createdAtMs: 1700000000000, updatedAtMs: 1710000000000,
@@ -119,6 +137,7 @@ test("changing the host language updates an open Note in an independent browser"
 
     const composer = await reader.newPage();
     await installExternalModuleDefaults(composer);
+    await installAgentCatalog(composer);
     await composer.goto("/tasks/new");
     const draft = composer.locator(".task-new-form textarea[name=prompt]").filter({ visible: true });
     await expect(draft).toHaveAccessibleName("New task prompt");
@@ -217,9 +236,18 @@ test("changing the host language updates an open Note in an independent browser"
     host.server.kill("SIGTERM");
     await host.exit;
     host = startHost();
-    await expect.poll(async () => (await fetch(baseURL + "/api/server/settings").then((r) => r.json()).catch(() => null))?.displayLocale).toBe("de");
+
+    await expect.poll(async () => {
+      const result = await writer.request.get(baseURL + "/api/server/settings")
+        .then((response) => response.json())
+        .catch(() => null);
+      return result?.displayLocale;
+    }).toBe("de");
+
     const fresh = await browser.newContext({ baseURL, locale: "en-US", serviceWorkers: "block" });
     try {
+      await pairContext(fresh, baseURL, root);
+
       const reopened = await fresh.newPage();
       await installExternalModuleDefaults(reopened);
       await reopened.goto("/settings/display-language");
@@ -237,11 +265,12 @@ test("changing the host language updates an open Note in an independent browser"
 });
 
 test("the installed app uses the host language for installation and offline navigation", { tag: "@server-changes" }, async ({ browser }, testInfo) => {
-  const { baseURL, startHost } = await isolatedLanguageHost(testInfo);
+  const { root, baseURL, startHost } = await isolatedLanguageHost(testInfo);
   const host = startHost();
   const context = await browser.newContext({ baseURL, locale: "pt-BR", serviceWorkers: "allow" });
   try {
-    await expect.poll(async () => (await fetch(baseURL + "/api/health").catch(() => null))?.ok).toBe(true);
+    await pairContext(context, baseURL, root);
+
     const page = await context.newPage();
     await installExternalModuleDefaults(page);
     await page.goto("/settings/display-language");
@@ -289,8 +318,11 @@ test("the installed app uses the host language for installation and offline navi
     const offline = await context.newPage();
     await installExternalModuleDefaults(offline);
     await offline.goto("/settings/display-language");
-    await expect(offline.locator("html")).toHaveAttribute("lang", "ar");
-    await expect(offline.locator("html")).toHaveAttribute("dir", "rtl");
+
+    // No host information loads until the server can confirm the session.
+    await expect(offline.locator("#offline")).toBeVisible();
+    await expect(offline.locator("html")).toHaveAttribute("lang", "pt");
+    await expect(offline.locator("caffold-app-shell")).toHaveCount(0);
     const text = await offline.evaluate(async (path) => (await fetch(path, { cache: "no-store" })).text(), module);
     expect(text).toContain("todas as telas");
     expect(text).toContain("всех экранах");
@@ -362,6 +394,16 @@ test("draws Retry for an unreadable host language like the other Settings pages'
 
 // Each test can change or stop its host without affecting another browser's
 // settings or the shared suite server.
+async function pairContext(context, baseURL, root) {
+  await expect.poll(async () => {
+    const health = await fetch(baseURL + "/api/health").catch(() => null);
+    return health?.ok;
+  }).toBe(true);
+
+  const state = await registerBrowser(baseURL, join(root, "data"));
+  await context.addCookies(state.cookies);
+}
+
 async function isolatedLanguageHost(testInfo) {
   const root = testInfo.outputPath("host");
   await mkdir(root, { recursive: true });

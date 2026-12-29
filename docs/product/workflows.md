@@ -389,7 +389,9 @@ calendar loading states. Open the link it sends, ask for a change and refresh
 the same tab. The agent edits the files in place. A refresh during an edit can
 show a mixture of versions. There is no publish or build step.
 
-Return to the conversation to open its [Previews](ui-surfaces.md#previews).
+If a link in the conversation uses a different hostname from your registered
+browser, open the conversation's [Previews](ui-surfaces.md#previews) list to
+get the link for your current address.
 To find or remove a preview without remembering which conversation created it,
 open **Settings → Previews**. A link forwarded to another Bot still belongs to the conversation
 that made it. Archiving, restoring, removing a worktree, moving a Bot or

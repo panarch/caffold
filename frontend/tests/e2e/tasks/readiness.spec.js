@@ -169,7 +169,7 @@ test("waits for explicit route activation when readiness settles first", { tag: 
   await page.goto("/");
 
   const routeOpens = await page.evaluate(async (status) => {
-    const Workspace = customElements.get("caffold-task-workspace");
+    const Workspace = await customElements.whenDefined("caffold-task-workspace");
     const workspace = new Workspace();
     workspace.codexRuntimeRestartDialog.close = () => {};
     workspace.prepareRoute = () => {};
@@ -680,6 +680,7 @@ test("consumes the real backend readiness contract and gates Task creation", { t
   });
 
   const taskResponse = await page.request.post("/api/tasks", {
+    headers: { origin: new URL(page.url()).origin, "x-caffold": "1" },
     data: { titleSource: "must remain blocked" },
   });
   expect(taskResponse.status()).toBe(503);

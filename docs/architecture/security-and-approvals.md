@@ -22,6 +22,61 @@ Expected deployment:
 
 Caffold should still assume that remote command execution is sensitive.
 
+## Device registration
+
+The browser boundary applies to the local machine as well as remote clients.
+The public entry document, generic mark, service worker, pairing endpoints
+and health check are separate from the protected application. Health reports
+status, version, build ID and whether the preview listener is available. The
+authenticated bootstrap owns server identity and filesystem paths. Each
+agent's MCP endpoint retains its own session and Task checks.
+
+The server keeps active registrations in `auth/devices.json` below its data
+directory, independently of Task store readiness. Each entry has one token
+digest, registration and token issuance times, a public ID, browser description,
+optional alias and issuer. The process serializes changes and replaces the
+file before reporting success. Registration keys exist in memory only as
+digests for five minutes. A restart discards unused keys. A successful
+redemption consumes exactly one key. Thirty failed attempts within a
+one-minute server window suspend further redemptions until the next window.
+
+The host file `auth/host.key` is replaced on startup and only authorizes
+issuing a pairing key. Its first line identifies the local server port.
+The macOS menu bar app uses a regular registration for status and settings
+and keeps its own cookie in `auth/menu.cookie`. These files belong to the
+server's OS user. A shell running as that user has the same host access.
+
+The browser sends a host-only HttpOnly, SameSite=Strict cookie. HTTPS
+registrations use Secure. Only HTTP on 127.0.0.1, localhost and [::1]
+omits it, so WebKit can use a locally launched server. Its name
+includes the main listener port, so two installations on different ports can
+share a hostname. Writes require a matching web origin and the application's
+request header. WebSocket upgrades also check the origin. A reverse proxy
+must preserve the public Host including a non-default port. Use HTTPS
+outside the host. Treat every service reached on that hostname as trusted,
+since browsers send cookies across ports.
+
+Opening the visible app, returning to it or interacting with it reports use
+at most once every ten minutes per tab. Polling and socket keepalives do not
+count. The server records approximate last use for display, at most once
+every ten minutes per device, in `auth/last-used.json`. It can also show the
+token issuance time if the usage record is unavailable.
+
+Each token expires 30 days after issuance. The first activity report at
+least 24 hours after issuance replaces a valid token and refreshes the
+browser description. A restart preserves the issuance time. Losing the
+replacement cookie requires registering again.
+Expiry and individual revocation close open streams and invalidate
+the device's pending keys. Devices registered through it keep their own
+sessions. Completed commands, downloaded data and running tasks remain.
+
+`auth/events` retains up to ten numbered files with 10,000 events apiece.
+Registration notifications use existing push subscriptions and omit device
+and key details. Delivery is best effort. Push subscriptions are managed
+separately in Notifications. Remove a lost browser's subscription there too.
+Rolling back to an older release without device authentication restores that
+release's access rules. Keep the host private throughout an upgrade or rollback.
+
 ## Approval Principles
 
 - Show the cwd and exact command when a command approval supplies them.
@@ -540,10 +595,9 @@ through instructions to the Task's agent or manual terminal work.
 ## Terminals
 
 A Task or Section terminal is a login shell running as the user who runs the
-Caffold backend, with no approval step for what is typed into it. Anyone who
-can reach Caffold can already direct an agent to run commands and approve them,
-so a terminal adds no new trust and has no separate setting: a device on the
-private network can use it like a local browser can. It inherits the same
+Caffold backend, with no approval step for what is typed into it. A registered
+device can direct an agent to run commands and approve them. It can also
+use a terminal with no separate setting. It inherits the same
 boundary and is unfit for public-internet exposure.
 
 Opening, killing, and attaching to a terminal require an `Origin` that matches
@@ -615,8 +669,11 @@ the same owned path.
 
 The main application and the preview listener use different ports. All
 previews on one listener share a browser origin and can affect each other's
-storage. A preview ID selects files. Anyone who can reach the listener and
-has the URL can read them. The agent tools and conversation details are scoped
+storage. A preview ID selects files. Each request requires the same valid
+device cookie as the main application on that hostname. The web lists
+select links for the request host. The agent tools have no browser host.
+They use the confirmed remote address when available and `127.0.0.1`
+when Serve is off. The agent tools and conversation details are scoped
 to one conversation. [Settings](frontend.md#settings) can list and delete
 registered previews across the host. The provider governs direct agent file
 operations.
@@ -632,8 +689,8 @@ including the port.
 
 Tailscale is a supported private-network transport, not a substitute for host
 trust. Direct public-internet deployment is outside the current supported
-boundary. Supporting it requires application authentication, authorization,
-and audit controls and remains [planned product work](../product/roadmap.md).
+boundary. Device registration assumes that one person trusts the host and
+every registered client with the same access.
 
 The backend is the only Tailscale integration owner. It derives status from the
 local CLI. Private HTTPS port 443 proxies to the local Caffold server.

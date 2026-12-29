@@ -1204,6 +1204,8 @@ mod tests {
     }
 
     async fn loopback_call() {
+        use crate::app::auth::VerifiedDevice;
+        use axum::Extension;
         use futures_util::SinkExt;
         use tokio::net::TcpListener;
         use tokio_tungstenite::{accept_async, tungstenite::Message};
@@ -1234,7 +1236,7 @@ mod tests {
             MockCodexResponse::ok("thread/turns/list", history),
         ])
         .await;
-        let app = routes::router(state.clone());
+        let app = routes::router(state.clone()).layer(Extension(VerifiedDevice::fixture()));
         let host = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = host.local_addr().unwrap();
         let service = tokio::spawn(async move { axum::serve(host, app).await.unwrap() });

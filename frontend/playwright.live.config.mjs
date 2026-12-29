@@ -38,8 +38,12 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   webServer: localServer?.webServer,
+  globalSetup: localServer ? "./tests/register-browser.mjs" : undefined,
   use: {
     baseURL: externalLiveURL ?? localServer.baseURL,
+    storageState: localServer
+      ? join(localRuntimeRoot, "data/auth/playwright.json")
+      : process.env.CAFFOLD_LIVE_STORAGE_STATE,
     serviceWorkers: "block",
     trace: "retain-on-failure",
     viewport: { width: 1280, height: 800 },

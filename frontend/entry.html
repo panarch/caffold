@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#ffffff">
+  <title>Caffold</title>
+  <link rel="icon" href="/assets/icons/caffold.png">
+  <!-- This document can load before the app, its locale or its stylesheets. -->
+  <script>
+    let mode;
+    try {
+      mode = JSON.parse(localStorage.getItem("caffold:settings"))?.themeMode;
+    } catch {}
+
+    if (
+      mode === "dark" ||
+      (mode !== "light" && matchMedia("(prefers-color-scheme: dark)").matches)
+    ) {
+      document.documentElement.dataset.theme = "dark";
+      document.querySelector('meta[name="theme-color"]').content = "#1b1b1b";
+    }
+  </script>
+
+  <style>
+    /* styles.css and index.html's startup mark, without the app fonts. */
+    :root {
+      color-scheme: light;
+      --surface: #fff;
+      --text: #1f1f1f;
+      --border: #d4d4d4;
+      --focus: #808080;
+      --primary: #167c5c;
+      --fill: #ddefe8;
+      --edge: #9fc9bb;
+      --danger: #9b2c2c;
+      --disabled: #999;
+      --strong: #a3a3a3;
+      --control: 2rem;
+
+      font: 16px/1.45 system-ui, sans-serif;
+      color: var(--text);
+      background: var(--surface);
+    }
+
+    :root[data-theme=dark] {
+      color-scheme: dark;
+      --surface: #1b1b1b;
+      --text: #ededed;
+      --border: rgb(255 255 255 / 16%);
+      --focus: #8a8a8a;
+      --primary: #78d6b4;
+      --fill: #173c30;
+      --edge: #2f715d;
+      --danger: #f08b86;
+      --disabled: #737373;
+      --strong: #666;
+    }
+
+    @media (pointer: coarse), (max-width: 520px) {
+      :root {
+        font-size: 17px;
+        --control: 40px;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      margin: 0;
+      padding: 1rem;
+    }
+
+    main {
+      width: min(30rem, 100%);
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .mark {
+      position: relative;
+      aspect-ratio: 293 / 406;
+      height: 2.6rem;
+      overflow: hidden;
+      margin: auto;
+    }
+
+    [dir=rtl] .mark {
+      scale: -1 1;
+    }
+
+    img {
+      position: absolute;
+      top: calc(-100% * 94 / 406);
+      left: calc(-100% * 104 / 293);
+      width: calc(100% * 500 / 293);
+      height: calc(100% * 500 / 406);
+    }
+
+    /* form-dialog, password-dialog, button.css and thinking's disclosure. */
+    form:not([hidden]), #offline:not([hidden]) {
+      display: grid;
+      gap: 0.375rem;
+      margin-top: 1.25rem;
+    }
+
+    #offline:not([hidden]) {
+      text-align: center;
+      gap: 0.5rem;
+      padding: 1.5rem;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1rem;
+      line-height: 1.25;
+    }
+
+    label, summary, p, li, button {
+      font-size: 0.75rem;
+    }
+
+    input, button {
+      min-width: 0;
+      min-height: var(--control);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+    }
+
+    input {
+      padding: 0.375rem;
+      background: var(--surface);
+      color: inherit;
+      font: 1rem monospace;
+    }
+
+    button {
+      padding: 0.25rem 0.625rem;
+      background: var(--fill);
+      color: var(--primary);
+      border-color: var(--edge);
+      font-family: inherit;
+      line-height: inherit;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      color: var(--disabled);
+      background: var(--surface);
+      border-color: var(--border);
+      cursor: default;
+    }
+
+    @media (hover: hover) {
+      button:enabled:hover {
+        border-color: var(--strong);
+      }
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--focus);
+    }
+
+    p {
+      margin: 0;
+    }
+
+    #error {
+      color: var(--danger);
+    }
+
+    summary {
+      cursor: pointer;
+      min-height: var(--control);
+      line-height: var(--control);
+    }
+
+    details[open] summary {
+      border-bottom: 1px solid var(--border);
+    }
+
+    ul {
+      padding-inline-start: 1.25rem;
+    }
+
+    li + li {
+      margin-top: 0.625rem;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="mark">
+      <img src="/assets/icons/caffold.png" alt="Caffold">
+    </div>
+
+    <form hidden autocomplete="off">
+      <h1></h1>
+      <label for="key"></label>
+      <input
+        id="key"
+        dir="ltr"
+        required
+        maxlength="64"
+        autocapitalize="characters"
+        autocorrect="off"
+        spellcheck="false"
+        autocomplete="off"
+        aria-describedby="error"
+      >
+      <p id="error" role="alert"></p>
+      <button type="submit"></button>
+
+      <details>
+        <summary></summary>
+        <ul>
+          <li id="web"></li>
+          <li id="mac"></li>
+          <li><span id="cli"></span> <code dir="ltr">caffold auth pair</code></li>
+        </ul>
+        <p id="recovery"></p>
+      </details>
+    </form>
+
+    <section id="offline" role="alert" hidden>
+      <p></p>
+      <button type="button"></button>
+    </section>
+  </main>
+
+  <script type="module">
+    {{ENTRY_COPY}}
+
+    const lang = navigator.language.toLowerCase();
+    const ipad = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+    const locale = lang.startsWith("zh")
+      ? (/hant|tw|hk|mo/.test(lang) ? "zh-Hant" : "zh-Hans")
+      : lang.split("-")[0];
+
+    document.documentElement.lang = Object.hasOwn(copy.title, locale) ? locale : "en";
+    document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
+
+    const message = field => field[document.documentElement.lang];
+    const get = selector => document.querySelector(selector);
+    const form = get("form");
+    const input = get("input");
+    const submit = get("form button");
+    const failure = get("#offline");
+
+    get("h1").textContent = message(copy.title);
+    get("label").textContent = message(copy.label);
+    submit.textContent = message(copy.connect);
+
+    get("summary").textContent = message(copy.guide);
+    get("#web").textContent = message(copy.web);
+    get("#mac").textContent = "macOS · Caffold → Devices → Add Device…";
+    get("#cli").textContent = message(copy.cli);
+    get("#recovery").textContent = message(copy.recovery);
+
+    get("#offline p").textContent = message(copy.offline);
+    get("#offline button").textContent = message(copy.retry);
+
+    form.onsubmit = pair;
+    get("#offline button").onclick = () => check();
+
+    document.addEventListener("keydown", event => {
+      if (!event.isComposing && event.key === "Escape" && get("details").open) {
+        get("details").open = false;
+        get("summary").focus();
+      }
+    });
+
+    // Never ask for a key over a remote plain HTTP connection.
+    if (
+      location.protocol === "https:" ||
+      ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)
+    ) {
+      check();
+    } else {
+      get("#offline p").textContent = message(copy.blocked);
+      get("#offline button").hidden = true;
+      failure.hidden = false;
+    }
+
+    async function check(paired = false) {
+      form.hidden = failure.hidden = true;
+
+      try {
+        const response = await fetch("/api/auth/session", {
+          ...options(),
+          method: "HEAD",
+        });
+
+        if (response.status === 401) {
+          return showForm(paired ? message(copy.blocked) : "");
+        }
+        if (!response.ok) return unavailable();
+
+        location.reload();
+      } catch {
+        unavailable();
+      }
+    }
+
+    async function pair(event) {
+      event.preventDefault();
+      if (submit.disabled) return;
+
+      const key = input.value.replace(/[ -]/g, "");
+      if (!/^[A-HJ-NP-Za-hj-np-z2-9]{16}$/.test(key)) {
+        return showForm(message(copy.invalid));
+      }
+
+      submit.disabled = true;
+      get("#error").textContent = "";
+
+      try {
+        const result = await fetch("/api/auth/pair", {
+          ...options(),
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-caffold": "1",
+            ...(ipad && { "x-caffold-ipad": "1" }),
+          },
+          body: JSON.stringify({ key }),
+        });
+
+        if (result.status === 401) return showForm(message(copy.invalid));
+        if (result.status === 429) return showForm(message(copy.limited));
+        if (!result.ok) return unavailable();
+
+        input.value = "";
+        await check(true);
+      } catch {
+        unavailable();
+      }
+    }
+
+    function options() {
+      return {
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(15000),
+      };
+    }
+
+    function showForm(message) {
+      get("#error").textContent = message;
+      submit.disabled = false;
+      form.hidden = false;
+      input.focus();
+    }
+
+    function unavailable() {
+      input.value = "";
+      form.hidden = true;
+      failure.hidden = false;
+      get("#offline button").focus();
+    }
+  </script>
+</body>
+</html>

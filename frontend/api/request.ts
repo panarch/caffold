@@ -1,3 +1,4 @@
+import { deviceFetch } from "#app/device-session.js";
 import { localizedError } from "#app/localization.js";
 import { reportOriginReachable } from "../origin-reachability.js";
 import { copy } from "./request.locale.js";
@@ -58,9 +59,16 @@ export async function requestJson<T = unknown>(
     fetchOptions.body = JSON.stringify(options.body);
   }
 
+  if (
+    fetchOptions.method !== "GET" &&
+    fetchOptions.method !== "HEAD" &&
+    url.origin === window.location.origin
+  ) {
+    fetchOptions.headers = { ...fetchOptions.headers, "x-caffold": "1" };
+  }
   let response: Response;
   try {
-    response = await fetch(url, fetchOptions);
+    response = await deviceFetch(url, fetchOptions);
   } catch (error) {
     if (timedOut) {
       throw Object.assign(localizedError(copy.requestTimedOut), {

@@ -1,3 +1,4 @@
+import { confirmSession, deviceFetch } from "#app/device-session.js";
 import { directionalValue, localizedError } from "#app/localization.js";
 import { reportOriginReachable } from "../origin-reachability.js";
 import { requestJson, SLOW_LINK_TIMEOUT_MS } from "./request.js";
@@ -10,7 +11,7 @@ export async function getCommandOutput(
   itemId: string,
   signal: AbortSignal,
 ) {
-  const response = await fetch(
+  const response = await deviceFetch(
     `/api/tasks/${encodeURIComponent(taskId)}/commands/${encodeURIComponent(itemId)}/output`,
     { signal, cache: "no-store" },
   );
@@ -376,6 +377,7 @@ export function uploadTaskFile(
       "PUT",
       `/api/tasks/${encodeURIComponent(taskId)}/uploads/${encodeURIComponent(folder)}/${encodeURIComponent(name)}`,
     );
+    request.setRequestHeader("x-caffold", "1");
     request.setRequestHeader("content-type", "application/octet-stream");
     if (workspaceId)
       request.setRequestHeader("x-caffold-workspace", workspaceId);
@@ -386,6 +388,7 @@ export function uploadTaskFile(
     request.addEventListener("load", () =>
       settle(() => {
         reportOriginReachable();
+        if (request.status === 401) void confirmSession();
         const payload = parseJson(request.responseText);
         if (request.status >= 200 && request.status < 300) {
           resolve(payload);

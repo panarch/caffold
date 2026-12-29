@@ -48,7 +48,7 @@ async function fixture(
     reconnectUnavailableReason: null
   });
 
-  await page.route("**/api/health*", async (route) => {
+  await page.route("**/api/server/bootstrap*", async (route) => {
     const response = await route.fetch();
     await route.fulfill({
       response,

@@ -692,8 +692,8 @@ async fn an_update_a_person_confirms_installs_the_newest_claude_code_and_restart
 
     // Longer than the server gives Claude's updater, so a slow download fails
     // as the server's own time-out rather than as this request's.
-    let response = reqwest::Client::new()
-        .post(backend.url("/api/claude/update"))
+    let response = backend
+        .request(reqwest::Method::POST, "/api/claude/update")
         .timeout(Duration::from_secs(11 * 60))
         .send()
         .await

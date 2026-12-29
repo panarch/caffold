@@ -124,6 +124,7 @@ test("installs the newest release as a systemd user service", (t) => {
     "--user enable --quiet caffold.service",
     "--user restart caffold.service",
   ]);
+  assert.match(result.stdout, /Run ~\/\.local\/bin\/caffold auth pair on the server/);
   assert.match(result.stdout, /^Installing Caffold 0\.24\.0 for x86_64\.$/m);
   assert.match(result.stdout, /^Caffold 0\.24\.0 is running at http:\/\/127\.0\.0\.1:5178\.$/m);
 });
@@ -152,13 +153,13 @@ test("keeps the service running after the user logs out", (t) => {
   );
 });
 
-test("turns Tailscale Serve on through the local server", (t) => {
+test("turns Tailscale Serve on through the installed binary", (t) => {
   const user = world(t);
 
   const ready = install(user);
   assert.equal(ready.status, 0, ready.stderr);
   assert.deepEqual(log(user.state, "tailscale"), [
-    '-sS -X PUT -H Content-Type: application/json --data {"enabled":true} http://127.0.0.1:5178/api/tailscale/serve',
+    "configure-serve",
   ]);
   assert.match(ready.stdout, /^Open Caffold from your other devices at https:\/\/host\.example\.ts\.net\.$/m);
 
@@ -169,7 +170,20 @@ test("turns Tailscale Serve on through the local server", (t) => {
   assert.match(absent.stdout, /^To open Caffold from your other devices, install Tailscale and run this script again\.$/m);
 });
 
-test("shows what Tailscale said when Serve does not turn on, as Caffold logged it", (t) => {
+test("an older release uses its local Serve API and has no pairing command", (t) => {
+  const user = world(t);
+
+  const result = install(user, ["--version", "0.24.0"], { FAKE_LEGACY_CAFFOLD: "1" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(result.stdout, /auth pair/);
+
+  const calls = log(user.state, "tailscale");
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /-X PUT .*http:\/\/127\.0\.0\.1:5178\/api\/tailscale\/serve$/);
+  assert.match(result.stdout, /https:\/\/host\.example\.ts\.net/);
+});
+
+test("shows the installer command's failure detail when Serve does not turn on", (t) => {
   const user = world(t);
   // Its double quotes and backslash reach the script escaped, as JSON.
   const detail =
@@ -195,7 +209,6 @@ test("shows what Tailscale said when Serve does not turn on, as Caffold logged i
       [
         "Tailscale Serve is not on: Caffold's Tailscale Serve mapping could not be enabled.",
         detail,
-        "Caffold's log has this too: journalctl --user -u caffold",
         "Run this script again once that is resolved.",
         "",
       ].join("\n"),

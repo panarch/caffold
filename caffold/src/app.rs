@@ -8,6 +8,7 @@ use axum::Router;
 use tokio::{net::TcpListener, sync::broadcast};
 use tracing::info;
 
+mod auth;
 mod browser_use;
 mod content_disposition;
 mod decision_model;
@@ -29,6 +30,9 @@ mod user_agent;
 mod voice;
 mod workspace;
 
+#[cfg(target_os = "linux")]
+pub(crate) use tailscale::configure_installed_serve;
+
 use crate::{
     agent::http_mcp::McpSessionSigner, fs::RootedFs, language_servers::LanguageServers,
     server_settings::ServerSettingsStore, watch::WatchHub,
@@ -36,6 +40,8 @@ use crate::{
 
 #[allow(clippy::too_many_arguments)]
 fn router_with_states(
+    auth: &auth::BrowserAuth,
+    entry_router: Router,
     shell_router: Router,
     workspace_router: Router,
     tasks_router: Router,
@@ -47,24 +53,36 @@ fn router_with_states(
     http_mcp_router: Router,
     language_servers_router: Router,
 ) -> Router {
-    shell_router
-        .merge(workspace_router)
-        .merge(tasks_router)
-        .merge(voice_router)
-        .merge(fonts_router)
-        .merge(decision_model_router)
-        .merge(tailscale_router)
-        .merge(update_router)
-        .merge(http_mcp_router)
-        .merge(language_servers_router)
+    auth.wrap(
+        shell_router
+            .merge(workspace_router)
+            .merge(tasks_router)
+            .merge(voice_router)
+            .merge(fonts_router)
+            .merge(decision_model_router)
+            .merge(tailscale_router)
+            .merge(update_router)
+            .merge(language_servers_router),
+    )
+    .merge(entry_router)
+    .layer(axum::middleware::from_fn(auth::response_policy))
+    .merge(http_mcp_router)
 }
 
 pub fn router(fs: RootedFs) -> anyhow::Result<Router> {
+    Ok(local_router(fs)?.0)
+}
+
+fn local_router(fs: RootedFs) -> anyhow::Result<(Router, auth::BrowserAuth)> {
+    let data = fs.root().join(".caffold-test");
+    std::fs::create_dir_all(&data)?;
+
+    let (auth, registrations) = auth::BrowserAuth::open(&data, 5178)?;
     let (shutdown, _) = broadcast::channel(16);
     let fs = Arc::new(fs);
     let server_settings = Arc::new(ServerSettingsStore::memory());
     let locale = server_settings.subscribe_display_locale();
-    let shell_router = shell::router(fs.clone(), server_settings, String::new(), None);
+    let shell_router = shell::router(fs.clone(), server_settings.clone(), String::new(), None);
     let workspace_router = workspace::router(fs.clone());
     let watch_hub = WatchHub::new(fs.clone(), shutdown.clone());
     let language_servers = LanguageServers::open(
@@ -108,17 +126,26 @@ pub fn router(fs: RootedFs) -> anyhow::Result<Router> {
         terminals.for_tasks(),
     )?;
 
-    Ok(router_with_states(
-        shell_router,
-        workspace_router,
-        tasks.router(),
-        voice_router,
-        fonts_router,
-        decision_model_router,
-        tailscale_router,
-        update_router,
-        mcp.router(),
-        language_servers::router(language_servers),
+    tasks.notify_registrations(registrations);
+
+    Ok((
+        router_with_states(
+            &auth,
+            shell::entry_router(&auth, server_settings, false),
+            shell_router,
+            workspace_router,
+            tasks
+                .router()
+                .fallback(|| async { axum::http::StatusCode::NOT_FOUND }),
+            voice_router,
+            fonts_router,
+            decision_model_router,
+            tailscale_router,
+            update_router,
+            mcp.router(),
+            language_servers::router(language_servers),
+        ),
+        auth,
     ))
 }
 
@@ -168,7 +195,12 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
     let fs = Arc::new(fs);
     let root = fs.root().to_path_buf();
     let locale = server_settings.subscribe_display_locale();
-    let shell_router = shell::router(fs.clone(), server_settings, initial_path.clone(), home_path);
+    let shell_router = shell::router(
+        fs.clone(),
+        server_settings.clone(),
+        initial_path.clone(),
+        home_path,
+    );
     let workspace_router = workspace::router(fs.clone());
     let watch_hub = WatchHub::new(fs.clone(), shutdown.clone());
     let language_servers = LanguageServers::open(&data_dir, fs.clone(), watch_hub.clone());
@@ -228,8 +260,11 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
         terminals.for_tasks(),
     );
 
+    let (auth, registrations) = auth::BrowserAuth::open(&data_dir, addr.port())?;
     let requests_in_flight = stall::RequestsInFlight::default();
     let app = requests_in_flight.track(router_with_states(
+        &auth,
+        shell::entry_router(&auth, server_settings, preview_listener.is_some()),
         shell_router,
         workspace_router,
         tasks.router(),
@@ -267,11 +302,23 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
                 .await
         };
         tokio::pin!(server);
-        let startup = tasks.run_startup(preview_listener, preview_links, installed);
+
+        let startup = tasks.run_startup(
+            preview_listener,
+            preview_links,
+            installed,
+            auth.clone(),
+            registrations,
+        );
         tokio::pin!(startup);
+
         tokio::select! {
             result = &mut server => result,
-            () = &mut startup => server.await,
+            () = auth.expire_sessions() => unreachable!(),
+            () = &mut startup => tokio::select! {
+                result = &mut server => result,
+                () = auth.expire_sessions() => unreachable!(),
+            },
         }
     };
 

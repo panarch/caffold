@@ -42,6 +42,42 @@ pub(super) fn router(port: u16) -> Router {
     ))
 }
 
+// The installer runs as the service owner and can operate Tailscale directly.
+// It never receives a registered session or writes to the browser API.
+#[cfg(target_os = "linux")]
+pub(crate) async fn configure_installed_serve() -> anyhow::Result<()> {
+    let response = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(5))
+        .build()?
+        .get("http://127.0.0.1:5178/api/health")
+        .send()
+        .await?
+        .error_for_status()?;
+
+    #[derive(Deserialize)]
+    struct Health {
+        #[serde(rename = "previewAvailable")]
+        preview_available: bool,
+    }
+
+    let health: Health = serde_json::from_slice(&response.bytes().await?)?;
+    let (_, links) = with_previews(5178, 5179, health.preview_available);
+
+    let status = links
+        .0
+        .set_serve(true)
+        .await
+        .map_err(|_| anyhow::anyhow!("Serve is busy"))?;
+
+    println!(
+        "{}",
+        serde_json::to_string(&TailscaleStatusResponse::new(status, true))?
+    );
+    Ok(())
+}
+
 pub(super) fn with_previews(
     port: u16,
     preview_port: u16,
@@ -77,6 +113,19 @@ enum PreviewRemote {
 }
 
 impl PreviewServer {
+    pub(super) fn for_browser(&self, host: &str) -> Option<String> {
+        let host = host.parse::<Authority>().ok()?;
+
+        match host.host() {
+            "127.0.0.1" => Some(self.local_url.clone()),
+            "localhost" => Some(self.local_url.replace("127.0.0.1", "localhost")),
+            name => self
+                .origin()
+                .filter(|origin| Url::parse(origin).is_ok_and(|url| url.host_str() == Some(name)))
+                .map(str::to_owned),
+        }
+    }
+
     pub(super) fn origin(&self) -> Option<&str> {
         match &self.remote {
             PreviewRemote::Off => Some(&self.local_url),
@@ -119,7 +168,9 @@ impl PreviewLinks {
             _ => PreviewRemote::Unavailable,
         };
         Some(PreviewServer {
-            local_url: format!("http://localhost:{port}"),
+            // An agent has no browser Host header. Its local links must match
+            // the address opened by the menu bar and printed by the installer.
+            local_url: format!("http://127.0.0.1:{port}"),
             remote,
         })
     }
@@ -1318,6 +1369,24 @@ mod tests {
         }
     }"#;
 
+    #[test]
+    fn preview_links_keep_the_registered_browser_host_even_with_serve_enabled() {
+        let remote = "https://studio.example.ts.net:8459";
+        let server = PreviewServer {
+            local_url: "http://127.0.0.1:5179".into(),
+            remote: PreviewRemote::Ready(remote.into()),
+        };
+
+        for (host, url) in [
+            ("127.0.0.1:5178", "http://127.0.0.1:5179"),
+            ("localhost:5178", "http://localhost:5179"),
+            ("studio.example.ts.net", remote),
+        ] {
+            assert_eq!(server.for_browser(host).as_deref(), Some(url));
+        }
+        assert!(server.for_browser("other.example").is_none());
+    }
+
     #[tokio::test]
     async fn preview_upgrade_adds_only_the_missing_mapping_and_uses_the_current_origin() {
         let runner = MockTailscaleRunner::with_responses([
@@ -1354,7 +1423,7 @@ mod tests {
         );
         assert_eq!(
             links.origin().await.as_deref(),
-            Some("http://localhost:5179")
+            Some("http://127.0.0.1:5179")
         );
     }
 
@@ -1375,7 +1444,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(server).unwrap(),
             serde_json::json!({
-                "localUrl":"http://localhost:5179", "remote":{"state":"ready","url":remote}
+                "localUrl":"http://127.0.0.1:5179", "remote":{"state":"ready","url":remote}
             })
         );
         assert_eq!(runner.calls().len(), 2);
@@ -1391,7 +1460,7 @@ mod tests {
         });
         let server = PreviewLinks(control).server().await.unwrap();
 
-        assert_eq!(server.origin(), Some("http://localhost:5241"));
+        assert_eq!(server.origin(), Some("http://127.0.0.1:5241"));
         assert!(matches!(server.remote, PreviewRemote::Off));
     }
 

@@ -31,6 +31,11 @@ Open the HTTPS MagicDNS address from a device on the same tailnet:
 https://<machine-name>.<tailnet-name>.ts.net/
 ```
 
+Register the browser with a key from the test server's `caffold auth pair`.
+Pass the same `--data-dir` as the server. If the installed PWA uses a separate
+cookie store, register that instance with a fresh key. Check that an unregistered
+profile receives the entry screen without the app scripts or fonts.
+
 Open a Bot or Task preview on the phone. Its link uses the same host with
 the selected preview port. Edit an asset and refresh the preview. Check
 `tailscale serve status` again before removing only the mappings created

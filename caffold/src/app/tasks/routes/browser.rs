@@ -1,10 +1,11 @@
 use crate::app::{
+    auth::VerifiedDevice,
     browser_use::{BrowserUse, RequestInfo, same_origin},
     error::ApiError,
     tasks::{TaskState, presence::active_record},
 };
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{DefaultBodyLimit, Path, Query, State, WebSocketUpgrade},
     http::{HeaderMap, header},
     response::{IntoResponse, Response},
@@ -40,6 +41,7 @@ struct Watch {
 }
 
 async fn stream(
+    Extension(device): Extension<VerifiedDevice>,
     State(state): State<TaskState>,
     Path(task): Path<String>,
     Query(query): Query<Watch>,
@@ -50,7 +52,13 @@ async fn stream(
     let host = host(&state, &task).await?.clone();
     Ok(ws
         .max_message_size(256)
-        .on_upgrade(move |socket| async move { host.watch(task, query.request, socket).await }))
+        .on_upgrade(move |socket| async move {
+            tokio::select! {
+                biased;
+                () = device.closed() => {},
+                () = host.watch(task, query.request, socket) => {},
+            }
+        }))
 }
 
 #[derive(Deserialize)]
@@ -116,7 +124,9 @@ mod tests {
             .claim(ManagedTask::new("empty", RunBy::Codex, None, None, None), 1)?;
         let host = BrowserUse::new(data.path())?;
         state.task_runtime = state.task_runtime.with_browser(Some(host));
-        let app = routes().with_state(state);
+        let app = routes()
+            .with_state(state)
+            .layer(Extension(VerifiedDevice::fixture()));
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
         let address = listener.local_addr()?;

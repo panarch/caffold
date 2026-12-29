@@ -778,7 +778,7 @@ export async function installManualServerName(page) {
   await page.route("**/api/server/settings", (route) =>
     route.fulfill({ json: { name: MANUAL_SERVER_NAME, icon: "blue", icons } }),
   );
-  await page.route(/\/api\/health(?:\?|$)/, async (route) => {
+  await page.route(/\/api\/server\/bootstrap(?:\?|$)/, async (route) => {
     const response = await route.fetch();
     return route.fulfill({
       response,

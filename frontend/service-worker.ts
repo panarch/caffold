@@ -23,6 +23,11 @@ const APP_SHELL_ASSETS = [
   "/",
   "/assets/styles.css",
   "/assets/app.js",
+  "/assets/pages/(task-workspace)/settings/devices/page.locale.js",
+  "/assets/pages/(task-workspace)/settings/devices/page.css.js",
+  "/assets/pages/(task-workspace)/settings/devices/page.js",
+  "/assets/api/devices.js",
+  "/assets/device-session.js",
   "/assets/host-locale.js",
   "/assets/localization.js",
   "/assets/pages/(task-workspace)/notes/components/info.locale.js",
@@ -1056,6 +1061,7 @@ worker.addEventListener("message", (event) => {
   }
   if (event.data?.type === "caffold:startup-ready") {
     observeNotificationStartup(event.source);
+    event.waitUntil(prepareRegisteredShell());
     return;
   }
   if (event.data?.type === GET_STARTUP_MODULE_COUNT_MESSAGE) {
@@ -1136,7 +1142,17 @@ worker.addEventListener("fetch", (event) => {
     ) {
       observeNotificationNavigation(request.url, event.resultingClientId);
     }
-    event.respondWith(activeShellFirst(request, "/"));
+
+    // Only the server can select the registered document. If unreachable,
+    // the generic copy has a retry action and never contains host settings.
+    event.respondWith(
+      request.mode === "navigate"
+        ? fetch(request, {
+            cache: "no-store",
+            signal: AbortSignal.timeout(SHELL_NETWORK_TIMEOUT_MS),
+          }).catch(() => activeShellFirst(request, "/"))
+        : activeShellFirst(request, "/"),
+    );
     return;
   }
 
@@ -1152,7 +1168,21 @@ worker.addEventListener("fetch", (event) => {
 // unread bodies hold their connections and would leave later requests waiting.
 // A file that cannot be fetched discards the cache, leaving nothing half made.
 async function installShell(): Promise<void> {
+  const session = await fetch("/api/auth/session", {
+    method: "HEAD",
+    cache: "no-store",
+  });
   const cache = await caches.open(CACHE_NAME);
+
+  if (session.status === 401) {
+    // An older worker can update before the first device is registered.
+    for (const path of ["/", "/assets/icons/caffold.png"]) {
+      await cache.put(path, await shellAssetResponse(path, []));
+    }
+    return;
+  }
+  if (!session.ok) throw new Error("Could not check device session");
+
   const previousCaches = await Promise.all(
     (await caches.keys())
       .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
@@ -1162,13 +1192,30 @@ async function installShell(): Promise<void> {
   try {
     await Promise.all(
       APP_SHELL_ASSETS.map(async (path) => {
-        await cache.put(path, await shellAssetResponse(path, previousCaches));
+        await cache.put(
+          path,
+          await shellAssetResponse(path, path === "/" ? [] : previousCaches),
+        );
       }),
     );
   } catch (error) {
     await caches.delete(CACHE_NAME);
     throw error;
   }
+}
+
+let preparing: Promise<void> | undefined;
+
+async function prepareRegisteredShell() {
+  const cache = await caches.open(CACHE_NAME);
+  if (!(await cache.match("/")) || (await cache.match("/assets/app.js"))) {
+    return;
+  }
+
+  preparing ??= installShell().finally(() => {
+    preparing = undefined;
+  });
+  await preparing;
 }
 
 async function shellAssetResponse(
@@ -1192,7 +1239,10 @@ async function shellAssetResponse(
         cache: "no-store",
         headers: { "If-None-Match": previousTag },
       })
-    : await fetch(path);
+    : await fetch(
+        path,
+        path === "/" ? { credentials: "omit", cache: "no-store" } : undefined,
+      );
   if (previous && response.status === 304) {
     return previous;
   }
@@ -1373,6 +1423,19 @@ async function showTaskNotification(
     return;
   }
 
+  if (payload.kind === "deviceRegistered") {
+    if (typeof payload.tag !== "string" || !/^[\w-]{32}$/.test(payload.tag))
+      return;
+
+    await worker.registration.showNotification("Caffold", {
+      body: pushCopy(payload.displayLocale).deviceRegistered,
+      tag: payload.tag,
+      icon: "/assets/icons/caffold.png",
+      data: { route: "/settings/devices" },
+    });
+    return;
+  }
+
   const notice = readNotice(payload);
   if (!notice) {
     return;
@@ -1414,6 +1477,7 @@ async function showTaskNotification(
 // are no app windows from which to load messages.
 const WORKER_COPY = {
   en: {
+    deviceRegistered: "New device registered",
     shellUnavailable: "Caffold app shell is unavailable.",
     completed: ["Completed", "Task completed"],
     failed: ["Failed", "Task failed"],
@@ -1421,6 +1485,7 @@ const WORKER_COPY = {
     approval: "Approval required",
   },
   ko: {
+    deviceRegistered: "새 기기가 등록되었습니다",
     shellUnavailable: "Caffold 앱을 불러올 수 없습니다.",
     completed: ["완료", "작업 완료"],
     failed: ["실패", "작업 실패"],
@@ -1428,6 +1493,7 @@ const WORKER_COPY = {
     approval: "승인 필요",
   },
   ja: {
+    deviceRegistered: "新しいデバイスが登録されました",
     shellUnavailable: "Caffold アプリを読み込めません。",
     completed: ["完了", "タスクが完了しました"],
     failed: ["失敗", "タスクが失敗しました"],
@@ -1435,6 +1501,7 @@ const WORKER_COPY = {
     approval: "承認が必要です",
   },
   es: {
+    deviceRegistered: "Nuevo dispositivo registrado",
     shellUnavailable: "No se pudo cargar Caffold.",
     completed: ["Completada", "Tarea completada"],
     failed: ["Fallida", "La tarea ha fallado"],
@@ -1442,6 +1509,7 @@ const WORKER_COPY = {
     approval: "Se requiere aprobación",
   },
   "zh-Hans": {
+    deviceRegistered: "已注册新设备",
     shellUnavailable: "无法加载 Caffold。",
     completed: ["已完成", "任务已完成"],
     failed: ["失败", "任务失败"],
@@ -1449,6 +1517,7 @@ const WORKER_COPY = {
     approval: "需要审批",
   },
   "zh-Hant": {
+    deviceRegistered: "已註冊新裝置",
     shellUnavailable: "無法載入 Caffold。",
     completed: ["已完成", "任務已完成"],
     failed: ["失敗", "任務失敗"],
@@ -1456,6 +1525,7 @@ const WORKER_COPY = {
     approval: "需要核准",
   },
   pt: {
+    deviceRegistered: "Novo dispositivo registrado",
     shellUnavailable: "Não foi possível carregar o Caffold.",
     completed: ["Concluída", "Tarefa concluída"],
     failed: ["Falha", "A tarefa falhou"],
@@ -1463,6 +1533,7 @@ const WORKER_COPY = {
     approval: "Aprovação necessária",
   },
   fr: {
+    deviceRegistered: "Nouvel appareil enregistré",
     shellUnavailable: "Impossible de charger Caffold.",
     completed: ["Terminée", "Tâche terminée"],
     failed: ["Échec", "La tâche a échoué"],
@@ -1470,6 +1541,7 @@ const WORKER_COPY = {
     approval: "Approbation requise",
   },
   de: {
+    deviceRegistered: "Neues Gerät registriert",
     shellUnavailable: "Caffold konnte nicht geladen werden.",
     completed: ["Abgeschlossen", "Aufgabe abgeschlossen"],
     failed: ["Fehlgeschlagen", "Aufgabe fehlgeschlagen"],
@@ -1477,6 +1549,7 @@ const WORKER_COPY = {
     approval: "Genehmigung erforderlich",
   },
   it: {
+    deviceRegistered: "Nuovo dispositivo registrato",
     shellUnavailable: "Impossibile caricare Caffold.",
     completed: ["Completata", "Attività completata"],
     failed: ["Non riuscita", "L'attività non è riuscita"],
@@ -1484,6 +1557,7 @@ const WORKER_COPY = {
     approval: "Approvazione richiesta",
   },
   ru: {
+    deviceRegistered: "Зарегистрировано новое устройство",
     shellUnavailable: "Не удалось загрузить Caffold.",
     completed: ["Завершена", "Задача завершена"],
     failed: ["Ошибка", "Ошибка при выполнении задачи"],
@@ -1491,6 +1565,7 @@ const WORKER_COPY = {
     approval: "Требуется разрешение",
   },
   ar: {
+    deviceRegistered: "تم تسجيل جهاز جديد",
     shellUnavailable: "تعذّر تحميل Caffold.",
     completed: ["اكتملت", "اكتملت المهمة"],
     failed: ["فشلت", "فشلت المهمة"],
@@ -1500,6 +1575,7 @@ const WORKER_COPY = {
 } satisfies Record<
   string,
   {
+    deviceRegistered: string;
     shellUnavailable: string;
     completed: [string, string];
     failed: [string, string];
@@ -1921,6 +1997,7 @@ function safeNotificationRoute(route: unknown): string {
   if (typeof route !== "string") {
     return "";
   }
+  if (route === "/settings/devices") return route;
   // Accept only the exact path the worker stores on the notification.
   const match = route.match(/^\/(tasks|bots)\/([^/]+)$/);
   if (!match) {

@@ -49,6 +49,11 @@ test("each locale module is imported only by the adjacent owner with the same na
       owned.add(new URL(specifier.replace(/\.js$/, ".ts"), url).href);
     }
   }
+  // The public document embeds its adjacent translation module so the
+  // browser needs no app assets to ask for a pairing key.
+  const entry = readFileSync(new URL("entry.html", root), "utf8");
+  assert.ok(entry.includes("{{ENTRY_COPY}}"));
+  owned.add(new URL("entry.locale.ts", root).href);
   assert.ok(owned.size > 0);
   assert.deepEqual(owned, localesOnDisk);
 });

@@ -1,3 +1,4 @@
+import { deviceFetch } from "#app/device-session.js";
 import { CellScheduler } from "./chunked-fetch/cell-scheduler.js";
 import type { FetchedFile } from "./chunked-fetch/transfer.js";
 
@@ -8,7 +9,7 @@ export type { FetchedFile } from "./chunked-fetch/transfer.js";
 // the page's other requests by more than a few cells. Every viewer in the page
 // shares one schedule; the browser keeps the cells it fetched.
 const scheduler = new CellScheduler({
-  fetch: (url, init) => fetch(url, init),
+  fetch: (url, init) => deviceFetch(url, init),
 });
 
 // Resolves to the file, a Blob of the type the server named, and the version

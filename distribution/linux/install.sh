@@ -77,6 +77,11 @@ main() {
   keep_versions "${version}" "${previous}"
 
   say "Caffold ${version} is running at http://127.0.0.1:${PORT}."
+
+  if "${LINK}" auth pair --help >/dev/null 2>&1; then
+    say "Run ~/.local/bin/caffold auth pair on the server to connect your browser."
+  fi
+
   keep_running_after_logout
   serve_on_tailnet
   # Login profiles such as Ubuntu's add ~/.local/bin to the PATH only if it
@@ -257,7 +262,17 @@ serve_on_tailnet() {
     say "To open Caffold from your other devices, install Tailscale and run this script again."
     return 0
   fi
-  answer="$(curl -sS -X PUT -H "Content-Type: application/json" --data '{"enabled":true}' "http://127.0.0.1:${PORT}/api/tailscale/serve" 2>&1)" || true
+
+  if "${LINK}" configure-serve --help >/dev/null 2>&1; then
+    answer="$("${LINK}" configure-serve 2>&1)" || true
+  else
+    # Older, explicitly selected versions still need the legacy setup request.
+    answer="$(curl -sS -X PUT \
+      -H "Content-Type: application/json" \
+      --data '{"enabled":true}' \
+      "http://127.0.0.1:${PORT}/api/tailscale/serve" 2>&1)" || true
+  fi
+
   url="$(json_string tailnetUrl "${answer}")"
   if [ -n "${url}" ] && printf '%s\n' "${answer}" | grep -q '"state":"ready"'; then
     say "Open Caffold from your other devices at ${url}."
@@ -267,8 +282,7 @@ serve_on_tailnet() {
     esac
     return 0
   fi
-  # A status names its reason, a refused request carries an error message, and
-  # a request that did not reach Caffold leaves curl's own error.
+  # Prefer the structured failure, then the command's own diagnostic.
   message="$(json_string diagnosticMessage "${answer}")"
   [ -n "${message}" ] || message="$(json_string message "${answer}")"
   [ -n "${message}" ] || message="${answer}"
@@ -276,7 +290,6 @@ serve_on_tailnet() {
   detail="$(json_string failureDetail "${answer}")"
   if [ -n "${detail}" ]; then
     say "${detail}"
-    say "Caffold's log has this too: journalctl --user -u caffold"
   fi
   say "Run this script again once that is resolved."
 }

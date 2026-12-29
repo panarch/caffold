@@ -8,12 +8,13 @@ use std::{
 use clap::{Args, Parser, Subcommand};
 use tracing_subscriber::EnvFilter;
 
+#[cfg(target_os = "linux")]
+use crate::update::caffold_link;
 use crate::{
     app::{self, ServeConfig},
+    fs::RootedFs,
     update::{self, UpdateRequest},
 };
-#[cfg(target_os = "linux")]
-use crate::{fs::RootedFs, update::caffold_link};
 
 #[derive(Debug, Parser)]
 #[command(name = "caffold")]
@@ -27,6 +28,13 @@ pub struct Cli {
 enum Command {
     /// Serve the Caffold web console.
     Serve(ServeArgs),
+    /// Register a browser with the running Caffold server.
+    #[command(subcommand)]
+    Auth(AuthCommand),
+    /// Configure the user service's Tailscale mappings during installation.
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    ConfigureServe,
     /// Update the installed Caffold to the newest release, and put the
     /// current version back if the new one does not start.
     Update(UpdateArgs),
@@ -35,6 +43,16 @@ enum Command {
     CopilotAdapter {
         #[arg(long)]
         program: PathBuf,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum AuthCommand {
+    /// Show a one-time device registration key valid for five minutes.
+    Pair {
+        /// The data directory used by the running server.
+        #[arg(long, value_name = "PATH")]
+        data_dir: Option<PathBuf>,
     },
 }
 
@@ -133,6 +151,15 @@ pub async fn run() -> anyhow::Result<ExitCode> {
 
     match cli.command {
         Command::CopilotAdapter { .. } => unreachable!("adapter served above"),
+        #[cfg(target_os = "linux")]
+        Command::ConfigureServe => {
+            app::configure_installed_serve().await?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Auth(AuthCommand::Pair { data_dir }) => {
+            pair(data_dir).await?;
+            Ok(ExitCode::SUCCESS)
+        }
         Command::Serve(args) => {
             app::serve(ServeConfig {
                 host: args.host,
@@ -150,6 +177,56 @@ pub async fn run() -> anyhow::Result<ExitCode> {
         }
         Command::Update(args) => Ok(update::run(update_request(&args)?, args.attempt).await),
     }
+}
+
+async fn pair(data_dir: Option<PathBuf>) -> anyhow::Result<()> {
+    let directory = match data_dir {
+        Some(path) => path,
+        None => {
+            let home = RootedFs::home_dir()?;
+            let directory = home.join(".caffold");
+
+            #[cfg(target_os = "macos")]
+            let directory = {
+                let installed = home.join("Library/Application Support/Caffold/data");
+                if installed.join("auth/host.key").exists() {
+                    installed
+                } else {
+                    directory
+                }
+            };
+
+            directory
+        }
+    };
+
+    let file = std::fs::read_to_string(directory.join("auth/host.key"))
+        .map_err(|_| anyhow::anyhow!("Start Caffold first or specify its --data-dir."))?;
+    let mut lines = file.lines();
+    let port: u16 = lines.next().unwrap_or_default().parse()?;
+    let key = lines
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("Missing host key"))?;
+
+    let response = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(5))
+        .build()?
+        .post(format!("http://127.0.0.1:{port}/api/auth/pairing-keys"))
+        .header("x-caffold-host", key)
+        .send()
+        .await?
+        .error_for_status()?;
+
+    #[derive(serde::Deserialize)]
+    struct PairingKey {
+        key: String,
+    }
+
+    let result: PairingKey = serde_json::from_slice(&response.bytes().await?)?;
+    println!("{}  (one use, expires in 5 minutes)", result.key);
+    Ok(())
 }
 
 #[cfg(target_os = "macos")]

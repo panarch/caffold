@@ -2,7 +2,8 @@
 
 Caffold can send a best-effort system notification when a managed task's
 canonical active turn becomes `completed`, `failed`, or `interrupted`, when
-an approval needs a person's answer, or when a Task or Bot calls `notify_user`.
+an approval needs a person's answer, when a Task or Bot calls `notify_user`,
+or when a device registers.
 Notifications are disabled by default. The browser asks for permission only in
 response to the user's explicit **Enable** action in **Settings →
 Notifications**.
@@ -120,9 +121,14 @@ still belongs to an active Caffold-managed Task.
 
 An explicit `notify_user` call uses the conversation bound to the MCP session.
 Each call queues its own notice. A failure to enqueue any or all jobs returns
-a tool error. Provider delivery happens asynchronously. For every notice the
+a tool error. Provider delivery happens asynchronously. For conversation notices the
 Push service checks membership and reads the display name and Bot
 ownership under the same store lock.
+
+A successful [device registration](security-and-approvals.md#device-registration)
+signals the Push service. The server can hold up to 64 such signals in memory
+while the Task store starts. Each gets its own topic and tag. A full queue
+or a failed delivery leaves the registration in place.
 
 One bounded in-memory job is attempted per active subscription. Task and SSE
 processing never waits for queue capacity or a provider response. The current
@@ -185,10 +191,13 @@ appear wherever the device shows system notifications.
 A missing Task name uses Caffold as the title. Notifications are shown even
 when a foreground Caffold client is open.
 
-The service worker requires exactly one destination ID. Click handling accepts
-only the canonical path `/tasks/<taskId>` or `/bots/<botId>` without a query
-or fragment. It focuses one open Caffold window, preferring a window already
-showing that conversation, and posts the path for that window to apply. It
+For a conversation the worker requires exactly one destination ID and
+builds the canonical `/tasks/<taskId>` or `/bots/<botId>` path. A device
+registration contains only `kind`, a tag and the display language. The
+worker supplies its fixed destination, `/settings/devices`. Click handling
+accepts only these paths without a query or fragment. It focuses an open
+Caffold window, preferring one already showing the destination, and posts
+the path for that window to apply. It
 calls `clients.openWindow()` once if no client accepts the focus and message.
 
 The worker waits for the API to settle or for the destination to confirm

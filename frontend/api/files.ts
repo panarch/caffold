@@ -1,3 +1,4 @@
+import { deviceFetch } from "#app/device-session.js";
 import { requestJson } from "./request.js";
 
 export async function listDirectory(path = "", signal?: AbortSignal) {
@@ -82,7 +83,7 @@ export function documentUrl(path: string) {
 // versions. A server that names no version sends the whole file, which is let
 // go of.
 export async function readVideoFacts(url: string, signal: AbortSignal) {
-  const response = await fetch(url, {
+  const response = await deviceFetch(url, {
     headers: { Range: "bytes=0-0" },
     signal,
   });
@@ -119,7 +120,10 @@ export function downloadUrl(path: string) {
 // The download advertises the size and when the file last changed even when
 // a viewer cannot read the file. Each is null when the server does not say.
 export async function readFileFacts(path: string, signal: AbortSignal) {
-  const response = await fetch(downloadUrl(path), { method: "HEAD", signal });
+  const response = await deviceFetch(downloadUrl(path), {
+    method: "HEAD",
+    signal,
+  });
   const length = response.headers.get("Content-Length");
   const modified = Date.parse(response.headers.get("Last-Modified") ?? "");
   return {

@@ -7,7 +7,7 @@ use std::{
 };
 
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     body::{Body, Bytes},
     extract::{Path, State},
     http::{HeaderMap, HeaderValue, StatusCode, header, uri::Authority},
@@ -24,7 +24,9 @@ use tokio::{
 use url::Url;
 use uuid::Uuid;
 
-use super::{error::ApiError, tasks::TaskLiveSource, user_agent::browser_name};
+use super::{
+    auth::VerifiedDevice, error::ApiError, tasks::TaskLiveSource, user_agent::browser_name,
+};
 use crate::server_settings::DisplayLocaleReceiver;
 use crate::watch::{WatchChange, WatchHub, WatchMessage, WatchReady};
 
@@ -65,25 +67,31 @@ struct LiveUpdatesState {
     watch_hub: WatchHub,
     locale: DisplayLocaleReceiver,
     shutdown: broadcast::Sender<()>,
-    sessions: Arc<Mutex<HashMap<Uuid, mpsc::Sender<SubscriptionSnapshot>>>>,
+    sessions: Sessions,
 }
 
+type Sessions = Arc<Mutex<HashMap<Uuid, (String, mpsc::Sender<SubscriptionSnapshot>)>>>;
+
 async fn live_stream(
+    Extension(device): Extension<VerifiedDevice>,
     State(state): State<LiveUpdatesState>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let connection_id = Uuid::new_v4();
     let (control, controls) = mpsc::channel(CONTROL_QUEUE_CAPACITY);
+
     state
         .sessions
         .lock()
         .map_err(|_| ApiError::Internal("live session registry is unavailable".to_string()))?
-        .insert(connection_id, control);
+        .insert(connection_id, (device.id, control));
+
     tracing::info!(
         target: "caffold::live_updates",
         "{}",
         arrival_log_line(connection_id, &headers)
     );
+
     Ok(LiveSession::new(connection_id, controls, state).response())
 }
 
@@ -95,6 +103,7 @@ fn arrival_log_line(connection_id: Uuid, headers: &HeaderMap) -> String {
 }
 
 async fn update_subscriptions(
+    Extension(device): Extension<VerifiedDevice>,
     State(state): State<LiveUpdatesState>,
     Path(connection_id): Path<String>,
     headers: HeaderMap,
@@ -109,8 +118,10 @@ async fn update_subscriptions(
         .lock()
         .map_err(|_| ApiError::Internal("live session registry is unavailable".to_string()))?
         .get(&connection_id)
-        .cloned()
+        .filter(|(owner, _)| *owner == device.id)
+        .map(|(_, sender)| sender.clone())
         .ok_or_else(live_session_not_found)?;
+
     sender
         .send(subscriptions)
         .await
@@ -520,7 +531,7 @@ impl LiveSession {
 
 struct SessionRegistration {
     connection_id: Uuid,
-    sessions: Arc<Mutex<HashMap<Uuid, mpsc::Sender<SubscriptionSnapshot>>>>,
+    sessions: Sessions,
 }
 
 impl Drop for SessionRegistration {
@@ -1147,13 +1158,12 @@ fn live_session_not_found() -> ApiError {
 
 #[cfg(test)]
 mod tests {
-    use crate::app::router;
-    use axum::{body::Body, http::Request};
+    use axum::{body::Body, http::Request, middleware::map_request};
     use futures_util::StreamExt;
     use tower::ServiceExt;
 
     use super::*;
-    use crate::fs::RootedFs;
+    use crate::{app::local_router, fs::RootedFs};
 
     #[tokio::test]
     async fn saving_a_host_display_language_invalidates_the_open_gateway() {
@@ -1172,7 +1182,7 @@ mod tests {
             .header("content-type", "application/json")
             .body(Body::from(r#"{"displayLocale":"ko"}"#))
             .unwrap();
-        let response = app.oneshot(request).await.unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         let change = tokio::time::timeout(std::time::Duration::from_secs(2), frames.next())
             .await
@@ -1794,5 +1804,29 @@ mod tests {
         assert_eq!(split_at_char_boundaries("가나다", 5), ["가", "나", "다"]);
         assert_eq!(split_at_char_boundaries("abcdef", 4), ["abcd", "ef"]);
         assert_eq!(split_at_char_boundaries("abcd", 4), ["abcd"]);
+    }
+
+    fn router(fs: RootedFs) -> anyhow::Result<Router> {
+        let (router, auth) = local_router(fs)?;
+        let cookie = auth.test_cookie();
+
+        Ok(router.layer(map_request(move |mut req: Request<Body>| {
+            let cookie = cookie.clone();
+
+            async move {
+                let headers = req.headers_mut();
+                headers.insert("cookie", cookie);
+                headers.insert("x-caffold", "1".parse().unwrap());
+
+                headers
+                    .entry("host")
+                    .or_insert("localhost:5178".parse().unwrap());
+                headers
+                    .entry("origin")
+                    .or_insert("http://localhost:5178".parse().unwrap());
+
+                req
+            }
+        })))
     }
 }

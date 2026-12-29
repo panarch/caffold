@@ -1,10 +1,11 @@
 //! A separate origin, without Caffold routes, SPA fallback or directory listings.
-use super::valid_id;
+use super::{BrowserAuth, valid_id};
 use crate::{app::regular_file::open_resolved, task_store::TaskStore};
 use axum::{
     Router,
     extract::State,
     http::{StatusCode, Uri, header},
+    middleware::map_response,
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -21,12 +22,16 @@ fn router(root: PathBuf, store: TaskStore) -> Router {
 }
 
 pub(super) fn serve(
+    auth: BrowserAuth,
     listener: TcpListener,
     root: PathBuf,
     store: TaskStore,
     mut shutdown: broadcast::Receiver<()>,
 ) {
-    let router = router(root, store);
+    let router = auth
+        .protect(router(root, store))
+        .layer(map_response(preview_headers));
+
     tokio::spawn(async move {
         if let Err(error) = axum::serve(listener, router)
             .with_graceful_shutdown(async move {
@@ -41,11 +46,15 @@ pub(super) fn serve(
 
 async fn file(State((root, store)): State<(PathBuf, TaskStore)>, uri: Uri) -> Response {
     let result = tokio::task::spawn_blocking(move || read(&root, &store, uri.path())).await;
-    let mut response = match result {
+
+    match result {
         Ok(Ok((mime, bytes))) => ([(header::CONTENT_TYPE, mime)], bytes).into_response(),
         Ok(Err(code)) => code.into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-    };
+    }
+}
+
+async fn preview_headers(mut response: Response) -> Response {
     response.headers_mut().insert(
         header::CACHE_CONTROL,
         header::HeaderValue::from_static("no-store"),
@@ -133,8 +142,24 @@ mod tests {
         let base = format!("http://{}", listener.local_addr().unwrap());
         let url = format!("{base}/{id}/");
         let (shutdown, receiver) = broadcast::channel(1);
-        serve(listener, root.clone(), store.clone(), receiver);
-        let client = Client::new();
+
+        let (auth, _) = BrowserAuth::open(&root, 5178).unwrap();
+        let cookie = auth.test_cookie();
+        serve(auth, listener, root.clone(), store.clone(), receiver);
+
+        let guest = Client::new();
+        for request in [guest.get(&url), guest.head(&url)] {
+            let response = request.send().await.unwrap();
+            assert_eq!(response.status(), 401);
+            assert_eq!(response.headers()["cache-control"], "no-store");
+            assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+            assert!(response.bytes().await.unwrap().is_empty());
+        }
+
+        let client = Client::builder()
+            .default_headers([(header::COOKIE, cookie)].into_iter().collect())
+            .build()
+            .unwrap();
         assert_eq!(client.get(&url).send().await.unwrap().status(), 404);
 
         let preview = Preview {
@@ -166,7 +191,7 @@ mod tests {
             let response = client.get(format!("{base}{path}")).send().await.unwrap();
             assert_eq!(response.status(), 404, "{path}");
         }
-        assert_eq!(client.post(&url).send().await.unwrap().status(), 405);
+        assert_eq!(client.post(&url).send().await.unwrap().status(), 403);
 
         fs::write(root.join("outside"), "private").unwrap();
         symlink(root.join("outside"), site.join("link")).unwrap();
