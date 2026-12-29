@@ -21,17 +21,27 @@ export function observeDeviceSession() {
 
   // An answer from before suspension cannot reveal a restored workspace.
   // Keep it mounted so drafts survive an offline wake.
+  const shell = document.querySelector("caffold-app-shell");
   const suspend = () => {
     confirmation = undefined;
-    document
-      .querySelector("caffold-app-shell")
-      ?.setAttribute("data-session-pending", "");
+    shell?.setAttribute("data-session-pending", "hidden");
+  };
+
+  const resume = () => {
+    if (document.hidden) return;
+
+    // Start the visual delay on return, excluding time spent in the background.
+    if (shell?.getAttribute("data-session-pending") === "hidden") {
+      shell.setAttribute("data-session-pending", "checking");
+    }
+
+    void confirmSession();
   };
 
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) return suspend();
 
-    void confirmSession();
+    resume();
     void recordUse();
   });
 
@@ -39,7 +49,7 @@ export function observeDeviceSession() {
   window.addEventListener("pagehide", suspend);
 
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted) void confirmSession();
+    if (event.persisted) resume();
   });
 
   async function recordUse() {

@@ -143,16 +143,25 @@
         font-variant-numeric: tabular-nums;
       }
 
-      #app-startup progress {
-        display: block;
-        appearance: none;
-        inline-size: 100%;
+      #app-startup .startup-track {
+        position: relative;
         block-size: var(--interface-space-2);
-        overflow: hidden;
         margin-block-start: var(--interface-space-3);
-        border: 0;
         border-radius: 1rem;
         background: var(--surface-muted);
+      }
+
+      #app-startup progress {
+        appearance: none;
+        position: absolute;
+        top: 0;
+        left: 0;
+        inline-size: 100%;
+        block-size: 100%;
+        overflow: hidden;
+        border: 0;
+        border-radius: inherit;
+        background: transparent;
       }
 
       #app-startup progress::-webkit-progress-bar { background: transparent; }
@@ -161,14 +170,15 @@
       #app-startup progress:indeterminate::-moz-progress-bar { background: transparent; }
 
       #app-startup progress:indeterminate {
-        background: linear-gradient(var(--success), var(--success)) 0 center / 28% 100% no-repeat var(--surface-muted);
+        inline-size: 28%;
+        background: var(--success);
         animation: startup-progress 1.2s ease-in-out infinite alternate;
       }
 
-      #app-startup[data-phase="failed"] progress { visibility: hidden; }
+      #app-startup[data-phase="failed"] .startup-track { visibility: hidden; }
       #app-startup[data-phase="ready"] progress { animation: none; }
 
-      @keyframes startup-progress { to { background-position: 100% center; } }
+      @keyframes startup-progress { to { left: 72%; } }
 
       @media (prefers-reduced-motion: reduce) {
         #app-startup[data-phase="ready"] { transition: none; }
@@ -203,7 +213,9 @@
           <span id="startup-message"></span>
           <bdi id="startup-count" class="startup-count" aria-hidden="true"></bdi>
         </div>
-        <progress id="startup-progress" aria-label="Caffold"></progress>
+        <div class="startup-track">
+          <progress id="startup-progress" aria-label="Caffold"></progress>
+        </div>
       </div>
     </div>
     <caffold-app-shell></caffold-app-shell>

@@ -13,6 +13,98 @@
   visibility: hidden;
 }
 
+/* Match index.html's startup mark, empty status row and indeterminate bar. */
+.session-wait {
+  display: none;
+}
+
+:host([data-session-pending="checking"]) .session-wait:not([hidden]) {
+  display: flex;
+  position: fixed;
+  inset: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--interface-space-8);
+  background: var(--surface);
+  pointer-events: none;
+  animation: session-wait 180ms ease-out 1.8s both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 0s;
+  }
+}
+
+.session-wait span {
+  position: relative;
+  aspect-ratio: 293 / 406;
+  height: 2.6rem;
+  overflow: hidden;
+  scale: var(--interface-direction-sign, 1) 1;
+}
+
+.session-wait img {
+  position: absolute;
+  top: calc(-100% * 94 / 406);
+  left: calc(-100% * 104 / 293);
+  width: calc(100% * 500 / 293);
+  height: calc(100% * 500 / 406);
+}
+
+.startup-track {
+  position: relative;
+  width: min(100%, 15.25rem);
+  height: var(--interface-space-2);
+  margin-top: calc(
+    var(--interface-space-10) +
+    1.25rem +
+    var(--interface-space-3)
+  );
+  border-radius: 1rem;
+  background: var(--surface-muted);
+}
+
+.session-wait progress {
+  appearance: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 28%;
+  height: 100%;
+  border: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  background: var(--success);
+  animation: startup-progress 1.2s ease-in-out 1.8s infinite alternate;
+}
+
+.session-wait progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.session-wait progress::-moz-progress-bar {
+  background: transparent;
+}
+
+@keyframes session-wait {
+  from {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@keyframes startup-progress {
+  to {
+    left: 72%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-wait progress {
+    animation: none;
+  }
+}
+
 .app-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
