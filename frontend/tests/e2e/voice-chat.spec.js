@@ -1129,6 +1129,7 @@ for (const supported of [false, true]) {
       expect(await page.evaluate(() => window.callTrack.readyState)).toBe("live");
       await panel.getByRole("button", { name: "통화 종료" }).click();
       await expect.poll(() => page.evaluate(() => window.checks.every(c => c.track.readyState === "ended"))).toBe(true);
+      await expect.poll(() => page.evaluate(() => window.callTrack.readyState)).toBe("ended");
       await page.evaluate(() => window.micSource.context.close());
     },
   );
