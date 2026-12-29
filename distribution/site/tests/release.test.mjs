@@ -11,7 +11,7 @@ const tag = "v1.2.3";
 function website({ sha = "a", readyFor = tag, run = {}, zip = {} } = {}) {
   const lock = { readyFor, commit: "separate capture" };
   const latest = {
-    id: 10, head_sha: sha, head_repository: { full_name: "panarch/caffold-website" },
+    id: 10, head_sha: sha, head_repository: { full_name: "caffold/caffold-website" },
     event: "push", status: "completed", conclusion: "success",
   };
   const artifact = { id: 20, digest: "sha256:abc", expires_at: "2099-01-01", ...zip };
@@ -34,7 +34,12 @@ test("only the exact readyFor and latest successful main run qualify", () => {
   for (const readyFor of [null, "1.2.3", tag + " ", "v2.0.0"]) {
     assert.throws(() => websiteBuild(tag, website({ readyFor })), /readyFor/);
   }
-  for (const run of [{ conclusion: "failure" }, { status: "in_progress" }, { head_sha: "older" }, { event: "pull_request" }]) {
+  for (const run of [
+    { head_repository: { full_name: "panarch/caffold-website" } },
+    { head_repository: { full_name: "other/caffold-website" } },
+    { head_repository: null },
+    { conclusion: "failure" }, { status: "in_progress" }, { head_sha: "older" }, { event: "pull_request" },
+  ]) {
     assert.throws(() => websiteBuild(tag, website({ run })), /Website CI/);
   }
 });

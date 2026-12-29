@@ -62,7 +62,7 @@ const NEWER = {
   version: "0.18.2",
   latestRelease: {
     version: "0.18.3",
-    url: "https://github.com/panarch/caffold/releases/tag/v0.18.3",
+    url: "https://github.com/caffold/caffold/releases/tag/v0.18.3",
   },
   updateAvailable: true,
   updateTask: { cwd: "data/caffold-updates", command: "caffold update" },
@@ -110,7 +110,7 @@ test("tells each update state in one sentence", () => {
   assert.deepEqual(offer(available), { action: "update-caffold", actionEnabled: true });
   assert.deepEqual(available.latest, {
     text: "0.18.3",
-    url: "https://github.com/panarch/caffold/releases/tag/v0.18.3",
+    url: "https://github.com/caffold/caffold/releases/tag/v0.18.3",
   });
   assert.equal(available.version, "0.18.2");
 

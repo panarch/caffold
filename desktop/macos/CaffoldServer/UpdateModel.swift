@@ -141,7 +141,7 @@ func decodeCaffoldRelease(_ data: Data) throws -> CaffoldRelease {
 }
 
 func caffoldLatestReleaseRequest(currentVersion: CaffoldVersion) -> URLRequest {
-    let url = URL(string: "https://api.github.com/repos/panarch/caffold/releases/latest")!
+    let url = URL(string: "https://api.github.com/repos/caffold/caffold/releases/latest")!
     var request = URLRequest(url: url)
     request.timeoutInterval = 8
     request.cachePolicy = .reloadIgnoringLocalCacheData

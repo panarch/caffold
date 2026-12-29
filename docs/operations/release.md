@@ -188,7 +188,9 @@ from `main`. The installer comes from that tag.
 After Homebrew, `release-*` and `resume` call the same workflow with the
 commit and website build already verified by macOS.
 
-Both paths read [website main](https://github.com/panarch/caffold-website) once.
+For both paths, the preparation script from the product dispatch commit reads
+[website main](https://github.com/caffold/caffold-website) once, including on
+`resume` after checkout of an older release.
 At that SHA, `caffold.lock.json` must declare the target `vX.Y.Z` in `readyFor`.
 The capture commit is independent. The latest Website CI run on that SHA must
 have succeeded and produced an unexpired `website-dist`.
@@ -196,13 +198,14 @@ Actions downloads that artifact by ID, checks its digest and saves the
 contents of `dist/` for this run. If it expired, commit the reviewed website
 with the same `readyFor` on website main, wait for CI and retry.
 
-[The site release script](../../distribution/site/release.mjs)
-adds only `_headers` and the release commit's `distribution/linux/install.sh`.
+The selected release commit supplies [the site release script](../../distribution/site/release.mjs)
+for assembly and publication. It adds only `_headers` and `distribution/linux/install.sh`
+from that commit.
 It checks installer bytes and shell syntax, uploads a version of the existing
 `caffold` Worker and switches traffic once if the active deployment is unchanged.
 Older tabs may need a refresh.
 
-Configure production in `panarch/caffold` before the first release.
+Configure production in `caffold/caffold` before the first release.
 
 - Set the repository Actions secret `WEBSITE_READ_TOKEN` with Contents read and
   [Actions read](https://docs.github.com/en/rest/actions/artifacts) on the website repository.
@@ -238,7 +241,7 @@ conflicting tag stops the workflow. It never overwrites a published release.
 Candidates leave `next.md` and its index entry in place. GitHub generates
 their notes from the latest stable release for the first candidate and from
 the previous candidate thereafter. The notes open with the Linux install
-command using the candidate's own tag, `curl -fsSL https://raw.githubusercontent.com/panarch/caffold/v<version>/distribution/linux/install.sh | sh -s -- --version <version>`.
+command using the candidate's own tag, `curl -fsSL https://raw.githubusercontent.com/caffold/caffold/v<version>/distribution/linux/install.sh | sh -s -- --version <version>`.
 
 A release candidate publishes a build for testing from its GitHub Release page without offering it to installed apps. `rc-patch`, `rc-minor`, and `rc-major` take the next patch, minor, or major version after the stable version on `main` and number each candidate one past the highest existing `v<version>-rc.<n>` tag, starting from 1. From `0.22.2`, `rc-minor` publishes `0.23.0-rc.1`; running it again after more changes reach `main` publishes `0.23.0-rc.2`, and `release-minor` later publishes `0.23.0`.
 
@@ -285,7 +288,7 @@ The outcome is one of `upToDate`, `homebrewFailed`, `succeeded`, `rolledBack`, `
 
 Only the newest attempt normally keeps an archive. If the current archive fails verification, all earlier recovery copies stay in place. Once it passes, the worker discards eligible apps and ZIPs from older completed attempts directly, without another archive or signature check. It logs the path and cause for any copy it cannot safely remove and continues with the others. Check `log.txt` before retrying. Outstanding recovery files can extend the history beyond ten attempts. Review interrupted attempts and failed restores individually. See the [local recovery guide](../development/macos-local-app.md#install-artifacts-and-rollback) for inspection, conversion and restoration.
 
-The menu-bar app learns of a newer release itself, from the latest stable `panarch/caffold` GitHub Release, at launch and when its menu opens six hours after the last check. It refuses to update while connected to an externally managed server and offers the release page for a copy Homebrew did not install. It shows the result of an attempt it started once, in an alert from whichever app is running when the attempt ends.
+The menu-bar app learns of a newer release itself, from the latest stable `caffold/caffold` GitHub Release, at launch and when its menu opens six hours after the last check. It refuses to update while connected to an externally managed server and offers the release page for a copy Homebrew did not install. It shows the result of an attempt it started once, in an alert from whichever app is running when the attempt ends.
 
 ### On Linux
 

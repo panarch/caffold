@@ -9,7 +9,7 @@
 # runs it on port 5178. Only that version and the one before it are kept.
 set -eu
 
-REPOSITORY="panarch/caffold"
+REPOSITORY="caffold/caffold"
 LATEST_RELEASE_URL="${CAFFOLD_LATEST_RELEASE_URL:-https://api.github.com/repos/${REPOSITORY}/releases/latest}"
 DOWNLOAD_URL="${CAFFOLD_RELEASE_DOWNLOAD_URL:-https://github.com/${REPOSITORY}/releases/download}"
 PORT=5178

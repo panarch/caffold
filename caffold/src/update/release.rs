@@ -9,7 +9,7 @@ use tracing::warn;
 
 /// GitHub answers with the newest release that is neither a draft nor a
 /// pre-release; the menu-bar app reads the same endpoint.
-const LATEST_RELEASE: &str = "https://api.github.com/repos/panarch/caffold/releases/latest";
+const LATEST_RELEASE: &str = "https://api.github.com/repos/caffold/caffold/releases/latest";
 /// Points the check somewhere else, so a test server does not depend on what
 /// GitHub has published.
 const LATEST_RELEASE_OVERRIDE: &str = "CAFFOLD_LATEST_RELEASE_URL";
@@ -175,7 +175,7 @@ mod tests {
         tokio::spawn(async move {
             axum::serve(listener, app).await.unwrap();
         });
-        format!("http://{address}/repos/panarch/caffold/releases/latest")
+        format!("http://{address}/repos/caffold/caffold/releases/latest")
     }
 
     #[tokio::test]

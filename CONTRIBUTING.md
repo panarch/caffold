@@ -102,7 +102,7 @@ live-test boundary and the coverage workflow.
 
 ## Documentation ownership
 
-- [caffold-website](https://github.com/panarch/caffold-website) maintains the
+- [caffold-website](https://github.com/caffold/caffold-website) maintains the
   [user manual](https://caffold.dev/en/docs/) and its screenshots.
 - `docs/product/` describes product behavior and direction. Unfinished behavior
   belongs in the roadmap rather than current workflow or surface documents.

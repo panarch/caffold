@@ -90,7 +90,7 @@ test("a new release publishes both Linux archives, and a candidate's notes say h
   assert.ok(start >= 0 && end > start);
   const argumentsFor = (version) => execFileSync("bash", ["-c", `
     set -e
-    GITHUB_REPOSITORY=panarch/caffold
+    GITHUB_REPOSITORY=caffold/caffold
     RELEASE_VERSION=${version}
     tag="v\${RELEASE_VERSION}"
     linux_dir=/runner/target/caffold-linux
@@ -114,10 +114,25 @@ ${publish.slice(start, end)}
       "Install this release candidate on Linux:",
       "",
       "```sh",
-      "curl -fsSL https://raw.githubusercontent.com/panarch/caffold/v0.25.0-rc.2/distribution/linux/install.sh | sh -s -- --version 0.25.0-rc.2",
+      "curl -fsSL https://raw.githubusercontent.com/caffold/caffold/v0.25.0-rc.2/distribution/linux/install.sh | sh -s -- --version 0.25.0-rc.2",
       "```",
     ].join("\n"),
   );
+});
+
+test("the installer and updater use the same GitHub release endpoints", () => {
+  const latest = "https://api.github.com/repos/caffold/caffold/releases/latest";
+  const download = "https://github.com/caffold/caffold/releases/download";
+  const defaults = execFileSync("sh", ["-c", `
+    set -- --help
+    . ./distribution/linux/install.sh >/dev/null
+    echo "$LATEST_RELEASE_URL"
+    echo "$DOWNLOAD_URL"
+  `], { cwd: repoRoot, env: { HOME: "/nonexistent" }, encoding: "utf8" });
+
+  assert.equal(defaults, `${latest}\n${download}\n`);
+  assert.ok(read("caffold/src/update/release.rs").includes(`const LATEST_RELEASE: &str = "${latest}"`));
+  assert.ok(read("caffold/src/update/linux/host.rs").includes(`const RELEASES: &str = "${download}"`));
 });
 
 test("the release, the install script, and the updater name the archive alike", () => {

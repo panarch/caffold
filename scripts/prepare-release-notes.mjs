@@ -8,7 +8,7 @@ import { nextReleaseVersion } from "./bump-release-version.mjs";
 const draft = "docs/releases/next.md";
 const index = "docs/README.md";
 const draftLink = "[Next release](releases/next.md)";
-const repository = "panarch/caffold";
+const repository = "caffold/caffold";
 const compare = `https://github.com/${repository}/compare/`;
 const stable = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 

@@ -448,7 +448,7 @@ mod tests {
     fn published(version: &str) -> LatestRelease {
         LatestRelease {
             version: Version::parse(version).unwrap(),
-            url: format!("https://github.com/panarch/caffold/releases/tag/v{version}"),
+            url: format!("https://github.com/caffold/caffold/releases/tag/v{version}"),
         }
     }
 
@@ -543,7 +543,7 @@ mod tests {
         assert_eq!(status["latestRelease"]["version"], newer);
         assert_eq!(
             status["latestRelease"]["url"],
-            format!("https://github.com/panarch/caffold/releases/tag/v{newer}")
+            format!("https://github.com/caffold/caffold/releases/tag/v{newer}")
         );
         assert_eq!(status["updateAvailable"], true);
         assert_eq!(status["updateTask"]["cwd"], "data/caffold-updates");

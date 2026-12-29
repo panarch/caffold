@@ -8,7 +8,7 @@ not who is allowed to read them.
 
 [Get Started](https://caffold.dev/en/get-started/) covers installation and the
 first Task. The [user manual](https://caffold.dev/en/docs/) is maintained in
-[caffold-website](https://github.com/panarch/caffold-website).
+[caffold-website](https://github.com/caffold/caffold-website).
 
 ## Release notes
 

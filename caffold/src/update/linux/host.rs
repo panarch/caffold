@@ -22,7 +22,7 @@ use crate::update::{
 };
 
 const SERVICE: &str = "caffold.service";
-const RELEASES: &str = "https://github.com/panarch/caffold/releases/download";
+const RELEASES: &str = "https://github.com/caffold/caffold/releases/download";
 /// What every archive holds: the server and the runner it starts beside it.
 const ARCHIVE_FILES: [&str; 2] = ["caffold", "caffold-runner"];
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);

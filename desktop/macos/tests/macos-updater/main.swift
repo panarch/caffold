@@ -54,7 +54,7 @@ private func runTests() throws {
     try require(CaffoldVersion("release-1.0.0") == nil, "unknown prefixes must be rejected")
 
     let releaseData = Data(
-        #"{"tag_name":"v0.1.1","html_url":"https://github.com/panarch/caffold/releases/tag/v0.1.1","draft":false,"prerelease":false}"#.utf8
+        #"{"tag_name":"v0.1.1","html_url":"https://github.com/caffold/caffold/releases/tag/v0.1.1","draft":false,"prerelease":false}"#.utf8
     )
     let release = try decodeCaffoldRelease(releaseData)
     try require(release.version == version("0.1.1"), "release tag must provide the version")
@@ -65,7 +65,7 @@ private func runTests() throws {
 
     let releaseRequest = caffoldLatestReleaseRequest(currentVersion: try version("0.1.0"))
     try require(
-        releaseRequest.url?.absoluteString == "https://api.github.com/repos/panarch/caffold/releases/latest",
+        releaseRequest.url?.absoluteString == "https://api.github.com/repos/caffold/caffold/releases/latest",
         "update checks must use the canonical GitHub release endpoint"
     )
     try require(
@@ -199,7 +199,7 @@ private func runTests() throws {
     let mockSession = URLSession(configuration: sessionConfiguration)
     MockURLProtocol.handler = { request in
         try require(
-            request.url?.absoluteString == "https://api.github.com/repos/panarch/caffold/releases/latest",
+            request.url?.absoluteString == "https://api.github.com/repos/caffold/caffold/releases/latest",
             "automatic checks must request the canonical release endpoint"
         )
         let response = HTTPURLResponse(

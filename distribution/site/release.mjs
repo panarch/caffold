@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, constants, copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const website = "panarch/caffold-website";
+const website = "caffold/caffold-website";
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
 
 if (import.meta.main) {
