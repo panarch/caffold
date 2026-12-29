@@ -321,7 +321,7 @@ including a successful save or deletion followed by a failed refresh.
 
 ### Shared browser fixtures
 
-[caffold-website](https://github.com/panarch/caffold-website) runs its own
+[caffold-website](https://github.com/caffold/caffold-website) runs its own
 capture scenarios against a pinned Caffold checkout. Its site and video tools
 import helpers from `frontend/tests/e2e/support/`, including `manual-fixture.js`.
 Check those callers before moving or changing a shared helper.

@@ -13,10 +13,10 @@ const draftIndex = "- [Next release](releases/next.md)\n- [Earlier](releases/v0.
 const heading = "# Caffold v0.36.0";
 const article = "## Board\n\nOrganize work.\n\n![Board](assets/board.webp)";
 const image = "docs/releases/assets/board.webp";
-const footer = "[Full changelog](https://github.com/panarch/caffold/compare/v0.35.0...v0.36.0)";
+const footer = "[Full changelog](https://github.com/caffold/caffold/compare/v0.35.0...v0.36.0)";
 const rendered = article.replace(
   "assets/board.webp",
-  `https://raw.githubusercontent.com/panarch/caffold/v0.36.0/${image}`,
+  `https://raw.githubusercontent.com/caffold/caffold/v0.36.0/${image}`,
 ) + `\n\n${footer}\n`;
 
 const unused = step("macos-release.yml", "Require an unused release version");
@@ -170,6 +170,9 @@ test("an unpublished tag must point to the selected commit", (t) => {
 
 test("resume builds the original version commit after main advances, with or without the tag", (t) => {
   const { run, env, git, read, write, snapshot } = fixture(t);
+  const script = "distribution/site/release.mjs";
+  const dispatchScript = read(script);
+  write(script, 'throw new Error("ran the old website preparation");\n');
   write(".gitignore", "/target\n");
   snapshot();
   run(bump);
@@ -177,15 +180,40 @@ test("resume builds the original version commit after main advances, with or wit
   run(commit);
   const release = git("rev-parse", "HEAD");
   git("branch", "-M", "main");
-  write(".github/actions/prepare-website/action.yml", "dispatch action");
+  const action = ".github/actions/prepare-website/action.yml";
+  const dispatchAction = readFileSync(join(root, action), "utf8");
+  write(action, dispatchAction);
+  write(script, dispatchScript);
   snapshot();
   env.RELEASE_ACTION = "resume";
   env.REQUESTED_SHA = git("rev-parse", "HEAD");
+  env.GITHUB_SHA = env.REQUESTED_SHA;
   const prepare = step("macos-release.yml", "Prepare the local release branch");
 
   run(prepare);
   assert.equal(git("rev-parse", "HEAD"), release);
-  assert.equal(read("target/prepare-website/action.yml"), "dispatch action");
+  const saved = read("target/prepare-website/action.yml");
+  assert.equal(saved, dispatchAction);
+
+  // Run the saved action's shell after checkout, with only the dispatch script able to prepare.
+  const pin = saved.split("      run: |\n")[1].split("\n\n")[0];
+  const lock = Buffer.from(JSON.stringify({ readyFor: "v0.36.0" })).toString("base64");
+  write("../gh", `#!/bin/bash
+case "$*" in
+  "api repos/caffold/caffold-website/commits/main") echo '{"sha":"abc"}' ;;
+  "api repos/caffold/caffold-website/contents/caffold.lock.json?ref=abc") echo '{"content":"${lock}"}' ;;
+  "api repos/caffold/caffold-website/actions/workflows/website.yml/runs?branch=main&head_sha=abc&per_page=1")
+    echo '{"workflow_runs":[{"id":10,"head_sha":"abc","head_repository":{"full_name":"caffold/caffold-website"},"event":"workflow_dispatch","status":"completed","conclusion":"success"}]}' ;;
+  "api repos/caffold/caffold-website/actions/runs/10/artifacts?name=website-dist")
+    echo '{"total_count":1,"artifacts":[{"id":20,"digest":"sha256:abc","expires_at":"2099-01-01"}]}' ;;
+  *) exit 1 ;;
+esac
+`, 0o755);
+  env.PATH = `${env.RUNNER_TEMP}:${env.PATH}`;
+  env.GITHUB_OUTPUT = join(env.RUNNER_TEMP, "website");
+  run(pin);
+  assert.equal(read("../website"), "run=10\nartifact=20\n");
+  run(`unset GITHUB_SHA\n${pin}`, /GITHUB_SHA/);
   assert.equal(git("status", "--porcelain"), "");
   git("checkout", "-B", "main", env.REQUESTED_SHA);
   git("tag", "v0.36.0", release);
@@ -328,8 +356,8 @@ gh() {
       else
         cat "$RUNNER_TEMP/releases.json"
       fi ;;
-    "api repos/panarch/caffold/releases/latest") echo "$LATEST" ;;
-    "api repos/panarch/caffold/commits/refs/tags/"*)
+    "api repos/caffold/caffold/releases/latest") echo "$LATEST" ;;
+    "api repos/caffold/caffold/commits/refs/tags/"*)
       git rev-parse --verify --quiet "refs/tags/\${2##*/}^{commit}" || { echo "Missing tag" >&2; return 1; } ;;
     "release create")
       printf '%s\\n' "$@" >>"$RUNNER_TEMP/create"
@@ -365,7 +393,7 @@ function fixture(t, source = `${heading}\n\n${article}\n`) {
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_ALLOW_PROTOCOL: "file",
     GITHUB_WORKSPACE: cwd,
-    GITHUB_REPOSITORY: "panarch/caffold",
+    GITHUB_REPOSITORY: "caffold/caffold",
     RUNNER_TEMP: temp,
     PREVIOUS_VERSION: "0.35.0",
     LATEST: "v0.35.0",

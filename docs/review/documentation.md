@@ -76,7 +76,7 @@ it leaves a conflicting current-state description or an outdated procedure
 elsewhere in the repository.
 
 If a change affects user instructions or screenshots, identify the affected
-pages and capture scenarios in [caffold-website](https://github.com/panarch/caffold-website)
+pages and capture scenarios in [caffold-website](https://github.com/caffold/caffold-website)
 and coordinate the update there. Check images embedded in this repository's
 README against the surfaces they show.
 

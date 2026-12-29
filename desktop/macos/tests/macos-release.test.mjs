@@ -120,10 +120,8 @@ test("Homebrew cask installs the app and bundled CLI without a user quarantine f
   assert.match(cask, /^cask "caffold" do$/m);
   assert.match(cask, /^  version "1\.2\.3"$/m);
   assert.match(cask, new RegExp(`^  sha256 "${sha256}"$`, "m"));
-  assert.match(
-    cask,
-    /releases\/download\/v#\{version\}\/Caffold-Server-#\{version\}-macos-arm64\.zip/,
-  );
+  assert.ok(cask.includes('url "https://github.com/caffold/caffold/releases/download/v#{version}/Caffold-Server-#{version}-macos-arm64.zip"'));
+  assert.ok(cask.includes('homepage "https://github.com/caffold/caffold"'));
   assert.match(cask, /^  depends_on arch: :arm64$/m);
   assert.match(cask, /^  depends_on macos: :sonoma$/m);
   assert.match(cask, /^  app "Caffold Server\.app"$/m);
@@ -310,6 +308,7 @@ test("release checks the source before versioning and packaging on macOS", () =>
   );
   assert.match(homebrewJob, /^\s+environment: release$/m);
   assert.match(homebrewJob, /^\s+contents: read$/m);
+  assert.ok(homebrewJob.includes("ref: ${{ needs.macos.outputs.release_sha }}"));
   assert.doesNotMatch(homebrewJob, /contents: write/);
   assert.match(homebrewJob, /published-caffold-macos-arm64-v/);
   assert.match(homebrewJob, /repository: panarch\/homebrew-tap/);
@@ -375,13 +374,15 @@ test("Website Release selects a build only on direct dispatch and publishes thro
   assert.doesNotMatch(standalone, /CLOUDFLARE|environment:/);
   assert.ok(standalone.includes("release_sha: ${{ steps.source.outputs.release_sha }}"));
   assert.ok(standalone.includes("website_artifact: ${{ steps.website.outputs.artifact }}"));
+  assert.ok(standalone.includes("ref: ${{ github.sha }}"));
   assert.ok(standalone.includes("uses: ./.github/actions/prepare-website"));
   assert.ok(standalone.includes("version: ${{ steps.source.outputs.version }}"));
   assert.ok(standalone.includes("token: ${{ secrets.WEBSITE_READ_TOKEN }}"));
 
   const prepare = readFileSync(resolve(repoRoot, ".github/actions/prepare-website/action.yml"), "utf8");
   assert.ok(prepare.includes("RELEASE_VERSION: ${{ inputs.version }}"));
-  assert.ok(prepare.includes("run: node distribution/site/release.mjs prepare"));
+  assert.match(prepare, /^        repository: caffold\/caffold-website$/m);
+  assert.ok(prepare.includes("github-token: ${{ inputs.token }}"));
   assert.ok(prepare.includes("run-id: ${{ steps.website.outputs.run }}"));
   assert.ok(prepare.includes("artifact-ids: ${{ steps.website.outputs.artifact }}"));
   assert.ok(prepare.includes("digest-mismatch: error"));
@@ -416,10 +417,10 @@ test("a release candidate is a pre-release whose notes start from the candidate 
   const notesFor = (version) => run("bash", ["-c", `
     set -e
     gh() {
-      [[ "$*" == "api repos/panarch/caffold/releases/latest --jq .tag_name" ]] || return 1
+      [[ "$*" == "api repos/caffold/caffold/releases/latest --jq .tag_name" ]] || return 1
       echo v0.22.2
     }
-    GITHUB_REPOSITORY=panarch/caffold
+    GITHUB_REPOSITORY=caffold/caffold
     RELEASE_VERSION=${version}
     release_args=()
 ${releaseJob.slice(start, end)}

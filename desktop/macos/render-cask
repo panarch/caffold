@@ -49,10 +49,10 @@ cask "caffold" do
   version "${version}"
   sha256 "${sha256}"
 
-  url "https://github.com/panarch/caffold/releases/download/v#{version}/Caffold-Server-#{version}-macos-arm64.zip"
+  url "https://github.com/caffold/caffold/releases/download/v#{version}/Caffold-Server-#{version}-macos-arm64.zip"
   name "Caffold Server"
   desc "Browser-based review and control surface for Codex-backed development tasks"
-  homepage "https://github.com/panarch/caffold"
+  homepage "https://github.com/caffold/caffold"
 
   depends_on arch: :arm64
   depends_on macos: :sonoma

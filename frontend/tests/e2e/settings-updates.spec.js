@@ -25,7 +25,7 @@ const UPDATE_DIRECTORY =
   "Users/me/Library/Application Support/Caffold/data/caffold-updates";
 const COMMAND =
   '"/Applications/Caffold Server.app/Contents/Resources/caffold" update --app "/Applications/Caffold Server.app" --data-dir "/Users/me/Library/Application Support/Caffold/data" --port 5178';
-const RELEASE_URL = "https://github.com/panarch/caffold/releases/tag/v0.18.3";
+const RELEASE_URL = "https://github.com/caffold/caffold/releases/tag/v0.18.3";
 
 const AVAILABLE = mockCaffoldUpdate({
   latestRelease: { version: "0.18.3", url: RELEASE_URL },

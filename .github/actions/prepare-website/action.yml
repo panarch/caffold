@@ -20,12 +20,15 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         RELEASE_VERSION: ${{ inputs.version }}
       shell: bash
-      run: node distribution/site/release.mjs prepare
+      # On resume the worktree already holds the older release being rebuilt.
+      run: |
+        git show "${GITHUB_SHA:?}:distribution/site/release.mjs" >"${RUNNER_TEMP}/prepare-website.mjs"
+        node "${RUNNER_TEMP}/prepare-website.mjs" prepare
 
     - name: Download the selected website-dist
       uses: actions/download-artifact@v8
       with:
-        repository: panarch/caffold-website
+        repository: caffold/caffold-website
         github-token: ${{ inputs.token }}
         run-id: ${{ steps.website.outputs.run }}
         artifact-ids: ${{ steps.website.outputs.artifact }}
