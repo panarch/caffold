@@ -443,6 +443,15 @@ impl CodexPermissionMode {
         }
     }
 
+    pub(super) fn permission_update(self, thread: &str) -> Value {
+        json!({
+            "threadId": thread,
+            "approvalPolicy": self.approval_policy(),
+            "permissions": self.profile_id(),
+            "approvalsReviewer": self.approvals_reviewer(),
+        })
+    }
+
     fn approval_policy(self) -> ApprovalPolicy {
         match self {
             Self::AskForApproval | Self::ApproveForMe => ApprovalPolicy::OnRequest,

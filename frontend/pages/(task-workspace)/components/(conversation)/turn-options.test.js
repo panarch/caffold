@@ -444,6 +444,46 @@ test("a new model uses its own default even when effort names and speed overlap"
   );
 });
 
+test("only a direct choice in an idle conversation requests a single setting", async (t) => {
+  const { element, server } = mount({
+    immediate: true, provider: "claude", taskId: "bot",
+    initialSelection: { model: "opus[1m]", permissionMode: "default", speed: "default" },
+  });
+  t.after(() => server.restore());
+  const changes = [];
+  element.dispatchEvent = (event) => {
+    if (event.type === "caffold:turn-options-setting") changes.push(event.detail);
+    return true;
+  };
+  await answerModels(server, CATALOG);
+  await answerModes(server);
+  const before = element.snapshot();
+  assert.equal(before.effort, "");
+  element.selectModel("opus[1m]", "claude");
+  element.selectModel("gpt-6-astra", "codex");
+  assert.deepEqual(changes, []);
+  element.selectModel("haiku", "claude");
+  element.selectSpeed("fast");
+  element.selectEffort("max");
+  element.handlePermissionSelect({ detail: "acceptEdits" });
+  assert.deepEqual(changes, [
+    { field: "model", value: "haiku" },
+    { field: "speed", value: "fast" },
+    { field: "effort", value: "max" },
+    { field: "permissionMode", value: "acceptEdits" },
+  ]);
+  assert.deepEqual(element.snapshot(), before);
+  element.setContext({ locked: true });
+  element.handleModelIntent({ detail: { type: "effort", effort: "low" } });
+  element.handlePermissionSelect({ detail: "auto" });
+  assert.equal(changes.length, 4);
+  element.setContext({ initialSelection: { model: "removed" } });
+  await answerModels(server, CATALOG);
+  assert.equal(element.selectedModel(), null);
+  assert.equal(element.readyForSubmission(), false);
+  assert.equal(changes.length, 4);
+});
+
 test("a Task's provider boundary rejects browsing and choosing other agents", async (t) => {
   const { element, server } = mount({ provider: "codex" });
   t.after(() => server.restore());

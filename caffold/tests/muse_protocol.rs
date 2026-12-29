@@ -218,6 +218,21 @@ fn experimental_host_limits_workspace_and_session_tools() {
         "#/$defs/SessionSetModelResult"
     );
     required(&d["SessionSetModelResult"], "commandId", "string");
+    assert_eq!(
+        wire["methods"]["session/setReasoningEffort"]["result"]["$ref"],
+        "#/$defs/SessionSetReasoningEffortResult"
+    );
+    required(&d["SessionSetReasoningEffortResult"], "commandId", "string");
+    for name in [
+        "SessionSetReasoningEffortParams",
+        "SessionReasoningEffortChangedParams",
+    ] {
+        required(&d[name], "sessionId", "string");
+        assert_eq!(
+            d[name]["properties"]["reasoningEffort"]["$ref"],
+            "#/$defs/ReasoningEffort"
+        );
+    }
 
     assert_eq!(
         d["SessionStartParams"]["properties"]["limits"]["$ref"],

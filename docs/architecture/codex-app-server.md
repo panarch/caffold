@@ -707,6 +707,13 @@ targeted `section-composer-settings` frame. The browser patches that Section in
 its existing Active projection without a full list reload. Steering an active
 turn does not replace either record.
 
+A direct selection in an idle Task or Bot updates only that Task record.
+For Codex, the driver
+subscribes before calling the experimental `thread/settings/update` and
+requires both the RPC response and a matching `thread/settings/updated`
+for that thread. The notification reports effort as `effort`. A permission
+selection checks the active profile, policy and reviewer together.
+
 Create, fork, rename, restore, and permanent-delete commands update the Task's
 agent first, then commit their corresponding local projection change, and only
 then publish the browser event. Archive is the deliberate exception: after a

@@ -41,7 +41,7 @@ use record::Records;
 use serde::Serialize;
 use serde_json::{Value, json};
 use session::{Environment, InputOperation, Session, SessionStart};
-use settings::Catalog;
+use settings::{BYPASS, Catalog};
 use std::{
     collections::{BTreeMap, HashMap},
     env,
@@ -535,7 +535,7 @@ impl AntigravityClient {
                     Some(cwd),
                     SessionStart::New { first: true },
                     true,
-                    options.permission_mode.as_deref() == Some(settings::BYPASS),
+                    options.permission_mode.as_deref() == Some(BYPASS),
                 )
                 .await?;
             let applied = self.apply_options(&session, options).await?;
@@ -613,20 +613,9 @@ impl AntigravityClient {
                 self.move_directory(task, cwd).await?;
                 session = self.open(task, None, false).await?;
             }
-            if let Some(mode) = &options.permission_mode {
-                let bypass = mode == settings::BYPASS;
-                if session.bypass().await != bypass {
-                    self.close_session(task, true).await?;
-                    session = self
-                        .open_for(task, None, SessionStart::New { first: false }, true, bypass)
-                        .await?;
-                    if session.bypass().await != bypass {
-                        return Err(AntigravityError::Protocol(
-                            "native permission launch did not change".into(),
-                        ));
-                    }
-                }
-            }
+            session = self
+                .session_for_mode(task, session, options.permission_mode.as_deref())
+                .await?;
             let baseline = self.read_snapshot(task, None, 8).await?;
             Ok::<_, AntigravityError>((session, baseline))
         }
@@ -671,6 +660,33 @@ impl AntigravityClient {
                 Err(input_rejected(error))
             }
         }
+    }
+
+    async fn session_for_mode(
+        &self,
+        task: &str,
+        session: Arc<Session>,
+        mode: Option<&str>,
+    ) -> Result<Arc<Session>, AntigravityError> {
+        let Some(mode) = mode else { return Ok(session) };
+        let bypass = mode == BYPASS;
+        if session.bypass().await == bypass {
+            return Ok(session);
+        }
+
+        let native = session.binding().await?.native_id;
+        self.close_session(task, true).await?;
+        let session = self
+            .open_for(task, None, SessionStart::New { first: false }, true, bypass)
+            .await?;
+
+        if session.bypass().await != bypass || session.binding().await?.native_id != native {
+            return Err(AntigravityError::Protocol(
+                "Antigravity did not reopen the same session with the selected permissions".into(),
+            ));
+        }
+
+        Ok(session)
     }
 
     pub(crate) async fn steer_turn(

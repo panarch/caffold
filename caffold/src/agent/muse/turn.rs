@@ -1,19 +1,24 @@
 //! An MSP command has one identity across admission, streaming and history.
 
 use super::{
-    AgentError, Binding, Connection, MCP_SERVER_NAME, MuseClient, Result, Watch, command_id,
-    decode, failed, field,
+    AgentError, Binding, Connection, MCP_SERVER_NAME, MuseClient, Result, Subscription, Watch,
+    command_id, decode, failed, field,
     lifecycle::check_limits,
     settings::{ASK, explicit_model, profile, session_options},
 };
 use crate::agent::{
     ConversationItem, PromptImage, TurnOptions, TurnOrigin, TurnState, TurnStatus,
-    driver::{CancelledPrompt, StartedTurn, TurnAdmission, image_paths, submitted_user_message},
+    driver::{
+        CancelledPrompt, Setting, StartedTurn, TurnAdmission, image_paths, submitted_user_message,
+    },
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use std::{path::Path, sync::Arc, time::Duration};
-use tokio::time::sleep;
+use tokio::{
+    sync::oneshot,
+    time::{sleep, timeout},
+};
 
 impl MuseClient {
     fn subscribed(&self, b: &Binding, c: &Connection) -> Result<()> {
@@ -67,6 +72,97 @@ impl MuseClient {
         }
 
         Ok(session)
+    }
+
+    pub(in crate::agent) async fn update_settings(
+        &self,
+        task: &str,
+        change: &Setting,
+    ) -> Result<()> {
+        let binding = self.binding(task)?;
+        let connection = self.connection().await?;
+        let session = self.idle_session(&connection, &binding).await?;
+        if connection.background_work(&session).await? {
+            return Err(AgentError::Held("Muse has background work.".into()));
+        }
+
+        let effort = match change {
+            Setting::Model { model, effort, .. } => {
+                connection.set_model(&binding, &session, model).await?;
+                effort.as_ref()
+            }
+            Setting::Effort(effort) => Some(effort),
+            Setting::Permission(mode) => {
+                connection
+                    .set_profile(&binding, &session, profile(mode))
+                    .await?;
+
+                let actual = connection.read(&binding, false).await?;
+                if actual["session"]["permissionState"]["profileId"] != profile(mode) {
+                    return Err(failed(
+                        "Muse did not confirm the selected permission profile.",
+                    ));
+                }
+                None
+            }
+            Setting::Speed(_) => {
+                return Err(AgentError::Held(
+                    "Muse does not offer speed settings.".into(),
+                ));
+            }
+        };
+
+        if let Some(effort) = effort {
+            self.set_session_effort(&binding, &connection, effort)
+                .await?;
+        }
+
+        self.subscribed(&binding, &connection)
+    }
+
+    async fn set_session_effort(
+        &self,
+        binding: &Binding,
+        connection: &Connection,
+        effort: &str,
+    ) -> Result<()> {
+        let (tx, rx) = oneshot::channel();
+        {
+            let mut sessions = self.sessions();
+            let Some(Subscription {
+                state: Watch::Live(view),
+                generation,
+                leave: None,
+                ..
+            }) = sessions.get_mut(&binding.native_id)
+            else {
+                return Err(failed("Muse session closed."));
+            };
+            if *generation != connection.generation {
+                return Err(failed("Muse connection changed."));
+            }
+            view.effort_change = Some(tx);
+        }
+
+        connection
+            .submit(
+                "session/setReasoningEffort",
+                json!({
+                    "sessionId": binding.native_id,
+                    "commandId": command_id(),
+                    "reasoningEffort": effort,
+                }),
+            )
+            .await?;
+
+        let confirmed = timeout(Duration::from_secs(10), rx).await;
+        if !matches!(confirmed, Ok(Ok(value)) if value == effort) {
+            return Err(failed(
+                "Muse did not confirm the selected reasoning effort.",
+            ));
+        }
+
+        Ok(())
     }
 
     pub(crate) async fn start_turn(
@@ -318,6 +414,17 @@ impl Connection {
         options: &TurnOptions,
     ) -> Result<TurnOptions> {
         let mode = profile(options.permission_mode.as_deref().unwrap_or(ASK));
+        self.set_profile(b, s, mode).await?;
+        if let Some(model) = explicit_model(options)
+            && s["modelId"] != model
+        {
+            self.set_model(b, s, model).await?;
+            return Ok(options.clone());
+        }
+        Ok(session_options(options, s))
+    }
+
+    async fn set_profile(&self, b: &Binding, s: &Value, mode: &str) -> Result<()> {
         if s["permissionState"]["profileId"] != mode {
             let result = self
                 .submit(
@@ -337,9 +444,11 @@ impl Connection {
             }
         }
 
-        if let Some(model) = explicit_model(options)
-            && s["modelId"] != model
-        {
+        Ok(())
+    }
+
+    async fn set_model(&self, b: &Binding, s: &Value, model: &str) -> Result<()> {
+        if s["modelId"] != model {
             self.submit(
                 "session/setModel",
                 json!({
@@ -355,10 +464,8 @@ impl Connection {
             if actual["session"]["modelId"] != model {
                 return Err(failed("Muse did not apply the requested model."));
             }
-
-            return Ok(options.clone());
         }
-        Ok(session_options(options, s))
+        Ok(())
     }
 
     async fn submit(&self, method: &'static str, params: Value) -> Result<Value> {

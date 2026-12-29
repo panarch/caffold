@@ -1319,7 +1319,7 @@ pub(crate) async fn codex_turn_options(
 /// An unreadable one falls to Codex's own default rather than being refused:
 /// the mode came from a list Codex gave out, and a stale choice should not stop
 /// a person from working.
-fn codex_permission_mode(mode: Option<&str>) -> Option<CodexPermissionMode> {
+pub(super) fn codex_permission_mode(mode: Option<&str>) -> Option<CodexPermissionMode> {
     let mode = mode?;
     if mode == REVIEWED_PERMISSION_MODE {
         // Caffold's reviewed mode is not one of Codex's. What it needs from

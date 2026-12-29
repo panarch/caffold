@@ -186,7 +186,12 @@ fn read_current_task_name_tool() -> McpToolSpec {
 fn read_current_task_agent_settings_tool() -> McpToolSpec {
     McpToolSpec {
         name: READ_CURRENT_TASK_AGENT_SETTINGS_TOOL_NAME,
-        description: "Read which agent runs the current Caffold task and the settings Caffold started the task's latest turn with: the model, the reasoning effort, the speed, and the permission mode. Each value is the choice exactly as Caffold recorded it, under the agent's own name for it except Caffold's own `caffold:decides` permission mode and `default` speed, so a model can be an alias such as `opus` rather than an exact version and a faster speed reads as the agent names it, such as Codex's `priority` or `ultrafast`. A null value means Caffold has no record of that setting, so the agent's own default applied. Caffold does not ask the agent, and a setting changed after the turn started is not reflected. The result is JSON.",
+        description: "Read the current Caffold task's agent and saved model, reasoning effort, \
+            speed, and permission mode as JSON. This includes changes made before sending a \
+            message. Caffold reads its own record without querying the agent. A null value \
+            means the setting is unknown. Values use the agent's names, including aliases \
+            such as `opus` and speeds such as `priority` or `ultrafast`. Caffold names its \
+            own `caffold:decides` mode and `default` speed.",
         input_schema: json!({
             "type": "object",
             "additionalProperties": false,

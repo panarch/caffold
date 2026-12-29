@@ -1,4 +1,4 @@
-import type { Task, TaskDetail } from "#app/api.js";
+import type { Task, TaskDetail, TaskSettings } from "#app/api.js";
 import type { TaskStateMessage } from "#app/pages/(task-workspace)/conversation-session.js";
 import { taskDetailId } from "#app/pages/(task-workspace)/task-identity.js";
 import { sameDetailValue } from "./detail-value.js";
@@ -38,6 +38,18 @@ export class TaskMetadataState {
   // the session revision.
   seedIfMissing(detail: TaskDetail) {
     this.detail ??= { ...detail };
+  }
+
+  applySettings(revision: number, settings: TaskSettings) {
+    if (!this.detail) return;
+    this.applyDetail({
+      ...this.detail,
+      revision,
+      model: settings.model,
+      reasoningEffort: settings.effort,
+      speed: settings.speed,
+      permissionMode: settings.permissionMode,
+    });
   }
 
   applyState(message: TaskStateMessage) {

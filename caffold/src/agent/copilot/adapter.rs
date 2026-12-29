@@ -4,7 +4,7 @@ use super::{
     connect, permission,
     protocol::{Failure, Operation, Output, Request, VERSION},
 };
-use crate::agent::driver::{REVIEWED_PERMISSION_MODE, TurnOptions};
+use crate::agent::driver::{REVIEWED_PERMISSION_MODE, Setting, TurnOptions};
 use crate::agent::http_mcp::CAFFOLD_MCP_SERVER_NAME;
 use copilot_sdk::{
     Attachment, Client, DeliveryMode, MessageOptions, PermissionMode, SetModelOptions,
@@ -124,6 +124,7 @@ impl Adapter {
         match command {
             Operation::Open(open) => self.open(client, open, output).await,
             Operation::Inspect => self.inspect().await,
+            Operation::UpdateSettings { change } => self.update_settings(change).await,
             Operation::Send {
                 prompt,
                 images,
@@ -210,6 +211,7 @@ impl Adapter {
         let live = self.live.lock().await;
         Ok(json!({
             "metadata": snapshot,
+            "canUpdateSettings": true,
             "permissions": pending.items,
             "mode": mode.mode,
             "settings": self.settings,
@@ -388,8 +390,66 @@ impl Adapter {
             session.set_model(model, options).await?;
         }
 
-        let mode = native_mode(&settings);
-        let result = session
+        self.set_permission(native_mode(&settings)).await?;
+        self.settings = settings;
+        Ok(())
+    }
+
+    async fn update_settings(&mut self, change: Setting) -> Result<Value, Failure> {
+        let session = self.session()?;
+        let queued = session.rpc().queue().pending_items().await?;
+        if !queued.steering_messages.is_empty() || !self.live.lock().await.pending_inputs.is_empty()
+        {
+            return Err(Failure::Held("Copilot has queued input.".into()));
+        }
+
+        let mut settings = self.settings.clone();
+        change.apply_to(&mut settings);
+        match &change {
+            Setting::Permission(_) => self.set_permission(native_mode(&settings)).await?,
+            Setting::Model { .. } | Setting::Effort(_) => {
+                let model = match &change {
+                    Setting::Model { model, .. } => model.clone(),
+                    _ => session
+                        .rpc()
+                        .model()
+                        .get_current()
+                        .await?
+                        .model_id
+                        .ok_or_else(|| Failure::Held("Copilot has no current model.".into()))?,
+                };
+
+                let options = settings
+                    .effort
+                    .as_ref()
+                    .map(|effort| SetModelOptions::default().with_reasoning_effort(effort));
+
+                session.set_model(&model, options).await?;
+
+                let actual = session.rpc().model().get_current().await?;
+                let wrong_effort =
+                    settings.effort.is_some() && actual.reasoning_effort != settings.effort;
+                if actual.model_id.as_ref() != Some(&model) || wrong_effort {
+                    return Err(Failure::Failed(
+                        "Copilot did not confirm the selected model settings.".into(),
+                    ));
+                }
+            }
+            Setting::Speed(_) => {
+                return Err(Failure::Held(
+                    "Copilot does not offer speed settings.".into(),
+                ));
+            }
+        }
+
+        self.settings = settings;
+
+        Ok(Value::Null)
+    }
+
+    async fn set_permission(&self, mode: PermissionMode) -> Result<(), Failure> {
+        let result = self
+            .session()?
             .rpc()
             .permissions()
             .set_mode(PermissionsSetModeRequest {
@@ -403,7 +463,6 @@ impl Adapter {
             ));
         }
 
-        self.settings = settings;
         Ok(())
     }
 

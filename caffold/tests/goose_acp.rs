@@ -2,9 +2,9 @@
 //! The ignored compatibility test replaces only the executable and serves
 //! deterministic Ollama responses over loopback. No API keys or paid requests.
 mod support;
-use reqwest::Client;
-use serde_json::{Value, json};
-use std::time::Duration;
+use reqwest::{Client, Method};
+use serde_json::{Value, from_str, json};
+use std::{fs, time::Duration};
 use support::{Backend, Task, TurnState};
 
 const FAKE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/fake-goose");
@@ -220,6 +220,90 @@ async fn goose_keeps_an_unlisted_default_when_its_isolated_probe_is_rejected() {
     assert_eq!(models[0]["efforts"], json!([]));
     assert_eq!(models[1]["model"], selected);
     assert_eq!(models[1]["efforts"], json!(["off", "low", "high"]));
+}
+
+#[tokio::test]
+async fn a_bot_stops_after_the_provider_changes_but_the_model_fails() {
+    let peer = Peer::start(FAKE, "").await;
+    let original = r#"["chatgpt_codex","test"]"#;
+    let rejected = r#"["openrouter","org/slow"]"#;
+    let valid = r#"["openrouter","org/test"]"#;
+
+    for key in [rejected, valid] {
+        let result = peer
+            .app
+            .post("/api/goose/visibility", json!({"key":key,"visible":true}))
+            .await
+            .unwrap();
+        assert!(result.get("error").is_none(), "{result}");
+    }
+
+    let bot = peer
+        .app
+        .post(
+            "/api/bots",
+            json!({
+                "workspaceName":"Research", "titleSource":"Check", "provider":"goose",
+                "model":original, "permissionMode":"smart_approve"
+            }),
+        )
+        .await
+        .unwrap();
+
+    let detail = &bot["detail"];
+    let task = detail["taskId"].as_str().unwrap_or_else(|| panic!("{bot}"));
+    let settings = format!("/api/tasks/{task}/settings");
+
+    let select = |model: &str| {
+        let body = json!({
+            "bot": {
+                "botId": detail["task"]["botId"],
+                "workspaceId": bot["workspaceId"],
+            },
+            "expected": {
+                "model": detail["model"],
+                "effort": detail["reasoningEffort"],
+                "speed": detail["speed"],
+                "permissionMode": detail["permissionMode"],
+            },
+            "change": {"model": model},
+        });
+
+        peer.app
+            .request(Method::PATCH, &settings)
+            .header("content-type", "application/json")
+            .body(body.to_string())
+    };
+
+    let trace = peer.profile.path().join("trace-settings");
+    fs::write(&trace, "").unwrap();
+
+    let response = select(rejected).send().await.unwrap();
+    assert!(!response.status().is_success());
+    assert_eq!(
+        fs::read_to_string(&trace).unwrap(),
+        "provider openrouter\nmodel org/slow\n"
+    );
+
+    let stored = peer.app.get(&format!("/api/tasks/{task}")).await.unwrap();
+    assert_eq!(stored["model"], original, "{stored}");
+
+    let response = select(valid).send().await.unwrap();
+    assert!(
+        response.status().is_success(),
+        "{}",
+        response.text().await.unwrap()
+    );
+
+    let changed: Value = from_str(&response.text().await.unwrap()).unwrap();
+    assert_eq!(changed["settings"]["model"], valid);
+    assert_eq!(changed["settings"]["permissionMode"], "smart_approve");
+    assert_eq!(
+        peer.db()
+            .query_row("SELECT count(*) FROM messages", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
 }
 
 #[tokio::test]

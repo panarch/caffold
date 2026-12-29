@@ -175,6 +175,14 @@ fn reviewed_request(
 }
 
 impl TaskRuntime {
+    pub(in crate::app::tasks) async fn has_approval(&self, task: &str) -> bool {
+        self.approvals
+            .lock()
+            .await
+            .values()
+            .any(|pending| pending.thread_id == task)
+    }
+
     pub(in crate::app::tasks) async fn approval_events(
         &self,
         thread_id: &str,
@@ -501,6 +509,10 @@ impl TaskRuntime {
         let (managed, recent_prompts) = reviewed;
         let managed = managed?;
 
+        if managed.permission_mode.as_deref() != Some(REVIEWED_PERMISSION_MODE) {
+            return None;
+        }
+
         let reviewed_mode = match &asked_by {
             AskedBy::Antigravity => self
                 .antigravity
@@ -512,7 +524,7 @@ impl TaskRuntime {
             | AskedBy::Claude
             | AskedBy::Grok
             | AskedBy::Copilot
-            | AskedBy::Muse => managed.permission_mode.as_deref() == Some(REVIEWED_PERMISSION_MODE),
+            | AskedBy::Muse => true,
         };
         if !reviewed_mode {
             return None;

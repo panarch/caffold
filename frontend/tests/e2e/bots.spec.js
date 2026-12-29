@@ -13,6 +13,7 @@ import { clippedName } from "./support/clipped-name.js";
 import { setPageDisplayLocale } from "./support/display-locale.js";
 import { formDialog, formDialogWindow } from "./support/form-dialog.js";
 import { waitForInitialRoute } from "./support/initial-route.js";
+import { installAgentCatalog } from "./support/agent-catalog-fixture.js";
 import { installBrowserDefaults, mockTaskStoreStatus } from "./support/browser-defaults.js";
 import { pinnedBand } from "./support/pinned-band.js";
 import { mockRunHistory } from "./support/schedule-days-fixture.js";
@@ -230,6 +231,169 @@ test(
     await captureReviewScreenshot(page, testInfo, "bot-new");
   },
 );
+
+test("a bot applies a direct setting without sending or losing the draft", { tag: ["@server-changes", "@webkit"] }, async ({ page }, testInfo) => {
+  const changes = [];
+  const prompts = [];
+  const initial = { model: "gpt-5.6-sol", effort: "low", speed: "default" };
+  let release;
+  const pending = new Promise((resolve) => { release = resolve; });
+  const opened = { ...detail, provider: "codex", model: initial.model, reasoningEffort: initial.effort, speed: initial.speed };
+  await page.route(`**/api/tasks/${taskId}`, (route) => route.fulfill({ json: opened }));
+  await page.route(`**/api/tasks/${taskId}/settings`, async (route) => {
+    expect(route.request().method()).toBe("PATCH");
+    changes.push(route.request().postDataJSON());
+    if (changes.length > 1) {
+      return route.fulfill({ status: 502, json: { error: { message: "Setting refused" } } });
+    }
+    await pending;
+    return route.fulfill({ json: { revision: 2, settings: { ...initial, effort: "high" } } });
+  });
+  await page.route(`**/api/tasks/${taskId}/prompts`, (route) => {
+    prompts.push(route.request().postDataJSON());
+    return route.fulfill({ json: { taskId, turnId: "real", userMessageId: "real", steered: false } });
+  });
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, opened);
+  const composer = page.locator("caffold-composer:visible");
+  const draft = composer.locator('textarea[name="prompt"]');
+  const trigger = composer.locator(".task-model-button");
+  await draft.fill("Kept");
+  await expect(trigger).toContainText("low");
+  await trigger.click();
+  await expect(composer.locator('[data-effort="high"]')).toBeVisible();
+  expect(changes).toHaveLength(0);
+  await composer.locator('[data-effort="high"]').click();
+  await expect.poll(() => changes.length).toBe(1);
+  expect(changes[0]).toEqual({ bot: { botId, workspaceId }, expected: initial, change: { effort: "high" } });
+  await draft.fill("Kept while saving");
+  await draft.press("Enter");
+  expect(prompts).toHaveLength(0);
+  release();
+  await expect(trigger).toContainText("high");
+  await expect(draft).toBeFocused();
+  await trigger.click();
+  await composer.locator('[data-effort="low"]').click();
+  await expect(composer).toContainText("Setting refused");
+  await expect(trigger).toContainText("high");
+  await expect(draft).toHaveValue("Kept while saving");
+  await captureReviewScreenshot(page, testInfo, "bot-setting-error");
+  expect(prompts).toHaveLength(0);
+  await draft.press("Enter");
+  await expect.poll(() => prompts.length).toBe(1);
+  expect(prompts[0].expected).toEqual({ ...initial, effort: "high" });
+  expect(prompts[0].effort).toBe("high");
+  expect(changes).toHaveLength(2);
+});
+
+test("a bot changes model, speed and permission and keeps a newer window's selection", { tag: ["@all-viewports", "@webkit"] }, async ({ page }, testInfo) => {
+  await installAgentCatalog(page);
+  const changes = [];
+  let release;
+  const earlyFrame = new Promise((resolve) => { release = resolve; });
+  let settings = { model: "gpt-5.6-sol", effort: "low", speed: "priority", permissionMode: "approveForMe" };
+  const opened = { ...detail, provider: "codex", ...settings, reasoningEffort: settings.effort };
+  await page.route(`**/api/tasks/${taskId}`, (route) => route.fulfill({ json: opened }));
+  await page.route(`**/api/tasks/${taskId}/settings`, async (route) => {
+    const { expected, change } = route.request().postDataJSON();
+    expect(expected).toEqual(settings);
+    changes.push(change);
+    settings = { ...settings, ...change, ...(change.model && { speed: "default", effort: "medium" }) };
+    if (change.permissionMode) {
+      await page.evaluate((state) => window.__caffoldTaskSse.source(state.taskId).emit("task-state", state),
+        { ...opened, ...settings, revision: 8, reasoningEffort: "max" });
+      await earlyFrame;
+    }
+    return route.fulfill({ json: { revision: 1 + changes.length, settings } });
+  });
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, opened);
+  const composer = page.locator("caffold-composer:visible");
+  const model = composer.locator(".task-model-button");
+  const permission = composer.locator(".task-permission-button");
+  await expect(permission).toHaveAttribute("title", "Approve for me");
+  await model.click();
+  await composer.locator('[data-model="gpt-5.6-sol"]').click();
+  expect(changes).toEqual([]);
+  await composer.locator('[data-model="gpt-6-astra"]').click();
+  await expect(model).toContainText("medium");
+  await model.click();
+  await captureReviewScreenshot(page, testInfo, "bot-model");
+  await composer.locator('[data-speed="priority"]').click();
+  await expect(model).toHaveAttribute("title", /Fast/);
+  await permission.click();
+  await composer.locator('[data-permission-mode="askForApproval"]').click();
+  await expect(model).toContainText("max");
+  release();
+  await expect(permission).toBeEnabled();
+  await expect(permission).toHaveAttribute("title", "Ask for approval");
+  await expect(model).toContainText("max");
+  expect(changes).toEqual([{ model: "gpt-6-astra" }, { speed: "priority" }, { permissionMode: "askForApproval" }]);
+});
+
+test("a bot without a saved depth shows the localized default while its picker is open", { tag: ["@server-steady", "@webkit"] }, async ({ page }) => {
+  await installAgentCatalog(page);
+  const opened = { ...detail, provider: "claude", model: "opus[1m]", speed: "default" };
+  const changes = [];
+  await page.route(`**/api/tasks/${taskId}`, (route) => route.fulfill({ json: opened }));
+  await page.route(`**/api/tasks/${taskId}/settings`, (route) => {
+    changes.push(route.request().postDataJSON());
+    return route.abort();
+  });
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, opened);
+  const composer = page.locator("caffold-composer:visible");
+  const button = composer.locator(".task-model-button");
+  const menu = composer.locator(".task-model-popover");
+  await expect(button).toContainText("Default");
+  await button.focus();
+  await page.keyboard.press("Enter");
+  const labels = {
+    en: "Default", ko: "기본", ja: "デフォルト", es: "Predeterminado", "zh-Hans": "默认",
+    "zh-Hant": "預設", pt: "Padrão", fr: "Par défaut", de: "Standard", it: "Predefinito",
+    ru: "По умолчанию", ar: "افتراضي",
+  };
+  for (const [locale, label] of Object.entries(labels)) {
+    await setPageDisplayLocale(page, locale);
+    await expect(menu).toBeVisible();
+    await expect(button).toContainText(label);
+    await expect(button).toHaveAttribute("title", new RegExp(label));
+    await expect(button).toHaveAccessibleName(/.+/);
+    await expect(menu.locator('[data-effort][aria-pressed="true"]')).toHaveCount(0);
+  }
+  await expect(menu).toHaveCSS("direction", "rtl");
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(button).toBeFocused();
+  expect(changes).toEqual([]);
+});
+
+test("sending from a stale bot view restores the draft and reads the new choice without resending", { tag: "@server-changes" }, async ({ page }) => {
+  const opened = { ...detail, provider: "codex", model: "gpt-5.6-sol", reasoningEffort: "low", speed: "default" };
+  const prompts = [];
+  await page.route(`**/api/tasks/${taskId}`, (route) => route.fulfill({
+    json: prompts.length ? { ...opened, revision: 4, reasoningEffort: "high" } : opened,
+  }));
+  await page.route(`**/api/tasks/${taskId}/prompts`, (route) => {
+    prompts.push(route.request().postDataJSON());
+    return route.fulfill({
+      status: 409,
+      json: { error: { code: "task_settings_changed", message: "Check the new settings." } },
+    });
+  });
+  await page.goto(`/bots/${botId}`);
+  await emitTaskDetailBootstrap(page, opened);
+  const composer = page.locator("caffold-composer:visible");
+  const draft = composer.locator('textarea[name="prompt"]');
+  await expect(composer.locator(".task-model-button")).toContainText("low");
+  await draft.fill("Read this after the change");
+  await draft.press("Enter");
+  await expect(composer).toContainText("Check the new settings.");
+  await expect(composer.locator(".task-model-button")).toContainText("high");
+  await expect(draft).toHaveValue("Read this after the change");
+  expect(prompts).toHaveLength(1);
+  expect(prompts[0].expected.effort).toBe("low");
+});
 
 test("the first message creates one bot and goes to that conversation", { tag: "@all-viewports" }, async ({
   page,

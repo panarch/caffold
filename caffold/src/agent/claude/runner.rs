@@ -259,7 +259,7 @@ mod mock {
         protocol,
         protocol::{SessionInfo, SpawnRequest},
     };
-    use serde_json::Value;
+    use serde_json::{Value, json};
     use std::collections::HashMap;
     use std::sync::Arc;
     use tokio::sync::{Mutex as AsyncMutex, mpsc};
@@ -540,6 +540,31 @@ mod mock {
                             "transcript_relocated": true,
                         } })
                     }
+                } else if frame["request"]["subtype"] == "set_model" {
+                    json!({"response":{"model":frame["request"]["model"]}})
+                } else if frame["request"]["subtype"] == "set_permission_mode" {
+                    json!({"response":{"mode":frame["request"]["mode"]}})
+                } else if frame["request"]["subtype"] == "get_settings" {
+                    let mut applied = json!({});
+                    let mut effective = json!({});
+
+                    for sent in &existing.heard {
+                        let request = &sent["request"];
+                        if request["subtype"] == "set_model" {
+                            applied["model"] = request["model"].clone();
+                        }
+                        if request["subtype"] == "apply_flag_settings" {
+                            if let Some(level) = request["settings"].get("effortLevel") {
+                                applied["effort"] = level.clone();
+                                effective["effortLevel"] = level.clone();
+                            }
+                            if let Some(fast) = request["settings"].get("fastMode") {
+                                effective["fastMode"] = fast.clone();
+                            }
+                        }
+                    }
+
+                    json!({"response":{"applied":applied,"effective":effective}})
                 } else if frame["request"]["subtype"] == "get_context_usage" {
                     // Trimmed from what the agent answered after one short turn:
                     // what Caffold reads, beside some of what it does not.

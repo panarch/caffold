@@ -207,7 +207,7 @@ for (const managed of [true, false]) {
 for (const [from, to, label] of [["codex", "goose", "Goose"], ["goose", "codex", "Codex"]]) {
   test(`browsing from ${from} keeps Task context while the new ${to} conversation starts without it`, { tag: "@server-steady" }, async ({ page }) => {
     await installEventSourceMock(page, { autoOpen: true });
-    const detail = taskDetailFixture({ model: "missing" });
+    const detail = taskDetailFixture();
     detail.provider = from;
     detail.workspaceAccess = { mode: "readWrite" };
     detail.task.latestTurnStatus = "completed";
@@ -216,6 +216,7 @@ for (const [from, to, label] of [["codex", "goose", "Goose"], ["goose", "codex",
       { provider: "goose", model: '["openrouter","org/test"]', displayName: "OpenRouter Test", isDefault: false, efforts: [], speeds: [] },
     ];
     const offered = (agent) => models.find((model) => model.provider === agent);
+    detail.model = offered(from).model;
     const asked = [];
     const permissions = [];
     page.on("request", (request) => {

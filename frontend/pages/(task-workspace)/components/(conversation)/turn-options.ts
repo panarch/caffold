@@ -10,6 +10,7 @@ import {
   type AgentPermissionModes,
   getAgentModels,
   getAgentPermissions,
+  type TaskSettingChange,
 } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
@@ -55,6 +56,7 @@ export interface TurnOptionsSelection {
 // agent's models are on offer. Handoff lets an existing Task browse other
 // agents without making their models eligible for its next turn.
 export interface TurnOptionsContext {
+  immediate?: boolean;
   taskId?: string;
   cwd?: string;
   initialSelection?: TurnOptionsSelection;
@@ -99,6 +101,7 @@ export interface TurnOptionsHandoffIntent {
 const LOADING_DELAY_MS = 180;
 
 interface ResolvedContext {
+  immediate: boolean;
   taskId: string;
   cwd: string;
   initialSelection: TurnOptionsSelection;
@@ -183,6 +186,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
   static override styles = styles;
 
   private context: ResolvedContext = {
+    immediate: false,
     taskId: "",
     cwd: ".",
     initialSelection: {},
@@ -246,6 +250,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
     const next: ResolvedContext = {
       ...this.context,
       ...context,
+      immediate: context.immediate ?? this.context.immediate,
       cwd: cleanLogicalPath(context.cwd ?? this.context.cwd),
       initialSelection: {
         ...this.context.initialSelection,
@@ -260,6 +265,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
     };
 
     const changed =
+      next.immediate !== this.context.immediate ||
       next.taskId !== this.context.taskId ||
       next.cwd !== this.context.cwd ||
       next.locked !== this.context.locked ||
@@ -284,6 +290,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
     this.choiceVersion += 1;
     this.choice = createChoice();
     this.applyContext({
+      immediate: Boolean(context.immediate),
       taskId: context.taskId ?? "",
       cwd: cleanLogicalPath(context.cwd ?? this.context.cwd),
       initialSelection: { ...context.initialSelection },
@@ -357,6 +364,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
   }
 
   holdSubmissionOptions(options: Partial<TurnSubmissionOptions> = {}) {
+    if (this.saved) return;
     this.choiceVersion += 1;
     if (options.model) {
       this.choice.model = {
@@ -550,6 +558,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
     ) {
       return;
     }
+    if (this.requestSetting("permissionMode", mode)) return;
     this.choiceVersion += 1;
     this.choice.permission = { provider: list.target.provider, mode };
     this.reconcile();
@@ -564,6 +573,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
     if (!model) {
       return;
     }
+    if (this.requestSetting("model", model.model)) return;
     this.chooseModel(model);
     this.reconcile();
   }
@@ -573,6 +583,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
     if (!model) {
       return;
     }
+    if (this.requestSetting("effort", effort)) return;
     this.chooseModel(model);
     this.choiceVersion += 1;
     this.choice.effort = effort;
@@ -584,10 +595,31 @@ export class CaffoldTurnOptions extends CaffoldElement {
     if (!model) {
       return;
     }
+    if (this.requestSetting("speed", speed)) return;
     this.chooseModel(model);
     this.choiceVersion += 1;
     this.choice.speed = offeredSpeed(model, speed);
     this.reconcile();
+  }
+
+  // An open conversation displays the server's choices. Drafts keep local picks until send.
+  private get saved() {
+    return this.context.immediate ? this.context.initialSelection : null;
+  }
+
+  private requestSetting(field: TaskSettingChange["field"], value: string) {
+    const saved = this.saved;
+    if (!saved) return false;
+    if (saved[field] !== value) {
+      this.dispatchEvent(
+        new CustomEvent<TaskSettingChange>("caffold:turn-options-setting", {
+          bubbles: true,
+          composed: true,
+          detail: { field, value },
+        }),
+      );
+    }
+    return true;
   }
 
   private requestHandoff(provider: string, opener: HTMLButtonElement | null) {
@@ -860,7 +892,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
   // never replaces a model already on show.
   private automaticChoice(): AutomaticChoice {
     const remembered = this.rememberedModel();
-    if (remembered.waitingFor || remembered.model) {
+    if (remembered.waitingFor || remembered.model || this.saved?.model) {
       return remembered;
     }
     const lists = this.initialAgents();
@@ -909,7 +941,7 @@ export class CaffoldTurnOptions extends CaffoldElement {
       (this.isRememberedModel(model) &&
         offered(this.context.initialSelection.effort)) ||
       offered(model?.defaultReasoningEffort) ||
-      efforts[0] ||
+      (!this.saved && efforts[0]) ||
       ""
     );
   }
@@ -957,6 +989,9 @@ export class CaffoldTurnOptions extends CaffoldElement {
     const allowed = (mode: string | null | undefined) =>
       list.options.find((option) => option.allowed && option.mode === mode);
     const initial = this.context.initialSelection;
+    if (this.saved?.permissionMode) {
+      return allowed(this.saved.permissionMode) ?? null;
+    }
     return (
       allowed(this.pickedPermission()) ??
       allowed(
@@ -1020,6 +1055,9 @@ export class CaffoldTurnOptions extends CaffoldElement {
       return translate(copy.noAgentInstalled);
     }
     const lists = this.initialAgents();
+    if (this.saved?.model && lists.some((list) => modelsOf(list).length)) {
+      return translate(copy.chooseAnotherModel);
+    }
     const answer = lists.length === 1 ? lists[0].answer : null;
     return (
       (answer && "reason" in answer ? answer.reason : "") ||
@@ -1161,6 +1199,7 @@ declare global {
   }
 
   interface HTMLElementEventMap {
+    "caffold:turn-options-setting": CustomEvent<TaskSettingChange>;
     "caffold:turn-options-change": CustomEvent<TurnOptionsSnapshot>;
     "caffold:turn-options-handoff": CustomEvent<TurnOptionsHandoffIntent>;
   }

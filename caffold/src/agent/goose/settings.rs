@@ -5,7 +5,8 @@ use super::{
     protocol::{self, ConfigOption, MODE, MODEL, PROVIDER, THINKING},
 };
 use crate::agent::driver::{
-    NORMAL_SPEED, PermissionModeOption, REVIEWED_PERMISSION_MODE, TurnRejected, bounded,
+    AgentError, NORMAL_SPEED, PermissionModeOption, REVIEWED_PERMISSION_MODE, Setting,
+    TurnRejected, bounded,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -156,6 +157,33 @@ impl GooseClient {
             Some(selection) => Ok(selection.clone()),
             None => self.catalog().await?.default.ok_or_else(unavailable),
         }
+    }
+
+    pub(in crate::agent) async fn update_settings(
+        &self,
+        task: &str,
+        change: &mut Setting,
+    ) -> Result<(), AgentError> {
+        let session = self.current(task).await?;
+        let mut selected = TurnOptions::default();
+        change.apply_to(&mut selected);
+        let options = self.accept_options(&selected).await.map_err(|e| match e {
+            TurnRejected::Unavailable(error) => error,
+            _ => AgentError::Held("This Goose setting is unavailable.".into()),
+        })?;
+
+        let reservation = session.reserve().await?;
+        let applied = self.apply_options(&session, &options).await;
+        session.release_reservation(reservation).await;
+
+        let actual = applied?;
+        if let Setting::Model { effort, .. } = change
+            && effort.is_none()
+        {
+            effort.clone_from(&actual.effort);
+        }
+
+        change.verify(&actual)
     }
 
     pub(super) async fn apply_options(

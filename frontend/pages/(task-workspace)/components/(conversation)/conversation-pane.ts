@@ -1,7 +1,7 @@
 import { html } from "lit";
 import { customElement } from "lit/decorators.js";
 import { mergeActionHintScopes } from "#app/action-hints.js";
-import type { TaskDetail } from "#app/api.js";
+import type { TaskDetail, TaskSettingChange } from "#app/api.js";
 import { CaffoldElement } from "#app/caffold-element.js";
 import { mergeKeyboardNavigationContexts } from "#app/keyboard-navigation.js";
 import { localizedError, message } from "#app/localization.js";
@@ -50,6 +50,7 @@ export interface FollowUpComposerState {
   allowHandoff: boolean;
   uploading: boolean;
   interrupting: boolean;
+  updatingSettings?: boolean;
   interruptError: string;
   unavailableReason: string;
 }
@@ -67,6 +68,7 @@ export { ConversationState } from "./conversation-pane/state.js";
 
 export type ConversationPaneIntent =
   | Extract<ComposerIntentDetail, { type: "handoff" }>
+  | { type: "setting"; change: TaskSettingChange }
   | Exclude<ConversationIntent, { type: "suggested-prompt" }>
   | { type: "interrupt" }
   | {
@@ -92,6 +94,7 @@ export class CaffoldConversationPane extends CaffoldElement {
       ></caffold-conversation>
       <caffold-follow-up-composer-dock
         ${drawn(this.dock)}
+        @caffold:turn-options-setting=${this.settingPicked}
         @caffold:composer-submit=${this.composerSubmit}
         @caffold:composer-intent=${this.composerIntent}
         @caffold:composer-layout-change=${this.composerResized}
@@ -156,6 +159,7 @@ export class CaffoldConversationPane extends CaffoldElement {
         cwd: state.cwd,
         readOnly,
         disabled:
+          Boolean(state.updatingSettings) ||
           isTaskTransportStale(state.transportState) ||
           Boolean(access && access.mode !== "readWrite"),
         settingsLocked: turnActive || readOnly || turnChoices === "hold",
@@ -277,6 +281,16 @@ export class CaffoldConversationPane extends CaffoldElement {
     event.stopPropagation();
     if (this.dock.value?.composerForEvent(event))
       this.reconcileViewportResize();
+  }
+
+  private settingPicked(event: CustomEvent<TaskSettingChange>) {
+    event.stopPropagation();
+    if (this.dock.value?.composerForEvent(event))
+      this.request({ type: "setting", change: event.detail });
+  }
+
+  setRequestError(error: string | Error) {
+    this.dock.value?.activeComposer?.setRequestError(error);
   }
 
   private composerIntent(event: CustomEvent<ComposerIntentDetail>) {

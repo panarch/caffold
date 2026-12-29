@@ -140,17 +140,16 @@ A model lists the speeds it offers beyond the ordinary one, each under its
 agent's own name: Codex's service tiers such as `priority` and `ultrafast`, and
 `fast` for Claude's fast mode, which Claude Code turns on and off without naming.
 `default` is Caffold's name for the ordinary speed, and each driver decides what
-its agent runs at for it. A speed the chosen model does not offer runs at the
-ordinary one rather than refusing the turn. Grok, Antigravity and Goose offer no other
-speed. Shared code stores and returns a speed without reading it; only the
-drivers translate it.
+its agent runs at for it. When starting a turn, an unsupported speed falls back to the ordinary one.
+A direct speed selection must be on offer for the current model. Only Codex
+and Claude offer extra speeds. Their drivers translate those choices.
 
 One mode in every list is Caffold's own, **Caffold decides**, and it is the only
 value the composer sends that a driver reads rather than passes on. Each driver
 maps it to its own most-confirming mode before anything reaches its agent, so
 the agent still only ever sees a mode it named itself. No agent can answer for
-that mode, so a conversation that opens again is taken back to the mode its Task
-last ran under; opening it answers only for the posture the agent is in. The
+that mode, so reopening a conversation preserves the Task's saved
+**Caffold decides** choice. The
 modes an agent named are that agent's to report, and its answer is taken as it
 arrives. What that mode does above the drivers belongs to
 [Security and Approvals](security-and-approvals.md#reviewed-approvals).
@@ -1303,13 +1302,33 @@ whichever agent asks, and no agent is consulted for it.
 `read_current_task_agent_settings` takes no arguments either. It answers with the
 JSON object `{agent, model, reasoningEffort, speed, permissionMode}`: `agent`
 is the Task's recorded agent, and the rest are the Task's composer settings in
-Caffold Redb, as its latest successfully started non-steering turn committed them
+Caffold Redb. A confirmed selection or a successfully started non-steering
+turn updates this record
 ([Active Navigator Projection](codex-app-server.md#active-navigator-projection-and-archived-pagination)).
 Each value is the choice as recorded, under the agent's own name for it except
 Caffold's own `caffold:decides` permission mode and `default` speed, so a
 Claude model can be an alias such as `opus`; `null` means Caffold holds no
-record of that setting. No agent is consulted, so a setting changed after the turn started is
-not reflected and an unreachable agent does not change the answer.
+record of that setting. A Bot reads its own record through
+`read_current_bot_agent_settings`. Neither tool contacts the agent.
+
+`PATCH /api/tasks/{task_id}/settings` takes the settings the Composer displayed
+as `expected` and a single `change` such as `{"effort":"low"}`. For a Bot, the
+request also includes `bot` with its `botId` and `workspaceId`. The workspace
+list supplies the Bot's conversation `taskId` for the URL.
+The operation holds the same Task reservation as a prompt. A stale baseline
+is a conflict. The driver confirms the change on the idle session before the
+Task row is updated. The response contains `revision` and `settings`. Errors
+stop processing without retry or compensation. An external session can
+therefore differ from the saved defaults after a failure.
+
+Codex checks a settings notification. Claude uses control requests including
+`apply_flag_settings` and `get_settings` for effort and speed. Copilot checks
+adapter support before changing the session. Grok, Antigravity and Goose use
+ACP configuration options. Antigravity can reopen the same conversation to
+change a launch permission. Goose verifies the provider and model together.
+Muse checks its session after a model change and observes
+`session/reasoningEffortChanged` for session effort. No driver starts a turn
+for this operation.
 
 ### Bot conversations
 

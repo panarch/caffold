@@ -1,6 +1,20 @@
 import type { Messages } from "#app/localization.js";
 
 export const copy = {
+  chooseAnotherModel: {
+    en: "The saved model is unavailable. Choose another model.",
+    ko: "저장한 모델을 사용할 수 없습니다. 다른 모델을 선택하세요.",
+    ja: "保存したモデルは利用できません。別のモデルを選択してください。",
+    es: "El modelo guardado no está disponible. Elige otro.",
+    "zh-Hans": "已保存的模型不可用。请选择其他模型。",
+    "zh-Hant": "已儲存的模型無法使用。請選擇其他模型。",
+    pt: "O modelo salvo está indisponível. Escolha outro.",
+    fr: "Le modèle enregistré est indisponible. Choisissez-en un autre.",
+    de: "Das gespeicherte Modell ist nicht verfügbar. Wähle ein anderes.",
+    it: "Il modello salvato non è disponibile. Scegline un altro.",
+    ru: "Сохранённая модель недоступна. Выберите другую.",
+    ar: "النموذج المحفوظ غير متاح. اختر نموذجًا آخر.",
+  },
   noAgentOfferedModel: {
     en: "No agent offered a model.",
     ko: "사용 가능한 모델을 제공한 에이전트가 없습니다.",

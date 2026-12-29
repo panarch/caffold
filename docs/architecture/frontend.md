@@ -2055,8 +2055,9 @@ they can submit. It asks each agent for its models in a separate request to
 `/api/agent/models`, so an agent that is slow to answer holds back only
 its own list. A change of Task or its active model invalidates the previous
 lists and outstanding requests. The picker uses the remembered model when
-it matches a single option. Agents appear in the order Caffold added support
-for them. Without a match the picker takes the first default in Codex,
+it matches a single option. When an existing conversation's saved model
+is unavailable, the picker waits for a new selection before allowing Send.
+Drafts and conversations without a saved model take the first default in Codex,
 Claude, Grok, Antigravity, GitHub Copilot, Muse Code, and Goose order once
 each eligible agent before it has answered or failed. If none offers a
 default, it takes the first model offered in that order. Once a model is
@@ -2072,6 +2073,13 @@ permission picker owns the approval-mode menu and returns focus to the option
 when a person cancels full access. Each picker declares its own keyboard
 targets and applies shared button, option, and popover styles from
 `turn-options/component-styles/`.
+
+In an existing Task or Bot, `caffold:turn-options-setting` carries one explicit
+choice through the Composer and Conversation Pane to the active detail owner.
+List refreshes still emit display updates only. The owner holds submission
+until the request settles and uses the session revision to reconcile a
+response with live updates. A new prompt captures the displayed settings before
+uploading files, so another window's change cannot silently be overwritten.
 
 What gets narrow reads the room it has, not the window, so the Conversation
 screen beside the Task list and the floating card read the same rules. The

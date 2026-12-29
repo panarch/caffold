@@ -44,10 +44,12 @@ use std::{
 };
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
-use serde_json::{Value, json};
+use serde_json::{Value, from_value, json};
+use std::time::Duration;
 #[cfg(test)]
 use tokio::sync::mpsc;
 use tokio::sync::{Mutex as AsyncMutex, broadcast};
+use tokio::time::timeout;
 use uuid::Uuid;
 
 #[cfg(test)]
@@ -62,7 +64,7 @@ use self::{
         SetConfigOptionResult, Update, UpdatesResult, UpdatesWindow,
     },
     session::{Session, SessionState},
-    transport::{ANSWER_TIMEOUT, Bridge, LEADER_SOCKET_FILE_NAME, Transport},
+    transport::{ANSWER_TIMEOUT, Bridge, Incoming, LEADER_SOCKET_FILE_NAME, Transport},
 };
 use super::{
     ActivityStatus, AgentCommand, ApprovalDecision, ApprovalRequest, CAFFOLD_SESSION_INSTRUCTIONS,
@@ -70,7 +72,7 @@ use super::{
     ThreadStatus, Turn, TurnPage, TurnState, TurnStatus,
     driver::{
         AgentError, Driver, ModelOption, PermissionModeOption, PermissionModes,
-        REVIEWED_PERMISSION_MODE, TurnOptions, TurnRejected, bounded,
+        REVIEWED_PERMISSION_MODE, Setting, TurnOptions, TurnRejected, bounded,
     },
     http_mcp::{CAFFOLD_MCP_BINDING_HEADER, CAFFOLD_MCP_SERVER_NAME},
 };
@@ -1541,6 +1543,112 @@ impl GrokClient {
             )
             .await
             .map(|_| ())
+    }
+
+    pub(super) async fn update_settings(
+        &self,
+        task: &str,
+        setting: &Setting,
+    ) -> Result<(), GrokError> {
+        let session = self.require_session(task).await?;
+        let native = session.native.lock().await.clone();
+        let generation = {
+            let state = session.state.lock().await;
+            if state.loaded_on == 0
+                || state.closed
+                || state.working
+                || state.active_turn.is_some()
+                || state.prompt_in_flight.is_some()
+                || !state.pending_approvals.is_empty()
+            {
+                return Err(GrokError::Agent(
+                    "Grok needs an idle, open conversation.".into(),
+                ));
+            }
+            state.loaded_on
+        };
+
+        let (model, effort) = match setting {
+            Setting::Model { model, effort, .. } => (Some(model), effort.as_ref()),
+            Setting::Effort(effort) => (None, Some(effort)),
+            Setting::Permission(_) | Setting::Speed(_) => {
+                return Err(GrokError::Agent("Grok cannot change this setting.".into()));
+            }
+        };
+
+        for (id, value) in [(CONFIG_MODEL, model), (CONFIG_REASONING_EFFORT, effort)] {
+            let Some(value) = value else { continue };
+            let options = self
+                .set_and_confirm(&native.session_id, generation, id, value)
+                .await?;
+
+            let mut state = session.state.lock().await;
+            apply_catalog_facts(&mut state, None, &options, &GrokTurnOptions::default());
+        }
+
+        Ok(())
+    }
+
+    async fn set_and_confirm(
+        &self,
+        session_id: &str,
+        generation: u64,
+        id: &str,
+        value: &str,
+    ) -> Result<Vec<ConfigOption>, GrokError> {
+        // Some leaders publish the options separately from the RPC reply.
+        let mut events = self.inner.transport.subscribe();
+        let params = protocol::set_config_option_params(session_id, id, value);
+        let reply = self
+            .inner
+            .transport
+            .call("session/set_config_option", params)
+            .await?;
+        let mut applied: SetConfigOptionResult =
+            from_value(reply).map_err(|e| GrokError::Protocol(e.to_string()))?;
+
+        if !applied.config_options.iter().any(|option| option.id == id) {
+            let notification = async {
+                while let Ok(event) = events.recv().await {
+                    let Incoming::Notification {
+                        generation: seen,
+                        method,
+                        params,
+                    } = event
+                    else {
+                        continue;
+                    };
+
+                    if seen == generation
+                        && method == protocol::SESSION_UPDATE
+                        && params["sessionId"] == session_id
+                        && params["update"]["sessionUpdate"] == "config_option_update"
+                        && params["_meta"]["isReplay"] != true
+                    {
+                        return from_value(params["update"].clone()).ok();
+                    }
+                }
+                None
+            };
+
+            applied = timeout(Duration::from_secs(10), notification)
+                .await
+                .ok()
+                .flatten()
+                .ok_or_else(|| GrokError::Protocol("Grok did not report its settings.".into()))?;
+        }
+
+        let confirmed = applied
+            .config_options
+            .iter()
+            .any(|option| option.id == id && option.current_value.as_deref() == Some(value));
+        if !confirmed {
+            return Err(GrokError::Protocol(
+                "Grok did not confirm the selected setting.".into(),
+            ));
+        }
+
+        Ok(applied.config_options)
     }
 
     /// Bring the session to the model and depth chosen, where they differ.
