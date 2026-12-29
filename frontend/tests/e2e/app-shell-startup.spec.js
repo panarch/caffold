@@ -18,6 +18,135 @@ test.beforeEach(async ({ page }) => {
   await installBrowserDefaults(page);
 });
 
+test("a slow session check keeps the logo and bar in place as startup takes over", {
+  tag: ["@all-viewports", "@webkit"]
+}, async ({ page, context, browserName }, testInfo) => {
+  const cookies = await context.cookies();
+  await context.clearCookies();
+
+  const session = Promise.withResolvers();
+  const app = Promise.withResolvers();
+  await page.route("**/api/auth/session", async (route) => {
+    await session.promise;
+    await route.fulfill({ status: 204 });
+  });
+  await page.route("**/assets/app.js", async (route) => {
+    await app.promise;
+    await route.continue();
+  });
+
+  try {
+    const check = page.waitForRequest("**/api/auth/session");
+    await page.goto("/tasks");
+    await check;
+    const entry = page.locator("main");
+    await checkSessionDelay(entry);
+    const logo = await entry.locator(".mark").boundingBox();
+    const track = await entry.locator(".startup-track").boundingBox();
+    await page.screenshot({ path: testInfo.outputPath("session-entry.png") });
+
+    // The same browser is registered by the time the public entry reloads.
+    await context.addCookies(cookies);
+    session.resolve();
+    const startup = page.locator("#app-startup");
+    await checkMovingBar(startup);
+    expect(await startup.locator(".startup-mark").boundingBox()).toEqual(logo);
+    expect(await startup.locator(".startup-track").boundingBox()).toEqual(track);
+    if (browserName === "chromium") {
+      await page.screenshot({ path: testInfo.outputPath("session-startup.png") });
+    }
+
+    app.resolve();
+    await expect(page.getByRole("region", { name: "Task workspace" })).toBeVisible();
+  } finally {
+    session.resolve();
+    app.resolve();
+  }
+});
+
+test("a restored workspace waits only while its session is being confirmed", {
+  tag: ["@server-changes", "@webkit"]
+}, async ({ page }) => {
+  await page.goto("/tasks");
+  const workspace = page.locator(".app-main");
+  const wait = page.locator(".session-wait");
+  await expect(workspace).toBeVisible();
+  await expect(page.locator("#app-startup")).toBeHidden();
+
+  const session = Promise.withResolvers();
+  await page.route("**/api/auth/session", async (route) => {
+    await session.promise;
+    await route.continue();
+  });
+
+  try {
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    });
+    await expect(workspace).toBeHidden();
+    await expect(wait).toHaveCSS("display", "none");
+
+    const check = page.waitForRequest("**/api/auth/session");
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    });
+    await check;
+    await checkSessionDelay(wait);
+    await expect(workspace).toBeHidden();
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(wait).toHaveCSS("animation-duration", "0s");
+    await expect(wait).toHaveCSS("animation-delay", "1.8s");
+    await expect(wait.locator("progress")).toHaveCSS("animation-name", "none");
+
+    session.resolve();
+    await expect(workspace).toBeVisible();
+    await expect(wait).toBeHidden();
+  } finally {
+    session.resolve();
+  }
+});
+
+async function checkSessionDelay(container) {
+  // Seek the real CSS animation instead of racing a network response against a timer.
+  const [before, during, after] = await container.evaluate((element) => {
+    const [fade] = element.getAnimations();
+    fade.pause();
+
+    return [1799, 1890, 1980].map((time) => {
+      fade.currentTime = time;
+      return Number(getComputedStyle(element).opacity);
+    });
+  });
+
+  expect(before).toBe(0);
+  expect(during).toBeGreaterThan(0);
+  expect(during).toBeLessThan(1);
+  expect(after).toBe(1);
+  await checkMovingBar(container);
+}
+
+async function checkMovingBar(container) {
+  const progress = container.getByRole("progressbar");
+  await expect(progress).toBeVisible();
+  await expect(progress).not.toHaveAttribute("value", /./);
+  await expect(progress).toHaveCSS("animation-duration", "1.2s");
+
+  // In the middle of the track both ends must be rounded by the bar itself.
+  const radius = await progress.evaluate((bar) => {
+    const [motion] = bar.getAnimations();
+    motion.pause();
+    motion.currentTime = motion.effect.getTiming().delay + 600;
+    return parseFloat(getComputedStyle(bar).borderRadius);
+  });
+
+  const bar = await progress.boundingBox();
+  const track = await container.locator(".startup-track").boundingBox();
+  expect(bar.width / track.width).toBeCloseTo(0.28);
+  expect((bar.x - track.x) / track.width).toBeCloseTo(0.36);
+  expect(radius).toBeGreaterThanOrEqual(bar.height / 2);
+}
+
 test("draws file progress before the selected font, then reveals the label and count together", {
   tag: ["@all-viewports", "@webkit"]
 }, async ({ page, browserName }, testInfo) => {
@@ -134,6 +263,8 @@ test("keeps the full progress bar and file count visible until the app shell is 
     await expect(progress).toBeVisible();
     await expect(progress).toHaveAttribute("max", "1");
     await expect(progress).toHaveAttribute("value", "1");
+    const track = startup.locator(".startup-track");
+    expect(await progress.boundingBox()).toEqual(await track.boundingBox());
     await expect(startup.getByRole("status")).toBeVisible();
     await expect(startup.locator("#startup-count")).toHaveText("1 / 1");
 
@@ -160,6 +291,7 @@ test("shows a recovery message if the browser cannot load the app module", {
   const startup = page.locator("#app-startup");
   await expect(startup).toHaveAttribute("data-phase", "failed");
   await expect(startup.getByRole("alert")).toContainText("Reload to try again");
+  await expect(startup.locator(".startup-track")).toBeHidden();
   await expect(startup.locator("progress")).toBeHidden();
   expect(await page.evaluate(() => window.workerMessages)).not.toContain("caffold:startup-ready");
 });

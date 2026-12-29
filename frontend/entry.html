@@ -27,6 +27,8 @@
     :root {
       color-scheme: light;
       --surface: #fff;
+      --surface-muted: #f1f1f1;
+      --success: #167c5c;
       --text: #1f1f1f;
       --border: #d4d4d4;
       --focus: #808080;
@@ -46,6 +48,8 @@
     :root[data-theme=dark] {
       color-scheme: dark;
       --surface: #1b1b1b;
+      --surface-muted: #242424;
+      --success: #75d0ae;
       --text: #ededed;
       --border: rgb(255 255 255 / 16%);
       --focus: #8a8a8a;
@@ -100,6 +104,54 @@
       left: calc(-100% * 104 / 293);
       width: calc(100% * 500 / 293);
       height: calc(100% * 500 / 406);
+    }
+
+    /* While checking, reserve the startup label's row without loading the app. */
+    main:has(form[hidden]):has(#offline[hidden]) {
+      animation: session-wait 180ms ease-out 1.8s both;
+
+      & .startup-track { display: block; }
+
+      @media (prefers-reduced-motion: reduce) {
+        animation-duration: 0s;
+      }
+    }
+
+    .startup-track {
+      display: none;
+      position: relative;
+      width: min(100%, 15.25rem);
+      height: 0.25rem;
+      margin: calc(1.25rem + 1.25rem + 0.375rem) auto 0;
+      border-radius: 1rem;
+      background: var(--surface-muted);
+    }
+
+    progress {
+      appearance: none;
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 28%;
+      height: 100%;
+      border: 0;
+      border-radius: inherit;
+      overflow: hidden;
+      background: var(--success);
+      animation: startup-progress 1.2s ease-in-out 1.8s infinite alternate;
+    }
+
+    progress::-webkit-progress-bar { background: transparent; }
+    progress::-moz-progress-bar { background: transparent; }
+
+    @keyframes session-wait {
+      from { opacity: 0; visibility: hidden; }
+    }
+
+    @keyframes startup-progress { to { left: 72%; } }
+
+    @media (prefers-reduced-motion: reduce) {
+      progress { animation: none; }
     }
 
     /* form-dialog, password-dialog, button.css and thinking's disclosure. */
@@ -197,6 +249,9 @@
   <main>
     <div class="mark">
       <img src="/assets/icons/caffold.png" alt="Caffold">
+    </div>
+    <div class="startup-track">
+      <progress aria-label="Caffold"></progress>
     </div>
 
     <form hidden autocomplete="off">

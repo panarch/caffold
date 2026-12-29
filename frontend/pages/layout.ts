@@ -494,6 +494,15 @@ export class CaffoldAppShell extends CaffoldElement {
           >${inlineIcon("RefreshCw", "", "app-bootstrap-retry-icon")}${translate(copy.retry)}</button>
         </section>
       </main>
+      <div
+        class="session-wait"
+        ?hidden=${recovery !== FOREGROUND_RECOVERY_PRESENTATION.NONE}
+      >
+        <span><img src="/assets/icons/caffold.png" alt="" /></span>
+        <div class="startup-track">
+          <progress aria-label=${translate(copy.startupLoading)}></progress>
+        </div>
+      </div>
       <section
         ${drawn(this.foregroundRecoveryNotice)}
         class="app-foreground-recovery"

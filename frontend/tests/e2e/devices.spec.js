@@ -561,16 +561,17 @@ test(
     await page.goto("/notes/original?view=detail");
 
     await expect.poll(() => checks).toEqual(["HEAD"]);
-    await expect(page.locator(".mark")).toBeVisible();
     await expect(page.locator("form")).toBeHidden();
 
     pending.resolve();
     const retry = page.getByRole("button", { name: "Retry" });
     await expect(retry).toBeFocused();
+    await expect(page.locator("progress")).toBeHidden();
     await retry.press("Enter");
 
     const input = page.locator("#key");
     await expect(input).toBeFocused();
+    await expect(page.locator("progress")).toBeHidden();
     await input.fill("AAAA-BBBB-CCCC-DDDD");
     await input.press("Enter");
 
