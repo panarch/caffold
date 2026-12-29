@@ -616,14 +616,16 @@ the same owned path.
 The main application and the preview listener use different ports. All
 previews on one listener share a browser origin and can affect each other's
 storage. A preview ID selects files. Anyone who can reach the listener and
-has the URL can read them. Caffold scopes catalog operations to a conversation
-and leaves direct agent file operations to the provider.
+has the URL can read them. The agent tools and conversation details are scoped
+to one conversation. [Settings](frontend.md#settings) can list and delete
+registered previews across the host. The provider governs direct agent file
+operations.
 
 The listener serves registered IDs with GET and HEAD. It rejects traversal
 and symlinks, has no application API or directory listing, and sends
 `Cache-Control: no-store`. The separate origin isolates localStorage and
 IndexedDB. It does not isolate cookies by port or prevent cross-origin form
-submissions. The application's preview deletion route checks Origin and Host,
+submissions. The application's preview deletion routes check Origin and Host,
 including the port.
 
 ## Tailscale Assumption

@@ -389,8 +389,9 @@ calendar loading states. Open the link it sends, ask for a change and refresh
 the same tab. The agent edits the files in place. A refresh during an edit can
 show a mixture of versions. There is no publish or build step.
 
-Find the same work later in [Previews](ui-surfaces.md#previews) in that
-conversation. A link forwarded to another Bot still belongs to the conversation
+Return to the conversation to open its [Previews](ui-surfaces.md#previews).
+To find or remove a preview without remembering which conversation created it,
+open **Settings → Previews**. A link forwarded to another Bot still belongs to the conversation
 that made it. Archiving, restoring, removing a worktree, moving a Bot or
 restarting Caffold keeps previews. Deleting the conversation removes them.
 

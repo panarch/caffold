@@ -47,6 +47,7 @@ import "./language-servers/page.js";
 import "./name-and-icon/page.js";
 import "./notifications/page.js";
 import "./remote-access/page.js";
+import "./previews/page.js";
 import "./voice/page.js";
 import "./voice-chat/page.js";
 import { CaffoldElement } from "#app/caffold-element.js";
@@ -76,6 +77,7 @@ const ACTIVE_PAGES = [
   "notifications",
   "name-and-icon",
   "remote-access",
+  "previews",
   "voice",
   "voice-chat",
   "decision-model",
@@ -238,6 +240,10 @@ export class CaffoldSettingsWorkspace extends CaffoldElement {
             ${drawn(this.pages.of("remote-access"))}
             ?hidden=${presented !== "remote-access"}
           ></caffold-settings-remote-access-page>
+          <caffold-settings-previews-page
+            ${drawn(this.pages.of("previews"))}
+            ?hidden=${presented !== "previews"}
+          ></caffold-settings-previews-page>
           <caffold-settings-voice-page
             ${drawn(this.pages.of("voice"))}
             ?hidden=${presented !== "voice"}

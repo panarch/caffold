@@ -56,17 +56,26 @@ pub(super) fn list<S: GStore + GStoreMut + Planner>(
     glue: &mut Glue<S>,
     task: &str,
 ) -> Result<Vec<Preview>> {
-    let mut rows = table(TABLE)
+    let rows = table(TABLE)
         .select()
         .filter(col("task_id").eq(text(task.to_owned())))
         .execute(glue)
         .rows_as::<Preview>()?;
+    Ok(newest_first(rows))
+}
+
+pub(super) fn all<S: GStore + GStoreMut + Planner>(glue: &mut Glue<S>) -> Result<Vec<Preview>> {
+    let rows = table(TABLE).select().execute(glue).rows_as::<Preview>()?;
+    Ok(newest_first(rows))
+}
+
+fn newest_first(mut rows: Vec<Preview>) -> Vec<Preview> {
     rows.sort_by(|a, b| {
         b.created_at
             .cmp(&a.created_at)
             .then(a.preview_id.cmp(&b.preview_id))
     });
-    Ok(rows)
+    rows
 }
 
 pub(super) fn by_id<S: GStore + GStoreMut + Planner>(

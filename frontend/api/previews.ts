@@ -7,6 +7,46 @@ export interface Preview {
   url: string | null;
 }
 
+export interface PreviewGroup {
+  kind: "bot" | "task";
+  id: string;
+  name: string;
+  items: Preview[];
+}
+
+interface PreviewServer {
+  localUrl: string;
+  remote: { state: "ready"; url: string } | { state: "off" | "unavailable" };
+}
+
+export interface PreviewCatalog {
+  server: PreviewServer | null;
+  groups: PreviewGroup[];
+}
+
+export const previewCatalogPath = "/api/previews";
+
+export async function readPreviewCatalog(signal: AbortSignal) {
+  const catalog = await requestJson<PreviewCatalog>(
+    previewCatalogPath,
+    {},
+    { signal, timeoutMs: SLOW_LINK_TIMEOUT_MS },
+  );
+  if (
+    !Array.isArray(catalog.groups) ||
+    !catalog.groups.every(
+      (group) =>
+        (group.kind === "bot" || group.kind === "task") &&
+        typeof group.id === "string" &&
+        typeof group.name === "string" &&
+        Array.isArray(group.items) &&
+        group.items.every(valid),
+    )
+  )
+    throw new TypeError("Invalid preview catalog");
+  return catalog;
+}
+
 export function previewPath(kind: "bots" | "tasks", id: string) {
   return `/api/${kind}/${encodeURIComponent(id)}/previews`;
 }

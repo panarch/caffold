@@ -16,7 +16,7 @@ boundaries.
 - responsive **Settings → Remote Access** status, private URL/QR handoff, and
   localhost-only control of Caffold's Tailscale Serve mappings;
 - [web previews](workflows.md#review-a-web-preview) created by Bots and Tasks,
-  with links and a per-conversation list in details;
+  with a list in each conversation’s details and a host-wide list in Settings;
 - **Settings → Fonts** choice of this browser's Interface and Code fonts, with
   Geist built in, preset fonts the host downloads from their upstream projects, and
   uploaded TrueType and OpenType fonts;

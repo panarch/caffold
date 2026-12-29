@@ -70,6 +70,7 @@ canonical query route; Task URLs use path routes:
 /settings/language-servers
 /settings/notifications
 /settings/remote-access
+/settings/previews
 /settings/voice
 /settings/voice-chat
 /settings/browser-use

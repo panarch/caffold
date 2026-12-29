@@ -76,6 +76,7 @@ const GROUPS: readonly SettingsNavigatorGroup[] = [
     entries: [
       { section: "decision-model", icon: "ShieldCheck" },
       { section: "browser-use", icon: "Globe" },
+      { section: "previews", icon: "AppWindow" },
     ],
   },
   {
