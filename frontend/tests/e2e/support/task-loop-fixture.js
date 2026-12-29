@@ -38,6 +38,7 @@ export async function installTaskLoopFixture(
 
   const now = 1_767_000_000_000;
   let task = null;
+  let taskSettings = null;
   let events = [];
   let createTaskRequests = 0;
   let initialPromptRequests = 0;
@@ -137,6 +138,7 @@ export async function installTaskLoopFixture(
     const eventIds = new Set(responseEvents.map((event) => event.id));
     return {
       taskId,
+      ...taskSettings,
       syncState: "ready",
       revision: overrides.revision ?? 1,
       eventRevision:
@@ -241,6 +243,14 @@ export async function installTaskLoopFixture(
       expect(body.effort).toBe("xhigh");
       expect(body).not.toHaveProperty("prompt");
       expect(body).not.toHaveProperty("images");
+
+      taskSettings = {
+        provider: body.provider ?? "codex",
+        model: body.model,
+        reasoningEffort: body.effort,
+        speed: body.speed ?? "default",
+        permissionMode: body.permissionMode,
+      };
 
       const createdTask = {
         id: taskId,
